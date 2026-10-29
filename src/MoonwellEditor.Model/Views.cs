@@ -32,7 +32,7 @@ public sealed record TreeEntry(
     IReadOnlyDictionary<string, string>? IconModes = null);
 
 /// <summary>One object with every field that applies to it, resolved against the map and the standard data.</summary>
-/// <param name="Kind">The kind's key (<c>unit</c>), as <see cref="Files.ObjectKinds.Key"/> names it.</param>
+/// <param name="Kind">The kind's key (<c>unit</c>), as <see cref="Kinds.Key"/> names it.</param>
 /// <param name="Id">The object's id.</param>
 /// <param name="BaseId">For a custom object, the standard object it is based on; null for a standard object.</param>
 /// <param name="Name">The name: the map's when it changes the name, else the standard one.</param>
@@ -104,6 +104,10 @@ public sealed record ChainLink(string Name, string Id);
 /// An ability's data field letter as a number (<c>DataA</c> is 1), which its tooltips name it by
 /// (<c>&lt;AHbz,DataA1&gt;</c>); 0 for any other field.
 /// </param>
+/// <param name="MaxLength">
+/// The most characters World Editor's box takes for the text (a tooltip's 2048, an extended tooltip's 8191); null for
+/// none.
+/// </param>
 public sealed record FieldView(
     string Id,
     string Label,
@@ -121,4 +125,5 @@ public sealed record FieldView(
     IReadOnlyDictionary<string, string>? Modes,
     string? Asset = null,
     string? Meta = null,
-    int Data = 0);
+    int Data = 0,
+    int? MaxLength = null);

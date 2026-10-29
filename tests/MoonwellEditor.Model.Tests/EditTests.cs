@@ -196,7 +196,7 @@ public sealed class EditTests(GameDataFixture fixture, ITestOutputHelper output)
         // Another kind's modification refers to the same entry as h000's name (TRIGSTR_012), spelled differently.
         using var map = TempMap.Of("we-3.0");
         var abilityPath = Path.Combine(map.Folder, "war3map.w3a");
-        var abilities = ObjectFile.Read(ObjectKind.Ability, File.ReadAllBytes(abilityPath));
+        var abilities = ObjectFile.ReadExact(ObjectKind.Ability, File.ReadAllBytes(abilityPath));
         abilities.AddOriginal("AHhb").Set("atp1", 1, 0, new FieldValue.Text("TRIGSTR_12"));
         File.WriteAllBytes(abilityPath, abilities.ToBytes());
         var wts = File.ReadAllBytes(Path.Combine(map.Folder, "war3map.wts"));
@@ -240,6 +240,53 @@ public sealed class EditTests(GameDataFixture fixture, ITestOutputHelper output)
         var skin = session.FileOf(ObjectKind.Unit, true)!.Custom.Single(entry => entry.Id == "h000");
         Assert.Equal(new FieldValue.Text("Knight"), skin.Find("unam", 0)!.Value);
         Assert.Equal(wts, session.Strings!.ToBytes());
+    }
+
+    [Fact]
+    public void A_unit_is_a_hero_by_its_own_id()
+    {
+        if (Skipped(out var game))
+        {
+            return;
+        }
+
+        using var map = TempMap.Of("we-3.0");
+        var session = Session.Open(MapFolder.Open(map.Folder), game);
+
+        // World Editor makes a Peasant copied to an upper-case H id a hero, with the hero fields (Sven, 2026-10-28).
+        var hero = session.Create(ObjectKind.Unit, "hpea", "H00P");
+        var heroView = session.Object(ObjectKind.Unit, hero)!;
+        Assert.Contains(heroView.Fields, field => field.Id == "ustr");
+        Assert.Contains(heroView.Fields, field => field.Id == "uhab");
+        Assert.Contains(heroView.Chain, link => link.Name == "Hero");
+        session.Set(ObjectKind.Unit, hero, "ustr", 0, "30");
+        Assert.Equal("30", Single(session.Object(ObjectKind.Unit, hero)!, "ustr", 0).Value);
+
+        var unit = session.Create(ObjectKind.Unit, "Hpal", "h00P");
+        Assert.DoesNotContain(session.Object(ObjectKind.Unit, unit)!.Fields, field => field.Id == "ustr");
+    }
+
+    [Fact]
+    public void A_typed_id_may_have_signs()
+    {
+        if (Skipped(out var game))
+        {
+            return;
+        }
+
+        using var map = TempMap.Of("we-3.0");
+        var session = Session.Open(MapFolder.Open(map.Folder), game);
+
+        // An id is four characters from ! to ~ (Moonwell.MapFiles' ObjectIds); a space, a letter past ASCII and the comma
+        // (the game splits a unit's ability list at it) are not.
+        Assert.Equal("A00!", session.Create(ObjectKind.Ability, "AHhb", "A00!"));
+        Assert.Equal("A~#%", session.Create(ObjectKind.Ability, "AHhb", "A~#%"));
+        Assert.Equal("A+-.", session.Create(ObjectKind.Ability, "AHhb", "A+-."));
+        Assert.Equal("idInvalid", Refused(() => session.Create(ObjectKind.Ability, "AHhb", "A0,0")));
+        Assert.Equal("idInvalid", Refused(() => session.Create(ObjectKind.Ability, "AHhb", "A00 ")));
+        Assert.Equal("idInvalid", Refused(() => session.Create(ObjectKind.Ability, "AHhb", "A00å")));
+        Assert.Equal("idInvalid", Refused(() => session.Create(ObjectKind.Ability, "AHhb", "A00!!")));
+        Assert.Equal("idTaken", Refused(() => session.Create(ObjectKind.Ability, "AHhb", "A00!")));
     }
 
     [Fact]
@@ -432,7 +479,7 @@ public sealed class EditTests(GameDataFixture fixture, ITestOutputHelper output)
         {
             foreach (var skin in new[] { false, true })
             {
-                var path = Path.Combine(map.Folder, (skin ? "war3mapSkin." : "war3map.") + ObjectKinds.Extension(kind));
+                var path = Path.Combine(map.Folder, (skin ? "war3mapSkin." : "war3map.") + Kinds.Extension(kind));
                 Assert.Equal(File.ReadAllBytes(path), session.FileOf(kind, skin)!.ToBytes());
             }
         }
@@ -728,7 +775,7 @@ public sealed class EditTests(GameDataFixture fixture, ITestOutputHelper output)
         var session = Session.Open(MapFolder.Open(map.Folder), game);
         foreach (var (kind, id, field, level, spelling) in found)
         {
-            output.WriteLine($"{ObjectKinds.Key(kind)} {id} {field}:{level} = \"{spelling}\"");
+            output.WriteLine($"{Kinds.Key(kind)} {id} {field}:{level} = \"{spelling}\"");
             session.Set(kind, id, field, level, spelling);
             Assert.False(session.Dirty);
             Assert.Equal(0, session.SetCells(kind, [new CellEdit(id, field, level, spelling)]));
