@@ -160,10 +160,13 @@ and never both. Nothing picks C# yet, as no script in a map's triggers is in C#.
 a click lands on the right character at every zoom, and it draws only the lines in view: 150 scripts of 300 lines open in
 1.3 s, where textareas took 2.2 s. The caret and the selection stay the browser's.
 
-The code themes (`codeThemes.ts`) are VS Code's own theme files, from Shiki's `tm-themes` package, whose `NOTICE` has
-each one's licence; Aurora X is left out for its GPL. Monaco reads a file as it is. A script box reads one colour per
-kind of word from it, as VS Code would pick it for that scope, into the `--code-*` tokens in `app.css`. Settings has a
-code theme of its own, which follows the interface's theme until one is chosen (`prefs.codeTheme`).
+The themes (`codeThemes.ts`) are VS Code's own theme files, from Shiki's `tm-themes` package, whose `NOTICE` has each
+one's licence; Aurora X is left out for its GPL. Monaco reads a file as it is. A script box reads one colour per kind of
+word from it, as VS Code would pick it for that scope, into the `--code-*` tokens in `app.css`. The rest of the page reads
+it through `themeColors.ts`, which works out `app.css`'s other tokens: which of a file's colours each one takes was
+measured against the palettes the editor had before, and a colour that would not read on the panels is moved until it
+does (`themeColors.test.ts` checks every theme). Settings has a code theme of its own, which follows the interface's theme
+until one is chosen (`prefs.codeTheme`).
 
 The Script Editor (`ScriptEditor.svelte`) is a page of its own, with the scripts opened from the Trigger Editor down the
 side (`openScripts.ts`). It stays in the page for as long as the map is open, and so does the trigger editor once shown:
@@ -183,6 +186,22 @@ want files. Monaco keeps the keys it knows from the window, so `Editor.onkeydown
 
 All the `@codingame/monaco-vscode-*` packages must be the one version that `monaco-languageclient` asks for, and the
 `vscode` package is an alias of `@codingame/monaco-vscode-extension-api` at that version: move them together.
+
+## The terminal
+
+The terminal panel (Ctrl J) runs real shells. `Shells.cs` finds them, `ConsoleProcess.cs` runs one in a Windows pseudo
+console (ConPTY, called directly, so there is no NuGet package), and `Terminals.cs` keeps the running ones by id. The page
+draws each in xterm.js (`web/src/lib/terminal/`), which it loads when a terminal first opens. A new terminal opens in the
+map's folder, or the folder an archive sits in, or the home folder with no map.
+
+The bridge answers the page's requests one at a time, and a save can take a while, so the `terminal…` commands go through
+a line of their own (`OrderedLine`, strictly in order). `terminalWrite` and `terminalResize` have no answer (`tell` in
+`bridge.ts`), so a stream of keys never shows as the app working. In a terminal only the palette's and the panel's own
+keys stay the window's; every other key is the shell's (`keysOutOfTheTerminal`).
+
+Closing a pseudo console ends what is attached to it, but a shell that has only just started is not attached yet, so
+`ConsoleProcess.End` ends it by force after a moment. A page that loads again closes all the shells, as it has no tabs for
+them.
 
 ## The page's code
 
@@ -211,13 +230,21 @@ in `app/windowKeys.ts`, and `Editor.onkeydown` carries it out.
 is an entry in `actionList`, its place in `answerKey` and its case in `Editor`: `#windowCommands` when it has no key out
 of the box, and `#canRun` when it can only run in some places.
 
+The filter bar over an object's fields is `objects/FilterBar.svelte`. What it narrows by now is in `Objects`, with the
+categories picked kept per kind, as each kind has its own; `groupFields` applies them. The stars and the presets are in
+`objects/fieldFilters.svelte.ts`, per kind and in the window's storage, so they are this PC's and the same in every map.
+A field is starred by its id, so a star on a field only some abilities have shows wherever that field exists. A total of
+dice is starred by its base, and any starred part keeps the total in the favourites.
+
 An `$effect` here is for following something outside the state classes: the theme onto the page, the title onto the window,
 a pick asked of the map, a setting turned off. What the classes do to each other they do by calling each other.
 
 The look is in `app.css`. The interface has one size, the body's, so most text has no size class; the others are
 `text-title`, `text-small` and `text-mono`. There is one corner, `rounded-ui`. `bg-gutter`, `bg-field`, `bg-select`,
-`bg-primary` and `border-hairline` are worked out from each theme's colours, so a new theme gets them. The header bar's
-shading is `.toolbar` and `.tool-button`, the only shading there is. A dropdown's button and list are one shape, `.dropdown`
+`bg-primary` and `border-hairline` are worked out from each theme's colours, so a new theme gets them. A light theme sets
+`data-scheme="light"` on the page, and what cannot follow by itself goes under `:root[data-scheme="light"]`. The game's
+tooltips and the map stay as the game draws them, whatever the theme. The header bar's shading is `.toolbar` and
+`.tool-button`, the only shading there is. A dropdown's button and list are one shape, `.dropdown`
 and `.dropdown-list`: use `ui/Select.svelte` for one choice, or `ui/Popover.svelte`'s `dropdown` for anything else. The trigger canvas stays out of all of it: its files
 (`TriggerCanvas`, `TriggerCard`, `FunctionCard`, `ScriptBox`, `cards.ts`) keep their own classes, and `.canvas-look` gives
 it its font.
