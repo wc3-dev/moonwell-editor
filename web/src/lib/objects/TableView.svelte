@@ -20,7 +20,7 @@ import {
   type CellEdit,
   type ChoiceList,
   type Column,
-  type FieldInfo,
+  type FieldDescription,
   fields,
   type Kind,
   type SessionState,
@@ -28,6 +28,7 @@ import {
   type TreeEntry,
   table,
 } from "../api.ts";
+import { CommandQueue } from "../app/commandQueue.ts";
 import { errorText } from "../errors.ts";
 import { stateStore } from "../home/state.svelte.ts";
 import { t, tCount } from "../text.ts";
@@ -57,7 +58,6 @@ import {
   levelFields,
   mostLevels,
   nextSort,
-  oneAtATime,
   readColumns,
   removeColumn,
   rowIds,
@@ -117,7 +117,7 @@ let {
 /** The rows shown, with the kind and columns they were fetched for. */
 type Shown = { kind: Kind; columns: Column[]; rows: TableRow[] };
 
-let fieldLists = $state.raw<Partial<Record<Kind, FieldInfo[]>>>({});
+let fieldLists = $state.raw<Partial<Record<Kind, FieldDescription[]>>>({});
 let fieldsError = $state("");
 const fieldsAsked = new Set<Kind>();
 let shown = $state.raw<Shown | null>(null);
@@ -289,7 +289,7 @@ async function levelsShown(each: Kind): Promise<number> {
   return mostLevels(await table(each, rowIdList, [{ field, level: 0 }]));
 }
 
-async function add(field: FieldInfo, all: boolean): Promise<void> {
+async function add(field: FieldDescription, all: boolean): Promise<void> {
   const each = kind;
   pickerError = "";
   pickerNote = "";
@@ -411,7 +411,7 @@ async function edit(each: Kind, edits: CellEdit[]): Promise<EditResult> {
 }
 
 /** The fields of the kind the rows were fetched for. */
-function shownFields(): FieldInfo[] {
+function shownFields(): FieldDescription[] {
   return shown ? (fieldLists[shown.kind] ?? []) : [];
 }
 
@@ -477,10 +477,10 @@ async function paste(s: Selection, text: string): Promise<void> {
 
 // The bulk changes (the grid's and the bar's), one at a time in the order asked: each works from the rows as the one
 // before left them.
-const bulkQueue = oneAtATime();
+const bulkQueue = new CommandQueue();
 
 function bulk(action: BulkAction): Promise<void> {
-  return bulkQueue(() => bulkNow(action));
+  return bulkQueue.run(() => bulkNow(action));
 }
 
 async function bulkNow(action: BulkAction): Promise<void> {
@@ -532,7 +532,7 @@ async function bulkNow(action: BulkAction): Promise<void> {
 /** The bar's Apply: the selected cells set to the value or expression typed, after the bulk changes asked before. */
 function apply(): Promise<void> {
   const text = bulkText;
-  return bulkQueue(() => applyNow(text));
+  return bulkQueue.run(() => applyNow(text));
 }
 
 async function applyNow(text: string): Promise<void> {

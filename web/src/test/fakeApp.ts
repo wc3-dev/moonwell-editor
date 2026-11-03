@@ -9,6 +9,7 @@ import { homeNotice } from "../lib/home/notice.svelte.ts";
 import { loadState } from "../lib/home/state.svelte.ts";
 import { loadSettings, prefs } from "../lib/prefs.svelte.ts";
 import { t } from "../lib/text.ts";
+import { fakeMediaQueries } from "./fakeLayout.ts";
 
 type Args = Record<string, unknown>;
 type Listener = (event: { data: unknown }) => void;
@@ -36,6 +37,8 @@ export const arena: MapInfo = {
   problems: [],
   counts: { unit: 1, item: 0, destructable: 0, doodad: 0, ability: 0, buff: 0, upgrade: 0 },
   options: null,
+  title: null,
+  expansion: null,
 };
 
 export const footmanEntry: TreeEntry = {
@@ -45,6 +48,8 @@ export const footmanEntry: TreeEntry = {
   suffix: "",
   path: ["Custom"],
   changed: true,
+  icon: "",
+  iconModes: null,
 };
 
 export const knightEntry: TreeEntry = {
@@ -54,6 +59,8 @@ export const knightEntry: TreeEntry = {
   suffix: "",
   path: ["Custom"],
   changed: false,
+  icon: "",
+  iconModes: null,
 };
 
 export function field(overrides: Partial<FieldView> & { id: string }): FieldView {
@@ -71,6 +78,10 @@ export function field(overrides: Partial<FieldView> & { id: string }): FieldView
     skin: false,
     warning: null,
     modes: null,
+    asset: null,
+    meta: null,
+    data: 0,
+    maxLength: null,
     ...overrides,
   };
 }
@@ -211,6 +222,8 @@ class NoResizeObserver {
 /** Prepares the tests of a file for mounting `App`, in what the test browser lacks and a clean set of switches. */
 export function appTests(): void {
   beforeEach(() => {
+    // Svelte Flow's store asks for media queries when the Trigger Editor opens.
+    fakeMediaQueries();
     globalThis.ResizeObserver = NoResizeObserver;
     Element.prototype.scrollIntoView = () => {};
     Object.defineProperty(HTMLElement.prototype, "clientHeight", {

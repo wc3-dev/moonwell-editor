@@ -168,6 +168,10 @@ layout is in `TerrainBytes.cs`). It draws with its own WebGL2 code in `web/src/l
 models, and picks by drawing each thing's number into a hidden picture. The page logs `[timing] map scene`, `map
 ground` and `map models` lines.
 
+war3-model is wc3-dev's fork (`wc3-dev/war3-model`, branch `moonwell-package`), which reads the game's version 1800
+cameras, lights and skins. `web/package.json` takes it by its git tag; npm 12 refuses git dependencies unless a project
+opts in, which `web/.npmrc` does for the project's own (`allow-git=root`).
+
 It lights the map as World Editor's Lighting: Noon does: `DayLights.cs` reads the tileset's day and night light
 models (version 1800 lights, read by hand) at the middle of their day, and HD and Definitive Edition add the
 environment map's colours as the sky (`gl/lighting.ts` has the shading and its scales, set by eye against World
@@ -213,16 +217,24 @@ triggers are saved, the script is left as it is, and the save says so.
 A function's place in a trigger is a path of steps split by `/`: a number is a function of the trigger, `cN` a function
 inside the one before it, `pN` a parameter, `i` an array's index (`3/c1/p2/p0`).
 
-A category shows as a grid of cards (`TriggerCanvas.svelte`), which pans and zooms with a CSS transform. A trigger is the
-outer card (`TriggerCard.svelte`) and its events, conditions and actions are cards inside it (`FunctionCard.svelte`), with
-World Editor's sentence and a chip for each parameter. A card's place and fold are in `war3map.triggerlayout.json` in the
-map, read and written by `TriggerDocument.Layout.cs` and named in `war3map.imp`, as World Editor's save drops a file no
-import names (it shows in its Import Manager). The first save of a layout adds that entry. A card with no place stands
-in columns (`canvas.ts`), counted when the category first shows; moving one card keeps the places of all of them, so
-nothing else jumps. There is one selection, as in the object editor, and `zone` says where the user is, the side panel
-or the grid: the selection shows strong there and faintly on the other side, and F2 and Delete act there (`actedOn`). An
-edit to a function asks again for that card only, the rest for the whole grid. On the largest
-category of the install's maps (1520 functions) it pans at a median of 6 ms a frame, with every card drawn.
+A category shows as a grid of cards (`TriggerCanvas.svelte`) on Svelte Flow (`@xyflow/svelte`), which pans, zooms,
+snaps and moves the cards. Each card is a node (`CardNode.svelte`) that reads the rest from the grid (`setGrid` in
+`cards.ts`), and moves by its title bar (`data-grip`; what is marked `nodrag` there stays a button or a box). Two things
+stay the grid's own: Svelte Flow pans on the right button but then opens no menu, so a right click that did not move
+opens the grid's menu here; and in 1.7.0 a view set from outside never reaches its zoom, so the view moves only through
+`setViewport`.
+
+A trigger is the outer card (`TriggerCard.svelte`) and its events, conditions and actions are cards inside it
+(`FunctionCard.svelte`), with World Editor's sentence and a chip for each parameter. A card's place and fold are in
+`war3map.triggerlayout.json` in the map, read and written by `TriggerDocument.Layout.cs` and named in `war3map.imp`, as
+World Editor's save drops a file no import names (it shows in its Import Manager). The first save of a layout adds that
+entry. A card with no place stands in columns (`canvas.ts`), counted when the category first shows; moving one card
+keeps the places of all of them, so nothing else jumps. There is one selection, as in the object editor, and `zone`
+says where the user is, the side panel or the grid: the selection shows strong there and faintly on the other side, and
+F2 and Delete act there (`actedOn`). An edit to a function asks again for that card only, the rest for the whole grid.
+On the largest category of the install's maps (BlizzardTD's Initialization, 1520 functions) a step of a pan takes 9 to
+15 ms of the page's main thread with every card drawn, nearly all of it the browser painting; the canvas's own script
+takes under 1 ms, as it did before Svelte Flow, measured the same way.
 
 A script shows in `ScriptBox.svelte`, a CodeMirror 6 editor. Lua and C# are CodeMirror's own modes, and JASS is a stream
 parser in `jass.ts`, as CodeMirror has none. `scriptLanguages.ts` holds the languages and the colours. The map's language
@@ -337,6 +349,28 @@ Change the text after the colon and keep each `{name}`, which the page fills in;
 and `.other` for any other. Rebuild with `npm run build` (in `web`). The code reads them with `t(key)` from
 `web/src/lib/text.ts`, and `npm test` checks that each call fills the placeholders its text has.
 
+## The bridge's types
+
+The page's types for everything that crosses the bridge are made from the C# types, never written by hand:
+`web/src/lib/bridge.gen.ts` has every answer, argument and event payload, the command list (`Commands` for `call`,
+`Tells` for `tell`), the events (`Events` for `on`) and `ErrorCode`. `tools/MoonwellEditor.BridgeTypes` writes it: it
+asks the bridge's own serializer (`BridgeJson`) what each type looks like when written, so the names, the nulls and the
+enums' text are what the app sends, and it copies the C# docs.
+
+```
+cd web && npm run types
+```
+
+`npm run build` and `npm run check` run it first, so they need the .NET SDK, and it builds the App's Debug output (it
+fails while a Debug build of the editor is running). The file is committed; a test in
+`tests/MoonwellEditor.BridgeTypes.Tests` fails when it is out of date.
+
+A command is one entry in `Commands.Table` (`Commands.cs`, `Commands.Triggers.cs`, `Commands.Terminals.cs`,
+`Commands.Home.cs`): its name, a record its arguments are read into (`CommandArgs.cs`, `TriggerArgs.cs`) and what it
+answers. Arguments are read strictly (`BridgeJson.Arguments`): one with no default must be there, `null` only where the
+record takes it, numbers as numbers and enums as their exact text; anything else is a `badRequest`. An event is one entry
+in `BridgeEvents`. A kind the page compares is a C# enum with `CamelCaseEnum<T>`, so the page gets its values as a union.
+
 ## Tests and checks
 
 ```
@@ -345,7 +379,8 @@ cd web && npm test
 cd web && npm run check
 ```
 
-`dotnet test` runs every test project in the solution. `npm run check` is Biome plus svelte-check.
+`dotnet test` runs every test project in the solution. `npm run check` writes the bridge's types, then runs Biome and
+svelte-check.
 
 `src/App.*.test.ts` run the whole page in jsdom against `FakeApp` (`src/test/fakeApp.ts`), which stands in for the C# side
 of the bridge: it answers commands from a table, keeps what was asked and sends events. jsdom has no layout, WebGL or

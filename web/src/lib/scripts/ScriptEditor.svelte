@@ -9,16 +9,16 @@
 import FileCode from "@lucide/svelte/icons/file-code";
 import X from "@lucide/svelte/icons/x";
 import { onDestroy } from "svelte";
-import type { CodeTheme } from "../codeThemes.ts";
+import type { CodeThemeInfo } from "../codeThemes.ts";
 import { errorText } from "../errors.ts";
 import { t } from "../text.ts";
-import { setCode, setHeader, type TriggerTree, trigger, triggerTree } from "../triggers/api.ts";
+import { setCode, setHeader, type TriggerTreeView, trigger, triggerTree } from "../triggers/api.ts";
 import type { ScriptsEditor } from "./monaco/scriptsEditor.ts";
 import { closed, matched, type OpenScript, opened } from "./openScripts.ts";
 
 type Props = {
   /** The theme scripts are drawn in. */
-  codeTheme: CodeTheme;
+  codeTheme: CodeThemeInfo;
   /** Puts a command on the app's queue, so it runs after what is being sent. */
   queued: <T>(run: () => Promise<T>) => Promise<T>;
   onnotice: (text: string, warn?: boolean) => void;
@@ -26,7 +26,7 @@ type Props = {
 
 let { codeTheme, queued, onnotice }: Props = $props();
 
-let tree = $state.raw<TriggerTree | null>(null);
+let tree = $state.raw<TriggerTreeView | null>(null);
 let scripts = $state<OpenScript[]>([]);
 let active = $state<number | null>(null);
 // A script's text as it was read, which its document starts from.
