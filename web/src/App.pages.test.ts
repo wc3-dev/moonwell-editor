@@ -145,6 +145,124 @@ describe("the header", () => {
     expect(pressed(t("header.objectEditor"))).toBe(false);
   });
 
+  test("the Terrain Editor's ground tools open a dock with the map's tiles", async () => {
+    const app = await openApp({
+      terrainTiles: [
+        {
+          id: "Ldrt",
+          name: "Dirt",
+          texture: "TerrainArtLordaeronSummerLords_Dirt.blp",
+          inMap: true,
+        },
+        {
+          id: "Lgrs",
+          name: "Grass",
+          texture: "TerrainArtLordaeronSummerLords_Grass.blp",
+          inMap: false,
+        },
+      ],
+    });
+    await clickHeader(t("header.terrainEditor"));
+    expect(screen.queryByRole("complementary", { name: t("terrain.panel") })).toBeNull();
+
+    await clickHeader(t("header.terrain.ground"));
+
+    const panel = within(await screen.findByRole("complementary", { name: t("terrain.panel") }));
+    expect(pressed(t("header.terrain.ground"))).toBe(true);
+    await panel.findByRole("button", { name: "Dirt" });
+    panel.getByRole("button", { name: "Grass" });
+    expect(app.count("terrainTiles")).toBe(1);
+    const raise = panel.getByRole("button", { name: t("terrain.tool.raise") });
+    await fireEvent.click(raise);
+    expect(raise.getAttribute("aria-pressed")).toBe("true");
+    expect(panel.queryByRole("button", { name: "Dirt" })).toBeNull(); // the tiles are the paint's
+    await fireEvent.click(panel.getByRole("button", { name: t("terrain.tool.paint") }));
+    await clickHeader(t("header.terrain.ground"));
+    expect(screen.queryByRole("complementary", { name: t("terrain.panel") })).toBeNull();
+  });
+
+  test("the Place dock chooses the kind with the Object Editor's icons and lists its types", async () => {
+    await openApp({
+      terrainTiles: [],
+      terrainPlayers: [
+        { number: 0, name: "Player 1" },
+        { number: 24, name: "Neutral Hostile" },
+      ],
+    });
+    await clickHeader(t("header.terrainEditor"));
+
+    await clickHeader(t("header.terrain.place"));
+
+    const panel = within(await screen.findByRole("complementary", { name: t("terrain.panel") }));
+    const unit = panel.getByRole("button", { name: t("kind.unit") });
+    expect(unit.getAttribute("aria-pressed")).toBe("true");
+    expect(unit.className).toContain("text-kind-unit");
+    await panel.findByRole("option", { name: /Footman/ });
+    await panel.findByRole("option", { name: "Neutral Hostile" });
+    await fireEvent.click(panel.getByRole("option", { name: /Footman/ }));
+    expect(panel.getByRole("option", { name: /Footman/ }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    await fireEvent.click(panel.getByRole("button", { name: t("kind.doodad") }));
+    expect(panel.queryByRole("combobox", { name: t("terrain.owner") })).toBeNull(); // a doodad has no player
+    expect(panel.queryByRole("button", { name: t("terrain.tool.paint") })).toBeNull();
+    await clickHeader(t("header.terrain.place"));
+  });
+
+  test("the Regions and Cameras docks say what to do, and Cameras makes one from the view", async () => {
+    await openApp({ terrainTiles: [] });
+    await clickHeader(t("header.terrainEditor"));
+    const group = (name: string) =>
+      within(screen.getByRole("group", { name: t("header.terrainTools") })).getByRole("button", {
+        name,
+      });
+
+    await fireEvent.click(group(t("header.terrain.regions")));
+    const panel = await screen.findByRole("complementary", { name: t("terrain.panel") });
+    expect(panel.textContent).toContain(t("terrain.regionsHint"));
+    expect(within(panel).queryByRole("button", { name: t("terrain.cameraFromView") })).toBeNull();
+
+    await fireEvent.click(group(t("header.terrain.cameras")));
+    expect(group(t("header.terrain.cameras")).getAttribute("aria-pressed")).toBe("true");
+    const cameras = within(screen.getByRole("complementary", { name: t("terrain.panel") }));
+    cameras.getByRole("button", { name: t("terrain.cameraFromView") });
+    await fireEvent.click(group(t("header.terrain.cameras")));
+  });
+
+  test("the cliff tools offer the map's cliff types, and each group keeps its tool", async () => {
+    await openApp({
+      terrainTiles: [],
+      terrainCliffTypes: [
+        { number: 0, id: "CLdi", name: "Cliff (Dirt)", texture: "a.blp" },
+        { number: 1, id: "CLgr", name: "Cliff (Grass)", texture: "b.blp" },
+      ],
+    });
+    await clickHeader(t("header.terrainEditor"));
+    await clickHeader(t("header.terrain.ground"));
+    const tool = (name: string) =>
+      within(screen.getByRole("complementary", { name: t("terrain.panel") })).getByRole("button", {
+        name,
+      });
+    await fireEvent.click(tool(t("terrain.tool.smooth")));
+
+    await clickHeader(t("header.terrain.cliffs"));
+
+    expect(pressed(t("header.terrain.cliffs"))).toBe(true);
+    expect(tool(t("terrain.tool.cliffUp")).getAttribute("aria-pressed")).toBe("true");
+    const panel = within(screen.getByRole("complementary", { name: t("terrain.panel") }));
+    const grass = await panel.findByRole("button", { name: "Cliff (Grass)" });
+    await fireEvent.click(grass);
+    expect(grass.getAttribute("aria-pressed")).toBe("true");
+    expect(panel.queryByRole("button", { name: t("terrain.tool.paint") })).toBeNull();
+    await fireEvent.click(tool(t("terrain.tool.ramp")));
+    expect(panel.queryByRole("button", { name: "Cliff (Grass)" })).toBeNull(); // a ramp has no type
+
+    await clickHeader(t("header.terrain.water"));
+    expect(tool(t("terrain.tool.shallowWater")).getAttribute("aria-pressed")).toBe("true");
+    await clickHeader(t("header.terrain.ground"));
+    expect(tool(t("terrain.tool.smooth")).getAttribute("aria-pressed")).toBe("true");
+  });
+
   test("the table is off until the experimental features are on", async () => {
     await openApp();
     expect(

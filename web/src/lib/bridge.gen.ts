@@ -53,6 +53,27 @@ export type BlockView = {
   functions: FunctionView[];
 };
 
+/** A brush's outline; it goes to and from the page by its name. */
+export type BrushShape = "Circle" | "Square";
+
+/** A camera to make or change in the Terrain Editor, in the game's terms. */
+export type CameraArgs = {
+  /** The camera's number, from 1; 0 for a new one. */
+  number: number;
+  /** The x it looks at. */
+  x: number;
+  /** The y it looks at. */
+  y: number;
+  /** Which way it looks, in degrees counter-clockwise from east (90 looks north). */
+  rotation: number;
+  /** How it tilts, in degrees (304 looks 56 degrees down). */
+  angleOfAttack: number;
+  /** How far it stands from what it looks at. */
+  distance: number;
+  /** Its name; null keeps it (a new one's own). */
+  name?: string | null;
+};
+
 /** A camera, as the view draws and picks it. */
 export type CameraMark = {
   /** Its name. */
@@ -237,6 +258,18 @@ export type ChoiceList = {
   store: string;
   /** The values, in World Editor's order. */
   entries: ChoiceEntry[];
+};
+
+/** A cliff type the map lists, which the cliff tools offer. */
+export type CliffKind = {
+  /** Its number in the map's list, what a corner's cliff type holds. */
+  number: number;
+  /** Its id in `TerrainArt\CliffTypes.slk`, `CLdi`. */
+  id: string;
+  /** Its name, from World Editor's strings. */
+  name: string;
+  /** Its texture's game path, for a picture of it. */
+  texture: string;
 };
 
 /** A cliff or ramp model on a tile. */
@@ -506,6 +539,21 @@ export type GameDataState = {
   game: string | null;
 };
 
+/** A tile the paint brush offers: the tileset's, then any other the map lists. */
+export type GroundTile = {
+  /** Its id in `TerrainArt\Terrain.slk`, `Idrt`. */
+  id: string;
+  /** Its name, `Dirt`. */
+  name: string;
+  /** Its texture's game path in the graphics mode asked, for a picture of it. */
+  texture: string;
+  /** Whether the map lists it already. */
+  inMap: boolean;
+};
+
+/** What a ground brush does to the corners under it; it goes to and from the page by its name. */
+export type GroundTool = "Paint" | "Raise" | "Lower" | "Plateau" | "Smooth" | "CliffUp" | "CliffDown" | "CliffLevel" | "Ramp" | "ShallowWater" | "DeepWater";
+
 /** One search result: an object, or a field of a kind. */
 export type Hit = {
   /** The kind. */
@@ -596,6 +644,14 @@ export type MapInfo = {
 
 /** What a map's scripts are written in. */
 export type MapLanguage = "jass" | "lua";
+
+/** The map's regions and cameras, as the view draws them. */
+export type MapMarks = {
+  /** The regions, numbered from 1 in the file's order. */
+  regions: RegionMark[];
+  /** The cameras, numbered from 1 in the file's order. */
+  cameras: CameraMark[];
+};
 
 /** The map's game data option, World Editor's Data Set and Data Version, and the tables the game reads under it (see docs/game-facts.md in wc3-cs, "Object data", seen 10-18). */
 export type MapOptions = {
@@ -761,6 +817,31 @@ export type PathArgs = {
   path: string;
 };
 
+/** A thing to place in the Terrain Editor. */
+export type PlaceArgs = {
+  /** What kind of thing. */
+  kind: PlaceKind;
+  /** Its type's id, `hfoo`. */
+  typeId: string;
+  /** Where it goes. */
+  x: number;
+  /** Where it goes. */
+  y: number;
+  /** The player a unit belongs to: 0 for player 1, 24 Neutral Hostile, 27 Neutral Passive. */
+  owner?: number;
+};
+
+/** What kind of thing can be placed; it goes to and from the page by its name. */
+export type PlaceKind = "Unit" | "Item" | "Destructable" | "Doodad";
+
+/** A player a placed unit can belong to: one of the map's, or a neutral one. */
+export type PlacePlayer = {
+  /** The player's number in the unit file: 0 for player 1, 24 Neutral Hostile, 27 Neutral Passive. */
+  number: number;
+  /** The player's name: the map's, or the neutral player's. */
+  name: string;
+};
+
 /** A thing placed on the map, as the view draws and picks it. */
 export type PlacedThing = {
   /** Its number, from 1, in the order of the list: the doodad file's, then the unit file's. */
@@ -827,6 +908,22 @@ export type Reference = {
   name: string;
   /** The labels of the fields that name the other object, once each, in field order. */
   fields: string[];
+};
+
+/** A region to make or change in the Terrain Editor. */
+export type RegionArgs = {
+  /** The region's number, from 1; 0 for a new one. */
+  number: number;
+  /** Its left edge. */
+  left: number;
+  /** Its bottom edge. */
+  bottom: number;
+  /** Its right edge. */
+  right: number;
+  /** Its top edge. */
+  top: number;
+  /** Its name; null keeps it (a new one's own). */
+  name?: string | null;
 };
 
 /** A region, as the view draws and picks it. */
@@ -913,6 +1010,10 @@ export type SessionState = {
   dirty: boolean;
   /** How many objects differ from the map as opened or last saved (see Session.ChangedObjects). */
   changedObjects: number;
+  /** Goes up with every change to the terrain (TerrainEditor.Version), so the map view can redraw after an undo or redo; 0 before the Terrain Editor first changes it. */
+  terrainVersion: number;
+  /** True when the terrain differs from the map's as opened or last saved. */
+  terrainChanged: boolean;
 };
 
 /** Cells to set as one edit. */
@@ -1061,6 +1162,46 @@ export type TerminalWriteArgs = {
   text: string;
 };
 
+/** The part of the terrain a stroke changed (TerrainPatch), its bytes as base64 for the bridge. */
+export type TerrainChange = {
+  /** The first corner's column. */
+  left: number;
+  /** The first corner's row. */
+  bottom: number;
+  /** How many columns of corners; 0 when nothing changed. */
+  columns: number;
+  /** How many rows of corners. */
+  rows: number;
+  /** The bytes `TerrainBytes.Patch` writes, as base64. */
+  bytes: string;
+  /** True when the map's list of tiles grew: the view reads the whole scene again. */
+  tiles: boolean;
+  /** True when cliffs, ramps or water changed: the view asks for the cliff models once the stroke ends. */
+  cliffs: boolean;
+};
+
+/** One step of a ground brush's stroke in the Terrain Editor. */
+export type TerrainStrokeArgs = {
+  /** What the brush does. */
+  tool: GroundTool;
+  /** Where it is used, each an x and a y, in the order the mouse passed them. */
+  points: number[][];
+  /** The brush's outline. */
+  shape: BrushShape;
+  /** How many corners across the brush is, 1 to 8. */
+  size: number;
+  /** How far a raise or lower moves the ground in the middle at each point, in game units. */
+  strength: number;
+  /** The tile a paint gives, by its id (`Ldrt`); null for the other tools. */
+  tile: string | null;
+  /** True for a stroke's first step: the one before it, if still open, is closed. */
+  first: boolean;
+  /** The graphics mode the map view draws in: `sd`, `hd` or `de`. */
+  mode?: string;
+  /** The cliff type a cliff tool gives: its number in the map's list. */
+  cliffType?: number;
+};
+
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {
   /** Its id in `TerrainArt\Terrain.slk`, `Ldrt`; `blight` for the blight. */
@@ -1071,12 +1212,48 @@ export type TerrainTexture = {
   extended: boolean;
 };
 
+/** What the undos and redos since the page last asked changed, for it to redraw just that. */
+export type TerrainUndone = {
+  /** The part of the terrain they changed, as a stroke's; no columns when none. */
+  ground: TerrainChange;
+  /** True when placed things changed: the view asks for them again. */
+  things: boolean;
+  /** True when regions or cameras changed: the view asks for them again. */
+  marks: boolean;
+  /** The terrain's version (TerrainEditor.Version) this answer brings the view to. */
+  version: number;
+};
+
 /** A piece of a sentence: text, and when it is a parameter the parameter. */
 export type TextPart = {
   /** The text shown. */
   text: string;
   /** The parameter it shows; null for plain text. */
   parameter: ParameterView | null;
+};
+
+/** A placed thing to change, by its number (see `terrainThings`), with what to change. */
+export type ThingArgs = {
+  /** The thing's number, from 1. */
+  number: number;
+  /** Where a move takes it. */
+  x?: number;
+  /** Where a move takes it. */
+  y?: number;
+  /** How far a turn turns it, counter-clockwise. */
+  degrees?: number;
+  /** The scale a resize gives a doodad or destructable. */
+  scale?: number;
+  /** The player a unit is given to. */
+  owner?: number;
+};
+
+/** What a change to a placed thing left: the thing's number and the terrain's version after it. */
+export type ThingChange = {
+  /** The thing's number: a new one's for a place. */
+  number: number;
+  /** The terrain's version (TerrainEditor.Version) after the change. */
+  version: number;
 };
 
 /** What kind of thing is placed; it goes to the page by its name (`StartLocation`). */
@@ -1369,6 +1546,25 @@ export type Commands = {
   table: { args: TableArgs; answer: TableRow[] };
   terminalShells: { args: NoArgs; answer: Shell[] };
   terminalStart: { args: TerminalStartArgs; answer: TerminalStarted };
+  terrainCamera: { args: CameraArgs; answer: ThingChange };
+  terrainCameraRemove: { args: ThingArgs; answer: ThingChange };
+  terrainCliffTypes: { args: MapSceneArgs; answer: CliffKind[] };
+  terrainCliffs: { args: MapSceneArgs; answer: CliffPiece[] };
+  terrainMarks: { args: NoArgs; answer: MapMarks };
+  terrainMove: { args: ThingArgs; answer: ThingChange };
+  terrainOwn: { args: ThingArgs; answer: ThingChange };
+  terrainPlace: { args: PlaceArgs; answer: ThingChange };
+  terrainPlayers: { args: NoArgs; answer: PlacePlayer[] };
+  terrainRegion: { args: RegionArgs; answer: ThingChange };
+  terrainRegionRemove: { args: ThingArgs; answer: ThingChange };
+  terrainRemove: { args: ThingArgs; answer: ThingChange };
+  terrainResize: { args: ThingArgs; answer: ThingChange };
+  terrainStroke: { args: TerrainStrokeArgs; answer: TerrainChange };
+  terrainStrokeEnd: { args: NoArgs; answer: null };
+  terrainThings: { args: MapSceneArgs; answer: PlacedThing[] };
+  terrainTiles: { args: MapSceneArgs; answer: GroundTile[] };
+  terrainTurn: { args: ThingArgs; answer: ThingChange };
+  terrainUndone: { args: MapSceneArgs; answer: TerrainUndone };
   tree: { args: KindArgs; answer: TreeEntry[] };
   trigger: { args: IdArgs; answer: TriggerView };
   triggerAdd: { args: TriggerAddArgs; answer: NewTriggerItem };

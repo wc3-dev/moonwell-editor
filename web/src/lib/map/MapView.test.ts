@@ -4,18 +4,42 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { later } from "../../test/fakeApp.ts";
 import { t } from "../text.ts";
 import MapView from "./MapView.svelte";
+import MapViewHost from "./MapViewHost.test.svelte";
 import type { MapSceneView, PlacedThing } from "./scene.ts";
+import { terrainTools } from "./terrainTools.svelte.ts";
 
 const fake = vi.hoisted(() => ({
   scenes: new Map<string, Promise<unknown>>(),
   hosts: 0,
   selectMarks: 0,
   highlights: 0,
+  reads: 0,
+  patched: 0,
+  cliffAsks: 0,
+  undone: { left: 0, bottom: 0, columns: 0, rows: 0, bytes: "", tiles: false, cliffs: false },
 }));
 
 vi.mock("../api.ts", async (original) => ({
   ...(await original<typeof import("../api.ts")>()),
-  mapScene: (mode: string) => fake.scenes.get(mode),
+  mapScene: (mode: string) => {
+    fake.reads++;
+    return fake.scenes.get(mode);
+  },
+  terrainStroke: async () => ({
+    left: 0,
+    bottom: 0,
+    columns: 0,
+    rows: 0,
+    bytes: "",
+    tiles: false,
+    cliffs: true,
+  }),
+  terrainStrokeEnd: async () => null,
+  terrainCliffs: async () => {
+    fake.cliffAsks++;
+    return [];
+  },
+  terrainUndone: async () => ({ ground: fake.undone, things: false, marks: false, version: 1 }),
   terrainUrl: (mode: string) => `terrain/${mode}`,
 }));
 
@@ -35,11 +59,16 @@ vi.mock("./gl/renderer.ts", () => ({
     moving = false;
     draw(): void {}
     setLayers(): void {}
+    setBrush(): void {}
     setHighlight(): void {
       fake.highlights++;
     }
     selectMark(): void {
       fake.selectMarks++;
+    }
+    setCliffs(): void {}
+    terrainChanged(): void {
+      fake.patched++;
     }
     pickAt(): number {
       return 1;
@@ -88,6 +117,9 @@ beforeEach(() => {
   fake.hosts = 0;
   fake.selectMarks = 0;
   fake.highlights = 0;
+  fake.reads = 0;
+  fake.patched = 0;
+  fake.cliffAsks = 0;
   globalThis.ResizeObserver = NoResizeObserver as never;
   vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) =>
     setTimeout(() => draw(performance.now())),
@@ -135,9 +167,10 @@ test("hovering moves the highlight and leaves the regions' lines alone", async (
   fake.scenes.set("sd", Promise.resolve(scene()));
   render(MapView, { mode: "sd" });
   await waitFor(() => expect(fake.hosts).toBe(1));
+  const [highlights, selectMarks] = [fake.highlights, fake.selectMarks];
   await fireEvent.pointerMove(screen.getByLabelText(t("main.map")), { clientX: 5, clientY: 5 });
-  await waitFor(() => expect(fake.highlights).toBeGreaterThan(0));
-  expect(fake.selectMarks).toBe(0);
+  await waitFor(() => expect(fake.highlights).toBeGreaterThan(highlights));
+  expect(fake.selectMarks).toBe(selectMarks);
 });
 
 test.each([
@@ -150,4 +183,39 @@ test.each([
   await waitFor(() => expect(fake.hosts).toBe(1));
   await fireEvent.pointerMove(screen.getByLabelText(t("main.map")), { clientX: 5, clientY: 5 });
   await waitFor(() => expect(screen.getByText(new RegExp(shown))).toBeTruthy());
+});
+
+test("an undo of a stroke redraws the part it touched, without reading the map again", async () => {
+  // A 1 by 1 patch of corner (1, 1): its head, then three floats.
+  const patch = new ArrayBuffer(16 + 12);
+  new Int32Array(patch, 0, 4).set([1, 1, 1, 1]);
+  const bytes = btoa(String.fromCharCode(...new Uint8Array(patch)));
+  fake.undone = { left: 1, bottom: 1, columns: 1, rows: 1, bytes, tiles: false, cliffs: false };
+  fake.scenes.set("sd", Promise.resolve(scene()));
+  const view = render(MapViewHost, { terrainVersion: 0 });
+  await waitFor(() => expect(fake.hosts).toBe(1));
+  await view.rerender({ terrainVersion: 1 });
+  await waitFor(() => expect(fake.patched).toBe(1));
+  await settled();
+  expect(fake.reads).toBe(1);
+  expect(fake.hosts).toBe(1);
+});
+
+test("a cliff stroke shows its cliff models as it goes, not only once the button is up", async () => {
+  fake.scenes.set("sd", Promise.resolve(scene()));
+  render(MapView, { mode: "sd" });
+  await waitFor(() => expect(fake.hosts).toBe(1));
+  terrainTools.group = "cliffs";
+  terrainTools.tool = "CliffUp";
+  HTMLCanvasElement.prototype.setPointerCapture = () => {};
+  try {
+    await fireEvent.pointerDown(screen.getByLabelText(t("main.map")), {
+      button: 0,
+      clientX: 0.5,
+      clientY: 0.5,
+    });
+    await waitFor(() => expect(fake.cliffAsks).toBeGreaterThan(0));
+  } finally {
+    terrainTools.group = null;
+  }
 });

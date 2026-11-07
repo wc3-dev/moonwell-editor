@@ -7,24 +7,38 @@ import type {
   About,
   AssetList,
   AssetListKind,
+  CameraArgs,
   CellEdit,
   CellsChanged,
   ChoiceList,
+  CliffKind,
+  CliffPiece,
   CloseRequest,
   Column,
   CurrentMap,
   FieldDescription,
+  GroundTile,
   Hit,
   Kind,
   MapInfo,
+  MapMarks,
   MapSceneView,
   ObjectView,
+  PlaceArgs,
+  PlacedThing,
+  PlacePlayer,
   RecentMap,
   Reference,
+  RegionArgs,
   SaveReport,
   SessionState,
   Startup,
   TableRow,
+  TerrainChange,
+  TerrainStrokeArgs,
+  TerrainUndone,
+  ThingArgs,
+  ThingChange,
   TreeEntry,
   WindowState,
 } from "./bridge.gen.ts";
@@ -331,6 +345,88 @@ export function assetList(kind: AssetListKind, mode: string): Promise<AssetList>
  */
 export function mapScene(mode: string): Promise<MapSceneView> {
   return call("mapScene", { mode });
+}
+
+/**
+ * Uses a ground brush once more in the Terrain Editor: the app changes the terrain and answers with the part the view
+ * redraws. A stroke's first step has `first` set; `terrainStrokeEnd` closes it as one undo step.
+ */
+export function terrainStroke(args: TerrainStrokeArgs): Promise<TerrainChange> {
+  return call("terrainStroke", args);
+}
+
+/** Closes the open ground stroke as one undo step. */
+export function terrainStrokeEnd(): Promise<null> {
+  return call("terrainStrokeEnd");
+}
+
+/** What the undos and redos since the view last asked changed, so it redraws just that. */
+export function terrainUndone(mode: string): Promise<TerrainUndone> {
+  return call("terrainUndone", { mode });
+}
+
+/** The map's cliff types, which the cliff tools offer, in a graphics mode. */
+export function terrainCliffTypes(mode: string): Promise<CliffKind[]> {
+  return call("terrainCliffTypes", { mode });
+}
+
+/** The cliff and ramp models as the terrain has them now, after a cliff or water stroke. */
+export function terrainCliffs(mode: string): Promise<CliffPiece[]> {
+  return call("terrainCliffs", { mode });
+}
+
+/** The placed things as the view draws them now, after a change to one. */
+export function terrainThings(mode: string): Promise<PlacedThing[]> {
+  return call("terrainThings", { mode });
+}
+
+/** The players a placed unit can belong to: the map's, then the neutral ones. */
+export function terrainPlayers(): Promise<PlacePlayer[]> {
+  return call("terrainPlayers");
+}
+
+/** Places a thing in the Terrain Editor: one undo step. */
+export function terrainPlace(args: PlaceArgs): Promise<ThingChange> {
+  return call("terrainPlace", args);
+}
+
+/** The changes to a placed thing, each one undo step: `args.number` is the thing's (see terrainThings). */
+export const terrainThing = {
+  move: (args: ThingArgs): Promise<ThingChange> => call("terrainMove", args),
+  turn: (args: ThingArgs): Promise<ThingChange> => call("terrainTurn", args),
+  resize: (args: ThingArgs): Promise<ThingChange> => call("terrainResize", args),
+  own: (args: ThingArgs): Promise<ThingChange> => call("terrainOwn", args),
+  remove: (args: ThingArgs): Promise<ThingChange> => call("terrainRemove", args),
+};
+
+/** The regions and cameras as the view draws them now, after a change to one. */
+export function terrainMarks(): Promise<MapMarks> {
+  return call("terrainMarks");
+}
+
+/** Makes a region (number 0) or changes one, as one undo step. */
+export function terrainRegion(args: RegionArgs): Promise<ThingChange> {
+  return call("terrainRegion", args);
+}
+
+/** Removes region `number`, as one undo step. */
+export function terrainRegionRemove(number: number): Promise<ThingChange> {
+  return call("terrainRegionRemove", { number });
+}
+
+/** Makes a camera (number 0) or changes one, as one undo step. */
+export function terrainCamera(args: CameraArgs): Promise<ThingChange> {
+  return call("terrainCamera", args);
+}
+
+/** Removes camera `number`, as one undo step. */
+export function terrainCameraRemove(number: number): Promise<ThingChange> {
+  return call("terrainCameraRemove", { number });
+}
+
+/** The tiles the paint brush offers in a graphics mode: the tileset's, then the map's others. */
+export function terrainTiles(mode: string): Promise<GroundTile[]> {
+  return call("terrainTiles", { mode });
 }
 
 /** The URL of the terrain bytes of the last `mapScene` in a graphics mode (404 before one). */

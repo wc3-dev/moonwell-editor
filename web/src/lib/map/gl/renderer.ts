@@ -40,13 +40,13 @@ type PickTarget = {
 export class MapRenderer {
   private readonly ground: GroundLayer;
   private readonly water: WaterLayer;
-  private readonly cliffs: ModelLayer;
+  private cliffs: ModelLayer;
   private readonly things: ModelLayer;
   private readonly markers: MarkerLayer;
   private readonly highlight: MarkerLayer;
   private readonly marks: MarksLayer;
   /** The things drawn as markers: those without a model, and those whose model draws nothing. */
-  private readonly marked: PlacedThing[];
+  private marked: PlacedThing[];
   /** The tileset's terrain light (ground and cliffs) and unit light (things) at noon. */
   private readonly terrainLight: Lighting;
   private readonly unitLight: Lighting;
@@ -54,14 +54,14 @@ export class MapRenderer {
   private readonly shadowMap: ShadowMap | null;
   private readonly noShadow: ShadowMap;
   /** Classic's unit shadow pictures; null in HD and Definitive Edition, which cast shadows instead. */
-  private readonly unitShadows: UnitShadowLayer | null;
+  private unitShadows: UnitShadowLayer | null;
   private layers: Layers = allLayers;
   private pickTarget: PickTarget | null = null;
   private stopped = false;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    readonly scene: MapSceneView,
+    public scene: MapSceneView,
     readonly terrain: Terrain,
     /** The asset host's URL of a game or map file. */
     private readonly url: (path: string) => string,
@@ -181,6 +181,48 @@ export class MapRenderer {
   /** Draws a white diamond over each of these things (the one under the mouse, the one selected). */
   setHighlight(things: readonly PlacedThing[]): void {
     this.highlight.mark(things, [1, 1, 1]);
+    this.changed();
+  }
+
+  /** Draws the terrain as it is now, after an edit changed its corners (see patchTerrain). */
+  terrainChanged(): void {
+    this.ground.refresh();
+    this.water.refresh();
+    this.marks.refresh();
+    this.changed();
+  }
+
+  /** Draws `pieces` as the cliff and ramp models, after a cliff or water stroke changed them; those near `near` load first. */
+  setCliffs(pieces: MapSceneView["cliffs"], near: [number, number]): void {
+    void this.cliffs
+      .replace(cliffBatches({ ...this.scene, cliffs: pieces }), near)
+      .then(this.changed);
+    this.changed();
+  }
+
+  /** Draws `regions` and `cameras`, after a change to one. */
+  setMarks(regions: MapSceneView["regions"], cameras: MapSceneView["cameras"]): void {
+    this.scene = { ...this.scene, regions: [...regions], cameras: [...cameras] };
+    this.marks.setMarks(regions, cameras);
+    this.changed();
+  }
+
+  /** Draws `things` as the placed things, after a change to one; those near `near` load first. */
+  setThings(things: readonly PlacedThing[], near: [number, number]): void {
+    this.scene = { ...this.scene, things: [...things] };
+    this.marked = things.filter((thing) => !thing.model);
+    this.markShown();
+    this.unitShadows?.dispose();
+    this.unitShadows = this.terrainLight.pbr
+      ? null
+      : new UnitShadowLayer(this.gl, things, this.terrain);
+    void this.things.replace(thingBatches(things), near).then(this.changed);
+    this.changed();
+  }
+
+  /** Draws a terrain brush's outline on the ground; null for none. */
+  setBrush(outline: readonly [number, number][] | null): void {
+    this.marks.setBrush(outline);
     this.changed();
   }
 

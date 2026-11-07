@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MoonwellEditor.Files;
+using MoonwellEditor.Map;
 using MoonwellEditor.Model;
 
 namespace MoonwellEditor.App;
@@ -100,6 +101,64 @@ public sealed record AssetListArgs(AssetListKind Kind, string Mode = "de");
 /// <summary>The map view's scene to build.</summary>
 /// <param name="Mode">The graphics mode: <c>sd</c>, <c>hd</c> or <c>de</c>.</param>
 public sealed record MapSceneArgs(string Mode = "de");
+
+/// <summary>One step of a ground brush's stroke in the Terrain Editor.</summary>
+/// <param name="Tool">What the brush does.</param>
+/// <param name="Points">Where it is used, each an x and a y, in the order the mouse passed them.</param>
+/// <param name="Shape">The brush's outline.</param>
+/// <param name="Size">How many corners across the brush is, 1 to 8.</param>
+/// <param name="Strength">How far a raise or lower moves the ground in the middle at each point, in game units.</param>
+/// <param name="Tile">The tile a paint gives, by its id (<c>Ldrt</c>); null for the other tools.</param>
+/// <param name="First">True for a stroke's first step: the one before it, if still open, is closed.</param>
+/// <param name="Mode">The graphics mode the map view draws in: <c>sd</c>, <c>hd</c> or <c>de</c>.</param>
+/// <param name="CliffType">The cliff type a cliff tool gives: its number in the map's list.</param>
+public sealed record TerrainStrokeArgs(
+    GroundTool Tool,
+    IReadOnlyList<float[]> Points,
+    BrushShape Shape,
+    int Size,
+    float Strength,
+    string? Tile,
+    bool First,
+    string Mode = "de",
+    int CliffType = 0);
+
+/// <summary>A thing to place in the Terrain Editor.</summary>
+/// <param name="Kind">What kind of thing.</param>
+/// <param name="TypeId">Its type's id, <c>hfoo</c>.</param>
+/// <param name="X">Where it goes.</param>
+/// <param name="Y">Where it goes.</param>
+/// <param name="Owner">The player a unit belongs to: 0 for player 1, 24 Neutral Hostile, 27 Neutral Passive.</param>
+public sealed record PlaceArgs(PlaceKind Kind, string TypeId, float X, float Y, int Owner = 0);
+
+/// <summary>A placed thing to change, by its number (see <c>terrainThings</c>), with what to change.</summary>
+/// <param name="Number">The thing's number, from 1.</param>
+/// <param name="X">Where a move takes it.</param>
+/// <param name="Y">Where a move takes it.</param>
+/// <param name="Degrees">How far a turn turns it, counter-clockwise.</param>
+/// <param name="Scale">The scale a resize gives a doodad or destructable.</param>
+/// <param name="Owner">The player a unit is given to.</param>
+public sealed record ThingArgs(int Number, float X = 0, float Y = 0, float Degrees = 0, float Scale = 1, int Owner = 0);
+
+/// <summary>A region to make or change in the Terrain Editor.</summary>
+/// <param name="Number">The region's number, from 1; 0 for a new one.</param>
+/// <param name="Left">Its left edge.</param>
+/// <param name="Bottom">Its bottom edge.</param>
+/// <param name="Right">Its right edge.</param>
+/// <param name="Top">Its top edge.</param>
+/// <param name="Name">Its name; null keeps it (a new one's own).</param>
+public sealed record RegionArgs(int Number, float Left, float Bottom, float Right, float Top, string? Name = null);
+
+/// <summary>A camera to make or change in the Terrain Editor, in the game's terms.</summary>
+/// <param name="Number">The camera's number, from 1; 0 for a new one.</param>
+/// <param name="X">The x it looks at.</param>
+/// <param name="Y">The y it looks at.</param>
+/// <param name="Rotation">Which way it looks, in degrees counter-clockwise from east (90 looks north).</param>
+/// <param name="AngleOfAttack">How it tilts, in degrees (304 looks 56 degrees down).</param>
+/// <param name="Distance">How far it stands from what it looks at.</param>
+/// <param name="Name">Its name; null keeps it (a new one's own).</param>
+public sealed record CameraArgs(
+    int Number, float X, float Y, float Rotation, float AngleOfAttack, float Distance, string? Name = null);
 
 /// <summary>A map's path.</summary>
 /// <param name="Path">The map folder's or archive file's path.</param>

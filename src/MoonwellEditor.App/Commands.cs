@@ -3,6 +3,7 @@ using MoonwellEditor.Files;
 using MoonwellEditor.Map;
 using MoonwellEditor.Model;
 using MoonwellEditor.Triggers;
+using Brush = MoonwellEditor.Map.Brush;
 using ChoiceList = MoonwellEditor.GameData.ChoiceList;
 using Data = MoonwellEditor.GameData.GameData;
 
@@ -24,7 +25,36 @@ public sealed record GameDataState(string? Source, bool Loaded, string? Error, i
 /// <param name="ChangedObjects">
 /// How many objects differ from the map as opened or last saved (see <see cref="Session.ChangedObjects"/>).
 /// </param>
-public sealed record SessionState(bool Dirty, int ChangedObjects);
+/// <param name="TerrainVersion">
+/// Goes up with every change to the terrain (<see cref="TerrainEditor.Version"/>), so the map view can redraw after an
+/// undo or redo; 0 before the Terrain Editor first changes it.
+/// </param>
+/// <param name="TerrainChanged">True when the terrain differs from the map's as opened or last saved.</param>
+public sealed record SessionState(bool Dirty, int ChangedObjects, int TerrainVersion = 0, bool TerrainChanged = false);
+
+/// <summary>What a change to a placed thing left: the thing's number and the terrain's version after it.</summary>
+/// <param name="Number">The thing's number: a new one's for a place.</param>
+/// <param name="Version">The terrain's version (<see cref="TerrainEditor.Version"/>) after the change.</param>
+public sealed record ThingChange(int Number, int Version);
+
+/// <summary>
+/// The part of the terrain a stroke changed (<see cref="TerrainPatch"/>), its bytes as base64 for the bridge.
+/// </summary>
+/// <param name="Left">The first corner's column.</param>
+/// <param name="Bottom">The first corner's row.</param>
+/// <param name="Columns">How many columns of corners; 0 when nothing changed.</param>
+/// <param name="Rows">How many rows of corners.</param>
+/// <param name="Bytes">The bytes <c>TerrainBytes.Patch</c> writes, as base64.</param>
+/// <param name="Tiles">True when the map's list of tiles grew: the view reads the whole scene again.</param>
+/// <param name="Cliffs">True when cliffs, ramps or water changed: the view asks for the cliff models once the stroke ends.</param>
+public sealed record TerrainChange(int Left, int Bottom, int Columns, int Rows, string Bytes, bool Tiles, bool Cliffs);
+
+/// <summary>What the undos and redos since the page last asked changed, for it to redraw just that.</summary>
+/// <param name="Ground">The part of the terrain they changed, as a stroke's; no columns when none.</param>
+/// <param name="Things">True when placed things changed: the view asks for them again.</param>
+/// <param name="Marks">True when regions or cameras changed: the view asks for them again.</param>
+/// <param name="Version">The terrain's version (<see cref="TerrainEditor.Version"/>) this answer brings the view to.</param>
+public sealed record TerrainUndone(TerrainChange Ground, bool Things, bool Marks, int Version);
 
 /// <summary>What the <c>closeRequested</c> event carries.</summary>
 /// <param name="Dirty">True when the window saw the map with unsaved edits.</param>
@@ -149,6 +179,7 @@ public sealed partial class Commands
 
     // The terrain bytes of the last map scene, for the page's /terrain request; null before one.
     private TerrainCopy? _terrain;
+    private TerrainEditor? _terrainEditor;
 
     /// <summary>Makes the commands.</summary>
     /// <param name="home">The .moonwell folder: where the Warcraft III folder chosen and the recent maps are kept.</param>
@@ -397,6 +428,30 @@ public sealed partial class Commands
         CommandEntry.Do("uiScale", (Commands c, UiScaleArgs a) => c.UiScale(a.Percent)),
         CommandEntry.Of("assetList", (Commands c, AssetListArgs a) => c.AssetsOf(a.Kind, a.Mode)),
         CommandEntry.Of("mapScene", (Commands c, MapSceneArgs a) => c.MapSceneOf(a.Mode)),
+        CommandEntry.Of("terrainStroke", (Commands c, TerrainStrokeArgs a) => c.TerrainStroke(a)),
+        CommandEntry.Do("terrainStrokeEnd", (Commands c) => c.EndStroke()),
+        CommandEntry.Of("terrainUndone", (Commands c, MapSceneArgs a) => c.TerrainUndone(Checked(a.Mode))),
+        CommandEntry.Of("terrainTiles", (Commands c, MapSceneArgs a) => c.Ground().Tiles(Checked(a.Mode))),
+        CommandEntry.Of("terrainCliffs", (Commands c, MapSceneArgs a) => c.Ground().CliffPieces(Checked(a.Mode))),
+        CommandEntry.Of("terrainThings", (Commands c, MapSceneArgs a) => c.Ground().Things(Checked(a.Mode))),
+        CommandEntry.Of("terrainPlayers", (Commands c) => c.Ground().Players()),
+        CommandEntry.Of("terrainMarks", (Commands c) => c.Ground().Marks()),
+        CommandEntry.Of("terrainRegion", (Commands c, RegionArgs a) =>
+            c.Thing(editor => editor.SetRegion(a.Number, a.Left, a.Bottom, a.Right, a.Top, a.Name))),
+        CommandEntry.Of("terrainRegionRemove", (Commands c, ThingArgs a) =>
+            c.Thing(editor => editor.RemoveRegion(a.Number), a.Number)),
+        CommandEntry.Of("terrainCamera", (Commands c, CameraArgs a) =>
+            c.Thing(editor => editor.SetCamera(a.Number, a.X, a.Y, a.Rotation, a.AngleOfAttack, a.Distance, a.Name))),
+        CommandEntry.Of("terrainCameraRemove", (Commands c, ThingArgs a) =>
+            c.Thing(editor => editor.RemoveCamera(a.Number), a.Number)),
+        CommandEntry.Of("terrainPlace", (Commands c, PlaceArgs a) =>
+            c.Thing(editor => editor.Place(a.Kind, a.TypeId, a.X, a.Y, a.Owner))),
+        CommandEntry.Of("terrainMove", (Commands c, ThingArgs a) => c.Thing(editor => editor.Move(a.Number, a.X, a.Y), a.Number)),
+        CommandEntry.Of("terrainTurn", (Commands c, ThingArgs a) => c.Thing(editor => editor.Turn(a.Number, a.Degrees), a.Number)),
+        CommandEntry.Of("terrainResize", (Commands c, ThingArgs a) => c.Thing(editor => editor.Resize(a.Number, a.Scale), a.Number)),
+        CommandEntry.Of("terrainOwn", (Commands c, ThingArgs a) => c.Thing(editor => editor.Own(a.Number, a.Owner), a.Number)),
+        CommandEntry.Of("terrainRemove", (Commands c, ThingArgs a) => c.Thing(editor => editor.Remove(a.Number), a.Number)),
+        CommandEntry.Of("terrainCliffTypes", (Commands c, MapSceneArgs a) => c.Ground().CliffTypes(Checked(a.Mode))),
         CommandEntry.Of("recentMaps", (Commands c) => c.RecentMaps()),
         CommandEntry.Of("forgetMap", (Commands c, PathArgs a) => c.ForgetMap(a.Path)),
     ];
@@ -679,15 +734,95 @@ public sealed partial class Commands
     private MapSceneView MapSceneOf(string mode)
     {
         var session = Map();
-        if (mode is not ("sd" or "hd" or "de"))
+        Checked(mode);
+        var assets = Assets ?? throw new CommandException(ErrorCode.NoAssets, Texts.Get("app.assets.none"));
+        var edited = _terrainEditor is { } editor && session.Holds(editor) ? editor : null;
+        var (view, terrain) = MapScene.Build(_store!, session, assets, mode, edited);
+        Volatile.Write(ref _terrain, new TerrainCopy(mode, terrain));
+        return view;
+    }
+
+    private static string Checked(string mode) => mode is "sd" or "hd" or "de"
+        ? mode
+        : throw BadRequest($"The graphics mode {mode} is not sd, hd or de.");
+
+    // The open map's Terrain Editor: made the first time a terrain tool needs it, and again after a reload.
+    private TerrainEditor Ground()
+    {
+        var session = Map();
+        if (_terrainEditor is { } editor && session.Holds(editor))
         {
-            throw BadRequest($"The graphics mode {mode} is not sd, hd or de.");
+            return editor;
         }
 
         var assets = Assets ?? throw new CommandException(ErrorCode.NoAssets, Texts.Get("app.assets.none"));
-        var (view, terrain) = MapScene.Build(_store!, session, assets, mode);
-        Volatile.Write(ref _terrain, new TerrainCopy(mode, terrain));
-        return view;
+        try
+        {
+            _terrainEditor = TerrainEditor.Open(session, _store!, assets);
+        }
+        catch (InvalidDataException exception)
+        {
+            throw new CommandException(ErrorCode.MapFile, exception.Message);
+        }
+
+        return _terrainEditor ?? throw new CommandException(ErrorCode.MapFile, Texts.Get("app.mapView.noTerrain"));
+    }
+
+    private TerrainChange TerrainStroke(TerrainStrokeArgs args)
+    {
+        Checked(args.Mode);
+        var editor = Ground();
+        try
+        {
+            var points = args.Points.Where(point => point.Length == 2).Select(point => (point[0], point[1])).ToList();
+            var brush = new Brush(args.Shape, args.Size, args.Strength);
+            return Sent(editor.Stroke(args.Tool, points, brush, args.Tile, args.Mode, args.First, args.CliffType));
+        }
+        catch (ArgumentException exception)
+        {
+            throw new CommandException(ErrorCode.BadValue, exception.Message);
+        }
+    }
+
+    private TerrainUndone TerrainUndone(string mode)
+    {
+        var editor = Ground();
+        var redrawn = editor.Redrawn(mode);
+        return new TerrainUndone(Sent(redrawn.Ground), redrawn.Things, redrawn.Marks, editor.Version);
+    }
+
+    private static TerrainChange Sent(TerrainPatch patch) => new(
+        patch.Left, patch.Bottom, patch.Columns, patch.Rows, Convert.ToBase64String(patch.Bytes), patch.Tiles, patch.Cliffs);
+
+    // A change to a placed thing, which gives the thing's number; a refused one is the page's mistake to show.
+    private ThingChange Thing(Func<TerrainEditor, int> change)
+    {
+        var editor = Ground();
+        try
+        {
+            var number = change(editor);
+            return Changed(new ThingChange(number, editor.Version));
+        }
+        catch (ArgumentException exception)
+        {
+            throw new CommandException(ErrorCode.BadValue, exception.Message);
+        }
+    }
+
+    private ThingChange Thing(Action<TerrainEditor> change, int number) => Thing(editor =>
+    {
+        change(editor);
+        return number;
+    });
+
+    private void EndStroke()
+    {
+        if (_terrainEditor is { } editor && Map().Holds(editor))
+        {
+            editor.EndStroke();
+        }
+
+        Changed<object?>(null);
     }
 
     private object? UiScale(int percent)
@@ -725,10 +860,11 @@ public sealed partial class Commands
         return result;
     }
 
-    private static SessionState StateOf(Session session)
+    private SessionState StateOf(Session session)
     {
         var (dirty, changed) = session.Standing();
-        return new SessionState(dirty, changed);
+        var terrain = _terrainEditor is { } editor && session.Holds(editor) ? editor : null;
+        return new SessionState(dirty, changed, terrain?.Version ?? 0, terrain != null && dirty && session.Changed(terrain));
     }
 
     private static CommandException BadRequest(string message) => new(ErrorCode.BadRequest, message);

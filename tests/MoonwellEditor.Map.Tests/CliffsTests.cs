@@ -130,4 +130,66 @@ public sealed class CliffsTests(ITestOutputHelper output)
             Assert.All(textures, texture => Assert.NotNull(files.File(texture, mode)));
         }
     }
+
+    [Theory]
+    [InlineData("sd", 2)]
+    [InlineData("hd", 2)]
+    [InlineData("sd", 3)]
+    [InlineData("hd", 3)]
+    public void Three_cliff_ups_in_one_place_have_a_model_for_every_cliff_tile(string mode, int size)
+    {
+        var files = InstallGameFiles.Open();
+        if (files == null)
+        {
+            output.WriteLine(InstallMaps.NoInstall);
+            return;
+        }
+
+        // Gate row E2: Cliff up three times in one place, on Lost Temple's snow cliff.
+        var terrain = Grids.Flat(15, 15);
+        terrain.CliffTypes.Add(War3Net.Build.Environment.CliffType.I_Snow);
+        var brush = new Brush(BrushShape.Square, size, 0);
+        for (var level = 2; level < 5; level++)
+        {
+            GroundTools.Use(terrain, GroundTool.CliffUp, 7 * 128f, 7 * 128f, brush, new StrokeStart(-1, 0, level, 0), _ => { });
+        }
+
+        var (pieces, _) = Cliffs.Of(terrain, files, mode);
+
+        var missing = pieces.Where(piece => files.File(piece.Model, mode) == null).Select(piece => $"{piece.Column},{piece.Row} {piece.Model}");
+        Assert.Empty(missing);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_ramp_brush_across_a_cliff_makes_a_ramp_with_its_two_sides(int size)
+    {
+        var files = InstallGameFiles.Open();
+        if (files == null)
+        {
+            output.WriteLine(InstallMaps.NoInstall);
+            return;
+        }
+
+        // A straight snow cliff: rows 6 and up a level higher. Gate row E1's ramp across it, in the middle.
+        var terrain = Grids.Flat(12, 12);
+        terrain.CliffTypes.Add(War3Net.Build.Environment.CliffType.I_Snow);
+        foreach (var (column, row) in Enumerable.Range(0, 12).SelectMany(column => Enumerable.Range(6, 6).Select(row => (column, row))))
+        {
+            terrain.At(column, row).CliffLevel = 3;
+        }
+
+        GroundTools.Use(
+            terrain, GroundTool.Ramp, 6 * 128f, 5 * 128f, new Brush(BrushShape.Square, size, 0), new StrokeStart(-1, 0, 2, 0), _ => { });
+        var (pieces, _) = Cliffs.Of(terrain, files, "sd");
+
+        var near = pieces.Where(piece => piece.Row is >= 3 and <= 6).Select(piece => $"{piece.Column},{piece.Row} {piece.Model}").ToList();
+        output.WriteLine(string.Join(Environment.NewLine, near));
+        var (first, last) = (6 - (size - 1), 6 + (size - 1));
+        Assert.Equal(2, pieces.Count(piece => piece.Model.Contains("CliffTrans", StringComparison.Ordinal)));
+        Assert.DoesNotContain(pieces, piece => !piece.Model.Contains("CliffTrans", StringComparison.Ordinal)
+            && piece.Column >= first - 1 && piece.Column <= last);
+        Assert.All(pieces, piece => Assert.NotNull(files.File(piece.Model, "sd")));
+    }
 }
