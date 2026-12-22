@@ -63,7 +63,7 @@ public sealed record CornerArea(int Left, int Bottom, int Right, int Top);
 /// </summary>
 public sealed partial class TerrainEditor
 {
-    /// <summary>The most cliff types a map lists: a corner's four bits, whose 15 means none (*claim*, HiveWE).</summary>
+    /// <summary>The most cliff types a map lists: a corner's four bits, whose 15 means none.</summary>
     public const int MostCliffs = 15;
 
     /// <summary>What the map's tileset is made of, and everything it can be made of, in a graphics mode.</summary>

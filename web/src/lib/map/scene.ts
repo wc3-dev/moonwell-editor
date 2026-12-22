@@ -108,6 +108,44 @@ export function patchTerrain(terrain: Terrain, buffer: ArrayBuffer): void {
 }
 
 /**
+ * How the ground is lit at every corner, two numbers each: the fall over the two tiles to its left and right, and over
+ * the two below and above it. The ground's own height always counts; a cliff level's step only along an edge where a
+ * tile is drawn as ground, which is a ramp's. So the ground by a cliff is lit as if the cliff were not there, as the
+ * game lights it (seen in 3.0.1, Classic graphics).
+ */
+export function slopes(terrain: Terrain): Float32Array {
+  const { columns, rows, ground, relief, tiles } = terrain;
+  const across = columns - 1;
+  const falls = new Float32Array(columns * rows * 2);
+  const drawn = (column: number, row: number) =>
+    column >= 0 &&
+    row >= 0 &&
+    column < across &&
+    row < rows - 1 &&
+    ((tiles[row * across + column] ?? 0) & 1) === 1;
+  const fall = (from: number, to: number, stepped: boolean) => {
+    const heights = stepped ? ground : relief;
+    return (heights[from] ?? 0) - (heights[to] ?? 0);
+  };
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const at = row * columns + column;
+      if (column < across) {
+        const step = fall(at, at + 1, drawn(column, row) || drawn(column, row - 1));
+        falls[at * 2] = (falls[at * 2] ?? 0) + step;
+        falls[at * 2 + 2] = (falls[at * 2 + 2] ?? 0) + step;
+      }
+      if (row < rows - 1) {
+        const step = fall(at, at + columns, drawn(column, row) || drawn(column - 1, row));
+        falls[at * 2 + 1] = (falls[at * 2 + 1] ?? 0) + step;
+        falls[(at + columns) * 2 + 1] = (falls[(at + columns) * 2 + 1] ?? 0) + step;
+      }
+    }
+  }
+  return falls;
+}
+
+/**
  * The ground's height at a point: the bilinear blend of its tile's four corners, as the game's GetLocationZ blends
  * them (docs/game-facts.md, 10-28). A point outside the grid reads its edge.
  */

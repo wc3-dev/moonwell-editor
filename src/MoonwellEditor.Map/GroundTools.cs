@@ -280,6 +280,7 @@ public static class GroundTools
     {
         var corners = terrain.TerrainTiles;
         var moved = new Queue<int>();
+        var levelled = new HashSet<int>();
         foreach (var index in indices)
         {
             var corner = corners[index];
@@ -331,9 +332,42 @@ public static class GroundTools
             }
 
             moved.Enqueue(index);
+            levelled.Add(index);
         }
 
-        Follow(terrain, moved, changing);
+        Follow(terrain, moved, index =>
+        {
+            changing(index);
+            levelled.Add(index);
+        });
+        if (tool is not (GroundTool.Ramp or GroundTool.ShallowWater or GroundTool.DeepWater))
+        {
+            GiveType(terrain, levelled, start.CliffType, changing);
+        }
+    }
+
+    // A cliff is of the type its tile's bottom left corner names (see Cliffs), so the cliffs around the corners moved,
+    // left of them and below them too, get the type there.
+    private static void GiveType(MapEnvironment terrain, IEnumerable<int> moved, int type, Action<int> changing)
+    {
+        var columns = (int)terrain.Width + 1;
+        var corners = terrain.TerrainTiles;
+        foreach (var tile in moved.SelectMany(index => new[] { index, index - 1, index - columns, index - columns - 1 }).Distinct())
+        {
+            if (tile < 0 || tile % columns == columns - 1 || tile / columns >= terrain.Height)
+            {
+                continue;
+            }
+
+            var level = corners[tile].CliffLevel;
+            var cliff = corners[tile + 1].CliffLevel != level || corners[tile + columns].CliffLevel != level
+                || corners[tile + columns + 1].CliffLevel != level;
+            if (cliff && corners[tile].CliffTexture != type)
+            {
+                changing(tile);
+                corners[tile].CliffTexture = type;
+            }
+        }
     }
 
     // Moves the corners around each moved one toward its level, so that no two corners of a tile are more than Spread

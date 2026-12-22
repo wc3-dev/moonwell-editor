@@ -172,7 +172,7 @@ export class MapRenderer {
       this.markShown();
       changed();
     };
-    this.cliffs = new ModelLayer(gl, terrain, cliffBatches(scene), url, changed, () => {});
+    this.cliffs = new ModelLayer(gl, terrain, cliffBatches(scene, terrain), url, changed, () => {});
     // A model that arrives may change a ring's size.
     const arrived = () => {
       this.ringsStale = true;
@@ -239,12 +239,12 @@ export class MapRenderer {
     const surface: Lighting = {
       ...this.terrainLight,
       ...frame,
+      baked: layers.shadows && !this.terrainLight.pbr ? this.ground.baked : null,
       overlay,
       wireframe: layers.wireframe,
     };
     const unitLight: Lighting = { ...this.unitLight, ...frame, wireframe: layers.wireframe };
     if (layers.terrain) {
-      this.ground.shadows = layers.shadows;
       this.ground.draw(viewProjection, surface);
       this.cliffs.draw(viewProjection, surface);
       if (layers.shadows && layers.kinds.has("Unit")) this.unitShadows?.draw(viewProjection, fog);
@@ -338,8 +338,8 @@ export class MapRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.viewport(view.x, view.y, view.width, view.height);
     const still = { shadow: this.noSun(), overlay: null, fog: null };
-    const surface = { ...this.terrainLight, ...still };
-    this.ground.shadows = true;
+    const baked = this.terrainLight.pbr ? null : this.ground.baked;
+    const surface = { ...this.terrainLight, ...still, baked };
     this.ground.draw(view.matrix, surface);
     this.cliffs.draw(view.matrix, surface);
     this.things.draw(
@@ -446,7 +446,7 @@ export class MapRenderer {
   /** Draws `pieces` as the cliff and ramp models, after a cliff or water stroke changed them; those near `near` load first. */
   setCliffs(pieces: MapSceneView["cliffs"], near: [number, number]): void {
     void this.cliffs
-      .replace(cliffBatches({ ...this.scene, cliffs: pieces }), near)
+      .replace(cliffBatches({ ...this.scene, cliffs: pieces }, this.terrain), near)
       .then(this.changed);
     this.changed();
   }

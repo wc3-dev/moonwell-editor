@@ -2,7 +2,8 @@
  * Draws models: each batch's copies in one instanced draw a geoset, the solid and alpha-tested geosets first, the
  * blended ones after with the depth left alone. A cliff's vertices stand on the ground beneath them: each is raised by
  * the height (without cliff levels) blended from the four corners of the tile it falls in, as the ground is, so the
- * model meets the ground beside it without a gap. Models
+ * model meets the ground beside it without a gap, and lit without a seam to it or to the next cliff (cliffNormals.ts).
+ * Models
  * load in the background, nearest the camera first; a model that is missing, cannot be read or draws nothing is told
  * to `failed`, and its things become markers. A Classic geoset's team colour is under its texture; an HD geoset's is
  * its texture times the colour where its ORM texture's alpha says (war3-model's HD shader). Each layer is lit by
@@ -19,11 +20,21 @@ import type { Animation } from "../animation.ts";
 import { loadModel, type MapModel, ownGeosets, texturePaths } from "../models.ts";
 import type { Terrain } from "../scene.ts";
 import { type Batch, instanceFloats } from "./batches.ts";
+import { cliffNormals } from "./cliffNormals.ts";
 import { groundReach, modelReach, reliefReach, seen } from "./culling.ts";
-import { type Lighting, lightingUniforms, litGlsl, setLighting } from "./lighting.ts";
+import {
+  type Lighting,
+  lightingUniforms,
+  litGlsl,
+  setLighting,
+  vertexLightGlsl,
+} from "./lighting.ts";
 import { floatTexture, plainTexture, program, updateFloatTexture } from "./program.ts";
 import { makeTexture } from "./textures.ts";
 import { lineIndices } from "./wire.ts";
+
+/** How many normals a row of a cliff's joined normals holds. */
+const normalsAcross = 2048;
 
 const vertex = `#version 300 es
 precision highp float;
@@ -52,16 +63,21 @@ uniform float time;
 uniform int geosetIndex;
 uniform bool cliff;
 uniform sampler2D relief;
+uniform bool joined;
+uniform sampler2D normals;
+uniform int vertices;
 uniform ivec2 size;
 uniform vec2 origin;
 out vec2 vUv;
 out vec3 vNormal;
+out vec3 vLight;
 out vec3 vTint;
 out vec3 vTeam;
 out vec4 vTangent;
 out vec3 vWorld;
 out float vAlpha;
 flat out float vNumber;
+${vertexLightGlsl}
 // A bone's matrix in a frame: three rows of four in the poses texture.
 mat4 bone(uint b, int f) {
   int x = int(b) * 3;
@@ -74,8 +90,8 @@ void main() {
   vec3 t = tangent.xyz;
   vAlpha = 1.0;
   if (animated) {
-    // Each copy starts at its own point of the loop, by its number.
-    float at = floor(time * rate + fract(number * 0.618034) * float(frames));
+    // Each copy starts at its own point of the loop, by its number (a cliff's is only its copy's).
+    float at = floor(time * rate + (cliff ? 0.0 : fract(number * 0.618034)) * float(frames));
     // A whole-number remainder: a float mod can round up to frames itself and read past the last row.
     int f = clamp(int(at) % frames, 0, frames - 1);
     mat4 s = mat4(0.0);
@@ -109,6 +125,11 @@ void main() {
   vUv = uv;
   vWorld = world.xyz;
   vNormal = mat3(m) * n;
+  if (joined) {
+    int texel = int(number) * vertices + gl_VertexID;
+    vNormal = normalize(texelFetch(normals, ivec2(texel % ${normalsAcross}, texel / ${normalsAcross}), 0).xyz);
+  }
+  vLight = vertexLight(vNormal);
   vTangent = vec4(mat3(m) * t, tangent.w);
   vTint = tint;
   vTeam = team;
@@ -120,6 +141,7 @@ const fragment = `#version 300 es
 precision highp float;
 in vec2 vUv;
 in vec3 vNormal;
+in vec3 vLight;
 in vec3 vTint;
 in vec3 vTeam;
 in vec4 vTangent;
@@ -143,11 +165,11 @@ out vec4 color;
 ${litGlsl}
 void main() {
   if (vAlpha < 0.01) discard;
-  vec4 texel = texture(diffuse, vUv);
+  vec4 texel = texture(diffuse, vUv, cliff ? terrainBias() : 0.0);
   if (filterMode == 1 && texel.a < 0.75) discard;
   if (picking) {
     if (filterMode == 2 && texel.a < 0.5) discard;
-    uint n = uint(vNumber + 0.5);
+    uint n = cliff ? 0u : uint(vNumber + 0.5); // a cliff cannot be picked
     color = vec4(float(n & 255u), float((n >> 8) & 255u), float((n >> 16) & 255u), 255.0) / 255.0;
     return;
   }
@@ -161,7 +183,7 @@ void main() {
     vec2 xy = texture(normalMap, vUv).rg * 2.0 - 1.0;
     n = normalize(t * xy.x + b * xy.y + n * sqrt(max(1.0 - dot(xy, xy), 0.0)));
   }
-  vec3 shaded = lit(rgb, n, vWorld) * vTint;
+  vec3 shaded = (cliff ? litTerrain(rgb, n, vLight, vWorld) : lit(rgb, n, vWorld)) * vTint;
   if (glowing && !unlit) shaded += texture(emissive, vUv).rgb * glow;
   shaded = fogged(shaded, vWorld);
   // Only a cliff is part of the surface the grid and pathing lie on.
@@ -187,6 +209,10 @@ type Drawn = {
   teamUnder: boolean;
   /** Its number among the model's geosets (its column of the animation's alphas). */
   index: number;
+  positions: Float32Array;
+  normals: Float32Array;
+  /** A cliff's normals, every copy's (see cliffNormals); null until every cliff's model has loaded. */
+  joined: WebGLTexture | null;
 };
 
 /** A model's animation on the card: its frames' bone matrices and geoset alphas. */
@@ -250,6 +276,9 @@ export class ModelLayer {
         "viewProjection",
         "cliff",
         "relief",
+        "joined",
+        "normals",
+        "vertices",
         "size",
         "origin",
         "diffuse",
@@ -292,6 +321,39 @@ export class ModelLayer {
     const { gl, terrain, relief } = this;
     updateFloatTexture(gl, relief.texture, terrain.columns, terrain.rows, terrain.relief);
     relief.reach = reliefReach(terrain.relief);
+    this.join();
+  }
+
+  // Lights the loaded cliffs without seams.
+  private join(): void {
+    const { gl } = this;
+    const cliffs = this.loaded.filter(({ batch }) => batch.cliff);
+    if (cliffs.length === 0) return;
+    const joined = cliffNormals(
+      cliffs.map(({ batch, geosets }) => ({ ...batch, geosets })),
+      this.terrain,
+    );
+    cliffs.forEach(({ geosets }, index) => {
+      geosets.forEach((geoset, k) => {
+        const normals = joined[index]?.[k] ?? new Float32Array();
+        const down = Math.max(Math.ceil(normals.length / 3 / normalsAcross), 1);
+        const texels = new Float32Array(normalsAcross * down * 3);
+        texels.set(normals);
+        if (geoset.joined) gl.deleteTexture(geoset.joined);
+        geoset.joined = floatTexture(gl, normalsAcross, down, texels, 3);
+      });
+    });
+  }
+
+  private clearLoaded(): void {
+    const { gl } = this;
+    for (const { geosets } of this.loaded) {
+      for (const { vao, joined } of geosets) {
+        gl.deleteVertexArray(vao);
+        if (joined) gl.deleteTexture(joined);
+      }
+    }
+    this.loaded.length = 0;
   }
 
   /**
@@ -300,10 +362,8 @@ export class ModelLayer {
    */
   replace(batches: Batch[], near: [number, number]): Promise<void> {
     const { gl } = this;
-    for (const { geosets } of this.loaded)
-      for (const geoset of geosets) gl.deleteVertexArray(geoset.vao);
+    this.clearLoaded();
     for (const buffer of this.instances.values()) gl.deleteBuffer(buffer);
-    this.loaded.length = 0;
     this.instances.clear();
     this.batches = batches;
     for (const batch of batches) {
@@ -358,6 +418,7 @@ export class ModelLayer {
       }
     };
     await Promise.all(Array.from({ length: 6 }, worker));
+    if (!this.stopped) this.join();
   }
 
   draw(
@@ -384,6 +445,7 @@ export class ModelLayer {
     gl.uniform1i(this.uniforms.emissive ?? null, 5);
     gl.uniform1i(this.uniforms.poses ?? null, 6);
     gl.uniform1i(this.uniforms.alphas ?? null, 3);
+    gl.uniform1i(this.uniforms.normals ?? null, 9);
     gl.uniform1f(this.uniforms.time ?? null, this.time);
     gl.disable(gl.CULL_FACE);
     const counts = this.cull(viewProjection, shown);
@@ -442,6 +504,12 @@ export class ModelLayer {
             gl.activeTexture(gl.TEXTURE2);
             gl.bindTexture(gl.TEXTURE_2D, geoset.orm);
           }
+          gl.uniform1i(this.uniforms.joined ?? null, geoset.joined ? 1 : 0);
+          if (geoset.joined) {
+            gl.activeTexture(gl.TEXTURE9);
+            gl.bindTexture(gl.TEXTURE_2D, geoset.joined);
+            gl.uniform1i(this.uniforms.vertices ?? null, geoset.positions.length / 3);
+          }
           gl.bindVertexArray(geoset.vao);
           if (light.wireframe) this.drawWire(geoset, count);
           else gl.drawElementsInstanced(gl.TRIANGLES, geoset.count, gl.UNSIGNED_SHORT, 0, count);
@@ -494,8 +562,7 @@ export class ModelLayer {
   dispose(): void {
     const { gl } = this;
     this.stopped = true;
-    for (const { geosets } of this.loaded)
-      for (const geoset of geosets) gl.deleteVertexArray(geoset.vao);
+    this.clearLoaded();
     for (const buffer of this.instances.values()) gl.deleteBuffer(buffer);
     for (const wire of this.wires.values()) gl.deleteBuffer(wire.buffer);
     if (!this.source) {
@@ -610,6 +677,9 @@ export class ModelLayer {
           filter: geoset.filter,
           teamUnder: geoset.teamUnder,
           index: geoset.index,
+          positions: geoset.positions,
+          normals: geoset.normals,
+          joined: null,
         };
       }),
     });
