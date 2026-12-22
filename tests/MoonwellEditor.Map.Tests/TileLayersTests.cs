@@ -21,7 +21,7 @@ public sealed class TileLayersTests(ITestOutputHelper output)
         var counts = new int[32];
         for (var index = 0; index < terrain.TerrainTiles.Count; index++)
         {
-            if (!tiles.Touches(index % columns, index / columns))
+            if (tiles.GroundType(index % columns, index / columns) == null)
             {
                 counts[Cliffs.Raw(terrain.TerrainTiles[index]) & 0x1F]++;
             }

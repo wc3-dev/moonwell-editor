@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groundAt, patchTerrain, readTerrain } from "./scene.ts";
+import { groundAt, patchTerrain, readTerrain, slopes } from "./scene.ts";
 import { terrainBytes } from "./testTerrain.ts";
 
 describe("readTerrain", () => {
@@ -29,6 +29,43 @@ describe("readTerrain", () => {
 
   it("refuses bytes of another size", () => {
     expect(() => readTerrain(new ArrayBuffer(12), 0, 0)).toThrow();
+  });
+});
+
+describe("slopes", () => {
+  // Three by three corners, the right column a cliff level up; the ground's own height rises 10 a column.
+  function cliff(drawn: number[]) {
+    const terrain = readTerrain(
+      terrainBytes(3, 3, () => 0),
+      0,
+      0,
+    );
+    for (let i = 0; i < 9; i++) {
+      terrain.relief[i] = (i % 3) * 10;
+      terrain.ground[i] = (i % 3) * 10 + (i % 3 === 2 ? 128 : 0);
+    }
+    terrain.tiles.set(drawn);
+    return Array.from(slopes(terrain));
+  }
+
+  it("leaves a cliff's step out and keeps the ground's own height", () => {
+    const falls = cliff([1, 0, 1, 0]);
+    expect(falls.slice(3 * 2, 6 * 2)).toEqual([-10, 0, -20, 0, -10, 0]);
+  });
+
+  it("counts the step along a tile drawn as ground, a ramp's", () => {
+    const falls = cliff([1, 0, 1, 1]);
+    expect(falls.slice(0, 3 * 2)).toEqual([-10, 0, -20, 0, -10, 0]);
+    expect(falls.slice(3 * 2, 6 * 2)).toEqual([-10, 0, -148, 0, -138, 0]);
+  });
+
+  it("falls along the rows as along the columns", () => {
+    const terrain = readTerrain(
+      terrainBytes(2, 3, (i) => Math.floor(i / 2) * 30),
+      0,
+      0,
+    );
+    expect(Array.from(slopes(terrain))).toEqual([0, -30, 0, -30, 0, -60, 0, -60, 0, -30, 0, -30]);
   });
 });
 

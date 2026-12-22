@@ -69,6 +69,10 @@ public sealed partial class TerrainEditor : IMapPart
     // The most tiles a version 11 terrain file's corner can name.
     private const int MostOldTiles = 16;
 
+    // How many tiles out a cliff change can change what is drawn: a cliff looks for a type two corners off, and the tiles
+    // around it draw its ground.
+    private const int CliffReach = 4;
+
     private const string TerrainFile = "war3map.w3e";
     private const string PathingFile = "war3map.wpm";
     private const string InfoFile = "war3map.w3i";
@@ -249,7 +253,8 @@ public sealed partial class TerrainEditor : IMapPart
         }
 
         Version++;
-        return Patch(left - reach, bottom - reach, right + reach, top + reach, mode, tiles, cliffs);
+        var drawn = cliffs ? CliffReach : reach;
+        return Patch(left - drawn, bottom - drawn, right + drawn, top + drawn, mode, tiles, cliffs);
     }
 
     /// <summary>
@@ -332,7 +337,7 @@ public sealed partial class TerrainEditor : IMapPart
     {
         var unseen = _unseen;
         _unseen = new Unseen();
-        var reach = unseen.Cliffs ? 2 : 1;
+        var reach = unseen.Cliffs ? CliffReach : 1;
         var ground = unseen.Right < 0
             ? new TerrainPatch(0, 0, 0, 0, [], unseen.Tiles, false)
             : Patch(unseen.Left - reach, unseen.Bottom - reach, unseen.Right + reach, unseen.Top + reach, mode, unseen.Tiles, unseen.Cliffs);

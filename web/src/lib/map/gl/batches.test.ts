@@ -1,6 +1,6 @@
 import { vec3 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
-import type { MapSceneView, PlacedThing } from "../scene.ts";
+import type { MapSceneView, PlacedThing, Terrain } from "../scene.ts";
 import { cliffBatches, instanceFloats, markerColour, thingBatches } from "./batches.ts";
 
 const scene = {
@@ -25,6 +25,10 @@ const scene = {
   ],
 } as unknown as MapSceneView;
 
+// Nine tiles across and four up; the first cliff's tile is outside the playable area.
+const terrain = { columns: 10, tiles: new Uint8Array(36) } as unknown as Terrain;
+terrain.tiles[3 * 9 + 2] = 2;
+
 function at(floats: Float32Array, instance: number, point: [number, number, number]): vec3 {
   const m = floats.subarray(instance * instanceFloats, instance * instanceFloats + 16);
   return vec3.transformMat4(vec3.create(), point, m);
@@ -32,7 +36,7 @@ function at(floats: Float32Array, instance: number, point: [number, number, numb
 
 describe("cliffBatches", () => {
   it("puts each cliff model at its tile's corner and level, turned a quarter clockwise, in its type's texture", () => {
-    const [batch] = cliffBatches(scene);
+    const [batch] = cliffBatches(scene, terrain);
     expect(batch).toMatchObject({
       model: scene.cliffs[0]?.model,
       texture: scene.cliffTextures[1],
@@ -41,6 +45,11 @@ describe("cliffBatches", () => {
     expect(batch?.count).toBe(2);
     const origin = at(batch?.instances ?? new Float32Array(), 0, [0, 0, 0]);
     expect(Array.from(origin)).toEqual([-1024 + 256, -512 + 384, 128]);
+    // The one outside the playable area is dimmed as the ground there; each has its place among the copies.
+    const floats = batch?.instances ?? new Float32Array();
+    expect(floats[16]).toBeCloseTo(0.55, 2);
+    expect(floats[instanceFloats + 16]).toBe(1);
+    expect([floats[22], floats[instanceFloats + 22]]).toEqual([0, 1]);
     // The model's x runs south (*claim*, HiveWE turns cliff models so).
     const east = at(batch?.instances ?? new Float32Array(), 0, [1, 0, 0]);
     expect(east[0]).toBeCloseTo(-768, 5);

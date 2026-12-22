@@ -1,12 +1,14 @@
 /**
  * The copies of each model the view draws together (an instanced draw): a placed thing's place, tint, team colour and
  * number, or a cliff's tile and level. Each copy is `instanceFloats` numbers: its matrix (16, in columns), its tint
- * (3), its team colour (3) and its number (1, 0 for a cliff, which cannot be picked).
+ * (3), its team colour (3) and its number (1; a cliff, which cannot be picked, has its
+ * place among its model's copies).
  */
 import { mat4 } from "gl-matrix";
 import { ownerRgb } from "../../teamColors.ts";
 import { byModel, instanceMatrix } from "../models.ts";
-import type { MapSceneView, PlacedThing, ThingKind } from "../scene.ts";
+import type { MapSceneView, PlacedThing, Terrain, ThingKind } from "../scene.ts";
+import { outsideDim } from "./lighting.ts";
 
 export const instanceFloats = 23;
 
@@ -46,11 +48,15 @@ function write(
   floats[base + 22] = number;
 }
 
+// The tint of a cliff outside the playable area.
+const dimmed = Math.round(outsideDim * 255) * 0x010101;
+
 /**
  * The cliff and ramp models, each at its tile's bottom-left corner and its lowest cliff level, turned a quarter
- * clockwise (*claim*, HiveWE: the game's cliff models lie so), in its cliff type's texture.
+ * clockwise (*claim*, HiveWE: the game's cliff models lie so), in its cliff type's texture, dimmed outside the playable
+ * area as the ground is.
  */
-export function cliffBatches(scene: MapSceneView): Batch[] {
+export function cliffBatches(scene: MapSceneView, terrain: Terrain): Batch[] {
   const groups = new Map<string, MapSceneView["cliffs"]>();
   for (const piece of scene.cliffs) {
     const key = `${piece.model}|${piece.cliffType}`;
@@ -67,7 +73,9 @@ export function cliffBatches(scene: MapSceneView): Batch[] {
         piece.baseZ,
       ]);
       mat4.rotateZ(matrix, matrix, -Math.PI / 2);
-      write(instances, index, matrix, 0xffffff, [1, 1, 1], 0);
+      const tile = piece.row * (terrain.columns - 1) + piece.column;
+      const outside = ((terrain.tiles[tile] ?? 0) & 2) !== 0;
+      write(instances, index, matrix, outside ? dimmed : 0xffffff, [1, 1, 1], index);
     });
     const first = pieces[0];
     return {

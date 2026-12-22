@@ -20,8 +20,9 @@ public sealed class CliffTiles
     private readonly bool[] _ramp;
     private readonly bool[] _modelled;
     private readonly bool[] _covered;
+    private readonly int[] _types;
 
-    internal CliffTiles(int columns, int rows, bool[] cliff, bool[] ramp, bool[] modelled, bool[] covered)
+    internal CliffTiles(int columns, int rows, bool[] cliff, bool[] ramp, bool[] modelled, bool[] covered, int[] types)
     {
         _columns = columns;
         _rows = rows;
@@ -29,31 +30,32 @@ public sealed class CliffTiles
         _ramp = ramp;
         _modelled = modelled;
         _covered = covered;
+        _types = types;
     }
 
     /// <summary>
-    /// Whether the corner takes its cliff type's ground texture: one of the four tiles around it holds a ramp's side
-    /// model, or a cliff and the corner is not ramp-flagged (*claim*, from HiveWE).
+    /// The cliff type whose ground texture the corner takes: that of the ramp side, else of the cliff, on one of the four
+    /// tiles around it, the upper tiles before the lower and of two in a row the right one (seen in the game, 3.0.1). A
+    /// ramp-flagged corner takes a ramp side's only (*claim*, from HiveWE). Null when it keeps its own texture.
     /// </summary>
-    public bool Touches(int column, int row)
-    {
-        var modelled = false;
-        var cliff = false;
-        for (var y = row - 1; y <= row; y++)
-        {
-            for (var x = column - 1; x <= column; x++)
-            {
-                if (x < 0 || y < 0 || x >= _columns - 1 || y >= _rows - 1)
-                {
-                    continue;
-                }
+    public int? GroundType(int column, int row) =>
+        TypeAround(_modelled, column, row) ?? (_ramp[(row * _columns) + column] ? null : TypeAround(_cliff, column, row));
 
-                modelled |= _modelled[(y * _columns) + x];
-                cliff |= _cliff[(y * _columns) + x];
+    // The type of the first of the four tiles around a corner that `tiles` marks.
+    private int? TypeAround(bool[] tiles, int column, int row)
+    {
+        for (var y = Math.Min(row, _rows - 2); y >= Math.Max(row - 1, 0); y--)
+        {
+            for (var x = Math.Min(column, _columns - 2); x >= Math.Max(column - 1, 0); x--)
+            {
+                if (tiles[(y * _columns) + x])
+                {
+                    return _types[(y * _columns) + x];
+                }
             }
         }
 
-        return modelled || (cliff && !_ramp[(row * _columns) + column]);
+        return null;
     }
 
     /// <summary>Whether a cliff or ramp model takes the ground's place on the tile, so the ground is not drawn there.</summary>
@@ -66,10 +68,22 @@ public sealed class CliffTiles
 /// left, top right, bottom right, bottom left) + its variation; a ramp's side, two tiles long, gets <c>CliffTrans</c> +
 /// a letter a corner (a ramp-flagged corner <c>L</c> at the ramp's foot, <c>H</c> one up; any other <c>A</c> + its
 /// level above the foot) + <c>0</c>. The folders and textures are the cliff type's, from <c>TerrainArt\CliffTypes.slk</c>.
+/// <para>
+/// Which type a model takes was seen in the game (3.0.1, a map with six types): a cliff its tile's bottom left corner's,
+/// then the bottom right's, top left's and top right's when those before name none (15), then the first that names one in
+/// the five by five corners around the bottom left one, column by column from the left and each from below; a ramp's side
+/// that of the corner at its upper end, the left or lower of the two there. With none, the map's first.
+/// </para>
 /// </summary>
 public static class Cliffs
 {
     private const string Table = "TerrainArt/CliffTypes.slk";
+
+    /// <summary>What a corner that names no cliff type holds.</summary>
+    private const int NoType = 15;
+
+    // How far around a corner a cliff that names no type looks for one.
+    private const int TypeReach = 2;
 
     /// <summary>
     /// The cliff and ramp models of <paramref name="terrain"/>, and the tiles they cover. <paramref name="known"/> keeps
@@ -111,15 +125,42 @@ public static class Cliffs
             ? (char)('L' - (4 * (Level(x, y) - foot)))
             : (char)('A' + (Level(x, y) - foot));
 
+        // The type a corner names, as one the map lists; null for none.
+        int? Named(int x, int y) => corners[(y * columns) + x].CliffTexture is not NoType and var type
+            ? Math.Clamp(type, 0, Math.Max(types.Count - 1, 0))
+            : null;
+
+        // The type of the cliff on the tile at column, row.
+        int TypeOf(int column, int row)
+        {
+            if ((Named(column, row) ?? Named(column + 1, row) ?? Named(column, row + 1) ?? Named(column + 1, row + 1)) is { } own)
+            {
+                return own;
+            }
+
+            for (var x = Math.Max(column - TypeReach, 0); x <= Math.Min(column + TypeReach, columns - 1); x++)
+            {
+                for (var y = Math.Max(row - TypeReach, 0); y <= Math.Min(row + TypeReach, rows - 1); y++)
+                {
+                    if (Named(x, y) is { } type)
+                    {
+                        return type;
+                    }
+                }
+            }
+
+            return 0;
+        }
+
+        (string Cliff, string Ramp) Folders(int type) => types.Count > 0 ? types[type] : ("Cliffs", "CliffTrans");
+
         var modelled = new bool[columns * rows];
+        var typed = new int[columns * rows];
         var pieces = new List<CliffPiece>();
         for (var x = 0; x < columns - 1; x++)
         {
             for (var y = 0; y < rows - 1; y++)
             {
-                var type = TypeAt(corners[(y * columns) + x], types.Count);
-                var (cliffFolder, rampFolder) = types.Count > 0 ? types[type] : ("Cliffs", "CliffTrans");
-
                 // A ramp's side along y: the corner columns x and x + 1 over rows y to y + 2, one ramp-flagged.
                 if (y < rows - 2)
                 {
@@ -130,6 +171,8 @@ public static class Cliffs
                         && Ramp(x + 1, y) == Ramp(x + 1, y + 1) && Ramp(x + 1, y) == Ramp(x + 1, y + 2)
                         && Ramp(x, y) != Ramp(x + 1, y))
                     {
+                        var type = Named(x, Level(x, y + 2) + Level(x + 1, y + 2) > Level(x, y) + Level(x + 1, y) ? y + 2 : y) ?? 0;
+                        var rampFolder = Folders(type).Ramp;
                         var foot = Math.Min(left, right);
                         var name = string.Concat(
                             Letter(x, y + 2, foot), Letter(x + 1, y + 2, foot), Letter(x + 1, y, foot), Letter(x, y, foot));
@@ -138,6 +181,7 @@ public static class Cliffs
                             pieces.Add(new CliffPiece(x, y, Path(rampFolder, name, 0), type, (foot - 2) * 128f));
                             modelled[(y * columns) + x] = true;
                             modelled[((y + 1) * columns) + x] = true;
+                            typed[(y * columns) + x] = typed[((y + 1) * columns) + x] = type;
                             continue;
                         }
                     }
@@ -153,6 +197,8 @@ public static class Cliffs
                         && Ramp(x, y + 1) == Ramp(x + 1, y + 1) && Ramp(x, y + 1) == Ramp(x + 2, y + 1)
                         && Ramp(x, y) != Ramp(x, y + 1))
                     {
+                        var type = Named(Level(x + 2, y) + Level(x + 2, y + 1) > Level(x, y) + Level(x, y + 1) ? x + 2 : x, y) ?? 0;
+                        var rampFolder = Folders(type).Ramp;
                         var foot = Math.Min(bottom, top);
                         var name = string.Concat(
                             Letter(x, y + 1, foot), Letter(x + 2, y + 1, foot), Letter(x + 2, y, foot), Letter(x, y, foot));
@@ -161,6 +207,7 @@ public static class Cliffs
                             pieces.Add(new CliffPiece(x, y, Path(rampFolder, name, 0), type, (foot - 2) * 128f));
                             modelled[(y * columns) + x] = true;
                             modelled[(y * columns) + x + 1] = true;
+                            typed[(y * columns) + x] = typed[(y * columns) + x + 1] = type;
                             continue;
                         }
                     }
@@ -171,6 +218,9 @@ public static class Cliffs
                     continue;
                 }
 
+                var cliffType = TypeOf(x, y);
+                var cliffFolder = Folders(cliffType).Cliff;
+                typed[(y * columns) + x] = cliffType;
                 var lowest = Math.Min(Math.Min(Level(x, y), Level(x + 1, y)), Math.Min(Level(x, y + 1), Level(x + 1, y + 1)));
                 var letters = string.Concat(
                     (char)('A' + Level(x, y + 1) - lowest),
@@ -179,7 +229,7 @@ public static class Cliffs
                     (char)('A' + Level(x, y) - lowest));
                 var highest = Variations(files, mode, cliffFolder, variations).GetValueOrDefault(letters);
                 var variation = Math.Clamp(CliffVariation(corners[(y * columns) + x]), 0, highest);
-                pieces.Add(new CliffPiece(x, y, Path(cliffFolder, letters, variation), type, (lowest - 2) * 128f));
+                pieces.Add(new CliffPiece(x, y, Path(cliffFolder, letters, variation), cliffType, (lowest - 2) * 128f));
             }
         }
 
@@ -193,7 +243,7 @@ public static class Cliffs
             }
         }
 
-        return (pieces, new CliffTiles(columns, rows, cliff, ramp, modelled, covered));
+        return (pieces, new CliffTiles(columns, rows, cliff, ramp, modelled, covered, typed));
     }
 
     /// <summary>Each cliff type's texture, in the map's order: its <c>texDir</c> and <c>texFile</c> (*claim*).</summary>
@@ -214,13 +264,6 @@ public static class Cliffs
 
     /// <summary>The corner's whole variation byte.</summary>
     internal static int Raw(TerrainTile corner) => (corner.CliffVariation << 4) | corner.Variation;
-
-    // The corner's cliff type: its number in the map's list; 15 counts as 1 (*claim*, HiveWE).
-    internal static int TypeAt(TerrainTile corner, int count)
-    {
-        var type = corner.CliffTexture == 15 ? 1 : corner.CliffTexture;
-        return Math.Clamp(type, 0, Math.Max(count - 1, 0));
-    }
 
     // Each of the map's cliff types' model folders, Cliffs and CliffTrans or CityCliffs and CityCliffTrans.
     private static List<(string Cliff, string Ramp)> TypesOf(MapEnvironment terrain, IMapGameFiles files)

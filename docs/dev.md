@@ -175,8 +175,10 @@ It lights the map as World Editor's Lighting: Noon does: `DayLights.cs` reads th
 models (version 1800 lights, read by hand) at the middle of their day, and HD and Definitive Edition add the
 environment map's colours as the sky (`gl/lighting.ts` has the shading and its scales, set by eye against World
 Editor). HD and Definitive Edition cast the sun's shadows from a depth map drawn around the camera's target before
-each frame (`gl/shadows.ts`); Classic darkens the ground by the map's baked `war3map.shd` and lays each unit's shadow
-picture under it (`gl/unitShadows.ts`). Each model's Stand animation is sampled into textures the shaders read
+each frame (`gl/shadows.ts`); Classic darkens the ground and the cliffs by the map's baked `war3map.shd` and lays each
+unit's shadow picture under it (`gl/unitShadows.ts`). Ground and cliffs are lit as one surface: a cliff level's step does
+not tilt the ground beside it (`slopes` in `map/scene.ts`), and a cliff model's normals are joined to the ground's and
+the next cliff's where they meet (`gl/cliffNormals.ts`). Each model's Stand animation is sampled into textures the shaders read
 (`map/animation.ts`); while anything moves the view draws every frame, each pass only the copies it can see
 (`gl/culling.ts`).
 

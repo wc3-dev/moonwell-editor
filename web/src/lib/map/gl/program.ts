@@ -28,32 +28,42 @@ export function program(
   return made;
 }
 
-/** A float texture of one channel a texel, read with texelFetch (no filtering). */
+// A float texture's format on the card and in memory, by its channels.
+function floatFormat(gl: WebGL2RenderingContext, channels: 1 | 2 | 3): [number, number] {
+  if (channels === 1) return [gl.R32F, gl.RED];
+  return channels === 2 ? [gl.RG32F, gl.RG] : [gl.RGB32F, gl.RGB];
+}
+
+/** A float texture of `channels` numbers a texel, read with texelFetch (no filtering). */
 export function floatTexture(
   gl: WebGL2RenderingContext,
   width: number,
   height: number,
   values: Float32Array,
+  channels: 1 | 2 | 3 = 1,
 ): WebGLTexture {
   const texture = gl.createTexture();
+  const [inside, format] = floatFormat(gl, channels);
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, width, height, 0, gl.RED, gl.FLOAT, values);
+  gl.texImage2D(gl.TEXTURE_2D, 0, inside, width, height, 0, format, gl.FLOAT, values);
   nearest(gl);
   return texture;
 }
 
-/** Writes `values` over a float texture made by floatTexture, all of it. */
+/** Writes `values` over a float texture made by floatTexture with as many channels, all of it. */
 export function updateFloatTexture(
   gl: WebGL2RenderingContext,
   texture: WebGLTexture,
   width: number,
   height: number,
   values: Float32Array,
+  channels: 1 | 2 | 3 = 1,
 ): void {
+  const [, format] = floatFormat(gl, channels);
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RED, gl.FLOAT, values);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, format, gl.FLOAT, values);
 }
 
 /** Writes `values` over a one-channel byte texture made by byteTexture, all of it. */
