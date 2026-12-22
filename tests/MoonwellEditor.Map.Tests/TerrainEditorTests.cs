@@ -7,24 +7,7 @@ namespace MoonwellEditor.Map.Tests;
 
 public sealed class TerrainEditorTests(ITestOutputHelper output)
 {
-    // A copy of the install's map, with a session and a terrain editor over it; null without an install.
-    private (TempFolder Folder, IMapStore Store, Session Session, TerrainEditor Editor)? Open(string map)
-    {
-        var files = InstallGameFiles.Open();
-        var install = InstallMaps.Open(map);
-        if (files == null || install == null || TestGameData.Data == null)
-        {
-            output.WriteLine(InstallMaps.NoInstall);
-            return null;
-        }
-
-        var folder = new TempFolder();
-        var path = Path.Combine(folder.Path, Path.GetFileName(install.Path));
-        File.Copy(install.Path, path);
-        var store = MapStore.Open(path);
-        var session = TestGameData.Open(store)!;
-        return (folder, store, session, TerrainEditor.Open(session, store, files)!);
-    }
+    private EditedMap? Open(string map) => EditedMap.Open(map, output);
 
     [Theory]
     [InlineData(InstallMaps.LostTemple, 99.5)]
@@ -279,7 +262,7 @@ public sealed class TerrainEditorTests(ITestOutputHelper output)
 
         using (folder)
         {
-            var (x, y) = OpenGround(editor);
+            var (x, y) = EditedMap.OpenGround(editor);
             var count = editor.Things("sd").Count;
 
             var number = editor.Place(PlaceKind.Unit, "hfoo", x, y, 0);
@@ -315,7 +298,7 @@ public sealed class TerrainEditorTests(ITestOutputHelper output)
             var type = editor.Doodads!.Doodads.Select(doodad => doodad.TypeId.ToRawcode()).Distinct().First(id =>
                 session.Object(ObjectKind.Doodad, id) is { } view
                 && Placed.Text(view, "dptx", "sd", 0) is { Length: > 1 } path && path != "_");
-            var (x, y) = OpenGround(editor);
+            var (x, y) = EditedMap.OpenGround(editor);
             var width = (int)editor.Terrain.Width * 4;
             int Cell(float px, float py) =>
                 ((int)((py - editor.Terrain.Bottom) / 32f) * width) + (int)((px - editor.Terrain.Left) / 32f);
@@ -336,22 +319,6 @@ public sealed class TerrainEditorTests(ITestOutputHelper output)
             Assert.Equal(before, editor.Cells[Cell(x, y)]);
             Assert.False(session.Dirty);
         }
-    }
-
-    // A point of open ground (pathing 40 all round) away from the edges, on flat land without water.
-    private static (float X, float Y) OpenGround(TerrainEditor editor)
-    {
-        var terrain = editor.Terrain;
-        var columns = (int)terrain.Width + 1;
-        var width = (int)terrain.Width * 4;
-        var at = Enumerable.Range(0, terrain.TerrainTiles.Count).First(index =>
-        {
-            var (column, row) = (index % columns, index / columns);
-            return column > 30 && row > 30 && column < terrain.Width - 30 && row < terrain.Height - 30
-                && Enumerable.Range(-12, 25).All(dy => Enumerable.Range(-12, 25).All(dx =>
-                    editor.Cells[((row * 4) + dy) * width + (column * 4) + dx] == 0x40));
-        });
-        return (terrain.Left + (at % columns * 128f), terrain.Bottom + (at / columns * 128f));
     }
 
     [Fact]

@@ -183,4 +183,69 @@ public sealed class GroundToolsTests
             Enumerable.Range(0, 15).Select(cell => $"{row[cell * 2]}{(terrain.At(19 + cell, 39 - line).IsRamp ? 'R' : '.')}"))));
         Assert.Equal(string.Join(Environment.NewLine, map), flagged);
     }
+
+    [Fact]
+    public void Blight_and_boundary_mark_corners_and_a_paint_takes_the_blight_off()
+    {
+        var terrain = Grids.Flat(7, 7);
+        var brush = new Brush(BrushShape.Square, 2, 0);
+        var start = new StrokeStart(-1, 0, 2, 0);
+        void Use(GroundTool tool, StrokeStart with) => GroundTools.Use(terrain, tool, 3 * 128f, 3 * 128f, brush, with, _ => { });
+
+        Use(GroundTool.Blight, start);
+        Use(GroundTool.Boundary, start);
+        Assert.Equal(9, terrain.TerrainTiles.Count(corner => corner.IsBlighted && corner.IsBoundary));
+
+        Use(GroundTool.Paint, start with { Texture = 0 });
+        Assert.DoesNotContain(terrain.TerrainTiles, corner => corner.IsBlighted);
+        Use(GroundTool.BoundaryRemove, start);
+        Assert.DoesNotContain(terrain.TerrainTiles, corner => corner.IsBoundary);
+        Use(GroundTool.Blight, start);
+        Use(GroundTool.BlightRemove, start);
+        Assert.DoesNotContain(terrain.TerrainTiles, corner => corner.IsBlighted);
+    }
+
+    [Fact]
+    public void Noise_moves_each_corner_within_the_strength_and_roughen_undoes_what_smooth_would_do()
+    {
+        var terrain = Grids.Flat(9, 9);
+        var brush = new Brush(BrushShape.Square, 3, 64);
+        var start = new StrokeStart(-1, 0, 2, 0);
+
+        GroundTools.Use(terrain, GroundTool.Noise, 4 * 128f, 4 * 128f, brush, start, _ => { });
+        Assert.All(terrain.TerrainTiles, corner => Assert.InRange(corner.Height, -0.5f, 0.5f));
+        Assert.True(terrain.TerrainTiles.Select(corner => corner.Height).Distinct().Count() > 10);
+
+        var bump = Grids.Flat(7, 7);
+        bump.At(3, 3).Height = 1;
+        GroundTools.Use(bump, GroundTool.Roughen, 3 * 128f, 3 * 128f, new Brush(BrushShape.Square, 1, 0), start, _ => { });
+        Assert.InRange(bump.At(3, 3).Height, 1.01f, 1.1f);
+    }
+
+    [Fact]
+    public void Two_cliff_levels_at_once_take_the_tile_too_and_can_keep_the_water()
+    {
+        var terrain = Grids.Flat(11, 11);
+        terrain.At(5, 5).IsWater = true;
+        var brush = new Brush(BrushShape.Square, 1, 0);
+        var start = new StrokeStart(3, 0, 2, 0, KeepWater: true);
+
+        GroundTools.Use(terrain, GroundTool.CliffUpTwo, 5 * 128f, 5 * 128f, brush, start, _ => { });
+        Assert.Equal((4, true, 3), (terrain.At(5, 5).CliffLevel, terrain.At(5, 5).IsWater, terrain.At(5, 5).Texture));
+        GroundTools.Use(terrain, GroundTool.CliffDownTwo, 5 * 128f, 5 * 128f, brush, start with { KeepWater = false }, _ => { });
+        Assert.Equal((0, false), (terrain.At(5, 5).CliffLevel, terrain.At(5, 5).IsWater));
+    }
+
+    [Fact]
+    public void Painted_corners_vary_as_often_as_World_Editors_and_keep_their_cliffs_variation()
+    {
+        var picked = Enumerable.Range(0, 20000).Select(_ => GroundTools.AnyVariation()).GroupBy(each => each)
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        Assert.Equal(18, picked.Count);
+        Assert.True(picked[0] > picked[1] && picked[1] > picked[3]);
+        var corner = new War3Net.Build.Environment.TerrainTile { CliffVariation = 0x0E, Variation = 5 };
+        GroundTools.Vary(corner, 17);
+        Assert.Equal((7, 17), (Cliffs.CliffVariation(corner), Cliffs.Raw(corner) & 0x1F));
+    }
 }

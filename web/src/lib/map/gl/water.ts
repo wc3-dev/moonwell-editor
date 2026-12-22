@@ -86,7 +86,8 @@ out vec4 color;
 ${litGlsl}
 void main() {
   if (!pbr) {
-    color = texture(frame, uv) * tint;
+    vec4 flow = texture(frame, uv) * tint;
+    color = vec4(overlaid(fogged(flow.rgb, world), world), flow.a);
     return;
   }
   vec2 drift = vec2(time * 0.02, time * 0.013);
@@ -99,7 +100,8 @@ void main() {
   vec3 body = pow(tint.rgb, vec3(2.2)) * (skyAt(vec3(0.0, 0.0, 1.0)) * 0.6 + lightColour * facing * 1.4) * 0.1;
   vec3 glint = lightColour * pow(max(dot(r, lightToward), 0.0), 200.0) * 0.25;
   vec3 rgb = mix(body, skyAt(r) * 0.6, fresnel) + glint;
-  color = vec4(pow(rgb, vec3(1.0 / 2.2)), clamp(0.3 + tint.a, 0.0, 0.93));
+  vec3 shown = fogged(pow(rgb, vec3(1.0 / 2.2)), world);
+  color = vec4(overlaid(shown, world), clamp(0.3 + tint.a, 0.0, 0.93));
 }`;
 
 export class WaterLayer {

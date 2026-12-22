@@ -7,7 +7,7 @@ import { t } from "../text.ts";
 import MapView from "./MapView.svelte";
 import MapViewHost from "./MapViewHost.test.svelte";
 import type { MapSceneView, PlacedThing } from "./scene.ts";
-import { terrainTools } from "./terrainTools.svelte.ts";
+import { chosen, mapActions, terrainTools } from "./terrainTools.svelte.ts";
 
 const fake = vi.hoisted(() => ({
   scenes: new Map<string, Promise<unknown>>(),
@@ -21,6 +21,12 @@ const fake = vi.hoisted(() => ({
   /** What was asked of the app, in order; and an answer a stroke step waits for, when set. */
   asked: [] as string[],
   hold: null as Promise<unknown> | null,
+  /** The changes sent to placed things, and the app's list and answer about a type to place. */
+  sent: [] as [string, unknown][],
+  things: [] as object[],
+  placeType: null as unknown,
+  /** The thing under the mouse. */
+  under: 1,
   undone: { left: 0, bottom: 0, columns: 0, rows: 0, bytes: "", tiles: false, cliffs: false },
 }));
 
@@ -46,11 +52,42 @@ vi.mock("../api.ts", async (original) => ({
   terrainStrokeEnd: async () => {
     fake.asked.push("end");
     fake.strokeEnds++;
-    return null;
+    return { rises: [] };
   },
   terrainCliffs: async () => {
     fake.cliffAsks++;
     return [];
+  },
+  terrainThings: async () => fake.things,
+  terrainPlaceType: async () => fake.placeType,
+  terrainPlace: async (args: { spots: object[] }) => {
+    fake.sent.push(["place", args]);
+    fake.things = [...fake.things, { ...footman, number: 2, ref: "gg_unit_hfoo_0002" }];
+    return { numbers: [2], version: 0 };
+  },
+  terrainThing: {
+    move: async (spots: object[]) => {
+      fake.sent.push(["move", spots]);
+      return { numbers: [1], version: 0 };
+    },
+    remove: async (numbers: number[]) => {
+      fake.sent.push(["remove", numbers]);
+      fake.things = [];
+      return { numbers: [], version: 0 };
+    },
+  },
+  terrainCopy: async (numbers: number[], area: object | null) => {
+    fake.sent.push(["copy", [numbers, area]]);
+    return { columns: 0, rows: 0, things: [] };
+  },
+  terrainClip: async () => ({ columns: 0, rows: 0, things: [footman] }),
+  terrainPaste: async (args: object) => {
+    fake.sent.push(["paste", args]);
+    return {
+      changed: 1,
+      numbers: [1],
+      redraw: { ground: { ...fake.undone, columns: 0 }, things: true, marks: false, version: 0 },
+    };
   },
   terrainUndone: async () => ({ ground: fake.undone, things: false, marks: false, version: 1 }),
   terrainUrl: (mode: string) => `terrain/${mode}`,
@@ -72,6 +109,16 @@ vi.mock("./gl/renderer.ts", () => ({
     moving = false;
     draw(): void {}
     setLayers(): void {}
+    setBounds(): void {}
+    setFog(): void {}
+    setPathing(): void {}
+    setSelection(): void {}
+    setGhost(): void {}
+    setThings(): void {}
+    setMarks(): void {}
+    picture(): null {
+      return null;
+    }
     setBrush(): void {}
     setHighlight(): void {
       fake.highlights++;
@@ -84,7 +131,7 @@ vi.mock("./gl/renderer.ts", () => ({
       fake.patched++;
     }
     pickAt(): number {
-      return 1;
+      return fake.under;
     }
     dispose(): void {}
   },
@@ -96,6 +143,8 @@ class NoResizeObserver {
 }
 
 const footman = {
+  number: 1,
+  facing: 0,
   kind: "Unit",
   name: "Footman",
   ref: "gg_unit_hfoo_0001",
@@ -136,6 +185,11 @@ beforeEach(() => {
   fake.strokeEnds = 0;
   fake.asked = [];
   fake.hold = null;
+  fake.sent = [];
+  fake.things = [{ ...footman, number: 1 }];
+  fake.placeType = null;
+  fake.under = 1;
+  chosen.things = [];
   globalThis.ResizeObserver = NoResizeObserver as never;
   vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) =>
     setTimeout(() => draw(performance.now())),
@@ -290,4 +344,87 @@ test("a save asked as a stroke ends waits for the stroke's last points", async (
   } finally {
     terrainTools.group = null;
   }
+});
+
+describe("placed things", () => {
+  const map = () => screen.getByLabelText(t("main.map"));
+  const at = (x: number, more = {}) => ({ button: 0, clientX: x, clientY: 0.5, ...more });
+
+  beforeEach(async () => {
+    HTMLCanvasElement.prototype.setPointerCapture = () => {};
+    HTMLCanvasElement.prototype.releasePointerCapture = () => {};
+    fake.scenes.set("sd", Promise.resolve(scene()));
+    render(MapView, { mode: "sd" });
+    await waitFor(() => expect(fake.hosts).toBe(1));
+  });
+  afterEach(() => {
+    terrainTools.group = null;
+    terrainTools.pasting = false;
+    terrainTools.place = { kind: "Unit", type: null, owner: 0 };
+  });
+
+  test("a click chooses one, Shift takes it out again, and Delete removes it", async () => {
+    terrainTools.group = "select";
+    await fireEvent.pointerDown(map(), at(0.5));
+    await fireEvent.pointerUp(map(), at(0.5));
+    expect(chosen.things.map((thing) => thing.number)).toEqual([1]);
+    await fireEvent.pointerDown(map(), at(0.5, { shiftKey: true }));
+    expect(chosen.things).toEqual([]);
+    mapActions.now?.choose([1]);
+    mapActions.now?.remove();
+    await waitFor(() => expect(fake.sent).toEqual([["remove", [1]]]));
+    await waitFor(() => expect(chosen.things).toEqual([]));
+  });
+
+  test("the arrows nudge what is chosen by a grid step", async () => {
+    terrainTools.group = "select";
+    mapActions.now?.choose([1]);
+    await fireEvent.keyDown(map(), { key: "ArrowRight" });
+    await waitFor(() => expect(fake.sent).toEqual([["move", [{ number: 1, x: 64, y: 0 }]]]));
+  });
+
+  test("a click on the ground places the type chosen and chooses the new thing", async () => {
+    fake.under = 0;
+    fake.placeType = {
+      name: "Footman",
+      minScale: 1,
+      maxScale: 1,
+      fixedFacing: -1,
+      cellsX: 0,
+      cellsY: 0,
+      samples: [footman],
+    };
+    terrainTools.group = "place";
+    terrainTools.place = { kind: "Unit", type: "hfoo", owner: 3 };
+    await waitFor(() => expect(chosen.type).not.toBeNull());
+    await fireEvent.pointerDown(map(), at(0.5));
+    expect(fake.sent).toEqual([]);
+    await fireEvent.pointerUp(map(), at(0.5));
+    await waitFor(() => expect(chosen.things.map((thing) => thing.number)).toEqual([2]));
+    const [[what, args] = []] = fake.sent;
+    expect(what).toBe("place");
+    expect(args).toMatchObject({
+      kind: "Unit",
+      typeId: "hfoo",
+      owner: 3,
+      spots: [{ facing: 270 }],
+    });
+  });
+
+  test("a copy is pasted with a click, and Shift goes on pasting", async () => {
+    terrainTools.group = "select";
+    mapActions.now?.choose([1]);
+    mapActions.now?.copy();
+    await waitFor(() => expect(fake.sent).toEqual([["copy", [[1], null]]]));
+    mapActions.now?.paste();
+    await waitFor(() => expect(terrainTools.pasting).toBe(true));
+    await fireEvent.pointerDown(map(), at(0.5, { shiftKey: true }));
+    await waitFor(() => expect(fake.sent).toHaveLength(2));
+    expect(terrainTools.pasting).toBe(true);
+    await fireEvent.pointerDown(map(), at(0.5));
+    expect(terrainTools.pasting).toBe(false);
+    await waitFor(() =>
+      expect(fake.sent.map(([what]) => what)).toEqual(["copy", "paste", "paste"]),
+    );
+  });
 });

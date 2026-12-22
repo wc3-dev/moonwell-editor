@@ -91,7 +91,20 @@ public sealed record UnitShadow(string Texture, float X, float Y, float Width, f
 /// <param name="Right">Its right edge.</param>
 /// <param name="Top">Its top edge.</param>
 /// <param name="Color">Its colour, 0xRRGGBB.</param>
-public sealed record RegionMark(string Name, string Ref, float Left, float Bottom, float Right, float Top, int Color);
+/// <param name="Creation">Its creation number, which a waygate names.</param>
+/// <param name="Weather">Its weather effect's id, <c>RAhr</c>; empty for none.</param>
+/// <param name="Sound">The name of its ambient sound, one of the map's sounds; empty for none.</param>
+public sealed record RegionMark(
+    string Name,
+    string Ref,
+    float Left,
+    float Bottom,
+    float Right,
+    float Top,
+    int Color,
+    int Creation = 0,
+    string Weather = "",
+    string Sound = "");
 
 /// <summary>A camera, as the view draws and picks it.</summary>
 /// <param name="Name">Its name.</param>
@@ -103,6 +116,12 @@ public sealed record RegionMark(string Name, string Ref, float Left, float Botto
 /// <param name="AngleOfAttack">Its angle of attack in degrees.</param>
 /// <param name="Distance">Its distance from what it looks at.</param>
 /// <param name="FieldOfView">Its field of view in degrees.</param>
+/// <param name="Roll">Its roll in degrees.</param>
+/// <param name="FarZ">How far it sees.</param>
+/// <param name="NearZ">How near it sees.</param>
+/// <param name="LocalPitch">Its pitch about itself, in degrees.</param>
+/// <param name="LocalYaw">Its yaw about itself, in degrees.</param>
+/// <param name="LocalRoll">Its roll about itself, in degrees.</param>
 public sealed record CameraMark(
     string Name,
     string Ref,
@@ -112,7 +131,13 @@ public sealed record CameraMark(
     float Rotation,
     float AngleOfAttack,
     float Distance,
-    float FieldOfView);
+    float FieldOfView,
+    float Roll = 0,
+    float FarZ = 5000,
+    float NearZ = 16,
+    float LocalPitch = 0,
+    float LocalYaw = 0,
+    float LocalRoll = 0);
 
 /// <summary>
 /// The things placed on the map, its regions and its cameras, with what the view needs to draw them: each type's model,
@@ -221,7 +246,7 @@ public static class Placed
                 things.Count + 1,
                 item ? ThingKind.Item : ThingKind.Unit,
                 id,
-                view?.Name ?? id,
+                view?.Name ?? RandomName(id) ?? id,
                 item ? TriggerNames.Item(id, unit.CreationNumber) : TriggerNames.Unit(id, unit.CreationNumber),
                 unit.Position.X,
                 unit.Position.Y,
@@ -242,7 +267,15 @@ public static class Placed
         return things;
     }
 
-    // A unit type's shadow image; null for none ("_" or nothing, as a building has) or one of no size.
+    /// <summary>The name of a type that stands for one picked by chance when the game starts; null for any other.</summary>
+    internal static string? RandomName(string id) => id switch
+    {
+        "uDNR" => Texts.Get("app.terrain.randomUnit"),
+        "bDNR" => Texts.Get("app.terrain.randomBuilding"),
+        "iDNR" => Texts.Get("app.terrain.randomItem"),
+        _ => null,
+    };
+
     // Along one axis, where the game puts a destructable whose pathing texture is `cells` across: the 64 grid toward
     // 0, then 32 further from 0 when half the cells is odd, a place of 0 counting as above (docs/game-facts.md).
     internal static float OnGrid(float at, int cells)
@@ -272,6 +305,7 @@ public static class Placed
         return cells;
     }
 
+    // A unit type's shadow image; null for none ("_" or nothing, as a building has) or one of no size.
     private static UnitShadow? ShadowOf(ObjectView look, string mode)
     {
         var image = Text(look, "ushu", mode, 0);
@@ -298,7 +332,10 @@ public static class Placed
             region.Bottom,
             region.Right,
             region.Top,
-            region.Color.ToArgb() & 0xFFFFFF)).ToList();
+            region.Color.ToArgb() & 0xFFFFFF,
+            region.CreationNumber,
+            region.WeatherType == 0 ? "" : FourCC.Text((int)region.WeatherType),
+            region.AmbientSound ?? "")).ToList();
 
     /// <summary>The map's cameras.</summary>
     public static IReadOnlyList<CameraMark> Cameras(MapCameras? cameras) =>
@@ -311,7 +348,13 @@ public static class Placed
             camera.Rotation,
             camera.AngleOfAttack,
             camera.TargetDistance,
-            camera.FieldOfView)).ToList();
+            camera.FieldOfView,
+            camera.Roll,
+            camera.FarClippingPlane,
+            camera.NearClippingPlane,
+            camera.LocalPitch,
+            camera.LocalYaw,
+            camera.LocalRoll)).ToList();
 
     // The model a type draws in the mode: with more than one variation, the variation's number before the extension
     // (*claim*, checked against the install's files on five maps). Null when the type has no model.

@@ -8,18 +8,24 @@ using War3Net.Build.Widget;
 namespace MoonwellEditor.Model;
 
 /// <summary>
-/// The script's placed units and items. World Editor makes a map's units and items in its script, so when a part changed
-/// <c>war3mapUnits.doo</c>, a save writes the script's parts for them again, before that file.
+/// The script's parts made from the map's files. World Editor makes a map's placed units and items, destructables,
+/// regions, cameras and more in its script, so when a part of the map changed one of those files, a save writes the
+/// script's parts for it again, before that file.
 /// </summary>
 public sealed partial class Session
 {
-    // Why the last Changes left the placed units and items out of the script; "" when it did not.
+    // The files the script has parts made from.
+    private static readonly string[] ScriptSources =
+        [MapUnits.FileName, MapDoodads.FileName, MapRegions.FileName, MapCameras.FileName, MapInfo.FileName, MapEnvironment.FileName];
+
+    // Why the last Changes left a part of the script as it was; "" when it did not.
     private string _placedNote = "";
 
     private void AddPlacedScript(List<(string Name, byte[] Bytes)> changes)
     {
         _placedNote = "";
-        var at = changes.FindIndex(change => change.Name == MapUnits.FileName);
+        var changed = changes.Select(change => change.Name).ToHashSet(StringComparer.Ordinal);
+        var at = changes.FindIndex(change => ScriptSources.Contains(change.Name));
         if (at < 0)
         {
             return;
@@ -36,7 +42,7 @@ public sealed partial class Session
             return;
         }
 
-        // A map with no script (a Moonwell project's) has its script made by its build, from war3mapUnits.doo.
+        // A map with no script (a Moonwell project's) has its script made by its build, from the map's files.
         var name = info == null ? null : ScriptFileOf(info);
         if (info == null || name == null || _store.Read(name) is not { } bytes)
         {
@@ -45,10 +51,18 @@ public sealed partial class Session
 
         try
         {
-            var written = PlacedScriptFor(StrictUtf8.GetString(bytes), info, _baseline.GetValueOrDefault(MapUnits.FileName), changes[at].Bytes, out var problem);
+            var pending = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (var change in changes)
+            {
+                pending[change.Name] = change.Bytes;
+            }
+
+            var before = PlacedSources(file => _baseline.TryGetValue(file, out var was) ? was : _store.Read(file));
+            var after = PlacedSources(file => pending.TryGetValue(file, out var now) ? now : before.Read(file));
+            var written = PlacedScriptFor(StrictUtf8.GetString(bytes), before, after, changed, out var problem);
+            _placedNote = problem ?? "";
             if (written == null)
             {
-                _placedNote = problem ?? "";
                 return;
             }
 
@@ -63,9 +77,10 @@ public sealed partial class Session
 
     /// <summary>
     /// <paramref name="script"/> with the placed units and items of <paramref name="units"/>, the script having been made
-    /// from <paramref name="before"/>; null, with the reason in <paramref name="problem"/>, when it cannot be written.
+    /// from <paramref name="before"/> and the map's files; null when it stays as it is, with the reason in
+    /// <paramref name="problem"/> when it could not be written.
     /// </summary>
-    internal string? PlacedScriptFor(string script, MapInfo info, byte[]? before, byte[] units, out string? problem)
+    internal string? PlacedScriptFor(string script, byte[]? before, byte[] units, out string? problem)
     {
         if (before == null)
         {
@@ -73,22 +88,29 @@ public sealed partial class Session
             return null;
         }
 
-        var named = _triggers?.PlacedNames().Where(each => !each.StartsWith("gg_dest_", StringComparison.Ordinal)) ?? [];
-        return PlacedScript.Write(script, PlacedSources(info), UnitsOf(before), UnitsOf(units), named, out problem);
+        var old = PlacedSources(file => file == MapUnits.FileName ? before : _store.Read(file));
+        var now = PlacedSources(file => file == MapUnits.FileName ? units : _store.Read(file));
+        return PlacedScriptFor(script, old, now, new HashSet<string>([MapUnits.FileName]), out problem);
     }
 
-    /// <summary>What the script's placed units and items are written with beside them.</summary>
-    internal PlacedScript.Sources PlacedSources(MapInfo info)
+    private string? PlacedScriptFor(
+        string script,
+        PlacedScript.Sources before,
+        PlacedScript.Sources after,
+        IReadOnlySet<string> changed,
+        out string? problem)
     {
-        MapRegions? regions = null;
-        if (_store.Read(MapRegions.FileName) is { } bytes)
-        {
-            using var reader = new BinaryReader(new MemoryStream(bytes));
-            regions = reader.ReadMapRegions();
-        }
-
-        return new(info, regions, Field, id => _kinds[ObjectKind.Item].Find(id) is { Custom: true });
+        var triggers = TriggerFilesChanged() ? _triggers!.ScriptNames().ToList() : null;
+        // A unit or an item is set where it is made only; its variable is declared when the triggers are written. A
+        // destructable's variable is declared here.
+        var named = (_triggers?.PlacedNames() ?? [])
+            .Where(name => triggers != null || name.StartsWith("gg_dest_", StringComparison.Ordinal));
+        return PlacedScript.Write(script, before, after, changed, named, triggers, out problem);
     }
+
+    /// <summary>What the script's parts are written from: the map's files and the game's data with the map's changes.</summary>
+    internal PlacedScript.Sources PlacedSources(Func<string, byte[]?>? read = null) =>
+        new(read ?? _store.Read, Field, id => _kinds[ObjectKind.Item].Find(id) is { Custom: true });
 
     /// <summary>The units, items and start locations of a <c>war3mapUnits.doo</c>.</summary>
     internal static MapUnits UnitsOf(byte[] bytes)
@@ -97,12 +119,13 @@ public sealed partial class Session
         return reader.ReadMapUnits();
     }
 
-    // An ability's, an item's or a unit's value of a field, by the field's first letter, with the map's changes; null when
+    // An ability's, a destructable's, an item's or a unit's value of a field, by the field's first letter, with the map's changes; null when
     // it has none.
     private string? Field(string id, string field)
     {
         var kind = field[0] switch
         {
+            'b' => ObjectKind.Destructable,
             'i' => ObjectKind.Item,
             'u' => ObjectKind.Unit,
             _ => ObjectKind.Ability,

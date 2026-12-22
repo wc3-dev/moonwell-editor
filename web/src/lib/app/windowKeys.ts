@@ -1,4 +1,4 @@
-import { type Action, kindActions } from "./keymap.ts";
+import { type Action, kindActions, type MapAction, mapActionNames } from "./keymap.ts";
 import type { Page } from "./pages.svelte.ts";
 
 export type KeyCommand =
@@ -56,6 +56,13 @@ export const keysEverywhere: Action[] = [
   ...(Object.keys(kindActions) as Action[]),
 ];
 const keysOfTheScripts: Action[] = [...keysEverywhere, "undo", "redo"];
+/** The keys of the other pages that the Terrain Editor takes for the things chosen on the map. */
+export const keysTheMapShares: Action[] = ["copy", "paste", "deleteObject"];
+const keysOfTheMap: Action[] = [...mapActionNames, ...keysTheMapShares];
+
+export const isMapAction = (action: string): action is MapAction =>
+  (mapActionNames as readonly string[]).includes(action);
+
 /** The keys that leave a terminal: all the others are the shell's. */
 export const keysOutOfTheTerminal: Action[] = ["commandPalette", "terminal"];
 
@@ -84,6 +91,12 @@ export function answerKey(
     const answer = inTable(action);
     if (answer) return answer;
   }
+  if (place.page === "map" && action && keysOfTheMap.includes(action)) {
+    const text = place.typing || (action === "copy" && place.textSelected);
+    return text || place.inPopup ? left : run(action);
+  }
+  // Everywhere else the Terrain Editor's keys are only letters and the like.
+  if (action && isMapAction(action)) return left;
   // The map takes undo and redo too: the Terrain Editor's strokes are undo steps.
   if (place.page === "map" && !(action && keysOfTheScripts.includes(action))) return left;
   if (isEscape) return { command: "dismiss" };

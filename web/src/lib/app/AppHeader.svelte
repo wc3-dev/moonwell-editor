@@ -9,6 +9,7 @@ import GitCompareArrows from "@lucide/svelte/icons/git-compare-arrows";
 import Menu from "@lucide/svelte/icons/menu";
 import Mountain from "@lucide/svelte/icons/mountain";
 import MountainSnow from "@lucide/svelte/icons/mountain-snow";
+import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
 import Package from "@lucide/svelte/icons/package";
 import Rows3 from "@lucide/svelte/icons/rows-3";
 import Shovel from "@lucide/svelte/icons/shovel";
@@ -17,17 +18,25 @@ import Table2 from "@lucide/svelte/icons/table-2";
 import TreePine from "@lucide/svelte/icons/tree-pine";
 import Video from "@lucide/svelte/icons/video";
 import Workflow from "@lucide/svelte/icons/workflow";
+import Wrench from "@lucide/svelte/icons/wrench";
 import type { Component } from "svelte";
-import { type ToolGroup, terrainTools, toggleGroup } from "../map/terrainTools.svelte.ts";
+import {
+  mapActions,
+  type TerrainDialog,
+  type ToolGroup,
+  terrainTools,
+  toggleGroup,
+} from "../map/terrainTools.svelte.ts";
 import KindBar from "../objects/KindBar.svelte";
 import { prefs } from "../prefs.svelte.ts";
-import { t } from "../text.ts";
+import { type TextKey, t } from "../text.ts";
+import ContextMenu, { type MenuItem } from "../ui/ContextMenu.svelte";
 import { getEditor } from "./editor.svelte.ts";
 
 type HeaderIcon = Component<{ size?: number }>;
 
 const editor = getEditor();
-const { objects, pages, session } = editor;
+const { notices, objects, pages, session } = editor;
 
 const editors = $derived<
   { name: string; Icon: HeaderIcon; shows: boolean; offBecause?: string; open: () => void }[]
@@ -61,6 +70,7 @@ const editors = $derived<
 
 // The Terrain Editor's groups of tools, in the order the design built them (steps 1 to 4).
 const toolGroups: { group: ToolGroup; name: string; Icon: HeaderIcon }[] = [
+  { group: "select", name: t("header.terrain.select"), Icon: MousePointer2 },
   { group: "ground", name: t("header.terrain.ground"), Icon: Shovel },
   { group: "cliffs", name: t("header.terrain.cliffs"), Icon: Mountain },
   { group: "water", name: t("header.terrain.water"), Icon: Droplets },
@@ -69,7 +79,33 @@ const toolGroups: { group: ToolGroup; name: string; Icon: HeaderIcon }[] = [
   { group: "cameras", name: t("header.terrain.cameras"), Icon: Video },
 ];
 
-const comingTerrainTools: { name: string; Icon: HeaderIcon }[] = [];
+// World Editor's Advanced menu, and its module menu's map size, item tables and random groups.
+const opens = (dialog: TerrainDialog, key: TextKey): MenuItem => ({
+  label: t(key),
+  run: () => {
+    terrainTools.dialog = dialog;
+  },
+});
+const terrainMenu: MenuItem[] = [
+  opens("bounds", "terrain.menu.boundsOpen"),
+  opens("tileset", "terrain.menu.tilesetOpen"),
+  opens("replaceTiles", "terrain.menu.replaceTilesOpen"),
+  opens("replaceThings", "terrain.menu.replaceThingsOpen"),
+  opens("heights", "terrain.menu.heightsOpen"),
+  { separator: true },
+  opens("itemTables", "terrain.menu.itemTablesOpen"),
+  opens("randomGroups", "terrain.menu.randomGroupsOpen"),
+  { separator: true },
+  {
+    label: t("terrain.menu.minimap"),
+    run: () => {
+      void mapActions.now?.minimap().then((refused) => {
+        notices.say(refused || t("terrain.minimapMade"), { warn: refused !== "" });
+      });
+    },
+  },
+];
+let menuAnchor = $state<HTMLElement | null>(null);
 
 const comingEditors: { name: string; Icon: HeaderIcon }[] = [
   { name: t("header.soundEditor"), Icon: AudioLines },
@@ -118,10 +154,19 @@ const comingEditors: { name: string; Icon: HeaderIcon }[] = [
           toggleGroup(each.group),
         )}
       {/each}
-      {#each comingTerrainTools as each (each.name)}
-        {@render comingButton(each.name, t("header.comingSoon", { name: each.name }), each.Icon)}
-      {/each}
     </div>
+    <button
+      type="button"
+      class="dropdown tool-button text-muted hover:text-normal"
+      title={t("header.terrain.advanced")}
+      aria-label={t("header.terrain.advanced")}
+      aria-haspopup="menu"
+      aria-expanded={menuAnchor !== null}
+      disabled={!session.map}
+      onclick={(event) => (menuAnchor = menuAnchor ? null : event.currentTarget)}
+    >
+      <Wrench size={16} />
+    </button>
   {/if}
   {#if pages.inObjectEditor}
     <span class="toolbar-rule h-5 w-px shrink-0" aria-hidden="true"></span>
@@ -152,3 +197,6 @@ const comingEditors: { name: string; Icon: HeaderIcon }[] = [
     <Menu size={16} />
   </button>
 </header>
+{#if menuAnchor}
+  <ContextMenu x={0} y={0} items={terrainMenu} anchor={menuAnchor} onclose={() => (menuAnchor = null)} />
+{/if}

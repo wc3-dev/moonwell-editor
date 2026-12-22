@@ -19,10 +19,11 @@ public sealed record PathingStamp(float X, float Y, float Facing, Rgba Picture, 
 /// <summary>
 /// How World Editor's <c>war3map.wpm</c> follows the map, read from five of Blizzard's maps (2026-11-06; 99.6 to
 /// 99.98% of cells on three, 97.7 and 99% on two, <c>.notes/editor-wpm-rules.md</c> in wc3-cs). A cell is 32 by 32,
-/// four a tile each way, row 0 at the bottom. The first rule that holds gives its byte: the boundary <c>CE</c>, a
-/// bridge's footprint <c>00</c>, a doodad's picture, deep water <c>0A</c>, a cliff <c>CA</c>, else the ground with its
+/// four a tile each way, row 0 at the bottom. The first rule that holds gives its byte: the boundary <c>CE</c> (outside
+/// the playable area, and the tiles whose bottom-left corner is marked: 25,727 of 25,877 such tiles in the install's 273
+/// maps, 2026-12-22), a bridge's footprint <c>00</c>, a doodad's picture, deep water <c>0A</c>, a cliff <c>CA</c>, else the ground with its
 /// tile's buildability and shallow water. Destructables other than bridges and units are not baked in: the game adds
-/// them at run time.
+/// them at run time. A cell whose nearest corner is blighted has <c>20</c> as well (the same maps).
 /// </summary>
 public sealed class Pathing
 {
@@ -32,8 +33,10 @@ public sealed class Pathing
     private const byte Solid = 0x80;
     private const byte Boundary = 0xCE;
 
-    // The bits the rules do not set (blight, and two unused), kept from the cell as it was.
-    private const byte Kept = 0x31;
+    private const byte Blight = 0x20;
+
+    // The bits the rules do not set, kept from the cell as it was: two unused, and in the boundary blight too.
+    private const byte Unused = 0x11;
 
     // Deep enough to swim in, and the depth below which water is still dry, unbuildable ground.
     private const float DeepWater = 40f;
@@ -78,7 +81,13 @@ public sealed class Pathing
     /// Works the cells of tiles <paramref name="left"/> to <paramref name="right"/> and <paramref name="bottom"/> to
     /// <paramref name="top"/> (inclusive, clamped to the map) out again, in <paramref name="cells"/>, a byte a cell.
     /// </summary>
-    public void Rebuild(byte[] cells, int left, int bottom, int right, int top)
+    /// <param name="cells">The map's cells.</param>
+    /// <param name="left">The first tile's column.</param>
+    /// <param name="bottom">The first tile's row.</param>
+    /// <param name="right">The last tile's column.</param>
+    /// <param name="top">The last tile's row.</param>
+    /// <param name="only">Which of those tiles, by column and row; null for all.</param>
+    public void Rebuild(byte[] cells, int left, int bottom, int right, int top, Func<int, int, bool>? only = null)
     {
         left = Math.Max(left, 0);
         bottom = Math.Max(bottom, 0);
@@ -96,8 +105,17 @@ public sealed class Pathing
         {
             for (var x = x0; x <= x1; x++)
             {
+                if (only != null && !only(x / 4, y / 4))
+                {
+                    continue;
+                }
+
                 var index = (y * Width) + x;
-                cells[index] = (byte)(Cell(grid, x, y, stamps.GetValueOrDefault(index)) | (cells[index] & Kept));
+                var cell = Cell(grid, x, y, stamps.GetValueOrDefault(index));
+                var blighted = cell == Boundary
+                    ? cells[index] & Blight
+                    : _terrain.TerrainTiles[((y + 2) / 4 * grid.Columns) + ((x + 2) / 4)].IsBlighted ? Blight : 0;
+                cells[index] = (byte)(cell | blighted | (cells[index] & Unused));
             }
         }
     }
@@ -116,8 +134,7 @@ public sealed class Pathing
         var corners = _terrain.TerrainTiles;
         var columns = grid.Columns;
         TerrainTile Corner(int i, int j) => corners[(j * columns) + i];
-        if (Outside(column, row) || Corner(column, row).IsBoundary || Corner(column + 1, row).IsBoundary
-            || Corner(column, row + 1).IsBoundary || Corner(column + 1, row + 1).IsBoundary)
+        if (Outside(column, row) || Corner(column, row).IsBoundary)
         {
             return Boundary;
         }

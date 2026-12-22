@@ -11,17 +11,19 @@
  * two channels the tangent and bitangent parts, the bitangent the normal across the tangent on the tangent's fourth
  * number's side), and gives off the light of its emissive map. A model with a Stand animation plays it: its vertices
  * moved by their bones' matrices and its geosets shown by their alphas, both read from textures of the sampled frames
- * (animation.ts), each copy at its own point of the loop, by its number.
+ * (animation.ts), each copy at its own point of the loop, by its number. A second layer can share the first one's models
+ * and textures, for things drawn half transparent before they are placed.
  */
 import type { mat4 } from "gl-matrix";
 import type { Animation } from "../animation.ts";
 import { loadModel, type MapModel, ownGeosets, texturePaths } from "../models.ts";
 import type { Terrain } from "../scene.ts";
 import { type Batch, instanceFloats } from "./batches.ts";
-import { modelReach, reliefReach, seen } from "./culling.ts";
+import { groundReach, modelReach, reliefReach, seen } from "./culling.ts";
 import { type Lighting, lightingUniforms, litGlsl, setLighting } from "./lighting.ts";
-import { floatTexture, plainTexture, program } from "./program.ts";
+import { floatTexture, plainTexture, program, updateFloatTexture } from "./program.ts";
 import { makeTexture } from "./textures.ts";
+import { lineIndices } from "./wire.ts";
 
 const vertex = `#version 300 es
 precision highp float;
@@ -135,6 +137,8 @@ uniform int filterMode;
 uniform bool teamUnder;
 uniform bool teamMasked;
 uniform bool picking;
+uniform bool cliff;
+uniform float opacity;
 out vec4 color;
 ${litGlsl}
 void main() {
@@ -158,14 +162,20 @@ void main() {
     n = normalize(t * xy.x + b * xy.y + n * sqrt(max(1.0 - dot(xy, xy), 0.0)));
   }
   vec3 shaded = lit(rgb, n, vWorld) * vTint;
-  if (glowing) shaded += texture(emissive, vUv).rgb * glow;
-  color = vec4(shaded, filterMode == 2 ? texel.a * vAlpha : 1.0);
+  if (glowing && !unlit) shaded += texture(emissive, vUv).rgb * glow;
+  shaded = fogged(shaded, vWorld);
+  // Only a cliff is part of the surface the grid and pathing lie on.
+  if (cliff) shaded = overlaid(shaded, vWorld);
+  color = vec4(shaded, (filterMode == 2 ? texel.a * vAlpha : 1.0) * opacity);
 }`;
 
 /** A geoset on the card: its vertex array (the model's buffers and the batch's copies), and how it draws. */
 type Drawn = {
   vao: WebGLVertexArrayObject;
   count: number;
+  /** Its triangles, on the card and here, from which wireframe's lines are made. */
+  triangles: WebGLBuffer | null;
+  indices: Uint16Array;
   texture: WebGLTexture;
   /** An HD geoset's ORM texture, null for none. */
   orm: WebGLTexture | null;
@@ -192,6 +202,8 @@ type Loaded = {
   moving: Moving | null;
   reach: number;
   whole: boolean;
+  /** How far the model's vertices reach across the ground from its origin, for a selection's ring. */
+  radius: number;
 };
 
 export class ModelLayer {
@@ -202,17 +214,19 @@ export class ModelLayer {
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
   private readonly instances = new Map<Batch, WebGLBuffer>();
   private readonly loaded: Loaded[] = [];
-  private readonly models = new Map<
+  private readonly models: Map<
     string,
     Promise<{ model: MapModel; buffers: (WebGLBuffer | null)[][]; moving: Moving | null } | null>
-  >();
-  private readonly movingTextures: WebGLTexture[] = [];
+  >;
+  private readonly movingTextures: WebGLTexture[];
+  /** The edges of each geoset's triangles, by its triangles' buffer, made when wireframe is first drawn. */
+  private readonly wires = new Map<WebGLBuffer, { buffer: WebGLBuffer; count: number }>();
   /** Where the copies a pass can see are packed before they go to the card. */
   private scratch = new Float32Array(0);
   /** The clock the animations play by, in seconds; the renderer sets it before each frame. */
   time = 0;
-  private readonly textures = new Map<string, Promise<WebGLTexture | null>>();
-  private readonly owned: WebGLBuffer[] = [];
+  private readonly textures: Map<string, Promise<WebGLTexture | null>>;
+  private readonly owned: WebGLBuffer[];
   private stopped = false;
 
   constructor(
@@ -223,7 +237,13 @@ export class ModelLayer {
     private readonly url: (path: string) => string,
     private readonly changed: () => void,
     private readonly failed: (batch: Batch) => void,
+    /** The layer whose models and textures this one draws with; it frees them, not this one. */
+    private readonly source: ModelLayer | null = null,
   ) {
+    this.models = source?.models ?? new Map();
+    this.textures = source?.textures ?? new Map();
+    this.movingTextures = source?.movingTextures ?? [];
+    this.owned = source?.owned ?? [];
     this.program = program(gl, vertex, fragment);
     this.uniforms = Object.fromEntries(
       [
@@ -250,6 +270,7 @@ export class ModelLayer {
         "rate",
         "time",
         "geosetIndex",
+        "opacity",
         ...lightingUniforms,
       ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
     );
@@ -264,6 +285,13 @@ export class ModelLayer {
       gl.bufferData(gl.ARRAY_BUFFER, batch.instances, gl.DYNAMIC_DRAW);
       this.instances.set(batch, buffer);
     }
+  }
+
+  /** Stands the cliffs on the ground as it is now, after an edit moved it. */
+  refresh(): void {
+    const { gl, terrain, relief } = this;
+    updateFloatTexture(gl, relief.texture, terrain.columns, terrain.rows, terrain.relief);
+    relief.reach = reliefReach(terrain.relief);
   }
 
   /**
@@ -285,6 +313,32 @@ export class ModelLayer {
       this.instances.set(batch, buffer);
     }
     return this.load(near);
+  }
+
+  /**
+   * Moves the copies to those of `batches`, without loading anything or making a buffer: true when they are the same
+   * models with as many copies each, else false and nothing changes.
+   */
+  move(batches: Batch[]): boolean {
+    if (batches.length !== this.batches.length) return false;
+    const next = new Map(batches.map((batch) => [batch.key, batch]));
+    if (!this.batches.every((batch) => next.get(batch.key)?.count === batch.count)) return false;
+    const { gl } = this;
+    for (const batch of this.batches) {
+      const moved = next.get(batch.key);
+      if (!moved) continue;
+      batch.instances.set(moved.instances);
+      batch.numbers = moved.numbers;
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.instances.get(batch) ?? null);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, batch.instances);
+    }
+    for (const loaded of this.loaded) loaded.whole = true;
+    return true;
+  }
+
+  /** How far a batch's model reaches across the ground at scale 1; null until it has loaded. */
+  radius(key: string): number | null {
+    return this.loaded.find((loaded) => loaded.batch.key === key)?.radius ?? null;
   }
 
   /** Whether any loaded model plays an animation, so the view must be drawn again each frame. */
@@ -311,6 +365,8 @@ export class ModelLayer {
     light: Lighting,
     picking = false,
     shown: (batch: Batch) => boolean = () => true,
+    /** Half transparent, for things not placed yet. */
+    ghost = false,
   ): void {
     const { gl, terrain } = this;
     gl.useProgram(this.program);
@@ -331,16 +387,23 @@ export class ModelLayer {
     gl.uniform1f(this.uniforms.time ?? null, this.time);
     gl.disable(gl.CULL_FACE);
     const counts = this.cull(viewProjection, shown);
-    // Solid and alpha-tested first; blended after, over them, without writing depth (not when picking).
-    for (const blended of [false, true]) {
-      if (blended && picking) break;
-      if (blended) {
+    gl.uniform1f(this.uniforms.opacity ?? null, ghost ? 0.5 : 1);
+    // Solid and alpha-tested first; blended after, over them, without writing depth (not when picking). A ghost writes
+    // its depth first and then blends its nearest faces only, so it does not show its own insides.
+    const passes = picking
+      ? (["solid"] as const)
+      : ghost
+        ? (["depth", "ghost"] as const)
+        : (["solid", "blended"] as const);
+    for (const pass of passes) {
+      if (pass === "blended" || pass === "ghost") {
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         gl.depthMask(false);
       } else {
         gl.disable(gl.BLEND);
       }
+      if (pass === "depth") gl.colorMask(false, false, false, false);
       for (const loaded of this.loaded) {
         const { batch, geosets, moving } = loaded;
         const count = counts.get(loaded) ?? 0;
@@ -356,7 +419,8 @@ export class ModelLayer {
           gl.bindTexture(gl.TEXTURE_2D, moving.alphas);
         }
         for (const geoset of geosets) {
-          if ((geoset.filter === 2) !== blended && !(picking && geoset.filter === 2)) continue;
+          const blends = geoset.filter === 2;
+          if (pass === "blended" ? !blends : blends && !picking && pass !== "ghost") continue;
           gl.activeTexture(gl.TEXTURE0);
           gl.bindTexture(gl.TEXTURE_2D, geoset.texture);
           gl.uniform1i(this.uniforms.filterMode ?? null, geoset.filter);
@@ -379,12 +443,31 @@ export class ModelLayer {
             gl.bindTexture(gl.TEXTURE_2D, geoset.orm);
           }
           gl.bindVertexArray(geoset.vao);
-          gl.drawElementsInstanced(gl.TRIANGLES, geoset.count, gl.UNSIGNED_SHORT, 0, count);
+          if (light.wireframe) this.drawWire(geoset, count);
+          else gl.drawElementsInstanced(gl.TRIANGLES, geoset.count, gl.UNSIGNED_SHORT, 0, count);
         }
       }
       gl.depthMask(true);
+      gl.colorMask(true, true, true, true);
     }
     gl.bindVertexArray(null);
+  }
+
+  // A geoset's triangles as lines; its vertex array, which is bound, gets its triangles back.
+  private drawWire(geoset: Drawn, count: number): void {
+    const { gl } = this;
+    if (!geoset.triangles) return;
+    let wire = this.wires.get(geoset.triangles);
+    if (!wire) {
+      const lines = lineIndices(geoset.indices);
+      wire = { buffer: gl.createBuffer(), count: lines.length };
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wire.buffer);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+      this.wires.set(geoset.triangles, wire);
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wire.buffer);
+    gl.drawElementsInstanced(gl.LINES, wire.count, gl.UNSIGNED_SHORT, 0, count);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, geoset.triangles);
   }
 
   // How many copies of each shown batch this view can see, those copies put in its instance buffer, in order.
@@ -413,18 +496,23 @@ export class ModelLayer {
     this.stopped = true;
     for (const { geosets } of this.loaded)
       for (const geoset of geosets) gl.deleteVertexArray(geoset.vao);
-    for (const buffer of [...this.instances.values(), ...this.owned]) gl.deleteBuffer(buffer);
-    for (const texture of this.textures.values())
-      void texture.then((made) => made && gl.deleteTexture(made));
-    for (const texture of this.movingTextures) gl.deleteTexture(texture);
+    for (const buffer of this.instances.values()) gl.deleteBuffer(buffer);
+    for (const wire of this.wires.values()) gl.deleteBuffer(wire.buffer);
+    if (!this.source) {
+      for (const buffer of this.owned) gl.deleteBuffer(buffer);
+      for (const texture of this.textures.values())
+        void texture.then((made) => made && gl.deleteTexture(made));
+      for (const texture of this.movingTextures) gl.deleteTexture(texture);
+    }
     gl.deleteTexture(this.relief.texture);
     gl.deleteTexture(this.white);
     gl.deleteProgram(this.program);
   }
 
+  // A batch replaced while it loaded has lost its buffer, and is dropped.
   private async loadBatch(batch: Batch): Promise<void> {
     const model = await this.model(batch.model);
-    if (this.stopped) return;
+    if (this.stopped || !this.instances.has(batch)) return;
     // A model of several shapes draws the batch's variation's geosets, and those of every variation; a thing whose
     // shape draws nothing is a marker, as one whose model draws nothing.
     const own = model ? ownGeosets(model.model, batch.variation) : [];
@@ -452,7 +540,7 @@ export class ModelLayer {
         };
       }),
     );
-    if (this.stopped) return;
+    if (this.stopped || !this.instances.has(batch)) return;
     const { gl } = this;
     const instances = this.instances.get(batch) ?? null;
     this.loaded.push({
@@ -464,6 +552,7 @@ export class ModelLayer {
           model.model.animation,
         ) + (batch.cliff ? this.relief.reach : 0),
       whole: true,
+      radius: groundReach(own.map((geoset) => geoset.positions)),
       moving: model.moving,
       geosets: geosets.map(({ geoset, texture, orm, normalMap, emissive, buffers }) => {
         const vao = gl.createVertexArray();
@@ -511,6 +600,8 @@ export class ModelLayer {
         return {
           vao,
           count: geoset.indices.length,
+          triangles: indices ?? null,
+          indices: geoset.indices,
           texture: texture ?? this.white,
           orm,
           normalMap: tangents ? normalMap : null,

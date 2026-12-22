@@ -24,6 +24,7 @@ import {
 const bakedShadow = 0.45;
 
 import { plainArray } from "./textures.ts";
+import { lineIndices } from "./wire.ts";
 
 const vertex = `#version 300 es
 precision highp float;
@@ -77,13 +78,15 @@ uniform sampler2DArray sheet;
 uniform sampler2D baked;
 uniform vec2 origin;
 uniform ivec2 size;
+uniform bool shadows;
 out vec4 color;
 ${litGlsl}
 void main() {
   vec4 texel = texture(sheet, vec3(uv, layer));
-  float shade = pbr ? 1.0
+  float shade = pbr || !shadows ? 1.0
     : 1.0 - texture(baked, (world.xy - origin) / (128.0 * vec2(size - 1))).r * ${bakedShadow};
-  color = vec4(lit(texel.rgb, normal, world) * dim * shade, whole > 0.5 ? 1.0 : texel.a);
+  vec3 rgb = fogged(lit(texel.rgb, normal, world) * dim * shade, world);
+  color = vec4(overlaid(rgb, world), whole > 0.5 ? 1.0 : texel.a);
 }`;
 
 /** One texture's pass: its sheet and the tiles that use it, two numbers each (the tile, its piece and wholeness). */
@@ -98,6 +101,10 @@ export class GroundLayer {
   /** The baked Classic shadows, a texel a quarter tile. */
   private readonly baked: WebGLTexture;
   private readonly passes: Pass[];
+  /** The edges of a tile's two triangles, made when wireframe is first drawn. */
+  private wire: { buffer: WebGLBuffer; count: number } | null = null;
+  /** Whether Classic's baked shadows darken the ground (the view's shadows layer). */
+  shadows = true;
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
 
   constructor(
@@ -115,6 +122,7 @@ export class GroundLayer {
         "origin",
         "sheet",
         "baked",
+        "shadows",
         ...lightingUniforms,
       ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
     );
@@ -202,6 +210,8 @@ export class GroundLayer {
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.baked);
     gl.uniform1i(this.uniforms.baked ?? null, 3);
+    gl.uniform1i(this.uniforms.shadows ?? null, this.shadows ? 1 : 0);
+    const wire = light.wireframe ? this.wireLines() : null;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthFunc(gl.LEQUAL);
@@ -216,13 +226,29 @@ export class GroundLayer {
       gl.enableVertexAttribArray(2);
       gl.vertexAttribIPointer(2, 1, gl.UNSIGNED_INT, 8, 4);
       gl.vertexAttribDivisor(2, 1);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pass.count);
+      if (wire) gl.drawElementsInstanced(gl.LINES, wire.count, gl.UNSIGNED_SHORT, 0, pass.count);
+      else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, pass.count);
     }
     gl.bindVertexArray(null);
   }
 
+  // The strip's corners as lines, bound to the vertex array in use (which keeps it).
+  private wireLines(): { buffer: WebGLBuffer; count: number } {
+    const { gl } = this;
+    if (this.wire) {
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.wire.buffer);
+      return this.wire;
+    }
+    const lines = lineIndices([0, 1, 2, 2, 1, 3]);
+    this.wire = { buffer: gl.createBuffer(), count: lines.length };
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.wire.buffer);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, lines, gl.STATIC_DRAW);
+    return this.wire;
+  }
+
   dispose(): void {
     const { gl } = this;
+    if (this.wire) gl.deleteBuffer(this.wire.buffer);
     for (const pass of this.passes) {
       gl.deleteBuffer(pass.instances);
       gl.deleteTexture(pass.sheet);

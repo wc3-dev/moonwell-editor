@@ -158,8 +158,7 @@ $env:WEBVIEW2_USER_DATA_FOLDER = "$env:TEMP\moonwell-test\webview"
 
 ## The map view
 
-The Terrain Editor is the page a map opens on, and its button shows the whole map, read only (design: wc3-cs
-`docs/plans/2026-10-29-map-view-design.md`).
+The Terrain Editor is the page a map opens on, and its button shows the whole map. How it edits the map is under [The terrain tools](#the-terrain-tools).
 `MoonwellEditor.Map` reads the map's `war3map.w3e`, `war3map.doo`, `war3mapUnits.doo`, `war3map.w3r`, `war3map.w3c`
 and `war3map.w3i` with War3Net, and works out the corner heights, the tiles' texture pieces, the cliff and ramp
 models and each placed thing's model and trigger name (`gg_unit_hfoo_0001`). The page asks for it with the `mapScene`
@@ -188,6 +187,43 @@ and attach Chrome's DevTools or a script to `http://127.0.0.1:9333`:
 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=9333" src/MoonwellEditor.App/bin/Release/net10.0-windows/win-x64/publish/MoonwellEditor.exe "C:\Maps\Arena.w3x"
 ```
 
+## The terrain tools
+
+`TerrainEditor` in `MoonwellEditor.Map` holds the map's terrain, pathing, placed things, regions, cameras and info as
+edited. `TerrainEditor.Open` attaches it to the session, so an edit is one undo step and a save asks it for the files
+that changed (`Files()`). Its files:
+
+| File | What it does |
+| --- | --- |
+| `TerrainEditor.cs` | Brush strokes (`GroundTools`), what a stroke changed as a patch, undo, the files |
+| `.Things.cs` | Placing, moving, turning, scaling, lifting, owning, removing and replacing placed things |
+| `.Details.cs` | A thing's properties: life, items, abilities, drops, what a random one becomes |
+| `.Marks.cs` | Regions with their weather and sound, and cameras |
+| `.Clip.cs` | Copying and pasting terrain and things, turned or mirrored |
+| `.Whole.cs` | Tileset, tiles replaced, cliff levels and heights of the whole map or an area |
+| `.Bounds.cs` | The map's size, playable area and camera bounds |
+| `.Tables.cs` | Item tables and random groups |
+| `.Minimap.cs` | `war3mapMap.blp` (written by `BlpWriter`) and `war3map.mmp` |
+
+`Pathing` works out `war3map.wpm` again only round what changed, so cells painted by hand elsewhere stay. Some facts the
+code keeps to, read from the install's maps: the camera bounds are the playable area less 512 left and right and 256 at
+the bottom and top, and a tile's boundary is its bottom left corner's.
+
+War3Net cannot read three of the install's maps (`Roundabout`'s units, `SilverpineSprint`'s doodads, `DustwallowKeys`'
+terrain), so those files are not edited there. It cannot read back a region with one of the game's four rains without
+sound either, so `Weathers()` leaves them out.
+
+In the page, `map/terrainTools.svelte.ts` has what is chosen (the tool group, the brush, the things, the dialog that is
+open) and `mapActions`, through which the header, the keys and the dialogs reach the view. `MapView.svelte` turns the
+pointer and the keys into edits, and `map/mapEdits.svelte.ts` sends them and brings the answer into the scene: a stroke
+sends its points one batch at a time and gets back a patch, a change to things the things it changed, and a change to
+the whole map what to draw again. What can be worked out without a page is in `placing.ts`, `selecting.ts` and
+`wholeMap.ts`, with tests. The dialogs are in `map/dialogs/`, and what to draw (layers, grid, pathing, fog, bounds) in
+`mapLayers.svelte.ts`.
+
+The minimap's picture is drawn from the view when someone asks for it in the header's menu; a save alone keeps the old
+one. The map's baked shadows (`war3map.shd`) are never worked out again: they only move with the map's size.
+
 ## The trigger editor
 
 The Trigger Editor button shows the map's triggers.
@@ -209,21 +245,44 @@ variables and `gg_trg_` lines in `globals`, `InitGlobals`, the custom script cod
 this: it differs from World Editor outside the triggers, and its renderer has no multiple-action loops and drops the
 quotes of some values. `TriggerScriptTests` compares the result with World Editor's script on every JASS map of the
 install. World Editor declares and sets a placed unit, item or destructable only when a trigger names it, so a unit or
-item picked for the first time gets its variable there (`AddPlaced`, found by its type and place). A destructable cannot:
-the game makes it from `war3map.doo` unless that says not to, so the script would make a second one, and the editor does
-not write that file yet. In that case, for a Lua map and for vJass (only JassHelper's output is in the script) the
+item picked for the first time gets its variable there (`AddPlaced`, found by its type and place). A destructable gets its
+variable only when `war3map.doo` marks it as the script's (below): the game makes an unmarked one from that file, so the
+script would make a second one. In that case, for a Lua map and for vJass (only JassHelper's output is in the script) the
 triggers are saved, the script is left as it is, and the save says so.
 
-World Editor makes a map's placed units and items in its script, from `war3mapUnits.doo`, so a save that changed that
-file writes the script's Unit Item Tables, Items and Unit Creation parts again, and main's calls of them
-(`PlacedScript`, before the triggers are written on top). It first writes them for the units as they were and compares
-that with the script: a script whose parts are not World Editor's (an older editor's, or changed by hand) is left as it
-is, and the save says so. What World Editor takes from the game's data (a unit type's building flag and team colour,
-an ability's autocast orders, an item's team colour) comes from the session's game data with the map's changes; its
-items are listed in the order of the C runtime's `qsort` by type. `PlacedSaveTests` writes every map of the install
-back to its own script (all but two, which are left as they are), and `PlacedScriptSaveTests` places, moves and removes
-units and items through the terrain editor. Destructables and doodads need nothing: the game makes them from
-`war3map.doo`.
+World Editor also makes what is placed on a map in its script, so a save that changed `war3mapUnits.doo`,
+`war3map.doo`, `war3map.w3r`, `war3map.w3c`, `war3map.w3i` or `war3map.w3e` writes the parts of the script made from
+them (`PlacedScript`, before the triggers are written on top):
+
+| Part | From | In the script |
+| --- | --- | --- |
+| Placed units and items | `war3mapUnits.doo`, regions (waygates), `w3i` | Unit Item Tables, Items, Unit Creation, main's calls |
+| Destructables | `war3map.doo` | `gg_dest_` globals, Destructable Item Tables, Destructable Objects, main's call |
+| Regions | `w3r`, `w3e` (an ambient sound's height) | `gg_rct_` globals, Regions, main's call |
+| Cameras | `w3c` | `gg_cam_` globals, Cameras, main's call |
+| Camera bounds | `w3i`, `w3e` | main's `SetCameraBounds` |
+| Start locations | the `sloc` units, else `w3i` | config's `DefineStartLocation` |
+| Random groups | `w3i` | `gg_rg_` globals, Random Groups, main's call |
+| Item tables | `w3i` | Map Item Tables |
+| Light and ambient sounds | `w3i` (the tileset, or the map's own light) | main's `SetDayNightModels`, `SetAmbientDaySound` and `SetAmbientNightSound` |
+
+Each part is written or left as a whole. It is first written from the files as they were and compared with the script:
+a part that is not World Editor's (an older editor's, or changed by hand) is left as it is and the save says so, while
+the others are still written. A part that comes out the same from the files as they are now is not touched. A change
+that would leave the script using a name nothing declares (a renamed region a trigger still names) is taken back with a
+note. When the triggers are written by the same save, their new names are looked at in place of the script's old
+trigger code.
+
+The game makes a destructable from `war3map.doo` unless the file marks it as neither visible nor solid (state bits 1 and
+2 clear; `WithZ` stays). World Editor marks each one its script makes: one a trigger names, or with items to drop. Only
+a marked one is written, so whatever writes the `.doo` has to set the mark.
+
+What World Editor takes from the game's data (a unit type's building flag and team colour, an ability's autocast
+orders, an item's team colour, a destructable's tint) comes from the session's game data with the map's changes; units'
+items and destructables are listed in the order of the C runtime's `qsort` by type. `PlacedSaveTests` writes every part
+of every map of the install back to its own script and pins how many match, `PlacedPartsSaveTests` changes one thing at
+a time, and `PlacedScriptSaveTests` places, moves and removes units and items through the terrain editor. Doodads need
+nothing: the game makes them from `war3map.doo`.
 
 A function's place in a trigger is a path of steps split by `/`: a number is a function of the trigger, `cN` a function
 inside the one before it, `pN` a parameter, `i` an array's index (`3/c1/p2/p0`).
@@ -315,7 +374,7 @@ them.
 | `objects` | The Object Editor: the tree, the details, the table, the tooltip editor, the model preview |
 | `triggers` | The Trigger Editor |
 | `scripts` | The Script Editor and Monaco |
-| `map` | The Terrain Editor's view and its WebGL |
+| `map` | The Terrain Editor: the view, its WebGL, the tools and their dialogs |
 | `ui` | Dialogs, menus and pickers any part can use |
 
 The state is in classes with `$state` fields, in `.svelte.ts` files, so it can be tested without a page. `Editor`

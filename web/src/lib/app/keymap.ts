@@ -24,6 +24,22 @@ export const kindActions = {
   kindUpgrade: "upgrade",
 } as const satisfies Record<string, Kind>;
 
+/** The commands that only the Terrain Editor has. */
+export const mapActionNames = [
+  "turnThing",
+  "selectThings",
+  "selectAll",
+  "cutThings",
+  "thingProperties",
+  "raiseThing",
+  "lowerThing",
+  "growThing",
+  "shrinkThing",
+  "nextGrid",
+  "nextPathing",
+] as const;
+export type MapAction = (typeof mapActionNames)[number];
+
 export type Action =
   | "save"
   | "undo"
@@ -34,7 +50,7 @@ export type Action =
   | "paste"
   | "rename"
   | "deleteObject"
-  | "turnThing"
+  | MapAction
   | "filterFields"
   | "fieldIds"
   | "back"
@@ -71,6 +87,17 @@ export const actionList: { action: Action; name: string; keys: string[] }[] = [
   { action: "deleteObject", name: t("hotkey.deleteObject"), keys: ["Delete"] },
   // The Terrain Editor's: turns the placed thing chosen (Sven, 2026-11-06).
   { action: "turnThing", name: t("hotkey.turnThing"), keys: ["R"] },
+  // World Editor's keys where it has them (Space, Ctrl A, Ctrl X, Enter, G, P).
+  { action: "selectThings", name: t("hotkey.selectThings"), keys: ["Space"] },
+  { action: "selectAll", name: t("hotkey.selectAll"), keys: ["Ctrl+A"] },
+  { action: "cutThings", name: t("hotkey.cutThings"), keys: ["Ctrl+X"] },
+  { action: "thingProperties", name: t("hotkey.thingProperties"), keys: ["Enter"] },
+  { action: "raiseThing", name: t("hotkey.raiseThing"), keys: ["PageUp"] },
+  { action: "lowerThing", name: t("hotkey.lowerThing"), keys: ["PageDown"] },
+  { action: "growThing", name: t("hotkey.growThing"), keys: ["Shift+PageUp"] },
+  { action: "shrinkThing", name: t("hotkey.shrinkThing"), keys: ["Shift+PageDown"] },
+  { action: "nextGrid", name: t("hotkey.nextGrid"), keys: ["G"] },
+  { action: "nextPathing", name: t("hotkey.nextPathing"), keys: ["P"] },
   { action: "filterFields", name: t("hotkey.filterFields"), keys: ["Ctrl+F"] },
   { action: "fieldIds", name: t("hotkey.fieldIds"), keys: ["Ctrl+D"] },
   { action: "back", name: t("hotkey.back"), keys: ["Alt+ArrowLeft"] },
@@ -240,7 +267,8 @@ export type KeyPress = Pick<KeyboardEvent, "key" | "ctrlKey" | "shiftKey" | "alt
  */
 export function keyOf(event: KeyPress): string | null {
   if (notKeys.has(event.key)) return null;
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
+  const key =
+    event.key === " " ? "Space" : event.key.length === 1 ? event.key.toUpperCase() : event.key;
   return [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", key]
     .filter(Boolean)
     .join("+");

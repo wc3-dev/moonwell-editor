@@ -18,6 +18,83 @@ namespace MoonwellEditor.Triggers;
 // empty player functions written, and items with a variable.
 public sealed partial class PlacedScript
 {
+    // The parts of the placed units and items, by banner, and main's calls of them.
+    private void Units(Content content)
+    {
+        if (ShouldGenerateUnitItemTables(_map))
+        {
+            content.Set("Unit Item Tables", Functions(writer => GenerateUnitItemTables(_map, writer)));
+        }
+
+        var calls = new List<string>();
+        if (ShouldGenerateCreateAllItems(_map))
+        {
+            calls.Add("CreateAllItems");
+            content.Set("Items", Functions(writer => GenerateCreateAllItems(_map, writer), blank: true));
+        }
+
+        if (ShouldGenerateCreateAllUnits(_map))
+        {
+            calls.Add("CreateAllUnits");
+            content.Set("Unit Creation", Functions(writer =>
+            {
+                void Function(Action write)
+                {
+                    writer.WriteLine(Line);
+                    write();
+                    writer.WriteLine();
+                }
+
+                for (var i = 0; i < MaxPlayerSlots; i++)
+                {
+                    if (ShouldGenerateCreateBuildingsForPlayer(_map, i))
+                    {
+                        Function(() => GenerateCreateBuildingsForPlayer(_map, i, writer));
+                    }
+
+                    if (ShouldGenerateCreateUnitsForPlayer(_map, i))
+                    {
+                        Function(() => GenerateCreateUnitsForPlayer(_map, i, writer));
+                    }
+                }
+
+                if (ShouldGenerateCreateNeutralHostile(_map))
+                {
+                    Function(() => GenerateCreateNeutralHostile(_map, writer));
+                }
+
+                if (ShouldGenerateCreateNeutralPassiveBuildings(_map))
+                {
+                    Function(() => GenerateCreateNeutralPassiveBuildings(_map, writer));
+                }
+
+                if (ShouldGenerateCreateNeutralPassive(_map))
+                {
+                    Function(() => GenerateCreateNeutralPassive(_map, writer));
+                }
+
+                if (ShouldGenerateCreatePlayerBuildings(_map))
+                {
+                    Function(() => GenerateCreatePlayerBuildings(_map, writer));
+                }
+
+                if (ShouldGenerateCreatePlayerUnits(_map))
+                {
+                    Function(() => GenerateCreatePlayerUnits(_map, writer));
+                }
+
+                if (ShouldGenerateCreateNeutralUnits(_map))
+                {
+                    Function(() => GenerateCreateNeutralUnits(_map, writer));
+                }
+
+                Function(() => GenerateCreateAllUnits(_map, writer));
+            }));
+        }
+
+        content.Set(CallsPiece, calls);
+    }
+
     /// <inheritdoc />
     // World Editor writes this and CreatePlayerUnits even with nothing in them.
     protected override bool ShouldGenerateCreatePlayerBuildings(Map map) => true;
@@ -276,7 +353,7 @@ public sealed partial class PlacedScript
                 switch (item.RandomData)
                 {
                     case RandomUnitAny any:
-                        writer.WriteSet("itemID", JassExpression.InvokeSpaced(RandomItem(any.Class, any.Level)));
+                        writer.WriteSet("itemID", RandomItem(any.Class, any.Level));
                         break;
 
                     case RandomUnitCustomTable custom:

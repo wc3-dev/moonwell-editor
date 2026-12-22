@@ -456,7 +456,22 @@ public sealed partial class TriggerDocument
         .OfType<TriggerDefinition>()
         .Where(definition => definition.IsEnabled)
         .SelectMany(definition => definition.Functions)
-        .SelectMany(Named);
+        .SelectMany(function => Named(function, "gg_unit_", "gg_item_", "gg_dest_"));
+
+    /// <summary>
+    /// Every <c>gg_</c> name the triggers that are on use: in their parameters, their custom text and the map's custom
+    /// script code.
+    /// </summary>
+    public IEnumerable<string> ScriptNames()
+    {
+        var definitions = _triggers.TriggerItems.OfType<TriggerDefinition>().Where(definition => definition.IsEnabled).ToList();
+        var texts = definitions.Select(definition => CodeOf(definition.Id) ?? "").Append(HeaderCode);
+        return definitions
+            .SelectMany(definition => definition.Functions)
+            .SelectMany(function => Named(function, "gg_"))
+            .Concat(texts.SelectMany(text => GeneratedName().Matches(text).Select(match => match.Value)))
+            .Distinct(StringComparer.Ordinal);
+    }
 
     /// <summary>The name a trigger has in the script: <c>gg_trg_</c> and its name with spaces as underscores.</summary>
     internal static string ScriptName(string name) => "gg_trg_" + TriggerJass.Identifier(name);
@@ -467,6 +482,9 @@ public sealed partial class TriggerDocument
     /// </summary>
     [GeneratedRegex("^[A-Za-z](?:[A-Za-z0-9_]*[A-Za-z0-9])?$")]
     private static partial Regex VariableName();
+
+    [GeneratedRegex(@"(?<!\w)gg_\w+")]
+    private static partial Regex GeneratedName();
 
     private static TriggerFunctionType TypeOf(FunctionKind kind) => kind switch
     {
@@ -485,31 +503,30 @@ public sealed partial class TriggerDocument
         _ => TriggerFunctionType.Call,
     };
 
-    private static IEnumerable<string> Named(TriggerFunction function)
+    private static IEnumerable<string> Named(TriggerFunction function, params string[] prefixes)
     {
         if (!function.IsEnabled)
         {
             yield break;
         }
 
-        foreach (var name in function.Parameters.SelectMany(Named).Concat(function.ChildFunctions.SelectMany(Named)))
+        foreach (var name in function.Parameters.SelectMany(parameter => Named(parameter, prefixes))
+            .Concat(function.ChildFunctions.SelectMany(child => Named(child, prefixes))))
         {
             yield return name;
         }
     }
 
-    private static IEnumerable<string> Named(TriggerFunctionParameter parameter)
+    private static IEnumerable<string> Named(TriggerFunctionParameter parameter, string[] prefixes)
     {
         if (parameter.Type == TriggerFunctionParameterType.Variable
-            && (parameter.Value.StartsWith("gg_unit_", StringComparison.Ordinal)
-                || parameter.Value.StartsWith("gg_item_", StringComparison.Ordinal)
-                || parameter.Value.StartsWith("gg_dest_", StringComparison.Ordinal)))
+            && prefixes.Any(prefix => parameter.Value.StartsWith(prefix, StringComparison.Ordinal)))
         {
             yield return parameter.Value;
         }
 
-        foreach (var name in (parameter.Function == null ? [] : Named(parameter.Function))
-            .Concat(parameter.ArrayIndexer == null ? [] : Named(parameter.ArrayIndexer)))
+        foreach (var name in (parameter.Function == null ? [] : Named(parameter.Function, prefixes))
+            .Concat(parameter.ArrayIndexer == null ? [] : Named(parameter.ArrayIndexer, prefixes)))
         {
             yield return name;
         }

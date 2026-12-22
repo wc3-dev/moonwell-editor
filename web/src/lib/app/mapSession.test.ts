@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test } from "vitest";
 import { arena, FakeApp, later } from "../../test/fakeApp.ts";
-import { terrainTools } from "../map/terrainTools.svelte.ts";
+import type { PlacedThing, RegionMark } from "../map/scene.ts";
+import { chosen, terrainTools } from "../map/terrainTools.svelte.ts";
 import { typing } from "../typing.ts";
 import { CommandQueue } from "./commandQueue.ts";
 import { History } from "./history.svelte.ts";
@@ -53,25 +54,25 @@ test("another map or a reload lets go of what was chosen on the map", async () =
   new FakeApp({ tree: [], reload: arena });
   const each = session();
   await each.show(arena);
+  const nothing = { things: [], mark: null, area: null, type: null };
+  const now = () => ({
+    things: chosen.things,
+    mark: terrainTools.mark,
+    area: terrainTools.area,
+    type: terrainTools.place.type,
+  });
   const choose = () => {
-    terrainTools.chosen = { number: 5, kind: "Unit", name: "Footman", owner: 0, scale: 1 };
-    terrainTools.mark = { kind: "region", number: 2, name: "Spawn", detail: "" };
+    chosen.things = [{ number: 5, kind: "Unit", name: "Footman" } as PlacedThing];
+    terrainTools.mark = { kind: "region", number: 2, region: { name: "Spawn" } as RegionMark };
+    terrainTools.area = { left: 0, bottom: 0, right: 3, top: 3 };
     terrainTools.place.type = "h000";
   };
   choose();
   await each.show({ ...arena, path: "C:/maps/Other.w3x" });
-  expect([terrainTools.chosen, terrainTools.mark, terrainTools.place.type]).toEqual([
-    null,
-    null,
-    null,
-  ]);
+  expect(now()).toEqual(nothing);
   choose();
   await each.reloadFromDisk(true);
-  expect([terrainTools.chosen, terrainTools.mark, terrainTools.place.type]).toEqual([
-    null,
-    null,
-    null,
-  ]);
+  expect(now()).toEqual(nothing);
 });
 
 test("a reload sends what was typed first, so it is dropped with the other edits, not sent into the map read again", async () => {

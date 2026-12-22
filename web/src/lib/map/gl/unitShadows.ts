@@ -5,6 +5,7 @@
  */
 import type { mat4 } from "gl-matrix";
 import { groundAt, type PlacedThing, type Terrain } from "../scene.ts";
+import { type FogAt, fogGlsl, fogUniforms, setFogUniforms } from "./fog.ts";
 import { program } from "./program.ts";
 
 /** How far above the ground the pictures lie. */
@@ -47,18 +48,24 @@ layout(location = 0) in vec3 position;
 layout(location = 1) in vec2 uv;
 uniform mat4 viewProjection;
 out vec2 vUv;
+out vec3 world;
 void main() {
   vUv = uv;
+  world = position;
   gl_Position = viewProjection * vec4(position, 1.0);
 }`;
 
 const fragment = `#version 300 es
 precision highp float;
 in vec2 vUv;
+in vec3 world;
 uniform sampler2D picture;
 out vec4 color;
+${fogGlsl}
 void main() {
   color = texture(picture, vUv);
+  // The ground under it has faded into the fog, and its shadow with it.
+  color.a *= unfogged(world);
 }`;
 
 type Quads = {
@@ -82,7 +89,7 @@ export class UnitShadowLayer {
   ) {
     this.program = program(gl, vertex, fragment);
     this.uniforms = Object.fromEntries(
-      ["viewProjection", "picture"].map((name) => [
+      ["viewProjection", "picture", ...fogUniforms].map((name) => [
         name,
         gl.getUniformLocation(this.program, name),
       ]),
@@ -120,12 +127,13 @@ export class UnitShadowLayer {
     else this.pictures.set(path, texture);
   }
 
-  draw(viewProjection: mat4): void {
+  draw(viewProjection: mat4, fog: FogAt | null = null): void {
     const { gl } = this;
     if (this.quads.length === 0) return;
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.uniforms.viewProjection ?? null, false, viewProjection);
     gl.uniform1i(this.uniforms.picture ?? null, 0);
+    setFogUniforms(gl, this.uniforms, fog);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);

@@ -5,16 +5,20 @@
 
 import type {
   About,
+  Arrangement,
   AssetList,
   AssetListKind,
+  BoundsEdit,
   CameraArgs,
   CellEdit,
   CellsChanged,
   ChoiceList,
   CliffKind,
   CliffPiece,
+  ClipView,
   CloseRequest,
   Column,
+  CornerArea,
   CurrentMap,
   FieldDescription,
   GroundTile,
@@ -23,23 +27,38 @@ import type {
   MapInfo,
   MapMarks,
   MapSceneView,
+  MapTables,
   ObjectView,
+  PasteArgs,
+  PathingView,
   PlaceArgs,
   PlacedThing,
   PlacePlayer,
+  PlaceType,
+  PlaceTypeArgs,
   RecentMap,
   Reference,
   RegionArgs,
+  ReplaceThingsArgs,
+  ReplaceTilesArgs,
   SaveReport,
   SessionState,
   Startup,
+  StrokeEnd,
   TableRow,
   TerrainChange,
   TerrainStrokeArgs,
   TerrainUndone,
-  ThingArgs,
   ThingChange,
+  ThingDetails,
+  ThingEdit,
+  ThingSpot,
+  ThingsChange,
+  TilesetEdit,
+  TilesetView,
   TreeEntry,
+  WeatherKind,
+  WholeChange,
   WindowState,
 } from "./bridge.gen.ts";
 import { call, on } from "./bridge.ts";
@@ -355,8 +374,8 @@ export function terrainStroke(args: TerrainStrokeArgs): Promise<TerrainChange> {
   return call("terrainStroke", args);
 }
 
-/** Closes the open ground stroke as one undo step. */
-export function terrainStrokeEnd(): Promise<null> {
+/** Closes the open ground stroke as one undo step; gives the things that rose or sank with the ground. */
+export function terrainStrokeEnd(): Promise<StrokeEnd> {
   return call("terrainStrokeEnd");
 }
 
@@ -385,19 +404,138 @@ export function terrainPlayers(): Promise<PlacePlayer[]> {
   return call("terrainPlayers");
 }
 
-/** Places a thing in the Terrain Editor: one undo step. */
-export function terrainPlace(args: PlaceArgs): Promise<ThingChange> {
+/** What the view needs to show and place a type, before it is placed. */
+export function terrainPlaceType(args: PlaceTypeArgs): Promise<PlaceType> {
+  return call("terrainPlaceType", args);
+}
+
+/** Places things in the Terrain Editor: one undo step. */
+export function terrainPlace(args: PlaceArgs): Promise<ThingsChange> {
   return call("terrainPlace", args);
 }
 
-/** The changes to a placed thing, each one undo step: `args.number` is the thing's (see terrainThings). */
+/** The changes to placed things, by their numbers (see terrainThings), each one undo step. */
 export const terrainThing = {
-  move: (args: ThingArgs): Promise<ThingChange> => call("terrainMove", args),
-  turn: (args: ThingArgs): Promise<ThingChange> => call("terrainTurn", args),
-  resize: (args: ThingArgs): Promise<ThingChange> => call("terrainResize", args),
-  own: (args: ThingArgs): Promise<ThingChange> => call("terrainOwn", args),
-  remove: (args: ThingArgs): Promise<ThingChange> => call("terrainRemove", args),
+  move: (spots: ThingSpot[]): Promise<ThingsChange> => call("terrainMove", { spots }),
+  turn: (numbers: number[], degrees: number, together = false): Promise<ThingsChange> =>
+    call("terrainTurn", { numbers, degrees, together }),
+  face: (numbers: number[], degrees: number): Promise<ThingsChange> =>
+    call("terrainFace", { numbers, degrees }),
+  arrange: (numbers: number[], how: Arrangement): Promise<ThingsChange> =>
+    call("terrainArrange", { numbers, how }),
+  /** Gives doodads and destructables a scale along each axis, or multiplies the one each has. */
+  resize: (
+    numbers: number[],
+    scale: [number, number, number],
+    times = false,
+  ): Promise<ThingsChange> =>
+    call("terrainResize", {
+      numbers,
+      scaleX: scale[0],
+      scaleY: scale[1],
+      scaleZ: scale[2],
+      times,
+    }),
+  /** Moves doodads and destructables up, and fixes their height there. */
+  lift: (numbers: number[], by: number): Promise<ThingsChange> =>
+    call("terrainLift", { numbers, by }),
+  /** Puts doodads and destructables back on the ground; all of them for an empty list. */
+  settle: (numbers: number[]): Promise<ThingsChange> => call("terrainSettle", { numbers }),
+  own: (numbers: number[], owner: number): Promise<ThingsChange> =>
+    call("terrainOwn", { numbers, owner }),
+  remove: (numbers: number[]): Promise<ThingsChange> => call("terrainRemove", { numbers }),
+  edit: (numbers: number[], edit: ThingEdit): Promise<ThingsChange> =>
+    call("terrainEdit", { numbers, edit }),
 };
+
+/** Every property of a placed thing. */
+export function terrainDetails(number: number): Promise<ThingDetails> {
+  return call("terrainDetails", { number });
+}
+
+/** Makes the things of one type another, as one undo step. */
+export function terrainReplaceThings(args: ReplaceThingsArgs): Promise<WholeChange> {
+  return call("terrainReplaceThings", args);
+}
+
+/** Copies things, and the terrain of an area with them, to paste in this map or another. */
+export function terrainCopy(numbers: number[], area: CornerArea | null): Promise<ClipView> {
+  return call("terrainCopy", { numbers, area });
+}
+
+/** What was copied, about its middle; null when nothing was. */
+export function terrainClip(mode: string): Promise<ClipView | null> {
+  return call("terrainClip", { mode });
+}
+
+/** Turns or mirrors what was copied. */
+export function terrainClipArrange(how: Arrangement): Promise<null> {
+  return call("terrainClipArrange", { how });
+}
+
+/** Puts what was copied down, as one undo step. */
+export function terrainPaste(args: PasteArgs): Promise<WholeChange> {
+  return call("terrainPaste", args);
+}
+
+/** The map's tiles and cliff types, and everything its tileset can be made of. */
+export function terrainTileset(mode: string): Promise<TilesetView> {
+  return call("terrainTileset", { mode });
+}
+
+/** The edit that would make the map another tileset. */
+export function terrainTilesetConvert(letter: string): Promise<TilesetEdit> {
+  return call("terrainTilesetConvert", { letter });
+}
+
+/** The changes to the whole terrain (World Editor's Advanced menu), each one undo step. */
+export const terrainWhole = {
+  tileset: (edit: TilesetEdit, mode: string): Promise<WholeChange> =>
+    call("terrainTilesetSet", { edit, mode }),
+  replaceTiles: (args: ReplaceTilesArgs): Promise<WholeChange> => call("terrainReplaceTiles", args),
+  adjustCliffs: (levels: number, mode: string): Promise<WholeChange> =>
+    call("terrainAdjustCliffs", { levels, mode }),
+  resetHeights: (
+    height: number,
+    noise: number,
+    mode: string,
+    area: CornerArea | null,
+  ): Promise<WholeChange> => call("terrainResetHeights", { height, noise, mode, area }),
+  resetVariations: (mode: string, area: CornerArea | null): Promise<WholeChange> =>
+    call("terrainResetVariations", { mode, area }),
+  bounds: (edit: BoundsEdit, mode: string): Promise<WholeChange> =>
+    call("terrainSetBounds", { edit, mode }),
+};
+
+/** The map's item tables and random groups. */
+export function terrainTables(): Promise<MapTables> {
+  return call("terrainTables");
+}
+
+/** Gives the map other item tables and random groups, as one undo step. */
+export function terrainSetTables(tables: MapTables): Promise<null> {
+  return call("terrainSetTables", tables);
+}
+
+/** The map's pathing as it stands: a byte a cell, as base64. */
+export function terrainPathing(): Promise<PathingView> {
+  return call("terrainPathing");
+}
+
+/** Gives the map a new minimap picture, as base64 pixels, and the marks its things make on it: one undo step. */
+export function terrainMinimap(pixels: string): Promise<ThingsChange> {
+  return call("terrainMinimap", { pixels });
+}
+
+/** The weather effects a region can have. */
+export function terrainWeathers(): Promise<WeatherKind[]> {
+  return call("terrainWeathers");
+}
+
+/** The names of the map's sounds. */
+export function terrainSounds(): Promise<string[]> {
+  return call("terrainSounds");
+}
 
 /** The regions and cameras as the view draws them now, after a change to one. */
 export function terrainMarks(): Promise<MapMarks> {

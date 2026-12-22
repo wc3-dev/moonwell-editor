@@ -132,7 +132,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         var things = Placed.Things(Files(units: units), Flat(), session, Game, "sd");
 
         Assert.All(things, thing => Assert.Null(thing.Model));
-        Assert.Equal(["X000", "uDNR", "iDNR"], things.Select(thing => thing.Name));
+        Assert.Equal(["X000", "Random Unit", "Random Item"], things.Select(thing => thing.Name));
         Assert.Equal([ThingKind.Unit, ThingKind.Unit, ThingKind.Item], things.Select(thing => thing.Kind));
     }
 

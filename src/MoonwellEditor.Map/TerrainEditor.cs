@@ -2,6 +2,7 @@ using System.Text;
 using MoonwellEditor.Assets;
 using MoonwellEditor.Files;
 using MoonwellEditor.Model;
+using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
@@ -29,6 +30,11 @@ public sealed record TerrainPatch(int Left, int Bottom, int Columns, int Rows, b
 /// <param name="Marks">True when regions or cameras changed.</param>
 public sealed record TerrainRedraw(TerrainPatch Ground, bool Things, bool Marks);
 
+/// <summary>How far a stroke moved a thing up or down with the ground under it.</summary>
+/// <param name="Number">The thing's number (<see cref="PlacedThing.Number"/>).</param>
+/// <param name="By">How far up it went, in game units; down when negative.</param>
+public sealed record ThingRise(int Number, float By);
+
 /// <summary>A cliff type the map lists, which the cliff tools offer.</summary>
 /// <param name="Number">Its number in the map's list, what a corner's cliff type holds.</param>
 /// <param name="Id">Its id in <c>TerrainArt\CliffTypes.slk</c>, <c>CLdi</c>.</param>
@@ -49,30 +55,42 @@ public sealed record GroundTile(string Id, string Name, string Texture, bool InM
 /// each change of a thing is one undo step with the object editor's, and a save writes <c>war3map.w3e</c>,
 /// <c>war3map.wpm</c>, <c>war3map.doo</c> and <c>war3mapUnits.doo</c> as they change. Only the pathing cells under what
 /// changed are worked out again (<see cref="Pathing"/>); the rest keep the bytes World Editor wrote (Sven, 2026-11-07), so
-/// an unedited map's pathing stays as it was. Things keep their height when the ground under them moves.
+/// an unedited map's pathing stays as it was. Things rise and sink with the ground under them, but for a doodad whose
+/// height is fixed.
 /// </summary>
 public sealed partial class TerrainEditor : IMapPart
 {
-    /// <summary>The most tiles a map lists, World Editor's limit (*claim*).</summary>
-    public const int MostTiles = 16;
+    /// <summary>
+    /// The most tiles a map lists: what a corner's six bits count in the terrain file's version 12, which a map that
+    /// lists more than version 11's 16 is saved as (one of the install's maps lists 38).
+    /// </summary>
+    public const int MostTiles = 64;
+
+    // The most tiles a version 11 terrain file's corner can name.
+    private const int MostOldTiles = 16;
 
     private const string TerrainFile = "war3map.w3e";
     private const string PathingFile = "war3map.wpm";
+    private const string InfoFile = "war3map.w3i";
+    private const string ShadowFile = "war3map.shd";
 
     private readonly Session _session;
     private readonly IMapStore _store;
     private readonly IMapGameFiles _files;
     private readonly MapEnvironment _terrain;
     private readonly MapPathingMap? _pathingFile;
-    private readonly byte[] _cells;
+    private byte[] _cells;
+    private byte[]? _shadows;
+    private bool _infoEdited;
+    private readonly HashSet<DoodadData> _scripted = [];
     private readonly Dictionary<string, Dictionary<string, Dictionary<string, int>>> _cliffModels = new(StringComparer.Ordinal);
     private CliffTiles _cliffs;
     private readonly War3Net.Build.Info.MapInfo? _info;
     private readonly float _waterLevel;
-    private readonly MapDoodads? _doodads;
-    private readonly MapUnits? _units;
-    private readonly MapRegions? _regions;
-    private readonly MapCameras? _cameras;
+    private MapDoodads? _doodads;
+    private MapUnits? _units;
+    private MapRegions? _regions;
+    private MapCameras? _cameras;
     private readonly Dictionary<string, Rgba?> _pictures = new(StringComparer.OrdinalIgnoreCase);
     private IReadOnlyList<PathingStamp> _stamps;
     private readonly Dictionary<string, TerrainTextures> _textures = new(StringComparer.Ordinal);
@@ -90,7 +108,8 @@ public sealed partial class TerrainEditor : IMapPart
         MapUnits? units,
         MapRegions? regions,
         MapCameras? cameras,
-        War3Net.Build.Info.MapInfo? info)
+        War3Net.Build.Info.MapInfo? info,
+        byte[]? shadows)
     {
         _session = session;
         _store = store;
@@ -103,6 +122,7 @@ public sealed partial class TerrainEditor : IMapPart
         _regions = regions;
         _cameras = cameras;
         _info = info;
+        _shadows = shadows;
         _stamps = StampsOf();
         _cliffs = Cliffs.Of(terrain, files, "sd", Models("sd")).Tiles;
         _waterLevel = MapScene.WaterLevel(terrain, files);
@@ -132,6 +152,8 @@ public sealed partial class TerrainEditor : IMapPart
         var unitBytes = session.Track(UnitsFile);
         var regionBytes = session.Track(RegionsFile);
         var cameraBytes = session.Track(CamerasFile);
+        var infoBytes = session.Track(InfoFile);
+        var shadows = session.Track(ShadowFile);
         var terrain = Read(terrainBytes, reader => reader.ReadMapEnvironment());
         var pathing = pathingBytes == null ? null : Read(pathingBytes, reader => reader.ReadMapPathingMap());
         var doodads = doodadBytes == null ? null : Read(doodadBytes, reader => reader.ReadMapDoodads());
@@ -143,8 +165,17 @@ public sealed partial class TerrainEditor : IMapPart
             pathing = null;   // not this terrain's: left as it is
         }
 
-        var read = MapReader.Read(store);
-        var editor = new TerrainEditor(session, store, files, terrain, pathing, doodads, units, regions, cameras, read.Info);
+        War3Net.Build.Info.MapInfo? info = null;
+        try
+        {
+            info = infoBytes == null ? null : Read(infoBytes, reader => reader.ReadMapInfo());
+        }
+        catch (InvalidDataException)
+        {
+            // The view names what cannot be read; without it there are no bounds or players to edit.
+        }
+
+        var editor = new TerrainEditor(session, store, files, terrain, pathing, doodads, units, regions, cameras, info, shadows);
         session.Attach(editor);
         return editor;
     }
@@ -152,8 +183,9 @@ public sealed partial class TerrainEditor : IMapPart
     /// <summary>
     /// Uses <paramref name="tool"/> at each of <paramref name="points"/>, as one more step of the current stroke, or
     /// of a new one when <paramref name="first"/> is set (or none is open). <paramref name="tile"/> is the tile a paint
-    /// gives, by its id; a tile the map does not list yet is added to its list. <paramref name="cliffType"/> is the
-    /// cliff type a cliff tool gives, its number in the map's list.
+    /// gives, by its id, and any other tool too when it is not null; a tile the map does not list yet is added to its
+    /// list. <paramref name="cliffType"/> is the cliff type a cliff tool gives, its number in the map's list, and
+    /// <paramref name="keepWater"/> says whether it leaves the water.
     /// </summary>
     /// <exception cref="ArgumentException">The tile is not a known one, or the map lists <see cref="MostTiles"/> already.</exception>
     public TerrainPatch Stroke(
@@ -163,19 +195,20 @@ public sealed partial class TerrainEditor : IMapPart
         string? tile,
         string mode,
         bool first,
-        int cliffType = 0)
+        int cliffType = 0,
+        bool keepWater = false)
     {
         if (first || _stroke == null)
         {
             EndStroke();
             var begun = Corner(points.Count > 0 ? points[0] : (0, 0));
             var level = begun.IsWater ? (int)MathF.Round(begun.WaterHeight - begun.Height) + 2 : begun.CliffLevel;
-            _stroke = new OpenStroke([.. _terrain.TerrainTypes], begun.Height, level);
+            _stroke = new OpenStroke(TileList.Of(_terrain), TerrainGrid.From(_terrain, _waterLevel), begun.Height, level);
         }
 
         var texture = -1;
         var listed = _terrain.TerrainTypes.Count;
-        if (tool == GroundTool.Paint)
+        if (tile != null || tool == GroundTool.Paint)
         {
             texture = TextureOf(tile ?? throw new ArgumentException("A paint needs a tile."));
         }
@@ -183,7 +216,7 @@ public sealed partial class TerrainEditor : IMapPart
         var columns = (int)_terrain.Width + 1;
         var (left, bottom, right, top) = (int.MaxValue, int.MaxValue, -1, -1);
         var start = new StrokeStart(
-            texture, _stroke.Plateau, _stroke.Level, Math.Clamp(cliffType, 0, Math.Max(_terrain.CliffTypes.Count - 1, 0)));
+            texture, _stroke.Plateau, _stroke.Level, Math.Clamp(cliffType, 0, Math.Max(_terrain.CliffTypes.Count - 1, 0)), keepWater);
         foreach (var (x, y) in points)
         {
             GroundTools.Use(_terrain, tool, x, y, brush, start, index =>
@@ -219,26 +252,81 @@ public sealed partial class TerrainEditor : IMapPart
         return Patch(left - reach, bottom - reach, right + reach, top + reach, mode, tiles, cliffs);
     }
 
-    /// <summary>Closes the open stroke, keeping it as one undo step; nothing when none is open or it changed nothing.</summary>
-    public void EndStroke()
+    /// <summary>
+    /// Closes the open stroke, keeping it as one undo step; nothing when none is open or it changed nothing. The things
+    /// on the ground it moved rise or sink with it: gives how far each did.
+    /// </summary>
+    public IReadOnlyList<ThingRise> EndStroke()
     {
         var stroke = _stroke;
         _stroke = null;
-        if (stroke == null || (stroke.Corners.Count == 0 && stroke.Types.Count == _terrain.TerrainTypes.Count))
+        if (stroke == null || (stroke.Corners.Count == 0 && stroke.Tiles.Same(TileList.Of(_terrain))))
         {
-            return;
+            return [];
         }
 
-        var before = new State(stroke.Types, stroke.Corners, stroke.Cells);
-        var after = new State(
-            [.. _terrain.TerrainTypes],
-            stroke.Corners.Keys.ToDictionary(index => index, index => CornerState.Of(_terrain.TerrainTiles[index])),
-            stroke.Cells.Keys.ToDictionary(index => index, index => _cells[index]));
+        var rises = Rise(stroke.Ground, stroke.Corners.Keys);
+        Keep(stroke, rises);
+        return rises.Select(rise => new ThingRise(rise.Number, rise.After - rise.Before)).ToList();
+    }
+
+    // Records a change already made to the corners, the cells and the tile list as one undo step, with what they were.
+    private void Keep(OpenStroke stroke, List<(int Number, WidgetData Thing, float Before, float After)> rises)
+    {
+        var (before, after) = (Ground(stroke, rises, true), Ground(stroke, rises, false));
         _session.Record(() => Restore(before), () => Restore(after));
     }
 
+    // Moves the things over the corners changed as far as the ground under them moved since `ground`; a doodad whose
+    // height is fixed stays.
+    private List<(int Number, WidgetData Thing, float Before, float After)> Rise(TerrainGrid ground, IEnumerable<int> changed)
+    {
+        var columns = (int)_terrain.Width + 1;
+        var near = new HashSet<int>();
+        foreach (var index in changed)
+        {
+            // A ramp corner beside a changed one can rise too, so two tiles round.
+            for (var row = -2; row <= 1; row++)
+            {
+                for (var column = -2; column <= 1; column++)
+                {
+                    near.Add(index + (row * columns) + column);
+                }
+            }
+        }
+
+        var now = TerrainGrid.From(_terrain, _waterLevel);
+        var rises = new List<(int, WidgetData, float, float)>();
+        var number = 0;
+        foreach (var thing in Widgets())
+        {
+            number++;
+            var (x, y) = (thing.Position.X, thing.Position.Y);
+            var column = (int)MathF.Floor((x - _terrain.Left) / 128f);
+            var row = (int)MathF.Floor((y - _terrain.Bottom) / 128f);
+            if (!near.Contains((row * columns) + column) || IsFixed(thing))
+            {
+                continue;
+            }
+
+            var by = now.GroundAt(x, y) - ground.GroundAt(x, y);
+            if (MathF.Abs(by) > 0.01f)
+            {
+                rises.Add((number, thing, thing.Position.Z, thing.Position.Z + by));
+                thing.Position = thing.Position with { Z = thing.Position.Z + by };
+            }
+        }
+
+        return rises;
+    }
+
+    // The doodad file's things, then the unit file's, in the order their numbers count.
+    private IEnumerable<WidgetData> Widgets() =>
+        (_doodads?.Doodads ?? []).Concat<WidgetData>(_units?.Units ?? []);
+
     /// <summary>
-    /// What the undos and redos since the last call changed, in a graphics mode, so the page redraws just that.
+    /// What the undos and redos, the changes to the whole terrain and the pastes since the last call changed, in a graphics
+    /// mode, so the page redraws just that.
     /// </summary>
     public TerrainRedraw Redrawn(string mode)
     {
@@ -256,13 +344,8 @@ public sealed partial class TerrainEditor : IMapPart
     {
         var rows = (_files.Table("TerrainArt/Terrain.slk") ?? []).ToDictionary(row => row.Id, StringComparer.Ordinal);
         var listed = _terrain.TerrainTypes.Select(type => FourCC.Text((int)type)).ToList();
-        var ids = TilesetTiles(mode).Concat(listed).Distinct().Where(rows.ContainsKey);
-        return ids.Select(id =>
-        {
-            var row = rows[id].Columns;
-            var stem = row.GetValueOrDefault("dir", "") + "\\" + row.GetValueOrDefault("file", "");
-            return new GroundTile(id, row.GetValueOrDefault("comment", id), TerrainTextures.HdOrClassic(_files, stem, mode), listed.Contains(id));
-        }).ToList();
+        var ids = Tilesets.Tiles(_terrain.Tileset).Concat(listed).Distinct().Where(rows.ContainsKey);
+        return ids.Select(id => TileOf(id, rows[id].Columns, mode, listed.Contains(id))).ToList();
     }
 
     /// <summary>The map's cliff types, which the cliff tools offer, in a graphics mode.</summary>
@@ -285,43 +368,65 @@ public sealed partial class TerrainEditor : IMapPart
     /// <summary>The whole map's pathing cells as they stand.</summary>
     internal IReadOnlyList<byte> Cells => _cells;
 
+    /// <summary>The whole map's pathing cells as they stand, a byte a cell; none when the map has no pathing file.</summary>
+    public ReadOnlySpan<byte> PathingCells => _cells;
+
     /// <summary>The whole map's pathing cells worked out from nothing, for a comparison with World Editor's.</summary>
     internal byte[] RebuildAll() => _pathing.All();
 
     /// <inheritdoc />
     public IEnumerable<(string Name, byte[] Bytes)> Files()
     {
+        MarkNamed();
         yield return (TerrainFile, Write(writer => writer.Write(_terrain)));
         if (_pathingFile != null)
         {
-            for (var index = 0; index < _cells.Length; index++)
-            {
-                _pathingFile.Cells[index] = (PathingType)_cells[index];
-            }
+            (_pathingFile.Width, _pathingFile.Height) = (_terrain.Width * 4, _terrain.Height * 4);
+            _pathingFile.Cells.Clear();
+            _pathingFile.Cells.AddRange(_cells.Select(cell => (PathingType)cell));
 
             yield return (PathingFile, Write(writer => writer.Write(_pathingFile)));
         }
 
-        if (_doodads != null)
+        if (_info != null && _infoEdited)
+        {
+            yield return (InfoFile, Write(writer => writer.Write(_info)));
+        }
+
+        if (_shadows != null)
+        {
+            yield return (ShadowFile, _shadows);
+        }
+
+        if (_minimap is var (picture, marks))
+        {
+            yield return (MinimapFile, picture);
+            yield return (MarksFile, marks);
+        }
+
+        if (_doodads != null && Has(DoodadsFile, _doodads.Doodads.Count))
         {
             yield return (DoodadsFile, Write(writer => writer.Write(_doodads)));
         }
 
-        if (_units != null)
+        if (_units != null && Has(UnitsFile, _units.Units.Count))
         {
             yield return (UnitsFile, Write(writer => writer.Write(_units)));
         }
 
-        if (_regions != null)
+        if (_regions != null && Has(RegionsFile, _regions.Regions.Count))
         {
             yield return (RegionsFile, Write(writer => writer.Write(_regions)));
         }
 
-        if (_cameras != null)
+        if (_cameras != null && Has(CamerasFile, _cameras.Cameras.Count))
         {
             yield return (CamerasFile, Write(writer => writer.Write(_cameras)));
         }
     }
+
+    // Whether a file is written: the map has it, or an edit gave it something to hold.
+    private bool Has(string name, int count) => count > 0 || _store.Read(name) != null;
 
     // The bytes the page redraws for corners left..right, bottom..top (clamped) and the tiles between them.
     private TerrainPatch Patch(int left, int bottom, int right, int top, string mode, bool tiles, bool cliffs)
@@ -359,16 +464,16 @@ public sealed partial class TerrainEditor : IMapPart
         }
 
         _terrain.TerrainTypes.Add((TerrainType)id.FromRawcode());
-        TilesChanged();
+        ListsChanged();
         return _terrain.TerrainTypes.Count - 1;
     }
 
     private void Restore(State state)
     {
-        if (!state.Types.SequenceEqual(_terrain.TerrainTypes))
+        if (!state.Tiles.Same(TileList.Of(_terrain)))
         {
-            _terrain.TerrainTypes.Clear();
-            _terrain.TerrainTypes.AddRange(state.Types);
+            state.Tiles.Put(_terrain);
+            SyncTileset();
             TilesChanged();
             _unseen.Tiles = true;
         }
@@ -389,8 +494,37 @@ public sealed partial class TerrainEditor : IMapPart
             _cells[index] = cell;
         }
 
+        foreach (var (thing, z) in state.Heights)
+        {
+            thing.Position = thing.Position with { Z = z };
+            _unseen.Things = true;
+        }
+
         CliffsChanged();
         Version++;
+    }
+
+    // After a tile or cliff type joins the map's list: Reforged reads a list other than the tileset's own as such only
+    // with the custom flag, and a corner names more than 16 tiles only in the newer file.
+    private void ListsChanged()
+    {
+        _terrain.IsCustomTileset |= !_terrain.IsDefaultTileset();
+        if (_terrain.TerrainTypes.Count > MostOldTiles)
+        {
+            _terrain.FormatVersion = MapEnvironmentFormatVersion.v12;
+        }
+
+        TilesChanged();
+    }
+
+    // The map's info names the tileset as the terrain does.
+    private void SyncTileset()
+    {
+        if (_info != null && _info.Tileset != _terrain.Tileset)
+        {
+            _info.Tileset = _terrain.Tileset;
+            _infoEdited = true;
+        }
     }
 
     private void TilesChanged()
@@ -423,16 +557,6 @@ public sealed partial class TerrainEditor : IMapPart
             .Select(type => rows.TryGetValue(FourCC.Text((int)type), out var row) && row.Columns.GetValueOrDefault("buildable") == "0")
             .ToList();
         return new Pathing(_terrain, _info, _cliffs, _waterLevel, unbuildable, _stamps);
-    }
-
-    // The ids of the tileset's tiles, from World Editor's list of tilesets (its values after the name and the blight).
-    private IEnumerable<string> TilesetTiles(string mode)
-    {
-        var bytes = _files.File("UI/WorldEditData.txt", mode);
-        var entry = bytes == null
-            ? null
-            : GameText.Entry(Encoding.UTF8.GetString(bytes), "TileSets", ((char)_terrain.Tileset).ToString());
-        return (entry?.Split(',') ?? []).Skip(2).Select(id => id.Trim()).Where(id => id.Length == 4);
     }
 
     private TerrainTile Corner((float X, float Y) point)
@@ -471,8 +595,7 @@ public sealed partial class TerrainEditor : IMapPart
         return stamps;
     }
 
-    // A doodad's pathing picture, and whether it is a walkable destructable's; null for none. A picture is the map's own
-    // import when it has one, else the game's.
+    // A doodad's pathing picture, and whether it is a walkable destructable's; null for none.
     private (Rgba Picture, bool Bridge)? PictureOf(DoodadData doodad)
     {
         var id = doodad.TypeId.ToRawcode();
@@ -490,13 +613,19 @@ public sealed partial class TerrainEditor : IMapPart
             return null;
         }
 
+        return PictureAt(path) is { } picture ? (picture, bridge) : null;
+    }
+
+    // The pathing picture at a path: the map's own import when it has one, else the game's; null for none. Read once.
+    private Rgba? PictureAt(string path)
+    {
         if (!_pictures.TryGetValue(path, out var picture))
         {
             var bytes = _store.ReadImport(path) ?? _files.File(path, "sd");
             picture = _pictures[path] = bytes == null ? null : Textures.Decode(bytes);
         }
 
-        return picture == null ? null : (picture, bridge);
+        return picture;
     }
 
     private static T Read<T>(byte[] bytes, Func<BinaryReader, T> read)
@@ -523,11 +652,13 @@ public sealed partial class TerrainEditor : IMapPart
         return stream.ToArray();
     }
 
-    // A stroke still open: the tiles the map listed, the plateau's height and the cliff level when it began, and each
-    // corner's and pathing cell's value before the stroke first changed it.
-    private sealed class OpenStroke(List<TerrainType> types, float plateau, int level)
+    // A stroke still open: the tiles the map listed, the ground, the plateau's height and the cliff level when it began,
+    // and each corner's and pathing cell's value before the stroke first changed it.
+    private sealed class OpenStroke(TileList tiles, TerrainGrid ground, float plateau, int level)
     {
-        public List<TerrainType> Types { get; } = types;
+        public TileList Tiles { get; } = tiles;
+
+        public TerrainGrid Ground { get; } = ground;
 
         public float Plateau { get; } = plateau;
 
@@ -536,6 +667,18 @@ public sealed partial class TerrainEditor : IMapPart
         public Dictionary<int, CornerState> Corners { get; } = [];
 
         public Dictionary<int, byte> Cells { get; } = [];
+
+        // The corners a change to the whole map touched that the pathing depends on.
+        public List<int> Repathed { get; } = [];
+
+        // Keeps a corner's values before a change to the whole map changes them; `pathing` when the cells near it follow.
+        public void Touch(MapEnvironment terrain, int index, bool pathing)
+        {
+            if (Corners.TryAdd(index, CornerState.Of(terrain.TerrainTiles[index])) && pathing)
+            {
+                Repathed.Add(index);
+            }
+        }
     }
 
     // What undos and redos changed that the page has not redrawn yet: the corners' bounds (none while Right is -1).
@@ -564,18 +707,50 @@ public sealed partial class TerrainEditor : IMapPart
         }
     }
 
-    // The tiles listed, and the corners' and cells' values, on one side of a stroke.
+    // The tiles listed, the corners' and cells' values and the heights of the things over them, on one side of a stroke.
     private sealed record State(
-        List<TerrainType> Types,
+        TileList Tiles,
         IReadOnlyDictionary<int, CornerState> Corners,
-        IReadOnlyDictionary<int, byte> Cells);
+        IReadOnlyDictionary<int, byte> Cells,
+        IReadOnlyList<(WidgetData Thing, float Z)> Heights);
+
+    // The terrain file's tileset, tiles and cliff types, and the version and flag that go with them.
+    private sealed record TileList(
+        MapEnvironmentFormatVersion Version, Tileset Tileset, bool Custom, List<TerrainType> Types, List<CliffType> Cliffs)
+    {
+        public static TileList Of(MapEnvironment terrain) => new(
+            terrain.FormatVersion, terrain.Tileset, terrain.IsCustomTileset, [.. terrain.TerrainTypes], [.. terrain.CliffTypes]);
+
+        public bool Same(TileList other) => (Version, Tileset, Custom) == (other.Version, other.Tileset, other.Custom)
+            && Types.SequenceEqual(other.Types) && Cliffs.SequenceEqual(other.Cliffs);
+
+        public void Put(MapEnvironment terrain)
+        {
+            (terrain.FormatVersion, terrain.Tileset, terrain.IsCustomTileset) = (Version, Tileset, Custom);
+            terrain.TerrainTypes.Clear();
+            terrain.TerrainTypes.AddRange(Types);
+            terrain.CliffTypes.Clear();
+            terrain.CliffTypes.AddRange(Cliffs);
+        }
+    }
 
     // A corner's values the brushes change, to put back on an undo or redo.
     private readonly record struct CornerState(
-        float Height, int Texture, int CliffLevel, int CliffTexture, bool Ramp, bool Water, float WaterHeight)
+        float Height,
+        int Texture,
+        int CliffLevel,
+        int CliffTexture,
+        bool Ramp,
+        bool Water,
+        float WaterHeight,
+        bool Blight,
+        bool Boundary,
+        int Variation,
+        int CliffVariation)
     {
         public static CornerState Of(TerrainTile corner) => new(
-            corner.Height, corner.Texture, corner.CliffLevel, corner.CliffTexture, corner.IsRamp, corner.IsWater, corner.WaterHeight);
+            corner.Height, corner.Texture, corner.CliffLevel, corner.CliffTexture, corner.IsRamp, corner.IsWater, corner.WaterHeight,
+            corner.IsBlighted, corner.IsBoundary, corner.Variation, corner.CliffVariation);
 
         public void Put(TerrainTile corner)
         {
@@ -586,6 +761,10 @@ public sealed partial class TerrainEditor : IMapPart
             corner.IsRamp = Ramp;
             corner.IsWater = Water;
             corner.WaterHeight = WaterHeight;
+            corner.IsBlighted = Blight;
+            corner.IsBoundary = Boundary;
+            corner.Variation = Variation;
+            corner.CliffVariation = CliffVariation;
         }
     }
 }

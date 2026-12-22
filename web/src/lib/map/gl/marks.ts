@@ -1,11 +1,13 @@
 /**
  * Regions and cameras as lines on the map: a region's edges in its colour, laid on the ground; a camera as a cross on
  * the point it looks at and a line toward where it stands (its rotation and angle of attack, in degrees, as the game
- * keeps them). The selected one is drawn white.
+ * keeps them). The selected one is drawn white. The playable area's and the camera bounds' outlines lie on the ground
+ * too.
  */
 import type { mat4 } from "gl-matrix";
 import { type CameraMark, groundAt, type RegionMark, type Terrain } from "../scene.ts";
 import { program } from "./program.ts";
+import type { Rect } from "./renderer.ts";
 
 const vertex = `#version 300 es
 precision highp float;
@@ -29,6 +31,8 @@ void main() {
 /** How far apart a region's edge follows the ground, and how high above it. */
 const step = 32;
 const lift = 6;
+const playableColour: [number, number, number] = [1, 0.55, 0.1];
+const cameraBoundsColour: [number, number, number] = [0.25, 0.75, 1];
 
 export class MarksLayer {
   private readonly program: WebGLProgram;
@@ -38,6 +42,8 @@ export class MarksLayer {
   private regionCount = 0;
   private cameraCount = 0;
   private brushCount = 0;
+  private boundsCount = 0;
+  private bounds: [Rect | null, Rect | null] = [null, null];
   private selected: string | null = null;
   private brush: readonly [number, number][] | null = null;
 
@@ -80,6 +86,12 @@ export class MarksLayer {
     this.build();
   }
 
+  /** Draws the outlines of the playable area and of the camera bounds; null for one not known. */
+  setBounds(playable: Rect | null, camera: Rect | null): void {
+    this.bounds = [playable, camera];
+    this.build();
+  }
+
   /** Lays the lines on the ground again, after an edit changed it. */
   refresh(): void {
     this.build();
@@ -91,23 +103,10 @@ export class MarksLayer {
     const push = (x: number, y: number, z: number, colour: [number, number, number]) =>
       lines.push(x, y, z, ...colour);
     const on = (x: number, y: number) => groundAt(this.terrain, x, y) + lift;
-    for (const region of this.regions) {
-      const colour: [number, number, number] =
-        region.ref === ref
-          ? [1, 1, 1]
-          : [
-              ((region.color >>> 16) & 255) / 255,
-              ((region.color >>> 8) & 255) / 255,
-              (region.color & 255) / 255,
-            ];
-      const corners: [number, number][] = [
-        [region.left, region.bottom],
-        [region.right, region.bottom],
-        [region.right, region.top],
-        [region.left, region.top],
-      ];
+    // A loop's edges, following the ground.
+    const loop = (corners: readonly [number, number][], colour: [number, number, number]) => {
       corners.forEach(([x0, y0], index) => {
-        const [x1, y1] = corners[(index + 1) % 4] ?? [x0, y0];
+        const [x1, y1] = corners[(index + 1) % corners.length] ?? [x0, y0];
         const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step));
         for (let i = 0; i < steps; i++) {
           const a = i / steps;
@@ -120,6 +119,27 @@ export class MarksLayer {
           push(xb, yb, on(xb, yb), colour);
         }
       });
+    };
+    const outlineOf = (rect: Rect, colour: [number, number, number]) =>
+      loop(
+        [
+          [rect.left, rect.bottom],
+          [rect.right, rect.bottom],
+          [rect.right, rect.top],
+          [rect.left, rect.top],
+        ],
+        colour,
+      );
+    for (const region of this.regions) {
+      const colour: [number, number, number] =
+        region.ref === ref
+          ? [1, 1, 1]
+          : [
+              ((region.color >>> 16) & 255) / 255,
+              ((region.color >>> 8) & 255) / 255,
+              (region.color & 255) / 255,
+            ];
+      outlineOf(region, colour);
     }
     this.regionCount = lines.length / 6;
     for (const camera of this.cameras) {
@@ -143,24 +163,24 @@ export class MarksLayer {
       );
     }
     this.cameraCount = lines.length / 6 - this.regionCount;
-    const outline = this.brush ?? [];
-    outline.forEach(([x0, y0], index) => {
-      const [x1, y1] = outline[(index + 1) % outline.length] ?? [x0, y0];
-      push(x0, y0, on(x0, y0), [1, 1, 1]);
-      push(x1, y1, on(x1, y1), [1, 1, 1]);
-    });
+    if (this.brush) loop(this.brush, [1, 1, 1]);
     this.brushCount = lines.length / 6 - this.regionCount - this.cameraCount;
+    const [playable, camera] = this.bounds;
+    if (playable) outlineOf(playable, playableColour);
+    if (camera) outlineOf(camera, cameraBoundsColour);
+    this.boundsCount = lines.length / 6 - this.regionCount - this.cameraCount - this.brushCount;
     const { gl } = this;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.DYNAMIC_DRAW);
   }
 
-  draw(viewProjection: mat4, regions: boolean, cameras: boolean): void {
+  draw(viewProjection: mat4, regions: boolean, cameras: boolean, bounds: boolean): void {
     const { gl } = this;
     if (
       (!regions || this.regionCount === 0) &&
       (!cameras || this.cameraCount === 0) &&
-      this.brushCount === 0
+      this.brushCount === 0 &&
+      (!bounds || this.boundsCount === 0)
     )
       return;
     gl.useProgram(this.program);
@@ -171,6 +191,10 @@ export class MarksLayer {
     if (cameras) gl.drawArrays(gl.LINES, this.regionCount, this.cameraCount);
     if (this.brushCount > 0)
       gl.drawArrays(gl.LINES, this.regionCount + this.cameraCount, this.brushCount);
+    if (bounds) {
+      const before = this.regionCount + this.cameraCount + this.brushCount;
+      gl.drawArrays(gl.LINES, before, this.boundsCount);
+    }
     gl.bindVertexArray(null);
   }
 
