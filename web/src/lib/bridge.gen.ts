@@ -12,6 +12,15 @@ export type About = {
   webView2: string | null;
 };
 
+/** How to turn or mirror what was copied. */
+export type ArrangeArgs = {
+  /** How it is turned or mirrored. */
+  how: Arrangement;
+};
+
+/** How a group of things, or the clipboard, is turned or mirrored; it comes from the page by its name. */
+export type Arrangement = "Left" | "Right" | "MirrorX" | "MirrorY";
+
 /** What game file a field names, which says how the page picks and shows it. */
 export type AssetKind = "icon" | "model" | "texture";
 
@@ -53,6 +62,26 @@ export type BlockView = {
   functions: FunctionView[];
 };
 
+/** A new size and playable area for the map. */
+export type BoundsEdit = {
+  /** Tiles added to its left side; taken off when negative. */
+  addLeft: number;
+  /** Tiles added to its bottom side. */
+  addBottom: number;
+  /** Tiles added to its right side. */
+  addRight: number;
+  /** Tiles added to its top side. */
+  addTop: number;
+  /** The tiles left of the playable area. */
+  left: number;
+  /** The tiles below the playable area. */
+  bottom: number;
+  /** The tiles right of the playable area. */
+  right: number;
+  /** The tiles above the playable area. */
+  top: number;
+};
+
 /** A brush's outline; it goes to and from the page by its name. */
 export type BrushShape = "Circle" | "Square";
 
@@ -72,6 +101,28 @@ export type CameraArgs = {
   distance: number;
   /** Its name; null keeps it (a new one's own). */
   name?: string | null;
+  /** Its other values; null keeps them. */
+  lens?: CameraLens | null;
+};
+
+/** What else to change of a camera; null leaves a value as it is. */
+export type CameraLens = {
+  /** Its height offset. */
+  z?: number | null;
+  /** Its field of view, in degrees. */
+  fieldOfView?: number | null;
+  /** Its roll, in degrees. */
+  roll?: number | null;
+  /** How far it sees. */
+  farZ?: number | null;
+  /** How near it sees. */
+  nearZ?: number | null;
+  /** Its pitch about itself, in degrees. */
+  localPitch?: number | null;
+  /** Its yaw about itself, in degrees. */
+  localYaw?: number | null;
+  /** Its roll about itself, in degrees. */
+  localRoll?: number | null;
 };
 
 /** A camera, as the view draws and picks it. */
@@ -94,6 +145,18 @@ export type CameraMark = {
   distance: number;
   /** Its field of view in degrees. */
   fieldOfView: number;
+  /** Its roll in degrees. */
+  roll: number;
+  /** How far it sees. */
+  farZ: number;
+  /** How near it sees. */
+  nearZ: number;
+  /** Its pitch about itself, in degrees. */
+  localPitch: number;
+  /** Its yaw about itself, in degrees. */
+  localYaw: number;
+  /** Its roll about itself, in degrees. */
+  localRoll: number;
 };
 
 /** A card put at a place. */
@@ -236,6 +299,14 @@ export type ChainLink = {
   id: string;
 };
 
+/** An item or unit type and how likely it is. */
+export type Chance = {
+  /** The type's id; a random item's (`YkI1`) picks one of its level by chance. Empty for none. */
+  id: string;
+  /** Its chance, in percent. */
+  percent: number;
+};
+
 /** One value of a ChoiceList. */
 export type ChoiceEntry = {
   /** How the data and the object file spell it: `normal`, or for bits the flag's own value (`1`, `2`, `4`), which a field's number adds up. */
@@ -258,6 +329,18 @@ export type ChoiceList = {
   store: string;
   /** The values, in World Editor's order. */
   entries: ChoiceEntry[];
+};
+
+/** A cliff type a map can list. */
+export type CliffChoice = {
+  /** Its id, `CLdi`. */
+  id: string;
+  /** Its name, from World Editor's strings. */
+  name: string;
+  /** Its texture's game path, for a picture of it. */
+  texture: string;
+  /** The tile the corners by such a cliff show, which the map must list too. */
+  groundTile: string;
 };
 
 /** A cliff type the map lists, which the cliff tools offer. */
@@ -286,6 +369,16 @@ export type CliffPiece = {
   baseZ: number;
 };
 
+/** What has been copied, for the page to show where a paste would put it. */
+export type ClipView = {
+  /** How many columns of corners were copied; 0 without terrain. */
+  columns: number;
+  /** How many rows of corners were copied; 0 without terrain. */
+  rows: number;
+  /** The things copied, placed about the copy's middle at 0, 0, their numbers from 1. */
+  things: PlacedThing[];
+};
+
 /** What the `closeRequested` event carries. */
 export type CloseRequest = {
   /** True when the window saw the map with unsaved edits. */
@@ -300,6 +393,14 @@ export type Column = {
   level: number;
 };
 
+/** What to copy in the Terrain Editor. */
+export type CopyArgs = {
+  /** The things' numbers. */
+  numbers: number[];
+  /** The corners; null for things alone. */
+  area?: CornerArea | null;
+};
+
 /** A custom object to make as a copy of another. */
 export type CopyObjectArgs = {
   /** Its kind. */
@@ -308,6 +409,18 @@ export type CopyObjectArgs = {
   fromId: string;
   /** Its id; left out or null for the next free one. */
   id?: string | null;
+};
+
+/** A rectangle of corners, both ends included. */
+export type CornerArea = {
+  /** The first corner's column. */
+  left: number;
+  /** The first corner's row. */
+  bottom: number;
+  /** The last corner's column. */
+  right: number;
+  /** The last corner's row. */
+  top: number;
 };
 
 /** A custom object to make, based on a standard one. */
@@ -326,6 +439,12 @@ export type CurrentMap = {
   map: MapInfo;
   /** Where it stands: whether it has unsaved edits. */
   session: SessionState;
+};
+
+/** One set of a drop table: the game drops one of its items. */
+export type DropSet = {
+  /** The items and their chances. */
+  items: Chance[];
 };
 
 /** One field of an object at a level. */
@@ -552,7 +671,33 @@ export type GroundTile = {
 };
 
 /** What a ground brush does to the corners under it; it goes to and from the page by its name. */
-export type GroundTool = "Paint" | "Raise" | "Lower" | "Plateau" | "Smooth" | "CliffUp" | "CliffDown" | "CliffLevel" | "Ramp" | "ShallowWater" | "DeepWater";
+export type GroundTool = "Paint" | "Raise" | "Lower" | "Plateau" | "Smooth" | "Roughen" | "Noise" | "Blight" | "BlightRemove" | "Boundary" | "BoundaryRemove" | "CliffUpTwo" | "CliffUp" | "CliffDown" | "CliffDownTwo" | "CliffLevel" | "Ramp" | "ShallowWater" | "DeepWater";
+
+/** One line of a random group: what its positions hold together. */
+export type GroupLine = {
+  /** Its chance, in percent. */
+  percent: number;
+  /** The type at each of the group's positions; empty for none. */
+  ids: string[];
+};
+
+/** An ability a placed unit has other than its type does. */
+export type HeldAbility = {
+  /** The ability's id. */
+  id: string;
+  /** Whether its autocast is on. */
+  autocast: boolean;
+  /** Its level, for a hero's. */
+  level: number;
+};
+
+/** An item a placed unit carries. */
+export type HeldItem = {
+  /** Its slot, 0 to 5. */
+  slot: number;
+  /** The item type's id. */
+  id: string;
+};
 
 /** One search result: an object, or a field of a kind. */
 export type Hit = {
@@ -608,6 +753,16 @@ export type IdArgs = {
   id: number;
 };
 
+/** One of the map's item tables, which placed units, items and destructables can drop from. */
+export type ItemTable = {
+  /** Its number, which a thing's drops name. */
+  number: number;
+  /** Its name. */
+  name: string;
+  /** Its sets: the game drops one item of each. */
+  sets: DropSet[];
+};
+
 export type Kind = "unit" | "item" | "destructable" | "doodad" | "ability" | "buff" | "upgrade";
 
 /** A kind of object. */
@@ -620,6 +775,36 @@ export type KindArgs = {
 export type LegacyHome = {
   /** The Warcraft III folder it named; null for none. */
   gameFolder: string | null;
+};
+
+/** How large the map is and how much of it is played on, as `war3map.w3i` has it. */
+export type MapBounds = {
+  /** The playable area. */
+  playable: MapRect;
+  /** Where the camera's target keeps to. */
+  camera: MapRect;
+  /** The tiles left of the playable area. */
+  left: number;
+  /** The tiles below the playable area. */
+  bottom: number;
+  /** The tiles right of the playable area. */
+  right: number;
+  /** The tiles above the playable area. */
+  top: number;
+};
+
+/** The map's fog, as its info has it. */
+export type MapFog = {
+  /** 0 linear, 1 exponential, 2 exponential squared. */
+  style: number;
+  /** How far away it begins. */
+  start: number;
+  /** How far away it hides everything. */
+  end: number;
+  /** How dense it is, for the exponential styles. */
+  density: number;
+  /** Its colour, 0xRRGGBB. */
+  color: number;
 };
 
 /** The map that was opened or reloaded. */
@@ -663,6 +848,18 @@ export type MapOptions = {
   values: string;
   /** The tables that decide which standard objects exist, named the same way. */
   objects: string;
+};
+
+/** A rectangle in the game's coordinates. */
+export type MapRect = {
+  /** Its left edge. */
+  left: number;
+  /** Its bottom edge. */
+  bottom: number;
+  /** Its right edge. */
+  right: number;
+  /** Its top edge. */
+  top: number;
 };
 
 /** A thing of the map that a trigger names: a region, a camera or a sound. */
@@ -711,6 +908,30 @@ export type MapSceneView = {
   cameras: CameraMark[];
   /** What could not be read. */
   problems: string[];
+  /** How much of the map is played on; null without its info. */
+  bounds: MapBounds | null;
+  /** The map's fog; null when it has none. */
+  fog: MapFog | null;
+};
+
+/** The map's item tables and random groups. */
+export type MapTables = {
+  /** The item tables. */
+  items: ItemTable[];
+  /** The random groups. */
+  groups: RandomGroup[];
+};
+
+/** A new picture for the minimap. */
+export type MinimapArgs = {
+  /** Its 256 rows of 256 pixels from the top, four bytes a pixel (red, green, blue, unused), as base64. */
+  pixels: string;
+};
+
+/** Where placed things move to. */
+export type MoveArgs = {
+  /** Each thing's number (see `terrainThings`) and where it goes. */
+  spots: ThingSpot[];
 };
 
 /** A new item's id. */
@@ -729,6 +950,12 @@ export type NextIdArgs = {
 
 /** The arguments of a command that takes none. */
 export type NoArgs = Record<string, never>;
+
+/** A numbered thing, region or camera. */
+export type NumberArgs = {
+  /** Its number, from 1. */
+  number: number;
+};
 
 /** An object. */
 export type ObjectArgs = {
@@ -811,28 +1038,62 @@ export type ParameterView = {
   index: ParameterView | null;
 };
 
+/** Where and what to paste of what was copied. */
+export type PasteArgs = {
+  /** Where its middle goes. */
+  x: number;
+  /** Where its middle goes. */
+  y: number;
+  /** The graphics mode the map view draws in. */
+  mode: string;
+  /** What of it to put down; null for all. */
+  parts?: PasteParts | null;
+};
+
+/** What a paste puts down of what was copied. */
+export type PasteParts = {
+  /** The tiles, with their variations and blight. */
+  tiles?: boolean;
+  /** The heights. */
+  heights?: boolean;
+  /** The cliff levels, cliff types and ramps. */
+  cliffs?: boolean;
+  /** The water. */
+  water?: boolean;
+  /** The units, items, doodads and destructables. */
+  things?: boolean;
+};
+
 /** A map's path. */
 export type PathArgs = {
   /** The map folder's or archive file's path. */
   path: string;
 };
 
-/** A thing to place in the Terrain Editor. */
+/** The map's pathing, as `war3map.wpm` has it. */
+export type PathingView = {
+  /** Cells a row: four a tile. */
+  columns: number;
+  /** Rows of cells. */
+  rows: number;
+  /** A byte a cell, row by row from the bottom left, as base64. */
+  cells: string;
+};
+
+/** Things to place in the Terrain Editor. */
 export type PlaceArgs = {
   /** What kind of thing. */
   kind: PlaceKind;
   /** Its type's id, `hfoo`. */
   typeId: string;
-  /** Where it goes. */
-  x: number;
-  /** Where it goes. */
-  y: number;
+  /** Where one goes each, and how it stands there. */
+  spots: PlaceSpot[];
   /** The player a unit belongs to: 0 for player 1, 24 Neutral Hostile, 27 Neutral Passive. */
   owner?: number;
 };
 
 /** What kind of thing can be placed; it goes to and from the page by its name. */
-export type PlaceKind = "Unit" | "Item" | "Destructable" | "Doodad";
+export type PlaceKind = "Unit" | "Item" | "Destructable" | "Doodad" | "StartLocation";
 
 /** A player a placed unit can belong to: one of the map's, or a neutral one. */
 export type PlacePlayer = {
@@ -840,6 +1101,54 @@ export type PlacePlayer = {
   number: number;
   /** The player's name: the map's, or the neutral player's. */
   name: string;
+};
+
+/** A place for a new thing, and how it stands there. */
+export type PlaceSpot = {
+  /** Where it goes. */
+  x: number;
+  /** Where it goes. */
+  y: number;
+  /** Its facing in degrees, counter-clockwise from east. */
+  facing?: number;
+  /** A doodad's or destructable's scale along x. */
+  scaleX?: number;
+  /** Its scale along y. */
+  scaleY?: number;
+  /** Its scale along z. */
+  scaleZ?: number;
+  /** Its variation; null for one by chance. */
+  variation?: number | null;
+};
+
+/** What the page needs to show a type before it is placed, and to place it as World Editor would. */
+export type PlaceType = {
+  /** The type's name. */
+  name: string;
+  /** The least scale World Editor gives it by chance. */
+  minScale: number;
+  /** The most scale World Editor gives it by chance. */
+  maxScale: number;
+  /** The facing the type always has, in degrees; -1 for none. */
+  fixedFacing: number;
+  /** Its pathing picture's cells along x, whose middle keeps to the 64 grid; 0 for no picture. */
+  cellsX: number;
+  /** Its pathing picture's cells along y; 0 for no picture. */
+  cellsY: number;
+  /** One of each of its variations at 0, 0, as the view draws it, z over the ground, in their order. */
+  samples: PlacedThing[];
+};
+
+/** A type of thing to place, which the page asks about. */
+export type PlaceTypeArgs = {
+  /** What kind of thing. */
+  kind: PlaceKind;
+  /** Its type's id, `hfoo`. */
+  typeId: string;
+  /** The graphics mode the map view draws in. */
+  mode: string;
+  /** The player a unit would belong to, for its colour. */
+  owner?: number;
 };
 
 /** A thing placed on the map, as the view draws and picks it. */
@@ -890,6 +1199,34 @@ export type PlacesArgs = {
   places: CardMove[];
 };
 
+/** One of the map's random groups: when the game starts it picks one line for all the things placed from it. */
+export type RandomGroup = {
+  /** Its number, which a random unit names. */
+  number: number;
+  /** Its name. */
+  name: string;
+  /** What each position holds: `Unit`, `Building` or `Item`. */
+  positions: string[];
+  /** Its lines. */
+  lines: GroupLine[];
+};
+
+/** What a random unit, building or item turns into when the game starts. */
+export type RandomPick = {
+  /** `Any` of a level, one from a `Group` of the map's, or one of its own `List`. */
+  mode: string;
+  /** Any: the level; -1 for every level. */
+  level: number;
+  /** Any, for an item: its class's number, 8 for every class. */
+  class: number;
+  /** Group: the random group's number. */
+  group: number;
+  /** Group: which of the group's positions, from 0. */
+  position: number;
+  /** List: the types and their chances. */
+  list: Chance[];
+};
+
 /** One of the maps opened lately, for the welcome screen. */
 export type RecentMap = {
   /** The map folder's or archive file's path, as it was opened. */
@@ -924,6 +1261,18 @@ export type RegionArgs = {
   top: number;
   /** Its name; null keeps it (a new one's own). */
   name?: string | null;
+  /** Its colour, weather and sound; null keeps them. */
+  look?: RegionLook | null;
+};
+
+/** What else to change of a region; null leaves a value as it is. */
+export type RegionLook = {
+  /** Its colour in the editor, 0xRRGGBB. */
+  color?: number | null;
+  /** Its weather effect's id, `RAhr`; empty for none. */
+  weather?: string | null;
+  /** The name of its ambient sound, one of the map's sounds; empty for none. */
+  sound?: string | null;
 };
 
 /** A region, as the view draws and picks it. */
@@ -942,6 +1291,12 @@ export type RegionMark = {
   top: number;
   /** Its colour, 0xRRGGBB. */
   color: number;
+  /** Its creation number, which a waygate names. */
+  creation: number;
+  /** Its weather effect's id, `RAhr`; empty for none. */
+  weather: string;
+  /** The name of its ambient sound, one of the map's sounds; empty for none. */
+  sound: string;
 };
 
 /** How to read the map again. */
@@ -956,6 +1311,38 @@ export type RenameArgs = {
   id: number;
   /** Its new name. */
   name: string;
+};
+
+/** A type of thing to replace by another. */
+export type ReplaceThingsArgs = {
+  /** What kind of thing both are. */
+  kind: PlaceKind;
+  /** The type's id. */
+  from: string;
+  /** The id of the type that takes its place. */
+  to: string;
+  /** Whether things of the second type become the first. */
+  swap?: boolean;
+  /** Whether each gets a new variation by chance. */
+  vary?: boolean;
+  /** The things to look at; null for all. */
+  numbers?: number[] | null;
+};
+
+/** A tile, or a cliff type, to replace by another. */
+export type ReplaceTilesArgs = {
+  /** The graphics mode the map view draws in. */
+  mode: string;
+  /** The tile's or cliff type's id. */
+  from: string;
+  /** The id of the one that takes its place. */
+  to: string;
+  /** Whether both are cliff types. */
+  cliffs?: boolean;
+  /** Whether the second becomes the first. */
+  swap?: boolean;
+  /** The corners to look at; null for all. */
+  area?: CornerArea | null;
 };
 
 /** What a save did. */
@@ -1016,6 +1403,14 @@ export type SessionState = {
   terrainChanged: boolean;
 };
 
+/** A new size and playable area for the map. */
+export type SetBoundsArgs = {
+  /** The tiles added to each side and round the playable area. */
+  edit: BoundsEdit;
+  /** The graphics mode the map view draws in. */
+  mode: string;
+};
+
 /** Cells to set as one edit. */
 export type SetCellsArgs = {
   /** The kind. */
@@ -1046,6 +1441,14 @@ export type SetStateArgs = {
   value: unknown;
 };
 
+/** A new tileset for the map. */
+export type SetTilesetArgs = {
+  /** The tileset, its tiles and its cliff types. */
+  edit: TilesetEdit;
+  /** The graphics mode the map view draws in. */
+  mode: string;
+};
+
 /** A shell the terminal panel can run. */
 export type Shell = {
   /** What the settings remember it by (`pwsh`). */
@@ -1062,6 +1465,12 @@ export type Shell = {
 export type Startup = {
   /** The map (a folder or an archive file) the page opens once the game data is ready: the app's first command-line argument, else the last map opened when Home.ReopenLastMap is on and the map is still there; null when there is none, or once the page has asked. */
   map: string | null;
+};
+
+/** What the end of a stroke left. */
+export type StrokeEnd = {
+  /** The things that rose or sank with the ground, and how far. */
+  rises: ThingRise[];
 };
 
 /** The table's rows to give. */
@@ -1190,9 +1599,9 @@ export type TerrainStrokeArgs = {
   shape: BrushShape;
   /** How many corners across the brush is, 1 to 8. */
   size: number;
-  /** How far a raise or lower moves the ground in the middle at each point, in game units. */
+  /** How far a raise, a lower or noise moves the ground in the middle at each point, in game units. */
   strength: number;
-  /** The tile a paint gives, by its id (`Ldrt`); null for the other tools. */
+  /** The tile the corners get, by its id (`Ldrt`); null to leave their tiles. */
   tile: string | null;
   /** True for a stroke's first step: the one before it, if still open, is closed. */
   first: boolean;
@@ -1200,6 +1609,8 @@ export type TerrainStrokeArgs = {
   mode?: string;
   /** The cliff type a cliff tool gives: its number in the map's list. */
   cliffType?: number;
+  /** Whether a cliff tool leaves the water as it is. */
+  keepWater?: boolean;
 };
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
@@ -1232,32 +1643,254 @@ export type TextPart = {
   parameter: ParameterView | null;
 };
 
-/** A placed thing to change, by its number (see `terrainThings`), with what to change. */
-export type ThingArgs = {
-  /** The thing's number, from 1. */
-  number: number;
-  /** Where a move takes it. */
-  x?: number;
-  /** Where a move takes it. */
-  y?: number;
-  /** How far a turn turns it, counter-clockwise. */
-  degrees?: number;
-  /** The scale a resize gives a doodad or destructable. */
-  scale?: number;
-  /** The player a unit is given to. */
-  owner?: number;
-};
-
-/** What a change to a placed thing left: the thing's number and the terrain's version after it. */
+/** What a change to a region or camera left: its number and the terrain's version after it. */
 export type ThingChange = {
-  /** The thing's number: a new one's for a place. */
+  /** The region's or camera's number: a new one's when it was made. */
   number: number;
   /** The terrain's version (TerrainEditor.Version) after the change. */
   version: number;
 };
 
+/** Everything World Editor's properties of a placed thing show. */
+export type ThingDetails = {
+  /** Its number. */
+  number: number;
+  /** What it is. */
+  kind: ThingKind;
+  /** Its type's id. */
+  typeId: string;
+  /** Its type's name. */
+  name: string;
+  /** The name triggers use for it; null for a doodad and a start location. */
+  ref: string | null;
+  /** Where it stands. */
+  x: number;
+  /** Where it stands. */
+  y: number;
+  /** How high its file has it. */
+  z: number;
+  /** Its facing, in degrees counter-clockwise from east. */
+  facing: number;
+  /** A doodad's or destructable's scale along x. */
+  scaleX: number;
+  /** Its scale along y. */
+  scaleY: number;
+  /** Its scale along z. */
+  scaleZ: number;
+  /** Its variation, from 0. */
+  variation: number;
+  /** How many variations its type has. */
+  variations: number;
+  /** The type whose looks it has. */
+  skin: string;
+  /** Whether a doodad keeps its height when the ground moves. */
+  fixedHeight: boolean;
+  /** A destructable's life, in percent. */
+  life: number;
+  /** A unit's player. */
+  owner: number;
+  /** A unit's life in percent; -1 for its type's. */
+  health: number;
+  /** A unit's mana; -1 for its type's. */
+  mana: number;
+  /** A gold mine's gold. */
+  gold: number;
+  /** How far a unit sees enemies to fight: -1 as its type, -2 as a camp, else a distance. */
+  acquisition: number;
+  /** A hero's level. */
+  level: number;
+  /** A hero's strength; 0 for its type's. */
+  strength: number;
+  /** A hero's agility; 0 for its type's. */
+  agility: number;
+  /** A hero's intelligence; 0 for its type's. */
+  intelligence: number;
+  /** The player whose colour a unit has; -1 for its owner's. */
+  color: number;
+  /** The creation number of the region a waygate leads to; -1 for none. */
+  waygate: number;
+  /** What a unit carries. */
+  items: HeldItem[];
+  /** The abilities a unit has other than its type does. */
+  abilities: HeldAbility[];
+  /** The number of the map's item table it drops from; -1 for its own Drops. */
+  dropTable: number;
+  /** Its own drops, one item of each set. */
+  drops: DropSet[];
+  /** What a random unit, building or item turns into; null for any other. */
+  random: RandomPick | null;
+};
+
+/** What to change of placed things, as ThingDetails has them; null leaves a value as it is. */
+export type ThingEdit = {
+  /** Where it stands. */
+  x?: number | null;
+  /** Where it stands. */
+  y?: number | null;
+  /** How high a doodad or destructable stands; it keeps that height from then on. */
+  z?: number | null;
+  /** Its facing, in degrees. */
+  facing?: number | null;
+  /** Its scale along x. */
+  scaleX?: number | null;
+  /** Its scale along y. */
+  scaleY?: number | null;
+  /** Its scale along z. */
+  scaleZ?: number | null;
+  /** Its variation. */
+  variation?: number | null;
+  /** The type whose looks it has. */
+  skin?: string | null;
+  /** Whether it keeps its height; false puts it on the ground. */
+  fixedHeight?: boolean | null;
+  /** A destructable's life, in percent. */
+  life?: number | null;
+  /** A unit's player. */
+  owner?: number | null;
+  /** A unit's life, in percent. */
+  health?: number | null;
+  /** A unit's mana. */
+  mana?: number | null;
+  /** A gold mine's gold. */
+  gold?: number | null;
+  /** How far a unit sees enemies to fight. */
+  acquisition?: number | null;
+  /** A hero's level. */
+  level?: number | null;
+  /** A hero's strength. */
+  strength?: number | null;
+  /** A hero's agility. */
+  agility?: number | null;
+  /** A hero's intelligence. */
+  intelligence?: number | null;
+  /** The player whose colour a unit has. */
+  color?: number | null;
+  /** The creation number of the region a waygate leads to. */
+  waygate?: number | null;
+  /** What a unit carries. */
+  items?: HeldItem[] | null;
+  /** The abilities a unit has other than its type does. */
+  abilities?: HeldAbility[] | null;
+  /** The number of the map's item table it drops from. */
+  dropTable?: number | null;
+  /** Its own drops. */
+  drops?: DropSet[] | null;
+  /** What a random unit, building or item turns into. */
+  random?: RandomPick | null;
+};
+
+/** New properties for placed things. */
+export type ThingEditArgs = {
+  /** The things' numbers. */
+  numbers: number[];
+  /** What to change of them. */
+  edit: ThingEdit;
+};
+
 /** What kind of thing is placed; it goes to the page by its name (`StartLocation`). */
 export type ThingKind = "Unit" | "Item" | "StartLocation" | "Destructable" | "Doodad";
+
+/** How far a stroke moved a thing up or down with the ground under it. */
+export type ThingRise = {
+  /** The thing's number (PlacedThing.Number). */
+  number: number;
+  /** How far up it went, in game units; down when negative. */
+  by: number;
+};
+
+/** Where a thing moves to. */
+export type ThingSpot = {
+  /** The thing's number. */
+  number: number;
+  /** Where it goes. */
+  x: number;
+  /** Where it goes. */
+  y: number;
+};
+
+/** Placed things to change, by their numbers (see `terrainThings`), with what to change. */
+export type ThingsArgs = {
+  /** The things' numbers, from 1. */
+  numbers: number[];
+  /** How far a turn turns them, counter-clockwise, or the facing they take. */
+  degrees?: number;
+  /** Whether a turn turns them about their middle, rather than each where it stands. */
+  together?: boolean;
+  /** The scale a resize gives doodads and destructables along x. */
+  scaleX?: number;
+  /** The scale along y. */
+  scaleY?: number;
+  /** The scale along z. */
+  scaleZ?: number;
+  /** Whether a resize multiplies the scale each has. */
+  times?: boolean;
+  /** How far a lift lifts doodads and destructables, in game units. */
+  by?: number;
+  /** The player units are given to. */
+  owner?: number;
+  /** How an arrangement turns or mirrors them. */
+  how?: Arrangement;
+};
+
+/** What a change to placed things left: their numbers and the terrain's version after it. */
+export type ThingsChange = {
+  /** The things' numbers: the new ones' for a place. */
+  numbers: number[];
+  /** The terrain's version (TerrainEditor.Version) after the change. */
+  version: number;
+};
+
+/** A tileset's letter. */
+export type TilesetArgs = {
+  /** The letter, `L`. */
+  letter: string;
+};
+
+/** A new tileset for the map. */
+export type TilesetEdit = {
+  /** Its letter: the water, the light and the blight are that tileset's. */
+  tileset: string;
+  /** The tiles' ids, in their new order. */
+  tiles: string[];
+  /** The cliff types' ids, in their new order. */
+  cliffs: string[];
+  /** What the corners holding a tile get in its place, by its id; the others keep theirs. */
+  replaceTiles: Record<string, string>;
+  /** What the corners holding a cliff type get in its place, by its id. */
+  replaceCliffs: Record<string, string>;
+};
+
+/** A tileset a map can take, with the tiles and cliff types World Editor starts it with. */
+export type TilesetKind = {
+  /** Its letter, `L`. */
+  letter: string;
+  /** Its name, `Lordaeron Summer`. */
+  name: string;
+  /** Its own tiles' ids, in their order. */
+  tiles: string[];
+  /** Its own cliff types' ids, in their order. */
+  cliffs: string[];
+};
+
+/** What a map's tileset can be made of, and what it is made of now. */
+export type TilesetView = {
+  /** The map's tileset's letter. */
+  tileset: string;
+  /** The tiles the map lists, in its order. */
+  tiles: TypeUse[];
+  /** The cliff types the map lists, in its order. */
+  cliffs: TypeUse[];
+  /** The game's tilesets. */
+  tilesets: TilesetKind[];
+  /** Every tile the game has. */
+  allTiles: GroundTile[];
+  /** Every cliff type the game has. */
+  allCliffs: CliffChoice[];
+  /** The most tiles a map can list. */
+  mostTiles: number;
+  /** The most cliff types a map can list. */
+  mostCliffs: number;
+};
 
 /** One object in a kind's tree: a custom object of the map, or one of the game's standard objects. */
 export type TreeEntry = {
@@ -1406,6 +2039,14 @@ export type TriggerView = {
   code: string | null;
 };
 
+/** A tile or cliff type the map lists, and how many corners hold it. */
+export type TypeUse = {
+  /** Its id, `Ldrt` or `CLdi`. */
+  id: string;
+  /** How many of the map's corners hold it. */
+  corners: number;
+};
+
 /** A scale for the page. */
 export type UiScaleArgs = {
   /** The scale, in percent: one of Commands.UiScales. */
@@ -1494,6 +2135,38 @@ export type WaterLook = {
   cells: number;
 };
 
+/** A weather effect a region can have. */
+export type WeatherKind = {
+  /** Its id, `RAhr`. */
+  id: string;
+  /** Its name, from World Editor's strings. */
+  name: string;
+};
+
+/** What the whole terrain's heights, cliff levels or ground variations become. */
+export type WholeArgs = {
+  /** The graphics mode the map view draws in. */
+  mode: string;
+  /** How many cliff levels everything moves up; down when negative. */
+  levels?: number;
+  /** The height every corner gets over its cliff level, in game units. */
+  height?: number;
+  /** How far each corner then moves up or down by chance, at most. */
+  noise?: number;
+  /** The corners to change; null for all. */
+  area?: CornerArea | null;
+};
+
+/** What a change to the whole terrain, or a paste, left. */
+export type WholeChange = {
+  /** How many corners or things it changed, or how many levels it moved. */
+  changed: number;
+  /** The numbers of the things a paste put down. */
+  numbers: number[];
+  /** What the view redraws. */
+  redraw: TerrainUndone;
+};
+
 /** The window's state, for the page's title bar (the `windowState` command and event). */
 export type WindowState = {
   /** True when the window is maximized. */
@@ -1546,25 +2219,51 @@ export type Commands = {
   table: { args: TableArgs; answer: TableRow[] };
   terminalShells: { args: NoArgs; answer: Shell[] };
   terminalStart: { args: TerminalStartArgs; answer: TerminalStarted };
+  terrainAdjustCliffs: { args: WholeArgs; answer: WholeChange };
+  terrainArrange: { args: ThingsArgs; answer: ThingsChange };
   terrainCamera: { args: CameraArgs; answer: ThingChange };
-  terrainCameraRemove: { args: ThingArgs; answer: ThingChange };
+  terrainCameraRemove: { args: NumberArgs; answer: ThingChange };
   terrainCliffTypes: { args: MapSceneArgs; answer: CliffKind[] };
   terrainCliffs: { args: MapSceneArgs; answer: CliffPiece[] };
+  terrainClip: { args: MapSceneArgs; answer: ClipView | null };
+  terrainClipArrange: { args: ArrangeArgs; answer: null };
+  terrainCopy: { args: CopyArgs; answer: ClipView };
+  terrainDetails: { args: NumberArgs; answer: ThingDetails };
+  terrainEdit: { args: ThingEditArgs; answer: ThingsChange };
+  terrainFace: { args: ThingsArgs; answer: ThingsChange };
+  terrainLift: { args: ThingsArgs; answer: ThingsChange };
   terrainMarks: { args: NoArgs; answer: MapMarks };
-  terrainMove: { args: ThingArgs; answer: ThingChange };
-  terrainOwn: { args: ThingArgs; answer: ThingChange };
-  terrainPlace: { args: PlaceArgs; answer: ThingChange };
+  terrainMinimap: { args: MinimapArgs; answer: ThingsChange };
+  terrainMove: { args: MoveArgs; answer: ThingsChange };
+  terrainOwn: { args: ThingsArgs; answer: ThingsChange };
+  terrainPaste: { args: PasteArgs; answer: WholeChange };
+  terrainPathing: { args: NoArgs; answer: PathingView };
+  terrainPlace: { args: PlaceArgs; answer: ThingsChange };
+  terrainPlaceType: { args: PlaceTypeArgs; answer: PlaceType };
   terrainPlayers: { args: NoArgs; answer: PlacePlayer[] };
   terrainRegion: { args: RegionArgs; answer: ThingChange };
-  terrainRegionRemove: { args: ThingArgs; answer: ThingChange };
-  terrainRemove: { args: ThingArgs; answer: ThingChange };
-  terrainResize: { args: ThingArgs; answer: ThingChange };
+  terrainRegionRemove: { args: NumberArgs; answer: ThingChange };
+  terrainRemove: { args: ThingsArgs; answer: ThingsChange };
+  terrainReplaceThings: { args: ReplaceThingsArgs; answer: WholeChange };
+  terrainReplaceTiles: { args: ReplaceTilesArgs; answer: WholeChange };
+  terrainResetHeights: { args: WholeArgs; answer: WholeChange };
+  terrainResetVariations: { args: WholeArgs; answer: WholeChange };
+  terrainResize: { args: ThingsArgs; answer: ThingsChange };
+  terrainSetBounds: { args: SetBoundsArgs; answer: WholeChange };
+  terrainSetTables: { args: MapTables; answer: null };
+  terrainSettle: { args: ThingsArgs; answer: ThingsChange };
+  terrainSounds: { args: NoArgs; answer: string[] };
   terrainStroke: { args: TerrainStrokeArgs; answer: TerrainChange };
-  terrainStrokeEnd: { args: NoArgs; answer: null };
+  terrainStrokeEnd: { args: NoArgs; answer: StrokeEnd };
+  terrainTables: { args: NoArgs; answer: MapTables };
   terrainThings: { args: MapSceneArgs; answer: PlacedThing[] };
   terrainTiles: { args: MapSceneArgs; answer: GroundTile[] };
-  terrainTurn: { args: ThingArgs; answer: ThingChange };
+  terrainTileset: { args: MapSceneArgs; answer: TilesetView };
+  terrainTilesetConvert: { args: TilesetArgs; answer: TilesetEdit };
+  terrainTilesetSet: { args: SetTilesetArgs; answer: WholeChange };
+  terrainTurn: { args: ThingsArgs; answer: ThingsChange };
   terrainUndone: { args: MapSceneArgs; answer: TerrainUndone };
+  terrainWeathers: { args: NoArgs; answer: WeatherKind[] };
   tree: { args: KindArgs; answer: TreeEntry[] };
   trigger: { args: IdArgs; answer: TriggerView };
   triggerAdd: { args: TriggerAddArgs; answer: NewTriggerItem };

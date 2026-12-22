@@ -16,6 +16,9 @@ const region = (
   right,
   top,
   color: 0xff0000,
+  creation: 0,
+  weather: "",
+  sound: "",
 });
 
 const camera = (name: string, x: number, y: number): CameraMark => ({
@@ -28,6 +31,12 @@ const camera = (name: string, x: number, y: number): CameraMark => ({
   angleOfAttack: 304,
   distance: 1650,
   fieldOfView: 70,
+  roll: 0,
+  farZ: 5000,
+  nearZ: 16,
+  localPitch: 0,
+  localYaw: 0,
+  localRoll: 0,
 });
 
 const unit: PlacedThing = {

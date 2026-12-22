@@ -134,7 +134,7 @@ describe("on the map page", () => {
     expect(answerKey(action, false, map)).toEqual({ command: action, prevent: true });
   });
 
-  test.each<Action>(["rename", "deleteObject", "back", "copy"])("%s is the view's", (action) => {
+  test.each<Action>(["rename", "back", "newObject"])("%s is the view's", (action) => {
     expect(answerKey(action, false, map)).toEqual({});
   });
 
@@ -317,4 +317,37 @@ describe("text to copy", () => {
     expect(hasTextToCopy(around(document.body, 0, ""))).toBe(false);
     expect(hasTextToCopy(null)).toBe(false);
   });
+});
+
+describe("the Terrain Editor's keys", () => {
+  const keys: Action[] = [
+    "turnThing",
+    "selectAll",
+    "thingProperties",
+    "nextGrid",
+    "copy",
+    "deleteObject",
+  ];
+
+  test.each(keys)("%s acts on the map", (action) => {
+    expect(answerKey(action, false, on("map"))).toEqual({ command: action, prevent: true });
+  });
+
+  test.each(keys)("%s is left to a box or a list over the map", (action) => {
+    expect(answerKey(action, false, on("map", { typing: true }))).toEqual({});
+    expect(answerKey(action, false, on("map", { inPopup: true }))).toEqual({});
+  });
+
+  test("text selected is what a copy takes", () => {
+    expect(answerKey("copy", false, on("map", { textSelected: true }))).toEqual({});
+  });
+
+  // R turned a thing, so no box of the Object Editor took an r.
+  test.each<Page>(["details", "table", "triggers", "scripts"])(
+    "a letter is only a letter on %s",
+    (page) => {
+      expect(answerKey("turnThing", false, on(page, { typing: true }))).toEqual({});
+      expect(answerKey("turnThing", false, on(page))).toEqual({});
+    },
+  );
 });

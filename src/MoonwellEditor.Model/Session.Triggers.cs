@@ -121,6 +121,13 @@ public sealed partial class Session : ITriggerNames
     // True when the trigger files differ from the ones read or last saved.
     private bool TriggersChanged() => TriggerFilesChanged() || LayoutChanged();
 
+    /// <summary>
+    /// The placed things the triggers name (<c>gg_dest_LTlt_0012</c>), and whether the triggers differ from the map's; no
+    /// names while no one has asked for the triggers.
+    /// </summary>
+    public (IReadOnlySet<string> Names, bool Changed) NamedInTriggers() =>
+        ((_triggers?.PlacedNames() ?? []).ToHashSet(StringComparer.Ordinal), TriggerFilesChanged());
+
     private bool TriggerFilesChanged() =>
         _triggers != null
         && (Differs(TriggerDocument.TriggersFile, _triggers.TriggerBytes())

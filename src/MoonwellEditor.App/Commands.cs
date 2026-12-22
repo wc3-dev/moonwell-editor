@@ -32,8 +32,29 @@ public sealed record GameDataState(string? Source, bool Loaded, string? Error, i
 /// <param name="TerrainChanged">True when the terrain differs from the map's as opened or last saved.</param>
 public sealed record SessionState(bool Dirty, int ChangedObjects, int TerrainVersion = 0, bool TerrainChanged = false);
 
-/// <summary>What a change to a placed thing left: the thing's number and the terrain's version after it.</summary>
-/// <param name="Number">The thing's number: a new one's for a place.</param>
+/// <summary>What a change to placed things left: their numbers and the terrain's version after it.</summary>
+/// <param name="Numbers">The things' numbers: the new ones' for a place.</param>
+/// <param name="Version">The terrain's version (<see cref="TerrainEditor.Version"/>) after the change.</param>
+public sealed record ThingsChange(IReadOnlyList<int> Numbers, int Version);
+
+/// <summary>What the end of a stroke left.</summary>
+/// <param name="Rises">The things that rose or sank with the ground, and how far.</param>
+public sealed record StrokeEnd(IReadOnlyList<ThingRise> Rises);
+
+/// <summary>What a change to the whole terrain, or a paste, left.</summary>
+/// <param name="Changed">How many corners or things it changed, or how many levels it moved.</param>
+/// <param name="Numbers">The numbers of the things a paste put down.</param>
+/// <param name="Redraw">What the view redraws.</param>
+public sealed record WholeChange(int Changed, IReadOnlyList<int> Numbers, TerrainUndone Redraw);
+
+/// <summary>The map's pathing, as <c>war3map.wpm</c> has it.</summary>
+/// <param name="Columns">Cells a row: four a tile.</param>
+/// <param name="Rows">Rows of cells.</param>
+/// <param name="Cells">A byte a cell, row by row from the bottom left, as base64.</param>
+public sealed record PathingView(int Columns, int Rows, string Cells);
+
+/// <summary>What a change to a region or camera left: its number and the terrain's version after it.</summary>
+/// <param name="Number">The region's or camera's number: a new one's when it was made.</param>
 /// <param name="Version">The terrain's version (<see cref="TerrainEditor.Version"/>) after the change.</param>
 public sealed record ThingChange(int Number, int Version);
 
@@ -180,6 +201,7 @@ public sealed partial class Commands
     // The terrain bytes of the last map scene, for the page's /terrain request; null before one.
     private TerrainCopy? _terrain;
     private TerrainEditor? _terrainEditor;
+    private TerrainClip? _clip;
 
     /// <summary>Makes the commands.</summary>
     /// <param name="home">The .moonwell folder: where the Warcraft III folder chosen and the recent maps are kept.</param>
@@ -429,7 +451,7 @@ public sealed partial class Commands
         CommandEntry.Of("assetList", (Commands c, AssetListArgs a) => c.AssetsOf(a.Kind, a.Mode)),
         CommandEntry.Of("mapScene", (Commands c, MapSceneArgs a) => c.MapSceneOf(a.Mode)),
         CommandEntry.Of("terrainStroke", (Commands c, TerrainStrokeArgs a) => c.TerrainStroke(a)),
-        CommandEntry.Do("terrainStrokeEnd", (Commands c) => c.EndStroke()),
+        CommandEntry.Of("terrainStrokeEnd", (Commands c) => c.EndStroke()),
         CommandEntry.Of("terrainUndone", (Commands c, MapSceneArgs a) => c.TerrainUndone(Checked(a.Mode))),
         CommandEntry.Of("terrainTiles", (Commands c, MapSceneArgs a) => c.Ground().Tiles(Checked(a.Mode))),
         CommandEntry.Of("terrainCliffs", (Commands c, MapSceneArgs a) => c.Ground().CliffPieces(Checked(a.Mode))),
@@ -437,20 +459,73 @@ public sealed partial class Commands
         CommandEntry.Of("terrainPlayers", (Commands c) => c.Ground().Players()),
         CommandEntry.Of("terrainMarks", (Commands c) => c.Ground().Marks()),
         CommandEntry.Of("terrainRegion", (Commands c, RegionArgs a) =>
-            c.Thing(editor => editor.SetRegion(a.Number, a.Left, a.Bottom, a.Right, a.Top, a.Name))),
-        CommandEntry.Of("terrainRegionRemove", (Commands c, ThingArgs a) =>
+            c.Thing(editor => editor.SetRegion(a.Number, a.Left, a.Bottom, a.Right, a.Top, a.Name, a.Look))),
+        CommandEntry.Of("terrainRegionRemove", (Commands c, NumberArgs a) =>
             c.Thing(editor => editor.RemoveRegion(a.Number), a.Number)),
         CommandEntry.Of("terrainCamera", (Commands c, CameraArgs a) =>
-            c.Thing(editor => editor.SetCamera(a.Number, a.X, a.Y, a.Rotation, a.AngleOfAttack, a.Distance, a.Name))),
-        CommandEntry.Of("terrainCameraRemove", (Commands c, ThingArgs a) =>
+            c.Thing(editor => editor.SetCamera(a.Number, a.X, a.Y, a.Rotation, a.AngleOfAttack, a.Distance, a.Name, a.Lens))),
+        CommandEntry.Of("terrainCameraRemove", (Commands c, NumberArgs a) =>
             c.Thing(editor => editor.RemoveCamera(a.Number), a.Number)),
-        CommandEntry.Of("terrainPlace", (Commands c, PlaceArgs a) =>
-            c.Thing(editor => editor.Place(a.Kind, a.TypeId, a.X, a.Y, a.Owner))),
-        CommandEntry.Of("terrainMove", (Commands c, ThingArgs a) => c.Thing(editor => editor.Move(a.Number, a.X, a.Y), a.Number)),
-        CommandEntry.Of("terrainTurn", (Commands c, ThingArgs a) => c.Thing(editor => editor.Turn(a.Number, a.Degrees), a.Number)),
-        CommandEntry.Of("terrainResize", (Commands c, ThingArgs a) => c.Thing(editor => editor.Resize(a.Number, a.Scale), a.Number)),
-        CommandEntry.Of("terrainOwn", (Commands c, ThingArgs a) => c.Thing(editor => editor.Own(a.Number, a.Owner), a.Number)),
-        CommandEntry.Of("terrainRemove", (Commands c, ThingArgs a) => c.Thing(editor => editor.Remove(a.Number), a.Number)),
+        CommandEntry.Of("terrainWeathers", (Commands c) => c.Ground().Weathers()),
+        CommandEntry.Of("terrainSounds", (Commands c) => c.Ground().Sounds()),
+        CommandEntry.Of("terrainPlaceType", (Commands c, PlaceTypeArgs a) =>
+            Refusing(() => c.Ground().TypeOf(a.Kind, a.TypeId, a.Owner, Checked(a.Mode)))),
+        CommandEntry.Of("terrainPlace", (Commands c, PlaceArgs a) => c.Things(editor => editor.Place(a.Kind, a.TypeId, a.Owner, a.Spots))),
+        CommandEntry.Of("terrainMove", (Commands c, MoveArgs a) => c.Things(editor => editor.Move(a.Spots))),
+        CommandEntry.Of("terrainTurn", (Commands c, ThingsArgs a) => c.Things(editor => editor.Turn(a.Numbers, a.Degrees, a.Together))),
+        CommandEntry.Of("terrainFace", (Commands c, ThingsArgs a) => c.Things(editor => editor.Face(a.Numbers, a.Degrees))),
+        CommandEntry.Of("terrainArrange", (Commands c, ThingsArgs a) => c.Things(editor => editor.Arrange(a.Numbers, a.How))),
+        CommandEntry.Of("terrainResize", (Commands c, ThingsArgs a) =>
+            c.Things(editor => editor.Resize(a.Numbers, a.ScaleX, a.ScaleY, a.ScaleZ, a.Times))),
+        CommandEntry.Of("terrainLift", (Commands c, ThingsArgs a) => c.Things(editor => editor.Lift(a.Numbers, a.By))),
+        CommandEntry.Of("terrainSettle", (Commands c, ThingsArgs a) =>
+            c.Things(editor => editor.Settle(a.Numbers.Count == 0 ? null : a.Numbers))),
+        CommandEntry.Of("terrainOwn", (Commands c, ThingsArgs a) => c.Things(editor => editor.Own(a.Numbers, a.Owner))),
+        CommandEntry.Of("terrainRemove", (Commands c, ThingsArgs a) => c.Things(editor =>
+        {
+            editor.Remove(a.Numbers);
+            return [];
+        })),
+        CommandEntry.Of("terrainDetails", (Commands c, NumberArgs a) => Refusing(() => c.Ground().Details(a.Number))),
+        CommandEntry.Of("terrainEdit", (Commands c, ThingEditArgs a) => c.Things(editor => editor.Edit(a.Numbers, a.Edit))),
+        CommandEntry.Of("terrainReplaceThings", (Commands c, ReplaceThingsArgs a) => c.Whole(
+            "de", editor => (editor.ReplaceThings(a.Kind, a.From, a.To, a.Swap, a.Vary, a.Numbers), []))),
+        CommandEntry.Of("terrainCopy", (Commands c, CopyArgs a) => c.Copy(a)),
+        CommandEntry.OfNullable("terrainClip", (Commands c, MapSceneArgs a) =>
+            c._clip is { } clip ? Refusing(() => c.Ground().Shown(clip, Checked(a.Mode))) : null),
+        CommandEntry.Do("terrainClipArrange", (Commands c, ArrangeArgs a) => c._clip = c._clip?.Arranged(a.How)),
+        CommandEntry.Of("terrainPaste", (Commands c, PasteArgs a) => c.Paste(a)),
+        CommandEntry.Of("terrainTileset", (Commands c, MapSceneArgs a) => c.Ground().TilesetOf(Checked(a.Mode))),
+        CommandEntry.Of("terrainTilesetConvert", (Commands c, TilesetArgs a) => Refusing(() => c.Ground().Converted(a.Letter))),
+        CommandEntry.Of("terrainTilesetSet", (Commands c, SetTilesetArgs a) => c.Whole(a.Mode, editor =>
+        {
+            editor.SetTileset(a.Edit);
+            return (0, []);
+        })),
+        CommandEntry.Of("terrainReplaceTiles", (Commands c, ReplaceTilesArgs a) => c.Whole(a.Mode, editor =>
+            (editor.ReplaceTypes(a.From, a.To, a.Cliffs, a.Swap, a.Area), []))),
+        CommandEntry.Of("terrainAdjustCliffs", (Commands c, WholeArgs a) => c.Whole(a.Mode, editor => (editor.AdjustCliffs(a.Levels), []))),
+        CommandEntry.Of("terrainResetHeights", (Commands c, WholeArgs a) => c.Whole(a.Mode, editor =>
+            (editor.ResetHeights(a.Height, a.Noise, a.Area), []))),
+        CommandEntry.Of("terrainResetVariations", (Commands c, WholeArgs a) => c.Whole(a.Mode, editor =>
+            (editor.ResetVariations(a.Area), []))),
+        CommandEntry.Of("terrainSetBounds", (Commands c, SetBoundsArgs a) => c.Whole(a.Mode, editor =>
+        {
+            editor.SetBounds(a.Edit);
+            return (0, []);
+        })),
+        CommandEntry.Of("terrainTables", (Commands c) => c.Ground().Tables()),
+        CommandEntry.Do("terrainSetTables", (Commands c, MapTables a) => c.Things(editor =>
+        {
+            editor.SetTables(a);
+            return [];
+        })),
+        CommandEntry.Of("terrainMinimap", (Commands c, MinimapArgs a) => c.Things(editor =>
+        {
+            editor.SetMinimap(Convert.FromBase64String(a.Pixels));
+            return [];
+        })),
+        CommandEntry.Of("terrainPathing", (Commands c) => c.Pathing()),
         CommandEntry.Of("terrainCliffTypes", (Commands c, MapSceneArgs a) => c.Ground().CliffTypes(Checked(a.Mode))),
         CommandEntry.Of("recentMaps", (Commands c) => c.RecentMaps()),
         CommandEntry.Of("forgetMap", (Commands c, PathArgs a) => c.ForgetMap(a.Path)),
@@ -776,7 +851,7 @@ public sealed partial class Commands
         {
             var points = args.Points.Where(point => point.Length == 2).Select(point => (point[0], point[1])).ToList();
             var brush = new Brush(args.Shape, args.Size, args.Strength);
-            return Sent(editor.Stroke(args.Tool, points, brush, args.Tile, args.Mode, args.First, args.CliffType));
+            return Sent(editor.Stroke(args.Tool, points, brush, args.Tile, args.Mode, args.First, args.CliffType, args.KeepWater));
         }
         catch (ArgumentException exception)
         {
@@ -798,10 +873,54 @@ public sealed partial class Commands
     private ThingChange Thing(Func<TerrainEditor, int> change)
     {
         var editor = Ground();
+        var number = Refusing(() => change(editor));
+        return Changed(new ThingChange(number, editor.Version));
+    }
+
+    // A change to placed things, which gives their numbers.
+    private ThingsChange Things(Func<TerrainEditor, IReadOnlyList<int>> change)
+    {
+        var editor = Ground();
+        var numbers = Refusing(() => change(editor));
+        return Changed(new ThingsChange(numbers, editor.Version));
+    }
+
+    // A change to the whole terrain: it gives how much it changed and the things it made, and the view what to redraw.
+    private WholeChange Whole(string mode, Func<TerrainEditor, (int Changed, IReadOnlyList<int> Numbers)> change)
+    {
+        var editor = Ground();
+        Checked(mode);
+        var (changed, numbers) = Refusing(() => change(editor));
+        return Changed(new WholeChange(changed, numbers, TerrainUndone(mode)));
+    }
+
+    // What was copied stays for a paste in this map or in one opened later.
+    private ClipView Copy(CopyArgs args)
+    {
+        _clip = Refusing(() => Ground().Copy(args.Numbers, args.Area));
+        return Ground().Shown(_clip, "de");
+    }
+
+    private WholeChange Paste(PasteArgs args) => Whole(args.Mode, editor =>
+    {
+        var clip = _clip ?? throw new ArgumentException(Texts.Get("app.terrain.nothingCopied"));
+        var numbers = editor.Paste(clip, args.X, args.Y, args.Parts ?? new PasteParts());
+        return (numbers.Count, numbers);
+    });
+
+    private PathingView Pathing()
+    {
+        var editor = Ground();
+        var terrain = editor.Terrain;
+        return new PathingView((int)terrain.Width * 4, (int)terrain.Height * 4, Convert.ToBase64String(editor.PathingCells));
+    }
+
+    // A value the Terrain Editor refuses is the page's mistake to show.
+    private static T Refusing<T>(Func<T> run)
+    {
         try
         {
-            var number = change(editor);
-            return Changed(new ThingChange(number, editor.Version));
+            return run();
         }
         catch (ArgumentException exception)
         {
@@ -815,15 +934,8 @@ public sealed partial class Commands
         return number;
     });
 
-    private void EndStroke()
-    {
-        if (_terrainEditor is { } editor && Map().Holds(editor))
-        {
-            editor.EndStroke();
-        }
-
-        Changed<object?>(null);
-    }
+    private StrokeEnd EndStroke() => Changed(new StrokeEnd(
+        _terrainEditor is { } editor && Map().Holds(editor) ? editor.EndStroke() : []));
 
     private object? UiScale(int percent)
     {

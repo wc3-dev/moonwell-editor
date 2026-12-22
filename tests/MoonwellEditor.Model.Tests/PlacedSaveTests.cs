@@ -60,64 +60,106 @@ public sealed class PlacedSaveTests(GameDataFixture game, ITestOutputHelper outp
             ? Encoding.UTF8.GetString(bytes)
             : null;
 
-    [Fact]
-    public void A_map_whose_units_did_not_change_gets_its_own_script_back()
+    // How many of the install's 273 maps with a script each part is written back to their own script (a map with nothing
+    // of the part counts), and how many have something of it. The rest have a file War3Net cannot read (Roundabout's
+    // units, SilverpineSprint's destructables, DustwallowKeys' terrain), or are GnollWood S2 (random items with
+    // ChooseRandomItemExWithFilter), Monopoly S2 (no blank line after its drop functions' locals) and, for the light,
+    // SilverpineSprint again (a model of the map's own).
+    private static readonly Dictionary<PlacedPart, (int Same, int Made)> Expected = new()
     {
-        var maps = 0;
-        var same = 0;
-        var unread = 0;
-        var kinds = new Dictionary<string, int>();
+        [PlacedPart.RandomGroups] = (273, 8),
+        [PlacedPart.ItemTables] = (273, 11),
+        [PlacedPart.Units] = (270, 271),
+        [PlacedPart.Destructables] = (272, 6),
+        [PlacedPart.Regions] = (273, 58),
+        [PlacedPart.Cameras] = (273, 11),
+        [PlacedPart.CameraBounds] = (272, 272),
+        [PlacedPart.StartLocations] = (272, 272),
+        [PlacedPart.Surroundings] = (272, 273),
+    };
+
+    [Fact]
+    public void A_map_whose_files_did_not_change_gets_its_own_script_back_from_every_part()
+    {
+        var parts = Enum.GetValues<PlacedPart>();
+        var maps = parts.ToDictionary(part => part, _ => 0);
+        var same = parts.ToDictionary(part => part, _ => 0);
+        var made = parts.ToDictionary(part => part, _ => 0);
+        var differences = parts.ToDictionary(part => part, _ => new List<string>());
         foreach (var (path, store) in InstallMaps())
         {
             var info = Info(store);
             var script = Script(store, info);
-            var units = store.Read(MapUnits.FileName);
-            if (script == null || units == null)
+            if (script == null)
             {
                 continue;
             }
 
-            try
-            {
-                Session.UnitsOf(units);
-            }
-            catch (ArgumentException)
-            {
-                // War3Net cannot read these units, so a save leaves the script as it is.
-                unread++;
-                continue;
-            }
-
-            maps++;
             var session = Session.Open(store, game.Data!);
-            var built = session.PlacedScriptFor(script, info, units, units, out var problem);
-            // Some community maps' Lua has its functions indented; the parts written come out as World Editor's do now.
-            static string Flat(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^[ 	]+", "");
-            if (built == script || (built != null && info.ScriptLanguage == ScriptLanguage.Lua && Flat(built) == Flat(script)))
+            var files = session.PlacedSources();
+            foreach (var part in parts)
             {
-                same++;
-                continue;
-            }
+                string? built;
+                string difference;
+                var makes = false;
+                try
+                {
+                    built = PlacedScript.Rewrite(script, files, part);
+                    makes = PlacedScript.Makes(script, files, part);
+                    difference = built == null ? PlacedScript.FirstDifference(script, files, part) ?? "no place for it" : "";
+                }
+                catch (Exception exception) when (exception is ArgumentException or InvalidDataException or EndOfStreamException)
+                {
+                    // War3Net cannot read a file the part is made from, so a save leaves its part as it is.
+                    built = null;
+                    difference = "unreadable: " + exception.Message;
+                }
 
-            var key = PlacedScript.FirstDifference(script, session.PlacedSources(info), Session.UnitsOf(units)) ?? problem ?? "different";
-            key = key.Length > 300 ? key[..300] : key;
-            kinds[key] = kinds.GetValueOrDefault(key) + 1;
-            if (kinds[key] == 1)
-            {
-                output.WriteLine($"{path} ({info.ScriptLanguage}, editor {info.EditorVersion}): {key}");
+                maps[part]++;
+                made[part] += makes ? 1 : 0;
+                // Some community maps' Lua has its functions indented; the parts written come out as World Editor's do now.
+                static string Flat(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^[ \t]+", "");
+                if (built == script || (built != null && info.ScriptLanguage == ScriptLanguage.Lua && Flat(built) == Flat(script)))
+                {
+                    same[part]++;
+                    continue;
+                }
+
+                if (difference.Length == 0)
+                {
+                    var (left, right) = (script.Split('\n'), built!.Split('\n'));
+                    var at = Enumerable.Range(0, Math.Min(left.Length, right.Length)).FirstOrDefault(i => left[i] != right[i]);
+                    difference = $"bytes, line {at}: [{left[at].TrimEnd()}] [{right[at].TrimEnd()}]";
+                }
+
+                difference = difference.Length > 300 ? difference[..300] : difference;
+                differences[part].Add($"{path} ({info.ScriptLanguage}, editor {info.EditorVersion}): {difference}");
             }
         }
 
-        output.WriteLine($"{same} of {maps} the same, {unread} with units War3Net cannot read");
-        foreach (var (key, count) in kinds.OrderByDescending(pair => pair.Value))
+        foreach (var part in parts)
         {
-            output.WriteLine($"{count}: {key}");
+            output.WriteLine($"{part}: {same[part]} of {maps[part]} the same, {made[part]} with something to make");
+            foreach (var difference in differences[part].Take(6))
+            {
+                output.WriteLine("    " + difference);
+            }
         }
 
-        // GnollWood S2 (editor 6140) drops random items with ChooseRandomItemExWithFilter, and Monopoly S2 has no blank
-        // line after its drop functions' locals: their script is left as it is, with the note.
-        Assert.True(maps > 200 || game.Data == null);
-        Assert.True(same >= maps - 2, $"{same} of {maps}");
+        // Without an install there is nothing to compare; the maps of MOONWELL_LUA_MAPS only add to the counts.
+        if (game.Data == null || maps[PlacedPart.Units] == 0)
+        {
+            return;
+        }
+
+        var more = Environment.GetEnvironmentVariable("MOONWELL_LUA_MAPS") is { Length: > 0 };
+        Assert.All(parts, part =>
+        {
+            var (expected, something) = Expected[part];
+            Assert.True(
+                more ? same[part] >= expected : same[part] == expected && made[part] == something,
+                $"{part}: {same[part]} the same, {made[part]} with something to make");
+        });
     }
 
     [Fact]
@@ -134,7 +176,7 @@ public sealed class PlacedSaveTests(GameDataFixture game, ITestOutputHelper outp
         var script = Script(store, info)!.Replace("'nfor', -809.6, 6474.4", "'nfor', -809.6, 6000.0", StringComparison.Ordinal);
         var session = Session.Open(store, game.Data!);
 
-        var built = session.PlacedScriptFor(script, info, units, units, out var problem);
+        var built = session.PlacedScriptFor(script, units, units, out var problem);
 
         Assert.Null(built);
         Assert.Equal(Texts.Get("app.triggers.unitsCut"), problem);

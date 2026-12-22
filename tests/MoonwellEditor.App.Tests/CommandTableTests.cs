@@ -43,7 +43,7 @@ public sealed class CommandTableTests(GameDataFixture fixture, ITestOutputHelper
         Assert.All(plain, method => Assert.True(
             NotNull(method.GetGenericArguments()[^1]), $"{method} takes an answer that may be null"));
         Assert.Equal(
-            ["currentMap", "openMap"],
+            ["currentMap", "openMap", "terrainClip"],
             Commands.Table.Where(entry => entry.AnswerNullable).Select(entry => entry.Name).Order(StringComparer.Ordinal));
     }
 
@@ -196,10 +196,15 @@ public sealed class CommandTableTests(GameDataFixture fixture, ITestOutputHelper
             "copyObject", "createObject", "currentMap", "deleteObject", "fields", "forgetMap", "frameColors", "gameData",
             "mapScene", "maximizeWindow", "minimizeWindow", "nextId", "object", "openHome", "openMap", "ping", "recentMaps",
             "redo", "reload", "resetField", "save", "search", "setCells", "setField", "setState", "startup", "table",
-            "terminalClose", "terminalResize", "terminalShells", "terminalStart", "terminalWrite", "terrainCamera",
-            "terrainCameraRemove", "terrainCliffTypes", "terrainCliffs", "terrainMarks", "terrainMove", "terrainOwn",
-            "terrainPlace", "terrainPlayers", "terrainRegion", "terrainRegionRemove", "terrainRemove", "terrainResize",
-            "terrainStroke", "terrainStrokeEnd", "terrainThings", "terrainTiles", "terrainTurn", "terrainUndone", "tree", "trigger",
+            "terminalClose", "terminalResize", "terminalShells", "terminalStart", "terminalWrite", "terrainAdjustCliffs",
+            "terrainArrange", "terrainCamera", "terrainCameraRemove", "terrainCliffTypes", "terrainCliffs", "terrainClip",
+            "terrainClipArrange", "terrainCopy", "terrainDetails", "terrainEdit", "terrainFace", "terrainLift", "terrainMarks", "terrainMinimap",
+            "terrainMove", "terrainOwn", "terrainPaste", "terrainPathing", "terrainPlace", "terrainPlaceType", "terrainPlayers",
+            "terrainRegion", "terrainRegionRemove", "terrainRemove", "terrainReplaceThings", "terrainReplaceTiles",
+            "terrainResetHeights", "terrainResetVariations", "terrainResize", "terrainSetBounds", "terrainSetTables",
+            "terrainSettle", "terrainSounds", "terrainStroke", "terrainStrokeEnd", "terrainTables", "terrainThings",
+            "terrainTiles", "terrainTileset", "terrainTilesetConvert", "terrainTilesetSet", "terrainTurn", "terrainUndone",
+            "terrainWeathers", "tree", "trigger",
             "triggerAdd", "triggerCards", "triggerCatalog", "triggerCode", "triggerDelete", "triggerFolded",
             "triggerFunctionAdd", "triggerFunctionChange", "triggerFunctionCopy", "triggerFunctionDelete",
             "triggerFunctionEnable", "triggerFunctionMove", "triggerFunctionPaste", "triggerHeader", "triggerMove",

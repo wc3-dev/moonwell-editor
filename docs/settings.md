@@ -123,7 +123,7 @@ redo with only that one. **An empty list, `[]`, takes a command's default key aw
 
 A key is written as its modifiers and its key joined by `+`: `Ctrl+Shift+N`, `F2`, `Alt+ArrowLeft`, `Delete`. The
 modifiers are `Ctrl`, `Alt` and `Shift`, and they come in that order, before the key. A letter is a capital (`Ctrl+S`,
-not `Ctrl+s`). Any other key is named as the browser names it: `F1` to `F12`, `Delete`, `Enter`,
+not `Ctrl+s`). Any other key is named as the browser names it: `F1` to `F12`, `Delete`, `Enter`, `Space`,
 `ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, or the character itself (`1`, `` ` ``, `Ö`). A key written another way
 never matches. The easiest way to get one right is to set it in the Hotkeys tab and look at the file.
 
@@ -142,6 +142,17 @@ When two commands have the same key, the one earlier in the table below runs, an
 | `paste` | Paste | `Ctrl+V` |
 | `rename` | Rename (the name field) | `F2` |
 | `deleteObject` | Delete the custom object | `Delete` |
+| `turnThing` | Turn the things chosen on the map | `R` |
+| `selectThings` | Choose things on the map (the Terrain Editor's Select tools) | `Space` |
+| `selectAll` | Choose everything on the map | `Ctrl+A` |
+| `cutThings` | Cut the things chosen on the map | `Ctrl+X` |
+| `thingProperties` | Properties of the things chosen on the map | `Enter` |
+| `raiseThing` | Raise the doodads chosen on the map | `PageUp` |
+| `lowerThing` | Lower the doodads chosen on the map | `PageDown` |
+| `growThing` | Make the doodads chosen on the map larger | `Shift+PageUp` |
+| `shrinkThing` | Make the doodads chosen on the map smaller | `Shift+PageDown` |
+| `nextGrid` | The map's grid: none, large, medium, small | `G` |
+| `nextPathing` | The map's pathing: none, ground, naval | `P` |
 | `filterFields` | Filter the fields | `Ctrl+F` |
 | `fieldIds` | Show field ids | `Ctrl+D` |
 | `back` | Back | `Alt+ArrowLeft` |

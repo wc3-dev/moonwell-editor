@@ -1,5 +1,6 @@
 <script lang="ts">
 import { graphics } from "../graphics.svelte.ts";
+import TerrainDialogs from "../map/dialogs/TerrainDialogs.svelte";
 import MapView from "../map/MapView.svelte";
 import TerrainPanel from "../map/TerrainPanel.svelte";
 import { terrainTools } from "../map/terrainTools.svelte.ts";
@@ -30,10 +31,14 @@ const notice = (text: string, warn?: boolean) => notices.say(text, { warn });
       <MapView
         mode={graphics.mode}
         terrainVersion={session.state?.terrainVersion ?? 0}
-        keymap={editor.keymap}
         queued={queue.run}
+        onobject={(kind, id) => {
+          pages.showObjectEditor();
+          editor.openInDetails(kind, id);
+        }}
       />
     {/key}
+    <TerrainDialogs mode={graphics.mode} queued={queue.run} />
   </main>
 {/if}
 <!-- The trigger editor stays in the page once shown, so its dialogs and place come back after a pick or a script. -->

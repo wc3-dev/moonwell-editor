@@ -107,11 +107,12 @@ public sealed record MapSceneArgs(string Mode = "de");
 /// <param name="Points">Where it is used, each an x and a y, in the order the mouse passed them.</param>
 /// <param name="Shape">The brush's outline.</param>
 /// <param name="Size">How many corners across the brush is, 1 to 8.</param>
-/// <param name="Strength">How far a raise or lower moves the ground in the middle at each point, in game units.</param>
-/// <param name="Tile">The tile a paint gives, by its id (<c>Ldrt</c>); null for the other tools.</param>
+/// <param name="Strength">How far a raise, a lower or noise moves the ground in the middle at each point, in game units.</param>
+/// <param name="Tile">The tile the corners get, by its id (<c>Ldrt</c>); null to leave their tiles.</param>
 /// <param name="First">True for a stroke's first step: the one before it, if still open, is closed.</param>
 /// <param name="Mode">The graphics mode the map view draws in: <c>sd</c>, <c>hd</c> or <c>de</c>.</param>
 /// <param name="CliffType">The cliff type a cliff tool gives: its number in the map's list.</param>
+/// <param name="KeepWater">Whether a cliff tool leaves the water as it is.</param>
 public sealed record TerrainStrokeArgs(
     GroundTool Tool,
     IReadOnlyList<float[]> Points,
@@ -121,24 +122,120 @@ public sealed record TerrainStrokeArgs(
     string? Tile,
     bool First,
     string Mode = "de",
-    int CliffType = 0);
+    int CliffType = 0,
+    bool KeepWater = false);
 
-/// <summary>A thing to place in the Terrain Editor.</summary>
+/// <summary>Things to place in the Terrain Editor.</summary>
 /// <param name="Kind">What kind of thing.</param>
 /// <param name="TypeId">Its type's id, <c>hfoo</c>.</param>
-/// <param name="X">Where it goes.</param>
-/// <param name="Y">Where it goes.</param>
+/// <param name="Spots">Where one goes each, and how it stands there.</param>
 /// <param name="Owner">The player a unit belongs to: 0 for player 1, 24 Neutral Hostile, 27 Neutral Passive.</param>
-public sealed record PlaceArgs(PlaceKind Kind, string TypeId, float X, float Y, int Owner = 0);
+public sealed record PlaceArgs(PlaceKind Kind, string TypeId, IReadOnlyList<PlaceSpot> Spots, int Owner = 0);
 
-/// <summary>A placed thing to change, by its number (see <c>terrainThings</c>), with what to change.</summary>
-/// <param name="Number">The thing's number, from 1.</param>
-/// <param name="X">Where a move takes it.</param>
-/// <param name="Y">Where a move takes it.</param>
-/// <param name="Degrees">How far a turn turns it, counter-clockwise.</param>
-/// <param name="Scale">The scale a resize gives a doodad or destructable.</param>
-/// <param name="Owner">The player a unit is given to.</param>
-public sealed record ThingArgs(int Number, float X = 0, float Y = 0, float Degrees = 0, float Scale = 1, int Owner = 0);
+/// <summary>A type of thing to place, which the page asks about.</summary>
+/// <param name="Kind">What kind of thing.</param>
+/// <param name="TypeId">Its type's id, <c>hfoo</c>.</param>
+/// <param name="Mode">The graphics mode the map view draws in.</param>
+/// <param name="Owner">The player a unit would belong to, for its colour.</param>
+public sealed record PlaceTypeArgs(PlaceKind Kind, string TypeId, string Mode, int Owner = 0);
+
+/// <summary>Where placed things move to.</summary>
+/// <param name="Spots">Each thing's number (see <c>terrainThings</c>) and where it goes.</param>
+public sealed record MoveArgs(IReadOnlyList<ThingSpot> Spots);
+
+/// <summary>Placed things to change, by their numbers (see <c>terrainThings</c>), with what to change.</summary>
+/// <param name="Numbers">The things' numbers, from 1.</param>
+/// <param name="Degrees">How far a turn turns them, counter-clockwise, or the facing they take.</param>
+/// <param name="Together">Whether a turn turns them about their middle, rather than each where it stands.</param>
+/// <param name="ScaleX">The scale a resize gives doodads and destructables along x.</param>
+/// <param name="ScaleY">The scale along y.</param>
+/// <param name="ScaleZ">The scale along z.</param>
+/// <param name="Times">Whether a resize multiplies the scale each has.</param>
+/// <param name="By">How far a lift lifts doodads and destructables, in game units.</param>
+/// <param name="Owner">The player units are given to.</param>
+/// <param name="How">How an arrangement turns or mirrors them.</param>
+public sealed record ThingsArgs(
+    IReadOnlyList<int> Numbers,
+    float Degrees = 0,
+    bool Together = false,
+    float ScaleX = 1,
+    float ScaleY = 1,
+    float ScaleZ = 1,
+    bool Times = false,
+    float By = 0,
+    int Owner = 0,
+    Arrangement How = Arrangement.Left);
+
+/// <summary>A numbered thing, region or camera.</summary>
+/// <param name="Number">Its number, from 1.</param>
+public sealed record NumberArgs(int Number);
+
+/// <summary>New properties for placed things.</summary>
+/// <param name="Numbers">The things' numbers.</param>
+/// <param name="Edit">What to change of them.</param>
+public sealed record ThingEditArgs(IReadOnlyList<int> Numbers, ThingEdit Edit);
+
+/// <summary>A type of thing to replace by another.</summary>
+/// <param name="Kind">What kind of thing both are.</param>
+/// <param name="From">The type's id.</param>
+/// <param name="To">The id of the type that takes its place.</param>
+/// <param name="Swap">Whether things of the second type become the first.</param>
+/// <param name="Vary">Whether each gets a new variation by chance.</param>
+/// <param name="Numbers">The things to look at; null for all.</param>
+public sealed record ReplaceThingsArgs(
+    PlaceKind Kind, string From, string To, bool Swap = false, bool Vary = false, IReadOnlyList<int>? Numbers = null);
+
+/// <summary>What to copy in the Terrain Editor.</summary>
+/// <param name="Numbers">The things' numbers.</param>
+/// <param name="Area">The corners; null for things alone.</param>
+public sealed record CopyArgs(IReadOnlyList<int> Numbers, CornerArea? Area = null);
+
+/// <summary>How to turn or mirror what was copied.</summary>
+/// <param name="How">How it is turned or mirrored.</param>
+public sealed record ArrangeArgs(Arrangement How);
+
+/// <summary>Where and what to paste of what was copied.</summary>
+/// <param name="X">Where its middle goes.</param>
+/// <param name="Y">Where its middle goes.</param>
+/// <param name="Mode">The graphics mode the map view draws in.</param>
+/// <param name="Parts">What of it to put down; null for all.</param>
+public sealed record PasteArgs(float X, float Y, string Mode, PasteParts? Parts = null);
+
+/// <summary>A tileset's letter.</summary>
+/// <param name="Letter">The letter, <c>L</c>.</param>
+public sealed record TilesetArgs(string Letter);
+
+/// <summary>A new tileset for the map.</summary>
+/// <param name="Edit">The tileset, its tiles and its cliff types.</param>
+/// <param name="Mode">The graphics mode the map view draws in.</param>
+public sealed record SetTilesetArgs(TilesetEdit Edit, string Mode);
+
+/// <summary>A tile, or a cliff type, to replace by another.</summary>
+/// <param name="Mode">The graphics mode the map view draws in.</param>
+/// <param name="From">The tile's or cliff type's id.</param>
+/// <param name="To">The id of the one that takes its place.</param>
+/// <param name="Cliffs">Whether both are cliff types.</param>
+/// <param name="Swap">Whether the second becomes the first.</param>
+/// <param name="Area">The corners to look at; null for all.</param>
+public sealed record ReplaceTilesArgs(
+    string Mode, string From, string To, bool Cliffs = false, bool Swap = false, CornerArea? Area = null);
+
+/// <summary>What the whole terrain's heights, cliff levels or ground variations become.</summary>
+/// <param name="Mode">The graphics mode the map view draws in.</param>
+/// <param name="Levels">How many cliff levels everything moves up; down when negative.</param>
+/// <param name="Height">The height every corner gets over its cliff level, in game units.</param>
+/// <param name="Noise">How far each corner then moves up or down by chance, at most.</param>
+/// <param name="Area">The corners to change; null for all.</param>
+public sealed record WholeArgs(string Mode, int Levels = 0, float Height = 0, float Noise = 0, CornerArea? Area = null);
+
+/// <summary>A new picture for the minimap.</summary>
+/// <param name="Pixels">Its 256 rows of 256 pixels from the top, four bytes a pixel (red, green, blue, unused), as base64.</param>
+public sealed record MinimapArgs(string Pixels);
+
+/// <summary>A new size and playable area for the map.</summary>
+/// <param name="Edit">The tiles added to each side and round the playable area.</param>
+/// <param name="Mode">The graphics mode the map view draws in.</param>
+public sealed record SetBoundsArgs(BoundsEdit Edit, string Mode);
 
 /// <summary>A region to make or change in the Terrain Editor.</summary>
 /// <param name="Number">The region's number, from 1; 0 for a new one.</param>
@@ -147,7 +244,9 @@ public sealed record ThingArgs(int Number, float X = 0, float Y = 0, float Degre
 /// <param name="Right">Its right edge.</param>
 /// <param name="Top">Its top edge.</param>
 /// <param name="Name">Its name; null keeps it (a new one's own).</param>
-public sealed record RegionArgs(int Number, float Left, float Bottom, float Right, float Top, string? Name = null);
+/// <param name="Look">Its colour, weather and sound; null keeps them.</param>
+public sealed record RegionArgs(
+    int Number, float Left, float Bottom, float Right, float Top, string? Name = null, RegionLook? Look = null);
 
 /// <summary>A camera to make or change in the Terrain Editor, in the game's terms.</summary>
 /// <param name="Number">The camera's number, from 1; 0 for a new one.</param>
@@ -157,8 +256,16 @@ public sealed record RegionArgs(int Number, float Left, float Bottom, float Righ
 /// <param name="AngleOfAttack">How it tilts, in degrees (304 looks 56 degrees down).</param>
 /// <param name="Distance">How far it stands from what it looks at.</param>
 /// <param name="Name">Its name; null keeps it (a new one's own).</param>
+/// <param name="Lens">Its other values; null keeps them.</param>
 public sealed record CameraArgs(
-    int Number, float X, float Y, float Rotation, float AngleOfAttack, float Distance, string? Name = null);
+    int Number,
+    float X,
+    float Y,
+    float Rotation,
+    float AngleOfAttack,
+    float Distance,
+    string? Name = null,
+    CameraLens? Lens = null);
 
 /// <summary>A map's path.</summary>
 /// <param name="Path">The map folder's or archive file's path.</param>

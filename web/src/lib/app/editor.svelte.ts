@@ -1,5 +1,6 @@
 import { createContext, tick } from "svelte";
 import type { Kind } from "../api.ts";
+import { mapActions, terrainTools } from "../map/terrainTools.svelte.ts";
 import { prefs } from "../prefs.svelte.ts";
 import { Terminals } from "../terminal/terminals.svelte.ts";
 import { t } from "../text.ts";
@@ -29,10 +30,12 @@ import {
   inMonaco,
   inPopup,
   inTerminal,
+  isMapAction,
   type KeyCommand,
   type KeyPlace,
   keysEverywhere,
   keysOutOfTheTerminal,
+  keysTheMapShares,
   typingIn,
 } from "./windowKeys.ts";
 
@@ -110,7 +113,8 @@ export class Editor {
         this.aboutOpen ||
         this.alphaOpen ||
         this.paletteOpen ||
-        this.session.confirmingReload,
+        this.session.confirmingReload ||
+        terrainTools.dialog !== null,
     ),
   );
 
@@ -223,7 +227,12 @@ export class Editor {
   };
 
   #answer(event: KeyboardEvent): void {
-    const typing = typingIn(event.target);
+    // Enter and Space press the button that has the focus, as a letter goes to the box that has it.
+    const typing =
+      typingIn(event.target) ||
+      ((event.key === "Enter" || event.key === " ") &&
+        event.target instanceof Element &&
+        event.target.closest("button, select, a, [role='option']") !== null);
     const { command, prevent } = answerKey(actionOf(event, this.keymap), event.key === "Escape", {
       ...this.#here,
       dialogOpen: this.#dialogOpen,
@@ -274,6 +283,8 @@ export class Editor {
   // A key that does something else here (F2 and Delete act on a trigger in the trigger editor) is not its command.
   #listed(action: Action): boolean {
     if (action === "commandPalette") return false;
+    // On the map these act on the things chosen there, which their names do not say.
+    if (this.pages.page === "map" && keysTheMapShares.includes(action)) return false;
     const { command } = answerKey(action, false, this.#here);
     return (command === action || command === "focusTableFilter") && this.#canRun(action);
   }
@@ -342,6 +353,18 @@ export class Editor {
     const windowCommand = this.#windowCommands[command];
     if (windowCommand) {
       if (this.#canRun(command as Action)) windowCommand();
+      return;
+    }
+    if (isMapAction(command)) {
+      mapActions.now?.run(command);
+      return;
+    }
+    if (pages.page === "map" && (command === "copy" || command === "paste")) {
+      mapActions.now?.[command]();
+      return;
+    }
+    if (pages.page === "map" && command === "deleteObject") {
+      mapActions.now?.remove();
       return;
     }
     switch (command) {

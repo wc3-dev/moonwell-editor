@@ -87,7 +87,87 @@
         "type": "string"
       },
       "default": ["R"],
-      "description": "Turn the placed thing chosen on the map"
+      "description": "Turn the things chosen on the map"
+    },
+    "selectThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Space"],
+      "description": "Choose things on the map (the Terrain Editor's Select tools)"
+    },
+    "selectAll": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+A"],
+      "description": "Choose everything on the map"
+    },
+    "cutThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+X"],
+      "description": "Cut the things chosen on the map"
+    },
+    "thingProperties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Enter"],
+      "description": "Properties of the things chosen on the map"
+    },
+    "raiseThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["PageUp"],
+      "description": "Raise the doodads chosen on the map"
+    },
+    "lowerThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["PageDown"],
+      "description": "Lower the doodads chosen on the map"
+    },
+    "growThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+PageUp"],
+      "description": "Make the doodads chosen on the map larger"
+    },
+    "shrinkThing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+PageDown"],
+      "description": "Make the doodads chosen on the map smaller"
+    },
+    "nextGrid": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["G"],
+      "description": "The map's grid: none, large, medium, small"
+    },
+    "nextPathing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["P"],
+      "description": "The map's pathing: none, ground, naval"
     },
     "filterFields": {
       "type": "array",

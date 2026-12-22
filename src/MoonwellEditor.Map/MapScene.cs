@@ -25,6 +25,14 @@ public sealed record WaterLook(
     float Rate = 15,
     int Cells = 1);
 
+/// <summary>The map's fog, as its info has it.</summary>
+/// <param name="Style">0 linear, 1 exponential, 2 exponential squared.</param>
+/// <param name="Start">How far away it begins.</param>
+/// <param name="End">How far away it hides everything.</param>
+/// <param name="Density">How dense it is, for the exponential styles.</param>
+/// <param name="Color">Its colour, 0xRRGGBB.</param>
+public sealed record MapFog(int Style, float Start, float End, float Density, int Color);
+
 /// <summary>Everything the map view draws but the terrain's corners, which go as bytes (<see cref="TerrainBytes"/>).</summary>
 /// <param name="Columns">Corners a row; 0 when the map has no terrain.</param>
 /// <param name="Rows">Rows of corners.</param>
@@ -40,6 +48,8 @@ public sealed record WaterLook(
 /// <param name="Regions">The regions.</param>
 /// <param name="Cameras">The cameras.</param>
 /// <param name="Problems">What could not be read.</param>
+/// <param name="Bounds">How much of the map is played on; null without its info.</param>
+/// <param name="Fog">The map's fog; null when it has none.</param>
 public sealed record MapSceneView(
     int Columns,
     int Rows,
@@ -54,7 +64,9 @@ public sealed record MapSceneView(
     IReadOnlyList<PlacedThing> Things,
     IReadOnlyList<RegionMark> Regions,
     IReadOnlyList<CameraMark> Cameras,
-    IReadOnlyList<string> Problems);
+    IReadOnlyList<string> Problems,
+    MapBounds? Bounds = null,
+    MapFog? Fog = null);
 
 /// <summary>The map view's scene, built from the map's files and the session's object data when the view asks.</summary>
 public static class MapScene
@@ -77,6 +89,8 @@ public static class MapScene
                 Units = edited.Units ?? read.Units,
                 Regions = edited.Regions ?? read.Regions,
                 Cameras = edited.Cameras ?? read.Cameras,
+                Info = edited.Info ?? read.Info,
+                Shadows = edited.Shadows ?? read.Shadows,
             };
         }
 
@@ -117,13 +131,20 @@ public static class MapScene
             Placed.Things(read, grid, session, files, mode),
             regions,
             cameras,
-            problems);
+            problems,
+            MapBounds.Of(terrain, read.Info),
+            FogOf(read.Info));
         return (view, TerrainBytes.Write(grid, layers, tiles, read.Shadows));
     }
 
     /// <summary>The tileset's water level: its shallow water's <c>TerrainArt\Water.slk</c> <c>height</c> × 128.</summary>
     internal static float WaterLevel(MapEnvironment terrain, IMapGameFiles files) =>
         Number(WaterRow(terrain, files), "height", -0.7f) * 128f;
+
+    // A map whose flag does not turn its own fog on has none here: the tileset's is the game's.
+    private static MapFog? FogOf(MapInfo? info) => info == null || !info.MapFlags.HasFlag(MapFlags.HasTerrainFog)
+        ? null
+        : new MapFog((int)info.FogStyle, info.FogStartZ, info.FogEndZ, info.FogDensity, info.FogColor.ToArgb() & 0xFFFFFF);
 
     private static IReadOnlyDictionary<string, string> WaterRow(MapEnvironment terrain, IMapGameFiles files) =>
         (files.Table("TerrainArt/Water.slk") ?? [])

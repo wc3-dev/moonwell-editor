@@ -9,6 +9,8 @@
  */
 import type { mat4 } from "gl-matrix";
 import type { SceneLight } from "../scene.ts";
+import { type FogAt, fogGlsl, fogUniforms, setFogUniforms } from "./fog.ts";
+import { type Overlay, overlayGlsl, overlayUniforms, setOverlayUniforms } from "./overlay.ts";
 
 /** The sun's shadow map (see shadows.ts) and the sun's view it was drawn in; `on` false draws no shadows. */
 export type Shadow = { texture: WebGLTexture; matrix: mat4; on: boolean };
@@ -34,6 +36,14 @@ export type Lighting = {
   pbr: boolean;
   /** The sun's shadows, set for each frame; null before the first. */
   shadow: Shadow | null;
+  /** Off (the view's lighting layer): every texture at its full brightness. */
+  unlit: boolean;
+  /** The frame's fog, null for none. */
+  fog: FogAt | null;
+  /** The grid and pathing painted on the surfaces; null for none. */
+  overlay: Overlay | null;
+  /** Ground, cliffs and models as the lines of their triangles. */
+  wireframe: boolean;
 };
 
 const linear = (srgb: number) => srgb ** 2.2;
@@ -51,6 +61,10 @@ export function lighting(light: SceneLight, sky: readonly number[], lit: Lit): L
     sky: pbr ? Float32Array.from(sky, (part) => linear(part) * skyScale) : new Float32Array(18),
     pbr,
     shadow: null,
+    unlit: false,
+    fog: null,
+    overlay: null,
+    wireframe: false,
   };
 }
 
@@ -64,6 +78,9 @@ export const lightingUniforms = [
   "shadowMap",
   "shadowMatrix",
   "shadowed",
+  "unlit",
+  ...fogUniforms,
+  ...overlayUniforms,
 ];
 
 /** The texture unit the shadow map is bound to, in every program that lights. */
@@ -73,6 +90,7 @@ const shadowUnit = 7;
  * `vec3 lit(vec3 rgb, vec3 normal, vec3 world)`: an sRGB colour lit on a surface at `world` facing `normal`;
  * `vec3 skyAt(vec3 d)`: the sky seen along a unit vector, linear (each face's colour by how much `d` points at it);
  * `float sunlit(vec3 world)`: how much of the sun reaches a point, 0 in shadow, 1 in the sun or outside the map.
+ * With them come fog.ts's and overlay.ts's functions, which the surfaces put on top.
  */
 export const litGlsl = `
 precision highp sampler2DShadow;
@@ -84,6 +102,9 @@ uniform bool pbr;
 uniform sampler2DShadow shadowMap;
 uniform mat4 shadowMatrix;
 uniform bool shadowed;
+uniform bool unlit;
+${fogGlsl}
+${overlayGlsl}
 float sunlit(vec3 world) {
   if (!shadowed) return 1.0;
   vec4 p = shadowMatrix * vec4(world, 1.0);
@@ -102,6 +123,7 @@ vec3 skyAt(vec3 d) {
     + d2.z * (d.z >= 0.0 ? sky[4] : sky[5]);
 }
 vec3 lit(vec3 rgb, vec3 normal, vec3 world) {
+  if (unlit) return rgb;
   vec3 n = normalize(normal);
   float facing = max(dot(n, lightToward), 0.0) * sunlit(world);
   if (!pbr) return rgb * clamp(lightAmbient + lightColour * facing, 0.0, 1.0);
@@ -123,6 +145,9 @@ export function setLighting(
   // A sampler of shadows must always have a depth map to read, so a light without shadows keeps its stand-in bound.
   gl.uniform1i(uniforms.shadowed ?? null, light.shadow?.on ? 1 : 0);
   gl.uniform1i(uniforms.shadowMap ?? null, shadowUnit);
+  gl.uniform1i(uniforms.unlit ?? null, light.unlit ? 1 : 0);
+  setFogUniforms(gl, uniforms, light.fog);
+  setOverlayUniforms(gl, uniforms, light.overlay);
   if (light.shadow) {
     gl.uniformMatrix4fv(uniforms.shadowMatrix ?? null, false, light.shadow.matrix);
     gl.activeTexture(gl.TEXTURE0 + shadowUnit);
