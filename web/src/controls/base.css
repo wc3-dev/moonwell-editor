@@ -1,0 +1,142 @@
+@layer properties, theme, base, components, utilities;
+@import "@fontsource-variable/google-sans";
+@import "@fontsource-variable/jetbrains-mono";
+
+/* Kanagawa Dragon, the default theme (mdlsvensson, 2026-10-29). */
+:root {
+  /* The scroll bars and the boxes follow it: a light theme sets it to light. */
+  color-scheme: dark;
+  --background-base: #0d0c0c;
+  --background-panel: #181616;
+  --background-gutter: #0a0909;
+  --background-raised: #282727;
+  --background-hover: #282727;
+  --background-field: #090808;
+  --background-selection: #3a3f42;
+  --background-button: #4c5459;
+  --border-normal: #373636;
+  --border-faint: #2e2c2c;
+  --text-normal: #c5c9c5;
+  --text-soft: #b4b7b4;
+  --text-muted: #a6a9a6;
+  --text-faint: #737c73;
+  --accent-normal: #8ba4b0;
+  --accent-text: #8ea4a2;
+  --accent-background: #2d3032;
+  --state-changed: #c4b28a;
+  --state-warning: #c4746e;
+  --state-warning-background: #372726;
+  /* One colour per kind of object, for its icon and its name. */
+  --kind-unit: #8ba4b0;
+  --kind-item: #c4937c;
+  --kind-destructable: #8a9a7b;
+  --kind-doodad: #c4b28a;
+  --kind-ability: #8ea4a2;
+  --kind-buff: #a292a3;
+  --kind-upgrade: #c4746e;
+  /* Google Sans (mdlsvensson, 2026-11-01); ids and values are in JetBrains Mono. */
+  --font-ui: "Google Sans Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-ui: 3px;
+  /* How deep the header bar's edge and a pressed button go. */
+  --toolbar-depth: 45%;
+  --pressed-top: 42%;
+  --pressed-bottom: 24%;
+  --pressed-shadow: rgb(0 0 0 / 0.45);
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+/* Only what is typed in can be selected: the names, values, panels and status bar cannot (mdlsvensson, 2026-10-29). */
+body {
+  background: var(--background-gutter);
+  color: var(--text-soft);
+  font: 12px / 16px var(--font-ui);
+  overflow: hidden;
+  user-select: none;
+}
+
+/* In the base layer, so a class on the element still wins: a rule outside a layer would beat every class. */
+@layer base {
+  input,
+  textarea {
+    user-select: text;
+  }
+
+  /* A focus ring, when one shows, is the accent's, not the browser's black (mdlsvensson, 2026-10-29). */
+  :focus-visible {
+    outline-color: var(--accent-normal);
+  }
+
+  /* Every page is panels on the gutter. */
+  main {
+    padding: 4px;
+    gap: 4px;
+  }
+}
+
+@layer components {
+  /* The header bar is the one shaded thing in the page (mdlsvensson, 2026-11-01). */
+  .toolbar {
+    --toolbar-light: color-mix(in srgb, var(--background-raised), white 12%);
+    --toolbar-dark: color-mix(in srgb, var(--background-base), black var(--toolbar-depth));
+    border-bottom: 1px solid var(--toolbar-dark);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--background-raised), white 8%),
+      color-mix(in srgb, var(--background-raised), black 10%)
+    );
+    box-shadow: inset 0 1px 0 var(--toolbar-light);
+  }
+  .toolbar-rule {
+    background: var(--toolbar-dark);
+    box-shadow: 1px 0 0 var(--toolbar-light);
+  }
+  .tool-button {
+    padding: 3px;
+    border: 1px solid transparent;
+    border-radius: 2px;
+  }
+  .tool-button:not(:disabled):hover {
+    border-color: var(--toolbar-dark);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--background-raised), white 11%),
+      color-mix(in srgb, var(--background-raised), black 6%)
+    );
+  }
+  .tool-button[aria-pressed="true"],
+  .tool-button[aria-pressed="true"]:hover,
+  .tool-button:not(:disabled):active {
+    border-color: var(--toolbar-dark);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--background-raised), black var(--pressed-top)),
+      color-mix(in srgb, var(--background-raised), black var(--pressed-bottom))
+    );
+    box-shadow:
+      inset 0 1px 2px var(--pressed-shadow),
+      0 1px 0 var(--toolbar-light);
+  }
+}
+
+/* Plain rectangles, as Monaco's are (mdlsvensson, 2026-11-01). */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-normal) 16%, transparent);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-normal) 32%, transparent);
+}

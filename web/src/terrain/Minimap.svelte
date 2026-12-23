@@ -1,0 +1,62 @@
+<script lang="ts">
+/**
+ * The minimap in the view's corner: the whole map from above, with the part the view shows outlined. A click or a drag on
+ * it moves the view there.
+ */
+import { t } from "../controls/index.ts";
+import { fromPicture, onPicture } from "../mapView/index.ts";
+import type { TerrainEditor } from "./terrain.svelte.ts";
+
+let { editor }: { editor: TerrainEditor } = $props();
+
+const size = 168;
+const pixels = Math.round(size * (window.devicePixelRatio || 1));
+let canvas: HTMLCanvasElement;
+
+// Drawn a moment after the last change: while a map loads, one follows another.
+$effect(() => {
+  void editor.pictures;
+  const timer = setTimeout(() => {
+    const picture = editor.view.picture(pixels);
+    if (picture) canvas.getContext("2d")?.putImageData(picture, 0, 0);
+  }, 300);
+  return () => clearTimeout(timer);
+});
+
+// The view's edges are read again with each move: another map has others.
+const outline = $derived.by(() => {
+  const { seen } = editor;
+  const { edges } = editor.view;
+  return edges ? seen.map(([x, y]) => onPicture(edges, size, x, y).join()).join(" ") : "";
+});
+
+function look(event: PointerEvent): void {
+  const { edges, camera } = editor.view;
+  if (!(event.buttons & 1) || !edges) return;
+  const box = canvas.getBoundingClientRect();
+  const [x, y] = fromPicture(edges, size, event.clientX - box.left, event.clientY - box.top);
+  editor.view.move({ ...camera, x, y });
+}
+</script>
+
+<div
+  class="absolute bottom-3 right-3 overflow-hidden rounded-ui border border-line bg-black"
+  style:width="{size + 2}px"
+  style:height="{size + 2}px"
+>
+  <canvas
+    bind:this={canvas}
+    class="block h-full w-full cursor-crosshair"
+    width={pixels}
+    height={pixels}
+    aria-label={t("terrain.minimap")}
+    onpointerdown={(event) => {
+      canvas.setPointerCapture(event.pointerId);
+      look(event);
+    }}
+    onpointermove={look}
+  ></canvas>
+  <svg class="pointer-events-none absolute inset-0" width={size} height={size} aria-hidden="true">
+    <polygon points={outline} fill="none" stroke="white" stroke-width="1" />
+  </svg>
+</div>

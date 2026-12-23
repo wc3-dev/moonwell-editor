@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.TestSupport\MoonwellEditor.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="MoonwellEditor.TestSupport" />
+  </ItemGroup>
+
+</Project>

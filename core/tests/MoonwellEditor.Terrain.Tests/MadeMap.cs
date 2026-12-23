@@ -1,0 +1,91 @@
+using System.Text;
+using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
+using War3Net.Build.Widget;
+using MapInfo = War3Net.Build.Info.MapInfo;
+
+namespace MoonwellEditor.Terrain.Tests;
+
+/// <summary>A map folder with the files a test makes, opened with its objects and its terrain.</summary>
+internal sealed class MadeMap : IDisposable
+{
+    private readonly TempMap _files;
+    private readonly GameData _game;
+    private readonly Lazy<OpenMap> _map;
+
+    /// <param name="game">The game's data; null for the install's.</param>
+    /// <param name="fixture">The fixture its files come from; null for none.</param>
+    public MadeMap(GameData? game = null, string? fixture = null)
+    {
+        _game = game ?? TestGame.Install;
+        _files = TempMap.Of(fixture);
+        _map = new Lazy<OpenMap>(() => Open(MapStore.Open(_files.Map), _game));
+    }
+
+    public string Folder => _files.Folder;
+
+    /// <summary>The map, opened the first time it is asked for.</summary>
+    public OpenMap Map => _map.Value;
+
+    public TerrainPart Terrain => Map.Part<TerrainPart>();
+
+    public ObjectsPart Objects => Map.Part<ObjectsPart>();
+
+    /// <summary>A map of the install, opened with the install's data.</summary>
+    public static OpenMap OfInstall(string map) => Open(InstallMaps.Open(map), TestGame.Install);
+
+    public void Put(string name, byte[] bytes)
+    {
+        var path = Path.Combine(Folder, name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, bytes);
+    }
+
+    public void Put(MapEnvironment terrain) => Put(MapEnvironment.FileName, Bytes(writer => writer.Write(terrain)));
+
+    public void Put(MapInfo info) => Put(MapInfo.FileName, Bytes(writer => writer.Write(info)));
+
+    /// <summary>Puts units and items, numbered from 1 in their order.</summary>
+    public void Put(params UnitData[] units)
+    {
+        var file = new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true);
+        foreach (var unit in units)
+        {
+            unit.CreationNumber = file.Units.Count + 1;
+            file.Units.Add(unit);
+        }
+
+        Put(MapUnits.FileName, Bytes(writer => writer.Write(file)));
+    }
+
+    /// <summary>Puts doodads and destructables, numbered from 1 in their order.</summary>
+    public void Put(params DoodadData[] doodads)
+    {
+        var file = new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true);
+        foreach (var doodad in doodads)
+        {
+            doodad.CreationNumber = file.Doodads.Count + 1;
+            file.Doodads.Add(doodad);
+        }
+
+        Put(MapDoodads.FileName, Bytes(writer => writer.Write(file)));
+    }
+
+    public IReadOnlyList<PlacedThing> Things(GraphicsMode mode = GraphicsMode.Sd) => Terrain.Things(TestGame.Files, mode);
+
+    public void Dispose() => _files.Dispose();
+
+    private static OpenMap Open(IMapStore store, GameData game) =>
+        new(store, map => [new ObjectsPart(map, game), map.Strings, new TerrainPart(map)]);
+
+    private static byte[] Bytes(Action<BinaryWriter> write)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))
+        {
+            write(writer);
+        }
+
+        return stream.ToArray();
+    }
+}

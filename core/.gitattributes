@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+# Map files and game data, kept byte for byte as their tools wrote them.
+tests/fixtures/** -text
+tests/fixtures/**/SOURCE.md text eol=lf

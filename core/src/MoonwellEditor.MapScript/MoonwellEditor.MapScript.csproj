@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- What the map's script and its terrain both go by: ground heights and the names of what is placed. It knows nothing of
+       the open map. -->
+  <ItemGroup>
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+</Project>

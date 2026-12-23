@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The open map: undo, what changed, saving and backups. It knows no subject: each brings its part of the map. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+  </ItemGroup>
+
+</Project>

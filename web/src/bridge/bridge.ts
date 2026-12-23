@@ -1,0 +1,182 @@
+/**
+ * The page's side of the bridge. A message is `{id, command, args}`, its command named by its subject (`objects.tree`); the
+ * reply is `{id, ok, result}` or `{id, ok, error}`. What the core tells on its own is `{event, payload}`. The types are the
+ * core's own, from its bridge package.
+ */
+import type { Bridge, ErrorCode } from "@wc3-dev/moonwell-editor-bridge";
+import { t } from "../controls/index.ts";
+import type { Connection } from "./connection.ts";
+
+type SubjectName = keyof Bridge;
+
+type Message<M> = M extends { args: infer Args; answer: infer Answer }
+  ? // biome-ignore lint/complexity/noBannedTypes: `{}` asks whether every argument can be left out.
+    {} extends Args
+    ? (args?: Args) => Promise<Answer>
+    : (args: Args) => Promise<Answer>
+  : never;
+
+/** A subject's messages: each a function from its arguments to the core's answer. */
+export type Part<S extends SubjectName> = {
+  readonly [M in keyof Bridge[S]["commands"]]: Message<Bridge[S]["commands"][M]>;
+};
+
+/** The core refused a message: `code` says why, the message says it in words to show. */
+export class Refusal extends Error {
+  constructor(
+    readonly code: ErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "Refusal";
+  }
+}
+
+/** Whether an error is the core's refusal for this reason. */
+export function isRefusal(error: unknown, code: ErrorCode): error is Refusal {
+  return error instanceof Refusal && error.code === code;
+}
+
+/** What an error says, to show. */
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+type Reply =
+  | { id: number | null; ok: true; result: unknown }
+  | { id: number | null; ok: false; error: { code: ErrorCode; message: string } };
+type Told = { event: string; payload: unknown };
+type Waiting = { resolve: (answer: unknown) => void; reject: (error: Error) => void };
+
+/** Everything that goes over one connection: the messages that wait for their reply, and who listens to what. */
+class Line {
+  readonly connection: Connection;
+  readonly #waiting = new Map<number, Waiting>();
+  readonly #listeners = new Map<string, Set<(payload: unknown) => void>>();
+  // When the window loads the page again, the core's answers to the page before may still come here: their ids are others.
+  #lastId = Math.trunc(Math.random() * 2 ** 40);
+  #lost = false;
+
+  constructor(connection: Connection) {
+    this.connection = connection;
+    connection.listen(
+      (text) => this.#receive(JSON.parse(text)),
+      () => this.#lose(),
+    );
+  }
+
+  ask(command: string, args: unknown): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+      if (this.#lost) {
+        reject(new Error(t("error.lost")));
+        return;
+      }
+      const id = ++this.#lastId;
+      this.#waiting.set(id, { resolve, reject });
+      this.connection.send(JSON.stringify({ id, command, args }));
+    });
+  }
+
+  on(event: string, listener: (payload: unknown) => void): () => void {
+    const listeners = this.#listeners.get(event) ?? new Set();
+    this.#listeners.set(event, listeners.add(listener));
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
+  #receive(message: Reply | Told): void {
+    if ("event" in message) {
+      for (const listener of this.#listeners.get(message.event) ?? []) listener(message.payload);
+      return;
+    }
+    if (message.id === null) {
+      // The core could not read a message, so it cannot say which one.
+      if (!message.ok) this.#refuseAll(new Refusal(message.error.code, message.error.message));
+      return;
+    }
+    const waiting = this.#waiting.get(message.id);
+    this.#waiting.delete(message.id);
+    if (message.ok) waiting?.resolve(message.result);
+    else waiting?.reject(new Refusal(message.error.code, message.error.message));
+  }
+
+  #lose(): void {
+    this.#lost = true;
+    this.#refuseAll(new Error(t("error.lost")));
+    for (const listener of this.#listeners.get(lost) ?? []) listener(null);
+  }
+
+  #refuseAll(error: Error): void {
+    const all = [...this.#waiting.values()];
+    this.#waiting.clear();
+    for (const waiting of all) waiting.reject(error);
+  }
+}
+
+// No event of the core has this name: those have their subject's name first.
+const lost = "lost";
+
+// The page has one line, whatever the number of modules that use it.
+let line: Line | undefined;
+
+function theLine(): Line {
+  if (!line) throw new Error("The page has no connection yet: main.ts connects it first.");
+  return line;
+}
+
+/** Takes the connection the page is handed, before anything else is asked of the bridge. */
+export function connect(connection: Connection): void {
+  line = new Line(connection);
+}
+
+/**
+ * A subject's messages (`part("objects").tree({ kind: "unit" })`). The core runs those that touch the map in the order they
+ * were sent, so nothing has to wait for another to be answered. A refused one throws a `Refusal`.
+ */
+export function part<S extends SubjectName>(subject: S): Part<S> {
+  return new Proxy({} as Part<S>, {
+    get:
+      (_, name) =>
+      (args: unknown = {}) =>
+        theLine().ask(`${subject}.${String(name)}`, args),
+  });
+}
+
+/** Listens to what a subject tells. Returns the function that stops it. */
+export function on<S extends SubjectName, E extends keyof Bridge[S]["events"] & string>(
+  subject: S,
+  event: E,
+  listener: (payload: Bridge[S]["events"][E]) => void,
+): () => void {
+  return theLine().on(`${subject}.${event}`, (payload) =>
+    listener(payload as Bridge[S]["events"][E]),
+  );
+}
+
+/** Listens to the connection being lost, after which every message is refused. */
+export function onLost(listener: () => void): () => void {
+  return theLine().on(lost, listener);
+}
+
+/** The address of a file of a subject (`address("assets", "icon", { path })`), for an image's `src`. */
+export function address<S extends SubjectName, F extends keyof Bridge[S]["files"] & string>(
+  subject: S,
+  file: F,
+  args: Bridge[S]["files"][F],
+): string {
+  const query = new URLSearchParams(args as Record<string, string>);
+  const asked = query.size > 0 ? `?${query}` : "";
+  return `${theLine().connection.files}/${subject}/${file}${asked}`;
+}
+
+/** The bytes of a file of a subject. */
+export async function bytes<S extends SubjectName, F extends keyof Bridge[S]["files"] & string>(
+  subject: S,
+  file: F,
+  args: Bridge[S]["files"][F],
+): Promise<ArrayBuffer> {
+  const response = await fetch(address(subject, file, args));
+  if (!response.ok) throw new Error(t("error.file", { file: `${subject}/${file}` }));
+  return response.arrayBuffer();
+}

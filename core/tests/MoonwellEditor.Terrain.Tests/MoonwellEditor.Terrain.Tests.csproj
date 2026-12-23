@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.TerrainRules\MoonwellEditor.TerrainRules.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Terrain\MoonwellEditor.Terrain.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.TestSupport\MoonwellEditor.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="MoonwellEditor.Files" />
+    <Using Include="MoonwellEditor.Files.Game" />
+    <Using Include="MoonwellEditor.Objects" />
+    <Using Include="MoonwellEditor.Session" />
+    <Using Include="MoonwellEditor.TestSupport" />
+    <Using Alias="ObjectKind" Include="Moonwell.GameData.Kind" />
+  </ItemGroup>
+
+</Project>

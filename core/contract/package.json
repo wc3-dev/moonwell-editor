@@ -1,0 +1,12 @@
+{
+  "name": "@wc3-dev/moonwell-editor-bridge",
+  "version": "0.1.0",
+  "description": "The messages between the Moonwell Editor's page and its core: types, shared rules and samples.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./samples/*.json": "./samples/*.json",
+    "./bridge.id": "./bridge.id"
+  }
+}

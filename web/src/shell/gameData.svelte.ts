@@ -1,0 +1,53 @@
+import { errorText, type GameDataState, on, part } from "../bridge/index.ts";
+
+/** What there is to say about the game's data. */
+export type GameDataView = "missing" | "loading" | "failed" | "ready";
+
+/** The game's standard data, which the core loads in the background. No map can be opened before it is there. */
+export class GameData {
+  readonly #messages = part("gameData");
+  /** Where it stands; null until the core has said. */
+  state = $state.raw<GameDataState | null>(null);
+  /** Why no folder could be chosen; "" when one could. */
+  problem = $state("");
+
+  readonly view: GameDataView | null = $derived.by(() => {
+    if (!this.state) return null;
+    if (this.state.loaded) return "ready";
+    if (this.state.error !== null) return "failed";
+    return this.state.folder === null ? "missing" : "loading";
+  });
+
+  /** Ends once the data is there. */
+  readonly ready: Promise<void>;
+  #setReady = () => {};
+
+  constructor() {
+    this.ready = new Promise((resolve) => {
+      this.#setReady = resolve;
+    });
+    on("gameData", "changed", (state) => this.#take(state));
+  }
+
+  /** Asks where it stands, for a page that was loaded after the core told. */
+  async start(): Promise<void> {
+    this.#take(await this.#messages.state());
+  }
+
+  /** Lets the user choose the game's folder. */
+  choose = async (): Promise<void> => {
+    this.problem = "";
+    try {
+      this.#take(await this.#messages.choose());
+    } catch (error) {
+      this.problem = errorText(error);
+    }
+  };
+
+  // An answer can come after what the core has told since.
+  #take(state: GameDataState): void {
+    if (this.state && state.version < this.state.version) return;
+    this.state = state;
+    if (state.loaded) this.#setReady();
+  }
+}

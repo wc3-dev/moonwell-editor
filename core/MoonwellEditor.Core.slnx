@@ -1,0 +1,29 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MoonwellEditor.Bridge/MoonwellEditor.Bridge.csproj" />
+    <Project Path="src/MoonwellEditor.Core/MoonwellEditor.Core.csproj" />
+    <Project Path="src/MoonwellEditor.Files/MoonwellEditor.Files.csproj" />
+    <Project Path="src/MoonwellEditor.MapScript/MoonwellEditor.MapScript.csproj" />
+    <Project Path="src/MoonwellEditor.Objects/MoonwellEditor.Objects.csproj" />
+    <Project Path="src/MoonwellEditor.Session/MoonwellEditor.Session.csproj" />
+    <Project Path="src/MoonwellEditor.Terrain/MoonwellEditor.Terrain.csproj" />
+    <Project Path="src/MoonwellEditor.TerrainRules/MoonwellEditor.TerrainRules.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MoonwellEditor.Bridge.Tests/MoonwellEditor.Bridge.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Contract.Tests/MoonwellEditor.Contract.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Core.Tests/MoonwellEditor.Core.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.DevHost.Tests/MoonwellEditor.DevHost.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Files.Tests/MoonwellEditor.Files.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.MapScript.Tests/MoonwellEditor.MapScript.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Objects.Tests/MoonwellEditor.Objects.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Session.Tests/MoonwellEditor.Session.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Terrain.Tests/MoonwellEditor.Terrain.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.TerrainRules.Tests/MoonwellEditor.TerrainRules.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.TestSupport/MoonwellEditor.TestSupport.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/MoonwellEditor.Contract/MoonwellEditor.Contract.csproj" />
+    <Project Path="tools/MoonwellEditor.DevHost/MoonwellEditor.DevHost.csproj" />
+  </Folder>
+</Solution>

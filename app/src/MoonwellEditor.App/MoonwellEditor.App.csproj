@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>MoonwellEditor</AssemblyName>
+    <!-- wc3.dev's mark, drawn at 16 to 256 px (mdlsvensson, 2026-10-27). -->
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+  </ItemGroup>
+
+  <!-- The core, and the built page, which npm run build puts in dist/. The window shows it from wwwroot/ beside the program. -->
+  <ItemGroup>
+    <ProjectReference Include="$(Core)src/MoonwellEditor.Core/MoonwellEditor.Core.csproj" />
+    <Content Include="$(Web)dist/**" Link="wwwroot/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MoonwellEditor.App.Tests" />
+  </ItemGroup>
+
+  <!-- A Debug build is not checked: its page is most often Vite's, which has the bridge's types from the core's folder. -->
+  <Target Name="SameBridge" BeforeTargets="CoreCompile" Condition="'$(Configuration)' == 'Release'">
+    <PropertyGroup>
+      <CoreBridge>$(Core)contract/bridge.id</CoreBridge>
+      <PageBridge>$(Web)dist/bridge.id</PageBridge>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(PageBridge)')" Text="The page is not built yet: run npm run build in moonwell-editor-web." />
+    <Error Condition="'$([System.IO.File]::ReadAllText($(CoreBridge)))' != '$([System.IO.File]::ReadAllText($(PageBridge)))'" Text="The page was built for another bridge than the core's: run npm run build in moonwell-editor-web." />
+  </Target>
+
+</Project>

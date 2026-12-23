@@ -1,0 +1,40 @@
+{
+  "name": "moonwell-editor-web",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The page of the Moonwell Editor.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run",
+    "check": "biome check . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.4",
+    "@fontsource-variable/google-sans": "5.3.2",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@internationalized/date": "3.12.4",
+    "@lucide/svelte": "1.67.0",
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@testing-library/svelte": "5.4.2",
+    "@types/node": "24.19.2",
+    "@unocss/extractor-svelte": "66.12.0",
+    "@wc3-dev/moonwell-editor-bridge": "file:../moonwell-editor-core/contract",
+    "bits-ui": "2.20.4",
+    "dds-parser": "1.0.1",
+    "gl-matrix": "3.3.0",
+    "jsdom": "30.1.3",
+    "svelte": "5.57.3",
+    "svelte-check": "4.7.8",
+    "typescript": "6.0.3",
+    "unocss": "66.12.0",
+    "vite": "8.3.5",
+    "vitest": "5.1.0",
+    "war3-model": "github:wc3-dev/war3-model#v4.0.1-moonwell.1"
+  }
+}

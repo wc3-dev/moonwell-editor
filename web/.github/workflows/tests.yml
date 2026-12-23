@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: moonwell-editor-web
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: moonwell-editor-web
+      # The bridge package is a folder of the core's repository.
+      - uses: actions/checkout@v6
+        with:
+          repository: wc3-dev/moonwell-editor-core
+          path: moonwell-editor-core
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: moonwell-editor-web/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build

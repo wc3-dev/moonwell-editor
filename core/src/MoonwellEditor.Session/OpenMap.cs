@@ -1,0 +1,199 @@
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+
+namespace MoonwellEditor.Session;
+
+/// <summary>
+/// An open map, a folder or an archive: one undo history, one save and what changed, for all the subjects that have a part
+/// of it. It knows none of them.
+/// </summary>
+public sealed class OpenMap
+{
+    private readonly MapFiles _files;
+    private readonly History _history = new();
+    private readonly Dictionary<IMapPart, int> _versions = [];
+    private readonly Func<int> _nextVersion;
+
+    /// <summary>Opens a map. Any of its files may be missing.</summary>
+    /// <param name="store">The map.</param>
+    /// <param name="parts">
+    /// Makes its parts, which read their files, in the order a save writes them; <see cref="Strings"/> is one of them.
+    /// </param>
+    /// <param name="nextVersion">Gives a number higher than any before; null for numbers of the map's own.</param>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: a file cannot be read.</exception>
+    public OpenMap(IMapStore store, Func<OpenMap, IReadOnlyList<IMapPart>> parts, Func<int>? nextVersion = null)
+    {
+        var own = 0;
+        _nextVersion = nextVersion ?? (() => ++own);
+        _files = new MapFiles(store);
+        Store = store;
+        Options = MapFiles.OnDisk(() => MapOptions.Read(store));
+        Strings = new MapStrings(this);
+        Parts = parts(this);
+        Problems =
+        [
+            .. IsMoonwellBuildOutput(store.Path) ? [Texts.Get("map.buildOutput")] : Array.Empty<string>(),
+            .. Parts.SelectMany(part => part.Problems),
+        ];
+        NewVersions(Parts);
+    }
+
+    /// <summary>Raised after every edit, undo, redo and save that changed something, on the thread it ran on.</summary>
+    public event Action? Changed;
+
+    /// <summary>Where the map's files are.</summary>
+    public IMapStore Store { get; }
+
+    /// <summary>The map's game data option; null when it has no info file the editor can read.</summary>
+    public MapOptions? Options { get; }
+
+    /// <summary>The map's strings file.</summary>
+    public MapStrings Strings { get; }
+
+    /// <summary>The subjects' parts of the map, in the order a save writes them.</summary>
+    public IReadOnlyList<IMapPart> Parts { get; }
+
+    /// <summary>What was wrong with the map's files, and a note when it is a Moonwell project's build output.</summary>
+    public IReadOnlyList<string> Problems { get; }
+
+    /// <summary>A subject's part of the map.</summary>
+    public T Part<T>()
+        where T : IMapPart =>
+        Parts.OfType<T>().Single();
+
+    /// <summary>
+    /// A map file's bytes as they were when a part first asked for it, or last saved; null when the map has none. From then
+    /// on a save is refused once the file is another one on disk.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public byte[]? Read(string name) => _files.Read(name);
+
+    /// <summary>
+    /// Makes an edit of <paramref name="part"/>, which adds its steps as it goes; one with no steps changed nothing and is
+    /// not kept. When it throws, the steps it took so far are taken back: a refused edit changes nothing.
+    /// </summary>
+    public void Do(IMapPart part, Action<Edit> make)
+    {
+        var edit = new Edit(part);
+        try
+        {
+            make(edit);
+        }
+        catch
+        {
+            edit.Undo();
+            throw;
+        }
+
+        if (!edit.Empty)
+        {
+            _history.Add(edit);
+            Tell(edit.Parts);
+        }
+    }
+
+    /// <summary>Undoes the last edit; false when there is none.</summary>
+    public bool Undo() => Walked(_history.Undo());
+
+    /// <summary>Makes the last undone edit again; false when there is none.</summary>
+    public bool Redo() => Walked(_history.Redo());
+
+    /// <summary>
+    /// Saves the edits: writes each file the parts put that differs from the map's, after a backup. A file the map has is
+    /// never deleted. Afterwards nothing is unsaved, and undo still works.
+    /// </summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk; nothing was written.
+    /// <see cref="MapError.MapFile"/>: the map could not be read or written; what was not written stays unsaved.
+    /// </exception>
+    public SaveReport Save()
+    {
+        _files.RefuseChanged();
+        var save = new SaveFiles(_files);
+        foreach (var part in Parts)
+        {
+            part.Write(save);
+        }
+
+        SaveReport report;
+        try
+        {
+            report = _files.Write(save.Changes);
+        }
+        catch when (_files.PartlySaved)
+        {
+            Tell([]);
+            throw;
+        }
+
+        _history.Saved();
+        foreach (var part in Parts)
+        {
+            part.Saved();
+        }
+
+        Tell([]);
+        return report.Note.Length > 0 ? report : report with { Note = save.Notes };
+    }
+
+    /// <summary>
+    /// Where the map stands. It has unsaved edits when edits were made since it was opened or last saved and they left
+    /// something changed: one made and then undone, or changed back, leaves nothing unsaved (mdlsvensson, 2026-10-27).
+    /// </summary>
+    public MapState State()
+    {
+        var parts = Parts.ToDictionary(part => part.Name, part => new PartState(_versions[part], part.Changes()));
+        var dirty = _files.PartlySaved || (_history.Dirty && parts.Values.Any(part => part.Changes > 0));
+        return new MapState(dirty, _history.CanUndo, _history.CanRedo, parts);
+    }
+
+    private bool Walked(Edit? edit)
+    {
+        if (edit == null)
+        {
+            return false;
+        }
+
+        Tell(edit.Parts);
+        return true;
+    }
+
+    private void Tell(IEnumerable<IMapPart> changed)
+    {
+        NewVersions(changed);
+        Changed?.Invoke();
+    }
+
+    private void NewVersions(IEnumerable<IMapPart> parts)
+    {
+        foreach (var part in parts)
+        {
+            _versions[part] = _nextVersion();
+        }
+    }
+
+    // Whether the map is what a Moonwell project's build makes: the folder it is in is called build, and a .csproj sits
+    // beside that, in the project's own folder.
+    private static bool IsMoonwellBuildOutput(string path)
+    {
+        var parent = Directory.GetParent(Path.TrimEndingDirectorySeparator(path));
+        return parent?.Parent is { } project
+            && string.Equals(parent.Name, "build", StringComparison.OrdinalIgnoreCase)
+            && Directory.EnumerateFiles(project.FullName, "*.csproj").Any();
+    }
+}
+
+/// <summary>Where the open map stands.</summary>
+/// <param name="Dirty">True when there are edits that are not saved.</param>
+/// <param name="CanUndo">True when there is an edit to undo.</param>
+/// <param name="CanRedo">True when there is an undone edit to make again.</param>
+/// <param name="Parts">Each subject's part of the map, by the subject's name (<c>objects</c>).</param>
+public sealed record MapState(bool Dirty, bool CanUndo, bool CanRedo, IReadOnlyDictionary<string, PartState> Parts);
+
+/// <summary>Where one subject's part of the open map stands.</summary>
+/// <param name="Version">
+/// Goes up with every change to it, an undo's and a redo's too, and is never one a part had before, whatever map was open: a
+/// page that shows it reads it again when this is another one than it read.
+/// </param>
+/// <param name="Changes">How many of its things (objects) differ from the map as opened or last saved.</param>
+public sealed record PartState(int Version, int Changes);

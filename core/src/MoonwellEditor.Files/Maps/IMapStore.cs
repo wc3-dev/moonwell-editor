@@ -1,0 +1,110 @@
+namespace MoonwellEditor.Files;
+
+/// <summary>
+/// Where a map's files are kept: a folder of loose files (<see cref="MapFolder"/>) or an MPQ archive, a <c>.w3x</c>
+/// or <c>.w3m</c> (<see cref="MapArchive"/>). Files are named as the map names them, such as <c>war3map.w3u</c>.
+/// </summary>
+public interface IMapStore
+{
+    /// <summary>The full path of the folder or of the archive file.</summary>
+    string Path { get; }
+
+    /// <summary>True for an archive, false for a folder.</summary>
+    bool IsArchive { get; }
+
+    /// <summary>A file's bytes, or null when the map has no such file.</summary>
+    byte[]? Read(string name);
+
+    /// <summary>
+    /// A file the map holds by a path that may be in a folder (an import: <c>war3mapImported\BTNSword.blp</c>), either
+    /// slash; null when it has none, or the path leaves the map.
+    /// </summary>
+    byte[]? ReadImport(string path) => null;
+
+    /// <summary>
+    /// Why the map's file <paramref name="name"/> may not be written, or null when it may (an
+    /// archive that holds it under another locale than the neutral one; a folder has no such reason).
+    /// </summary>
+    string? WriteProblem(string name);
+
+    /// <summary>
+    /// Writes files; null bytes delete a file (an archive refuses a delete). With <paramref name="stamp"/>, the stamp
+    /// the caller checked, an archive refuses the save (<see cref="MapArchiveException.ChangedOnDisk"/>) when it has
+    /// another one once the save holds it; a folder, whose files are written one at a time and not held, ignores it.
+    /// </summary>
+    void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null);
+
+    /// <summary>
+    /// A fingerprint of the file <paramref name="name"/> on disk, compared for equality: another stamp means the file
+    /// changed since. A folder looks at that file alone; an archive has one stamp for all its files.
+    /// </summary>
+    string Stamp(string name);
+}
+
+/// <summary>Opens a map, whichever way it is stored.</summary>
+public static class MapStore
+{
+    /// <summary>
+    /// The files every open map is read from: each kind's object files, main and skin (<c>war3map.w3u</c>,
+    /// <c>war3mapSkin.w3u</c> ...), then the strings file <c>war3map.wts</c>.
+    /// </summary>
+    internal static readonly IReadOnlyList<string> ObjectAndStringFiles = MakeObjectAndStringFiles();
+
+    /// <summary>
+    /// Opens the map at <paramref name="path"/>: a folder as a <see cref="MapFolder"/> (a Moonwell project's folder as
+    /// the map in its <c>map.w3x/</c>, else its <c>map/</c>), a <c>.w3x</c> or <c>.w3m</c> file (letter case ignored)
+    /// as a <see cref="MapArchive"/>. Throws <see cref="FileNotFoundException"/> when there is neither a folder nor a file,
+    /// <see cref="InvalidDataException"/> ("Not a map: ...") for any other file, and <see cref="MapArchiveException"/>
+    /// when the file is not an archive that can be read.
+    /// </summary>
+    public static IMapStore Open(string path)
+    {
+        if (Directory.Exists(path))
+        {
+            return MapFolder.Open(ProjectMap(path) ?? path);
+        }
+
+        var full = System.IO.Path.GetFullPath(path);
+        if (File.Exists(full))
+        {
+            var extension = System.IO.Path.GetExtension(full);
+            if (!extension.Equals(".w3x", StringComparison.OrdinalIgnoreCase)
+                && !extension.Equals(".w3m", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException(Texts.Get("map.notArchive", ("path", full)));
+            }
+
+            return MapArchive.Open(full);
+        }
+
+        throw new FileNotFoundException(Texts.Get("map.nothingAt", ("path", full)), full);
+    }
+
+    // A folder that is no map itself but holds one where a Moonwell project keeps it: map.w3x/ (Moonwell 0.20.1 on),
+    // else map/, the first that is a map, as Moonwell's build looks; null for any other.
+    private static string? ProjectMap(string folder)
+    {
+        const string MapFile = "war3map.w3i";
+        if (File.Exists(System.IO.Path.Combine(folder, MapFile)))
+        {
+            return null;
+        }
+
+        return new[] { "map.w3x", "map" }
+            .Select(name => System.IO.Path.Combine(folder, name))
+            .FirstOrDefault(map => File.Exists(System.IO.Path.Combine(map, MapFile)));
+    }
+
+    private static List<string> MakeObjectAndStringFiles()
+    {
+        var names = new List<string>();
+        foreach (var kind in Enum.GetValues<ObjectKind>())
+        {
+            names.Add(Kinds.MainName(kind));
+            names.Add(Kinds.SkinName(kind));
+        }
+
+        names.Add("war3map.wts");
+        return names;
+    }
+}

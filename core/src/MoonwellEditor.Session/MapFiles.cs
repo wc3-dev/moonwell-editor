@@ -1,0 +1,244 @@
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+
+namespace MoonwellEditor.Session;
+
+/// <summary>
+/// The open map's files as they were read or last saved, which a save compares with the disk, and writing new ones over
+/// them after a backup beside the map: for a folder, the previous bytes of the files it replaces; for an archive, the whole
+/// previous archive.
+/// </summary>
+internal sealed class MapFiles(IMapStore store)
+{
+    // How many backups are kept: an archive's each hold the whole archive.
+    private const int FolderBackups = 10;
+    private const int ArchiveBackups = 5;
+
+    private readonly Dictionary<string, FileRead> _held = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True after a save that failed part way, until one writes everything: the map on disk is then partly old and partly
+    /// new, so it is unsaved whatever is undone.
+    /// </summary>
+    public bool PartlySaved { get; private set; }
+
+    /// <summary>
+    /// A file's bytes as they were when it was first asked for, or last saved; null when the map has none. From then on the
+    /// file is held: a save is refused once it is another one on disk.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public byte[]? Read(string name)
+    {
+        if (!_held.TryGetValue(name, out var file))
+        {
+            _held[name] = file = FromDisk(name);
+        }
+
+        return file.Bytes;
+    }
+
+    /// <summary>A file as it is held, else as it is on disk now, which is then not held.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public FileRead Now(string name) => _held.GetValueOrDefault(name) ?? FromDisk(name);
+
+    /// <summary>Refuses a save when a file held changed on disk since it was read or last saved.</summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="MapError.ChangedOnDisk"/>, or <see cref="MapError.MapFile"/> when the map cannot be read.
+    /// </exception>
+    public void RefuseChanged()
+    {
+        if (OnDisk(() => _held.Any(file => store.Stamp(file.Key) != file.Value.Stamp)))
+        {
+            throw ChangedOnDisk();
+        }
+    }
+
+    /// <summary>
+    /// Writes files over the map's. A folder's are written one at a time, each through a temporary file that then replaces
+    /// it, and those written before one that fails stay written. An archive is written once, with all of them (see
+    /// <see cref="MapArchive.Write"/>).
+    /// </summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="MapError.ChangedOnDisk"/>: a file is not the one read; nothing was written. <see cref="MapError.MapFile"/>:
+    /// the map could not be read or written, or no backup could be made; the message says which files were written.
+    /// </exception>
+    public SaveReport Write(IReadOnlyList<FileChange> changes)
+    {
+        // In a folder, a file whose bytes are not the ones read changed even if its time did not. An archive gives the
+        // bytes it read while its stamp is the same, so there only the stamp sees a change.
+        foreach (var change in changes)
+        {
+            if (!Same(OnDisk(() => store.Read(change.Name)), change.Before.Bytes))
+            {
+                throw ChangedOnDisk();
+            }
+        }
+
+        var report = changes.Count == 0 ? new SaveReport([], "", "")
+            : store.IsArchive ? WriteArchive(changes)
+            : WriteFolder(changes);
+        PartlySaved = false;
+        return report;
+    }
+
+    /// <summary>Whether two files' bytes are the same; null for none.</summary>
+    public static bool Same(byte[]? one, byte[]? other) =>
+        one == null || other == null ? one == other : one.AsSpan().SequenceEqual(other);
+
+    /// <summary>Reads something of a map; what fails becomes a refusal.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public static T OnDisk<T>(Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception e) when (IsUnavailable(e))
+        {
+            throw new RefusedException(MapError.MapFile, Texts.Get("save.unavailable", ("error", e.Message)), e);
+        }
+    }
+
+    private SaveReport WriteFolder(IReadOnlyList<FileChange> changes)
+    {
+        var replaced = changes.Where(change => change.Before.Bytes != null).ToList();
+        var backup = replaced.Count == 0 ? "" : Backups.Make(store.Path, folder =>
+        {
+            foreach (var change in replaced)
+            {
+                File.WriteAllBytes(Path.Combine(folder, change.Name), change.Before.Bytes!);
+            }
+        });
+
+        var written = new List<string>();
+        foreach (var (name, _, bytes) in changes)
+        {
+            try
+            {
+                store.Write([(name, bytes)]);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                var before = written.Count == 0
+                    ? ""
+                    : Texts.Get("save.savedBefore", ("names", string.Join(", ", written)));
+                throw new RefusedException(
+                    MapError.MapFile,
+                    Texts.Get("save.fileNotSaved", ("name", name), ("before", before), ("error", e.Message)),
+                    e);
+            }
+
+            // At once, so a file written before one that fails is not taken for a change on disk.
+            PartlySaved = true;
+            Wrote(name, bytes);
+            written.Add(name);
+        }
+
+        if (backup != "")
+        {
+            Backups.Prune(backup, FolderBackups);
+        }
+
+        return new SaveReport(written, backup, "");
+    }
+
+    private SaveReport WriteArchive(IReadOnlyList<FileChange> changes)
+    {
+        // Every file of an archive has the archive's stamp, and RefuseChanged found it to be the held files'.
+        var stamp = _held.Values.FirstOrDefault()?.Stamp ?? changes[0].Before.Stamp;
+        var map = store.Path;
+        var backup = Backups.Make(map, folder => File.Copy(map, Path.Combine(folder, Path.GetFileName(map) + ".bak")));
+        var note = "";
+        try
+        {
+            store.Write([.. changes.Select(change => (change.Name, (byte[]?)change.Bytes))], stamp);
+        }
+        catch (MapArchiveException e) when (e.Saved)
+        {
+            note = e.Message;
+        }
+        catch (Exception e) when (IsUnavailable(e))
+        {
+            // The stamps are kept: a map that is not as it was is then a change on disk at the next save.
+            if (TryStamp(changes[0].Name) == stamp)
+            {
+                // The map is as it was: its backup would only push out an older one.
+                Backups.Delete(backup);
+            }
+
+            throw e is MapArchiveException { ChangedOnDisk: true }
+                ? ChangedOnDisk()
+                : new RefusedException(MapError.MapFile, e.Message, e);
+        }
+
+        foreach (var (name, _, bytes) in changes)
+        {
+            Wrote(name, bytes);
+        }
+
+        // The archive is a new one, so every file held has a new stamp.
+        foreach (var (name, file) in _held.ToList())
+        {
+            _held[name] = file with { Stamp = TryStamp(name) ?? file.Stamp };
+        }
+
+        Backups.Prune(backup, ArchiveBackups);
+        return new SaveReport([.. changes.Select(change => change.Name)], backup, note);
+    }
+
+    // A file held is now the one written. Where its new stamp cannot be read the old one stays: the next save then takes the
+    // file for one changed on disk.
+    private void Wrote(string name, byte[] bytes)
+    {
+        if (_held.TryGetValue(name, out var file))
+        {
+            _held[name] = new FileRead(bytes, TryStamp(name) ?? file.Stamp);
+        }
+    }
+
+    // The stamp is taken first, so a change made while the file is read is seen at the next save.
+    private FileRead FromDisk(string name) => OnDisk(() =>
+    {
+        var stamp = store.Stamp(name);
+        return new FileRead(store.Read(name), stamp);
+    });
+
+    private string? TryStamp(string name)
+    {
+        try
+        {
+            return store.Stamp(name);
+        }
+        catch (Exception e) when (IsUnavailable(e))
+        {
+            return null;
+        }
+    }
+
+    private RefusedException ChangedOnDisk() =>
+        new(MapError.ChangedOnDisk, Texts.Get("save.changedOnDisk", ("folder", store.Path)));
+
+    private static bool IsUnavailable(Exception e) =>
+        e is IOException or UnauthorizedAccessException or MapArchiveException;
+}
+
+/// <summary>A map's file as it was read.</summary>
+/// <param name="Bytes">Its bytes; null when the map had none.</param>
+/// <param name="Stamp">Its <see cref="IMapStore.Stamp"/> before it was read.</param>
+internal sealed record FileRead(byte[]? Bytes, string Stamp);
+
+/// <summary>A file a save writes.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Before">The map's file it replaces.</param>
+/// <param name="Bytes">Its new bytes.</param>
+internal sealed record FileChange(string Name, FileRead Before, byte[] Bytes);
+
+/// <summary>What a save did.</summary>
+/// <param name="Written">The files written, by name (<c>war3map.w3u</c>), in the order written; empty when none changed.</param>
+/// <param name="Backup">
+/// The backup folder: for a folder map it holds the previous bytes of the files written, for an archive the whole previous
+/// archive (<c>&lt;archive name&gt;.bak</c>, so the game's map list does not show it). Empty when there is none: nothing was
+/// written, or only files a folder map did not have.
+/// </param>
+/// <param name="Note">What the user should know about a save that worked; empty for nothing.</param>
+public sealed record SaveReport(IReadOnlyList<string> Written, string Backup, string Note);

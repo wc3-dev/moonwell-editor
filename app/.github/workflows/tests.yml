@@ -1,0 +1,37 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: moonwell-editor-app
+      # The program is built from the repositories beside it.
+      - uses: actions/checkout@v6
+        with:
+          repository: wc3-dev/moonwell-editor-core
+          path: moonwell-editor-core
+      - uses: actions/checkout@v6
+        with:
+          repository: wc3-dev/moonwell-editor-web
+          path: moonwell-editor-web
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: dotnet test
+        working-directory: moonwell-editor-app
+      - run: npm ci
+        working-directory: moonwell-editor-web
+      - run: npm run build
+        working-directory: moonwell-editor-web
+      - run: dotnet build src/MoonwellEditor.App -c Release
+        working-directory: moonwell-editor-app

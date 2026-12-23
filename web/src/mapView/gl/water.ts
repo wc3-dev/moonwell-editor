@@ -1,0 +1,402 @@
+/**
+ * The water: a sheet over every tile with water at any of its corners, at each corner's own surface, the dry ones' too:
+ * it dips under the ground there or stands over it (seen in 3.0.1). It is coloured by its depth over the ground between
+ * the tileset's shallow and deep colours (as HiveWE has it: shallow from 10 to 64 deep, deep from 64 to 72). Classic
+ * plays the water texture's frames at the tileset's rate, one picture a tile, its top to the south, half a mipmap sharper
+ * than plain (seen in 3.0.1; `cells`, 2 in every row of Water.slk, is something else), its colour lit as flat ground
+ * would be by the units' light, and only then cut off at white; three tilesets' is not lit at all (`look.lit`; both
+ * measured in 3.0.1 on ten tilesets and a tinted map). It is black at the corners outside the playable area and on the
+ * boundary, and blends to its colour over the tile. HD and Definitive Edition draw it as their shader does (read in
+ * 3.0.1): the average colour of the texture's first frame, no brighter than the table's deepest colour, lit by the
+ * water's own environment map, no brighter than half as much again as the colour above (measured in 3.0.1 with made-up
+ * tables on four tilesets), over what lies behind it, bent by the waves and coloured more the deeper it is seen through; the sky
+ * mirrored on top, and what stands by the water where the picture shows it. Two sizes of the game's water normal map
+ * drift over it both ways, and the larger lifts its corners.
+ * The map's HD water settings say how much of each.
+ */
+import type { mat4 } from "gl-matrix";
+import { groundRules, type HdWater, type WaterLook } from "../../bridge/index.ts";
+import type { Terrain } from "../terrain.ts";
+import { type Behind, behindGlsl, behindUniforms } from "./behind.ts";
+import { argb, rgb } from "./color.ts";
+import {
+  type Lighting,
+  lightingUniforms,
+  litGlsl,
+  setLighting,
+  vertexLightGlsl,
+} from "./lighting.ts";
+import { floatTexture, plainTexture, program } from "./program.ts";
+
+const { tileSize, outside, wet } = groundRules;
+
+/** The game's water normal map (HD and Definitive Edition), two channels. */
+export const ripplesPath = "ReplaceableTextures\\Water\\Water_Normal.blp";
+
+/** World Editor's own HD water settings, which a map saved before it had them is drawn by. */
+const plainWater: HdWater = {
+  minOpacity: 0,
+  maxOpacity: 1,
+  reflectivity: 0.1,
+  emissivity: 0,
+  edgeSoftness: 0.5,
+  waves: 1,
+  mirror: 1,
+  rise: 20,
+  color: null,
+};
+
+/**
+ * The water texture's frames the view fetches, Water00 first: Classic's all, for water it plays; none for a map
+ * without water; the first alone in HD and Definitive Edition (`pbr`), whose water only has its colour.
+ */
+export function waterFramePaths(look: WaterLook, wet: boolean, pbr: boolean): string[] {
+  if (!wet) return [];
+  return Array.from(
+    { length: pbr ? 1 : Math.max(look.frames, 1) },
+    (_, index) => `${look.texture}${String(index).padStart(2, "0")}.blp`,
+  );
+}
+
+/**
+ * Two numbers a corner: the water's surface (0 where no tile around has water, which nothing draws), and how much of its
+ * light it has, none at the bottom left corner of a tile outside the playable area or on the boundary.
+ */
+export function surfaceOf(
+  terrain: Pick<Terrain, "columns" | "rows" | "water" | "tiles">,
+): Float32Array {
+  const { columns, rows, water, tiles } = terrain;
+  const across = columns - 1;
+  const corners = new Float32Array(water.length * 2);
+  for (const [corner, z] of water.entries()) {
+    // The last corners, which no tile starts at, are as the ones before them.
+    const column = Math.min(corner % columns, across - 1);
+    const row = Math.min(Math.floor(corner / columns), rows - 2);
+    corners[corner * 2] = Number.isNaN(z) ? 0 : z;
+    corners[corner * 2 + 1] = ((tiles[row * across + column] ?? 0) & outside) === 0 ? 1 : 0;
+  }
+  return corners;
+}
+
+/** The depths by which HD's water has coloured what lies behind it, and has hidden it (measured in 3.0.1). */
+const depths = [64, 72];
+
+const vertex = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+layout(location = 0) in vec2 corner;
+layout(location = 1) in uint tile;
+uniform mat4 viewProjection;
+uniform sampler2D surface;
+uniform sampler2D heights;
+uniform ivec2 size;
+uniform vec2 origin;
+uniform vec4 shallowMin;
+uniform vec4 shallowMax;
+uniform vec4 deepMin;
+uniform vec4 deepMax;
+uniform vec4 mapTint;
+uniform bool pbr;
+uniform bool unlit;
+uniform bool keepsColor;
+uniform sampler2D ripples;
+uniform float time;
+uniform float rise;
+${vertexLightGlsl}
+// How far a wave's slope leans to the texture's top.
+float lean(vec2 at) {
+  return 1.0 - 2.0 * textureLod(ripples, at, 0.0).g;
+}
+out vec2 uv;
+out vec4 tint;
+out vec3 world;
+out float seen;
+void main() {
+  int across = size.x - 1;
+  ivec2 at = ivec2(int(tile) % across, int(tile) / across);
+  ivec2 c = at + ivec2(corner);
+  vec2 here = texelFetch(surface, c, 0).rg;
+  float z = here.x;
+  float depth = clamp(z - texelFetch(heights, c, 0).r, 0.0, 128.0);
+  if (depth <= 64.0) {
+    tint = mix(shallowMin, shallowMax, max(depth - 10.0, 0.0) / 54.0);
+  } else {
+    tint = mix(deepMin, deepMax, clamp(depth - 64.0, 0.0, 8.0) / 8.0);
+  }
+  // HD makes the table's colours half as bright again before the map tints them.
+  if (pbr) tint.rgb = min(tint.rgb * 1.5, 1.0);
+  tint *= mapTint;
+  if (!pbr && !unlit && !keepsColor) tint.rgb = vertexLit(tint.rgb, vec3(0.0, 0.0, 1.0));
+  seen = here.y;
+  world = vec3(origin + vec2(c) * ${tileSize}.0, z);
+  uv = world.xy / ${tileSize}.0;
+  if (pbr) {
+    float drift = fract(time * 0.0035);
+    world.z += rise * (lean(uv * 0.014 + drift) + lean((uv + vec2(-0.5, 0.5)) * 0.014 - drift));
+    tint.a += (tint.a * tint.a - tint.a) * 0.5;
+  }
+  gl_Position = viewProjection * vec4(world, 1.0);
+}`;
+
+const fragment = `#version 300 es
+precision highp float;
+in vec2 uv;
+in vec4 tint;
+in vec3 world;
+in float seen;
+uniform sampler2D frame;
+uniform sampler2D ripples;
+uniform float time;
+uniform vec4 opacity; // at the shore, in the deep, what it mirrors, its own light
+uniform vec3 finish; // the depth its edge ends at, its waves, how bright a sky it mirrors
+uniform vec4 ownColor; // instead of the texture's when the last says so
+uniform vec4 deepMax;
+uniform bool keepsColor; // Classic's water without light, black here (seen in 3.0.1)
+uniform mat4 viewProjection;
+out vec4 color;
+${litGlsl}
+${behindGlsl}
+// The depths by which the water has coloured what lies behind it, and has hidden it.
+const vec2 depths = vec2(${depths.join(".0, ")}.0);
+vec3 wave(vec2 at) {
+  vec2 xy = texture(ripples, at).rg * 2.0 - 1.0;
+  return normalize(vec3(xy.x, -xy.y, sqrt(max(1.0 - dot(xy, xy), 0.0))));
+}
+// The way the surface faces: two sizes of waves, each drifting both ways.
+vec3 waves() {
+  vec4 drift = fract(time * vec4(0.0035, 0.0035, 0.03, 0.03));
+  vec2 aside = uv + vec2(-0.5, 0.5);
+  vec3 n = (wave(uv * 0.014 + drift.xy) + wave(aside * 0.014 - drift.xy)) * 0.5;
+  n.xy += (wave(uv * 0.12 + drift.zw) + wave(aside * 0.12 - drift.zw)).xy * 0.5;
+  float strong = clamp(min(tint.a * tint.a + 0.4, 1.0) * finish.y, 0.0, 1.0);
+  n = normalize(mix(vec3(0.0, 0.0, 1.0), normalize(n), strong));
+  return normalize(vec3(n.y, n.x, n.z)); // the texture's right is the north, its bottom the west
+}
+vec3 deepWater() {
+  vec3 n = waves();
+  vec3 v = normalize(eye - world);
+  vec2 at = gl_FragCoord.xy / vec2(textureSize(behindColor, 0));
+  float through = past(at, world);
+  // What lies behind is seen a little aside, the more the deeper, but never anything in front of the water.
+  vec3 bent = refract(v, n, 0.75188) - v;
+  vec2 aside = vec2(dot(bent, lookRight) * 0.02, dot(bent, lookUp) * 0.004) * clamp(through / 45.0, 0.0, 1.0);
+  if (past(at + aside, world) < 0.0) aside = vec2(0.0);
+  vec3 behind = behindAt(at + aside);
+  float bentThrough = past(at + aside, world);
+
+  bool own = ownColor.a > 0.5;
+  vec3 body = own ? ownColor.rgb : textureLod(frame, vec2(0.0), 16.0).rgb;
+  float sun = max(dot(n, lightToward), 0.0) * sunlit(world);
+  vec3 light = lightOn(n, sun) * body + mirrorOn(vec3(0.0), 0.1675, n, v, sun);
+  light = keepsColor ? vec3(0.0) : min(light, own ? vec3(1.0) : linearOf(tint.rgb));
+  // The table's deepest colour, as it is, keeps the texture's from being brighter.
+  vec3 full = light * (own ? body : min(body, deepMax.rgb));
+
+  float edge = smoothstep(0.0, 1.0, clamp(through / depths.y, 0.0, 1.0) / max(finish.x, 1e-4));
+  vec2 deep = clamp(bentThrough * 0.55 / depths.yx, 0.0, 1.0);
+  vec3 rgb;
+  if (opacity.x > 0.0 || opacity.y < 1.0) {
+    rgb = mix(behind, full, min(edge, mix(opacity.x, max(opacity.x, opacity.y), deep.x)));
+  } else {
+    rgb = mix(behind, light * behind * body, deep.y);
+    rgb = mix(rgb, full, deep.x + (deep.x * deep.x - deep.x) * 0.25);
+  }
+  vec3 way = reflect(-v, n);
+  float shine = edge * opacity.z;
+  if (shine > 0.0) {
+    vec4 near = mirroredAt(world, way, viewProjection);
+    vec3 sky = texture(skyMirror, skyTurn * way).rgb * finish.z;
+    rgb = mix(rgb, mix(sky, near.rgb, near.a), shine);
+  }
+  return rgb + body * opacity.w * edge;
+}
+void main() {
+  if (pbr) {
+    vec3 rgb = unlit ? linearOf(tint.rgb) : waterOutside(deepWater(), world);
+    color = vec4(onCanvas(overlaid(shownPlain(rgb, world), world)), unlit ? tint.a : 1.0);
+    return;
+  }
+  vec4 flow = texture(frame, uv, -0.5) * tint;
+  color = vec4(overlaid(mix(flow.rgb * seen, fogColor, fogHere(world)), world), flow.a);
+}`;
+
+export class WaterLayer {
+  private readonly program: WebGLProgram;
+  private readonly vao: WebGLVertexArrayObject;
+  private readonly buffers: WebGLBuffer[] = [];
+  private readonly surface: WebGLTexture;
+  private readonly heights: WebGLTexture;
+  private count = 0;
+  private readonly uniforms: Record<string, WebGLUniformLocation | null>;
+  /** The water texture's frames, as they load; the plain white stands in for one not loaded. */
+  private readonly frames: (WebGLTexture | null)[];
+  private readonly white: WebGLTexture;
+  private ripples: WebGLTexture;
+  /** The clock the water plays by, in seconds; the renderer sets it before each frame. */
+  time = 0;
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    private readonly terrain: Terrain,
+    private readonly look: WaterLook,
+  ) {
+    this.program = program(gl, vertex, fragment);
+    this.uniforms = Object.fromEntries(
+      [
+        "viewProjection",
+        "surface",
+        "heights",
+        "size",
+        "origin",
+        "shallowMin",
+        "shallowMax",
+        "deepMin",
+        "deepMax",
+        "mapTint",
+        "keepsColor",
+        "frame",
+        "ripples",
+        "time",
+        "rise",
+        "opacity",
+        "finish",
+        "ownColor",
+        ...behindUniforms,
+        ...lightingUniforms,
+      ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
+    );
+    const { columns, rows } = terrain;
+    this.surface = floatTexture(gl, columns, rows, surfaceOf(terrain), 2);
+    this.heights = floatTexture(gl, columns, rows, terrain.ground);
+    this.white = plainTexture(gl, [255, 255, 255, 255]);
+    this.frames = new Array(Math.max(look.frames, 1)).fill(null);
+    this.ripples = plainTexture(gl, [128, 128, 255, 255]);
+
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+    const corners = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const instances = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 4, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
+    this.buffers.push(corners, instances);
+    this.fillTiles();
+  }
+
+  // The tiles with water at one of their corners.
+  private fillTiles(): void {
+    const { gl, terrain } = this;
+    const tiles: number[] = [];
+    for (const [tile, flags] of terrain.tiles.entries()) if ((flags & wet) !== 0) tiles.push(tile);
+    this.count = tiles.length;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[1] ?? null);
+    gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(tiles), gl.STATIC_DRAW);
+  }
+
+  /** The water texture's frames the view fetches (see waterFramePaths). */
+  framePaths(pbr: boolean): string[] {
+    return waterFramePaths(this.look, this.count > 0, pbr);
+  }
+
+  setFrame(index: number, frame: WebGLTexture): void {
+    if (index < 0 || index >= this.frames.length) return;
+    const old = this.frames[index];
+    if (old) this.gl.deleteTexture(old);
+    this.frames[index] = frame;
+  }
+
+  /** Whether there is water to draw. */
+  get wet(): boolean {
+    return this.count > 0;
+  }
+
+  /** Whether the water changes from frame to frame (there is water, and it plays frames or ripples). */
+  get moving(): boolean {
+    return this.count > 0 && this.frames.length > 1;
+  }
+
+  // The frame to show now: the one the clock is at, else the nearest loaded before it, else white.
+  private frameNow(): WebGLTexture {
+    const at = Math.floor(this.time * this.look.rate) % this.frames.length;
+    for (let back = 0; back < this.frames.length; back++) {
+      const frame = this.frames[(at - back + this.frames.length) % this.frames.length];
+      if (frame) return frame;
+    }
+    return this.white;
+  }
+
+  /** The water normal map, once it has loaded (HD and Definitive Edition). */
+  setRipples(ripples: WebGLTexture): void {
+    this.gl.deleteTexture(this.ripples);
+    this.ripples = ripples;
+  }
+
+  /** Draws the water in `light`; in HD and Definitive Edition over what is `behind` it. */
+  draw(viewProjection: mat4, light: Lighting, behind: Behind | null): void {
+    if (this.count === 0) return;
+    const { gl, terrain, look } = this;
+    gl.useProgram(this.program);
+    gl.bindVertexArray(this.vao);
+    gl.uniformMatrix4fv(this.uniforms.viewProjection ?? null, false, viewProjection);
+    gl.uniform2i(this.uniforms.size ?? null, terrain.columns, terrain.rows);
+    gl.uniform2f(this.uniforms.origin ?? null, terrain.left, terrain.bottom);
+    gl.uniform4fv(this.uniforms.shallowMin ?? null, argb(look.shallowMin));
+    gl.uniform4fv(this.uniforms.shallowMax ?? null, argb(look.shallowMax));
+    gl.uniform4fv(this.uniforms.deepMin ?? null, argb(look.deepMin));
+    gl.uniform4fv(this.uniforms.deepMax ?? null, argb(look.deepMax));
+    gl.uniform4fv(this.uniforms.mapTint ?? null, argb(look.tint));
+    gl.uniform1i(this.uniforms.keepsColor ?? null, look.lit ? 0 : 1);
+    const hd = look.hd ?? plainWater;
+    gl.uniform1f(this.uniforms.rise ?? null, hd.rise);
+    gl.uniform4f(
+      this.uniforms.opacity ?? null,
+      hd.minOpacity,
+      hd.maxOpacity,
+      hd.reflectivity,
+      hd.emissivity,
+    );
+    gl.uniform3f(this.uniforms.finish ?? null, hd.edgeSoftness, hd.waves, hd.mirror);
+    const [red, green, blue] = rgb(hd.color ?? 0);
+    gl.uniform4f(this.uniforms.ownColor ?? null, red, green, blue, hd.color === null ? 0 : 1);
+    behind?.bind(this.uniforms, viewProjection);
+    gl.uniform1f(this.uniforms.time ?? null, this.time);
+    setLighting(gl, this.uniforms, light);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.surface);
+    gl.uniform1i(this.uniforms.surface ?? null, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.heights);
+    gl.uniform1i(this.uniforms.heights ?? null, 1);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, this.frameNow());
+    gl.uniform1i(this.uniforms.frame ?? null, 2);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.ripples);
+    gl.uniform1i(this.uniforms.ripples ?? null, 3);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+    gl.depthMask(true);
+    gl.bindVertexArray(null);
+  }
+
+  dispose(): void {
+    const { gl } = this;
+    for (const buffer of this.buffers) gl.deleteBuffer(buffer);
+    gl.deleteTexture(this.surface);
+    gl.deleteTexture(this.heights);
+    for (const frame of this.frames) if (frame) gl.deleteTexture(frame);
+    gl.deleteTexture(this.white);
+    gl.deleteTexture(this.ripples);
+    gl.deleteVertexArray(this.vao);
+    gl.deleteProgram(this.program);
+  }
+}

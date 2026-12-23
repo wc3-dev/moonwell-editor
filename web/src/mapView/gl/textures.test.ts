@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+import { cutPieces, ddsInfo, decodedImage } from "./textures.ts";
+
+/** A DDS file's header with room for its largest image, as Lords_Dirt.dds has it: 512 by 256 DXT5. */
+function dds(width: number, height: number, fourCC: string, mipmaps = 1): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(128 + width * height * 2);
+  const view = new DataView(bytes.buffer);
+  bytes.set([68, 68, 83, 32], 0); // "DDS "
+  view.setUint32(4, 124, true);
+  view.setUint32(8, 0x1 | 0x2 | 0x4 | 0x1000 | 0x80000 | (mipmaps > 1 ? 0x20000 : 0), true);
+  view.setUint32(12, height, true);
+  view.setUint32(16, width, true);
+  view.setUint32(20, width * height, true);
+  view.setUint32(28, mipmaps, true);
+  view.setUint32(76, 32, true);
+  view.setUint32(80, 0x4, true);
+  for (let i = 0; i < 4; i++) bytes[84 + i] = fourCC.charCodeAt(i);
+  view.setUint32(108, 0x1000 | (mipmaps > 1 ? 0x400000 | 0x8 : 0), true);
+  return bytes;
+}
+
+describe("ddsInfo", () => {
+  it("reads the size and format", () => {
+    expect(ddsInfo(dds(512, 256, "DXT5"))).toMatchObject({
+      width: 512,
+      height: 256,
+      format: "dxt5",
+    });
+    expect(ddsInfo(dds(256, 256, "DXT1"))?.format).toBe("dxt1");
+  });
+
+  it("gives a wide sheet's last mipmaps a side of at least 1", () => {
+    // dds-parser halves each side to 0 (512 by 256: its tenth image is 1 by 0), which WebGL refuses, and a texture
+    // missing a mipmap draws black (Ice_RuneBricks, seen 2026-10-29).
+    const images = ddsInfo(dds(512, 256, "DXT5", 10))?.images ?? [];
+    expect(images).toHaveLength(10);
+    expect(images.at(-1)).toMatchObject({ width: 1, height: 1 });
+    expect(images.at(-2)).toMatchObject({ width: 2, height: 1 });
+  });
+
+  it("counts whole blocks where a mipmap's sides are not", () => {
+    const images = ddsInfo(dds(1016, 1012, "DXT5", 4))?.images ?? [];
+    const top = 254 * 253 * 16;
+    expect(images.slice(0, 3)).toEqual([
+      { offset: 128, length: top, width: 1016, height: 1012 },
+      { offset: 128 + top, length: 127 * 127 * 16, width: 508, height: 506 },
+      { offset: 128 + top + 127 * 127 * 16, length: 64 * 64 * 16, width: 254, height: 253 },
+    ]);
+  });
+
+  it("is null for bytes that are not a DDS", () => {
+    expect(ddsInfo(new Uint8Array([66, 76, 80, 49, 0, 0, 0, 0]))).toBeNull();
+  });
+});
+
+describe("cutPieces", () => {
+  // Blocks numbered row by row, one byte each, so a piece's blocks show where they came from.
+  const numbered = (count: number) => Uint8Array.from({ length: count }, (_, i) => i);
+
+  it("gives each piece of a 4 by 4 sheet its own blocks, pieces in order", () => {
+    // 16 by 16 texels: 4 by 4 blocks, a piece one block.
+    const cut = cutPieces(numbered(16), 16, 16, 1, false);
+    expect(Array.from(cut)).toEqual(Array.from(numbered(16)));
+  });
+
+  it("takes a piece's blocks row by row, and an 8 by 4 sheet's right half after its left", () => {
+    // 64 by 32 texels: 16 by 8 blocks, a piece 2 by 2 blocks, 32 pieces.
+    const cut = cutPieces(numbered(128), 64, 32, 1, true);
+    expect(cut.length).toBe(128);
+    expect(Array.from(cut.subarray(0, 4))).toEqual([0, 1, 16, 17]); // piece 0, top left
+    expect(Array.from(cut.subarray(5 * 4, 6 * 4))).toEqual([34, 35, 50, 51]); // piece 5: column 1, row 1
+    expect(Array.from(cut.subarray(16 * 4, 17 * 4))).toEqual([8, 9, 24, 25]); // piece 16: the right half's first
+  });
+
+  it("keeps each block's bytes together (DXT5 blocks are 16)", () => {
+    // 16 by 16 texels of DXT5: 4 by 4 blocks of 16 bytes, block n's bytes all n.
+    const blocks = new Uint8Array(16 * 16).map((_, i) => Math.floor(i / 16));
+    const cut = cutPieces(blocks, 16, 16, 16, false);
+    expect(Array.from(cut.subarray(5 * 16, 6 * 16))).toEqual(new Array(16).fill(5));
+  });
+});
+
+describe("decodedImage", () => {
+  it("decodes an ATI2 normal map as a graphics card samples it: red and green, blue 0", () => {
+    const file = dds(4, 4, "ATI2");
+    file.set([200, 200, 0, 0, 0, 0, 0, 0, 50, 50, 0, 0, 0, 0, 0, 0], 128);
+    const image = decodedImage(file.buffer);
+    expect(image?.width).toBe(4);
+    expect(image?.height).toBe(4);
+    expect(Array.from(image?.data ?? [])).toEqual(new Array(16).fill([200, 50, 0, 0]).flat());
+  });
+
+  it("decodes a DXT1 image", () => {
+    const file = dds(4, 4, "DXT1");
+    file.set([0x00, 0xf8, 0, 0, 0, 0, 0, 0], 128); // red all over
+    expect(Array.from(decodedImage(file.buffer)?.data.subarray(0, 4) ?? [])).toEqual([
+      255, 0, 0, 255,
+    ]);
+  });
+
+  it("is null for bytes that are no image it reads", () => {
+    expect(decodedImage(new Uint8Array([1, 2, 3, 4]).buffer)).toBeNull();
+  });
+});

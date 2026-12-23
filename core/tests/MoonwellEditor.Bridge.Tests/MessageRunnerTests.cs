@@ -1,0 +1,192 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+
+namespace MoonwellEditor.Bridge.Tests;
+
+public sealed class MessageRunnerTests
+{
+    private static readonly TimeSpan Soon = TimeSpan.FromSeconds(20);
+
+    [Fact]
+    public async Task A_message_runs_its_command_and_the_reply_has_its_id()
+    {
+        using var runner = new MessageRunner([new Sample()]);
+
+        Assert.Equal("""{"id":7,"ok":true,"result":"hi Ann"}""", await Ask(runner, """{"id":7,"command":"sample.greet","args":{"name":"Ann"}}"""));
+        Assert.Equal("""{"id":"abc","ok":true,"result":"hi Ann, twice"}""", await Ask(runner, """{"id":"abc","command":"sample.greet","args":{"name":"Ann","times":2}}"""));
+        Assert.Equal("""{"id":8,"ok":true,"result":null}""", await Ask(runner, """{"id":8,"command":"sample.nothing"}"""));
+        Assert.Equal("""{"id":9,"ok":true,"result":null}""", await Ask(runner, """{"id":9,"command":"sample.find","args":{"name":"nobody"}}"""));
+    }
+
+    [Theory]
+    [InlineData("""{"id":1,"command":"sample.nope","args":{}}""", "1", "unknownMessage")]
+    [InlineData("""{"id":1,"command":"greet","args":{"name":"Ann"}}""", "1", "unknownMessage")]
+    [InlineData("""{"id":1,"args":{}}""", "1", "badRequest")]
+    [InlineData("""{"id":1,"command":5}""", "1", "badRequest")]
+    [InlineData("[1,2]", "null", "badRequest")]
+    [InlineData("\"ping\"", "null", "badRequest")]
+    [InlineData("not json", "null", "badRequest")]
+    [InlineData("""{"id":1,"command":"sample.greet"}""", "1", "badRequest")]
+    [InlineData("""{"id":1,"command":"sample.greet","args":null}""", "1", "badRequest")]
+    [InlineData("""{"id":1,"command":"sample.greet","args":{"name":null}}""", "1", "badRequest")]
+    [InlineData("""{"id":1,"command":"sample.greet","args":{"Name":"Ann"}}""", "1", "badRequest")]
+    [InlineData("""{"id":1,"command":"sample.greet","args":{"name":"Ann","times":"2"}}""", "1", "badRequest")]
+    [InlineData("""{"id":1,"command":"sample.count","args":{"names":["Ann",null]}}""", "1", "badRequest")]
+    [InlineData("""{"id":1,"command":"sample.greet","args":{"name":"nobody"}}""", "1", "notHome")]
+    [InlineData("""{"id":1,"command":"sample.greet","args":{"name":"boom"}}""", "1", "failed")]
+    public async Task A_message_that_cannot_run_is_answered_with_why(string message, string id, string code)
+    {
+        using var runner = new MessageRunner([new Sample()]);
+
+        var reply = JsonDocument.Parse(await Ask(runner, message)).RootElement;
+
+        Assert.Equal(id, reply.GetProperty("id").GetRawText());
+        Assert.False(reply.GetProperty("ok").GetBoolean());
+        Assert.Equal(code, reply.GetProperty("error").GetProperty("code").GetString());
+        Assert.NotEqual("", reply.GetProperty("error").GetProperty("message").GetString());
+
+        // The next one runs.
+        Assert.Contains("hi Ann", await Ask(runner, """{"id":2,"command":"sample.greet","args":{"name":"Ann"}}"""));
+    }
+
+    [Fact]
+    public async Task An_event_comes_before_the_reply_to_what_caused_it()
+    {
+        using var runner = new MessageRunner([new Sample()]);
+        var heard = new ConcurrentQueue<string>();
+        runner.Told += heard.Enqueue;
+
+        runner.Receive("""{"id":1,"command":"sample.shout","args":{"name":"Ann"}}""", heard.Enqueue);
+        await runner.Idle().WaitAsync(Soon);
+
+        Assert.Equal(["""{"event":"sample.shouted","payload":{"name":"Ann","times":1}}""", """{"id":1,"ok":true,"result":null}"""], heard);
+    }
+
+    [Fact]
+    public async Task A_told_command_has_no_reply()
+    {
+        var sample = new Sample();
+        using var runner = new MessageRunner([sample]);
+        var replies = 0;
+
+        runner.Receive("""{"command":"sample.type","args":{"name":"a"}}""", _ => replies++);
+        runner.Receive("""{"command":"sample.type","args":{"name":"boom"}}""", _ => replies++);
+        runner.Receive("""{"command":"sample.type","args":{"name":"b"}}""", _ => replies++);
+        await runner.Idle().WaitAsync(Soon);
+
+        Assert.Equal("ab", sample.Typed);
+        Assert.Equal(0, replies);
+    }
+
+    [Fact]
+    public async Task The_subjects_that_touch_the_map_share_one_line_and_another_never_waits_for_it()
+    {
+        using var held = new ManualResetEventSlim();
+        var ran = new ConcurrentQueue<string>();
+        using var runner = new MessageRunner(
+        [
+            new Holding("first", true, () =>
+            {
+                held.Wait(Soon);
+                ran.Enqueue("first");
+            }),
+            new Holding("second", true, () => ran.Enqueue("second")),
+            new Holding("apart", false, () => ran.Enqueue("apart")),
+        ]);
+
+        runner.Receive("""{"id":1,"command":"first.run"}""", _ => { });
+        runner.Receive("""{"id":2,"command":"second.run"}""", _ => { });
+        await Ask(runner, """{"id":3,"command":"apart.run"}""");
+        Assert.Equal(["apart"], ran);
+        held.Set();
+        await runner.Idle().WaitAsync(Soon);
+
+        Assert.Equal(["apart", "first", "second"], ran);
+    }
+
+    [Fact]
+    public async Task A_file_is_found_by_its_address()
+    {
+        using var runner = new MessageRunner([new Sample()]);
+
+        var file = await runner.File("/sample/portrait", "?name=Ann%20Lee&size=large");
+
+        Assert.Equal("text/plain", file!.Type);
+        Assert.Equal("Ann Lee, Large"u8.ToArray(), file.Bytes);
+        Assert.Equal("Ann, Small"u8.ToArray(), (await runner.File("/sample/portrait", "name=Ann"))!.Bytes);
+        Assert.Null(await runner.File("/sample/portrait", "?name=nobody"));
+        Assert.Null(await runner.File("/sample/portrait", ""));
+        Assert.Null(await runner.File("/sample/portrait", "?name=Ann&size=huge"));
+        Assert.Equal("Ann, Small, 3"u8.ToArray(), (await runner.File("/sample/portrait", "?name=Ann&age=3"))!.Bytes);
+        Assert.Null(await runner.File("/sample/portrait", "?name=Ann&age=old"));
+        Assert.Null(await runner.File("/sample/other", "?name=Ann"));
+        Assert.Null(await runner.File("/portrait", "?name=Ann"));
+    }
+
+    [Fact]
+    public void Two_commands_of_one_name_are_refused() =>
+        Assert.Throws<ArgumentException>(() => new MessageRunner([new Sample(), new Sample()]));
+
+    private static Task<string> Ask(MessageRunner runner, string message)
+    {
+        var reply = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        runner.Receive(message, reply.SetResult);
+        return reply.Task.WaitAsync(Soon);
+    }
+
+    private sealed class Holding(string name, bool touchesMap, Action run) : Subject(name)
+    {
+        public override bool TouchesMap => touchesMap;
+
+        public override IReadOnlyList<Command> Commands => [Command.Do("run", run)];
+    }
+
+    private sealed class Sample() : Subject("sample")
+    {
+        private readonly Event<Greeting> _shouted = new("shouted");
+
+        public string Typed { get; private set; } = "";
+
+        public override IReadOnlyList<Command> Commands =>
+        [
+            Command.Of<Greeting, string>("greet", args => args.Name switch
+            {
+                "nobody" => throw new RefusedException(SampleError.NotHome, "Nobody is home."),
+                "boom" => throw new InvalidOperationException("It broke."),
+                _ => $"hi {args.Name}{(args.Times == 2 ? ", twice" : "")}",
+            }),
+            Command.OfNullable<Greeting, string>("find", args => args.Name == "nobody" ? null : args.Name),
+            Command.Of<Names, int>("count", args => args.All.Count),
+            Command.Do("nothing", () => { }),
+            Command.Do<Greeting>("shout", args => _shouted.Send(args)),
+            Command.Tell<Greeting>("type", args =>
+                Typed += args.Name == "boom" ? throw new InvalidOperationException("It broke.") : args.Name),
+        ];
+
+        public override IReadOnlyList<Event> Events => [_shouted];
+
+        public override IReadOnlyList<FileAddress> Files =>
+        [
+            FileAddress.Of<Portrait>("portrait", args => Task.FromResult(args.Name == "nobody"
+                ? null
+                : new PageFile("text/plain", System.Text.Encoding.UTF8.GetBytes($"{args.Name}, {args.Size}{(args.Age is { } age ? $", {age}" : "")}")))),
+        ];
+    }
+
+    private sealed record Greeting(string Name, int Times = 1);
+
+    private sealed record Names([property: System.Text.Json.Serialization.JsonPropertyName("names")] IReadOnlyList<string> All);
+
+    private sealed record Portrait(string Name, Size Size = Size.Small, int? Age = null);
+
+    private enum Size
+    {
+        Small,
+        Large,
+    }
+
+    private enum SampleError
+    {
+        NotHome,
+    }
+}

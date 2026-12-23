@@ -1,0 +1,233 @@
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.Session;
+
+namespace MoonwellEditor.Objects;
+
+/// <summary>
+/// The open map's objects: its object files with the game's standard data. The files are kept as read and edited in place;
+/// an object's values are worked out each time they are asked for.
+/// </summary>
+public sealed partial class ObjectsPart : IMapPart
+{
+    private readonly OpenMap _map;
+    private readonly GameData _game;
+    private readonly Dictionary<ObjectKind, KindFiles> _kinds = [];
+
+    // True when the map has an object file War3Net cannot read, so what it refers to is not known.
+    private readonly bool _unreadable;
+
+    // The tables the map's game data option reads: the balance set its values come from (null for the base tables) and the
+    // one that decides which standard objects exist.
+    private readonly string? _valueSet;
+    private readonly string _objectSet;
+
+    // Every object the map has records of, as Describe writes it, when the map was opened or last saved.
+    private Dictionary<string, string> _saved;
+
+    /// <summary>Reads the map's object files. A kind without files has only its standard objects.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: a file cannot be read from the disk.</exception>
+    public ObjectsPart(OpenMap map, GameData game)
+        : this(map, game, (kind, bytes, name) => ObjectFile.ReadExact(kind, bytes, name))
+    {
+    }
+
+    /// <summary>As the public one, with a reader that tests make fail as War3Net can.</summary>
+    internal ObjectsPart(OpenMap map, GameData game, Func<ObjectKind, byte[], string, ObjectFile> read)
+    {
+        _map = map;
+        _game = game;
+        _valueSet = map.Options is { Values: not "base" } options ? options.Values : null;
+        _objectSet = map.Options?.Objects ?? "base";
+        var problems = new List<string>();
+        foreach (var kind in Enum.GetValues<ObjectKind>())
+        {
+            var ofKind = new List<string>();
+            var main = ReadFile(kind, false, ofKind, read, ref _unreadable);
+            var skin = ReadFile(kind, true, ofKind, read, ref _unreadable);
+            problems.AddRange(ofKind);
+            _kinds[kind] = new KindFiles(kind, main, skin, ofKind.Count == 0 ? null : string.Join(" ", ofKind));
+        }
+
+        Problems = problems;
+        _saved = Describe();
+    }
+
+    /// <inheritdoc/>
+    public string Name => "objects";
+
+    /// <summary>
+    /// One for each object file War3Net cannot read or write back exactly, or the map's store cannot write. Its kind is then
+    /// read only.
+    /// </summary>
+    public IReadOnlyList<string> Problems { get; }
+
+    /// <summary>
+    /// How many objects differ from the map as it was opened or last saved: a custom object that is new, deleted or has other
+    /// modifications, and a standard object whose modifications are other. A <c>TRIGSTR_n</c> text counts by the text it
+    /// stands for, so an object whose name changed only in <c>war3map.wts</c> counts too.
+    /// </summary>
+    public int Changes()
+    {
+        var now = Describe();
+        return now.Count(pair => _saved.GetValueOrDefault(pair.Key) != pair.Value)
+            + _saved.Keys.Count(key => !now.ContainsKey(key));
+    }
+
+    /// <inheritdoc/>
+    public void Saved() => _saved = Describe();
+
+    /// <summary>
+    /// Puts each kind's files. A read-only kind's are never written: what is in memory may not be what they hold. A file with
+    /// no records is written only over one the map has.
+    /// </summary>
+    public void Write(SaveFiles save)
+    {
+        foreach (var (kind, files) in _kinds)
+        {
+            if (files.Problem != null)
+            {
+                continue;
+            }
+
+            foreach (var skin in new[] { false, true })
+            {
+                var name = KindFiles.NameOf(kind, skin);
+                var file = files.File(skin) ?? ObjectFile.Empty(kind);
+                if (file.Original.Count + file.Custom.Count > 0 || save.Before(name) != null)
+                {
+                    save.Put(name, file.ToBytes());
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The kind's tree: the map's custom objects first, under Custom in the folders World Editor files them in and in its
+    /// order (see <see cref="Folders.AsFiled"/>), then every standard object in World Editor's folder order.
+    /// </summary>
+    public IReadOnlyList<TreeEntry> Tree(ObjectKind kind)
+    {
+        var files = _kinds[kind];
+        var data = _game.Kind(kind);
+        var resolver = ResolverOf(kind);
+        var tree = new List<TreeEntry>();
+        var customs = files.Customs()
+            .Select(custom =>
+            {
+                var standard = data.Object(custom.BaseId);
+                var filed = Folders.AsFiled(
+                    kind,
+                    custom.Id,
+                    resolver.Name(standard, custom, custom.Id),
+                    resolver.Suffix(standard, custom),
+                    standard,
+                    field => resolver.MapText(field, custom));
+                return (Custom: custom, Standard: standard, Filed: filed);
+            })
+            .ToDictionary(each => each.Filed.Id, StringComparer.Ordinal);
+        foreach (var filed in Folders.Sorted(kind, customs.Values.Select(each => each.Filed)))
+        {
+            var (custom, standard, _) = customs[filed.Id];
+            tree.Add(new TreeEntry(
+                custom.Id,
+                custom.BaseId,
+                filed.Name,
+                filed.Suffix,
+                [Folders.Custom, .. Folders.Of(kind, filed)],
+                custom.HasMods,
+                resolver.Icon(standard, custom),
+                resolver.IconModes(standard, custom)));
+        }
+
+        var originals = files.Originals().ToDictionary(original => original.Id, StringComparer.Ordinal);
+        foreach (var standard in Folders.Sorted(kind, data.Objects.Where(Exists)))
+        {
+            var changes = originals.GetValueOrDefault(standard.Id);
+            tree.Add(new TreeEntry(
+                standard.Id,
+                null,
+                resolver.Name(standard, changes, standard.Id),
+                resolver.Suffix(standard, changes),
+                Folders.Of(kind, standard),
+                changes?.HasMods ?? false,
+                resolver.Icon(standard, changes),
+                resolver.IconModes(standard, changes),
+                standard.Hidden));
+        }
+
+        return tree;
+    }
+
+    /// <summary>
+    /// A custom object of the map or a standard object, with every field that applies to it. One of a read-only kind is shown
+    /// too: it says why it cannot be edited.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="ObjectsError.NoObject"/>.</exception>
+    public ObjectView Object(ObjectKind kind, string id) => Find(kind, id) ?? throw NoObject(kind, id);
+
+    /// <summary>An object as <see cref="Object"/> gives it; null when the kind has no such object.</summary>
+    public ObjectView? Find(ObjectKind kind, string id) => Seek(kind, id) is var (found, standard)
+        ? ResolverOf(kind).View(id, standard, found, _kinds[kind].ReadOnly(found))
+        : null;
+
+    /// <summary>A kind's main or skin file as edited; null when there is none.</summary>
+    internal ObjectFile? FileOf(ObjectKind kind, bool skin) => _kinds[kind].File(skin);
+
+    // World Editor does not list an object the option's tables leave out (the High Elf Archmage under Reign of Chaos).
+    private bool Exists(StandardObject standard) => standard.MissingFrom?.Contains(_objectSet) != true;
+
+    private Resolver ResolverOf(ObjectKind kind) => new(kind, _game.Kind(kind), _map.Strings, _valueSet);
+
+    // The map's records of an object and its standard object: a custom object's base, which is null when the game has no
+    // object of that id. Refused when the kind has no such object.
+    private (MapObject? Found, StandardObject? Standard) Locate(ObjectKind kind, string id) =>
+        Seek(kind, id) ?? throw NoObject(kind, id);
+
+    private (MapObject? Found, StandardObject? Standard)? Seek(ObjectKind kind, string id)
+    {
+        var data = _game.Kind(kind);
+        var found = _kinds[kind].Find(id);
+        var standard = data.Object(found is { Custom: true } ? found.BaseId : id);
+        return standard != null || found is { Custom: true }
+            ? (found, standard == null ? null : data.ByOwnId(standard, id))
+            : null;
+    }
+
+    private static RefusedException NoObject(ObjectKind kind, string id) =>
+        new(ObjectsError.NoObject, Texts.Get("error.noObject", ("kind", Kinds.Key(kind)), ("id", id)));
+
+    // Reads one object file; null when the map has none. A file War3Net read but cannot write back exactly is still
+    // returned, to show; one it cannot read gives null.
+    private ObjectFile? ReadFile(
+        ObjectKind kind,
+        bool skin,
+        List<string> problems,
+        Func<ObjectKind, byte[], string, ObjectFile> read,
+        ref bool unreadable)
+    {
+        var name = KindFiles.NameOf(kind, skin);
+        ObjectFile? file = null;
+        if (_map.Read(name) is { } bytes)
+        {
+            try
+            {
+                file = read(kind, bytes, name);
+            }
+            catch (ObjectFileException e)
+            {
+                problems.Add(e.Message);
+                file = e.Parsed;
+                unreadable |= file == null;
+            }
+        }
+
+        if (_map.Store.WriteProblem(name) is { } problem)
+        {
+            problems.Add(problem);
+        }
+
+        return file;
+    }
+}
