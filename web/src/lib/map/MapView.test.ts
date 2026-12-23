@@ -13,7 +13,8 @@ const fake = vi.hoisted(() => ({
   scenes: new Map<string, Promise<unknown>>(),
   hosts: 0,
   selectMarks: 0,
-  highlights: 0,
+  /** The things last circled. */
+  circled: [] as object[],
   reads: 0,
   patched: 0,
   cliffAsks: 0,
@@ -70,6 +71,10 @@ vi.mock("../api.ts", async (original) => ({
       fake.sent.push(["move", spots]);
       return { numbers: [1], version: 0 };
     },
+    turn: async (numbers: number[], degrees: number, together: boolean) => {
+      fake.sent.push(["turn", [numbers, Math.round(degrees), together]]);
+      return { numbers, version: 0 };
+    },
     remove: async (numbers: number[]) => {
       fake.sent.push(["remove", numbers]);
       fake.things = [];
@@ -112,7 +117,9 @@ vi.mock("./gl/renderer.ts", () => ({
     setBounds(): void {}
     setFog(): void {}
     setPathing(): void {}
-    setSelection(): void {}
+    setSelection(things: object[]): void {
+      fake.circled = things;
+    }
     setGhost(): void {}
     setThings(): void {}
     setMarks(): void {}
@@ -120,9 +127,6 @@ vi.mock("./gl/renderer.ts", () => ({
       return null;
     }
     setBrush(): void {}
-    setHighlight(): void {
-      fake.highlights++;
-    }
     selectMark(): void {
       fake.selectMarks++;
     }
@@ -178,7 +182,7 @@ beforeEach(() => {
   fake.scenes.clear();
   fake.hosts = 0;
   fake.selectMarks = 0;
-  fake.highlights = 0;
+  fake.circled = [];
   fake.reads = 0;
   fake.patched = 0;
   fake.cliffAsks = 0;
@@ -233,13 +237,18 @@ describe("a map still loading", () => {
   });
 });
 
-test("hovering moves the highlight and leaves the regions' lines alone", async () => {
+test("hovering names a thing, and a click with no tool on circles it, leaving the regions' lines alone", async () => {
   fake.scenes.set("sd", Promise.resolve(scene()));
   render(MapView, { mode: "sd" });
   await waitFor(() => expect(fake.hosts).toBe(1));
-  const [highlights, selectMarks] = [fake.highlights, fake.selectMarks];
-  await fireEvent.pointerMove(screen.getByLabelText(t("main.map")), { clientX: 5, clientY: 5 });
-  await waitFor(() => expect(fake.highlights).toBeGreaterThan(highlights));
+  const { selectMarks } = fake;
+  const map = screen.getByLabelText(t("main.map"));
+  await fireEvent.pointerMove(map, { clientX: 5, clientY: 5 });
+  await waitFor(() => expect(screen.getByTestId("map-selection").textContent).toMatch("Footman"));
+  expect(fake.circled).toEqual([]);
+  await fireEvent.pointerDown(map, { button: 0, clientX: 5, clientY: 5 });
+  await fireEvent.pointerUp(map, { button: 0, clientX: 5, clientY: 5 });
+  await waitFor(() => expect(fake.circled).toEqual([footman]));
   expect(fake.selectMarks).toBe(selectMarks);
 });
 
@@ -344,6 +353,74 @@ test("a save asked as a stroke ends waits for the stroke's last points", async (
   } finally {
     terrainTools.group = null;
   }
+});
+
+describe("the gizmo", () => {
+  const map = () => screen.getByLabelText(t("main.map"));
+  const part = (handle: string) => {
+    const found = document.querySelector(`[data-handle=${handle}]`);
+    if (!found) throw new Error("No gizmo");
+    return found;
+  };
+  const sizes = ["clientWidth", "clientHeight"] as const;
+
+  beforeEach(async () => {
+    HTMLCanvasElement.prototype.setPointerCapture = () => {};
+    HTMLCanvasElement.prototype.releasePointerCapture = () => {};
+    for (const size of sizes)
+      Object.defineProperty(HTMLCanvasElement.prototype, size, { value: 600, configurable: true });
+    vi.spyOn(HTMLCanvasElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 600, 600),
+    );
+    fake.scenes.set("sd", Promise.resolve(scene([{ ...footman, x: 64, y: 64 }])));
+    fake.things = [{ ...footman, x: 64, y: 64 }];
+    render(MapView, { mode: "sd" });
+    await waitFor(() => expect(fake.hosts).toBe(1));
+    terrainTools.group = "select";
+    mapActions.now?.choose([1]);
+    await waitFor(() => expect(screen.getByTestId("gizmo")).toBeTruthy());
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    for (const size of sizes) Reflect.deleteProperty(HTMLCanvasElement.prototype, size);
+    terrainTools.group = null;
+    terrainTools.place = { kind: "Unit", type: null, owner: 0 };
+  });
+
+  // The camera looks north at the thing, in the middle of the canvas.
+  test("an arrow moves what is chosen along its axis", async () => {
+    await fireEvent.pointerDown(part("x"), { button: 0, clientX: 340, clientY: 300 });
+    await fireEvent.pointerMove(map(), { clientX: 400, clientY: 250 });
+    expect(fake.sent).toEqual([]);
+    await fireEvent.pointerUp(map(), { button: 0, clientX: 400, clientY: 250 });
+    await waitFor(() => expect(fake.sent).toHaveLength(1));
+    const [[what, spots] = []] = fake.sent as [string, { x: number; y: number }[]][];
+    expect(what).toBe("move");
+    expect(spots?.[0]?.x).toBeGreaterThan(200);
+    expect(spots?.[0]?.y).toBe(64);
+  });
+
+  test("the ring turns it, in steps of 15 degrees with Ctrl", async () => {
+    await fireEvent.pointerDown(part("turn"), { button: 0, clientX: 400, clientY: 300 });
+    await fireEvent.pointerMove(map(), { clientX: 300, clientY: 230, ctrlKey: true });
+    await fireEvent.pointerUp(map(), { button: 0, clientX: 300, clientY: 230 });
+    await waitFor(() => expect(fake.sent).toEqual([["turn", [[1], 90, false]]]));
+  });
+
+  test("Esc drops a drag", async () => {
+    await fireEvent.pointerDown(part("xy"), { button: 0, clientX: 340, clientY: 270 });
+    await fireEvent.pointerMove(map(), { clientX: 400, clientY: 250 });
+    await fireEvent.keyDown(map(), { key: "Escape" });
+    await fireEvent.pointerUp(map(), { button: 0, clientX: 400, clientY: 250 });
+    await settled();
+    expect(fake.sent).toEqual([]);
+    expect(chosen.things).toHaveLength(1);
+  });
+
+  test("is not there with nothing chosen", async () => {
+    mapActions.now?.choose([]);
+    await waitFor(() => expect(screen.queryByTestId("gizmo")).toBeNull());
+  });
 });
 
 describe("placed things", () => {

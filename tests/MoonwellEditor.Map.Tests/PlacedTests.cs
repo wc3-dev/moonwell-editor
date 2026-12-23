@@ -64,7 +64,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
             // A model the map's own data names may be missing (Forgotten Hollow's 3DPoint.mdl); a standard one may not.
             var missing = things.Where(thing => thing.Model != null && !Found(thing.Model, mode) && !OwnModel(thing))
                 .Select(thing => thing.Model!).Distinct().ToList();
-            output.WriteLine($"{mode}: {things.Count} things, {things.Count(thing => thing.Model == null)} markers"
+            output.WriteLine($"{mode}: {things.Count} things, {things.Count(thing => thing.Model == EditorModels.Invalid)} without a model"
                 + (missing.Count > 0 ? "; missing " + string.Join(", ", missing.Take(10)) : ""));
             Assert.NotEmpty(things);
             Assert.Empty(missing);
@@ -117,7 +117,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_type_the_map_no_longer_has_is_a_marker()
+    public void What_has_no_model_of_its_own_takes_World_Editors()
     {
         using var folder = new TempFolder();
         var session = TestGameData.Open(MapFolder.Open(folder.Path));
@@ -127,13 +127,34 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
             return;
         }
 
-        var units = Units(Unit("X000"), Unit("uDNR"), Item("iDNR"));
+        var units = Units(Unit("X000"), Unit("uDNR"), Item("iDNR"), Unit("sloc"));
 
         var things = Placed.Things(Files(units: units), Flat(), session, Game, "sd");
 
-        Assert.All(things, thing => Assert.Null(thing.Model));
-        Assert.Equal(["X000", "Random Unit", "Random Item"], things.Select(thing => thing.Name));
-        Assert.Equal([ThingKind.Unit, ThingKind.Unit, ThingKind.Item], things.Select(thing => thing.Kind));
+        Assert.Equal(
+            [EditorModels.Invalid, EditorModels.Random, EditorModels.Random, EditorModels.StartLocation], things.Select(thing => thing.Model));
+        Assert.All(things, thing => Assert.NotNull(Game.File(thing.Model, "sd")));
+        Assert.Equal(["X000", "Random Unit", "Random Item", "Player 1's start location"], things.Select(thing => thing.Name));
+        Assert.Equal([ThingKind.Unit, ThingKind.Unit, ThingKind.Item, ThingKind.StartLocation], things.Select(thing => thing.Kind));
+        Assert.Equal([0f, 72f, 72f, 0f], things.Select(thing => thing.Circle));
+    }
+
+    [Fact]
+    public void A_units_selection_circle_is_its_selection_scale_times_72()
+    {
+        using var folder = new TempFolder();
+        var session = TestGameData.Open(MapFolder.Open(folder.Path));
+        if (session == null)
+        {
+            output.WriteLine(InstallMaps.NoInstall);
+            return;
+        }
+
+        session.Set(ObjectKind.Unit, "hfoo", "ussc", 0, "2.5");
+
+        var thing = Assert.Single(Placed.Things(Files(units: Units(Unit("hfoo"))), Flat(), session, Game, "sd"));
+
+        Assert.Equal(180, thing.Circle);
     }
 
     [Fact]

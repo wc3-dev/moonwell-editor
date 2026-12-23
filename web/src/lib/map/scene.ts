@@ -145,6 +145,16 @@ export function slopes(terrain: Terrain): Float32Array {
   return falls;
 }
 
+/** The height of what is seen from above at a point: the ground, or the water over it at the nearest corner. */
+export function surfaceAt(terrain: Terrain, x: number, y: number): number {
+  const ground = groundAt(terrain, x, y);
+  const column = Math.round((x - terrain.left) / 128);
+  const row = Math.round((y - terrain.bottom) / 128);
+  // NaN, no water, leaves the ground.
+  const water = terrain.water[row * terrain.columns + column] ?? Number.NaN;
+  return Number.isNaN(water) ? ground : Math.max(water, ground);
+}
+
 /**
  * The ground's height at a point: the bilinear blend of its tile's four corners, as the game's GetLocationZ blends
  * them (docs/game-facts.md, 10-28). A point outside the grid reads its edge.

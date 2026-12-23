@@ -59,6 +59,7 @@ const unit: PlacedThing = {
   tint: 0xffffff,
   variation: 0,
   shadow: null,
+  circle: 0,
 };
 
 describe("numbers as colours", () => {

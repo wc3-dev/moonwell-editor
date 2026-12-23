@@ -3,7 +3,7 @@
  * mdx.ts), kept in their bind pose with each vertex's bones, their Stand animation sampled for the graphics card to play
  * (animation.ts), and cut down to what the view draws of them: the solid, alpha-tested and blended geosets of the most
  * detailed level that Stand shows, each with its diffuse texture. Glows, effect
- * sheets and particles are left out, so a model of nothing else is a marker (Review Focus 2). An HD model is drawn
+ * sheets and particles are left out, so a model of nothing else has no geosets (Review Focus 2). An HD model is drawn
  * with its diffuse texture, its ORM texture for where the team colour goes, its normal map and its emissive map
  * (plan's call; no roughness or metal).
  */
@@ -16,7 +16,10 @@ import type { PlacedThing } from "./scene.ts";
 /** A model as war3-model parses it. */
 type Model = ReturnType<typeof parseMDX>;
 
-/** One geoset as the view draws it; `texture` is a path, or a replaceable texture's number. */
+/**
+ * One geoset as the view draws it; `texture` is a path, or a replaceable texture's number (`teamColour` for a geoset of
+ * nothing else).
+ */
 export type MapGeoset = {
   /** Its number among the model's geosets (its column of the animation's alphas). */
   index: number;
@@ -52,7 +55,7 @@ export type MapGeoset = {
 };
 
 /**
- * A model as the view draws it; no geosets for one that draws as a marker. `variations` is 1 for most; `animation` is
+ * A model as the view draws it; no geosets for one that shows nothing. `variations` is 1 for most; `animation` is
  * its Stand, null for a model without sequences (it stands in its bind pose).
  */
 export type MapModel = { geosets: MapGeoset[]; variations: number; animation: Animation | null };
@@ -73,7 +76,7 @@ export type Shown = (geoset: number) => number;
 /** The filter modes drawn: none, transparent (alpha-tested) and blend. */
 const drawn = [0, 1, 2];
 /** The replaceable textures a model leaves to the game: the team colour and the team glow. */
-const teamColour = 1;
+export const teamColour = 1;
 const teamGlow = 2;
 
 /** A geoset's bones and weights a vertex: an HD geoset's skin, a Classic one's made from its vertex groups. */
@@ -123,11 +126,14 @@ export function mapModel(model: Model, shown: Shown = () => 1): MapModel {
     if ((geoset.LevelOfDetail ?? 0) !== 0) return;
     if (shown(index) < 0.01) return;
     const layers = (model.Materials[geoset.MaterialID]?.Layers ?? []) as Layer[];
-    const teamUnder = textureOf(layers[0])?.ReplaceableId === teamColour && layers.length > 1;
-    const diffuse = layers.find((layer) => {
+    const teamFirst = textureOf(layers[0])?.ReplaceableId === teamColour;
+    const over = layers.find((layer) => {
       const id = textureOf(layer)?.ReplaceableId;
       return id !== teamColour && id !== teamGlow;
     });
+    // Nothing over the player's colour: a start location, a flag.
+    const diffuse = over ?? (teamFirst ? layers[0] : undefined);
+    const teamUnder = teamFirst && (layers.length > 1 || !over);
     const texture = textureOf(diffuse);
     const filter = (teamUnder ? layers[0]?.FilterMode : diffuse?.FilterMode) ?? 0;
     if (!diffuse || !texture || !drawn.includes(filter)) return;
@@ -268,12 +274,24 @@ export function instanceMatrix(thing: PlacedThing): mat4 {
   return mat4.scale(matrix, matrix, [thing.scaleX, thing.scaleY, thing.scaleZ]);
 }
 
-/** The placed things with a model, grouped by model, texture and variation, in order; markers left out. */
+/** What a placed thing's copies are grouped by: its model, texture and variation. */
+export function modelKey(thing: PlacedThing): string {
+  return `${thing.model}|${thing.texture ?? ""}|${thing.variation}`;
+}
+
+/** World Editor's helper object, which it draws see-through over a thing that shows nothing to click on. */
+export const helperModel = "Objects\\InvalidObject\\InvalidObject.mdl";
+
+/** The helper object in the place of a thing whose own model is missing or shows nothing. */
+export function helperOf(thing: PlacedThing): PlacedThing {
+  return { ...thing, model: helperModel, texture: null, variation: 0, tint: 0xffffff };
+}
+
+/** The placed things grouped by their model, texture and variation, in order. */
 export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing[]> {
   const groups = new Map<string, PlacedThing[]>();
   for (const thing of things) {
-    if (!thing.model) continue;
-    const key = `${thing.model}|${thing.texture ?? ""}|${thing.variation}`;
+    const key = modelKey(thing);
     const group = groups.get(key);
     if (group) group.push(thing);
     else groups.set(key, [thing]);
@@ -313,7 +331,7 @@ export function texturePaths(
 
 /**
  * The geosets a thing of `variation` draws: those of its own shape and those of every shape. None when its shape's
- * geosets all draw nothing, and then the thing is a marker (Review Focus 2).
+ * geosets all draw nothing.
  */
 export function ownGeosets(
   model: Pick<MapModel, "geosets" | "variations">,

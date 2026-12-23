@@ -6,15 +6,16 @@
  * zoom; Home frames the map, the numpad's . the selection. The camera starts over player 1's start location, else the
  * map's middle.
  *
- * Hovering highlights what is under the mouse and a click selects it; the line at the bottom names it, with the name
- * triggers use for it. In pick mode (`pickOnMap`, for the trigger editor) a click on the asked kind answers, Esc
- * cancels.
+ * A click selects what is under the mouse, with World Editor's selection circle round it; the line at the bottom names it,
+ * or what the mouse is over, with the name triggers use for it. In pick mode (`pickOnMap`, for the trigger editor) a
+ * click on the asked kind answers, Esc cancels.
  *
  * What a left press does otherwise is the header's group of tools (terrainTools). The edits themselves go through
  * MapEdits, which keeps the scene in step with the app:
  * - Ground, Cliffs, Water: a drag is a brush stroke, one undo step; Shift turns the tool round.
  * - Select: a click chooses a placed thing, Shift adds or takes out, a drag from the ground chooses those in a box, a
- *   drag of a chosen thing moves them all; or a drag chooses a piece of the terrain, to copy with what stands on it.
+ *   drag of a chosen thing moves them all; or a drag chooses a piece of the terrain, to copy with what stands on it. The
+ *   things chosen have a gizmo (gizmo.ts): its arrows and square move them, its ring turns them, Ctrl in steps.
  * - Place: a click on the ground places the type chosen in the dock, shown under the mouse before; a drag of doodads
  *   places a trail of them. A click on a thing chooses it.
  * - Regions and Cameras: a drag on the ground draws a region, a drag of one moves it, and a drag of the chosen one's
@@ -53,6 +54,17 @@ import { errorText } from "../errors.ts";
 import { type TextKey, t } from "../text.ts";
 import ContextMenu, { type MenuItem } from "../ui/ContextMenu.svelte";
 import { framed, numpadView, orbited, panned, ray, type View, zoomed } from "./camera.ts";
+import Gizmo from "./Gizmo.svelte";
+import {
+  dragged,
+  type GizmoShape,
+  gizmoShape,
+  grabbed,
+  type Handle,
+  middleOf,
+  type Pivot,
+  turnedAbout,
+} from "./gizmo.ts";
 import { GlHost } from "./gl/host.ts";
 import { MapRenderer } from "./gl/renderer.ts";
 import { groundPoint } from "./groundRay.ts";
@@ -68,6 +80,7 @@ import {
   groundAt,
   type MapSceneView,
   type PlacedThing,
+  surfaceAt,
   type Terrain,
   type ThingKind,
 } from "./scene.ts";
@@ -142,6 +155,12 @@ const marking = $derived(
   free && !pasting && (terrainTools.group === "regions" || terrainTools.group === "cameras"),
 );
 
+/** Whether the things chosen have the gizmo: not while a click places more, which its parts would take. */
+const hasGizmo = $derived(
+  chosen.things.length > 0 &&
+    ((selecting && terrainTools.selects === "things") || (placing && !chosen.type)),
+);
+
 /** What a press of the mouse has begun; one at a time. */
 type Gesture =
   /** A middle drag: what it does, chosen when it starts (Blender's: Shift pans, Ctrl zooms, else it orbits). */
@@ -156,6 +175,15 @@ type Gesture =
       from: [number, number];
       number: number;
       by: [number, number] | null;
+    }
+  /** A drag of a part of the gizmo: where it was held, about the gizmo's middle, and what it has done so far. */
+  | {
+      does: "gizmo";
+      handle: Handle;
+      pivot: Pivot;
+      from: [number, number];
+      by: [number, number];
+      turn: number;
     }
   /** A drag round things on the screen, in the canvas's own pixels; `adds` with Shift. */
   | { does: "box"; x: number; y: number; adds: boolean }
@@ -173,6 +201,9 @@ type Gesture =
       rect: [number, number, number, number];
     };
 let gesture: Gesture | null = null;
+/** The gizmo as the page shows it, and the part of it being dragged. */
+let gizmo = $state.raw<GizmoShape | null>(null);
+let held = $state<Handle | null>(null);
 /** The box a drag draws, as the page shows it. */
 let box = $state<{ left: number; top: number; width: number; height: number } | null>(null);
 
@@ -444,16 +475,13 @@ function showGhost(): void {
     );
     const [w, h] = [clip.columns * 64, clip.rows * 64];
     renderer.setBrush(at && clip.columns > 0 ? rectangle([x - w, y - h, x + w, y + h]) : null);
-  } else if (gesture?.does === "carry") {
-    const by = gesture.by;
+  } else if (gesture?.does === "carry" || gesture?.does === "gizmo") {
     renderer.setGhost(
-      by
-        ? chosen.things.slice(0, mostGhosts).map((thing) => {
-            const [x, y] = [thing.x + by[0], thing.y + by[1]];
-            const over = thing.z - groundAt(ground, thing.x, thing.y);
-            return { ...thing, x, y, z: groundAt(ground, x, y) + over };
-          })
-        : null,
+      carried()?.map((thing, index) => {
+        const was = chosen.things[index] ?? thing;
+        const over = was.z - groundAt(ground, was.x, was.y);
+        return { ...thing, z: groundAt(ground, thing.x, thing.y) + over };
+      }) ?? null,
     );
   } else if (placing && chosen.type) {
     const { type } = chosen;
@@ -469,6 +497,19 @@ function showGhost(): void {
   } else {
     renderer.setGhost(null);
   }
+}
+
+/** The things chosen where the drag under way takes them, the first of them when they are many; null for nowhere yet. */
+function carried(): PlacedThing[] | null {
+  const things = chosen.things.slice(0, mostGhosts);
+  if (gesture?.does === "gizmo" && gesture.turn !== 0) {
+    const { pivot, turn } = gesture;
+    // One thing alone turns where it stands, which its box's middle is.
+    return things.map((thing) => turnedAbout(thing, [pivot[0], pivot[1]], turn));
+  }
+  const by = gesture?.does === "carry" || gesture?.does === "gizmo" ? gesture.by : null;
+  if (!by || (by[0] === 0 && by[1] === 0)) return null;
+  return things.map((thing) => ({ ...thing, x: thing.x + by[0], y: thing.y + by[1] }));
 }
 
 /** Whether a click plants a brush of things, whatever is under the mouse. */
@@ -523,22 +564,22 @@ $effect(() => {
   };
 });
 
-// The white diamond follows what is hovered and selected; the things chosen have a ring; a selected region or camera is
-// drawn white.
-$effect(() => {
-  const marked = [hovered, selected].filter((pick): pick is Pick => !!pick && pick.typeId !== null);
-  const things = edits.scene?.things ?? [];
-  edits.renderer?.setHighlight(
-    things.filter((thing) =>
-      marked.some((pick) =>
-        pick.ref ? pick.ref === thing.ref : pick.x === thing.x && pick.y === thing.y,
-      ),
-    ),
+// The things chosen, or the one a click selected with no group of tools on, have a selection circle; a selected region or
+// camera is drawn white.
+const circled = $derived.by((): readonly PlacedThing[] => {
+  if (chosen.things.length > 0 || !selected || selected.typeId === null) return chosen.things;
+  const { ref, x, y } = selected;
+  return (edits.scene?.things ?? []).filter((thing) =>
+    ref ? ref === thing.ref : x === thing.x && y === thing.y,
   );
+});
+$effect(() => {
+  edits.renderer?.setSelection(circled);
 });
 
 $effect(() => {
-  edits.renderer?.setSelection(chosen.things);
+  void [hasGizmo, chosen.things, edits.renderer];
+  placeGizmo();
 });
 
 const markRef = $derived.by(() => {
@@ -687,6 +728,7 @@ function sizeCanvas(target: HTMLCanvasElement): void {
   }
   redraw();
   look();
+  placeGizmo();
 }
 
 function redraw(): void {
@@ -706,7 +748,65 @@ function move(next: View): void {
   const { terrain } = edits;
   view = terrain ? { ...next, z: groundAt(terrain, next.x, next.y) } : next;
   look();
+  placeGizmo();
   redraw();
+}
+
+/** The gizmo's middle: the things' own, at the height of what they stand on. */
+function pivotOf(terrain: Terrain, by: readonly [number, number] = [0, 0]): Pivot {
+  const middle = middleOf(chosen.things);
+  const [x, y] = [middle[0] + by[0], middle[1] + by[1]];
+  return [x, y, surfaceAt(terrain, x, y)];
+}
+
+/** Puts the gizmo where the things chosen are on the screen, or where a drag has taken them. */
+function placeGizmo(): void {
+  const { terrain } = edits;
+  if (!canvas || !terrain || !hasGizmo) {
+    gizmo = null;
+    return;
+  }
+  const { clientWidth: width, clientHeight: height } = canvas;
+  if (gesture?.does === "gizmo" && gesture.handle === "turn") {
+    const { pivot, from, turn } = gesture;
+    const began = Math.atan2(from[1], from[0]);
+    gizmo = gizmoShape(view, width, height, pivot, [began, began + turn]);
+    return;
+  }
+  const by = gesture?.does === "carry" || gesture?.does === "gizmo" ? gesture.by : null;
+  gizmo = gizmoShape(view, width, height, pivotOf(terrain, by ?? undefined));
+}
+
+/** Where the mouse holds a part of the gizmo, about its middle. */
+function gripOf(
+  handle: Handle,
+  pivot: Pivot,
+  event: { clientX: number; clientY: number },
+): [number, number] | null {
+  if (!canvas) return null;
+  const [px, py] = pixel(event);
+  return grabbed(handle, view, canvas.width, canvas.height, px, py, pivot);
+}
+
+/** A press on a part of the gizmo; the canvas follows the drag from there, as any other. */
+function pressGizmo(handle: Handle, event: PointerEvent): void {
+  if (event.button !== 0) {
+    onpointerdown(event);
+    return;
+  }
+  menu = null;
+  // The keys stay with the map.
+  event.preventDefault();
+  canvas?.focus();
+  const { terrain } = edits;
+  // One change at a time: what the last one moved is not where it was.
+  if (!terrain || edits.busy) return;
+  const pivot = pivotOf(terrain);
+  const from = gripOf(handle, pivot, event);
+  if (!from) return;
+  gesture = { does: "gizmo", handle, pivot, from, by: [0, 0], turn: 0 };
+  held = handle;
+  canvas?.setPointerCapture(event.pointerId);
 }
 
 /** Works out the ground the view shows, for the minimap. */
@@ -960,6 +1060,15 @@ function follow(event: PointerEvent): boolean {
       if (at && (gesture.by || far >= 4))
         gesture.by = [at[0] - gesture.from[0], at[1] - gesture.from[1]];
       showGhost();
+      placeGizmo();
+      return true;
+    }
+    case "gizmo": {
+      const { handle, pivot, from } = gesture;
+      const to = gripOf(handle, pivot, event);
+      if (to) gesture = { ...gesture, ...dragged(handle, from, to, event.ctrlKey) };
+      showGhost();
+      placeGizmo();
       return true;
     }
     case "box": {
@@ -1043,12 +1152,25 @@ function endCarry({ by, number }: Extract<Gesture, { does: "carry" }>): void {
     if (chosen.things.length > 1) edits.choose([number]);
     return;
   }
+  moveBy(by);
+}
+
+/** Moves the things chosen, as one undo step. */
+function moveBy([dx, dy]: readonly [number, number]): void {
   const spots = chosen.things.map((each) => ({
     number: each.number,
-    x: each.x + by[0],
-    y: each.y + by[1],
+    x: each.x + dx,
+    y: each.y + dy,
   }));
   void edits.things(() => terrainThing.move(spots));
+}
+
+function endGizmo({ by, turn }: Extract<Gesture, { does: "gizmo" }>): void {
+  if (turn !== 0) {
+    // Several turn about their middle, as the gizmo showed them.
+    const together = chosen.things.length > 1;
+    void edits.things(() => terrainThing.turn(numbers(), degrees(turn), together));
+  } else if (by[0] !== 0 || by[1] !== 0) moveBy(by);
 }
 
 function endBox({ x, y, adds }: Extract<Gesture, { does: "box" }>, event: PointerEvent): void {
@@ -1087,6 +1209,9 @@ function onpointerup(event: PointerEvent): void {
     case "carry":
       endCarry(ended);
       break;
+    case "gizmo":
+      endGizmo(ended);
+      break;
     case "box":
       endBox(ended, event);
       break;
@@ -1115,8 +1240,10 @@ function pickHere(event: PointerEvent): void {
 /** Nothing under way: no box, no ghost of a drag, and the outline at rest. */
 function rest(): void {
   gesture = null;
+  held = null;
   box = null;
   showGhost();
+  placeGizmo();
   if (!pasting) restBrush();
 }
 
@@ -1233,12 +1360,7 @@ function arrow([right, ahead]: [number, number]): void {
   const turn = Math.round(view.yaw / (Math.PI / 2)) * (Math.PI / 2);
   const dx = Math.round(right * Math.cos(turn) + ahead * Math.sin(turn)) * 64;
   const dy = Math.round(-right * Math.sin(turn) + ahead * Math.cos(turn)) * 64;
-  const spots = chosen.things.map((each) => ({
-    number: each.number,
-    x: each.x + dx,
-    y: each.y + dy,
-  }));
-  void edits.things(() => terrainThing.move(spots));
+  moveBy([dx, dy]);
 }
 
 function onkeydown(event: KeyboardEvent): void {
@@ -1333,6 +1455,9 @@ const whole = $derived(edits.renderer ? mapRect() : null);
     {ondblclick}
     {oncontextmenu}
   ></canvas>
+  {#if gizmo}
+    <Gizmo shape={gizmo} {held} onpress={pressGizmo} {onwheel} {oncontextmenu} />
+  {/if}
   {#if status !== "ready" || problems.length > 0 || software || edits.refused}
     <div class="pointer-events-none absolute left-3 top-3 flex max-w-md flex-col gap-1">
       {#if status === "loading"}

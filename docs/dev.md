@@ -182,6 +182,13 @@ the next cliff's where they meet (`gl/cliffNormals.ts`). Each model's Stand anim
 (`map/animation.ts`); while anything moves the view draws every frame, each pass only the copies it can see
 (`gl/culling.ts`).
 
+What World Editor shows for things without a model of their own comes from the game's `UI\WorldEditData.txt`, and
+`EditorModels` in `Placed.cs` names it: the start location's ring in its player's colour, a random unit, building or
+item, and the checkered box of a type the game does not know. A thing whose model is missing or shows nothing here
+(most fires and smokes are only particles) has that box see-through over it (`helperOf` in `map/models.ts`), so it can
+be seen and picked. What is chosen has the game's selection circle (`gl/circles.ts`): a unit's is its Art - Selection
+Scale times 72 units across (`UI\MiscData.txt`), and a thing whose type gives no size has one worked out from its model.
+
 To look into the page of a running exe (its console, its WebGL calls), start it with WebView2's debugging port open
 and attach Chrome's DevTools or a script to `http://127.0.0.1:9333`:
 
@@ -220,8 +227,10 @@ open) and `mapActions`, through which the header, the keys and the dialogs reach
 pointer and the keys into edits, and `map/mapEdits.svelte.ts` sends them and brings the answer into the scene: a stroke
 sends its points one batch at a time and gets back a patch, a change to things the things it changed, and a change to
 the whole map what to draw again. What can be worked out without a page is in `placing.ts`, `selecting.ts` and
-`wholeMap.ts`, with tests. The dialogs are in `map/dialogs/`, and what to draw (layers, grid, pathing, fog, bounds) in
-`mapLayers.svelte.ts`.
+`wholeMap.ts`, with tests. The things chosen have a gizmo that moves and turns them (`gizmo.ts` works out where it is
+and what a drag does, `Gizmo.svelte` draws it): the page draws it over the map. A drag shows the things half
+see-through where they are going (`setGhost`) and is sent when it ends, as one undo step. The dialogs are in
+`map/dialogs/`, and what to draw (layers, grid, pathing, fog, bounds) in `mapLayers.svelte.ts`.
 
 The minimap's picture is drawn from the view when someone asks for it in the header's menu; a save alone keeps the old
 one. The map's baked shadows (`war3map.shd`) are never worked out again: they only move with the map's size.

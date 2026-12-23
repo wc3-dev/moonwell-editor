@@ -5,7 +5,7 @@
  * model meets the ground beside it without a gap, and lit without a seam to it or to the next cliff (cliffNormals.ts).
  * Models
  * load in the background, nearest the camera first; a model that is missing, cannot be read or draws nothing is told
- * to `failed`, and its things become markers. A Classic geoset's team colour is under its texture; an HD geoset's is
+ * to `failed`. A Classic geoset's team colour is under its texture; an HD geoset's is
  * its texture times the colour where its ORM texture's alpha says (war3-model's HD shader). Each layer is lit by
  * the light it is given: the cliffs by the tileset's terrain light, the things by its unit light. A face seen from
  * behind is lit as its back. An HD geoset is lit through its normal map, along its tangents (*claim*, HiveWE: the map's
@@ -17,7 +17,7 @@
  */
 import type { mat4 } from "gl-matrix";
 import type { Animation } from "../animation.ts";
-import { loadModel, type MapModel, ownGeosets, texturePaths } from "../models.ts";
+import { loadModel, type MapModel, ownGeosets, teamColour, texturePaths } from "../models.ts";
 import type { Terrain } from "../scene.ts";
 import { type Batch, instanceFloats } from "./batches.ts";
 import { cliffNormals } from "./cliffNormals.ts";
@@ -237,6 +237,8 @@ export class ModelLayer {
   /** The ground's heights without cliff levels, which cliffs stand on, and the greatest of them either way. */
   private readonly relief: { texture: WebGLTexture; reach: number };
   private readonly white: WebGLTexture;
+  /** Nothing over the team colour, for a geoset of that alone. */
+  private readonly clear: WebGLTexture;
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
   private readonly instances = new Map<Batch, WebGLBuffer>();
   private readonly loaded: Loaded[] = [];
@@ -308,6 +310,7 @@ export class ModelLayer {
       reach: reliefReach(terrain.relief),
     };
     this.white = plainTexture(gl, [255, 255, 255, 255]);
+    this.clear = plainTexture(gl, [0, 0, 0, 0]);
     for (const batch of batches) {
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -426,8 +429,8 @@ export class ModelLayer {
     light: Lighting,
     picking = false,
     shown: (batch: Batch) => boolean = () => true,
-    /** Half transparent, for things not placed yet. */
-    ghost = false,
+    /** Under 1, see-through: things not placed yet, and helper objects. */
+    opacity = 1,
   ): void {
     const { gl, terrain } = this;
     gl.useProgram(this.program);
@@ -449,12 +452,12 @@ export class ModelLayer {
     gl.uniform1f(this.uniforms.time ?? null, this.time);
     gl.disable(gl.CULL_FACE);
     const counts = this.cull(viewProjection, shown);
-    gl.uniform1f(this.uniforms.opacity ?? null, ghost ? 0.5 : 1);
+    gl.uniform1f(this.uniforms.opacity ?? null, opacity);
     // Solid and alpha-tested first; blended after, over them, without writing depth (not when picking). A ghost writes
     // its depth first and then blends its nearest faces only, so it does not show its own insides.
     const passes = picking
       ? (["solid"] as const)
-      : ghost
+      : opacity < 1
         ? (["depth", "ghost"] as const)
         : (["solid", "blended"] as const);
     for (const pass of passes) {
@@ -573,6 +576,7 @@ export class ModelLayer {
     }
     gl.deleteTexture(this.relief.texture);
     gl.deleteTexture(this.white);
+    gl.deleteTexture(this.clear);
     gl.deleteProgram(this.program);
   }
 
@@ -581,7 +585,7 @@ export class ModelLayer {
     const model = await this.model(batch.model);
     if (this.stopped || !this.instances.has(batch)) return;
     // A model of several shapes draws the batch's variation's geosets, and those of every variation; a thing whose
-    // shape draws nothing is a marker, as one whose model draws nothing.
+    // shape draws nothing has failed, as one whose model draws nothing.
     const own = model ? ownGeosets(model.model, batch.variation) : [];
     if (!model || own.length === 0) {
       this.failed(batch);
@@ -669,7 +673,7 @@ export class ModelLayer {
           count: geoset.indices.length,
           triangles: indices ?? null,
           indices: geoset.indices,
-          texture: texture ?? this.white,
+          texture: texture ?? (geoset.texture === teamColour ? this.clear : this.white),
           orm,
           normalMap: tangents ? normalMap : null,
           emissive,
