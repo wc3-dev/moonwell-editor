@@ -8,6 +8,7 @@ import {
   ownGeosets,
   settle,
   skinOf,
+  teamColour,
   texturePaths,
 } from "./models.ts";
 import type { PlacedThing } from "./scene.ts";
@@ -33,6 +34,7 @@ function thing(change: Partial<PlacedThing>): PlacedThing {
     tint: 0xffffff,
     variation: 0,
     shadow: null,
+    circle: 0,
     ...change,
   };
 }
@@ -76,13 +78,12 @@ describe("instanceMatrix", () => {
 });
 
 describe("byModel", () => {
-  it("groups by model, texture and variation, and leaves markers out", () => {
+  it("groups by model, texture and variation", () => {
     const groups = byModel([
       thing({ number: 1 }),
       thing({ number: 2 }),
       thing({ number: 3, model: "Doodads\\Tree.mdl", texture: "Ashen.blp" }),
       thing({ number: 4, model: "Doodads\\Tree.mdl", texture: "Summer.blp" }),
-      thing({ number: 5, model: null }),
       thing({ number: 6, variation: 2 }),
     ]);
     expect([...groups.values()].map((group) => group.map((each) => each.number))).toEqual([
@@ -135,6 +136,19 @@ describe("mapModel", () => {
       filter: 0,
       teamUnder: true,
     });
+  });
+
+  it("draws a geoset of the team colour alone in it, and none of the team glow", () => {
+    const alone = (TextureID: number) => ({
+      ...parsed(0, [{ FilterMode: 0, TextureID }]),
+      Textures: [{ ReplaceableId: 1 }, { ReplaceableId: 2 }],
+    });
+    expect(mapModel(alone(0) as never).geosets[0]).toMatchObject({
+      texture: teamColour,
+      filter: 0,
+      teamUnder: true,
+    });
+    expect(mapModel(alone(1) as never).geosets).toEqual([]);
   });
 
   it("leaves out a geoset no frame of Stand shows (a tree's stump and lumber)", () => {
@@ -265,7 +279,7 @@ describe("mapModel", () => {
     expect(gain(undefined)).toBe(1);
   });
 
-  it("leaves glows out, so a model of glows and particles only is a marker", () => {
+  it("leaves glows out, so a model of glows and particles only shows nothing", () => {
     expect(mapModel(parsed(3) as never).geosets).toEqual([]);
     expect(mapModel({ ...parsed(0), Geosets: [] } as never).geosets).toEqual([]);
   });
@@ -333,7 +347,7 @@ describe("ownGeosets", () => {
     expect(ownGeosets(model, 0).map((each) => each.variation)).toEqual([0, null]);
   });
 
-  it("gives none for a shape whose geosets all draw nothing, so the thing is a marker", () => {
+  it("gives none for a shape whose geosets all draw nothing", () => {
     expect(ownGeosets({ variations: 2, geosets: [geoset(0)] }, 1)).toEqual([]);
   });
 });

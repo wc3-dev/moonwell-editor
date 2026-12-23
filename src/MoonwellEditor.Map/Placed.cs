@@ -43,13 +43,17 @@ public enum ThingKind
 /// <param name="ScaleX">Its scale along x.</param>
 /// <param name="ScaleY">Its scale along y.</param>
 /// <param name="ScaleZ">Its scale along z.</param>
-/// <param name="Model">Its model's game path, as object data writes it; null for a marker (no such type, no model).</param>
+/// <param name="Model">
+/// Its model's game path, as object data writes it; one of World Editor's own (<see cref="EditorModels"/>) for a start
+/// location, a random type and a type without a model.
+/// </param>
 /// <param name="Texture">The texture its model's replaceable texture takes (a tree's), or null.</param>
 /// <param name="Player">The player whose colour its team colour takes, 0 for player 1; -1 for none.</param>
 /// <param name="Owner">The player who owns it, 0 for player 1, 24 for Neutral Hostile, 27 for Neutral Passive; -1 for none.</param>
 /// <param name="Tint">Its tint, 0xRRGGBB.</param>
 /// <param name="Variation">Its variation, from its file: which of its model's shapes it is.</param>
 /// <param name="Shadow">A unit's shadow image in Classic; null for none (a building's shadow is baked into the map).</param>
+/// <param name="Circle">How many game units its selection circle is across; 0 for one the size of its model.</param>
 public sealed record PlacedThing(
     int Number,
     ThingKind Kind,
@@ -63,13 +67,39 @@ public sealed record PlacedThing(
     float ScaleX,
     float ScaleY,
     float ScaleZ,
-    string? Model,
+    string Model,
     string? Texture,
     int Player,
     int Owner,
     int Tint,
     int Variation = 0,
-    UnitShadow? Shadow = null);
+    UnitShadow? Shadow = null,
+    float Circle = 0);
+
+/// <summary>
+/// The models World Editor draws what has none of its own with, from <c>UI\WorldEditData.txt</c>'s <c>[WorldEditArt]</c>,
+/// and the scales of the random ones from its <c>[TerrainEditor]</c> part.
+/// </summary>
+internal static class EditorModels
+{
+    /// <summary>A player's start location, in the player's colour.</summary>
+    public const string StartLocation = @"Objects\StartLocation\StartLocation.mdl";
+
+    /// <summary>A type the map no longer has, and one without a model.</summary>
+    public const string Invalid = @"Objects\InvalidObject\InvalidObject.mdl";
+
+    /// <summary>A type picked by chance when the game starts.</summary>
+    public const string Random = @"Objects\RandomObject\RandomObject.mdl";
+
+    /// <summary>How large a random type's model is, and its selection circle's scale; null for any other type.</summary>
+    public static (float Scale, float Circle)? RandomScale(string id) => id switch
+    {
+        "uDNR" => (2.5f, 1f),
+        "bDNR" => (5f, 2f),
+        "iDNR" => (1.5f, 1f),
+        _ => null,
+    };
+}
 
 /// <summary>
 /// A unit's shadow image, the picture Classic lays flat on the ground under it (<c>ushu</c>, <c>ushx</c>, <c>ushy</c>,
@@ -148,6 +178,10 @@ public static class Placed
 {
     private const string StartLocation = "sloc";
 
+    // How many game units a unit's selection circle is across at a selection scale of 1: UI\MiscData.txt's
+    // [SelectionCircle] ScaleFactor.
+    private const float CircleScale = 72f;
+
     /// <summary>The doodads, destructables, units, items and start locations of the map, in a graphics mode.</summary>
     public static IReadOnlyList<PlacedThing> Things(
         MapFiles files, TerrainGrid? grid, Session session, IMapGameFiles game, string mode)
@@ -211,12 +245,13 @@ public static class Placed
                 doodad.Scale.X,
                 doodad.Scale.Y,
                 doodad.Scale.Z,
-                look == null ? null : Model(look, prefix + "fil", prefix + "var", doodad.Variation, mode),
+                look == null ? EditorModels.Invalid : Model(look, prefix + "fil", prefix + "var", doodad.Variation, mode),
                 string.IsNullOrEmpty(texture) ? null : texture,
                 -1,
                 -1,
                 tint,
-                doodad.Variation));
+                doodad.Variation,
+                Circle: look == null ? 0 : Number(look, prefix + "sel", mode, 0, 0f) * Math.Max(doodad.Scale.X, doodad.Scale.Y)));
         }
 
         foreach (var unit in files.Units?.Units ?? [])
@@ -230,7 +265,7 @@ public static class Placed
                 things.Add(new PlacedThing(
                     things.Count + 1, ThingKind.StartLocation, id,
                     Texts.Get("app.mapView.startLocation", ("player", unit.OwnerId + 1)), null,
-                    unit.Position.X, unit.Position.Y, ground, unit.Rotation, 1, 1, 1, null, null, unit.OwnerId, unit.OwnerId, 0xFFFFFF,
+                    unit.Position.X, unit.Position.Y, ground, unit.Rotation, 1, 1, 1, EditorModels.StartLocation, null, player, unit.OwnerId, 0xFFFFFF,
                     unit.Variation));
                 continue;
             }
@@ -240,7 +275,11 @@ public static class Placed
             var view = View(objectKind, id);
             var look = View(objectKind, skin) ?? view;
             var prefix = item ? "i" : "u";
-            var scale = look == null ? 1f : Number(look, item ? "isca" : "usca", mode, 0, 1f);
+            var random = EditorModels.RandomScale(id);
+            var scale = look == null ? random?.Scale ?? 1f : Number(look, item ? "isca" : "usca", mode, 0, 1f);
+            var circle = look == null ? (random?.Circle ?? 0) * CircleScale
+                : item ? Number(look, "issc", mode, 0, 0f)
+                : Number(look, "ussc", mode, 0, 0f) * CircleScale;
             var height = look == null || item ? 0f : Number(look, "umvh", mode, 0, 0f);
             things.Add(new PlacedThing(
                 things.Count + 1,
@@ -255,13 +294,14 @@ public static class Placed
                 unit.Scale.X * scale,
                 unit.Scale.Y * scale,
                 unit.Scale.Z * scale,
-                look == null ? null : Model(look, item ? "ifil" : "umdl", null, 0, mode),
+                look != null ? Model(look, item ? "ifil" : "umdl", null, 0, mode) : random != null ? EditorModels.Random : EditorModels.Invalid,
                 null,
                 item ? -1 : player,
                 item ? -1 : unit.OwnerId,
                 Tint(look, prefix + "clr", prefix + "clg", prefix + "clb", mode, 0),
                 unit.Variation,
-                item || look == null ? null : ShadowOf(look, mode)));
+                item || look == null ? null : ShadowOf(look, mode),
+                circle));
         }
 
         return things;
@@ -357,13 +397,13 @@ public static class Placed
             camera.LocalRoll)).ToList();
 
     // The model a type draws in the mode: with more than one variation, the variation's number before the extension
-    // (*claim*, checked against the install's files on five maps). Null when the type has no model.
-    private static string? Model(ObjectView view, string field, string? variations, int variation, string mode)
+    // (*claim*, checked against the install's files on five maps). World Editor's own when the type has none.
+    private static string Model(ObjectView view, string field, string? variations, int variation, string mode)
     {
         var path = Text(view, field, mode, 0);
         if (string.IsNullOrWhiteSpace(path))
         {
-            return null;
+            return EditorModels.Invalid;
         }
 
         var count = variations == null ? 1 : (int)Number(view, variations, mode, 0, 1f);

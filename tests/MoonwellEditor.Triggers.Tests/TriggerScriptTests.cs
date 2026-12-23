@@ -579,4 +579,62 @@ public sealed class TriggerScriptTests(ITestOutputHelper output)
         Assert.True(maps >= 49);
         Assert.Equal(maps, same);
     }
+
+    // Runs without the game: the game's list of trigger functions, an empty one, and the map's script are made up, the
+    // script's functions in World Editor's order.
+    [Fact]
+    public void A_destructables_item_drops_stay_in_a_lua_map_when_they_come_right_after_InitGlobals()
+    {
+        const string Things = """
+            function Doodad000012_DropItems()
+            local canDrop = true
+
+            if (canDrop) then
+            RandomDistReset()
+            RandomDistAddItem(FourCC("ratf"), 100)
+            end
+            end
+
+            function CreateAllDestructables()
+            local t
+
+            t = CreateTrigger()
+            TriggerRegisterDeathEvent(t, gg_dest_LTlt_0012)
+            TriggerAddAction(t, Doodad000012_DropItems)
+            end
+            """;
+        const string Script = $"""
+            gg_dest_LTlt_0012 = nil
+            function InitGlobals()
+            end
+
+            {Things}
+
+            function InitCustomTriggers()
+            end
+
+            function RunInitializationTriggers()
+            end
+
+            function main()
+            CreateAllDestructables()
+            InitBlizzard()
+            InitGlobals()
+            InitCustomTriggers()
+            RunInitializationTriggers()
+            end
+
+            function config()
+            end
+            """;
+        var catalog = TriggerCatalog.Read(path => path == @"UI\TriggerData.txt" ? "[TriggerCategories]"u8.ToArray() : null);
+        var info = new MapInfo(MapInfoFormatVersion.v31) { ScriptLanguage = ScriptLanguage.Lua };
+
+        var written = TriggerScript.Write(Script, TriggerDocument.Read(null, null, catalog), info, null, out var problem);
+
+        Assert.Null(problem);
+        Assert.Contains(Things, written);
+        // The triggers were written again: the map has none now, so the function that started them is gone.
+        Assert.DoesNotContain("InitCustomTriggers", written);
+    }
 }

@@ -1177,8 +1177,8 @@ export type PlacedThing = {
   scaleY: number;
   /** Its scale along z. */
   scaleZ: number;
-  /** Its model's game path, as object data writes it; null for a marker (no such type, no model). */
-  model: string | null;
+  /** Its model's game path, as object data writes it; one of World Editor's own (EditorModels) for a start location, a random type and a type without a model. */
+  model: string;
   /** The texture its model's replaceable texture takes (a tree's), or null. */
   texture: string | null;
   /** The player whose colour its team colour takes, 0 for player 1; -1 for none. */
@@ -1191,6 +1191,8 @@ export type PlacedThing = {
   variation: number;
   /** A unit's shadow image in Classic; null for none (a building's shadow is baked into the map). */
   shadow: UnitShadow | null;
+  /** How many game units its selection circle is across; 0 for one the size of its model. */
+  circle: number;
 };
 
 /** Where cards were put. */

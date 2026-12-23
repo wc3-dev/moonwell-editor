@@ -39,6 +39,7 @@ function unit(change: Partial<PlacedThing>): PlacedThing {
       width: 140,
       height: 120,
     },
+    circle: 0,
     ...change,
   };
 }

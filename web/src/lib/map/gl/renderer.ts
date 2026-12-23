@@ -1,28 +1,29 @@
 /**
- * Draws a map scene on one WebGL2 context: the ground, the cliffs, the placed things and their markers, then the water
- * over them, the selection's rings and the things about to be placed last. Textures and models load in the background,
+ * Draws a map scene on one WebGL2 context: the ground, the cliffs, the placed things, then the water over them, the
+ * selection's circles, and World Editor's helper object over the things that show nothing themselves and the things about
+ * to be placed last. Textures and models load in the background,
  * nearest the camera first; each that arrives asks for the scene to be drawn again. It can also draw the whole map from
  * above into a picture, for the minimap.
  */
 import { mat4 } from "gl-matrix";
 import { eye, matrices, type View } from "../camera.ts";
-import { byModel } from "../models.ts";
+import { helperModel, helperOf, modelKey } from "../models.ts";
 import { colourToNumber } from "../picking.ts";
 import {
   groundAt,
   type MapSceneView,
   type PlacedThing,
+  surfaceAt,
   type Terrain,
   type ThingKind,
 } from "../scene.ts";
 import { type Batch, cliffBatches, thingBatches } from "./batches.ts";
+import { CircleLayer, circleAcross, circlePicture, circleTriangles } from "./circles.ts";
 import { GroundLayer } from "./ground.ts";
 import { type Lighting, lighting, type Shadow } from "./lighting.ts";
-import { MarkerLayer } from "./markers.ts";
 import { MarksLayer } from "./marks.ts";
 import { gridSpacing, type Overlay, PathingTexture, pathingMask } from "./overlay.ts";
 import { flipRows, pictureView } from "./picture.ts";
-import { RingLayer, ringTriangles } from "./rings.ts";
 import { ShadowMap, shadowReach, sunView } from "./shadows.ts";
 import { makeGroundTexture, makeTexture } from "./textures.ts";
 import { ModelLayer } from "./things.ts";
@@ -84,8 +85,9 @@ export type PathingCells = { columns: number; rows: number; cells: Uint8Array };
 /** World Editor's terrain fog. Style 0 is linear, 1 exponential, 2 exponential squared; the colour 0xRRGGBB. */
 export type Fog = { style: number; start: number; end: number; density: number; colour: number };
 
-/** A selection ring's radius for a thing without a model, and the least and most any ring has. */
-const ring = { marker: 40, least: 28, most: 640 };
+/** How solid a helper object is (World Editor's ClickHelperColor), and a thing about to be placed. */
+const helperOpacity = 96 / 255;
+const ghostOpacity = 0.5;
 
 /** The hidden picture the pick pass draws into: a colour a pixel and the depth. */
 type PickTarget = {
@@ -101,11 +103,12 @@ export class MapRenderer {
   private readonly water: WaterLayer;
   private cliffs: ModelLayer;
   private readonly things: ModelLayer;
-  private readonly markers: MarkerLayer;
-  private readonly highlight: MarkerLayer;
   private readonly marks: MarksLayer;
-  /** The things drawn as markers: those without a model, and those whose model draws nothing. */
-  private marked: PlacedThing[];
+  /** The things whose model is missing or shows nothing, and the helper objects drawn over them. */
+  private bare: PlacedThing[] = [];
+  private readonly helpers: ModelLayer;
+  /** Where the models that load first are, as told last. */
+  private near: [number, number];
   /** The tileset's terrain light (ground and cliffs) and unit light (things) at noon. */
   private readonly terrainLight: Lighting;
   private readonly unitLight: Lighting;
@@ -117,15 +120,14 @@ export class MapRenderer {
   private layers: Layers = allLayers;
   private readonly pathing: PathingTexture;
   private fog: Fog | null = null;
-  private readonly rings: RingLayer;
+  private readonly circles: CircleLayer;
   private selection: readonly PlacedThing[] = [];
-  /** Whether the rings must be laid again before they are next drawn (the selection, a model or the ground changed). */
-  private ringsStale = false;
+  /** Whether the circles must be laid again before they are next drawn (the selection, a model or the ground changed). */
+  private circlesStale = false;
   /** The things about to be placed, drawn with the placed things' models; none when there are none. */
   private readonly ghosts: ModelLayer;
-  private readonly ghostMarkers: MarkerLayer;
   private ghost: readonly PlacedThing[] = [];
-  /** The ghost things whose model cannot be drawn, by model batch. */
+  /** The models of ghost things that show nothing, by model batch. */
   private readonly ghostless = new Set<string>();
   private pickTarget: PickTarget | null = null;
   private stopped = false;
@@ -158,27 +160,23 @@ export class MapRenderer {
       : new UnitShadowLayer(gl, scene.things, terrain);
     this.ground = new GroundLayer(gl, terrain, scene.textures);
     this.water = new WaterLayer(gl, terrain, scene.water);
-    this.marked = scene.things.filter((thing) => !thing.model);
-    this.markers = new MarkerLayer(gl);
-    this.markers.mark(this.marked);
-    this.highlight = new MarkerLayer(gl);
+    this.near = near;
     this.marks = new MarksLayer(gl, terrain, scene.regions, scene.cameras);
     this.pathing = new PathingTexture(gl);
-    this.rings = new RingLayer(gl);
-    this.ghostMarkers = new MarkerLayer(gl);
+    this.circles = new CircleLayer(gl);
     const failed = (batch: Batch) => {
       const numbers = new Set(batch.numbers);
-      this.marked.push(...scene.things.filter((thing) => numbers.has(thing.number)));
-      this.markShown();
-      changed();
+      this.bare.push(...this.scene.things.filter((thing) => numbers.has(thing.number)));
+      this.layHelpers();
     };
     this.cliffs = new ModelLayer(gl, terrain, cliffBatches(scene, terrain), url, changed, () => {});
-    // A model that arrives may change a ring's size.
+    // A model that arrives may change a circle's size.
     const arrived = () => {
-      this.ringsStale = true;
+      this.circlesStale = true;
       changed();
     };
     this.things = new ModelLayer(gl, terrain, thingBatches(scene.things), url, arrived, failed);
+    this.helpers = new ModelLayer(gl, terrain, [], url, arrived, () => {}, this.things);
     this.ghosts = new ModelLayer(
       gl,
       terrain,
@@ -186,9 +184,9 @@ export class MapRenderer {
       url,
       changed,
       (batch) => {
+        if (batch.model === helperModel) return;
         this.ghostless.add(batch.key);
-        this.markGhosts();
-        changed();
+        this.layGhosts();
       },
       this.things,
     );
@@ -216,7 +214,7 @@ export class MapRenderer {
     this.ghosts.time = seconds;
     this.cliffs.time = seconds;
     this.water.time = seconds;
-    this.layRings();
+    this.layCircles();
     const sun = this.drawShadows(view);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
@@ -250,24 +248,20 @@ export class MapRenderer {
       if (layers.shadows && layers.kinds.has("Unit")) this.unitShadows?.draw(viewProjection, fog);
     }
     this.things.draw(viewProjection, unitLight, false, this.shown);
-    this.markers.draw(viewProjection);
     this.marks.draw(viewProjection, layers.regions, layers.cameras, layers.bounds);
     if (layers.water) {
       this.water.draw(viewProjection, { ...surface, wireframe: false }, from);
     }
-    this.rings.draw(viewProjection);
-    if (this.ghost.length > 0) {
-      this.ghosts.draw(viewProjection, unitLight, false, undefined, true);
-      this.ghostMarkers.draw(viewProjection);
-    }
-    gl.disable(gl.DEPTH_TEST);
-    this.highlight.draw(viewProjection);
-    gl.enable(gl.DEPTH_TEST);
+    this.circles.draw(viewProjection);
+    if (this.bare.length > 0)
+      this.helpers.draw(viewProjection, unitLight, false, undefined, helperOpacity);
+    if (this.ghost.length > 0)
+      this.ghosts.draw(viewProjection, unitLight, false, undefined, ghostOpacity);
   }
 
   /**
    * The number of the placed thing drawn at pixel `px`, `py` (from the canvas's top left), 0 for none: the things and
-   * markers drawn again into a hidden picture, each in its number's colour, behind the ground and cliffs while those
+   * helper objects drawn again into a hidden picture, each in its number's colour, behind the ground and cliffs while those
    * show.
    */
   pickAt(view: View, width: number, height: number, px: number, py: number): number {
@@ -287,7 +281,7 @@ export class MapRenderer {
     }
     gl.disable(gl.BLEND);
     this.things.draw(viewProjection, this.unitLight, true, this.shown);
-    this.markers.draw(viewProjection, true);
+    if (this.bare.length > 0) this.helpers.draw(viewProjection, this.unitLight, true);
     const pixel = new Uint8Array(4);
     gl.readPixels(
       Math.floor(px),
@@ -395,10 +389,10 @@ export class MapRenderer {
     this.changed();
   }
 
-  /** Draws a ring on the ground round each of these things, in place of those round any selected before. */
+  /** Draws a circle on the ground round each of these things, in place of those round any selected before. */
   setSelection(things: readonly PlacedThing[]): void {
     this.selection = [...things];
-    this.ringsStale = true;
+    this.circlesStale = true;
     this.changed();
   }
 
@@ -408,27 +402,14 @@ export class MapRenderer {
    */
   setGhost(things: readonly PlacedThing[] | null): void {
     this.ghost = things ? [...things] : [];
-    if (this.ghost.length > 0) {
-      const batches = thingBatches(this.ghost);
-      const near: [number, number] = [this.ghost[0]?.x ?? 0, this.ghost[0]?.y ?? 0];
-      if (!this.ghosts.move(batches)) void this.ghosts.replace(batches, near).then(this.changed);
-    }
-    this.markGhosts();
-    this.changed();
+    this.layGhosts();
   }
 
   /** Shows only these layers. */
   setLayers(layers: Layers): void {
     this.layers = layers;
-    this.ringsStale = true;
-    this.markShown();
-    this.changed();
-  }
-
-  /** Draws a white diamond over each of these things (the one under the mouse, the one selected). */
-  setHighlight(things: readonly PlacedThing[]): void {
-    this.highlight.mark(things, [1, 1, 1]);
-    this.changed();
+    this.circlesStale = true;
+    this.layHelpers();
   }
 
   /** Draws the terrain as it is now, after an edit changed its corners (see patchTerrain). */
@@ -437,7 +418,7 @@ export class MapRenderer {
     this.cliffs.refresh();
     this.water.refresh();
     this.marks.refresh();
-    this.ringsStale = true;
+    this.circlesStale = true;
     // Classic's shadows lie at the ground's height under each unit.
     this.unitShadows?.place(this.scene.things, this.terrain);
     this.changed();
@@ -461,9 +442,10 @@ export class MapRenderer {
   /** Draws `things` as the placed things, after a change to one; those near `near` load first. */
   setThings(things: readonly PlacedThing[], near: [number, number]): void {
     this.scene = { ...this.scene, things: [...things] };
-    this.ringsStale = true;
-    this.marked = things.filter((thing) => !thing.model);
-    this.markShown();
+    this.near = near;
+    this.circlesStale = true;
+    this.bare = [];
+    this.layHelpers();
     this.unitShadows?.place(things, this.terrain);
     void Promise.all(this.loadUnitShadows());
     void this.things.replace(thingBatches(things), near).then(this.changed);
@@ -491,13 +473,11 @@ export class MapRenderer {
     this.water.dispose();
     this.cliffs.dispose();
     this.things.dispose();
-    this.markers.dispose();
-    this.highlight.dispose();
     this.marks.dispose();
     this.pathing.dispose();
-    this.rings.dispose();
+    this.circles.dispose();
+    this.helpers.dispose();
     this.ghosts.dispose();
-    this.ghostMarkers.dispose();
     const target = this.pickTarget;
     if (target) {
       this.gl.deleteFramebuffer(target.frame);
@@ -509,47 +489,51 @@ export class MapRenderer {
   private readonly shown = (batch: Batch): boolean =>
     !batch.kind || this.layers.kinds.has(batch.kind);
 
-  private markShown(): void {
-    this.markers.mark(this.marked.filter((thing) => this.layers.kinds.has(thing.kind)));
+  // The helper objects of the kinds shown. A pass draws a batch by one kind, and these mix them.
+  private layHelpers(): void {
+    const shown = this.bare.filter((thing) => this.layers.kinds.has(thing.kind)).map(helperOf);
+    void this.helpers.replace(thingBatches(shown), this.near).then(this.changed);
+    this.changed();
   }
 
-  private markGhosts(): void {
-    const bare = this.ghost.filter((thing) => !thing.model);
-    for (const [key, group] of byModel(this.ghost)) {
-      if (this.ghostless.has(key)) bare.push(...group);
+  private layGhosts(): void {
+    const things = this.ghost.map((thing) =>
+      this.ghostless.has(modelKey(thing)) ? helperOf(thing) : thing,
+    );
+    if (things[0]) {
+      const batches = thingBatches(things);
+      const near: [number, number] = [things[0].x, things[0].y];
+      if (!this.ghosts.move(batches)) void this.ghosts.replace(batches, near).then(this.changed);
     }
-    this.ghostMarkers.mark(bare);
+    this.changed();
   }
 
-  // The selection's rings on the ground (or the water over it), if anything they depend on has changed.
-  private layRings(): void {
-    if (!this.ringsStale) return;
-    this.ringsStale = false;
+  // The selection's circles on the ground (or the water over it), if anything they depend on has changed.
+  private layCircles(): void {
+    if (!this.circlesStale) return;
+    this.circlesStale = false;
     const { terrain } = this;
-    const on = (x: number, y: number) => {
-      const ground = groundAt(terrain, x, y);
-      if (!this.layers.water) return ground;
-      // The water's surface at the nearest corner; NaN, no water, leaves the ground.
-      const column = Math.round((x - terrain.left) / 128);
-      const row = Math.round((y - terrain.bottom) / 128);
-      const water = terrain.water[row * terrain.columns + column] ?? Number.NaN;
-      return Number.isNaN(water) ? ground : Math.max(water, ground);
+    const height = this.layers.water ? surfaceAt : groundAt;
+    const on = (x: number, y: number) => height(terrain, x, y);
+    const radii = new Map<string, number | null>();
+    const radiusOf = (thing: PlacedThing) => {
+      const key = modelKey(thing);
+      let radius = radii.get(key);
+      if (radius === undefined) {
+        radius = this.things.radius(key) ?? this.helpers.radius(modelKey(helperOf(thing)));
+        radii.set(key, radius);
+      }
+      return radius;
     };
-    const triangles: number[] = [];
-    const lay = (thing: PlacedThing, model: number | null) => {
-      const scale = Math.max(thing.scaleX, thing.scaleY);
-      // A little inside the model's farthest corner, which is mostly a weapon or a branch.
-      const radius = model === null ? ring.marker : model * scale * 0.65;
-      const clamped = Math.min(Math.max(radius, ring.least), ring.most);
-      ringTriangles(thing.x, thing.y, clamped, on, triangles);
-    };
-    const shown = this.selection.filter((thing) => this.layers.kinds.has(thing.kind));
-    for (const thing of shown) if (!thing.model) lay(thing, null);
-    for (const [key, group] of byModel(shown)) {
-      const radius = this.things.radius(key);
-      for (const thing of group) lay(thing, radius);
+    const triangles = new Map<string, number[]>();
+    for (const thing of this.selection) {
+      if (!this.layers.kinds.has(thing.kind)) continue;
+      const across = circleAcross(thing, radiusOf(thing));
+      const picture = circlePicture(across);
+      const drawn = triangles.get(picture) ?? [];
+      triangles.set(picture, circleTriangles(thing.x, thing.y, across, on, drawn));
     }
-    this.rings.set(triangles);
+    this.circles.set(triangles);
   }
 
   // A light with no shadows: the empty map stands in, as a sampler of shadows must have one to read.
@@ -647,6 +631,13 @@ export class MapRenderer {
       // The water's first frame with the ground; the rest after, so the models need not wait for them.
       this.loadWaterFrame(0),
       ...this.loadUnitShadows(),
+      ...this.circles.wanted.map(async (path) => {
+        const data = await this.bytes(path);
+        const picture = data && !this.stopped ? makeTexture(this.gl, data) : null;
+        if (!picture) return;
+        this.circles.setPicture(path, picture);
+        this.changed();
+      }),
       (async () => {
         if (!this.terrainLight.pbr) return;
         const data = await this.bytes(ripplesPath);

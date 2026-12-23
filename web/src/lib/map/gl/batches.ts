@@ -92,7 +92,7 @@ export function cliffBatches(scene: MapSceneView, terrain: Terrain): Batch[] {
   });
 }
 
-/** The placed things with a model, a batch per model and texture. */
+/** The placed things, a batch per model and texture. */
 export function thingBatches(things: readonly PlacedThing[]): Batch[] {
   return [...byModel(things)].map(([key, group]) => {
     const instances = new Float32Array(group.length * instanceFloats);
@@ -118,19 +118,4 @@ export function thingBatches(things: readonly PlacedThing[]): Batch[] {
       numbers: group.map((thing) => thing.number),
     };
   });
-}
-
-/** A marker's colour by what it marks, red, green and blue from 0 to 1. */
-export function markerColour(kind: ThingKind): [number, number, number] {
-  switch (kind) {
-    case "StartLocation":
-      return [1, 0.85, 0.2];
-    case "Item":
-      return [0.3, 0.9, 1];
-    case "Destructable":
-    case "Doodad":
-      return [0.6, 0.85, 0.4];
-    default:
-      return [1, 0.35, 0.35];
-  }
 }

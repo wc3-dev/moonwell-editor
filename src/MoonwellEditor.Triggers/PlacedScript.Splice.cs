@@ -29,9 +29,13 @@ public sealed partial class PlacedScript
     private static readonly string[] VariableKinds =
         ["gg_rct_", "gg_cam_", "gg_snd_", "gg_trg_", "gg_unit_", "gg_item_", "gg_dest_", "gg_rg_"];
 
-    // World Editor's functions for the map's things, in a Lua map's script.
+    /// <summary>
+    /// World Editor's functions for the map's things, in a Lua map's script: the one list of them. A save of the
+    /// triggers (<see cref="TriggerScript"/>) takes what is before the first and after the last of them for the map's
+    /// own code and the triggers, and writes that again, so a function missing here can be lost.
+    /// </summary>
     [GeneratedRegex(@"^function (InitRandomGroups|ItemTable\d+_DropItems|Unit\d+_DropItems|Doodad\d+_DropItems|Destructable\d+_DropItems|InitSounds|CreateAllDestructables|CreateAllItems|CreateRegions|CreateCameras|CreateBuildingsForPlayer\d+|CreateUnitsForPlayer\d+|CreateNeutralHostileBuildings|CreateNeutralHostile|CreateNeutralPassiveBuildings|CreateNeutralPassive|CreatePlayerBuildings|CreatePlayerUnits|CreateNeutralUnits|CreateAllUnits)\(\)$")]
-    private static partial Regex LuaFunction();
+    internal static partial Regex LuaFunction();
 
     [GeneratedRegex(@"\bgg_[a-z]+_")]
     private static partial Regex VariableKind();
@@ -230,8 +234,7 @@ public sealed partial class PlacedScript
                 _ when name.StartsWith("Destructable", StringComparison.Ordinal) || name.StartsWith("Doodad", StringComparison.Ordinal) => "Destructable Item Tables",
                 _ => "Unit Creation",
             };
-            var to = EndOf(lines, i) + 1;
-            to += to < lines.Count && lines[to].Length == 0 ? 1 : 0;
+            var to = After(lines, i);
             functions.Add((title, i, to));
             i = to - 1;
         }
@@ -261,8 +264,16 @@ public sealed partial class PlacedScript
         throw new InvalidOperationException("A function of the script does not end.");
     }
 
+    // The line after a function's end and the blank line after that.
+    private static int After(List<string> lines, int function)
+    {
+        var to = EndOf(lines, function) + 1;
+        return to < lines.Count && lines[to].Length == 0 ? to + 1 : to;
+    }
+
     // Each part where it is; a new one before the first function of a part after it, else after the last of a part before
-    // it.
+    // it. The map's first goes right after InitGlobals, and nothing of World Editor's may come between: a save of the
+    // triggers (TriggerScript.SpliceLua) takes what stands there for custom script items, and writes only those again.
     private static bool PutLuaFunctions(List<string> lines, string[] titles, Content content)
     {
         foreach (var title in titles)
@@ -292,8 +303,14 @@ public sealed partial class PlacedScript
                 return false;
             }
 
-            // A script with no function of World Editor's yet: before main.
-            lines.InsertRange(next >= 0 ? functions[next].From : previous >= 0 ? functions[previous].To : main, part);
+            // A script with no InitGlobals has the first before main: a save of the triggers leaves such a script as it is.
+            var initGlobals = lines.IndexOf("function InitGlobals()", 0, main);
+            lines.InsertRange(
+                next >= 0 ? functions[next].From
+                : previous >= 0 ? functions[previous].To
+                : initGlobals >= 0 ? After(lines, initGlobals)
+                : main,
+                part);
         }
 
         return true;
@@ -385,7 +402,8 @@ public sealed partial class PlacedScript
         return true;
     }
 
-    // The line after the globals: JASS's endglobals, or a Lua script's first function.
+    // The line after the globals: JASS's endglobals, or a Lua script's first function, which is the script's first line
+    // when it has no globals. 0 too when the script has neither.
     private static int GlobalsEnd(List<string> lines, bool lua)
     {
         var end = lua
@@ -406,7 +424,9 @@ public sealed partial class PlacedScript
     // The variables where the script declares their kind; new ones by World Editor's order of kinds.
     private static bool PutVariables(List<string> lines, string prefix, List<string> written, bool lua)
     {
-        if (!lua && (lines.IndexOf("globals") < 0 || lines.IndexOf("endglobals") < 0))
+        if (lua
+            ? !lines.Exists(line => line.StartsWith("function ", StringComparison.Ordinal))
+            : lines.IndexOf("globals") < 0 || lines.IndexOf("endglobals") < 0)
         {
             return false;
         }
@@ -419,11 +439,6 @@ public sealed partial class PlacedScript
         }
 
         var end = GlobalsEnd(lines, lua);
-        if (lua && end == 0)
-        {
-            return written.Count == 0;
-        }
-
         if (written.Count > 0)
         {
             var rank = Array.IndexOf(VariableKinds, prefix);

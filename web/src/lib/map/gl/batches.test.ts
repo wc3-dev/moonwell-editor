@@ -1,7 +1,7 @@
 import { vec3 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
 import type { MapSceneView, PlacedThing, Terrain } from "../scene.ts";
-import { cliffBatches, instanceFloats, markerColour, thingBatches } from "./batches.ts";
+import { cliffBatches, instanceFloats, thingBatches } from "./batches.ts";
 
 const scene = {
   left: -1024,
@@ -78,6 +78,7 @@ describe("thingBatches", () => {
     tint: 0xff8000,
     variation: 4,
     shadow: null,
+    circle: 0,
     ...change,
   });
 
@@ -97,9 +98,5 @@ describe("thingBatches", () => {
     expect(Array.from(batch?.instances.subarray(19, 22) ?? [])).toEqual(
       [0x2e / 255, 0x2e / 255, 0x2e / 255].map((v) => Math.fround(v)),
     );
-  });
-
-  it("gives markers their own colour by kind", () => {
-    expect(markerColour("StartLocation")).not.toEqual(markerColour("Unit"));
   });
 });
