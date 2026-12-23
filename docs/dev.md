@@ -298,11 +298,12 @@ nothing: the game makes them from `war3map.doo`.
 A Lua map's `war3map.lua` has no banners, so both saves find their way in it by the functions World Editor writes, which
 come in this order: `InitGlobals`, the custom script items, the functions for the map's things
 (`PlacedScript.LuaFunction`), the map's custom script code, the triggers, the upgrades', tech tree's and players'
-functions, `main` and `config`. A save of the triggers (`TriggerScript.SpliceLua`) takes all that is between `InitGlobals`
-and the things' functions for custom script items, and writes only those again. So the first thing placed on a map gets
-its functions right after `InitGlobals`. A script that has the players' functions before the things', or none for things,
-is left as it is when the triggers are saved, and the save says so. `PlacedScriptTests` places a first thing and then
-saves the triggers; it needs no install.
+functions, `main` and `config`. The variables come before `InitGlobals`, which is the script's first line on a map with
+none. A save of the triggers (`TriggerScript.SpliceLua`) takes all that is between `InitGlobals` and the things' functions
+for custom script items, and writes only those again. So the first thing placed on a map gets its functions right after
+`InitGlobals`. A script that has the players' functions before the things', or none for things, is left as it is when the
+triggers are saved, and the save says so. `PlacedScriptTests` places a first thing and then saves the triggers; it needs
+no install.
 
 A function's place in a trigger is a path of steps split by `/`: a number is a function of the trigger, `cN` a function
 inside the one before it, `pN` a parameter, `i` an array's index (`3/c1/p2/p0`).

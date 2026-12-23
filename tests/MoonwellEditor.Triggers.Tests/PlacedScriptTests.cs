@@ -74,21 +74,55 @@ public sealed class PlacedScriptTests
     private static readonly IMapStore Map = MapStore.Open(
         Path.Combine(AppContext.BaseDirectory, "fixtures", "we-heavy-archive", "ObjectEditorTest.w3x"));
 
-    [Theory]
-    [InlineData(MapRegions.FileName, "CreateRegions")]
-    [InlineData(MapUnits.FileName, "CreateUnitsForPlayer0 CreatePlayerBuildings CreatePlayerUnits CreateAllUnits")]
-    [InlineData(MapDoodads.FileName, "Doodad000000_DropItems CreateAllDestructables")]
-    public void A_first_thing_and_then_the_triggers_keep_every_function_in_World_Editors_order(string file, string made)
-    {
-        // With a trigger's variable: a script with no globals has no place for a region's or a destructable's.
-        var script = "gg_trg_Melee_Initialization = nil\r\n" + Encoding.UTF8.GetString(Map.Read("war3map.lua")!);
+    // The map's own script. It starts with InitGlobals: with no variables, no triggers and nothing placed that has a
+    // variable, World Editor writes no line before it.
+    private static readonly string Script = Encoding.UTF8.GetString(Map.Read("war3map.lua")!);
 
-        var written = SaveTriggers(PlaceFirst(script, file), Document(), out var problem);
+    [Theory]
+    [InlineData(MapRegions.FileName, "gg_rct_Region_000 = nil\r\n", "CreateRegions", "CreateRegions")]
+    [InlineData(MapCameras.FileName, "gg_cam_Camera_000 = nil\r\n", "CreateCameras", "CreateCameras")]
+    [InlineData(MapUnits.FileName, "", "CreateUnitsForPlayer0 CreatePlayerBuildings CreatePlayerUnits CreateAllUnits", "CreateAllUnits")]
+    [InlineData(MapDoodads.FileName, "gg_dest_LTlt_0000 = nil\r\n", "Doodad000000_DropItems CreateAllDestructables", "CreateAllDestructables")]
+    public void A_first_thing_and_then_the_triggers_keep_every_function_in_World_Editors_order(
+        string file, string globals, string made, string call)
+    {
+        var written = SaveTriggers(PlaceFirst(Script, file), Document(), out var problem);
 
         Assert.Null(problem);
+        Assert.StartsWith(globals + "function InitGlobals()\r\n", written);
+        Assert.Contains($"\r\n{call}()\r\nInitBlizzard()\r\n", written);
         Assert.Equal(
             $"InitGlobals {made} InitCustomPlayerSlots InitCustomTeams main config",
             string.Join(" ", Regex.Matches(written!, @"(?m)^function (\w+)\(").Select(match => match.Groups[1].Value)));
+    }
+
+    // Its variable is the script's only one, so the script has none while the part is written again.
+    [Fact]
+    public void A_maps_only_region_can_be_renamed_and_removed_again()
+    {
+        var first = First(MapRegions.FileName);
+        var renamed = With(first, reader => reader.ReadMapRegions(), (writer, regions) => writer.Write(regions), regions =>
+            regions.Regions[0].Name = "Gate");
+        var placed = PlaceFirst(Script, MapRegions.FileName);
+
+        var written = Save(placed, MapRegions.FileName, first, renamed, out var problem);
+
+        Assert.Null(problem);
+        Assert.Equal(placed.Replace("gg_rct_Region_000", "gg_rct_Gate", StringComparison.Ordinal), written);
+
+        written = Save(written!, MapRegions.FileName, renamed, Map.Read(MapRegions.FileName)!, out problem);
+
+        Assert.Null(problem);
+        Assert.Equal(Script, written);
+    }
+
+    [Fact]
+    public void A_script_with_no_functions_is_left_as_it_is_and_says_so()
+    {
+        var before = Map.Read(MapRegions.FileName)!;
+
+        Assert.Null(Save("x = 1\r\n", MapRegions.FileName, before, First(MapRegions.FileName), out var problem));
+        Assert.Equal(Texts.Get("app.triggers.partCut", ("part", Texts.Get("app.triggers.part.regions"))), problem);
     }
 
     [Fact]
@@ -153,11 +187,32 @@ public sealed class PlacedScriptTests
     // The script after a save that puts the first thing in one of the map's files.
     private static string PlaceFirst(string script, string file)
     {
-        var saved = file switch
+        var written = Save(script, file, Map.Read(file)!, First(file), out var problem);
+
+        Assert.Null(problem);
+        return written!;
+    }
+
+    // The script after a save that changes one of the map's files.
+    private static string? Save(string script, string file, byte[] before, byte[] after, out string? problem)
+    {
+        PlacedScript.Sources Files(byte[] bytes) => new(name => name == file ? bytes : Map.Read(name), (_, _) => null, _ => false);
+
+        return PlacedScript.Write(
+            script, Files(before), Files(after), new HashSet<string> { file }, named: [], triggers: null, out problem);
+    }
+
+    // One of the map's files with the first thing in it.
+    private static byte[] First(string file)
+    {
+        var map = Map.Read(file)!;
+        return file switch
         {
-            MapRegions.FileName => With(file, reader => reader.ReadMapRegions(), (writer, regions) => writer.Write(regions), regions =>
+            MapRegions.FileName => With(map, reader => reader.ReadMapRegions(), (writer, regions) => writer.Write(regions), regions =>
                 regions.Regions.Add(new Region { Name = "Region 000", Left = -256f, Bottom = -128f, Right = 256f, Top = 128f, AmbientSound = "" })),
-            MapUnits.FileName => With(file, reader => reader.ReadMapUnits(), (writer, units) => writer.Write(units), units =>
+            MapCameras.FileName => With(map, reader => reader.ReadMapCameras(), (writer, cameras) => writer.Write(cameras), cameras =>
+                cameras.Cameras.Add(new Camera { Name = "Camera 000", TargetDistance = 1650f, AngleOfAttack = 304f, FieldOfView = 70f, FarClippingPlane = 5000f })),
+            MapUnits.FileName => With(map, reader => reader.ReadMapUnits(), (writer, units) => writer.Write(units), units =>
                 units.Units.Add(new UnitData
                 {
                     TypeId = "hpea".FromRawcode(),
@@ -173,7 +228,7 @@ public sealed class PlacedScriptTests
                     RandomData = new RandomUnitAny { Level = 1 },
                 })),
             // The script makes one that drops an item; the state marks it so for the game.
-            _ => With(file, reader => reader.ReadMapDoodads(), (writer, doodads) => writer.Write(doodads), doodads =>
+            _ => With(map, reader => reader.ReadMapDoodads(), (writer, doodads) => writer.Write(doodads), doodads =>
                 doodads.Doodads.Add(new DoodadData
                 {
                     TypeId = "LTlt".FromRawcode(),
@@ -185,26 +240,13 @@ public sealed class PlacedScriptTests
                     ItemTableSets = { new RandomItemSet { Items = { new RandomItemSetItem { ItemId = "ratf".FromRawcode(), Chance = 100 } } } },
                 })),
         };
-        PlacedScript.Sources Files(Func<string, byte[]?> read) => new(read, (_, _) => null, _ => false);
-
-        var written = PlacedScript.Write(
-            script,
-            Files(Map.Read),
-            Files(name => name == file ? saved : Map.Read(name)),
-            new HashSet<string> { file },
-            named: [],
-            triggers: null,
-            out var problem);
-
-        Assert.Null(problem);
-        return written!;
     }
 
-    private static byte[] With<T>(string file, Func<BinaryReader, T> read, Action<BinaryWriter, T> write, Action<T> add)
+    private static byte[] With<T>(byte[] file, Func<BinaryReader, T> read, Action<BinaryWriter, T> write, Action<T> change)
     {
-        using var reader = new BinaryReader(new MemoryStream(Map.Read(file)!));
+        using var reader = new BinaryReader(new MemoryStream(file));
         var value = read(reader);
-        add(value);
+        change(value);
         using var bytes = new MemoryStream();
         using var writer = new BinaryWriter(bytes);
         write(writer, value);

@@ -402,7 +402,8 @@ public sealed partial class PlacedScript
         return true;
     }
 
-    // The line after the globals: JASS's endglobals, or a Lua script's first function.
+    // The line after the globals: JASS's endglobals, or a Lua script's first function, which is the script's first line
+    // when it has no globals. 0 too when the script has neither.
     private static int GlobalsEnd(List<string> lines, bool lua)
     {
         var end = lua
@@ -423,7 +424,9 @@ public sealed partial class PlacedScript
     // The variables where the script declares their kind; new ones by World Editor's order of kinds.
     private static bool PutVariables(List<string> lines, string prefix, List<string> written, bool lua)
     {
-        if (!lua && (lines.IndexOf("globals") < 0 || lines.IndexOf("endglobals") < 0))
+        if (lua
+            ? !lines.Exists(line => line.StartsWith("function ", StringComparison.Ordinal))
+            : lines.IndexOf("globals") < 0 || lines.IndexOf("endglobals") < 0)
         {
             return false;
         }
@@ -436,11 +439,6 @@ public sealed partial class PlacedScript
         }
 
         var end = GlobalsEnd(lines, lua);
-        if (lua && end == 0)
-        {
-            return written.Count == 0;
-        }
-
         if (written.Count > 0)
         {
             var rank = Array.IndexOf(VariableKinds, prefix);
