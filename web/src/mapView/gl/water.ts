@@ -17,7 +17,7 @@
 import type { mat4 } from "gl-matrix";
 import { groundRules, type HdWater, type WaterLook } from "../../bridge/index.ts";
 import type { Terrain } from "../terrain.ts";
-import { type Behind, behindGlsl, behindUniforms } from "./behind.ts";
+import { behindGlsl, behindUniforms, setBehind } from "./behind.ts";
 import { argb, rgb } from "./color.ts";
 import {
   type Lighting,
@@ -27,6 +27,7 @@ import {
   vertexLightGlsl,
 } from "./lighting.ts";
 import { floatTexture, plainTexture, program } from "./program.ts";
+import type { Target } from "./target.ts";
 
 const { tileSize, outside, wet } = groundRules;
 
@@ -359,8 +360,8 @@ export class WaterLayer {
     this.ripples = ripples;
   }
 
-  /** Draws the water in `light`; in HD and Definitive Edition over what is `behind` it. */
-  draw(viewProjection: mat4, light: Lighting, behind: Behind | null): void {
+  /** Draws the water in `light`; in HD and Definitive Edition over what is `behind` it, as it was copied last. */
+  draw(viewProjection: mat4, light: Lighting, behind: Target | null): void {
     if (this.count === 0) return;
     const { gl, terrain, look } = this;
     gl.useProgram(this.program);
@@ -382,7 +383,7 @@ export class WaterLayer {
     gl.uniform3f(this.uniforms.finish ?? null, hd.edgeSoftness, hd.waves, hd.mirror);
     const [red, green, blue] = rgb(hd.color ?? 0);
     gl.uniform4f(this.uniforms.ownColor ?? null, red, green, blue, hd.color === null ? 0 : 1);
-    behind?.bind(this.uniforms, viewProjection);
+    if (behind) setBehind(gl, this.uniforms, behind, viewProjection);
     gl.uniform1f(this.uniforms.time ?? null, this.time);
     setLighting(gl, this.uniforms, light);
     gl.activeTexture(gl.TEXTURE0);

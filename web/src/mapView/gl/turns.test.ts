@@ -38,12 +38,15 @@ describe("inTurn", () => {
 });
 
 describe("nearest", () => {
-  it("is the copy nearest the eye", () => {
+  it("is the copy nearest the eye of those seen", () => {
     const instances = new Float32Array(3 * instanceFloats);
     [500, 100, 300].forEach((x, copy) => {
       instances.set(mat4.fromTranslation(mat4.create(), [x, 0, 0]), copy * instanceFloats);
     });
-    expect(nearest(instances, 3, [0, 0, 0])[12]).toBe(100);
-    expect(nearest(instances, 1, [0, 0, 0])[12]).toBe(500);
+    const nearestOf = (...kept: number[]) =>
+      nearest(instances, Uint32Array.from([...kept, 1]), kept.length, [0, 0, 0])[12];
+    expect(nearestOf(0, 1, 2)).toBe(100);
+    expect(nearestOf(0, 2)).toBe(300);
+    expect(nearestOf(0)).toBe(500);
   });
 });

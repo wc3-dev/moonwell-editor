@@ -1,7 +1,6 @@
 /** The whole map from straight above, for the minimap: how it fits a square picture, letterboxed with north up. */
 import { mat4 } from "gl-matrix";
 import type { MapRect } from "../../bridge/index.ts";
-import { canvasFormat } from "./canvas.ts";
 
 /** Higher than any ground or model, and far enough for the water to be seen from straight above. */
 const height = 30000;
@@ -70,74 +69,11 @@ export function fromPicture(rect: MapRect, size: number, px: number, py: number)
   ];
 }
 
-/** A square picture the map is drawn into with several samples a pixel, and from there into one that can be read. */
-export class PictureTarget {
-  private readonly drawn: WebGLFramebuffer;
-  private readonly plain: WebGLFramebuffer;
-  private readonly buffers: WebGLRenderbuffer[];
-
-  constructor(
-    private readonly gl: WebGL2RenderingContext,
-    private readonly size: number,
-  ) {
-    const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES) as number);
-    const buffer = (frame: WebGLFramebuffer, place: number, format: number, count: number) => {
-      const made = gl.createRenderbuffer();
-      gl.bindRenderbuffer(gl.RENDERBUFFER, made);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, count, format, size, size);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, made);
-      return made;
-    };
-    this.drawn = gl.createFramebuffer();
-    this.plain = gl.createFramebuffer();
-    this.buffers = [
-      buffer(this.drawn, gl.COLOR_ATTACHMENT0, canvasFormat(gl), samples),
-      buffer(this.drawn, gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24, samples),
-      buffer(this.plain, gl.COLOR_ATTACHMENT0, canvasFormat(gl), 0),
-    ];
-  }
-
-  /** Starts it, black all over. */
-  begin(): void {
-    const { gl } = this;
-    this.goOn();
-    gl.viewport(0, 0, this.size, this.size);
-    gl.clearColor(0, 0, 0, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  }
-
-  /** Draws on in it. */
-  goOn(): void {
-    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, this.drawn);
-  }
-
-  /** Copies what is drawn into the plain one, and leaves that to be read. */
-  resolve(): void {
-    const { gl, size } = this;
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.drawn);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.plain);
-    gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    this.read();
-  }
-
-  /** Reads from the plain one. */
-  read(): void {
-    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, this.plain);
-  }
-
-  /** The picture that was resolved last. Nothing can be drawn into it after. */
-  taken(): ImageData {
-    const { gl, size } = this;
-    const pixels = new Uint8Array(size * size * 4);
-    this.read();
-    gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    for (const buffer of this.buffers) gl.deleteRenderbuffer(buffer);
-    gl.deleteFramebuffer(this.drawn);
-    gl.deleteFramebuffer(this.plain);
-    // Water and models leave see-through alpha behind; the picture is solid.
-    for (let at = 3; at < pixels.length; at += 4) pixels[at] = 255;
-    return new ImageData(flipRows(pixels, size), size, size);
-  }
+/**
+ * A picture of `size` by `size` pixels as WebGL reads it, made one of the page's: solid, where water and models left it
+ * see-through.
+ */
+export function pictureOf(pixels: Uint8Array, size: number): ImageData {
+  for (let at = 3; at < pixels.length; at += 4) pixels[at] = 255;
+  return new ImageData(flipRows(pixels, size), size, size);
 }

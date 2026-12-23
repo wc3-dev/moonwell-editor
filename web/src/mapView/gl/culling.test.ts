@@ -1,7 +1,7 @@
 import { mat4 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
 import { instanceFloats } from "./batches.ts";
-import { modelReach, reliefReach, seen } from "./culling.ts";
+import { modelReach, planesOf, radiiOf, reliefReach, seen } from "./culling.ts";
 
 /** Instance data for copies at these places, unscaled. */
 function copies(places: [number, number, number][]): Float32Array {
@@ -17,27 +17,32 @@ describe("seen", () => {
   // Looking straight down from 1000 above the origin, 60 degrees across.
   const look = mat4.lookAt(mat4.create(), [0, 0, 1000], [0, 0, 0], [0, 1, 0]);
   const projection = mat4.perspective(mat4.create(), Math.PI / 3, 1, 1, 5000);
-  const viewProjection = mat4.multiply(mat4.create(), projection, look);
+  const sides = planesOf(mat4.multiply(mat4.create(), projection, look));
+
+  /** Which of the copies the view sees, of a model that reaches so far. */
+  const seenOf = (instances: Float32Array, reach: number): number[] => {
+    const count = instances.length / instanceFloats;
+    const kept = new Uint32Array(count);
+    return [...kept.subarray(0, seen(instances, radiiOf(instances, count, reach), sides, kept))];
+  };
 
   it("keeps the copies in view and those within reach of its edge, in order", () => {
-    const instances = copies([
+    const places: [number, number, number][] = [
       [0, 0, 0],
       [5000, 0, 0],
       [400, 0, 0],
       [-700, 0, 0],
-    ]);
-    const kept = seen(instances, 4, viewProjection, 200);
-    expect(kept.count).toBe(3);
-    expect([0, 1, 2].map((i) => kept.instances[i * instanceFloats + 22])).toEqual([1, 3, 4]);
+    ];
+    expect(seenOf(copies(places), 200)).toEqual([0, 2, 3]);
   });
 
   it("counts a scaled copy's reach as scaled", () => {
     const instances = copies([[800, 0, 0]]);
-    expect(seen(instances, 1, viewProjection, 100).count).toBe(0);
+    expect(seenOf(instances, 100)).toEqual([]);
     instances.set(
-      mat4.fromRotationTranslationScale(mat4.create(), [0, 0, 0, 1], [800, 0, 0], [4, 4, 4]),
+      mat4.fromRotationTranslationScale(mat4.create(), [0, 0, 0, 1], [800, 0, 0], [4, 1, 1]),
     );
-    expect(seen(instances, 1, viewProjection, 100).count).toBe(1);
+    expect(seenOf(instances, 100)).toEqual([0]);
   });
 });
 

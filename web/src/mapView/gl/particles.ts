@@ -5,10 +5,10 @@
  * and how fast. It starts from where its emitter was when it was born, and falls by the emitter's gravity.
  */
 import type { mat3, mat4 } from "gl-matrix";
-import type { Animation } from "../model/animation.ts";
 import type { MapEmitter } from "../model/emitters.ts";
 import { blends, teamColorId, teamGlowId } from "../model/layers.ts";
 import { blendAs, blendFogGlsl, glaringGlsl } from "./blending.ts";
+import { copyGlsl, copyUniforms, copyUnits, setCopies } from "./copies.ts";
 import {
   type Lighting,
   lightingUniforms,
@@ -16,11 +16,14 @@ import {
   setLighting,
   vertexLightGlsl,
 } from "./lighting.ts";
-import { attributes, paints } from "./modelShader.ts";
+import { attributes, type Standing } from "./posed.ts";
 import { program } from "./program.ts";
 
 /** How many rounds an emitter goes before its particles' numbers come again. */
 const mostTurns = 4096;
+
+/** What gives a particle its colour: a picture, the team's colour, or a picture's brightness in the team's colour. */
+const paints = { texture: 0, team: 1, glow: 2 };
 
 /** Numbers a corner of a particle has: its place in the order they are drawn, and whether it is its trail's. */
 export const slotFloats = 2;
@@ -48,13 +51,6 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 layout(location = ${attributes.position}) in vec2 slot;
-layout(location = ${attributes.matrix}) in vec4 m0;
-layout(location = ${attributes.matrix + 1}) in vec4 m1;
-layout(location = ${attributes.matrix + 2}) in vec4 m2;
-layout(location = ${attributes.matrix + 3}) in vec4 m3;
-layout(location = ${attributes.tint}) in vec3 tint;
-layout(location = ${attributes.team}) in vec3 team;
-layout(location = ${attributes.number}) in float number;
 uniform mat4 viewProjection;
 uniform mat3 camera; // toward the eye, right and up
 uniform sampler2D looks;
@@ -83,6 +79,7 @@ uniform bool unshaded;
 uniform bool unlit;
 uniform bool pbr;
 ${vertexLightGlsl}
+${copyGlsl}
 out vec2 vUv;
 out vec4 vColor;
 out vec3 vTeam;
@@ -112,9 +109,10 @@ mat4 standing(float frame) {
 }
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
-  // Each copy starts at its own point of the loop, as its model does (modelShader.ts).
-  float ahead = fract(number * 0.618034) * float(frames) / rate;
-  uint own = mixed(uint(number + 0.5) * 64u + emitter);
+  takeCopy();
+  // Each copy starts at its own point of the loop, as its model does (posed.ts).
+  float ahead = fract(copyNumber * 0.618034) * float(frames) / rate;
+  uint own = mixed(uint(copyNumber + 0.5) * 64u + emitter);
   state = own;
   float gone = rounds.x + (apart ? random() : ahead / rounds.y);
   float turn = floor(gone);
@@ -149,7 +147,7 @@ void main() {
   vec3 way = line ? vec3(0.0, sin(stray), cos(stray))
     : vec3(-sin(round) * sin(stray), cos(round) * sin(stray), cos(stray));
   vec3 from = vec3((random() - 0.5) * gives.x, (random() - 0.5) * gives.y, 0.0);
-  mat4 whole = mat4(m0, m1, m2, m3) * standing(follows ? now : born);
+  mat4 whole = copyMatrix * standing(follows ? now : born);
   if (upright) {
     float grown = length(whole[0].xyz);
     whole = mat4(vec4(grown, 0.0, 0.0, 0.0), vec4(0.0, grown, 0.0, 0.0), vec4(0.0, 0.0, grown, 0.0), whole[3]);
@@ -165,7 +163,7 @@ void main() {
   float part = young ? past / middle : (past - middle) / max(1.0 - middle, 0.001);
   vColor = young ? mix(colors[0], colors[1], part) : mix(colors[1], colors[2], part);
   // A larger copy gives them off over more ground and faster, but no larger ones, but for an effect (seen in 3.0.1 on fires).
-  float grown = length(whole[0].xyz) / (effect ? 1.0 : max(length(m0.xyz), 0.001));
+  float grown = length(whole[0].xyz) / (effect ? 1.0 : max(length(copyMatrix[0].xyz), 0.001));
   float size = (young ? mix(sizes.x, sizes.y, part) : mix(sizes.y, sizes.z, part)) * grown;
 
   vec2 corner = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1) * 2.0 - 1.0;
@@ -188,13 +186,13 @@ void main() {
   page = clamp(page, 0.0, grid.x * grid.y - 1.0);
   vUv = (vec2(mod(page, grid.x), floor(page / grid.x)) + vec2(corner.x, -corner.y) * 0.5 + 0.5) / grid;
   if (!pbr && !unshaded && !unlit) vColor.rgb = vertexLit(vColor.rgb, vec3(0.0, 0.0, 1.0));
-  vTeam = team;
+  vTeam = copyTeam;
   vWorld = at;
-  vNumber = number;
+  vNumber = copyNumber;
   gl_Position = viewProjection * vec4(at, 1.0);
   // What shines over a thing, or from behind it, has the depth of another place in the same line: one that much nearer, or the
   // one just over the ground it stands on.
-  float nearer = beneath ? (m3.z + 2.0 - at.z) / max(camera[0].z, 0.1) : over;
+  float nearer = beneath ? (copyMatrix[3].z + 2.0 - at.z) / max(camera[0].z, 0.1) : over;
   vec4 counts = viewProjection * vec4(at + camera[0] * nearer, 1.0);
   gl_Position.z = counts.z / counts.w * gl_Position.w;
 }`;
@@ -243,7 +241,7 @@ void main() {
   color = vec4(onCanvas(pbr ? srgbOf(rgb) : rgb), blend == ${blends.key} ? 1.0 : alpha);
 }`;
 
-/** An emitter on the card: its corners with a batch's copies, and its picture. */
+/** An emitter on the card: its corners, and its picture. */
 export type DrawnEmitter = {
   emitter: MapEmitter;
   /** Its place among its model's, which its particles' numbers go by. */
@@ -268,7 +266,7 @@ export type ParticleFrame = {
   picking: boolean;
 };
 
-const units = { picture: 0, births: 1, looks: 3 };
+const units = { picture: 0, births: 1, looks: 3, ...copyUnits };
 
 export class ParticlePass {
   private readonly program: WebGLProgram;
@@ -281,6 +279,7 @@ export class ParticlePass {
     this.uniforms = Object.fromEntries(
       [
         ...Object.keys(units),
+        ...copyUniforms,
         "viewProjection",
         "camera",
         "look",
@@ -328,12 +327,13 @@ export class ParticlePass {
   }
 
   /**
-   * Has the emitters after go by a model's animation, whose looks are given: over what is there, minding its depth but leaving
-   * none, unless they are picked.
+   * Has the emitters after go by a model's animation and give off its copies' particles: over what is there, minding its depth
+   * but leaving none, unless they are picked.
    */
-  use(animation: Pick<Animation, "frames" | "rate">, looks: WebGLTexture, strength: number): void {
+  use({ stored, copies, room, strength }: Standing): void {
     const { gl, uniforms } = this;
-    const { frames, rate } = animation;
+    const { looks, model } = stored;
+    const { frames, rate } = model.animation;
     gl.useProgram(this.program);
     gl.depthMask(this.picking);
     gl.disable(gl.CULL_FACE);
@@ -345,6 +345,7 @@ export class ParticlePass {
     gl.uniform1f(uniforms.time ?? null, this.time % (frames / rate));
     gl.activeTexture(gl.TEXTURE0 + units.looks);
     gl.bindTexture(gl.TEXTURE_2D, looks);
+    setCopies(gl, uniforms, copies, room);
   }
 
   /** Draws the particles of an emitter for `copies` of its model. */

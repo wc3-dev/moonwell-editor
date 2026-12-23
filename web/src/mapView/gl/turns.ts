@@ -34,11 +34,17 @@ export function inTurn<T extends Turn>(parts: readonly T[], copy: Point, eye: Po
     .map(({ part }) => part);
 }
 
-/** The copy nearest the eye of the first `count` of `instances`, whose order all of them are drawn in. */
-export function nearest(instances: Float32Array, count: number, eye: Point): Float32Array {
+/** The copy nearest the eye of those of `instances` that `kept` names, its first `count`, whose order all of them are drawn in. */
+export function nearest(
+  instances: Float32Array,
+  kept: Uint32Array,
+  count: number,
+  eye: Point,
+): Float32Array {
   let best = 0;
   let least = Number.POSITIVE_INFINITY;
-  for (let copy = 0; copy < count; copy++) {
+  for (let place = 0; place < count; place++) {
+    const copy = kept[place] ?? 0;
     const at = copy * instanceFloats + 12;
     let far = 0;
     for (let axis = 0; axis < 3; axis++) {

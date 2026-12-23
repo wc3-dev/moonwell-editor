@@ -59,15 +59,16 @@ The connection is handed to the page: WebView2 in the app, a WebSocket to the co
 - **It lives as long as the page does.** `attach` puts its canvas in an element, and it draws only while it is in one. What it
   has loaded stays, so coming back from another page shows the map at once.
 
-`gl/renderer.ts` says what is drawn in which order; each layer has a file with its shaders. Classic (`sd`) blends the
-textures' colours as they are. Reforged and Definitive Edition light and blend in linear colour, on a canvas `gl/canvas.ts`
-explains. How the game draws was measured in its own pictures: the comments say in which version, and which numbers are read
-from its files.
+`gl/renderer.ts` says what is drawn in which order; each layer has a file with its shaders. All of it goes into
+`gl/target.ts`, which has four samples a pixel and shows on the canvas when the frame is done. Classic (`sd`) blends the
+textures' colours as they are. Reforged and Definitive Edition light and blend in linear colour (`gl/canvas.ts`), and there
+each solid surface gives the way it faces beside its colour, for the dark where surfaces meet. How the game draws was measured
+in its own pictures: the comments say in which version, and which numbers are read from its files.
 
 What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where
 its bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies
-of it, with `modelStore.ts` for what is on the card and `particles.ts` for the particles. Nothing is kept of a particle
-between frames: the clock says where each one is.
+of it, with `modelStore.ts` for what is on the card, `modelPass.ts` for the geosets, `castPass.ts` for their shadows and
+`particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says where each one is.
 
 The effects of Reforged and Definitive Edition (fires, runes, glows) are files of another program, PopcornFX, whose format
 is closed. `model/effectParts.ts` describes those most used anew, as particles fitted to pictures of Definitive Edition, by the
@@ -87,8 +88,19 @@ A texture unit belongs to one thing, so a pass does not undo another's:
 | 10     | The dark outside the playable area, and Classic's baked shadows                |
 | 11, 12 | The sky's two cube maps                                                        |
 | 13     | The table of how much a surface mirrors                                        |
+| 14, 15 | A model's copies, and the list of those a view sees                            |
 
-WebGL refuses to draw into a texture that a program in use could read. `unbind` lets go of one.
+WebGL refuses to draw into a texture that a program in use could read, so passes read the target's copies.
+
+A whole map in Definitive Edition is ten million triangles a frame. What makes that slow is seldom the graphics card, but what
+it is told:
+
+- **Write to it rarely, and much at once.** Each write costs the browser some 40 microseconds, however little it writes, and has
+  it look again at every draw that reads the buffer. What a model's copies are is written once. Which of them a view sees goes
+  in one write (`gl/copies.ts`), and only once the view has moved (`gl/sight.ts`).
+- **Set few uniforms a draw.** What a layer is goes in one (`gl/posed.ts`).
+- **Draw nothing twice.** Only the shadows need another view, and their shaders work out nothing but how far away things are.
+- **`flat` between the shaders** is as fast as the rest only because of `takeFirstCorner` (`gl/host.ts`).
 
 ## What is typed
 

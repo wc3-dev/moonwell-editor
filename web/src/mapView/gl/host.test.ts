@@ -4,9 +4,17 @@ import { GlHost } from "./host.ts";
 /** A canvas whose stand-in context can be lost and given back. */
 class FakeCanvas extends EventTarget {
   lost = false;
+  /** Which corner of a triangle it was told to go by, each time. */
+  readonly told: number[] = [];
 
   getContext(): object {
-    return { isContextLost: () => this.lost };
+    return {
+      isContextLost: () => this.lost,
+      getExtension: () => ({
+        FIRST_VERTEX_CONVENTION_WEBGL: 7,
+        provokingVertexWEBGL: (which: number) => this.told.push(which),
+      }),
+    };
   }
 
   lose(): Event {
@@ -51,6 +59,14 @@ describe("GlHost", () => {
     host.make();
     host.make();
     expect([made, dropped]).toEqual([[1, 2], [1]]);
+  });
+
+  it("goes by a triangle's first corner, also after it was lost", () => {
+    const { canvas, host } = hosted();
+    host.make();
+    canvas.lose();
+    canvas.restore();
+    expect(canvas.told).toEqual([7, 7]);
   });
 
   it("waits with something else to make until a lost context is back", () => {

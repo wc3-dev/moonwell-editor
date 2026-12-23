@@ -1,6 +1,6 @@
 /**
- * The sun's shadows in HD and Definitive Edition (World Editor draws them at noon, seen 2026-10-29): the
- * ground, cliffs and models drawn again from the sun into a depth texture around the camera's target, before each
+ * The sun's shadows in HD and Definitive Edition (World Editor draws them at noon, seen 2026-10-29): how far the
+ * ground, cliffs and models are from the sun, drawn into a depth texture around the camera's target before each
  * frame; a surface the sun cannot see from there loses the sun's light (see `litGlsl`). Classic draws none this way.
  */
 import { mat4, vec3 } from "gl-matrix";

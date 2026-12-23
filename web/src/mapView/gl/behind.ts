@@ -1,11 +1,9 @@
 /**
  * What lies behind the water in HD and Definitive Edition, whose water bends it, fades into it by how deep it is seen
- * through and mirrors it: the picture drawn so far, copied, and its depth, which the ground, cliffs and things are drawn
- * into once more (WebGL2 does not hand out the canvas's own).
+ * through and mirrors it: the picture drawn so far and its depth, as target.ts has copied them.
  */
 import { mat4 } from "gl-matrix";
-import { canvasFormat } from "./canvas.ts";
-import { unbind } from "./program.ts";
+import type { Target } from "./target.ts";
 
 /** The uniforms `depthGlsl` reads. */
 export const depthUniforms = ["behindDepth", "behindBack"];
@@ -129,98 +127,35 @@ export function looks(viewProjection: mat4): { right: number[]; up: number[]; al
   };
 }
 
-export class Behind {
-  private color: WebGLTexture | null = null;
-  /** How far away what was drawn is, and the way it faces (each part from -1 to 1 as 0 to 1). */
-  depth: WebGLTexture | null = null;
-  facing: WebGLTexture | null = null;
-  private readonly frame: WebGLFramebuffer;
-  size: [number, number] = [0, 0];
+type Uniforms = Record<string, WebGLUniformLocation | null>;
 
-  constructor(private readonly gl: WebGL2RenderingContext) {
-    this.frame = gl.createFramebuffer();
-  }
+/** Sets `depthGlsl`'s uniforms on the program in use, for what this view-projection matrix drew into `target`. */
+export function setDepth(
+  gl: WebGL2RenderingContext,
+  uniforms: Uniforms,
+  target: Pick<Target, "depth">,
+  viewProjection: mat4,
+): void {
+  gl.uniform1i(uniforms.behindDepth ?? null, units.depth);
+  gl.activeTexture(gl.TEXTURE0 + units.depth);
+  gl.bindTexture(gl.TEXTURE_2D, target.depth);
+  const back = mat4.invert(mat4.create(), viewProjection) ?? mat4.create();
+  gl.uniformMatrix4fv(uniforms.behindBack ?? null, false, back);
+}
 
-  /**
-   * Draws the depth of what `draw` draws and the ways it faces (Lighting.facing), for a picture of `width` by `height`;
-   * leaves the framebuffer unbound.
-   */
-  drawDepth(width: number, height: number, draw: () => void): void {
-    const { gl } = this;
-    this.fit(width, height);
-    // The frame before read these: the occlusion the ways of facing at the second unit, the rest at their own.
-    unbind(gl, 1, units.color, units.depth);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
-    gl.viewport(0, 0, width, height);
-    gl.clearColor(0.5, 0.5, 1, 1);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    draw();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  }
-
-  /** Copies the colours of the framebuffer being read, which must have one sample a pixel or be the canvas. */
-  copyColor(): void {
-    const { gl } = this;
-    gl.activeTexture(gl.TEXTURE0 + units.color);
-    gl.bindTexture(gl.TEXTURE_2D, this.color);
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, ...this.size);
-  }
-
-  /** Sets `depthGlsl`'s uniforms on the program in use. */
-  bindDepth(uniforms: Record<string, WebGLUniformLocation | null>, viewProjection: mat4): void {
-    const { gl } = this;
-    gl.uniform1i(uniforms.behindDepth ?? null, units.depth);
-    gl.activeTexture(gl.TEXTURE0 + units.depth);
-    gl.bindTexture(gl.TEXTURE_2D, this.depth);
-    const back = mat4.invert(mat4.create(), viewProjection) ?? mat4.create();
-    gl.uniformMatrix4fv(uniforms.behindBack ?? null, false, back);
-  }
-
-  /** Sets `behindGlsl`'s uniforms on the program in use. */
-  bind(uniforms: Record<string, WebGLUniformLocation | null>, viewProjection: mat4): void {
-    const { gl } = this;
-    this.bindDepth(uniforms, viewProjection);
-    gl.uniform1i(uniforms.behindColor ?? null, units.color);
-    gl.activeTexture(gl.TEXTURE0 + units.color);
-    gl.bindTexture(gl.TEXTURE_2D, this.color);
-    const { right, up, along } = looks(viewProjection);
-    gl.uniform3fv(uniforms.lookRight ?? null, right);
-    gl.uniform3fv(uniforms.lookUp ?? null, up);
-    gl.uniform3fv(uniforms.lookAlong ?? null, along);
-  }
-
-  private fit(width: number, height: number): void {
-    const { gl } = this;
-    if (this.color && this.size[0] === width && this.size[1] === height) return;
-    gl.deleteTexture(this.color);
-    gl.deleteTexture(this.depth);
-    gl.deleteTexture(this.facing);
-    this.size = [width, height];
-    // Made at a unit that is let go of after.
-    gl.activeTexture(gl.TEXTURE0);
-    const texture = (format: number) => {
-      const made = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, made);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
-      for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
-        gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
-      for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
-        gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
-      return made;
-    };
-    this.color = texture(canvasFormat(gl));
-    this.depth = texture(gl.DEPTH_COMPONENT24);
-    this.facing = texture(gl.RGB10_A2);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, this.depth, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.facing, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  }
-
-  dispose(): void {
-    this.gl.deleteFramebuffer(this.frame);
-    this.gl.deleteTexture(this.color);
-    this.gl.deleteTexture(this.depth);
-    this.gl.deleteTexture(this.facing);
-  }
+/** Sets `behindGlsl`'s uniforms on the program in use. */
+export function setBehind(
+  gl: WebGL2RenderingContext,
+  uniforms: Uniforms,
+  target: Pick<Target, "depth" | "color">,
+  viewProjection: mat4,
+): void {
+  setDepth(gl, uniforms, target, viewProjection);
+  gl.uniform1i(uniforms.behindColor ?? null, units.color);
+  gl.activeTexture(gl.TEXTURE0 + units.color);
+  gl.bindTexture(gl.TEXTURE_2D, target.color);
+  const { right, up, along } = looks(viewProjection);
+  gl.uniform3fv(uniforms.lookRight ?? null, right);
+  gl.uniform3fv(uniforms.lookUp ?? null, up);
+  gl.uniform3fv(uniforms.lookAlong ?? null, along);
 }

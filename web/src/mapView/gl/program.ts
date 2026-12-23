@@ -35,17 +35,10 @@ export function program(
   return made;
 }
 
-/** Lets go of the 2D textures at these units: WebGL draws nothing into a texture that the program in use could read. */
-export function unbind(gl: WebGL2RenderingContext, ...units: number[]): void {
-  for (const unit of units) {
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-  }
-}
-
 // A float texture's format on the card and in memory, by its channels.
-function floatFormat(gl: WebGL2RenderingContext, channels: 1 | 2 | 3): [number, number] {
+function floatFormat(gl: WebGL2RenderingContext, channels: 1 | 2 | 3 | 4): [number, number] {
   if (channels === 1) return [gl.R32F, gl.RED];
+  if (channels === 4) return [gl.RGBA32F, gl.RGBA];
   return channels === 2 ? [gl.RG32F, gl.RG] : [gl.RGB32F, gl.RGB];
 }
 
@@ -55,7 +48,7 @@ export function floatTexture(
   width: number,
   height: number,
   values: Float32Array,
-  channels: 1 | 2 | 3 = 1,
+  channels: 1 | 2 | 3 | 4 = 1,
 ): WebGLTexture {
   const texture = gl.createTexture();
   const [inside, format] = floatFormat(gl, channels);

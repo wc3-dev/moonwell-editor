@@ -1,0 +1,199 @@
+/**
+ * What the map is drawn into before it shows on the canvas: four samples a pixel, which in HD and Definitive Edition blend
+ * light (canvas.ts) and have the way each solid surface faces beside its colour. What is drawn so far can be copied into
+ * textures, how far away it is and those ways too, for what reads them: the water (behind.ts), the dark where surfaces meet
+ * (occlusion.ts) and the fog (fogPass.ts). So nothing has to be drawn twice for them; WebGL2 does not hand out the canvas's own.
+ */
+import { blendsLight, canvasFormat, inLight } from "./canvas.ts";
+import { fullScreen, program } from "./program.ts";
+
+/** The most samples a pixel has. */
+const mostSamples = 4;
+
+const fragment = `#version 300 es
+precision highp float;
+uniform sampler2D drawn;
+out vec4 color;
+void main() {
+  vec3 rgb = texelFetch(drawn, ivec2(gl_FragCoord.xy), 0).rgb;
+#ifdef LIGHT
+  rgb = mix(rgb * 12.92, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+#endif
+  color = vec4(rgb, 1.0); // what blends leaves it see-through, and the page would show through
+}`;
+
+type Showing = {
+  program: WebGLProgram;
+  drawn: WebGLUniformLocation | null;
+  /** No vertices: the shader makes its own. */
+  nothing: WebGLVertexArrayObject;
+};
+
+function makeShowing(gl: WebGL2RenderingContext): Showing {
+  const made = program(gl, fullScreen, fragment);
+  return {
+    program: made,
+    drawn: gl.getUniformLocation(made, "drawn"),
+    nothing: gl.createVertexArray(),
+  };
+}
+
+export class Target {
+  /** The copies: its colours; how far away what it shows is; and the way that faces, each part from -1 to 1 as 0 to 1. */
+  color: WebGLTexture | null = null;
+  depth: WebGLTexture | null = null;
+  facing: WebGLTexture | null = null;
+  size: [number, number] = [0, 0];
+  private readonly drawn: WebGLFramebuffer;
+  /** What the copies are written through: the colours' own, and the other two's. */
+  private readonly colorOnly: WebGLFramebuffer;
+  private readonly shape: WebGLFramebuffer;
+  private buffers: WebGLRenderbuffer[] = [];
+  /** What shows it on the canvas, made when it first is. */
+  private showing: Showing | null = null;
+  /** Whether the ways surfaces face are being written. */
+  private facingOn = false;
+
+  constructor(
+    private readonly gl: WebGL2RenderingContext,
+    /** Whether it has the ways surfaces face, and copies of its depth. */
+    private readonly shaped: boolean,
+  ) {
+    this.drawn = gl.createFramebuffer();
+    this.colorOnly = gl.createFramebuffer();
+    this.shape = gl.createFramebuffer();
+  }
+
+  /** Starts a picture of `width` by `height` pixels, all of this sRGB colour. */
+  begin(width: number, height: number, rgb: readonly [number, number, number]): void {
+    const { gl } = this;
+    this.fit(width, height);
+    this.goOn();
+    gl.viewport(0, 0, width, height);
+    const [red = 0, green = 0, blue = 0] = blendsLight(gl) ? rgb.map(inLight) : rgb;
+    this.faces(true);
+    gl.clearBufferfv(gl.COLOR, 0, [red, green, blue, 1]);
+    // Where nothing is drawn, toward whoever looks for a way there.
+    if (this.shaped) gl.clearBufferfv(gl.COLOR, 1, [0.5, 0.5, 1, 1]);
+    gl.clearBufferfv(gl.DEPTH, 0, [1]);
+  }
+
+  /** Has what is drawn next go into it, after something else was drawn into. */
+  goOn(): void {
+    this.gl.bindFramebuffer(this.gl.FRAMEBUFFER, this.drawn);
+  }
+
+  /** Whether what is drawn next gives the way it faces too, as what is solid does, or only colours. */
+  readonly faces = (on: boolean): void => {
+    const { gl } = this;
+    if (!this.shaped || on === this.facingOn) return;
+    this.facingOn = on;
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, on ? gl.COLOR_ATTACHMENT1 : gl.NONE]);
+  };
+
+  /** Copies the colours drawn so far. */
+  copyColor(): void {
+    this.copy(this.colorOnly, this.gl.COLOR_ATTACHMENT0, this.gl.COLOR_BUFFER_BIT);
+  }
+
+  /** Copies how far away what is drawn so far is, and the way it faces. */
+  copyShape(): void {
+    const { gl } = this;
+    this.copy(this.shape, gl.COLOR_ATTACHMENT1, gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  }
+
+  /** Shows it on the canvas. */
+  show(): void {
+    const { gl } = this;
+    this.showing ??= makeShowing(gl);
+    this.copyColor();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, ...this.size);
+    gl.useProgram(this.showing.program);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.color);
+    gl.uniform1i(this.showing.drawn, 0);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(this.showing.nothing);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
+  /** Its colours, four bytes a pixel, the bottom row first. */
+  pixels(): Uint8Array {
+    const { gl } = this;
+    const [width, height] = this.size;
+    const pixels = new Uint8Array(width * height * 4);
+    this.copyColor();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.colorOnly);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return pixels;
+  }
+
+  // Copies what is drawn, one sample or their mean a pixel; it is drawn into again after.
+  private copy(into: WebGLFramebuffer, from: number, what: number): void {
+    const { gl } = this;
+    const [width, height] = this.size;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.drawn);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into);
+    gl.readBuffer(from);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, what, gl.NEAREST);
+    this.goOn();
+  }
+
+  private fit(width: number, height: number): void {
+    const { gl } = this;
+    if (this.color && this.size[0] === width && this.size[1] === height) return;
+    this.drop();
+    this.size = [width, height];
+    const samples = Math.min(mostSamples, gl.getParameter(gl.MAX_SAMPLES) as number);
+    const drawnInto = (place: number, format: number) => {
+      const buffer = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, width, height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.drawn);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, place, gl.RENDERBUFFER, buffer);
+      this.buffers.push(buffer);
+    };
+    // Every pass binds this unit for itself.
+    gl.activeTexture(gl.TEXTURE0);
+    const copyOf = (copies: WebGLFramebuffer, place: number, format: number) => {
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
+      for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
+        gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
+      for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
+        gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, copies);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, place, gl.TEXTURE_2D, texture, 0);
+      return texture;
+    };
+    const { COLOR_ATTACHMENT0: first, COLOR_ATTACHMENT1: second, DEPTH_ATTACHMENT: deep } = gl;
+    drawnInto(first, canvasFormat(gl));
+    drawnInto(deep, gl.DEPTH_COMPONENT24);
+    this.color = copyOf(this.colorOnly, first, canvasFormat(gl));
+    if (!this.shaped) return;
+    drawnInto(second, gl.RGB10_A2);
+    this.facing = copyOf(this.shape, first, gl.RGB10_A2);
+    this.depth = copyOf(this.shape, deep, gl.DEPTH_COMPONENT24);
+  }
+
+  private drop(): void {
+    for (const buffer of this.buffers) this.gl.deleteRenderbuffer(buffer);
+    this.buffers = [];
+    for (const copy of [this.color, this.depth, this.facing]) this.gl.deleteTexture(copy);
+  }
+
+  dispose(): void {
+    const { gl } = this;
+    this.drop();
+    for (const frame of [this.drawn, this.colorOnly, this.shape]) gl.deleteFramebuffer(frame);
+    if (!this.showing) return;
+    gl.deleteVertexArray(this.showing.nothing);
+    gl.deleteProgram(this.showing.program);
+  }
+}

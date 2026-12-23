@@ -47,8 +47,6 @@ export type Lighting = {
   eye: ArrayLike<number>;
   /** The sun's shadows, set for each frame; null before the first. */
   shadow: Shadow | null;
-  /** Whether to draw the ways surfaces face instead of their colours, each part from -1 to 1 as 0 to 1. */
-  facing?: boolean;
   /** The baked shadows and the dark outside the playable area, on the ground and cliffs; null for none. */
   dark: Dark | null;
   /** Off (the view's lighting layer): every texture at its full brightness. */
@@ -111,7 +109,6 @@ export const lightingUniforms = [
   "shadowMap",
   "shadowMatrix",
   "shadowed",
-  "facing",
   "unlit",
   ...darkUniforms,
   ...fogUniforms,
@@ -173,7 +170,6 @@ uniform bool pbr;
 uniform sampler2DShadow shadowMap;
 uniform mat4 shadowMatrix;
 uniform bool shadowed;
-uniform bool facing;
 uniform bool unlit;
 ${canvasGlsl}
 ${darkGlsl}
@@ -300,7 +296,6 @@ export function setLighting(
   gl.uniform1i(uniforms.pbr ?? null, light.pbr ? 1 : 0);
   // A sampler of shadows must always have a depth map to read, so a light without shadows keeps its stand-in bound.
   gl.uniform1i(uniforms.shadowed ?? null, light.shadow?.on ? 1 : 0);
-  gl.uniform1i(uniforms.facing ?? null, light.facing ? 1 : 0);
   gl.uniform1i(uniforms.shadowMap ?? null, shadowUnit);
   gl.uniform1i(uniforms.unlit ?? null, light.unlit ? 1 : 0);
   setDarkUniforms(gl, uniforms, light.dark);

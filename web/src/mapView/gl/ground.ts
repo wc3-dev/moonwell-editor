@@ -90,12 +90,14 @@ flat in float cut;
 uniform sampler2DArray sheet;
 uniform sampler2DArray bumps;
 uniform sampler2DArray gloss;
-out vec4 color;
+layout(location = 0) out vec4 color;
+layout(location = 1) out vec4 way; // the way it faces (target.ts)
 ${litGlsl}
 void main() {
   vec4 texel = texture(sheet, vec3(uv, layer), terrainBias());
   if (cut > 0.5 && texel.a < 0.02) discard;
   vec3 rgb = texel.rgb;
+  float alpha = whole + cut > 0.5 ? 1.0 : texel.a;
   if (pbr) {
     // The piece's right is the east, and the normal map's green its top, the north.
     vec3 n = normalize(normal);
@@ -103,10 +105,7 @@ void main() {
     vec2 slope = texture(bumps, vec3(uv, layer)).rg * 2.0 - 1.0;
     vec3 bumped = normalize(east * slope.x + cross(n, east) * slope.y
       + n * sqrt(max(1.0 - dot(slope, slope), 0.0)));
-    if (facing) {
-      color = vec4(bumped * 0.5 + 0.5, whole + cut > 0.5 ? 1.0 : texel.a);
-      return;
-    }
+    way = vec4(bumped * 0.5 + 0.5, alpha);
     vec4 finish = texture(gloss, vec3(uv, layer));
     rgb = outside(litBySky(rgb, finish.g, finish.b, bumped, world), world);
   } else {
@@ -115,7 +114,28 @@ void main() {
   rgb = onCanvas(overlaid(shown(rgb, world), world));
   // Under a cliff model there is no ground to fade into: the game's fades to black.
   if (cut > 0.5) rgb *= texel.a;
-  color = vec4(rgb, whole + cut > 0.5 ? 1.0 : texel.a);
+  color = vec4(rgb, alpha);
+}`;
+
+/** The ground alone, for how far it is from the sun: every tile that is drawn, once. */
+const castVertex = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+layout(location = 0) in vec2 corner;
+layout(location = 1) in uint tile;
+uniform mat4 viewProjection;
+uniform sampler2D heights;
+uniform ivec2 size;
+uniform vec2 origin;
+void main() {
+  int across = size.x - 1;
+  ivec2 c = ivec2(int(tile) % across, int(tile) / across) + ivec2(corner);
+  gl_Position = viewProjection * vec4(origin + vec2(c) * ${tileSize}.0, texelFetch(heights, c, 0).r, 1.0);
+}`;
+
+const castFragment = `#version 300 es
+void main() {
 }`;
 
 /** What a texture's pass reads its pieces from: its colours, and in HD and Definitive Edition its slopes and finish. */
@@ -145,6 +165,14 @@ export class GroundLayer {
   /** The baked Classic shadows and the dark outside the playable area. */
   readonly dark: Dark;
   private readonly passes: Pass[];
+  /** What draws the tiles that have a ground of their own for the shadows it casts; null in Classic, which has none. */
+  private readonly casting: {
+    program: WebGLProgram;
+    uniforms: Record<string, WebGLUniformLocation | null>;
+    vao: WebGLVertexArrayObject;
+    tiles: WebGLBuffer;
+    count: number;
+  } | null;
   /** The edges of a tile's two triangles, made when wireframe is first drawn. */
   private wire: { buffer: WebGLBuffer; count: number } | null = null;
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
@@ -201,6 +229,37 @@ export class GroundLayer {
       count: 0,
     }));
     this.fillPasses();
+    this.casting = pbr ? this.madeToCast() : null;
+  }
+
+  private madeToCast(): GroundLayer["casting"] {
+    const { gl, terrain, corners } = this;
+    const made = program(gl, castVertex, castFragment);
+    const names = ["viewProjection", "heights", "size", "origin"];
+    const own = Uint32Array.from(
+      [...terrain.tiles.entries()].flatMap(([tile, flags]) =>
+        (flags & drawn) === 0 ? [] : [tile],
+      ),
+    );
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const tiles = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, tiles);
+    gl.bufferData(gl.ARRAY_BUFFER, own, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 4, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
+    return {
+      program: made,
+      uniforms: Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(made, name)])),
+      vao,
+      tiles,
+      count: own.length,
+    };
   }
 
   // Each texture's tiles: the tile's number and, packed, its piece and how it is drawn.
@@ -273,6 +332,23 @@ export class GroundLayer {
     gl.bindVertexArray(null);
   }
 
+  /** Draws how far the ground is from the sun, whose view this is; nothing in Classic. */
+  cast(viewProjection: mat4): void {
+    const { gl, terrain, casting } = this;
+    if (!casting) return;
+    const { uniforms } = casting;
+    gl.useProgram(casting.program);
+    gl.uniformMatrix4fv(uniforms.viewProjection ?? null, false, viewProjection);
+    gl.uniform2i(uniforms.size ?? null, terrain.columns, terrain.rows);
+    gl.uniform2f(uniforms.origin ?? null, terrain.left, terrain.bottom);
+    gl.uniform1i(uniforms.heights ?? null, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.heights);
+    gl.bindVertexArray(casting.vao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, casting.count);
+    gl.bindVertexArray(null);
+  }
+
   // The strip's corners as lines, bound to the vertex array in use (which keeps it).
   private wireLines(): { buffer: WebGLBuffer; count: number } {
     const { gl } = this;
@@ -290,6 +366,11 @@ export class GroundLayer {
   dispose(): void {
     const { gl } = this;
     if (this.wire) gl.deleteBuffer(this.wire.buffer);
+    if (this.casting) {
+      gl.deleteBuffer(this.casting.tiles);
+      gl.deleteVertexArray(this.casting.vao);
+      gl.deleteProgram(this.casting.program);
+    }
     for (const pass of this.passes) {
       gl.deleteBuffer(pass.instances);
       for (const sheet of Object.values(pass.sheets)) gl.deleteTexture(sheet);

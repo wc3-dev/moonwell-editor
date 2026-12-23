@@ -5,8 +5,9 @@
  * they are and with their normal maps, so steep ground darkens itself (seen in 3.0.1).
  */
 import type { mat4 } from "gl-matrix";
-import { type Behind, depthGlsl, depthUniforms } from "./behind.ts";
+import { depthGlsl, depthUniforms, setDepth } from "./behind.ts";
 import { fullScreen, program } from "./program.ts";
+import type { Target } from "./target.ts";
 
 /**
  * How far around it looks, in the map's units, how much of the way to it something must rise over the surface to count,
@@ -107,10 +108,10 @@ export class Occlusion {
     this.nothing = gl.createVertexArray();
   }
 
-  /** Darkens the canvas, by the depth and ways of facing in `behind`; leaves the canvas bound. */
-  draw(viewProjection: mat4, behind: Behind): void {
+  /** Darkens what is drawn into `target`, by the copies of its depth and the ways it faces. */
+  draw(viewProjection: mat4, target: Target): void {
     const { gl } = this;
-    this.fit(...behind.size);
+    this.fit(...target.size);
     const [one = null, two = null] = this.textures;
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.BLEND);
@@ -118,16 +119,16 @@ export class Occlusion {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
 
     gl.useProgram(this.measure);
-    behind.bindDepth(this.measureUniforms, viewProjection);
+    setDepth(gl, this.measureUniforms, target, viewProjection);
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, behind.facing);
+    gl.bindTexture(gl.TEXTURE_2D, target.facing);
     gl.uniform1i(this.measureUniforms.facing ?? null, 1);
     gl.uniform1f(this.measureUniforms.across ?? null, pixelsAcross(viewProjection, this.size[0]));
     this.onto(one);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.useProgram(this.blur);
-    behind.bindDepth(this.blurUniforms, viewProjection);
+    setDepth(gl, this.blurUniforms, target, viewProjection);
     gl.activeTexture(gl.TEXTURE1);
     gl.uniform1i(this.blurUniforms.measured ?? null, 1);
     const ways = rounds.flatMap((step): [number, number][] => [
@@ -139,7 +140,7 @@ export class Occlusion {
       gl.bindTexture(gl.TEXTURE_2D, from);
       gl.uniform2i(this.blurUniforms.along ?? null, ...way);
       if (index === ways.length - 1) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        target.goOn();
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ZERO, gl.SRC_COLOR);
       } else {

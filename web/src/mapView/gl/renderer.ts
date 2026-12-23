@@ -10,8 +10,7 @@ import type { Layers } from "../layers.ts";
 import { shorePieces } from "../shore.ts";
 import { edgesOf, type Terrain } from "../terrain.ts";
 import { type Batch, cliffBatches, shoreBatches, thingBatches } from "./batches.ts";
-import { Behind } from "./behind.ts";
-import { clearCanvas, makeSolid, setBlending } from "./canvas.ts";
+import { setBlending } from "./canvas.ts";
 import { type DecalKind, DecalLayer, pavingOf, shadowStrength, shadowsOf } from "./decals.ts";
 import { fogAt, onBlended } from "./fog.ts";
 import { FogPass } from "./fogPass.ts";
@@ -30,9 +29,10 @@ import {
   pathingMask,
 } from "./overlay.ts";
 import { PickPass } from "./pickPass.ts";
-import { PictureTarget, pictureView } from "./picture.ts";
+import { pictureOf, pictureView } from "./picture.ts";
 import { ShadowMap, shadowReach, sunView } from "./shadows.ts";
 import { dropSky, makeSky, plainSky, skyTurn } from "./sky.ts";
+import { Target } from "./target.ts";
 import { makeGroundTexture, makeTexture, tiles } from "./textures.ts";
 import { ripplesPath, WaterLayer } from "./water.ts";
 
@@ -69,6 +69,9 @@ const everyPart: readonly Part[] = ["solid", "blended"];
 const isCliff = ({ cliff }: Batch): boolean => cliff;
 const isShore = (batch: Batch): boolean => !isCliff(batch);
 
+/** The colour around the map. */
+const around = [0.05, 0.05, 0.07] as const;
+
 /** The axes of the camera that looks straight down (see `towardCamera`). */
 const fromAbove = mat3.fromValues(0, 0, 1, 1, 0, 0, 0, 1, 0);
 
@@ -100,8 +103,8 @@ export class MapRenderer {
   /** Classic's shadow pictures of units and items, on the ground and on the water; none in HD and Definitive Edition, which cast shadows instead. */
   private readonly unitShadows: DecalLayer | null;
   private readonly waterShadows: DecalLayer | null;
-  /** What lies behind the water, for HD's and Definitive Edition's; null in Classic, whose water only lies over it. */
-  private readonly behind: Behind | null;
+  /** What a frame is drawn into. HD's and Definitive Edition's water reads what lies behind it from there; Classic's only lies over it. */
+  private readonly target: Target;
   /** The dark where surfaces meet, in HD and Definitive Edition. */
   private readonly occlusion: Occlusion | null;
   /** The fog over what is solid; null in Classic, where each surface has it in its own shader. */
@@ -128,7 +131,7 @@ export class MapRenderer {
     this.paving = new DecalLayer(gl, terrain);
     this.unitShadows = pbr ? null : new DecalLayer(gl, terrain, shadowStrength);
     this.waterShadows = pbr ? null : new DecalLayer(gl, terrain, shadowStrength, scene.water);
-    this.behind = pbr ? new Behind(gl) : null;
+    this.target = new Target(gl, pbr);
     this.occlusion = pbr ? new Occlusion(gl) : null;
     this.fogPass = pbr ? new FogPass(gl) : null;
     this.terrainLight = lighting(scene.lights.terrain, pbr, "terrain");
@@ -206,11 +209,9 @@ export class MapRenderer {
     const shadow = this.drawShadows(view);
     const from = eye(view);
     const fog = layers.fog && scene.fog ? fogAt(scene.fog, this.pbr, from) : null;
-    const behind = layers.lighting || fog || (layers.water && this.water.wet) ? this.behind : null;
-    behind?.drawDepth(width, height, () => this.drawSolid(matrix));
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, width, height);
-    clearCanvas(gl, 0.05, 0.05, 0.07);
+    const { target } = this;
+    const { faces } = target;
+    target.begin(width, height, around);
 
     const frame = { unlit: !layers.lighting, fog: this.pbr ? null : fog, eye: from, shadow };
     // Without light, to work on it, all of the map shows.
@@ -224,7 +225,8 @@ export class MapRenderer {
     };
     if (layers.terrain) {
       this.ground.draw(matrix, surface);
-      this.terrainModels.draw(matrix, surface, everyPart, isCliff);
+      this.terrainModels.draw(matrix, surface, everyPart, isCliff, faces);
+      faces(false);
       if (layers.kinds.has("unit")) this.paving.draw(matrix, surface);
       if (layers.shadows) this.unitShadows?.draw(matrix, surface);
     }
@@ -234,11 +236,14 @@ export class MapRenderer {
       dark: this.pbr ? { ...dark, shadows: false } : null,
       wireframe: layers.wireframe,
     };
-    this.things.draw(matrix, unitLight, ["solid"], this.shows);
+    this.things.draw(matrix, unitLight, ["solid"], this.shows, faces);
+    faces(false);
+    const behind = this.pbr && (layers.lighting || fog || this.wet) ? target : null;
+    behind?.copyShape();
     if (behind && layers.lighting) this.occlusion?.draw(matrix, behind);
     this.markers.draw(matrix);
     this.marks.draw(matrix, layers.regions, layers.cameras, layers.bounds);
-    if (layers.water) behind?.copyColor();
+    if (this.wet) behind?.copyColor();
     if (behind && fog) this.fogPass?.draw(matrix, behind, fog);
     if (layers.water) {
       const light = this.onWater({ ...surface, fog, wireframe: false });
@@ -250,7 +255,7 @@ export class MapRenderer {
     gl.disable(gl.DEPTH_TEST);
     this.highlight.draw(matrix);
     gl.enable(gl.DEPTH_TEST);
-    makeSolid(gl);
+    target.show();
     this.rest();
   }
 
@@ -285,35 +290,28 @@ export class MapRenderer {
     const { gl } = this;
     const view = pictureView(edgesOf(this.shown.terrain), size);
     this.things.camera = fromAbove;
-    const target = new PictureTarget(gl, size);
-    const inView = () => gl.viewport(view.x, view.y, view.width, view.height);
-    target.begin();
-    inView();
+    const target = new Target(gl, this.pbr);
+    const { faces } = target;
+    target.begin(size, size, [0, 0, 0]);
+    gl.viewport(view.x, view.y, view.width, view.height);
     const still = { shadow: this.noSun(), overlay: null, fog: null, eye: view.eye };
     const dark = { ...this.ground.dark, shadows: !this.pbr, outside: false, faint: false };
     const surface = { ...this.terrainLight, ...still, dark };
     this.ground.draw(view.matrix, surface);
-    this.terrainModels.draw(view.matrix, surface, everyPart, isCliff);
+    this.terrainModels.draw(view.matrix, surface, everyPart, isCliff, faces);
     const unitLight = { ...this.unitLight, ...still };
     const lasting = ({ kind }: Batch) => kind === "doodad" || kind === "destructable";
-    this.things.draw(view.matrix, unitLight, ["solid"], lasting);
-    const behind = this.water.wet ? this.behind : null;
-    if (behind) {
-      target.resolve();
-      behind.drawDepth(size, size, () => {
-        inView();
-        this.drawSolid(view.matrix);
-      });
-      target.read();
-      behind.copyColor();
-      target.goOn();
-      inView();
-    }
+    this.things.draw(view.matrix, unitLight, ["solid"], lasting, faces);
+    faces(false);
+    const behind = this.pbr && this.water.wet ? target : null;
+    behind?.copyShape();
+    behind?.copyColor();
     this.water.draw(view.matrix, this.onWater(surface), behind);
     this.things.draw(view.matrix, unitLight, ["blended"], lasting);
-    target.resolve();
+    const pixels = target.pixels();
+    target.dispose();
     this.rest();
-    return target.taken();
+    return pictureOf(pixels, size);
   }
 
   dispose(): void {
@@ -329,7 +327,7 @@ export class MapRenderer {
       this.paving,
       this.unitShadows,
       this.waterShadows,
-      this.behind,
+      this.target,
       this.occlusion,
       this.fogPass,
       this.ground,
@@ -348,6 +346,11 @@ export class MapRenderer {
   // What loads between two pictures is made at the texture unit in hand: the first, which every pass binds for itself.
   private rest(): void {
     this.gl.activeTexture(this.gl.TEXTURE0);
+  }
+
+  // Whether there is water that shows.
+  private get wet(): boolean {
+    return this.shown.layers.water && this.water.wet;
   }
 
   private readonly shows = ({ kind }: Batch): boolean => !kind || this.shown.layers.kinds.has(kind);
@@ -399,28 +402,13 @@ export class MapRenderer {
     return { ...surface, toward, color, ambient, sky, skyTurn, skyStrength, skyGain };
   }
 
-  // The ground, cliffs and things that show, for their depth and the ways they face, without the shadow map, which may be being drawn.
-  private drawSolid(matrix: mat4): void {
-    const shadow = this.noSun();
-    if (this.shown.layers.terrain) {
-      this.ground.draw(matrix, { ...this.terrainLight, shadow, facing: true });
-      this.terrainModels.draw(
-        matrix,
-        { ...this.terrainLight, shadow, facing: true },
-        ["shape"],
-        isCliff,
-      );
-    }
-    this.things.draw(matrix, { ...this.unitLight, shadow, facing: true }, ["shape"], this.shows);
-  }
-
   // A light with no shadows: the empty map stands in, as a sampler of shadows must have one to read.
   private noSun(): Shadow {
     return { texture: this.noShadow.texture, matrix: mat4.create(), on: false };
   }
 
   // The sun's view of the ground, cliffs and models around the camera's target, into the shadow map, which the frame's
-  // lights then read. Drawn with the empty map bound, so the map is not read while it is drawn.
+  // lights then read.
   private drawShadows(view: View): Shadow {
     const { layers } = this.shown;
     const map = this.shadowMap;
@@ -429,7 +417,11 @@ export class MapRenderer {
     // All shadows fall by the units' light, the ground's own too, which Reforged turns another way (seen in 3.0.1).
     const matrix = sunView(target, this.unitLight.toward, shadowReach(view.distance));
     map.begin();
-    this.drawSolid(matrix);
+    if (layers.terrain) {
+      this.ground.cast(matrix);
+      this.terrainModels.cast(matrix, isCliff);
+    }
+    this.things.cast(matrix, this.shows);
     map.end();
     return { texture: map.texture, matrix, on: true };
   }

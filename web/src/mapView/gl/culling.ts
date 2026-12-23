@@ -1,7 +1,7 @@
 /**
- * Which copies of a model a view can see: each copy's place tested against the view's six planes, `reach` (the model's
- * size, times the copy's scale) beyond them still counted in, so a pass draws only what it can show: a map's
- * thousands of HD trees drawn twice a frame, for the screen and the sun, were too slow. Copies keep their order.
+ * Which copies of a model a view can see: each copy's place tested against the view's six planes, the model's reach (times
+ * the copy's scale) beyond them still counted in, so a pass draws only what it can show: a map's thousands of HD trees drawn
+ * twice a frame, for the screen and the sun, were too slow.
  */
 import type { mat4 } from "gl-matrix";
 import type { Animation } from "../model/animation.ts";
@@ -36,57 +36,55 @@ export function reliefReach(relief: Float32Array): number {
   return most;
 }
 
-// The frustum's planes, a, b, c, d each, the normal a, b, c of unit length pointing inward (Gribb and Hartmann).
-function planes(m: mat4): number[][] {
+/** The six planes that bound what a view sees, four numbers each: the normal, of unit length and pointing inward, and how far. */
+export function planesOf(m: mat4): Float32Array {
   const row = (r: number) => [m[r] ?? 0, m[4 + r] ?? 0, m[8 + r] ?? 0, m[12 + r] ?? 0];
-  const [r0, r1, r2, r3] = [row(0), row(1), row(2), row(3)];
-  const combine = (a: number[], b: number[], sign: number) => {
-    const plane = a.map((value, i) => value + sign * (b[i] ?? 0));
+  const last = row(3);
+  const sides = new Float32Array(24);
+  // Each is the last row with another added or taken away (Gribb and Hartmann).
+  for (let side = 0; side < 6; side++) {
+    const other = row(side >> 1);
+    const sign = side % 2 === 0 ? 1 : -1;
+    const plane = last.map((value, i) => value + sign * (other[i] ?? 0));
     const length = Math.hypot(plane[0] ?? 0, plane[1] ?? 0, plane[2] ?? 0) || 1;
-    return plane.map((value) => value / length);
-  };
-  return [
-    combine(r3, r0, 1),
-    combine(r3, r0, -1),
-    combine(r3, r1, 1),
-    combine(r3, r1, -1),
-    combine(r3, r2, 1),
-    combine(r3, r2, -1),
-  ];
+    sides.set(
+      plane.map((value) => value / length),
+      side * 4,
+    );
+  }
+  return sides;
 }
 
-/**
- * The copies among the first `count` of `instances` that `viewProjection` can see, their instance data packed in order
- * into `out` (made when not given or too small), and how many.
- */
+/** How far each copy of a model reaches from its place: as far as the model, times the copy's scale. */
+export function radiiOf(instances: Float32Array, count: number, reach: number): Float32Array {
+  return Float32Array.from({ length: count }, (_, copy) => {
+    const at = copy * instanceFloats;
+    const long = (axis: number) =>
+      Math.hypot(...instances.subarray(at + axis * 4, at + axis * 4 + 3));
+    return reach * Math.max(long(0), long(1), long(2));
+  });
+}
+
+/** Puts in `kept` which of a model's copies, one for each of `radii`, a view with these planes sees, in order; gives how many. */
 export function seen(
   instances: Float32Array,
-  count: number,
-  viewProjection: mat4,
-  reach: number,
-  out?: Float32Array,
-): { instances: Float32Array; count: number } {
-  const target =
-    out && out.length >= count * instanceFloats ? out : new Float32Array(count * instanceFloats);
-  const sides = planes(viewProjection);
-  let kept = 0;
-  for (let i = 0; i < count; i++) {
-    const at = i * instanceFloats;
-    const x = instances[at + 12] ?? 0;
-    const y = instances[at + 13] ?? 0;
-    const z = instances[at + 14] ?? 0;
-    const scale = Math.max(
-      Math.hypot(instances[at] ?? 0, instances[at + 1] ?? 0, instances[at + 2] ?? 0),
-      Math.hypot(instances[at + 4] ?? 0, instances[at + 5] ?? 0, instances[at + 6] ?? 0),
-      Math.hypot(instances[at + 8] ?? 0, instances[at + 9] ?? 0, instances[at + 10] ?? 0),
-    );
-    const r = reach * scale;
-    const inside = sides.every(([a = 0, b = 0, c = 0, d = 0]) => a * x + b * y + c * z + d >= -r);
-    if (!inside) continue;
-    // Number by number: a view of each copy would be garbage made every frame.
-    const to = kept * instanceFloats;
-    for (let k = 0; k < instanceFloats; k++) target[to + k] = instances[at + k] ?? 0;
-    kept++;
+  radii: Float32Array,
+  sides: Float32Array,
+  kept: Uint32Array,
+): number {
+  let count = 0;
+  for (let copy = 0; copy < radii.length; copy++) {
+    const at = copy * instanceFloats + 12;
+    const x = instances[at] ?? 0;
+    const y = instances[at + 1] ?? 0;
+    const z = instances[at + 2] ?? 0;
+    const near = -(radii[copy] ?? 0);
+    let inside = true;
+    for (let side = 0; inside && side < 24; side += 4) {
+      const [a = 0, b = 0] = [sides[side], sides[side + 1]];
+      inside = a * x + b * y + (sides[side + 2] ?? 0) * z + (sides[side + 3] ?? 0) >= near;
+    }
+    if (inside) kept[count++] = copy;
   }
-  return { instances: target, count: kept };
+  return count;
 }

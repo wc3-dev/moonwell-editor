@@ -3,10 +3,11 @@
  * game does: after the dark where surfaces meet (occlusion.ts), and not where there is no surface at all.
  */
 import type { mat4 } from "gl-matrix";
-import { type Behind, depthGlsl, depthUniforms } from "./behind.ts";
+import { depthGlsl, depthUniforms, setDepth } from "./behind.ts";
 import { canvasGlsl } from "./canvas.ts";
 import { type FogAt, fogGlsl, fogUniforms, setFogUniforms } from "./fog.ts";
 import { fullScreen, program } from "./program.ts";
+import type { Target } from "./target.ts";
 
 const fragment = `#version 300 es
 precision highp float;
@@ -37,11 +38,11 @@ export class FogPass {
     this.nothing = gl.createVertexArray();
   }
 
-  /** Lays the fog over the canvas, by the depth in `behind`. */
-  draw(viewProjection: mat4, behind: Behind, fog: FogAt): void {
+  /** Lays the fog over what is drawn into `target`, by the copy of its depth. */
+  draw(viewProjection: mat4, target: Target, fog: FogAt): void {
     const { gl } = this;
     gl.useProgram(this.program);
-    behind.bindDepth(this.uniforms, viewProjection);
+    setDepth(gl, this.uniforms, target, viewProjection);
     setFogUniforms(gl, this.uniforms, fog);
     gl.bindVertexArray(this.nothing);
     gl.disable(gl.DEPTH_TEST);

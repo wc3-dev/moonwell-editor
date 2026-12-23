@@ -1,32 +1,22 @@
 /** The models and textures on the graphics card, each loaded once however many batches draw it. */
 import type { GraphicsMode } from "../../bridge/index.ts";
 import type { LayerTexture } from "../model/layers.ts";
-import { loadModel, type MapModel, type Pose } from "../model/model.ts";
-import { attributes } from "./modelShader.ts";
+import { loadModel, type MapGeoset, type MapModel, type Pose } from "../model/model.ts";
 import { particleCorners, slotFloats } from "./particles.ts";
+import { attributes } from "./posed.ts";
 import { floatTexture } from "./program.ts";
 import { isClear, makeTexture } from "./textures.ts";
 
-/** A geoset's vertices on the card. */
-export type GeosetBuffers = {
-  positions: WebGLBuffer;
-  normals: WebGLBuffer;
-  tangents: WebGLBuffer | null;
-  coordinates: WebGLBuffer[];
-  bones: WebGLBuffer;
-  weights: WebGLBuffer;
-  indices: WebGLBuffer;
-};
+/** A geoset on the card: its vertices, and the triangles between them. */
+export type GeosetBuffers = { vao: WebGLVertexArrayObject; triangles: WebGLBuffer };
 
 /** An emitter's particles on the card: their corners, how many indices make their triangles, and when each is born. */
-export type EmitterBuffers = {
-  corners: WebGLBuffer;
-  indices: WebGLBuffer;
-  count: number;
-  births: WebGLTexture;
-};
+export type EmitterBuffers = { vao: WebGLVertexArrayObject; count: number; births: WebGLTexture };
 
-/** A model on the card: its geosets' vertices and its emitters' particles, in the model's order, and its animation's frames, a row each. */
+/**
+ * A model on the card: its geosets' vertices and its emitters' particles, in the model's order, and its animation's frames, a
+ * row each.
+ */
 export type StoredModel = {
   model: MapModel;
   buffers: GeosetBuffers[];
@@ -40,6 +30,7 @@ export class ModelStore {
   private readonly models = new Map<string, Promise<StoredModel | null>>();
   private readonly files = new Map<string, Promise<WebGLTexture | null>>();
   private readonly buffers: WebGLBuffer[] = [];
+  private readonly arrays: WebGLVertexArrayObject[] = [];
   private readonly frames: WebGLTexture[] = [];
   /** The textures that show nothing anywhere. */
   private readonly clear = new WeakSet<WebGLTexture>();
@@ -111,29 +102,61 @@ export class ModelStore {
 
   private stored(model: MapModel): StoredModel {
     const { gl } = this;
-    const list = (data: AllowSharedBufferSource) => this.buffer(gl.ARRAY_BUFFER, data);
     const { bones, boneTexels, poses, poseFrames, looks, values, frames } = model.animation;
     return {
       model,
-      buffers: model.geosets.map((geoset) => ({
-        positions: list(geoset.positions),
-        normals: list(geoset.normals),
-        tangents: geoset.tangents && list(geoset.tangents),
-        coordinates: geoset.coordinates.map((set) => list(set)),
-        bones: list(geoset.bones),
-        weights: list(geoset.weights),
-        indices: this.buffer(gl.ELEMENT_ARRAY_BUFFER, geoset.indices),
-      })),
+      buffers: model.geosets.map((geoset) => this.geoset(geoset)),
       emitters: model.emitters.map((emitter) => {
         const { corners, indices } = particleCorners(emitter);
-        const made = this.buffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+        const vao = this.array([[attributes.position, corners, slotFloats]]);
+        this.buffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+        gl.bindVertexArray(null);
         const births = floatTexture(gl, emitter.births.length, 1, emitter.births);
         this.frames.push(births);
-        return { corners: list(corners), indices: made, count: indices.length, births };
+        return { vao, count: indices.length, births };
       }),
       poses: bones > 0 ? this.rows(bones * boneTexels, poseFrames, poses) : null,
       looks: this.rows(looks, Math.min(frames, values.length / Math.max(looks * 4, 1)), values),
     };
+  }
+
+  // A vertex array of a geoset.
+  private geoset(geoset: MapGeoset): GeosetBuffers {
+    const { gl } = this;
+    const { positions, normals, tangents, coordinates, bones, weights, indices } = geoset;
+    const [first = new Float32Array(), second = first] = coordinates;
+    const vao = this.array([
+      [attributes.position, positions, 3],
+      [attributes.normal, normals, 3],
+      ...(tangents ? [[attributes.tangent, tangents, 4] as const] : []),
+      [attributes.coordinates, first, 2],
+      [attributes.moreCoordinates, second, 2],
+    ]);
+    this.buffer(gl.ARRAY_BUFFER, bones);
+    gl.enableVertexAttribArray(attributes.bones);
+    gl.vertexAttribIPointer(attributes.bones, 4, gl.UNSIGNED_SHORT, 0, 0);
+    this.buffer(gl.ARRAY_BUFFER, weights);
+    gl.enableVertexAttribArray(attributes.weights);
+    gl.vertexAttribPointer(attributes.weights, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+    const triangles = this.buffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+    gl.bindVertexArray(null);
+    return { vao, triangles };
+  }
+
+  // A vertex array with these lists of numbers at these places, so many a vertex; it stays bound.
+  private array(
+    lists: readonly (readonly [place: number, numbers: Float32Array, size: number])[],
+  ): WebGLVertexArrayObject {
+    const { gl } = this;
+    const vao = gl.createVertexArray();
+    this.arrays.push(vao);
+    gl.bindVertexArray(vao);
+    for (const [place, numbers, size] of lists) {
+      this.buffer(gl.ARRAY_BUFFER, numbers);
+      gl.enableVertexAttribArray(place);
+      gl.vertexAttribPointer(place, size, gl.FLOAT, false, 0, 0);
+    }
+    return vao;
   }
 
   private buffer(target: number, data: AllowSharedBufferSource): WebGLBuffer {
@@ -163,75 +186,9 @@ export class ModelStore {
   dispose(): void {
     const { gl } = this;
     this.stopped = true;
+    for (const array of this.arrays) gl.deleteVertexArray(array);
     for (const buffer of this.buffers) gl.deleteBuffer(buffer);
     for (const texture of this.frames) gl.deleteTexture(texture);
     for (const file of this.files.values()) void file.then((made) => gl.deleteTexture(made));
-  }
-}
-
-/** The numbers an instance has for each attribute: where they begin, and how many. */
-const perCopy = [
-  ...[0, 1, 2, 3].map((column) => [attributes.matrix + column, 4, column * 4] as const),
-  [attributes.tint, 3, 16],
-  [attributes.team, 3, 19],
-  [attributes.number, 1, 22],
-] as const;
-
-/** A vertex array of a geoset's vertices and a batch's copies, `stride` numbers each. */
-export function vertexArray(
-  gl: WebGL2RenderingContext,
-  buffers: GeosetBuffers,
-  copies: WebGLBuffer | null,
-  stride: number,
-): WebGLVertexArrayObject {
-  const made = gl.createVertexArray();
-  gl.bindVertexArray(made);
-  const list = (place: number, buffer: WebGLBuffer | null | undefined, size: number) => {
-    if (!buffer) return;
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.enableVertexAttribArray(place);
-    gl.vertexAttribPointer(place, size, gl.FLOAT, false, 0, 0);
-  };
-  list(attributes.position, buffers.positions, 3);
-  list(attributes.normal, buffers.normals, 3);
-  list(attributes.tangent, buffers.tangents, 4);
-  list(attributes.coordinates, buffers.coordinates[0], 2);
-  list(attributes.moreCoordinates, buffers.coordinates[1] ?? buffers.coordinates[0], 2);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.bones);
-  gl.enableVertexAttribArray(attributes.bones);
-  gl.vertexAttribIPointer(attributes.bones, 4, gl.UNSIGNED_SHORT, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffers.weights);
-  gl.enableVertexAttribArray(attributes.weights);
-  gl.vertexAttribPointer(attributes.weights, 4, gl.UNSIGNED_BYTE, true, 0, 0);
-  bindCopies(gl, copies, stride);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
-  gl.bindVertexArray(null);
-  return made;
-}
-
-/** A vertex array of an emitter's particles and a batch's copies, `stride` numbers each. */
-export function particleArray(
-  gl: WebGL2RenderingContext,
-  { corners, indices }: EmitterBuffers,
-  copies: WebGLBuffer | null,
-  stride: number,
-): WebGLVertexArrayObject {
-  const made = gl.createVertexArray();
-  gl.bindVertexArray(made);
-  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
-  gl.enableVertexAttribArray(attributes.position);
-  gl.vertexAttribPointer(attributes.position, slotFloats, gl.FLOAT, false, 0, 0);
-  bindCopies(gl, copies, stride);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
-  gl.bindVertexArray(null);
-  return made;
-}
-
-function bindCopies(gl: WebGL2RenderingContext, copies: WebGLBuffer | null, stride: number): void {
-  gl.bindBuffer(gl.ARRAY_BUFFER, copies);
-  for (const [place, size, from] of perCopy) {
-    gl.enableVertexAttribArray(place);
-    gl.vertexAttribPointer(place, size, gl.FLOAT, false, stride * 4, from * 4);
-    gl.vertexAttribDivisor(place, 1);
   }
 }
