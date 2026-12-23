@@ -74,7 +74,7 @@ export class TerrainEditor {
     this.#things = new FromMap(shell, ["terrain", "objects"], messages.things);
     this.#pathing = new FromMap(shell, ["terrain"], () => bytes("terrain", "pathing", {}));
     this.view = new MapView({
-      file: (path, mode) => address("assets", "file", { path, mode }),
+      file: (path, { mode, tileset }) => address("assets", "file", { path, mode, tileset }),
       moved: () => {
         this.seen = this.view.seen;
       },

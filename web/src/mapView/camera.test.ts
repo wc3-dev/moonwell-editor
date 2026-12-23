@@ -40,6 +40,24 @@ describe("viewProjection", () => {
   });
 });
 
+describe("what is too near to see", () => {
+  it("ends at the game's 100 from its own distance on, and nearer as the camera is nearer", () => {
+    const depth = (distance: number, from: number) => {
+      const matrix = viewProjection({ ...down, distance }, 800, 600);
+      const [, , z = 0, w = 1] = vec4.transformMat4(
+        vec4.create(),
+        [100, 200, distance - from, 1],
+        matrix,
+      );
+      return z / w;
+    };
+    expect(depth(1650, 100)).toBeCloseTo(-1, 3);
+    expect(depth(8000, 100)).toBeCloseTo(-1, 3);
+    expect(depth(400, 25)).toBeCloseTo(-1, 3);
+    expect(depth(200, 12.5)).toBeCloseTo(-1, 3);
+  });
+});
+
 describe("moving the camera", () => {
   it("pans along the ground the way it looks", () => {
     const north = panned({ ...down, yaw: 0 }, 0, 50);

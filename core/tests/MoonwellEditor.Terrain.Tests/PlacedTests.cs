@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 using System.Text.RegularExpressions;
+using War3Net.Build.Environment;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 using Xunit.Abstractions;
@@ -44,9 +45,10 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         {
             var things = map.Part<TerrainPart>().Things(TestGame.Files, mode);
 
-            // A model the map's own data names may be missing (Forgotten Hollow's 3DPoint.mdl); a standard one may not.
+            // A model the map's own data names may be missing (Forgotten Hollow's 3DPoint.mdl); a standard one may not, though
+            // some are only in another mode's files (its spiderwebs in Definitive Edition's).
             var missing = things.Where(thing => thing.Model != null).DistinctBy(thing => (thing.Kind, thing.TypeId, thing.Model))
-                .Where(thing => !Found(thing.Model!, mode) && !OwnModel(thing)).Select(thing => thing.Model!).ToList();
+                .Where(thing => !Found(thing.Model!) && !OwnModel(thing)).Select(thing => thing.Model!).ToList();
             output.WriteLine($"{mode}: {things.Count} things, {things.Count(thing => thing.Model == null)} markers"
                 + (missing.Count > 0 ? "; missing " + string.Join(", ", missing.Take(10)) : ""));
             Assert.NotEmpty(things);
@@ -54,7 +56,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         }
 
         // The game's file, or the map's import (named .mdl in object data, kept as .mdx).
-        bool Found(string model, GraphicsMode mode) => TestGame.Files.File(model, mode) != null
+        bool Found(string model) => Enum.GetValues<GraphicsMode>().Any(mode => TestGame.Files.File(model, mode) != null)
             || map.Store.ReadImport(model) != null || map.Store.ReadImport(Path.ChangeExtension(model, ".mdx")) != null;
 
         bool OwnModel(PlacedThing thing)
@@ -160,25 +162,51 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal("gg_dest_YT16_0001", bridge.Ref);
     }
 
-    // Where the game put them (2026-10-27 and 2026-11-02): YT16 (fixed 0) goes 32 from 0 along x, and below 0 that is west.
-    // LT06 (fixed 90, the same texture) is the other way round.
+    // Where CreateDestructable put them (2026-10-27 and 2026-11-02): YT16 (fixed 0) goes 32 from 0 along x, and below 0 that
+    // is west. LT06 (fixed 90, the same texture) is the other way round. The trees and the crate are of a map's file and as
+    // placed as usual, in state 2 and 6 (measured in 3.0.1).
     [InstallTheory]
-    [InlineData("YT16", -1536f, 0f, -1568f, 0f)]
-    [InlineData("YT16", 1536f, 0f, 1568f, 0f)]
-    [InlineData("YT16", 2600f, 1200f, 2592f, 1152f)]
-    [InlineData("YT16", 2600f, -1200f, 2592f, -1152f)]
-    [InlineData("LT06", 100f, 100f, 64f, 96f)]
-    [InlineData("LT06", -100f, -100f, -64f, -96f)]
-    public void A_fixed_rotation_bridge_goes_on_the_games_grid(string type, float x, float y, float atX, float atY)
+    [InlineData("YT16", -1536f, 0f, -1568f, 0f, 0)]
+    [InlineData("YT16", 1536f, 0f, 1568f, 0f, 0)]
+    [InlineData("YT16", 2600f, 1200f, 2592f, 1152f, 0)]
+    [InlineData("YT16", 2600f, -1200f, 2592f, -1152f, 0)]
+    [InlineData("LT06", 100f, 100f, 64f, 96f, 0)]
+    [InlineData("LT06", -100f, -100f, -64f, -96f, 0)]
+    [InlineData("LTlt", -4470f, -2870f, -4416f, -2816f, 2)]
+    [InlineData("LTcr", 1753f, -2535f, 1728f, -2496f, 6)]
+    [InlineData("LTlt", 2295f, -2825f, 2240f, -2816f, 6)]
+    public void A_destructable_goes_on_the_grid_toward_0(string type, float x, float y, float atX, float atY, int state)
     {
         using var made = new MadeMap();
         var placed = Doodad(type);
-        placed.Position = new Vector3(x, y, 0);
+        (placed.Position, placed.State) = (new Vector3(x, y, 0), (DoodadState)state);
         made.Put(placed);
 
         var bridge = Assert.Single(made.Things());
 
         Assert.Equal((atX, atY), (bridge.X, bridge.Y));
+    }
+
+    // Where the game put those the file has solid only in part (state 3 and 7; measured in 3.0.1): on the nearest place of
+    // the same grid. A bridge at 0 stood at 32 (2026-10-27).
+    [InstallTheory]
+    [InlineData("LTlt", -1462f, -2870f, -1472f, -2880f)]
+    [InlineData("YT16", 0f, 0f, 32f, 0f)]
+    [InlineData("ATg1", 1208f, 845f, 1216f, 832f)]
+    [InlineData("ATg3", 2759.8f, 845f, 2752f, 832f)]
+    [InlineData("BTtw", 2537.7f, -7222.9f, 2560f, -7232f)]
+    [InlineData("CTtr", -2981.7f, -4009.6f, -3008f, -4032f)]
+    [InlineData("ZTd1", 5577.1f, 5653f, 5568f, 5632f)]
+    public void A_destructable_of_state_3_goes_on_the_nearest_place_of_the_grid(string type, float x, float y, float atX, float atY)
+    {
+        using var made = new MadeMap();
+        var placed = Doodad(type);
+        (placed.Position, placed.State) = (new Vector3(x, y, 0), DoodadState.Normal | DoodadState.NonSolidVisible);
+        made.Put(placed);
+
+        var thing = Assert.Single(made.Things());
+
+        Assert.Equal((atX, atY), (thing.X, thing.Y));
     }
 
     // A tree's texture is 4 cells across, a barrel's 2 (seen in the game, 2026-11-08).
@@ -207,16 +235,112 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     }
 
     [InstallFact]
+    public void A_destructable_without_life_is_dead_and_a_doodad_never()
+    {
+        using var made = new MadeMap();
+        var (stump, tree, rock) = (Doodad("LTlt"), Doodad("LTlt"), Doodad("LRrk"));
+        (stump.Life, tree.Life, rock.Life) = (0, 1, 0);
+        made.Put(stump, tree, rock);
+
+        Assert.Equal([true, false, false], made.Things().Select(thing => thing.Dead));
+    }
+
+    [Fact]
+    public void A_doodad_tilts_as_its_file_says()
+    {
+        using var made = new MadeMap(TestGame.Export);
+        var placed = Doodad("LRrk");
+        (placed.Roll, placed.Pitch) = (0.25f, -0.5f);
+        made.Put(placed);
+
+        var thing = Assert.Single(Plain(made));
+
+        Assert.Equal((0.25f, -0.5f), (thing.Roll, thing.Pitch));
+    }
+
+    // Measured in 3.0.1 on every doodad type: the file's scale kept between the type's least and most, times its default
+    // scale in the mode shown (HellscreamThrone 0.95 and 1.35, CauldronWithHeads 1.2, a fence kept at 1.2).
+    [InstallTheory]
+    [InlineData("BOth", 0.95f, GraphicsMode.Sd, 0.95f * 0.95f)]
+    [InlineData("BOth", 0.95f, GraphicsMode.Hd, 0.95f * 1.35f)]
+    [InlineData("BOth", 0.95f, GraphicsMode.De, 0.95f * 1.35f)]
+    [InlineData("LOca", 1.2f, GraphicsMode.De, 1.2f * 1.2f)]
+    [InlineData("LOca", 3f, GraphicsMode.De, 1.4f * 1.2f)]
+    [InlineData("VOfs", 1f, GraphicsMode.De, 1.2f)]
+    public void A_doodad_is_as_large_as_its_type_makes_it(string type, float placed, GraphicsMode mode, float expected)
+    {
+        using var made = new MadeMap();
+        var doodad = Doodad(type);
+        doodad.Scale = new Vector3(placed);
+        made.Put(doodad);
+
+        var thing = Assert.Single(made.Things(mode));
+
+        Assert.Equal(expected, thing.ScaleX, 4);
+        Assert.Equal((thing.ScaleX, thing.ScaleX), (thing.ScaleY, thing.ScaleZ));
+    }
+
+    // Measured in 3.0.1: a pathing texture 2 cells across (a brazier's) puts the doodad in the middle of a 64 square, one
+    // of 4 (a rock's) on its corner, whichever is nearest; a doodad without one stands where the file says (a rug).
+    [InstallTheory]
+    [InlineData("LObz", -379.3f, 7626f, -352f, 7648f)]
+    [InlineData("LRrk", -5419.4f, 7614.6f, -5440f, 7616f)]
+    [InlineData("LRrk", 3042f, 7235f, 3072f, 7232f)]
+    [InlineData("GLap", 1832f, 4421f, 1856f, 4448f)]
+    [InlineData("LOcp", 1832f, 4421f, 1832f, 4421f)]
+    public void A_doodad_with_a_pathing_texture_stands_on_the_games_grid(string type, float x, float y, float atX, float atY)
+    {
+        using var made = new MadeMap();
+        var placed = Doodad(type);
+        (placed.Position, placed.Rotation) = (new Vector3(x, y, 0), 3 * MathF.PI / 2);
+        made.Put(placed);
+
+        var thing = Assert.Single(made.Things());
+
+        Assert.Equal((atX, atY), (thing.X, thing.Y));
+    }
+
+    // Seen in 3.0.1 on doodads at seven facings: one whose pathing texture is a square of one colour (a brazier's, a rock's)
+    // faces as its file says; any other, a round one too, is turned to the nearest quarter, as its texture is.
+    [InstallTheory]
+    [InlineData("LObz", 40f, 40f)]
+    [InlineData("AOks", 230f, 230f)]
+    [InlineData("LOcp", 50f, 50f)]
+    [InlineData("LSgr", 40f, 0f)]
+    [InlineData("LSgr", 50f, 90f)]
+    [InlineData("LSgr", 160f, 180f)]
+    [InlineData("LSgr", 300f, 270f)]
+    [InlineData("AOla", 230f, 270f)]
+    [InlineData("ASv0", 100f, 90f)]
+    [InlineData("AOgs", 20f, 0f)]
+    [InlineData("LTs1", 20f, 225f)] // a ramp of a fixed facing keeps that
+    public void A_doodad_whose_pathing_texture_cannot_turn_faces_the_nearest_quarter(string type, float placed, float expected)
+    {
+        using var made = new MadeMap();
+        var doodad = Doodad(type);
+        doodad.Rotation = placed * MathF.PI / 180f;
+        made.Put(doodad);
+
+        Assert.Equal(expected * MathF.PI / 180f, Assert.Single(made.Things()).Facing, 4);
+    }
+
+    [InstallFact]
+    public void A_doodad_and_a_destructable_have_the_team_colour_their_type_says()
+    {
+        using var made = new MadeMap();
+        made.Put(Doodad("LOcp"), Doodad("LTlt"));
+
+        var things = made.Things();
+
+        Assert.Equal([24, 24], things.Select(thing => thing.Player));
+        Assert.Equal([-1, -1], things.Select(thing => thing.Owner));
+    }
+
+    [InstallFact]
     public void Units_stand_on_the_ground_plus_their_fly_height()
     {
         using var made = new MadeMap();
-        var terrain = Grids.Flat(2, 2);
-        foreach (var corner in terrain.TerrainTiles)
-        {
-            corner.Height = 1;
-        }
-
-        made.Put(terrain);
+        made.Put(Raised(1));
         made.Put(Unit("hgry"));
         var flyHeight = Number(made, ObjectKind.Unit, "hgry", "umvh");
 
@@ -245,6 +369,160 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Null(things[2].Shadow); // a town hall's shadow is baked into the map
     }
 
+    // Measured in 3.0.1 on every building: on the grid by its pathing texture, toward 0. A unit stands where it is placed.
+    [InstallTheory]
+    [InlineData("hatw", -6444f, 7587.7f, -6400f, 7552f)]
+    [InlineData("nefm", -6426f, 7161.3f, -6432f, 7136f)]
+    [InlineData("oalt", -5454.3f, 7180.5f, -5472f, 7200f)]
+    [InlineData("ndrk", 7220.4f, 5114.5f, 7168f, 5056f)]
+    [InlineData("hfoo", -6444f, 7587.7f, -6444f, 7587.7f)]
+    public void A_building_stands_on_the_games_grid(string type, float x, float y, float atX, float atY)
+    {
+        using var made = new MadeMap();
+        var placed = Unit(type);
+        placed.Position = new Vector3(x, y, 0);
+        made.Put(placed);
+
+        var building = Assert.Single(made.Things());
+
+        Assert.Equal((atX, atY), (building.X, building.Y));
+    }
+
+    // Seen in 3.0.1 on a slope: without the state's flag for it the file's z does not count.
+    [InstallFact]
+    public void A_doodad_stands_on_the_ground_unless_its_state_says_the_file_has_its_height()
+    {
+        using var made = new MadeMap();
+        made.Put(Raised(1));
+        var (rock, high, crate) = (Doodad("LRrk"), Doodad("LRrk"), Doodad("LTcr"));
+        foreach (var each in new[] { rock, high, crate })
+        {
+            each.Position = new Vector3(64, 64, 300);
+        }
+
+        high.State |= DoodadState.WithZ;
+        made.Put(rock, high, crate);
+
+        Assert.Equal([128f, 300f, 128f], made.Things().Select(thing => thing.Z));
+    }
+
+    // Seen in 3.0.1 in deep water: ships, hovering units and lily pads at its surface, flyers as high above it as above
+    // ground, and the others, a naga too, on the ground below.
+    [InstallTheory]
+    [InlineData("hbot", true)]
+    [InlineData("uban", true)]
+    [InlineData("hgry", true)]
+    [InlineData("hfoo", false)]
+    [InlineData("nmyr", false)]
+    [InlineData("AWlp", true)]
+    [InlineData("LRrk", false)]
+    public void What_floats_or_flies_goes_by_the_waters_surface(string type, bool surface)
+    {
+        using var made = new MadeMap();
+        var terrain = Grids.Flat(2, 2);
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            (corner.IsWater, corner.WaterHeight) = (true, 2);
+        }
+
+        made.Put(terrain);
+        var unit = char.IsLower(type[0]);
+        if (unit)
+        {
+            made.Put(Unit(type));
+        }
+        else
+        {
+            var doodad = Doodad(type);
+            doodad.Position = new Vector3(64, 64, 0);
+            made.Put(doodad);
+        }
+
+        var thing = Assert.Single(made.Things());
+
+        var above = unit ? Number(made, ObjectKind.Unit, type, "umvh") : 0f;
+        Assert.Equal((surface ? 256f - 89.6f : 0f) + above, thing.Z, 2);
+    }
+
+    // The ground climbs 64 in 128 to the east, 26.6 degrees. Seen in 3.0.1: a siege engine lies on a slope, a footman leans no
+    // further than the 10 degrees of its type, and a town hall stands upright.
+    [InstallTheory]
+    [InlineData("hmtt", 0f, -26.565f, 0f)]
+    [InlineData("hmtt", 90f, 0f, -26.565f)]
+    [InlineData("hmtt", 180f, 26.565f, 0f)]
+    [InlineData("hmtt", 270f, 0f, 26.565f)]
+    [InlineData("hfoo", 0f, -10f, 0f)]
+    [InlineData("hfoo", 90f, 0f, -10f)]
+    [InlineData("htow", 0f, 0f, 0f)]
+    public void A_unit_leans_with_the_ground_as_far_as_its_type_does(string type, float facing, float pitch, float roll)
+    {
+        using var made = new MadeMap();
+        made.Put(Climbing());
+        var placed = Unit(type);
+        (placed.Position, placed.Rotation) = (new Vector3(1024, 1024, 0), facing * MathF.PI / 180f);
+        made.Put(placed);
+
+        var unit = Assert.Single(made.Things());
+
+        Assert.Equal(pitch, unit.Pitch * 180f / MathF.PI, 1);
+        Assert.Equal(roll, unit.Roll * 180f / MathF.PI, 1);
+    }
+
+    // Measured in 3.0.1 on a slope of 17 degrees: a farm and a town hall, which sample the ground at 4 points 50 away, stood 15.3
+    // higher than the ground in their middle, a siege engine and a footman on it.
+    [InstallTheory]
+    [InlineData("htow", 25f)]
+    [InlineData("ncop", 25f)]
+    [InlineData("hmtt", 0f)]
+    [InlineData("hfoo", 0f)]
+    public void A_building_stands_as_high_as_the_ground_around_it(string type, float above)
+    {
+        using var made = new MadeMap();
+        made.Put(Climbing());
+        var placed = Unit(type);
+        placed.Position = new Vector3(1024, 1024, 0);
+        made.Put(placed);
+
+        var unit = Assert.Single(made.Things());
+
+        Assert.Equal((unit.X / 2f) + above, unit.Z, 1);
+    }
+
+    [InstallFact]
+    public void A_building_has_its_upgrades_animation_and_other_units_the_plain_one()
+    {
+        using var made = new MadeMap();
+        made.Put(Unit("htow"), Unit("hkee"), Unit("hcas"));
+
+        Assert.Equal(["", "upgrade first", "upgrade second"], made.Things().Select(thing => thing.Animation));
+    }
+
+    // The picture's own row is in Splats\UberSplatData.slk; its Reforged versions are in the tilesets' files alone.
+    [InstallTheory]
+    [InlineData("hhou", GraphicsMode.Sd, @"ReplaceableTextures\Splats\HumanUberSplat.blp", 110f)]
+    [InlineData("hhou", GraphicsMode.De, @"ReplaceableTextures\Splats\HumanUberSplat_diffuse.blp", 110f)]
+    [InlineData("htow", GraphicsMode.De, @"ReplaceableTextures\Splats\HumanTownHallUberSplat_diffuse.blp", 230f)]
+    public void A_building_lays_its_types_picture_on_the_ground(string type, GraphicsMode mode, string texture, float half)
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(2, 2));
+        made.Put(Unit(type), Unit("hfoo"));
+
+        var things = made.Things(mode);
+
+        Assert.Equal(new GroundPicture(texture, half), things[0].Under);
+        Assert.Null(things[1].Under);
+    }
+
+    [InstallFact]
+    public void An_item_has_the_shadow_all_items_have()
+    {
+        using var made = new MadeMap();
+        made.Put(Item("ratf"));
+
+        Assert.Equal(new UnitShadow(@"ReplaceableTextures\Shadows\Shadow.blp", 50, 50, 120, 120), Assert.Single(made.Things()).Shadow);
+    }
+
     // A name World Editor's script gives a placed thing: assigned something other than nil or null (the map's own code may
     // name things the map does not have, as Forgotten Hollow's elevator regions, checked for nil).
     [GeneratedRegex(@"\b(gg_(?:unit|item|dest|rct|cam)_\w+)\s*=\s*(?!nil\b|null\b)")]
@@ -258,6 +536,30 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
     private static float Number(MadeMap made, ObjectKind kind, string id, string field) =>
         float.Parse(Text(made, kind, id, field), CultureInfo.InvariantCulture);
+
+    // One tile of flat ground at a height, in tiles.
+    private static MapEnvironment Raised(float height)
+    {
+        var terrain = Grids.Flat(2, 2);
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            corner.Height = height;
+        }
+
+        return terrain;
+    }
+
+    // 16 by 16 tiles of ground that climbs 64 a tile to the east.
+    private static MapEnvironment Climbing()
+    {
+        var terrain = Grids.Flat(17, 17);
+        for (var corner = 0; corner < terrain.TerrainTiles.Count; corner++)
+        {
+            terrain.TerrainTiles[corner].Height = corner % 17 / 2f;
+        }
+
+        return terrain;
+    }
 
     private static UnitData Unit(string id) => new()
     {

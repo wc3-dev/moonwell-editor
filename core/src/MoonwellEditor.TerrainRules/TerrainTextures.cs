@@ -73,8 +73,12 @@ public sealed class TerrainTextures(
     /// A ground texture's file: outside Classic its HD version, the <c>_diffuse</c> file (2048 by 1024 where Classic's
     /// is 512 by 256), when the install has one, as HiveWE takes it; else the Classic one.
     /// </summary>
-    internal static string HdOrClassic(IGameFiles files, string stem, GraphicsMode mode) =>
-        mode != GraphicsMode.Sd && files.File(stem + "_diffuse.blp", mode) != null ? stem + "_diffuse.blp" : stem + ".blp";
+    /// <param name="files">The game's files.</param>
+    /// <param name="stem">The file's path without its extension.</param>
+    /// <param name="mode">The graphics mode.</param>
+    /// <param name="tileset">The letter of the tileset whose own files count too; null for the plain ones.</param>
+    public static string HdOrClassic(IGameFiles files, string stem, GraphicsMode mode, string? tileset = null) =>
+        mode != GraphicsMode.Sd && files.File(stem + "_diffuse.blp", mode, tileset) != null ? stem + "_diffuse.blp" : stem + ".blp";
 
     /// <summary>The number of the texture with this id; -1 when the map has none.</summary>
     public int IndexOf(string tileId) => All.ToList().FindIndex(texture => texture.TileId == tileId);

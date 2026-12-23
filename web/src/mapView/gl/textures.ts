@@ -249,14 +249,18 @@ function sharpAslant(gl: WebGL2RenderingContext, target: number): void {
   gl.texParameterf(target, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, most));
 }
 
-/**
- * A texture made from a file's bytes, with mipmaps; null when they cannot be read. It repeats past its edges when
- * `repeat` (a texture tiled across the world, the water's), else stops at them. With `srgb` it reads as linear colour.
- */
+/** Whether a texture repeats past its edges either way, or stops at them. */
+export type Repeats = { across: boolean; down: boolean };
+
+/** One that stops at its edges, and one tiled across the world, as the water's. */
+export const stops: Repeats = { across: false, down: false };
+export const tiles: Repeats = { across: true, down: true };
+
+/** A texture made from a file's bytes, with mipmaps; null when they cannot be read. With `srgb` it reads as linear colour. */
 export function makeTexture(
   gl: WebGL2RenderingContext,
   data: ArrayBuffer,
-  repeat = false,
+  repeat = stops,
   srgb = false,
 ): WebGLTexture | null {
   const bytes = new Uint8Array(data);
@@ -269,7 +273,7 @@ export function makeTexture(
 function ddsTexture(
   gl: WebGL2RenderingContext,
   data: ArrayBuffer,
-  repeat: boolean,
+  repeat: Repeats,
   srgb: boolean,
 ): WebGLTexture | null {
   const bytes = new Uint8Array(data);
@@ -306,7 +310,7 @@ function rgbaTexture(
   width: number,
   height: number,
   pixels: Uint8Array,
-  repeat: boolean,
+  repeat: Repeats,
   srgb: boolean,
 ): WebGLTexture {
   const texture = gl.createTexture();
@@ -318,11 +322,11 @@ function rgbaTexture(
   return texture;
 }
 
-function filter(gl: WebGL2RenderingContext, repeat: boolean): void {
-  const wrap = repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+function filter(gl: WebGL2RenderingContext, { across, down }: Repeats): void {
+  const wrap = (repeats: boolean) => (repeats ? gl.REPEAT : gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap(across));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap(down));
   sharpAslant(gl, gl.TEXTURE_2D);
 }

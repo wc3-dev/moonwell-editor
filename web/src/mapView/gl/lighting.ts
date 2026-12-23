@@ -146,13 +146,13 @@ vec3 vertexLit(vec3 rgb, vec3 normal) {
 }`;
 
 /**
- * `vec3 lit(vec3 rgb, vec3 normal, vec3 world)`: Classic's light on a colour, on a surface at `world` facing `normal`;
- * `vec3 litTerrain(vec3 rgb, vec3 light, vec3 shade)`: the same for the ground and cliffs, by `light`, the vertices'
- * (see `vertexLight`), with dark.ts's dark at `shade`, which is lit too there (seen in 3.0.1);
+ * `vec3 litTerrain(vec3 rgb, vec3 light, vec3 shade)`: Classic's light on the ground's and cliffs' colour, `light` the
+ * vertices' (see `vertexLight`), with dark.ts's dark at `shade`, which is lit too there (seen in 3.0.1);
  * `vec3 litBySky(vec3 rgb, float rough, float metal, vec3 n, vec3 world)`: HD's and Definitive Edition's light on a
- * linear colour, linear;
+ * linear colour, linear; `vec3 litRough(vec3 rgb, vec3 n, vec3 world)`: the same on what is rough all over;
  * `vec3 shown(vec3 rgb, vec3 world)`: a lit colour as it goes on the screen, in the fog, its linear colour made sRGB,
  * with the last shift of the colours; `vec3 shownPlain(vec3 rgb, vec3 world)`: without it, as the game's water is;
+ * `vec3 shifted(vec3 rgb)`: that shift alone;
  * `float terrainBias()`: the mipmap bias the ground's and cliffs' textures are read with;
  * `float sunlit(vec3 world)`: how much of the sun reaches a point, 0 in shadow, 1 in the sun or outside the map.
  * With them come canvas.ts's, dark.ts's, fog.ts's and overlay.ts's functions.
@@ -244,9 +244,10 @@ vec3 litBySky(vec3 rgb, float rough, float metal, vec3 n, vec3 world) {
   return lightOn(n, sun) * rgb * (1.0 - metal)
     + mirrorOn(rgb * metal, unevened(clamp(rough, 0.0, 1.0) * 0.9 + 0.05, n), n, v, sun);
 }
-vec3 lit(vec3 rgb, vec3 normal, vec3 world) {
+vec3 litRough(vec3 rgb, vec3 n, vec3 world) {
   if (unlit) return rgb;
-  return rgb * clamp(lightAmbient + lightColor * max(dot(normalize(normal), lightToward), 0.0), 0.0, 1.0);
+  float sun = max(dot(n, lightToward), 0.0) * sunlit(world);
+  return lightOn(n, sun) * rgb + mirrorOn(vec3(0.0), 1.0, n, normalize(eye - world), sun);
 }
 // Classic's textures are as sharp as in the game (seen in 3.0.1), which also keeps a cliff texture's next piece from
 // showing as a line at the foot of a wall.
@@ -260,12 +261,13 @@ vec3 shownPlain(vec3 rgb, vec3 world) {
   float fog = fogHere(world);
   return pbr ? srgbOf(mix(rgb, linearOf(fogColor), fog)) : mix(rgb, fogColor, fog);
 }
+vec3 shifted(vec3 rgb) {
+  if (!pbr || unlit) return rgb;
+  return vec3(dot(rgb, vec3(1.07, -0.06, -0.01)), dot(rgb, vec3(-0.03, 1.04, -0.01)),
+    dot(rgb, vec3(-0.03, -0.06, 1.09)));
+}
 vec3 shown(vec3 rgb, vec3 world) {
-  if (pbr && !unlit) {
-    rgb = vec3(dot(rgb, vec3(1.07, -0.06, -0.01)), dot(rgb, vec3(-0.03, 1.04, -0.01)),
-      dot(rgb, vec3(-0.03, -0.06, 1.09)));
-  }
-  return shownPlain(rgb, world);
+  return shownPlain(shifted(rgb), world);
 }`;
 
 /** Sets `litGlsl`'s uniforms on the program in use. */

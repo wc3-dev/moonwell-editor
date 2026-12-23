@@ -7,7 +7,7 @@ namespace MoonwellEditor.TestSupport;
 public sealed class NoGameFiles : IGameFiles
 {
     /// <inheritdoc/>
-    public byte[]? File(string path, GraphicsMode mode) => null;
+    public byte[]? File(string path, GraphicsMode mode, string? tileset = null) => null;
 
     /// <inheritdoc/>
     public bool IsMaps(string path) => false;

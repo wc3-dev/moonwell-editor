@@ -155,19 +155,40 @@ public sealed class TerrainGrid
     /// </summary>
     public float GroundAt(float x, float y)
     {
+        var (column, row, across, up) = TileAt(x, y);
+        return Blend(_ground, column, row, across, up);
+    }
+
+    /// <summary>The height of the water's surface at a point; null where there is none, or it is under the ground.</summary>
+    public float? WaterAt(float x, float y)
+    {
+        var (column, row, across, up) = TileAt(x, y);
+        if (column + 1 >= Columns || row + 1 >= Rows || !Wet(column, row))
+        {
+            return null;
+        }
+
+        var surface = Blend(_surface, column, row, across, up);
+        return surface > Blend(_ground, column, row, across, up) ? surface : null;
+    }
+
+    // The tile a point is in, by its bottom left corner, and how far right and up in it, from 0 to 1.
+    private (int Column, int Row, float Across, float Up) TileAt(float x, float y)
+    {
         var u = Math.Clamp((x - Left) / 128f, 0f, Columns - 1);
         var v = Math.Clamp((y - Bottom) / 128f, 0f, Rows - 1);
-        var i = Math.Min((int)MathF.Floor(u), Math.Max(Columns - 2, 0));
-        var j = Math.Min((int)MathF.Floor(v), Math.Max(Rows - 2, 0));
-        var right = Math.Min(i + 1, Columns - 1);
-        var top = Math.Min(j + 1, Rows - 1);
-        var fx = u - i;
-        var fy = v - j;
-        var z00 = Ground(i, j);
-        var z10 = Ground(right, j);
-        var z01 = Ground(i, top);
-        var z11 = Ground(right, top);
-        return ((1f - fy) * (((1f - fx) * z00) + (fx * z10))) + (fy * (((1f - fx) * z01) + (fx * z11)));
+        var column = Math.Min((int)MathF.Floor(u), Math.Max(Columns - 2, 0));
+        var row = Math.Min((int)MathF.Floor(v), Math.Max(Rows - 2, 0));
+        return (column, row, u - column, v - row);
+    }
+
+    private float Blend(float[] heights, int column, int row, float across, float up)
+    {
+        var right = Math.Min(column + 1, Columns - 1);
+        var top = Math.Min(row + 1, Rows - 1);
+        var below = ((1f - across) * heights[Index(column, row)]) + (across * heights[Index(right, row)]);
+        var above = ((1f - across) * heights[Index(column, top)]) + (across * heights[Index(right, top)]);
+        return ((1f - up) * below) + (up * above);
     }
 
     private int Index(int column, int row) => (row * Columns) + column;

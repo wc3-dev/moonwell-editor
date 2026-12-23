@@ -2,7 +2,7 @@
  * The camera: it looks at a point from a distance, turned by its yaw (0 looks north, a quarter turn east)
  * and tilted down by its pitch (a quarter turn is straight down). Moving it is pure: each move gives a new view.
  */
-import { mat4, vec3, vec4 } from "gl-matrix";
+import { mat3, mat4, vec3, vec4 } from "gl-matrix";
 import type { MapRect } from "../bridge/index.ts";
 
 /** Where the camera looks (x, y, z), from how far, and its yaw and pitch in radians. */
@@ -17,7 +17,8 @@ export type View = {
 
 /** The field of view from top to bottom; World Editor's is not measured. */
 const fieldOfView = Math.PI / 3;
-const near = 16;
+/** The game's near plane from its own distance on, nearer as the camera is, so nothing close by is cut off. */
+const near = (distance: number) => Math.min(Math.max(distance / 16, 12), 100);
 const far = 60000;
 const closest = 200;
 const furthest = 20000;
@@ -47,6 +48,16 @@ export function eye(view: View): vec3 {
   return vec3.scaleAndAdd(vec3.create(), [view.x, view.y, view.z], forward, -view.distance);
 }
 
+/** The camera's axes, by which what faces it turns: toward it, to its right and up. */
+export function towardCamera(view: View): mat3 {
+  const { forward, up } = axes(view);
+  const back = vec3.negate(vec3.create(), forward);
+  const right = vec3.cross(vec3.create(), forward, up);
+  return mat3.fromValues(...parts(back), ...parts(right), ...parts(up));
+}
+
+const parts = (v: vec3): [number, number, number] => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0];
+
 /** The matrix that puts the map on a canvas of `width` by `height`. */
 export function viewProjection(view: View, width: number, height: number): mat4 {
   const look = mat4.lookAt(mat4.create(), eye(view), [view.x, view.y, view.z], axes(view).up);
@@ -54,7 +65,7 @@ export function viewProjection(view: View, width: number, height: number): mat4 
     mat4.create(),
     fieldOfView,
     width / Math.max(height, 1),
-    near,
+    near(view.distance),
     // From Home's distance a large map's far edge lies past `far`.
     Math.max(far, view.distance * 2),
   );

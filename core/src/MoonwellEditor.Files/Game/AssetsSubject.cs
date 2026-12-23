@@ -25,7 +25,7 @@ public sealed class AssetsSubject(GameAssets assets) : Subject("assets")
     private async Task<PageFile?> File(FileArgs args)
     {
         await assets.Loading;
-        return await Task.Run(() => assets.File(args.Path, args.Mode)) is { } bytes
+        return await Task.Run(() => assets.File(args.Path, args.Mode, args.Tileset)) is { } bytes
             ? new PageFile("application/octet-stream", bytes)
             : null;
     }
@@ -39,4 +39,5 @@ public sealed record IconArgs(string Path, GraphicsMode Mode = GraphicsMode.De);
 /// <summary>What <c>/assets/file</c> takes: any file of the map or the game, which it gives as it is.</summary>
 /// <param name="Path">Its path as object data writes it (<c>units\human\Footman\Footman.mdl</c>).</param>
 /// <param name="Mode">The graphics mode it is shown in.</param>
-public sealed record FileArgs(string Path, GraphicsMode Mode = GraphicsMode.De);
+/// <param name="Tileset">The letter of the tileset it is shown on, which has some files of its own; none for the plain file.</param>
+public sealed record FileArgs(string Path, GraphicsMode Mode = GraphicsMode.De, string? Tileset = null);

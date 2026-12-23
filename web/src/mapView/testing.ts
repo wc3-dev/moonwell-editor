@@ -52,6 +52,11 @@ export function footman(change: Partial<PlacedThing> = {}): PlacedThing {
     tint: 0xffffff,
     variation: 0,
     shadow: null,
+    dead: false,
+    roll: 0,
+    pitch: 0,
+    animation: "",
+    under: null,
     ...change,
   };
 }

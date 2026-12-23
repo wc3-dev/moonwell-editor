@@ -259,6 +259,8 @@ export type FileArgs = {
   path: string;
   /** The graphics mode it is shown in. */
   mode?: GraphicsMode;
+  /** The letter of the tileset it is shown on, which has some files of its own; none for the plain file. */
+  tileset?: string | null;
 };
 
 /** Why what needs the game's data is refused. */
@@ -285,6 +287,14 @@ export type GraphicsMode = "sd" | "hd" | "de";
 export type GroundArgs = {
   /** The scene's `ground`. */
   number: number;
+};
+
+/** A picture that lies on the ground, whatever its shape, with its middle under what it belongs to. */
+export type GroundPicture = {
+  /** The picture's path; outside Classic its `_diffuse` file, which has two more beside it, if there is one. */
+  texture: string;
+  /** How far it reaches each way from its middle. */
+  half: number;
 };
 
 /** The map's HD water settings (World Editor's Map Options), which Reforged and Definitive Edition draw water by. */
@@ -467,7 +477,7 @@ export type PlacedThing = {
   x: number;
   /** Where it stands. */
   y: number;
-  /** Where it stands: a unit on the ground plus its fly height, a doodad or destructable at its file's z. */
+  /** Where it stands: on the ground or, if it floats, on the water, plus a unit's fly height; a doodad or destructable at its file's z where its state says so. */
   z: number;
   /** Its facing in radians, counter-clockwise from east. */
   facing: number;
@@ -489,8 +499,18 @@ export type PlacedThing = {
   tint: number;
   /** Which of its model's shapes it is. */
   variation: number;
-  /** A unit's shadow image in Classic; null for none (a building's shadow is baked into the map). */
+  /** A unit's or an item's shadow image in Classic; null for none (those of buildings, gates and trees are in the scene's ground). */
   shadow: UnitShadow | null;
+  /** Whether it is a destructable placed dead, a tree's stump. */
+  dead: boolean;
+  /** How far it is turned about its own x, in radians: a doodad as its file says, a unit with the ground. */
+  roll: number;
+  /** How far it is turned about its own y, in radians: a doodad as its file says, a unit with the ground. */
+  pitch: number;
+  /** The words its animations have in their names beside `stand`, `upgrade first` for a keep; empty for a plain one. */
+  animation: string;
+  /** The picture a building lays on the ground under it; null for none. */
+  under: GroundPicture | null;
 };
 
 /** A region, as the view draws and picks it. */

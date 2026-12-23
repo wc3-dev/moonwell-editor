@@ -27,7 +27,10 @@ public enum ThingKind
 /// <param name="Ref">The name triggers use for it, <c>gg_unit_hfoo_0001</c>; null for a doodad and a start location.</param>
 /// <param name="X">Where it stands.</param>
 /// <param name="Y">Where it stands.</param>
-/// <param name="Z">Where it stands: a unit on the ground plus its fly height, a doodad or destructable at its file's z.</param>
+/// <param name="Z">
+/// Where it stands: on the ground or, if it floats, on the water, plus a unit's fly height; a doodad or destructable at its
+/// file's z where its state says so.
+/// </param>
 /// <param name="Facing">Its facing in radians, counter-clockwise from east.</param>
 /// <param name="ScaleX">Its scale along x.</param>
 /// <param name="ScaleY">Its scale along y.</param>
@@ -38,7 +41,16 @@ public enum ThingKind
 /// <param name="Owner">The player who owns it, 0 for player 1; -1 for none.</param>
 /// <param name="Tint">Its tint, 0xRRGGBB.</param>
 /// <param name="Variation">Which of its model's shapes it is.</param>
-/// <param name="Shadow">A unit's shadow image in Classic; null for none (a building's shadow is baked into the map).</param>
+/// <param name="Shadow">
+/// A unit's or an item's shadow image in Classic; null for none (those of buildings, gates and trees are in the scene's ground).
+/// </param>
+/// <param name="Dead">Whether it is a destructable placed dead, a tree's stump.</param>
+/// <param name="Roll">How far it is turned about its own x, in radians: a doodad as its file says, a unit with the ground.</param>
+/// <param name="Pitch">How far it is turned about its own y, in radians: a doodad as its file says, a unit with the ground.</param>
+/// <param name="Animation">
+/// The words its animations have in their names beside <c>stand</c>, <c>upgrade first</c> for a keep; empty for a plain one.
+/// </param>
+/// <param name="Under">The picture a building lays on the ground under it; null for none.</param>
 public sealed record PlacedThing(
     int Number,
     ThingKind Kind,
@@ -58,7 +70,17 @@ public sealed record PlacedThing(
     int Owner,
     int Tint,
     int Variation = 0,
-    UnitShadow? Shadow = null);
+    UnitShadow? Shadow = null,
+    bool Dead = false,
+    float Roll = 0f,
+    float Pitch = 0f,
+    string Animation = "",
+    GroundPicture? Under = null);
+
+/// <summary>A picture that lies on the ground, whatever its shape, with its middle under what it belongs to.</summary>
+/// <param name="Texture">The picture's path; outside Classic its <c>_diffuse</c> file, which has two more beside it, if there is one.</param>
+/// <param name="Half">How far it reaches each way from its middle.</param>
+public sealed record GroundPicture(string Texture, float Half);
 
 /// <summary>
 /// A unit's shadow image, the picture Classic lays flat on the ground under it (<c>ushu</c>, <c>ushx</c>, <c>ushy</c>,

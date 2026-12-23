@@ -6,7 +6,7 @@
  */
 import { mat4 } from "gl-matrix";
 import { groundRules, type PlacedThing, type Scene, type ThingKind } from "../../bridge/index.ts";
-import { byModel, instanceMatrix } from "../models.ts";
+import type { ModelLink, Pose } from "../model/model.ts";
 import { rgb, teamColor } from "./color.ts";
 import { blockTiles } from "./dark.ts";
 
@@ -24,6 +24,8 @@ export type Batch = {
   cliff: boolean;
   /** The copies' variation, which picks the geosets of a model that holds several shapes. */
   variation: number;
+  /** What the copies do: stand, in the animation with some words beside, or lie dead. */
+  pose: Pose;
   /** What the copies are, for the view's layers; null for cliffs. */
   kind: ThingKind | null;
   instances: Float32Array;
@@ -85,6 +87,7 @@ export function cliffBatches(scene: Scene): Batch[] {
       texture: scene.cliffTextures[first?.cliffType ?? 0] ?? null,
       cliff: true,
       variation: 0,
+      pose: [],
       kind: null,
       instances,
       count: pieces.length,
@@ -93,7 +96,30 @@ export function cliffBatches(scene: Scene): Batch[] {
   });
 }
 
-/** The placed things with a model, a batch per model and texture. */
+/** Where a placed thing's model goes: moved to its place, turned to its facing, then about its own y and x, scaled. */
+export function instanceMatrix(thing: PlacedThing): mat4 {
+  const matrix = mat4.fromTranslation(mat4.create(), [thing.x, thing.y, thing.z]);
+  mat4.rotateZ(matrix, matrix, thing.facing);
+  mat4.rotateY(matrix, matrix, thing.pitch);
+  mat4.rotateX(matrix, matrix, thing.roll);
+  return mat4.scale(matrix, matrix, [thing.scaleX, thing.scaleY, thing.scaleZ]);
+}
+
+/** The placed things with a model, grouped by what one batch can draw, in order; markers left out. */
+export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing[]> {
+  const groups = new Map<string, PlacedThing[]>();
+  for (const thing of things) {
+    if (!thing.model) continue;
+    const { model, texture, variation, dead, animation } = thing;
+    const key = [model, texture ?? "", variation, dead, animation].join("|");
+    const group = groups.get(key);
+    if (group) group.push(thing);
+    else groups.set(key, [thing]);
+  }
+  return groups;
+}
+
+/** The placed things with a model, a batch per model, texture, variation and pose. */
 export function thingBatches(things: readonly PlacedThing[]): Batch[] {
   return [...byModel(things)].map(([key, group]) => {
     const instances = new Float32Array(group.length * instanceFloats);
@@ -113,12 +139,23 @@ export function thingBatches(things: readonly PlacedThing[]): Batch[] {
       texture: group[0]?.texture ?? null,
       cliff: false,
       variation: group[0]?.variation ?? 0,
+      pose: group[0]?.dead ? "death" : (group[0]?.animation ?? "").split(" ").filter(Boolean),
       kind: group[0]?.kind ?? null,
       instances,
       count: group.length,
       numbers: group.map((thing) => thing.number),
     };
   });
+}
+
+/** The batch of a model that a batch's model brings along: one with each of its copies, where the link says. */
+export function linkedBatch(batch: Batch, { path, matrix }: ModelLink): Batch {
+  const instances = batch.instances.slice();
+  for (let copy = 0; copy < batch.count; copy++) {
+    const own = instances.subarray(copy * instanceFloats, copy * instanceFloats + 16);
+    mat4.multiply(own, own, matrix);
+  }
+  return { ...batch, key: `${batch.key}|${path}`, model: path, variation: 0, instances };
 }
 
 /** A marker's colour by what it marks, red, green and blue from 0 to 1. */

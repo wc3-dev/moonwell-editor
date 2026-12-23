@@ -100,7 +100,8 @@ public sealed class WaterTests
     // The game's files with a map that has one of its own.
     private sealed class Imports(IGameFiles game, string? own) : IGameFiles
     {
-        public byte[]? File(string path, GraphicsMode mode) => IsMaps(path) ? [1] : game.File(path, mode);
+        public byte[]? File(string path, GraphicsMode mode, string? tileset = null) =>
+            IsMaps(path) ? [1] : game.File(path, mode, tileset);
 
         public bool IsMaps(string path) => path == own;
 

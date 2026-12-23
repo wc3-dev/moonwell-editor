@@ -1,11 +1,4 @@
-import type {
-  CameraMark,
-  GraphicsMode,
-  MapRect,
-  PlacedThing,
-  RegionMark,
-  Scene,
-} from "../bridge/index.ts";
+import type { CameraMark, MapRect, PlacedThing, RegionMark, Scene } from "../bridge/index.ts";
 import { ray, type View } from "./camera.ts";
 import { GlHost } from "./gl/host.ts";
 import { readPathing } from "./gl/overlay.ts";
@@ -18,8 +11,8 @@ import { edgesOf, groundAt, readTerrain, type Terrain } from "./terrain.ts";
 
 /** What the view needs of the page it is in, and what it tells it. */
 export type Host = {
-  /** The address of a file of the map or the game, by its path, as a graphics mode has it. */
-  file(path: string, mode: GraphicsMode): string;
+  /** The address of a file of the map or the game, by its path, as the scene's graphics mode and tileset have it. */
+  file(path: string, scene: Pick<Scene, "mode" | "tileset">): string;
   /** The camera moved, or the view has another size. */
   moved(): void;
   /** The map looks another way from above (`picture`): there is another, or more of it has loaded. */
@@ -244,7 +237,7 @@ export class MapView {
       gl,
       shown,
       {
-        file: (path) => this.#host.file(path, shown.scene.mode),
+        file: (path) => this.#host.file(path, shown.scene),
         redraw: this.#redraw,
         changed: this.#host.changed,
       },

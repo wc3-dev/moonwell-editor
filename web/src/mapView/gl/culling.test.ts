@@ -45,7 +45,7 @@ describe("modelReach", () => {
   const positions = [new Float32Array([100, 0, 0, 0, 50, 0])];
 
   it("is the farthest vertex from the model's origin, a little more", () => {
-    const reach = modelReach(positions, null);
+    const reach = modelReach(positions, { poses: new Float32Array(), boneTexels: 3 });
     expect(reach).toBeGreaterThanOrEqual(100);
     expect(reach).toBeLessThan(150);
   });
@@ -54,15 +54,7 @@ describe("modelReach", () => {
     const poses = new Float32Array(2 * 12);
     poses.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
     poses.set([1, 0, 0, 500, 0, 1, 0, 0, 0, 0, 1, 0], 12);
-    const animation = {
-      frames: 2,
-      rate: 30,
-      bones: 1,
-      geosets: 1,
-      poses,
-      alphas: new Float32Array(2),
-    };
-    expect(modelReach(positions, animation)).toBeGreaterThanOrEqual(600);
+    expect(modelReach(positions, { poses, boneTexels: 3 })).toBeGreaterThanOrEqual(600);
   });
 });
 

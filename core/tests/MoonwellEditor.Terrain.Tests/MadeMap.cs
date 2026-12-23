@@ -61,7 +61,7 @@ internal sealed class MadeMap : IDisposable
     /// <summary>Puts doodads and destructables, numbered from 1 in their order.</summary>
     public void Put(params DoodadData[] doodads)
     {
-        var file = new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true);
+        var file = new MapDoodads(MapWidgetsFormatVersion.v12, MapWidgetsSubVersion.v11, true);
         foreach (var doodad in doodads)
         {
             doodad.CreationNumber = file.Doodads.Count + 1;

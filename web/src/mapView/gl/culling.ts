@@ -4,7 +4,7 @@
  * thousands of HD trees drawn twice a frame, for the screen and the sun, were too slow. Copies keep their order.
  */
 import type { mat4 } from "gl-matrix";
-import type { Animation } from "../animation.ts";
+import type { Animation } from "../model/animation.ts";
 import { instanceFloats } from "./batches.ts";
 
 /**
@@ -13,7 +13,7 @@ import { instanceFloats } from "./batches.ts";
  */
 export function modelReach(
   positions: readonly ArrayLike<number>[],
-  animation: Animation | null,
+  { poses, boneTexels }: Pick<Animation, "poses" | "boneTexels">,
 ): number {
   let reach = 0;
   for (const list of positions) {
@@ -22,11 +22,9 @@ export function modelReach(
     }
   }
   let travel = 0;
-  if (animation) {
-    for (let at = 0; at + 11 < animation.poses.length; at += 12) {
-      const p = animation.poses;
-      travel = Math.max(travel, Math.hypot(p[at + 3] ?? 0, p[at + 7] ?? 0, p[at + 11] ?? 0));
-    }
+  for (let at = 0; at + 11 < poses.length; at += boneTexels * 4) {
+    const moved = Math.hypot(poses[at + 3] ?? 0, poses[at + 7] ?? 0, poses[at + 11] ?? 0);
+    travel = Math.max(travel, moved);
   }
   return reach + travel + 16;
 }

@@ -60,8 +60,11 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
     public void MapChanged() => _icons = NoIcons();
 
     /// <inheritdoc/>
-    public byte[]? File(string path, GraphicsMode mode = GraphicsMode.De) =>
-        FromMap(path) ?? _files?.Read(path, mode.Key());
+    public byte[]? File(string path, GraphicsMode mode = GraphicsMode.De, string? tileset = null) =>
+        FromMap(path) ?? (_files is { } files && Stored(files, path, mode, tileset) is { } found ? files.Storage.Read(found) : null);
+
+    // The same, or a file only other modes have: the data gives the Priest an icon there, which a list shows in any mode.
+    private byte[]? FileOfAny(string path, GraphicsMode mode) => FromMap(path) ?? _files?.Read(path, mode.Key());
 
     /// <inheritdoc/>
     public bool IsMaps(string path) => FromMap(path) != null;
@@ -104,7 +107,7 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
             return known;
         }
 
-        var image = File(path, mode) is { } bytes ? Textures.Decode(bytes) : null;
+        var image = FileOfAny(path, mode) is { } bytes ? Textures.Decode(bytes) : null;
         var png = image == null ? null : Textures.Png(image);
         if (_files != null || png != null)
         {
@@ -130,6 +133,33 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
             files.Dispose();
         }
     }
+
+    // Where the install keeps what the game shows for a path: in the mode's own folder or, without one there, in Classic's, the
+    // tileset's own before the plain one of the same folder. Moonwell finds a tileset's only by its name with the letter in
+    // front, so that is asked for too, under the name the game's aliases give the plain one (Cliff0 is Cliff0Legacy).
+    private static string? Stored(GameFiles files, string path, GraphicsMode mode, string? tileset)
+    {
+        // Moonwell follows an alias only from the very name asked for, and the game's aliases of models end in .mdx.
+        var plain = files.Find(path, mode.Key(), strict: true)
+            ?? (Path.GetExtension(path).Equals(".mdl", StringComparison.OrdinalIgnoreCase)
+                ? files.Find(Path.ChangeExtension(path, ".mdx"), mode.Key(), strict: true)
+                : null);
+        if (string.IsNullOrEmpty(tileset))
+        {
+            return plain;
+        }
+
+        var name = GameFiles.Normalized(plain == null ? path : plain[(plain.LastIndexOf(':') + 1)..]);
+        var file = name.LastIndexOf('/') + 1;
+        return files.Find(name[..file] + tileset + "_" + name[file..], mode.Key(), strict: true) is { } own
+            && own.Contains(":_tilesets/", StringComparison.OrdinalIgnoreCase)
+            && (plain == null || IsClassics(plain) || !IsClassics(own))
+                ? own
+                : plain;
+    }
+
+    private static bool IsClassics(string stored) =>
+        !stored.Contains(":_DE.w3mod:", StringComparison.OrdinalIgnoreCase) && !stored.Contains(":_HD.w3mod:", StringComparison.OrdinalIgnoreCase);
 
     private static ConcurrentDictionary<string, byte[]?> NoIcons() => new(StringComparer.OrdinalIgnoreCase);
 

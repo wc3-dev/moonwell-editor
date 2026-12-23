@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMDX } from "war3-model";
-import { type Skinnable, skinGeosets, skinned, standSequence } from "./mdx.ts";
+import { BoneSets, readMdx, sequenceFor, skinOf } from "./mdx.ts";
 
 /** An MDX file from the chunks given, each as its tag and its data bytes. */
 function mdx(...chunks: [string, number[]][]): ArrayBuffer {
@@ -93,87 +93,97 @@ describe("war3-model", () => {
   });
 });
 
-describe("skinGeosets", () => {
-  const vertices = [0, 0, 0, 10, 0, 0];
-  const normals = [0, 0, 1, 1, 0, 0];
-
-  it("turns a skin's bone numbers from the geoset's list into the model's", () => {
-    const skin = new Uint8Array([1, 0, 0, 0, 255, 0, 0, 0, 0, 1, 0, 0, 128, 127, 0, 0]);
-    const geosets: Skinnable[] = [
-      {
-        Vertices: vertices,
-        Normals: normals,
-        VertexGroup: [],
-        Groups: [[7], [4]],
-        SkinWeights: skin,
-      },
+describe("readMdx", () => {
+  it("reads a model whose cameras war3-model cannot", () => {
+    const camera = [...le("Portrait"), ...new Array(72).fill(0), ...new Array(36).fill(0)];
+    const unknown = [...camera, ...le("IDUF", 1)];
+    const chunks: [string, number[]][] = [
+      ["VERS", le(1800)],
+      ["CAMS", [...le(4 + unknown.length), ...unknown]],
+      ["GEOS", geoset(undefined, 1)],
     ];
-    expect(skinGeosets(geosets)).toBe(true);
-    expect(Array.from(geosets[0]?.SkinWeights ?? [])).toEqual([
-      4, 7, 7, 7, 255, 0, 0, 0, 7, 4, 7, 7, 128, 127, 0, 0,
-    ]);
-    expect(geosets[0]?.Tangents).toHaveLength(8);
+    expect(() => parseMDX(mdx(...chunks))).toThrow(/camera/i);
+    const read = readMdx(mdx(...chunks));
+    expect(read.Geosets).toHaveLength(1);
+    expect(read.Cameras).toEqual([]);
   });
 
-  it("gives a Classic geoset of an HD model a skin from its vertex groups", () => {
-    const geosets: Skinnable[] = [
-      {
-        Vertices: vertices,
-        Normals: normals,
-        VertexGroup: [],
-        Groups: [[0]],
-        SkinWeights: new Uint8Array(16),
-      },
-      { Vertices: vertices, Normals: normals, VertexGroup: [0, 1], Groups: [[5], [2, 3]] },
-    ];
-    skinGeosets(geosets);
-    expect(Array.from(geosets[1]?.SkinWeights ?? [])).toEqual([
-      5, 0, 0, 0, 255, 0, 0, 0, 2, 3, 0, 0, 128, 127, 0, 0,
-    ]);
-    expect(Array.from(geosets[1]?.Tangents ?? [])).toEqual([1, 0, 0, 1, 0, 1, 0, 1]);
-  });
-
-  it("leaves a Classic model as it is", () => {
-    const geosets: Skinnable[] = [
-      { Vertices: vertices, Normals: normals, VertexGroup: [0, 0], Groups: [[0]] },
-    ];
-    expect(skinGeosets(geosets)).toBe(false);
-    expect(geosets[0]?.SkinWeights).toBeUndefined();
+  it("throws for what is no model", () => {
+    expect(() => readMdx(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer)).toThrow();
   });
 });
 
-describe("skinned", () => {
-  const moveX = (by: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, by, 0, 0, 1];
-  const bones = (bone: number) => (bone === 0 ? moveX(10) : undefined);
+describe("skinOf", () => {
+  const vertices = new Float32Array(6);
 
-  it("moves a point by its bones' matrices, weighted", () => {
-    const skin = new Uint8Array([0, 1, 0, 0, 100, 100, 0, 0]);
-    expect(skinned(skin, 0, bones, [1, 2, 3, 1])).toEqual([6, 2, 3]);
+  it("moves a Classic vertex by the mean of its group's bones, however many they are", () => {
+    const sets = new BoneSets();
+    const skin = skinOf(
+      { Vertices: vertices, VertexGroup: [1, 0], Groups: [[7], [2, 3, 4, 5, 6]] },
+      sets,
+    );
+    expect(sets.list).toEqual([[2, 3, 4, 5, 6], [7]]);
+    expect(Array.from(skin.bones)).toEqual([0, 0, 0, 0, 1, 0, 0, 0]);
+    expect(Array.from(skin.weights)).toEqual([255, 0, 0, 0, 255, 0, 0, 0]);
   });
 
-  it("turns a direction without moving it", () => {
-    const skin = new Uint8Array([0, 0, 0, 0, 255, 0, 0, 0]);
-    expect(skinned(skin, 0, bones, [1, 2, 3, 0])).toEqual([1, 2, 3]);
+  it("moves an HD vertex by its own bones, from the geoset's list of them", () => {
+    const sets = new BoneSets();
+    const SkinWeights = new Uint8Array([1, 0, 0, 0, 200, 55, 0, 0, 1, 9, 0, 0, 255, 0, 0, 0]);
+    const skin = skinOf(
+      { Vertices: vertices, VertexGroup: [0, 0], Groups: [[300], [4]], SkinWeights },
+      sets,
+    );
+    expect(sets.list).toEqual([[4], [300]]);
+    expect(Array.from(skin.bones)).toEqual([0, 1, 0, 0, 0, 0, 0, 0]);
+    expect(Array.from(skin.weights)).toEqual([200, 55, 0, 0, 255, 0, 0, 0]);
   });
 
-  it("finds each vertex's bones by its place", () => {
-    const skin = new Uint8Array([1, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0]);
-    expect(skinned(skin, 1, bones, [1, 2, 3, 1])).toEqual([11, 2, 3]);
-  });
-
-  it("is null for a vertex without weights", () => {
-    expect(skinned(new Uint8Array(8), 0, bones, [1, 2, 3, 1])).toBeNull();
+  it("shares the sets between a model's geosets", () => {
+    const sets = new BoneSets();
+    const geoset = { Vertices: vertices, VertexGroup: [0, 0], Groups: [[1, 2]] };
+    skinOf(geoset, sets);
+    skinOf(geoset, sets);
+    expect(sets.list).toHaveLength(1);
   });
 });
 
-describe("standSequence", () => {
-  it("picks the first animation whose name starts with Stand", () => {
-    expect(standSequence(["Walk", "Attack - 1", "Stand Work", "Stand - 1"])).toBe(2);
-    expect(standSequence(["Birth", "stand"])).toBe(1);
+describe("sequenceFor", () => {
+  it("picks the first plain Stand", () => {
+    expect(sequenceFor(["Walk", "Stand Work", "Stand - 1", "Stand - 2"], "stand")).toBe(2);
+    expect(sequenceFor(["Birth", "stand"], "stand")).toBe(1);
   });
 
-  it("falls back to the first animation, and to -1 when there is none", () => {
-    expect(standSequence(["Birth", "Death"])).toBe(0);
-    expect(standSequence([])).toBe(-1);
+  it("picks the one with most of the words wanted, and the fewest others", () => {
+    const names = [
+      "Stand",
+      "Stand Upgrade First",
+      "Stand Work Upgrade First",
+      "Stand Upgrade Second",
+    ];
+    expect(sequenceFor(names, "stand", ["upgrade", "first"])).toBe(1);
+    expect(sequenceFor(names, "stand", ["upgrade", "second"])).toBe(3);
+    expect(sequenceFor(names, "stand", ["alternate"])).toBe(0);
+  });
+
+  it("knows a Stand by its word anywhere in the name", () => {
+    const names = [
+      "Birth",
+      "Attack Stand Ready First",
+      "Stand 1",
+      "Attack Stand Ready Upgrade First",
+      "Stand 2",
+    ];
+    expect(sequenceFor(names, "stand")).toBe(2);
+    expect(sequenceFor(names, "stand", ["first"])).toBe(1);
+    expect(sequenceFor(names, "stand", ["upgrade", "first"])).toBe(3);
+    expect(sequenceFor(["Walk", "Cinematic Stand", "Stand Ready"], "stand")).toBe(2);
+  });
+
+  it("falls back to the first sequence for a Stand, and to none for another", () => {
+    expect(sequenceFor(["Birth", "Death"], "stand")).toBe(0);
+    expect(sequenceFor(["Birth", "Death"], "death")).toBe(1);
+    expect(sequenceFor(["Stand"], "death")).toBe(-1);
+    expect(sequenceFor([], "stand")).toBe(-1);
   });
 });

@@ -45,16 +45,23 @@ public sealed class TerrainPart : IMapPart
     /// The scene as the map is shown in the graphics mode chosen (<see cref="MapModes"/>), its <see cref="Scene.Ground"/> still 0,
     /// and the bytes of its ground.
     /// </summary>
-    internal (Scene Scene, byte[] Ground) Scene(IGameFiles game, GraphicsMode chosen) =>
-        Terrain.Scene.Of(_files.Value, game, MapModes.Shown(_files.Value.Info, chosen));
+    internal (Scene Scene, byte[] Ground) Scene(IGameFiles game, GraphicsMode chosen)
+    {
+        var mode = MapModes.Shown(_files.Value.Info, chosen);
+        return Terrain.Scene.Of(_files.Value, game, mode, mode == GraphicsMode.Sd ? Placed(game, mode).Cast : []);
+    }
 
     /// <summary>The placed things as they look where the map is shown in the graphics mode chosen.</summary>
-    internal IReadOnlyList<PlacedThing> Things(IGameFiles game, GraphicsMode chosen)
+    internal IReadOnlyList<PlacedThing> Things(IGameFiles game, GraphicsMode chosen) =>
+        Placed(game, MapModes.Shown(_files.Value.Info, chosen)).Things;
+
+    private (IReadOnlyList<PlacedThing> Things, IReadOnlyList<CastShadow> Cast) Placed(IGameFiles game, GraphicsMode mode)
     {
         var files = _files.Value;
-        var mode = MapModes.Shown(files.Info, chosen);
-        var grid = files.Terrain is { } terrain ? TerrainGrid.From(terrain, Water.Level(terrain, game)) : null;
-        return new PlacedThings(_map.Part<ObjectsPart>(), game, mode).Of(files.Doodads, files.Units, grid);
+        var terrain = files.Terrain;
+        var grid = terrain == null ? null : TerrainGrid.From(terrain, Water.Level(terrain, game));
+        var placed = new PlacedThings(_map.Part<ObjectsPart>(), game, mode, grid, terrain == null ? null : ((char)terrain.Tileset).ToString());
+        return (placed.Of(files.Doodads, files.Units), placed.Cast);
     }
 
     /// <summary>The bytes of its pathing.</summary>

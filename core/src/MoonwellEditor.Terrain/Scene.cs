@@ -51,8 +51,12 @@ public sealed record Scene(
     MapFog? Fog = null,
     bool FaintOutside = false)
 {
-    /// <summary>The scene of a map's files, its <see cref="Ground"/> still 0, and the bytes of its ground.</summary>
-    internal static (Scene Scene, byte[] Ground) Of(TerrainFiles files, IGameFiles game, GraphicsMode mode)
+    /// <summary>
+    /// The scene of a map's files, its <see cref="Ground"/> still 0, and the bytes of its ground, on which
+    /// <paramref name="cast"/> are the shadows of what stands there.
+    /// </summary>
+    internal static (Scene Scene, byte[] Ground) Of(
+        TerrainFiles files, IGameFiles game, GraphicsMode mode, IReadOnlyList<CastShadow> cast)
     {
         var regions = RegionMark.Of(files.Regions);
         var cameras = CameraMark.Of(files.Cameras);
@@ -89,6 +93,7 @@ public sealed record Scene(
             MapBounds.Of(terrain, files.Info),
             MapFog.Of(files.Info),
             files.Info?.MapFlags.HasFlag(MapFlags.MaskedAreasArePartiallyVisible) ?? false);
-        return (scene, GroundBytes.Write(grid, TileLayers.From(terrain, textures, tiles), tiles, files.Shadows));
+        var shadows = BakedShadows.With(files.Shadows, grid, cast, game);
+        return (scene, GroundBytes.Write(grid, TileLayers.From(terrain, textures, tiles), tiles, shadows));
     }
 }

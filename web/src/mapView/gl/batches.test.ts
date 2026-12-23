@@ -1,8 +1,16 @@
-import { vec3 } from "gl-matrix";
+import { mat4, vec3 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
 import { type PlacedThing, playerRules, type Scene } from "../../bridge/index.ts";
 import { footman } from "../testing.ts";
-import { cliffBatches, instanceFloats, markerColor, thingBatches } from "./batches.ts";
+import {
+  byModel,
+  cliffBatches,
+  instanceFloats,
+  instanceMatrix,
+  linkedBatch,
+  markerColor,
+  thingBatches,
+} from "./batches.ts";
 import { rgb } from "./color.ts";
 
 const scene = {
@@ -84,5 +92,71 @@ describe("thingBatches", () => {
 
   it("gives markers their own colour by kind", () => {
     expect(markerColor("startLocation")).not.toEqual(markerColor("unit"));
+  });
+});
+
+describe("instanceMatrix", () => {
+  it("puts a model at its place, turned to its facing and scaled", () => {
+    const matrix = instanceMatrix(
+      footman({ x: 100, y: 200, z: 30, facing: Math.PI / 2, scaleX: 2, scaleY: 2, scaleZ: 2 }),
+    );
+    const ahead = vec3.transformMat4(vec3.create(), [1, 0, 0], matrix);
+    expect(ahead[0]).toBeCloseTo(100, 5);
+    expect(ahead[1]).toBeCloseTo(202, 5);
+    expect(ahead[2]).toBeCloseTo(30, 5);
+  });
+
+  // Measured in 3.0.1 on bridges and rocks with a roll and a pitch of their own, and on units on a slope.
+  it("turns it to its facing last, after its pitch and, before that, its roll", () => {
+    const at = (change: Partial<PlacedThing>, point: [number, number, number]) =>
+      Array.from(vec3.transformMat4(vec3.create(), point, instanceMatrix(footman(change))));
+    const quarter = Math.PI / 2;
+    // A pitch puts its nose down, a roll its left side up.
+    expect(at({ pitch: quarter }, [1, 0, 0])[2]).toBeCloseTo(-1, 5);
+    expect(at({ roll: quarter }, [0, 1, 0])[2]).toBeCloseTo(1, 5);
+    const all = at({ facing: quarter, pitch: quarter, roll: quarter }, [0, 1, 0]);
+    // Its left goes up by the roll, forward by the pitch and north by the facing.
+    [0, 1, 0].forEach((part, axis) => {
+      expect(all[axis]).toBeCloseTo(part, 5);
+    });
+  });
+});
+
+describe("linkedBatch", () => {
+  it("puts another model on each copy, where the first says, with the copy's own colours and number", () => {
+    const things = [footman({ x: 100, number: 7 }), footman({ x: 300, scaleX: 2, number: 8 })];
+    const [batch] = thingBatches(things);
+    if (!batch) throw new Error("no batch");
+    const linked = linkedBatch(batch, {
+      path: "Gate\\GateDeath.mdl",
+      matrix: mat4.fromTranslation(mat4.create(), [10, 0, 5]),
+    });
+    expect(linked).toMatchObject({ model: "Gate\\GateDeath.mdl", count: 2, numbers: [7, 8] });
+    expect(linked.key).not.toBe(batch.key);
+    expect(Array.from(at(linked.instances, 0, [0, 0, 0]))).toEqual([110, 0, 5]);
+    expect(Array.from(at(linked.instances, 1, [0, 0, 0]))).toEqual([320, 0, 5]);
+    expect(linked.instances[instanceFloats + 22]).toBe(8);
+    expect(Array.from(at(batch.instances, 0, [0, 0, 0]))).toEqual([100, 0, 0]);
+  });
+});
+
+describe("byModel", () => {
+  it("groups by model, texture, variation and pose, and leaves markers out", () => {
+    const groups = byModel([
+      footman({ number: 1 }),
+      footman({ number: 2 }),
+      footman({ number: 3, model: "Doodads\\Tree.mdl", texture: "Ashen.blp" }),
+      footman({ number: 4, model: "Doodads\\Tree.mdl", texture: "Summer.blp" }),
+      footman({ number: 5, model: null }),
+      footman({ number: 6, variation: 2 }),
+      footman({ number: 7, dead: true }),
+    ]);
+    expect([...groups.values()].map((group) => group.map((each) => each.number))).toEqual([
+      [1, 2],
+      [3],
+      [4],
+      [6],
+      [7],
+    ]);
   });
 });

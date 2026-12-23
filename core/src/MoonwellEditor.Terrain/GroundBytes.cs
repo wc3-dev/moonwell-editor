@@ -11,15 +11,14 @@ namespace MoonwellEditor.Terrain;
 /// at every corner of a tile that has some, the dry ones too (NaN elsewhere);</item>
 /// <item>a tile's layers, <see cref="GroundRules.Layers"/> pairs of a texture's number and a piece's;</item>
 /// <item>a tile's flags, one byte (<see cref="GroundRules"/>);</item>
-/// <item>a byte a quarter tile, <see cref="GroundRules.QuartersAcross"/> times as many each way as there are tiles: the shadow
-/// World Editor bakes for Classic, 255 in shadow.</item>
+/// <item>a byte a quarter tile, <see cref="GroundRules.QuartersAcross"/> times as many each way as there are tiles: 255 where
+/// <see cref="BakedShadows"/> has shadow.</item>
 /// </list>
 /// </summary>
 internal static class GroundBytes
 {
     /// <summary>
-    /// The bytes of a map's ground. <paramref name="shadows"/> is <c>war3map.shd</c>; without it, or with one of another size,
-    /// nothing is in shadow.
+    /// The bytes of a map's ground. Without <paramref name="shadows"/>, or with those of another size, nothing is in shadow.
     /// </summary>
     public static byte[] Write(TerrainGrid grid, TileLayers layers, CliffTiles cliffs, byte[]? shadows)
     {

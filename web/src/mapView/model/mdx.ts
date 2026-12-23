@@ -1,0 +1,147 @@
+/**
+ * Reads the game's MDX files with war3-model (wc3-dev's fork, which knows the game's version 1800 files), and what the view
+ * needs of them beside the geometry: which bones move each vertex, and which animation a thing stands in.
+ */
+import { parseMDX } from "war3-model";
+import type { ParsedLayer, ParsedTexture } from "./layers.ts";
+import type { Nodes } from "./nodes.ts";
+import type { Track } from "./tracks.ts";
+
+/** A geoset as war3-model parses it, in what the view reads of it. */
+export type ParsedGeoset = {
+  Name?: string;
+  Vertices: ArrayLike<number>;
+  Normals: ArrayLike<number>;
+  Tangents?: Float32Array;
+  TVertices: readonly ArrayLike<number>[];
+  Faces: ArrayLike<number>;
+  VertexGroup: ArrayLike<number>;
+  Groups: readonly (readonly number[])[];
+  /** Each vertex's four bones, by the geoset's list of them, and their weights out of 255; an HD geoset's alone. */
+  SkinWeights?: Uint8Array;
+  MaterialID: number;
+  LevelOfDetail?: number;
+};
+
+/** A model as war3-model parses it, in what the view reads of it. */
+export type ParsedModel = {
+  Sequences: readonly { Name: string; Interval: ArrayLike<number>; NonLooping?: boolean }[];
+  GlobalSequences?: ArrayLike<number>;
+  Textures: readonly ParsedTexture[];
+  Materials: readonly { PriorityPlane?: number; Layers: readonly ParsedLayer[] }[];
+  TextureAnims?: readonly { Translation?: Track; Rotation?: Track; Scaling?: Track }[];
+  Geosets: readonly ParsedGeoset[];
+  GeosetAnims: readonly {
+    GeosetId: number | null;
+    Alpha: unknown;
+    Color: unknown;
+    Flags: number;
+  }[];
+  Nodes: Nodes;
+  /** Where other things hang on it; one with a path brings that model along while it shows. */
+  Attachments?: readonly { ObjectId: number; Path?: string; Visibility?: unknown }[];
+  Cameras?: readonly unknown[];
+};
+
+/** A file without its chunks of a tag. */
+function without(data: ArrayBuffer, tag: string): ArrayBuffer {
+  const view = new DataView(data);
+  const bytes = new Uint8Array(data);
+  const kept: Uint8Array[] = [bytes.subarray(0, 4)];
+  for (let at = 4; at + 8 <= data.byteLength; ) {
+    const end = at + 8 + view.getUint32(at + 4, true);
+    const name = String.fromCharCode(...bytes.subarray(at, at + 4));
+    if (name !== tag) kept.push(bytes.subarray(at, end));
+    at = end;
+  }
+  const out = new Uint8Array(kept.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of kept) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out.buffer;
+}
+
+/**
+ * A model from its file; throws for one that cannot be read. Its cameras are left out: the view has no use for them, and
+ * war3-model cannot read those of some models (LSwm's windmill, IOt0's throne).
+ */
+export function readMdx(data: ArrayBuffer): ParsedModel {
+  return parseMDX(without(data, "CAMS")) as unknown as ParsedModel;
+}
+
+/** The sets of bones that move a model's vertices, each once: a vertex moves by the mean of a set's bones. */
+export class BoneSets {
+  readonly list: (readonly number[])[] = [];
+  private readonly known = new Map<string, number>();
+
+  /** The number of a set of bones. */
+  of(bones: readonly number[]): number {
+    const key = bones.join(" ");
+    const before = this.known.get(key);
+    if (before !== undefined) return before;
+    this.known.set(key, this.list.length);
+    return this.list.push(bones) - 1;
+  }
+}
+
+/** Four sets of bones a vertex, by their numbers in a `BoneSets`, and their weights out of 255. */
+export type Skin = { bones: Uint16Array; weights: Uint8Array };
+
+/** What moves each vertex of a geoset: an HD one's own bones, or a Classic one's group of them. */
+export function skinOf(
+  geoset: Pick<ParsedGeoset, "Vertices" | "VertexGroup" | "Groups" | "SkinWeights">,
+  sets: BoneSets,
+): Skin {
+  const count = geoset.Vertices.length / 3;
+  const bones = new Uint16Array(count * 4);
+  const weights = new Uint8Array(count * 4);
+  const skin = geoset.SkinWeights?.length === count * 8 ? geoset.SkinWeights : null;
+  for (let v = 0; v < count; v++) {
+    if (!skin) {
+      bones[v * 4] = sets.of(geoset.Groups[geoset.VertexGroup[v] ?? 0] ?? []);
+      weights[v * 4] = 255;
+      continue;
+    }
+    for (let j = 0; j < 4; j++) {
+      const weight = skin[v * 8 + 4 + j] ?? 0;
+      if (weight === 0) continue;
+      bones[v * 4 + j] = sets.of((geoset.Groups[skin[v * 8 + j] ?? 0] ?? []).slice(0, 1));
+      weights[v * 4 + j] = weight;
+    }
+  }
+  return { bones, weights };
+}
+
+/** The words of a sequence's name, without the number that tells it from others of its kind ("Stand - 2"). */
+const wordsOf = (name: string): string[] =>
+  name
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((word) => word !== "");
+
+/**
+ * The sequence a thing stands or dies in: of those with `verb` in their names, the one with most of the words `wanted` (an
+ * upgraded building's "upgrade", "first"), then one that starts with the verb ("Attack Stand Ready First" only with a word
+ * wanted), then the fewest others, the first of several. A model without a Stand stands in its first sequence; -1 for none.
+ */
+export function sequenceFor(
+  names: readonly string[],
+  verb: "stand" | "death",
+  wanted: readonly string[] = [],
+): number {
+  let best = -1;
+  let most = Number.NEGATIVE_INFINITY;
+  names.forEach((name, index) => {
+    const words = wordsOf(name);
+    if (!words.includes(verb)) return;
+    const found = wanted.filter((word) => words.includes(word)).length;
+    const score = found * 100 - (words[0] === verb ? 0 : 50) - (words.length - 1 - found);
+    if (score > most) {
+      most = score;
+      best = index;
+    }
+  });
+  return best < 0 && verb === "stand" && names.length > 0 ? 0 : best;
+}
