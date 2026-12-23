@@ -29,9 +29,13 @@ public sealed partial class PlacedScript
     private static readonly string[] VariableKinds =
         ["gg_rct_", "gg_cam_", "gg_snd_", "gg_trg_", "gg_unit_", "gg_item_", "gg_dest_", "gg_rg_"];
 
-    // World Editor's functions for the map's things, in a Lua map's script.
+    /// <summary>
+    /// World Editor's functions for the map's things, in a Lua map's script: the one list of them. A save of the
+    /// triggers (<see cref="TriggerScript"/>) takes what is before the first and after the last of them for the map's
+    /// own code and the triggers, and writes that again, so a function missing here can be lost.
+    /// </summary>
     [GeneratedRegex(@"^function (InitRandomGroups|ItemTable\d+_DropItems|Unit\d+_DropItems|Doodad\d+_DropItems|Destructable\d+_DropItems|InitSounds|CreateAllDestructables|CreateAllItems|CreateRegions|CreateCameras|CreateBuildingsForPlayer\d+|CreateUnitsForPlayer\d+|CreateNeutralHostileBuildings|CreateNeutralHostile|CreateNeutralPassiveBuildings|CreateNeutralPassive|CreatePlayerBuildings|CreatePlayerUnits|CreateNeutralUnits|CreateAllUnits)\(\)$")]
-    private static partial Regex LuaFunction();
+    internal static partial Regex LuaFunction();
 
     [GeneratedRegex(@"\bgg_[a-z]+_")]
     private static partial Regex VariableKind();

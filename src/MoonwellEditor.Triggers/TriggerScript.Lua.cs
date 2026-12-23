@@ -13,10 +13,7 @@ public sealed partial class TriggerScript
     // True for a Lua map.
     private bool _lua;
 
-    // The functions World Editor writes before the custom script code, and after the triggers.
-    [GeneratedRegex(@"^function (InitRandomGroups|ItemTable\d+_DropItems|CreateAllItems|Unit\d+_DropItems|Destructable\d+_DropItems|InitSounds|CreateAllDestructables|CreateBuildingsForPlayer\d+|CreateUnitsForPlayer\d+|CreateNeutralHostileBuildings|CreateNeutralHostile|CreateNeutralPassiveBuildings|CreateNeutralPassive|CreatePlayerBuildings|CreatePlayerUnits|CreateNeutralUnits|CreateAllUnits|CreateRegions|CreateCameras)\(\)$")]
-    private static partial Regex BeforeCustom();
-
+    // The functions World Editor writes after the triggers.
     [GeneratedRegex(@"^function (InitUpgrades(_Player\d+)?|InitTechTree(_Player\d+)?|InitCustomPlayerSlots|InitCustomTeams|InitAllyPriorities|main)\(\)$")]
     private static partial Regex AfterTriggers();
 
@@ -45,7 +42,7 @@ public sealed partial class TriggerScript
         var after = -1;
         for (var i = initGlobalsEnd + 1; i > 0 && i < main + 1; i++)
         {
-            if (BeforeCustom().IsMatch(lines[i]))
+            if (PlacedScript.LuaFunction().IsMatch(lines[i]))
             {
                 first = first < 0 ? i : first;
                 last = EndOf(lines, i);
