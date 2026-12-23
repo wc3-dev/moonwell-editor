@@ -1,12 +1,19 @@
 /**
  * The copies of each model the view draws together (an instanced draw): a placed thing's place, tint, team colour and
- * number, or a cliff's tile and level. Each copy is `instanceFloats` numbers: its matrix (16, in columns), its tint
- * (3), its team colour (3) and its number (1). A cliff has no team and cannot be picked: it has the bottom left corner
- * of the block of the dark it takes its shade from (see dark.ts) and its place among its model's copies instead.
+ * number, a cliff's tile and level, or a piece of shore. Each copy is `instanceFloats` numbers: its matrix (16, in columns),
+ * its tint (3), its team colour (3) and its number (1). A cliff has no team and cannot be picked: it has the bottom left
+ * corner of the block of the dark it takes its shade from (see dark.ts) and its place among its model's copies instead.
  */
 import { mat4 } from "gl-matrix";
-import { groundRules, type PlacedThing, type Scene, type ThingKind } from "../../bridge/index.ts";
+import {
+  groundRules,
+  type PlacedThing,
+  type Scene,
+  type ShoreLook,
+  type ThingKind,
+} from "../../bridge/index.ts";
 import type { ModelLink, Pose } from "../model/model.ts";
+import type { ShorePiece } from "../shore.ts";
 import { rgb, teamColor } from "./color.ts";
 import { blockTiles } from "./dark.ts";
 
@@ -22,13 +29,11 @@ export type Batch = {
   texture: string | null;
   /** Whether the copies are cliffs, whose vertices stand on the ground beneath them. */
   cliff: boolean;
-  /** The copies' variation, which picks the geosets of a model that holds several shapes. */
-  variation: number;
   /** What the copies do: stand, in the animation with some words beside, or lie dead. */
   pose: Pose;
   /** Whether Classic's model is drawn whatever the mode (see models.ts). */
   classic: boolean;
-  /** What the copies are, for the view's layers; null for cliffs. */
+  /** What the copies are, for the view's layers; null for the terrain's own, cliffs and shore. */
   kind: ThingKind | null;
   instances: Float32Array;
   count: number;
@@ -88,13 +93,46 @@ export function cliffBatches(scene: Scene): Batch[] {
       model: first?.model ?? "",
       texture: scene.cliffTextures[first?.cliffType ?? 0] ?? null,
       cliff: true,
-      variation: 0,
       pose: [],
       classic: false,
       kind: null,
       instances,
       count: pieces.length,
       numbers: pieces.map(() => 0),
+    };
+  });
+}
+
+/** The models along the water's shore, a batch per model; none for water without them. */
+export function shoreBatches(shore: ShoreLook | null, pieces: readonly ShorePiece[]): Batch[] {
+  if (!shore) return [];
+  const groups = new Map<string, ShorePiece[]>();
+  for (const piece of pieces) {
+    const model = shore[piece.kind];
+    const group = groups.get(model);
+    if (group) group.push(piece);
+    else groups.set(model, [piece]);
+  }
+  return [...groups].map(([model, group]) => {
+    const instances = new Float32Array(group.length * instanceFloats);
+    group.forEach(({ x, y, z, turns }, index) => {
+      const matrix = mat4.fromTranslation(mat4.create(), [x, y, z]);
+      mat4.rotateZ(matrix, matrix, (turns * Math.PI) / 2);
+      // By its tile, so that a piece's particles keep their places whatever others there are.
+      const tile = (at: number) => Math.floor(at / tileSize) & 1023;
+      write(instances, index, matrix, 0xffffff, [0, 0, 0], tile(x) * 1024 + tile(y));
+    });
+    return {
+      key: `shore|${model}`,
+      model,
+      texture: null,
+      cliff: false,
+      pose: [],
+      classic: false,
+      kind: null,
+      instances,
+      count: group.length,
+      numbers: group.map(() => 0),
     };
   });
 }
@@ -113,8 +151,8 @@ export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing
   const groups = new Map<string, PlacedThing[]>();
   for (const thing of things) {
     if (!thing.model) continue;
-    const { model, texture, variation, dead, animation } = thing;
-    const key = [model, texture ?? "", variation, dead, animation].join("|");
+    const { model, texture, dead, animation } = thing;
+    const key = [model, texture ?? "", dead, animation].join("|");
     const group = groups.get(key);
     if (group) group.push(thing);
     else groups.set(key, [thing]);
@@ -122,7 +160,7 @@ export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing
   return groups;
 }
 
-/** The placed things with a model, a batch per model, texture, variation and pose. */
+/** The placed things with a model, a batch per model, texture and pose. */
 export function thingBatches(things: readonly PlacedThing[]): Batch[] {
   return [...byModel(things)].map(([key, group]) => {
     const instances = new Float32Array(group.length * instanceFloats);
@@ -141,7 +179,6 @@ export function thingBatches(things: readonly PlacedThing[]): Batch[] {
       model: group[0]?.model ?? "",
       texture: group[0]?.texture ?? null,
       cliff: false,
-      variation: group[0]?.variation ?? 0,
       pose: group[0]?.dead ? "death" : (group[0]?.animation ?? "").split(" ").filter(Boolean),
       classic: false,
       kind: group[0]?.kind ?? null,
@@ -163,7 +200,7 @@ export function linkedBatch(batch: Batch, { path, matrix }: ModelLink): Batch {
     mat4.multiply(own, own, matrix);
   }
   const pose = batch.pose === "death" ? "still" : batch.pose;
-  return { ...batch, key: `${batch.key}|${path}`, model: path, variation: 0, pose, instances };
+  return { ...batch, key: `${batch.key}|${path}`, model: path, pose, instances };
 }
 
 /** A marker's colour by what it marks, red, green and blue from 0 to 1. */

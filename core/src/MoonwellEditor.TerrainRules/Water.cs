@@ -57,20 +57,16 @@ public sealed record HdWater(
     float Rise,
     int? Color);
 
-/// <summary>The models the game lays along the water's shore, particle emitters all, and their picture.</summary>
+/// <summary>The models the game lays along the water's shore, particle emitters all.</summary>
 /// <param name="Straight">The model for a tile the shore runs straight through (<c>shoreSFile</c>).</param>
 /// <param name="Inside">The model for a corner of water between land (<c>shoreICFile</c>).</param>
 /// <param name="Outside">The model for a corner of land between water (<c>shoreOCFile</c>).</param>
-/// <param name="Texture">
-/// The tileset's own picture for their particles, in its module of the game's files; empty for the one they name.
-/// </param>
-public sealed record ShoreLook(string Straight, string Inside, string Outside, string Texture);
+public sealed record ShoreLook(string Straight, string Inside, string Outside);
 
 /// <summary>A map's water, from the row <c>TerrainArt\Water.slk</c> has for its tileset's shallow water.</summary>
 public static class Water
 {
     private const string TablePath = "TerrainArt/Water.slk";
-    private const string ShorePicture = @"Textures\ShorelineParticleXY.blp";
 
     // World Editor fills in the HD water settings since this format of the info file (3.0).
     private const int HdSettingsSince = 39;
@@ -93,7 +89,7 @@ public static class Water
             Colour("Dmin"),
             Colour("Dmax"),
             Number(row, "texRate", 15f),
-            Shore(terrain, row, files),
+            Shore(row),
             Number(row, "lighting", 1f) != 0,
             HdOf(info),
             info != null && info.MapFlags.HasFlag(MapFlags.HasWaterTintingColor) ? info.WaterTintingColor.ToArgb() : -1);
@@ -157,16 +153,12 @@ public static class Water
         return common != "" && OwnOf(terrain, common + first, files) is { } own ? own[..^first.Length] : common;
     }
 
-    // Each model is in a folder of its name, its first variation (every row has one). Four tilesets have a picture of their
-    // own for the foam, as others have for the water (seen only in the files).
-    private static ShoreLook? Shore(MapEnvironment terrain, IReadOnlyDictionary<string, string> row, IGameFiles files)
+    // Each model is in a folder of its name, its first variation (every row has one).
+    private static ShoreLook? Shore(IReadOnlyDictionary<string, string> row)
     {
         var folder = row.GetValueOrDefault("shoreDir", "");
         string Model(string column) => row.GetValueOrDefault(column, "") is { Length: > 0 } name ? $@"{folder}\{name}\{name}0.mdx" : "";
-        return folder == ""
-            ? null
-            : new ShoreLook(
-                Model("shoreSFile"), Model("shoreICFile"), Model("shoreOCFile"), OwnOf(terrain, ShorePicture, files) ?? "");
+        return folder == "" ? null : new ShoreLook(Model("shoreSFile"), Model("shoreICFile"), Model("shoreOCFile"));
     }
 
     // The picture a tileset has of its own under a common name; null when it has none, or the map imports that one.

@@ -1,4 +1,5 @@
 /** The models and textures on the graphics card, each loaded once however many batches draw it. */
+import type { GraphicsMode } from "../../bridge/index.ts";
 import type { LayerTexture } from "../model/layers.ts";
 import { loadModel, type MapModel, type Pose } from "../model/model.ts";
 import { attributes } from "./modelShader.ts";
@@ -48,6 +49,7 @@ export class ModelStore {
     private readonly gl: WebGL2RenderingContext,
     /** The address of a file of the map or the game, by its path, and whether Classic's is asked for whatever the mode. */
     private readonly url: (path: string, classic?: boolean) => string,
+    private readonly mode: GraphicsMode,
   ) {}
 
   /** The model at a path in a pose, Classic's with `classic`; null when it is missing or cannot be read. */
@@ -55,7 +57,7 @@ export class ModelStore {
     const key = [classic, path, ...pose].join("|").toLowerCase();
     let known = this.models.get(key);
     if (!known) {
-      known = loadModel(this.url(path, classic), pose).then((model) =>
+      known = loadModel(this.url(path, classic), pose, this.mode).then((model) =>
         model && !this.stopped ? this.stored(model) : null,
       );
       this.models.set(key, known);
@@ -194,7 +196,7 @@ export function vertexArray(
   list(attributes.normal, buffers.normals, 3);
   list(attributes.tangent, buffers.tangents, 4);
   list(attributes.coordinates, buffers.coordinates[0], 2);
-  list(attributes.moreCoordinates, buffers.coordinates[1], 2);
+  list(attributes.moreCoordinates, buffers.coordinates[1] ?? buffers.coordinates[0], 2);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.bones);
   gl.enableVertexAttribArray(attributes.bones);
   gl.vertexAttribIPointer(attributes.bones, 4, gl.UNSIGNED_SHORT, 0, 0);

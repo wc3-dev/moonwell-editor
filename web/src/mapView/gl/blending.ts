@@ -18,6 +18,16 @@ export function blendAs(gl: WebGL2RenderingContext, blend: number): void {
 }
 
 /**
+ * `vec3 glaring(int blend, vec3 rgb, float alpha)`: a linear colour of a Classic layer among those of Reforged and Definitive
+ * Edition, where one that adds its light gives more of it, the less see-through it is (read in 3.0.1, and measured against it);
+ * for a shader with `srgbOf` (lighting.ts).
+ */
+export const glaringGlsl = `
+vec3 glaring(int blend, vec3 rgb, float alpha) {
+  return blend == ${blends.add} || blend == ${blends.addAlpha} ? mix(rgb, srgbOf(rgb), alpha) : rgb;
+}`;
+
+/**
  * `vec3 blendFogged(int blend, vec3 rgb, vec3 fogged, float fog)`: a colour in the fog by how it blends: what is added fades
  * to nothing, what multiplies to no change; for a shader with nothing else.
  */

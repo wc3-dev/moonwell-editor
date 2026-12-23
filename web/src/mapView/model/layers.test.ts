@@ -84,6 +84,15 @@ describe("layersOf", () => {
     }
   });
 
+  it("knows an HD layer with its shade baked in by a bit of its shading", () => {
+    const [plain, baked] = [0, 1024].map(
+      (Shading) =>
+        layersOf([{ TextureID: 0, ORMTextureID: 2, ShaderTypeId: 1, Shading }], textures)[0],
+    );
+    expect(plain?.hd?.baked).toBe(false);
+    expect(baked?.hd?.baked).toBe(true);
+  });
+
   it("reads the colour of an HD layer's edges, where they have any", () => {
     const edged = (FresnelOpacity: unknown) =>
       layersOf(

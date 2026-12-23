@@ -10,6 +10,7 @@ internal sealed class TypeLook
     private const int White = 0xFFFFFF;
 
     private readonly GraphicsMode _mode;
+    private readonly bool _standard;
     private readonly Dictionary<(string Id, int Level), FieldView> _fields = [];
 
     /// <summary>The look of a type.</summary>
@@ -19,6 +20,7 @@ internal sealed class TypeLook
     {
         Name = type.Name;
         _mode = mode;
+        _standard = type.BaseId == null;
         foreach (var field in type.Fields)
         {
             _fields.TryAdd((field.Id, field.Level), field);
@@ -54,6 +56,13 @@ internal sealed class TypeLook
     {
         int Part(string field) => Math.Clamp((int)Number(field, 255f, level), 0, 255);
         return (Part(red) << 16) | (Part(green) << 8) | Part(blue);
+    }
+
+    /// <summary>Whether the map changes some of these fields of a standard type but not all of them.</summary>
+    public bool ChangedInPart(params string[] fields)
+    {
+        var changed = fields.Count(field => _fields.GetValueOrDefault((field, 0))?.Changed == true);
+        return _standard && changed > 0 && changed < fields.Length;
     }
 
     /// <summary>The same for a type that may not be there.</summary>

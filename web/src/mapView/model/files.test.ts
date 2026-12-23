@@ -38,7 +38,13 @@ describe("texturePaths", () => {
 });
 
 describe("mapPaths", () => {
-  const hd: HdMaps = { normal: named("Textures/normal.blp"), orm: null, emissive: null, rim: null };
+  const hd: HdMaps = {
+    normal: named("Textures/normal.blp"),
+    orm: null,
+    emissive: null,
+    baked: false,
+    rim: null,
+  };
   const layer = { texture: named("Textures/white.blp"), hd };
 
   it("takes the maps beside a texture the game fills in, else the model's own", () => {

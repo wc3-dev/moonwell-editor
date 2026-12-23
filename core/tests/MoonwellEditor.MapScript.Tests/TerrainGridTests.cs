@@ -122,6 +122,22 @@ public sealed class TerrainGridTests
     }
 
     [Fact]
+    public void A_point_is_blighted_as_its_nearest_corner_is()
+    {
+        var terrain = Grids.Flat(3, 3);
+        terrain.At(1, 1).IsBlighted = true;
+
+        var grid = TerrainGrid.From(terrain, WaterLevel);
+
+        Assert.True(grid.BlightedAt(128, 128));
+        Assert.True(grid.BlightedAt(190, 70));
+        Assert.True(grid.BlightedAt(64, 64)); // as near to four corners: the one above to the right counts
+        Assert.False(grid.BlightedAt(192, 128)); // here that is the next one
+        Assert.False(grid.BlightedAt(128, 192));
+        Assert.False(grid.BlightedAt(256, 256));
+    }
+
+    [Fact]
     public void Edge_and_boundary_are_the_corners_flags()
     {
         var terrain = Grids.Flat(2, 2);

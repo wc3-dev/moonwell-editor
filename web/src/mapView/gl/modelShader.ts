@@ -7,7 +7,7 @@
  * HD and Definitive Edition light it at each point in linear colour (lighting.ts). An HD layer has its normal map (as HiveWE has
  * it: the map's two channels the tangent and bitangent parts, the bitangent the normal across the tangent on the
  * tangent's fourth number's side), its roughness and metal, the team's colour where its ORM texture's alpha says, drawn
- * in hue more than in brightness, the light it gives off, and a colour of its own at its edges. A Classic layer among
+ * in hue more than in brightness, the light it gives off, the shade baked into some, and a colour of its own at its edges. A Classic layer among
  * them is rough all over and keeps its colours as they are. A face seen from behind is lit as its back in both, not in Classic.
  *
  * A model whose bones move, or face the camera, is moved by their poses, and its colours and texture go by its looks,
@@ -16,7 +16,7 @@
 import { groundRules } from "../../bridge/index.ts";
 import { blends } from "../model/layers.ts";
 import { facing } from "../model/nodes.ts";
-import { blendFogGlsl } from "./blending.ts";
+import { blendFogGlsl, glaringGlsl } from "./blending.ts";
 import { blockTiles } from "./dark.ts";
 import { lightingUniforms, litGlsl, steepenedGlsl, vertexLightGlsl } from "./lighting.ts";
 
@@ -27,8 +27,8 @@ export const paints = { texture: 0, team: 1, glow: 2 };
 
 /**
  * How much nearer things count than they are, by the square of how far they are, and the most: what blends, since a pool of
- * blood lies in the ground's own plane or a little under it, and shows; and in Classic what is solid, by next to nothing, so
- * that floors that lie on the ground do (both measured in 3.0.1, whose view ends at 5000).
+ * blood lies in the ground's own plane or a little under it, and shows; and what is solid, by next to nothing, so that floors
+ * that lie on the ground do (both measured in 3.0.1, whose view ends at 5000).
  */
 export const nearerBy = { blended: 1.65e-6, solid: 1.5e-8, most: 41 };
 
@@ -85,6 +85,7 @@ export const modelUniforms = [
   "mapped",
   "glossy",
   "glowing",
+  "baked",
   "rim",
   "rimTeam",
   "unshaded",
@@ -92,6 +93,7 @@ export const modelUniforms = [
   "fades",
   "nearer",
   "picking",
+  "strength",
   ...lightingUniforms,
 ];
 
@@ -136,7 +138,9 @@ uniform bool unshaded;
 uniform bool unlit;
 uniform bool pbr;
 uniform float nearer;
+uniform float strength;
 out vec2 vUv;
+out vec2 vMoreUv;
 out vec3 vNormal;
 out vec4 vTangent;
 out vec3 vWorld;
@@ -220,7 +224,8 @@ void main() {
   vec4 look = framed(looks, layerLook);
   vec3 coordinates = vec3(second ? moreUv : uv, 1.0);
   vUv = vec2(dot(framed(looks, layerLook + 1).xyz, coordinates), dot(framed(looks, layerLook + 2).xyz, coordinates));
-  vLook = vec3(own.a * look.x, look.yz);
+  vMoreUv = moreUv;
+  vLook = vec3(own.a * look.x * strength, look.yz);
   vWorld = world.xyz;
   // A cliff's team is the corner of the block it takes its shade from (see cliffBatches); its cells start a bit before it.
   vShade = cliff ? vec3(clamp(world.xy, team.xy - 4.0, team.xy + ${blockTiles * tileSize - 4}.0), world.z) : vWorld;
@@ -247,6 +252,7 @@ void main() {
 export const modelFragment = `#version 300 es
 precision highp float;
 in vec2 vUv;
+in vec2 vMoreUv;
 in vec3 vNormal;
 in vec4 vTangent;
 in vec3 vWorld;
@@ -265,6 +271,7 @@ uniform bool hd;
 uniform bool mapped;
 uniform bool glossy;
 uniform bool glowing;
+uniform bool baked;
 uniform vec3 rim;
 uniform float rimTeam;
 uniform bool unshaded;
@@ -275,6 +282,7 @@ uniform bool cliff;
 out vec4 color;
 ${litGlsl}
 ${blendFogGlsl}
+${glaringGlsl}
 // A linear colour drawn toward the team's, as far as \`much\` says, in hue as far as \`hue\` does.
 vec3 toward(vec3 rgb, vec3 team, float hue, float much) {
   float bright = most(rgb);
@@ -297,6 +305,7 @@ vec3 inLight(vec4 texel, vec3 n, float edge) {
   vec4 finish = glossy ? texture(orm, vUv) : vec4(1.0, 0.9, 0.0, 0.0);
   if (!cliff) rgb = toward(rgb, team, sqrt(finish.a), 0.95 * finish.a * finish.a);
   vec3 shaded = unshaded ? rgb : litBySky(rgb, finish.g, finish.b, n, vWorld);
+  if (baked && !unlit) shaded *= texture(orm, vMoreUv).r;
   if (glowing && !unlit) {
     vec3 light = texture(emissive, vUv).rgb;
     shaded += mix(light, light * team, finish.a) * vLook.y;
@@ -335,7 +344,8 @@ void main() {
     float aside = 1.0 - clamp(dot(n, normalize(eye - vWorld)), 0.0, 1.0);
     float edge = hd ? aside * aside * vLook.z : 0.0;
     alpha = clamp(alpha + texel.a * edge, 0.0, 1.0);
-    shaded = srgbOf(inFog(inLight(texel, n, edge), linearOf(fogColor)));
+    shaded = inFog(inLight(texel, n, edge), linearOf(fogColor));
+    shaded = srgbOf(hd ? shaded : glaring(blend, shaded, alpha));
   } else {
     shaded = classic(texel);
   }

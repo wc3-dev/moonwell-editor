@@ -69,6 +69,11 @@ its bones are in each frame, how its layers look and what its emitters give off 
 of it, with `modelStore.ts` for what is on the card and `particles.ts` for the particles. Nothing is kept of a particle
 between frames: the clock says where each one is.
 
+The effects of Reforged and Definitive Edition (fires, runes, glows) are files of another program, PopcornFX, whose format
+is closed. `model/effectParts.ts` describes those most used anew, as particles fitted to pictures of Definitive Edition, by the
+names of their files, and `model/effects.ts` puts them into the models. An effect without a description is not drawn. A model
+that would show nothing without one is drawn as Classic has it, much fainter.
+
 What is solid is drawn before what blends. Among what blends the order counts, and is the game's (`gl/turns.ts`).
 
 A texture unit belongs to one thing, so a pass does not undo another's:

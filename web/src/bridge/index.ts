@@ -16,6 +16,7 @@ export type {
   SaveReport,
   Scene,
   SceneLight,
+  ShoreLook,
   TerrainTexture,
   ThingKind,
   TreeEntry,

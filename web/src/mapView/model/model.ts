@@ -5,6 +5,7 @@
  * thousands of trees mostly stand still.
  */
 import { mat4, vec3 } from "gl-matrix";
+import type { GraphicsMode } from "../../bridge/index.ts";
 import {
   type Animation,
   framesOf,
@@ -15,12 +16,22 @@ import {
   type Sampled,
   sampleAnimation,
 } from "./animation.ts";
-import { emittersOf, emitterTexels, givesIn, keyedOf, type MapEmitter } from "./emitters.ts";
+import { withEffects } from "./effects.ts";
+import {
+  emittersOf,
+  emitterTexels,
+  givesIn,
+  keyedOf,
+  type MapEmitter,
+  type ParsedEmitter,
+} from "./emitters.ts";
 import { blends, type LayerTexture, layersOf, type ModelLayer, textureAt } from "./layers.ts";
 import {
   BoneSets,
+  isStand,
   type ParsedGeoset,
   type ParsedModel,
+  type ParsedSequence,
   readMdx,
   sequenceFor,
   skinOf,
@@ -47,8 +58,6 @@ export type MapGeoset = {
   /** Each vertex's four sets of bones and their weights out of 255, by the animation's. */
   bones: Uint16Array;
   weights: Uint8Array;
-  /** The variation it belongs to in a model that holds several shapes; null for one drawn in every variation. */
-  variation: number | null;
   /** Its place among what blends of the model (see gl/turns.ts): the higher over the lower. */
   priority: number;
   /** The middle of the extents its file gives it, in no pose. */
@@ -71,10 +80,8 @@ export type MapModel = {
   links: ModelLink[];
   /** What gives off particles in that pose. */
   emitters: MapEmitter[];
-  /** Whether it has effects of the other program too, which cannot be read (see gl/models.ts). */
+  /** Whether it shows effects too that are not known (see effects.ts), and so not drawn. */
   effects: boolean;
-  /** The shapes it holds; 1 for most. */
-  variations: number;
   animation: Animation;
   loop: Loop;
 };
@@ -88,25 +95,6 @@ export const layerTexels = 3;
 /** Below this a geoset or a layer is not seen, and above the other it is not see-through. */
 const seen = 0.01;
 const full = 0.99;
-
-/**
- * A geoset's variation by its name, for a model that holds several shapes in one (the HD Northrend tree names its geosets
- * northrendTree_rig:nt0_main_geo to nt9_...; how the game picks one is not checked): the number after the
- * letters that start the name's last part.
- */
-function variationOf(name: string | undefined): number | null {
-  const match = /(?:^|:)[a-z]+(\d+)_/i.exec(name ?? "");
-  return match ? Number(match[1]) : null;
-}
-
-// The variation of each geoset, and how many there are: shapes only when the numbers run 0, 1, 2 ... with none missing (a
-// body1 and a cape2 are not shapes).
-function variationsOf(geosets: readonly ParsedGeoset[]): { own: (number | null)[]; count: number } {
-  const own = geosets.map((geoset) => variationOf(geoset.Name));
-  const numbers = new Set(own.filter((each) => each !== null));
-  const several = numbers.size > 1 && [...numbers].every((each) => each < numbers.size);
-  return several ? { own, count: numbers.size } : { own: own.map(() => null), count: 1 };
-}
 
 /** The bit of a geoset animation's flags that says it has a colour. */
 const hasColor = 2;
@@ -190,13 +178,20 @@ function isUnseen(model: ParsedModel, moment: Moment): boolean {
   });
 }
 
+/** The sequence a pose plays, if its model has any, and whether it is the one a thing dies in. */
+type Played = { sequence: ParsedSequence | undefined; dead: boolean };
+
+function playedIn(model: ParsedModel, pose: Pose): Played {
+  const names = model.Sequences.map((sequence) => sequence.Name);
+  const death = pose === "death" ? sequenceFor(names, "death") : -1;
+  const words = typeof pose === "string" ? [] : pose;
+  const sequence = model.Sequences[death >= 0 ? death : sequenceFor(names, "stand", words)];
+  return { sequence, dead: death >= 0 };
+}
+
 // The stretch of its time a pose shows. The game has a model's Stand over and over even where it is one that builds the model
 // up from nothing, so some of its bridges come and go (seen in 3.0.1); the view keeps those as they end.
-function loopOf(model: ParsedModel, pose: Pose): Loop {
-  const names = model.Sequences.map((sequence) => sequence.Name);
-  const dead = pose === "death" ? sequenceFor(names, "death") : -1;
-  const words = typeof pose === "string" ? [] : pose;
-  const sequence = model.Sequences[dead >= 0 ? dead : sequenceFor(names, "stand", words)];
+function loopOf(model: ParsedModel, pose: Pose, { sequence, dead }: Played): Loop {
   const [from = 0, to = 0] = Array.from(sequence?.Interval ?? []);
   const globals = Array.from(model.GlobalSequences ?? []);
   const loop = { from, to, hold: null, globals, length: 0 };
@@ -204,7 +199,46 @@ function loopOf(model: ParsedModel, pose: Pose): Loop {
   const ended = { ...loop, hold: to };
   const unseenAt = (loop: Loop) => isUnseen(model, momentIn(loop, 0));
   const builds = sequence?.NonLooping === true && unseenAt(loop) && !unseenAt(ended);
-  return dead >= 0 || builds ? ended : loop;
+  return dead || builds ? ended : loop;
+}
+
+/**
+ * How often the game plays a stand that has a rarity instead of the one without (measured in 3.0.1 on the shoreline's splash, whose
+ * rarity is 3: 81 of them in 15 pictures of 131 pieces of shore).
+ */
+const rarely = 0.09;
+
+// What a model of emitters alone gives off besides `usual` in its rarer stands, which the game plays now and then between the
+// others, as the shoreline's splash (seen in 3.0.1): a round of each is all of its stand.
+function rareEmitters(
+  model: ParsedModel,
+  { sequence, dead }: Played,
+  usual: readonly ParsedEmitter[],
+  place: Parameters<typeof emittersOf>[3],
+): MapEmitter[] {
+  if (model.Geosets.length > 0 || !sequence || dead) return [];
+  const lengthOf = ({ Interval }: ParsedSequence) => (Interval[1] ?? 0) - (Interval[0] ?? 0);
+  const rare = model.Sequences.filter(({ Name, Rarity = 0 }) => Rarity > 0 && isStand(Name));
+  return rare.flatMap((other) => {
+    const [from = 0, to = 0] = Array.from(other.Interval);
+    const globals = Array.from(model.GlobalSequences ?? []);
+    const loop = { from, to, hold: null, globals, length: lengthOf(other) };
+    const start = momentIn(loop, 0);
+    const own = (model.ParticleEmitters2 ?? []).filter(
+      (emitter) => !usual.includes(emitter) && givesIn(emitter, start),
+    );
+    const every = (lengthOf(sequence) * (1 - rarely) + lengthOf(other) * rarely) / 1000;
+    return emittersOf(
+      { ...model, ParticleEmitters2: own },
+      loop,
+      lengthOf(other) / 1000,
+      place,
+    ).map((emitter) => ({
+      ...emitter,
+      apart: true,
+      chance: Math.min((rarely * emitter.round) / every, 1),
+    }));
+  });
 }
 
 // The models that a model's attachments bring along as a loop starts.
@@ -220,10 +254,11 @@ function linksOf(model: ParsedModel, loop: Loop): ModelLink[] {
 }
 
 /** What the view draws of a parsed model in a pose, leaving out what the pose never shows. */
-export function mapModel(model: ParsedModel, pose: Pose = []): MapModel {
-  const { own: variation, count: variations } = variationsOf(model.Geosets);
+export function mapModel(file: ParsedModel, pose: Pose = [], mode: GraphicsMode = "de"): MapModel {
+  const played = playedIn(file, pose);
+  const model = withEffects(file, played.sequence, mode);
   const sets = new BoneSets();
-  const loop = loopOf(model, pose);
+  const loop = loopOf(model, pose, played);
   const start = momentIn(loop, 0);
 
   type Look = { values?: unknown[]; at(moment: Moment): readonly number[] };
@@ -254,7 +289,6 @@ export function mapModel(model: ParsedModel, pose: Pose = []): MapModel {
           : [new Float32Array(count * 2)],
       indices: Uint16Array.from(geoset.Faces),
       ...skinOf(geoset, sets),
-      variation: variation[index] ?? null,
       priority: material.PriorityPlane ?? 0,
       middle: middleOf(geoset),
       look,
@@ -284,12 +318,11 @@ export function mapModel(model: ParsedModel, pose: Pose = []): MapModel {
   loop.length = loopLength(loop.hold === null ? loop.to - loop.from : 0, plays, rounds);
 
   const { frames, rate } = framesOf(loop);
-  const emitters = emittersOf(
-    { ...model, ParticleEmitters2: giving },
-    loop,
-    frames / rate,
-    (look) => place(look, emitterTexels),
-  );
+  const putLook = (look: Look) => place(look, emitterTexels);
+  const emitters = [
+    ...emittersOf({ ...model, ParticleEmitters2: giving }, loop, frames / rate, putLook),
+    ...rareEmitters(model, played, giving, putLook),
+  ];
 
   const sampled: Sampled = {
     loop,
@@ -313,7 +346,7 @@ export function mapModel(model: ParsedModel, pose: Pose = []): MapModel {
   });
   const links = linksOf(model, loop);
   const effects = (model.ParticleEmitterPopcorns ?? []).length > 0;
-  return settled({ geosets, links, emitters, effects, variations, animation, loop });
+  return settled({ geosets, links, emitters, effects, animation, loop });
 }
 
 /** The most a layer's alpha, its look's first number, is over an animation's frames. */
@@ -384,24 +417,16 @@ function move(list: Float32Array, at: number, matrix: mat4, point: boolean): voi
 }
 
 /** The model at a game file's URL as the view draws it in a pose; null when it is missing or cannot be read. */
-export async function loadModel(url: string, pose: Pose = []): Promise<MapModel | null> {
+export async function loadModel(
+  url: string,
+  pose: Pose = [],
+  mode: GraphicsMode = "de",
+): Promise<MapModel | null> {
   try {
     const response = await fetch(url);
     if (!response.ok) return null;
-    return mapModel(readMdx(await response.arrayBuffer()), pose);
+    return mapModel(readMdx(await response.arrayBuffer()), pose, mode);
   } catch {
     return null;
   }
-}
-
-/**
- * The geosets a thing of `variation` draws: those of its own shape and those of every shape. None when its shape's
- * geosets all draw nothing, and then the thing is a marker.
- */
-export function ownGeosets(
-  model: Pick<MapModel, "geosets" | "variations">,
-  variation: number,
-): MapGeoset[] {
-  const shape = variation % model.variations;
-  return model.geosets.filter((geoset) => geoset.variation === null || geoset.variation === shape);
 }

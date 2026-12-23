@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foamEmitters, shorePieces } from "./shore.ts";
+import { shorePieces } from "./shore.ts";
 import { readTerrain } from "./terrain.ts";
 import { terrainBytes } from "./testing.ts";
 
@@ -50,52 +50,5 @@ describe("shorePieces", () => {
       expect(outside?.kind).toBe("outside");
       expect(topLeftTurned[outside?.turns ?? 0]).toBe(odd);
     }
-  });
-});
-
-describe("foamEmitters", () => {
-  // Shoreline0.mdx's two, as war3-model reads them: the flat one, and the splash of upright particles.
-  const foam = {
-    Flags: 0x101000,
-    FilterMode: 1,
-    TextureID: 0,
-    Rotation: { Keys: [{ Vector: [0, 0.698, 0, -0.716] }] },
-    PivotPoint: [80, 0, 5],
-    Speed: 30,
-    Variation: 0.5,
-    Latitude: 15,
-    LifeSpan: 4.5,
-    EmissionRate: 0.8,
-    Length: 100,
-    Time: 0.5,
-    SegmentColor: [
-      [1, 1, 1],
-      [1, 0.5, 1],
-      [1, 1, 1],
-    ],
-    Alpha: [0, 255, 0],
-    ParticleScaling: [30, 80, 70],
-  };
-  const model = {
-    Textures: [{ Image: "Textures\\ShorelineParticleXY.blp" }],
-    ParticleEmitters2: [foam, { ...foam, Flags: 0x1000 }],
-  };
-
-  it("reads the flat emitter, its particles going from the water on the right to the left", () => {
-    const emitters = foamEmitters(model);
-    expect(emitters).toHaveLength(1);
-    const [emitter] = emitters;
-    expect(emitter?.texture).toBe("Textures\\ShorelineParticleXY.blp");
-    expect(emitter?.toward[0]).toBeCloseTo(-1, 2);
-    expect(emitter?.toward[1]).toBeCloseTo(0, 2);
-    expect(emitter?.side[1]).toBeCloseTo(1, 2);
-    expect(emitter?.latitude).toBeCloseTo(Math.PI / 12);
-    expect(emitter?.colors).toEqual([1, 1, 1, 0, 1, 0.5, 1, 1, 1, 1, 1, 0]);
-    expect(emitter?.sizes).toEqual([30, 80, 70]);
-    expect(emitter?.rate).toBeCloseTo(0.72); // nine in ten of what the model says
-  });
-
-  it("gives none for a model without emitters", () => {
-    expect(foamEmitters({})).toEqual([]);
   });
 });

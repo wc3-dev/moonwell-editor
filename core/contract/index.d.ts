@@ -631,7 +631,7 @@ export type SetArgs = {
   value: string;
 };
 
-/** The models the game lays along the water's shore, particle emitters all, and their picture. */
+/** The models the game lays along the water's shore, particle emitters all. */
 export type ShoreLook = {
   /** The model for a tile the shore runs straight through (`shoreSFile`). */
   straight: string;
@@ -639,8 +639,6 @@ export type ShoreLook = {
   inside: string;
   /** The model for a corner of land between water (`shoreOCFile`). */
   outside: string;
-  /** The tileset's own picture for their particles, in its module of the game's files; empty for the one they name. */
-  texture: string;
 };
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */

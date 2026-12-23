@@ -172,6 +172,9 @@ public sealed partial class ObjectsPart : IMapPart
         ? ResolverOf(kind).View(id, standard, found, _kinds[kind].ReadOnly(found))
         : null;
 
+    /// <summary>The standard object that a custom object of the map is based on; <paramref name="id"/> itself for any other.</summary>
+    public string BaseOf(ObjectKind kind, string id) => _kinds[kind].Find(id) is { Custom: true } found ? found.BaseId : id;
+
     /// <summary>A kind's main or skin file as edited; null when there is none.</summary>
     internal ObjectFile? FileOf(ObjectKind kind, bool skin) => _kinds[kind].File(skin);
 

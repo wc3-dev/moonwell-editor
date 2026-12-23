@@ -4,17 +4,15 @@
  * drawn again. It can also draw the whole map from above into a picture, for the minimap.
  */
 import { mat3, mat4 } from "gl-matrix";
-import { parseMDX } from "war3-model";
 import type { PlacedThing, Scene } from "../../bridge/index.ts";
 import { eye, towardCamera, type View, viewProjection } from "../camera.ts";
 import type { Layers } from "../layers.ts";
-import { foamEmitters, type ShoreKind, shorePieces } from "../shore.ts";
+import { shorePieces } from "../shore.ts";
 import { edgesOf, type Terrain } from "../terrain.ts";
-import { type Batch, cliffBatches, thingBatches } from "./batches.ts";
+import { type Batch, cliffBatches, shoreBatches, thingBatches } from "./batches.ts";
 import { Behind } from "./behind.ts";
 import { clearCanvas, makeSolid, setBlending } from "./canvas.ts";
 import { type DecalKind, DecalLayer, pavingOf, shadowStrength, shadowsOf } from "./decals.ts";
-import { FoamLayer } from "./foam.ts";
 import { fogAt, onBlended } from "./fog.ts";
 import { FogPass } from "./fogPass.ts";
 import { GroundLayer, type SheetKind } from "./ground.ts";
@@ -68,6 +66,9 @@ export type Asks = {
 /** What is drawn of the cliffs, all of them before the water, which things blend over (seen in 3.0.1). */
 const everyPart: readonly Part[] = ["solid", "blended"];
 
+const isCliff = ({ cliff }: Batch): boolean => cliff;
+const isShore = (batch: Batch): boolean => !isCliff(batch);
+
 /** The axes of the camera that looks straight down (see `towardCamera`). */
 const fromAbove = mat3.fromValues(0, 0, 1, 1, 0, 0, 0, 1, 0);
 
@@ -75,11 +76,10 @@ export class MapRenderer {
   // HD and Definitive Edition light in linear colour, by the sky too; Classic does not.
   private readonly pbr: boolean;
   private readonly ground: GroundLayer;
-  private readonly cliffs: ModelLayer;
+  /** The terrain's own models: the cliffs, and in Classic the shore's, which give off the foam. */
+  private readonly terrainModels: ModelLayer;
   private readonly things: ModelLayer;
   private readonly water: WaterLayer;
-  /** Classic's foam along the shore; null in HD and Definitive Edition, whose water is its own. */
-  private readonly foam: FoamLayer | null;
   private readonly markers: MarkerLayer;
   private readonly highlight: MarkerLayer;
   private readonly marks: MarksLayer;
@@ -144,15 +144,16 @@ export class MapRenderer {
 
     this.ground = new GroundLayer(gl, terrain, scene.textures, pbr);
     this.water = new WaterLayer(gl, terrain, scene.water);
-    this.foam = pbr || !scene.water.shore ? null : new FoamLayer(gl, shorePieces(terrain));
     this.markers = new MarkerLayer(gl);
     this.highlight = new MarkerLayer(gl);
     this.marks = new MarksLayer(gl, terrain, scene.regions, scene.cameras, scene.bounds);
     this.pathing = new PathingTexture(gl);
     this.pick = new PickPass(gl);
-    this.cliffs = new ModelLayer(gl, terrain, asks.file, asks.redraw, () => {}, pbr);
-    this.things = new ModelLayer(gl, terrain, asks.file, asks.redraw, this.isBare, pbr);
-    this.cliffs.replace(cliffBatches(scene));
+    this.terrainModels = new ModelLayer(gl, terrain, asks.file, asks.redraw, () => {}, scene.mode);
+    this.things = new ModelLayer(gl, terrain, asks.file, asks.redraw, this.isBare, scene.mode);
+    // HD and Definitive Edition show no foam (seen in 3.0.1).
+    const shore = pbr ? [] : shoreBatches(scene.water.shore, shorePieces(terrain));
+    this.terrainModels.replace([...cliffBatches(scene), ...shore]);
     this.takeThings();
     this.pathing.set(shown.pathing);
     this.update("highlighted");
@@ -164,9 +165,9 @@ export class MapRenderer {
   get moving(): boolean {
     const { layers } = this.shown;
     return (
-      this.things.moving ||
-      (layers.terrain && this.cliffs.moving) ||
-      (layers.water && (this.water.moving || this.foam?.wanted === true))
+      this.things.moves(this.shows) ||
+      (layers.terrain && this.terrainModels.moves(isCliff)) ||
+      (layers.water && (this.water.moving || this.terrainModels.moves(isShore)))
     );
   }
 
@@ -199,9 +200,8 @@ export class MapRenderer {
   draw(view: View, width: number, height: number, now = 0): void {
     const { gl } = this;
     const { layers, scene } = this.shown;
-    for (const layer of [this.things, this.cliffs, this.water, this.foam])
-      if (layer) layer.time = now / 1000;
-    this.things.camera = towardCamera(view);
+    for (const layer of [this.things, this.terrainModels, this.water]) layer.time = now / 1000;
+    for (const layer of [this.things, this.terrainModels]) layer.camera = towardCamera(view);
     const matrix = viewProjection(view, width, height);
     const shadow = this.drawShadows(view);
     const from = eye(view);
@@ -224,14 +224,14 @@ export class MapRenderer {
     };
     if (layers.terrain) {
       this.ground.draw(matrix, surface);
-      this.cliffs.draw(matrix, surface, everyPart);
+      this.terrainModels.draw(matrix, surface, everyPart, isCliff);
       if (layers.kinds.has("unit")) this.paving.draw(matrix, surface);
       if (layers.shadows) this.unitShadows?.draw(matrix, surface);
     }
     const unitLight = {
       ...this.unitLight,
       ...frame,
-      dark: { ...dark, shadows: false },
+      dark: this.pbr ? { ...dark, shadows: false } : null,
       wireframe: layers.wireframe,
     };
     this.things.draw(matrix, unitLight, ["solid"], this.shows);
@@ -244,7 +244,7 @@ export class MapRenderer {
       const light = this.onWater({ ...surface, fog, wireframe: false });
       this.water.draw(matrix, light, behind);
       if (layers.shadows) this.waterShadows?.draw(matrix, light);
-      this.foam?.draw(matrix, light);
+      this.terrainModels.draw(matrix, light, ["blended"], isShore);
     }
     this.things.draw(matrix, { ...unitLight, fog: onBlended(fog) }, ["blended"], this.shows);
     gl.disable(gl.DEPTH_TEST);
@@ -267,7 +267,7 @@ export class MapRenderer {
     if (this.shown.layers.terrain) {
       gl.colorMask(false, false, false, false);
       this.ground.draw(matrix, this.terrainLight);
-      this.cliffs.draw(matrix, this.terrainLight, ["shape"]);
+      this.terrainModels.draw(matrix, this.terrainLight, ["shape"], isCliff);
       gl.colorMask(true, true, true, true);
     }
     gl.disable(gl.BLEND);
@@ -293,7 +293,7 @@ export class MapRenderer {
     const dark = { ...this.ground.dark, shadows: !this.pbr, outside: false, faint: false };
     const surface = { ...this.terrainLight, ...still, dark };
     this.ground.draw(view.matrix, surface);
-    this.cliffs.draw(view.matrix, surface, everyPart);
+    this.terrainModels.draw(view.matrix, surface, everyPart, isCliff);
     const unitLight = { ...this.unitLight, ...still };
     const lasting = ({ kind }: Batch) => kind === "doodad" || kind === "destructable";
     this.things.draw(view.matrix, unitLight, ["solid"], lasting);
@@ -334,8 +334,7 @@ export class MapRenderer {
       this.fogPass,
       this.ground,
       this.water,
-      this.foam,
-      this.cliffs,
+      this.terrainModels,
       this.things,
       this.markers,
       this.highlight,
@@ -405,7 +404,12 @@ export class MapRenderer {
     const shadow = this.noSun();
     if (this.shown.layers.terrain) {
       this.ground.draw(matrix, { ...this.terrainLight, shadow, facing: true });
-      this.cliffs.draw(matrix, { ...this.terrainLight, shadow, facing: true }, ["shape"]);
+      this.terrainModels.draw(
+        matrix,
+        { ...this.terrainLight, shadow, facing: true },
+        ["shape"],
+        isCliff,
+      );
     }
     this.things.draw(matrix, { ...this.unitLight, shadow, facing: true }, ["shape"], this.shows);
   }
@@ -422,7 +426,8 @@ export class MapRenderer {
     const map = this.shadowMap;
     if (!map || !layers.shadows || !layers.lighting) return this.noSun();
     const target: [number, number, number] = [view.x, view.y, view.z];
-    const matrix = sunView(target, this.terrainLight.toward, shadowReach(view.distance));
+    // All shadows fall by the units' light, the ground's own too, which Reforged turns another way (seen in 3.0.1).
+    const matrix = sunView(target, this.unitLight.toward, shadowReach(view.distance));
     map.begin();
     this.drawSolid(matrix);
     map.end();
@@ -443,8 +448,7 @@ export class MapRenderer {
     performance.measure("map ground", { start });
     this.asks.changed();
     void this.loadWater(1);
-    void this.loadFoam();
-    await Promise.all([this.cliffs.load(near), this.things.load(near)]);
+    await Promise.all([this.terrainModels.load(near), this.things.load(near)]);
     if (this.stopped) return;
     performance.measure("map models", { start });
     this.asks.changed();
@@ -521,22 +525,6 @@ export class MapRenderer {
       const frame = await this.made(path, (data) => makeTexture(this.gl, data, tiles, this.pbr));
       if (frame) this.water.setFrame(from + index, frame);
     }
-  }
-
-  // The foam's models and picture, when there is shore for them.
-  private async loadFoam(): Promise<void> {
-    const { foam } = this;
-    const { shore } = this.shown.scene.water;
-    if (!foam?.wanted || !shore) return;
-    const kinds: ShoreKind[] = ["straight", "inside", "outside"];
-    const read = await Promise.all(
-      kinds.map((kind) => this.made(shore[kind], (data) => foamEmitters(parseMDX(data)))),
-    );
-    const named = read.flatMap((emitters) => emitters ?? [])[0]?.texture ?? "";
-    const picture = await this.made(shore.texture || named, (data) => makeTexture(this.gl, data));
-    if (!picture) return;
-    for (const [index, kind] of kinds.entries()) foam.setEmitters(kind, read[index] ?? []);
-    foam.setPicture(picture);
   }
 
   // What is made of a file, and asks for it to be drawn; null for no file, one that cannot be read, or once stopped.

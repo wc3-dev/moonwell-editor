@@ -45,6 +45,8 @@ internal sealed class MadeMap : IDisposable
 
     public void Put(MapInfo info) => Put(MapInfo.FileName, Bytes(writer => writer.Write(info)));
 
+    public void Put(MapPathingMap pathing) => Put(MapPathingMap.FileName, Bytes(writer => writer.Write(pathing)));
+
     /// <summary>Puts units and items, numbered from 1 in their order.</summary>
     public void Put(params UnitData[] units)
     {

@@ -1,14 +1,14 @@
 /**
  * The order in which the parts of a model that blend are drawn, as the game has it (seen in 3.0.1 in Classic, on ghosts,
- * portals and wings): by their priority planes, the lower first, then the farthest from the eye first. A geoset counts as
- * where the middle of the extents its file gives it is, whatever its pose, an emitter as where it stands.
+ * portals and wings): by their priority planes, the lower first, then the farthest from the eye first. Whatever the pose, a
+ * geoset counts as where the middle of the extents its file gives it is, an emitter as where its pivot is.
  */
 import { instanceFloats } from "./batches.ts";
 
 type Point = ArrayLike<number>;
 
-/** What says when a part's turn comes; its middle is in its model's own space. */
-export type Turn = { priority: number; middle: Point };
+/** What says when a part's turn comes: its middle is in its model's own space, and what is `last` comes after all the rest. */
+export type Turn = { priority: number; middle: Point; last?: boolean };
 
 // How far, squared, a point of a copy's own space is from the eye.
 function farness(copy: Point, point: Point, eye: Point): number {
@@ -25,8 +25,12 @@ function farness(copy: Point, point: Point, eye: Point): number {
 export function inTurn<T extends Turn>(parts: readonly T[], copy: Point, eye: Point): readonly T[] {
   if (parts.length < 2) return parts;
   return parts
-    .map((part) => ({ part, far: farness(copy, part.middle, eye) }))
-    .sort((a, b) => a.part.priority - b.part.priority || b.far - a.far)
+    .map((part) => ({
+      part,
+      last: Number(part.last ?? false),
+      far: farness(copy, part.middle, eye),
+    }))
+    .sort((a, b) => a.last - b.last || a.part.priority - b.part.priority || b.far - a.far)
     .map(({ part }) => part);
 }
 

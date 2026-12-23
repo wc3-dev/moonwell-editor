@@ -36,6 +36,8 @@ export type HdMaps = {
   normal: LayerTexture | null;
   /** The light it gives off itself. */
   emissive: LayerTexture | null;
+  /** Whether the ORM's occlusion counts, which its geoset's second coordinates read: how much of the light gets there. */
+  baked: boolean;
   /** The colour its edges take that turn from the eye, and how far that is the team's; null for none. */
   rim: { color: [number, number, number]; team: number } | null;
 };
@@ -81,7 +83,14 @@ export type ParsedLayer = {
 export type ParsedTexture = { Image?: string; ReplaceableId?: number; Flags?: number };
 
 /** The bits of a layer's shading. */
-const shading = { unshaded: 1, twoSided: 16, unfogged: 32, noDepthTest: 64, noDepthSet: 128 };
+const shading = {
+  unshaded: 1,
+  twoSided: 16,
+  unfogged: 32,
+  noDepthTest: 64,
+  noDepthSet: 128,
+  baked: 1024, // read and seen in 3.0.1
+};
 
 /** The first of the values something may be keyed with; undefined when there is none. */
 export function firstOf(value: unknown): ArrayLike<number> | undefined {
@@ -103,6 +112,8 @@ export function textureAt(textures: readonly ParsedTexture[], index: unknown): L
     down: (flags & 2) !== 0,
   };
 }
+
+const isBaked = (layer: ParsedLayer): boolean => ((layer.Shading ?? 0) & shading.baked) !== 0;
 
 // The colour of an HD layer's edges; null for a layer without.
 function rimOf(layer: ParsedLayer): HdMaps["rim"] {
@@ -146,7 +157,13 @@ export function layersOf(
   const [first] = layers;
   if (first && first.ShaderTypeId !== 1 && layers.length === 6) {
     const map = (layer: number) => file(layers[layer]?.TextureID);
-    return read(first, { normal: map(1), orm: map(2), emissive: map(3), rim: rimOf(first) });
+    return read(first, {
+      normal: map(1),
+      orm: map(2),
+      emissive: map(3),
+      baked: isBaked(first),
+      rim: rimOf(first),
+    });
   }
   return layers.flatMap((layer) => {
     if (layer.ShaderTypeId !== 1) return read(layer, null);
@@ -154,6 +171,7 @@ export function layersOf(
       normal: file(layer.NormalTextureID),
       orm: file(layer.ORMTextureID),
       emissive: file(layer.EmissiveTextureID),
+      baked: isBaked(layer),
       rim: rimOf(layer),
     });
   });

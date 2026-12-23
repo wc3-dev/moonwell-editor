@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { blends } from "./layers.ts";
 import type { ParsedModel } from "./mdx.ts";
-import { loadModel, type MapGeoset, mapModel, ownGeosets, pageAt } from "./model.ts";
+import { loadModel, mapModel, pageAt } from "./model.ts";
 import type { ModelNode } from "./nodes.ts";
 import type { Track } from "./tracks.ts";
 
@@ -54,10 +54,9 @@ const lookOf = (model: ReturnType<typeof mapModel>, look = 0) =>
 
 describe("mapModel", () => {
   it("keeps a geoset with its material's layers, in order", () => {
-    const { geosets, variations } = mapModel(
+    const { geosets } = mapModel(
       layered({ FilterMode: 0, TextureID: 1 }, { FilterMode: 2, TextureID: 0 }),
     );
-    expect(variations).toBe(1);
     expect(geosets).toHaveLength(1);
     expect(geosets[0]?.solid).toBe(true);
     expect(geosets[0]?.layers.map(({ texture, blend }) => [texture.name, blend])).toEqual([
@@ -102,22 +101,6 @@ describe("mapModel", () => {
       parsed({ Geosets: [triangle, { ...triangle, LevelOfDetail: 1 }] }),
     );
     expect(geosets).toHaveLength(1);
-  });
-
-  it("tells each geoset's variation in a model that holds several (an HD tree's nt0 to nt9)", () => {
-    const named = (...names: string[]) =>
-      mapModel(parsed({ Geosets: names.map((Name) => ({ ...triangle, Name })) }));
-    const tree = named(
-      "northrendTree_rig:nt0_main_geo",
-      "northrendTree_rig:nt1_main_geo",
-      "northrendTree_rig:shadow",
-    );
-    expect(tree.variations).toBe(2);
-    expect(tree.geosets.map((each) => each.variation)).toEqual([0, 1, null]);
-    // Only numbers that run 0, 1, 2 ... are shapes: a cape2 is not a second one.
-    const hero = named("hero_rig:body1_geo", "hero_rig:cape2_geo");
-    expect(hero.variations).toBe(1);
-    expect(hero.geosets.map((each) => each.variation)).toEqual([null, null]);
   });
 
   it("gives a geoset its colour and its alpha", () => {
@@ -276,20 +259,6 @@ describe("loadModel", () => {
   });
 });
 
-describe("ownGeosets", () => {
-  const geoset = (variation: number | null) => ({ variation }) as unknown as MapGeoset;
-
-  it("gives a thing its own shape's geosets and those of every shape", () => {
-    const model = { variations: 2, geosets: [geoset(0), geoset(1), geoset(null)] };
-    expect(ownGeosets(model, 3).map((each) => each.variation)).toEqual([1, null]);
-    expect(ownGeosets(model, 0).map((each) => each.variation)).toEqual([0, null]);
-  });
-
-  it("gives none for a shape whose geosets all draw nothing, so the thing is a marker", () => {
-    expect(ownGeosets({ variations: 2, geosets: [geoset(0)] }, 1)).toEqual([]);
-  });
-});
-
 describe("a model's emitters", () => {
   const gives = (change: object = {}) => ({
     ObjectId: 1,
@@ -344,6 +313,33 @@ describe("a model's emitters", () => {
     const Visibility = track([0, [0]], [2000, [1]], [3000, [1]]);
     expect(mapModel(smoking({ Visibility })).emitters).toEqual([]);
     expect(mapModel(smoking({ Visibility }), "death").emitters).toHaveLength(1);
+  });
+
+  it("come now and then where a model of nothing else has them only in a rarer stand (the shoreline's splash)", () => {
+    const Sequences = [
+      { Name: "Stand 2", Interval: [3600, 5900], Rarity: 0 },
+      { Name: "Stand 3", Interval: [14600, 18400], Rarity: 3 },
+      { Name: "Death", Interval: [20000, 21000], Rarity: 3 },
+    ];
+    const Visibility = track([3600, [0]], [14600, [0]], [15400, [1]], [15600, [0]], [20000, [1]]);
+    const shore = {
+      Sequences,
+      Geosets: [],
+      ParticleEmitters2: [gives(), gives({ Visibility: { ...Visibility, LineType: 0 } })],
+    };
+    const { emitters } = mapModel(parsed(shore));
+    expect(emitters).toHaveLength(2);
+    const [foam, splash] = emitters;
+    expect(foam?.chance).toBe(1);
+    // A round of the splash is all of its stand; it comes in it once, for a fifth of a second.
+    expect(splash?.round).toBeCloseTo(3.8);
+    expect(splash?.births[0]).toBeGreaterThanOrEqual(0.8);
+    expect(splash?.births.at(-1)).toBeLessThanOrEqual(1);
+    expect(splash?.chance).toBeGreaterThan(0.05);
+    expect(splash?.chance).toBeLessThan(0.3);
+    expect(splash?.apart).toBe(true);
+    // One that shows something else keeps to the stand it plays.
+    expect(mapModel(parsed({ ...shore, Geosets: [triangle] })).emitters).toHaveLength(1);
   });
 
   it("give off nothing more once their pose has ended, but what they always do", () => {

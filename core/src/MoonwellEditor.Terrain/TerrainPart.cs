@@ -60,7 +60,8 @@ public sealed class TerrainPart : IMapPart
         var files = _files.Value;
         var terrain = files.Terrain;
         var grid = terrain == null ? null : TerrainGrid.From(terrain, Water.Level(terrain, game));
-        var placed = new PlacedThings(_map.Part<ObjectsPart>(), game, mode, grid, terrain == null ? null : ((char)terrain.Tileset).ToString());
+        var tileset = terrain == null ? null : ((char)terrain.Tileset).ToString();
+        var placed = new PlacedThings(_map.Part<ObjectsPart>(), game, mode, grid, tileset, files.Pathing);
         return (placed.Of(files.Doodads, files.Units), placed.Cast);
     }
 

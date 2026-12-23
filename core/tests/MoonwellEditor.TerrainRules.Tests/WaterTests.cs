@@ -24,20 +24,28 @@ public sealed class WaterTests
     }
 
     [InstallTheory]
-    [InlineData(Tileset.LordaeronSummer, @"Doodads\LordaeronSummer\Water\ShorelineInsideCorner\ShorelineInsideCorner0.mdx", "")]
-    [InlineData(Tileset.Barrens, null, @"_Tilesets/B.w3mod:Textures\ShorelineParticleXY.blp")] // has its own picture
-    [InlineData(Tileset.Outland, @"Doodads\Outland\Water\OutlandShoreline\OutlandShoreline0.mdx", null)]
-    public void The_shore_has_the_tilesets_models(Tileset tileset, string? inside, string? texture)
+    [InlineData(Tileset.LordaeronSummer, @"Doodads\LordaeronSummer\Water\ShorelineInsideCorner\ShorelineInsideCorner0.mdx")]
+    [InlineData(Tileset.Outland, @"Doodads\Outland\Water\OutlandShoreline\OutlandShoreline0.mdx")]
+    public void The_shore_has_the_tilesets_models(Tileset tileset, string inside)
     {
         var files = TestGame.Files;
 
         var shore = Water.Of(Of(tileset), null, files, GraphicsMode.Sd).Shore;
 
         Assert.NotNull(shore);
-        Assert.Equal(inside ?? shore.Inside, shore.Inside);
-        Assert.Equal(texture ?? shore.Texture, shore.Texture);
+        Assert.Equal(inside, shore.Inside);
         Assert.All([shore.Straight, shore.Inside, shore.Outside], model => Assert.NotNull(files.File(model, GraphicsMode.Sd)));
-        Assert.True(shore.Texture == "" || files.File(shore.Texture, GraphicsMode.Sd) != null);
+    }
+
+    // Four tilesets have a picture of their own for the foam, which their maps' files come from first.
+    [InstallFact]
+    public void The_foam_has_the_tilesets_own_picture()
+    {
+        byte[]? On(string? tileset) => TestGame.Files.File(@"Textures\ShorelineParticleXY.blp", GraphicsMode.Sd, tileset);
+
+        Assert.NotNull(On(null));
+        Assert.Equal(On(null), On("L"));
+        Assert.NotEqual(On(null), On("B"));
     }
 
     [InstallFact]

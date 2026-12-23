@@ -7,20 +7,16 @@
  * draws nothing is told to `failed`, and its things become markers. Each layer of models is lit by the light it is
  * given: the cliffs by the tileset's terrain light, the things by its unit light.
  *
- * Reforged and Definitive Edition have the fires, clouds and glows of many models as effects of another program, which cannot
- * be read. A model that is nothing else there is drawn as Classic has it, whose effects are the game's own particles.
+ * Reforged and Definitive Edition have the fires, clouds and glows of many models as effects of another program, and not all
+ * of them are known (model/effects.ts). A model that is nothing but such an unknown one there is drawn as Classic has it, whose
+ * effects are the game's own particles, but fainter.
  */
 import { mat3, type mat4 } from "gl-matrix";
+import type { GraphicsMode } from "../../bridge/index.ts";
 import { isSparse } from "../model/animation.ts";
 import { mapPaths, texturePaths } from "../model/files.ts";
 import { blends, type LayerTexture, teamColorId, teamGlowId } from "../model/layers.ts";
-import {
-  type MapGeoset,
-  type MapLayer,
-  type ModelLink,
-  ownGeosets,
-  pageAt,
-} from "../model/model.ts";
+import { type MapGeoset, type MapLayer, type ModelLink, pageAt } from "../model/model.ts";
 import type { Terrain } from "../terrain.ts";
 import { type Batch, instanceFloats, linkedBatch } from "./batches.ts";
 import { blendAs, covers } from "./blending.ts";
@@ -100,7 +96,14 @@ type Seen = { count: number; blending: readonly Blending[] };
  */
 export type Part = "solid" | "shape" | "blended" | "numbers";
 
-const turnOf = ({ priority, middle }: Turn): Turn => ({ priority, middle });
+/** How strong what is drawn as Classic has it is in the other modes: at this, those of the game come closest to it. */
+const borrowed = 0.12;
+
+// How strong a batch is drawn; at full strength to be picked, so that what is faint can be.
+const strengthOf = ({ batch }: Loaded, picking: boolean): number =>
+  batch.classic && !picking ? borrowed : 1;
+
+const turnOf = ({ priority, middle }: Turn, last = false): Turn => ({ priority, middle, last });
 
 // What a pass draws of a batch for a part, what blends in its order.
 function partsOf(
@@ -118,6 +121,8 @@ type Put = { shows: boolean; links: ModelLink[]; effects: boolean };
 const nothing: Put = { shows: false, links: [], effects: false };
 
 export class ModelLayer {
+  /** Whether it lights as HD and Definitive Edition do, in linear colour. */
+  private readonly pbr: boolean;
   private readonly program: WebGLProgram;
   private readonly store: ModelStore;
   /** The ground's heights without cliff levels, which cliffs stand on, and the greatest of them either way. */
@@ -147,11 +152,11 @@ export class ModelLayer {
     url: (path: string, classic?: boolean) => string,
     private readonly changed: () => void,
     private readonly failed: (batch: Batch) => void,
-    /** Whether it lights as HD and Definitive Edition do, in linear colour. */
-    private readonly pbr: boolean,
+    mode: GraphicsMode,
   ) {
+    this.pbr = mode !== "sd";
     this.program = program(gl, modelVertex, modelFragment);
-    this.store = new ModelStore(gl, url);
+    this.store = new ModelStore(gl, url, mode);
     this.uniforms = Object.fromEntries(
       modelUniforms.map((name) => [name, gl.getUniformLocation(this.program, name)]),
     );
@@ -159,7 +164,7 @@ export class ModelLayer {
       texture: floatTexture(gl, terrain.columns, terrain.rows, terrain.relief),
       reach: reliefReach(terrain.relief),
     };
-    this.missing = plainTexture(gl, pbr ? [0, 0, 0, 255] : [255, 255, 255, 255]);
+    this.missing = plainTexture(gl, this.pbr ? [0, 0, 0, 255] : [255, 255, 255, 255]);
   }
 
   // Lights the loaded cliffs without seams.
@@ -209,10 +214,11 @@ export class ModelLayer {
     for (const batch of batches) this.give(batch);
   }
 
-  /** Whether any loaded model plays an animation or gives off particles, so the view must be drawn again each frame. */
-  get moving(): boolean {
+  /** Whether any loaded model of the batches `shown` plays an animation or gives off particles, so the view must be drawn again each frame. */
+  moves(shown: (batch: Batch) => boolean): boolean {
     return this.loaded.some(
-      ({ stored, emitters }) => stored.model.animation.frames > 1 || emitters.length > 0,
+      ({ batch, stored, emitters }) =>
+        shown(batch) && (stored.model.animation.frames > 1 || emitters.length > 0),
     );
   }
 
@@ -265,11 +271,12 @@ export class ModelLayer {
         const { stored } = loaded;
         for (const drawn of partsOf(loaded, blending, part)) {
           if ("emitter" in drawn) {
-            if (used !== stored) particles?.use(stored.model.animation, stored.looks);
+            if (used !== stored)
+              particles?.use(stored.model.animation, stored.looks, strengthOf(loaded, picking));
             used = stored;
             particles?.draw(drawn, count);
           } else {
-            if (used !== loaded) this.useModel(loaded);
+            if (used !== loaded) this.useModel(loaded, picking);
             used = loaded;
             this.drawGeoset(drawn, loaded, part, count, light.wireframe);
           }
@@ -304,8 +311,9 @@ export class ModelLayer {
   }
 
   // Has the geosets after go by a batch's model: where it plays its animation from, and whether its copies are cliffs.
-  private useModel({ batch, stored }: Loaded): void {
+  private useModel(loaded: Loaded, picking: boolean): void {
     const { gl, uniforms } = this;
+    const { batch, stored } = loaded;
     const { animation } = stored.model;
     gl.useProgram(this.program);
     gl.uniform1i(uniforms.cliff ?? null, batch.cliff ? 1 : 0);
@@ -313,6 +321,7 @@ export class ModelLayer {
     gl.uniform1i(uniforms.frames ?? null, animation.frames);
     gl.uniform1f(uniforms.rate ?? null, animation.rate);
     gl.uniform1i(uniforms.sparse ?? null, isSparse(animation) ? 1 : 0);
+    gl.uniform1f(uniforms.strength ?? null, strengthOf(loaded, picking));
     this.bind(modelUnits.looks, stored.looks);
     this.bind(modelUnits.poses, stored.poses);
   }
@@ -329,7 +338,7 @@ export class ModelLayer {
     gl.bindVertexArray(drawn.vao);
     gl.uniform1i(uniforms.geosetLook ?? null, geoset.look);
     gl.uniform1i(uniforms.fades ?? null, geoset.solid ? 0 : 1);
-    const solid = this.pbr || batch.cliff ? 0 : nearerBy.solid;
+    const solid = batch.cliff ? 0 : nearerBy.solid;
     gl.uniform1f(uniforms.nearer ?? null, geoset.solid ? solid : nearerBy.blended);
     gl.uniform1i(uniforms.joined ?? null, joined ? 1 : 0);
     if (joined) {
@@ -387,6 +396,7 @@ export class ModelLayer {
     if (!hd) return;
     gl.uniform1i(uniforms.glossy ?? null, orm ? 1 : 0);
     gl.uniform1i(uniforms.glowing ?? null, emissive ? 1 : 0);
+    gl.uniform1i(uniforms.baked ?? null, hd.baked && orm ? 1 : 0);
     gl.uniform3fv(uniforms.rim ?? null, hd.rim?.color ?? [0, 0, 0]);
     gl.uniform1f(uniforms.rimTeam ?? null, hd.rim?.team ?? 0);
     this.bind(modelUnits.orm, orm);
@@ -486,13 +496,11 @@ export class ModelLayer {
   private async put(batch: Batch): Promise<Put> {
     const stored = await this.store.model(batch.model, batch.pose, batch.classic);
     if (!stored || this.stopped || !this.instances.has(batch)) return nothing;
-    const { links, emitters, effects } = stored.model;
-    // A model of several shapes draws the batch's variation's geosets, and those of every variation.
-    const own = ownGeosets(stored.model, batch.variation);
-    if (own.length === 0 && emitters.length === 0) return { shows: false, links, effects };
+    const { geosets: shapes, links, emitters, effects } = stored.model;
+    if (shapes.length === 0 && emitters.length === 0) return { shows: false, links, effects };
     const [layers, pictures] = await Promise.all([
       Promise.all(
-        own.map(({ layers, tangents }) =>
+        shapes.map(({ layers, tangents }) =>
           Promise.all(layers.map((layer) => this.loadLayer(layer, batch, tangents !== null))),
         ),
       ),
@@ -500,8 +508,8 @@ export class ModelLayer {
     ]);
     const copies = this.instances.get(batch);
     if (this.stopped || !copies) return nothing;
-    const geosets = own.flatMap((geoset, index): Drawn[] => {
-      const buffers = stored.buffers[stored.model.geosets.indexOf(geoset)];
+    const geosets = shapes.flatMap((geoset, index): Drawn[] => {
+      const buffers = stored.buffers[index];
       const drawn = layers[index] ?? [];
       if (!buffers) return [];
       return [
@@ -526,7 +534,7 @@ export class ModelLayer {
       return [{ emitter, index, vao, count, births, picture }];
     });
     if (giving.length > 0) this.particles ??= new ParticlePass(this.gl);
-    const positions = own.map((geoset) => geoset.positions);
+    const positions = shapes.map((geoset) => geoset.positions);
     // A cliff stands on the ground's relief, which its copy's place leaves out.
     const reach =
       modelReach(positions, stored.model.animation) + (batch.cliff ? this.relief.reach : 0);
@@ -534,7 +542,10 @@ export class ModelLayer {
       ...geosets
         .filter(({ geoset }) => !geoset.solid)
         .map((drawn) => ({ ...turnOf(drawn.geoset), drawn })),
-      ...giving.map((drawn) => ({ ...turnOf(drawn.emitter), drawn })),
+      // An effect that shines over its thing does so over all of it.
+      ...giving.map((drawn) => {
+        return { ...turnOf(drawn.emitter, (drawn.emitter.effect?.over ?? 0) > 0), drawn };
+      }),
     ];
     this.loaded.push({
       batch,

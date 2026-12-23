@@ -143,6 +143,25 @@ describe("emittersOf", () => {
     expect(found[0]?.reach).toBeCloseTo(50 + 5 + 150 + 4 + 30, 5);
   });
 
+  it("goes by its model's loop only where what it gives changes with that", () => {
+    expect(read().found[0]?.apart).toBe(true);
+    const seldom = read({ Visibility: keyed([1000, 0], [2000, 1]) });
+    expect(seldom.found[0]?.apart).toBe(false);
+  });
+
+  it("has its turn by where its file has it, however it moves", () => {
+    const Translation = { LineType: 0, Keys: [{ Frame: 1000, Vector: [0, 0, 100] }] };
+    const moved = {
+      ...model(emitter()),
+      Nodes: [{ ObjectId: 0, PivotPoint: [0, 0, 50], Translation }],
+    };
+    const looks: Look[] = [];
+    const [found] = emittersOf(moved, loop, 2, (look) => looks.push(look));
+    const moment = { from: 1000, to: 3000, at: 1000, held: false, globals: [], time: 0 };
+    expect(looks[0]?.at(moment)[11]).toBe(150);
+    expect(found?.middle).toEqual([0, 0, 50]);
+  });
+
   it("leaves out one that gives nothing in the loop, or nothing to see", () => {
     expect(read({ EmissionRate: 0 }).found).toEqual([]);
     expect(read({ ParticleScaling: [0, 0, 0] }).found).toEqual([]);

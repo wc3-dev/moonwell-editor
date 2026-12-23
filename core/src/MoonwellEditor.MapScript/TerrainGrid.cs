@@ -20,6 +20,7 @@ public sealed class TerrainGrid
     private readonly float[] _surface;
     private readonly bool[] _edge;
     private readonly bool[] _boundary;
+    private readonly bool[] _blighted;
     private readonly int[] _level;
     private bool _cliffWaves = true;
     private bool _rollingWaves = true;
@@ -36,6 +37,7 @@ public sealed class TerrainGrid
         _surface = new float[columns * rows];
         _edge = new bool[columns * rows];
         _boundary = new bool[columns * rows];
+        _blighted = new bool[columns * rows];
         _level = new int[columns * rows];
     }
 
@@ -77,6 +79,7 @@ public sealed class TerrainGrid
             grid._water[index] = tile.IsWater && surface > ground ? surface : float.NaN;
             grid._edge[index] = tile.IsEdgeTile;
             grid._boundary[index] = tile.IsBoundary;
+            grid._blighted[index] = tile.IsBlighted;
             grid._level[index] = tile.CliffLevel;
         }
 
@@ -170,6 +173,17 @@ public sealed class TerrainGrid
 
         var surface = Blend(_surface, column, row, across, up);
         return surface > Blend(_ground, column, row, across, up) ? surface : null;
+    }
+
+    /// <summary>
+    /// Whether the ground is blighted at a point: as the nearest corner is, of two as near the one to the right or above (seen
+    /// in 3.0.1 on trees).
+    /// </summary>
+    public bool BlightedAt(float x, float y)
+    {
+        var (column, row, across, up) = TileAt(x, y);
+        return _blighted[Index(
+            Math.Min(across < 0.5f ? column : column + 1, Columns - 1), Math.Min(up < 0.5f ? row : row + 1, Rows - 1))];
     }
 
     // The tile a point is in, by its bottom left corner, and how far right and up in it, from 0 to 1.

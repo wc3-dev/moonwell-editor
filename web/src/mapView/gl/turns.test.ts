@@ -21,6 +21,11 @@ describe("inTurn", () => {
     expect(names(parts, mat4.fromZRotation(mat4.create(), Math.PI))).toEqual(["front", "back"]);
   });
 
+  it("has a light that shines over its thing come after all of it", () => {
+    const parts = [{ ...part("light", [0, 20, 0]), last: true }, part("body", [0, 0, 0], 1)];
+    expect(names(parts)).toEqual(["body", "light"]);
+  });
+
   it("goes by the priority plane before that, and keeps those alike in order", () => {
     const parts = [
       part("top", [0, 50, 0], 1),

@@ -211,7 +211,10 @@ vec3 deepWater() {
   vec3 body = own ? ownColor.rgb : textureLod(frame, vec2(0.0), 16.0).rgb;
   float sun = max(dot(n, lightToward), 0.0) * sunlit(world);
   vec3 light = lightOn(n, sun) * body + mirrorOn(vec3(0.0), 0.1675, n, v, sun);
-  light = keepsColor ? vec3(0.0) : min(light, own ? vec3(1.0) : linearOf(tint.rgb));
+  // Outside the playable area what it mirrors goes dark, its own colour by as much again, and what lies behind it stays as dark
+  // as it was (measured in 3.0.1).
+  vec3 left = waterOutside(vec3(1.0), world);
+  light = keepsColor ? vec3(0.0) : min(light, own ? vec3(1.0) : linearOf(tint.rgb)) * left * left;
   // The table's deepest colour, as it is, keeps the texture's from being brighter.
   vec3 full = light * (own ? body : min(body, deepMax.rgb));
 
@@ -228,14 +231,14 @@ vec3 deepWater() {
   float shine = edge * opacity.z;
   if (shine > 0.0) {
     vec4 near = mirroredAt(world, way, viewProjection);
-    vec3 sky = texture(skyMirror, skyTurn * way).rgb * finish.z;
+    vec3 sky = texture(skyMirror, skyTurn * way).rgb * finish.z * left;
     rgb = mix(rgb, mix(sky, near.rgb, near.a), shine);
   }
-  return rgb + body * opacity.w * edge;
+  return rgb + body * opacity.w * edge * left;
 }
 void main() {
   if (pbr) {
-    vec3 rgb = unlit ? linearOf(tint.rgb) : waterOutside(deepWater(), world);
+    vec3 rgb = unlit ? linearOf(tint.rgb) : deepWater();
     color = vec4(onCanvas(overlaid(shownPlain(rgb, world), world)), unlit ? tint.a : 1.0);
     return;
   }

@@ -297,6 +297,48 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal((thing.ScaleX, thing.ScaleX), (thing.ScaleY, thing.ScaleZ));
     }
 
+    // Seen in 3.0.1 on a gate whose type is 0.9 at the least and at the most.
+    [InstallTheory]
+    [InlineData(DoodadState.Normal, 0.7f)]
+    [InlineData(DoodadState.Normal | DoodadState.WithZ, 0.7f)]
+    [InlineData(DoodadState.Normal | DoodadState.NonSolidVisible, 0.9f)]
+    public void A_destructable_is_as_large_as_the_file_says_but_for_one_made_like_a_doodad(DoodadState state, float expected)
+    {
+        using var made = new MadeMap();
+        var gate = Doodad("DTg1");
+        (gate.Scale, gate.State) = (new Vector3(0.7f), state);
+        made.Put(gate);
+
+        Assert.Equal(expected, Assert.Single(made.Things()).ScaleX, 4);
+    }
+
+    // Seen in 3.0.1 on crates, barrels, mushroom trees and gates, some and all of whose colours were changed. World Editor's
+    // script gives those it makes, which have neither of the state's first two flags, their type's whole tint.
+    [InstallTheory]
+    [InlineData(DoodadState.Normal, 0xFFFFFF)]
+    [InlineData(DoodadState.Normal | DoodadState.WithZ, 0xFFFFFF)]
+    [InlineData(DoodadState.Normal | DoodadState.NonSolidVisible, 0xC8FF96)]
+    [InlineData(DoodadState.NonSolidInvisible, 0xC8FF96)]
+    public void A_standard_destructable_has_no_tint_that_the_map_gives_only_in_part(DoodadState state, int expected)
+    {
+        using var made = new MadeMap(fixture: "we-3.0");
+        foreach (var type in new[] { "GTsh", "B000" })
+        {
+            made.Objects.Set(ObjectKind.Destructable, type, "bvcr", 0, "200");
+            made.Objects.Set(ObjectKind.Destructable, type, "bvcb", 0, "150");
+        }
+
+        var (tree, custom) = (Doodad("GTsh"), Doodad("B000"));
+        tree.State = custom.State = state;
+        made.Put(tree, custom);
+
+        Assert.Equal([expected, 0xC8FF96], made.Things().Select(thing => thing.Tint));
+
+        made.Objects.Set(ObjectKind.Destructable, "GTsh", "bvcg", 0, "250");
+
+        Assert.Equal(0xC8FA96, made.Things()[0].Tint);
+    }
+
     // Measured in 3.0.1: a pathing texture 2 cells across (a brazier's) puts the doodad in the middle of a 64 square, one
     // of 4 (a rock's) on its corner, whichever is nearest; a doodad without one stands where the file says (a rug).
     [InstallTheory]
@@ -331,6 +373,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     [InlineData("ASv0", 100f, 90f)]
     [InlineData("AOgs", 20f, 0f)]
     [InlineData("LTs1", 20f, 225f)] // a ramp of a fixed facing keeps that
+    [InlineData("Volc", 270f, 270f)] // a fixed facing, 0, does not count without a pathing texture
+    [InlineData("OZfc", 90f, 90f)] // nor does a doodad's, 270
     public void A_doodad_whose_pathing_texture_cannot_turn_faces_the_nearest_quarter(string type, float placed, float expected)
     {
         using var made = new MadeMap();
@@ -425,6 +469,24 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal([128f, 300f, 128f], made.Things().Select(thing => thing.Z));
     }
 
+    // Seen in 3.0.1 on maps with trees on blight.
+    [InstallTheory]
+    [InlineData("LTlt", GraphicsMode.Sd, @"ReplaceableTextures\LordaeronTree\LordaeronSummerTree")]
+    [InlineData("LTlt", GraphicsMode.De, @"ReplaceableTextures\LordaeronTree\LordaeronSummerTree")]
+    [InlineData("NTtw", GraphicsMode.De, @"ReplaceableTextures\NorthrendTree\NorthTree")]
+    public void A_tree_on_blight_has_its_texture_for_it(string type, GraphicsMode mode, string texture)
+    {
+        using var made = new MadeMap();
+        var terrain = Grids.Flat(3, 3);
+        terrain.At(1, 1).IsBlighted = true;
+        made.Put(terrain);
+        var (on, off) = (Doodad(type), Doodad(type));
+        (on.Position, off.Position) = (new Vector3(128, 128, 0), new Vector3(192, 128, 0));
+        made.Put(on, off);
+
+        Assert.Equal([texture + "Blight", texture], made.Things(mode).Select(thing => thing.Texture));
+    }
+
     // Seen in 3.0.1 in deep water: ships, hovering units and lily pads at its surface, flyers as high above it as above
     // ground, and the others, a naga too, on the ground below.
     [InstallTheory]
@@ -461,6 +523,32 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         var above = unit ? Number(made, ObjectKind.Unit, type, "umvh") : 0f;
         Assert.Equal((surface ? 256f - 89.6f : 0f) + above, thing.Z, 2);
+    }
+
+    // Seen in 3.0.1 on a naga and a turtle in water 38 to 166 deep: they swim at its surface where the pathing has ships only,
+    // and walk on the ground below where it lets units walk, or nothing float.
+    [InstallTheory]
+    [InlineData("nmyr", PathingType.Walk | PathingType.Build, true)]
+    [InlineData("nmyr", PathingType.Build, false)]
+    [InlineData("nmyr", PathingType.Walk | PathingType.Build | PathingType.Water, false)]
+    [InlineData("hfoo", PathingType.Walk | PathingType.Build, false)]
+    public void A_naga_swims_where_only_ships_go(string type, PathingType cell, bool swims)
+    {
+        using var made = new MadeMap();
+        var terrain = Grids.Flat(2, 2);
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            (corner.IsWater, corner.WaterHeight) = (true, 1);
+        }
+
+        made.Put(terrain);
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 8, Height = 8, Cells = [.. Enumerable.Repeat(cell, 64)] });
+        made.Put(Unit(type));
+
+        var thing = Assert.Single(made.Things());
+
+        Assert.Equal(swims ? 128f - 89.6f : 0f, thing.Z, 2);
+        Assert.Equal(swims ? "swim" : "", thing.Animation);
     }
 
     // The ground climbs 64 in 128 to the east, 26.6 degrees. Seen in 3.0.1: a siege engine lies on a slope, a footman leans no
@@ -514,6 +602,52 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         made.Put(Unit("htow"), Unit("hkee"), Unit("hcas"));
 
         Assert.Equal(["", "upgrade first", "upgrade second"], made.Things().Select(thing => thing.Animation));
+    }
+
+    // Seen in 3.0.1: a burrowed crypt fiend is a mound and a gargoyle in stone form a statue, but a demon hunter in
+    // its demon's type a demon hunter.
+    [InstallFact]
+    public void A_unit_that_an_ability_of_its_own_turns_others_into_stands_in_its_other_form()
+    {
+        using var made = new MadeMap();
+        made.Put(Unit("ucry"), Unit("ucrm"), Unit("ugar"), Unit("ugrm"), Unit("Edmm"));
+
+        // The last has a word of its own, which no model knows.
+        Assert.Equal(["", "alternate", "", "alternate", "alternateex"], made.Things().Select(thing => thing.Animation));
+    }
+
+    // Seen in 3.0.1: a Tree of Ages and an Ancient of War placed in World Editor stand in the ground, not on their legs.
+    [InstallFact]
+    public void An_ancient_stands_rooted_as_long_as_its_type_can_root()
+    {
+        using var made = new MadeMap();
+        made.Put(Unit("eaom"), Unit("etoa"), Unit("etrp"), Unit("eate"));
+
+        Assert.Equal(["alternate", "upgrade first alternate", "alternate", ""], made.Things().Select(thing => thing.Animation));
+
+        made.Objects.Set(ObjectKind.Unit, "eaom", "uabi", 0, "Aeat");
+
+        Assert.Equal("", made.Things()[0].Animation);
+    }
+
+    // World Editor writes it into the map's script, whoever owns the unit (seen on all 743 such units of the game's own maps).
+    [InstallFact]
+    public void A_type_with_a_team_color_of_its_own_has_it_unless_the_unit_is_given_another()
+    {
+        using var made = new MadeMap();
+        var (tavern, camp, given, footman) = (Unit("ntav"), Unit("nmr3"), Unit("ntav"), Unit("hfoo"));
+        tavern.OwnerId = camp.OwnerId = given.OwnerId = footman.OwnerId = 27;
+        given.CustomPlayerColorId = 5;
+        made.Put(tavern, camp, given, footman);
+
+        var things = made.Things();
+
+        Assert.Equal([0, 1, 5, 27], things.Select(thing => thing.Player));
+        Assert.All(things, thing => Assert.Equal(27, thing.Owner));
+
+        made.Objects.Set(ObjectKind.Unit, "hfoo", "utco", 0, "3");
+
+        Assert.Equal(3, made.Things()[3].Player);
     }
 
     // The picture's own row is in Splats\UberSplatData.slk; its Reforged versions are in the tilesets' files alone.

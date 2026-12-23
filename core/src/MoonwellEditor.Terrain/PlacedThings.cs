@@ -6,6 +6,7 @@ using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.TerrainRules;
+using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
@@ -21,7 +22,9 @@ namespace MoonwellEditor.Terrain;
 /// <param name="mode">The graphics mode the map is shown in.</param>
 /// <param name="grid">The map's ground; null without it, and things then stand at their files' heights.</param>
 /// <param name="tileset">The letter of the map's tileset; null without a ground.</param>
-internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, GraphicsMode mode, TerrainGrid? grid, string? tileset)
+/// <param name="pathing">Where units can walk and ships float; null for a map without the file.</param>
+internal sealed class PlacedThings(
+    ObjectsPart objects, IGameFiles game, GraphicsMode mode, TerrainGrid? grid, string? tileset, MapPathingMap? pathing)
 {
     private const string StartLocation = "sloc";
     private const int White = 0xFFFFFF;
@@ -86,12 +89,16 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
         var type = Look(kind, id);
         var look = Look(kind, skin) ?? type;
         var prefix = destructable ? "b" : "d";
-        // A type with a fixed facing ignores the file's (seen in the game, 2026-10-27).
-        var turned = look?.Number(prefix + "fxr", -1f) ?? -1f;
+        // A destructable with the state's first flag, as those outside the playable area have, the game makes like a doodad.
+        var plain = !destructable || placed.State.HasFlag(DoodadState.NonSolidVisible);
+        var texture = CellsOf(type, destructable ? "bptx" : "dptx");
+        // A type with a fixed facing ignores the file's (seen in the game, 2026-10-27), but not one without a pathing texture
+        // (seen in 3.0.1 on seven destructables and a doodad).
+        var turned = texture == null ? -1f : look?.Number(prefix + "fxr", -1f) ?? -1f;
         var facing = turned >= 0 ? turned * MathF.PI / 180f : placed.Rotation;
 
         var (x, y) = (placed.Position.X, placed.Position.Y);
-        if (CellsOf(type, destructable ? "bptx" : "dptx") is { } cells)
+        if (texture is { } cells)
         {
             // The game turns the texture by quarters only, and what it cannot turn without a change with it.
             if (turned < 0 && !cells.Even)
@@ -103,8 +110,7 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             var swapped = MathF.Abs(MathF.Cos(facing)) > MathF.Abs(MathF.Sin(facing));
             var (across, up) = swapped ? (cells.Height, cells.Width) : (cells.Width, cells.Height);
 
-            var nearest = !destructable || placed.State.HasFlag(DoodadState.NonSolidVisible);
-            (x, y) = nearest ? (Nearest(x, across), Nearest(y, up)) : (OnGrid(x, across), OnGrid(y, up));
+            (x, y) = plain ? (Nearest(x, across), Nearest(y, up)) : (OnGrid(x, across), OnGrid(y, up));
         }
 
         // The file's height counts only with the state's flag for it (seen in 3.0.1).
@@ -118,10 +124,11 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             Casts(look, "bshd", x, y);
         }
 
-        // The file's scale kept between the type's least and most, times its default scale in the mode (measured in 3.0.1).
+        // A doodad's scale is the file's kept between the type's least and most, times its default scale in the mode, and a
+        // destructable's the file's (measured in 3.0.1).
         var size = look?.Number(prefix + "des", 1f) ?? 1f;
         var (least, most) = (look?.Number(prefix + "mis", 0f) ?? 0f, look?.Number(prefix + "mas", float.MaxValue) ?? float.MaxValue);
-        float Sized(float scale) => MathF.Max(MathF.Min(scale, most), least) * size;
+        float Sized(float scale) => plain ? MathF.Max(MathF.Min(scale, most), least) * size : scale;
 
         return new PlacedThing(
             number,
@@ -137,11 +144,11 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             Sized(placed.Scale.Y),
             Sized(placed.Scale.Z),
             ModelOf(look, prefix, placed.Variation),
-            destructable && look?.Text("btxf") is { Length: > 0 } texture ? texture : null,
+            destructable ? TextureOf(look, x, y) : null,
             (int)(look?.Number(prefix + "tco", -1f) ?? -1f),
             -1,
             destructable
-                ? TypeLook.TintOf(look, "bvcr", "bvcg", "bvcb")
+                ? TintOf(look, whole: plain || !placed.State.HasFlag(DoodadState.Normal))
                 : TypeLook.TintOf(look, "dvr1", "dvg1", "dvb1", placed.Variation + 1),
             placed.Variation,
             Dead: dead,
@@ -166,8 +173,11 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             Casts(look, "ushb", x, y);
         }
 
-        // What hovers, floats or flies does so over the water where there is some (seen in 3.0.1).
-        var water = !item && type?.Text("umvt") is "hover" or "float" or "fly" ? grid?.WaterAt(x, y) : null;
+        // What hovers, floats or flies does so over the water where there is some, and what both walks and swims, as a naga,
+        // where only ships go, however deep it is there (seen in 3.0.1).
+        var moves = item ? null : type?.Text("umvt");
+        var water = moves is "hover" or "float" or "fly" || (moves == "amph" && OnlyShips(x, y)) ? grid?.WaterAt(x, y) : null;
+        var swims = moves == "amph" && water != null;
         var ground = water ?? (item ? grid?.GroundAt(x, y) : GroundOf(look, x, y)) ?? placed.Position.Z;
         var (pitch, roll) = item || water != null || look == null ? (0f, 0f) : LeanOf(look, x, y, placed.Rotation);
         return new PlacedThing(
@@ -185,17 +195,50 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             placed.Scale.Z * scale,
             look?.Model(item ? "ifil" : "umdl"),
             null,
-            item ? -1 : placed.CustomPlayerColorId >= 0 ? placed.CustomPlayerColorId : placed.OwnerId,
+            item ? -1 : ColorOf(placed, look),
             item ? -1 : placed.OwnerId,
             TypeLook.TintOf(look, prefix + "clr", prefix + "clg", prefix + "clb"),
             placed.Variation,
             item ? _itemShadow.Value : look == null ? null : ShadowOf(look),
             Roll: roll,
             Pitch: pitch,
-            Animation: item || look?.Text("uani") is not { Length: > 0 } words || words == "_"
-                ? ""
-                : words.Replace(',', ' ').Trim().ToLowerInvariant(),
+            Animation: item ? "" : AnimationOf(id, type, look, swims),
             Under: item || look == null ? null : UnderOf(look));
+    }
+
+    // The player whose colour a unit has: the one it is given on the map, else its type's own, as a tavern's and a mercenary
+    // camp's (World Editor writes it into the script, seen in 3.0.1), else its owner.
+    private static int ColorOf(UnitData placed, TypeLook? look)
+    {
+        var own = (int)(look?.Number("utco", -1f) ?? -1f);
+        return placed.CustomPlayerColorId >= 0 ? placed.CustomPlayerColorId : own >= 0 ? own : placed.OwnerId;
+    }
+
+    // The words of the animation a unit stands in: its type's own, and "alternate" for one that has the ability to root, as the
+    // ancients do in the ground, where they stand at first, and for one that is what an ability of its own turns another type
+    // into, as a burrowed crypt fiend or a druid as a bear. A hero's abilities do not count: it has yet to learn them (all seen
+    // in 3.0.1). "swim" is for one that swims.
+    private string AnimationOf(string id, TypeLook? type, TypeLook? look, bool swims)
+    {
+        var words = look?.Text("uani") is { Length: > 0 } own && own != "_" ? own.Replace(',', ' ').Trim().ToLowerInvariant() : "";
+        var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(ability =>
+            objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2" || Look(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id) == true;
+        return $"{words}{(turned ? " alternate" : "")}{(swims ? " swim" : "")}".TrimStart();
+    }
+
+    // Whether ships float at a point and nothing walks, as the map's pathing has it.
+    private bool OnlyShips(float x, float y)
+    {
+        if (grid == null || pathing == null)
+        {
+            return false;
+        }
+
+        var column = (int)MathF.Floor((x - grid.Left) / PathingRules.CellSize);
+        var row = (int)MathF.Floor((y - grid.Bottom) / PathingRules.CellSize);
+        var at = (row * (int)pathing.Width) + column;
+        return column >= 0 && column < pathing.Width && at >= 0 && at < pathing.Cells.Count
+            && ((int)pathing.Cells[at] & (PathingRules.NotWalkable | PathingRules.NotFloatable)) == PathingRules.NotWalkable;
     }
 
     // How high the ground is that a unit stands on: for a type that samples it at four points, as buildings do, the highest of
@@ -254,6 +297,27 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
         }
 
         return found;
+    }
+
+    // A destructable's tint, its type's. Of a standard type the game takes one that the map changes in part for none, except for
+    // those made like doodads and those that the script makes, which have neither of the state's first two flags: World Editor
+    // writes the whole tint there (seen in 3.0.1).
+    private static int TintOf(TypeLook? look, bool whole) =>
+        !whole && look?.ChangedInPart("bvcr", "bvcg", "bvcb") == true ? White : TypeLook.TintOf(look, "bvcr", "bvcg", "bvcb");
+
+    // The texture a destructable's type gives its model: on blight the one of that name for it, where there is one, as for most
+    // trees (seen in 3.0.1).
+    private string? TextureOf(TypeLook? look, float x, float y)
+    {
+        if (look?.Text("btxf") is not { Length: > 0 } texture)
+        {
+            return null;
+        }
+
+        var blighted = Path.ChangeExtension(texture, null) + "Blight";
+        return grid?.BlightedAt(x, y) == true && game.Has(TerrainTextures.HdOrClassic(game, blighted, mode, tileset), mode, tileset)
+            ? blighted
+            : texture;
     }
 
     // Notes the shadow a type casts on the ground, by the field that names its picture.
