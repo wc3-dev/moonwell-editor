@@ -64,6 +64,14 @@ public sealed partial class TriggerScript
             return problem;
         }
 
+        // World Editor has the functions that come after the triggers right before main. With all of them before the
+        // functions for the map's things instead, as the editor wrote a map's first thing for a while after 0.2.2, they
+        // would be taken for custom script items here, and lost.
+        if (after == main && lines.Take(first).Any(line => AfterTriggers().IsMatch(line)))
+        {
+            return problem;
+        }
+
         // The map's own Lua goes as it is, the triggers straight after it, from the blank line they start with. The blank
         // line after the triggers is the next function's.
         var types = Types();

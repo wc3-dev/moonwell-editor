@@ -234,8 +234,7 @@ public sealed partial class PlacedScript
                 _ when name.StartsWith("Destructable", StringComparison.Ordinal) || name.StartsWith("Doodad", StringComparison.Ordinal) => "Destructable Item Tables",
                 _ => "Unit Creation",
             };
-            var to = EndOf(lines, i) + 1;
-            to += to < lines.Count && lines[to].Length == 0 ? 1 : 0;
+            var to = After(lines, i);
             functions.Add((title, i, to));
             i = to - 1;
         }
@@ -265,8 +264,16 @@ public sealed partial class PlacedScript
         throw new InvalidOperationException("A function of the script does not end.");
     }
 
+    // The line after a function's end and the blank line after that.
+    private static int After(List<string> lines, int function)
+    {
+        var to = EndOf(lines, function) + 1;
+        return to < lines.Count && lines[to].Length == 0 ? to + 1 : to;
+    }
+
     // Each part where it is; a new one before the first function of a part after it, else after the last of a part before
-    // it.
+    // it. The map's first goes right after InitGlobals, and nothing of World Editor's may come between: a save of the
+    // triggers (TriggerScript.SpliceLua) takes what stands there for custom script items, and writes only those again.
     private static bool PutLuaFunctions(List<string> lines, string[] titles, Content content)
     {
         foreach (var title in titles)
@@ -296,8 +303,14 @@ public sealed partial class PlacedScript
                 return false;
             }
 
-            // A script with no function of World Editor's yet: before main.
-            lines.InsertRange(next >= 0 ? functions[next].From : previous >= 0 ? functions[previous].To : main, part);
+            // A script with no InitGlobals has the first before main: a save of the triggers leaves such a script as it is.
+            var initGlobals = lines.IndexOf("function InitGlobals()", 0, main);
+            lines.InsertRange(
+                next >= 0 ? functions[next].From
+                : previous >= 0 ? functions[previous].To
+                : initGlobals >= 0 ? After(lines, initGlobals)
+                : main,
+                part);
         }
 
         return true;

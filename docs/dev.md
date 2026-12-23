@@ -249,8 +249,8 @@ quotes of some values. `TriggerScriptTests` compares the result with World Edito
 install. World Editor declares and sets a placed unit, item or destructable only when a trigger names it, so a unit or
 item picked for the first time gets its variable there (`AddPlaced`, found by its type and place). A destructable gets its
 variable only when `war3map.doo` marks it as the script's (below): the game makes an unmarked one from that file, so the
-script would make a second one. In that case, for a Lua map and for vJass (only JassHelper's output is in the script) the
-triggers are saved, the script is left as it is, and the save says so.
+script would make a second one. In that case and for vJass (only JassHelper's output is in the script) the triggers are
+saved, the script is left as it is, and the save says so.
 
 World Editor also makes what is placed on a map in its script, so a save that changed `war3mapUnits.doo`,
 `war3map.doo`, `war3map.w3r`, `war3map.w3c`, `war3map.w3i` or `war3map.w3e` writes the parts of the script made from
@@ -285,6 +285,15 @@ items and destructables are listed in the order of the C runtime's `qsort` by ty
 of every map of the install back to its own script and pins how many match, `PlacedPartsSaveTests` changes one thing at
 a time, and `PlacedScriptSaveTests` places, moves and removes units and items through the terrain editor. Doodads need
 nothing: the game makes them from `war3map.doo`.
+
+A Lua map's `war3map.lua` has no banners, so both saves find their way in it by the functions World Editor writes, which
+come in this order: `InitGlobals`, the custom script items, the functions for the map's things
+(`PlacedScript.LuaFunction`), the map's custom script code, the triggers, the upgrades', tech tree's and players'
+functions, `main` and `config`. A save of the triggers (`TriggerScript.SpliceLua`) takes all that is between `InitGlobals`
+and the things' functions for custom script items, and writes only those again. So the first thing placed on a map gets
+its functions right after `InitGlobals`. A script that has the players' functions before the things', or none for things,
+is left as it is when the triggers are saved, and the save says so. `PlacedScriptTests` places a first thing and then
+saves the triggers; it needs no install.
 
 A function's place in a trigger is a path of steps split by `/`: a number is a function of the trigger, `cN` a function
 inside the one before it, `pN` a parameter, `i` an array's index (`3/c1/p2/p0`).
