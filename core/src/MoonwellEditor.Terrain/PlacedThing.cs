@@ -84,11 +84,12 @@ public sealed record GroundPicture(string Texture, float Half);
 
 /// <summary>
 /// A unit's shadow image, the picture Classic lays flat on the ground under it (<c>ushu</c>, <c>ushx</c>, <c>ushy</c>,
-/// <c>ushw</c>, <c>ushh</c>).
+/// <c>ushw</c>, <c>ushh</c>, <c>ushr</c>).
 /// </summary>
 /// <param name="Texture">The picture's path, <c>ReplaceableTextures\Shadows\Shadow.blp</c>.</param>
 /// <param name="X">How far right of the picture's left edge the unit stands.</param>
 /// <param name="Y">How far up from the picture's bottom edge the unit stands.</param>
 /// <param name="Width">The picture's width.</param>
 /// <param name="Height">The picture's height.</param>
-public sealed record UnitShadow(string Texture, float X, float Y, float Width, float Height);
+/// <param name="OnWater">Whether it lies on the water over the ground too, as an item's does not (seen in 3.0.1).</param>
+public sealed record UnitShadow(string Texture, float X, float Y, float Width, float Height, bool OnWater);

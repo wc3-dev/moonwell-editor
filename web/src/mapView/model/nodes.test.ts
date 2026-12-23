@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest";
 import { facing, type ModelNode, motionOf, posesAt, withParents } from "./nodes.ts";
 import type { Moment, Track } from "./tracks.ts";
 
-const moment = (at: number): Moment => ({ from: 0, to: 100, at, globals: [500], time: at });
+const moment = (at: number): Moment => ({
+  from: 0,
+  to: 100,
+  at,
+  held: false,
+  globals: [500],
+  time: at,
+});
 
 const track = (...keys: [number, number[]][]): Track => ({
   LineType: 1,

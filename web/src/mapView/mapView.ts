@@ -237,7 +237,8 @@ export class MapView {
       gl,
       shown,
       {
-        file: (path) => this.#host.file(path, shown.scene),
+        file: (path, classic) =>
+          this.#host.file(path, classic ? { ...shown.scene, mode: "sd" } : shown.scene),
         redraw: this.#redraw,
         changed: this.#host.changed,
       },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutPieces, ddsInfo, decodedImage } from "./textures.ts";
+import { cutPieces, ddsInfo, decodedImage, isClear } from "./textures.ts";
 
 /** A DDS file's header with room for its largest image, as Lords_Dirt.dds has it: 512 by 256 DXT5. */
 function dds(width: number, height: number, fourCC: string, mipmaps = 1): Uint8Array<ArrayBuffer> {
@@ -100,5 +100,22 @@ describe("decodedImage", () => {
 
   it("is null for bytes that are no image it reads", () => {
     expect(decodedImage(new Uint8Array([1, 2, 3, 4]).buffer)).toBeNull();
+  });
+});
+
+describe("isClear", () => {
+  const dds = (kind: string, ...last: number[]) => {
+    const bytes = new Uint8Array(128 + 32);
+    bytes.set(new TextEncoder().encode("DDS "), 0);
+    bytes.set(new TextEncoder().encode(kind), 84);
+    bytes.set(last, bytes.length - 16);
+    return bytes.buffer;
+  };
+
+  it("knows a texture that is see-through all over by its smallest picture", () => {
+    expect(isClear(dds("DXT5"))).toBe(true);
+    expect(isClear(dds("DXT5", 3, 0))).toBe(false);
+    expect(isClear(dds("DXT1"))).toBe(false);
+    expect(isClear(new ArrayBuffer(4))).toBe(false);
   });
 });

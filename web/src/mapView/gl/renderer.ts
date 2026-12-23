@@ -13,7 +13,7 @@ import { edgesOf, type Terrain } from "../terrain.ts";
 import { type Batch, cliffBatches, thingBatches } from "./batches.ts";
 import { Behind } from "./behind.ts";
 import { clearCanvas, makeSolid, setBlending } from "./canvas.ts";
-import { type DecalKind, DecalLayer, pavingOf, shadowsOf } from "./decals.ts";
+import { type DecalKind, DecalLayer, pavingOf, shadowStrength, shadowsOf } from "./decals.ts";
 import { FoamLayer } from "./foam.ts";
 import { fogAt, onBlended } from "./fog.ts";
 import { FogPass } from "./fogPass.ts";
@@ -57,15 +57,15 @@ export type Shown = {
 
 /** What a renderer asks of the view it draws for. */
 export type Asks = {
-  /** The address of a file of the map or the game, by its path. */
-  file(path: string): string;
+  /** The address of a file of the map or the game, by its path; Classic's own with `classic`, whatever the mode. */
+  file(path: string, classic?: boolean): string;
   /** Something has arrived or changed: draw another frame. */
   redraw(): void;
   /** The map looks another way from above. */
   changed(): void;
 };
 
-/** What Classic draws of a layer of models at once; HD and Definitive Edition blend the things over the water. */
+/** What is drawn of the cliffs, all of them before the water, which things blend over (seen in 3.0.1). */
 const everyPart: readonly Part[] = ["solid", "blended"];
 
 /** The axes of the camera that looks straight down (see `towardCamera`). */
@@ -97,8 +97,9 @@ export class MapRenderer {
   private readonly noShadow: ShadowMap;
   /** What the buildings lay on the ground around them. */
   private readonly paving: DecalLayer;
-  /** Classic's shadow pictures of units and items; null in HD and Definitive Edition, which cast shadows instead. */
+  /** Classic's shadow pictures of units and items, on the ground and on the water; none in HD and Definitive Edition, which cast shadows instead. */
   private readonly unitShadows: DecalLayer | null;
+  private readonly waterShadows: DecalLayer | null;
   /** What lies behind the water, for HD's and Definitive Edition's; null in Classic, whose water only lies over it. */
   private readonly behind: Behind | null;
   /** The dark where surfaces meet, in HD and Definitive Edition. */
@@ -125,7 +126,8 @@ export class MapRenderer {
     this.noShadow = new ShadowMap(gl, 1);
     this.shadowMap = pbr ? new ShadowMap(gl, 4096) : null;
     this.paving = new DecalLayer(gl, terrain);
-    this.unitShadows = pbr ? null : new DecalLayer(gl, terrain);
+    this.unitShadows = pbr ? null : new DecalLayer(gl, terrain, shadowStrength);
+    this.waterShadows = pbr ? null : new DecalLayer(gl, terrain, shadowStrength, scene.water);
     this.behind = pbr ? new Behind(gl) : null;
     this.occlusion = pbr ? new Occlusion(gl) : null;
     this.fogPass = pbr ? new FogPass(gl) : null;
@@ -211,16 +213,12 @@ export class MapRenderer {
     clearCanvas(gl, 0.05, 0.05, 0.07);
 
     const frame = { unlit: !layers.lighting, fog: this.pbr ? null : fog, eye: from, shadow };
+    // Without light, to work on it, all of the map shows.
+    const dark = { ...this.ground.dark, outside: layers.lighting, faint: scene.faintOutside };
     const surface: Lighting = {
       ...this.terrainLight,
       ...frame,
-      dark: {
-        ...this.ground.dark,
-        shadows: layers.shadows && !this.pbr,
-        // Without light, to work on it, all of the map shows.
-        outside: layers.lighting,
-        faint: scene.faintOutside,
-      },
+      dark: { ...dark, shadows: layers.shadows && !this.pbr },
       overlay: this.overlay(),
       wireframe: layers.wireframe,
     };
@@ -230,8 +228,13 @@ export class MapRenderer {
       if (layers.kinds.has("unit")) this.paving.draw(matrix, surface);
       if (layers.shadows) this.unitShadows?.draw(matrix, surface);
     }
-    const unitLight = { ...this.unitLight, ...frame, wireframe: layers.wireframe };
-    this.things.draw(matrix, unitLight, this.pbr ? ["solid"] : everyPart, this.shows);
+    const unitLight = {
+      ...this.unitLight,
+      ...frame,
+      dark: { ...dark, shadows: false },
+      wireframe: layers.wireframe,
+    };
+    this.things.draw(matrix, unitLight, ["solid"], this.shows);
     if (behind && layers.lighting) this.occlusion?.draw(matrix, behind);
     this.markers.draw(matrix);
     this.marks.draw(matrix, layers.regions, layers.cameras, layers.bounds);
@@ -240,12 +243,10 @@ export class MapRenderer {
     if (layers.water) {
       const light = this.onWater({ ...surface, fog, wireframe: false });
       this.water.draw(matrix, light, behind);
+      if (layers.shadows) this.waterShadows?.draw(matrix, light);
       this.foam?.draw(matrix, light);
     }
-    if (this.pbr) {
-      const blended = { ...unitLight, fog: onBlended(fog) };
-      this.things.draw(matrix, blended, ["blended"], this.shows);
-    }
+    this.things.draw(matrix, { ...unitLight, fog: onBlended(fog) }, ["blended"], this.shows);
     gl.disable(gl.DEPTH_TEST);
     this.highlight.draw(matrix);
     gl.enable(gl.DEPTH_TEST);
@@ -295,7 +296,7 @@ export class MapRenderer {
     this.cliffs.draw(view.matrix, surface, everyPart);
     const unitLight = { ...this.unitLight, ...still };
     const lasting = ({ kind }: Batch) => kind === "doodad" || kind === "destructable";
-    this.things.draw(view.matrix, unitLight, this.pbr ? ["solid"] : everyPart, lasting);
+    this.things.draw(view.matrix, unitLight, ["solid"], lasting);
     const behind = this.water.wet ? this.behind : null;
     if (behind) {
       target.resolve();
@@ -309,7 +310,7 @@ export class MapRenderer {
       inView();
     }
     this.water.draw(view.matrix, this.onWater(surface), behind);
-    if (this.pbr) this.things.draw(view.matrix, unitLight, ["blended"], lasting);
+    this.things.draw(view.matrix, unitLight, ["blended"], lasting);
     target.resolve();
     this.rest();
     return target.taken();
@@ -327,6 +328,7 @@ export class MapRenderer {
       this.noShadow,
       this.paving,
       this.unitShadows,
+      this.waterShadows,
       this.behind,
       this.occlusion,
       this.fogPass,
@@ -356,6 +358,7 @@ export class MapRenderer {
     const numbers = new Set(batch.numbers);
     this.bare.push(...this.shown.things.filter((thing) => numbers.has(thing.number)));
     this.markBare();
+    this.layShadows();
     this.asks.redraw();
   };
 
@@ -372,10 +375,13 @@ export class MapRenderer {
     this.things.replace(thingBatches(things));
   }
 
-  // The shadows of the kinds that show.
+  // The shadows of the kinds that show; a thing without a model has none (seen in 3.0.1).
   private layShadows(): void {
     const { things, layers } = this.shown;
-    this.unitShadows?.lay(shadowsOf(things.filter(({ kind }) => layers.kinds.has(kind))));
+    const bare = new Set(this.bare);
+    const shown = things.filter((thing) => layers.kinds.has(thing.kind) && !bare.has(thing));
+    this.unitShadows?.lay(shadowsOf(shown));
+    this.waterShadows?.lay(shadowsOf(shown.filter(({ shadow }) => shadow?.onWater)));
   }
 
   private overlay(): Overlay {
@@ -467,7 +473,7 @@ export class MapRenderer {
 
   // Loads what lies on the ground and is not loaded yet.
   private loadDecals(): Promise<void>[] {
-    return [this.paving, this.unitShadows].flatMap((layer) =>
+    return [this.paving, this.unitShadows, this.waterShadows].flatMap((layer) =>
       (layer?.wanted ?? []).map(async (path) => {
         const files = Object.entries({ picture: path, ...this.beside(path) });
         const textures = await Promise.all(

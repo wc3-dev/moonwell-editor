@@ -2,7 +2,9 @@
 import type { LayerTexture } from "../model/layers.ts";
 import { loadModel, type MapModel, type Pose } from "../model/model.ts";
 import { attributes } from "./modelShader.ts";
-import { makeTexture } from "./textures.ts";
+import { particleCorners, slotFloats } from "./particles.ts";
+import { floatTexture } from "./program.ts";
+import { isClear, makeTexture } from "./textures.ts";
 
 /** A geoset's vertices on the card. */
 export type GeosetBuffers = {
@@ -15,10 +17,19 @@ export type GeosetBuffers = {
   indices: WebGLBuffer;
 };
 
-/** A model on the card: its geosets' vertices, in the model's order, and its animation's frames, a row each. */
+/** An emitter's particles on the card: their corners, how many indices make their triangles, and when each is born. */
+export type EmitterBuffers = {
+  corners: WebGLBuffer;
+  indices: WebGLBuffer;
+  count: number;
+  births: WebGLTexture;
+};
+
+/** A model on the card: its geosets' vertices and its emitters' particles, in the model's order, and its animation's frames, a row each. */
 export type StoredModel = {
   model: MapModel;
   buffers: GeosetBuffers[];
+  emitters: EmitterBuffers[];
   /** The poses of its bones; null for a model that is stored as it stands. */
   poses: WebGLTexture | null;
   looks: WebGLTexture;
@@ -29,20 +40,22 @@ export class ModelStore {
   private readonly files = new Map<string, Promise<WebGLTexture | null>>();
   private readonly buffers: WebGLBuffer[] = [];
   private readonly frames: WebGLTexture[] = [];
+  /** The textures that show nothing anywhere. */
+  private readonly clear = new WeakSet<WebGLTexture>();
   private stopped = false;
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    /** The address of a file of the map or the game, by its path. */
-    private readonly url: (path: string) => string,
+    /** The address of a file of the map or the game, by its path, and whether Classic's is asked for whatever the mode. */
+    private readonly url: (path: string, classic?: boolean) => string,
   ) {}
 
-  /** The model at a path in a pose; null when it is missing or cannot be read. */
-  model(path: string, pose: Pose): Promise<StoredModel | null> {
-    const key = [path, ...pose].join("|").toLowerCase();
+  /** The model at a path in a pose, Classic's with `classic`; null when it is missing or cannot be read. */
+  model(path: string, pose: Pose, classic: boolean): Promise<StoredModel | null> {
+    const key = [classic, path, ...pose].join("|").toLowerCase();
     let known = this.models.get(key);
     if (!known) {
-      known = loadModel(this.url(path), pose).then((model) =>
+      known = loadModel(this.url(path, classic), pose).then((model) =>
         model && !this.stopped ? this.stored(model) : null,
       );
       this.models.set(key, known);
@@ -69,6 +82,11 @@ export class ModelStore {
     return known;
   }
 
+  /** Whether a texture shows nothing, however it blends. */
+  isClear(texture: WebGLTexture): boolean {
+    return this.clear.has(texture);
+  }
+
   private async read(
     paths: readonly string[],
     repeats: { across: boolean; down: boolean },
@@ -80,6 +98,7 @@ export class ModelStore {
         if (!response.ok) continue;
         const data = await response.arrayBuffer();
         const made = this.stopped ? null : makeTexture(this.gl, data, repeats, srgb);
+        if (made && isClear(data)) this.clear.add(made);
         if (made) return made;
       } catch {
         // the next file, if any
@@ -103,6 +122,13 @@ export class ModelStore {
         weights: list(geoset.weights),
         indices: this.buffer(gl.ELEMENT_ARRAY_BUFFER, geoset.indices),
       })),
+      emitters: model.emitters.map((emitter) => {
+        const { corners, indices } = particleCorners(emitter);
+        const made = this.buffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+        const births = floatTexture(gl, emitter.births.length, 1, emitter.births);
+        this.frames.push(births);
+        return { corners: list(corners), indices: made, count: indices.length, births };
+      }),
       poses: bones > 0 ? this.rows(bones * boneTexels, poseFrames, poses) : null,
       looks: this.rows(looks, Math.min(frames, values.length / Math.max(looks * 4, 1)), values),
     };
@@ -175,13 +201,35 @@ export function vertexArray(
   gl.bindBuffer(gl.ARRAY_BUFFER, buffers.weights);
   gl.enableVertexAttribArray(attributes.weights);
   gl.vertexAttribPointer(attributes.weights, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+  bindCopies(gl, copies, stride);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
+  gl.bindVertexArray(null);
+  return made;
+}
+
+/** A vertex array of an emitter's particles and a batch's copies, `stride` numbers each. */
+export function particleArray(
+  gl: WebGL2RenderingContext,
+  { corners, indices }: EmitterBuffers,
+  copies: WebGLBuffer | null,
+  stride: number,
+): WebGLVertexArrayObject {
+  const made = gl.createVertexArray();
+  gl.bindVertexArray(made);
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+  gl.enableVertexAttribArray(attributes.position);
+  gl.vertexAttribPointer(attributes.position, slotFloats, gl.FLOAT, false, 0, 0);
+  bindCopies(gl, copies, stride);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
+  gl.bindVertexArray(null);
+  return made;
+}
+
+function bindCopies(gl: WebGL2RenderingContext, copies: WebGLBuffer | null, stride: number): void {
   gl.bindBuffer(gl.ARRAY_BUFFER, copies);
   for (const [place, size, from] of perCopy) {
     gl.enableVertexAttribArray(place);
     gl.vertexAttribPointer(place, size, gl.FLOAT, false, stride * 4, from * 4);
     gl.vertexAttribDivisor(place, 1);
   }
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers.indices);
-  gl.bindVertexArray(null);
-  return made;
 }

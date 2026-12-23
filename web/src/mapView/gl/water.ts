@@ -78,6 +78,40 @@ export function surfaceOf(
   return corners;
 }
 
+/** The uniforms `waterColorGlsl` has. */
+export const waterColorUniforms = ["shallowMin", "shallowMax", "deepMin", "deepMax", "mapTint"];
+
+/**
+ * `vec4 waterColor(float depth)`: the colour the tables give water so deep over the ground, as the map tints it, and how much it
+ * hides; for a vertex shader with `pbr`.
+ */
+export const waterColorGlsl = `
+uniform vec4 shallowMin;
+uniform vec4 shallowMax;
+uniform vec4 deepMin;
+uniform vec4 deepMax;
+uniform vec4 mapTint;
+vec4 waterColor(float depth) {
+  vec4 tint = depth <= 64.0 ? mix(shallowMin, shallowMax, max(depth - 10.0, 0.0) / 54.0)
+    : mix(deepMin, deepMax, min(depth - 64.0, 8.0) / 8.0);
+  // HD makes the table's colours half as bright again before the map tints them.
+  if (pbr) tint.rgb = min(tint.rgb * 1.5, 1.0);
+  return tint * mapTint;
+}`;
+
+/** Sets `waterColorGlsl`'s uniforms on the program in use. */
+export function setWaterColor(
+  gl: WebGL2RenderingContext,
+  uniforms: Record<string, WebGLUniformLocation | null>,
+  look: WaterLook,
+): void {
+  gl.uniform4fv(uniforms.shallowMin ?? null, argb(look.shallowMin));
+  gl.uniform4fv(uniforms.shallowMax ?? null, argb(look.shallowMax));
+  gl.uniform4fv(uniforms.deepMin ?? null, argb(look.deepMin));
+  gl.uniform4fv(uniforms.deepMax ?? null, argb(look.deepMax));
+  gl.uniform4fv(uniforms.mapTint ?? null, argb(look.tint));
+}
+
 /** The depths by which HD's water has coloured what lies behind it, and has hidden it (measured in 3.0.1). */
 const depths = [64, 72];
 
@@ -92,17 +126,13 @@ uniform sampler2D surface;
 uniform sampler2D heights;
 uniform ivec2 size;
 uniform vec2 origin;
-uniform vec4 shallowMin;
-uniform vec4 shallowMax;
-uniform vec4 deepMin;
-uniform vec4 deepMax;
-uniform vec4 mapTint;
 uniform bool pbr;
 uniform bool unlit;
 uniform bool keepsColor;
 uniform sampler2D ripples;
 uniform float time;
 uniform float rise;
+${waterColorGlsl}
 ${vertexLightGlsl}
 // How far a wave's slope leans to the texture's top.
 float lean(vec2 at) {
@@ -118,15 +148,7 @@ void main() {
   ivec2 c = at + ivec2(corner);
   vec2 here = texelFetch(surface, c, 0).rg;
   float z = here.x;
-  float depth = clamp(z - texelFetch(heights, c, 0).r, 0.0, 128.0);
-  if (depth <= 64.0) {
-    tint = mix(shallowMin, shallowMax, max(depth - 10.0, 0.0) / 54.0);
-  } else {
-    tint = mix(deepMin, deepMax, clamp(depth - 64.0, 0.0, 8.0) / 8.0);
-  }
-  // HD makes the table's colours half as bright again before the map tints them.
-  if (pbr) tint.rgb = min(tint.rgb * 1.5, 1.0);
-  tint *= mapTint;
+  tint = waterColor(z - texelFetch(heights, c, 0).r);
   if (!pbr && !unlit && !keepsColor) tint.rgb = vertexLit(tint.rgb, vec3(0.0, 0.0, 1.0));
   seen = here.y;
   world = vec3(origin + vec2(c) * ${tileSize}.0, z);
@@ -249,11 +271,7 @@ export class WaterLayer {
         "heights",
         "size",
         "origin",
-        "shallowMin",
-        "shallowMax",
-        "deepMin",
-        "deepMax",
-        "mapTint",
+        ...waterColorUniforms,
         "keepsColor",
         "frame",
         "ripples",
@@ -347,11 +365,7 @@ export class WaterLayer {
     gl.uniformMatrix4fv(this.uniforms.viewProjection ?? null, false, viewProjection);
     gl.uniform2i(this.uniforms.size ?? null, terrain.columns, terrain.rows);
     gl.uniform2f(this.uniforms.origin ?? null, terrain.left, terrain.bottom);
-    gl.uniform4fv(this.uniforms.shallowMin ?? null, argb(look.shallowMin));
-    gl.uniform4fv(this.uniforms.shallowMax ?? null, argb(look.shallowMax));
-    gl.uniform4fv(this.uniforms.deepMin ?? null, argb(look.deepMin));
-    gl.uniform4fv(this.uniforms.deepMax ?? null, argb(look.deepMax));
-    gl.uniform4fv(this.uniforms.mapTint ?? null, argb(look.tint));
+    setWaterColor(gl, this.uniforms, look);
     gl.uniform1i(this.uniforms.keepsColor ?? null, look.lit ? 0 : 1);
     const hd = look.hd ?? plainWater;
     gl.uniform1f(this.uniforms.rise ?? null, hd.rise);

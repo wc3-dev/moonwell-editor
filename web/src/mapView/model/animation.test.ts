@@ -16,7 +16,7 @@ import type { Moment } from "./tracks.ts";
 const loop = (from: number, to: number, length = to - from): Loop => ({
   from,
   to,
-  hold: false,
+  hold: null,
   globals: [],
   length,
 });
@@ -116,7 +116,11 @@ describe("momentIn", () => {
   it("goes round in its sequence while its global sequences run on", () => {
     expect(momentIn({ ...loop(100, 300), length: 600 }, 450)).toMatchObject({ at: 150, time: 450 });
     expect(momentIn(loop(100, 100), 450).at).toBe(100);
-    expect(momentIn({ ...loop(100, 300), hold: true }, 450)).toMatchObject({ at: 300, time: 450 });
+    expect(momentIn({ ...loop(100, 300), hold: 300 }, 450)).toMatchObject({
+      at: 300,
+      held: true,
+      time: 450,
+    });
   });
 });
 

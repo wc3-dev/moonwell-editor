@@ -22,6 +22,8 @@ export type Moment = {
   from: number;
   to: number;
   at: number;
+  /** Whether it stays there. */
+  held: boolean;
   /** The lengths of its global sequences, and how long they have run. */
   globals: readonly number[];
   time: number;
@@ -99,7 +101,8 @@ export function valueAt(track: Track | null | undefined, moment: Moment): number
 const quatOf = (v: ArrayLike<number>): quat =>
   quat.fromValues(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 1);
 
-const isTrack = (value: unknown): value is Track =>
+/** Whether a value has keys. */
+export const isTrack = (value: unknown): value is Track =>
   typeof value === "object" && value !== null && "Keys" in value;
 
 /** A number that may be keyed, at a moment; `fallback` where the file gives none. */
@@ -117,7 +120,7 @@ export function vectorAt(value: unknown, moment: Moment, fallback: number[]): nu
 
 /** Whether a value changes while its sequence plays: it has keys in its range that differ. */
 export function changes(value: unknown, moment: Moment): boolean {
-  if (!isTrack(value)) return false;
+  if (!isTrack(value) || (moment.held && globalOf(value) === null)) return false;
   const { from, to } = placeOf(value, moment);
   if (to === Number.POSITIVE_INFINITY) return false;
   const keys = value.Keys.filter((key) => key.Frame >= from && key.Frame <= to);

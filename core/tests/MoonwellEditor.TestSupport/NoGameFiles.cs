@@ -10,6 +10,9 @@ public sealed class NoGameFiles : IGameFiles
     public byte[]? File(string path, GraphicsMode mode, string? tileset = null) => null;
 
     /// <inheritdoc/>
+    public bool Has(string path, GraphicsMode mode, string? tileset = null) => false;
+
+    /// <inheritdoc/>
     public bool IsMaps(string path) => false;
 
     /// <inheritdoc/>

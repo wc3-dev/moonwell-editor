@@ -3,6 +3,7 @@
  * needs of them beside the geometry: which bones move each vertex, and which animation a thing stands in.
  */
 import { parseMDX } from "war3-model";
+import type { ParsedEmitter } from "./emitters.ts";
 import type { ParsedLayer, ParsedTexture } from "./layers.ts";
 import type { Nodes } from "./nodes.ts";
 import type { Track } from "./tracks.ts";
@@ -21,6 +22,8 @@ export type ParsedGeoset = {
   SkinWeights?: Uint8Array;
   MaterialID: number;
   LevelOfDetail?: number;
+  MinimumExtent?: ArrayLike<number>;
+  MaximumExtent?: ArrayLike<number>;
 };
 
 /** A model as war3-model parses it, in what the view reads of it. */
@@ -40,6 +43,9 @@ export type ParsedModel = {
   Nodes: Nodes;
   /** Where other things hang on it; one with a path brings that model along while it shows. */
   Attachments?: readonly { ObjectId: number; Path?: string; Visibility?: unknown }[];
+  ParticleEmitters2?: readonly ParsedEmitter[];
+  /** Reforged's effects, files of PopcornFX. */
+  ParticleEmitterPopcorns?: readonly unknown[];
   Cameras?: readonly unknown[];
 };
 

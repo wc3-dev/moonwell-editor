@@ -26,6 +26,8 @@ export type Batch = {
   variation: number;
   /** What the copies do: stand, in the animation with some words beside, or lie dead. */
   pose: Pose;
+  /** Whether Classic's model is drawn whatever the mode (see models.ts). */
+  classic: boolean;
   /** What the copies are, for the view's layers; null for cliffs. */
   kind: ThingKind | null;
   instances: Float32Array;
@@ -88,6 +90,7 @@ export function cliffBatches(scene: Scene): Batch[] {
       cliff: true,
       variation: 0,
       pose: [],
+      classic: false,
       kind: null,
       instances,
       count: pieces.length,
@@ -140,6 +143,7 @@ export function thingBatches(things: readonly PlacedThing[]): Batch[] {
       cliff: false,
       variation: group[0]?.variation ?? 0,
       pose: group[0]?.dead ? "death" : (group[0]?.animation ?? "").split(" ").filter(Boolean),
+      classic: false,
       kind: group[0]?.kind ?? null,
       instances,
       count: group.length,
@@ -148,14 +152,18 @@ export function thingBatches(things: readonly PlacedThing[]): Batch[] {
   });
 }
 
-/** The batch of a model that a batch's model brings along: one with each of its copies, where the link says. */
+/**
+ * The batch of a model that a batch's model brings along: one with each of its copies, where the link says. What a dead thing
+ * brings keeps still as it starts, as a dead gate's broken doors stand (seen in 3.0.1).
+ */
 export function linkedBatch(batch: Batch, { path, matrix }: ModelLink): Batch {
   const instances = batch.instances.slice();
   for (let copy = 0; copy < batch.count; copy++) {
     const own = instances.subarray(copy * instanceFloats, copy * instanceFloats + 16);
     mat4.multiply(own, own, matrix);
   }
-  return { ...batch, key: `${batch.key}|${path}`, model: path, variation: 0, instances };
+  const pose = batch.pose === "death" ? "still" : batch.pose;
+  return { ...batch, key: `${batch.key}|${path}`, model: path, variation: 0, pose, instances };
 }
 
 /** A marker's colour by what it marks, red, green and blue from 0 to 1. */

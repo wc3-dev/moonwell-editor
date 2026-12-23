@@ -223,6 +223,23 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     public void A_place_goes_on_the_grid_the_game_uses(float at, int cells, float expected) =>
         Assert.Equal(expected, PlacedThings.OnGrid(at, cells));
 
+    // Seen in 3.0.1: Classic has one model of the wheat's five without a number, and of the city wall's end only that.
+    [InstallTheory]
+    [InlineData("LPwh", 0, GraphicsMode.Sd, "Wheat0.mdl")]
+    [InlineData("LPwh", 3, GraphicsMode.Sd, "Wheat.mdl")]
+    [InlineData("LPwh", 3, GraphicsMode.De, "Wheat3.mdl")]
+    [InlineData("YSw5", 1, GraphicsMode.Sd, "CityWallEndcap.mdl")]
+    [InlineData("LOlp", 4, GraphicsMode.Sd, "LanternPost4.mdl")] // there is none without a number either
+    public void A_variation_the_mode_does_not_have_is_the_plain_model(string type, int variation, GraphicsMode mode, string model)
+    {
+        using var made = new MadeMap();
+        var placed = Doodad(type);
+        placed.Variation = variation;
+        made.Put(placed);
+
+        Assert.EndsWith(model, Assert.Single(made.Things(mode)).Model, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void A_thing_keeps_its_variation()
     {
@@ -354,7 +371,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     public void A_unit_has_its_types_shadow_image_and_a_building_none()
     {
         using var made = new MadeMap();
-        made.Put(Unit("hfoo"), Unit("hgry"), Unit("htow"));
+        made.Put(Unit("hfoo"), Unit("hgry"), Unit("htow"), Unit("etol"));
 
         var things = made.Things();
 
@@ -365,8 +382,10 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal(Number(made, ObjectKind.Unit, "hfoo", "ushy"), footman.Y);
         Assert.Equal(Number(made, ObjectKind.Unit, "hfoo", "ushw"), footman.Width);
         Assert.Equal(Number(made, ObjectKind.Unit, "hfoo", "ushh"), footman.Height);
+        Assert.True(footman.OnWater);
         Assert.NotEqual(footman.Texture, things[1].Shadow?.Texture); // the gryphon rider's is a flyer's
         Assert.Null(things[2].Shadow); // a town hall's shadow is baked into the map
+        Assert.Null(things[3].Shadow); // and so is a Tree of Life's, though it has one for when it walks
     }
 
     // Measured in 3.0.1 on every building: on the grid by its pathing texture, toward 0. A unit stands where it is placed.
@@ -520,7 +539,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         using var made = new MadeMap();
         made.Put(Item("ratf"));
 
-        Assert.Equal(new UnitShadow(@"ReplaceableTextures\Shadows\Shadow.blp", 50, 50, 120, 120), Assert.Single(made.Things()).Shadow);
+        Assert.Equal(new UnitShadow(@"ReplaceableTextures\Shadows\Shadow.blp", 50, 50, 120, 120, OnWater: false), Assert.Single(made.Things()).Shadow);
     }
 
     // A name World Editor's script gives a placed thing: assigned something other than nil or null (the map's own code may

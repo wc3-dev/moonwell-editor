@@ -1,10 +1,11 @@
 /**
  * Pictures that lie on the ground as it lies, unturned: the paving around a building, and in Classic the shadows of units
  * and items (black, their alpha the shadow). Each is drawn on the tiles under it, on the very triangles the ground has there,
- * and lit as the ground is; under a cliff's model, where no ground shows, nothing of it is. One draw a picture.
+ * and lit as the ground is; under a cliff's model, where no ground shows, nothing of it is. A unit's shadow lies on the
+ * water too, the stronger the more the water hides (seen in 3.0.1). One draw a picture.
  */
 import type { mat4 } from "gl-matrix";
-import { groundRules, type PlacedThing } from "../../bridge/index.ts";
+import { groundRules, type PlacedThing, type WaterLook } from "../../bridge/index.ts";
 import { slopes, type Terrain } from "../terrain.ts";
 import {
   type Lighting,
@@ -15,8 +16,12 @@ import {
   vertexLightGlsl,
 } from "./lighting.ts";
 import { floatTexture, program } from "./program.ts";
+import { setWaterColor, surfaceOf, waterColorGlsl, waterColorUniforms } from "./water.ts";
 
-const { tileSize, drawn } = groundRules;
+const { tileSize, drawn, wet } = groundRules;
+
+/** How much of the shadow pictures' alpha counts (measured in 3.0.1 on 125 units). */
+export const shadowStrength = 2 / 3;
 
 /** A picture and the part of the ground it covers; its top is north. */
 export type Decal = {
@@ -70,10 +75,11 @@ const triangles = [
   [1, 1],
 ] as const;
 
-/** The corners of the tiles under each picture, those outside the map and under cliffs left out; by picture. */
+/** The corners of the tiles under each picture that have a flag, by picture: the ground's as it is drawn, or the water's. */
 export function decalCorners(
   decals: readonly Decal[],
   terrain: Terrain,
+  flag: number = drawn,
 ): Map<string, Float32Array> {
   const across = Math.max(terrain.columns - 1, 0);
   const up = Math.max(terrain.rows - 1, 0);
@@ -88,7 +94,7 @@ export function decalCorners(
     const highest = Math.min(Math.ceil(tile(bottom + height, terrain.bottom)), up);
     for (let row = lowest; row < highest; row++) {
       for (let column = first; column < last; column++) {
-        if (((terrain.tiles[row * across + column] ?? 0) & drawn) === 0) continue;
+        if (((terrain.tiles[row * across + column] ?? 0) & flag) === 0) continue;
         for (const [right, above] of triangles) {
           const x = terrain.left + (column + right) * tileSize;
           const y = terrain.bottom + (row + above) * tileSize;
@@ -108,17 +114,28 @@ layout(location = 0) in vec4 corner;
 uniform mat4 viewProjection;
 uniform sampler2D heights;
 uniform sampler2D slopes;
+uniform sampler2D surface;
 uniform vec2 origin;
 uniform bool pbr;
+uniform bool onWater;
+uniform float strength;
 out vec2 uv;
+out float strong;
 out vec3 normal;
 out vec3 light;
 out vec3 world;
+${waterColorGlsl}
 ${vertexLightGlsl}
 ${steepenedGlsl}
 void main() {
   ivec2 c = ivec2(corner.xy);
   float z = texelFetch(heights, c, 0).r;
+  strong = strength;
+  if (onWater) {
+    float level = texelFetch(surface, c, 0).r;
+    strong *= waterColor(level - z).a;
+    z = level;
+  }
   normal = normalize(vec3(texelFetch(slopes, c, 0).rg, ${tileSize * 2}.0));
   light = vertexLight(normal);
   if (pbr) normal = steepened(normal);
@@ -130,6 +147,7 @@ void main() {
 const fragment = `#version 300 es
 precision highp float;
 in vec2 uv;
+in float strong;
 in vec3 normal;
 in vec3 light;
 in vec3 world;
@@ -160,7 +178,7 @@ void main() {
     }
     rgb = outside(rgb, world);
   }
-  color = vec4(onCanvas(overlaid(shown(rgb, world), world)), texel.a);
+  color = vec4(onCanvas(overlaid(shown(rgb, world), world)), texel.a * strong);
 }`;
 
 /** What a picture is drawn with: its colours and, beside a Reforged one, its slopes and its roughness and metal. */
@@ -170,6 +188,7 @@ export type DecalKind = "picture" | "bumps" | "gloss";
 const units: Record<DecalKind, number> = { picture: 0, bumps: 1, gloss: 2 };
 const heightsUnit = 3;
 const slopesUnit = 4;
+const surfaceUnit = 5;
 
 type Laid = { picture: string; vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number };
 
@@ -178,13 +197,20 @@ export class DecalLayer {
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
   private readonly heights: WebGLTexture;
   private readonly slopes: WebGLTexture;
+  private readonly surface: WebGLTexture | null;
   private laid: Laid[] = [];
   /** The pictures loaded, by path: they stay when others are laid. */
   private readonly loaded = new Map<string, Partial<Record<DecalKind, WebGLTexture>>>();
 
+  /**
+   * @param strength How much of its pictures' alpha counts.
+   * @param water The water its pictures lie on; null for the ground.
+   */
   constructor(
     private readonly gl: WebGL2RenderingContext,
     private readonly terrain: Terrain,
+    private readonly strength = 1,
+    private readonly water: WaterLook | null = null,
   ) {
     this.program = program(gl, vertex, fragment);
     this.uniforms = Object.fromEntries(
@@ -192,6 +218,10 @@ export class DecalLayer {
         "viewProjection",
         "heights",
         "slopes",
+        "surface",
+        "onWater",
+        "strength",
+        ...waterColorUniforms,
         "origin",
         "mapped",
         ...Object.keys(units),
@@ -200,13 +230,14 @@ export class DecalLayer {
     );
     this.heights = floatTexture(gl, terrain.columns, terrain.rows, terrain.ground);
     this.slopes = floatTexture(gl, terrain.columns, terrain.rows, slopes(terrain), 2);
+    this.surface = water && floatTexture(gl, terrain.columns, terrain.rows, surfaceOf(terrain), 2);
   }
 
-  /** Lays pictures on the ground in place of those it laid before. */
+  /** Lays pictures in place of those it laid before. */
   lay(decals: readonly Decal[]): void {
     const { gl } = this;
     this.lift();
-    for (const [picture, corners] of decalCorners(decals, this.terrain)) {
+    for (const [picture, corners] of decalCorners(decals, this.terrain, this.water ? wet : drawn)) {
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       const buffer = gl.createBuffer();
@@ -245,6 +276,12 @@ export class DecalLayer {
     };
     bind("heights", heightsUnit, this.heights);
     bind("slopes", slopesUnit, this.slopes);
+    gl.uniform1i(uniforms.onWater ?? null, this.water ? 1 : 0);
+    gl.uniform1f(uniforms.strength ?? null, this.strength);
+    if (this.water) {
+      bind("surface", surfaceUnit, this.surface);
+      setWaterColor(gl, uniforms, this.water);
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -286,6 +323,7 @@ export class DecalLayer {
     this.loaded.clear();
     this.gl.deleteTexture(this.heights);
     this.gl.deleteTexture(this.slopes);
+    this.gl.deleteTexture(this.surface);
     this.gl.deleteProgram(this.program);
   }
 }

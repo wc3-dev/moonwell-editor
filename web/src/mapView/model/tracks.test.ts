@@ -13,6 +13,7 @@ const during = (at: number, time = at): Moment => ({
   from: 100,
   to: 200,
   at,
+  held: false,
   globals: [40, 0],
   time,
 });

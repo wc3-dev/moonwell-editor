@@ -17,6 +17,9 @@ public interface IGameFiles
     /// <param name="tileset">The letter of the map's tileset, whose own file comes before the plain one; null for the plain one.</param>
     byte[]? File(string path, GraphicsMode mode, string? tileset = null);
 
+    /// <summary>Whether there is such a file, without reading the game's.</summary>
+    bool Has(string path, GraphicsMode mode, string? tileset = null);
+
     /// <summary>Whether the map has a file of its own at a path, which is then the one drawn.</summary>
     bool IsMaps(string path);
 

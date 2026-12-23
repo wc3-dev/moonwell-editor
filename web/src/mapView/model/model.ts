@@ -7,6 +7,7 @@
 import { mat4, vec3 } from "gl-matrix";
 import {
   type Animation,
+  framesOf,
   type Loop,
   loopLength,
   momentIn,
@@ -14,6 +15,7 @@ import {
   type Sampled,
   sampleAnimation,
 } from "./animation.ts";
+import { emittersOf, emitterTexels, givesIn, keyedOf, type MapEmitter } from "./emitters.ts";
 import { blends, type LayerTexture, layersOf, type ModelLayer, textureAt } from "./layers.ts";
 import {
   BoneSets,
@@ -24,7 +26,7 @@ import {
   skinOf,
 } from "./mdx.ts";
 import { facing, motionOf, posesAt, withParents } from "./nodes.ts";
-import { changes, globalOf, type Moment, numberAt, valueAt, vectorAt } from "./tracks.ts";
+import { changes, globalOf, isTrack, type Moment, numberAt, valueAt, vectorAt } from "./tracks.ts";
 
 /** A layer of a geoset, with the place of its look (see `lookOfLayer`) among the model's. */
 export type MapLayer = ModelLayer & {
@@ -47,8 +49,10 @@ export type MapGeoset = {
   weights: Uint8Array;
   /** The variation it belongs to in a model that holds several shapes; null for one drawn in every variation. */
   variation: number | null;
-  /** Its place among the model's blended geosets: the higher over the lower. */
+  /** Its place among what blends of the model (see gl/turns.ts): the higher over the lower. */
   priority: number;
+  /** The middle of the extents its file gives it, in no pose. */
+  middle: [number, number, number];
   /** The place of its look, its colour and alpha, among the model's. */
   look: number;
   /** Whether it hides what is behind it: its first layer does, and it is never see-through. */
@@ -60,19 +64,23 @@ export type MapGeoset = {
 /** Another model that a model brings along (a dead gate its broken doors), and where it stands in it. */
 export type ModelLink = { path: string; matrix: mat4 };
 
-/** A model as the view draws it in one pose; no geosets for one that draws nothing itself. */
+/** A model as the view draws it in one pose; no geosets and no emitters for one that draws nothing itself. */
 export type MapModel = {
   geosets: MapGeoset[];
   /** The models it brings along in that pose. */
   links: ModelLink[];
+  /** What gives off particles in that pose. */
+  emitters: MapEmitter[];
+  /** Whether it has effects of the other program too, which cannot be read (see gl/models.ts). */
+  effects: boolean;
   /** The shapes it holds; 1 for most. */
   variations: number;
   animation: Animation;
   loop: Loop;
 };
 
-/** What a thing does while the view shows it: lie dead, or stand, in the animation with most of these words. */
-export type Pose = "death" | readonly string[];
+/** What a thing does while the view shows it: lie dead, keep still as its Stand starts, or stand, in the animation with most of these words. */
+export type Pose = "death" | "still" | readonly string[];
 
 /** Texels a layer's look takes. */
 export const layerTexels = 3;
@@ -103,6 +111,12 @@ function variationsOf(geosets: readonly ParsedGeoset[]): { own: (number | null)[
 /** The bit of a geoset animation's flags that says it has a colour. */
 const hasColor = 2;
 
+function middleOf({ MinimumExtent, MaximumExtent }: ParsedGeoset): [number, number, number] {
+  const middle = (axis: number) =>
+    ((MinimumExtent?.[axis] ?? 0) + (MaximumExtent?.[axis] ?? 0)) / 2;
+  return [middle(0), middle(1), middle(2)];
+}
+
 // What gives a geoset its colour and alpha at a moment: red, green, blue and alpha.
 function lookOfGeoset(model: ParsedModel, index: number) {
   const own = model.GeosetAnims.filter((each) => each.GeosetId === index);
@@ -114,6 +128,8 @@ function lookOfGeoset(model: ParsedModel, index: number) {
         look[3] *= numberAt(Alpha, moment, 1);
         if ((Flags & hasColor) === 0) continue;
         const color = vectorAt(Color, moment, [1, 1, 1]);
+        // A plain one has its red first, the keys of one that changes their blue (both seen in 3.0.1).
+        if (isTrack(Color)) color.reverse();
         for (let part = 0; part < 3; part++) look[part] = (look[part] ?? 1) * (color[part] ?? 1);
       }
       return look;
@@ -164,7 +180,7 @@ export function pageAt(layer: MapLayer, loop: Loop, time: number): LayerTexture 
   return layer.pages?.get(number) ?? layer.texture;
 }
 
-// Whether a model shows nothing at a moment.
+// Whether all of a model's geosets show nothing at a moment.
 function isUnseen(model: ParsedModel, moment: Moment): boolean {
   return model.Geosets.every((geoset, index) => {
     if ((geoset.LevelOfDetail ?? 0) !== 0) return true;
@@ -179,13 +195,16 @@ function isUnseen(model: ParsedModel, moment: Moment): boolean {
 function loopOf(model: ParsedModel, pose: Pose): Loop {
   const names = model.Sequences.map((sequence) => sequence.Name);
   const dead = pose === "death" ? sequenceFor(names, "death") : -1;
-  const sequence =
-    model.Sequences[dead >= 0 ? dead : sequenceFor(names, "stand", pose === "death" ? [] : pose)];
+  const words = typeof pose === "string" ? [] : pose;
+  const sequence = model.Sequences[dead >= 0 ? dead : sequenceFor(names, "stand", words)];
   const [from = 0, to = 0] = Array.from(sequence?.Interval ?? []);
   const globals = Array.from(model.GlobalSequences ?? []);
-  const loop = { from, to, hold: false, globals, length: 0 };
-  const builds = sequence?.NonLooping === true && isUnseen(model, momentIn(loop, 0));
-  return { ...loop, hold: dead >= 0 || builds };
+  const loop = { from, to, hold: null, globals, length: 0 };
+  if (pose === "still") return { ...loop, hold: from };
+  const ended = { ...loop, hold: to };
+  const unseenAt = (loop: Loop) => isUnseen(model, momentIn(loop, 0));
+  const builds = sequence?.NonLooping === true && unseenAt(loop) && !unseenAt(ended);
+  return dead >= 0 || builds ? ended : loop;
 }
 
 // The models that a model's attachments bring along as a loop starts.
@@ -207,7 +226,7 @@ export function mapModel(model: ParsedModel, pose: Pose = []): MapModel {
   const loop = loopOf(model, pose);
   const start = momentIn(loop, 0);
 
-  type Look = { values: unknown[]; at(moment: Moment): readonly number[] };
+  type Look = { values?: unknown[]; at(moment: Moment): readonly number[] };
   const looks: { at: number; look: Look }[] = [];
   let texels = 0;
   const place = (look: Look, size: number): number => {
@@ -237,6 +256,7 @@ export function mapModel(model: ParsedModel, pose: Pose = []): MapModel {
       ...skinOf(geoset, sets),
       variation: variation[index] ?? null,
       priority: material.PriorityPlane ?? 0,
+      middle: middleOf(geoset),
       look,
       solid: false,
       layers: layers.map((layer) => ({
@@ -248,19 +268,28 @@ export function mapModel(model: ParsedModel, pose: Pose = []): MapModel {
     return [drawn];
   });
 
-  const nodes = withParents(model.Nodes, sets.list.flat());
+  const giving = (model.ParticleEmitters2 ?? []).filter((emitter) => givesIn(emitter, start));
+  const stand = giving.map(({ ObjectId }) => ObjectId);
+  const nodes = withParents(model.Nodes, [...sets.list.flat(), ...stand]);
   const motion = motionOf(model.Nodes, nodes, start);
   const flips = found.flatMap(({ layers }) => layers.map((layer) => layer.source.TextureID));
-  const moving = [...looks.flatMap(({ look }) => look.values), ...flips].filter((value) =>
-    changes(value, start),
-  );
+  const keyed = [...looks.flatMap(({ look }) => look.values), ...giving.flatMap(keyedOf)];
+  const moving = [...keyed, ...flips].filter((value) => changes(value, start));
   for (const value of moving) {
     const global = globalOf(value);
     if (global !== null) motion.globals.add(global);
   }
   const plays = motion.own || moving.some((value) => globalOf(value) === null);
   const rounds = [...motion.globals].map((global) => loop.globals[global] ?? 0);
-  loop.length = loopLength(loop.hold ? 0 : loop.to - loop.from, plays, rounds);
+  loop.length = loopLength(loop.hold === null ? loop.to - loop.from : 0, plays, rounds);
+
+  const { frames, rate } = framesOf(loop);
+  const emitters = emittersOf(
+    { ...model, ParticleEmitters2: giving },
+    loop,
+    frames / rate,
+    (look) => place(look, emitterTexels),
+  );
 
   const sampled: Sampled = {
     loop,
@@ -282,7 +311,9 @@ export function mapModel(model: ParsedModel, pose: Pose = []): MapModel {
     const solid = covers && alpha * mostOf(animation, first.look) >= full;
     return [{ ...geoset, layers: shown, solid }];
   });
-  return settled({ geosets, links: linksOf(model, loop), variations, animation, loop });
+  const links = linksOf(model, loop);
+  const effects = (model.ParticleEmitterPopcorns ?? []).length > 0;
+  return settled({ geosets, links, emitters, effects, variations, animation, loop });
 }
 
 /** The most a layer's alpha, its look's first number, is over an animation's frames. */

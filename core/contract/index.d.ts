@@ -678,7 +678,7 @@ export type TreeEntry = {
   hidden: boolean;
 };
 
-/** A unit's shadow image, the picture Classic lays flat on the ground under it (`ushu`, `ushx`, `ushy`, `ushw`, `ushh`). */
+/** A unit's shadow image, the picture Classic lays flat on the ground under it (`ushu`, `ushx`, `ushy`, `ushw`, `ushh`, `ushr`). */
 export type UnitShadow = {
   /** The picture's path, `ReplaceableTextures\Shadows\Shadow.blp`. */
   texture: string;
@@ -690,6 +690,8 @@ export type UnitShadow = {
   width: number;
   /** The picture's height. */
   height: number;
+  /** Whether it lies on the water over the ground too, as an item's does not (seen in 3.0.1). */
+  onWater: boolean;
 };
 
 /** How the map is to be shown. */

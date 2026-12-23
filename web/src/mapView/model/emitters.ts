@@ -1,0 +1,320 @@
+/**
+ * A model's particle emitters as the view draws them. Nothing is kept of a particle: the graphics card works each one out
+ * from when it was born and a number made from its emitter and its turn (gl/particles.ts). What is here says when in a
+ * round particles are born, and how the emitter stands and what it gives them at each of its model's frames.
+ */
+import { mat4 } from "gl-matrix";
+import type { Loop } from "./animation.ts";
+import { momentIn } from "./animation.ts";
+import { blends, type LayerTexture, type ParsedTexture, textureAt } from "./layers.ts";
+import { type ModelNode, type Nodes, type Pose, posesAt } from "./nodes.ts";
+import { changes, globalOf, type Moment, numberAt, type Track } from "./tracks.ts";
+
+/** A particle emitter as war3-model parses it: a node with what it gives off. */
+export type ParsedEmitter = ModelNode & {
+  Speed?: unknown;
+  Variation?: unknown;
+  Latitude?: unknown;
+  Gravity?: unknown;
+  Width?: unknown;
+  Length?: unknown;
+  EmissionRate?: unknown;
+  Visibility?: unknown;
+  LifeSpan?: number;
+  Squirt?: boolean;
+  FilterMode?: number;
+  FrameFlags?: number;
+  TailLength?: number;
+  Rows?: number;
+  Columns?: number;
+  Time?: number;
+  SegmentColor?: readonly ArrayLike<number>[];
+  Alpha?: ArrayLike<number>;
+  ParticleScaling?: ArrayLike<number>;
+  LifeSpanUVAnim?: ArrayLike<number>;
+  DecayUVAnim?: ArrayLike<number>;
+  TailUVAnim?: ArrayLike<number>;
+  TailDecayUVAnim?: ArrayLike<number>;
+  TextureID?: number;
+  ReplaceableId?: number;
+  PriorityPlane?: number;
+};
+
+export type MapEmitter = {
+  texture: LayerTexture;
+  /** One of `blends`. */
+  blend: number;
+  unshaded: boolean;
+  unfogged: boolean;
+  /** Whether its particles lie flat, the way they go; else they face the camera. */
+  flat: boolean;
+  /** Whether they stray to its two sides only, not all round. */
+  line: boolean;
+  /** Whether they move with it once they are born. */
+  follows: boolean;
+  /** Whether each is a picture where it is, a trail behind it of so many seconds, or both. */
+  head: boolean;
+  tail: boolean;
+  tailLength: number;
+  /** The pictures its texture holds, across and down. */
+  grid: [number, number];
+  /** Three numbers each: the first and last picture, and how often it goes through them, before and after a particle's middle, then its trail's. */
+  pages: number[];
+  /** How long a particle lives, in seconds, and the part of that at which it is as the middle of the three says. */
+  life: number;
+  midlife: number;
+  /** Red, green, blue and alpha at birth, in the middle and at death, and half a particle's width at each. */
+  colors: number[];
+  sizes: [number, number, number];
+  priority: number;
+  /** Where it stands as its loop starts, in the model's own space. */
+  middle: [number, number, number];
+  /** When in a round each of its particles is born, and how long a round is, in seconds. */
+  births: Float32Array;
+  round: number;
+  /** The place of its look (see `lookOfEmitter`) among the model's. */
+  look: number;
+  /** How far from its model's origin a particle gets. */
+  reach: number;
+};
+
+/** Texels an emitter's look takes: its matrix's rows; its width, length, speed and latitude; its variation and gravity. */
+export const emitterTexels = 5;
+
+/** How many of the particles a model asks for the game gives off (measured in 3.0.1 on the shore's foam, Particles at High). */
+const given = 0.9;
+
+/** The most particles an emitter has in a round. */
+const mostBirths = 1024;
+
+const flags = {
+  unshaded: 0x8000,
+  line: 0x20000,
+  unfogged: 0x40000,
+  follows: 0x80000,
+  flat: 0x100000,
+};
+
+/** How an emitter's particles blend, by its own numbers for it. */
+const filters = [blends.blend, blends.add, blends.modulate, blends.modulate2x, blends.key];
+
+/** An emitter's particles a second at a moment. */
+function rateAt({ EmissionRate, Visibility }: ParsedEmitter, moment: Moment): number {
+  return numberAt(Visibility, moment, 1) > 0 ? numberAt(EmissionRate, moment, 0) * given : 0;
+}
+
+/**
+ * When an emitter gives off its particles, in seconds, and how long it takes until it does so again: evenly for one that
+ * always gives as many, else as its rate has it over the loop, or in bursts at its rate's keys. `period` is how long the view
+ * takes to play the loop.
+ */
+export function birthsOf(
+  emitter: ParsedEmitter,
+  loop: Loop,
+  period: number,
+): { births: Float32Array; round: number } {
+  const life = emitter.LifeSpan ?? 0;
+  const start = momentIn(loop, 0);
+  const varies =
+    changes(emitter.EmissionRate, start) || changes(emitter.Visibility, start) || emitter.Squirt;
+  if (!varies) {
+    const rate = rateAt(emitter, start);
+    if (rate <= 0 || life <= 0) return { births: new Float32Array(), round: 1 };
+    const count = Math.min(Math.max(Math.ceil(rate * life), 1), mostBirths);
+    return {
+      births: Float32Array.from({ length: count }, (_, i) => i / rate),
+      round: count / rate,
+    };
+  }
+  const own = emitter.Squirt ? bursts(emitter, loop, period) : flow(emitter, loop, period);
+  // A round is as many loops as a particle lives through.
+  const loops = Math.max(Math.ceil(life / Math.max(period, 0.001)), 1);
+  const all = Array.from({ length: loops }, (_, i) => own.map((at) => at + i * period)).flat();
+  return { births: Float32Array.from(all.slice(0, mostBirths)), round: loops * period };
+}
+
+/**
+ * Whether an emitter may give off anything while a sequence plays, which a moment is in; one that gives its particles all at
+ * once gives none more where the sequence has ended.
+ */
+export function givesIn(
+  { EmissionRate, Visibility, Squirt }: ParsedEmitter,
+  moment: Moment,
+): boolean {
+  if (Squirt && moment.held && globalOf(EmissionRate) === null) return false;
+  const rate = numberAt(EmissionRate, moment, 0) > 0 || changes(EmissionRate, moment);
+  return rate && (numberAt(Visibility, moment, 1) > 0 || changes(Visibility, moment));
+}
+
+/** What an emitter's file may key of it, besides how it stands. */
+export function keyedOf(emitter: ParsedEmitter): unknown[] {
+  const { EmissionRate, Visibility, Width, Length, Speed, Latitude, Variation, Gravity } = emitter;
+  return [EmissionRate, Visibility, Width, Length, Speed, Latitude, Variation, Gravity];
+}
+
+// The times an emitter's rate has brought forth another particle, over one loop.
+function flow(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
+  const steps = Math.max(Math.ceil(period * 120), 1);
+  const step = period / steps;
+  const births: number[] = [];
+  let sum = 0.5;
+  for (let i = 0; i < steps; i++) {
+    const more = rateAt(emitter, momentIn(loop, ((i + 0.5) / steps) * loop.length)) * step;
+    for (let next = Math.floor(sum) + 1; next <= sum + more; next++) {
+      births.push((i + (next - sum) / more) * step);
+    }
+    sum += more;
+  }
+  return births;
+}
+
+// The times of an emitter that gives as many at once as its rate says, each time it comes to one of its keys.
+function bursts(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
+  const steps = Math.max(Math.ceil(period * 60), 1);
+  const keys = (emitter.EmissionRate as Track | undefined)?.Keys ?? [];
+  const births: number[] = [];
+  const last = (moment: Moment) => {
+    const { GlobalSeqId } = emitter.EmissionRate as Track;
+    const length = typeof GlobalSeqId === "number" ? moment.globals[GlobalSeqId] : undefined;
+    const at = length === undefined ? moment.at : length > 0 ? moment.time % length : 0;
+    const from = length === undefined ? moment.from : 0;
+    return keys.findLastIndex(({ Frame }) => Frame <= at && Frame >= from);
+  };
+  let before = -1;
+  for (let i = 0; i < steps; i++) {
+    const moment = momentIn(loop, (i / steps) * loop.length);
+    const key = keys.length > 0 ? last(moment) : 0;
+    if (key !== before && key >= 0 && numberAt(emitter.Visibility, moment, 1) > 0) {
+      const count =
+        keys.length > 0 ? (keys[key]?.Vector[0] ?? 0) : numberAt(emitter.EmissionRate, moment, 0);
+      for (let n = 0; n < Math.round(count); n++) births.push((i / steps) * period);
+    }
+    before = key;
+  }
+  return births;
+}
+
+/** What gives an emitter its look at a moment: `emitterTexels` texels. */
+export function lookOfEmitter(
+  emitter: ParsedEmitter,
+  poseAt: (moment: Moment) => (id: number) => Pose,
+) {
+  const { Width, Length, Speed, Latitude, Variation, Gravity, PivotPoint } = emitter;
+  const [x = 0, y = 0, z = 0] = Array.from(PivotPoint ?? []);
+  return {
+    at(moment: Moment): number[] {
+      const m = mat4.translate(mat4.create(), poseAt(moment)(emitter.ObjectId).matrix, [x, y, z]);
+      const row = (r: number) => [m[r] ?? 0, m[4 + r] ?? 0, m[8 + r] ?? 0, m[12 + r] ?? 0];
+      const number = (value: unknown) => numberAt(value, moment, 0);
+      return [
+        ...row(0),
+        ...row(1),
+        ...row(2),
+        number(Width),
+        number(Length),
+        number(Speed),
+        (number(Latitude) * Math.PI) / 180,
+        number(Variation),
+        number(Gravity),
+        0,
+        0,
+      ];
+    },
+  };
+}
+
+/** The poses of a model's nodes at a moment, kept while the same moment is asked for. */
+export function posing(nodes: Nodes): (moment: Moment) => (id: number) => Pose {
+  let at: Moment | null = null;
+  let poses: ((id: number) => Pose) | null = null;
+  return (moment) => {
+    if (!poses || at !== moment) poses = posesAt(nodes, moment);
+    at = moment;
+    return poses;
+  };
+}
+
+// How far from the model's origin its particles get, by what it gives as a loop starts.
+function reachOf(
+  emitter: ParsedEmitter,
+  look: readonly number[],
+  sizes: readonly number[],
+): number {
+  const [width = 0, length = 0, speed = 0, , variation = 0, gravity = 0] = look.slice(12);
+  const life = emitter.LifeSpan ?? 0;
+  const from =
+    Math.hypot(look[3] ?? 0, look[7] ?? 0, look[11] ?? 0) + Math.hypot(width, length) / 2;
+  const flies =
+    Math.abs(speed) * (1 + Math.abs(variation)) * life + (Math.abs(gravity) * life ** 2) / 2;
+  return from + flies + Math.max(...sizes) * 1.5;
+}
+
+/**
+ * The emitters that give off anything during a loop, as the view draws them; `place` keeps room for an emitter's look among
+ * the model's and says where it is.
+ */
+export function emittersOf(
+  model: {
+    ParticleEmitters2?: readonly ParsedEmitter[];
+    Textures: readonly ParsedTexture[];
+    Nodes: Nodes;
+  },
+  loop: Loop,
+  period: number,
+  place: (look: ReturnType<typeof lookOfEmitter>) => number,
+): MapEmitter[] {
+  const poseAt = posing(model.Nodes);
+  return (model.ParticleEmitters2 ?? []).flatMap((emitter): MapEmitter[] => {
+    const own = emitter.Flags ?? 0;
+    const has = (flag: number) => (own & flag) !== 0;
+    const three = (
+      values: ArrayLike<number> | undefined,
+      none: number,
+    ): [number, number, number] => [values?.[0] ?? none, values?.[1] ?? none, values?.[2] ?? none];
+    const texture: LayerTexture | null = emitter.ReplaceableId
+      ? { name: emitter.ReplaceableId, across: false, down: false }
+      : textureAt(model.Textures, emitter.TextureID);
+    const sizes = three(emitter.ParticleScaling, 0);
+    const alphas = three(emitter.Alpha, 255);
+    if (!texture || Math.max(...sizes) <= 0 || Math.max(...alphas) <= 0) return [];
+    const { births, round } = birthsOf(emitter, loop, period);
+    if (births.length === 0) return [];
+    const look = lookOfEmitter(emitter, poseAt);
+    const stands = look.at(momentIn(loop, 0));
+    const frames = emitter.FrameFlags ?? 1;
+    return [
+      {
+        texture,
+        blend: filters[emitter.FilterMode ?? 0] ?? blends.blend,
+        unshaded: has(flags.unshaded),
+        unfogged: has(flags.unfogged),
+        flat: has(flags.flat),
+        line: has(flags.line),
+        follows: has(flags.follows),
+        head: (frames & 1) !== 0,
+        tail: (frames & 2) !== 0,
+        tailLength: emitter.TailLength ?? 0,
+        grid: [Math.max(emitter.Columns ?? 1, 1), Math.max(emitter.Rows ?? 1, 1)],
+        pages: [
+          emitter.LifeSpanUVAnim,
+          emitter.DecayUVAnim,
+          emitter.TailUVAnim,
+          emitter.TailDecayUVAnim,
+        ].flatMap((pages) => three(pages, 0)),
+        life: emitter.LifeSpan ?? 0,
+        midlife: emitter.Time ?? 0.5,
+        colors: [0, 1, 2].flatMap((at) => [
+          ...three(emitter.SegmentColor?.[at], 1),
+          (alphas[at] ?? 255) / 255,
+        ]),
+        sizes,
+        priority: emitter.PriorityPlane ?? 0,
+        middle: [stands[3] ?? 0, stands[7] ?? 0, stands[11] ?? 0],
+        births,
+        round,
+        look: place(look),
+        reach: reachOf(emitter, stands, sizes),
+      },
+    ];
+  });
+}

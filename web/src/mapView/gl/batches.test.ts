@@ -133,10 +133,19 @@ describe("linkedBatch", () => {
     });
     expect(linked).toMatchObject({ model: "Gate\\GateDeath.mdl", count: 2, numbers: [7, 8] });
     expect(linked.key).not.toBe(batch.key);
+    expect(linked.pose).toEqual([]);
     expect(Array.from(at(linked.instances, 0, [0, 0, 0]))).toEqual([110, 0, 5]);
     expect(Array.from(at(linked.instances, 1, [0, 0, 0]))).toEqual([320, 0, 5]);
     expect(linked.instances[instanceFloats + 22]).toBe(8);
     expect(Array.from(at(batch.instances, 0, [0, 0, 0]))).toEqual([100, 0, 0]);
+  });
+});
+
+describe("what a dead thing brings along", () => {
+  it("keeps still as it starts", () => {
+    const [gate] = thingBatches([footman({ dead: true })]);
+    if (!gate) throw new Error("no batch");
+    expect(linkedBatch(gate, { path: "Doors.mdl", matrix: mat4.create() }).pose).toBe("still");
   });
 });
 

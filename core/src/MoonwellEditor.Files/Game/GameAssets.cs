@@ -63,6 +63,10 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
     public byte[]? File(string path, GraphicsMode mode = GraphicsMode.De, string? tileset = null) =>
         FromMap(path) ?? (_files is { } files && Stored(files, path, mode, tileset) is { } found ? files.Storage.Read(found) : null);
 
+    /// <inheritdoc/>
+    public bool Has(string path, GraphicsMode mode, string? tileset = null) =>
+        FromMap(path) != null || (_files is { } files && Stored(files, path, mode, tileset) != null);
+
     // The same, or a file only other modes have: the data gives the Priest an icon there, which a list shows in any mode.
     private byte[]? FileOfAny(string path, GraphicsMode mode) => FromMap(path) ?? _files?.Read(path, mode.Key());
 

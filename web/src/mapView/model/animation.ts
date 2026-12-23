@@ -37,8 +37,8 @@ export type Loop = {
   /** The first and last frame of the sequence, in milliseconds. */
   from: number;
   to: number;
-  /** Whether it has ended, and stays as it ends. */
-  hold: boolean;
+  /** The frame it stays at, as a thing that lies dead does at its Death's last; null for one that goes round. */
+  hold: number | null;
   /** The model's global sequences' lengths. */
   globals: readonly number[];
   /** How long it is: the sequence's length, or more where global sequences go round beside it. */
@@ -48,8 +48,8 @@ export type Loop = {
 /** The moment a loop is at, `time` milliseconds after its start. */
 export function momentIn({ from, to, hold, globals }: Loop, time: number): Moment {
   const length = to - from;
-  const at = hold ? to : from + (length > 0 ? time % length : 0);
-  return { from, to, at, globals, time };
+  const at = hold ?? from + (length > 0 ? time % length : 0);
+  return { from, to, at, held: hold !== null, globals, time };
 }
 
 /** How far a loop may be from a whole number of rounds of a global sequence, in milliseconds. */
@@ -104,12 +104,16 @@ function writeMean(poses: readonly Pose[], texels: number, into: Float32Array, a
   into[at + 15] = turned.facing;
 }
 
-/** Samples a model's loop from its start, `sampleRate` frames a second. */
-export function sampleAnimation({ loop, nodes, bones, looks, look }: Sampled): Animation {
-  const length = Math.max(loop.length, 0);
+/** How many frames a loop is sampled in, and how many of them play a second. */
+export function framesOf({ length }: Pick<Loop, "length">): { frames: number; rate: number } {
   const wanted = Math.max(Math.ceil((length * sampleRate) / 1000), 1);
   const frames = Math.min(wanted, mostFrames);
-  const rate = wanted > mostFrames ? (frames * 1000) / length : sampleRate;
+  return { frames, rate: wanted > mostFrames ? (frames * 1000) / length : sampleRate };
+}
+
+/** Samples a model's loop from its start, `sampleRate` frames a second. */
+export function sampleAnimation({ loop, nodes, bones, looks, look }: Sampled): Animation {
+  const { frames, rate } = framesOf(loop);
   const turns = [...withParents(nodes, bones.flat())].some((id) => facingOf(nodes[id]));
   const boneTexels = turns ? 4 : 3;
   const size = bones.length * boneTexels * 4;

@@ -28,6 +28,7 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
     private const float Quarter = MathF.PI / 2f;
 
     private readonly Dictionary<(ObjectKind Kind, string Id), TypeLook?> _types = [];
+    private readonly Dictionary<string, string> _models = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, PathingCells?> _cells = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, GroundPicture?> _pictures = new(StringComparer.Ordinal);
     private readonly Lazy<UnitShadow?> _itemShadow = new(() => ItemShadow(game));
@@ -135,7 +136,7 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             Sized(placed.Scale.X),
             Sized(placed.Scale.Y),
             Sized(placed.Scale.Z),
-            look?.Model(prefix + "fil", prefix + "var", placed.Variation),
+            ModelOf(look, prefix, placed.Variation),
             destructable && look?.Text("btxf") is { Length: > 0 } texture ? texture : null,
             (int)(look?.Number(prefix + "tco", -1f) ?? -1f),
             -1,
@@ -235,6 +236,26 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             (grid.GroundAt(x + (east * reach), y + (north * reach)) - grid.GroundAt(x - (east * reach), y - (north * reach))) / (2f * reach);
     }
 
+    // The model of a doodad's or destructable's variation, or the one without a number where the mode does not have it (seen in
+    // 3.0.1, in Classic, on the wheat and the city wall's end).
+    private string? ModelOf(TypeLook? look, string prefix, int variation)
+    {
+        if (look?.Model(prefix + "fil", prefix + "var", variation) is not { } model)
+        {
+            return null;
+        }
+
+        if (!_models.TryGetValue(model, out var found))
+        {
+            found = look.Model(prefix + "fil") is { } plain && plain != model && !game.Has(model, mode, tileset) && game.Has(plain, mode, tileset)
+                ? plain
+                : model;
+            _models[model] = found;
+        }
+
+        return found;
+    }
+
     // Notes the shadow a type casts on the ground, by the field that names its picture.
     private void Casts(TypeLook? look, string field, float x, float y)
     {
@@ -297,11 +318,12 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
         _ => null,
     };
 
-    // A unit type's shadow image; null for none ("_" or nothing, as a building has) or one of no size.
+    // A unit type's shadow image; null for none ("_" or nothing) or one of no size, and for a building: an ancient has one for
+    // when it walks (seen in 3.0.1).
     private static UnitShadow? ShadowOf(TypeLook look)
     {
-        var image = look.Text("ushu");
-        if (string.IsNullOrWhiteSpace(image) || image == "_")
+        static bool Named(string? picture) => !string.IsNullOrWhiteSpace(picture) && picture != "_";
+        if (look.Text("ushu") is not { } image || !Named(image) || Named(look.Text("ushb")))
         {
             return null;
         }
@@ -311,7 +333,8 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             look.Number("ushx", 0f),
             look.Number("ushy", 0f),
             look.Number("ushw", 0f),
-            look.Number("ushh", 0f));
+            look.Number("ushh", 0f),
+            look.Number("ushr", 0f) != 0f);
         return shadow.Width > 0 && shadow.Height > 0 ? shadow : null;
     }
 
@@ -328,7 +351,7 @@ internal sealed class PlacedThings(ObjectsPart objects, IGameFiles game, Graphic
             [.. (GameText.Entry(text, "Misc", key) ?? "").Split(',').Select(part => float.TryParse(part, CultureInfo.InvariantCulture, out var value) ? value : 0f)];
         return GameText.Entry(text, "Misc", "ItemShadowFile") is { Length: > 0 } image
             && Pair("ItemShadowSize") is [> 0f and var width, > 0f and var height] && Pair("ItemShadowOffset") is [var x, var y]
-                ? new UnitShadow(ShadowPicture(image), x, y, width, height)
+                ? new UnitShadow(ShadowPicture(image), x, y, width, height, OnWater: false)
                 : null;
     }
 

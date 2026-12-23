@@ -64,6 +64,13 @@ textures' colours as they are. Reforged and Definitive Edition light and blend i
 explains. How the game draws was measured in its own pictures: the comments say in which version, and which numbers are read
 from its files.
 
+What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where
+its bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies
+of it, with `modelStore.ts` for what is on the card and `particles.ts` for the particles. Nothing is kept of a particle
+between frames: the clock says where each one is.
+
+What is solid is drawn before what blends. Among what blends the order counts, and is the game's (`gl/turns.ts`).
+
 A texture unit belongs to one thing, so a pass does not undo another's:
 
 | Units  | What is read there                                                             |

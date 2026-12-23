@@ -103,6 +103,8 @@ public sealed class WaterTests
         public byte[]? File(string path, GraphicsMode mode, string? tileset = null) =>
             IsMaps(path) ? [1] : game.File(path, mode, tileset);
 
+        public bool Has(string path, GraphicsMode mode, string? tileset = null) => IsMaps(path) || game.Has(path, mode, tileset);
+
         public bool IsMaps(string path) => path == own;
 
         public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => game.List(folder, extension, mode);

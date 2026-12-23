@@ -16,6 +16,7 @@
 import { groundRules } from "../../bridge/index.ts";
 import { blends } from "../model/layers.ts";
 import { facing } from "../model/nodes.ts";
+import { blendFogGlsl } from "./blending.ts";
 import { blockTiles } from "./dark.ts";
 import { lightingUniforms, litGlsl, steepenedGlsl, vertexLightGlsl } from "./lighting.ts";
 
@@ -25,10 +26,11 @@ const { tileSize } = groundRules;
 export const paints = { texture: 0, team: 1, glow: 2 };
 
 /**
- * How much nearer what blends counts than it is, by the square of how far it is, and the most: a pool of blood lies in the
- * ground's own plane or a little under it, and shows (measured in 3.0.1 in Definitive Edition, whose view ends at 5000).
+ * How much nearer things count than they are, by the square of how far they are, and the most: what blends, since a pool of
+ * blood lies in the ground's own plane or a little under it, and shows; and in Classic what is solid, by next to nothing, so
+ * that floors that lie on the ground do (both measured in 3.0.1, whose view ends at 5000).
  */
-const nearerBy = { share: 1.03e-6, most: 26 };
+export const nearerBy = { blended: 1.65e-6, solid: 1.5e-8, most: 41 };
 
 /** How many normals a row of a cliff's joined normals holds. */
 export const normalsAcross = 2048;
@@ -133,7 +135,7 @@ uniform vec2 origin;
 uniform bool unshaded;
 uniform bool unlit;
 uniform bool pbr;
-uniform bool nearer;
+uniform float nearer;
 out vec2 vUv;
 out vec3 vNormal;
 out vec4 vTangent;
@@ -235,9 +237,9 @@ void main() {
   vTeam = team;
   vNumber = number;
   gl_Position = viewProjection * world;
-  if (nearer) {
+  if (nearer > 0.0) {
     float w = gl_Position.w;
-    float by = min(w * w * ${nearerBy.share}, ${nearerBy.most.toFixed(1)});
+    float by = min(w * w * nearer, ${nearerBy.most.toFixed(1)});
     gl_Position.z = (gl_Position.z - by) * w / max(w - by, 1.0);
   }
 }`;
@@ -272,19 +274,15 @@ uniform bool picking;
 uniform bool cliff;
 out vec4 color;
 ${litGlsl}
+${blendFogGlsl}
 // A linear colour drawn toward the team's, as far as \`much\` says, in hue as far as \`hue\` does.
 vec3 toward(vec3 rgb, vec3 team, float hue, float much) {
   float bright = most(rgb);
   float glare = most(team);
   return mix(rgb / (bright + 0.001), team / (glare + 0.001), hue) * (bright + much * (min(bright, glare) - bright));
 }
-// What the fog does to a layer by how it blends: what is added fades to nothing, what multiplies to no change.
 vec3 inFog(vec3 rgb, vec3 fogged) {
-  float fog = unfogged ? 0.0 : fogHere(vWorld);
-  if (blend == ${blends.add} || blend == ${blends.addAlpha}) fogged = vec3(0.0);
-  if (blend == ${blends.modulate}) fogged = vec3(1.0);
-  if (blend == ${blends.modulate2x}) fogged = vec3(0.5);
-  return mix(rgb, fogged, fog);
+  return blendFogged(blend, rgb, fogged, unfogged ? 0.0 : fogHere(vWorld));
 }
 vec3 classic(vec4 texel) {
   vec3 rgb = texel.rgb * vColor;
@@ -295,7 +293,7 @@ vec3 classic(vec4 texel) {
 vec3 inLight(vec4 texel, vec3 n, float edge) {
   vec3 team = linearOf(vTeam);
   vec3 rgb = texel.rgb;
-  if (!hd) return (unshaded ? rgb : litRough(rgb, n, vWorld)) * linearOf(vColor);
+  if (!hd) return thingOutside((unshaded ? rgb : litRough(rgb, n, vWorld)) * linearOf(vColor), vWorld);
   vec4 finish = glossy ? texture(orm, vUv) : vec4(1.0, 0.9, 0.0, 0.0);
   if (!cliff) rgb = toward(rgb, team, sqrt(finish.a), 0.95 * finish.a * finish.a);
   vec3 shaded = unshaded ? rgb : litBySky(rgb, finish.g, finish.b, n, vWorld);
@@ -305,7 +303,8 @@ vec3 inLight(vec4 texel, vec3 n, float edge) {
   }
   if (cliff) return shifted(outside(shaded, vWorld));
   shaded *= linearOf(vColor);
-  return shifted(edge > 0.0 ? mix(shaded, toward(rim, team, rimTeam, rimTeam * rimTeam), edge) : shaded);
+  if (edge > 0.0) shaded = mix(shaded, toward(rim, team, rimTeam, rimTeam * rimTeam), edge);
+  return shifted(thingOutside(shaded, vWorld));
 }
 void main() {
   if (vLook.x < 0.01) discard;

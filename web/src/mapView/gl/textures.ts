@@ -270,6 +270,15 @@ export function makeTexture(
   return image && rgbaTexture(gl, image.width, image.height, image.data, repeat, srgb);
 }
 
+/** Whether a texture's file shows nothing anywhere: a DXT5 one whose smallest picture is see-through all over. */
+export function isClear(data: ArrayBuffer): boolean {
+  const bytes = new Uint8Array(data);
+  const text = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  if (text(0) !== "DDS " || text(84) !== "DXT5") return false;
+  // The last sixteen texels' alphas: two ends and where between them each lies.
+  return bytes.subarray(-16, -8).every((part) => part === 0);
+}
+
 function ddsTexture(
   gl: WebGL2RenderingContext,
   data: ArrayBuffer,

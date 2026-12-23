@@ -33,6 +33,8 @@ const states = {
 const inLight = {
   ground: { fogged: [0.154, 0.154, 0.154], outside: [0.0197, 0.0197, 0.0197] },
   water: { fogged: [0.095, 0.095, 0.19], outside: [0.027, 0.027, 0.061] },
+  // Things': its FoggedObject, and three quarters of that as they show in the dark.
+  things: { fogged: [0.0513, 0.0513, 0.117], outside: [0.0296, 0.0296, 0.0648] },
 } as const;
 
 const { outside, quartersAcross } = groundRules;
@@ -111,8 +113,8 @@ const vector = (parts: readonly number[]) => `vec${parts.length}(${parts.join(",
 /**
  * `vec2 darkAt(vec3 world)`: how deep in a baked shadow, and how dark, a point is, 0 to 1;
  * `vec3 darkened(vec3 rgb, vec3 world)`: a surface's colour there as Classic darkens it;
- * `vec3 outside(vec3 light, vec3 world)`, `waterOutside`: the ground's and the water's linear light there in HD, `float
- * inDark(vec3 world)` how dark it is.
+ * `vec3 outside(vec3 light, vec3 world)`, `waterOutside`, `thingOutside`: the ground's, the water's and a thing's linear light
+ * there in HD, `float inDark(vec3 world)` how dark it is.
  */
 export const darkGlsl = `
 uniform sampler2D darkMap;
@@ -147,6 +149,9 @@ vec3 outside(vec3 light, vec3 world) {
 }
 vec3 waterOutside(vec3 light, vec3 world) {
   return light * leftOf(${vector(inLight.water.fogged)}, ${vector(inLight.water.outside)}, inDark(world));
+}
+vec3 thingOutside(vec3 light, vec3 world) {
+  return light * leftOf(${vector(inLight.things.fogged)}, ${vector(inLight.things.outside)}, inDark(world));
 }`;
 
 /** Sets `darkGlsl`'s uniforms on the program in use; null for none. */

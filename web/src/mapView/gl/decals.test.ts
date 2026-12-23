@@ -1,6 +1,6 @@
 import { mat4 } from "gl-matrix";
 import { describe, expect, it, vi } from "vitest";
-import type { SceneLight } from "../../bridge/index.ts";
+import { groundRules, type SceneLight } from "../../bridge/index.ts";
 import { readTerrain } from "../terrain.ts";
 import { footman, terrainBytes } from "../testing.ts";
 import { type Decal, DecalLayer, decalCorners, pavingOf, shadowsOf } from "./decals.ts";
@@ -16,7 +16,7 @@ const terrain = () =>
     0,
   );
 
-const shadow = { texture: "Shadow.blp", x: 50, y: 30, width: 140, height: 120 };
+const shadow = { texture: "Shadow.blp", x: 50, y: 30, width: 140, height: 120, onWater: true };
 
 describe("shadowsOf and pavingOf", () => {
   it("lay a shadow by its own point and a building's paving by its middle", () => {
@@ -75,6 +75,24 @@ describe("decalCorners", () => {
     ).values();
     // Of the four tiles in the map's corner one is a cliff's.
     expect(cornersOf(corners)).toHaveLength(18);
+  });
+
+  it("has only the tiles with water of those that lie on it", () => {
+    const ground = terrain();
+    ground.tiles[5] = (ground.tiles[5] ?? 0) | groundRules.wet;
+    const [corners] = decalCorners(
+      [decal({ left: 100, width: 200, height: 200 })],
+      ground,
+      groundRules.wet,
+    ).values();
+    expect(cornersOf(corners).map(([column, row]) => [column, row])).toEqual([
+      [1, 1],
+      [2, 1],
+      [1, 2],
+      [1, 2],
+      [2, 1],
+      [2, 2],
+    ]);
   });
 
   it("groups by picture", () => {
