@@ -168,14 +168,20 @@ public sealed partial class TriggerEdits
         return function;
     }
 
+    // What the game's file says a parameter of a new function holds. In a few places that does not fit, and is left out.
     private TriggerFunctionParameter Default(string type, string value)
     {
         var kind = ParameterTypes.KindFor(type);
-        return value.Length == 0 ? Functions.Nothing()
-            : _catalog.Function(kind, value) != null ? Call(kind, value)
-            : _catalog.Preset(value) != null
+        if (_catalog.Function(kind, value) is { } function)
+        {
+            return ParameterTypes.Takes(_catalog, type, function, inEvent: false) ? Call(kind, value) : Functions.Nothing();
+        }
+
+        return _catalog.Preset(value) != null
                 ? new TriggerFunctionParameter { Type = TriggerFunctionParameterType.Preset, Value = value }
-            : Functions.Typed(value.Trim('"'));
+            : value.Length > 0 && (type == "boolean" || ParameterTypes.TakesValue(_catalog, type))
+                ? Functions.Typed(_catalog.Label(value))
+            : Functions.Nothing();
     }
 
     // World Editor leaves out the name of a condition or an event here.
@@ -202,7 +208,8 @@ public sealed partial class TriggerEdits
                     && ParameterTypes.Takes(_catalog, type, function, inEvent):
                 return Call(function.Kind, value);
             case ParameterKind.Variable
-                when State.TypeOf(value) is { } variable && ParameterTypes.TakesVariable(_catalog, type, variable, array):
+                when MapNames.Takes(type, value)
+                    || (State.TypeOf(value) is { } variable && ParameterTypes.TakesVariable(_catalog, type, variable, array)):
                 return new TriggerFunctionParameter
                 {
                     Type = TriggerFunctionParameterType.Variable,
@@ -212,7 +219,7 @@ public sealed partial class TriggerEdits
             case ParameterKind.Value when ParameterTypes.TakesValue(_catalog, type):
                 ScriptText.Check(value);
                 return ParameterTypes.IsValue(type, value)
-                    ? Functions.Typed(value)
+                    ? Functions.Typed(ParameterTypes.Stored(type, value))
                     : throw new RefusedException(TriggersError.BadTriggerValue, Texts.Get("trigger.notNumber", ("value", value)));
             default:
                 throw Found.Missing();

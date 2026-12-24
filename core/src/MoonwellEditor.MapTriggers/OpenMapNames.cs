@@ -22,7 +22,10 @@ internal sealed class OpenMapNames(OpenMap map) : IMapNames
         .. In(MapCameras.FileName, reader => reader.ReadMapCameras().Cameras
             .Select(camera => new MapThing("camerasetup", TriggerNames.Camera(camera.Name), camera.Name))),
         .. In(MapSounds.FileName, reader => reader.ReadMapSounds().Sounds
-            .Select(sound => new MapThing("sound", sound.Name, sound.Name.Replace("gg_snd_", "", StringComparison.Ordinal)))),
+            .Select(sound => new MapThing(
+                sound.Flags.HasFlag(SoundFlags.Music) ? MapThing.Music : "sound",
+                sound.Name,
+                sound.Name.Replace("gg_snd_", "", StringComparison.Ordinal)))),
     ];
 
     /// <inheritdoc/>

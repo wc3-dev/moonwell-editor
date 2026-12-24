@@ -39,7 +39,7 @@ public sealed class VariableEditTests
         var written = trial.Written();
         var definition = Assert.Single(written.Variables);
         Assert.Equal(
-            ("Pause", "real", false, 1, "1.5"),
+            ("Pause", "real", false, 1, "1.50"),
             (definition.Name, definition.Type, definition.IsArray, definition.ArraySize, definition.InitialValue));
         Assert.Equal("Pause", written.TriggerItems.OfType<TriggerVariableDefinition>().Single().Name);
         Assert.Equal("Pause", trial.Parameters(trigger)[0].Text);

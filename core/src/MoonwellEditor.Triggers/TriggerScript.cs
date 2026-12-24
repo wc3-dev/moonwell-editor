@@ -24,12 +24,18 @@ internal sealed partial class TriggerScript
     private readonly List<TriggerDefinition> _triggers;
     private readonly ScriptTypes _types;
 
+    // In Lua, the variables whose changes an event waits for are declared and used in a way of their own.
+    private readonly HashSet<string> _watched;
+
     private TriggerScript(TriggerCatalog catalog, TriggerState state, bool lua)
     {
         _catalog = catalog;
         _state = state;
         _lua = lua;
         _triggers = [.. state.Live.OfType<TriggerDefinition>().Where(trigger => trigger.Type == TriggerItemType.Gui)];
+        _watched = !lua ? [] : Functions.Watched(_triggers.Where(IsWritten).SelectMany(trigger => trigger.Functions))
+            .Select(name => "udg_" + name)
+            .ToHashSet(StringComparer.Ordinal);
         _types = catalog.ScriptTypes.Copy();
         foreach (var variable in state.Variables)
         {
@@ -56,10 +62,11 @@ internal sealed partial class TriggerScript
 
         // A script that was emptied can have its end alone in the file, and is then written as an empty line.
         var own = items.Where(item => item.Type == TriggerItemType.Script && state.Code.GetValueOrDefault(item.Id, "").Length > 0);
-        var on = script._triggers.FindAll(trigger => trigger is { IsEnabled: true, IsComment: false });
+        var on = script._triggers.FindAll(IsWritten);
         var atStart = on.FindAll(RunsAtStart);
+        var watched = state.Variables.ToLookup(variable => script._watched.Contains(NameOf(variable)));
         return new TriggerCode(
-            [.. state.Variables.Select(script.Declaration)],
+            [.. watched[false].Select(script.Declaration)],
 
             // A comment from before World Editor 1.32 has a variable too, and several may have one name.
             [
@@ -80,7 +87,16 @@ internal sealed partial class TriggerScript
             atStart.Count > 0,
             Things(Functions.NamesUsed(on.SelectMany(trigger => trigger.Functions))),
             Things(script._triggers.SelectMany(trigger => trigger.Functions).SelectMany(function => function.AllParameters())
-                .Select(parameter => parameter.Value)));
+                .Select(parameter => parameter.Value).Concat(InTexts(script._triggers))))
+        {
+            Watched = [.. watched[true].Select(script.Declaration)],
+            InTexts = InTexts(on),
+            Notes = script._lua ? OwnNames.Notes(state, script._watched) : [],
+        };
+
+        HashSet<string> InTexts(IEnumerable<TriggerDefinition> triggers) => triggers.Where(trigger => trigger.IsCustomTextTrigger)
+            .SelectMany(trigger => TriggerNames.PlacedIn(state.CodeOf(trigger.Id)))
+            .ToHashSet(StringComparer.Ordinal);
     }
 
     // The placed things among some names.
@@ -92,6 +108,8 @@ internal sealed partial class TriggerScript
     private static partial Regex VJass();
 
     private static string NameOf(VariableDefinition variable) => "udg_" + variable.Name;
+
+    private static bool IsWritten(TriggerDefinition trigger) => trigger is { IsEnabled: true, IsComment: false };
 
     private static bool RunsAtStart(TriggerDefinition trigger) => trigger.IsInitiallyOn
         && (trigger.IsCustomTextTrigger
@@ -114,8 +132,8 @@ internal sealed partial class TriggerScript
 
     // The functions in the map's language. The user's own lines are marked in them.
     private List<string> Written(List<string> jass) => _lua
-        ? new JassToLua(_types).Lines(jass)
-        : [.. jass.Select(line => line.Replace(JassToLua.UserCode.ToString(), "", StringComparison.Ordinal))];
+        ? new JassToLua(_types) { Watched = _watched }.Lines(jass)
+        : [.. jass.Select(line => line.Replace(JassToLua.UserCode, "", StringComparison.Ordinal))];
 
     // A function that starts triggers; nothing when there are none to start.
     private List<string> Starter(string name, IEnumerable<string> calls) => calls.ToList() is { Count: > 0 } body
@@ -129,7 +147,7 @@ internal sealed partial class TriggerScript
             return Written(
             [
                 .. Comment(trigger),
-                .. trigger.IsCustomTextTrigger ? OwnCode(trigger) : TriggerJass.Of(_catalog, _state, trigger),
+                .. trigger.IsCustomTextTrigger ? OwnCode(trigger) : TriggerJass.Of(_catalog, _state, _types, trigger),
             ]);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

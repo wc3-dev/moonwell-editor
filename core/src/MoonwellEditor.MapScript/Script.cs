@@ -18,6 +18,10 @@ internal sealed partial class Script
     private const string GroupsComment = "// Random Groups";
     private const string StartsTriggers = "function InitCustomTriggers takes nothing returns nothing";
 
+    // World Editor's Lua declares the variables whose changes an event waits for in a call after its last function.
+    private const string WatchedStart = "globals(function(_ENV)";
+    private const string WatchedEnd = "end)";
+
     // A banner's five lines and the blank one after them.
     private const int BannerLines = 6;
 
@@ -248,8 +252,10 @@ internal sealed partial class Script
     public bool PutTriggers(TriggerCode code)
     {
         // From the last place to the first, so that one found stays right.
+        var variables = code.Variables.Count + code.Watched.Count > 0;
         if (!HasGlobals || TriggerPlaces() is not var (items, triggers)
-            || !PutCall("InitGlobals", code.Variables.Count > 0 || MainCalls("InitGlobals"))
+            || !PutWatched(code.Watched)
+            || !PutCall("InitGlobals", variables || MainCalls("InitGlobals"))
             || !PutCall("InitCustomTriggers", code.Starts)
             || !PutCall("RunInitializationTriggers", code.RunsAtStart))
         {
@@ -272,7 +278,7 @@ internal sealed partial class Script
         {
             Replace(initGlobals, code.InitGlobals);
         }
-        else if (code.Variables.Count > 0)
+        else if (variables)
         {
             Lines.InsertRange(GlobalsEnd + 1, ["", .. code.InitGlobals]);
         }
@@ -366,26 +372,17 @@ internal sealed partial class Script
         .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The placed things that have a variable, whether or not the script sets it.</summary>
-    public HashSet<string> DeclaredThings() => Lines.Take(GlobalsEnd).SelectMany(ThingsIn).ToHashSet(StringComparer.Ordinal);
+    public HashSet<string> DeclaredThings() => Lines.Take(GlobalsEnd).SelectMany(TriggerNames.PlacedIn).ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>Whether anything after the globals has a name in it.</summary>
-    public bool Uses(string name)
-    {
-        var whole = new Regex($@"(?<!\w){Regex.Escape(name)}(?!\w)");
-        return Lines.Skip(GlobalsEnd).Any(whole.IsMatch);
-    }
+    /// <summary>The placed things that the code after the globals names.</summary>
+    public HashSet<string> UsedThings() =>
+        TriggerNames.PlacedIn(ScriptCode.Of(Lines.Skip(GlobalsEnd), Lua)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The first name of World Editor's in a line; "" for none.</summary>
     public static string NameIn(string line) => GeneratedName().Match(line).Value;
 
-    /// <summary>The names of placed things in a line.</summary>
-    public static IEnumerable<string> ThingsIn(string line) => Thing().Matches(line).Select(match => match.Value);
-
     [GeneratedRegex(@"(?<!\w)(?:gg_(?:unit|item|dest)_.{4}_\d{4,}|gg_\w+)")]
     private static partial Regex GeneratedName();
-
-    [GeneratedRegex(@"(?<!\w)gg_(?:unit|item|dest)_.{4}_\d{4,}(?!\w)")]
-    private static partial Regex Thing();
 
     [GeneratedRegex(@"^\s*(?:set\s+)?(gg_(?:unit|item|dest)_.{4}_\d{4,})\s*=\s*(?:u|i|\w*Create\w*\(.*)$")]
     private static partial Regex SetThing();
@@ -427,6 +424,31 @@ internal sealed partial class Script
     {
         Lines.RemoveRange(range.From, range.To - range.From);
         Lines.InsertRange(range.From, written);
+    }
+
+    // False when the script has no end as World Editor's for the variables an event waits for.
+    private bool PutWatched(IReadOnlyList<string> written)
+    {
+        if (!Lua || Function("config") is not { } config)
+        {
+            return written.Count == 0;
+        }
+
+        // It has a blank line before and after it.
+        var from = Lines.IndexOf(WatchedStart, config.To);
+        if (from >= 0 && Lines.IndexOf(WatchedEnd, from) is var to and >= 0)
+        {
+            var first = Lines[from - 1].Length == 0 ? from - 1 : from;
+            var last = to + 1 < Lines.Count && Lines[to + 1].Length == 0 ? to + 1 : to;
+            Lines.RemoveRange(first, last + 1 - first);
+        }
+
+        if (written.Count > 0)
+        {
+            Lines.InsertRange(After(config.From), ["", WatchedStart, .. written, WatchedEnd, ""]);
+        }
+
+        return true;
     }
 
     // The user's variables come first in the globals, in JASS under a comment of their own.

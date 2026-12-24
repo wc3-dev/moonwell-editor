@@ -34,6 +34,19 @@ public sealed class TriggerSaveTests
     }
 
     [InstallFact]
+    public void Music_is_told_from_the_maps_other_sounds()
+    {
+        using var map = EditedMap.Of(WarChasers);
+
+        var things = map.Triggers.Names.Things;
+
+        Assert.Equal(
+            ["HeroicVictory", "Human1", "NightElfVictory", "Undead1", "Undead2"],
+            things.Where(thing => thing.Type == MapThing.Music).Select(thing => thing.Name).Order());
+        Assert.Contains(new MapThing("sound", "gg_snd_AutoCastButtonClick1", "AutoCastButtonClick1"), things);
+    }
+
+    [InstallFact]
     public void An_edit_is_unsaved_until_it_is_undone()
     {
         using var map = EditedMap.Of(WarChasers);
@@ -370,6 +383,24 @@ public sealed class TriggerSaveTests
         Assert.Equal("", map.Map.Save().Note);
         Assert.Equal(placed, map.OnDisk(MapDoodads.FileName));
         Assert.Equal(Unspaced(script), Unspaced(map.Script));
+    }
+
+    [InstallFact]
+    public void A_variable_the_users_own_lua_has_by_a_wrong_name_is_told_after_the_save()
+    {
+        using var map = EditedMap.Of(Hollow);
+        var trigger = AddTrigger(map);
+        map.Triggers.Edit(edits =>
+        {
+            edits.AddVariable(new VariableInput("Life", "real", false, 0, ""), 0);
+            edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Event, "TriggerRegisterVariableEvent");
+            edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, "Life");
+            var line = edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "CustomScriptCode");
+            edits.SetParameter(trigger, line + "/p0", ParameterKind.Value, "print(udg_Life)");
+        });
+
+        Assert.Equal(Texts.Get("trigger.nameInGlobals", ("name", "udg_Life"), ("places", $"\"{Made}\"")), map.Map.Save().Note);
+        Assert.Contains("\nglobals(function(_ENV)\nudg_Life = 0.0\nend)\n", map.Script);
     }
 
     // A list that was read once and kept would not have it.

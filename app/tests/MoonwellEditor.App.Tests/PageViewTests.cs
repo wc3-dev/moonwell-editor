@@ -135,6 +135,8 @@ public sealed class PageViewTests
         using var window = await Window.Open(desk);
         await Desk.Run(window.Page, "window.before = true");
 
+        // The time this page has to say that it has painted (3 s) is over while the next one is on its way.
+        await Task.Delay(2700);
         using (var browser = Process.GetProcessById((int)window.Page.Browser!.BrowserProcessId))
         {
             browser.Kill();

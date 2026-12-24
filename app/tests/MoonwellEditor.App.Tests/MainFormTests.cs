@@ -47,7 +47,7 @@ public sealed class MainFormTests
             ask(2, "window.colors", { gutter: "#0a0909", border: "#373636" });
             """);
         await Has(0.8);
-        Assert.Equal(ColorTranslator.FromHtml("#0a0909"), window.BackColor);
+        await Desk.Until(() => Task.FromResult(window.BackColor == ColorTranslator.FromHtml("#0a0909")), "the colours");
         Assert.Equal(window.BackColor, window.Page.BackColor);
     });
 

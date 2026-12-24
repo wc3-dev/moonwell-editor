@@ -39,6 +39,12 @@ public static partial class TriggerNames
         return made is "" or [.., '_'] ? made + "u" : made;
     }
 
+    /// <summary>The names of placed units, items and destructables in a text.</summary>
+    public static IEnumerable<string> PlacedIn(string text) => Placed().Matches(text).Select(match => match.Value);
+
     [GeneratedRegex("[^A-Za-z0-9_]+")]
     private static partial Regex Other();
+
+    [GeneratedRegex(@"(?<!\w)gg_(?:unit|item|dest)_.{4}_\d{4,}(?!\w)")]
+    private static partial Regex Placed();
 }

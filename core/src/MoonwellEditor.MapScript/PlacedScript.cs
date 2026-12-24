@@ -80,11 +80,11 @@ public static partial class PlacedScript
             return new ScriptChange(null, [Texts.Get("script.failed", ("reason", exception.Message))]);
         }
 
-        // A thing that the triggers do not name any longer loses its variable. World Editor finds names in their text too.
+        // A thing that the triggers do not name any longer loses its variable.
         var names = old.SetThings();
         var all = triggers == null
             ? names
-            : triggers.Placed.Concat(triggers.Uses.SelectMany(Script.ThingsIn)).ToHashSet(StringComparer.Ordinal);
+            : [.. triggers.Placed, .. triggers.InTexts, .. TriggerNames.PlacedIn(triggers.Uses(now.Lua))];
         var otherNames = all.Except(names).Concat(names.Except(all)).ToList();
         var doodads = marks && (triggers != null || changed.Contains(MapDoodads.FileName))
             ? now.Mark(was, all, names)
@@ -138,7 +138,9 @@ public static partial class PlacedScript
         }
 
         return new ScriptChange(
-            result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(), [.. notes.Select(note => note.Text)], doodads);
+            result.Lines.SequenceEqual(old.Lines) ? null : result.ToString(),
+            [.. notes.Select(note => note.Text), .. triggers?.Notes ?? []],
+            doodads);
     }
 
     /// <summary>
@@ -220,7 +222,7 @@ public static partial class PlacedScript
             }
         }
 
-        used.UnionWith((triggers?.Uses ?? []).SelectMany(TakenIn));
+        used.UnionWith(TakenIn(triggers?.Uses(script.Lua) ?? ""));
         foreach (var name in used.Except(declared).Order(StringComparer.Ordinal))
         {
             var takes = changes.FindIndex(change => Has(change.Made.Declarations, name) && !Has(change.Written.Declarations, name));
@@ -234,7 +236,7 @@ public static partial class PlacedScript
         return (-1, "");
     }
 
-    private static IEnumerable<string> TakenIn(string line) => Taken().Matches(line).Select(match => match.Value);
+    private static IEnumerable<string> TakenIn(string text) => Taken().Matches(text).Select(match => match.Value);
 
     private static bool Has(IEnumerable<string> lines, string name) => lines.Any(line => TakenIn(line).Contains(name));
 
@@ -278,9 +280,10 @@ public static partial class PlacedScript
             return Texts.Get("script.triggersCut");
         }
 
+        var used = script.UsedThings();
         foreach (var kind in new[] { UnitsPart.UnitKind, UnitsPart.ItemKind, DestructablesPart.DestructableKind })
         {
-            script.RemoveVariables(kind, name => !triggers.Named.Contains(name) && !script.Uses(name));
+            script.RemoveVariables(kind, name => !triggers.Named.Contains(name) && !used.Contains(name));
         }
 
         return null;

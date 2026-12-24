@@ -59,7 +59,11 @@ public sealed partial class TriggerEdits
         variable.IsArray = input.IsArray;
         variable.ArraySize = input.IsArray ? Math.Max(input.Size, 1) : 1;
         variable.IsInitialized = input.Initial.Length > 0;
-        variable.InitialValue = input.Initial;
+        if (variable.InitialValue != input.Initial)
+        {
+            variable.InitialValue = ParameterTypes.Stored(input.Type, input.Initial);
+        }
+
         return variable;
     }
 

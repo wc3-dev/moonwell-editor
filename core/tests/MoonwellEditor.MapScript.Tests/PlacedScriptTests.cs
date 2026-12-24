@@ -247,18 +247,20 @@ public sealed class PlacedScriptTests
         Assert.Equal(expected ?? "", Regex.Match(script!, "IssueImmediateOrder\\(u, \"(.*?)\"\\)").Groups[1].Value);
     }
 
-    // Likewise. An empty order does nothing in the game, but it is what World Editor writes.
+    // Likewise, for eight standard abilities and five kinds of custom ones based on each. An empty order does nothing in the
+    // game, but it is what World Editor writes.
     [Theory]
-    [InlineData("on", "webon", "IssueImmediateOrder(u, \"webon\")")]
-    [InlineData("on", "", "IssueImmediateOrder(u, \"\")")]
-    [InlineData("undo", "", "IssueImmediateOrder(u, \"\")")]
-    [InlineData("", "webon", "end")]
-    public void A_custom_abilitys_own_order_is_written_when_its_base_can_be_on(string has, string own, string expected)
+    [InlineData(true, "webon", "weboff", "webon")]
+    [InlineData(false, "webon", "weboff", "weboff")]
+    [InlineData(true, "", "weboff", "")]
+    [InlineData(false, "webon", "", "")]
+    [InlineData(false, "", "", "")]
+    public void A_custom_ability_always_gets_its_own_order_or_an_empty_one(bool active, string on, string off, string expected)
     {
         var units = SmallMap.Units(units =>
         {
             units.Add(SmallMap.NewUnit("hfoo", 3));
-            units[^1].AbilityData.Add(new ModifiedAbilityData { AbilityId = "A000".FromRawcode(), IsAutocastActive = true });
+            units[^1].AbilityData.Add(new ModifiedAbilityData { AbilityId = "A000".FromRawcode(), IsAutocastActive = active });
         });
 
         var script = SmallMap.Save(
@@ -266,9 +268,9 @@ public sealed class PlacedScriptTests
             MapUnits.FileName,
             SmallMap.File(MapUnits.FileName),
             units,
-            fields: ["A000 base Aweb", "A000 aord web", $"A000 aoro {own}", "Aweb aord web", $"Aweb {(has == "on" ? "aoro" : "aoru")} {has}"]).Text;
+            fields: ["A000 base Aweb", "A000 aord web", $"A000 aoro {on}", $"A000 aorf {off}", "Aweb aord web"]).Text;
 
-        Assert.Contains($"FourCC(\"hfoo\"))\r\n{expected}\r\n", script);
+        Assert.Contains($"FourCC(\"hfoo\"))\r\nIssueImmediateOrder(u, \"{expected}\")\r\n", script);
     }
 
     [Theory]
@@ -554,6 +556,35 @@ public sealed class PlacedScriptTests
         Assert.StartsWith("gg_trg_Kill = nil\r\ngg_unit_hpea_0000 = nil\r\nfunction InitGlobals()", change.Text);
         Assert.Contains("\r\ngg_unit_hpea_0000 = BlzCreateUnitWithSkin(", change.Text);
         Assert.Null(SmallMap.Save(change.Text!, MapUnits.FileName, file, file, code).Text);
+    }
+
+    // As World Editor has it (3.0.1, 2026-12-24), but for what the user's other code uses: World Editor's script fails there.
+    [Theory]
+    [InlineData("-- gg_unit_hpea_0000")]
+    [InlineData("--[[ a comment\nof gg_unit_hpea_0000 ]] print(1)")]
+    [InlineData("print(\"\\\"gg_unit_hpea_0000\", 'gg_unit_hpea_0000')")]
+    [InlineData("--[==[ ]] ]==] print([[gg_unit_hpea_0000]])")]
+    public void A_unit_that_the_users_code_does_not_use_has_no_variable_unless_a_triggers_own_text_names_it(string line)
+    {
+        var file = SmallMap.First(MapUnits.FileName);
+        var placed = PlaceFirst(MapUnits.FileName);
+        var code = SmallMap.Code() with { Header = line.Split('\n') };
+
+        Assert.StartsWith("gg_trg_Kill = nil\r\nfunction InitGlobals()", Written(code));
+        Assert.StartsWith("gg_trg_Kill = nil\r\ngg_unit_hpea_0000 = nil\r\n", Written(code with { Header = [.. code.Header, "print(gg_unit_hpea_0000)"] }));
+
+        var named = Written(code with { InTexts = new HashSet<string> { "gg_unit_hpea_0000", "gg_unit_hfoo_0009" } });
+
+        Assert.StartsWith("gg_trg_Kill = nil\r\ngg_unit_hpea_0000 = nil\r\nfunction InitGlobals()", named);
+        Assert.Contains("\r\ngg_unit_hpea_0000 = BlzCreateUnitWithSkin(", named);
+        Assert.Equal(Written(code), SmallMap.Save(named, MapUnits.FileName, file, file, code).Text);
+
+        string Written(TriggerCode triggers)
+        {
+            var change = SmallMap.Save(placed, MapUnits.FileName, file, file, triggers);
+            Assert.Empty(change.Notes);
+            return change.Text!;
+        }
     }
 
     // World Editor declares a variable for it and never sets it.

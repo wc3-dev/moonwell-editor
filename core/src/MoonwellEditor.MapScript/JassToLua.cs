@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using War3Net.CodeAnalysis.Jass;
 using War3Net.CodeAnalysis.Jass.Syntax;
@@ -12,30 +13,43 @@ namespace MoonwellEditor.MapScript;
 /// </summary>
 public sealed partial class JassToLua(ScriptTypes types)
 {
-    /// <summary>Starts a custom script line in the JASS that a Lua map's triggers are first written as.</summary>
-    public const char UserCode = '\u0001';
+    /// <summary>
+    /// Starts a custom script line in the JASS that a Lua map's triggers are first written as. A line with two of them is not
+    /// the first of its text.
+    /// </summary>
+    public const string UserCode = "\u0001";
 
     private readonly Dictionary<string, string> _locals = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The variables whose changes an event waits for. The game sees those only in its table <c>globals</c>, so each is a field
+    /// of that. The map's own Lua has to name them so itself.
+    /// </summary>
+    public IReadOnlySet<string> Watched { get; init; } = new HashSet<string>();
 
     /// <summary>The Lua lines of <paramref name="jass"/>, lines of JASS as World Editor writes them.</summary>
     public List<string> Lines(IEnumerable<string> jass)
     {
         var lines = new List<string>();
-        foreach (var line in jass)
+        foreach (var line in jass.Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)))
         {
             var text = line.Trim();
-            if (text.Length > 0 && text[0] == UserCode)
+
+            // In Lua nothing can come after a return in its block.
+            if (lines.Count > 0 && lines[^1] == Return && text is not ("" or "else" or "endif" or "endloop" or "endfunction"))
             {
-                lines.Add(line.Remove(line.IndexOf(UserCode, StringComparison.Ordinal), 1));
+                lines[^1] = $"do {Return} end";
             }
-            else if (!text.StartsWith("//", StringComparison.Ordinal))
-            {
-                lines.Add(Line(text));
-            }
+
+            lines.Add(text.StartsWith(UserCode, StringComparison.Ordinal)
+                ? line.Replace(UserCode, "", StringComparison.Ordinal)
+                : Line(text));
         }
 
         return lines;
     }
+
+    private const string Return = "return ";
 
     [GeneratedRegex(@"^function (\w+) takes (.+) returns (\w+)$")]
     private static partial Regex Declarator();
@@ -95,12 +109,12 @@ public sealed partial class JassToLua(ScriptTypes types)
     private string Statement(JassStatementSyntax statement) => statement switch
     {
         JassCallStatementSyntax call => call.IdentifierName.Token.Text + Arguments(call.IdentifierName.Token.Text, call.ArgumentList),
-        JassSetStatementSyntax set => set.IdentifierName.Token.Text
+        JassSetStatementSyntax set => Name(set.IdentifierName)
             + (set.ElementAccessClause is { } index ? $"[{Print(index.Expression)}]" : "")
-            + " = " + Print(set.Value.Expression),
+            + " = " + Assigned(set.IdentifierName.Token.Text, Print(set.Value.Expression)),
         JassLocalVariableDeclarationStatementSyntax local => Local(local.Declarator),
         JassExitStatementSyntax exit => $"if ({Print(exit.Condition)}) then break end",
-        JassReturnStatementSyntax { Value: null } => "return ",
+        JassReturnStatementSyntax { Value: null } => Return,
         JassReturnStatementSyntax returns => "return " + Print(returns.Value),
         _ => throw new InvalidDataException("No Lua for this JASS: " + statement),
     };
@@ -139,6 +153,13 @@ public sealed partial class JassToLua(ScriptTypes types)
         _ => "",
     };
 
+    private string Name(JassIdentifierNameSyntax name) =>
+        Watched.Contains(name.Token.Text) ? "globals." + name.Token.Text : name.Token.Text;
+
+    // A real variable that is set to a whole number gets it as a real one, but not a negative number, nor in a call.
+    private string Assigned(string variable, string value) =>
+        VariableType(variable) == "real" && value.All(char.IsAsciiDigit) ? value + ".0" : value;
+
     private string Expression(string text) => Print(JassSyntaxFactory.ParseExpression(text));
 
     // A null given for text is empty text.
@@ -152,16 +173,19 @@ public sealed partial class JassToLua(ScriptTypes types)
     private string Print(JassExpressionSyntax expression) => expression switch
     {
         JassLiteralExpressionSyntax literal => Literal(literal.Token),
-        JassIdentifierNameSyntax name => name.Token.Text,
+        JassIdentifierNameSyntax name => Name(name),
         JassParenthesizedExpressionSyntax { Expression: JassParenthesizedExpressionSyntax inner } => Print(inner),
         JassParenthesizedExpressionSyntax inner => $"({Print(inner.Expression)})",
         JassUnaryExpressionSyntax { OperatorToken.SyntaxKind: JassSyntaxKind.NotKeyword } not => "not " + Print(not.Expression),
+
+        // Lua has no plus before a number.
+        JassUnaryExpressionSyntax { OperatorToken.SyntaxKind: JassSyntaxKind.PlusToken } plus => Print(plus.Expression),
         JassUnaryExpressionSyntax unary => unary.OperatorToken.Text + Print(unary.Expression),
         JassBinaryExpressionSyntax binary => $"{Print(binary.Left)} {Operator(binary)} {Print(binary.Right)}",
         JassInvocationExpressionSyntax call => call.IdentifierName.Token.Text + Arguments(call.IdentifierName.Token.Text, call.ArgumentList),
         JassFunctionReferenceExpressionSyntax reference => reference.IdentifierName.Token.Text,
         JassElementAccessExpressionSyntax element =>
-            $"{element.IdentifierName.Token.Text}[{Print(element.ElementAccessClause.Expression)}]",
+            $"{Name(element.IdentifierName)}[{Print(element.ElementAccessClause.Expression)}]",
         _ => throw new InvalidDataException("No Lua for this JASS: " + expression),
     };
 
@@ -170,6 +194,11 @@ public sealed partial class JassToLua(ScriptTypes types)
         JassSyntaxKind.NullKeyword => "nil",
         JassSyntaxKind.FourCCLiteralToken => $"FourCC(\"{token.Text[1..^1]}\")",
         JassSyntaxKind.HexadecimalLiteralToken when token.Text.StartsWith('$') => "0x" + token.Text[1..],
+
+        // A number that starts with a zero is octal in JASS, and not in Lua.
+        JassSyntaxKind.OctalLiteralToken => Convert.ToInt32(token.Text, 8).ToString(CultureInfo.InvariantCulture),
+        JassSyntaxKind.RealLiteralToken when token.Text.StartsWith('.') => "0" + token.Text,
+        JassSyntaxKind.RealLiteralToken when token.Text.EndsWith('.') => token.Text + "0",
         _ => token.Text,
     };
 

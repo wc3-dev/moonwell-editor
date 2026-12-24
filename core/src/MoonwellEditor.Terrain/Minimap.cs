@@ -35,6 +35,8 @@ internal static class Minimap
             throw new RefusedException(MessageError.BadRequest, "The minimap's picture is of another size.");
         }
 
+        // The marks are made from the units: without those, a save would lose the marks the map has.
+        edit.State.NeedFile(MapUnits.FileName);
         var marks = new MapPreviewIcons(MapPreviewIconsFormatVersion.v0);
         marks.Icons.AddRange(MarksOf(edit.State));
         using var stream = new MemoryStream();

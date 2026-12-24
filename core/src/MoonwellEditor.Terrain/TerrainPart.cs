@@ -142,7 +142,10 @@ public sealed class TerrainPart : IMapPart
     /// <summary>What was copied, as it would look on this map in the graphics mode chosen.</summary>
     internal ClipView Clip(TerrainClip clip, GraphicsMode chosen) => clip.Shown(State.LooksIn(Shown(chosen)));
 
-    /// <summary>The names of the map's sounds, one of which a region can play; none when their file cannot be read.</summary>
+    /// <summary>
+    /// The names of the map's sounds, one of which a region can play; none when their file cannot be read. Music is not among
+    /// them: the script has it as a text, not as a sound.
+    /// </summary>
     internal IReadOnlyList<string> Sounds()
     {
         try
@@ -150,7 +153,7 @@ public sealed class TerrainPart : IMapPart
             if (_map.Store.Read(MapSounds.FileName) is { } bytes)
             {
                 using var reader = new BinaryReader(new MemoryStream(bytes));
-                return [.. reader.ReadMapSounds().Sounds.Select(sound => sound.Name)];
+                return [.. reader.ReadMapSounds().Sounds.Where(sound => !sound.Flags.HasFlag(SoundFlags.Music)).Select(sound => sound.Name)];
             }
         }
         catch (Exception exception) when (exception is InvalidDataException or EndOfStreamException or IOException)

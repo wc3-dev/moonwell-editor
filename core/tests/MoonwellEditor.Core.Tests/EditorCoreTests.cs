@@ -360,6 +360,38 @@ public sealed class EditorCoreTests
         }
     }
 
+    // War3Net does not read all that a map can hold: units of the game's own Roundabout have a kind of random data it does not know.
+    [Fact]
+    public async Task A_file_that_cannot_be_read_stays_as_it_is_and_the_user_hears_why()
+    {
+        using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        const string Units = "war3mapUnits.doo";
+        var broken = MapStore.Open(files.Map).Read(Units)![..^3];
+        MapStore.Open(files.Map).Write([(Units, broken)]);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        var problems = (await page.Ask("terrain.scene", new { mode = "sd" })).GetProperty("problems");
+        Assert.StartsWith(Units + " could not be read: ", Assert.Single(problems.EnumerateArray()).GetString());
+        Assert.Equal("terrainFile", await page.Refused(
+            "terrain.place", new { kind = "unit", typeId = "hfoo", owner = 0, spots = new[] { new { x = 0, y = 0 } } }));
+
+        // The minimap's marks are made from the units, and a smaller map takes off those outside.
+        Assert.Equal("terrainFile", await page.Refused(
+            "terrain.setMinimap", new { pixels = Convert.ToBase64String(new byte[256 * 256 * 4]) }));
+        Assert.Equal("terrainFile", await page.Refused(
+            "terrain.setBounds", new { addLeft = -32, addBottom = 0, addRight = 0, addTop = 0, left = 4, bottom = 4, right = 4, top = 4 }));
+        await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 64, top = 64, name = "Drawn Here" });
+        var report = await page.Ask("map.save");
+
+        // What the script has of the units could have to follow the region, so the save says that it did not.
+        Assert.StartsWith(Texts.Get("script.partFailed", ("part", Texts.Get("script.part.units")), ("reason", "")), Text(report, "note"));
+        Assert.Equal(["war3map.lua", "war3map.w3r"], report.GetProperty("written").EnumerateArray().Select(name => name.GetString()));
+        Assert.Equal(broken, MapStore.Open(files.Map).Read(Units));
+        Assert.Contains("gg_rct_Drawn_Here = Rect(", Encoding.UTF8.GetString(MapStore.Open(files.Map).Read("war3map.lua")!));
+    }
+
     [InstallFact]
     public async Task A_destructable_that_a_trigger_names_is_the_scripts_and_the_terrain_can_be_edited_after_it()
     {

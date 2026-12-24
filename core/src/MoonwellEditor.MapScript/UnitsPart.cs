@@ -373,10 +373,10 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
     }
 
     // The order for an ability that is on, or off; null for none. An autocast ability has orders to turn it on and off. One that
-    // is turned on by its own order (Defend) has another to undo that, and one that is only cast has neither. For a custom
-    // ability World Editor looks at the one it is based on, and then writes what its own field has, an empty order for none.
+    // is turned on by its own order (Defend) has another to undo that, and one that is only cast has neither. A custom ability
+    // always gets what its own field has, whatever it is based on: an empty order for none.
     private string? Order(string ability, bool on) =>
-        files.BaseOf(ability) is { } standard ? Order(standard, on: true) == null ? null : files.Field(ability, on ? "aoro" : "aorf") ?? ""
+        files.BaseOf(ability) != null ? files.Field(ability, on ? "aoro" : "aorf") ?? ""
         : on ? files.Field(ability, "aoro") ?? (files.Field(ability, "aoru") == null ? null : files.Field(ability, "aord"))
         : files.Field(ability, "aorf");
 }

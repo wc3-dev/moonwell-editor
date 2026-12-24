@@ -175,12 +175,18 @@ internal sealed class PageView : Control
             Loaded &= e.Cancel;
         };
         core.NewWindowRequested += (_, e) => e.Handled = true;
+        var web = _web;
         core.NavigationCompleted += async (_, e) =>
         {
             // One that was cancelled completes too, and leaves the page as it was.
             Loaded |= e.IsSuccess;
             await Task.Delay(Patience);
-            ShowPage();
+
+            // The page may have ended since: the cover is over the next one then.
+            if (web == _web)
+            {
+                ShowPage();
+            }
         };
         core.DocumentTitleChanged += (_, _) => Titled?.Invoke(core.DocumentTitle);
         core.AddWebResourceRequestedFilter(FilesAddress + "*", CoreWebView2WebResourceContext.All);

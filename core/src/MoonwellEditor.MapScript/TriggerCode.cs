@@ -19,7 +19,7 @@ public sealed record ScriptItem(string Name, IReadOnlyList<string> Lines);
 /// <param name="Placed">
 /// The placed things the triggers' functions name (<c>gg_unit_hfoo_0001</c>): the code cannot do without a variable for each.
 /// </param>
-/// <param name="Named">Those, and the ones that only something switched off names.</param>
+/// <param name="Named">Those, the ones that only something switched off names, and the ones in a trigger's own text.</param>
 public sealed record TriggerCode(
     IReadOnlyList<string> Variables,
     IReadOnlyList<string> TriggerVariables,
@@ -38,6 +38,21 @@ public sealed record TriggerCode(
     /// </summary>
     public IReadOnlySet<string>? Before { get; init; }
 
-    /// <summary>All of it that can use what the script makes.</summary>
-    internal IEnumerable<string> Uses => [.. Header, .. Scripts.SelectMany(item => item.Lines), .. Functions];
+    /// <summary>
+    /// The declarations of the variables whose changes an event waits for, in Lua: those are not among the others, but in a call
+    /// at the end of the script (<see cref="JassToLua.Watched"/>).
+    /// </summary>
+    public IReadOnlyList<string> Watched { get; init; } = [];
+
+    /// <summary>
+    /// The placed things that the text of a trigger that is on names, be it in a comment: World Editor makes a variable for each
+    /// that is on the map. For what the user's other code names it makes none, and that code fails there.
+    /// </summary>
+    public IReadOnlySet<string> InTexts { get; init; } = new HashSet<string>();
+
+    /// <summary>For the user, when a save has written the code: what in their own does not fit it.</summary>
+    public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>All of its code, which can use what the script makes.</summary>
+    internal string Uses(bool lua) => ScriptCode.Of([.. Header, .. Scripts.SelectMany(item => item.Lines), .. Functions], lua);
 }

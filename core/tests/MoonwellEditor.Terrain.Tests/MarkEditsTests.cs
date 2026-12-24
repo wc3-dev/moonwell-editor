@@ -1,4 +1,5 @@
 using MoonwellEditor.Bridge;
+using War3Net.Build.Audio;
 using War3Net.Build.Extensions;
 
 namespace MoonwellEditor.Terrain.Tests;
@@ -90,6 +91,29 @@ public sealed class MarkEditsTests
         Assert.Equal((0x102030, "RAhr", sounds[0]), (saved.Color, saved.Weather, saved.Sound));
         Set(new SetRegionArgs(1, Weather: "", Sound: ""));
         Assert.Equal(("", ""), (RegionMark.Of(map.State.Regions)[0].Weather, RegionMark.Of(map.State.Regions)[0].Sound));
+    }
+
+    [Fact]
+    public void A_region_is_offered_the_maps_sounds_but_not_its_music()
+    {
+        using var made = new MadeMap(TestGame.Export);
+        var sounds = new MapSounds(MapSoundsFormatVersion.v1)
+        {
+            Sounds =
+            {
+                new Sound { Name = "gg_snd_Wind", FilePath = @"Sound\Ambient\Wind.wav", EaxSetting = "", Flags = SoundFlags.Looping | SoundFlags.Is3DSound },
+                new Sound { Name = "gg_snd_War", FilePath = @"Sound\Music\War.mp3", EaxSetting = "", Flags = SoundFlags.Music },
+            },
+        };
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream))
+        {
+            writer.Write(sounds);
+        }
+
+        made.Put(MapSounds.FileName, stream.ToArray());
+
+        Assert.Equal(["gg_snd_Wind"], made.Terrain.Sounds());
     }
 
     [InstallFact]

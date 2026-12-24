@@ -37,12 +37,29 @@ internal static class Functions
             .Select(parameter => parameter.Value)
             .Concat(NamesUsed(function.ChildFunctions)));
 
+    /// <summary>The variables whose changes an event waits for, also one that an action adds; not those in a disabled function.</summary>
+    public static IEnumerable<string> Watched(IEnumerable<TriggerFunction> functions) =>
+        FirstOf("TriggerRegisterVariableEvent", functions);
+
+    /// <summary>The user's own code in custom script actions, each action's text; not that of a disabled one.</summary>
+    public static IEnumerable<string> OwnCode(IEnumerable<TriggerFunction> functions) => FirstOf("CustomScriptCode", functions);
+
     /// <summary>A parameter that holds nothing yet.</summary>
     public static TriggerFunctionParameter Nothing() => new() { Type = TriggerFunctionParameterType.Undefined, Value = "" };
 
     /// <summary>A parameter that holds a value that was typed in.</summary>
     public static TriggerFunctionParameter Typed(string value) =>
         new() { Type = TriggerFunctionParameterType.String, Value = value };
+
+    // The first parameter of each function of a name that is enabled, also of one in a parameter.
+    private static IEnumerable<string> FirstOf(string name, IEnumerable<TriggerFunction> functions) => functions
+        .Where(function => function.IsEnabled)
+        .SelectMany(function => function.Parameters.SelectMany(All)
+            .SelectMany(parameter => parameter.Function == null ? [] : new[] { parameter.Function })
+            .Prepend(function)
+            .Where(each => each.Name == name)
+            .Select(each => each.Parameters[0].Value)
+            .Concat(FirstOf(name, function.ChildFunctions)));
 
     private static IEnumerable<TriggerFunctionParameter> All(TriggerFunctionParameter parameter)
     {

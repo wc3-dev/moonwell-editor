@@ -37,6 +37,15 @@ internal static class MapSize
         var (oldWidth, oldHeight) = (old.Columns - 1, old.Rows - 1);
         var (width, height) = (oldWidth + args.AddLeft + args.AddRight, oldHeight + args.AddBottom + args.AddTop);
         Check(args, (oldWidth, oldHeight), (width, height));
+        if (Math.Min(Math.Min(args.AddLeft, args.AddRight), Math.Min(args.AddBottom, args.AddTop)) < 0)
+        {
+            // What could not be read cannot be taken off either: it would stay outside the map.
+            foreach (var name in new[] { MapDoodads.FileName, MapUnits.FileName, MapRegions.FileName })
+            {
+                edit.State.NeedFile(name);
+            }
+        }
+
         var before = info.CameraBoundsComplements ?? new RectangleMargins(0, 0, 0, 0);
         var after = new RectangleMargins(args.Left, args.Right, args.Bottom, args.Top);
         var ground = Resized(old, args, after, width, height);

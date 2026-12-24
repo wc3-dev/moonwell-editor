@@ -166,8 +166,9 @@ players start and whether the map needs the expansion now. What came of it is a 
 
 A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
 
-A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. War3Net writes all
-others back to the same bytes, so `TerrainOutputs` finds what to save by comparing bytes.
+A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. What needs all that
+such a file holds is refused too: the minimap's marks are made from the units, and a smaller map takes off what falls outside.
+War3Net writes all other files back to the same bytes, so `TerrainOutputs` finds what to save by comparing bytes.
 
 `ThingEdits`, `Properties`, `MarkEdits`, `WholeGround`, `MapSize`, `MapTables`, `Minimap`, `Strokes` and `TerrainClip` are what the
 tools do, each a few functions on a `TerrainEdit`. What was copied stays when another map is opened: `TerrainSubject` has it.
@@ -198,6 +199,8 @@ script.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
   writes no banners, so a function that is not in the list counts as the map's own. The map's own code can have a function or a
   banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
+- The custom script items come right after `InitGlobals`, the parts that make things after them, then the map's own script, and
+  the triggers right behind it. A map with no trigger on has no part for them.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
@@ -238,6 +241,18 @@ messages. Each edit is one step to undo.
 
 `TriggerCatalog` is the game's `UI\TriggerData.txt`, which says what each function takes and how it reads. War3Net needs it to
 read a map's triggers at all.
+
+World Editor compiles a trigger when it saves, and switches one with an error off. `TriggerJass` refuses the same: its list has a
+few functions that the game's script has not, or that take something else there (`ScriptTypes.Takes`), and a JASS map with one
+does not start.
+
+World Editor makes a variable for a placed thing when a parameter names it or the text of a trigger does, in a comment too. It makes
+none for the user's other code, which then fails; the editor makes one for each thing that code uses.
+
+In Lua, the game tells of a change of a variable only when that is a field of its table `globals`. So the variables whose changes an
+event waits for are written that way everywhere, and declared in a call at the end of the script. The map's own Lua has to use
+`globals.udg_Name` for one itself: World Editor leaves the user's texts as they are, and so does `TriggerScript`. `OwnNames` finds where
+a text does not, and a note says so after the save.
 
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the

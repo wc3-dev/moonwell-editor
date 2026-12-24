@@ -13,6 +13,11 @@ public sealed class TriggerNamesTests
         Assert.Equal("gg_trg_Melee_Initialization", TriggerNames.Trigger("Melee Initialization"));
     }
 
+    [Fact]
+    public void Placed_things_are_found_in_a_text_by_their_whole_names() => Assert.Equal(
+        ["gg_unit_hfoo_0001", "gg_item_ratf_0012", "gg_dest_LTlt_10004"],
+        TriggerNames.PlacedIn("KillUnit(gg_unit_hfoo_0001) \"gg_item_ratf_0012\" -- gg_dest_LTlt_10004, my_gg_unit_hfoo_0002 gg_unit_hfoo_0003b gg_rct_Region_000"));
+
     // World Editor counts the bytes of UTF-8, and drops spaces at the end. The editor before this one had another rule for
     // regions than for triggers, so a trigger used a region's name that the script did not have.
     [Theory]

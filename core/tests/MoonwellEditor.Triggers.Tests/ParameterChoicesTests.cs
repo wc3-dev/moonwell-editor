@@ -78,6 +78,29 @@ public sealed class ParameterChoicesTests
         Assert.Subset(inAction.ToHashSet(), inEvent.ToHashSet());
     }
 
+    // In the script, music is a text and any other sound a handle.
+    [InstallFact]
+    public void Music_is_offered_where_music_plays_and_other_sounds_where_sounds_do()
+    {
+        var trial = new Trial
+        {
+            Things = [new MapThing("sound", "gg_snd_Horn", "Horn"), new MapThing(MapThing.Music, "gg_snd_March", "March")],
+        };
+        trial.AddVariable("Noise", "sound");
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var music = trial.AddFunction(id, FunctionKind.Action, "PlayMusicBJ") + "/p0";
+        var sound = trial.AddFunction(id, FunctionKind.Action, "PlaySoundBJ") + "/p0";
+
+        Assert.Equal(["gg_snd_March"], trial.Choices(id, music).Variables.Select(choice => choice.Value));
+        Assert.Equal(["Noise", "gg_snd_Horn"], trial.Choices(id, sound).Variables.Select(choice => choice.Value));
+        Assert.Equal(
+            TriggersError.NotThere, trial.Refused(edits => edits.SetParameter(id, music, ParameterKind.Variable, "Noise")));
+
+        trial.Set(id, music, ParameterKind.Variable, "gg_snd_March");
+
+        Assert.Equal("March <gen>", trial.Parameters(id)[0].Text);
+    }
+
     [InstallFact]
     public void Every_parameter_of_every_function_can_be_filled()
     {

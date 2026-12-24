@@ -14,10 +14,14 @@ public interface IMapNames
 }
 
 /// <summary>A thing on the map that a trigger can name.</summary>
-/// <param name="Type">Its type (<c>rect</c>).</param>
+/// <param name="Type">The type of the parameters that take it (<c>rect</c>): a sound that is music is a <see cref="Music"/>.</param>
 /// <param name="ScriptName">Its name in the script, which a parameter holds (<c>gg_rct_Spawn_Point</c>).</param>
 /// <param name="Name">Its name (Spawn Point).</param>
-public sealed record MapThing(string Type, string ScriptName, string Name);
+public sealed record MapThing(string Type, string ScriptName, string Name)
+{
+    /// <summary>The type of music. World Editor's Sound Editor has it with the sounds, and the script as a text.</summary>
+    public const string Music = "musicfile";
+}
 
 /// <summary>The names the script gives what is on a map, and the triggers themselves.</summary>
 internal static class MapNames
@@ -36,6 +40,10 @@ internal static class MapNames
 
     /// <summary>The type of what a name stands for; null for a name of another form.</summary>
     public static string? TypeOf(string scriptName) => Match(scriptName)?.Type;
+
+    /// <summary>Whether a parameter of a type takes the thing a name stands for. A sound's does not tell whether it is music.</summary>
+    public static bool Takes(string type, string scriptName) =>
+        TypeOf(scriptName) is { } thing && (thing == type || (thing, type) == ("sound", MapThing.Music));
 
     /// <summary>A thing's name as World Editor shows it: Spawn Point &lt;gen&gt;.</summary>
     public static string Shown(string name) => name + " <gen>";

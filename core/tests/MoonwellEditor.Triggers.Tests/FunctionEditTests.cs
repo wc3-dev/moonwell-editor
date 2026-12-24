@@ -24,6 +24,22 @@ public sealed class FunctionEditTests
         Assert.Equal(2, trial.Written(id).Functions.Count);
     }
 
+    // The game's file has the key of a text for the one, and a point where the other takes a region.
+    [InstallFact]
+    public void A_default_is_World_Editors_text_and_one_that_does_not_fit_is_left_out()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.AddFunction(id, Action, "CustomDefeatBJ");
+        var condition = trial.AddFunction(id, FunctionKind.Condition, "OperatorCompareBoolean");
+
+        trial.Set(id, condition + "/p0", ParameterKind.Function, "RectContainsItem");
+
+        Assert.Equal((ParameterKind.Value, "Defeat!"), (trial.Parameters(id)[1].Kind, trial.Parameters(id)[1].Value));
+        var inside = Trial.Parameters(Trial.Parameters(trial.View(id).Conditions[0])[0].Function!);
+        Assert.Equal([ParameterKind.Function, ParameterKind.None], inside.Select(parameter => parameter.Kind));
+    }
+
     [InstallFact]
     public void Every_function_of_the_game_can_be_added_shown_and_written()
     {
@@ -259,7 +275,7 @@ public sealed class FunctionEditTests
 
         var point = trial.Parameters(id)[3];
         Assert.Equal((ParameterKind.Function, "Location"), (point.Kind, point.Value));
-        Assert.Equal(["512.0", "-1000000.0"], Trial.Parameters(point.Function!).Select(coordinate => coordinate.Value));
+        Assert.Equal(["512.00", "-1000000.00"], Trial.Parameters(point.Function!).Select(coordinate => coordinate.Value));
 
         // Only for a parameter that takes a point.
         Assert.Equal(TriggersError.NotThere, trial.Refused(edits => edits.SetPoint(id, create + "/p0", 0, 0)));
@@ -275,6 +291,28 @@ public sealed class FunctionEditTests
         Assert.All(["soon", "1e5", "NaN", "Infinity", "-Infinity", " 2", ""], value => Assert.Equal(
             TriggersError.BadTriggerValue, trial.Refused(edits => edits.SetParameter(id, wait, ParameterKind.Value, value))));
         Assert.All(["1.5", "-2", ".5", "3."], value => trial.Set(id, wait, ParameterKind.Value, value));
+    }
+
+    // JASS takes a number that starts with a zero for octal, and Lua has no plus before one.
+    [InstallFact]
+    public void A_number_is_stored_as_World_Editor_stores_it()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var create = trial.AddFunction(id, Action, "CreateNUnitsAtLoc");
+
+        Assert.Equal(["10", "5", "-7", "0", "0"], new[] { "010", "+5", "-007", "-0", "0" }.Select(value => Stored("p0", value)));
+        Assert.Equal(
+            ["5.00", "0.50", "-0.50", "1.25", "0.125", "7.50", "0.00", "3.00"],
+            new[] { "5", ".5", "-.5", "1.25", "0.125", "+07.5", "-0", "3." }.Select(value => Stored("p4", value)));
+        trial.AddVariable("Delay", "real", "+5");
+        Assert.Equal("5.00", trial.Triggers.State.Variables[^1].InitialValue);
+
+        string Stored(string parameter, string value)
+        {
+            trial.Set(id, $"{create}/{parameter}", ParameterKind.Value, value);
+            return trial.Parameters(id)[parameter[1] - '0'].Value;
+        }
     }
 
     [InstallFact]
