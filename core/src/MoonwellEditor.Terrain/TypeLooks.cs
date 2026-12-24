@@ -1,0 +1,143 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.Objects;
+using MoonwellEditor.TerrainRules;
+
+namespace MoonwellEditor.Terrain;
+
+/// <summary>
+/// What the types of the things on a map look like in a graphics mode, and what of the game's files they name: each looked up
+/// once, so one of these holds as long as the map's objects stay as they are.
+/// </summary>
+/// <param name="objects">The map's objects.</param>
+/// <param name="game">The game's files.</param>
+/// <param name="mode">The graphics mode the map is shown in.</param>
+/// <param name="tileset">The letter of the map's tileset; null without a ground.</param>
+internal sealed class TypeLooks(ObjectsPart objects, IGameFiles game, GraphicsMode mode, string? tileset)
+{
+    private readonly Dictionary<(ObjectKind Kind, string Id), TypeLook?> _types = [];
+    private readonly Dictionary<string, string> _models = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Rgba?> _pictures = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Footprint?> _footprints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, GroundPicture?> _under = new(StringComparer.Ordinal);
+
+    /// <summary>The map's objects.</summary>
+    public ObjectsPart Objects { get; } = objects;
+
+    /// <summary>The game's files.</summary>
+    public IGameFiles Game { get; } = game;
+
+    /// <summary>The graphics mode.</summary>
+    public GraphicsMode Mode { get; } = mode;
+
+    /// <summary>The look of a type; null when neither the map nor the game has it.</summary>
+    public TypeLook? Find(ObjectKind kind, string id)
+    {
+        if (!_types.TryGetValue((kind, id), out var look))
+        {
+            look = _types[(kind, id)] = Objects.Find(kind, id) is { } type ? new TypeLook(type, Mode) : null;
+        }
+
+        return look;
+    }
+
+    /// <summary>
+    /// The model of a doodad's or destructable's variation, or the one without a number where the mode does not have it (seen in
+    /// 3.0.1, in Classic, on the wheat and the city wall's end).
+    /// </summary>
+    public string? ModelOf(TypeLook? look, string prefix, int variation)
+    {
+        if (look?.Model(prefix + "fil", prefix + "var", variation) is not { } model)
+        {
+            return null;
+        }
+
+        if (!_models.TryGetValue(model, out var found))
+        {
+            found = look.Model(prefix + "fil") is { } plain && plain != model && !Has(model) && Has(plain) ? plain : model;
+            _models[model] = found;
+        }
+
+        return found;
+    }
+
+    /// <summary>Whether the mode has the HD or the Classic version of a texture given without its extension.</summary>
+    public bool HasTexture(string stem) => Has(TerrainTextures.HdOrClassic(Game, stem, Mode, tileset));
+
+    /// <summary>
+    /// The pathing texture a field of a type names; null for a type with none, which the game leaves where it is asked to stand
+    /// (a destructable to a quarter, too little to draw).
+    /// </summary>
+    public Footprint? FootprintOf(TypeLook? type, string field)
+    {
+        if (type?.Text(field) is not { Length: > 0 } path || path is "_" or "none")
+        {
+            return null;
+        }
+
+        if (!_footprints.TryGetValue(path, out var footprint))
+        {
+            footprint = _footprints[path] = PictureAt(path) is { } picture
+                ? new Footprint(picture, picture.Width == picture.Height && OneColor(picture))
+                : null;
+        }
+
+        return footprint;
+    }
+
+    /// <summary>The picture at a path, the map's own before the game's; null for none.</summary>
+    public Rgba? PictureAt(string path)
+    {
+        if (!_pictures.TryGetValue(path, out var picture))
+        {
+            picture = _pictures[path] = Game.File(path, GraphicsMode.Sd) is { } bytes ? Textures.Decode(bytes) : null;
+        }
+
+        return picture;
+    }
+
+    /// <summary>The picture a building's type lays on the ground, from its row in the game's table; null for none.</summary>
+    public GroundPicture? UnderOf(TypeLook look)
+    {
+        if (look.Text("uubs") is not { Length: > 0 } id || id == "_")
+        {
+            return null;
+        }
+
+        if (!_under.TryGetValue(id, out var picture))
+        {
+            var row = (Game.Table("Splats/UberSplatData.slk") ?? []).FirstOrDefault(row => row.Id == id)?.Columns;
+            if (row != null && row.GetValueOrDefault("file") is { Length: > 0 } file)
+            {
+                picture = new GroundPicture(
+                    TerrainTextures.HdOrClassic(Game, row.GetValueOrDefault("Dir", "") + "\\" + file, Mode, tileset),
+                    float.TryParse(row.GetValueOrDefault("Scale"), CultureInfo.InvariantCulture, out var half) ? half : 0f);
+            }
+
+            _under[id] = picture;
+        }
+
+        return picture;
+    }
+
+    private bool Has(string path) => Game.Has(path, Mode, tileset);
+
+    private static bool OneColor(Rgba picture)
+    {
+        var pixels = MemoryMarshal.Cast<byte, uint>(picture.Pixels);
+        return !pixels.ContainsAnyExcept(pixels[0]);
+    }
+}
+
+/// <summary>A type's pathing texture, a pixel a cell of 32.</summary>
+/// <param name="Picture">The texture.</param>
+/// <param name="Even">Whether it is a square of one colour, alike however it is turned.</param>
+internal sealed record Footprint(Rgba Picture, bool Even)
+{
+    /// <summary>Cells along its width.</summary>
+    public int Width => Picture.Width;
+
+    /// <summary>Cells along its height.</summary>
+    public int Height => Picture.Height;
+}

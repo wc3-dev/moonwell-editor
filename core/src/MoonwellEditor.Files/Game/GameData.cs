@@ -10,6 +10,7 @@ namespace MoonwellEditor.Files.Game;
 public sealed class GameData
 {
     private readonly Dictionary<ObjectKind, KindData> _kinds;
+    private readonly Lazy<FileNames> _fileNames;
 
     internal GameData(
         string source,
@@ -21,6 +22,7 @@ public sealed class GameData
         GameVersion = gameVersion;
         _kinds = kinds;
         Choices = choices;
+        _fileNames = new Lazy<FileNames>(() => new FileNames(this));
     }
 
     /// <summary>The install's folder the data was read from.</summary>
@@ -31,6 +33,9 @@ public sealed class GameData
 
     /// <summary>The values World Editor offers, by metadata type (<c>attackType</c>, <c>targetList</c>).</summary>
     public IReadOnlyDictionary<string, ChoiceList> Choices { get; }
+
+    /// <summary>The names World Editor shows the game's files by.</summary>
+    public FileNames FileNames => _fileNames.Value;
 
     /// <summary>
     /// Checks that <paramref name="folder"/> holds a Warcraft III install: it has <c>.build.info</c>, as the game's

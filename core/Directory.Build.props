@@ -10,6 +10,9 @@
     <Authors>mdlsvensson</Authors>
     <!-- A project sees only the projects it lists itself, so its project file says what its module may use. -->
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
+    <!-- The app's solution builds these projects without listing them. Without this it would build most of them twice at the same
+         time, once with its configuration and once with none, and the two would write the same files. -->
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
     <!-- The one place these packages' versions are set. The three are known to work together. -->
     <MoonwellVersion>0.70.0</MoonwellVersion>
     <War3NetVersion>6.1.2-moonwell.7</War3NetVersion>

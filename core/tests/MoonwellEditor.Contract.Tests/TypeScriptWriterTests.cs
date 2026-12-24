@@ -28,6 +28,8 @@ public sealed record Documented(string Value);
 
 public sealed record Loose(object Payload);
 
+public sealed record AnyJson(System.Text.Json.JsonElement Value);
+
 public sealed record Recursive(string Path, Recursive? Child);
 
 public sealed record Both(string Name = "");
@@ -73,6 +75,7 @@ public sealed class TypeScriptWriterTests
                 };
                 events: {
                   changed: Answer;
+                  ended: Record<string, never>;
                 };
                 files: {
                   picture: Args;
@@ -110,6 +113,12 @@ public sealed class TypeScriptWriterTests
         Assert.Contains("  byMode: Partial<Record<Mode, number>>;\n", text);
         Assert.Contains("  one: Mode | null;\n", text);
         Assert.Contains("export type Mode = \"low\" | \"highDetail\";\n", text);
+    }
+
+    [Fact]
+    public void Any_json_is_unknown_to_the_page()
+    {
+        Assert.Contains("export type AnyJson = {\n  value: unknown;\n};\n", Types(Taking<AnyJson>()));
     }
 
     [Fact]
@@ -186,7 +195,7 @@ public sealed class TypeScriptWriterTests
 
         public override IReadOnlyList<Command> Commands => commands;
 
-        public override IReadOnlyList<Event> Events { get; } = [new Event<Answer>("changed")];
+        public override IReadOnlyList<Event> Events { get; } = [new Event<Answer>("changed"), new Event<NoArgs>("ended")];
 
         public override IReadOnlyList<FileAddress> Files { get; } =
             [FileAddress.Of<Args>("picture", _ => Task.FromResult<PageFile?>(null))];

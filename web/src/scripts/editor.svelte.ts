@@ -1,0 +1,126 @@
+import {
+  errorText,
+  FromMap,
+  part,
+  type TreeItem,
+  type TriggerTree,
+  type TriggerView,
+} from "../bridge/index.ts";
+import { type Shell, t } from "../controls/index.ts";
+import type { CodeEditor } from "./monaco/codeEditor.ts";
+import { type Opened, stillThere, withClosed, withOpened } from "./opened.ts";
+
+const messages = part("triggers");
+
+const none: Opened = { ids: [], shown: null };
+
+/** The id of the page, by which the shell shows it. */
+export const pageId = "showScripts";
+
+/**
+ * The script editor (mdlsvensson, 2026-10-31): a script at full size in Monaco, and those opened beside it. They stay open
+ * while the map does, each as the user left it.
+ */
+export class ScriptEditor {
+  readonly #shell: Shell;
+  readonly #trees: FromMap<object, TriggerTree>;
+  readonly #triggers: FromMap<{ id: number }, TriggerView>;
+  // What the user opened, and the path of the map it is in: another map starts with none.
+  #opened = $state.raw<Opened & { map: string }>({ ...none, map: "" });
+  // Monaco, started by the first script that shows: it is large, and most maps never ask for it.
+  #code: Promise<CodeEditor> | null = null;
+
+  /** The map's trigger tree, which the trigger page shows too; null until it is there. */
+  readonly tree: TriggerTree | null = $derived.by(() => this.#trees.get({}));
+
+  /** Its items, by their ids. */
+  readonly items: ReadonlyMap<number, TreeItem> = $derived.by(
+    () => new Map(this.tree?.items.map((item) => [item.id, item])),
+  );
+
+  readonly #open: Opened = $derived.by(() => {
+    if (this.#opened.map !== this.#shell.map?.info.path || this.#opened.ids.length === 0)
+      return none;
+    return this.tree ? stillThere(this.#opened, this.items) : this.#opened;
+  });
+
+  /** Whether no script is open. */
+  readonly empty: boolean = $derived.by(() => this.#open.ids.length === 0);
+
+  /** The scripts opened, in the order they were. One that is renamed or deleted elsewhere is so here too. */
+  readonly scripts: TreeItem[] = $derived.by(() =>
+    this.#open.ids.flatMap((id) => this.items.get(id) ?? []),
+  );
+
+  /** The one that shows; null for none. */
+  readonly shown: TreeItem | null = $derived.by(() => {
+    const { shown } = this.#open;
+    return shown === null ? null : (this.items.get(shown) ?? null);
+  });
+
+  /** Its text as the map has it; null until it is there. */
+  readonly text: string | null = $derived.by(() => {
+    const { shown } = this;
+    if (!shown) return null;
+    if (shown.kind === "root") return this.tree?.headerCode ?? null;
+    const trigger = this.#triggers.get({ id: shown.id });
+    return trigger && (trigger.code ?? "");
+  });
+
+  constructor(shell: Shell) {
+    this.#shell = shell;
+    this.#trees = new FromMap(shell, ["triggers"], () => messages.tree());
+    this.#triggers = new FromMap(shell, ["triggers"], messages.trigger);
+  }
+
+  /** Why the tree cannot be shown; "" when it can. */
+  get problem(): string {
+    return this.#trees.problem({});
+  }
+
+  /** Ends once the tree is as the map is now. */
+  caughtUp(): Promise<void> {
+    return this.#trees.caughtUp({});
+  }
+
+  /** Opens a script, or goes to it when it is open, on this editor's page. */
+  readonly open = (id: number): void => {
+    const map = this.#shell.map?.info.path ?? "";
+    const { map: before, ids } = this.#opened;
+    // Another map has other scripts by the same ids.
+    if (before !== map && ids.length > 0) void this.#code?.then((code) => code.closeAll());
+    this.#opened = { ...withOpened(before === map ? this.#open : none, id), map };
+    this.#shell.show(pageId);
+  };
+
+  /** Shows a script that is open. */
+  readonly show = (id: number): void => {
+    this.#opened = { ...this.#opened, shown: id };
+  };
+
+  readonly close = (id: number): void => {
+    void this.#code?.then((code) => code.close(id));
+    this.#opened = { ...this.#opened, ...withClosed(this.#open, id) };
+  };
+
+  /** Monaco, which this editor has one of as long as the page is open. */
+  code(): Promise<CodeEditor> {
+    this.#code ??= import("./monaco/codeEditor.ts").then(({ CodeEditor }) =>
+      CodeEditor.start((id, text) => void this.#send(id, text)),
+    );
+    return this.#code;
+  }
+
+  async #send(id: number, code: string): Promise<void> {
+    try {
+      if (this.items.get(id)?.kind === "root") await messages.setHeader({ code });
+      else await messages.setCode({ id, code });
+    } catch (error) {
+      this.#shell.say(errorText(error), { warn: true });
+    }
+  }
+}
+
+/** What an item of the tree is called: the map's own script has no name in the map. */
+export const nameOf = ({ kind, name }: Pick<TreeItem, "kind" | "name">) =>
+  kind === "root" ? t("triggers.mapScript") : name;

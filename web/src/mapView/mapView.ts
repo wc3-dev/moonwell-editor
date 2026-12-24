@@ -1,11 +1,20 @@
-import type { CameraMark, MapRect, PlacedThing, RegionMark, Scene } from "../bridge/index.ts";
-import { ray, type View } from "./camera.ts";
+import { vec4 } from "gl-matrix";
+import type {
+  CameraMark,
+  MapRect,
+  PlacedThing,
+  RegionMark,
+  Scene,
+  TerrainChanges,
+} from "../bridge/index.ts";
+import { framed, ray, unitsPerPixel, type View, viewProjection } from "./camera.ts";
 import { GlHost } from "./gl/host.ts";
 import { readPathing } from "./gl/overlay.ts";
-import { MapRenderer, type Shown } from "./gl/renderer.ts";
+import { MapRenderer } from "./gl/renderer.ts";
 import { groundPoint } from "./groundRay.ts";
 import { allLayers, type Layers } from "./layers.ts";
 import { cameraAt, regionAt } from "./picking.ts";
+import { byNumber, type Changed, type Mark, type Outline, type Shown, takeOver } from "./shown.ts";
 import { steer } from "./steering.ts";
 import { edgesOf, groundAt, readTerrain, type Terrain } from "./terrain.ts";
 
@@ -29,6 +38,9 @@ export type Under = {
   ground: [number, number, number] | null;
 };
 
+/** A point of the page, as a mouse event gives it. */
+export type At = { clientX: number; clientY: number };
+
 /** What draws: the graphics card, the processor in its place (slow), or nothing in a browser without WebGL2. */
 export type Graphics = "card" | "software" | "none";
 
@@ -36,6 +48,8 @@ export type Graphics = "card" | "software" | "none";
 const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180 };
 /** How near the mouse must be to a camera's target to be on it, in world units. */
 const cameraReach = 96;
+/** From how near one thing is looked at. */
+const near = 900;
 
 /**
  * The map as it is drawn, on a canvas of its own. It has the only copy of the scene the page keeps, and draws from that
@@ -49,6 +63,14 @@ export class MapView {
   #renderer: MapRenderer | null = null;
   #shown: Shown | null = null;
   #layers = allLayers;
+  /** What there is besides a map as it is opened. */
+  readonly #empty = {
+    highlighted: [],
+    chosen: [],
+    marked: null,
+    ghosts: [],
+    outlines: [],
+  } satisfies Partial<Shown>;
   #camera: View = { x: 0, y: 0, z: 0, ...game };
   #map = "";
   #frame = 0;
@@ -83,34 +105,49 @@ export class MapView {
   };
 
   /**
-   * Shows a map as the core has it now. The same scene again only takes over the placed things. The camera starts over
-   * player 1's start location, else the map's middle, and stays where it is when the map is the one it is over already.
+   * Shows a map as the core has it now. The camera starts over player 1's start location, else the map's middle, and stays
+   * where it is when the map is the one it is over already. What has been loaded of that one stays too, unless it is in
+   * another mode or tileset now, and so does what is chosen on it.
    * @param map Which map it is.
    * @param ground The scene's ground, as the core gives its bytes.
    */
   show(map: string, scene: Scene, ground: ArrayBuffer, things: readonly PlacedThing[]): void {
-    if (this.#shown?.scene === scene) {
-      if (this.#shown.things === things) return;
-      Object.assign(this.#shown, { things, highlighted: [] });
-      void this.#renderer?.updateThings([this.#camera.x, this.#camera.y]);
-      return;
-    }
     const terrain = readTerrain(ground, scene.left, scene.bottom);
-    const same = map === this.#map;
-    this.#shown = {
-      scene,
-      terrain,
-      things,
-      layers: this.#layers,
-      pathing: (same && this.#shown?.pathing) || null,
-      highlighted: [],
-      marked: null,
-    };
-    if (!same) this.#camera = { ...startOf(things, terrain), ...game };
+    const before = map === this.#map ? this.#shown : null;
+    const now = { scene, terrain, things: byNumber(things) };
+    const looks = ({
+      scene: { mode, tileset },
+      terrain: { columns },
+    }: Pick<Shown, keyof typeof now>) => [mode, tileset, columns > 0].join();
+    const kept = before !== null && looks(before) === looks(now);
+    const sameSize =
+      before?.terrain.columns === terrain.columns && before.terrain.rows === terrain.rows;
+    const shown = kept ? before : { ...this.#empty, layers: this.#layers, ...before };
+    this.#shown = Object.assign(shown, now, { pathing: sameSize ? before.pathing : null });
+    if (!before) this.#camera = { ...startOf(things, terrain), ...game };
     this.#map = map;
-    this.#gl ??= new GlHost(this.canvas, this.#build);
-    this.#gl.make();
+    if (kept) this.#take({ ground: "all", cliffs: true, things: true, marks: true, pathing: true });
+    else {
+      this.#gl ??= new GlHost(this.canvas, this.#build);
+      this.#gl.make();
+    }
     this.move(this.#camera);
+  }
+
+  /** Takes over what an edit of the map changed; what it says of a whole new scene is for `show`. */
+  change(changes: TerrainChanges): void {
+    if (this.#shown) this.#take(takeOver(this.#shown, changes));
+  }
+
+  /** Shows these placed things in place of those it showed: their types look another way. */
+  setThings(things: readonly PlacedThing[]): void {
+    if (!this.#shown) return;
+    this.#shown.things = byNumber(things);
+    this.#take({ ground: null, cliffs: false, things: true, marks: false, pathing: false });
+  }
+
+  #take(changed: Changed): void {
+    void this.#renderer?.take(changed, [this.#camera.x, this.#camera.y]);
   }
 
   /** Which map it shows, as `show` was told; "" for none. */
@@ -154,14 +191,39 @@ export class MapView {
     this.#change("pathing", readPathing(bytes));
   }
 
-  /** Draws a white diamond over each of these things. */
-  highlight(things: readonly PlacedThing[]): void {
-    this.#change("highlighted", things);
+  /** The scene it shows, with what edits have changed; null for none. */
+  get scene(): Scene | null {
+    return this.#shown?.scene ?? null;
   }
 
-  /** Draws the region or camera with this trigger name white; null for none. */
-  mark(ref: string | null): void {
-    this.#change("marked", ref);
+  /** The placed things by their numbers, with what edits have changed. */
+  get things(): ReadonlyMap<number, PlacedThing> {
+    return this.#shown?.things ?? new Map();
+  }
+
+  /** Draws a white diamond over each of the things with these numbers. */
+  highlight(numbers: readonly number[]): void {
+    this.#change("highlighted", numbers);
+  }
+
+  /** Draws a green ring round each of the things with these numbers. */
+  choose(numbers: readonly number[]): void {
+    this.#change("chosen", numbers);
+  }
+
+  /** Draws this region or camera white; null for none. */
+  mark(mark: Mark | null): void {
+    this.#change("marked", mark);
+  }
+
+  /** Draws things half see-through that are not on the map, as they would stand there. */
+  showGhosts(things: readonly PlacedThing[]): void {
+    this.#change("ghosts", things);
+  }
+
+  /** Draws white lines on the ground. */
+  outline(outlines: readonly Outline[]): void {
+    this.#change("outlines", outlines);
   }
 
   /** Where the camera is and looks. */
@@ -177,30 +239,73 @@ export class MapView {
     this.#redraw();
   }
 
+  /** Moves the camera over a rectangle of the map, far enough away to see all of it, but no nearer than it needs to be. */
+  frame(rect: MapRect): void {
+    const to = framed(this.#camera, rect);
+    this.move({ ...to, distance: Math.max(to.distance, Math.min(this.#camera.distance, near)) });
+  }
+
+  /** How many of the map's units a pixel of the page is where the camera looks. */
+  get unitsPerPixel(): number {
+    return unitsPerPixel(this.#camera, this.canvas.clientHeight);
+  }
+
   /** The map's edges; null while there is none. */
   get edges(): MapRect | null {
     return this.#shown && edgesOf(this.#shown.terrain);
   }
 
-  /** What is at a point of the page, given as a mouse event gives it; null while nothing is drawn. */
-  under(at: { clientX: number; clientY: number }): Under | null {
+  /** What is at a point of the page; null while nothing is drawn. */
+  under(at: At): Under | null {
     const { canvas } = this;
     if (!this.#shown || !this.#renderer) return null;
-    const { scene, terrain, things, layers } = this.#shown;
-    const box = canvas.getBoundingClientRect();
-    const scale = canvas.width / Math.max(box.width, 1);
-    const [px, py] = [(at.clientX - box.left) * scale, (at.clientY - box.top) * scale];
+    const { scene, things, layers } = this.#shown;
+    const [px, py] = this.#pixel(at);
     const number = this.#renderer.pickAt(this.#camera, canvas.width, canvas.height, px, py);
-    const { origin, direction } = ray(this.#camera, canvas.width, canvas.height, px, py);
-    const ground = groundPoint(terrain, origin, direction);
+    const ground = this.groundUnder(at);
     const [x, y] = ground ?? [];
     const on = x !== undefined && y !== undefined;
     return {
-      thing: things[number - 1] ?? null,
+      thing: things.get(number) ?? null,
       camera: on && layers.cameras ? cameraAt(scene.cameras, x, y, cameraReach) : null,
       region: on && layers.regions ? regionAt(scene.regions, x, y) : null,
       ground,
     };
+  }
+
+  /** The point of the ground at a point of the page; null off the map, and while there is none. */
+  groundUnder(at: At): [x: number, y: number, z: number] | null {
+    const { width, height } = this.canvas;
+    if (!this.#shown) return null;
+    const { origin, direction } = ray(this.#camera, width, height, ...this.#pixel(at));
+    return groundPoint(this.#shown.terrain, origin, direction);
+  }
+
+  /** How high the ground is at a point of the map. */
+  groundAt(x: number, y: number): number {
+    return this.#shown ? groundAt(this.#shown.terrain, x, y) : 0;
+  }
+
+  /** Gives, for the camera as it is now, where points of the map are on the canvas in the page's pixels; null behind it. */
+  onCanvas(): (x: number, y: number, z: number) => [number, number] | null {
+    const { width, height, clientWidth, clientHeight } = this.canvas;
+    const matrix = viewProjection(this.#camera, width, height);
+    return (x, y, z) => {
+      const [across = 0, up = 0, , far = 0] = vec4.transformMat4(
+        [0, 0, 0, 0],
+        [x, y, z, 1],
+        matrix,
+      );
+      if (far <= 0) return null;
+      return [((across / far + 1) / 2) * clientWidth, ((1 - up / far) / 2) * clientHeight];
+    };
+  }
+
+  // The canvas's own pixel at a point of the page.
+  #pixel({ clientX, clientY }: At): [number, number] {
+    const box = this.canvas.getBoundingClientRect();
+    const scale = this.canvas.width / Math.max(box.width, 1);
+    return [(clientX - box.left) * scale, (clientY - box.top) * scale];
   }
 
   /** The points of the ground at the view's corners, from the top left round. */
@@ -252,10 +357,7 @@ export class MapView {
     };
   };
 
-  #change<Part extends "layers" | "pathing" | "highlighted" | "marked">(
-    part: Part,
-    to: Shown[Part],
-  ): void {
+  #change<Part extends Parameters<MapRenderer["update"]>[0]>(part: Part, to: Shown[Part]): void {
     if (!this.#shown || this.#shown[part] === to) return;
     this.#shown[part] = to;
     this.#renderer?.update(part);

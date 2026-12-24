@@ -17,6 +17,7 @@ import {
   setPosedModel,
 } from "./posed.ts";
 import { program } from "./program.ts";
+import type { SeamlessNormals } from "./seams.ts";
 import { lineIndices } from "./wire.ts";
 
 /** A layer on the card: its textures, null for a map it does not have. */
@@ -41,8 +42,8 @@ export type Drawn = GeosetBuffers & {
   /** What cliffNormals.ts reads of it. */
   positions: Float32Array;
   normals: Float32Array;
-  /** A cliff's normals, every copy's; null until every cliff's model has loaded. */
-  joined: WebGLTexture | null;
+  /** A cliff's normals; null until every cliff's model has loaded. */
+  joined: SeamlessNormals | null;
 };
 
 /** What geosets are drawn with in a frame. */
@@ -124,7 +125,7 @@ export class ModelPass {
     const { geoset, joined } = drawn;
     gl.bindVertexArray(drawn.vao);
     if (joined) {
-      this.bind(modelUnits.normals, joined);
+      this.bind(modelUnits.normals, joined.texture);
       gl.uniform1i(uniforms.vertices ?? null, geoset.positions.length / 3);
     }
     const own = (geoset.solid ? 0 : is.faded) | (joined ? is.joined : 0);

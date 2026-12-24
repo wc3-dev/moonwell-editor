@@ -1,171 +1,152 @@
 /**
- * Regions and cameras as lines on the map: a region's edges in its colour, laid on the ground; a camera as a cross on
- * the point it looks at and a line toward where it stands (its rotation and angle of attack, in degrees, as the game
- * keeps them). The selected one is drawn white. The playable area's and the camera bounds' outlines lie on the ground
- * too.
+ * What the editor draws on the ground: a region's edges in its colour; a camera as a cross on the point it looks at and a line
+ * toward where it stands (its rotation and angle of attack, in degrees, as the game keeps them); the one of them that is
+ * chosen in white; the edges of the playable area and of the camera's bounds; a green ring round each chosen thing, as World
+ * Editor draws it; and in white what a brush covers.
  */
-
 import type { mat4 } from "gl-matrix";
-import type { CameraMark, MapBounds, MapRect, RegionMark } from "../../bridge/index.ts";
-import { groundAt, type Terrain } from "../terrain.ts";
-import { canvasGlsl } from "./canvas.ts";
+import type { CameraMark, MapRect } from "../../bridge/index.ts";
+import type { Mark, Outline, Shown } from "../shown.ts";
+import { groundAt, surfaceAt, type Terrain } from "../terrain.ts";
 import { rgb } from "./color.ts";
-import { program } from "./program.ts";
+import { Corners, FlatPass, type Rgb } from "./flat.ts";
 
-const vertex = `#version 300 es
-precision highp float;
-layout(location = 0) in vec3 position;
-layout(location = 1) in vec3 color;
-uniform mat4 viewProjection;
-out vec3 vColor;
-void main() {
-  vColor = color;
-  gl_Position = viewProjection * vec4(position, 1.0);
-}`;
-
-const fragment = `#version 300 es
-precision highp float;
-in vec3 vColor;
-out vec4 color;
-${canvasGlsl}
-void main() {
-  color = vec4(onCanvas(vColor), 1.0);
-}`;
-
-/** How far apart a region's edge follows the ground, and how high above it. */
+/** How far apart a line follows the ground, and how high above it. */
 const step = 32;
 const lift = 6;
-const playableColor: [number, number, number] = [1, 0.55, 0.1];
-const cameraBoundsColor: [number, number, number] = [0.25, 0.75, 1];
+/** How many sides a ring has. */
+const sides = 40;
+
+const colors = {
+  chosen: [1, 1, 1],
+  camera: [0.95, 0.85, 0.3],
+  playable: [1, 0.55, 0.1],
+  cameraBounds: [0.25, 0.75, 1],
+  ring: [0.1, 1, 0.1],
+} satisfies Record<string, Rgb>;
+
+/** A ring on the ground, and how far it is from its middle. */
+export type Ring = { x: number; y: number; radius: number };
+
+/** What is drawn of the marks. */
+type Part = "regions" | "cameras" | "bounds";
 
 export class MarksLayer {
-  private readonly program: WebGLProgram;
-  private readonly vao: WebGLVertexArrayObject;
-  private readonly buffer: WebGLBuffer;
-  private readonly viewProjection: WebGLUniformLocation | null;
-  private regionCount = 0;
-  private cameraCount = 0;
-  private boundsCount = 0;
-  private selected: string | null = null;
+  private readonly pass: FlatPass<Part | "outlines" | "rings">;
 
-  constructor(
-    private readonly gl: WebGL2RenderingContext,
-    private readonly terrain: Terrain,
-    private readonly regions: readonly RegionMark[],
-    private readonly cameras: readonly CameraMark[],
-    /** The playable area and the camera bounds; null for those of a map without its info. */
-    private readonly bounds: MapBounds | null,
-  ) {
-    this.program = program(gl, vertex, fragment);
-    this.viewProjection = gl.getUniformLocation(this.program, "viewProjection");
-    this.vao = gl.createVertexArray();
-    this.buffer = gl.createBuffer();
-    gl.bindVertexArray(this.vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
-    gl.bindVertexArray(null);
-    this.select(null);
+  constructor(gl: WebGL2RenderingContext) {
+    this.pass = new FlatPass(gl);
   }
 
-  /** Draws the mark whose trigger name is `ref` white, the others in their own colours. */
-  select(ref: string | null): void {
-    this.selected = ref;
-    this.build();
+  /** Draws a map's regions, cameras and bounds, in place of those it drew. */
+  mark({ scene, terrain, marked }: Pick<Shown, "scene" | "terrain" | "marked">): void {
+    const isMarked = (kind: Mark["kind"], number: number) =>
+      marked?.kind === kind && marked.number === number;
+    const regions = new Corners();
+    for (const region of scene.regions) {
+      const own = isMarked("region", region.number) ? colors.chosen : rgb(region.color);
+      addLoop(regions, terrain, edgesOf(region), own);
+    }
+    this.pass.set("regions", regions);
+
+    const cameras = new Corners();
+    for (const camera of scene.cameras) {
+      const own = isMarked("camera", camera.number) ? colors.chosen : colors.camera;
+      addCamera(cameras, terrain, camera, own);
+    }
+    this.pass.set("cameras", cameras);
+
+    const bounds = new Corners();
+    if (scene.bounds) {
+      addLoop(bounds, terrain, edgesOf(scene.bounds.playable), colors.playable);
+      addLoop(bounds, terrain, edgesOf(scene.bounds.camera), colors.cameraBounds);
+    }
+    this.pass.set("bounds", bounds);
   }
 
-  private build(): void {
-    const ref = this.selected;
-    const lines: number[] = [];
-    const push = (x: number, y: number, z: number, color: [number, number, number]) =>
-      lines.push(x, y, z, ...color);
-    const on = (x: number, y: number) => groundAt(this.terrain, x, y) + lift;
-    // A loop's edges, following the ground.
-    const loop = (corners: readonly [number, number][], color: [number, number, number]) => {
-      corners.forEach(([x0, y0], index) => {
-        const [x1, y1] = corners[(index + 1) % corners.length] ?? [x0, y0];
-        const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / step));
-        for (let i = 0; i < steps; i++) {
-          const a = i / steps;
-          const b = (i + 1) / steps;
-          const xa = x0 + (x1 - x0) * a;
-          const ya = y0 + (y1 - y0) * a;
-          const xb = x0 + (x1 - x0) * b;
-          const yb = y0 + (y1 - y0) * b;
-          push(xa, ya, on(xa, ya), color);
-          push(xb, yb, on(xb, yb), color);
-        }
-      });
-    };
-    const outlineOf = (rect: MapRect, color: [number, number, number]) =>
-      loop(
-        [
-          [rect.left, rect.bottom],
-          [rect.right, rect.bottom],
-          [rect.right, rect.top],
-          [rect.left, rect.top],
-        ],
-        color,
-      );
-    for (const region of this.regions) {
-      const color: [number, number, number] = region.ref === ref ? [1, 1, 1] : rgb(region.color);
-      outlineOf(region, color);
-    }
-    this.regionCount = lines.length / 6;
-    for (const camera of this.cameras) {
-      const color: [number, number, number] = camera.ref === ref ? [1, 1, 1] : [0.95, 0.85, 0.3];
-      const z = on(camera.x, camera.y) + camera.z;
-      const size = 48;
-      push(camera.x - size, camera.y, z, color);
-      push(camera.x + size, camera.y, z, color);
-      push(camera.x, camera.y - size, z, color);
-      push(camera.x, camera.y + size, z, color);
-      const yaw = (camera.rotation * Math.PI) / 180;
-      const pitch = (camera.angleOfAttack * Math.PI) / 180;
-      // The eye stands back from the target along the camera's view: the way it looks, reversed.
-      const back = Math.min(camera.distance, 2000);
-      push(camera.x, camera.y, z, color);
-      push(
-        camera.x - Math.cos(yaw) * Math.cos(pitch) * back,
-        camera.y - Math.sin(yaw) * Math.cos(pitch) * back,
-        z - Math.sin(pitch) * back,
-        color,
-      );
-    }
-    this.cameraCount = lines.length / 6 - this.regionCount;
-    if (this.bounds) {
-      outlineOf(this.bounds.playable, playableColor);
-      outlineOf(this.bounds.camera, cameraBoundsColor);
-    }
-    this.boundsCount = lines.length / 6 - this.regionCount - this.cameraCount;
-    const { gl } = this;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.DYNAMIC_DRAW);
+  /** Draws these lines, in place of those it drew. */
+  outline(outlines: readonly Outline[], terrain: Terrain): void {
+    const corners = new Corners();
+    for (const outline of outlines) addLoop(corners, terrain, outline, colors.chosen);
+    this.pass.set("outlines", corners);
   }
 
-  draw(viewProjection: mat4, regions: boolean, cameras: boolean, bounds: boolean): void {
-    const { gl } = this;
-    if (
-      (!regions || this.regionCount === 0) &&
-      (!cameras || this.cameraCount === 0) &&
-      (!bounds || this.boundsCount === 0)
-    )
-      return;
-    gl.useProgram(this.program);
-    gl.uniformMatrix4fv(this.viewProjection, false, viewProjection);
-    gl.disable(gl.BLEND);
-    gl.bindVertexArray(this.vao);
-    if (regions) gl.drawArrays(gl.LINES, 0, this.regionCount);
-    if (cameras) gl.drawArrays(gl.LINES, this.regionCount, this.cameraCount);
-    if (bounds) gl.drawArrays(gl.LINES, this.regionCount + this.cameraCount, this.boundsCount);
-    gl.bindVertexArray(null);
+  /** Draws these rings, in place of those it drew. */
+  ring(rings: readonly Ring[], terrain: Terrain): void {
+    const corners = new Corners();
+    for (const ring of rings) addRing(corners, terrain, ring);
+    this.pass.set("rings", corners);
+  }
+
+  draw(viewProjection: mat4, shown: Record<Part, boolean>): void {
+    const parts = (["regions", "cameras", "bounds"] as const).filter((part) => shown[part]);
+    this.pass.draw(viewProjection, [...parts, "outlines"]);
+    this.pass.draw(viewProjection, ["rings"], "triangles");
   }
 
   dispose(): void {
-    this.gl.deleteBuffer(this.buffer);
-    this.gl.deleteVertexArray(this.vao);
-    this.gl.deleteProgram(this.program);
+    this.pass.dispose();
+  }
+}
+
+const edgesOf = ({ left, bottom, right, top }: MapRect): Outline => [
+  [left, bottom],
+  [right, bottom],
+  [right, top],
+  [left, top],
+];
+
+/** The lines from each point to the next and back to the first, along the ground. */
+export function addLoop(to: Corners, terrain: Terrain, points: Outline, color: Rgb): void {
+  points.forEach(([fromX, fromY], index) => {
+    const [toX, toY] = points[(index + 1) % points.length] ?? [fromX, fromY];
+    const steps = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toY - fromY) / step));
+    const add = (share: number) => {
+      const [x, y] = [fromX + (toX - fromX) * share, fromY + (toY - fromY) * share];
+      to.add(x, y, surfaceAt(terrain, x, y) + lift, color);
+    };
+    for (let at = 0; at < steps; at++) {
+      add(at / steps);
+      add((at + 1) / steps);
+    }
+  });
+}
+
+function addCamera(to: Corners, terrain: Terrain, camera: CameraMark, color: Rgb): void {
+  const { x, y } = camera;
+  const z = groundAt(terrain, x, y) + lift + camera.z;
+  const size = 48;
+  to.add(x - size, y, z, color);
+  to.add(x + size, y, z, color);
+  to.add(x, y - size, z, color);
+  to.add(x, y + size, z, color);
+  const yaw = (camera.rotation * Math.PI) / 180;
+  const pitch = (camera.angleOfAttack * Math.PI) / 180;
+  // The eye stands back from the target along the camera's view: the way it looks, reversed.
+  const back = Math.min(camera.distance, 2000);
+  to.add(x, y, z, color);
+  to.add(
+    x - Math.cos(yaw) * Math.cos(pitch) * back,
+    y - Math.sin(yaw) * Math.cos(pitch) * back,
+    z - Math.sin(pitch) * back,
+    color,
+  );
+}
+
+/** A ring's triangles, each corner on the ground or the water beneath it. A wide ring has a wider band, so it is not a hair. */
+export function addRing(to: Corners, terrain: Terrain, { x, y, radius }: Ring): void {
+  const width = Math.max(4, radius * 0.07);
+  const add = (side: number, far: number) => {
+    const angle = (side / sides) * Math.PI * 2;
+    const [cornerX, cornerY] = [x + Math.cos(angle) * far, y + Math.sin(angle) * far];
+    to.add(cornerX, cornerY, surfaceAt(terrain, cornerX, cornerY) + lift, colors.ring);
+  };
+  for (let side = 0; side < sides; side++) {
+    add(side, radius - width);
+    add(side, radius);
+    add(side + 1, radius);
+    add(side, radius - width);
+    add(side + 1, radius);
+    add(side + 1, radius - width);
   }
 }

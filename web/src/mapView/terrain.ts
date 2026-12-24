@@ -1,13 +1,13 @@
 /**
- * The ground's corners and tiles as the view draws them, read from the core's bytes (`/terrain/ground`), which
- * `groundRules` lays out: corners every 128, row by row from the bottom left.
+ * The ground's corners and tiles as the view draws them, read from the core's bytes (`/terrain/ground`, and `ground` of
+ * `terrain.changes`), which `groundRules` lays out: corners every 128, row by row from the bottom left.
  */
-import { groundRules, type MapRect } from "../bridge/index.ts";
+import { type CornerArea, groundRules, type MapRect } from "../bridge/index.ts";
 
-const { tileSize, layers, quartersAcross, drawn, rampGround } = groundRules;
+const { tileSize, layers, quartersAcross, drawn, rampGround, outside } = groundRules;
 
 /** Bytes before the first corner, those a corner has and those a tile has. */
-const head = 8;
+const head = 16;
 const ofCorner = 3 * 4;
 const ofTile = layers * 2 + 1 + quartersAcross ** 2;
 
@@ -31,18 +31,16 @@ export type Terrain = {
   shadows: Uint8Array;
 };
 
-/** Reads the core's bytes; `left` and `bottom` come from the scene. Throws when they are not of their size. */
-export function readTerrain(buffer: ArrayBuffer, left: number, bottom: number): Terrain {
+/** Some of a terrain, or all of it: `left` and `bottom` are its first corner's column and row. */
+function pieceOf(buffer: ArrayBuffer): Terrain {
   if (buffer.byteLength < head) throw new Error("The terrain is cut short.");
-  const size = new DataView(buffer);
-  const columns = size.getInt32(0, true);
-  const rows = size.getInt32(4, true);
+  // The typed arrays read the machine's order, which is little-endian on every machine WebView2 runs on.
+  const [left = 0, bottom = 0, columns = 0, rows = 0] = new Int32Array(buffer, 0, head / 4);
   const corners = columns * rows;
   const tiles = Math.max(columns - 1, 0) * Math.max(rows - 1, 0);
   if (columns < 0 || rows < 0 || buffer.byteLength !== head + corners * ofCorner + tiles * ofTile) {
     throw new Error("The terrain is not of its size.");
   }
-  // Float32Array reads the machine's order, which is little-endian on every machine WebView2 runs on.
   const floats = (at: number) => new Float32Array(buffer, head + corners * 4 * at, corners);
   const bytes = (at: number, each: number) =>
     new Uint8Array(buffer, head + corners * ofCorner + tiles * at, tiles * each);
@@ -61,16 +59,93 @@ export function readTerrain(buffer: ArrayBuffer, left: number, bottom: number): 
 }
 
 /**
+ * Reads the core's bytes; `left` and `bottom` come from the scene. A map without terrain has none. Throws when they are not of
+ * their size.
+ */
+export function readTerrain(buffer: ArrayBuffer, left: number, bottom: number): Terrain {
+  const some = buffer.byteLength > 0 ? buffer : new ArrayBuffer(head);
+  return { ...pieceOf(some), left, bottom };
+}
+
+/** What a patch changed: its corners, and whether one of its tiles is drawn another way, or lies in other dark. */
+export type Patch = { area: CornerArea; tiles: boolean; dark: boolean };
+
+/** Writes the core's bytes of some corners, and of the tiles between them, into a terrain. */
+export function patchTerrain(terrain: Terrain, buffer: ArrayBuffer): Patch {
+  const piece = pieceOf(buffer);
+  const { left, bottom, columns, rows } = piece;
+  const area = { left, bottom, right: left + columns - 1, top: bottom + rows - 1 };
+  if (left < 0 || bottom < 0 || area.right >= terrain.columns || area.top >= terrain.rows) {
+    throw new Error("The change is not of this terrain.");
+  }
+  const [across, wide] = [Math.max(columns - 1, 0), terrain.columns - 1];
+  const corners = { width: columns, wide: terrain.columns, at: bottom * terrain.columns + left };
+  const tiles = (each: number) => ({
+    width: across * each,
+    wide: wide * each,
+    at: (bottom * wide + left) * each,
+  });
+  const quarters = {
+    width: across * quartersAcross,
+    wide: wide * quartersAcross,
+    at: (bottom * quartersAcross * wide + left) * quartersAcross,
+  };
+  for (const part of ["ground", "relief", "water"] as const) {
+    writeRows(piece[part], terrain[part], corners);
+  }
+  const layered = writeRows(piece.layers, terrain.layers, tiles(layers * 2));
+  const flags = writeRows(piece.tiles, terrain.tiles, tiles(1));
+  const shaded = writeRows(piece.shadows, terrain.shadows, quarters);
+  return { area, tiles: (layered | flags) !== 0, dark: (flags & outside) !== 0 || shaded !== 0 };
+}
+
+/** Writes rows of `width` into those of `wide`, from `at` on; gives every bit that is another one than before. */
+function writeRows<Numbers extends Float32Array | Uint8Array>(
+  from: Numbers,
+  to: Numbers,
+  { width, wide, at }: { width: number; wide: number; at: number },
+): number {
+  let changed = 0;
+  for (let index = 0; index < from.length; index++) {
+    const place = at + Math.floor(index / width) * wide + (index % width);
+    const value = from[index] ?? 0;
+    changed |= (to[place] ?? 0) ^ value;
+    to[place] = value;
+  }
+  return changed;
+}
+
+/** All of a terrain's corners. */
+export function wholeOf({ columns, rows }: Pick<Terrain, "columns" | "rows">): CornerArea {
+  return { left: 0, bottom: 0, right: columns - 1, top: rows - 1 };
+}
+
+/** An area with the corners around it too, as far as the terrain goes. */
+export function widened(area: CornerArea, terrain: Pick<Terrain, "columns" | "rows">): CornerArea {
+  return {
+    left: Math.max(area.left - 1, 0),
+    bottom: Math.max(area.bottom - 1, 0),
+    right: Math.min(area.right + 1, terrain.columns - 1),
+    top: Math.min(area.top + 1, terrain.rows - 1),
+  };
+}
+
+/**
  * How the ground is lit at every corner, two numbers each: the fall over the two tiles to its left and right, and over
  * the two below and above it. The ground's own height always counts; a cliff level's step only along an edge where a
  * tile is drawn as ground, so the ground by a cliff is lit as if the cliff were not there. Along the edges of a ramp's
  * tiles the ground's own height counts once more than the ramp's slope, as the game has it (seen in 3.0.1, Classic
  * graphics, on made-up ramps and four of the install's maps).
+ * @param area Which corners to work out; all of them without it.
+ * @param falls Where to write them.
  */
-export function slopes(terrain: Terrain): Float32Array {
+export function slopes(
+  terrain: Terrain,
+  area = wholeOf(terrain),
+  falls: Float32Array = new Float32Array(terrain.columns * terrain.rows * 2),
+): Float32Array {
   const { columns, rows, ground, relief, tiles } = terrain;
   const across = columns - 1;
-  const falls = new Float32Array(columns * rows * 2);
   const flagsOf = (column: number, row: number) =>
     column >= 0 && row >= 0 && column < across && row < rows - 1
       ? (tiles[row * across + column] ?? 0)
@@ -81,19 +156,23 @@ export function slopes(terrain: Terrain): Float32Array {
     const whole = (ground[from] ?? 0) - (ground[to] ?? 0);
     return (flags & rampGround) !== 0 ? own + whole : (flags & drawn) !== 0 ? whole : own;
   };
-  for (let row = 0; row < rows; row++) {
-    for (let column = 0; column < columns; column++) {
+  for (let row = area.bottom; row <= area.top; row++) {
+    for (let column = area.left; column <= area.right; column++) {
       const at = row * columns + column;
-      if (column < across) {
-        const step = fall(at, at + 1, flagsOf(column, row) | flagsOf(column, row - 1));
-        falls[at * 2] = (falls[at * 2] ?? 0) + step;
-        falls[at * 2 + 2] = (falls[at * 2 + 2] ?? 0) + step;
-      }
-      if (row < rows - 1) {
-        const step = fall(at, at + columns, flagsOf(column, row) | flagsOf(column - 1, row));
-        falls[at * 2 + 1] = (falls[at * 2 + 1] ?? 0) + step;
-        falls[(at + columns) * 2 + 1] = (falls[(at + columns) * 2 + 1] ?? 0) + step;
-      }
+      const [toLeft, toRight] = [
+        flagsOf(column - 1, row) | flagsOf(column - 1, row - 1),
+        flagsOf(column, row) | flagsOf(column, row - 1),
+      ];
+      const [below, over] = [
+        flagsOf(column, row - 1) | flagsOf(column - 1, row - 1),
+        flagsOf(column, row) | flagsOf(column - 1, row),
+      ];
+      falls[at * 2] =
+        (column > 0 ? fall(at - 1, at, toLeft) : 0) +
+        (column < across ? fall(at, at + 1, toRight) : 0);
+      falls[at * 2 + 1] =
+        (row > 0 ? fall(at - columns, at, below) : 0) +
+        (row < rows - 1 ? fall(at, at + columns, over) : 0);
     }
   }
   return falls;
@@ -119,6 +198,16 @@ export function groundAt(terrain: Terrain, x: number, y: number): number {
     (1 - fy) * ((1 - fx) * at(i, j) + fx * at(right, j)) +
     fy * ((1 - fx) * at(i, top) + fx * at(right, top))
   );
+}
+
+/** The ground's height at a point, or the water's surface where that is higher. */
+export function surfaceAt(terrain: Terrain, x: number, y: number): number {
+  const { columns, rows, left, bottom, water } = terrain;
+  const nearest = (at: number, from: number, count: number) =>
+    Math.min(Math.max(Math.round((at - from) / tileSize), 0), count - 1);
+  const level = water[nearest(y, bottom, rows) * columns + nearest(x, left, columns)];
+  const ground = groundAt(terrain, x, y);
+  return level === undefined || Number.isNaN(level) ? ground : Math.max(ground, level);
 }
 
 /** The map's edges: its outermost corners. */

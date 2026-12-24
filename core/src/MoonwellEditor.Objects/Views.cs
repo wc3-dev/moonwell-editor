@@ -71,7 +71,10 @@ public sealed record ChainLink(string Name, string Id);
 /// <param name="Category">The metadata's category (<c>stats</c>).</param>
 /// <param name="Sort">World Editor's sort key within the category.</param>
 /// <param name="Type">The kind of value.</param>
-/// <param name="Choice">For a <c>choice</c> field, the key of its list of values; null for other types.</param>
+/// <param name="Choice">
+/// The key of its list of values (<c>gameData.choices</c>): a <c>choice</c> field's, or that of a text World Editor offers a
+/// list for; null for none.
+/// </param>
 /// <param name="ListOf">For an <c>objectList</c> or <c>objectRef</c> field, what it holds; null for other types.</param>
 /// <param name="Level">
 /// The level (variation for a doodad), from 1, for a per-level field; 0 for any other field.
@@ -107,6 +110,11 @@ public sealed record ChainLink(string Name, string Id);
 /// The most characters World Editor's box takes for the text (a tooltip's 2048, an extended tooltip's 8191); null for
 /// none.
 /// </param>
+/// <param name="FileNames">
+/// How World Editor shows the file that <paramref name="Value"/> is: by the standard objects that have it ("Paladin, Admiral
+/// Proudmoore, ..."); null when no object does, or the field holds no file.
+/// </param>
+/// <param name="BaseFileNames">The same for <paramref name="Base"/>.</param>
 public sealed record FieldView(
     string Id,
     string Label,
@@ -121,8 +129,15 @@ public sealed record FieldView(
     bool Changed,
     bool Skin,
     string? Warning,
-    IReadOnlyDictionary<GraphicsMode, string>? Modes,
+    IReadOnlyDictionary<GraphicsMode, ModeValue>? Modes,
     AssetKind? Asset = null,
     string? Meta = null,
     int Data = 0,
-    int? MaxLength = null);
+    int? MaxLength = null,
+    string? FileNames = null,
+    string? BaseFileNames = null);
+
+/// <summary>A field's standard value in one graphics mode.</summary>
+/// <param name="Value">The value.</param>
+/// <param name="FileNames">How World Editor shows the file that it is (<see cref="FieldView.FileNames"/>).</param>
+public sealed record ModeValue(string Value, string? FileNames);

@@ -63,6 +63,11 @@ public sealed record HdWater(
 /// <param name="Outside">The model for a corner of land between water (<c>shoreOCFile</c>).</param>
 public sealed record ShoreLook(string Straight, string Inside, string Outside);
 
+/// <summary>Where a map's water is.</summary>
+/// <param name="Height">The height it stands at where its own height is 0 (the row's <c>height</c> × 128).</param>
+/// <param name="Impassable">Whether nothing goes in it: Outland's is an abyss (the row's <c>impassable</c>).</param>
+public readonly record struct MapWater(float Height, bool Impassable = false);
+
 /// <summary>A map's water, from the row <c>TerrainArt\Water.slk</c> has for its tileset's shallow water.</summary>
 public static class Water
 {
@@ -95,9 +100,12 @@ public static class Water
             info != null && info.MapFlags.HasFlag(MapFlags.HasWaterTintingColor) ? info.WaterTintingColor.ToArgb() : -1);
     }
 
-    /// <summary>The height a map's water stands at where its own height is 0: the row's <c>height</c> × 128.</summary>
-    public static float Level(MapEnvironment terrain, IGameFiles files) =>
-        Number(Row(terrain, files, GraphicsMode.Sd), "height", -0.7f) * 128f;
+    /// <summary>Where a map's water is.</summary>
+    public static MapWater On(MapEnvironment terrain, IGameFiles files)
+    {
+        var row = Row(terrain, files, GraphicsMode.Sd);
+        return new MapWater(Number(row, "height", -0.7f) * 128f, Number(row, "impassable", 0) != 0);
+    }
 
     // The tileset's shallow water: a row of the table a graphics mode has of its own, whose colours are others, else of
     // Classic's.

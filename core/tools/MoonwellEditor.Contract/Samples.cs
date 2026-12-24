@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using MoonwellEditor.Core;
 
 namespace MoonwellEditor.Contract;
@@ -13,21 +14,25 @@ public static class Samples
     /// <summary>The path the samples' map has, wherever it was when they were recorded.</summary>
     private const string MapPath = @"C:\Maps\Sample";
 
+    // The same for the settings, and for a map that was opened once and is gone.
+    private const string SettingsPath = @"C:\Users\name\.moonwell";
+    private const string GoneMap = @"C:\Maps\Gone.w3x";
+
     /// <summary>Each conversation's text by its name.</summary>
     /// <param name="root">The repository's folder.</param>
     public static async Task<IReadOnlyDictionary<string, string>> Record(string root) => new Dictionary<string, string>
     {
-        ["edit-a-unit"] = await Conversation(root, "we-heavy", async page =>
+        ["start"] = await Conversation(root, "we-heavy", "settings", Start),
+        ["edit-a-unit"] = await Conversation(root, "we-heavy", null, async page =>
         {
-            await page.Ask("gameData.state");
-            await page.Ask("map.current");
-            await page.Ask("map.startup");
+            await Start(page);
             await page.Ask("map.ask", new { archive = false });
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
+            await page.Ask("gameData.choices");
             await Look();
-            await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "lots" });
-            await page.Ask("objects.set", new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value = "500" });
+            await page.Ask("objects.set", Life("lots"));
+            await page.Ask("objects.set", Life("500"));
             await Look();
             await page.Ask("map.ask", new { archive = false });
             await page.Ask("map.open", new { path = MapPath, discard = false });
@@ -43,18 +48,101 @@ public static class Samples
             {
                 await page.Ask("objects.tree", new { kind = "unit" });
                 await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
+                await page.Ask("objects.usedBy", new { kind = "unit", id = "hfoo" });
+                await page.Ask("objects.tree", new { kind = "ability" });
             }
         }),
-        ["look-at-a-map"] = await Conversation(root, "small-terrain", async page =>
+        ["make-an-object"] = await Conversation(root, "we-heavy", null, async page =>
         {
-            await page.Ask("gameData.state");
-            await page.Ask("map.current");
-            await page.Ask("map.startup");
+            await Start(page);
+            await page.Ask("map.ask", new { archive = false });
+            await page.Ask("map.open", new { path = MapPath, discard = false });
+            await LookAtTheMap(page);
+            await page.Ask("gameData.choices");
+            foreach (var kind in new[] { "unit", "item", "destructable", "doodad", "ability", "buff", "upgrade" })
+            {
+                await page.Ask("objects.tree", new { kind });
+            }
+
+            var paladin = new { kind = "unit", id = "Hpal" };
+            await page.Ask("objects.object", paladin);
+            await page.Ask("objects.usedBy", paladin);
+            await page.Ask("objects.object", new { kind = "ability", id = "AHhb" });
+            await page.Ask("objects.usedBy", new { kind = "ability", id = "AHhb" });
+            await page.Ask("objects.nextId", paladin);
+            await page.Ask("objects.create", new { kind = "unit", baseId = "Hpal", id = "hfoo" });
+            var made = new { kind = "unit", id = "H00X" };
+            await page.Ask("objects.create", new { made.kind, baseId = "Hpal", made.id });
+            await Look();
+            await page.Ask("objects.delete", made);
+            await Look();
+
+            // The page asks for the object that shows, which is the other one just before and after the change.
+            async Task Look()
+            {
+                foreach (var kind in new[] { "unit", "ability", "upgrade" })
+                {
+                    await page.Ask("objects.tree", new { kind });
+                }
+
+                foreach (var hero in new[] { paladin, made })
+                {
+                    await page.Ask("objects.object", hero);
+                    await page.Ask("objects.usedBy", hero);
+                }
+            }
+        }),
+        ["look-at-a-map"] = await Conversation(root, "small-terrain", null, async page =>
+        {
+            await Start(page);
             await page.Ask("map.open", new { path = MapPath, discard = false });
             await LookAtTheMap(page);
             await page.Load("/terrain/pathing", "");
         }),
+        ["edit-the-terrain"] = await Conversation(root, "small-terrain", null, async page =>
+        {
+            await Start(page);
+            await page.Ask("map.open", new { path = MapPath, discard = false });
+            await LookAtTheMap(page);
+            await page.Ask("terrain.palette", new { mode = "de" });
+            await page.Ask("terrain.players");
+            var brush = new { shape = "circle", size = 2, strength = 64 };
+            var raise = new { stroke = 1, tool = "raise", points = new[] { new { x = 0, y = 0 } }, brush };
+            await page.Ask("terrain.stroke", raise);
+            await page.Ask("terrain.changes", new { since = 0, mode = "de" });
+            await page.Ask("terrain.stroke", raise);
+            await page.Ask("terrain.changes", new { since = 1, mode = "de" });
+            await page.Ask("terrain.stroke", new { stroke = 2, tool = "cliffUp", points = new[] { new { x = 256, y = 0 } }, brush });
+            await page.Ask("terrain.changes", new { since = 2, mode = "de" });
+            await page.Ask("map.undo");
+            await page.Ask("terrain.changes", new { since = 3, mode = "de" });
+            await page.Ask("terrain.place", new
+            {
+                kind = "startLocation", typeId = "sloc", owner = 0, spots = new[] { new { x = 128, y = 128 } },
+            });
+            await page.Ask("terrain.changes", new { since = 4, mode = "de" });
+            await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 256, top = 128 });
+            await page.Ask("terrain.changes", new { since = 5, mode = "de" });
+            await page.Ask("terrain.properties", new { number = 999 });
+            await page.Ask("map.save");
+        }),
     };
+
+    private static object Life(string value) =>
+        new { kind = "unit", id = "hfoo", values = new[] { new { field = "uhpm", level = 0, value } } };
+
+    // What a page asks before anything is open.
+    private static async Task Start(Page page)
+    {
+        await page.Ask("settings.files");
+        await page.Ask("terminal.closeAll");
+        await page.Ask("window.state");
+        await page.Ask("window.about");
+        await page.Ask("gameData.state");
+        await page.Ask("map.current");
+        await page.Ask("settings.recentMaps");
+        await page.Ask("map.startup");
+    }
 
     // What the page a map opens on asks.
     private static async Task LookAtTheMap(Page page)
@@ -64,22 +152,48 @@ public static class Samples
         await page.Ask("terrain.things", new { mode = "de" });
     }
 
-    private static async Task<string> Conversation(string root, string fixture, Func<Page, Task> talk)
+    // The settings are a copy of a fixture's, or none at all.
+    private static async Task<string> Conversation(string root, string fixture, string? settings, Func<Page, Task> talk)
     {
         var fixtures = Path.Combine(root, "tests", "fixtures");
         var folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Contract", Guid.NewGuid().ToString("N"));
         var map = Path.Combine(folder, "Sample");
+        var home = Path.Combine(folder, ".moonwell");
         Directory.CreateDirectory(map);
         try
         {
+            if (settings != null)
+            {
+                Directory.CreateDirectory(Path.Combine(home, "themes"));
+                foreach (var file in new[] { "settings.json", "hotkeys.json", "themes/mine.json" })
+                {
+                    File.Copy(Path.Combine(fixtures, settings, file), Path.Combine(home, file));
+                }
+
+                var state = JsonSerializer.Serialize(new { recentMaps = new[] { map, GoneMap } });
+                File.WriteAllText(Path.Combine(home, "state.json"), state);
+            }
+
             foreach (var file in Directory.EnumerateFiles(Path.Combine(fixtures, fixture)))
             {
                 File.Copy(file, Path.Combine(map, Path.GetFileName(file)));
             }
 
             var export = Path.Combine(fixtures, "mini-export", "war3.w3mod");
-            using var core = new EditorCore(new EditorHost { CacheFolder = folder, GameExport = export });
-            var page = new Page(core, map, export);
+            using var core = new EditorCore(new EditorHost
+            {
+                SettingsFolder = home,
+                CacheFolder = folder,
+                GameExport = export,
+                Version = "0.1.0",
+                Browser = "143.0.3650.80",
+            });
+            var page = new Page(core, map, new Dictionary<string, string>
+            {
+                [map] = MapPath,
+                [home] = SettingsPath,
+                [export] = @"C:\Warcraft III",
+            });
             core.Told += page.Hear;
             await core.Start();
             await talk(page);
@@ -92,7 +206,10 @@ public static class Samples
     }
 
     /// <summary>The page's end of a conversation, which writes down both.</summary>
-    private sealed class Page(EditorCore core, string map, string export)
+    /// <param name="core">The core.</param>
+    /// <param name="map">The real path of the samples' map.</param>
+    /// <param name="paths">The path to write in place of each real one.</param>
+    private sealed class Page(EditorCore core, string map, IReadOnlyDictionary<string, string> paths)
     {
         private readonly List<string> _lines = [];
 
@@ -133,11 +250,15 @@ public static class Samples
         /// <summary>One line for each message, in the order they came, with nothing of this computer in them.</summary>
         public string Text()
         {
-            var text = string.Join(",\n", _lines.Select(line => "  " + JsonNode.Parse(line)!.ToJsonString()))
-                .Replace(Json(map), Json(MapPath))
-                .Replace(Json(export), Json(@"C:\Warcraft III"));
-            text = System.Text.RegularExpressions.Regex.Replace(
-                text, @"\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}", "2026-12-23 12-00-00");
+            var text = string.Join(",\n", _lines.Select(line => "  " + JsonNode.Parse(line)!.ToJsonString()));
+            foreach (var (real, path) in paths)
+            {
+                // A file's text that is JSON itself has it written twice over.
+                text = text.Replace(Json(Json(real)), Json(Json(path))).Replace(Json(real), Json(path));
+            }
+
+            text = Regex.Replace(text, @"\d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}", "2026-12-23 12-00-00");
+            text = Regex.Replace(text, "(?<=\"dotNet\":\")[^\"]+", "10.0.1");
             return $"[\n{text}\n]\n";
         }
 

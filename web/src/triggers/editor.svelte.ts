@@ -1,0 +1,388 @@
+import {
+  type CardMove,
+  type CardPlace,
+  type CardView,
+  type CatalogView,
+  errorText,
+  FromMap,
+  type FunctionKind,
+  type FunctionPlace,
+  type FunctionView,
+  type MapInfo,
+  type ParameterChoices,
+  part,
+  type TreeItem,
+  type TriggerItemKind,
+  type TriggerOptions,
+  type TriggerTree,
+  type TriggerView,
+  type VariableInput,
+} from "../bridge/index.ts";
+import type { MenuItem, MenuPlace, Shell } from "../controls/index.ts";
+import type { ObjectLists } from "../lists/index.ts";
+import type { ScriptEditor } from "../scripts/index.ts";
+import { FunctionActions } from "./functionActions.ts";
+import type { View } from "./layout.ts";
+import { actedOn, type TreeRow, treeRows, type Zone } from "./tree.ts";
+
+const messages = part("triggers");
+
+/** A dialog of the page, by what it is for. One is open at a time. */
+export type Dialog = {
+  /** The place that a function is picked for. */
+  adding?: { trigger: number; kind: FunctionKind; place: FunctionPlace };
+  /** The function that another is picked in place of. */
+  changing?: { trigger: number; function: FunctionView };
+  /** The parameters that are open, each inside the one before it. */
+  parameters?: { trigger: number; paths: string[] };
+  /** The id of the variable that shows. */
+  variable?: number;
+  /** The item it asks whether to delete. */
+  deleting?: TreeItem;
+};
+
+/** What the page keeps of one map while it is open. It has no `$derived`, which would end with the page that read it first. */
+class Here {
+  /** The item selected and the category it is in, which stays when the item goes; null until one is. */
+  selected = $state.raw<{ id: number; category: number | null } | null>(null);
+  /** Where the user is. The one selection shows strong there and faint on the other side. */
+  zone = $state.raw<Zone>("tree");
+  /** What the tree is filtered by. */
+  filter = $state("");
+  /** The categories the user opened or closed. The others are as World Editor has them. */
+  toggled = $state<Record<number, boolean>>({});
+  /** The triggers whose comment has a box though there is none yet. */
+  commenting = $state<Record<number, boolean>>({});
+  dialog = $state.raw<Dialog>({});
+  menu = $state.raw<{ items: MenuItem[]; at: MenuPlace } | null>(null);
+  /** The item whose name is in a box to change, in its row or on its card, which clicking away does not change. */
+  renaming = $state.raw<{ id: number; zone: Zone } | null>(null);
+  /** The kind of the function copied last, which the core keeps with the map. */
+  copied = $state.raw<{ map: MapInfo; kind: FunctionKind } | null>(null);
+  /** Cards that were moved or folded, until the core's answer has them so. */
+  moved = $state.raw<Map<number, CardPlace> | null>(null);
+  /** A card the grid is to bring into view. */
+  flyTo = $state.raw<number | null>(null);
+  /** How the grid of each category was left. */
+  readonly views = new Map<number, { view: View; columns: number }>();
+}
+
+/** The category whose grid shows, with its cards. */
+export type Shown = { category: number; cards: CardView[] };
+
+/** The trigger editor: the map's triggers in a tree, and a category's cards on a grid. */
+export class TriggerEditor {
+  readonly lists: ObjectLists;
+  readonly functions = new FunctionActions(this);
+  readonly #shell: Shell;
+  readonly #scripts: ScriptEditor;
+  readonly #catalogs: FromMap<object, CatalogView>;
+  readonly #cards: FromMap<{ category: number }, CardView[]>;
+  readonly #choices: FromMap<{ trigger: number; path: string }, ParameterChoices>;
+  #last: Shown | null = null;
+
+  readonly #path = $derived.by(() => this.#shell.map?.info.path);
+
+  /** What the user has open and selected here. Another map starts anew. */
+  readonly here: Here = $derived.by(() => {
+    void this.#path;
+    return new Here();
+  });
+
+  /** The game's functions; null until they are there. */
+  readonly catalog: CatalogView | null = $derived.by(() => this.#catalogs.get({}));
+
+  /** The icon of each category of functions. */
+  readonly icons: ReadonlyMap<string, string> = $derived.by(
+    () => new Map(this.catalog?.categories.map(({ key, icon }) => [key, icon])),
+  );
+
+  readonly #titles: ReadonlyMap<string, string> = $derived.by(
+    () => new Map(this.catalog?.functions.map((each) => [`${each.kind} ${each.name}`, each.title])),
+  );
+
+  /** The item selected. When it is gone it is its category, else the map itself, as at first. Null until the tree is there. */
+  readonly item: TreeItem | null = $derived.by(() => {
+    const { selected } = this.here;
+    const { items } = this.#scripts;
+    const [root] = items.values();
+    return items.get(selected?.id ?? -1) ?? items.get(selected?.category ?? -1) ?? root ?? null;
+  });
+
+  /** The category whose grid shows: the one selected, or the one the item selected is in. Null for the map's own script. */
+  readonly category: number | null = $derived.by(() => {
+    const { item } = this;
+    if (!item || item.kind === "root") return null;
+    return item.kind === "category" ? item.id : item.parent;
+  });
+
+  /** That category's cards. Until they are there it is the grid before, so the page does not blink. */
+  readonly shown: Shown | null = $derived.by(() => {
+    const { category } = this;
+    if (category === null) {
+      this.#last = null;
+      return null;
+    }
+    const cards = this.#cards.get({ category });
+    if (cards) this.#last = { category, cards: withPlaces(cards, this.here.moved) };
+    return this.#last;
+  });
+
+  /** The rows of the tree. */
+  readonly rows: TreeRow[] = $derived.by(() =>
+    treeRows(this.tree?.items ?? [], this.isOpen, this.here.filter),
+  );
+
+  constructor(shell: Shell, lists: ObjectLists, scripts: ScriptEditor) {
+    this.#shell = shell;
+    this.lists = lists;
+    this.#scripts = scripts;
+    this.#catalogs = new FromMap(shell, [], () => messages.catalog());
+    // The sentences have the names of objects, and of what is on the map.
+    const parts = ["triggers", "objects", "terrain"];
+    this.#cards = new FromMap(shell, parts, messages.cards);
+    this.#choices = new FromMap(shell, parts, messages.choices);
+  }
+
+  get tree(): TriggerTree | null {
+    return this.#scripts.tree;
+  }
+
+  /** Whether the triggers cannot be edited; the tree says why. */
+  get readOnly(): boolean {
+    return this.tree?.problem !== null;
+  }
+
+  /** Why the triggers cannot be shown; "" when they can. */
+  get problem(): string {
+    const { category } = this;
+    const cards = category === null ? "" : this.#cards.problem({ category });
+    return this.#scripts.problem || this.#catalogs.problem({}) || cards;
+  }
+
+  readonly isOpen = (item: TreeItem): boolean => this.here.toggled[item.id] ?? item.expanded;
+
+  itemOf(id: number): TreeItem | undefined {
+    return this.#scripts.items.get(id);
+  }
+
+  /** A card of the grid that shows; undefined when it has none of the item. */
+  cardOf(id: number): CardView | undefined {
+    return this.shown?.cards.find((card) => card.id === id);
+  }
+
+  /** A trigger of the grid that shows; null when it has none. */
+  triggerOf(id: number): TriggerView | null {
+    return this.cardOf(id)?.trigger ?? null;
+  }
+
+  /** A function's title after its category's, such as `Unit - Kill Unit`. */
+  titleOf({ kind, name, title }: FunctionView): string {
+    return this.#titles.get(`${kind} ${name}`) ?? title;
+  }
+
+  /** What a parameter of a trigger can be set to; null until it is there. */
+  choicesOf(trigger: number, path: string): ParameterChoices | null {
+    return this.#choices.get({ trigger, path });
+  }
+
+  /** Why the core cannot say what it can be set to; "" when it can. */
+  choicesProblem(trigger: number, path: string): string {
+    return this.#choices.problem({ trigger, path });
+  }
+
+  /** Whether the core has said what it can be set to, or why it cannot. */
+  knowsChoices(trigger: number, path: string): boolean {
+    return this.choicesOf(trigger, path) !== null || this.choicesProblem(trigger, path) !== "";
+  }
+
+  /** Shows a short message in the status bar. */
+  warn(text: string): void {
+    this.#shell.say(text, { warn: true });
+  }
+
+  /** Waits for an edit until the page shows it. Gives why the core refused it, or null. */
+  async done(edit: Promise<unknown>): Promise<string | null> {
+    try {
+      await edit;
+      const { category } = this;
+      const cards = category === null ? null : this.#cards.caughtUp({ category });
+      await Promise.all([this.#scripts.caughtUp(), cards]);
+      return null;
+    } catch (error) {
+      return errorText(error);
+    }
+  }
+
+  /** The same, and says it. True when the edit worked. */
+  async edit(edit: Promise<unknown>): Promise<boolean> {
+    const refused = await this.done(edit);
+    if (refused !== null) this.warn(refused);
+    return refused === null;
+  }
+
+  // Selecting.
+
+  /** Selects an item, and opens the categories it is in. With `fly` the grid goes to its card. */
+  readonly select = (id: number, fly = false): void => {
+    const item = this.itemOf(id);
+    if (!item) return;
+    const { here } = this;
+    here.selected = { id, category: item.kind === "category" ? id : item.parent };
+    let around = this.itemOf(item.parent ?? -1);
+    while (around && around.kind !== "root") {
+      here.toggled[around.id] = true;
+      around = this.itemOf(around.parent ?? -1);
+    }
+    if (fly && this.category !== id) here.flyTo = id;
+  };
+
+  /** Lets go of the card selected: the category that shows is selected then. */
+  readonly letGo = (): void => {
+    const category = this.itemOf(this.category ?? -1);
+    if (category?.kind === "category") this.select(category.id);
+  };
+
+  toggle(item: TreeItem): void {
+    this.here.toggled[item.id] = !this.isOpen(item);
+  }
+
+  /** What a rename or a delete acts on, where the user is; null for nothing. */
+  get acted(): TreeItem | null {
+    return this.readOnly ? null : actedOn(this.item, this.here.zone, this.category);
+  }
+
+  // The tree's items.
+
+  /** Makes a new item in the category selected, or beside the item selected, and selects it. */
+  readonly add = async (kind: TriggerItemKind): Promise<void> => {
+    const { item } = this;
+    if (!item) return;
+    const holds = item.kind === "category" || item.kind === "root";
+    const parent = holds ? item.id : (item.parent ?? 0);
+    const adding =
+      kind === "variable"
+        ? messages.addVariable({ parent, variable: this.#newVariable() })
+        : messages.add({ kind, parent });
+    if (await this.edit(adding)) this.select(await adding, true);
+  };
+
+  /** A whole number, with the first free name. */
+  #newVariable(): VariableInput {
+    const items = this.tree?.items ?? [];
+    const taken = new Set(items.map(({ name }) => name.toLowerCase()));
+    let number = 1;
+    const name = () => `Variable_${String(number).padStart(3, "0")}`;
+    while (taken.has(name().toLowerCase())) number++;
+    return { name: name(), type: "integer", isArray: false, size: 1, initial: "" };
+  }
+
+  /** Has the name of an item typed, where the user is. */
+  startRename(item: TreeItem): void {
+    const { zone } = this.here;
+    this.here.renaming = { id: item.id, zone };
+  }
+
+  /** Gives the item renamed the name typed; null when the user gave it up. */
+  async renamed(id: number, name: string | null): Promise<void> {
+    if (this.here.renaming?.id !== id) return;
+    this.here.renaming = null;
+    const typed = name?.trim();
+    if (typed && typed !== this.itemOf(id)?.name)
+      await this.edit(messages.rename({ id, name: typed }));
+  }
+
+  askDelete(item: TreeItem): void {
+    this.here.dialog = { deleting: item };
+  }
+
+  async delete({ id }: TreeItem): Promise<void> {
+    this.closeDialog();
+    await this.edit(messages.delete({ id }));
+  }
+
+  readonly closeDialog = (): void => {
+    this.here.dialog = {};
+  };
+
+  /** Moves an item to a place of a category, which opens. */
+  async move(id: number, parent: number, index: number): Promise<void> {
+    this.here.toggled[parent] = true;
+    await this.edit(messages.move({ id, parent, index }));
+  }
+
+  /** Opens a script in the script editor. */
+  readonly openScript = (id: number): void => this.#scripts.open(id);
+
+  setOptions(id: number, options: TriggerOptions): Promise<boolean> {
+    return this.edit(messages.setOptions({ id, options }));
+  }
+
+  setCode(id: number, code: string): Promise<boolean> {
+    return this.edit(messages.setCode({ id, code }));
+  }
+
+  /** Changes the map's own script, or the comment on it. */
+  setHeader(change: { comment?: string; code?: string }): Promise<boolean> {
+    return this.edit(messages.setHeader(change));
+  }
+
+  /** Changes a variable. Gives why it was refused, or null. */
+  setVariable(id: number, variable: VariableInput): Promise<string | null> {
+    return this.done(messages.setVariable({ id, variable }));
+  }
+
+  // The cards' places.
+
+  readonly movedCards = (places: CardMove[]): Promise<void> =>
+    this.#place(places, null, messages.setPlaces({ places }));
+
+  /** Folds or unfolds a card. The others keep the places they are at. */
+  readonly fold = (id: number, folded: boolean, places: CardMove[]): Promise<void> =>
+    this.#place(places, { id, folded }, messages.setFolded({ id, folded, places }));
+
+  // The cards stand where they were put at once: on a large grid the core's answer takes a moment.
+  async #place(
+    places: CardMove[],
+    fold: { id: number; folded: boolean } | null,
+    sent: Promise<unknown>,
+  ): Promise<void> {
+    const { here } = this;
+    const folded = (id: number) =>
+      fold?.id === id ? fold.folded : (this.cardOf(id)?.place?.folded ?? false);
+    const moved = new Map(places.map(({ id, x, y }) => [id, { x, y, folded: folded(id) }]));
+    here.moved = moved;
+    await this.edit(sent);
+    if (here.moved === moved) here.moved = null;
+  }
+
+  // What was copied goes with the map: read again, it has nothing copied.
+
+  /** The kind of the function copied, which a paste adds; null for none. */
+  get copied(): FunctionKind | null {
+    const { copied } = this.here;
+    return copied && copied.map === this.#shell.map?.info ? copied.kind : null;
+  }
+
+  set copied(kind: FunctionKind | null) {
+    const map = this.#shell.map?.info;
+    this.here.copied = map && kind ? { map, kind } : null;
+  }
+
+  get pick(): Shell["pick"] {
+    return this.#shell.pick;
+  }
+
+  /** The first key of a command, as a menu shows it. */
+  keyOf(command: string): string {
+    return this.#shell.keyOf(command);
+  }
+}
+
+function withPlaces(cards: CardView[], moved: Map<number, CardPlace> | null): CardView[] {
+  if (!moved) return cards;
+  return cards.map((card) => {
+    const place = moved.get(card.id);
+    return place ? { ...card, place } : card;
+  });
+}

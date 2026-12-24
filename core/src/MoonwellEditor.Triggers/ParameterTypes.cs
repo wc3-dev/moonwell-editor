@@ -1,0 +1,120 @@
+using System.Globalization;
+using War3Net.Build.Script;
+
+namespace MoonwellEditor.Triggers;
+
+/// <summary>What the parameters of a type take. The types are those of the game's <c>UI\TriggerData.txt</c>.</summary>
+internal static class ParameterTypes
+{
+    /// <summary>The type of an array's index.</summary>
+    public const string Index = "integer";
+
+    /// <summary>The type of the variable of an event, which is given its name.</summary>
+    public const string VariableName = "VarAsString_Real";
+
+    // Set Variable's parameters: any variable, and a value of its type.
+    private const string AnyVariable = "AnyGlobal";
+    private const string OfVariable = "Null";
+
+    // Types that offer names and take a typed value too.
+    private static readonly HashSet<string> NamedOrTyped =
+    [
+        "real", "unitcode", "heroskillcode", "skymodelstring", "dncmodelstring", "weathereffectcode", "timedlifebuffcode",
+        "musicfile",
+    ];
+
+    /// <summary>The type of a function's parameter; empty when the game has no such.</summary>
+    public static string Of(TriggerCatalog catalog, TriggerState state, TriggerFunction function, int index)
+    {
+        var type = catalog.Function(Kinds.Of(function.Type), function.Name)?.Arguments.ElementAtOrDefault(index) ?? "";
+        return type == OfVariable ? state.TypeOf(function.Parameters[0].Value) ?? type : type;
+    }
+
+    /// <summary>The kind of function that fills a parameter: what another function is to do or ask, or one that gives a value.</summary>
+    public static FunctionKind KindFor(string type) => type switch
+    {
+        "code" => FunctionKind.Action,
+        "boolexpr" or "boolcall" => FunctionKind.Condition,
+        "eventcall" => FunctionKind.Event,
+        _ => FunctionKind.Call,
+    };
+
+    /// <summary>Whether a parameter takes a function. In an event's own the game allows fewer.</summary>
+    public static bool Takes(TriggerCatalog catalog, string type, CatalogFunction function, bool inEvent) =>
+        function.Kind == KindFor(type)
+        && (function.Kind != FunctionKind.Call
+            || (Takes(catalog, type, function.Returns) && (function.InEvents || !inEvent)));
+
+    /// <summary>Whether a parameter takes a variable, by the variable's type and whether it is an array.</summary>
+    public static bool TakesVariable(TriggerCatalog catalog, string type, string variable, bool array = false) => type switch
+    {
+        AnyVariable => true,
+        "integervar" => variable == "integer",
+
+        // The game tells of no change in an array.
+        VariableName => variable == "real" && !array,
+
+        // World Editor's Sound Editor has the map's music too.
+        "musicfile" when variable == "sound" => true,
+        _ => Takes(catalog, type, variable),
+    };
+
+    /// <summary>
+    /// Whether a parameter takes a value that is typed in, or for an object chosen from a list: one made of a number or a text,
+    /// unless the type names all its values.
+    /// </summary>
+    public static bool TakesValue(TriggerCatalog catalog, string type)
+    {
+        if (type is OfVariable or "integervar")
+        {
+            return false;
+        }
+
+        // The game's file misspells a type in one place: it has no name for it then, and it is a number.
+        return catalog.Type(type) is not { } known
+            || (known.Script is "integer" or "real" or "string"
+                && (NamedOrTyped.Contains(type) || catalog.Named(type).Count == 0));
+    }
+
+    /// <summary>Whether a typed value is one of the type. A type whose values are not numbers takes any text.</summary>
+    public static bool IsValue(string type, string value) => type switch
+    {
+        "integer" => int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _),
+        "real" => double.TryParse(
+            value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var real)
+            && double.IsFinite(real),
+        _ => true,
+    };
+
+    /// <summary>The kind of the objects a type's values are the ids of; null for any other type.</summary>
+    public static ObjectKind? ObjectOf(string type) => type switch
+    {
+        "unitcode" => ObjectKind.Unit,
+        "itemcode" => ObjectKind.Item,
+        "destructablecode" => ObjectKind.Destructable,
+        "doodadcode" => ObjectKind.Doodad,
+        "abilcode" or "heroskillcode" => ObjectKind.Ability,
+        "buffcode" => ObjectKind.Buff,
+        "techcode" => ObjectKind.Upgrade,
+        _ => null,
+    };
+
+    /// <summary>What a click on the map can give a parameter; null for nothing.</summary>
+    public static MapPick? PickOf(string type) => type switch
+    {
+        "unit" => MapPick.Unit,
+        "item" => MapPick.Item,
+        "destructable" => MapPick.Destructable,
+        "rect" => MapPick.Region,
+        "camerasetup" => MapPick.Camera,
+        "location" => MapPick.Point,
+        _ => null,
+    };
+
+    // Whether a parameter of a type takes a value of another.
+    private static bool Takes(TriggerCatalog catalog, string type, string value) =>
+        value == type
+        || (catalog.Type(type) is { AsBase: true } known && value == known.Base)
+        || (type == "handle"
+            && catalog.Type(value)?.Script is not (null or "integer" or "real" or "boolean" or "string" or "code"));
+}

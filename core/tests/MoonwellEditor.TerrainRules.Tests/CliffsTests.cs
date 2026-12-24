@@ -12,7 +12,7 @@ public sealed class CliffsTests(ITestOutputHelper output)
         var files = TestGame.Files;
 
         var terrain = Grids.Flat(2, 2);
-        terrain.CliffTypes.Add(War3Net.Build.Environment.CliffType.L_Dirt);
+        terrain.CliffTypes.Add(CliffType.L_Dirt);
         terrain.At(0, 1).CliffLevel = 3;
 
         var (pieces, tiles) = Cliffs.Of(terrain, files, GraphicsMode.Sd);
@@ -33,7 +33,7 @@ public sealed class CliffsTests(ITestOutputHelper output)
 
         // A ramp up along y, from level 2 (rows 0 and 1) to 3 (row 2); its middle columns, 1 and 2, are ramp-flagged.
         var terrain = Grids.Flat(4, 3);
-        terrain.CliffTypes.Add(War3Net.Build.Environment.CliffType.L_Dirt);
+        terrain.CliffTypes.Add(CliffType.L_Dirt);
         for (var column = 0; column < 4; column++)
         {
             terrain.At(column, 2).CliffLevel = 3;
@@ -59,7 +59,7 @@ public sealed class CliffsTests(ITestOutputHelper output)
         var files = TestGame.Files;
 
         var terrain = Grids.Flat(2, 2);
-        terrain.CliffTypes.Add(War3Net.Build.Environment.CliffType.L_Dirt);
+        terrain.CliffTypes.Add(CliffType.L_Dirt);
         foreach (var tile in terrain.TerrainTiles)
         {
             tile.CliffLevel = 4;
@@ -86,9 +86,10 @@ public sealed class CliffsTests(ITestOutputHelper output)
         foreach (var mode in new[] { GraphicsMode.Sd, GraphicsMode.Hd })
         {
             var (pieces, _) = Cliffs.Of(terrain, files, mode);
-            var missing = pieces.Select(piece => piece.Model).Distinct()
-                .Where(model => files.File(model, mode) == null).ToList();
-            output.WriteLine($"{mode}: {pieces.Count} pieces ({pieces.Count(piece => piece.Model.Contains("Trans"))} ramp sides), {pieces.Select(piece => piece.Model).Distinct().Count()} models");
+            var models = pieces.Select(piece => piece.Model).Distinct().ToList();
+            var missing = models.Where(model => files.File(model, mode) == null).ToList();
+            var sides = pieces.Count(piece => piece.Model.Contains("Trans"));
+            output.WriteLine($"{mode}: {pieces.Count} pieces ({sides} ramp sides), {models.Count} models");
             Assert.Empty(missing);
             Assert.NotEmpty(pieces);
         }
@@ -232,6 +233,67 @@ public sealed class CliffsTests(ITestOutputHelper output)
             Assert.Equal(terrain.CliffTypes.Count, textures.Count);
             Assert.All(textures, texture => Assert.NotNull(files.File(texture, mode)));
         }
+    }
+
+    [Fact]
+    public void Every_cliff_a_brush_raises_is_of_the_type_chosen()
+    {
+        var terrain = Typed(15, 15, "");
+        var brush = new Brush(BrushShape.Square, 2, 0);
+        var start = new StrokeStart(-1, 0, 2, 4);
+        GroundTools.Use(terrain, GroundTool.CliffUp, 7 * 128f, 7 * 128f, brush, start, at => terrain.TerrainTiles[at]);
+
+        var pieces = Cliffs.Of(terrain, new NoGameFiles(), GraphicsMode.Sd).Pieces;
+
+        Assert.NotEmpty(pieces);
+        Assert.All(pieces, piece => Assert.Equal(4, piece.CliffType));
+        Assert.All(pieces, piece => Assert.Equal(4, terrain.At(piece.Column, piece.Row).CliffTexture));
+    }
+
+    [InstallTheory]
+    [InlineData(GraphicsMode.Sd, 2)]
+    [InlineData(GraphicsMode.Hd, 2)]
+    [InlineData(GraphicsMode.Sd, 3)]
+    [InlineData(GraphicsMode.Hd, 3)]
+    public void Three_cliff_ups_in_one_place_have_a_model_for_every_cliff_tile(GraphicsMode mode, int size)
+    {
+        // On Lost Temple's snow cliff.
+        var terrain = Grids.Flat(15, 15);
+        terrain.CliffTypes.Add(CliffType.I_Snow);
+        var brush = new Brush(BrushShape.Square, size, 0);
+        for (var level = 2; level < 5; level++)
+        {
+            var start = new StrokeStart(-1, 0, level, 0);
+            GroundTools.Use(terrain, GroundTool.CliffUp, 7 * 128f, 7 * 128f, brush, start, at => terrain.TerrainTiles[at]);
+        }
+
+        var (pieces, _) = Cliffs.Of(terrain, TestGame.Files, mode);
+
+        Assert.All(pieces, piece => Assert.NotNull(TestGame.Files.File(piece.Model, mode)));
+    }
+
+    [InstallTheory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_ramp_brush_across_a_cliff_makes_a_ramp_with_its_two_sides(int size)
+    {
+        // A straight snow cliff: rows 6 and up a level higher.
+        var terrain = Grids.Flat(12, 12);
+        terrain.CliffTypes.Add(CliffType.I_Snow);
+        foreach (var index in Enumerable.Range(6 * 12, 6 * 12))
+        {
+            terrain.TerrainTiles[index].CliffLevel = 3;
+        }
+
+        var brush = new Brush(BrushShape.Square, size, 0);
+        var start = new StrokeStart(-1, 0, 2, 0);
+        GroundTools.Use(terrain, GroundTool.Ramp, 6 * 128f, 5 * 128f, brush, start, at => terrain.TerrainTiles[at]);
+        var (pieces, _) = Cliffs.Of(terrain, TestGame.Files, GraphicsMode.Sd);
+
+        static bool Side(CliffPiece piece) => piece.Model.Contains("CliffTrans", StringComparison.Ordinal);
+        Assert.Equal(2, pieces.Count(Side));
+        Assert.DoesNotContain(pieces, piece => !Side(piece) && piece.Column >= 6 - size && piece.Column <= 5 + size);
+        Assert.All(pieces, piece => Assert.NotNull(TestGame.Files.File(piece.Model, GraphicsMode.Sd)));
     }
 
     // Flat ground whose corners name no cliff type but those in `named` ("column,row=type"), among six types.

@@ -1,0 +1,181 @@
+using System.Text;
+using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
+using MoonwellEditor.Objects;
+using MoonwellEditor.Session;
+using MoonwellEditor.Triggers;
+using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
+using War3Net.Build.Widget;
+using War3Net.CodeAnalysis.Jass;
+using War3Net.Common.Extensions;
+using MapInfo = War3Net.Build.Info.MapInfo;
+
+namespace MoonwellEditor.MapTriggers.Tests;
+
+/// <summary>
+/// A copy of an install map, opened, whose placed things a test changes as the terrain tools do: by putting files into the
+/// save before the script's part.
+/// </summary>
+internal sealed class EditedMap : IDisposable
+{
+    private static readonly GameFunctions Functions = new(() => TestGame.Install, path => TestGame.Files.File(path, GraphicsMode.Sd));
+
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "maps", Guid.NewGuid().ToString("N"));
+    private readonly Changes _changes = new();
+
+    private EditedMap(string name, Action<string> make)
+    {
+        Directory.CreateDirectory(_folder);
+        Location = Path.Combine(_folder, name);
+        make(Location);
+        Map = Opened();
+    }
+
+    /// <summary>The map's archive or folder.</summary>
+    public string Location { get; }
+
+    /// <summary>The open map.</summary>
+    public OpenMap Map { get; private set; }
+
+    /// <summary>Its triggers.</summary>
+    public TriggersPart Triggers => Map.Part<TriggersPart>();
+
+    /// <summary>Whether its script is Lua.</summary>
+    public bool Lua => ScriptName == "war3map.lua";
+
+    /// <summary>Its script as it is on the disk, with plain line ends.</summary>
+    public string Script => Encoding.UTF8.GetString(OnDisk(ScriptName)!).Replace("\r\n", "\n", StringComparison.Ordinal);
+
+    private string ScriptName => OnDisk("war3map.lua") != null ? "war3map.lua" : "war3map.j";
+
+    /// <summary>A copy of a map of the install.</summary>
+    public static EditedMap Of(string map) => new(Path.GetFileName(map), path =>
+    {
+        File.Copy(InstallMaps.PathOf(map), path);
+        File.SetAttributes(path, FileAttributes.Normal);
+    });
+
+    /// <summary>A folder with a map of the install: its triggers, its JASS and what that is made from.</summary>
+    public static EditedMap Unpacked(string map) => new("map", path =>
+    {
+        var store = MapStore.Open(InstallMaps.PathOf(map));
+        Directory.CreateDirectory(path);
+        foreach (var name in (IEnumerable<string>)["war3map.j", "war3map.wts", .. TriggerDocument.SourceFiles, .. PlacedScript.SourceFiles])
+        {
+            if (store.Read(name) is { } bytes)
+            {
+                File.WriteAllBytes(Path.Combine(path, name), bytes);
+            }
+        }
+    });
+
+    /// <summary>A map as a test makes it at the path given.</summary>
+    public static EditedMap Made(string name, Action<string> make) => new(name, make);
+
+    /// <summary>A file as it is on the disk; null for none.</summary>
+    public byte[]? OnDisk(string name) => MapStore.Open(Location).Read(name);
+
+    /// <summary>The name in the script of a placed unit that has no variable yet, as no trigger names it.</summary>
+    public string FreeUnit()
+    {
+        using var reader = new BinaryReader(new MemoryStream(OnDisk(MapUnits.FileName)!));
+        var script = Script;
+        return reader.ReadMapUnits().Units
+            .Where(unit => unit.TypeId.ToRawcode() != "sloc" && !unit.IsItem())
+            .Select(unit => TriggerNames.Unit(unit.TypeId.ToRawcode(), unit.CreationNumber))
+            .First(name => !script.Contains(name, StringComparison.Ordinal));
+    }
+
+    /// <summary>Opens the map again, and drops what was not saved.</summary>
+    public void Reopen()
+    {
+        _changes.Files.Clear();
+        Map = Opened();
+    }
+
+    /// <summary>Changes the file on the disk from outside, and opens the map again.</summary>
+    public void Rewrite(Func<string, string> change)
+    {
+        Map.Store.Write([(ScriptName, Encoding.UTF8.GetBytes(change(Encoding.UTF8.GetString(Map.Store.Read(ScriptName)!))))]);
+        Map = Opened();
+    }
+
+    public void Regions(Action<List<Region>> change) =>
+        Change(MapRegions.FileName, r => r.ReadMapRegions(), (w, v) => w.Write(v), v => change(v.Regions));
+
+    public void Cameras(Action<List<Camera>> change) =>
+        Change(MapCameras.FileName, r => r.ReadMapCameras(), (w, v) => w.Write(v), v => change(v.Cameras));
+
+    public void Info(Action<MapInfo> change) => Change(MapInfo.FileName, r => r.ReadMapInfo(), (w, v) => w.Write(v), change);
+
+    public void Units(Action<List<UnitData>> change) =>
+        Change(MapUnits.FileName, r => r.ReadMapUnits(), (w, v) => w.Write(v), v => change(v.Units));
+
+    public void Doodads(Action<List<DoodadData>> change) =>
+        Change(MapDoodads.FileName, r => r.ReadMapDoodads(), (w, v) => w.Write(v), v => change(v.Doodads));
+
+    /// <summary>Saves, and gives the note; a JASS script it leaves must parse.</summary>
+    public string Save()
+    {
+        var note = Map.Save().Note;
+        if (!Lua)
+        {
+            JassSyntaxFactory.ParseCompilationUnit(Script);
+        }
+
+        return note;
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, true);
+        }
+    }
+
+    private OpenMap Opened() => new(MapStore.Open(Location), map =>
+        [new ObjectsPart(map, TestGame.Install), map.Strings, _changes, new TriggersPart(map, TestGame.Install, Functions)]);
+
+    private void Change<T>(string file, Func<BinaryReader, T> read, Action<BinaryWriter, T> write, Action<T> change)
+    {
+        using var reader = new BinaryReader(new MemoryStream(_changes.Files.GetValueOrDefault(file) ?? Map.Read(file)!));
+        var value = read(reader);
+        change(value);
+        using var bytes = new MemoryStream();
+        using (var writer = new BinaryWriter(bytes, Encoding.UTF8, leaveOpen: true))
+        {
+            write(writer, value);
+        }
+
+        _changes.Files[file] = bytes.ToArray();
+    }
+
+    // The part of the terrain tools, as far as a save knows one: files with their bytes.
+    private sealed class Changes : IMapPart
+    {
+        public Dictionary<string, byte[]> Files { get; } = [];
+
+        public string Name => "changes";
+
+        public IReadOnlyList<string> Problems => [];
+
+        public byte[]? Now(string name) => Files.GetValueOrDefault(name);
+
+        int IMapPart.Changes() => Files.Count;
+
+        public void Write(SaveFiles save)
+        {
+            foreach (var (name, bytes) in Files)
+            {
+                save.Put(name, bytes);
+            }
+        }
+
+        public void Saved()
+        {
+        }
+    }
+}

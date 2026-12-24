@@ -25,6 +25,19 @@ export class Sight {
     this.rooms.set(batch, { room: this.list.room(batch.count), seenAt: -1 });
   }
 
+  /** Forgets a batch. */
+  drop(batch: Batch): void {
+    const own = this.rooms.get(batch);
+    if (own) this.list.giveBack(own.room);
+    this.rooms.delete(batch);
+  }
+
+  /** Looks through a batch again, though the view keeps still: its copies reach further than they did. */
+  again(batch: Batch): void {
+    const own = this.rooms.get(batch);
+    if (own) own.seenAt = -1;
+  }
+
   /** Looks with this view-projection matrix from now on. */
   turn(viewProjection: mat4): void {
     if (this.view > 0 && mat4.exactEquals(this.matrix, viewProjection)) return;

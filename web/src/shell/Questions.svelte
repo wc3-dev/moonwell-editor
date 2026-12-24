@@ -47,6 +47,28 @@ function open(event?: SubmitEvent): void {
       </DialogButton>
     {/snippet}
   </Dialog>
+{:else if session.question?.about === "reload"}
+  <Dialog title={t("dialog.reload.title")} oncancel={close}>
+    <p class="m-0">{t("dialog.reload.text")}</p>
+    {#if session.map?.state.dirty}
+      <p class="mt-2 mb-0 flex items-center gap-1.5 text-changed">
+        <span class="size-1.5 shrink-0 rounded-full bg-changed"></span>
+        {t("dialog.reload.unsaved")}
+      </p>
+    {/if}
+    {#snippet actions()}
+      <DialogButton onclick={close}>{t("dialog.cancel")}</DialogButton>
+      <DialogButton
+        look="primary"
+        onclick={() => {
+          close();
+          void session.reloadAnyway();
+        }}
+      >
+        {t("dialog.reload.reload")}
+      </DialogButton>
+    {/snippet}
+  </Dialog>
 {:else if session.question?.about === "path"}
   <Dialog title={t("dialog.path.title")} oncancel={close}>
     <form onsubmit={open}>

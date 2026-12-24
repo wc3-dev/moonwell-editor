@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- How the game draws a map's ground: cliffs, texture pieces, light and water. It knows nothing of the open map. -->
+  <!-- How the game draws a map's ground (cliffs, texture pieces, light and water), and what World Editor's brushes and its
+       pathing do. It knows nothing of the open map. -->
   <ItemGroup>
     <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
     <ProjectReference Include="..\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />

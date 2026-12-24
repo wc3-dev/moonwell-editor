@@ -1,41 +1,32 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { connect, type MapState } from "../bridge/index.ts";
-import { answered, FakeCore, refused } from "../bridge/testing.ts";
+import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
 import type { Notice } from "../controls/index.ts";
 import { typing } from "../controls/index.ts";
+import { useFolder } from "../settings/testing.ts";
 import { Session } from "./session.svelte.ts";
+import { type Answers, aCore, askedOf, changed, stateOf } from "./testing.ts";
 
 type Answer = ReturnType<typeof answered>;
 
-const infoOf = (path: string) => ({ name: path, path, archive: false, title: null, problems: [] });
-const stateOf = (version: number, dirty = false): MapState => ({
-  dirty,
-  canUndo: dirty,
-  canRedo: false,
-  parts: { objects: { version, changes: dirty ? 1 : 0 } },
-});
-const changed = (state: MapState) => ({ event: "map.changed", payload: state });
-
 let core: FakeCore;
 let session: Session;
-let answers: Record<string, (args: never) => Answer>;
+let answers: Answers;
 let said: (Notice & { text: string })[];
+let opened: number;
 
 beforeEach(() => {
-  let version = 0;
-  answers = {
-    "map.current": () => answered(null),
-    "map.open": ({ path }: { path: string }) => answered(infoOf(path), changed(stateOf(++version))),
-  };
-  core = new FakeCore(({ command, args }) => answers[command]?.(args as never));
-  connect(core);
+  ({ core, answers } = aCore());
+  useFolder();
   said = [];
-  session = new Session((text, options) => said.push({ text, ...options }));
+  opened = 0;
+  session = new Session(
+    (text, options) => said.push({ text, ...options }),
+    () => opened++,
+  );
 });
 
-const asked = (command: string) =>
-  core.asked.filter((each) => each.command === command).map((each) => each.args);
+const asked = (command: string) => askedOf(core, command);
 
 /** Opens A, then has an edit in it that is not saved, which the core will not drop unless told to. */
 async function editA(): Promise<void> {
@@ -59,7 +50,7 @@ describe("opening a map", () => {
     expect(session.opening).toBe(true);
     await open;
     seen.push(session.map?.info.path);
-    answers["map.open"] = () => answered(infoOf("B"), changed(stateOf(2)));
+    answers["map.open"] = () => answered(mapAt("B"), changed(stateOf(2)));
 
     const second = session.open("B");
     await vi.waitFor(() => expect(asked("map.open")).toHaveLength(2));
@@ -80,13 +71,20 @@ describe("opening a map", () => {
     expect(session.map).toBeNull();
 
     answers["map.open"] = ({ path }: { path: string }) =>
-      path === "A" ? answered(infoOf("A"), changed(stateOf(1))) : refused("mapFile", "No.");
+      path === "A" ? answered(mapAt("A"), changed(stateOf(1))) : refused("mapFile", "No.");
     await session.open("A");
     expect(session.problem).toBe("");
     await session.open("X");
 
     expect(session.map?.info.path).toBe("A");
     expect(said).toEqual([{ text: "No.", warn: true }]);
+  });
+
+  it("is told of once another is open, and not when that failed", async () => {
+    await session.open("A");
+    answers["map.open"] = () => refused("mapFile", "No.");
+    await session.open("X");
+    expect(opened).toBe(1);
   });
 
   it("asks the core's window for it, and opens nothing when the user picks none", async () => {
@@ -104,9 +102,9 @@ describe("opening a map", () => {
   });
 
   it("starts with the one the core has open, for a page loaded again", async () => {
-    answers["map.current"] = () => answered({ map: infoOf("A"), state: stateOf(3, true) });
+    answers["map.current"] = () => answered({ map: mapAt("A"), state: stateOf(3, true) });
     await session.start();
-    expect(session.map).toEqual({ info: infoOf("A"), state: stateOf(3, true) });
+    expect(session.map).toEqual({ info: mapAt("A"), state: stateOf(3, true) });
   });
 
   it("starts with the one the program was given", async () => {
@@ -164,6 +162,111 @@ describe("edits that are not saved", () => {
   });
 });
 
+describe("with the questions off", () => {
+  beforeEach(async () => {
+    await editA();
+    useFolder({ settings: '{"editor.confirm": false}' });
+    answers["map.reload"] = () => answered(mapAt("A"), changed(stateOf(9)));
+  });
+
+  it("opening another map drops the edits and asks nothing", async () => {
+    await session.open("B");
+    expect(session.map?.info.path).toBe("B");
+    expect(asked("map.open").at(-1)).toEqual({ path: "B", discard: true });
+  });
+
+  it("so does reading the map again, and closing the window", async () => {
+    await session.askReload();
+    expect(asked("map.reload")).toEqual([{ discard: true }]);
+    expect(await session.mayClose()).toBe(true);
+    expect(session.question).toBeNull();
+  });
+});
+
+describe("reading the map again", () => {
+  beforeEach(async () => {
+    await editA();
+    answers["map.reload"] = () => answered(mapAt("A"), changed(stateOf(9)));
+  });
+
+  it("is asked about, and then drops what is not saved", async () => {
+    await session.askReload();
+    expect(session.question).toEqual({ about: "reload" });
+    expect(asked("map.reload")).toEqual([]);
+    await session.reloadAnyway();
+    expect(asked("map.reload")).toEqual([{ discard: true }]);
+    expect(session.map?.state).toEqual(stateOf(9));
+    expect(said.at(-1)?.text).toBe("Reloaded the map from disk");
+  });
+
+  // Else it would be set in the map read again, once its box goes.
+  it("sends what is still in a box first, so it is dropped too", async () => {
+    answers["map.undo"] = () => answered(true);
+    const stop = typing(() => void session.undo());
+    await session.reloadAnyway();
+    stop();
+    expect(core.names.slice(-2)).toEqual(["map.undo", "map.reload"]);
+  });
+});
+
+describe("closing the window", () => {
+  beforeEach(editA);
+  const isDirty = (dirty: boolean) => {
+    answers["map.current"] = () => answered({ map: mapAt("A"), state: stateOf(8, dirty) });
+  };
+
+  it("is fine when nothing is unsaved, as the core says and not the page", async () => {
+    isDirty(false);
+    expect(await session.mayClose()).toBe(true);
+    expect(session.question).toBeNull();
+  });
+
+  it("waits for what the user says of the edits", async () => {
+    isDirty(true);
+    const stays = session.mayClose();
+    const asks = await question("unsaved");
+    expect([asks.text, asks.canSave]).toEqual(["Save them before closing the window?", true]);
+    asks.answer("cancel");
+    expect(await stays).toBe(false);
+
+    const drops = session.mayClose();
+    (await question("unsaved")).answer("discard");
+    expect(await drops).toBe(true);
+  });
+
+  it("does not happen when they could not be saved", async () => {
+    isDirty(true);
+    answers["map.save"] = () => refused("mapFile", "The disk is full.");
+    const closes = session.mayClose();
+    (await question("unsaved")).answer("save");
+    expect(await closes).toBe(false);
+  });
+
+  it("counts what is still in a box", async () => {
+    isDirty(false);
+    answers["map.undo"] = () => {
+      isDirty(true);
+      return answered(true);
+    };
+    const stop = typing(() => void session.undo());
+    const closes = session.mayClose();
+    (await question("unsaved")).answer("discard");
+    stop();
+    expect(await closes).toBe(true);
+  });
+
+  it("asks in place of a question that still waits, which is then cancelled", async () => {
+    isDirty(true);
+    const open = session.open("B");
+    await question("unsaved");
+    const closes = session.mayClose();
+    await open;
+    expect(session.map?.info.path).toBe("A");
+    (await question("unsaved")).answer("discard");
+    expect(await closes).toBe(true);
+  });
+});
+
 describe("a save", () => {
   beforeEach(() => session.open("A"));
 
@@ -198,6 +301,14 @@ describe("a save", () => {
     ]);
   });
 
+  it("does not start while another runs", async () => {
+    answers["map.save"] = () => answered({ written: [], backup: "", note: "" });
+    const first = session.save();
+    expect(await session.save()).toBe(false);
+    expect(await first).toBe(true);
+    expect(asked("map.save")).toHaveLength(1);
+  });
+
   it("comes after what is still in a box", async () => {
     answers["map.save"] = () => answered({ written: [], backup: "", note: "" });
     answers["map.undo"] = () => answered(true);
@@ -214,7 +325,7 @@ describe("a save", () => {
     answers["map.reload"] = ({ discard }: { discard: boolean }) => {
       if (dirty && !discard) return refused("unsaved");
       dirty = false;
-      return answered(infoOf("A"), changed(stateOf(9)));
+      return answered(mapAt("A"), changed(stateOf(9)));
     };
 
     expect(await session.save()).toBe(false);

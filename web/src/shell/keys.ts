@@ -43,10 +43,53 @@ export function shownKey(key: string): string {
     .join(" ");
 }
 
-/** Whether what has the focus is a box the user types in. */
-export function typingIn(target: EventTarget | null): boolean {
+/** Whether something is a box for text of the browser's own. */
+export function isTextBox(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) {
     return !["checkbox", "radio", "button", "submit", "reset"].includes(target.type);
   }
-  return target instanceof HTMLTextAreaElement;
+  if (target instanceof HTMLTextAreaElement) return true;
+  return target instanceof HTMLElement && target.isContentEditable === true;
+}
+
+/**
+ * The commands whose keys are the window's, where what has the focus takes every key it gets, such as an editor of code or a
+ * terminal. It says so with `data-leaves-keys` around it: the commands by their ids, or nothing for those a text box
+ * leaves too. Null for anything else.
+ */
+export function leftKeys(target: EventTarget | null): string | null {
+  const taking = target instanceof Element ? target.closest("[data-leaves-keys]") : null;
+  return taking?.getAttribute("data-leaves-keys") ?? null;
+}
+
+/** Whether what has the focus is a box the user types in. */
+export function typingIn(target: EventTarget | null): boolean {
+  return isTextBox(target) || leftKeys(target) !== null;
+}
+
+/**
+ * Whether text is selected on the page that a copy would take. A box the user has left keeps its selection, which the browser
+ * still gives as the page's: that one does not count.
+ */
+export function hasTextToCopy(selection: Selection | null): boolean {
+  if (!selection || selection.toString() === "") return false;
+  const at = selection.anchorNode?.childNodes[selection.anchorOffset];
+  const inBox = at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement;
+  return !inBox || at === document.activeElement;
+}
+
+const isIn = (target: EventTarget | null, selector: string): boolean =>
+  target instanceof Element && target.closest(selector) !== null;
+
+/** Whether what has the focus is in a menu, a list of choices or another small panel over the page. */
+export const inPopup = (target: EventTarget | null) => isIn(target, "[data-popup]");
+
+/**
+ * Whether a key is for what has the focus, whatever command it stands for: Enter and Space for a button, and in a box or a
+ * popup every key that is pressed without Ctrl or Alt, but for F1 to F12.
+ */
+export function isOwn(target: EventTarget | null, key: string): boolean {
+  if (["Enter", "Space"].includes(key) && isIn(target, "button, a, [role='option']")) return true;
+  const plain = !/^(Ctrl|Alt)\+|^(Shift\+)?F\d+$/.test(key);
+  return plain && (typingIn(target) || inPopup(target));
 }

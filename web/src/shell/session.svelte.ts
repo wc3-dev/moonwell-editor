@@ -8,6 +8,7 @@ import {
   type SaveReport,
 } from "../bridge/index.ts";
 import { type OpenMap, type Shell, sendTyped, t, tCount } from "../controls/index.ts";
+import { settings } from "../settings/index.ts";
 
 /** What the user chose to do with the edits that are not saved. */
 export type Choice = "save" | "discard" | "cancel";
@@ -22,13 +23,16 @@ export type Question =
       answer: (choice: Choice) => void;
     }
   | { about: "changedOnDisk"; text: string }
+  /** Whether to read the map again from disk. */
+  | { about: "reload" }
   /** Where the map is, when the core has no window to ask with. */
   | { about: "path" };
 
-/** The open map: opening, saving, undo and redo. */
+/** The open map: opening, saving, undo and redo. With the settings' questions off, it asks nothing and edits are lost. */
 export class Session {
   readonly #messages = part("map");
   readonly #say: Shell["say"];
+  readonly #opened: () => void;
   #info = $state.raw<MapInfo | null>(null);
   #state = $state.raw<MapState | null>(null);
   // What the core told while it opened a map. It says where the map stands before it answers what it is, and the page
@@ -45,8 +49,10 @@ export class Session {
     this.#info && this.#state ? { info: this.#info, state: this.#state } : null,
   );
 
-  constructor(say: Shell["say"]) {
+  /** @param opened Called when another map is open. */
+  constructor(say: Shell["say"], opened: () => void = () => {}) {
     this.#say = say;
+    this.#opened = opened;
     on("map", "changed", (state) => {
       if (this.opening) this.#told = state;
       else this.#state = state;
@@ -82,9 +88,10 @@ export class Session {
   open = async (path: string): Promise<void> => {
     this.problem = "";
     try {
-      await this.#leaving(t("ask.beforeOpen"), true, (discard) =>
+      const done = await this.#leaving(t("ask.beforeOpen"), true, (discard) =>
         this.#messages.open({ path, discard }),
       );
+      if (done) this.#opened();
     } catch (error) {
       this.#fail(error);
     }
@@ -100,6 +107,34 @@ export class Session {
     } catch (error) {
       this.#fail(error);
     }
+  };
+
+  /** Asks whether to read the map again, which the dialog says drops what is not saved. */
+  askReload = async (): Promise<void> => {
+    sendTyped();
+    if (settings.confirm) this.question = { about: "reload" };
+    else await this.reloadAnyway();
+  };
+
+  /** Reads the map again, whatever is not saved. */
+  reloadAnyway = async (): Promise<void> => {
+    sendTyped();
+    try {
+      await this.#enter(() => this.#messages.reload({ discard: true }));
+      this.#say(t("notice.reloaded"));
+    } catch (error) {
+      this.#fail(error);
+    }
+  };
+
+  /** Settles what is not saved before the window closes. False when the user chose to stay, or the save failed. */
+  mayClose = async (): Promise<boolean> => {
+    sendTyped();
+    // The core answers behind the edits just sent, so it knows of them.
+    const open = await this.#messages.current().catch(() => this.map);
+    if (!open?.state.dirty || !settings.confirm) return true;
+    const choice = await this.#askUnsaved(t("ask.beforeClose"), true);
+    return choice === "discard" || (choice === "save" && (await this.save()));
   };
 
   /** Saves the map. True when it did. */
@@ -154,7 +189,7 @@ export class Session {
     open: (discard: boolean) => Promise<MapInfo>,
   ): Promise<boolean> {
     sendTyped();
-    let discard = false;
+    let discard = !settings.confirm;
     while (!(await this.#enter(() => open(discard)))) {
       const choice = await this.#askUnsaved(question, canSave);
       if (choice === "cancel" || (choice === "save" && !(await this.save()))) return false;
@@ -180,6 +215,8 @@ export class Session {
   }
 
   #askUnsaved(text: string, canSave: boolean): Promise<Choice> {
+    // What asked before this waits no longer.
+    if (this.question?.about === "unsaved") this.question.answer("cancel");
     return new Promise((resolve) => {
       this.question = {
         about: "unsaved",

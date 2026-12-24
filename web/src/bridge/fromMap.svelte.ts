@@ -2,6 +2,7 @@ import { SvelteMap } from "svelte/reactivity";
 import type { Shell } from "../controls/index.ts";
 import { errorText } from "./bridge.ts";
 import type { MapInfo } from "./index.ts";
+import { keepSame } from "./keepSame.ts";
 
 /** An answer, and which state of the map it was asked for: the versions of the parts it comes from. */
 type Kept<Answer> = { map: MapInfo; version: string; answer: Answer | null; problem: string };
@@ -17,22 +18,23 @@ const most = 32;
  */
 export class FromMap<Args extends object, Answer> {
   readonly #shell: Pick<Shell, "map">;
-  readonly #parts: readonly string[];
+  readonly #from: readonly string[] | (() => unknown);
   readonly #read: (args: Args) => Promise<Answer>;
   readonly #kept = new SvelteMap<string, Kept<Answer>>();
   readonly #asked = new Map<string, Asked>();
 
   /**
-   * @param parts The parts of the map the answers come from, as `MapState.parts` names them.
+   * @param from The parts of the map the answers come from, as `MapState.parts` names them; none for what stays the same
+   * while a map is open. Or a function that gives another value each time they are to be asked for again.
    * @param read The message, such as `part("objects").tree`.
    */
   constructor(
     shell: Pick<Shell, "map">,
-    parts: readonly string[],
+    from: readonly string[] | (() => unknown),
     read: (args: Args) => Promise<Answer>,
   ) {
     this.#shell = shell;
-    this.#parts = parts;
+    this.#from = from;
     this.#read = read;
   }
 
@@ -54,9 +56,13 @@ export class FromMap<Args extends object, Answer> {
 
   #find(args: Args): Kept<Answer> | undefined {
     const open = this.#shell.map;
-    if (!open || !this.#parts.every((part) => part in open.state.parts)) return undefined;
+    if (!open) return undefined;
     const { info } = open;
-    const version = this.#parts.map((part) => open.state.parts[part]?.version).join();
+    const { parts } = open.state;
+    const from = this.#from;
+    if (typeof from !== "function" && !from.every((part) => part in parts)) return undefined;
+    const version =
+      typeof from === "function" ? `${from()}` : from.map((part) => parts[part]?.version).join();
     const key = JSON.stringify(args);
     const kept = this.#kept.get(key);
     const ofThisMap = kept?.map === info;
@@ -78,6 +84,15 @@ export class FromMap<Args extends object, Answer> {
   }
 
   #keep(key: string, kept: Kept<Answer>): void {
+    const old = this.#kept.get(key);
+    if (old && old.map === kept.map && kept.answer !== null) {
+      kept.answer = keepSame(old.answer, kept.answer);
+      if (kept.answer === old.answer) {
+        // What shows it has nothing to draw anew.
+        old.version = kept.version;
+        return;
+      }
+    }
     this.#kept.delete(key);
     this.#kept.set(key, kept);
     for (const oldest of this.#kept.keys()) {

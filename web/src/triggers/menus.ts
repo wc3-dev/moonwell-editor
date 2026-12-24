@@ -1,0 +1,154 @@
+/** The menus of the tree's items, the cards, the grid, and the functions on the cards. */
+import FileCode from "@lucide/svelte/icons/file-code";
+import FolderPlus from "@lucide/svelte/icons/folder-plus";
+import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
+import Plus from "@lucide/svelte/icons/plus";
+import SquareFunction from "@lucide/svelte/icons/square-function";
+import type {
+  BlockView,
+  CardView,
+  FunctionKind,
+  FunctionView,
+  TreeItem,
+  TriggerItemKind,
+  TriggerView,
+} from "../bridge/index.ts";
+import { type Icon, type MenuItem, t } from "../controls/index.ts";
+import { isScript } from "../scripts/index.ts";
+import type { TriggerEditor } from "./editor.svelte.ts";
+import { blockPlace } from "./functionActions.ts";
+import { spotOf } from "./functions.ts";
+
+/** What the user can make: a button above the tree, and an entry of the menus. */
+export const newItems: { kind: TriggerItemKind; name: string; icon: Icon }[] = [
+  { kind: "category", name: t("triggers.new.category"), icon: FolderPlus },
+  { kind: "trigger", name: t("triggers.new.trigger"), icon: Plus },
+  { kind: "script", name: t("triggers.new.script"), icon: FileCode },
+  { kind: "comment", name: t("triggers.new.comment"), icon: MessageSquarePlus },
+  { kind: "variable", name: t("triggers.new.variable"), icon: SquareFunction },
+];
+
+/** The name of the button that adds a function of a kind. */
+export function addsName(kind: FunctionKind): string {
+  if (kind === "event") return t("triggers.addEvent");
+  return kind === "condition" ? t("triggers.addCondition") : t("triggers.addAction");
+}
+
+function making(editor: TriggerEditor): MenuItem[] {
+  const off = editor.readOnly;
+  return newItems.map(({ kind, name }) => ({ name, off, run: () => editor.add(kind) }));
+}
+
+/** The menu of an item, in the tree or, with its card, on the grid. */
+export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView): MenuItem[] {
+  const off = editor.readOnly;
+  const open: MenuItem[] = isScript(item)
+    ? [{ name: t("triggers.openScript"), run: () => editor.openScript(item.id) }, "line"]
+    : [];
+  if (item.kind === "root") return [...open, ...making(editor)];
+  return [
+    ...open,
+    ...making(editor),
+    "line",
+    {
+      name: t("triggers.rename"),
+      note: editor.keyOf("rename"),
+      off,
+      run: () => editor.startRename(item),
+    },
+    ...(card?.trigger ? ofTrigger(editor, card.trigger) : []),
+    {
+      name: t("triggers.delete"),
+      note: editor.keyOf("deleteObject"),
+      danger: true,
+      off,
+      run: () => editor.askDelete(item),
+    },
+  ];
+}
+
+/** What only the card of a trigger offers. */
+function ofTrigger(editor: TriggerEditor, { id, kind, runOnInit }: TriggerView): MenuItem[] {
+  const off = editor.readOnly;
+  const comment: MenuItem = {
+    name: t("triggers.comment"),
+    off,
+    run: () => {
+      editor.here.commenting[id] = true;
+    },
+  };
+  const atStart: MenuItem = {
+    name: t("triggers.runOnInit"),
+    note: runOnInit ? "✓" : "",
+    off,
+    run: () => editor.setOptions(id, { runOnInit: !runOnInit }),
+  };
+  if (kind === "custom") return [comment, atStart];
+  return kind === "trigger" ? [comment] : [];
+}
+
+/** The menu of the grid beside its cards. */
+export function gridMenu(editor: TriggerEditor): MenuItem[] {
+  const [category, ...others] = making(editor);
+  return category ? [...others, category] : others;
+}
+
+export function functionMenu(
+  editor: TriggerEditor,
+  trigger: TriggerView,
+  function_: FunctionView,
+): MenuItem[] {
+  const off = editor.readOnly;
+  const { functions, copied } = editor;
+  const { id } = trigger;
+  const { path, kind, enabled } = function_;
+  const pasteAfter = () => {
+    const spot = spotOf(trigger, path);
+    if (!spot) return;
+    const { parent, branch, index } = spot;
+    void functions.paste(id, { parent, branch, index: index + 1 });
+  };
+  return [
+    {
+      name: t("triggers.changeFunction"),
+      off,
+      run: () => functions.askChange(id, function_),
+    },
+    "line",
+    { name: t("triggers.copy"), run: () => functions.copy(id, function_) },
+    { name: t("triggers.paste"), off: off || copied !== kind, run: pasteAfter },
+    "line",
+    {
+      name: enabled ? t("triggers.disable") : t("triggers.enable"),
+      off,
+      run: () => functions.enable(id, path, !enabled),
+    },
+    "line",
+    {
+      name: t("triggers.delete"),
+      danger: true,
+      off,
+      run: () => functions.delete(id, path),
+    },
+  ];
+}
+
+/** The menu of the title of a function's block. */
+export function blockMenu(
+  editor: TriggerEditor,
+  trigger: number,
+  parent: FunctionView,
+  block: BlockView,
+): MenuItem[] {
+  const off = editor.readOnly;
+  const { functions, copied } = editor;
+  const place = blockPlace(parent, block);
+  return [
+    { name: addsName(block.kind), off, run: () => functions.askNew(trigger, block.kind, place) },
+    {
+      name: t("triggers.paste"),
+      off: off || copied !== block.kind,
+      run: () => functions.paste(trigger, place),
+    },
+  ];
+}

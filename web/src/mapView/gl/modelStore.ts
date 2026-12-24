@@ -26,9 +26,19 @@ export type StoredModel = {
   looks: WebGLTexture;
 };
 
+/** Where the files are, and who hears of those that are not there. */
+export type Files = {
+  /** The address of a file of the map or the game, by its path; Classic's own with `classic`, whatever the mode. */
+  file(path: string, classic?: boolean): string;
+  /** A model that is at hand already, in a pose; without it, and where it gives undefined, a model is loaded. */
+  model?(path: string, pose: Pose, classic: boolean): MapModel | undefined;
+  /** Is told of a texture that cannot be read. */
+  missing?(path: string): void;
+};
+
 export class ModelStore {
   private readonly models = new Map<string, Promise<StoredModel | null>>();
-  private readonly files = new Map<string, Promise<WebGLTexture | null>>();
+  private readonly textures = new Map<string, Promise<WebGLTexture | null>>();
   private readonly buffers: WebGLBuffer[] = [];
   private readonly arrays: WebGLVertexArrayObject[] = [];
   private readonly frames: WebGLTexture[] = [];
@@ -38,19 +48,19 @@ export class ModelStore {
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    /** The address of a file of the map or the game, by its path, and whether Classic's is asked for whatever the mode. */
-    private readonly url: (path: string, classic?: boolean) => string,
+    private readonly files: Files,
     private readonly mode: GraphicsMode,
   ) {}
 
   /** The model at a path in a pose, Classic's with `classic`; null when it is missing or cannot be read. */
   model(path: string, pose: Pose, classic: boolean): Promise<StoredModel | null> {
-    const key = [classic, path, ...pose].join("|").toLowerCase();
+    const key = JSON.stringify([classic, path, pose]).toLowerCase();
     let known = this.models.get(key);
     if (!known) {
-      known = loadModel(this.url(path, classic), pose, this.mode).then((model) =>
-        model && !this.stopped ? this.stored(model) : null,
-      );
+      const { file, model: given } = this.files;
+      const read = async () =>
+        given?.(path, pose, classic) ?? loadModel(file(path, classic), pose, this.mode);
+      known = read().then((model) => (model && !this.stopped ? this.stored(model) : null));
       this.models.set(key, known);
     }
     return known;
@@ -67,10 +77,10 @@ export class ModelStore {
   ): Promise<WebGLTexture | null> {
     if (paths.length === 0) return Promise.resolve(null);
     const key = [srgb, across, down, ...paths].join("|").toLowerCase();
-    let known = this.files.get(key);
+    let known = this.textures.get(key);
     if (!known) {
       known = this.read(paths, { across, down }, srgb);
-      this.files.set(key, known);
+      this.textures.set(key, known);
     }
     return known;
   }
@@ -87,7 +97,7 @@ export class ModelStore {
   ): Promise<WebGLTexture | null> {
     for (const path of paths) {
       try {
-        const response = await fetch(this.url(path));
+        const response = await fetch(this.files.file(path));
         if (!response.ok) continue;
         const data = await response.arrayBuffer();
         const made = this.stopped ? null : makeTexture(this.gl, data, repeats, srgb);
@@ -97,6 +107,8 @@ export class ModelStore {
         // the next file, if any
       }
     }
+    const [first] = paths;
+    if (first !== undefined && !this.stopped) this.files.missing?.(first);
     return null;
   }
 
@@ -189,6 +201,7 @@ export class ModelStore {
     for (const array of this.arrays) gl.deleteVertexArray(array);
     for (const buffer of this.buffers) gl.deleteBuffer(buffer);
     for (const texture of this.frames) gl.deleteTexture(texture);
-    for (const file of this.files.values()) void file.then((made) => gl.deleteTexture(made));
+    for (const made of this.textures.values())
+      void made.then((texture) => gl.deleteTexture(texture));
   }
 }

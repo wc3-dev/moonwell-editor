@@ -1,0 +1,132 @@
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+using War3Net.Build.Script;
+
+namespace MoonwellEditor.Triggers;
+
+/// <summary>What a function of a trigger has in it, and copies of it.</summary>
+internal static class Functions
+{
+    /// <summary>A copy that shares nothing with it.</summary>
+    public static TriggerFunction Copy(this TriggerFunction function)
+    {
+        var copy = new TriggerFunction
+        {
+            Type = function.Type,
+            Branch = function.Branch,
+            Name = function.Name,
+            IsEnabled = function.IsEnabled,
+        };
+        copy.Parameters.AddRange(function.Parameters.Select(Copy));
+        copy.ChildFunctions.AddRange(function.ChildFunctions.Select(Copy));
+        return copy;
+    }
+
+    /// <summary>Every parameter in it: its own, those of the functions and indexes in them, and those of its blocks.</summary>
+    public static IEnumerable<TriggerFunctionParameter> AllParameters(this TriggerFunction function) =>
+        function.Parameters.SelectMany(All).Concat(function.ChildFunctions.SelectMany(AllParameters));
+
+    /// <summary>
+    /// The variables and things on the map that a trigger names in the functions that are enabled, those in a disabled one
+    /// left out.
+    /// </summary>
+    public static IEnumerable<string> NamesUsed(IEnumerable<TriggerFunction> functions) => functions
+        .Where(function => function.IsEnabled)
+        .SelectMany(function => function.Parameters.SelectMany(All)
+            .Where(parameter => parameter.Type == TriggerFunctionParameterType.Variable)
+            .Select(parameter => parameter.Value)
+            .Concat(NamesUsed(function.ChildFunctions)));
+
+    /// <summary>A parameter that holds nothing yet.</summary>
+    public static TriggerFunctionParameter Nothing() => new() { Type = TriggerFunctionParameterType.Undefined, Value = "" };
+
+    /// <summary>A parameter that holds a value that was typed in.</summary>
+    public static TriggerFunctionParameter Typed(string value) =>
+        new() { Type = TriggerFunctionParameterType.String, Value = value };
+
+    private static IEnumerable<TriggerFunctionParameter> All(TriggerFunctionParameter parameter)
+    {
+        yield return parameter;
+        foreach (var inner in (parameter.Function?.AllParameters() ?? [])
+            .Concat(parameter.ArrayIndexer == null ? [] : All(parameter.ArrayIndexer)))
+        {
+            yield return inner;
+        }
+    }
+
+    private static TriggerFunctionParameter Copy(TriggerFunctionParameter parameter) => new()
+    {
+        Type = parameter.Type,
+        Value = parameter.Value,
+        Function = parameter.Function?.Copy(),
+        ArrayIndexer = parameter.ArrayIndexer == null ? null : Copy(parameter.ArrayIndexer),
+    };
+}
+
+/// <summary>A block of a function that holds others, such as the actions an If does.</summary>
+/// <param name="Branch">Its number in the file.</param>
+/// <param name="Kind">What it holds: conditions or actions.</param>
+/// <param name="Title">World Editor's text for it, by its key.</param>
+internal sealed record Block(int Branch, FunctionKind Kind, string Title)
+{
+    /// <summary>The blocks a function has.</summary>
+    public static IReadOnlyList<Block> Of(string function) => function switch
+    {
+        "IfThenElseMultiple" =>
+        [
+            new Block(0, FunctionKind.Condition, "WESTRING_TRIGSUBFUNC_IFCONDITIONS"),
+            new Block(1, FunctionKind.Action, "WESTRING_TRIGSUBFUNC_IFTHENACTIONS"),
+            new Block(2, FunctionKind.Action, "WESTRING_TRIGSUBFUNC_IFELSEACTIONS"),
+        ],
+        "AndMultiple" or "OrMultiple" => [new Block(0, FunctionKind.Condition, "WESTRING_TRIGSUBFUNC_ANDORCONDITIONS")],
+        _ when function.EndsWith("Multiple", StringComparison.Ordinal) =>
+            [new Block(0, FunctionKind.Action, "WESTRING_TRIGSUBFUNC_FORLOOPACTIONS")],
+        _ => [],
+    };
+}
+
+/// <summary>
+/// A function or a parameter of a trigger, found by its path. A path is steps with a / between them: a number is a function of
+/// the trigger, <c>cN</c> one in the blocks of the function before it, <c>pN</c> a parameter of that function or of the one in
+/// the parameter before it, and <c>i</c> the index of the array in the parameter before it.
+/// </summary>
+/// <param name="List">The list the function is in.</param>
+/// <param name="Index">Its place in it.</param>
+/// <param name="Parameter">The parameter; null when the path ends at a function.</param>
+/// <param name="Holder">The function whose parameter it is; null for the index of an array.</param>
+internal sealed record Found(
+    List<TriggerFunction> List, int Index, TriggerFunctionParameter? Parameter, TriggerFunction? Holder)
+{
+    /// <summary>The function, or the one that has the parameter in it.</summary>
+    public TriggerFunction Function => List[Index];
+
+    /// <summary>Finds what a path names.</summary>
+    /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
+    public static Found In(TriggerDefinition trigger, string path)
+    {
+        var steps = path.Split('/');
+        var found = new Found(trigger.Functions, Number(trigger.Functions, steps[0]), null, null);
+        foreach (var step in steps.Skip(1))
+        {
+            // What the last step came to: a function, that in a parameter, or none.
+            var function = found.Parameter == null ? found.Function : found.Parameter.Function;
+            found = step switch
+            {
+                ['c', .. var number] when found.Parameter == null =>
+                    new Found(function!.ChildFunctions, Number(function.ChildFunctions, number), null, null),
+                ['p', .. var number] when function != null =>
+                    found with { Parameter = function.Parameters[Number(function.Parameters, number)], Holder = function },
+                "i" when found.Parameter?.ArrayIndexer is { } index => found with { Parameter = index, Holder = null },
+                _ => throw Missing(),
+            };
+        }
+
+        return found;
+    }
+
+    /// <summary>What is thrown for something the triggers do not have.</summary>
+    public static RefusedException Missing() => new(TriggersError.NotThere, Texts.Get("trigger.notThere"));
+
+    private static int Number<T>(List<T> list, string step) =>
+        int.TryParse(step, out var number) && number >= 0 && number < list.Count ? number : throw Missing();
+}

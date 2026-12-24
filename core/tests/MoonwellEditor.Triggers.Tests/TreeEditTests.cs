@@ -1,0 +1,361 @@
+using System.Text;
+using War3Net.Build.Extensions;
+using War3Net.Build.Import;
+using War3Net.Build.Script;
+
+namespace MoonwellEditor.Triggers.Tests;
+
+public sealed class TreeEditTests
+{
+    // It has triggers that were turned into text.
+    private const string BomberCommand = "Maps/FrozenThrone/Scenario/(6)BomberCommand.w3x";
+
+    [InstallFact]
+    public void A_new_trigger_gets_a_free_name_and_an_id_of_its_type()
+    {
+        var trial = new Trial();
+
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var second = trial.Add(TriggerItemKind.Trigger);
+
+        Assert.Equal(3, id >> 24);
+        Assert.NotEqual(id, second);
+        var written = trial.Written();
+        Assert.Equal(
+            ["Untitled Trigger 001", "Untitled Trigger 002"],
+            written.TriggerItems.OfType<TriggerDefinition>().Skip(1).Select(each => each.Name));
+        Assert.Equal(3, written.TriggerItemCounts[TriggerItemType.Gui]);
+    }
+
+    [InstallFact]
+    public void A_new_item_takes_no_id_of_a_deleted_one()
+    {
+        // Lost Temple's file has category 2, and says that category 1 was deleted.
+        var trial = new Trial();
+        Assert.Equal(0x02000002, trial.Category);
+
+        int[] categories = [trial.Add(TriggerItemKind.Category, trial.Root), trial.Add(TriggerItemKind.Category, trial.Root)];
+
+        Assert.Equal([0x02000000, 0x02000003], categories);
+        var written = trial.Written();
+        Assert.Equal([1], written.TriggerItems.OfType<DeletedTriggerItem>().Select(item => item.Id));
+        Assert.Equal(4, written.TriggerItemCounts[TriggerItemType.Category]);
+    }
+
+    [InstallFact]
+    public void A_new_trigger_takes_no_name_another_has_in_the_script()
+    {
+        var trial = new Trial();
+        var other = trial.Add(TriggerItemKind.Trigger);
+        trial.Edit(edits => edits.Rename(other, "Untitled_Trigger_001"));
+
+        var id = trial.Add(TriggerItemKind.Trigger);
+
+        Assert.Equal("Untitled Trigger 002", trial.View(id).Name);
+    }
+
+    [InstallFact]
+    public void A_new_script_has_its_text_in_the_other_file_and_a_comment_has_none_there()
+    {
+        var trial = new Trial();
+        var script = trial.Add(TriggerItemKind.Script);
+        trial.Add(TriggerItemKind.Comment);
+
+        trial.Edit(edits => edits.SetCode(script, "call DoNothing()\ncall DoNothing()"));
+
+        trial.Save();
+        using var reader = new BinaryReader(new MemoryStream(trial.File(MapCustomTextTriggers.FileName)!));
+        var written = reader.ReadMapCustomTextTriggers().CustomTextTriggers;
+        Assert.Equal(["", "call DoNothing()\r\ncall DoNothing()\0"], written.Select(each => each.Code));
+        Assert.Equal("call DoNothing()\r\ncall DoNothing()", trial.View(script).Code);
+    }
+
+    [InstallFact]
+    public void The_state_before_gives_back_the_same_bytes()
+    {
+        var trial = new Trial();
+        var (before, file) = (trial.Triggers.State, trial.File(MapTriggers.FileName));
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.AddFunction(id, FunctionKind.Event, "TriggerRegisterTimerEventPeriodic");
+        trial.Edit(edits => edits.Rename(id, "Tick"));
+        trial.AddFunction(trial.Triggers.Tree[2].Id, FunctionKind.Action, "DoNothing");
+        trial.Edit(edits => edits.Delete(trial.Category));
+        trial.Save();
+        Assert.NotEqual(file, trial.File(MapTriggers.FileName));
+
+        trial.Triggers.State = before;
+
+        Assert.Equal([MapTriggers.FileName, MapCustomTextTriggers.FileName], trial.Save());
+        Assert.Equal(file, trial.File(MapTriggers.FileName));
+    }
+
+    [InstallFact]
+    public void An_edit_that_changes_nothing_keeps_the_state()
+    {
+        var trial = new Trial(InstallMaps.ForgottenHollow);
+        var state = trial.Triggers.State;
+        var script = trial.Triggers.Tree.First(item => item.Kind == TriggerItemKind.Script);
+        var trigger = trial.Triggers.Tree.First(item => item.Kind == TriggerItemKind.Trigger);
+
+        // A page's boxes have line ends of their own.
+        trial.Edit(edits => edits.SetCode(script.Id, trial.View(script.Id).Code!.ReplaceLineEndings("\n")));
+        trial.Edit(edits => edits.Rename(trigger.Id, trigger.Name));
+        trial.Edit(edits => edits.SetOptions(trigger.Id, new TriggerOptions(Enabled: trigger.Enabled)));
+
+        Assert.Same(state, trial.Triggers.State);
+    }
+
+    [InstallFact]
+    public void What_differs_is_counted_by_item()
+    {
+        var trial = new Trial();
+        var before = trial.Triggers.State;
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.Edit(edits => edits.SetHeader("About", null));
+        Assert.Equal(2, trial.Triggers.State.DifferencesFrom(before));
+
+        trial.Edit(edits => edits.SetHeader("", null));
+        trial.Edit(edits => edits.Delete(id));
+        Assert.Equal(0, trial.Triggers.State.DifferencesFrom(before));
+
+        var category = trial.Add(TriggerItemKind.Category, trial.Root);
+        before = trial.Triggers.State;
+        trial.Edit(edits => edits.Move(category, trial.Root, 0));
+        Assert.Equal(1, trial.Triggers.State.DifferencesFrom(before));
+    }
+
+    [InstallFact]
+    public void A_category_gives_a_card_for_everything_right_in_it()
+    {
+        var trial = new Trial();
+        var comment = trial.Add(TriggerItemKind.Comment);
+        var script = trial.Add(TriggerItemKind.Script);
+        var variable = trial.AddVariable("Owner", "player", "Player00");
+        var inner = trial.Add(TriggerItemKind.Category, trial.Category);
+        trial.Add(TriggerItemKind.Trigger, inner);
+
+        var cards = trial.Triggers.Cards(trial.Category, trial);
+
+        Assert.Equal(
+            [
+                TriggerItemKind.Trigger, TriggerItemKind.Comment, TriggerItemKind.Script, TriggerItemKind.Variable,
+                TriggerItemKind.Category,
+            ],
+            cards.Select(card => card.Kind));
+        Assert.Equal([comment, script, variable, inner], cards.Skip(1).Select(card => card.Id));
+        Assert.Equal([true, true, true, false, false], cards.Select(card => card.Trigger != null));
+        Assert.Equal(
+            new VariableView(variable, "Owner", "player", "Player", false, 1, "Player00", "Player 1 (Red)"),
+            cards[3].Variable);
+        Assert.Equal([0, 0, 0, 0, 1], cards.Select(card => card.Count));
+    }
+
+    [InstallFact]
+    public void A_cards_place_is_saved_and_listed_and_goes_with_the_item()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.Save();
+        var before = trial.Triggers.State;
+
+        trial.Edit(edits => edits.SetPlaces([new CardMove(id, 40, 80)]));
+        trial.Edit(edits => edits.SetFolded(id, true));
+
+        Assert.Equal([CardLayout.FileName, ImportedFiles.MapFileName], trial.Save());
+        trial.Reopen();
+        var card = trial.Triggers.Cards(trial.Category, trial).Single(each => each.Id == id);
+        Assert.Equal(new CardPlace(40, 80, true), card.Place);
+
+        trial.Edit(edits => edits.Delete(id));
+        trial.Save();
+        Assert.DoesNotContain($"\"{id}\"", Encoding.UTF8.GetString(trial.File(CardLayout.FileName)!));
+
+        trial.Triggers.State = before;
+        trial.Save();
+        Assert.Null(trial.Triggers.Cards(trial.Category, trial).Single(each => each.Id == id).Place);
+    }
+
+    [InstallFact]
+    public void A_trigger_moved_or_added_to_the_map_itself_goes_in_its_first_category()
+    {
+        var trial = new Trial();
+        var other = trial.Add(TriggerItemKind.Category, trial.Root);
+        var moved = trial.Add(TriggerItemKind.Trigger, other);
+
+        trial.Edit(edits => edits.Move(moved, trial.Root, 0));
+        var added = trial.Add(TriggerItemKind.Trigger, trial.Root);
+
+        Assert.All([moved, added], id =>
+            Assert.Equal("Initialization", trial.Triggers.Tree.Single(item => item.Id == trial.Triggers.Tree
+                .Single(each => each.Id == id).Parent).Name));
+    }
+
+    [InstallFact]
+    public void A_map_with_no_trigger_file_gets_one_with_a_category_for_its_first_trigger()
+    {
+        var trial = new Trial(store: null);
+
+        trial.Add(TriggerItemKind.Trigger, trial.Root);
+        trial.Edit(edits => edits.AddVariable(new VariableInput("Count", "integer", false, 1, ""), trial.Root));
+
+        Assert.Equal([MapTriggers.FileName, MapCustomTextTriggers.FileName], trial.Save());
+        trial.Reopen();
+        var tree = trial.Triggers.Tree;
+        Assert.Equal(
+            [TriggerItemKind.Root, TriggerItemKind.Category, TriggerItemKind.Trigger, TriggerItemKind.Variable],
+            tree.Select(item => item.Kind));
+        Assert.Equal([null, tree[0].Id, tree[1].Id, tree[1].Id], tree.Select(item => item.Parent));
+        Assert.Equal(1, trial.Written().TriggerItemCounts[TriggerItemType.Gui]);
+    }
+
+    [InstallFact]
+    public void A_renamed_trigger_is_followed_by_what_names_it()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var other = trial.Add(TriggerItemKind.Trigger);
+        var run = trial.AddFunction(other, FunctionKind.Action, "ConditionalTriggerExecute");
+        trial.Set(other, run + "/p0", ParameterKind.Variable, "gg_trg_Untitled_Trigger_001");
+
+        trial.Edit(edits => edits.Rename(id, "Wave-1 Start"));
+
+        var parameter = Assert.Single(trial.Parameters(other));
+        Assert.Equal("gg_trg_Wave_1_Start", parameter.Value);
+        Assert.Equal("Wave-1 Start <gen>", parameter.Text);
+    }
+
+    [InstallFact]
+    public void Deleting_a_category_takes_every_trigger_in_it_even_one_that_names_another()
+    {
+        var trial = new Trial();
+        var category = trial.Add(TriggerItemKind.Category, trial.Root);
+        var first = trial.Add(TriggerItemKind.Trigger, category);
+        var second = trial.Add(TriggerItemKind.Trigger, category);
+        var run = trial.AddFunction(second, FunctionKind.Action, "ConditionalTriggerExecute");
+        trial.Set(second, run + "/p0", ParameterKind.Variable, "gg_trg_Untitled_Trigger_001");
+
+        trial.Edit(edits => edits.Delete(category));
+
+        Assert.Equal(3, trial.Triggers.Tree.Count);
+        Assert.DoesNotContain(trial.Written().TriggerItems, item => item.Id == first || item.Id == second);
+    }
+
+    [InstallFact]
+    public void Deleting_a_comment_clears_nothing_that_names_a_trigger()
+    {
+        var trial = new Trial();
+        var trigger = trial.Add(TriggerItemKind.Trigger);
+        trial.Edit(edits => edits.Rename(trigger, "A B"));
+        var other = trial.Add(TriggerItemKind.Trigger);
+        var run = trial.AddFunction(other, FunctionKind.Action, "ConditionalTriggerExecute");
+        trial.Set(other, run + "/p0", ParameterKind.Variable, "gg_trg_A_B");
+        var comment = trial.Add(TriggerItemKind.Comment);
+        trial.Edit(edits => edits.Rename(comment, "A B"));
+
+        trial.Edit(edits => edits.Delete(comment));
+        Assert.Equal(ParameterKind.Variable, trial.Parameters(other)[0].Kind);
+
+        trial.Edit(edits => edits.Delete(trigger));
+        Assert.Equal(ParameterKind.None, trial.Parameters(other)[0].Kind);
+    }
+
+    [InstallFact]
+    public void Renaming_a_trigger_that_is_text_renames_it_in_its_code()
+    {
+        var trial = new Trial(BomberCommand);
+        var custom = trial.Triggers.Tree.First(item => item.Kind == TriggerItemKind.Custom);
+        var before = MapScript.TriggerNames.Identifier(custom.Name);
+        Assert.Contains("InitTrig_" + before, trial.View(custom.Id).Code);
+
+        // Names of another trigger that begin with this one's.
+        var others = $"gg_trg_{before}_Bar InitTrig_{before}_Bar Trig_{before}_Bar_Actions";
+        trial.Edit(edits => edits.SetCode(custom.Id, $"{trial.View(custom.Id).Code}\n// {others}\ncall Trig_{before}_Actions()"));
+
+        trial.Edit(edits => edits.Rename(custom.Id, "Renamed Here"));
+
+        var code = trial.View(custom.Id).Code!;
+        Assert.Contains("InitTrig_Renamed_Here", code);
+        Assert.Contains("call Trig_Renamed_Here_Actions()", code);
+        Assert.Contains("// " + others, code);
+        Assert.DoesNotContain("InitTrig_" + before, code.Replace(others, ""));
+    }
+
+    [InstallFact]
+    public void The_end_of_a_script_never_reaches_the_page_and_is_written_as_World_Editor_does()
+    {
+        var trial = new Trial(InstallMaps.ForgottenHollow);
+        var file = trial.File(MapCustomTextTriggers.FileName);
+        var script = trial.Triggers.Tree.First(item => item.Kind == TriggerItemKind.Script).Id;
+        var code = trial.View(script).Code!;
+        Assert.DoesNotContain('\0', code);
+
+        trial.Edit(edits => edits.SetCode(script, code + "-- more"));
+        Assert.Equal([MapCustomTextTriggers.FileName], trial.Save());
+        trial.Edit(edits => edits.SetCode(script, code));
+        trial.Save();
+
+        Assert.Equal(file, trial.File(MapCustomTextTriggers.FileName));
+        Assert.Equal(TriggersError.BadTriggerText, trial.Refused(edits => edits.SetCode(script, "a\0b")));
+        Assert.Equal(TriggersError.BadTriggerText, trial.Refused(edits => edits.SetCode(script, "\ud800")));
+    }
+
+    [InstallFact]
+    public void Names_are_checked()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.Edit(edits => edits.Rename(id, "A B"));
+        var other = trial.Add(TriggerItemKind.Trigger);
+
+        Assert.Equal(TriggersError.NameTaken, trial.Refused(edits => edits.Rename(other, "Melee Initialization")));
+        Assert.Equal(TriggersError.NameTaken, trial.Refused(edits => edits.Rename(other, "A_B")));
+        Assert.Equal(TriggersError.BadName, trial.Refused(edits => edits.Rename(other, "   ")));
+        Assert.Equal(TriggersError.BadName, trial.Refused(edits => edits.Rename(other, "One\nTwo")));
+    }
+
+    [InstallFact]
+    public void A_category_moves_with_what_is_in_it_and_not_into_itself()
+    {
+        var trial = new Trial();
+        var outer = trial.Add(TriggerItemKind.Category, trial.Root);
+        var inner = trial.Add(TriggerItemKind.Category, outer);
+        var trigger = trial.Add(TriggerItemKind.Trigger, inner);
+
+        Assert.Equal(TriggersError.BadPlace, trial.Refused(edits => edits.Move(outer, inner, 0)));
+        trial.Edit(edits => edits.Move(inner, trial.Root, 0));
+
+        Assert.Equal([trial.Root, inner, trigger, trial.Triggers.Tree[3].Id, trial.Triggers.Tree[4].Id, outer], trial.Triggers.Tree.Select(item => item.Id));
+        Assert.Equal("Initialization", trial.Triggers.Tree[3].Name);
+        Assert.Equal(inner, trial.Triggers.Tree[2].Parent);
+        trial.Reopen();
+        Assert.Equal(inner, trial.Triggers.Tree[1].Id);
+    }
+
+    [InstallFact]
+    public void Options_change_one_by_one_and_a_comment_takes_several_lines()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+
+        trial.Edit(edits => edits.SetOptions(id, new TriggerOptions(Enabled: false)));
+        trial.Edit(edits => edits.SetOptions(id, new TriggerOptions(Description: "One\nTwo")));
+
+        var written = trial.Written(id);
+        Assert.Equal((false, true, "One\r\nTwo"), (written.IsEnabled, written.IsInitiallyOn, written.Description));
+    }
+
+    [InstallFact]
+    public void An_item_that_is_not_there_is_refused()
+    {
+        var trial = new Trial();
+        var comment = trial.Add(TriggerItemKind.Comment);
+
+        Assert.All<Action<TriggerEdits>>(
+            [
+                edits => edits.Rename(1, "A"), edits => edits.Delete(trial.Root), edits => edits.SetCode(comment, "A"),
+                edits => edits.Add(TriggerItemKind.Trigger, comment), edits => edits.SetPlaces([new CardMove(1, 0, 0)]),
+                edits => edits.AddFunction(comment, new FunctionPlace(), FunctionKind.Action, "DoNothing"),
+            ],
+            make => Assert.Equal(TriggersError.NotThere, trial.Refused(make)));
+    }
+}

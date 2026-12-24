@@ -6,6 +6,7 @@
  */
 import { mat4 } from "gl-matrix";
 import {
+  type CliffPiece,
   groundRules,
   type PlacedThing,
   type Scene,
@@ -23,6 +24,7 @@ export const instanceFloats = 23;
 
 /** One model's copies. */
 export type Batch = {
+  /** What is loaded for it: two with the same key differ only in their copies. */
   key: string;
   model: string;
   /** The texture the model's replaceable texture takes (a cliff type's, a tree's), or null. */
@@ -37,9 +39,37 @@ export type Batch = {
   kind: ThingKind | null;
   instances: Float32Array;
   count: number;
-  /** The things' numbers, in the order of their copies. */
-  numbers: number[];
+  /** The placed things the copies are, in their order; none for the terrain's own. */
+  things: readonly PlacedThing[];
+  /** The pieces of cliff they are, null where one has gone; none for the rest. */
+  pieces: readonly (CliffPiece | null)[];
 };
+
+/** Batches by their keys. */
+const byKey = (batches: readonly Batch[]) => new Map(batches.map((batch) => [batch.key, batch]));
+
+const sameList = <Of>(one: readonly Of[], other: readonly Of[]) =>
+  one.length === other.length && one.every((each, at) => each === other[at]);
+
+/**
+ * The numbers of a batch's copies, one for each of `now`. Those of what is where it was in the batch before are taken over, and
+ * `lay` writes the rest. What is null has none: no view sees it.
+ */
+function laid<Of>(
+  now: readonly (Of | null)[],
+  before: readonly (Of | null)[],
+  had: Float32Array | undefined,
+  lay: (floats: Float32Array, at: number, one: Of) => void,
+): Float32Array {
+  const floats = new Float32Array(now.length * instanceFloats);
+  if (had) floats.set(had.subarray(0, floats.length));
+  now.forEach((one, at) => {
+    if (had && at < before.length && before[at] === one) return;
+    if (one === null) floats.fill(Number.NaN, at * instanceFloats, (at + 1) * instanceFloats);
+    else lay(floats, at, one);
+  });
+  return floats;
+}
 
 function write(
   floats: Float32Array,
@@ -57,54 +87,93 @@ function write(
 }
 
 /**
- * The cliff and ramp models, each at its tile's bottom-left corner and its lowest cliff level, turned a quarter
- * clockwise (as HiveWE has the game's cliff models), in its cliff type's texture.
+ * A batch's pieces after an edit. One that stays keeps its place, and a new one gets that of one that has gone: so only what is
+ * new is written and lit.
  */
-export function cliffBatches(scene: Scene): Batch[] {
-  const groups = new Map<string, Scene["cliffs"]>();
-  for (const piece of scene.cliffs) {
-    const key = `${piece.model}|${piece.cliffType}`;
-    const group = groups.get(key);
-    if (group) group.push(piece);
-    else groups.set(key, [piece]);
-  }
-  return [...groups].map(([key, pieces]) => {
-    const instances = new Float32Array(pieces.length * instanceFloats);
-    pieces.forEach((piece, index) => {
-      const matrix = mat4.fromTranslation(mat4.create(), [
-        scene.left + piece.column * tileSize,
-        scene.bottom + piece.row * tileSize,
-        piece.baseZ,
-      ]);
-      mat4.rotateZ(matrix, matrix, -Math.PI / 2);
-      // All of it takes its shade from the block its middle is in, a ramp's side that lies over two the upper or right.
-      const block = (from: number, tile: number, tiles: number) =>
-        from + Math.floor((tile + tiles / 2) / blockTiles) * blockTiles * tileSize;
-      const shade: [number, number, number] = [
-        block(scene.left, piece.column, piece.across),
-        block(scene.bottom, piece.row, piece.up),
-        0,
-      ];
-      write(instances, index, matrix, 0xffffff, shade, index);
-    });
-    const first = pieces[0];
-    return {
-      key,
-      model: first?.model ?? "",
-      texture: scene.cliffTextures[first?.cliffType ?? 0] ?? null,
-      cliff: true,
-      pose: [],
-      classic: false,
-      kind: null,
-      instances,
-      count: pieces.length,
-      numbers: pieces.map(() => 0),
-    };
-  });
+function settled(
+  before: readonly (CliffPiece | null)[],
+  now: readonly CliffPiece[],
+): (CliffPiece | null)[] {
+  const fresh = new Set(now);
+  const places = before.map((piece) => (piece && fresh.delete(piece) ? piece : null));
+  const rest = [...fresh];
+  return [...places.map((piece) => piece ?? rest.pop() ?? null), ...rest];
 }
 
-/** The models along the water's shore, a batch per model; none for water without them. */
-export function shoreBatches(shore: ShoreLook | null, pieces: readonly ShorePiece[]): Batch[] {
+/**
+ * The cliff and ramp models, each at its tile's bottom-left corner and its lowest cliff level, turned a quarter
+ * clockwise (as HiveWE has the game's cliff models), in its cliff type's texture.
+ * @param old Those there were before: one stays while all of its pieces do.
+ */
+export function cliffBatches(
+  scene: Pick<Scene, "left" | "bottom" | "cliffs" | "cliffTextures">,
+  old: readonly Batch[] = [],
+): Batch[] {
+  const lay = (floats: Float32Array, at: number, piece: CliffPiece) => {
+    const matrix = mat4.fromTranslation(mat4.create(), [
+      scene.left + piece.column * tileSize,
+      scene.bottom + piece.row * tileSize,
+      piece.baseZ,
+    ]);
+    mat4.rotateZ(matrix, matrix, -Math.PI / 2);
+    // All of it takes its shade from the block its middle is in, a ramp's side that lies over two the upper or right.
+    const block = (from: number, tile: number, tiles: number) =>
+      from + Math.floor((tile + tiles / 2) / blockTiles) * blockTiles * tileSize;
+    const shade: [number, number, number] = [
+      block(scene.left, piece.column, piece.across),
+      block(scene.bottom, piece.row, piece.up),
+      0,
+    ];
+    write(floats, at, matrix, 0xffffff, shade, at);
+  };
+  const before = byKey(old);
+  // By type and then by model: a key for every piece would take longer than all the rest.
+  const types = new Map<number, Map<string, CliffPiece[]>>();
+  for (const piece of scene.cliffs) {
+    const models = types.get(piece.cliffType) ?? new Map<string, CliffPiece[]>();
+    types.set(piece.cliffType, models);
+    const group = models.get(piece.model);
+    if (group) group.push(piece);
+    else models.set(piece.model, [piece]);
+  }
+  return [...types].flatMap(([type, models]) =>
+    [...models].map(([model, group]): Batch => {
+      const texture = scene.cliffTextures[type] ?? null;
+      const key = `cliff|${model}|${texture ?? ""}`;
+      const had = before.get(key);
+      const pieces = settled(had?.pieces ?? [], group);
+      if (had && sameList(had.pieces, pieces)) return had;
+      return {
+        key,
+        model,
+        texture,
+        cliff: true,
+        pose: [],
+        classic: false,
+        kind: null,
+        instances: laid(pieces, had?.pieces ?? [], had?.instances, lay),
+        count: pieces.length,
+        things: [],
+        pieces,
+      };
+    }),
+  );
+}
+
+/** Whether two lists have the same numbers. */
+export function sameNumbers(one: Float32Array, other: Float32Array): boolean {
+  return one.length === other.length && one.every((value, at) => value === other[at]);
+}
+
+/**
+ * The models along the water's shore, a batch per model; none for water without them.
+ * @param old Those there were before: one stays while its copies are the same.
+ */
+export function shoreBatches(
+  shore: ShoreLook | null,
+  pieces: readonly ShorePiece[],
+  old: readonly Batch[] = [],
+): Batch[] {
   if (!shore) return [];
   const groups = new Map<string, ShorePiece[]>();
   for (const piece of pieces) {
@@ -113,7 +182,9 @@ export function shoreBatches(shore: ShoreLook | null, pieces: readonly ShorePiec
     if (group) group.push(piece);
     else groups.set(model, [piece]);
   }
-  return [...groups].map(([model, group]) => {
+  const before = byKey(old);
+  return [...groups].map(([model, group]): Batch => {
+    const key = `shore|${model}`;
     const instances = new Float32Array(group.length * instanceFloats);
     group.forEach(({ x, y, z, turns }, index) => {
       const matrix = mat4.fromTranslation(mat4.create(), [x, y, z]);
@@ -122,8 +193,10 @@ export function shoreBatches(shore: ShoreLook | null, pieces: readonly ShorePiec
       const tile = (at: number) => Math.floor(at / tileSize) & 1023;
       write(instances, index, matrix, 0xffffff, [0, 0, 0], tile(x) * 1024 + tile(y));
     });
+    const had = before.get(key);
+    if (had && sameNumbers(had.instances, instances)) return had;
     return {
-      key: `shore|${model}`,
+      key,
       model,
       texture: null,
       cliff: false,
@@ -132,7 +205,8 @@ export function shoreBatches(shore: ShoreLook | null, pieces: readonly ShorePiec
       kind: null,
       instances,
       count: group.length,
-      numbers: group.map(() => 0),
+      things: [],
+      pieces: [],
     };
   });
 }
@@ -146,13 +220,26 @@ export function instanceMatrix(thing: PlacedThing): mat4 {
   return mat4.scale(matrix, matrix, [thing.scaleX, thing.scaleY, thing.scaleZ]);
 }
 
+// Each thing's key: an edit asks for that of every thing on the map.
+const keys = new WeakMap<PlacedThing, string>();
+
+/** What a batch of things with one's model has as its key: what it draws of them is the same but for where they stand. */
+export function keyOf(thing: PlacedThing): string {
+  let key = keys.get(thing);
+  if (key === undefined) {
+    const { kind, model, texture, dead, animation } = thing;
+    key = [kind, model, texture ?? "", dead, animation].join("|");
+    keys.set(thing, key);
+  }
+  return key;
+}
+
 /** The placed things with a model, grouped by what one batch can draw, in order; markers left out. */
 export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing[]> {
   const groups = new Map<string, PlacedThing[]>();
   for (const thing of things) {
     if (!thing.model) continue;
-    const { model, texture, dead, animation } = thing;
-    const key = [model, texture ?? "", dead, animation].join("|");
+    const key = keyOf(thing);
     const group = groups.get(key);
     if (group) group.push(thing);
     else groups.set(key, [thing]);
@@ -160,20 +247,20 @@ export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing
   return groups;
 }
 
-/** The placed things with a model, a batch per model, texture and pose. */
-export function thingBatches(things: readonly PlacedThing[]): Batch[] {
+/**
+ * The placed things with a model, a batch per kind, model, texture and pose.
+ * @param old Those there were before: one stays while all of its things do.
+ */
+export function thingBatches(things: readonly PlacedThing[], old: readonly Batch[] = []): Batch[] {
+  const before = byKey(old);
+  const lay = (floats: Float32Array, at: number, thing: PlacedThing) => {
+    const { tint, player, number } = thing;
+    write(floats, at, instanceMatrix(thing), tint, teamColor(player), number);
+  };
   return [...byModel(things)].map(([key, group]) => {
-    const instances = new Float32Array(group.length * instanceFloats);
-    group.forEach((thing, index) => {
-      write(
-        instances,
-        index,
-        instanceMatrix(thing),
-        thing.tint,
-        teamColor(thing.player),
-        thing.number,
-      );
-    });
+    const had = before.get(key);
+    if (had && sameList(had.things, group)) return had;
+    const instances = laid(group, had?.things ?? [], had?.instances, lay);
     return {
       key,
       model: group[0]?.model ?? "",
@@ -184,14 +271,41 @@ export function thingBatches(things: readonly PlacedThing[]): Batch[] {
       kind: group[0]?.kind ?? null,
       instances,
       count: group.length,
-      numbers: group.map((thing) => thing.number),
+      things: group,
+      pieces: [],
     };
   });
 }
 
+/** A model by itself, standing in the middle, in a team's colour: `texture` is what its replaceable texture takes. */
+export function singleBatch(
+  model: string,
+  texture: string | null,
+  pose: Pose,
+  team: [number, number, number],
+): Batch {
+  const instances = new Float32Array(instanceFloats);
+  // The first number, with which the animation starts at its beginning.
+  write(instances, 0, mat4.create(), 0xffffff, team, 0);
+  return {
+    key: JSON.stringify([model, texture, pose]),
+    model,
+    texture,
+    cliff: false,
+    pose,
+    classic: false,
+    kind: null,
+    instances,
+    count: 1,
+    things: [],
+    pieces: [],
+  };
+}
+
 /**
  * The batch of a model that a batch's model brings along: one with each of its copies, where the link says. What a dead thing
- * brings keeps still as it starts, as a dead gate's broken doors stand (seen in 3.0.1).
+ * brings keeps still as it starts, as a dead gate's broken doors stand (seen in 3.0.1). An animation's number is its own
+ * model's, so beside it what it brings stands.
  */
 export function linkedBatch(batch: Batch, { path, matrix }: ModelLink): Batch {
   const instances = batch.instances.slice();
@@ -199,9 +313,17 @@ export function linkedBatch(batch: Batch, { path, matrix }: ModelLink): Batch {
     const own = instances.subarray(copy * instanceFloats, copy * instanceFloats + 16);
     mat4.multiply(own, own, matrix);
   }
-  const pose = batch.pose === "death" ? "still" : batch.pose;
+  const { pose: own } = batch;
+  const pose = own === "death" ? "still" : typeof own === "number" ? [] : own;
   return { ...batch, key: `${batch.key}|${path}`, model: path, pose, instances };
 }
+
+/** A batch as Classic draws it, whatever the mode. */
+export const classicBatch = (batch: Batch): Batch => ({
+  ...batch,
+  key: `${batch.key}|classic`,
+  classic: true,
+});
 
 /** A marker's colour by what it marks, red, green and blue from 0 to 1. */
 export function markerColor(kind: ThingKind): [number, number, number] {

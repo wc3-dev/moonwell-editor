@@ -26,4 +26,10 @@ public interface IMapPart
 
     /// <summary>Everything was saved: what it holds now is what is on disk.</summary>
     void Saved();
+
+    /// <summary>
+    /// One of its files as it is now, with the edits that are not saved, for another part that shows something of it. Null for
+    /// a file that is not its own or that it has not changed.
+    /// </summary>
+    byte[]? Now(string name) => null;
 }

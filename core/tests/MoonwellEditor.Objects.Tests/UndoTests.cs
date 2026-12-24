@@ -51,6 +51,50 @@ public sealed class UndoTests
     }
 
     [InstallFact]
+    public void Undo_and_redo_of_new_copied_and_deleted_objects()
+    {
+        using var files = TempMap.Of("we-3.0");
+        var map = OpenedMap.Open(files.Map);
+        var states = new List<List<string>> { map.Snapshot() };
+        void Do(Action edit)
+        {
+            edit();
+            states.Add(map.Snapshot());
+        }
+
+        Do(() => map.Set(ObjectKind.Unit, "h000", "unam", 0, "Knight"));    // an entry of war3map.wts
+        Do(() => Assert.Equal("h001", map.Objects.Create(ObjectKind.Unit, "hfoo")));
+        Do(() => map.Set(ObjectKind.Unit, "h001", "uhpm", 0, "700"));
+        Do(() => Assert.Equal("h002", map.Objects.Copy(ObjectKind.Unit, "h001")));
+        Do(() => map.Objects.Delete(ObjectKind.Unit, "h000"));
+        Do(() => map.Objects.Create(ObjectKind.Item, "ratf"));
+        Do(() => map.SetAll(ObjectKind.Unit, "h002", new NewValue("uhpm", 0, null)));
+        Assert.Null(map.Objects.Find(ObjectKind.Unit, "h000"));
+        Assert.Equal(states.Count, states.Select(state => string.Join("\n", state)).Distinct().Count());
+
+        for (var i = states.Count - 2; i >= 0; i--)
+        {
+            Assert.True(map.Undo());
+            Assert.Equal(states[i], map.Snapshot());
+        }
+
+        Assert.False(map.Undo());
+        Assert.False(map.Dirty);
+        foreach (var state in states.Skip(1))
+        {
+            Assert.True(map.Redo());
+            Assert.Equal(state, map.Snapshot());
+        }
+
+        Assert.False(map.Redo());
+
+        // A new edit after an undo drops what could be made again.
+        Assert.True(map.Undo());
+        map.Set(ObjectKind.Unit, "hfoo", "uhpm", 0, "600");
+        Assert.False(map.Redo());
+    }
+
+    [InstallFact]
     public void Undo_of_a_modification_taken_away_puts_it_back_in_place()
     {
         // hpea's udef comes before its uhpm in the file; an undo must not move it to the end.

@@ -1,0 +1,64 @@
+import { type ClipView, groundRules, type PlacedThing, part } from "../../bridge/index.ts";
+import { type Corners, sidesOf } from "../choosing.ts";
+import { rectangle } from "../groundTools.ts";
+import type { Kit } from "../kit.ts";
+import { type Drag, type Hand, mostGhosts, type Point, type Press } from "./hand.ts";
+
+const messages = part("terrain");
+
+/** What was copied follows the mouse: a click puts it down, and with Shift the user goes on. */
+export class PasteHand implements Hand {
+  readonly #kit: Kit;
+
+  constructor(kit: Kit) {
+    this.#kit = kit;
+  }
+
+  /** What is pasted, and where its middle goes; null when it does not show. */
+  get #placed(): { clip: ClipView; at: Point } | null {
+    const { clip, drawn, mouse } = this.#kit;
+    if (!clip.pasted || !mouse.ground || !drawn.scene) return null;
+    return { clip: clip.pasted, at: middleOf(clip.pasted, mouse.ground, drawn.scene) };
+  }
+
+  get ghosts(): PlacedThing[] {
+    const { tools, view } = this.#kit;
+    const placed = this.#placed;
+    if (!placed || !tools.parts.things) return [];
+    const [left, bottom] = placed.at;
+    return placed.clip.things.slice(0, mostGhosts).map((thing) => {
+      const [x, y] = [left + thing.x, bottom + thing.y];
+      return { ...thing, x, y, z: view.groundAt(x, y) + thing.z };
+    });
+  }
+
+  get outlines() {
+    const placed = this.#placed;
+    if (!placed || placed.clip.columns === 0) return [];
+    const { columns, rows } = placed.clip;
+    return [rectangle(sidesOf(placed.at, columns, rows))];
+  }
+
+  press({ ground, shiftKey }: Press): Drag | null {
+    if (ground) void this.#paste(ground, shiftKey);
+    return null;
+  }
+
+  async #paste([x, y]: Point, goesOn: boolean): Promise<void> {
+    const { chosen, clip, send, tools } = this.#kit;
+    if (!goesOn) clip.stop();
+    const numbers = await send(() => messages.paste({ x, y, parts: tools.parts }));
+    if (numbers && numbers.length > 0) chosen.choose(numbers);
+  }
+}
+
+/** Where the middle of a copy goes for the mouse at a point, as the core has it: with ground, the nearest that fits the corners. */
+export function middleOf({ columns, rows }: ClipView, [x, y]: Point, map: Corners): Point {
+  if (columns === 0) return [x, y];
+  const { tileSize } = groundRules;
+  const near = (value: number, start: number, count: number) => {
+    const half = (count - 1) / 2;
+    return start + (Math.round((value - start) / tileSize - half) + half) * tileSize;
+  };
+  return [near(x, map.left, columns), near(y, map.bottom, rows)];
+}

@@ -33,6 +33,14 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/settings/themes/shipped/*.json"],
+      "json": {
+        "parser": {
+          "allowComments": true
+        }
+      }
     }
   ]
 }

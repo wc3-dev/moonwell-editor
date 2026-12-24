@@ -15,10 +15,11 @@
  * The map's HD water settings say how much of each.
  */
 import type { mat4 } from "gl-matrix";
-import { groundRules, type HdWater, type WaterLook } from "../../bridge/index.ts";
+import { type CornerArea, groundRules, type HdWater, type WaterLook } from "../../bridge/index.ts";
 import type { Terrain } from "../terrain.ts";
 import { behindGlsl, behindUniforms, setBehind } from "./behind.ts";
 import { argb, rgb } from "./color.ts";
+import type { Land } from "./land.ts";
 import {
   type Lighting,
   lightingUniforms,
@@ -26,7 +27,7 @@ import {
   setLighting,
   vertexLightGlsl,
 } from "./lighting.ts";
-import { floatTexture, plainTexture, program } from "./program.ts";
+import { plainTexture, program } from "./program.ts";
 import type { Target } from "./target.ts";
 
 const { tileSize, outside, wet } = groundRules;
@@ -62,19 +63,25 @@ export function waterFramePaths(look: WaterLook, wet: boolean, pbr: boolean): st
 /**
  * Two numbers a corner: the water's surface (0 where no tile around has water, which nothing draws), and how much of its
  * light it has, none at the bottom left corner of a tile outside the playable area or on the boundary.
+ * @param area Which corners to work out.
+ * @param corners Where to write them.
  */
 export function surfaceOf(
   terrain: Pick<Terrain, "columns" | "rows" | "water" | "tiles">,
+  area: CornerArea,
+  corners: Float32Array = new Float32Array(terrain.water.length * 2),
 ): Float32Array {
   const { columns, rows, water, tiles } = terrain;
   const across = columns - 1;
-  const corners = new Float32Array(water.length * 2);
-  for (const [corner, z] of water.entries()) {
-    // The last corners, which no tile starts at, are as the ones before them.
-    const column = Math.min(corner % columns, across - 1);
-    const row = Math.min(Math.floor(corner / columns), rows - 2);
-    corners[corner * 2] = Number.isNaN(z) ? 0 : z;
-    corners[corner * 2 + 1] = ((tiles[row * across + column] ?? 0) & outside) === 0 ? 1 : 0;
+  for (let row = area.bottom; row <= area.top; row++) {
+    for (let column = area.left; column <= area.right; column++) {
+      const corner = row * columns + column;
+      const z = water[corner] ?? 0;
+      // The last corners, which no tile starts at, are as the ones before them.
+      const tile = Math.min(row, rows - 2) * across + Math.min(column, across - 1);
+      corners[corner * 2] = Number.isNaN(z) ? 0 : z;
+      corners[corner * 2 + 1] = ((tiles[tile] ?? 0) & outside) === 0 ? 1 : 0;
+    }
   }
   return corners;
 }
@@ -251,8 +258,6 @@ export class WaterLayer {
   private readonly program: WebGLProgram;
   private readonly vao: WebGLVertexArrayObject;
   private readonly buffers: WebGLBuffer[] = [];
-  private readonly surface: WebGLTexture;
-  private readonly heights: WebGLTexture;
   private count = 0;
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
   /** The water texture's frames, as they load; the plain white stands in for one not loaded. */
@@ -264,7 +269,7 @@ export class WaterLayer {
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    private readonly terrain: Terrain,
+    private readonly land: Land,
     private readonly look: WaterLook,
   ) {
     this.program = program(gl, vertex, fragment);
@@ -288,9 +293,6 @@ export class WaterLayer {
         ...lightingUniforms,
       ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
     );
-    const { columns, rows } = terrain;
-    this.surface = floatTexture(gl, columns, rows, surfaceOf(terrain), 2);
-    this.heights = floatTexture(gl, columns, rows, terrain.ground);
     this.white = plainTexture(gl, [255, 255, 255, 255]);
     this.frames = new Array(Math.max(look.frames, 1)).fill(null);
     this.ripples = plainTexture(gl, [128, 128, 255, 255]);
@@ -309,12 +311,13 @@ export class WaterLayer {
     gl.vertexAttribDivisor(1, 1);
     gl.bindVertexArray(null);
     this.buffers.push(corners, instances);
-    this.fillTiles();
+    this.fill();
   }
 
-  // The tiles with water at one of their corners.
-  private fillTiles(): void {
-    const { gl, terrain } = this;
+  /** Has it lie on the tiles with water at one of their corners, as they are now. */
+  fill(): void {
+    const { gl } = this;
+    const { terrain } = this.land;
     const tiles: number[] = [];
     for (const [tile, flags] of terrain.tiles.entries()) if ((flags & wet) !== 0) tiles.push(tile);
     this.count = tiles.length;
@@ -363,7 +366,8 @@ export class WaterLayer {
   /** Draws the water in `light`; in HD and Definitive Edition over what is `behind` it, as it was copied last. */
   draw(viewProjection: mat4, light: Lighting, behind: Target | null): void {
     if (this.count === 0) return;
-    const { gl, terrain, look } = this;
+    const { gl, look } = this;
+    const { terrain, textures } = this.land;
     gl.useProgram(this.program);
     gl.bindVertexArray(this.vao);
     gl.uniformMatrix4fv(this.uniforms.viewProjection ?? null, false, viewProjection);
@@ -387,10 +391,10 @@ export class WaterLayer {
     gl.uniform1f(this.uniforms.time ?? null, this.time);
     setLighting(gl, this.uniforms, light);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.surface);
+    gl.bindTexture(gl.TEXTURE_2D, textures.surface);
     gl.uniform1i(this.uniforms.surface ?? null, 0);
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.heights);
+    gl.bindTexture(gl.TEXTURE_2D, textures.heights);
     gl.uniform1i(this.uniforms.heights ?? null, 1);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.frameNow());
@@ -409,8 +413,6 @@ export class WaterLayer {
   dispose(): void {
     const { gl } = this;
     for (const buffer of this.buffers) gl.deleteBuffer(buffer);
-    gl.deleteTexture(this.surface);
-    gl.deleteTexture(this.heights);
     for (const frame of this.frames) if (frame) gl.deleteTexture(frame);
     gl.deleteTexture(this.white);
     gl.deleteTexture(this.ripples);

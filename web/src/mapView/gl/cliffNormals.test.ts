@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readTerrain } from "../terrain.ts";
+import { readTerrain, slopes } from "../terrain.ts";
 import { terrainBytes } from "../testing.ts";
 import { instanceFloats } from "./batches.ts";
 import { type CliffCopies, cliffNormals, hardEdged } from "./cliffNormals.ts";
@@ -12,7 +12,7 @@ function copies(places: [number, number][], positions: number[], normals: number
   });
   return {
     instances,
-    count: places.length,
+    copies: [...places.keys()],
     hard: false,
     geosets: [{ positions: Float32Array.from(positions), normals: Float32Array.from(normals) }],
   };
@@ -26,6 +26,7 @@ describe("cliffNormals", () => {
   );
   terrain.relief.set([0, 64, 128, 0, 64, 128]);
   terrain.ground.set(terrain.relief);
+  const falls = slopes(terrain);
 
   it("lights a grid corner as the ground, a shared edge by both cliffs' mean, the inside as the model", () => {
     const [left] = cliffNormals(
@@ -34,6 +35,7 @@ describe("cliffNormals", () => {
         copies([[1128, 0]], [0, 64, 30, 0, 64, 90], [1, 0, 0, 0, -1, 0]),
       ],
       terrain,
+      falls,
     );
     const normals = Array.from(left?.[0] ?? []);
     // The ground rises 128 over the two tiles beside the middle corner.
@@ -49,6 +51,7 @@ describe("cliffNormals", () => {
         copies([[1128, 0]], [0, 64, 30, 0, 64, 90], [1, 0, 0, 0, -1, 0]),
       ],
       terrain,
+      falls,
     );
     expect(Array.from(right?.[0] ?? []).slice(3, 6)).toEqual([0, -1, 0]);
   });
@@ -61,6 +64,7 @@ describe("cliffNormals", () => {
         { ...copies([[1128, 0]], [0, 64, 30], [1, 0, 0]), hard: true },
       ],
       terrain,
+      falls,
     );
     expect(Array.from(left?.[0] ?? [])).toEqual([-0.5, 0, 1, 0, 0, 1]);
   });

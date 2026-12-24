@@ -1,0 +1,250 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Batch } from "./gl/batches.ts";
+import type { Picture, Tells } from "./gl/modelDrawing.ts";
+import type { Files } from "./gl/modelStore.ts";
+import type { ParsedModel } from "./model/mdx.ts";
+import { type ModelState, ModelView } from "./modelView.ts";
+
+/** Stands in for what draws: what it was made with and told, and the pictures it drew. */
+type Drawer = {
+  mode: string;
+  files: Files;
+  tells: Tells;
+  given: Batch[];
+  pictures: Picture[];
+  gone: boolean;
+};
+const drawers = vi.hoisted((): Drawer[] => []);
+/** What reading a file gives; undefined for one that cannot be read. */
+const read = vi.hoisted(() => ({ model: undefined as unknown }));
+
+vi.mock("./gl/modelDrawing.ts", () => ({
+  ModelDrawing: class {
+    given: Batch[] = [];
+    pictures: Picture[] = [];
+    gone = false;
+    readonly moving = false;
+    constructor(
+      _: unknown,
+      readonly mode: string,
+      readonly files: Files,
+      readonly tells: Tells,
+    ) {
+      drawers.push(this);
+    }
+    give(batch: Batch) {
+      this.given.push(batch);
+      this.files.model?.(batch.model, batch.pose, false);
+      this.tells.arrived();
+    }
+    draw = (picture: Picture) => this.pictures.push(picture);
+    dispose() {
+      this.gone = true;
+    }
+  },
+}));
+vi.mock("./model/mdx.ts", async (original) => ({
+  ...(await original<object>()),
+  readModel: () => {
+    if (!read.model) throw new Error("Not a model.");
+    return read.model;
+  },
+}));
+
+const box = {
+  Vertices: new Float32Array([-10, -10, 0, 10, 10, 100, 0, 0, 0]),
+  Normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+  TVertices: [new Float32Array(6)],
+  VertexGroup: new Uint8Array(3),
+  Groups: [[0]],
+  Faces: new Uint16Array([0, 1, 2]),
+  MaterialID: 0,
+};
+const footman = (change: Partial<ParsedModel> = {}): ParsedModel => ({
+  Sequences: [
+    { Name: "Attack", Interval: [0, 1000] },
+    { Name: "Stand", Interval: [2000, 3000] },
+  ],
+  Textures: [{ Image: "Textures\\Footman.blp" }],
+  Materials: [{ Layers: [{ FilterMode: 0, TextureID: 0 }] }],
+  Geosets: [box],
+  GeosetAnims: [],
+  Nodes: [{ ObjectId: 0, PivotPoint: [0, 0, 0] }],
+  ...change,
+});
+
+const lost = vi.fn();
+const gl = {
+  isContextLost: () => false,
+  getExtension: (name: string) => (name === "WEBGL_lose_context" ? { loseContext: lost } : null),
+};
+const answer = { status: 200 };
+let view: ModelView;
+let states: ModelState[];
+let detach: () => void;
+
+beforeEach(() => {
+  drawers.length = 0;
+  lost.mockClear();
+  answer.status = 200;
+  read.model = footman();
+  vi.stubGlobal("fetch", async () => new Response(answer.status === 200 ? "" : null, answer));
+  HTMLCanvasElement.prototype.getContext = (() => gl) as never;
+  HTMLCanvasElement.prototype.setPointerCapture = () => {};
+  states = [];
+  view = new ModelView({
+    file: (path, mode) => `${mode}:${path}`,
+    changed: (state) => states.push(state),
+  });
+  detach = view.attach(document.createElement("div"));
+});
+afterEach(() => {
+  detach();
+  vi.unstubAllGlobals();
+});
+
+const shown = { path: "Footman.mdl", mode: "de", texture: null } as const;
+function drawer(): Drawer {
+  const last = drawers.at(-1);
+  if (!last) throw new Error("Nothing draws.");
+  return last;
+}
+const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+const picture = async () => {
+  await frame();
+  await frame();
+  return drawer().pictures.at(-1) as Picture;
+};
+const mouse = (type: string, x: number, y: number) => {
+  const event = new MouseEvent(type, { clientX: x, clientY: y });
+  view.canvas.dispatchEvent(Object.assign(event, { pointerId: 1 }));
+};
+const wheel = (deltaY: number, ctrlKey = false) =>
+  view.canvas.dispatchEvent(new WheelEvent("wheel", { deltaY, ctrlKey }));
+
+describe("a model's view", () => {
+  it("plays the model's Stand, turning, with all of its body in view", async () => {
+    await view.show(shown);
+    expect(view.state).toEqual({
+      status: "shows",
+      animations: ["Attack", "Stand"],
+      playing: 1,
+      missing: [],
+      turning: true,
+      lifted: false,
+    });
+    expect(drawer().given.map(({ model, pose }) => [model, pose])).toEqual([["Footman.mdl", 1]]);
+    const first = await picture();
+    expect([first.view.x, first.view.y, first.view.z]).toEqual([0, 0, 50]);
+    const second = await picture();
+    expect(second.view.yaw).toBeLessThan(first.view.yaw);
+  });
+
+  it("takes another animation or team colour without loading the model again", async () => {
+    await view.show(shown);
+    view.play(0);
+    view.player = 1;
+    view.play(7);
+    expect(view.state.playing).toBe(0);
+    expect(drawers).toHaveLength(1);
+    const [stand, attack, blue] = drawer().given;
+    expect([stand?.pose, attack?.pose, blue?.pose]).toEqual([1, 0, 0]);
+    expect(Array.from(blue?.instances.subarray(19, 22) ?? [])).not.toEqual(
+      Array.from(attack?.instances.subarray(19, 22) ?? []),
+    );
+    expect(drawer().given).toHaveLength(3);
+  });
+
+  it("stops turning when the user turns, zooms or lifts it, until it is asked to again", async () => {
+    await view.show(shown);
+    const { view: before } = await picture();
+    mouse("pointerdown", 0, 0);
+    mouse("pointermove", 100, 20);
+    mouse("pointerup", 100, 20);
+    mouse("pointermove", 900, 900);
+    const turned = await picture();
+    expect(turned.view.yaw - before.yaw).toBeCloseTo(1, 1);
+    expect(turned.view.pitch - before.pitch).toBeCloseTo(0.2);
+    expect(view.state.turning).toBe(false);
+
+    wheel(1);
+    wheel(1, true);
+    const far = await picture();
+    expect(far.view.distance).toBeCloseTo(before.distance * 1.12);
+    expect(far.view.z).toBeLessThan(50);
+    expect(view.state.lifted).toBe(true);
+
+    view.lower();
+    view.turn();
+    expect((await picture()).view.z).toBe(50);
+    expect([view.state.lifted, view.state.turning]).toEqual([false, true]);
+  });
+
+  it("starts anew with another model", async () => {
+    await view.show(shown);
+    wheel(1, true);
+    await view.show({ ...shown, path: "Knight.mdl", mode: "sd" });
+    expect(drawers.map(({ mode, gone }) => [mode, gone])).toEqual([
+      ["de", true],
+      ["sd", false],
+    ]);
+    expect([view.state.turning, view.state.lifted]).toEqual([true, false]);
+    expect(drawer().files.file("a.blp")).toBe("sd:a.blp");
+  });
+
+  it("shows only the last of two models asked for at once", async () => {
+    await Promise.all([view.show(shown), view.show({ ...shown, path: "Knight.mdl" })]);
+    expect(drawers.flatMap(({ given }) => given.map(({ model }) => model))).toEqual(["Knight.mdl"]);
+  });
+
+  it("fills a tree's texture as nothing else says", async () => {
+    read.model = footman({ Textures: [{ ReplaceableId: 32 }] });
+    await view.show(shown);
+    expect(drawer().given[0]?.texture).toBe("ReplaceableTextures\\AshenvaleTree\\AshenTree.blp");
+    await view.show({ ...shown, texture: "Own" });
+    expect(drawer().given[0]?.texture).toBe("Own");
+  });
+
+  it("says which textures are missing, each once, and that nothing shows", async () => {
+    await view.show(shown);
+    drawer().files.missing?.("a.blp");
+    drawer().files.missing?.("a.blp");
+    expect(view.state.missing).toEqual(["a.blp"]);
+    drawer().tells.nothing();
+    expect(view.state.status).toBe("nothing");
+    // Another animation may show something.
+    view.play(0);
+    expect(view.state.status).toBe("shows");
+  });
+
+  it("says why there is no model", async () => {
+    answer.status = 404;
+    await view.show(shown);
+    expect(view.state.status).toBe("notFound");
+    answer.status = 500;
+    await view.show(shown);
+    expect(view.state.status).toBe("notLoaded");
+    answer.status = 200;
+    read.model = undefined;
+    await view.show(shown);
+    expect(view.state.status).toBe("notRead");
+    expect(drawers).toHaveLength(0);
+  });
+
+  it("gives its graphics context back when it closes, and says nothing after", async () => {
+    await view.show(shown);
+    const told = states.length;
+    detach();
+    expect([lost.mock.calls.length, drawer().gone]).toEqual([1, true]);
+    drawer().tells.nothing();
+    expect(states).toHaveLength(told);
+  });
+
+  it("says so where there is no WebGL", async () => {
+    HTMLCanvasElement.prototype.getContext = () => null;
+    const blind = new ModelView({ file: (path) => path, changed: () => {} });
+    await blind.show(shown);
+    expect(blind.state.status).toBe("noWebGl");
+  });
+});

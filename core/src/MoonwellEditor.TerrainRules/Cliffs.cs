@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Environment;
@@ -91,7 +90,8 @@ public sealed class CliffTiles
 
     /// <summary>
     /// Whether the tile is a cliff to walk against: one a model covers, or a ramp's side for which there is no model, whose
-    /// ground is drawn (as World Editor's pathing has it in the install's maps).
+    /// ground is drawn (as World Editor's pathing has it in the install's maps). A side whose corners are all ramp-flagged is so
+    /// for its whole length, also where it is a ramp's ground (the same maps, and World Editor 3.0.1).
     /// </summary>
     public bool Blocks(int column, int row) => _blocked[(row * _columns) + column];
 }
@@ -124,13 +124,16 @@ public static class Cliffs
     private const int TypeReach = 2;
 
     /// <summary>The cliff and ramp models of a terrain in a graphics mode, and the tiles they cover.</summary>
-    public static (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles) Of(MapEnvironment terrain, IGameFiles files, GraphicsMode mode)
+    public static (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles) Of(
+        MapEnvironment terrain, IGameFiles files, GraphicsMode mode) => Of(terrain, new CliffModels(files, mode));
+
+    /// <summary>The same with the models' list kept from one time to the next.</summary>
+    public static (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles) Of(MapEnvironment terrain, CliffModels models)
     {
         var columns = (int)terrain.Width + 1;
         var rows = (int)terrain.Height + 1;
         var corners = terrain.TerrainTiles;
-        var types = TypesOf(terrain, files);
-        var variations = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
+        var types = TypesOf(terrain, models.Files);
         var ramps = new Ramps(terrain);
         int Level(int x, int y) => corners[(y * columns) + x].CliffLevel;
         bool Ramp(int x, int y) => corners[(y * columns) + x].IsRamp;
@@ -173,6 +176,7 @@ public static class Cliffs
         (string Cliff, string Ramp) Folders(int type) => types.Count > 0 ? types[type] : ("Cliffs", "CliffTrans");
 
         var side = new bool[columns * rows];
+        var flagged = new bool[columns * rows]; // a side with all its corners flagged
         var modelled = new bool[columns * rows];
         var typed = new int?[columns * rows]; // whose ground a cliff or side gives its corners
         var pieces = new List<CliffPiece>();
@@ -188,6 +192,12 @@ public static class Cliffs
                 return false;
             }
 
+            // A ramp's edge has a flagged middle, which most tiles are far from.
+            if (!Ramp(x + dx, y + dy) && !Ramp(otherX + dx, otherY + dy))
+            {
+                return false;
+            }
+
             var climbs = ramps.Edge(x + dx, y + dy, dx, dy, otherX + dx, otherY + dy);
             if (!climbs && !ramps.Edge(otherX + dx, otherY + dy, dx, dy, x + dx, y + dy))
             {
@@ -197,9 +207,11 @@ public static class Cliffs
             var upAtEnd = Level(endX, endY) + Level(endX + dy, endY + dx) > Level(x, y) + Level(otherX, otherY);
             var named = upAtEnd ? Named(endX, endY) : Named(x, y);
             var type = named ?? 0;
+            var all = Enumerable.Range(0, 3).All(at => Ramp(x + (at * dx), y + (at * dy)) && Ramp(otherX + (at * dx), otherY + (at * dy)));
             foreach (var index in new[] { (y * columns) + x, ((y + dy) * columns) + x + dx })
             {
                 side[index] = true;
+                flagged[index] |= all;
                 typed[index] = named;
             }
 
@@ -217,7 +229,7 @@ public static class Cliffs
             var foot = Math.Min(low, otherLow);
             var (right, top) = (x + dy + (2 * dx), y + dx + (2 * dy));
             var name = string.Concat(Letter(x, top, foot), Letter(right, top, foot), Letter(right, y, foot), Letter(x, y, foot));
-            if (!Variations(files, mode, folder, variations).ContainsKey(name))
+            if (!models.In(folder).ContainsKey(name))
             {
                 return false;
             }
@@ -250,7 +262,7 @@ public static class Cliffs
                     (char)('A' + Level(x + 1, y + 1) - lowest),
                     (char)('A' + Level(x + 1, y) - lowest),
                     (char)('A' + Level(x, y) - lowest));
-                var highest = Variations(files, mode, cliffFolder, variations).GetValueOrDefault(letters);
+                var highest = models.In(cliffFolder).GetValueOrDefault(letters);
                 var variation = raw % (highest + 1);
                 pieces.Add(new CliffPiece(x, y, Path(cliffFolder, letters, variation), cliffType, (lowest - 2) * 128f));
             }
@@ -267,12 +279,13 @@ public static class Cliffs
                 var ramp = ramps.Tile(x, y);
                 cliff[index] &= !side[index] && !ramp;
                 covered[index] = cliff[index] || (modelled[index] && !ramp);
-                blocked[index] = cliff[index] || (side[index] && !ramp);
+                blocked[index] = cliff[index] || flagged[index] || (side[index] && !ramp);
                 ground[index] = !cliff[index] && Ramp(x, y) && Ramp(x + 1, y) && Ramp(x, y + 1) && Ramp(x + 1, y + 1);
             }
         }
 
-        return (pieces, new CliffTiles(columns, rows, cliff, side, covered, blocked, ground, typed, [.. corners.Select(corner => corner.CliffLevel)]));
+        int[] levels = [.. corners.Select(corner => corner.CliffLevel)];
+        return (pieces, new CliffTiles(columns, rows, cliff, side, covered, blocked, ground, typed, levels));
     }
 
     // The corners a cliff on a tile has its type from, the first that names one.
@@ -322,28 +335,4 @@ public static class Cliffs
 
     private static string Path(string folder, string letters, int variation) =>
         $@"Doodads\Terrain\{folder}\{folder}{letters}{variation}.mdx";
-
-    // The models a folder has, by their letters, each with its highest variation number.
-    private static Dictionary<string, int> Variations(
-        IGameFiles files, GraphicsMode mode, string folder, Dictionary<string, Dictionary<string, int>> known)
-    {
-        if (known.TryGetValue(folder, out var found))
-        {
-            return found;
-        }
-
-        var name = new Regex("^" + Regex.Escape(folder) + "([A-Z]{4})([0-9]+)$", RegexOptions.IgnoreCase);
-        found = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var path in files.List($"Doodads/Terrain/{folder}/", ".mdx", mode))
-        {
-            var match = name.Match(System.IO.Path.GetFileNameWithoutExtension(path));
-            if (match.Success)
-            {
-                var letters = match.Groups[1].Value.ToUpperInvariant();
-                found[letters] = Math.Max(found.GetValueOrDefault(letters), int.Parse(match.Groups[2].Value));
-            }
-        }
-
-        return known[folder] = found;
-    }
 }

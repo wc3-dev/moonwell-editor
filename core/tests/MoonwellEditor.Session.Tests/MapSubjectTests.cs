@@ -18,6 +18,8 @@ public sealed class MapSubjectTests
         Assert.Equal(("map", false), (info.Name, info.Archive));
         Assert.Equal(files.Folder, Path.TrimEndingDirectorySeparator(info.Path));
         Assert.False(string.IsNullOrEmpty(info.Title));
+        Assert.True(info.Expansion);
+        Assert.Equal("Default", info.Options?.DataSet);
         Assert.Empty(info.Problems);
         Assert.Equal("old", subject.Need().Text("a").Text);
         Assert.Equal(["opened", "changed"], told);
@@ -126,11 +128,14 @@ public sealed class MapSubjectTests
     [Fact]
     public void The_map_the_program_was_started_with_is_given_once()
     {
-        var subject = new MapSubject(_ => [], null, @"C:\Maps\Arena");
+        var asked = 0;
+        var subject = new MapSubject(_ => [], null, () => $@"C:\Maps\Arena{++asked}");
         using var runner = new MessageRunner([subject]);
 
-        Assert.Contains("Arena", Ask(runner, "map.startup"));
+        Assert.Contains("Arena1", Ask(runner, "map.startup"));
         Assert.Contains("\"result\":null", Ask(runner, "map.startup"));
+        Assert.Equal(1, asked);
+        Assert.Contains("\"result\":null", Ask(new MapSubject(_ => []), "startup", "{}"));
     }
 
     // The subject with a part for the file a, and the C# events it raised, in order.

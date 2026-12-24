@@ -104,8 +104,8 @@ public enum AssetKind
 /// <param name="Required">True for a name, which may not be empty.</param>
 /// <param name="NoNegative">True when a number below 0 is never allowed, not even past the limits.</param>
 /// <param name="Choice">
-/// For a <c>choice</c> field, its metadata type, the key of its list in <see cref="GameData.Choices"/>; null for other
-/// types.
+/// The key of the field's list in <see cref="GameData.Choices"/>, its metadata type: a <c>choice</c> field's, or that of a text
+/// World Editor offers a list for (a building's shadow), which may be any other text too. Null for a field without one.
 /// </param>
 /// <param name="Asset">
 /// For a field that names a game file, what it names, from the metadata's type (a model, or a list of them); null for

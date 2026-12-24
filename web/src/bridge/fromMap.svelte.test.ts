@@ -3,6 +3,7 @@ import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OpenMap } from "../controls/index.ts";
 import { FromMap } from "./fromMap.svelte.ts";
+import { mapAt } from "./testing.ts";
 
 type Args = { id: string };
 
@@ -15,7 +16,7 @@ let texts: FromMap<Args, string>;
 let stop = () => {};
 
 const open = (name: string, version: number): OpenMap => ({
-  info: { name, path: name, archive: false, title: null, problems: [] },
+  info: mapAt(name),
   state: at(version),
 });
 const at = (version: number) => ({
@@ -102,6 +103,22 @@ describe("an answer from the map", () => {
 
     expect(shown.at(-1)).toBe("three");
     expect(asked).toHaveLength(2);
+  });
+
+  it("that is as it was is not drawn anew, nor asked for again", async () => {
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    for (const version of [2, 3]) {
+      changeTo(version);
+      await settle();
+      answers[version - 1]?.("one");
+      await settle();
+    }
+    expect(texts.get({ id: "hfoo" })).toBe("one");
+    await settle();
+    expect(asked).toHaveLength(3);
+    expect(shown).toEqual([null, "one"]);
   });
 
   it("does not show in another map, even at the same version", async () => {

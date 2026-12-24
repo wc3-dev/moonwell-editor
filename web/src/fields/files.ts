@@ -1,0 +1,68 @@
+/** The game's icons and models to pick from (mdlsvensson, 2026-10-27), and which of them a field is likely to want. */
+import type { FieldView, Kind } from "../bridge/index.ts";
+
+/**
+ * The paths that hold every word of a text, whichever slash it is typed with, best first: those with all of them in the file's
+ * name before those that hold one only in their folders, then by `order`, then as they came. None is left out for the order
+ * (mdlsvensson, 2026-10-27: any model for any field of models).
+ */
+export function searchPaths(
+  paths: readonly string[],
+  text: string,
+  most: number,
+  order: (path: string) => number,
+): string[] {
+  const words = text.toLowerCase().replaceAll("/", "\\").split(/\s+/).filter(Boolean);
+  const holds = (text: string) => words.every((word) => text.includes(word));
+  return paths
+    .map((path) => ({ path, lower: path.toLowerCase() }))
+    .filter(({ lower }) => holds(lower))
+    .map(({ path, lower }) => {
+      const inName = holds(lower.slice(lower.lastIndexOf("\\") + 1));
+      return { path, rank: inName ? 0 : 1, order: order(path) };
+    })
+    .sort((a, b) => a.rank - b.rank || compare(a.order, b.order))
+    .slice(0, most)
+    .map(({ path }) => path);
+}
+
+// Two that are not in the order are both at infinity, whose difference is no number.
+const compare = (a: number, b: number) => (a === b ? 0 : a - b);
+
+/** Paths in a list first, in its order. */
+export function byList(paths: readonly string[]): (path: string) => number {
+  const places = new Map<string, number>();
+  for (const [at, path] of paths.entries()) {
+    const key = path.toLowerCase().replaceAll("/", "\\");
+    if (!places.has(key)) places.set(key, at);
+  }
+  return (path) => places.get(path.toLowerCase()) ?? Number.POSITIVE_INFINITY;
+}
+
+const missiles = ["ua1m", "ua2m", "amat", "fmat"];
+const spells = ["Abilities\\Spells\\", "Abilities\\"];
+const doodads = ["Doodads\\", "Objects\\"];
+const folders: Record<Kind, string[]> = {
+  unit: ["Units\\"],
+  item: ["Objects\\InventoryItems\\"],
+  destructable: doodads,
+  doodad: doodads,
+  ability: spells,
+  buff: spells,
+  upgrade: spells,
+};
+
+/** The folders with the models a field of a kind of object is likely to have. */
+function foldersFor(kind: Kind, { id }: FieldView): string[] {
+  if (missiles.includes(id)) return ["Abilities\\Weapons\\"];
+  return id === "uspa" ? ["Objects\\Spawnmodels\\", ...folders[kind]] : folders[kind];
+}
+
+/** The models a field is likely to have first. */
+export function modelsFor(kind: Kind, field: FieldView): (path: string) => number {
+  const likely = foldersFor(kind, field).map((folder) => folder.toLowerCase());
+  return (path) => {
+    const at = likely.findIndex((folder) => path.toLowerCase().startsWith(folder));
+    return at < 0 ? Number.POSITIVE_INFINITY : at;
+  };
+}

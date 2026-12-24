@@ -18,8 +18,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     {
         var map = MadeMap.OfInstall(name);
         var terrain = map.Part<TerrainPart>();
-        var (scene, _) = terrain.Scene(TestGame.Files, GraphicsMode.Sd);
-        var made = terrain.Things(TestGame.Files, GraphicsMode.Sd).Select(thing => thing.Ref)
+        var (scene, _) = terrain.Scene(GraphicsMode.Sd);
+        var made = terrain.Things(GraphicsMode.Sd).Select(thing => thing.Ref)
             .Concat(scene.Regions.Select(region => region.Ref))
             .Concat(scene.Cameras.Select(camera => camera.Ref))
             .ToHashSet();
@@ -43,7 +43,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         var map = MadeMap.OfInstall(name);
         foreach (var mode in new[] { GraphicsMode.Sd, GraphicsMode.Hd })
         {
-            var things = map.Part<TerrainPart>().Things(TestGame.Files, mode);
+            var things = map.Part<TerrainPart>().Things(mode);
 
             // A model the map's own data names may be missing (Forgotten Hollow's 3DPoint.mdl); a standard one may not, though
             // some are only in another mode's files (its spiderwebs in Definitive Edition's).
@@ -134,7 +134,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         made.Put(Unit("h000"));
         var before = Assert.Single(made.Things());
 
-        made.Objects.Set(ObjectKind.Unit, "h000", "umdl", 0, @"war3mapImported\Box.mdx");
+        made.Objects.Set(ObjectKind.Unit, "h000", [new NewValue("umdl", 0, @"war3mapImported\Box.mdx")]);
         var after = Assert.Single(made.Things());
 
         Assert.NotNull(before.Model);
@@ -324,8 +324,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         using var made = new MadeMap(fixture: "we-3.0");
         foreach (var type in new[] { "GTsh", "B000" })
         {
-            made.Objects.Set(ObjectKind.Destructable, type, "bvcr", 0, "200");
-            made.Objects.Set(ObjectKind.Destructable, type, "bvcb", 0, "150");
+            made.Objects.Set(ObjectKind.Destructable, type, [new NewValue("bvcr", 0, "200")]);
+            made.Objects.Set(ObjectKind.Destructable, type, [new NewValue("bvcb", 0, "150")]);
         }
 
         var (tree, custom) = (Doodad("GTsh"), Doodad("B000"));
@@ -334,7 +334,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         Assert.Equal([expected, 0xC8FF96], made.Things().Select(thing => thing.Tint));
 
-        made.Objects.Set(ObjectKind.Destructable, "GTsh", "bvcg", 0, "250");
+        made.Objects.Set(ObjectKind.Destructable, "GTsh", [new NewValue("bvcg", 0, "250")]);
 
         Assert.Equal(0xC8FA96, made.Things()[0].Tint);
     }
@@ -542,7 +542,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         }
 
         made.Put(terrain);
-        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 8, Height = 8, Cells = [.. Enumerable.Repeat(cell, 64)] });
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 4, Height = 4, Cells = [.. Enumerable.Repeat(cell, 16)] });
         made.Put(Unit(type));
 
         var thing = Assert.Single(made.Things());
@@ -625,7 +625,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         Assert.Equal(["alternate", "upgrade first alternate", "alternate", ""], made.Things().Select(thing => thing.Animation));
 
-        made.Objects.Set(ObjectKind.Unit, "eaom", "uabi", 0, "Aeat");
+        made.Objects.Set(ObjectKind.Unit, "eaom", [new NewValue("uabi", 0, "Aeat")]);
 
         Assert.Equal("", made.Things()[0].Animation);
     }
@@ -645,7 +645,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal([0, 1, 5, 27], things.Select(thing => thing.Player));
         Assert.All(things, thing => Assert.Equal(27, thing.Owner));
 
-        made.Objects.Set(ObjectKind.Unit, "hfoo", "utco", 0, "3");
+        made.Objects.Set(ObjectKind.Unit, "hfoo", [new NewValue("utco", 0, "3")]);
 
         Assert.Equal(3, made.Things()[3].Player);
     }
@@ -673,7 +673,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         using var made = new MadeMap();
         made.Put(Item("ratf"));
 
-        Assert.Equal(new UnitShadow(@"ReplaceableTextures\Shadows\Shadow.blp", 50, 50, 120, 120, OnWater: false), Assert.Single(made.Things()).Shadow);
+        var shadow = new UnitShadow(@"ReplaceableTextures\Shadows\Shadow.blp", 50, 50, 120, 120, OnWater: false);
+        Assert.Equal(shadow, Assert.Single(made.Things()).Shadow);
     }
 
     // A name World Editor's script gives a placed thing: assigned something other than nil or null (the map's own code may
@@ -682,7 +683,11 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     private static partial Regex Names();
 
     // The things without the install's files.
-    private static IReadOnlyList<PlacedThing> Plain(MadeMap made) => made.Terrain.Things(new NoGameFiles(), GraphicsMode.Sd);
+    private static IReadOnlyList<PlacedThing> Plain(MadeMap made)
+    {
+        made.GameFiles = new NoGameFiles();
+        return made.Things();
+    }
 
     private static string Text(MadeMap made, ObjectKind kind, string id, string field) =>
         made.Objects.Object(kind, id).Fields.First(each => each.Id == field).Value;

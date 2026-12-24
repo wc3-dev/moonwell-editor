@@ -21,9 +21,17 @@ internal sealed class History
 
     public bool CanRedo => _done < _edits.Count;
 
-    /// <summary>Adds an edit that was just made.</summary>
+    /// <summary>
+    /// Adds an edit that was just made: to the last one, when it goes on with that and nothing was undone or saved since.
+    /// </summary>
     public void Add(Edit edit)
     {
+        if (edit.Joins != null && CanUndo && !CanRedo && _saved != _done && edit.Joins.Equals(_edits[^1].Joins))
+        {
+            _edits[^1].Join(edit);
+            return;
+        }
+
         _edits.RemoveRange(_done, _edits.Count - _done);
         if (_saved > _done)
         {

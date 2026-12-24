@@ -9,6 +9,12 @@ public sealed class AssetsSubject(GameAssets assets) : Subject("assets")
     public override bool TouchesMap => false;
 
     /// <inheritdoc/>
+    public override IReadOnlyList<Command> Commands =>
+    [
+        Command.Of<ListArgs, IReadOnlyList<string>>("list", args => assets.ListOf(args.Kind, args.Mode)),
+    ];
+
+    /// <inheritdoc/>
     public override IReadOnlyList<FileAddress> Files =>
     [
         FileAddress.Of<IconArgs>("icon", Icon),
@@ -30,6 +36,11 @@ public sealed class AssetsSubject(GameAssets assets) : Subject("assets")
             : null;
     }
 }
+
+/// <summary>The game's files to pick from for a field.</summary>
+/// <param name="Kind">What the field names.</param>
+/// <param name="Mode">The graphics mode, as some have files of their own.</param>
+public sealed record ListArgs(AssetKind Kind, GraphicsMode Mode);
 
 /// <summary>What <c>/assets/icon</c> takes: any texture, which it gives as PNG.</summary>
 /// <param name="Path">Its path as object data writes it (<c>ReplaceableTextures\CommandButtons\BTNFootman.blp</c>).</param>

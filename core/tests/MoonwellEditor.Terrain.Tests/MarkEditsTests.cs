@@ -1,0 +1,125 @@
+using MoonwellEditor.Bridge;
+using War3Net.Build.Extensions;
+
+namespace MoonwellEditor.Terrain.Tests;
+
+public sealed class MarkEditsTests
+{
+    [InstallFact]
+    public void Regions_are_drawn_on_the_grid_renamed_and_removed_each_as_one_edit()
+    {
+        using var map = new EditedMap(InstallMaps.WarChasers);
+        var drawn = new DrawnMap(map.Terrain, GraphicsMode.Sd);
+        RegionMark Region(int number) => RegionMark.Of(map.State.Regions).Single(region => region.Number == number);
+        int Set(SetRegionArgs args) => map.Do(edit => MarkEdits.Set(edit, args));
+        TerrainError Refused(SetRegionArgs args) => (TerrainError)Assert.Throws<RefusedException>(() => Set(args)).Code;
+        var count = map.State.Regions.All.Count;
+
+        var number = Set(new SetRegionArgs(Left: 300, Bottom: 140, Right: 10, Top: 20));
+
+        var region = Region(number);
+        Assert.Equal(count + 1, number);
+        Assert.Equal(("Region 000", 0f, 32f, 288f, 128f), (region.Name, region.Left, region.Bottom, region.Right, region.Top));
+        Assert.Equal("gg_rct_Region_000", region.Ref);
+        Assert.NotNull(drawn.Follow().Regions);
+        drawn.AssertWhole();
+        Set(new SetRegionArgs(number, Right: 512, Top: 512, Name: "Spawn Point"));
+        Assert.Equal(("Spawn Point", 512f, 0f), (Region(number).Name, Region(number).Right, Region(number).Left));
+        Assert.Equal(TerrainError.MarkName, Refused(new SetRegionArgs(number, Name: Region(1).Name)));
+        Assert.Equal(TerrainError.MarkName, Refused(new SetRegionArgs(number, Name: " ")));
+        Assert.Equal(TerrainError.BadSize, Refused(new SetRegionArgs(Left: 0, Bottom: 0, Right: 10, Top: 10)));
+        Assert.Equal(TerrainError.BadSize, Refused(new SetRegionArgs()));
+        Assert.Equal(TerrainError.NoMark, Refused(new SetRegionArgs(999, Name: "Nowhere")));
+
+        Assert.Equal(["war3map.w3r"], map.Map.Save().Written);
+        Assert.Contains(map.Saved("war3map.w3r", reader => reader.ReadMapRegions()).Regions, saved => saved.Name == "Spawn Point");
+        map.Do(edit => MarkEdits.Remove(edit, new MarksArgs([number], [])));
+        Assert.Equal(count, map.State.Regions.All.Count);
+        Assert.True(map.Map.Undo());
+        Assert.Equal("Spawn Point", Region(number).Name);
+        Assert.True(map.Map.Undo());
+        Assert.Equal("Region 000", Region(number).Name);
+        Assert.Equal("Region 001", Region(Set(new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64))).Name);
+        drawn.Follow();
+        drawn.AssertWhole();
+    }
+
+    [InstallFact]
+    public void Another_part_of_the_map_sees_the_regions_as_they_are_before_a_save()
+    {
+        using var map = new EditedMap(InstallMaps.WarChasers);
+        string[] Names()
+        {
+            using var reader = new BinaryReader(new MemoryStream(map.Map.Now("war3map.w3r")!));
+            return [.. reader.ReadMapRegions().Regions.Select(region => region.Name)];
+        }
+
+        var before = Names();
+        map.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64, Name: "Drawn Here")));
+        Assert.Equal([.. before, "Drawn Here"], Names());
+        Assert.Null(map.Terrain.Now("war3map.w3c"));
+
+        map.Map.Undo();
+        Assert.Equal(before, Names());
+        map.Map.Redo();
+        map.Map.Save();
+        Assert.Null(map.Terrain.Now("war3map.w3r"));
+        Assert.Equal([.. before, "Drawn Here"], Names());
+    }
+
+    [InstallFact]
+    public void A_region_has_a_colour_a_weather_and_a_sound()
+    {
+        using var map = new EditedMap(InstallMaps.WarChasers);
+        int Set(SetRegionArgs args) => map.Do(edit => MarkEdits.Set(edit, args));
+        var weathers = map.State.Types.Weathers();
+        Assert.Contains(weathers, weather => weather is { Id: "RAhr", Name: "Ashenvale Rain (Heavy)" });
+        Assert.DoesNotContain(weathers, weather => weather.Id == "RAls");
+        Assert.Equal(
+            TerrainError.NoType,
+            Assert.Throws<RefusedException>(() => Set(new SetRegionArgs(1, Weather: "RAls"))).Code);
+        var sounds = map.Terrain.Sounds();
+        Assert.All(sounds, sound => Assert.StartsWith("gg_snd_", sound));
+        Assert.NotEmpty(sounds);
+
+        Set(new SetRegionArgs(1, Color: 0x102030, Weather: "RAhr", Sound: sounds[0]));
+
+        map.Map.Save();
+        var saved = RegionMark.Of(new Numbered<War3Net.Build.Environment.Region>(
+            map.Saved("war3map.w3r", reader => reader.ReadMapRegions()).Regions))[0];
+        Assert.Equal((0x102030, "RAhr", sounds[0]), (saved.Color, saved.Weather, saved.Sound));
+        Set(new SetRegionArgs(1, Weather: "", Sound: ""));
+        Assert.Equal(("", ""), (RegionMark.Of(map.State.Regions)[0].Weather, RegionMark.Of(map.State.Regions)[0].Sound));
+    }
+
+    [InstallFact]
+    public void A_camera_is_made_aimed_and_removed()
+    {
+        using var map = new EditedMap(InstallMaps.WarChasers);
+        CameraMark Camera(int number) => CameraMark.Of(map.State.Cameras).Single(camera => camera.Number == number);
+        int Set(SetCameraArgs args) => map.Do(edit => MarkEdits.Set(edit, args));
+        var count = map.State.Cameras.All.Count;
+
+        var number = Set(new SetCameraArgs(X: 100, Y: 200, Rotation: 90, AngleOfAttack: 304, Distance: 1650));
+
+        var camera = Camera(number);
+        Assert.Equal(count + 1, number);
+        Assert.Equal(("Camera 001", 100f, 200f, 90f), (camera.Name, camera.X, camera.Y, camera.Rotation));
+        Assert.Equal((304f, 1650f, 70f), (camera.AngleOfAttack, camera.Distance, camera.FieldOfView));
+        Set(new SetCameraArgs(number, X: 300, Rotation: -90, Distance: 20, FieldOfView: 200, Name: "Intro"));
+        camera = Camera(number);
+        Assert.Equal(("Intro", 300f, 200f, 270f), (camera.Name, camera.X, camera.Y, camera.Rotation));
+        Assert.Equal((304f, 100f, 179f), (camera.AngleOfAttack, camera.Distance, camera.FieldOfView));
+        Assert.Equal("gg_cam_Intro", camera.Ref);
+
+        map.Do(edit => MarkEdits.Remove(edit, new MarksArgs([], [number])));
+        Assert.Equal(count, map.State.Cameras.All.Count);
+        for (var step = 0; step < 3; step++)
+        {
+            Assert.True(map.Map.Undo());
+        }
+
+        Assert.Equal(count, map.State.Cameras.All.Count);
+        Assert.False(map.Dirty);
+    }
+}

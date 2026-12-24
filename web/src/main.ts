@@ -7,4 +7,4 @@ const webview = window.chrome?.webview;
 const connection = webview
   ? toApp(webview)
   : toDevelopmentHost(import.meta.env.VITE_CORE ?? "localhost:5174");
-startEditor(connection, document.getElementById("app") as HTMLElement);
+void startEditor(connection, document.getElementById("app") as HTMLElement);

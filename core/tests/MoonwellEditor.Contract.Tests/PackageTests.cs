@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace MoonwellEditor.Contract.Tests;
 
 public sealed class PackageTests
@@ -26,7 +28,9 @@ public sealed class PackageTests
 
         foreach (var (name, text) in made)
         {
-            Assert.DoesNotContain(Environment.UserName, text, StringComparison.OrdinalIgnoreCase);
+            // The docs' decisions name who made them, and when.
+            var plain = Regex.Replace(text, @"\(\w+, \d{4}-\d{2}-\d{2}\)", "");
+            Assert.DoesNotContain(Environment.UserName, plain, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("\r", text);
             Assert.False(text.Contains("AppData") || text.Contains("Temp"), name);
         }

@@ -1,0 +1,165 @@
+import { tick } from "svelte";
+import {
+  bytes,
+  errorText,
+  type GraphicsMode,
+  keepSame,
+  type MapInfo,
+  type PlacedThing,
+  part,
+  type Scene,
+} from "../bridge/index.ts";
+import type { OpenMap } from "../controls/index.ts";
+import type { Graphics, MapView } from "../mapView/index.ts";
+
+const messages = part("terrain");
+
+/** What is to be drawn: an open map as it stands now, in a graphics mode, and whether its pathing is needed. */
+export type Wanted = { map: OpenMap; mode: GraphicsMode; pathing: boolean };
+
+/** What is drawn: which map in which mode, and how far its edits are taken over. */
+type Taken = {
+  info: MapInfo;
+  mode: GraphicsMode;
+  /** The core's number for the edits the view has. */
+  number: number;
+  terrain: number;
+  objects: number;
+  pathing: boolean;
+};
+
+/**
+ * The open map as the view draws it, kept in step with the core: the whole of it once, and from then on only what an edit,
+ * an undo or a redo changed. It asks for one thing at a time, so edits that come faster than they are drawn are drawn
+ * together.
+ */
+export class DrawnMap {
+  readonly #view: MapView;
+  /** Goes up each time the view shows something else, for what reads it. */
+  #changes = $state(0);
+  /** Goes up each time the whole of it was taken: its size, its tileset or its list of tiles may be another. */
+  scenes = $state(0);
+  /** Whether what is wanted is drawn, but for its last edits. */
+  ready = $state(false);
+  /** Why it could not be drawn; "" when it could. */
+  problem = $state("");
+  graphics = $state.raw<Graphics>("card");
+
+  #wanted: Wanted | null = null;
+  #taken: Taken | null = null;
+  /** The asking under way; null when all that is wanted is there. */
+  #asking: Promise<void> | null = null;
+
+  constructor(view: MapView) {
+    this.#view = view;
+  }
+
+  /** The scene as it is drawn; null for none. */
+  get scene(): Scene | null {
+    void this.#changes;
+    return this.#view.scene;
+  }
+
+  /** The placed things by their numbers. */
+  get things(): ReadonlyMap<number, PlacedThing> {
+    void this.#changes;
+    return this.#view.things;
+  }
+
+  /** Draws a map as it stands now, once the core has said what there is to draw; nothing for null. */
+  show(wanted: Wanted | null): void {
+    this.#wanted = wanted;
+    if (this.#view.map !== (wanted?.map.info.path ?? "")) {
+      // The map before is gone, but this one in another mode, or read again, shows until the new one is there.
+      this.#view.clear();
+      this.#changes++;
+    }
+    this.ready = this.#isTaken(wanted);
+    if (wanted) this.#asking ??= this.#catchUp();
+  }
+
+  /** Ends once the edits made so far are drawn, or could not be. */
+  async caughtUp(): Promise<void> {
+    // The page learns of an edit before its answer, and shows it with the next tick.
+    await tick();
+    await this.#asking;
+  }
+
+  #isTaken(wanted: Wanted | null): boolean {
+    return this.#taken?.info === wanted?.map.info && this.#taken?.mode === wanted?.mode;
+  }
+
+  async #catchUp(): Promise<void> {
+    let done: Wanted | null = null;
+    while (this.#wanted && this.#wanted !== done) {
+      done = this.#wanted;
+      let problem = "";
+      try {
+        await this.#take(done);
+      } catch (error) {
+        problem = errorText(error);
+        // Whatever it was, the next edit takes the whole map again.
+        this.#taken = null;
+      }
+      if (this.#wanted === done) this.problem = problem;
+    }
+    this.#asking = null;
+  }
+
+  async #take(wanted: Wanted): Promise<void> {
+    const { map, mode } = wanted;
+    const { info, state } = map;
+    const view = this.#view;
+    // Another map may be open by the time an answer is there.
+    const late = () => this.#wanted?.map.info !== info || this.#wanted.mode !== mode;
+    const show = async (scene: Scene, things: Promise<PlacedThing[]> | PlacedThing[]) => {
+      const ground = await bytes("terrain", "ground", { number: scene.ground });
+      const all = await things;
+      if (late()) return false;
+      view.show(info.path, scene, ground, all);
+      this.graphics = view.graphics;
+      this.scenes++;
+      return true;
+    };
+
+    let taken = this.#taken;
+    if (!taken || !this.#isTaken(wanted)) {
+      const scene = await messages.scene({ mode });
+      if (!(await show(scene, messages.things({ mode })))) return;
+      taken = { info, mode, number: scene.number, ...versions(state), pathing: false };
+      this.#taken = taken;
+      this.ready = true;
+      this.#changes++;
+    }
+
+    const now = versions(state);
+    if (taken.terrain !== now.terrain) {
+      const changes = await messages.changes({ since: taken.number, mode });
+      if (changes.scene) {
+        if (!(await show(changes.scene, changes.things))) return;
+        taken.pathing = false;
+      } else if (late()) return;
+      else if (changes.number !== taken.number) view.change(changes);
+      Object.assign(taken, { number: changes.number, terrain: now.terrain });
+      this.#changes++;
+    }
+    if (taken.objects !== now.objects) {
+      const things = await messages.things({ mode });
+      if (late()) return;
+      view.setThings(keepSame([...view.things.values()], things));
+      taken.objects = now.objects;
+      this.#changes++;
+    }
+    if (wanted.pathing && !taken.pathing) {
+      const pathing = await bytes("terrain", "pathing", {});
+      if (late()) return;
+      view.setPathing(pathing);
+      taken.pathing = true;
+    }
+  }
+}
+
+/** The versions of the parts of a map it is drawn from. */
+function versions({ parts }: OpenMap["state"]): Pick<Taken, "terrain" | "objects"> {
+  return { terrain: parts.terrain?.version ?? 0, objects: parts.objects?.version ?? 0 };
+}

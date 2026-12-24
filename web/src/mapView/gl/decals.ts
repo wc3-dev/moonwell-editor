@@ -6,7 +6,8 @@
  */
 import type { mat4 } from "gl-matrix";
 import { groundRules, type PlacedThing, type WaterLook } from "../../bridge/index.ts";
-import { slopes, type Terrain } from "../terrain.ts";
+import type { Terrain } from "../terrain.ts";
+import type { Land } from "./land.ts";
 import {
   type Lighting,
   lightingUniforms,
@@ -15,8 +16,8 @@ import {
   steepenedGlsl,
   vertexLightGlsl,
 } from "./lighting.ts";
-import { floatTexture, program } from "./program.ts";
-import { setWaterColor, surfaceOf, waterColorGlsl, waterColorUniforms } from "./water.ts";
+import { program } from "./program.ts";
+import { setWaterColor, waterColorGlsl, waterColorUniforms } from "./water.ts";
 
 const { tileSize, drawn, wet } = groundRules;
 
@@ -195,9 +196,6 @@ type Laid = { picture: string; vao: WebGLVertexArrayObject; buffer: WebGLBuffer;
 export class DecalLayer {
   private readonly program: WebGLProgram;
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
-  private readonly heights: WebGLTexture;
-  private readonly slopes: WebGLTexture;
-  private readonly surface: WebGLTexture | null;
   private laid: Laid[] = [];
   /** The pictures loaded, by path: they stay when others are laid. */
   private readonly loaded = new Map<string, Partial<Record<DecalKind, WebGLTexture>>>();
@@ -208,7 +206,7 @@ export class DecalLayer {
    */
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    private readonly terrain: Terrain,
+    private readonly land: Land,
     private readonly strength = 1,
     private readonly water: WaterLook | null = null,
   ) {
@@ -228,16 +226,14 @@ export class DecalLayer {
         ...lightingUniforms,
       ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
     );
-    this.heights = floatTexture(gl, terrain.columns, terrain.rows, terrain.ground);
-    this.slopes = floatTexture(gl, terrain.columns, terrain.rows, slopes(terrain), 2);
-    this.surface = water && floatTexture(gl, terrain.columns, terrain.rows, surfaceOf(terrain), 2);
   }
 
   /** Lays pictures in place of those it laid before. */
   lay(decals: readonly Decal[]): void {
     const { gl } = this;
+    const { terrain } = this.land;
     this.lift();
-    for (const [picture, corners] of decalCorners(decals, this.terrain, this.water ? wet : drawn)) {
+    for (const [picture, corners] of decalCorners(decals, terrain, this.water ? wet : drawn)) {
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       const buffer = gl.createBuffer();
@@ -263,8 +259,9 @@ export class DecalLayer {
   }
 
   draw(viewProjection: mat4, light: Lighting): void {
-    const { gl, terrain, uniforms } = this;
+    const { gl, uniforms } = this;
     if (this.laid.length === 0) return;
+    const { terrain, textures: land } = this.land;
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(uniforms.viewProjection ?? null, false, viewProjection);
     gl.uniform2f(uniforms.origin ?? null, terrain.left, terrain.bottom);
@@ -274,12 +271,12 @@ export class DecalLayer {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, texture);
     };
-    bind("heights", heightsUnit, this.heights);
-    bind("slopes", slopesUnit, this.slopes);
+    bind("heights", heightsUnit, land.heights);
+    bind("slopes", slopesUnit, land.slopes);
     gl.uniform1i(uniforms.onWater ?? null, this.water ? 1 : 0);
     gl.uniform1f(uniforms.strength ?? null, this.strength);
     if (this.water) {
-      bind("surface", surfaceUnit, this.surface);
+      bind("surface", surfaceUnit, land.surface);
       setWaterColor(gl, uniforms, this.water);
     }
     gl.enable(gl.BLEND);
@@ -321,9 +318,6 @@ export class DecalLayer {
     this.lift();
     for (const textures of this.loaded.values()) this.drop(textures);
     this.loaded.clear();
-    this.gl.deleteTexture(this.heights);
-    this.gl.deleteTexture(this.slopes);
-    this.gl.deleteTexture(this.surface);
     this.gl.deleteProgram(this.program);
   }
 }

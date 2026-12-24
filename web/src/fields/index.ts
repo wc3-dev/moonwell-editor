@@ -1,2 +1,5 @@
-export { type Category, categoriesOf, inMode } from "./categories.ts";
-export { default as FieldBox } from "./FieldBox.svelte";
+export { default as Fields } from "./Fields.svelte";
+export { default as FilterBar } from "./FilterBar.svelte";
+export { FieldPanel, type FieldsHost } from "./panel.svelte.ts";
+export { inMode, isExtendedTooltip } from "./rows.ts";
+export { idsOf } from "./values.ts";

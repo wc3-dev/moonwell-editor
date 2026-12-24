@@ -1,0 +1,54 @@
+import type { PlacedThing } from "../../bridge/index.ts";
+import type { At, MapView, Outline } from "../../mapView/index.ts";
+import type { Box } from "../choosing.ts";
+
+/** A point of the ground. */
+export type Point = readonly [x: number, y: number];
+
+/** Where the mouse is, and which keys are held with it. */
+export type Press = At & {
+  /** The ground there; null off the map. */
+  ground: Point | null;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+};
+
+/** What shows over the map while a tool is in hand, or something is dragged. */
+type Showing = {
+  /** Things as they would stand on the map. */
+  readonly ghosts?: readonly PlacedThing[];
+  readonly outlines?: readonly Outline[];
+  /** A box over the view. */
+  readonly box?: Box | null;
+};
+
+/** What the left button does on the map with a tool in hand. */
+export type Hand = Showing & {
+  /** The button goes down. Gives what follows the mouse from then on, if anything does. */
+  press(at: Press): Drag | null;
+};
+
+/** What follows the mouse while the button is down. */
+export type Drag = Showing & {
+  move(to: Press): void;
+  /** The button is let go. */
+  end(at: Press): void;
+  /** It stops where it is, and nothing comes of it: the user pressed Esc, or the browser took the mouse away. */
+  drop?(): void;
+};
+
+/** How many pixels the mouse goes before a press is a drag. */
+export const leastDrag = 4;
+
+/** Whether the mouse has gone far enough from where it was pressed for a drag. */
+export const isDragged = (from: At, to: At): boolean =>
+  Math.hypot(to.clientX - from.clientX, to.clientY - from.clientY) >= leastDrag;
+
+/** The most ghosts there are at once. */
+export const mostGhosts = 500;
+
+/** A thing as it would stand at another point, as high over the ground as now. */
+export function movedTo(view: MapView, thing: PlacedThing, [x, y]: Point): PlacedThing {
+  const over = thing.z - view.groundAt(thing.x, thing.y);
+  return { ...thing, x, y, z: view.groundAt(x, y) + over };
+}

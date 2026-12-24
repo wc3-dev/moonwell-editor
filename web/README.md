@@ -42,7 +42,10 @@ npm run dev
 
 `npm run build` writes the page to `dist/`, where the app takes it from.
 
-[docs/dev.md](docs/dev.md) says how the page is built up and how to add to it.
+The development host uses your own settings, unless `--settings <folder>` names other ones. `--sample` starts without any.
+
+[docs/dev.md](docs/dev.md) says how the page is built up and how to add to it. [docs/settings.md](docs/settings.md) and
+[docs/themes.md](docs/themes.md) are the reference of the files a user may edit.
 
 ## Licence
 

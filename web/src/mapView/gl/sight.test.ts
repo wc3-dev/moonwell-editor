@@ -59,6 +59,20 @@ describe("Sight", () => {
     expect(look(sight, units, around(0)).copies).toEqual([0]);
   });
 
+  it("forgets a batch, and looks through one again whose copies reach further", () => {
+    const sight = new Sight(fakeGl());
+    const [trees, units] = [batchAt(0, 15), batchAt(5)];
+    sight.give(trees.batch);
+    sight.give(units.batch);
+    expect(look(sight, trees, around(0)).copies).toEqual([0]);
+    trees.radii.fill(6);
+    sight.again(trees.batch);
+    expect(look(sight, trees, around(0)).copies).toEqual([0, 1]);
+    sight.drop(trees.batch);
+    expect(look(sight, trees, around(0)).copies).toBeNull();
+    expect(look(sight, units, around(0)).copies).toEqual([0]);
+  });
+
   it("forgets what it had", () => {
     const sight = new Sight(fakeGl());
     const trees = batchAt(0);

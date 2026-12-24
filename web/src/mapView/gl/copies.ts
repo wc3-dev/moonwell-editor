@@ -1,14 +1,14 @@
 /**
- * The copies of the batches on the card. What a copy is (its place, tint, team and number) does not change: a batch has that
- * in a texture of its own, written once. Which copies a view sees changes with every move of the camera: their numbers lie in
- * a list, one batch's after another's, that goes to the card in one write, and only what of it has changed. A shader reads
- * there which copy it draws, and by that what the copy is (`copyGlsl`).
+ * The copies of the batches on the card. What a copy is (its place, tint, team and number) only an edit changes: a batch has
+ * that in a texture of its own (`CopySheet`), of which an edit writes the rows it changes. Which copies a view sees changes
+ * with every move of the camera: their numbers lie in a list, one batch's after another's, that goes to the card in one write,
+ * and only what of it has changed. A shader reads there which copy it draws, and by that what the copy is (`copyGlsl`).
  *
  * Buffers with the copies seen, a buffer a batch, took longer than all the rest of a picture (measured 2026-12-23): each write
  * costs the browser some 40 microseconds however little it writes, and has it look again at every draw that reads the buffer.
  */
 import { type Batch, instanceFloats } from "./batches.ts";
-import { floatTexture } from "./program.ts";
+import { floatRows, floatTexture } from "./program.ts";
 
 /** How many copies a row of a batch's texture has, and texels of four numbers a copy. */
 const copiesAcross = 256;
@@ -48,35 +48,93 @@ void takeCopy() {
   copyTeam = texelFetch(copies, at + ivec2(4, 0), 0).rgb;
 }`;
 
-/** A batch's copies as the texture has them: the rows of each one's matrix, its tint and number, and its team. */
-export function copyTexelsOf({ instances, count }: Pick<Batch, "instances" | "count">): {
-  width: number;
-  height: number;
-  texels: Float32Array;
-} {
-  const width = Math.max(Math.min(count, copiesAcross), 1) * copyTexels;
-  const height = Math.max(Math.ceil(count / copiesAcross), 1);
-  const texels = new Float32Array(width * height * 4);
-  for (let copy = 0; copy < count; copy++) {
-    const from = copy * instanceFloats;
-    const row = Math.floor(copy / copiesAcross);
-    const to = (row * width + (copy % copiesAcross) * copyTexels) * 4;
-    for (let part = 0; part < 12; part++) {
-      texels[to + part] = instances[from + (part % 4) * 4 + (part >> 2)] ?? 0;
-    }
-    for (let part = 0; part < 3; part++) {
-      texels[to + 12 + part] = instances[from + 16 + part] ?? 0;
-      texels[to + 16 + part] = instances[from + 19 + part] ?? 0;
-    }
-    texels[to + 15] = instances[from + 22] ?? 0;
+type Copies = Pick<Batch, "instances" | "count">;
+
+const rowOf = (copy: number) => Math.floor(copy / copiesAcross);
+
+/** The size of the texture that has so many copies. */
+export const sheetSize = (count: number): { width: number; height: number } => ({
+  width: Math.max(Math.min(count, copiesAcross), 1) * copyTexels,
+  height: Math.max(Math.ceil(count / copiesAcross), 1),
+});
+
+/** Writes a copy as the texture has it: the rows of its matrix, its tint and number, and its team. */
+function putCopy({ instances }: Copies, copy: number, texels: Float32Array, width: number): void {
+  const from = copy * instanceFloats;
+  const to = (rowOf(copy) * width + (copy % copiesAcross) * copyTexels) * 4;
+  for (let part = 0; part < 12; part++) {
+    texels[to + part] = instances[from + (part % 4) * 4 + (part >> 2)] ?? 0;
   }
-  return { width, height, texels };
+  for (let part = 0; part < 3; part++) {
+    texels[to + 12 + part] = instances[from + 16 + part] ?? 0;
+    texels[to + 16 + part] = instances[from + 19 + part] ?? 0;
+  }
+  texels[to + 15] = instances[from + 22] ?? 0;
 }
 
-/** The texture of a batch's copies. */
-export function copiesTexture(gl: WebGL2RenderingContext, batch: Batch): WebGLTexture {
-  const { width, height, texels } = copyTexelsOf(batch);
-  return floatTexture(gl, width, height, texels, 4);
+function texelsOf(copies: Copies): Float32Array {
+  const { width, height } = sheetSize(copies.count);
+  const texels = new Float32Array(width * height * 4);
+  for (let copy = 0; copy < copies.count; copy++) putCopy(copies, copy, texels, width);
+  return texels;
+}
+
+/** Which copies are other ones than before, in order. They are told by their bits, by which not a number is itself. */
+function othersThan(before: Copies, now: Copies): number[] {
+  const bitsOf = ({ instances }: Copies) =>
+    new Uint32Array(instances.buffer, instances.byteOffset, instances.length);
+  const [old, own] = [bitsOf(before), bitsOf(now)];
+  const others: number[] = [];
+  for (let copy = 0; copy < now.count; copy++) {
+    const end = (copy + 1) * instanceFloats;
+    let at = copy * instanceFloats;
+    while (at < end && old[at] === own[at]) at++;
+    if (at < end) others.push(copy);
+  }
+  return others;
+}
+
+/** What a batch's copies are, on the card. */
+export class CopySheet {
+  texture: WebGLTexture;
+  readonly #gl: WebGL2RenderingContext;
+  #copies: Copies;
+  /** What the texture has. */
+  #texels: Float32Array;
+
+  constructor(gl: WebGL2RenderingContext, copies: Copies) {
+    this.#gl = gl;
+    this.#copies = copies;
+    this.#texels = texelsOf(copies);
+    this.texture = this.#made();
+  }
+
+  #made(): WebGLTexture {
+    const { width, height } = sheetSize(this.#copies.count);
+    return floatTexture(this.#gl, width, height, this.#texels, 4);
+  }
+
+  /** Takes other copies in place of those it has, and writes the rows from the first to the last that is another one. */
+  take(copies: Copies): void {
+    const others = othersThan(this.#copies, copies);
+    const { width, height } = sheetSize(copies.count);
+    this.#copies = copies;
+    if (this.#texels.length !== width * height * 4) {
+      this.dispose();
+      this.#texels = texelsOf(copies);
+      this.texture = this.#made();
+      return;
+    }
+    const [first, last] = [others[0], others.at(-1)];
+    if (first === undefined || last === undefined) return;
+    for (const copy of others) putCopy(copies, copy, this.#texels, width);
+    const rows = { from: rowOf(first), to: rowOf(last) };
+    floatRows(this.#gl, this.texture, width, rows, this.#texels, 4);
+  }
+
+  dispose(): void {
+    this.#gl.deleteTexture(this.texture);
+  }
 }
 
 type Page = {
@@ -99,23 +157,40 @@ export type Room = {
   count: number;
 };
 
+/** How many numbers a room for so many copies takes: a power of two, so that one left free fits another batch. */
+const sizeOf = (copies: number) => 2 ** Math.ceil(Math.log2(Math.max(copies, 1)));
+
 /** The list of the copies one kind of view sees. */
 export class CopyList {
   private readonly pages: Page[] = [];
+  /** The rooms given back, by how many numbers they take. */
+  private readonly free = new Map<number, Pick<Room, "page" | "first">[]>();
 
   constructor(private readonly gl: WebGL2RenderingContext) {}
 
   /** Room for `count` copies, none of them seen. */
   room(count: number): Room {
+    const size = sizeOf(count);
+    const { page, first } = this.free.get(size)?.pop() ?? this.place(size);
+    return { page, first, kept: page.numbers.subarray(first, first + count), count: 0 };
+  }
+
+  /** Takes a room back, for another batch. */
+  giveBack({ page, first, kept }: Room): void {
+    const size = sizeOf(kept.length);
+    this.free.set(size, [...(this.free.get(size) ?? []), { page, first }]);
+  }
+
+  private place(size: number): Pick<Room, "page" | "first"> {
     const { pages } = this;
     let page = pages.at(-1);
-    if (!page || page.taken + count > page.numbers.length) {
-      page = this.page(Math.max(listRows, Math.ceil(count / listAcross)));
+    if (!page || page.taken + size > page.numbers.length) {
+      page = this.page(Math.max(listRows, Math.ceil(size / listAcross)));
       pages.push(page);
     }
     const first = page.taken;
-    page.taken += count;
-    return { page, first, kept: page.numbers.subarray(first, first + count), count: 0 };
+    page.taken += size;
+    return { page, first };
   }
 
   private page(rows: number): Page {
@@ -175,6 +250,7 @@ export class CopyList {
   clear(): void {
     for (const { texture } of this.pages) this.gl.deleteTexture(texture);
     this.pages.length = 0;
+    this.free.clear();
   }
 }
 

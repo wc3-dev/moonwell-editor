@@ -11,7 +11,7 @@ public sealed class SaveFiles
 
     internal SaveFiles(MapFiles files) => _files = files;
 
-    /// <summary>The files that differ from the map's, in the order they were put.</summary>
+    /// <summary>The files that differ from the map's, in the order they are written.</summary>
     internal IReadOnlyList<FileChange> Changes => [.. _order.Select(name => _changes[name])];
 
     /// <summary>What the parts want the user to know.</summary>
@@ -45,6 +45,19 @@ public sealed class SaveFiles
         }
 
         _changes[name] = new FileChange(name, before, bytes);
+    }
+
+    /// <summary>
+    /// Puts a file that is made from others into the save, to be written before all that are in it so far. A folder's files are
+    /// written one by one: when one fails, the next save still finds the others changed, and makes this one again.
+    /// </summary>
+    public void PutAhead(string name, byte[] bytes)
+    {
+        Put(name, bytes);
+        if (_order.Remove(name))
+        {
+            _order.Insert(0, name);
+        }
     }
 
     /// <summary>Tells the user something about a save that works.</summary>

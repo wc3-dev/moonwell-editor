@@ -33,7 +33,24 @@ public sealed class RampCliffsTests
 
             Assert.True(ramp == new Ramps(terrain).Tile(x, y), shape);
             Assert.True(ramp != cliffs.Covered(x, y), shape);
-            Assert.True(ramp != cliffs.Blocks(x, y), shape);
+            Assert.True(ramp || cliffs.Blocks(x, y), shape);
+        }
+    }
+
+    // As World Editor 3.0.1 has the pathing of these shapes, turned all four ways (2026-12-24).
+    [Theory]
+    [InlineData("three wide", "4 4r 4r 4r 4/3 3r 3r 3r 3/3 3r 3r 3r 3/3 3 3 3 3", true)]
+    [InlineData("one tile wide", "4 4r 4r 4/3 3r 3r 3/3 3r 3r 3/3 3 3 3", true)]
+    [InlineData("a plateau no wider than it", "3 4r 4r 3/3 3r 3r 3/3 3r 3r 3/3 3 3 3", true)]
+    [InlineData("in a trench", "4 4r 4r 4/4 3r 3r 4/4 3r 3r 4/3 3 3 3", true)]
+    [InlineData("three wide across a trench one corner wide", "4 4r 4r 4r 4/3 3r 3r 3r 3/4 4r 4r 4r 4/4 4 4 4 4", true)]
+    [InlineData("a pit beside it", "4 4r 4r 4/2 3r 3r 3/3 3r 3r 3/3 3 3 3", false)]
+    [InlineData("pits on both sides, three wide", "4 4r 4r 4r 4/2 3r 3r 3r 2/3 3r 3r 3r 3/3 3 3 3 3", false)]
+    public void Units_walk_up_a_ramp_between_two_lines_that_climb(string shape, string rows, bool walked)
+    {
+        foreach (var (terrain, x, y) in Grids.Turned(rows, 1, 0))
+        {
+            Assert.True(walked != Cliffs.Of(terrain, new NoGameFiles(), GraphicsMode.Sd).Tiles.Blocks(x, y), shape);
         }
     }
 
@@ -91,5 +108,18 @@ public sealed class RampCliffsTests
         Assert.False(cliffs.Covered(0, 2));
         Assert.True(cliffs.Blocks(0, 2));
         Assert.False(cliffs.Blocks(1, 2)); // the ramp itself
+    }
+
+    // World Editor 3.0.1, 2026-12-24: the ramp's last corners stand by a drop, so that the ramp ends a tile before them.
+    [Fact]
+    public void A_ramps_side_with_all_its_corners_flagged_is_walked_against_for_its_whole_length()
+    {
+        var terrain = Grids.Of("3 3 3 3 1 1/3r 3r 3r 3r 1 1/2r 2r 2r 2r 1 1/2r 2r 2r 2r 1 1/2 2 2 2 1 1");
+
+        var cliffs = Cliffs.Of(terrain, new NoGameFiles(), GraphicsMode.Sd).Tiles;
+
+        Assert.Equal([false, false, true, true, false], Enumerable.Range(0, 5).Select(column => cliffs.Blocks(column, 1)));
+        Assert.Equal([false, false, true, true, false], Enumerable.Range(0, 5).Select(column => cliffs.Blocks(column, 2)));
+        Assert.False(cliffs.Covered(2, 2));
     }
 }

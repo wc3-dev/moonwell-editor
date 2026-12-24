@@ -7,7 +7,8 @@ namespace MoonwellEditor.App;
 
 /// <summary>
 /// The page in its WebView2: where it is loaded from, what it may do, and the texts and files there and back. It knows
-/// nothing of what they say. Its members are for the window's thread, except <see cref="Post"/>.
+/// nothing of what they say. Until the page has painted, only the view's own colour shows. Its members are for the window's
+/// thread, except <see cref="Post"/>.
 /// </summary>
 internal sealed class PageView : Control
 {
@@ -17,23 +18,18 @@ internal sealed class PageView : Control
     /// <summary>What the address of every file of the core starts with; the page knows it too (its <c>toApp</c>).</summary>
     public const string FilesAddress = "https://game.moonwelleditor/";
 
-    // A page sends what is typed when it goes, so it is told that it does. (That its box loses the focus would not be enough:
-    // a window that is not in front gives its page no blur.) The page's texts come in the order it sent them, so when this
-    // one is here, what was typed is too.
-    private const string TypedIsSent = "typed is sent";
-    private const string SendTypedScript =
-        $"dispatchEvent(new Event('beforeunload')); chrome.webview.postMessage('{TypedIsSent}');";
-
-    // How long a page that does not answer is waited for.
+    // A page that does not say that it has painted is broken. It is shown all the same after this long, with what it says of it.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
 
+    // Lies over the WebView2 until the page has painted. Before that a WebView2 shows greys and whites of its own now and then,
+    // whatever colour it is told.
+    private readonly Panel _cover = new() { Dock = DockStyle.Fill };
     private readonly PageSource _source;
     private readonly Func<Uri, Task<PageFile?>> _find;
     private readonly PageOrigins _origins = new();
     private readonly string _address;
     private WebView2? _web;
-    private bool _loaded;
-    private TaskCompletionSource? _typedIsSent;
+    private double _zoom = 1;
 
     /// <summary>Makes the view; it is empty before <see cref="Start"/>.</summary>
     /// <param name="source">Where the page is.</param>
@@ -44,6 +40,7 @@ internal sealed class PageView : Control
         _find = find;
         _address = source.Server ?? PageAddress + "index.html";
         _origins.Add(_address);
+        Controls.Add(_cover);
     }
 
     /// <summary>Raised with each text the page sends.</summary>
@@ -54,6 +51,25 @@ internal sealed class PageView : Control
 
     /// <summary>Raised when the page stopped and could not be loaded again.</summary>
     public event Action<Exception>? Failed;
+
+    /// <summary>The version of the computer's WebView2; null when it has none.</summary>
+    public static string? BrowserVersion
+    {
+        get
+        {
+            try
+            {
+                return CoreWebView2Environment.GetAvailableBrowserVersionString();
+            }
+            catch (WebView2RuntimeNotFoundException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>Whether there is a page that hears what it is sent.</summary>
+    public bool Loaded { get; private set; }
 
     /// <summary>The WebView2 that shows the page, for the tests; null before <see cref="Start"/> and while it is made again.</summary>
     internal CoreWebView2? Browser => _web?.CoreWebView2;
@@ -69,11 +85,13 @@ internal sealed class PageView : Control
         }
 
         var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _source.BrowserData);
-        // It has the window's colour until the page paints.
-        var web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor };
+        var web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor, ZoomFactor = _zoom };
+        _cover.Visible = true;
         Controls.Add(web);
+        _cover.BringToFront();
         await web.EnsureCoreWebView2Async(environment);
         _web = web;
+        SetScheme();
         SetUp(web.CoreWebView2, environment);
         web.CoreWebView2.Navigate(_address);
     }
@@ -91,25 +109,46 @@ internal sealed class PageView : Control
         }
     }
 
-    /// <summary>
-    /// Has the page send what is typed in a box and not sent yet. Ends once <see cref="Received"/> was raised for it, or the
-    /// page has not answered for a while.
-    /// </summary>
-    public async Task SendTyped()
-    {
-        if (!_loaded)
-        {
-            return;
-        }
+    /// <summary>Shows the page, which has painted by now.</summary>
+    public void ShowPage() => _cover.Visible = false;
 
-        _typedIsSent = new TaskCompletionSource();
-        Try(() => _ = _web?.ExecuteScriptAsync(SendTypedScript));
-        await Task.WhenAny(_typedIsSent.Task, Task.Delay(Patience));
+    /// <summary>Shows the page in another size, 1 for its own.</summary>
+    public void ZoomTo(double factor)
+    {
+        _zoom = factor;
+        Try(() =>
+        {
+            if (_web != null)
+            {
+                _web.ZoomFactor = factor;
+            }
+        });
     }
+
+    /// <inheritdoc/>
+    protected override void OnBackColorChanged(EventArgs e)
+    {
+        base.OnBackColorChanged(e);
+        Try(() =>
+        {
+            if (_web != null)
+            {
+                _web.DefaultBackgroundColor = BackColor;
+                SetScheme();
+            }
+        });
+    }
+
+    // What the browser shows of its own, such as the menu of a text box, is dark when the page is.
+    private void SetScheme() => _web!.CoreWebView2.Profile.PreferredColorScheme = BackColor.GetBrightness() < 0.5
+        ? CoreWebView2PreferredColorScheme.Dark
+        : CoreWebView2PreferredColorScheme.Light;
 
     private void SetUp(CoreWebView2 core, CoreWebView2Environment environment)
     {
-        // The page is never zoomed by a wheel, a key or a pinch: its scale will be a setting (mdlsvensson, 2026-10-27).
+        // The page draws the window's title bar (see BareWindow).
+        core.Settings.IsNonClientRegionSupportEnabled = true;
+        // The page is never zoomed by a wheel, a key or a pinch: its size is a setting (mdlsvensson, 2026-10-27).
         core.Settings.IsZoomControlEnabled = false;
         core.Settings.IsPinchZoomEnabled = false;
 #if !DEBUG
@@ -127,33 +166,26 @@ internal sealed class PageView : Control
         {
             if (_origins.Contains(e.Source))
             {
-                Receive(e.TryGetWebMessageAsString());
+                Received?.Invoke(e.TryGetWebMessageAsString());
             }
         };
         core.NavigationStarting += (_, e) =>
         {
             e.Cancel = !_origins.Contains(e.Uri);
-            _loaded &= e.Cancel;
+            Loaded &= e.Cancel;
         };
         core.NewWindowRequested += (_, e) => e.Handled = true;
-        // One that was cancelled completes too, and leaves the page as it was.
-        core.NavigationCompleted += (_, e) => _loaded |= e.IsSuccess;
+        core.NavigationCompleted += async (_, e) =>
+        {
+            // One that was cancelled completes too, and leaves the page as it was.
+            Loaded |= e.IsSuccess;
+            await Task.Delay(Patience);
+            ShowPage();
+        };
         core.DocumentTitleChanged += (_, _) => Titled?.Invoke(core.DocumentTitle);
         core.AddWebResourceRequestedFilter(FilesAddress + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) => Serve(environment, e);
         core.ProcessFailed += (_, e) => LoadAgain(e.ProcessFailedKind);
-    }
-
-    private void Receive(string text)
-    {
-        if (text == TypedIsSent)
-        {
-            _typedIsSent?.TrySetResult();
-        }
-        else
-        {
-            Received?.Invoke(text);
-        }
     }
 
     // Answers a request for a file of the core's, once the core has it.
@@ -192,11 +224,11 @@ internal sealed class PageView : Control
             {
                 case CoreWebView2ProcessFailedKind.RenderProcessExited:
                 case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
-                    _loaded = false;
+                    Loaded = false;
                     _web?.CoreWebView2.Reload();
                     break;
                 case CoreWebView2ProcessFailedKind.BrowserProcessExited:
-                    _loaded = false;
+                    Loaded = false;
                     var old = _web;
                     _web = null;
                     old?.Dispose();

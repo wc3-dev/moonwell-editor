@@ -15,10 +15,16 @@ export type View = {
   pitch: number;
 };
 
+/** What a camera sees through: how wide from top to bottom, and from how near, by how far away what it looks at is. */
+export type Lens = { fieldOfView: number; near(distance: number): number };
+
 /** The field of view from top to bottom; World Editor's is not measured. */
 const fieldOfView = Math.PI / 3;
 /** The game's near plane from its own distance on, nearer as the camera is, so nothing close by is cut off. */
-const near = (distance: number) => Math.min(Math.max(distance / 16, 12), 100);
+const onMap: Lens = {
+  fieldOfView,
+  near: (distance) => Math.min(Math.max(distance / 16, 12), 100),
+};
 const far = 60000;
 const closest = 200;
 const furthest = 20000;
@@ -58,14 +64,14 @@ export function towardCamera(view: View): mat3 {
 
 const parts = (v: vec3): [number, number, number] => [v[0] ?? 0, v[1] ?? 0, v[2] ?? 0];
 
-/** The matrix that puts the map on a canvas of `width` by `height`. */
-export function viewProjection(view: View, width: number, height: number): mat4 {
+/** The matrix that puts what a camera sees, the map's without another lens, on a canvas of `width` by `height`. */
+export function viewProjection(view: View, width: number, height: number, lens = onMap): mat4 {
   const look = mat4.lookAt(mat4.create(), eye(view), [view.x, view.y, view.z], axes(view).up);
   const projection = mat4.perspective(
     mat4.create(),
-    fieldOfView,
+    lens.fieldOfView,
     width / Math.max(height, 1),
-    near(view.distance),
+    lens.near(view.distance),
     // From Home's distance a large map's far edge lies past `far`.
     Math.max(far, view.distance * 2),
   );

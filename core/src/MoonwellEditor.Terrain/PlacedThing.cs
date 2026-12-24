@@ -20,7 +20,9 @@ public enum ThingKind
 }
 
 /// <summary>A thing placed on the map, as the view draws and picks it.</summary>
-/// <param name="Number">Its number, from 1, in the order of the list: the doodad file's, then the unit file's.</param>
+/// <param name="Number">
+/// Its number, which it keeps as long as the map is open; at first from 1, the doodad file's things and then the unit file's.
+/// </param>
 /// <param name="Kind">What it is.</param>
 /// <param name="TypeId">Its type's id, <c>hfoo</c>.</param>
 /// <param name="Name">Its type's name; its id when neither the map nor the game has such a type.</param>

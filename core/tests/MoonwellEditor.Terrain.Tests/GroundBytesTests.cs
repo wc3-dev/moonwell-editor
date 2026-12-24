@@ -28,8 +28,7 @@ public sealed class GroundBytesTests
         var bytes = GroundBytes.Write(grid, layers, cliffs, shadows);
 
         using var reader = new BinaryReader(new MemoryStream(bytes));
-        Assert.Equal(3, reader.ReadInt32());
-        Assert.Equal(3, reader.ReadInt32());
+        Assert.Equal([0, 0, 3, 3], Enumerable.Range(0, 4).Select(_ => reader.ReadInt32()));
         var ground = Floats(reader, 9);
         var relief = Floats(reader, 9);
         var water = Floats(reader, 9);
@@ -70,7 +69,34 @@ public sealed class GroundBytesTests
         var bytes = GroundBytes.Write(
             TerrainGrid.From(terrain, WaterLevel), TileLayers.From(terrain, Textures(1), cliffs), cliffs, null);
 
-        Assert.Equal(1 | 8 | flag, bytes[8 + (4 * 12) + 8]);
+        Assert.Equal(1 | 8 | flag, bytes[16 + (4 * 12) + 8]);
+    }
+
+    [Fact]
+    public void A_part_of_the_ground_says_where_it_is_and_has_what_the_whole_has_there()
+    {
+        var terrain = Grids.Flat(5, 4);
+        for (var i = 0; i < terrain.TerrainTiles.Count; i++)
+        {
+            (terrain.TerrainTiles[i].Height, terrain.TerrainTiles[i].Texture) = (i / 128f, i % 2);
+        }
+
+        terrain.At(3, 2).IsBoundary = true;
+        var grid = TerrainGrid.From(terrain, WaterLevel);
+        var cliffs = Cliffs.Of(terrain, new NoGameFiles(), GraphicsMode.Sd).Tiles;
+        var layers = TileLayers.From(terrain, Textures(3), cliffs);
+        var shadows = Enumerable.Range(0, 16 * 12).Select(quarter => (byte)quarter).ToArray();
+
+        var bytes = GroundBytes.Write(grid, layers, cliffs, shadows, new TileRect(2, 1, 4, 2));
+
+        using var reader = new BinaryReader(new MemoryStream(bytes));
+        Assert.Equal([2, 1, 3, 2], Enumerable.Range(0, 4).Select(_ => reader.ReadInt32()));
+        Assert.Equal([7f, 8f, 9f, 12f, 13f, 14f], Floats(reader, 6));
+        Floats(reader, 12);
+        reader.ReadBytes(2 * 8);
+        Assert.Equal([GroundRules.Drawn, GroundRules.Drawn], reader.ReadBytes(2).Select(flag => (int)flag));
+        Assert.Equal([72, 73, 74, 75, 76, 77, 78, 79, 88], reader.ReadBytes(9).Select(quarter => (int)quarter));
+        Assert.Equal(reader.BaseStream.Length, reader.BaseStream.Position + 23);
     }
 
     // So many textures, the blight last.

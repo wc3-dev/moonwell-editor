@@ -1,0 +1,74 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { Place } from "../controls/index.ts";
+import { History, type Step } from "./history.svelte.ts";
+
+let history: History;
+const left: string[] = [];
+
+const place = (key: string): Place => ({
+  key,
+  name: () => key.toUpperCase(),
+  note: key,
+  show: vi.fn(),
+  leave: () => left.push(key),
+});
+const visit = (...keys: string[]) => {
+  for (const key of keys) history.visit({ place: place(key), subject: undefined });
+};
+const shown = (steps: Step[]) => steps.map(({ visit, by }) => [visit.place.key, by]);
+
+beforeEach(() => {
+  history = new History();
+  left.length = 0;
+});
+
+it("lists what is behind and ahead, the nearest first, each with the way there", () => {
+  visit("a", "b", "c", "d");
+  history.move(-2);
+  expect(shown(history.behind)).toEqual([["a", -1]]);
+  expect(shown(history.ahead)).toEqual([
+    ["c", 1],
+    ["d", 2],
+  ]);
+});
+
+it("takes the same place twice in a row for one", () => {
+  visit("a", "a");
+  expect(history.behind).toEqual([]);
+});
+
+it("moves to a place, and nowhere past either end", () => {
+  visit("a", "b");
+  expect(history.move(1)).toBeUndefined();
+  expect(history.move(-1)?.place.key).toBe("a");
+  expect(history.move(-1)).toBeUndefined();
+  expect(shown(history.ahead)).toEqual([["b", 1]]);
+});
+
+it("forgets what lay ahead when another place is visited", () => {
+  visit("a", "b", "c");
+  history.move(-2);
+  visit("d");
+  expect(shown(history.behind)).toEqual([["a", -1]]);
+  expect(history.ahead).toEqual([]);
+});
+
+it("keeps the last hundred", () => {
+  visit(...Array.from({ length: 105 }, (_, index) => String(index)));
+  expect(history.behind).toHaveLength(99);
+  expect(history.behind.at(-1)?.visit.place.key).toBe("5");
+});
+
+it("tells a place that the user leaves it, also when they come to it again", () => {
+  visit("a", "b");
+  history.move(-1);
+  visit("a");
+  expect(left).toEqual(["a", "b", "a"]);
+});
+
+it("is empty after a clear", () => {
+  visit("a", "b");
+  history.clear();
+  expect(history.move(-1)).toBeUndefined();
+  expect(history.behind).toEqual([]);
+});

@@ -10,6 +10,7 @@ if (Options.Read(args) is not { } options)
 using var sample = options.Sample ? new SampleMap() : null;
 using var core = new EditorCore(new EditorHost
 {
+    SettingsFolder = options.Settings ?? sample?.Settings ?? EditorHost.UsersSettings(),
     Map = options.Map ?? sample?.Map,
     GameFolder = options.Game,
     GameExport = sample?.GameExport,

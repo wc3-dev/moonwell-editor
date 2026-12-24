@@ -1,0 +1,225 @@
+using System.Numerics;
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.TerrainRules;
+using War3Net.Build.Common;
+using War3Net.Build.Environment;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
+
+namespace MoonwellEditor.Terrain;
+
+/// <summary>What to copy.</summary>
+/// <param name="Numbers">The things, by their numbers. A start location is left out: a player has one.</param>
+/// <param name="Area">The piece of the ground; null for none.</param>
+public sealed record CopyThingsArgs(IReadOnlyList<int> Numbers, CornerArea? Area = null);
+
+/// <summary>How to turn or mirror what was copied.</summary>
+/// <param name="How">How.</param>
+public sealed record ArrangeClipArgs(Arrangement How);
+
+/// <summary>Where to put what was copied.</summary>
+/// <param name="X">Where its middle goes; with a piece of the ground, the nearest place that fits the corners.</param>
+/// <param name="Y">Where its middle goes.</param>
+/// <param name="Parts">What of it to put there.</param>
+public sealed record PasteArgs(float X, float Y, PasteParts Parts);
+
+/// <summary>What of a copy is put down.</summary>
+/// <param name="Tiles">The tiles, with their variations and blight.</param>
+/// <param name="Heights">The heights.</param>
+/// <param name="Cliffs">The cliff levels, cliff types and ramps.</param>
+/// <param name="Water">The water.</param>
+/// <param name="Things">The placed things.</param>
+public sealed record PasteParts(bool Tiles, bool Heights, bool Cliffs, bool Water, bool Things);
+
+/// <summary>What was copied, for the page to show where a paste would put it.</summary>
+/// <param name="Columns">Columns of corners; 0 without ground.</param>
+/// <param name="Rows">Rows of corners; 0 without ground.</param>
+/// <param name="Things">The things, about the copy's middle at 0, 0 and on a ground of height 0.</param>
+public sealed record ClipView(int Columns, int Rows, IReadOnlyList<PlacedThing> Things);
+
+/// <summary>
+/// A piece of the ground and placed things copied from a map, to put down in it or in another one: it has its tiles and cliff
+/// types by their ids, so that another map's lists can take them.
+/// </summary>
+internal sealed class TerrainClip
+{
+    private readonly int _columns;
+    private readonly int _rows;
+
+    // Row by row from the bottom left; none when only things were copied.
+    private readonly ClipCorner[] _corners;
+
+    // Where each is from the copy's middle, and how high over the ground.
+    private readonly IReadOnlyList<WidgetData> _things;
+
+    private TerrainClip(int columns, int rows, ClipCorner[] corners, IReadOnlyList<WidgetData> things) =>
+        (_columns, _rows, _corners, _things) = (columns, rows, corners, things);
+
+    /// <summary>Copies a piece of a map.</summary>
+    public static TerrainClip Of(TerrainState state, CopyThingsArgs args)
+    {
+        var ground = state.NeedGround();
+        var terrain = ground.Terrain;
+        var chosen = args.Numbers.Distinct().Select(state.Need).ToList();
+        var middle = ThingEdits.MiddleOf(chosen);
+        var (columns, rows) = (0, 0);
+        ClipCorner[] corners = [];
+        if (args.Area != null)
+        {
+            var (left, bottom, right, top) = CornerArea.On(ground, args.Area);
+            (columns, rows) = (right - left + 1, top - bottom + 1);
+            middle = new Vector2(terrain.Left, terrain.Bottom) + (new Vector2(left + right, bottom + top) * GroundRules.TileSize / 2f);
+            var tiles = terrain.TerrainTypes.Select(GameTypes.IdOf).ToList();
+            var cliffs = terrain.CliffTypes.Select(GameTypes.IdOf).ToList();
+            corners =
+            [
+                .. from row in Enumerable.Range(bottom, rows)
+                   from column in Enumerable.Range(left, columns)
+                   let corner = terrain.TerrainTiles[(row * ground.Columns) + column]
+                   select new ClipCorner(
+                       corner, tiles.ElementAtOrDefault(corner.Texture), cliffs.ElementAtOrDefault(corner.CliffTexture)),
+            ];
+        }
+
+        return new TerrainClip(columns, rows, corners, [.. chosen.Where(thing => !thing.IsStart()).Select(thing =>
+        {
+            var copy = Copies.Of(thing);
+            var over = thing.Position.Z - state.Grid!.GroundAt(thing.Position.X, thing.Position.Y);
+            copy.Position = new Vector3(thing.Position.X - middle.X, thing.Position.Y - middle.Y, over);
+            return copy;
+        })]);
+    }
+
+    /// <summary>The same turned a quarter or mirrored about its middle.</summary>
+    public TerrainClip Arranged(Arrangement how)
+    {
+        var turned = how is Arrangement.Left or Arrangement.Right;
+        var (columns, rows) = turned ? (_rows, _columns) : (_columns, _rows);
+        var corners = new ClipCorner[_corners.Length];
+        for (var at = 0; at < _corners.Length; at++)
+        {
+            var (column, row) = (at % _columns, at / _columns);
+            var (i, j) = how switch
+            {
+                Arrangement.Left => (_rows - 1 - row, column),
+                Arrangement.Right => (row, _columns - 1 - column),
+                Arrangement.MirrorX => (_columns - 1 - column, row),
+                _ => (column, _rows - 1 - row),
+            };
+            corners[(j * columns) + i] = _corners[at];
+        }
+
+        return new TerrainClip(columns, rows, corners, [.. _things.Select(thing =>
+        {
+            var copy = Copies.Of(thing);
+            var at = Arrangements.Of(new Vector2(thing.Position.X, thing.Position.Y), how);
+            copy.Position = new Vector3(at, thing.Position.Z);
+            copy.Rotation = Arrangements.Of(thing.Rotation, how);
+            return copy;
+        })]);
+    }
+
+    /// <summary>What it looks like, by the types of the map it would be put in.</summary>
+    public ClipView Shown(TypeLooks looks)
+    {
+        var drawn = new PlacedThings(looks, null, null);
+        return new ClipView(_columns, _rows, [.. _things.Select((thing, at) =>
+            drawn.Of(at + 1, thing) with { X = thing.Position.X, Y = thing.Position.Y })]);
+    }
+
+    /// <summary>
+    /// Puts it down with its middle at a point, and gives the new things' numbers. What would be outside the map is left out.
+    /// </summary>
+    public IReadOnlyList<int> Paste(TerrainEdit edit, PasteArgs args)
+    {
+        var middle = new Vector2(args.X, args.Y);
+        if (_corners.Length > 0)
+        {
+            var terrain = edit.State.NeedGround().Terrain;
+            var least = new Vector2(terrain.Left, terrain.Bottom);
+            var half = new Vector2(_columns - 1, _rows - 1) / 2f;
+            var first = ((middle - least) / GroundRules.TileSize) - half;
+            var (left, bottom) = ((int)MathF.Round(first.X), (int)MathF.Round(first.Y));
+            middle = least + ((new Vector2(left, bottom) + half) * GroundRules.TileSize);
+            PutCorners(edit, left, bottom, args.Parts);
+        }
+
+        return args.Parts.Things ? PutThings(edit, middle) : [];
+    }
+
+    private void PutCorners(TerrainEdit edit, int left, int bottom, PasteParts parts)
+    {
+        var ground = edit.State.NeedGround();
+        var inside = _corners
+            .Select((corner, at) => (Corner: corner, Column: left + (at % _columns), Row: bottom + (at / _columns)))
+            .Where(each => each.Column >= 0 && each.Row >= 0 && each.Column < ground.Columns && each.Row < ground.Rows)
+            .Select(each => (each.Corner, Index: (each.Row * ground.Columns) + each.Column)).ToList();
+
+        // The tiles first: one that joins the map's list gives it another ground.
+        var tiles = !parts.Tiles
+            ? []
+            : inside.Select(each => each.Corner.Tile).OfType<string>().Distinct().ToDictionary(id => id, edit.TileOf);
+        var terrain = edit.State.NeedGround().Terrain;
+        var cliffs = terrain.CliffTypes.Select(GameTypes.IdOf).ToList();
+        var moved = new Queue<int>();
+        foreach (var (copied, index) in inside)
+        {
+            var corner = edit.Corner(index);
+            var from = copied.Corner;
+            if (parts.Tiles && copied.Tile is { } tile)
+            {
+                (corner.Texture, corner.IsBlighted) = (tiles[tile], from.IsBlighted);
+                GroundTools.Vary(corner, GroundTools.VariationOf(from));
+            }
+
+            if (parts.Heights)
+            {
+                corner.Height = from.Height;
+            }
+
+            if (parts.Cliffs)
+            {
+                (corner.CliffLevel, corner.IsRamp) = (from.CliffLevel, from.IsRamp);
+                corner.CliffTexture = copied.Cliff is { } cliff ? Math.Max(cliffs.IndexOf(cliff), 0) : corner.CliffTexture;
+                moved.Enqueue(index);
+            }
+
+            if (parts.Water)
+            {
+                (corner.IsWater, corner.WaterHeight) = (from.IsWater, from.WaterHeight);
+            }
+        }
+
+        GroundTools.Follow(terrain, moved, edit.Corner);
+    }
+
+    private IReadOnlyList<int> PutThings(TerrainEdit edit, Vector2 middle)
+    {
+        var terrain = edit.State.NeedGround().Terrain;
+        var types = edit.State.Placing;
+        var (doodad, unit) = (edit.State.NextCreation(true), edit.State.NextCreation(false));
+        var numbers = new List<int>();
+        foreach (var each in _things)
+        {
+            var thing = Copies.Of(each);
+            var (x, y) = types.Snapped(
+                types.KindOf(thing), thing.TypeId.ToRawcode(), middle.X + thing.Position.X, middle.Y + thing.Position.Y, thing.Rotation);
+            if (x < terrain.Left || y < terrain.Bottom || x > terrain.Right || y > terrain.Top)
+            {
+                continue;
+            }
+
+            thing.Position = new Vector3(x, y, edit.GroundAt(x, y) + (thing.IsFixed() ? thing.Position.Z : 0));
+            thing.CreationNumber = thing is DoodadData ? doodad++ : unit++;
+            Properties.Mark(thing);
+            numbers.Add(edit.Add(thing));
+        }
+
+        return numbers;
+    }
+
+    // One corner, whose lists are those of the map it is from: its tile and its cliff type go by their ids. Null for none.
+    private readonly record struct ClipCorner(TerrainTile Corner, string? Tile, string? Cliff);
+}

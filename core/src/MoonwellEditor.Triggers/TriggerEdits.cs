@@ -1,0 +1,404 @@
+using System.Text.RegularExpressions;
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
+using War3Net.Build.Script;
+
+namespace MoonwellEditor.Triggers;
+
+/// <summary>What changes about a trigger; each left out stays as it is.</summary>
+/// <param name="Enabled">Whether it is enabled.</param>
+/// <param name="InitiallyOn">Whether it is on when the game starts.</param>
+/// <param name="RunOnInit">Whether a trigger that is text runs when the game starts.</param>
+/// <param name="Description">Its comment.</param>
+public sealed record TriggerOptions(
+    bool? Enabled = null, bool? InitiallyOn = null, bool? RunOnInit = null, string? Description = null);
+
+/// <summary>Where a card is put.</summary>
+/// <param name="Id">The item's id.</param>
+/// <param name="X">Its left edge.</param>
+/// <param name="Y">Its top edge.</param>
+public sealed record CardMove(int Id, int X, int Y);
+
+/// <summary>
+/// One edit of a map's triggers, while it is made (<see cref="TriggerDocument.Edit{T}"/>). It works on lists of its own, and
+/// copies an item before it changes it, so the state it started from stays as it was.
+/// </summary>
+public sealed partial class TriggerEdits
+{
+    private readonly TriggerCatalog _catalog;
+    private readonly TriggerFunction? _copied;
+    private readonly List<TriggerItem> _items;
+    private readonly List<VariableDefinition> _variables;
+
+    // The items that are this edit's own, to change as it likes.
+    private readonly HashSet<TriggerItem> _own = new(ReferenceEqualityComparer.Instance);
+
+    internal TriggerEdits(TriggerState start, TriggerCatalog catalog, TriggerFunction? copied)
+    {
+        _catalog = catalog;
+        _copied = copied;
+        _items = [.. start.Items];
+        _variables = [.. start.Variables];
+        State = start with { Items = _items, Variables = _variables };
+    }
+
+    /// <summary>The triggers as the edit has them so far.</summary>
+    internal TriggerState State { get; private set; }
+
+    /// <summary>
+    /// Adds a category, trigger, script or comment to a category, after what is in it, with the first free name of its kind.
+    /// </summary>
+    /// <returns>Its id.</returns>
+    public int Add(TriggerItemKind kind, int parent)
+    {
+        var (item, name) = kind switch
+        {
+            TriggerItemKind.Category => (
+                (TriggerItem)new TriggerCategoryDefinition { IsExpanded = true }, Texts.Get("trigger.new.category")),
+            TriggerItemKind.Trigger => (NewTrigger(TriggerItemType.Gui), Texts.Get("trigger.new.trigger")),
+            TriggerItemKind.Script => (NewTrigger(TriggerItemType.Script), Texts.Get("trigger.new.script")),
+            TriggerItemKind.Comment => (NewTrigger(TriggerItemType.Comment), Texts.Get("trigger.new.comment")),
+            _ => throw Found.Missing(),
+        };
+        item.Name = FreeName(name);
+        return Add(item, parent);
+    }
+
+    /// <summary>
+    /// Renames an item. What names a trigger or a variable follows: parameters, and in a trigger that is text its own code.
+    /// </summary>
+    public void Rename(int id, string name)
+    {
+        var item = Find<TriggerItem>(id);
+        name = name.Trim();
+        if (item is TriggerVariableDefinition)
+        {
+            var variable = VariableOf(id);
+            SetVariable(id, new VariableInput(
+                name,
+                variable.Type,
+                variable.IsArray,
+                variable.ArraySize,
+                variable.IsInitialized ? variable.InitialValue : ""));
+            return;
+        }
+
+        if (name.Length == 0 || name.Any(char.IsControl))
+        {
+            throw new RefusedException(TriggersError.BadName, Texts.Get("trigger.badName"));
+        }
+
+        ScriptText.Check(name);
+
+        // "A B" and "A_B" are the same in the script.
+        if (Kinds.Of(item) != TriggerItemKind.Comment && State.Live.Any(other => other.Id != id
+            && other.GetType() == item.GetType()
+            && Kinds.Of(other) != TriggerItemKind.Comment
+            && SameInScript(other.Name, name)))
+        {
+            throw new RefusedException(TriggersError.NameTaken, Texts.Get("trigger.nameTaken", ("name", name)));
+        }
+
+        var before = item.Name;
+        Own<TriggerItem>(id).Name = name;
+        if (item is TriggerDefinition { Type: TriggerItemType.Gui, IsComment: false } trigger)
+        {
+            ChangeUses(TriggerNames.Trigger(before), parameter => parameter.Value = TriggerNames.Trigger(name));
+            if (trigger.IsCustomTextTrigger)
+            {
+                SetCodeOf(id, Renamed(State.CodeOf(id), TriggerNames.Identifier(before), TriggerNames.Identifier(name)));
+            }
+        }
+    }
+
+    /// <summary>Changes what is set about a trigger, or a comment's text.</summary>
+    public void SetOptions(int id, TriggerOptions options)
+    {
+        var trigger = Own<TriggerDefinition>(id);
+        trigger.IsEnabled = options.Enabled ?? trigger.IsEnabled;
+        trigger.IsInitiallyOn = options.InitiallyOn ?? trigger.IsInitiallyOn;
+        trigger.RunOnMapInit = options.RunOnInit ?? trigger.RunOnMapInit;
+        trigger.Description = options.Description is { } text
+            ? ScriptText.Text(text, trigger.Description ?? "")
+            : trigger.Description;
+    }
+
+    /// <summary>Sets the text of a script, or of a trigger that is text.</summary>
+    public void SetCode(int id, string code)
+    {
+        if (Kinds.Of(Find<TriggerDefinition>(id)) is not (TriggerItemKind.Script or TriggerItemKind.Custom))
+        {
+            throw Found.Missing();
+        }
+
+        SetCodeOf(id, code);
+    }
+
+    /// <summary>Sets the map's own script, its comment, or both; one left out stays as it is.</summary>
+    public void SetHeader(string? comment, string? code) => State = State with
+    {
+        HeaderComment = comment == null ? State.HeaderComment : ScriptText.Text(comment, State.HeaderComment),
+        HeaderCode = code == null ? State.HeaderCode : ScriptText.Stored(code, State.HeaderCode),
+    };
+
+    /// <summary>
+    /// Deletes an item, and a category with all that is in it. Parameters that name a trigger or variable that goes hold
+    /// nothing afterwards.
+    /// </summary>
+    public void Delete(int id)
+    {
+        if (Find<TriggerItem>(id) == State.Root)
+        {
+            throw Found.Missing();
+        }
+
+        var gone = WithInside(id);
+        _items.RemoveAll(gone.Contains);
+        foreach (var item in gone)
+        {
+            State = State with { Code = State.Code.Remove(item.Id), Places = State.Places.Remove(item.Id) };
+            switch (item)
+            {
+                case TriggerVariableDefinition:
+                    _variables.RemoveAll(variable => variable.Id == item.Id);
+                    ClearUses(item.Name);
+                    break;
+                case TriggerDefinition { Type: TriggerItemType.Gui, IsComment: false }:
+                    ClearUses(TriggerNames.Trigger(item.Name));
+                    break;
+            }
+        }
+
+        CountAnew();
+    }
+
+    /// <summary>Moves an item, with what is in it.</summary>
+    /// <param name="id">Its id.</param>
+    /// <param name="parent">The category it goes to.</param>
+    /// <param name="index">Its place among what is right in that, once it is taken out; one past the last for the end.</param>
+    public void Move(int id, int parent, int index)
+    {
+        if (WithInside(id).Exists(item => item.Id == parent) || Find<TriggerItem>(id) == State.Root)
+        {
+            throw new RefusedException(TriggersError.BadPlace, Texts.Get("trigger.intoItself"));
+        }
+
+        var item = Own<TriggerItem>(id);
+        parent = item is TriggerCategoryDefinition ? CategoryOf(parent) : NamedCategoryOf(parent);
+        var moved = WithInside(id);
+        _items.RemoveAll(moved.Contains);
+        item.ParentId = parent;
+        Insert(moved, parent, index);
+        if (item is TriggerVariableDefinition)
+        {
+            OwnVariable(id).ParentId = parent;
+        }
+    }
+
+    /// <summary>Puts cards at places.</summary>
+    public void SetPlaces(IReadOnlyList<CardMove> moves)
+    {
+        foreach (var move in moves)
+        {
+            _ = Find<TriggerItem>(move.Id);
+            var folded = State.Places.GetValueOrDefault(move.Id)?.Folded ?? false;
+            State = State with { Places = State.Places.SetItem(move.Id, new CardPlace(move.X, move.Y, folded)) };
+        }
+    }
+
+    /// <summary>Folds a card to its title bar, or unfolds it.</summary>
+    public void SetFolded(int id, bool folded)
+    {
+        _ = Find<TriggerItem>(id);
+        var place = State.Places.GetValueOrDefault(id) ?? new CardPlace(0, 0, false);
+        State = State with { Places = State.Places.SetItem(id, place with { Folded = folded }) };
+    }
+
+    private static bool SameInScript(string one, string other) =>
+        string.Equals(TriggerNames.Identifier(one), TriggerNames.Identifier(other), StringComparison.OrdinalIgnoreCase);
+
+    // The code of a trigger that is text has the trigger's own name in it, and the script needs its InitTrig under the new
+    // one. After Trig_ only World Editor's own endings count (Trig_Foo_Actions, Trig_Foo_Func001C): Trig_Foo_Bar_Actions,
+    // gg_trg_Foo_Bar and InitTrig_Foo_Bar are of another trigger, "Foo Bar".
+    private static string Renamed(string code, string before, string name) => Regex.Replace(
+        code,
+        $@"\b(?:(InitTrig_|gg_trg_){before}\b|(Trig_){before}(?=\b|_(?:Actions|Conditions|Func\d)))",
+        match => match.Groups[1].Value + match.Groups[2].Value + name);
+
+    private static TriggerItem Copy(TriggerItem item)
+    {
+        switch (item)
+        {
+            case TriggerCategoryDefinition category:
+                return new TriggerCategoryDefinition(category.Type)
+                {
+                    Id = category.Id,
+                    ParentId = category.ParentId,
+                    Name = category.Name,
+                    IsComment = category.IsComment,
+                    IsExpanded = category.IsExpanded,
+                };
+            case TriggerVariableDefinition variable:
+                return new TriggerVariableDefinition(variable.Type)
+                {
+                    Id = variable.Id, ParentId = variable.ParentId, Name = variable.Name,
+                };
+            case TriggerDefinition trigger:
+                var copy = new TriggerDefinition(trigger.Type)
+                {
+                    Id = trigger.Id,
+                    ParentId = trigger.ParentId,
+                    Name = trigger.Name,
+                    Description = trigger.Description,
+                    IsComment = trigger.IsComment,
+                    IsEnabled = trigger.IsEnabled,
+                    IsCustomTextTrigger = trigger.IsCustomTextTrigger,
+                    IsInitiallyOn = trigger.IsInitiallyOn,
+                    RunOnMapInit = trigger.RunOnMapInit,
+                };
+                copy.Functions.AddRange(trigger.Functions.Select(Functions.Copy));
+                return copy;
+            default:
+                throw Found.Missing();
+        }
+    }
+
+    private static TriggerDefinition NewTrigger(TriggerItemType type) => new(type)
+    {
+        Description = "",
+        IsComment = type == TriggerItemType.Comment,
+        IsEnabled = true,
+        IsCustomTextTrigger = type == TriggerItemType.Script,
+        IsInitiallyOn = true,
+    };
+
+    private T Find<T>(int id)
+        where T : TriggerItem =>
+        State.Live.FirstOrDefault(item => item.Id == id) as T ?? throw Found.Missing();
+
+    // An item to change: a copy in its place, unless it is this edit's own already.
+    private T Own<T>(int id)
+        where T : TriggerItem
+    {
+        var item = Find<T>(id);
+        if (_own.Contains(item))
+        {
+            return item;
+        }
+
+        var copy = (T)Copy(item);
+        _items[_items.IndexOf(item)] = copy;
+        _own.Add(copy);
+        return copy;
+    }
+
+    private void SetCodeOf(int id, string code) =>
+        State = State with { Code = State.Code.SetItem(id, ScriptText.Stored(code, State.Code.GetValueOrDefault(id, ""))) };
+
+    // Adds a new item, which has all but its id and its category.
+    private int Add(TriggerItem item, int parent)
+    {
+        parent = item is TriggerCategoryDefinition ? CategoryOf(parent) : NamedCategoryOf(parent);
+        item.Id = ItemIds.Free(item.Type, _items);
+        item.ParentId = parent;
+        _own.Add(item);
+        Insert([item], parent, int.MaxValue);
+        CountAnew();
+        return item.Id;
+    }
+
+    private int CategoryOf(int id)
+    {
+        // A file of another program may have no top.
+        if (State.Root == null)
+        {
+            _items.Insert(0, TriggerFiles.NewRoot());
+            CountAnew();
+        }
+
+        return Find<TriggerCategoryDefinition>(id).Id;
+    }
+
+    // World Editor's files have nothing but categories right under the top (every map of the install). For anything else the
+    // top means the first category, which is made when there is none.
+    private int NamedCategoryOf(int id)
+    {
+        id = CategoryOf(id);
+        if (id != State.Root!.Id)
+        {
+            return id;
+        }
+
+        return State.Live.FirstOrDefault(item => item.Type == TriggerItemType.Category)?.Id ?? Add(TriggerItemKind.Category, id);
+    }
+
+    private string FreeName(string name)
+    {
+        for (var number = 1; ; number++)
+        {
+            var free = $"{name} {number:D3}";
+            if (!State.Live.Any(item => SameInScript(item.Name, free)))
+            {
+                return free;
+            }
+        }
+    }
+
+    // An item, then what is in it at any depth, in the file's order.
+    private List<TriggerItem> WithInside(int id)
+    {
+        var found = new List<TriggerItem> { Find<TriggerItem>(id) };
+        var ids = new HashSet<int> { id };
+        int before;
+        do
+        {
+            before = found.Count;
+            foreach (var item in State.Live)
+            {
+                if (ids.Contains(item.ParentId) && ids.Add(item.Id))
+                {
+                    found.Add(item);
+                }
+            }
+        }
+        while (found.Count > before);
+
+        return found;
+    }
+
+    // Puts items before the one that is at an index right in a category, or after all in it, so that the file stays in the
+    // tree's order.
+    private void Insert(List<TriggerItem> items, int parent, int index)
+    {
+        var inside = State.Live.Where(item => item.ParentId == parent && item.Id != parent).ToList();
+        _items.InsertRange(
+            index < inside.Count ? _items.IndexOf(inside[Math.Max(index, 0)]) : _items.IndexOf(WithInside(parent)[^1]) + 1,
+            items);
+    }
+
+    private void CountAnew() => State = State with { Counts = State.Counts.Clear() };
+
+    private void ClearUses(string name) => ChangeUses(name, parameter =>
+    {
+        parameter.Type = TriggerFunctionParameterType.Undefined;
+        parameter.Value = "";
+        parameter.ArrayIndexer = null;
+    });
+
+    // Changes each parameter that names a variable or a thing on the map.
+    private void ChangeUses(string name, Action<TriggerFunctionParameter> change)
+    {
+        foreach (var trigger in State.Live.OfType<TriggerDefinition>().Where(trigger => Uses(trigger).Any()).ToList())
+        {
+            foreach (var parameter in Uses(Own<TriggerDefinition>(trigger.Id)).ToList())
+            {
+                change(parameter);
+            }
+        }
+
+        IEnumerable<TriggerFunctionParameter> Uses(TriggerDefinition trigger) => trigger.Functions
+            .SelectMany(function => function.AllParameters())
+            .Where(parameter => parameter.Type == TriggerFunctionParameterType.Variable && parameter.Value == name);
+    }
+}

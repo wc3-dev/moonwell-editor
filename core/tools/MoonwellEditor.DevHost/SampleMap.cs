@@ -2,7 +2,8 @@ namespace MoonwellEditor.DevHost;
 
 /// <summary>
 /// A copy of a small map World Editor saved, with the small export of the game's data that has some of its objects. Both
-/// come from <c>tests/fixtures</c>, so the program must run inside the repository. The copy goes when it is disposed.
+/// come from <c>tests/fixtures</c>, so the program must run inside the repository. The copy goes when it is disposed, and so do
+/// the settings made meanwhile.
 /// </summary>
 internal sealed class SampleMap : IDisposable
 {
@@ -23,6 +24,8 @@ internal sealed class SampleMap : IDisposable
     public string Map { get; }
 
     public string GameExport { get; }
+
+    public string Settings => Path.Combine(_folder, ".moonwell");
 
     public void Dispose() => Directory.Delete(_folder, true);
 

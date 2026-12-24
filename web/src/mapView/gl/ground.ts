@@ -12,8 +12,7 @@
  */
 import type { mat4 } from "gl-matrix";
 import { groundRules, type TerrainTexture } from "../../bridge/index.ts";
-import { slopes, type Terrain } from "../terrain.ts";
-import { type Dark, darkCells } from "./dark.ts";
+import type { Land } from "./land.ts";
 import {
   type Lighting,
   lightingUniforms,
@@ -22,11 +21,11 @@ import {
   steepenedGlsl,
   vertexLightGlsl,
 } from "./lighting.ts";
-import { floatTexture, maskTexture, program } from "./program.ts";
+import { program } from "./program.ts";
 import { plainArray } from "./textures.ts";
 import { lineIndices } from "./wire.ts";
 
-const { tileSize, layers, noLayer, drawn, quartersAcross } = groundRules;
+const { tileSize, layers, noLayer, drawn } = groundRules;
 
 /** Set beside a piece's number: the tile's first layer, drawn whole; and one under a cliff model, cut out hard. */
 const wholeBit = 256;
@@ -160,11 +159,9 @@ export class GroundLayer {
   private readonly program: WebGLProgram;
   private readonly vao: WebGLVertexArrayObject;
   private readonly corners: WebGLBuffer;
-  private readonly heights: WebGLTexture;
-  private readonly slopes: WebGLTexture;
-  /** The baked Classic shadows and the dark outside the playable area. */
-  readonly dark: Dark;
-  private readonly passes: Pass[];
+  private passes: Pass[] = [];
+  /** Grey, level, and rough without metal: what a pass has until its texture's own have loaded. */
+  private readonly plain: Record<SheetKind, WebGLTexture>;
   /** What draws the tiles that have a ground of their own for the shadows it casts; null in Classic, which has none. */
   private readonly casting: {
     program: WebGLProgram;
@@ -179,8 +176,8 @@ export class GroundLayer {
 
   constructor(
     private readonly gl: WebGL2RenderingContext,
-    private readonly terrain: Terrain,
-    textures: TerrainTexture[],
+    private readonly land: Land,
+    textures: readonly TerrainTexture[],
     pbr: boolean,
   ) {
     this.program = program(gl, vertex, fragment);
@@ -195,18 +192,6 @@ export class GroundLayer {
         ...lightingUniforms,
       ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
     );
-    const across = Math.max(terrain.columns - 1, 0) * quartersAcross;
-    const down = Math.max(terrain.rows - 1, 0) * quartersAcross;
-    this.heights = floatTexture(gl, terrain.columns, terrain.rows, terrain.ground);
-    this.slopes = floatTexture(gl, terrain.columns, terrain.rows, slopes(terrain), 2);
-    this.dark = {
-      texture: maskTexture(gl, across, down, darkCells(terrain, !pbr)),
-      origin: [terrain.left, terrain.bottom],
-      cells: [across, down],
-      shadows: true,
-      outside: true,
-      faint: false,
-    };
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     this.corners = gl.createBuffer();
@@ -216,31 +201,41 @@ export class GroundLayer {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
 
-    // Grey, level, and rough without metal, until a texture's own have loaded.
-    const plain = {
+    this.plain = {
       sheet: plainArray(gl, [128, 128, 128, 255]),
       bumps: plainArray(gl, [128, 128, 255, 255]),
       gloss: plainArray(gl, [255, 230, 0, 0]),
     };
+    this.casting = pbr ? this.madeToCast() : null;
+    this.setTextures(textures);
+  }
+
+  /** Draws with these textures, in the order the tiles' layers count them. Those it has loaded already stay. */
+  setTextures(textures: readonly TerrainTexture[]): void {
+    const { gl, plain } = this;
+    const had = new Map(this.passes.map(({ texture, sheets }) => [texture.path, sheets]));
+    for (const { instances } of this.passes) gl.deleteBuffer(instances);
     this.passes = textures.map((texture) => ({
       texture,
-      sheets: { ...plain },
+      sheets: had.get(texture.path) ?? { ...plain },
       instances: gl.createBuffer(),
       count: 0,
     }));
+    for (const { path } of textures) had.delete(path);
+    for (const sheets of had.values()) this.dropSheets(sheets);
+    this.fill();
+  }
+
+  /** Has it lie on the tiles as they are now. */
+  fill(): void {
     this.fillPasses();
-    this.casting = pbr ? this.madeToCast() : null;
+    this.fillCasting();
   }
 
   private madeToCast(): GroundLayer["casting"] {
-    const { gl, terrain, corners } = this;
+    const { gl, corners } = this;
     const made = program(gl, castVertex, castFragment);
     const names = ["viewProjection", "heights", "size", "origin"];
-    const own = Uint32Array.from(
-      [...terrain.tiles.entries()].flatMap(([tile, flags]) =>
-        (flags & drawn) === 0 ? [] : [tile],
-      ),
-    );
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, corners);
@@ -248,7 +243,6 @@ export class GroundLayer {
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const tiles = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, tiles);
-    gl.bufferData(gl.ARRAY_BUFFER, own, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(1);
     gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 4, 0);
     gl.vertexAttribDivisor(1, 1);
@@ -258,13 +252,26 @@ export class GroundLayer {
       uniforms: Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(made, name)])),
       vao,
       tiles,
-      count: own.length,
+      count: 0,
     };
+  }
+
+  // The tiles that have a ground of their own.
+  private fillCasting(): void {
+    const { gl, casting, land } = this;
+    if (!casting) return;
+    const own: number[] = [];
+    for (const [tile, flags] of land.terrain.tiles.entries())
+      if ((flags & drawn) !== 0) own.push(tile);
+    casting.count = own.length;
+    gl.bindBuffer(gl.ARRAY_BUFFER, casting.tiles);
+    gl.bufferData(gl.ARRAY_BUFFER, Uint32Array.from(own), gl.STATIC_DRAW);
   }
 
   // Each texture's tiles: the tile's number and, packed, its piece and how it is drawn.
   private fillPasses(): void {
-    const { gl, terrain } = this;
+    const { gl } = this;
+    const { terrain } = this.land;
     const tiles = Math.max(terrain.columns - 1, 0) * Math.max(terrain.rows - 1, 0);
     const lists = this.passes.map(() => [] as number[]);
     for (let tile = 0; tile < tiles; tile++) {
@@ -283,19 +290,29 @@ export class GroundLayer {
     });
   }
 
-  /** Gives texture `index` a sheet once loaded. */
-  setSheet(index: number, sheet: WebGLTexture, kind: SheetKind = "sheet"): void {
-    const pass = this.passes[index];
-    if (pass) pass.sheets[kind] = sheet;
+  /** Gives the texture of a path a sheet once that has loaded; one that it has already, or no longer needs, is dropped. */
+  setSheet(path: string, sheet: WebGLTexture, kind: SheetKind = "sheet"): void {
+    const waiting = this.passes.filter(
+      ({ texture, sheets }) => texture.path === path && sheets[kind] === this.plain[kind],
+    );
+    if (waiting.length === 0) this.gl.deleteTexture(sheet);
+    for (const { sheets } of waiting) sheets[kind] = sheet;
   }
 
-  /** The sheets the passes are waiting for, by texture number. */
-  get wanted(): TerrainTexture[] {
-    return this.passes.map((pass) => pass.texture);
+  /** The paths of the textures that have not loaded. */
+  get wanted(): string[] {
+    const waiting = this.passes.filter(({ sheets }) => sheets.sheet === this.plain.sheet);
+    return [...new Set(waiting.map(({ texture }) => texture.path))];
+  }
+
+  private dropSheets(sheets: Pass["sheets"]): void {
+    for (const [kind, sheet] of Object.entries(sheets) as [SheetKind, WebGLTexture][])
+      if (sheet !== this.plain[kind]) this.gl.deleteTexture(sheet);
   }
 
   draw(viewProjection: mat4, light: Lighting): void {
-    const { gl, terrain } = this;
+    const { gl } = this;
+    const { terrain, textures } = this.land;
     gl.useProgram(this.program);
     gl.bindVertexArray(this.vao);
     gl.uniformMatrix4fv(this.uniforms.viewProjection ?? null, false, viewProjection);
@@ -303,11 +320,11 @@ export class GroundLayer {
     gl.uniform2f(this.uniforms.origin ?? null, terrain.left, terrain.bottom);
     setLighting(gl, this.uniforms, light);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.heights);
+    gl.bindTexture(gl.TEXTURE_2D, textures.heights);
     gl.uniform1i(this.uniforms.heights ?? null, 0);
     for (const [kind, unit] of sheetUnits) gl.uniform1i(this.uniforms[kind] ?? null, unit);
     gl.activeTexture(gl.TEXTURE4);
-    gl.bindTexture(gl.TEXTURE_2D, this.slopes);
+    gl.bindTexture(gl.TEXTURE_2D, textures.slopes);
     gl.uniform1i(this.uniforms.slopes ?? null, 4);
     const wire = light.wireframe ? this.wireLines() : null;
     gl.enable(gl.BLEND);
@@ -334,8 +351,9 @@ export class GroundLayer {
 
   /** Draws how far the ground is from the sun, whose view this is; nothing in Classic. */
   cast(viewProjection: mat4): void {
-    const { gl, terrain, casting } = this;
+    const { gl, casting } = this;
     if (!casting) return;
+    const { terrain, textures } = this.land;
     const { uniforms } = casting;
     gl.useProgram(casting.program);
     gl.uniformMatrix4fv(uniforms.viewProjection ?? null, false, viewProjection);
@@ -343,7 +361,7 @@ export class GroundLayer {
     gl.uniform2f(uniforms.origin ?? null, terrain.left, terrain.bottom);
     gl.uniform1i(uniforms.heights ?? null, 0);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.heights);
+    gl.bindTexture(gl.TEXTURE_2D, textures.heights);
     gl.bindVertexArray(casting.vao);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, casting.count);
     gl.bindVertexArray(null);
@@ -371,14 +389,12 @@ export class GroundLayer {
       gl.deleteVertexArray(this.casting.vao);
       gl.deleteProgram(this.casting.program);
     }
-    for (const pass of this.passes) {
-      gl.deleteBuffer(pass.instances);
-      for (const sheet of Object.values(pass.sheets)) gl.deleteTexture(sheet);
+    for (const { instances, sheets } of this.passes) {
+      gl.deleteBuffer(instances);
+      this.dropSheets(sheets);
     }
+    for (const sheet of Object.values(this.plain)) gl.deleteTexture(sheet);
     gl.deleteBuffer(this.corners);
-    gl.deleteTexture(this.heights);
-    gl.deleteTexture(this.slopes);
-    gl.deleteTexture(this.dark.texture);
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.program);
   }

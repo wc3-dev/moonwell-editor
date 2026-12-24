@@ -5,6 +5,7 @@ using War3Net.Common.Extensions;
 namespace MoonwellEditor.Terrain;
 
 /// <summary>A region, as the view draws and picks it.</summary>
+/// <param name="Number">Its number, which it keeps as long as the map is open.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="Ref">The name triggers use for it, <c>gg_rct_Spawn</c>.</param>
 /// <param name="Left">Its left edge.</param>
@@ -16,6 +17,7 @@ namespace MoonwellEditor.Terrain;
 /// <param name="Weather">Its weather effect's id, <c>RAhr</c>; empty for none.</param>
 /// <param name="Sound">The name of its ambient sound, one of the map's sounds; empty for none.</param>
 public sealed record RegionMark(
+    int Number,
     string Name,
     string Ref,
     float Left,
@@ -27,24 +29,26 @@ public sealed record RegionMark(
     string Weather = "",
     string Sound = "")
 {
-    /// <summary>The regions of a map's file.</summary>
-    internal static IReadOnlyList<RegionMark> Of(MapRegions? regions) =>
+    /// <summary>The regions of a map.</summary>
+    internal static IReadOnlyList<RegionMark> Of(Numbered<Region> regions) =>
     [
-        .. (regions?.Regions ?? []).Select(region => new RegionMark(
-            region.Name,
-            TriggerNames.Region(region.Name),
-            region.Left,
-            region.Bottom,
-            region.Right,
-            region.Top,
-            region.Color.ToArgb() & 0xFFFFFF,
-            region.CreationNumber,
-            region.WeatherType == 0 ? "" : ((int)region.WeatherType).ToRawcode(),
-            region.AmbientSound ?? "")),
+        .. regions.All.Select(each => new RegionMark(
+            each.Key,
+            each.Value.Name,
+            TriggerNames.Region(each.Value.Name),
+            each.Value.Left,
+            each.Value.Bottom,
+            each.Value.Right,
+            each.Value.Top,
+            each.Value.Color.ToArgb() & 0xFFFFFF,
+            each.Value.CreationNumber,
+            each.Value.WeatherType == 0 ? "" : ((int)each.Value.WeatherType).ToRawcode(),
+            each.Value.AmbientSound ?? "")),
     ];
 }
 
 /// <summary>A camera, as the view draws and picks it.</summary>
+/// <param name="Number">Its number, which it keeps as long as the map is open.</param>
 /// <param name="Name">Its name.</param>
 /// <param name="Ref">The name triggers use for it, <c>gg_cam_Intro</c>.</param>
 /// <param name="X">The x it looks at.</param>
@@ -61,6 +65,7 @@ public sealed record RegionMark(
 /// <param name="LocalYaw">Its yaw about itself, in degrees.</param>
 /// <param name="LocalRoll">Its roll about itself, in degrees.</param>
 public sealed record CameraMark(
+    int Number,
     string Name,
     string Ref,
     float X,
@@ -77,24 +82,25 @@ public sealed record CameraMark(
     float LocalYaw = 0,
     float LocalRoll = 0)
 {
-    /// <summary>The cameras of a map's file.</summary>
-    internal static IReadOnlyList<CameraMark> Of(MapCameras? cameras) =>
+    /// <summary>The cameras of a map.</summary>
+    internal static IReadOnlyList<CameraMark> Of(Numbered<Camera> cameras) =>
     [
-        .. (cameras?.Cameras ?? []).Select(camera => new CameraMark(
-            camera.Name,
-            TriggerNames.Camera(camera.Name),
-            camera.TargetPosition.X,
-            camera.TargetPosition.Y,
-            camera.ZOffset,
-            camera.Rotation,
-            camera.AngleOfAttack,
-            camera.TargetDistance,
-            camera.FieldOfView,
-            camera.Roll,
-            camera.FarClippingPlane,
-            camera.NearClippingPlane,
-            camera.LocalPitch,
-            camera.LocalYaw,
-            camera.LocalRoll)),
+        .. cameras.All.Select(each => new CameraMark(
+            each.Key,
+            each.Value.Name,
+            TriggerNames.Camera(each.Value.Name),
+            each.Value.TargetPosition.X,
+            each.Value.TargetPosition.Y,
+            each.Value.ZOffset,
+            each.Value.Rotation,
+            each.Value.AngleOfAttack,
+            each.Value.TargetDistance,
+            each.Value.FieldOfView,
+            each.Value.Roll,
+            each.Value.FarClippingPlane,
+            each.Value.NearClippingPlane,
+            each.Value.LocalPitch,
+            each.Value.LocalYaw,
+            each.Value.LocalRoll)),
     ];
 }

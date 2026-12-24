@@ -1,0 +1,129 @@
+<script lang="ts">
+/**
+ * The box of a number: one is typed, or a calculation (mdlsvensson, 2026-10-29), and the arrows beside it and those of the
+ * keyboard go a step up or down.
+ */
+import ChevronDown from "@lucide/svelte/icons/chevron-down";
+import ChevronUp from "@lucide/svelte/icons/chevron-up";
+import { onDestroy } from "svelte";
+import type { HTMLInputAttributes } from "svelte/elements";
+import { calculate } from "./arithmetic.ts";
+import { Draft } from "./draft.svelte.ts";
+import { t } from "./text.ts";
+
+type Props = {
+  /** Its name for screen readers. */
+  label: string;
+  /** What it shows while nothing is typed; "" for no number. */
+  shown: string;
+  /** The number it has, which the arrows and a calculation such as `*2` start from; NaN for none. */
+  now: number;
+  /** Takes what is typed, or what its calculation gives. True once the number is there, false when it was refused. */
+  set: (typed: string) => Promise<boolean>;
+  /** What was typed is gone without being sent. */
+  dropped?: () => void;
+  /** Whether it is for whole numbers. */
+  whole?: boolean;
+  /** How far an arrow goes. */
+  step?: number;
+  /** Whether what was typed is refused. */
+  wrong?: boolean;
+  /** Whether it fills its place, and is not as wide as its number. */
+  wide?: boolean;
+  /** The box's border, background and text. */
+  class: string;
+} & Pick<HTMLInputAttributes, "placeholder" | "disabled"> & { "data-field"?: string };
+
+let {
+  label,
+  shown,
+  now,
+  set,
+  dropped = () => {},
+  whole = false,
+  step = 1,
+  wrong = false,
+  wide = false,
+  class: look,
+  ...rest
+}: Props = $props();
+
+const draft = new Draft({ value: () => shown, send, dropped: () => dropped() });
+
+async function send(typed: string): Promise<boolean> {
+  const result = calculate(typed, now);
+  const value = result === null ? typed : String(whole ? Math.round(result) : exact(result));
+  // A real number typed as it shows, 0.150, is the one there already.
+  const same = shown !== "" && value.trim() !== "" && Number(value) === now;
+  if (!same) return set(value);
+  dropped();
+  return true;
+}
+
+/** Without what is beyond a real's precision. */
+const exact = (number: number) => Math.round(number * 1e6) / 1e6;
+
+// The arrows send once they stop.
+let stopped: ReturnType<typeof setTimeout> | undefined;
+onDestroy(() => clearTimeout(stopped));
+
+function go(steps: number): void {
+  const from = Number(draft.text ?? now);
+  if (!Number.isFinite(from)) return;
+  draft.type(String(exact(from + steps * step)));
+  clearTimeout(stopped);
+  stopped = setTimeout(draft.send, 400);
+}
+
+function onkeydown(event: KeyboardEvent): void {
+  const steps = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+  if (steps === undefined) {
+    draft.key(event);
+    return;
+  }
+  event.preventDefault();
+  go(steps);
+}
+
+const arrows = [
+  { steps: 1, icon: ChevronUp, name: t("field.stepUp") },
+  { steps: -1, icon: ChevronDown, name: t("field.stepDown") },
+];
+</script>
+
+<span class="group/number relative inline-flex max-w-full align-top {wide ? 'w-full' : ''}">
+  <input
+    class="min-w-[calc(3ch+30px)] pr-4 pl-1.5 {wide ? 'w-full' : 'max-w-full'} field-sizing-content {look}"
+    inputmode="decimal"
+    spellcheck="false"
+    aria-label={label}
+    aria-invalid={wrong}
+    value={draft.text ?? shown}
+    oninput={(event) => draft.type(event.currentTarget.value)}
+    {onkeydown}
+    onblur={() => {
+      clearTimeout(stopped);
+      void draft.send();
+    }}
+    {...rest}
+  />
+  {#if !rest.disabled}
+    <!-- A click on them leaves the cursor where it is. -->
+    <span
+      class="absolute inset-y-px right-px flex w-3.5 flex-col opacity-0 group-focus-within/number:opacity-100 group-hover/number:opacity-100"
+    >
+      {#each arrows as { steps, icon: Icon, name } (steps)}
+        <button
+          type="button"
+          tabindex="-1"
+          class="flex min-h-0 flex-1 items-center justify-center text-faint hover:text-normal"
+          aria-label={name}
+          onmousedown={(event) => event.preventDefault()}
+          onclick={() => go(steps)}
+        >
+          <Icon size={11} strokeWidth={2.5} />
+        </button>
+      {/each}
+    </span>
+  {/if}
+</span>

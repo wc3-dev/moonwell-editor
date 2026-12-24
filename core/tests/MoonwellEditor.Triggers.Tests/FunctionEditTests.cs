@@ -1,0 +1,306 @@
+namespace MoonwellEditor.Triggers.Tests;
+
+public sealed class FunctionEditTests
+{
+    private const FunctionKind Event = FunctionKind.Event;
+    private const FunctionKind Condition = FunctionKind.Condition;
+    private const FunctionKind Action = FunctionKind.Action;
+
+    [InstallFact]
+    public void A_function_starts_with_the_games_values_and_reads_as_its_sentence()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.AddFunction(id, Event, "TriggerRegisterTimerEventPeriodic");
+        trial.AddFunction(id, Action, "CreateNUnitsAtLoc");
+
+        var view = trial.View(id);
+
+        Assert.Equal("Every 2.00 seconds of game time", Trial.Sentence(view.Events[0]));
+        Assert.Equal(
+            "Create 1 Footman for Player 1 (Red) at (Center of (Playable map area)) facing Default building facing (270) degrees",
+            Trial.Sentence(view.Actions[0]));
+        Assert.Equal(("TC_UNIT", "Create Units Facing Angle"), (view.Actions[0].Category, view.Actions[0].Title));
+        Assert.Equal(2, trial.Written(id).Functions.Count);
+    }
+
+    [InstallFact]
+    public void Every_function_of_the_game_can_be_added_shown_and_written()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var functions = InstallCatalog.Catalog.Functions.Where(function => function.Kind != FunctionKind.Call).ToList();
+
+        trial.Edit(edits => functions.ForEach(function => edits.AddFunction(id, new FunctionPlace(), function.Kind, function.Name)));
+
+        var view = trial.View(id);
+        Assert.Equal(functions.Count, view.Events.Count + view.Conditions.Count + view.Actions.Count);
+        Assert.Equal(functions.Select(function => function.Name), trial.Written(id).Functions.Select(function => function.Name));
+    }
+
+    [InstallFact]
+    public void A_block_holds_its_functions()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var parent = trial.AddFunction(id, Action, "IfThenElseMultiple");
+        trial.AddFunction(id, Action, "DoNothing", new FunctionPlace(parent, 1));
+        trial.AddFunction(id, Action, "ReturnAction", new FunctionPlace(parent, 2));
+        trial.AddFunction(id, Condition, "OperatorCompareBoolean", new FunctionPlace(parent, 0));
+
+        var blocks = trial.View(id).Actions[0].Blocks;
+
+        Assert.Equal(["If - Conditions", "Then - Actions", "Else - Actions"], blocks.Select(block => block.Title));
+        Assert.Equal([Condition, Action, Action], blocks.Select(block => block.Kind));
+        Assert.Equal(
+            ["OperatorCompareBoolean", "DoNothing", "ReturnAction"],
+            blocks.Select(block => Assert.Single(block.Functions).Name));
+        Assert.Equal([0, 1, 2], trial.Written(id).Functions[0].ChildFunctions.Select(child => child.Branch));
+    }
+
+    [InstallFact]
+    public void A_place_is_one_among_those_of_its_kind()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.AddFunction(id, Action, "DoNothing");
+        trial.AddFunction(id, Action, "ReturnAction");
+        trial.AddFunction(id, Event, "MapInitializationEvent");
+        Assert.Equal("1", trial.AddFunction(id, Action, "CommentString", new FunctionPlace(Index: 0)));
+
+        Assert.Equal("2", trial.Edit(edits => edits.MoveFunction(id, "3", id, new FunctionPlace(Index: 1))));
+
+        Assert.Equal(["CommentString", "ReturnAction", "DoNothing"], trial.Actions(id));
+        Assert.Single(trial.View(id).Events);
+    }
+
+    [InstallFact]
+    public void A_function_moves_into_a_block_and_out_of_it()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var first = trial.AddFunction(id, Action, "DoNothing");
+        var parent = trial.AddFunction(id, Action, "IfThenElseMultiple");
+        trial.AddFunction(id, Action, "ReturnAction", new FunctionPlace(parent, 2));
+
+        // The function goes before what it moves into, whose path is then another one.
+        var moved = trial.Edit(edits => edits.MoveFunction(id, first, id, new FunctionPlace(parent, 1)));
+
+        Assert.Equal("0/c0", moved);
+        var blocks = Assert.Single(trial.View(id).Actions).Blocks;
+        Assert.Equal(["DoNothing", "ReturnAction"], blocks.Skip(1).Select(block => Assert.Single(block.Functions).Name));
+
+        moved = trial.Edit(edits => edits.MoveFunction(id, moved, id, new FunctionPlace()));
+
+        Assert.Equal("1", moved);
+        Assert.Equal(["IfThenElseMultiple", "DoNothing"], trial.Actions(id));
+        Assert.Null(trial.Written(id).Functions[1].Branch);
+    }
+
+    [InstallFact]
+    public void A_function_cannot_go_into_itself_or_a_block_of_another_kind()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var outer = trial.AddFunction(id, Action, "IfThenElseMultiple");
+        var inner = trial.AddFunction(id, Action, "IfThenElseMultiple", new FunctionPlace(outer, 1));
+        var plain = trial.AddFunction(id, Action, "DoNothing");
+
+        Assert.All<Action<TriggerEdits>>(
+            [
+                edits => edits.MoveFunction(id, outer, id, new FunctionPlace(inner, 1)),
+                edits => edits.MoveFunction(id, outer, id, new FunctionPlace(outer, 1)),
+                edits => edits.MoveFunction(id, plain, id, new FunctionPlace(outer, 0)),
+                edits => edits.MoveFunction(id, plain, id, new FunctionPlace(outer, 3)),
+                edits => edits.AddFunction(id, new FunctionPlace(plain, 0), Action, "DoNothing"),
+                edits => edits.AddFunction(id, new FunctionPlace(), FunctionKind.Call, "GetTriggerUnit"),
+            ],
+            make => Assert.Equal(TriggersError.BadPlace, trial.Refused(make)));
+    }
+
+    [InstallFact]
+    public void A_function_moves_to_another_trigger()
+    {
+        var trial = new Trial();
+        var from = trial.Add(TriggerItemKind.Trigger);
+        var to = trial.Add(TriggerItemKind.Trigger);
+        var wait = trial.AddFunction(from, Action, "TriggerSleepAction");
+        trial.AddFunction(to, Action, "DoNothing");
+
+        trial.Edit(edits => edits.MoveFunction(from, wait, to, new FunctionPlace(Index: 0)));
+
+        Assert.Empty(trial.Actions(from));
+        Assert.Equal(["TriggerSleepAction", "DoNothing"], trial.Actions(to));
+    }
+
+    [InstallFact]
+    public void A_copy_stays_what_it_was_whatever_happens_to_the_trigger()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var wait = trial.AddFunction(id, Action, "TriggerSleepAction");
+        trial.Triggers.Copy(id, wait);
+        trial.Set(id, wait + "/p0", ParameterKind.Value, "9");
+        trial.Edit(edits => edits.Delete(id));
+
+        var other = trial.Add(TriggerItemKind.Trigger);
+        trial.Edit(edits => edits.Paste(other, new FunctionPlace()));
+        trial.Edit(edits => edits.Paste(other, new FunctionPlace()));
+        trial.Set(other, "0/p0", ParameterKind.Value, "5");
+
+        Assert.Equal(["Wait 5.00 seconds", "Wait 2.00 seconds"], trial.View(other).Actions.Select(Trial.Sentence));
+    }
+
+    [InstallFact]
+    public void A_function_is_changed_switched_off_and_deleted()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var parent = trial.AddFunction(id, Action, "IfThenElseMultiple");
+        var child = trial.AddFunction(id, Action, "DoNothing", new FunctionPlace(parent, 2));
+
+        trial.Edit(edits => edits.ChangeFunction(id, child, "TriggerSleepAction"));
+        trial.Edit(edits => edits.EnableFunction(id, child, false));
+
+        var function = Assert.Single(trial.View(id).Actions[0].Blocks[2].Functions);
+        Assert.Equal(("TriggerSleepAction", false), (function.Name, function.Enabled));
+
+        trial.Edit(edits => edits.DeleteFunction(id, child));
+        Assert.All(trial.View(id).Actions[0].Blocks, block => Assert.Empty(block.Functions));
+    }
+
+    [InstallFact]
+    public void A_parameter_takes_each_kind_of_value()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var path = trial.AddFunction(id, Action, "CreateNUnitsAtLoc");
+        trial.AddVariable("Spawned", "integer");
+
+        trial.Set(id, path + "/p0", ParameterKind.Variable, "Spawned");
+        trial.Set(id, path + "/p1", ParameterKind.Value, "hfoo");
+        trial.Set(id, path + "/p2", ParameterKind.Preset, "Player01");
+        trial.Set(id, path + "/p3", ParameterKind.Function, "GetUnitLoc");
+        trial.Set(id, path + "/p4", ParameterKind.None);
+
+        var parameters = trial.Parameters(id);
+        Assert.Equal(
+            ["Spawned", "Footman", "Player 2 (Blue)", "(Position of (Triggering unit))", "Direction"],
+            parameters.Select(parameter => parameter.Text));
+        var inner = Assert.Single(Trial.Parameters(parameters[3].Function!));
+        Assert.Equal((path + "/p3/p0", ParameterKind.Function), (inner.Path, inner.Kind));
+
+        trial.Set(id, inner.Path, ParameterKind.Variable, "gg_unit_hfoo_0001");
+
+        Assert.Equal("(Position of Footman 0001 <gen>)", trial.Parameters(id)[3].Text);
+    }
+
+    [InstallFact]
+    public void A_thing_on_the_map_shows_by_its_own_name()
+    {
+        var trial = new Trial { Things = [new MapThing("rect", "gg_rct_R__gion", "Région")] };
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var path = trial.AddFunction(id, Event, "TriggerRegisterEnterRectSimple");
+
+        trial.Set(id, path + "/p0", ParameterKind.Variable, "gg_rct_R__gion");
+        Assert.Contains("Région <gen>", Trial.Sentence(trial.View(id).Events[0]));
+
+        // One the map does not have any more.
+        trial.Set(id, path + "/p0", ParameterKind.Variable, "gg_rct_Old_Place");
+        Assert.Contains("Old Place <gen>", Trial.Sentence(trial.View(id).Events[0]));
+    }
+
+    [InstallFact]
+    public void An_array_has_an_index()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var path = trial.AddFunction(id, Action, "TriggerSleepAction");
+        trial.Edit(edits => edits.AddVariable(new VariableInput("Times", "real", true, 4, ""), trial.Category));
+
+        trial.Set(id, path + "/p0", ParameterKind.Variable, "Times");
+        Assert.Equal("Times[0]", trial.Parameters(id)[0].Text);
+        trial.Set(id, path + "/p0/i", ParameterKind.Value, "3");
+
+        Assert.Equal("Times[3]", trial.Parameters(id)[0].Text);
+        Assert.Equal(path + "/p0/i", trial.Parameters(id)[0].Index!.Path);
+    }
+
+    [InstallFact]
+    public void Set_variable_takes_a_value_of_the_variables_type()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var set = trial.AddFunction(id, Action, "SetVariable");
+        trial.AddVariable("Delay", "real");
+        trial.AddVariable("Pause", "real");
+        trial.AddVariable("Count", "integer");
+
+        Assert.Equal(TriggersError.NotThere, trial.Refused(edits => edits.SetParameter(id, set + "/p1", ParameterKind.Value, "1")));
+        trial.Set(id, set + "/p0", ParameterKind.Variable, "Delay");
+        trial.Set(id, set + "/p1", ParameterKind.Value, "1.5");
+        Assert.Equal("Set Delay = 1.50", Trial.Sentence(trial.View(id).Actions[0]));
+
+        // Another variable of the type keeps the value, one of another type has none.
+        trial.Set(id, set + "/p0", ParameterKind.Variable, "Pause");
+        Assert.Equal(ParameterKind.Value, trial.Parameters(id)[1].Kind);
+        trial.Set(id, set + "/p0", ParameterKind.Variable, "Count");
+        Assert.Equal(ParameterKind.None, trial.Parameters(id)[1].Kind);
+    }
+
+    [InstallFact]
+    public void A_point_of_the_ground_is_its_coordinates()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var create = trial.AddFunction(id, Action, "CreateNUnitsAtLoc");
+
+        trial.Edit(edits => edits.SetPoint(id, create + "/p3", 512.04, -1e6));
+
+        var point = trial.Parameters(id)[3];
+        Assert.Equal((ParameterKind.Function, "Location"), (point.Kind, point.Value));
+        Assert.Equal(["512.0", "-1000000.0"], Trial.Parameters(point.Function!).Select(coordinate => coordinate.Value));
+
+        // Only for a parameter that takes a point.
+        Assert.Equal(TriggersError.NotThere, trial.Refused(edits => edits.SetPoint(id, create + "/p0", 0, 0)));
+    }
+
+    [InstallFact]
+    public void A_number_is_only_what_the_script_can_write()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var wait = trial.AddFunction(id, Action, "TriggerSleepAction") + "/p0";
+
+        Assert.All(["soon", "1e5", "NaN", "Infinity", "-Infinity", " 2", ""], value => Assert.Equal(
+            TriggersError.BadTriggerValue, trial.Refused(edits => edits.SetParameter(id, wait, ParameterKind.Value, value))));
+        Assert.All(["1.5", "-2", ".5", "3."], value => trial.Set(id, wait, ParameterKind.Value, value));
+    }
+
+    [InstallFact]
+    public void What_a_parameter_does_not_take_is_refused()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var wait = trial.AddFunction(id, Action, "TriggerSleepAction");
+        trial.AddVariable("Count", "integer");
+
+        Assert.All<(string Path, ParameterKind Kind, string Value)>(
+            [
+                (wait + "/p0", ParameterKind.Preset, "Player00"),
+                (wait + "/p0", ParameterKind.Variable, "Count"),
+                (wait + "/p0", ParameterKind.Variable, "Nothing"),
+                (wait + "/p0", ParameterKind.Function, "GetTriggerUnit"),
+                (wait + "/p1", ParameterKind.Value, "1"),
+                (wait + "/p0/i", ParameterKind.Value, "1"),
+                (wait + "/p0/p0", ParameterKind.Value, "1"),
+                (wait + "/c0", ParameterKind.Value, "1"),
+                (wait, ParameterKind.Value, "1"),
+                ("", ParameterKind.Value, "1"),
+                ("9", ParameterKind.Value, "1"),
+                (wait + "/", ParameterKind.Value, "1"),
+            ],
+            each => Assert.Equal(
+                TriggersError.NotThere, trial.Refused(edits => edits.SetParameter(id, each.Path, each.Kind, each.Value))));
+    }
+}

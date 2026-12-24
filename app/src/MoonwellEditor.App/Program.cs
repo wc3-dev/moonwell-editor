@@ -14,9 +14,15 @@ internal static class Program
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
-        // The frame and the system's dialogs are dark, as the page is.
+        // The system's dialogs are dark, as the page mostly is.
         Application.SetColorMode(SystemColorMode.Dark);
-        var map = args.Length > 0 && args[0] != "" ? Path.GetFullPath(args[0]) : null;
-        Application.Run(new MainForm(new EditorHost { Map = map }, PageSource.OfProgram()));
+        var host = new EditorHost
+        {
+            SettingsFolder = EditorHost.UsersSettings(),
+            Map = args.Length > 0 && args[0] != "" ? Path.GetFullPath(args[0]) : null,
+            Version = typeof(Program).Assembly.GetName().Version!.ToString(3),
+            Browser = PageView.BrowserVersion,
+        };
+        Application.Run(new MainForm(host, PageSource.OfProgram()));
     }
 }

@@ -13,9 +13,9 @@ public sealed class SceneTests(ITestOutputHelper output)
     [Fact]
     public void A_map_without_terrain_says_so()
     {
-        using var made = new MadeMap(TestGame.Export);
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
 
-        var (scene, ground) = made.Terrain.Scene(new NoGameFiles(), GraphicsMode.Sd);
+        var (scene, ground) = made.Terrain.Scene(GraphicsMode.Sd);
 
         Assert.Equal(0, scene.Columns);
         Assert.Empty(ground);
@@ -25,10 +25,10 @@ public sealed class SceneTests(ITestOutputHelper output)
     [Fact]
     public void A_broken_terrain_file_is_told_once()
     {
-        using var made = new MadeMap(TestGame.Export);
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
         made.Put(MapEnvironment.FileName, [1, 2, 3]);
 
-        var (scene, _) = made.Terrain.Scene(new NoGameFiles(), GraphicsMode.Sd);
+        var (scene, _) = made.Terrain.Scene(GraphicsMode.Sd);
 
         Assert.Contains("war3map.w3e", Assert.Single(scene.Problems));
     }
@@ -36,7 +36,7 @@ public sealed class SceneTests(ITestOutputHelper output)
     [Fact]
     public void The_maps_info_gives_the_bounds_the_fog_and_what_shows_outside()
     {
-        using var made = new MadeMap(TestGame.Export);
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
         made.Put(Grids.Flat(33, 65));
         var info = new MapInfo(MapInfoFormatVersion.v31)
         {
@@ -52,7 +52,7 @@ public sealed class SceneTests(ITestOutputHelper output)
         };
         made.Put(info);
 
-        var (scene, _) = made.Terrain.Scene(new NoGameFiles(), GraphicsMode.Sd);
+        var (scene, _) = made.Terrain.Scene(GraphicsMode.Sd);
 
         Assert.Empty(scene.Problems);
         var margins = info.CameraBoundsComplements;
@@ -84,7 +84,8 @@ public sealed class SceneTests(ITestOutputHelper output)
         });
 
         var before = new MapFog(3, 100, 2000, 0, 0);
-        Assert.Equal(format < MapInfoFormatVersion.v39 ? before : before with { HeightStart = 700, HeightEnd = 200, LinearStart = 1000, LinearEnd = 6000, Most = 0.5f }, fog);
+        var since = before with { HeightStart = 700, HeightEnd = 200, LinearStart = 1000, LinearEnd = 6000, Most = 0.5f };
+        Assert.Equal(format < MapInfoFormatVersion.v39 ? before : since, fog);
     }
 
     [InstallFact]
@@ -92,11 +93,11 @@ public sealed class SceneTests(ITestOutputHelper output)
     {
         var map = MadeMap.OfInstall(InstallMaps.LostTemple);
 
-        var (scene, ground) = map.Part<TerrainPart>().Scene(TestGame.Files, GraphicsMode.Hd);
+        var (scene, ground) = map.Part<TerrainPart>().Scene(GraphicsMode.Hd);
 
         Assert.Equal(161, scene.Columns);
         Assert.Equal("I", scene.Tileset);
-        Assert.Equal(8 + (161 * 161 * 12) + (160 * 160 * 9) + (160 * 160 * 16), ground.Length);
+        Assert.Equal(16 + (161 * 161 * 12) + (160 * 160 * 9) + (160 * 160 * 16), ground.Length);
         Assert.NotEmpty(scene.Cliffs);
         Assert.Equal(@"_Tilesets/I.w3mod:ReplaceableTextures\Water\Water", scene.Water.Texture); // Icecrown's own
         Assert.Equal(15f, scene.Water.Rate); // Icecrown's texRate: frames a second
@@ -112,11 +113,11 @@ public sealed class SceneTests(ITestOutputHelper output)
     public void A_scene_is_made_in_time(string map)
     {
         var terrain = MadeMap.OfInstall(map).Part<TerrainPart>();
-        terrain.Scene(TestGame.Files, GraphicsMode.Sd); // the files' first read is not the scene's cost
+        terrain.Scene(GraphicsMode.Sd); // the files' first read is not the scene's cost
         var clock = Stopwatch.StartNew();
-        var (scene, ground) = terrain.Scene(TestGame.Files, GraphicsMode.Hd);
+        var (scene, ground) = terrain.Scene(GraphicsMode.Hd);
         var made = clock.ElapsedMilliseconds;
-        var things = terrain.Things(TestGame.Files, GraphicsMode.Hd);
+        var things = terrain.Things(GraphicsMode.Hd);
 
         output.WriteLine(
             $"{Path.GetFileName(map)}: scene {made} ms, things {clock.ElapsedMilliseconds - made} ms; {scene.Columns} by {scene.Rows} "
@@ -140,10 +141,10 @@ public sealed class SceneTests(ITestOutputHelper output)
         using var made = new MadeMap();
         made.Put(terrain);
         var clock = Stopwatch.StartNew();
-        var (scene, ground) = made.Terrain.Scene(TestGame.Files, GraphicsMode.Hd);
+        var (scene, ground) = made.Terrain.Scene(GraphicsMode.Hd);
 
         output.WriteLine($"481 by 481: {clock.ElapsedMilliseconds} ms, {scene.Cliffs.Count} cliff pieces, {ground.Length / 1024} KB");
-        Assert.Equal(8 + (481 * 481 * 12) + (480 * 480 * 9) + (480 * 480 * 16), ground.Length);
+        Assert.Equal(16 + (481 * 481 * 12) + (480 * 480 * 9) + (480 * 480 * 16), ground.Length);
         Assert.InRange(clock.ElapsedMilliseconds, 0, 30000);
     }
 }

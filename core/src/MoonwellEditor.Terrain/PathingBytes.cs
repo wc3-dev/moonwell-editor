@@ -1,5 +1,3 @@
-using War3Net.Build.Environment;
-
 namespace MoonwellEditor.Terrain;
 
 /// <summary>
@@ -8,19 +6,15 @@ namespace MoonwellEditor.Terrain;
 /// </summary>
 internal static class PathingBytes
 {
-    /// <summary>The bytes of a map's pathing; no cells for a map without the file.</summary>
-    public static byte[] Write(MapPathingMap? pathing)
+    /// <summary>The bytes of a map's pathing; no cells for a map without it.</summary>
+    public static byte[] Write(Ground? ground)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
-        var whole = pathing != null && pathing.Cells.Count == pathing.Width * pathing.Height;
-        writer.Write(whole ? (int)pathing!.Width : 0);
-        writer.Write(whole ? (int)pathing!.Height : 0);
-        foreach (var cell in whole ? pathing!.Cells : [])
-        {
-            writer.Write((byte)cell);
-        }
-
+        var cells = ground?.Cells;
+        writer.Write(cells == null ? 0 : ground!.CellsAcross);
+        writer.Write(cells == null ? 0 : cells.Length / ground!.CellsAcross);
+        writer.Write(cells ?? []);
         writer.Flush();
         return stream.ToArray();
     }

@@ -1,0 +1,165 @@
+using System.Text;
+using MoonwellEditor.Files;
+using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
+using War3Net.Build.Info;
+using War3Net.Build.Script;
+using War3Net.Build.Widget;
+
+namespace MoonwellEditor.MapScript;
+
+/// <summary>What World Editor makes a map's script from, besides the triggers.</summary>
+/// <param name="Read">A map file's bytes by its name (<c>war3map.w3r</c>); null when the map has none.</param>
+/// <param name="Field">
+/// An object's value of a field, with the map's changes, by the object's id and the field's: a unit's building flag and team
+/// colour, an ability's orders, an item's team colour and a destructable's tint. Null for none; an empty one is one that the
+/// map has emptied.
+/// </param>
+/// <param name="Destructable">Whether an id is a destructable's; a doodad is in the same file.</param>
+public sealed record ScriptSources(
+    Func<string, byte[]?> Read, Func<string, string, string?> Field, Func<string, bool> Destructable)
+{
+    /// <summary>The standard ability that a custom ability of the map is based on; null for any other id.</summary>
+    public Func<string, string?> BaseOf { get; init; } = _ => null;
+}
+
+/// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
+internal sealed class PlacedFiles
+{
+    // World Editor's builds, as a map names the one it was saved with: 6060 is of 1.29, the first with 24 players, 6140 of 2.0.4,
+    // 7000 of 3.0.0 (and of the last 2.0.4) and 7003 of 3.0.1.
+    private const int Editor129 = 6060;
+    private const int Editor204 = 6140;
+    private const int Editor300 = 7000;
+    private const int Editor301 = 7003;
+
+    private readonly ScriptSources _sources;
+    private readonly Lazy<MapInfo?> _info;
+    private readonly Lazy<MapUnits?> _units;
+    private readonly Lazy<MapRegions?> _regions;
+    private readonly Lazy<MapCameras?> _cameras;
+    private readonly Lazy<MapDoodads?> _doodads;
+    private readonly Lazy<MapEnvironment?> _terrain;
+    private readonly Lazy<MapCustomTextTriggers?> _userCode;
+    private readonly Lazy<TerrainGrid> _ground;
+
+    public PlacedFiles(ScriptSources sources)
+    {
+        _sources = sources;
+        _info = Parsed(MapInfo.FileName, reader => reader.ReadMapInfo());
+        _units = Parsed(MapUnits.FileName, reader => reader.ReadMapUnits());
+        _regions = Parsed(MapRegions.FileName, reader => reader.ReadMapRegions());
+        _cameras = Parsed(MapCameras.FileName, reader => reader.ReadMapCameras());
+        _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
+        _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
+        _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
+        _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
+    }
+
+    public MapInfo Info => _info.Value
+        ?? throw new InvalidDataException(Texts.Get("script.noFile", ("name", MapInfo.FileName)));
+
+    public MapEnvironment Terrain => _terrain.Value
+        ?? throw new InvalidDataException(Texts.Get("script.noFile", ("name", MapEnvironment.FileName)));
+
+    /// <summary>Whether the map has a file of placed units and items, even an empty one.</summary>
+    public bool HasUnits => _units.Value != null;
+
+    public IReadOnlyList<UnitData> Units => _units.Value?.Units ?? [];
+
+    public IReadOnlyList<Region> Regions => _regions.Value?.Regions ?? [];
+
+    public MapCameras? Cameras => _cameras.Value;
+
+    public MapDoodads? Doodads => _doodads.Value;
+
+    /// <summary>The user's own code, text by text; none when its file cannot be read.</summary>
+    public IReadOnlyList<string> UserCode
+    {
+        get
+        {
+            try
+            {
+                return _userCode.Value is { } code
+                    ? [.. code.CustomTextTriggers.Prepend(code.GlobalCustomScriptCode).Select(text => text?.Code?.TrimEnd('\0') ?? "")]
+                    : [];
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // War3Net throws whatever a broken file makes it throw.
+                return [];
+            }
+        }
+    }
+
+    /// <summary>True for a map whose script is Lua.</summary>
+    public bool Lua => Info.ScriptLanguage == ScriptLanguage.Lua;
+
+    /// <summary>How many players a map can have in the World Editor it was saved with; the neutral ones come after them.</summary>
+    public int Players => (int)Info.EditorVersion >= Editor129 ? 24 : 12;
+
+    /// <summary>Whether every unit, item and destructable is made with its skin, also one that has its own type's.</summary>
+    public bool Skins => Info.FormatVersion >= MapInfoFormatVersion.v31;
+
+    /// <summary>Whether a random item of a class is chosen with filters for its equipment and tag, as since 2.0.4.</summary>
+    public bool FiltersItems => (int)Info.EditorVersion >= Editor204;
+
+    /// <summary>Whether the map was saved with World Editor 3.0 or later.</summary>
+    public bool Editor3 => (int)Info.EditorVersion >= Editor300;
+
+    /// <summary>The native that gives an item its colour: World Editor 3.0.1 calls it by its newer name.</summary>
+    public string ColorsItem => (int)Info.EditorVersion >= Editor301 ? "BlzSetItemColor" : "SetItemColor";
+
+    /// <summary>The ground's height at a point.</summary>
+    public float GroundAt(float x, float y) => _ground.Value.GroundAt(x, y);
+
+    /// <summary>An object's value of a field; null for none.</summary>
+    public string? Field(string id, string field) => _sources.Field(id, field);
+
+    /// <summary>The standard ability that a custom ability of the map is based on; null for any other id.</summary>
+    public string? BaseOf(string ability) => _sources.BaseOf(ability);
+
+    /// <summary>
+    /// Marks the destructables the script makes (<see cref="ScriptMade.Mark"/>), and gives the file with those marks; null when
+    /// they are right as they are, or War3Net would not write the rest of the file back as it was.
+    /// </summary>
+    public byte[]? Mark(PlacedFiles before, IReadOnlySet<string> named, IReadOnlySet<string> namedBefore)
+    {
+        try
+        {
+            return Doodads is { } doodads
+                && Bytes(doodads).AsSpan().SequenceEqual(_sources.Read(MapDoodads.FileName))
+                && ScriptMade.Mark(doodads, before.Doodads, named, namedBefore, _sources.Destructable)
+                    ? Bytes(doodads)
+                    : null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw; the part that needs the file says so.
+            return null;
+        }
+
+        static byte[] Bytes(MapDoodads doodads)
+        {
+            using var stream = new MemoryStream();
+            using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+            {
+                writer.Write(doodads);
+            }
+
+            return stream.ToArray();
+        }
+    }
+
+    private Lazy<T?> Parsed<T>(string name, Func<BinaryReader, T> read)
+        where T : class => new(() =>
+    {
+        if (_sources.Read(name) is not { } bytes)
+        {
+            return null;
+        }
+
+        using var reader = new BinaryReader(new MemoryStream(bytes));
+        return read(reader);
+    });
+}

@@ -1,0 +1,177 @@
+namespace MoonwellEditor.Triggers;
+
+/// <summary>An item of the trigger tree.</summary>
+/// <param name="Id">Its id.</param>
+/// <param name="Parent">The id of the category it is in; null for the map itself.</param>
+/// <param name="Kind">What it is.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Enabled">False for a trigger that is switched off.</param>
+/// <param name="Expanded">Whether World Editor shows a category open.</param>
+public sealed record TreeItem(int Id, int? Parent, TriggerItemKind Kind, string Name, bool Enabled, bool Expanded);
+
+/// <summary>A card of a category's grid.</summary>
+/// <param name="Id">The item's id.</param>
+/// <param name="Kind">What it is.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Place">Where it is; null for one that was never moved, which the page places.</param>
+/// <param name="Trigger">A trigger, script or comment; null for the other kinds.</param>
+/// <param name="Variable">A variable; null for the other kinds.</param>
+/// <param name="Count">How many items a category has in it, at any depth; 0 for the other kinds.</param>
+public sealed record CardView(
+    int Id, TriggerItemKind Kind, string Name, CardPlace? Place, TriggerView? Trigger, VariableView? Variable, int Count);
+
+/// <summary>A trigger, a script or a comment.</summary>
+/// <param name="Id">Its id.</param>
+/// <param name="Kind">What it is.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Description">Its comment.</param>
+/// <param name="Enabled">Whether it is enabled.</param>
+/// <param name="InitiallyOn">Whether it is on when the game starts.</param>
+/// <param name="RunOnInit">Whether a trigger that is text runs when the game starts.</param>
+/// <param name="Events">Its events.</param>
+/// <param name="Conditions">Its conditions.</param>
+/// <param name="Actions">Its actions.</param>
+/// <param name="Code">The text of a script, or of a trigger that is text; null for the other kinds.</param>
+public sealed record TriggerView(
+    int Id,
+    TriggerItemKind Kind,
+    string Name,
+    string Description,
+    bool Enabled,
+    bool InitiallyOn,
+    bool RunOnInit,
+    IReadOnlyList<FunctionView> Events,
+    IReadOnlyList<FunctionView> Conditions,
+    IReadOnlyList<FunctionView> Actions,
+    string? Code);
+
+/// <summary>A function in a trigger.</summary>
+/// <param name="Path">Where it is in the trigger, for the messages about it.</param>
+/// <param name="Name">Its name in the game's list.</param>
+/// <param name="Kind">What it is.</param>
+/// <param name="Title">Its name in World Editor's lists.</param>
+/// <param name="Category">Its category's key; empty for none.</param>
+/// <param name="Enabled">False when it is switched off.</param>
+/// <param name="Sentence">Its sentence.</param>
+/// <param name="Blocks">Its blocks, for a function that holds others.</param>
+public sealed record FunctionView(
+    string Path,
+    string Name,
+    FunctionKind Kind,
+    string Title,
+    string Category,
+    bool Enabled,
+    IReadOnlyList<TextPart> Sentence,
+    IReadOnlyList<BlockView> Blocks);
+
+/// <summary>A block of a function that holds others: the actions an If does.</summary>
+/// <param name="Branch">Its number.</param>
+/// <param name="Title">Its title (Then - Actions).</param>
+/// <param name="Kind">What it holds: conditions or actions.</param>
+/// <param name="Functions">The functions in it.</param>
+public sealed record BlockView(int Branch, string Title, FunctionKind Kind, IReadOnlyList<FunctionView> Functions);
+
+/// <summary>A piece of a sentence.</summary>
+/// <param name="Text">The text shown.</param>
+/// <param name="Parameter">The parameter it shows; null for text.</param>
+public sealed record TextPart(string Text, ParameterView? Parameter = null);
+
+/// <summary>A parameter of a function.</summary>
+/// <param name="Path">Where it is in the trigger, for the messages about it.</param>
+/// <param name="Name">What the sentence calls it (Time); empty for an array's index.</param>
+/// <param name="Kind">What it holds.</param>
+/// <param name="Value">What the map's file has: a named value's key, a variable's or function's name, or what was typed.</param>
+/// <param name="Text">What it holds, as shown.</param>
+/// <param name="Typed">A typed value as its box starts: not rounded, and a text of the strings file as that text. Else empty.</param>
+/// <param name="Function">The function it holds; null for the other kinds.</param>
+/// <param name="Index">The index, when it holds an array; else null.</param>
+public sealed record ParameterView(
+    string Path,
+    string Name,
+    ParameterKind Kind,
+    string Value,
+    string Text,
+    string Typed,
+    FunctionView? Function,
+    ParameterView? Index);
+
+/// <summary>A variable.</summary>
+/// <param name="Id">Its id.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="Type">Its type's key.</param>
+/// <param name="TypeTitle">Its type's name.</param>
+/// <param name="IsArray">Whether it is an array.</param>
+/// <param name="Size">An array's size.</param>
+/// <param name="Initial">What it starts with, as the map's file has it; empty for what its type starts with.</param>
+/// <param name="InitialText">That as shown.</param>
+public sealed record VariableView(
+    int Id, string Name, string Type, string TypeTitle, bool IsArray, int Size, string Initial, string InitialText);
+
+/// <summary>What a parameter can be set to.</summary>
+/// <param name="Type">The name of its type.</param>
+/// <param name="Presets">The values its type has names for.</param>
+/// <param name="Variables">The variables, and the things on the map.</param>
+/// <param name="Functions">The functions, by their titles.</param>
+/// <param name="Value">Whether it takes a value that is typed in.</param>
+/// <param name="Object">The kind of the object whose id that value is; null for any other value.</param>
+/// <param name="Pick">What a click on the map can give it; null for nothing.</param>
+public sealed record ParameterChoices(
+    string Type,
+    IReadOnlyList<Choice> Presets,
+    IReadOnlyList<Choice> Variables,
+    IReadOnlyList<Choice> Functions,
+    bool Value,
+    ObjectKind? Object,
+    MapPick? Pick);
+
+/// <summary>One of the things a parameter can be set to.</summary>
+/// <param name="Value">What the map's file then has.</param>
+/// <param name="Text">Its name.</param>
+public sealed record Choice(string Value, string Text);
+
+/// <summary>What the user can point at on the map to fill a parameter.</summary>
+public enum MapPick
+{
+    /// <summary>A placed unit.</summary>
+    Unit,
+
+    /// <summary>A placed item.</summary>
+    Item,
+
+    /// <summary>A placed destructable.</summary>
+    Destructable,
+
+    /// <summary>A region.</summary>
+    Region,
+
+    /// <summary>A camera.</summary>
+    Camera,
+
+    /// <summary>A point of the ground.</summary>
+    Point,
+}
+
+/// <summary>What the page shows of the game's functions.</summary>
+/// <param name="Categories">The categories.</param>
+/// <param name="Functions">The events, conditions and actions, each kind by their full titles.</param>
+/// <param name="VariableTypes">The types a variable can have, in the order of World Editor's dialog.</param>
+public sealed record CatalogView(
+    IReadOnlyList<FunctionCategory> Categories, IReadOnlyList<FunctionEntry> Functions, IReadOnlyList<VariableType> VariableTypes);
+
+/// <summary>A function a trigger can have.</summary>
+/// <param name="Name">Its name.</param>
+/// <param name="Kind">What it is.</param>
+/// <param name="Category">Its category's key; empty for none.</param>
+/// <param name="Title">Its title after its category's: Unit - Create Units Facing Angle.</param>
+/// <param name="Sentence">Its sentence.</param>
+/// <param name="Hint">World Editor's hint; empty for none.</param>
+public sealed record FunctionEntry(
+    string Name, FunctionKind Kind, string Category, string Title, IReadOnlyList<SentencePart> Sentence, string Hint);
+
+/// <summary>A type a variable can have.</summary>
+/// <param name="Key">Its key.</param>
+/// <param name="Title">Its name.</param>
+/// <param name="Presets">The values it has names for, which such a variable can start with.</param>
+/// <param name="Value">Whether it can start with a value that is typed in.</param>
+/// <param name="Object">The kind of the object whose id that value is; null for any other value.</param>
+public sealed record VariableType(string Key, string Title, IReadOnlyList<Choice> Presets, bool Value, ObjectKind? Object);

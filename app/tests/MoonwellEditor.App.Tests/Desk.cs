@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 
 namespace MoonwellEditor.App.Tests;
 
@@ -9,18 +10,23 @@ namespace MoonwellEditor.App.Tests;
 /// </summary>
 internal sealed class Desk : IDisposable
 {
-    // It keeps what it hears, and sends what is typed when it is told that it goes, as the editor's page does.
+    // It keeps what it hears. When the user closes the window it asks for what atClose says, by default what the editor's page
+    // asks for when nothing keeps the window open.
     private const string Page = """
         <!doctype html>
         <title>A page</title>
         <script>
           const heard = [];
-          let typed = null;
+          let atClose = ["window.hold", "window.closeNow"];
           const send = (text) => chrome.webview.postMessage(text);
           const ask = (id, command, args = {}) => send(JSON.stringify({ id, command, args }));
-          const answer = (id) => heard.map((text) => JSON.parse(text)).find((message) => message.id === id);
-          chrome.webview.addEventListener("message", (event) => heard.push(event.data));
-          addEventListener("beforeunload", () => typed && send(typed));
+          const messages = () => heard.map((text) => JSON.parse(text));
+          const answer = (id) => messages().find((message) => message.id === id);
+          const told = (event) => messages().filter((message) => message.event === event);
+          chrome.webview.addEventListener("message", ({ data }) => {
+            heard.push(data);
+            if (data.includes('"window.closing"')) atClose.forEach((command, at) => ask(1000 + at, command));
+          });
         </script>
         """;
 
@@ -35,6 +41,9 @@ internal sealed class Desk : IDisposable
     }
 
     public PageSource Source { get; }
+
+    /// <summary>The settings of the test's editor. It is not made yet.</summary>
+    public string Settings => Path.Combine(_folder, "settings");
 
     /// <summary>Runs a test on a thread of its own that a window can live on.</summary>
     public static async Task Test(Func<Desk, Task> test)
@@ -69,6 +78,12 @@ internal sealed class Desk : IDisposable
         await done.Task.WaitAsync(TimeSpan.FromSeconds(60));
     }
 
+    /// <summary>
+    /// The styles (<see cref="CreateParams.ExStyle"/>) of a window that never takes the focus or a click, even where it is on
+    /// the screen because it is maximized. It must be transparent then too.
+    /// </summary>
+    public const int Aside = 0x08000000 | 0x00000020; // WS_EX_NOACTIVATE, WS_EX_TRANSPARENT
+
     /// <summary>Shows a window off the screen.</summary>
     public static T Show<T>(T window)
         where T : Form
@@ -79,6 +94,10 @@ internal sealed class Desk : IDisposable
         window.Show();
         return window;
     }
+
+    /// <summary>Whether something lies over the WebView2 of a page.</summary>
+    public static bool IsCovered(PageView page) =>
+        page.GetChildAtPoint(new Point(9, 9), GetChildAtPointSkip.Invisible) is not WebView2;
 
     /// <summary>What a script gives, as JSON; null while there is no page to run it in.</summary>
     public static async Task<string?> Run(PageView page, string script)

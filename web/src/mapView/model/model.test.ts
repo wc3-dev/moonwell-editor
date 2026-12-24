@@ -243,6 +243,18 @@ describe("mapModel", () => {
   });
 });
 
+describe("an animation asked for by its number", () => {
+  it("goes round, also where a thing would lie dead in it or keep still at its end", () => {
+    const moves = parsed({
+      Nodes: [bone({ Translation: track([2000, [0, 0, 0]], [3000, [10, 0, 0]]) })],
+    });
+    expect(mapModel(moves, "death").loop.hold).toBe(3000);
+    const chosen = mapModel(moves, 0);
+    expect(chosen.loop).toMatchObject({ from: 2000, to: 3000, hold: null });
+    expect(chosen.animation.frames).toBe(30);
+  });
+});
+
 describe("loadModel", () => {
   afterEach(() => {
     vi.unstubAllGlobals();

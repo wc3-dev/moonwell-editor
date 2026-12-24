@@ -1,8 +1,11 @@
 using Moonwell.GameData;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
+using MoonwellEditor.Settings;
+using MoonwellEditor.Terminal;
 using MoonwellEditor.Terrain;
 using GameData = MoonwellEditor.Files.Game.GameData;
 
@@ -15,28 +18,40 @@ namespace MoonwellEditor.Core;
 public sealed class EditorCore : IDisposable
 {
     private readonly EditorHost _host;
+    private readonly SettingsFolder _settings;
     private readonly GameAssets _assets;
     private readonly GameDataSubject _game;
+    private readonly GameFunctions _functions;
     private readonly MapSubject _map;
+    private readonly TerminalSubject _terminal;
     private readonly MessageRunner _runner;
     private volatile bool _dirty;
 
-    /// <summary>Makes the core; nothing is read before <see cref="Start"/>.</summary>
+    /// <summary>Makes the core. It loads nothing of the game or a map before <see cref="Start"/>.</summary>
     public EditorCore(EditorHost host)
     {
         _host = host;
+        _settings = new SettingsFolder(host.SettingsFolder);
+        _settings.GameFolderChanged += ChangeGame;
         _assets = new GameAssets(() => _map!.Current?.Store);
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);
-        _map = new MapSubject(PartsOf, host.Dialogs, host.Map);
+        _functions = new GameFunctions(_game.Need, _assets.OfGame);
+        _map = new MapSubject(PartsOf, host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
+        _map.Opened += Remember;
         _map.Changed += state => _dirty = state.Dirty;
+        _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
         [
+            new SettingsSubject(_settings, host.OpenPath),
+            new WindowSubject(host.Window, AboutOf(host)),
             _game,
             new AssetsSubject(_assets),
             _map,
             new ObjectsSubject(_map),
-            new TerrainSubject(_map, _assets),
+            new TerrainSubject(_map),
+            new TriggersSubject(_map, _functions),
+            _terminal,
         ];
         _runner = new MessageRunner(Subjects);
     }
@@ -54,11 +69,17 @@ public sealed class EditorCore : IDisposable
     /// <summary>True when the open map has edits that are not saved. It may be asked for on any thread.</summary>
     public bool Dirty => _dirty;
 
-    /// <summary>Starts loading the game's data; with no folder given and none found, the page asks for it.</summary>
+    /// <summary>How the page looked when the editor closed, for the window to start as.</summary>
+    public WindowLook LastLook => new(_settings.LastColors ?? SettingsRules.DefaultColors, _settings.Scale);
+
+    /// <summary>
+    /// Starts to follow the settings and loads the game's data; with no folder given and none found, the page asks for it.
+    /// </summary>
     /// <returns>A task that ends once it is loaded or has failed, and never throws.</returns>
     public Task Start()
     {
-        if ((_host.GameExport ?? _host.GameFolder ?? GameInstall.Find()) is { } folder)
+        _settings.Watch();
+        if ((_host.GameExport ?? _host.GameFolder ?? _settings.GameFolder ?? GameInstall.Find()) is { } folder)
         {
             _game.Load(folder);
         }
@@ -77,11 +98,48 @@ public sealed class EditorCore : IDisposable
     /// <summary>Ends once everything received so far has run.</summary>
     public Task Idle() => _runner.Idle();
 
-    /// <summary>Takes no more messages, and closes the game's files.</summary>
+    /// <summary>Takes no more messages, ends the terminal's shells, and closes the game's files.</summary>
     public void Dispose()
     {
+        _settings.Dispose();
         _runner.Dispose();
+        _terminal.Dispose();
         _assets.Dispose();
+    }
+
+    private static About AboutOf(EditorHost host)
+    {
+        static string VersionOf(Type type) => type.Assembly.GetName().Version!.ToString(3);
+        return new About(
+            host.Version ?? VersionOf(typeof(EditorCore)), VersionOf(typeof(GameInstall)), Environment.Version.ToString(), host.Browser);
+    }
+
+    // The map the program was started with, else the last one when the user wants that and it is still there.
+    private string? FirstMap() =>
+        _host.Map ?? (_settings.ReopenLastMap ? _settings.RecentMaps.Take(1).FirstOrDefault(Path.Exists) : null);
+
+    private void Remember()
+    {
+        try
+        {
+            _settings.RememberMap(_map.Need().Store.Path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The map is open all the same.
+        }
+    }
+
+    // settings.json names another game folder, or none for the install found. With nothing to load, the data in use stays.
+    private void ChangeGame(string? folder)
+    {
+        static string Plain(string? path) => Path.TrimEndingDirectorySeparator(path ?? "");
+        if (_host is { GameExport: null, GameFolder: null }
+            && (folder ?? GameInstall.Find()) is { } target
+            && !Plain(target).Equals(Plain(_game.State.Folder), StringComparison.OrdinalIgnoreCase))
+        {
+            _game.Load(target);
+        }
     }
 
     private LoadedGame LoadGame(string folder) => _host.GameExport != null
@@ -90,5 +148,13 @@ public sealed class EditorCore : IDisposable
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
     private IReadOnlyList<IMapPart> PartsOf(OpenMap map) =>
-        [new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map)];
+    [
+        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, _assets),
+        new TriggersPart(map, _game.Need(), _functions),
+    ];
 }
+
+/// <summary>What of the page's look the window shares.</summary>
+/// <param name="Colors">The colours of its theme.</param>
+/// <param name="Scale">Its size in percent.</param>
+public sealed record WindowLook(WindowColors Colors, int Scale);

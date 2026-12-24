@@ -27,3 +27,46 @@ export function fakeGl(): WebGL2RenderingContext {
   };
   return gl as unknown as WebGL2RenderingContext;
 }
+
+/** A texture of floats: the numbers it was made of, which are changed in place, and which rows were written since. */
+export type FakeFloats = {
+  width: number;
+  height: number;
+  texels: Float32Array;
+  written: { from: number; to: number }[];
+};
+
+/** For `vi.mock("./program.ts")`: the textures of floats without a graphics card. */
+export const floatTextures = {
+  floatTexture: (_: unknown, width: number, height: number, texels: Float32Array): FakeFloats => ({
+    width,
+    height,
+    texels,
+    written: [],
+  }),
+  floatRows: (
+    _: unknown,
+    { written }: FakeFloats,
+    _width: number,
+    rows: FakeFloats["written"][0],
+  ) => written.push(rows),
+};
+
+/** A context that makes an object for every create call, and keeps which textures were bound and deleted. */
+export function anyGl(): { gl: WebGL2RenderingContext; bound: unknown[]; deleted: unknown[] } {
+  const bound: unknown[] = [];
+  const deleted: unknown[] = [];
+  const gl = new Proxy(
+    {},
+    {
+      get: (_, name: string) => {
+        if (name === "bindTexture")
+          return (_target: unknown, texture: unknown) => bound.push(texture);
+        if (name === "deleteTexture") return (texture: unknown) => texture && deleted.push(texture);
+        if (name.startsWith("create")) return () => ({});
+        return () => null;
+      },
+    },
+  ) as WebGL2RenderingContext;
+  return { gl, bound, deleted };
+}

@@ -1,0 +1,317 @@
+import { tick } from "svelte";
+import {
+  type FieldView,
+  FromMap,
+  type Kind,
+  type NewValue,
+  type ObjectView,
+  part,
+} from "../bridge/index.ts";
+import {
+  copyText,
+  type MenuItem,
+  type MenuPlace,
+  type Notice,
+  type Shell,
+  t,
+} from "../controls/index.ts";
+import type { ObjectLists } from "../lists/index.ts";
+import { fits, pasted } from "./clip.ts";
+import { rangeOf, rangeText, totalsOf } from "./dice.ts";
+import { favourites, switchFavourite } from "./favourites.ts";
+import {
+  type Category,
+  categoriesOf,
+  favouritesKey,
+  favouritesOf,
+  fieldsOf,
+  holds,
+  type Item,
+  idOf,
+  isChanged,
+  isTotal,
+  kept,
+  keyOf,
+} from "./rows.ts";
+import { FieldValues } from "./values.ts";
+
+/** What the fields need of the page they are on. */
+export type FieldsHost = {
+  /** The object whose fields show, as the graphics mode has it; null for none. */
+  readonly object: ObjectView | null;
+  /** Sets fields of that object as one edit. Gives why it was refused, or null once the object has the values. */
+  set(values: NewValue[]): Promise<string | null>;
+  /** Shows another object. */
+  open(kind: Kind, id: string): void;
+};
+
+/**
+ * The fields of the object that shows: which of them the user sees, the one selected, and what is done with them. What the
+ * user has narrowed, closed and opened stays from object to object.
+ */
+export class FieldPanel {
+  readonly lists: ObjectLists;
+  readonly values: FieldValues;
+  readonly #shell: Shell;
+  readonly #host: FieldsHost;
+
+  /** Only what holds this text shows. */
+  filter = $state("");
+  changedOnly = $state(false);
+  /** Whether each field shows its id. */
+  showIds = $state(false);
+  menu = $state.raw<{ at: MenuPlace; items: MenuItem[] } | null>(null);
+  /** The page's elements the panel moves the focus to. */
+  filterBox = $state.raw<HTMLInputElement | undefined>();
+  list = $state.raw<HTMLElement | undefined>();
+
+  // The categories the user hid, by kind, as each has its own; those closed; and the totals whose dice show.
+  #hidden = $state<Partial<Record<Kind, string[]>>>({});
+  #closed = $state<Record<string, boolean>>({});
+  #open = $state<Record<string, boolean>>({});
+  #selected = $state.raw<{ object: string; key: string } | null>(null);
+  /** What was copied last, from whichever object. */
+  #copied = $state.raw<Item | null>(null);
+
+  readonly #all = $derived.by(() => categoriesOf(this.object?.fields ?? []));
+
+  readonly #favourites = $derived.by(() => (this.object ? favourites(this.object.kind) : []));
+
+  /** Every category of the object, with the favourites first. */
+  readonly everyCategory: Category[] = $derived.by(() => withFirst(this.#all, this.#favourites));
+
+  /** The categories that show, with the rows the filter leaves. */
+  readonly categories: Category[] = $derived.by(() => {
+    const matching = kept(
+      this.#all,
+      (row) =>
+        (!this.changedOnly || row.items.some(isChanged)) &&
+        (!this.filter.trim() || holds(row, this.filter, (field) => this.values.textOf(field))),
+    );
+    return withFirst(matching, this.#favourites).filter(({ key }) => !this.isHidden(key));
+  });
+
+  /** The item selected; null for none. */
+  readonly selected: Item | null = $derived.by(() => {
+    const object = this.object;
+    if (!object || this.#selected?.object !== objectKey(object)) return null;
+    const { key } = this.#selected;
+    const items: Item[] = [...totalsOf(object.fields), ...object.fields];
+    return items.find((item) => keyOf(item) === key) ?? null;
+  });
+
+  constructor(shell: Shell, lists: ObjectLists, host: FieldsHost) {
+    this.#shell = shell;
+    this.#host = host;
+    this.lists = lists;
+    const choices = new FromMap(shell, [], () => part("gameData").choices());
+    // The rows follow the lists of choices, and not every change of the map.
+    const all = $derived(choices.get({}));
+    this.values = new FieldValues((name) => all?.[name], lists);
+  }
+
+  get object(): ObjectView | null {
+    return this.#host.object;
+  }
+
+  get editable(): boolean {
+    return this.object?.readOnly === null;
+  }
+
+  /** The icons the objects of the kind have, in the order of the tree. */
+  get kindIcons(): string[] {
+    const all = this.object ? (this.lists.of(this.object.kind) ?? []) : [];
+    return [...new Set(all.map(({ icon }) => icon).filter(Boolean))];
+  }
+
+  // Which of the fields show.
+
+  isHidden(category: string): boolean {
+    return this.object !== null && !!this.#hidden[this.object.kind]?.includes(category);
+  }
+
+  switchHidden(category: string): void {
+    if (!this.object) return;
+    const { kind } = this.object;
+    const hidden = this.#hidden[kind] ?? [];
+    this.#hidden[kind] = hidden.includes(category)
+      ? hidden.filter((each) => each !== category)
+      : [...hidden, category];
+  }
+
+  /** How many categories the user hid. */
+  get hiddenCount(): number {
+    return this.object ? (this.#hidden[this.object.kind]?.length ?? 0) : 0;
+  }
+
+  /** Whether the user sees fewer fields than there are. */
+  get narrowed(): boolean {
+    return this.filter !== "" || this.changedOnly || this.hiddenCount > 0;
+  }
+
+  readonly clearFilters = (): void => {
+    this.filter = "";
+    this.changedOnly = false;
+    if (this.object) this.#hidden[this.object.kind] = [];
+  };
+
+  isClosed(category: string): boolean {
+    return this.#closed[category] ?? false;
+  }
+
+  switchClosed(category: string): void {
+    this.#closed[category] = !this.isClosed(category);
+  }
+
+  readonly closeAll = (): void => {
+    for (const { key } of this.categories) this.#closed[key] = true;
+  };
+
+  readonly openAll = (): void => {
+    this.#closed = {};
+  };
+
+  /** Whether a total shows the dice it is rolled from. At first none does (mdlsvensson, 2026-10-28). */
+  showsDice(id: string): boolean {
+    return this.#open[id] ?? false;
+  }
+
+  switchDice(id: string): void {
+    this.#open[id] = !this.showsDice(id);
+  }
+
+  isFavourite(id: string): boolean {
+    return this.#favourites.includes(id);
+  }
+
+  /** Whether a row of a category is only shown there: a favourite is edited among the favourites (mdlsvensson, 2026-11-02). */
+  standsAside(category: string, id: string): boolean {
+    return category !== favouritesKey && this.isFavourite(id) && !this.isHidden(favouritesKey);
+  }
+
+  // What is selected.
+
+  select(item: Item): void {
+    if (this.object) this.#selected = { object: objectKey(this.object), key: keyOf(item) };
+  }
+
+  isSelected(item: Item): boolean {
+    return this.selected !== null && keyOf(this.selected) === keyOf(item);
+  }
+
+  /** Puts the cursor in a field's editor. One that a filter or its closed category hides shows first. */
+  async focus(field: FieldView): Promise<void> {
+    const find = () => this.list?.querySelector<HTMLElement>(`[data-field="${keyOf(field)}"]`);
+    if (!find()) {
+      this.clearFilters();
+      this.#closed[this.isFavourite(field.id) ? favouritesKey : field.category] = false;
+      await tick();
+    }
+    const box = find();
+    box?.focus();
+    if (box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement) box.select();
+  }
+
+  readonly focusFilter = (): void => {
+    this.filterBox?.focus();
+    this.filterBox?.select();
+  };
+
+  // What is done with them.
+
+  open(kind: Kind, id: string): void {
+    this.#host.open(kind, id);
+  }
+
+  /** Sets fields as one edit. Gives why it was refused, or null once the fields have the values. */
+  set(values: { field: FieldView; value: string | null }[]): Promise<string | null> {
+    return this.#host.set(
+      values.map(({ field, value }) => ({ field: field.id, level: field.level, value })),
+    );
+  }
+
+  /** Puts what the map changes of an item back to the standard. */
+  reset(item: Item): Promise<string | null> {
+    const changed = fieldsOf(item).filter((field) => field.changed);
+    return this.set(changed.map((field) => ({ field, value: null })));
+  }
+
+  /** Copies the value of an item, for `paste` and as a text for other programs. There is no cut. */
+  copy(item: Item): void {
+    this.#copied = item;
+    void copyText(isTotal(item) ? rangeText(rangeOf(item)) : item.value);
+    const key = this.#shell.keyOf("paste");
+    const field = nameOf(item);
+    this.#say(key ? t("fields.copied", { field, key }) : t("fields.copiedOnly", { field }));
+  }
+
+  async paste(into: Item): Promise<void> {
+    const from = this.#copied;
+    const readOnly = this.object?.readOnly ?? null;
+    if (!from) return this.#say(t("fields.nothingCopied"));
+    if (readOnly !== null) {
+      return this.#say(t("details.readOnly", { reason: readOnly }), { warn: true });
+    }
+    const names = { from: from.label, to: into.label };
+    if (!fits(from, into)) return this.#say(t("fields.doesNotFit", names), { warn: true });
+    const values = pasted(from, into);
+    const refused = values.length === 0 ? null : await this.set(values);
+    this.#say(refused ?? t("fields.pasted", names), { warn: refused !== null });
+  }
+
+  async #copyName({ label }: Item): Promise<void> {
+    if (await copyText(label)) this.#say(t("notice.copiedName", { name: label }));
+    else this.#say(t("notice.notCopied"), { warn: true });
+  }
+
+  /** Opens the menu of an item, which selects it. */
+  showMenu(item: Item, at: MenuPlace): void {
+    this.select(item);
+    const from = this.#copied;
+    const id = idOf(item);
+    this.menu = {
+      at,
+      items: [
+        { name: t("menu.copy"), note: this.#shell.keyOf("copy"), run: () => this.copy(item) },
+        { name: t("menu.copyName"), run: () => this.#copyName(item) },
+        {
+          name: from ? t("menu.pasteNamed", { name: from.label }) : t("menu.paste"),
+          note: this.#shell.keyOf("paste"),
+          off: !from || !this.editable || !fits(from, item),
+          run: () => this.paste(item),
+        },
+        "line",
+        {
+          name: t("fields.reset"),
+          off: !this.editable || !isChanged(item),
+          run: async () => {
+            const refused = await this.reset(item);
+            if (refused !== null) this.#say(refused, { warn: true });
+          },
+        },
+        "line",
+        {
+          name: this.isFavourite(id) ? t("fields.unfavourite") : t("fields.favourite"),
+          run: () => this.object && switchFavourite(this.object.kind, id),
+        },
+      ],
+    };
+  }
+
+  #say(text: string, notice?: Notice): void {
+    this.#shell.say(text, notice);
+  }
+}
+
+const objectKey = ({ kind, id }: ObjectView): string => `${kind}:${id}`;
+
+/** What an item is called, with its level. */
+export const nameOf = (item: Item): string =>
+  isTotal(item) || item.level === 0
+    ? item.label
+    : t("fields.atLevel", { field: item.label, level: item.level });
+
+function withFirst(categories: Category[], favourites: string[]): Category[] {
+  const first = favouritesOf(categories, favourites);
+  return first ? [first, ...categories] : categories;
+}

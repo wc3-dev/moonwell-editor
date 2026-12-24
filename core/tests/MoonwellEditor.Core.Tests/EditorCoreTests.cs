@@ -1,6 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
+using War3Net.Build.Extensions;
+using War3Net.Common.Extensions;
 
 namespace MoonwellEditor.Core.Tests;
 
@@ -74,6 +78,32 @@ public sealed class EditorCoreTests
     }
 
     [Fact]
+    public async Task Objects_are_made_copied_and_deleted()
+    {
+        using var files = TempMap.Of("we-3.0");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        Assert.Equal("h001", (await page.Ask("objects.nextId", new { kind = "unit", id = "hfoo" })).GetString());
+        Assert.Equal("h001", (await page.Ask("objects.create", new { kind = "unit", baseId = "hfoo", id = (string?)null })).GetString());
+        Assert.Equal("h00A", (await page.Ask("objects.copy", new { kind = "unit", from = "h001", id = "h00A" })).GetString());
+        Assert.Equal("idTaken", await page.Refused("objects.copy", new { kind = "unit", from = "h001", id = "h00A" }));
+        Assert.Equal("idInvalid", await page.Refused("objects.create", new { kind = "unit", baseId = "hfoo", id = "a,bc" }));
+        await page.Ask("objects.delete", new { kind = "unit", id = "h001" });
+        Assert.Equal("noObject", await page.Refused("objects.delete", new { kind = "unit", id = "hfoo" }));
+
+        var units = (await page.Ask("objects.tree", new { kind = "unit" })).EnumerateArray();
+        Assert.Equal(["h000", "h00A"], units.Where(entry => Text(entry, "baseId") != null).Select(entry => Text(entry, "id")).Order());
+        await page.Ask("objects.set", Values("unit", "h00A", "uabi", 0, "AHhb"));
+        var users = await page.Ask("objects.usedBy", new { kind = "ability", id = "AHhb" });
+        Assert.Contains(users.EnumerateArray(), user => Text(user, "id") == "h00A");
+        var choices = await page.Ask("gameData.choices");
+        Assert.Contains(
+            choices.GetProperty("attackType").GetProperty("entries").EnumerateArray(), entry => Text(entry, "value") == "normal");
+    }
+
+    [Fact]
     public async Task A_refused_message_says_why_and_changes_nothing()
     {
         // War3Net cannot read this cut-short war3map.w3a: abilities are read only (their skin file still shows them).
@@ -88,10 +118,8 @@ public sealed class EditorCoreTests
 
         Assert.Equal("notNumber", await page.Refused("objects.set", Life("lots")));
         Assert.Equal("noObject", await page.Refused("objects.object", new { kind = "unit", id = "zzzz" }));
-        var noField = new { kind = "unit", id = "hfoo", field = "zzzz", level = 0, value = "1" };
-        Assert.Equal("noField", await page.Refused("objects.set", noField));
-        var readOnly = new { kind = "ability", id = "AHhb", field = "acdn", level = 1, value = "1" };
-        Assert.Equal("readOnly", await page.Refused("objects.set", readOnly));
+        Assert.Equal("noField", await page.Refused("objects.set", Values("unit", "hfoo", "zzzz", 0, "1")));
+        Assert.Equal("readOnly", await page.Refused("objects.set", Values("ability", "AHhb", "acdn", 1, "1")));
         var ability = await page.Ask("objects.object", new { kind = "ability", id = "AHhb" });
         Assert.NotNull(Text(ability, "readOnly"));
 
@@ -129,9 +157,8 @@ public sealed class EditorCoreTests
     public async Task A_folder_without_the_game_says_so_and_another_can_be_chosen()
     {
         using var files = TempMap.Of("we-3.0");
-        using var page = new Page(new EditorHost
+        using var page = new Page(Page.OfInstall with
         {
-            CacheFolder = Page.OfExport.CacheFolder,
             GameFolder = files.Folder,
             Dialogs = new Answers(files.Root),
         });
@@ -194,7 +221,7 @@ public sealed class EditorCoreTests
         Assert.Equal("sd", Text(scene, "mode"));
         Assert.Contains(things.EnumerateArray(), thing => Text(thing, "kind") == "startLocation");
         var ground = await Ground(scene);
-        Assert.Equal(17, BitConverter.ToInt32(ground!.Bytes));
+        Assert.Equal([0, 0, 17, 13], Enumerable.Range(0, 4).Select(at => BitConverter.ToInt32(ground!.Bytes, at * 4)));
         Assert.Equal(64 * 48 + 8, (await page.Core.File("/terrain/pathing", ""))!.Bytes.Length);
 
         // The grounds of the last few scenes are kept, and each scene has a number of its own.
@@ -229,13 +256,169 @@ public sealed class EditorCoreTests
         Assert.Equal("999", Text(Field(footman, "uhpm"), "value"));
     }
 
+    [InstallFact]
+    public async Task A_trigger_is_made_undone_and_saved()
+    {
+        using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        Assert.Equal("noMap", await page.Refused("triggers.tree"));
+        await page.Ask("map.open", new { path = files.Map });
+        var tree = await page.Ask("triggers.tree");
+        Assert.Equal("lua", Text(tree, "language"));
+        Assert.Null(Text(tree, "problem"));
+        var root = tree.GetProperty("items")[0].GetProperty("id").GetInt32();
+        page.Heard("map.changed");
+
+        // A trigger that shows a unit when it dies.
+        var category = (await page.Ask("triggers.add", new { kind = "category", parent = root })).GetInt32();
+        var id = (await page.Ask("triggers.add", new { kind = "trigger", parent = category })).GetInt32();
+        await page.Ask("triggers.rename", new { id, name = "Café" });
+        await page.Ask("triggers.setOptions", new { id, options = new { description = "Shows it." } });
+        var path = (await page.Ask("triggers.addFunction", new { trigger = id, place = new { }, kind = "action", name = "ShowUnitShow" }))
+            .GetString();
+        Assert.Equal("0", path);
+        var choices = await page.Ask("triggers.choices", new { trigger = id, path = "0/p0" });
+        Assert.Contains(choices.GetProperty("functions").EnumerateArray(), each => Text(each, "value") == "GetTriggerUnit");
+        Assert.Equal("unit", Text(choices, "pick"));
+        await page.Ask("triggers.setParameter", new { trigger = id, path = "0/p0", kind = "function", value = "GetTriggerUnit" });
+        Assert.Equal("notThere", await page.Refused(
+            "triggers.setParameter", new { trigger = id, path = "0/p0", kind = "value", value = "3" }));
+
+        var states = page.Heard("map.changed");
+        Assert.Equal(6, states.Count);
+        Assert.Equal(2, states[^1].GetProperty("parts").GetProperty("triggers").GetProperty("changes").GetInt32());
+        var card = Assert.Single((await page.Ask("triggers.cards", new { category })).EnumerateArray());
+        Assert.Equal("Café", Text(card, "name"));
+        Assert.Equal(JsonValueKind.Null, card.GetProperty("place").ValueKind);
+        var action = Assert.Single(card.GetProperty("trigger").GetProperty("actions").EnumerateArray());
+        Assert.Equal("Unhide - Unhide (Triggering unit)", Text(action, "title") + " - " + string.Concat(
+            action.GetProperty("sentence").EnumerateArray().Select(part => Text(part, "text"))));
+
+        Assert.True((await page.Ask("map.undo")).GetBoolean());
+        Assert.True((await page.Ask("map.redo")).GetBoolean());
+        await page.Ask("triggers.setFolded", new { id, folded = true, places = new[] { new { id, x = 40, y = 20 } } });
+        var report = await page.Ask("map.save");
+
+        Assert.Equal(
+            ["war3map.lua", "war3map.wtg", "war3map.wct", "war3map.triggerlayout.json", "war3map.imp"],
+            report.GetProperty("written").EnumerateArray().Select(name => name.GetString()));
+        Assert.Equal("", Text(report, "note"));
+        var script = Encoding.UTF8.GetString(MapStore.Open(files.Map).Read("war3map.lua")!);
+        Assert.Contains("ShowUnitShow(GetTriggerUnit())", script);
+        Assert.Contains("gg_trg_Caf__u = CreateTrigger()", script);
+
+        var catalog = await page.Ask("triggers.catalog");
+        Assert.InRange(catalog.GetProperty("functions").GetArrayLength(), 500, 2000);
+    }
+
+    [InstallTheory]
+    [InlineData(InstallMaps.WarChasers, "war3map.j")]
+    [InlineData(InstallMaps.ForgottenHollow, "war3map.lua")]
+    public async Task What_the_terrain_tools_place_can_be_named_by_a_trigger_at_once_and_is_made_by_the_script(string map, string script)
+    {
+        using var files = TempMap.OfInstall(map);
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        async Task<string> Place(string kind, string typeId)
+        {
+            var spots = new[] { new { x = 0, y = 0 } };
+            var numbers = await page.Ask("terrain.place", new { kind, typeId, owner = 0, spots });
+            return Text(await page.Ask("terrain.properties", new { number = numbers[0].GetInt32() }), "ref")!;
+        }
+
+        var unit = await Place("unit", "hfoo");
+        var tree = await Place("destructable", "LTlt");
+        await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 64, top = 64, name = "Drawn Here" });
+        await page.Ask("terrain.setCamera", new { x = 0, y = 0, name = "Looks Here" });
+        var parent = (await page.Ask("triggers.tree")).GetProperty("items")[0].GetProperty("id").GetInt32();
+        var trigger = (await page.Ask("triggers.add", new { kind = "trigger", parent })).GetInt32();
+        await Name("event", "TriggerRegisterEnterRectSimple", "gg_rct_Drawn_Here", "Drawn Here <gen>");
+        await Name("action", "CameraSetupApplyForPlayer", "gg_cam_Looks_Here", "Looks Here <gen>", 1);
+        await Name("action", "KillUnit", unit);
+        await Name("action", "KillDestructable", tree);
+        var report = await page.Ask("map.save");
+
+        Assert.Equal("", Text(report, "note"));
+        Assert.Equal(script, report.GetProperty("written")[0].GetString());
+        var written = Encoding.UTF8.GetString(MapStore.Open(files.Map).Read(script)!);
+        foreach (var made in new[] { "gg_rct_Drawn_Here = Rect(", "gg_cam_Looks_Here = CreateCameraSetup(", unit + " = ", tree + " = " })
+        {
+            Assert.Contains(made, written);
+        }
+
+        Assert.False(page.Core.Dirty);
+        Assert.True(IsScripts(files.Map, tree));
+
+        async Task Name(string kind, string name, string thing, string? shown = null, int parameter = 0)
+        {
+            var path = (await page.Ask("triggers.addFunction", new { trigger, place = new { }, kind, name })).GetString() + "/p" + parameter;
+            var offered = (await page.Ask("triggers.choices", new { trigger, path })).GetProperty("variables");
+            Assert.Equal(shown != null, offered.EnumerateArray().Any(each => Text(each, "value") == thing && Text(each, "text") == shown));
+            await page.Ask("triggers.setParameter", new { trigger, path, kind = "variable", value = thing });
+        }
+    }
+
+    [InstallFact]
+    public async Task A_destructable_that_a_trigger_names_is_the_scripts_and_the_terrain_can_be_edited_after_it()
+    {
+        using var files = TempMap.OfInstall(InstallMaps.LostTemple);
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        var things = (await page.Ask("terrain.things", new { mode = "sd" })).EnumerateArray().ToList();
+        var number = things.First(thing => Text(thing, "kind") == "destructable").GetProperty("number").GetInt32();
+        var tree = Text(await page.Ask("terrain.properties", new { number }), "ref")!;
+        Assert.False(IsScripts(files.Map, tree));
+
+        var parent = (await page.Ask("triggers.tree")).GetProperty("items")[0].GetProperty("id").GetInt32();
+        var trigger = (await page.Ask("triggers.add", new { kind = "trigger", parent })).GetInt32();
+        var path = (await page.Ask("triggers.addFunction", new { trigger, place = new { }, kind = "action", name = "KillDestructable" })).GetString();
+        await page.Ask("triggers.setParameter", new { trigger, path = path + "/p0", kind = "variable", value = tree });
+        await page.Ask("map.save");
+        Assert.True(IsScripts(files.Map, tree));
+        Assert.Equal(1, Made());
+
+        // The terrain was read before the save marked the tree, and has not been edited yet.
+        await page.Ask("terrain.place", new { kind = "doodad", typeId = "ZPsh", owner = 0, spots = new[] { new { x = 0, y = 0 } } });
+        await page.Ask("terrain.setProperties", new { numbers = new[] { number }, values = new { life = 50 } });
+        Assert.Equal("", Text(await page.Ask("map.save"), "note"));
+        Assert.True(IsScripts(files.Map, tree));
+        Assert.Equal(1, Made());
+
+        await page.Ask("triggers.delete", new { id = trigger });
+        await page.Ask("map.save");
+        Assert.False(IsScripts(files.Map, tree));
+        Assert.Equal(0, Made());
+        await page.Ask("terrain.setProperties", new { numbers = new[] { number }, values = new { life = 60 } });
+        await page.Ask("map.save");
+        Assert.False(IsScripts(files.Map, tree));
+
+        int Made() => Encoding.UTF8.GetString(MapStore.Open(files.Map).Read("war3map.j")!).Split(tree + " = ").Length - 1;
+    }
+
+    [Fact]
+    public async Task Without_the_games_functions_the_triggers_say_so()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        Assert.Equal("noCatalog", await page.Refused("triggers.tree"));
+        Assert.False((await page.Ask("map.current")).GetProperty("state").GetProperty("dirty").GetBoolean());
+    }
+
     [Fact]
     public void The_subjects_have_their_names_once_and_every_code_is_one_subjects()
     {
         using var page = new Page();
         var subjects = page.Core.Subjects;
 
-        Assert.Equal(["gameData", "assets", "map", "objects", "terrain"], subjects.Select(subject => subject.Name));
+        Assert.Equal(
+            ["settings", "window", "gameData", "assets", "map", "objects", "terrain", "triggers", "terminal"],
+            subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()
             .Append(typeof(Bridge.MessageError))
             .SelectMany(type => Enum.GetNames(type))
@@ -244,7 +427,18 @@ public sealed class EditorCoreTests
         Assert.Contains(nameof(GameDataError.GameDataMissing), codes);
     }
 
-    private static object Life(string value) => new { kind = "unit", id = "hfoo", field = "uhpm", level = 0, value };
+    // Whether a destructable is marked in the map's file as made by the script.
+    private static bool IsScripts(string map, string name)
+    {
+        using var reader = new BinaryReader(new MemoryStream(MapStore.Open(map).Read("war3map.doo")!));
+        return ScriptMade.Is(reader.ReadMapDoodads().Doodads.Single(each =>
+            TriggerNames.Destructable(each.TypeId.ToRawcode(), each.CreationNumber) == name));
+    }
+
+    private static object Life(string value) => Values("unit", "hfoo", "uhpm", 0, value);
+
+    private static object Values(string kind, string id, string field, int level, string value) =>
+        new { kind, id, values = new[] { new { field, level, value } } };
 
     private static string? Text(JsonElement element, string name) => element.GetProperty(name).GetString();
 

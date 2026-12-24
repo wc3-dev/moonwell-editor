@@ -1,0 +1,154 @@
+import {
+  type Brush,
+  type BrushShape,
+  type GroundTool,
+  type Palette,
+  type PasteParts,
+  playerRules,
+  type ThingKind,
+  thingRules,
+} from "../bridge/index.ts";
+import { type BrushGroup, groundTools, groupTools } from "./groundTools.ts";
+import type { Standing } from "./placing.ts";
+
+/** The groups of tools in the header. */
+export type ToolGroup = BrushGroup | "select" | "place" | "regions" | "cameras";
+
+/** What a click places: a type of a kind, and the player it belongs to. */
+export type Placing = {
+  kind: ThingKind;
+  /** "" until one is chosen. */
+  typeId: string;
+  owner: number;
+};
+
+/** The tool in hand, and how each one is set, which stays as it is while the editor runs. */
+export class Tools {
+  /** The group whose tools the user has out; null for none, and then a click on the map says what is there. */
+  group = $state.raw<ToolGroup | null>(null);
+  /** The tool last used of each group that has brushes. */
+  #used = $state.raw<Record<BrushGroup, GroundTool>>({
+    ground: "paint",
+    cliffs: "cliffUp",
+    water: "shallowWater",
+  });
+
+  shape = $state.raw<BrushShape>("circle");
+  size = $state(3);
+  strength = $state(16);
+  /** Whether the tools that can also give the ground the tile chosen. */
+  alsoTile = $state(false);
+  /** Whether the tools for cliffs leave the water. */
+  keepWater = $state(false);
+  #tile = $state("");
+  #cliffType = $state(0);
+
+  /** What the Select tools choose. */
+  selects = $state.raw<"things" | "ground">("things");
+
+  placing = $state.raw<Placing>({ kind: "unit", typeId: "", owner: 0 });
+  standing = $state.raw<Standing>({
+    facing: thingRules.facing,
+    randomFacing: false,
+    scaling: "all",
+    scale: 1,
+    variation: null,
+  });
+  /** The brush that doodads are placed with, whose size is 1 for one of them. */
+  spread = $state.raw<Pick<Brush, "shape" | "size">>({ shape: "circle", size: 1 });
+
+  /** What of a copy is put down. */
+  parts = $state.raw<PasteParts>({
+    tiles: true,
+    heights: true,
+    cliffs: true,
+    water: true,
+    things: true,
+  });
+
+  readonly #palette: () => Palette | null;
+
+  /** @param palette The tiles and cliff types there are; null until they are known. */
+  constructor(palette: () => Palette | null) {
+    this.#palette = palette;
+  }
+
+  /** The group in hand when it is one with brushes, else null. */
+  readonly brushes: BrushGroup | null = $derived.by(() => {
+    const { group } = this;
+    return group !== null && group in groupTools ? (group as BrushGroup) : null;
+  });
+
+  /** The tool for the ground in hand; null when the group has none. */
+  readonly tool: GroundTool | null = $derived.by(() => this.brushes && this.#used[this.brushes]);
+
+  /** Takes a tool of the group in hand, which keeps it for next time. */
+  take(tool: GroundTool): void {
+    if (this.brushes) this.#used = { ...this.#used, [this.brushes]: tool };
+  }
+
+  /** The tile chosen, by its id: the map's first until another is; "" while they are not known. */
+  readonly tile: string = $derived.by(() => {
+    const tiles = this.#palette()?.tiles ?? [];
+    const found = tiles.find(({ id }) => id === this.#tile) ?? tiles.find(({ inMap }) => inMap);
+    return (found ?? tiles[0])?.id ?? "";
+  });
+
+  useTile(id: string): void {
+    this.#tile = id;
+  }
+
+  /** The cliff type chosen, by its place in the map's list. */
+  readonly cliffType: number = $derived.by(() =>
+    this.#cliffType < (this.#palette()?.cliffs.length ?? 0) ? this.#cliffType : 0,
+  );
+
+  useCliffType(number: number): void {
+    this.#cliffType = number;
+  }
+
+  /** Whether the tool in hand gives the ground the tile chosen. */
+  readonly paints: boolean = $derived.by(() => {
+    const { tool } = this;
+    if (tool === null) return false;
+    return tool === "paint" || (this.alsoTile && groundTools[tool].tile === true);
+  });
+
+  /** Has a click place things of another kind. No type of it is chosen yet, but for a start location, which has only one. */
+  placeKind(kind: ThingKind): void {
+    const owner =
+      kind === "startLocation" && this.placing.owner >= playerRules.neutralHostile
+        ? 0
+        : this.placing.owner;
+    this.placing = {
+      kind,
+      typeId: kind === "startLocation" ? thingRules.startLocation : "",
+      owner,
+    };
+    this.standing = { ...this.standing, variation: null };
+  }
+
+  /** Has a click place another type of the same kind. */
+  placeType(typeId: string): void {
+    this.placing = { ...this.placing, typeId };
+    this.standing = { ...this.standing, variation: null };
+  }
+
+  /** What a stroke with the tool in hand does, turned round when Shift is held; null with none in hand. */
+  stroke(withShift: boolean) {
+    const { tool, shape, size, strength, cliffType, keepWater } = this;
+    if (tool === null) return null;
+    return {
+      tool: (withShift && groundTools[tool].withShift) || tool,
+      brush: { shape, size, strength },
+      tile: this.paints ? this.tile : null,
+      cliffType,
+      keepWater,
+    };
+  }
+
+  /** Lets go of what is another thing, or none, in another map: a type of the map's own. */
+  forgetMap(): void {
+    if (this.placing.kind !== "startLocation") this.placing = { ...this.placing, typeId: "" };
+  }
+}

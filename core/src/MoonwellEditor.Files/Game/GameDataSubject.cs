@@ -25,6 +25,7 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
     [
         Command.Of("state", () => State),
         Command.Of("choose", Choose),
+        Command.Of("choices", () => Need().Choices),
     ];
 
     /// <inheritdoc/>

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 using MoonwellEditor.Bridge;
 
 namespace MoonwellEditor.App.Tests;
@@ -71,32 +72,47 @@ public sealed class PageViewTests
 
         Assert.Equal(CoreWebView2WebErrorStatus.OperationCanceled, await stayed.Task.WaitAsync(TimeSpan.FromSeconds(20)));
         Assert.Equal("\"https://app.moonwelleditor/index.html\"", await Desk.Run(window.Page, "location.href"));
-        await Desk.Run(window.Page, "typed = 'still here'");
-        await window.Page.SendTyped();
-        Assert.Equal(["still here"], window.Received);
+        Assert.True(window.Page.Loaded);
     });
 
     [WindowFact]
-    public Task What_is_typed_is_there_once_the_page_was_asked_for_it() => Desk.Test(async desk =>
+    public Task The_page_is_covered_until_it_has_painted() => Desk.Test(async desk =>
     {
         using var window = await Window.Open(desk);
-        await Desk.Run(window.Page, "typed = 'half a word'");
+        Assert.True(Desk.IsCovered(window.Page));
 
-        await window.Page.SendTyped();
+        window.Page.ShowPage();
 
-        Assert.Equal(["half a word"], window.Received);
+        Assert.False(Desk.IsCovered(window.Page));
     });
 
     [WindowFact]
-    public Task A_page_that_hangs_is_not_waited_for_long() => Desk.Test(async desk =>
+    public Task A_page_that_never_says_it_has_is_shown_in_the_end() => Desk.Test(async desk =>
     {
         using var window = await Window.Open(desk);
-        await Desk.Run(window.Page, "setTimeout(() => { for (;;); })");
-        var clock = Stopwatch.StartNew();
 
-        await window.Page.SendTyped();
+        await Desk.Until(() => Task.FromResult(!Desk.IsCovered(window.Page)), "the page");
+    });
 
-        Assert.InRange(clock.Elapsed.TotalSeconds, 2, 10);
+    [WindowFact]
+    public Task The_view_gives_the_page_its_colour_and_its_size() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk, look: page =>
+        {
+            page.BackColor = Color.FromArgb(0xe1, 0xd2, 0xc3);
+            page.ZoomTo(1.25);
+        });
+        var screen = window.DeviceDpi / 96.0;
+
+        Assert.Equal("#e1d2c3", await PixelOf(window.Page));
+        Assert.Equal(1.25 * screen, await PixelRatioOf(window.Page), 3);
+        await Desk.Until(window.Page, "matchMedia('(prefers-color-scheme: light)').matches");
+
+        window.Page.BackColor = Color.FromArgb(0x0a, 0x0b, 0x0c);
+        window.Page.ZoomTo(0.8);
+        await Desk.Until(async () => Math.Abs(0.8 * screen - await PixelRatioOf(window.Page)) < 0.001, "the size");
+        Assert.Equal("#0a0b0c", await PixelOf(window.Page));
+        await Desk.Until(window.Page, "matchMedia('(prefers-color-scheme: dark)').matches");
     });
 
     [WindowFact]
@@ -126,12 +142,17 @@ public sealed class PageViewTests
 
         // Meanwhile there is no page, and nothing breaks.
         window.Page.Post("lost");
-        await window.Page.SendTyped();
+        window.Page.ShowPage();
+        window.Page.BackColor = Color.FromArgb(0xe1, 0xe1, 0xe1);
+        window.Page.ZoomTo(1.25);
         await Desk.Until(window.Page, "typeof heard === 'object' && !window.before");
+        Assert.True(Desk.IsCovered(window.Page));
+        Assert.Equal("#e1e1e1", await PixelOf(window.Page));
+        Assert.Equal(1.25 * window.DeviceDpi / 96, await PixelRatioOf(window.Page), 3);
         await Desk.Run(window.Page, "send('here')");
         await Desk.Until(() => Task.FromResult(window.Received.Contains("here")), "a text of the new page");
         Assert.Null(window.Failure);
-        Assert.Single(window.Page.Controls);
+        Assert.Single(window.Page.Controls.OfType<WebView2>());
     });
 
     [WindowFact]
@@ -143,6 +164,19 @@ public sealed class PageViewTests
 
         Assert.Contains("npm run build", exception.Message);
     });
+
+    // The colour of the page's first point.
+    private static async Task<string> PixelOf(PageView page)
+    {
+        using var picture = new MemoryStream();
+        await page.Browser!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, picture);
+        using var bitmap = new Bitmap(picture);
+        var color = bitmap.GetPixel(0, 0);
+        return $"#{color.R:x2}{color.G:x2}{color.B:x2}";
+    }
+
+    private static async Task<double> PixelRatioOf(PageView page) =>
+        double.Parse(await Desk.Run(page, "devicePixelRatio") ?? "0", System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A window with only a page, and what came from it.</summary>
     private sealed class Window : Form
@@ -167,9 +201,11 @@ public sealed class PageViewTests
 
         protected override bool ShowWithoutActivation => true;
 
-        public static async Task<Window> Open(Desk desk, Func<Uri, Task<PageFile?>>? find = null)
+        public static async Task<Window> Open(
+            Desk desk, Func<Uri, Task<PageFile?>>? find = null, Action<PageView>? look = null)
         {
             var window = Desk.Show(new Window(new PageView(desk.Source, find ?? (_ => Task.FromResult<PageFile?>(null)))));
+            look?.Invoke(window.Page);
             await window.Page.Start();
             await Desk.Until(window.Page, "typeof heard === 'object' && document.readyState === 'complete'");
             return window;

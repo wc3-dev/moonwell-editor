@@ -32,7 +32,7 @@ import {
   type ParsedGeoset,
   type ParsedModel,
   type ParsedSequence,
-  readMdx,
+  readModel,
   sequenceFor,
   skinOf,
 } from "./mdx.ts";
@@ -86,8 +86,11 @@ export type MapModel = {
   loop: Loop;
 };
 
-/** What a thing does while the view shows it: lie dead, keep still as its Stand starts, or stand, in the animation with most of these words. */
-export type Pose = "death" | "still" | readonly string[];
+/**
+ * What a thing does while a view shows it: lie dead, keep still as its Stand starts, or stand, in the animation with most of
+ * these words; or go through one of its model's animations, by its number, over and over.
+ */
+export type Pose = "death" | "still" | readonly string[] | number;
 
 /** Texels a layer's look takes. */
 export const layerTexels = 3;
@@ -178,23 +181,26 @@ function isUnseen(model: ParsedModel, moment: Moment): boolean {
   });
 }
 
-/** The sequence a pose plays, if its model has any, and whether it is the one a thing dies in. */
-type Played = { sequence: ParsedSequence | undefined; dead: boolean };
+/** The sequence a pose plays, if its model has any, and whether it is the one a thing dies in, or one asked for by its number. */
+type Played = { sequence: ParsedSequence | undefined; dead: boolean; chosen: boolean };
 
 function playedIn(model: ParsedModel, pose: Pose): Played {
+  if (typeof pose === "number")
+    return { sequence: model.Sequences[pose], dead: false, chosen: true };
   const names = model.Sequences.map((sequence) => sequence.Name);
   const death = pose === "death" ? sequenceFor(names, "death") : -1;
   const words = typeof pose === "string" ? [] : pose;
   const sequence = model.Sequences[death >= 0 ? death : sequenceFor(names, "stand", words)];
-  return { sequence, dead: death >= 0 };
+  return { sequence, dead: death >= 0, chosen: false };
 }
 
 // The stretch of its time a pose shows. The game has a model's Stand over and over even where it is one that builds the model
 // up from nothing, so some of its bridges come and go (seen in 3.0.1); the view keeps those as they end.
-function loopOf(model: ParsedModel, pose: Pose, { sequence, dead }: Played): Loop {
+function loopOf(model: ParsedModel, pose: Pose, { sequence, dead, chosen }: Played): Loop {
   const [from = 0, to = 0] = Array.from(sequence?.Interval ?? []);
   const globals = Array.from(model.GlobalSequences ?? []);
   const loop = { from, to, hold: null, globals, length: 0 };
+  if (chosen) return loop;
   if (pose === "still") return { ...loop, hold: from };
   const ended = { ...loop, hold: to };
   const unseenAt = (loop: Loop) => isUnseen(model, momentIn(loop, 0));
@@ -212,11 +218,11 @@ const rarely = 0.09;
 // others, as the shoreline's splash (seen in 3.0.1): a round of each is all of its stand.
 function rareEmitters(
   model: ParsedModel,
-  { sequence, dead }: Played,
+  { sequence, dead, chosen }: Played,
   usual: readonly ParsedEmitter[],
   place: Parameters<typeof emittersOf>[3],
 ): MapEmitter[] {
-  if (model.Geosets.length > 0 || !sequence || dead) return [];
+  if (model.Geosets.length > 0 || !sequence || dead || chosen) return [];
   const lengthOf = ({ Interval }: ParsedSequence) => (Interval[1] ?? 0) - (Interval[0] ?? 0);
   const rare = model.Sequences.filter(({ Name, Rarity = 0 }) => Rarity > 0 && isStand(Name));
   return rare.flatMap((other) => {
@@ -425,7 +431,7 @@ export async function loadModel(
   try {
     const response = await fetch(url);
     if (!response.ok) return null;
-    return mapModel(readMdx(await response.arrayBuffer()), pose, mode);
+    return mapModel(readModel(await response.arrayBuffer()), pose, mode);
   } catch {
     return null;
   }

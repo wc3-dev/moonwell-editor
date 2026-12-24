@@ -2,8 +2,8 @@ import extractorSvelte from "@unocss/extractor-svelte";
 import { defineConfig, presetWind4 } from "unocss";
 
 // The theme's colours and fonts as utilities: bg-panel, text-normal, border-line, font-mono and so on. The values are the
-// CSS variables of controls/base.css. `line` is border.normal, `deep` is background.base (text-base is a font size), and
-// `normal` and `soft` are text colours, so border-normal draws in the text colour.
+// CSS variables the theme puts on the page (settings/themes/page.ts). `line` is border.normal, `deep` is background.base
+// (text-base is a font size), and `normal` and `soft` are text colours, so border-normal draws in the text colour.
 const colors = {
   deep: "var(--background-base)",
   panel: "var(--background-panel)",
@@ -59,6 +59,8 @@ export default defineConfig({
     font: {
       sans: "var(--font-ui)",
       mono: "var(--font-mono)",
+      tooltip: "var(--font-tooltip)",
+      cards: "var(--font-cards)",
     },
     // One size for the interface, the body's; these are the few others.
     text: {
@@ -67,6 +69,8 @@ export default defineConfig({
       mono: { fontSize: "11.5px" },
     },
     radius: { ui: "var(--radius-ui)" },
+    // What Bits UI says of an entry of a list: data-disabled:opacity-40 and so on.
+    data: { disabled: "disabled", highlighted: "highlighted", selected: "selected" },
   },
   extractors: [extractorSvelte()],
   content: { pipeline: { include: [/\.(svelte|ts|html)($|\?)/] } },

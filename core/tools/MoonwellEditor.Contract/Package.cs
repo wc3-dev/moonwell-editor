@@ -16,7 +16,8 @@ public static class Package
     /// <param name="root">The repository's folder, whose map files and game data the samples are made from.</param>
     public static async Task<IReadOnlyDictionary<string, string>> Make(string root)
     {
-        using var core = new EditorCore(new EditorHost());
+        // It only says what its messages are, so it needs no settings.
+        using var core = new EditorCore(new EditorHost { SettingsFolder = "" });
         var types = new TypeScriptWriter(core.Subjects, DocComments.OfProgram());
         var files = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {

@@ -1,0 +1,180 @@
+import { tick } from "svelte";
+import {
+  errorText,
+  FromMap,
+  type Kind,
+  type NewValue,
+  type ObjectUser,
+  type ObjectView,
+  part,
+} from "../bridge/index.ts";
+import { type Place, type Shell, sendTyped, t } from "../controls/index.ts";
+import { FieldPanel, type FieldsHost, inMode } from "../fields/index.ts";
+import type { ObjectLists } from "../lists/index.ts";
+import { nameField, ObjectActions } from "./actions.svelte.ts";
+
+const messages = part("objects");
+
+type Asked = { kind: Kind; id: string };
+
+/** The object editor: a kind's tree, the object picked in it with its fields, and what is done with whole objects. */
+export class ObjectEditor implements FieldsHost {
+  /** The kind whose tree shows. */
+  kind = $state.raw<Kind>("unit");
+  /** What the tree is filtered by. */
+  filter = $state("");
+  /** Where the user is, which is where copy and paste go (mdlsvensson, 2026-10-27). */
+  zone = $state.raw<"tree" | "fields">("tree");
+
+  readonly lists: ObjectLists;
+  readonly panel: FieldPanel;
+  readonly actions: ObjectActions;
+  readonly #shell: Shell;
+  readonly #objects: FromMap<Asked, ObjectView>;
+  readonly #users: FromMap<Asked, ObjectUser[]>;
+  // The object last picked of each kind, and the path of the map they are in: another map starts with none.
+  #picked = $state.raw<{ map: string; ids: Partial<Record<Kind, string>> }>({ map: "", ids: {} });
+  #last: ObjectView | null = null;
+
+  readonly #ids = $derived.by(() =>
+    this.#picked.map === this.#shell.map?.info.path ? this.#picked.ids : {},
+  );
+
+  /** The id of the object picked; null for none. */
+  readonly id: string | null = $derived.by(() => this.#ids[this.kind] ?? null);
+
+  /** Why the object picked cannot be shown; "" when it can. */
+  readonly problem: string = $derived.by(() =>
+    this.id === null ? "" : this.#objects.problem({ kind: this.kind, id: this.id }),
+  );
+
+  /**
+   * The object picked, as the graphics mode has it. Until it is there it is the one shown before, so the page does not blink.
+   * Null for none.
+   */
+  readonly object: ObjectView | null = $derived.by(() => {
+    if (this.id === null || this.problem) {
+      this.#last = null;
+      return null;
+    }
+    const object = this.#objects.get({ kind: this.kind, id: this.id });
+    if (object) this.#last = inMode(object);
+    return this.#last;
+  });
+
+  constructor(shell: Shell, lists: ObjectLists) {
+    this.#shell = shell;
+    this.lists = lists;
+    this.#objects = new FromMap(shell, ["objects"], messages.object);
+    this.#users = new FromMap(shell, ["objects"], messages.usedBy);
+    this.panel = new FieldPanel(shell, lists, this);
+    this.actions = new ObjectActions(shell, lists, this);
+  }
+
+  /** Shows an object, to which back goes from the next one. */
+  readonly open = (kind: Kind, id: string): void => {
+    this.#shell.visit(this.#placeOf(kind, id));
+    this.#show(kind, id);
+  };
+
+  /** Shows another kind's tree, and the object last picked in it. */
+  readonly openKind = (kind: Kind): void => {
+    if (kind === this.kind) return;
+    const id = this.#ids[kind];
+    if (id) this.open(kind, id);
+    else {
+      sendTyped();
+      this.kind = kind;
+    }
+  };
+
+  #show(kind: Kind, id: string): void {
+    // What is typed is for the object that shows still.
+    sendTyped();
+    this.kind = kind;
+    this.#picked = { map: this.#shell.map?.info.path ?? "", ids: { ...this.#ids, [kind]: id } };
+  }
+
+  /** An object as a place to go back to, where its fields are scrolled as they were. */
+  #placeOf(kind: Kind, id: string): Place {
+    let scrolled = 0;
+    return {
+      key: `${kind}:${id}`,
+      name: () => this.lists.find(kind, id)?.name ?? id,
+      note: id,
+      leave: () => {
+        scrolled = this.panel.list?.scrollTop ?? scrolled;
+      },
+      show: async () => {
+        this.#show(kind, id);
+        await this.#objects.caughtUp({ kind, id });
+        await tick();
+        // The user may have gone on already.
+        const { list } = this.panel;
+        if (this.kind === kind && this.id === id && list) list.scrollTop = scrolled;
+      },
+    };
+  }
+
+  /** An object for what shows something of it beside the one picked; null until it is there. */
+  seen(kind: Kind, id: string): ObjectView | null {
+    const object = this.#objects.get({ kind, id });
+    return object && inMode(object);
+  }
+
+  /** An object as the map has it now, whether it shows or not. */
+  async read(kind: Kind, id: string): Promise<ObjectView> {
+    await this.#objects.caughtUp({ kind, id });
+    return this.#objects.get({ kind, id }) ?? messages.object({ kind, id });
+  }
+
+  /** The objects whose fields name an object: null until they are found, or with why they were not. */
+  usersOf({ kind, id }: Asked): { found: ObjectUser[] | null; problem: string } {
+    return {
+      found: this.#users.get({ kind, id }),
+      problem: this.#users.problem({ kind, id }),
+    };
+  }
+
+  readonly set = async (values: NewValue[]): Promise<string | null> => {
+    const { object } = this;
+    return object && this.setOf(object, values);
+  };
+
+  /** Sets fields of an object as one edit. Gives why it was refused, or null once the page has the new values. */
+  async setOf({ kind, id }: Asked, values: NewValue[]): Promise<string | null> {
+    try {
+      await messages.set({ kind, id, values });
+      await this.#objects.caughtUp({ kind, id });
+      return null;
+    } catch (error) {
+      return errorText(error);
+    }
+  }
+
+  /** Puts the cursor in the field with the name of the object that shows. */
+  readonly rename = async (): Promise<void> => {
+    const { object, panel } = this;
+    if (!object) return;
+    if (object.readOnly !== null) {
+      this.#shell.say(t("details.readOnly", { reason: object.readOnly }), { warn: true });
+      return;
+    }
+    const field = nameField(object);
+    if (field) await panel.focus(field);
+  };
+
+  /** Copies the field selected when the user is among the fields, and else the object. */
+  readonly copy = (): void => {
+    const { selected } = this.panel;
+    if (this.zone === "fields" && selected) this.panel.copy(selected);
+    else if (this.object) this.actions.copy(this.object.kind, this.object.id);
+  };
+
+  /** Pastes into the field selected when the user is among the fields, and else as a new object. */
+  readonly paste = (): void => {
+    const { selected } = this.panel;
+    if (this.zone === "fields" && selected) void this.panel.paste(selected);
+    else void this.actions.paste();
+  };
+}

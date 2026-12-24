@@ -187,6 +187,26 @@ public sealed class SaveTests
     }
 
     [Fact]
+    public void A_file_made_from_others_can_be_written_before_them()
+    {
+        using var files = TextMap.Folder("a", "b", "script", "same");
+        var map = new OpenMap(MapStore.Open(files.Map), map =>
+        [
+            new TextPart(map, "a"),
+            new TextPart(map, "b", save =>
+            {
+                save.PutAhead("script", save.Read("a")!);
+                save.PutAhead("same", save.Before("same")!);
+            }),
+        ]);
+        map.Text("a").Set("new");
+        map.Text("b").Set("new");
+
+        Assert.Equal(["script", "a", "b"], map.Save().Written);
+        Assert.Equal("new", File.ReadAllText(files.File("script")));
+    }
+
+    [Fact]
     public void A_part_sees_what_the_parts_before_it_put()
     {
         using var files = TextMap.Folder("a", "b");

@@ -1,6 +1,4 @@
-using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
-using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Info;
 
@@ -11,6 +9,7 @@ namespace MoonwellEditor.Terrain;
 /// tiles, which go as bytes.
 /// </summary>
 /// <param name="Mode">The mode it is drawn in: the one asked for, or another when the map does not have that.</param>
+/// <param name="Number">The number of the last change it has: <c>terrain.changes</c> gives those since then.</param>
 /// <param name="Ground">The number <c>/terrain/ground</c> gives this scene's ground by.</param>
 /// <param name="Columns">Corners a row; 0 when the map has no terrain.</param>
 /// <param name="Rows">Rows of corners.</param>
@@ -33,6 +32,7 @@ namespace MoonwellEditor.Terrain;
 /// </param>
 public sealed record Scene(
     GraphicsMode Mode,
+    int Number,
     int Ground,
     int Columns,
     int Rows,
@@ -51,49 +51,71 @@ public sealed record Scene(
     MapFog? Fog = null,
     bool FaintOutside = false)
 {
-    /// <summary>
-    /// The scene of a map's files, its <see cref="Ground"/> still 0, and the bytes of its ground, on which
-    /// <paramref name="cast"/> are the shadows of what stands there.
-    /// </summary>
+    /// <summary>The scene of a map in a graphics mode, its <see cref="Ground"/> still 0, and the bytes of its ground.</summary>
+    /// <param name="state">The map's terrain.</param>
+    /// <param name="problems">What of its files could not be read.</param>
+    /// <param name="game">The game's files.</param>
+    /// <param name="mode">The graphics mode.</param>
+    /// <param name="number">The number of the terrain's last change.</param>
     internal static (Scene Scene, byte[] Ground) Of(
-        TerrainFiles files, IGameFiles game, GraphicsMode mode, IReadOnlyList<CastShadow> cast)
+        TerrainState state, IReadOnlyList<string> problems, IGameFiles game, GraphicsMode mode, int number)
     {
-        var regions = RegionMark.Of(files.Regions);
-        var cameras = CameraMark.Of(files.Cameras);
-        if (files.Terrain is not { } terrain)
+        var (regions, cameras) = (RegionMark.Of(state.Regions), CameraMark.Of(state.Cameras));
+        if (state.Ground is not { Terrain: var terrain } ground)
         {
-            // Of a file that is there but cannot be read, the problems say so already.
-            var unreadable = files.Problems.Any(problem => problem.Contains("war3map.w3e", StringComparison.Ordinal));
             var none = new Scene(
-                mode, 0, 0, 0, 0, 0, "", [], [], [], new WaterLook("", 0, 0, 0, 0, 0),
-                new SceneLights(DayLights.Default, DayLights.Default), regions, cameras,
-                [.. files.Problems, .. unreadable ? Array.Empty<string>() : [Texts.Get("terrain.none")]]);
+                mode, number, 0, 0, 0, 0, 0, "", [], [], [], new WaterLook("", 0, 0, 0, 0, 0),
+                new SceneLights(DayLights.Default, DayLights.Default), regions, cameras, problems);
             return (none, []);
         }
 
-        var grid = TerrainGrid.From(terrain, TerrainRules.Water.Level(terrain, game), files.Info);
-        var (pieces, tiles) = TerrainRules.Cliffs.Of(terrain, game, mode);
-        var textures = TerrainTextures.Read(terrain, game, mode);
         var scene = new Scene(
             mode,
+            number,
             0,
-            grid.Columns,
-            grid.Rows,
-            grid.Left,
-            grid.Bottom,
+            ground.Columns,
+            ground.Rows,
+            terrain.Left,
+            terrain.Bottom,
             ((char)terrain.Tileset).ToString(),
-            textures.All,
+            state.TexturesIn(mode).All,
             TerrainRules.Cliffs.Textures(terrain, game),
-            pieces,
-            TerrainRules.Water.Of(terrain, files.Info, game, mode),
-            DayLights.Of(terrain, files.Info, game, mode),
+            state.CliffsIn(mode).Pieces,
+            TerrainRules.Water.Of(terrain, state.Info, game, mode),
+            DayLights.Of(terrain, state.Info, game, mode),
             regions,
             cameras,
-            files.Problems,
-            MapBounds.Of(terrain, files.Info),
-            MapFog.Of(files.Info),
-            files.Info?.MapFlags.HasFlag(MapFlags.MaskedAreasArePartiallyVisible) ?? false);
-        var shadows = BakedShadows.With(files.Shadows, grid, cast, game);
-        return (scene, GroundBytes.Write(grid, TileLayers.From(terrain, textures, tiles), tiles, shadows));
+            problems,
+            MapBounds.Of(terrain, state.Info),
+            MapFog.Of(state.Info),
+            state.Info?.MapFlags.HasFlag(MapFlags.MaskedAreasArePartiallyVisible) ?? false);
+        return (scene, GroundOf(state, mode));
+    }
+
+    /// <summary>The bytes of some of a map's corners in a graphics mode, or of all.</summary>
+    internal static byte[] GroundOf(TerrainState state, GraphicsMode mode, TileRect? corners = null)
+    {
+        var (terrain, cliffs) = (state.NeedGround().Terrain, state.CliffsIn(mode).Tiles);
+        var shadows = mode == GraphicsMode.Sd
+            ? BakedShadows.With(state.Ground!.Shadows, state.Grid!, CastOn(state, corners), state.LooksIn(mode))
+            : state.Ground!.Shadows;
+        return GroundBytes.Write(state.Grid!, TileLayers.From(terrain, state.TexturesIn(mode), cliffs), cliffs, shadows, corners);
+    }
+
+    // The shadows cast on some corners by what stands on them or near them.
+    private static IReadOnlyList<CastShadow> CastOn(TerrainState state, TileRect? corners)
+    {
+        var near = corners?.Wider(BakedShadows.Furthest);
+        var things = new PlacedThings(state.LooksIn(GraphicsMode.Sd), state.Grid, state.Ground?.Cells);
+        foreach (var (number, thing) in state.Things.All)
+        {
+            var (column, row) = state.Ground!.TileAt(thing.Position.X, thing.Position.Y);
+            if (near?.Holds(column, row) != false)
+            {
+                things.Of(number, thing);
+            }
+        }
+
+        return things.Cast;
     }
 }

@@ -72,17 +72,16 @@ function joinBlocks(cells: Uint8Array, count: number, step: number, lines: numbe
 }
 
 /**
- * Every pathing cell's two bytes, row 0 at the bottom: 255 in a baked shadow, and 255 dark; where they lie in `blocks`, as
- * Classic's do, those at the blocks' edges have the mean of the cells that meet there.
+ * How many pathing cells there are, and every one's two bytes, row 0 at the bottom: 255 in a baked shadow, and 255 dark; where
+ * they lie in `blocks`, as Classic's do, those at the blocks' edges have the mean of the cells that meet there.
  */
 export function darkCells(
   terrain: Pick<Terrain, "columns" | "rows" | "tiles" | "shadows">,
   blocks: boolean,
-): Uint8Array {
+): { across: number; down: number; cells: Uint8Array } {
   const across = Math.max(terrain.columns - 1, 0);
-  const down = Math.max(terrain.rows - 1, 0);
   const width = across * quartersAcross;
-  const height = down * quartersAcross;
+  const height = Math.max(terrain.rows - 1, 0) * quartersAcross;
   const cells = new Uint8Array(width * height * 2);
   for (const [cell, shadow] of terrain.shadows.entries()) cells[cell * 2] = shadow;
   for (const [tile, flags] of terrain.tiles.entries()) {
@@ -99,7 +98,7 @@ export function darkCells(
     joinBlocks(cells, width, 1, height, width);
     joinBlocks(cells, height, width, width, 1);
   }
-  return cells;
+  return { across: width, down: height, cells };
 }
 
 /** The uniforms `darkGlsl` reads. */

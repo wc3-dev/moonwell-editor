@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { tick } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { connect } from "../bridge/index.ts";
+import { answered, FakeCore } from "../bridge/testing.ts";
+import type { ModelHost, ModelState, ShownModel } from "../mapView/index.ts";
+import { settings } from "../settings/index.ts";
+import { useFolder } from "../settings/testing.ts";
+import ModelPreview from "./ModelPreview.svelte";
+
+/** In place of what draws: what it was asked for, and what it tells. */
+class View {
+  static last: View;
+  readonly canvas = document.createElement("canvas");
+  readonly shown: ShownModel[] = [];
+  readonly attach = () => () => {
+    this.closed = true;
+  };
+  readonly play = vi.fn();
+  readonly turn = vi.fn();
+  readonly lower = vi.fn();
+  player = -1;
+  closed = false;
+  constructor(readonly host: ModelHost) {
+    View.last = this;
+  }
+  show(shown: ShownModel): void {
+    this.shown.push(shown);
+  }
+}
+vi.mock("../mapView/index.ts", () => ({
+  get ModelView() {
+    return View;
+  },
+}));
+
+const shows: ModelState = {
+  status: "shows",
+  animations: ["Stand", "", "Death"],
+  playing: 0,
+  missing: [],
+  turning: true,
+  lifted: false,
+};
+const tell = async (state: Partial<ModelState>) => {
+  View.last.host.changed({ ...shows, ...state });
+  await tick();
+};
+
+beforeEach(() => {
+  useFolder();
+  connect(new FakeCore(() => answered()));
+});
+afterEach(cleanup);
+
+const show = (more: { texture?: string; choices?: boolean } = {}) =>
+  render(ModelPreview, { path: "Tree.mdl", size: 240, ...more });
+const button = (name: string) => screen.queryByRole("button", { name });
+
+describe("a model's preview", () => {
+  it("shows the model as the graphics mode has it, and loads it anew when that is another", async () => {
+    const { rerender, unmount } = show({ texture: "_" });
+    await tick();
+    settings.graphicsMode = "sd";
+    await tick();
+    await rerender({ path: "Tree.mdl", size: 300, texture: "Bark.blp" });
+    expect(View.last.shown).toEqual([
+      { path: "Tree.mdl", mode: "de", texture: null },
+      { path: "Tree.mdl", mode: "sd", texture: null },
+      { path: "Tree.mdl", mode: "sd", texture: "Bark.blp" },
+    ]);
+    expect(View.last.host.file("A b.blp", "hd")).toMatch(/assets\/file\?path=A\+b.blp&mode=hd/);
+    unmount();
+    expect(View.last.closed).toBe(true);
+  });
+
+  it("says why it shows none, and which textures it misses", async () => {
+    show();
+    expect(screen.getByText("Loading model…")).toBeTruthy();
+    await tell({ status: "notFound" });
+    expect(screen.getByRole("alert").textContent?.trim()).toBe("No model at that path");
+    await tell({ missing: ["A.blp", "B.blp"] });
+    expect(screen.getByText("2 textures missing").title).toBe("A.blp\nB.blp");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("can be turned and put down again once the user has moved it", async () => {
+    show();
+    await tell({});
+    expect([button("Turn the model again"), button("Put the model back at its height")]).toEqual([
+      null,
+      null,
+    ]);
+    await tell({ turning: false, lifted: true });
+    await fireEvent.click(button("Turn the model again") as Element);
+    await fireEvent.click(button("Put the model back at its height") as Element);
+    expect(View.last.turn).toHaveBeenCalledOnce();
+    expect(View.last.lower).toHaveBeenCalledOnce();
+  });
+
+  it("starts in the settings' team colour, and takes another", async () => {
+    useFolder({ settings: '{"objects.teamColor": "teal"}' });
+    show({ choices: true });
+    await tell({});
+    expect(View.last.player).toBe(2);
+    await fireEvent.click(button("Team colour") as Element);
+    await fireEvent.click(await screen.findByRole("radio", { name: "Player 2: Blue" }));
+    expect(View.last.player).toBe(1);
+    settings.teamColor = "purple";
+    await tick();
+    expect(View.last.player).toBe(3);
+  });
+
+  it("lists the model's animations", async () => {
+    show({ choices: true });
+    const box = screen.getByRole("combobox", { name: "Animation" });
+    expect(box.textContent?.trim()).toBe("Animations…");
+    await tell({ playing: 1 });
+    expect(box.textContent?.trim()).toBe("Animation 1");
+    await tell({ animations: [], playing: -1 });
+    expect(box.textContent?.trim()).toBe("No animations");
+  });
+});

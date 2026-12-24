@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace MoonwellEditor.Bridge;
 
-/// <summary>The arguments of a command that takes none.</summary>
+/// <summary>The arguments of a command that takes none, and what an event carries that has nothing more to say.</summary>
 public sealed record NoArgs;
 
 /// <summary>

@@ -8,13 +8,13 @@ namespace MoonwellEditor.Session;
 /// </summary>
 /// <param name="parts">Makes a map's parts, in the order a save writes them (see <see cref="OpenMap(IMapStore, Func{OpenMap, IReadOnlyList{IMapPart}}, Func{int}?)"/>).</param>
 /// <param name="dialogs">Asks the user for a map; null where there is no window.</param>
-/// <param name="startup">The map the program was started with; null for none.</param>
+/// <param name="startup">Finds the map to open first, once a page asks; null for none.</param>
 public sealed class MapSubject(
-    Func<OpenMap, IReadOnlyList<IMapPart>> parts, IDialogs? dialogs = null, string? startup = null) : Subject("map")
+    Func<OpenMap, IReadOnlyList<IMapPart>> parts, IDialogs? dialogs = null, Func<string?>? startup = null) : Subject("map")
 {
     private readonly Event<MapState> _changed = new("changed");
     private OpenMap? _map;
-    private string? _startup = startup;
+    private Func<string?>? _startup = startup;
     private int _version;
 
     /// <summary>Raised after another map was opened, or the open one was read again, on the thread it ran on.</summary>
@@ -126,20 +126,22 @@ public sealed class MapSubject(
     // Given once, so a page that is loaded again does not open it again.
     private string? TakeStartup()
     {
-        var map = _startup;
+        var first = _startup;
         _startup = null;
-        return map;
+        return first?.Invoke();
     }
 
     private static MapInfo InfoOf(OpenMap map)
     {
         var store = map.Store;
-        var header = MapFiles.OnDisk(() => MapOptions.Header(store));
+        var (header, options) = MapFiles.OnDisk(() => (MapOptions.Header(store), MapOptions.Read(store)));
         return new MapInfo(
             Path.GetFileName(Path.TrimEndingDirectorySeparator(store.Path)),
             store.Path,
             store.IsArchive,
             header is { } known ? map.Strings.Shown(known.Name) : null,
+            header?.Expansion,
+            options,
             map.Problems);
     }
 }
@@ -162,8 +164,11 @@ public sealed record ReloadArgs(bool Discard = false);
 /// <param name="Path">The map folder's or the archive file's full path.</param>
 /// <param name="Archive">True for an archive (<c>.w3x</c>, <c>.w3m</c>), false for a folder.</param>
 /// <param name="Title">The map's name from its info file (Scenario > Map Properties); null when it has none.</param>
+/// <param name="Expansion">True for a Frozen Throne map, false for a Reign of Chaos one; null when its info file does not say.</param>
+/// <param name="Options">Its game data option; null when its info file does not say.</param>
 /// <param name="Problems">What was wrong with its files.</param>
-public sealed record MapInfo(string Name, string Path, bool Archive, string? Title, IReadOnlyList<string> Problems);
+public sealed record MapInfo(
+    string Name, string Path, bool Archive, string? Title, bool? Expansion, MapOptions? Options, IReadOnlyList<string> Problems);
 
 /// <summary>The open map and where it stands, for a page that was loaded again.</summary>
 /// <param name="Map">The open map, as <c>map.open</c> gave it.</param>

@@ -6,15 +6,13 @@
  */
 import { groundRules, pathingRules } from "../../bridge/index.ts";
 import type { GridSize, PathingView } from "../layers.ts";
+import type { PathingCells } from "../shown.ts";
 import { byteTexture } from "./program.ts";
 
 const { cellSize, notWalkable, notFlyable, notBuildable, notFloatable } = pathingRules;
 const { tileSize } = groundRules;
 /** World Editor's large grid. */
 const large = 512;
-
-/** The map's pathing (`/terrain/pathing`): a byte a cell, row by row from the bottom left, its bits `pathingRules`'. */
-export type PathingCells = { columns: number; rows: number; cells: Uint8Array };
 
 /** Reads the core's bytes of the pathing; null when there is none. */
 export function readPathing(buffer: ArrayBuffer): PathingCells | null {

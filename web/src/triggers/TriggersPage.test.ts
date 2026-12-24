@@ -1,0 +1,373 @@
+// @vitest-environment jsdom
+import { EditorView } from "@codemirror/view";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { answered, refused } from "../bridge/testing.ts";
+import { sendTyped } from "../controls/index.ts";
+import { aMoment, drag, items, pickFromMenu, rowOf, showCards, showTriggers } from "./testing.ts";
+
+afterEach(cleanup);
+
+const isSelected = async (name: string) =>
+  expect((await rowOf(name)).getAttribute("aria-selected")).toBe("true");
+const gone = (name: string) =>
+  waitFor(() => expect(screen.queryByRole("treeitem", { name })).toBeNull());
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const nameBox = () => screen.findByRole<HTMLInputElement>("textbox", { name: "Name" });
+
+describe("the tree", () => {
+  it("has the map's own script selected at first, with its text", async () => {
+    await showTriggers();
+    await isSelected("Map Script");
+    await screen.findByRole("heading", { name: "Map Script" });
+    expect(screen.getByRole("textbox", { name: "Script" }).textContent).toBe("// head");
+  });
+
+  it("shows the cards of the category that what is selected is in", async () => {
+    const { map } = await showCards();
+    screen.getByTitle("Unit - Kill Unit");
+    expect(map.asked("cards")).toEqual([{ category: 1 }]);
+    await fireEvent.click(await rowOf("Note"));
+    await aMoment();
+    expect(map.asked("cards")).toHaveLength(1);
+  });
+
+  it("closes a category with its arrow, which selects nothing", async () => {
+    await showTriggers();
+    await fireEvent.click(button("Close Setup"));
+    await gone("Start");
+    await isSelected("Map Script");
+    await fireEvent.click(button("Open Setup"));
+    await rowOf("Start");
+  });
+
+  it("has what the filter matches, until Esc", async () => {
+    await showTriggers();
+    const filter = screen.getByRole("textbox", { name: "Filter triggers" });
+    await fireEvent.input(filter, { target: { value: "Old" } });
+    await gone("Start");
+    await rowOf("Old");
+    await fireEvent.keyDown(filter, { key: "Escape" });
+    await rowOf("Start");
+  });
+
+  it("goes along its rows with the arrow keys, and opens and closes a category", async () => {
+    await showTriggers();
+    const tree = screen.getByRole("tree");
+    await fireEvent.keyDown(tree, { key: "ArrowDown" });
+    await isSelected("Setup");
+    await fireEvent.keyDown(tree, { key: "ArrowLeft" });
+    await gone("Start");
+    await fireEvent.keyDown(tree, { key: "ArrowRight" });
+    await rowOf("Start");
+    await fireEvent.keyDown(tree, { key: "ArrowDown" });
+    await isSelected("Start");
+    await fireEvent.keyDown(tree, { key: "ArrowUp" });
+    await isSelected("Setup");
+  });
+
+  it("goes to the category of what was selected when that is gone, else to the map's script", async () => {
+    const { map } = await showCards();
+    map.change({ items: items.filter(({ id }) => id !== 2) });
+    await waitFor(() => isSelected("Setup"));
+    screen.getByRole("group", { name: "Spell" });
+    map.change({ items: items.filter(({ id, parent }) => id !== 1 && parent !== 1) });
+    await waitFor(() => isSelected("Map Script"));
+    await screen.findByRole("heading", { name: "Map Script" });
+  });
+
+  it("is as the user left it when the page comes back, and anew for another map", async () => {
+    const { map, subject } = await showCards();
+    const { editor } = subject.page.view.props as { editor: { item: { name: string } } };
+    map.open("A");
+    await waitFor(() => expect(editor.item?.name).toBe("Start"));
+    map.open("B");
+    await waitFor(() => expect(editor.item?.name).toBe("Arena"));
+  });
+});
+
+describe("making", () => {
+  it("puts a new item in the category selected, and selects it", async () => {
+    const { map } = await showCards();
+    map.answers.add = () => {
+      map.tree = { ...map.tree, items: [...items, { ...items[2], id: 9, name: "New" } as never] };
+      return answered(9);
+    };
+    await fireEvent.click(button("New Trigger"));
+    await waitFor(() => expect(map.asked("add")).toEqual([{ kind: "trigger", parent: 1 }]));
+    await waitFor(() => isSelected("New"));
+  });
+
+  it("puts it at the top while the map's script is selected", async () => {
+    const { map } = await showTriggers();
+    await fireEvent.click(button("New Category"));
+    await waitFor(() => expect(map.asked("add")).toEqual([{ kind: "category", parent: 0 }]));
+  });
+
+  it("gives a new variable the next free name", async () => {
+    const { map } = await showTriggers();
+    await fireEvent.click(button("New Variable"));
+    const variable = {
+      name: "Variable_002",
+      type: "integer",
+      isArray: false,
+      size: 1,
+      initial: "",
+    };
+    await waitFor(() => expect(map.asked("addVariable")).toEqual([{ parent: 0, variable }]));
+  });
+
+  it("says why the core refused", async () => {
+    const { map } = await showTriggers({ add: () => refused("badPlace", "No room.") });
+    await fireEvent.click(button("New Trigger"));
+    await waitFor(() => expect(map.said).toEqual([{ text: "No room.", warn: true }]));
+    await isSelected("Map Script");
+  });
+});
+
+describe("renaming", () => {
+  async function renames(name: string): Promise<HTMLInputElement> {
+    await fireEvent.contextMenu(await rowOf(name));
+    await pickFromMenu(/^Rename/);
+    return nameBox();
+  }
+
+  it("takes the name typed, after Enter", async () => {
+    const { map } = await showTriggers();
+    const box = await renames("Start");
+    box.value = " Begin ";
+    await fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(map.asked("rename")).toEqual([{ id: 2, name: "Begin" }]));
+    expect(document.activeElement).toBe(screen.getByRole("tree"));
+  });
+
+  it("sends nothing after Esc, nor for the same name", async () => {
+    const { map } = await showTriggers();
+    let box = await renames("Start");
+    box.value = "Begin";
+    await fireEvent.keyDown(box, { key: "Escape" });
+    box = await renames("Start");
+    await fireEvent.keyDown(box, { key: "Enter" });
+    await aMoment();
+    expect(map.asked("rename")).toEqual([]);
+  });
+
+  it("starts with its key where the user is: in the row, or on the card", async () => {
+    const { command } = await showCards();
+    const rename = command("rename");
+    expect(rename.ready?.()).toBe(true);
+    rename.run();
+    const inRow = await nameBox();
+    expect(inRow.closest('[role="treeitem"]')).not.toBeNull();
+    await fireEvent.keyDown(inRow, { key: "Escape" });
+    await fireEvent.pointerDown(screen.getByRole("group", { name: "Start" }));
+    rename.run();
+    const onCard = await nameBox();
+    expect(onCard.closest('[role="group"]')).not.toBeNull();
+  });
+});
+
+describe("deleting", () => {
+  it("asks first", async () => {
+    const { map, command } = await showCards();
+    command("deleteObject").run();
+    const dialog = within(await screen.findByRole("dialog"));
+    dialog.getByText("Delete Start?");
+    await fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    command("deleteObject").run();
+    const again = within(await screen.findByRole("dialog"));
+    await fireEvent.click(again.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(map.asked("delete")).toEqual([{ id: 2 }]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says that all of a category goes", async () => {
+    await showTriggers();
+    await fireEvent.contextMenu(await rowOf("Other"));
+    await pickFromMenu(/^Delete/);
+    await screen.findByText("Delete Other and everything in it?");
+  });
+
+  it("has nothing to do with the map's own script, nor on the grid with no card selected", async () => {
+    const { command } = await showTriggers();
+    const { ready } = command("deleteObject");
+    expect(ready?.()).toBe(false);
+    await fireEvent.click(await rowOf("Setup"));
+    expect(ready?.()).toBe(true);
+    await fireEvent.pointerDown(await screen.findByRole("region", { name: "Cards" }));
+    expect(ready?.()).toBe(false);
+  });
+});
+
+describe("the menu of a row", () => {
+  const entry = (name: string | RegExp) => screen.queryByRole("menuitem", { name });
+
+  it("makes things, and only opens the map's own script besides", async () => {
+    const { map, scripts } = await showTriggers();
+    await fireEvent.contextMenu(await rowOf("Map Script"));
+    await screen.findByRole("menuitem", { name: "New Trigger" });
+    expect([entry(/^Rename/), entry(/^Delete/)]).toEqual([null, null]);
+    await pickFromMenu("Open in Script Editor");
+    expect([map.shown, scripts.shown?.id]).toEqual([["showScripts"], 0]);
+  });
+
+  it("opens a script, as a double click on it does, and nothing else", async () => {
+    const { scripts } = await showTriggers();
+    await fireEvent.dblClick(await rowOf("Start"));
+    expect(scripts.empty).toBe(true);
+    await fireEvent.dblClick(await rowOf("Spell"));
+    expect(scripts.shown?.id).toBe(3);
+    await fireEvent.contextMenu(await rowOf("Start"));
+    await screen.findByRole("menuitem", { name: "New Trigger" });
+    expect(entry("Open in Script Editor")).toBeNull();
+  });
+
+  it("shows the keys, and opens with the keyboard's own at the row selected", async () => {
+    await showTriggers();
+    await fireEvent.click(await rowOf("Start"));
+    await fireEvent.contextMenu(screen.getByRole("tree"), { button: 0 });
+    await screen.findByRole("menuitem", { name: "Rename F2" });
+    screen.getByRole("menuitem", { name: "Delete Delete" });
+  });
+});
+
+describe("triggers that cannot be edited", () => {
+  const problem = "They have functions the game does not know.";
+
+  it("say why, and nothing can be made, renamed, moved or deleted", async () => {
+    const { command } = await showCards({}, { problem });
+    screen.getByText(problem);
+    for (const name of ["New Trigger", "New Variable", "Initially on"]) {
+      expect(screen.getAllByRole<HTMLButtonElement>("button", { name })[0]?.disabled).toBe(true);
+    }
+    expect(command("deleteObject").ready?.()).toBe(false);
+    expect((await rowOf("Start")).getAttribute("draggable")).toBe("false");
+    await fireEvent.contextMenu(await rowOf("Start"));
+    const rename = await screen.findByRole("menuitem", { name: /^Rename/ });
+    expect(rename.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("show their scripts, which can be selected and not typed in", async () => {
+    await showTriggers({}, { problem });
+    const script = await screen.findByRole("textbox", { name: "Script" });
+    expect(EditorView.findFromDOM(script)?.state.readOnly).toBe(true);
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment" }).disabled).toBe(
+      true,
+    );
+  });
+});
+
+describe("dragging a row", () => {
+  async function drags(name: string, onto: string, y: number) {
+    const [from, to] = [await rowOf(name), await rowOf(onto)];
+    await drag(from, "dragstart");
+    await drag(to, "dragover", y);
+    await drag(to, "drop", y);
+  }
+
+  it("into a category moves it to the end there", async () => {
+    const { map } = await showTriggers();
+    await drags("Start", "Other", 20);
+    await waitFor(() => expect(map.asked("move")).toEqual([{ id: 2, parent: 6, index: 1 }]));
+  });
+
+  it("before another moves it there", async () => {
+    const { map } = await showTriggers();
+    await drags("Note", "Start", 2);
+    await waitFor(() => expect(map.asked("move")).toEqual([{ id: 4, parent: 1, index: 0 }]));
+  });
+
+  it("into a closed category opens it", async () => {
+    await showTriggers();
+    await fireEvent.click(button("Close Other"));
+    await gone("Old");
+    await drags("Start", "Other", 20);
+    await rowOf("Old");
+  });
+
+  it("that rests on a closed category opens it", async () => {
+    await showTriggers();
+    await fireEvent.click(button("Close Other"));
+    await gone("Old");
+    await drag(await rowOf("Start"), "dragstart");
+    await drag(await rowOf("Other"), "dragover", 20);
+    await waitFor(() => rowOf("Old"), { timeout: 2000 });
+  });
+
+  it("is not for the map's own script", async () => {
+    await showTriggers();
+    expect((await rowOf("Map Script")).getAttribute("draggable")).toBe("false");
+  });
+});
+
+describe("the map's own script", () => {
+  async function typesComment(text: string) {
+    const comment = await screen.findByRole("textbox", { name: "Comment" });
+    await fireEvent.input(comment, { target: { value: text } });
+    return comment;
+  }
+
+  it("sends its comment when the box is left, and its code by itself", async () => {
+    const { map } = await showTriggers();
+    await fireEvent.change(await typesComment("New top"));
+    await waitFor(() => expect(map.asked("setHeader")).toEqual([{ comment: "New top" }]));
+    const script = screen.getByRole("textbox", { name: "Script" });
+    EditorView.findFromDOM(script)?.dispatch({ changes: { from: 0, insert: "// new\n" } });
+    await fireEvent.blur(script);
+    await waitFor(() => expect(map.asked("setHeader")[1]).toEqual({ code: "// new\n// head" }));
+  });
+
+  it("sends what is typed when a save asks", async () => {
+    const { map } = await showTriggers();
+    await typesComment("New top");
+    sendTyped();
+    await waitFor(() => expect(map.asked("setHeader")).toEqual([{ comment: "New top" }]));
+  });
+
+  it("shows what an undo made of it, which is no edit", async () => {
+    const { map } = await showTriggers();
+    const script = await screen.findByRole("textbox", { name: "Script" });
+    map.change({ headerCode: "// undone", headerComment: "Older" });
+    // In the same editor, which has the cursor where it was.
+    await waitFor(() => expect(script.textContent).toBe("// undone"));
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment" }).value).toBe(
+      "Older",
+    );
+    sendTyped();
+    expect(map.asked("setHeader")).toEqual([]);
+  });
+
+  it("opens in the Script Editor", async () => {
+    const { scripts } = await showTriggers();
+    await fireEvent.click(await screen.findByRole("button", { name: "Open in Script Editor" }));
+    expect(scripts.shown?.id).toBe(0);
+  });
+});
+
+describe("the page", () => {
+  it("says why the triggers cannot be shown", async () => {
+    await showTriggers({ catalog: () => refused("noCatalog", "Point to Warcraft III first.") });
+    await screen.findByText("Point to Warcraft III first.");
+  });
+
+  it("counts what is changed for the save's list", async () => {
+    const { subject } = await showTriggers();
+    const state = (changes: number) => ({
+      dirty: changes > 0,
+      canUndo: false,
+      canRedo: false,
+      parts: { triggers: { version: 1, changes } },
+    });
+    const texts = [0, 1, 3].map((changes) => subject.changed?.(state(changes)));
+    expect(texts).toEqual(["", "1 item in the triggers", "3 items in the triggers"]);
+  });
+
+  it("shows no more once it is gone, and sends what was typed on it", async () => {
+    const { map } = await showTriggers();
+    const comment = await screen.findByRole("textbox", { name: "Comment" });
+    await fireEvent.input(comment, { target: { value: "Last" } });
+    cleanup();
+    await vi.waitFor(() => expect(map.asked("setHeader")).toEqual([{ comment: "Last" }]));
+  });
+});

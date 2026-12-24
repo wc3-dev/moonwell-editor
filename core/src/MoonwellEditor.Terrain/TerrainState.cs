@@ -1,0 +1,259 @@
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
+using MoonwellEditor.Objects;
+using MoonwellEditor.TerrainRules;
+using War3Net.Build.Environment;
+using War3Net.Build.Info;
+using War3Net.Build.Widget;
+
+namespace MoonwellEditor.Terrain;
+
+/// <summary>
+/// The open map's terrain as it is now, and what the game makes of it, which is worked out when it is asked for and kept until
+/// the terrain changes. Only a <see cref="TerrainEdit"/> changes it.
+/// </summary>
+internal sealed class TerrainState
+{
+    private readonly IGameFiles _game;
+    private readonly ObjectsPart _objects;
+    private readonly Func<int> _objectsVersion;
+    private readonly Func<string, string?> _readOnly;
+    private readonly Dictionary<GraphicsMode, CliffModels> _cliffModels = [];
+    private readonly Dictionary<GraphicsMode, (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles)> _cliffs = [];
+    private readonly Dictionary<GraphicsMode, TerrainTextures> _textures = [];
+    private readonly Dictionary<GraphicsMode, TypeLooks> _looks = [];
+    private int _looksOf;
+    private TerrainGrid? _grid;
+    private MapWater? _water;
+
+    /// <summary>The terrain of a map's files.</summary>
+    /// <param name="files">The files.</param>
+    /// <param name="game">The game's files.</param>
+    /// <param name="objects">The map's objects.</param>
+    /// <param name="objectsVersion">A number that is another one once the objects have changed.</param>
+    /// <param name="readOnly">Says why a file cannot be written, by its name; null when it can.</param>
+    public TerrainState(
+        TerrainFiles files, IGameFiles game, ObjectsPart objects, Func<int> objectsVersion, Func<string, string?> readOnly)
+    {
+        _game = game;
+        _objects = objects;
+        _objectsVersion = objectsVersion;
+        _readOnly = readOnly;
+        Types = new GameTypes(game);
+        Info = files.Info;
+        Things = new Numbered<WidgetData>((files.Doodads?.Doodads ?? []).Concat<WidgetData>(files.Units?.Units ?? []));
+        Regions = new Numbered<Region>(files.Regions?.Regions ?? []);
+        Cameras = new Numbered<Camera>(files.Cameras?.Cameras ?? []);
+        if (files.Terrain is { } terrain)
+        {
+            // A pathing file of another size is not this terrain's: it is left as it is.
+            var fits = files.Pathing is { } pathing && pathing.Width == terrain.Width * Pathing.CellsAcross
+                && pathing.Height == terrain.Height * Pathing.CellsAcross && pathing.Cells.Count == pathing.Width * pathing.Height;
+            Ground = new Ground(terrain, fits ? [.. files.Pathing!.Cells.Select(cell => (byte)cell)] : null, files.Shadows);
+        }
+
+        Minimap = files.Bytes.GetValueOrDefault(TerrainFiles.MinimapName) is { } picture
+            && files.Bytes.GetValueOrDefault(MapPreviewIcons.FileName) is { } marks
+                ? new MinimapFiles(picture, marks)
+                : null;
+    }
+
+    /// <summary>The tiles, cliff types and weathers the game has.</summary>
+    public GameTypes Types { get; }
+
+    /// <summary>The ground; null for a map without a terrain file.</summary>
+    public Ground? Ground { get; private set; }
+
+    /// <summary>The map's info; null without the file.</summary>
+    public MapInfo? Info { get; set; }
+
+    /// <summary>The minimap's files; null without both.</summary>
+    public MinimapFiles? Minimap { get; set; }
+
+    /// <summary>The placed things, those of the doodad file first.</summary>
+    public Numbered<WidgetData> Things { get; }
+
+    /// <summary>The regions.</summary>
+    public Numbered<Region> Regions { get; }
+
+    /// <summary>The cameras.</summary>
+    public Numbered<Camera> Cameras { get; }
+
+    /// <summary>The ground's heights; null without a ground.</summary>
+    public TerrainGrid? Grid => Ground == null ? null : _grid ??= TerrainGrid.From(Ground.Terrain, MapWater.Height, Info);
+
+    /// <summary>Where the water is.</summary>
+    public MapWater MapWater => _water ??= Water.On(NeedGround().Terrain, _game);
+
+    /// <summary>The ground, for what cannot be done without one.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoTerrain"/>.</exception>
+    public Ground NeedGround()
+    {
+        NeedFile(MapEnvironment.FileName);
+        return Ground ?? throw new RefusedException(TerrainError.NoTerrain, Texts.Get("terrain.none"));
+    }
+
+    /// <summary>The map's info, for what cannot be done without it.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoInfo"/>.</exception>
+    public MapInfo NeedInfo()
+    {
+        NeedFile(MapInfo.FileName);
+        return Info ?? throw new RefusedException(TerrainError.NoInfo, Texts.Get("terrain.noInfo"));
+    }
+
+    /// <summary>
+    /// Refuses to change what is in a file that a save could not write, or that could not be read, as the save would lose what it
+    /// holds.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.TerrainFile"/>.</exception>
+    public void NeedFile(string name)
+    {
+        if (_readOnly(name) is { } why)
+        {
+            throw new RefusedException(TerrainError.TerrainFile, why);
+        }
+    }
+
+    /// <summary>The cliff and ramp models of the ground in a graphics mode, and the tiles they cover.</summary>
+    public (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles) CliffsIn(GraphicsMode mode)
+    {
+        if (!_cliffs.TryGetValue(mode, out var cliffs))
+        {
+            if (!_cliffModels.TryGetValue(mode, out var models))
+            {
+                models = _cliffModels[mode] = new CliffModels(_game, mode);
+            }
+
+            cliffs = _cliffs[mode] = Cliffs.Of(NeedGround().Terrain, models);
+        }
+
+        return cliffs;
+    }
+
+    /// <summary>The ground's textures in a graphics mode.</summary>
+    public TerrainTextures TexturesIn(GraphicsMode mode)
+    {
+        if (!_textures.TryGetValue(mode, out var textures))
+        {
+            textures = _textures[mode] = TerrainTextures.Read(NeedGround().Terrain, _game, mode);
+        }
+
+        return textures;
+    }
+
+    /// <summary>What the types of things look like in a graphics mode, as the map's objects are now.</summary>
+    public TypeLooks LooksIn(GraphicsMode mode)
+    {
+        if (_looksOf != _objectsVersion())
+        {
+            _looks.Clear();
+            _looksOf = _objectsVersion();
+        }
+
+        if (!_looks.TryGetValue(mode, out var looks))
+        {
+            looks = _looks[mode] = new TypeLooks(_objects, _game, mode, Ground == null ? null : ((char)Ground.Terrain.Tileset).ToString());
+        }
+
+        return looks;
+    }
+
+    /// <summary>A placed thing.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoThing"/>.</exception>
+    public WidgetData Need(int thing) => Things.Find(thing)
+        ?? throw new RefusedException(TerrainError.NoThing, Texts.Get("terrain.noThing", ("number", thing)));
+
+    /// <summary>What placing things goes by.</summary>
+    public ThingTypes Placing => new(LooksIn(GraphicsMode.Sd));
+
+    /// <summary>The number of a player's start location; null without one.</summary>
+    public int? StartOf(int player) => Things.All
+        .Where(each => each.Value.IsStart() && ((UnitData)each.Value).OwnerId == player).Select(each => (int?)each.Key).FirstOrDefault();
+
+    /// <summary>The creation number the next new thing gets, which is its own in its file.</summary>
+    /// <param name="doodad">Whether it is a doodad or destructable, else a unit, an item or a start location.</param>
+    public int NextCreation(bool doodad) => Things.All.Values
+        .Where(thing => thing is DoodadData == doodad).Select(thing => thing.CreationNumber).DefaultIfEmpty(-1).Max() + 1;
+
+    /// <summary>What works out where units can walk, fly and build on the ground as it is now.</summary>
+    /// <param name="stamps">The pathing pictures on it, as many as matter.</param>
+    public Pathing PathingWith(IReadOnlyList<PathingStamp> stamps)
+    {
+        // Which tiles are cliffs to walk against is the same in every graphics mode.
+        var cliffs = _cliffs.Count > 0 ? _cliffs.Values.First() : CliffsIn(GraphicsMode.Sd);
+        var terrain = NeedGround().Terrain;
+        return new Pathing(
+            terrain, Info?.CameraBoundsComplements, Grid!, cliffs.Tiles, MapWater, Grounds(terrain), stamps);
+    }
+
+    /// <summary>The pathing cell each of a terrain's tiles makes where it is dry, in the order of its list.</summary>
+    public IReadOnlyList<byte> Grounds(MapEnvironment terrain) =>
+        [.. terrain.TerrainTypes.Select(type => Pathing.GroundOf(column => Types.OfTile(GameTypes.IdOf(type), column)))];
+
+    /// <summary>Puts another ground in the place of the map's.</summary>
+    public void SetGround(Ground ground)
+    {
+        Ground = ground;
+        _water = null;
+        _textures.Clear();
+        _looks.Clear();
+        HeightsChanged();
+        CliffsChanged();
+    }
+
+    /// <summary>Forgets the heights, for corners were changed.</summary>
+    public void HeightsChanged() => _grid = null;
+
+    /// <summary>Forgets the cliffs, for corners were changed that make them.</summary>
+    public void CliffsChanged() => _cliffs.Clear();
+
+    /// <summary>Puts back what a step of an edit changed, as it was before the step or after it.</summary>
+    public void Put(TerrainStep step, bool after)
+    {
+        if (step.Ground is { } ground && after)
+        {
+            SetGround(ground.After);
+        }
+
+        foreach (var (index, corner) in step.Corners)
+        {
+            Ground!.Terrain.TerrainTiles[index] = TerrainStep.Pick(corner, after);
+        }
+
+        foreach (var (index, cell) in step.Cells)
+        {
+            Ground!.Cells![index] = TerrainStep.Pick(cell, after);
+        }
+
+        if (step.Ground is { } whole && !after)
+        {
+            SetGround(whole.Before);
+        }
+
+        Put(Things, step.Things);
+        Put(Regions, step.Regions);
+        Put(Cameras, step.Cameras);
+        Info = step.Info is { } info ? TerrainStep.Pick(info, after) : Info;
+        Minimap = step.Minimap is { } minimap ? TerrainStep.Pick(minimap, after) : Minimap;
+        if (step.Corners.Count > 0 || step.Info != null)
+        {
+            HeightsChanged();
+        }
+
+        if (step.ChangesCliffs)
+        {
+            CliffsChanged();
+        }
+
+        void Put<T>(Numbered<T> all, Dictionary<int, Swap<T?>> changed)
+            where T : class
+        {
+            foreach (var (number, each) in changed)
+            {
+                all.Set(number, TerrainStep.Pick(each, after));
+            }
+        }
+    }
+}

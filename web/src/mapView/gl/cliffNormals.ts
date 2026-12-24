@@ -6,15 +6,16 @@
  * are the rules that give what the game shows (seen in 3.0.1).
  */
 import { groundRules } from "../../bridge/index.ts";
-import { slopes, type Terrain } from "../terrain.ts";
+import type { Terrain } from "../terrain.ts";
 import { instanceFloats } from "./batches.ts";
 
 const { tileSize } = groundRules;
 
-/** The copies of a cliff model: their matrices (see batches.ts) and its geosets' vertices. */
+/** The geosets' vertices of a cliff model, and its copies' matrices (see batches.ts), which differ only in their place. */
 export type CliffCopies = {
   instances: Float32Array;
-  count: number;
+  /** The numbers of the copies that count. */
+  copies: readonly number[];
   /** Whether its edges keep its model's normals (HD's city cliffs). */
   hard: boolean;
   geosets: { positions: Float32Array; normals: Float32Array }[];
@@ -30,65 +31,104 @@ function onGrid(at: number): boolean {
   return Math.abs(at - Math.round(at / tileSize) * tileSize) < 0.5;
 }
 
-/** Each geoset's normals, turned as its copies are: three numbers a vertex, copy after copy. */
-export function cliffNormals(cliffs: readonly CliffCopies[], terrain: Terrain): Float32Array[][] {
-  const falls = slopes(terrain);
-  const { columns, rows, left, bottom } = terrain;
-  // The sum of the normals at each place on a tile's edge, and which vertices take it: their array, their place in it.
-  const sums = new Map<number, [number, number, number]>();
-  const takers: { out: Float32Array; at: number; sum: [number, number, number] }[] = [];
-  const all = cliffs.map(({ instances, count, hard, geosets }) =>
-    geosets.map(({ positions, normals }) => {
-      const vertices = positions.length / 3;
-      const out = new Float32Array(count * vertices * 3);
-      for (let copy = 0; copy < count; copy++) {
-        const m = copy * instanceFloats;
-        const turn = (from: Float32Array, i: number, row: number) =>
-          (instances[m + row] ?? 0) * (from[i] ?? 0) +
-          (instances[m + 4 + row] ?? 0) * (from[i + 1] ?? 0) +
-          (instances[m + 8 + row] ?? 0) * (from[i + 2] ?? 0);
-        for (let vertex = 0; vertex < vertices; vertex++) {
-          const i = vertex * 3;
-          const at = (copy * vertices + vertex) * 3;
-          const x = turn(positions, i, 0) + (instances[m + 12] ?? 0) - left;
-          const y = turn(positions, i, 1) + (instances[m + 13] ?? 0) - bottom;
-          const [acrossX, acrossY] = [onGrid(x), onGrid(y)];
-          if (acrossX && acrossY) {
-            const column = Math.min(Math.max(Math.round(x / tileSize), 0), columns - 1);
-            const row = Math.min(Math.max(Math.round(y / tileSize), 0), rows - 1);
-            const corner = (row * columns + column) * 2;
-            out.set(
-              [(falls[corner] ?? 0) / (tileSize * 2), (falls[corner + 1] ?? 0) / (tileSize * 2), 1],
-              at,
-            );
-            continue;
+/** The vertices of a model that stands at a corner of the grid. */
+type Shape = {
+  /** Every vertex's normal, turned as the copies are. */
+  normals: Float32Array;
+  /** Those at a corner of the grid: their number, and how many columns and rows they lie from the model's place. */
+  corners: { vertex: number; column: number; row: number }[];
+  /** Those elsewhere on the edge of a tile: their number, and where they lie from there. */
+  edges: { vertex: number; x: number; y: number; z: number }[];
+};
+
+function shapeOf(
+  { instances, copies, hard }: CliffCopies,
+  { positions, normals }: CliffCopies["geosets"][number],
+): Shape {
+  const first = (copies[0] ?? 0) * instanceFloats;
+  const turned = (from: Float32Array, at: number, axis: number) =>
+    (instances[first + axis] ?? 0) * (from[at] ?? 0) +
+    (instances[first + 4 + axis] ?? 0) * (from[at + 1] ?? 0) +
+    (instances[first + 8 + axis] ?? 0) * (from[at + 2] ?? 0);
+  const shape: Shape = { normals: new Float32Array(normals.length), corners: [], edges: [] };
+  for (let vertex = 0; vertex < positions.length / 3; vertex++) {
+    const at = vertex * 3;
+    for (let axis = 0; axis < 3; axis++) shape.normals[at + axis] = turned(normals, at, axis);
+    const [x, y, z] = [
+      turned(positions, at, 0),
+      turned(positions, at, 1),
+      turned(positions, at, 2),
+    ];
+    if (onGrid(x) && onGrid(y)) {
+      const [column, row] = [Math.round(x / tileSize), Math.round(y / tileSize)];
+      shape.corners.push({ vertex, column, row });
+    } else if (!hard && (onGrid(x) || onGrid(y))) shape.edges.push({ vertex, x, y, z });
+  }
+  return shape;
+}
+
+/**
+ * Each geoset's normals, turned as its copies are: three numbers a vertex, one of the copies that count after another.
+ * @param falls How the ground falls at each corner (`slopes`).
+ */
+export function cliffNormals(
+  cliffs: readonly CliffCopies[],
+  { columns, rows, left, bottom }: Pick<Terrain, "columns" | "rows" | "left" | "bottom">,
+  falls: Float32Array,
+): Float32Array[][] {
+  // The sum of the normals at each place on a tile's edge, three numbers each, and which of them each vertex there takes.
+  const places = new Map<number, number>();
+  const sums: number[] = [];
+  const taking: { out: Float32Array; takes: Int32Array; edges: Shape["edges"]; size: number }[] =
+    [];
+  const all = cliffs.map((cliff) => {
+    const { instances, copies, geosets } = cliff;
+    return geosets.map((geoset) => {
+      const { normals, corners, edges } = shapeOf(cliff, geoset);
+      const size = normals.length;
+      const out = new Float32Array(copies.length * size);
+      const takes = new Int32Array(copies.length * edges.length);
+      for (const [nth, copy] of copies.entries()) {
+        const own = nth * size;
+        const x = (instances[copy * instanceFloats + 12] ?? 0) - left;
+        const y = (instances[copy * instanceFloats + 13] ?? 0) - bottom;
+        const z = instances[copy * instanceFloats + 14] ?? 0;
+        out.set(normals, own);
+        const [column, row] = [Math.round(x / tileSize), Math.round(y / tileSize)];
+        for (const corner of corners) {
+          const across = Math.min(Math.max(column + corner.column, 0), columns - 1);
+          const up = Math.min(Math.max(row + corner.row, 0), rows - 1);
+          const from = (up * columns + across) * 2;
+          const at = own + corner.vertex * 3;
+          out[at] = (falls[from] ?? 0) / (tileSize * 2);
+          out[at + 1] = (falls[from + 1] ?? 0) / (tileSize * 2);
+          out[at + 2] = 1;
+        }
+        for (const [index, edge] of edges.entries()) {
+          const flat = Math.round(x + edge.x) * 131072 + Math.round(y + edge.y);
+          const place = flat * 8192 + Math.round(z + edge.z) + 4096;
+          let sum = places.get(place);
+          if (sum === undefined) {
+            sum = sums.length;
+            sums.push(0, 0, 0);
+            places.set(place, sum);
           }
-          const normal: [number, number, number] = [
-            turn(normals, i, 0),
-            turn(normals, i, 1),
-            turn(normals, i, 2),
-          ];
-          if (hard || (!acrossX && !acrossY)) {
-            out.set(normal, at);
-            continue;
+          takes[nth * edges.length + index] = sum;
+          for (let axis = 0; axis < 3; axis++) {
+            sums[sum + axis] = (sums[sum + axis] ?? 0) + (normals[edge.vertex * 3 + axis] ?? 0);
           }
-          const z = turn(positions, i, 2) + (instances[m + 14] ?? 0);
-          const place = (Math.round(x) * 131072 + Math.round(y)) * 8192 + Math.round(z) + 4096;
-          let sum = sums.get(place);
-          if (sum) {
-            sum[0] += normal[0];
-            sum[1] += normal[1];
-            sum[2] += normal[2];
-          } else {
-            sum = normal;
-            sums.set(place, sum);
-          }
-          takers.push({ out, at, sum });
         }
       }
+      taking.push({ out, takes, edges, size });
       return out;
-    }),
-  );
-  for (const { out, at, sum } of takers) out.set(sum, at);
+    });
+  });
+  for (const { out, takes, edges, size } of taking) {
+    for (const [index, sum] of takes.entries()) {
+      const edge = index % edges.length;
+      const at = ((index - edge) / edges.length) * size + (edges[edge]?.vertex ?? 0) * 3;
+      for (let axis = 0; axis < 3; axis++) out[at + axis] = sums[sum + axis] ?? 0;
+    }
+  }
   return all;
 }

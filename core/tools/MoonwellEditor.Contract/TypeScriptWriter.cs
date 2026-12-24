@@ -77,7 +77,7 @@ public sealed class TypeScriptWriter(IReadOnlyList<Subject> subjects, DocComment
         });
         var tells = subject.Commands.Where(command => command.Told)
             .Select(command => $"{command.Name}: {Args(command.Args, At(command.Name))}");
-        var events = subject.Events.Select(each => $"{each.Name}: {Reference(each.Payload, Side.Answer, At(each.Name))}");
+        var events = subject.Events.Select(each => $"{each.Name}: {Payload(each, At(each.Name))}");
         var files = subject.Files.Select(file => $"{file.Name}: {Args(file.Args, At(file.Name))}");
         var errors = subject.Errors.Select(type => Reference(type, Side.Answer, subject.Name)).ToList();
         return Doc(docs.OfType(subject.GetType()), "  ")
@@ -99,6 +99,9 @@ public sealed class TypeScriptWriter(IReadOnlyList<Subject> subjects, DocComment
 
     private string Args(Type args, string path) =>
         args == typeof(NoArgs) ? "Record<string, never>" : Reference(args, Side.Argument, path);
+
+    private string Payload(Event each, string path) =>
+        each.Payload == typeof(NoArgs) ? "Record<string, never>" : Reference(each.Payload, Side.Answer, path);
 
     private string TypesOfRules(Type type)
     {
@@ -135,7 +138,8 @@ public sealed class TypeScriptWriter(IReadOnlyList<Subject> subjects, DocComment
             return Reference(inner, side, path);
         }
 
-        if (type == typeof(string))
+        // Bytes are in base 64.
+        if (type == typeof(string) || type == typeof(byte[]))
         {
             return "string";
         }
@@ -153,6 +157,12 @@ public sealed class TypeScriptWriter(IReadOnlyList<Subject> subjects, DocComment
         if (type.IsEnum)
         {
             return Declare(type, side, path);
+        }
+
+        // Any JSON.
+        if (type == typeof(JsonElement))
+        {
+            return "unknown";
         }
 
         var info = Options(side).GetTypeInfo(type);

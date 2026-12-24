@@ -1,48 +1,38 @@
 @layer properties, theme, base, components, utilities;
 @import "@fontsource-variable/google-sans";
+@import "@fontsource-variable/inter";
 @import "@fontsource-variable/jetbrains-mono";
 
-/* Kanagawa Dragon, the default theme (mdlsvensson, 2026-10-29). */
+/* The theme's colours are variables too, which the settings put on the page before anything shows. */
 :root {
-  /* The scroll bars and the boxes follow it: a light theme sets it to light. */
-  color-scheme: dark;
-  --background-base: #0d0c0c;
-  --background-panel: #181616;
-  --background-gutter: #0a0909;
-  --background-raised: #282727;
-  --background-hover: #282727;
-  --background-field: #090808;
-  --background-selection: #3a3f42;
-  --background-button: #4c5459;
-  --border-normal: #373636;
-  --border-faint: #2e2c2c;
-  --text-normal: #c5c9c5;
-  --text-soft: #b4b7b4;
-  --text-muted: #a6a9a6;
-  --text-faint: #737c73;
-  --accent-normal: #8ba4b0;
-  --accent-text: #8ea4a2;
-  --accent-background: #2d3032;
-  --state-changed: #c4b28a;
-  --state-warning: #c4746e;
-  --state-warning-background: #372726;
-  /* One colour per kind of object, for its icon and its name. */
-  --kind-unit: #8ba4b0;
-  --kind-item: #c4937c;
-  --kind-destructable: #8a9a7b;
-  --kind-doodad: #c4b28a;
-  --kind-ability: #8ea4a2;
-  --kind-buff: #a292a3;
-  --kind-upgrade: #c4746e;
-  /* Google Sans (mdlsvensson, 2026-11-01); ids and values are in JetBrains Mono. */
+  /* Google Sans (mdlsvensson, 2026-11-01); ids and values are in JetBrains Mono, and the game's tooltips in Inter. */
   --font-ui: "Google Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --font-tooltip: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* The cards of the trigger editor keep Apple's New York where Windows has it, and are in Inter where not (mdlsvensson,
+     2026-11-01). */
+  --font-cards:
+    "New York", "New York Small", "New York Medium", "Inter Variable", ui-sans-serif, system-ui,
+    sans-serif;
   --radius-ui: 3px;
   /* How deep the header bar's edge and a pressed button go. */
   --toolbar-depth: 45%;
   --pressed-top: 42%;
   --pressed-bottom: 24%;
   --pressed-shadow: rgb(0 0 0 / 0.45);
+}
+
+/* What the browser draws, such as a box's menu, is the scheme's. */
+:root[data-scheme="dark"] {
+  color-scheme: dark;
+}
+/* A light theme's header bar and pressed buttons are shaded less. */
+:root[data-scheme="light"] {
+  color-scheme: light;
+  --toolbar-depth: 16%;
+  --pressed-top: 14%;
+  --pressed-bottom: 7%;
+  --pressed-shadow: rgb(0 0 0 / 0.14);
 }
 
 html,
@@ -77,6 +67,41 @@ body {
   main {
     padding: 4px;
     gap: 4px;
+  }
+
+  /* Check boxes in the page's colours (mdlsvensson, 2026-10-27). */
+  input[type="checkbox"] {
+    appearance: none;
+    flex: none;
+    width: 13px;
+    height: 13px;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-ui);
+    background: var(--background-field);
+    cursor: pointer;
+  }
+  input[type="checkbox"]:hover {
+    border-color: var(--text-muted);
+  }
+  /* The tick is the text's colour cut out by its shape, so it follows the theme. */
+  input[type="checkbox"]:checked::before {
+    display: block;
+    height: 100%;
+    background: var(--text-normal);
+    mask:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+      center / 10px 10px no-repeat;
+    content: "";
+  }
+  input[type="checkbox"]:focus-visible {
+    outline: 1px solid var(--accent-text);
+    outline-offset: 1px;
+  }
+
+  input[type="range"] {
+    margin: 0;
+    accent-color: var(--accent-normal);
   }
 }
 
@@ -139,4 +164,91 @@ body {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--text-normal) 32%, transparent);
+}
+
+/*
+ * A dropdown's button and its list are one shape (mdlsvensson, 2026-11-01): the list opens flush on the button, as wide as it
+ * at least, and the two share a border, a background and the outer corners. It works on either side of the button, and
+ * Bits UI puts the side only on the list. Outside the layers, so it beats the button's own classes while open.
+ */
+.dropdown[aria-expanded="true"] {
+  border-color: var(--border-normal);
+  border-bottom-color: transparent;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+  background: var(--background-panel);
+}
+/* In the header it reaches the bottom edge, where its list starts, and keeps its icon where it was. */
+.toolbar .dropdown[aria-expanded="true"] {
+  align-self: stretch;
+  margin-block: 2.5px -1px;
+  border-bottom-width: 0;
+  padding-bottom: 7.5px;
+}
+.dropdown-list {
+  min-width: var(--bits-floating-anchor-width);
+  border-top-width: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.dropdown-list[data-side="top"] {
+  border-top-width: 1px;
+  border-top-left-radius: var(--radius-ui);
+  border-top-right-radius: var(--radius-ui);
+  border-bottom-width: 0;
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+body:has(.dropdown-list[data-side="top"]) .dropdown[aria-expanded="true"] {
+  border-top-color: transparent;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-color: var(--border-normal);
+  border-bottom-right-radius: var(--radius-ui);
+  border-bottom-left-radius: var(--radius-ui);
+}
+/*
+ * The header's menu and its button are one shape too (mdlsvensson, 2026-11-02). The list starts at the header's bottom edge,
+ * wider than the button and lined up with its right edge (a whole width, so the two edges meet), so it keeps its top
+ * edge but for the button's width, which a line of its own colour covers.
+ */
+.menu-list {
+  position: relative;
+  width: 248px;
+  border-top-right-radius: 0;
+}
+.menu-list::before {
+  position: absolute;
+  top: -1px;
+  right: 0;
+  width: calc(var(--bits-floating-anchor-width) - 2px);
+  height: 1px;
+  background: var(--background-panel);
+  content: "";
+}
+.dropdown-list [data-select-viewport] {
+  /* biome-ignore lint/complexity/noImportantStyles: Bits UI hides this scroll bar with !important. */
+  scrollbar-width: auto !important;
+}
+.dropdown-list [data-select-viewport]::-webkit-scrollbar {
+  /* biome-ignore lint/complexity/noImportantStyles: Bits UI hides this scroll bar with !important. */
+  display: block !important;
+}
+
+/*
+ * Windows' text cursor inverts what is under it, which over the page often comes out white: a light theme draws its own,
+ * dark with a light edge (mdlsvensson, 2026-11-02).
+ */
+:root[data-scheme="light"]
+  :is(
+    input:not([type="checkbox"], :disabled),
+    textarea:not(:disabled),
+    [contenteditable="true"],
+    .xterm:not(.enable-mouse-events, .xterm-cursor-pointer, .column-select.focus),
+    .monaco-editor:not(.mouse-default, .mouse-copy) .view-lines
+  ) {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='21'%3E%3Cpath d='M4 2.5h5M6.5 2.5v16M4 18.5h5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='square'/%3E%3Cpath d='M4 2.5h5M6.5 2.5v16M4 18.5h5' fill='none' stroke='%23000'/%3E%3C/svg%3E")
+    6 10,
+    text;
 }

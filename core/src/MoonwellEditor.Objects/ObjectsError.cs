@@ -20,4 +20,10 @@ public enum ObjectsError
 
     /// <summary>The kind or the object cannot be edited; the message says why.</summary>
     ReadOnly,
+
+    /// <summary>A new object's id is not four characters from <c>!</c> to <c>~</c>, or has a comma.</summary>
+    IdInvalid,
+
+    /// <summary>Another object of the kind has the id.</summary>
+    IdTaken,
 }

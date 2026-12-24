@@ -1,0 +1,79 @@
+namespace MoonwellEditor.Triggers;
+
+/// <summary>What the triggers need of the map they are in: how its objects are called, its texts, and what is on it.</summary>
+public interface IMapNames
+{
+    /// <summary>What is on the map and has a name of the user's: its regions, cameras and sounds.</summary>
+    IReadOnlyList<MapThing> Things { get; }
+
+    /// <summary>The name of an object; null when the kind has no such object.</summary>
+    string? ObjectName(ObjectKind kind, string id);
+
+    /// <summary>A text as the map shows it: a <c>TRIGSTR_n</c> as its strings file has it, any other as it is.</summary>
+    string Text(string text);
+}
+
+/// <summary>A thing on the map that a trigger can name.</summary>
+/// <param name="Type">Its type (<c>rect</c>).</param>
+/// <param name="ScriptName">Its name in the script, which a parameter holds (<c>gg_rct_Spawn_Point</c>).</param>
+/// <param name="Name">Its name (Spawn Point).</param>
+public sealed record MapThing(string Type, string ScriptName, string Name);
+
+/// <summary>The names the script gives what is on a map, and the triggers themselves.</summary>
+internal static class MapNames
+{
+    // How each begins, the type of what it names, and for placed things the kind of the object whose id follows.
+    private static readonly (string Prefix, string Type, ObjectKind? Kind)[] All =
+    [
+        ("gg_unit_", "unit", ObjectKind.Unit),
+        ("gg_item_", "item", ObjectKind.Item),
+        ("gg_dest_", "destructable", ObjectKind.Destructable),
+        ("gg_rct_", "rect", null),
+        ("gg_cam_", "camerasetup", null),
+        ("gg_snd_", "sound", null),
+        ("gg_trg_", "trigger", null),
+    ];
+
+    /// <summary>The type of what a name stands for; null for a name of another form.</summary>
+    public static string? TypeOf(string scriptName) => Match(scriptName)?.Type;
+
+    /// <summary>A thing's name as World Editor shows it: Spawn Point &lt;gen&gt;.</summary>
+    public static string Shown(string name) => name + " <gen>";
+
+    /// <summary>
+    /// What a name stands for as World Editor shows it: <c>gg_unit_hfoo_0001</c> is Footman 0001 &lt;gen&gt;. Null for a name of
+    /// another form.
+    /// </summary>
+    public static string? Shown(string scriptName, TriggerState state, IMapNames names)
+    {
+        if (Match(scriptName) is not { } match)
+        {
+            return null;
+        }
+
+        var name = scriptName[match.Prefix.Length..];
+        if (match.Kind is { } kind && name.LastIndexOf('_') is > 0 and var end)
+        {
+            return Shown($"{names.ObjectName(kind, name[..end]) ?? name[..end]} {name[(end + 1)..]}");
+        }
+
+        var thing = match.Type == "trigger"
+            ? state.Live.OfType<War3Net.Build.Script.TriggerDefinition>()
+                .FirstOrDefault(each => MapScript.TriggerNames.Trigger(each.Name) == scriptName)?.Name
+            : names.Things.FirstOrDefault(each => each.ScriptName == scriptName)?.Name;
+        return Shown(thing ?? name.Replace('_', ' '));
+    }
+
+    private static (string Prefix, string Type, ObjectKind? Kind)? Match(string scriptName)
+    {
+        foreach (var each in All)
+        {
+            if (scriptName.StartsWith(each.Prefix, StringComparison.Ordinal))
+            {
+                return each;
+            }
+        }
+
+        return null;
+    }
+}

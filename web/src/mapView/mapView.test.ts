@@ -1,19 +1,26 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlacedThing, Scene } from "../bridge/index.ts";
-import type { Shown } from "./gl/renderer.ts";
+import type { PlacedThing, Scene, TerrainChanges } from "../bridge/index.ts";
 import { allLayers } from "./layers.ts";
 import { MapView } from "./mapView.ts";
-import { footman, terrainBytes } from "./testing.ts";
+import type { Changed, Shown } from "./shown.ts";
+import { cameraMark, footman, regionMark, terrainBytes } from "./testing.ts";
 
 /** Stands in for what draws: it says what it was made with, and what it was told since. */
-type Drawer = { shown: Shown; near: [number, number]; told: string[]; frames: number };
+type Drawer = {
+  shown: Shown;
+  near: [number, number];
+  told: string[];
+  taken: Changed[];
+  frames: number;
+};
 const drawers = vi.hoisted((): Drawer[] => []);
 const under = vi.hoisted(() => ({ number: 0 }));
 
 vi.mock("./gl/renderer.ts", () => ({
   MapRenderer: class {
     readonly told: string[] = [];
+    readonly taken: Changed[] = [];
     readonly moving = false;
     frames = 0;
     constructor(
@@ -25,7 +32,7 @@ vi.mock("./gl/renderer.ts", () => ({
       drawers.push(this);
     }
     update = (part: string) => this.told.push(part);
-    updateThings = async () => this.told.push("things");
+    take = async (changed: Changed) => this.taken.push(changed);
     draw = () => this.frames++;
     pickAt = () => under.number;
     picture = () => null;
@@ -58,16 +65,29 @@ const ground = terrainBytes(5, 5, () => 0);
 const flat = (change: Partial<Scene> = {}) =>
   ({
     mode: "de",
+    tileset: "L",
     columns: 5,
     rows: 5,
     left: 0,
     bottom: 0,
+    cliffs: [],
     regions: [],
     cameras: [],
     ...change,
   }) as Scene;
 const start = (player: number, x: number, y: number) =>
   footman({ kind: "startLocation", player, x, y });
+/** What `terrain.changes` says when only these things are others. */
+const changed = (things: PlacedThing[]) =>
+  ({
+    ground: null,
+    cliffs: null,
+    pathing: null,
+    regions: null,
+    cameras: null,
+    gone: [],
+    things,
+  }) as unknown as TerrainChanges;
 const at = () => [view.camera.x, view.camera.y];
 function drawer(): Drawer {
   const last = drawers.at(-1);
@@ -99,6 +119,19 @@ describe("the camera", () => {
     expect(view.camera.z).toBe(300);
   });
 
+  it("sees all of what it is moved over, and one thing from near", () => {
+    view.show("A", flat(), ground, []);
+    view.frame({ left: 0, bottom: 0, right: 2000, top: 400 });
+    expect(at()).toEqual([1000, 200]);
+    expect(view.camera.distance).toBeGreaterThan(1700);
+    const spot = { left: 64, bottom: 32, right: 64, top: 32 };
+    view.frame(spot);
+    expect([...at(), view.camera.distance]).toEqual([64, 32, 900]);
+    view.move({ ...view.camera, distance: 300 });
+    view.frame(spot);
+    expect(view.camera.distance).toBe(300);
+  });
+
   it("says when it moved", () => {
     view.show("A", flat(), ground, []);
     const before = moves;
@@ -108,29 +141,46 @@ describe("the camera", () => {
 });
 
 describe("what is drawn", () => {
-  it("is kept while only the placed things are others", () => {
-    const scene = flat();
-    const things = [footman()];
-    view.show("A", scene, ground, things);
-    view.show("A", scene, ground, things);
-    expect(drawer().told).toEqual([]);
+  it("is kept while the map is edited", () => {
+    view.show("A", flat(), ground, [footman(), footman({ number: 2 })]);
+    const moved = footman({ x: 9 });
+    view.change(changed([moved]));
+    expect(drawer().taken).toMatchObject([{ ground: null, cliffs: false, things: true }]);
+    expect(view.things.get(1)).toBe(moved);
 
-    const moved = [footman({ x: 9 })];
-    view.show("A", scene, ground, moved);
+    view.setThings([moved]);
+    expect(drawer().taken).toHaveLength(2);
+    expect([...view.things.values()]).toEqual([moved]);
     expect(drawers).toHaveLength(1);
-    expect(drawer().told).toEqual(["things"]);
-    expect(drawer().shown.things).toBe(moved);
+  });
+
+  it("keeps what is loaded when the map has another size, but not in another mode or tileset", () => {
+    view.show("A", flat(), ground, []);
+    view.mark({ kind: "region", number: 1 });
+    const larger = terrainBytes(9, 9, () => 0);
+    view.show("A", flat({ columns: 9, rows: 9 }), larger, []);
+    expect(drawer().taken).toMatchObject([{ ground: "all", cliffs: true, things: true }]);
+    expect(drawer().shown).toMatchObject({ terrain: { columns: 9 }, marked: { number: 1 } });
+    expect(drawers).toHaveLength(1);
+    view.show("A", flat({ tileset: "I" }), ground, []);
+    view.show("A", flat({ tileset: "I", mode: "sd" }), ground, []);
+    expect(drawer().shown.marked).toEqual({ kind: "region", number: 1 });
+    view.show("B", flat({ tileset: "I", mode: "sd" }), ground, []);
+    expect(drawers).toHaveLength(4);
+    expect(drawer().shown.marked).toBeNull();
   });
 
   it("is the same after the graphics context was lost, with every change since the map was opened", () => {
     const scene = flat();
-    const later = [footman({ x: 9 })];
     const layers = { ...allLayers, water: false };
     view.show("A", scene, ground, [footman()]);
-    view.show("A", scene, ground, later);
+    view.change(changed([footman({ x: 9 })]));
     view.layers = layers;
-    view.highlight(later);
-    view.mark("gg_rct_Spawn");
+    view.highlight([1]);
+    view.choose([1]);
+    view.mark({ kind: "region", number: 3 });
+    view.outline([[[0, 0]]]);
+    view.showGhosts([footman({ x: 5 })]);
     view.move({ ...view.camera, x: 40 });
 
     lost.now = true;
@@ -140,9 +190,16 @@ describe("what is drawn", () => {
     view.canvas.dispatchEvent(new Event("webglcontextrestored"));
 
     expect(drawers).toHaveLength(2);
-    expect(drawer().shown).toMatchObject({ scene, layers, marked: "gg_rct_Spawn" });
-    expect(drawer().shown.things).toBe(later);
-    expect(drawer().shown.highlighted).toBe(later);
+    expect(drawer().shown).toMatchObject({
+      scene,
+      layers,
+      highlighted: [1],
+      chosen: [1],
+      marked: { kind: "region", number: 3 },
+      outlines: [[[0, 0]]],
+      ghosts: [{ x: 5 }],
+    });
+    expect(drawer().shown.things.get(1)?.x).toBe(9);
     expect(drawer().near).toEqual([40, 256]);
   });
 
@@ -168,7 +225,7 @@ describe("what is drawn", () => {
   });
 
   it("is nothing for a map without terrain, or once cleared", () => {
-    view.show("A", flat({ columns: 0, rows: 0 }), new ArrayBuffer(8), []);
+    view.show("A", flat({ columns: 0, rows: 0 }), new ArrayBuffer(16), []);
     expect(drawers).toHaveLength(0);
     view.show("B", flat(), ground, []);
     view.clear();
@@ -206,16 +263,11 @@ describe("in a page", () => {
 });
 
 describe("what is under the mouse", () => {
-  const region = { ref: "gg_rct_Spawn", left: 0, bottom: 0, right: 512, top: 512 };
-  const camera = { ref: "gg_cam_Intro", x: 256, y: 256 };
+  const region = regionMark();
+  const camera = cameraMark({ x: 256, y: 256 });
   const middle = { clientX: 150, clientY: 75 };
   const show = (things: PlacedThing[] = []) =>
-    view.show(
-      "A",
-      flat({ regions: [region], cameras: [camera] } as unknown as Partial<Scene>),
-      ground,
-      things,
-    );
+    view.show("A", flat({ regions: [region], cameras: [camera] }), ground, things);
 
   beforeEach(() => {
     view.canvas.getBoundingClientRect = () => new DOMRect(0, 0, 300, 150);
@@ -227,8 +279,22 @@ describe("what is under the mouse", () => {
     under.number = 2;
     const found = view.under(middle);
     expect(found?.thing).toBe(things[1]);
-    expect([found?.camera?.ref, found?.region?.ref]).toEqual(["gg_cam_Intro", "gg_rct_Spawn"]);
+    expect([found?.camera, found?.region]).toEqual([camera, region]);
     expect(found?.ground?.map((each) => Math.round(each) + 0)).toEqual([256, 256, 0]);
+  });
+
+  it("is where the map is seen there", () => {
+    show();
+    Object.defineProperties(view.canvas, {
+      clientWidth: { value: 300 },
+      clientHeight: { value: 150 },
+    });
+    const at = { clientX: 140, clientY: 80 };
+    const [x = 0, y = 0, z = 0] = view.groundUnder(at) ?? [];
+    const place = view.onCanvas();
+    expect(place(x, y, z)?.map((each) => Math.round(each))).toEqual([140, 80]);
+    // Behind the camera, which looks north from the south.
+    expect(place(256, -9000, 0)).toBeNull();
   });
 
   it("is no region or camera that does not show", () => {

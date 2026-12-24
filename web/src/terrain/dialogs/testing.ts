@@ -1,0 +1,41 @@
+import type { ThingProperties } from "../../bridge/index.ts";
+
+/** What there is to know of a Footman as World Editor places one, but for what `given` says. */
+export function propertiesOf(given: Partial<ThingProperties> = {}): ThingProperties {
+  return {
+    number: 1,
+    kind: "unit",
+    typeId: "hfoo",
+    name: "Footman",
+    ref: "gg_unit_hfoo_0001",
+    x: 0,
+    y: 0,
+    z: 0,
+    facing: 270,
+    scaleX: 1,
+    scaleY: 1,
+    scaleZ: 1,
+    variation: 0,
+    variations: 1,
+    skin: "hfoo",
+    fixedHeight: false,
+    life: 100,
+    owner: 0,
+    health: -1,
+    mana: -1,
+    gold: 12500,
+    acquisition: -1,
+    level: 1,
+    strength: 0,
+    agility: 0,
+    intelligence: 0,
+    color: -1,
+    waygate: -1,
+    items: [],
+    abilities: [],
+    dropTable: -1,
+    drops: [],
+    random: null,
+    ...given,
+  };
+}

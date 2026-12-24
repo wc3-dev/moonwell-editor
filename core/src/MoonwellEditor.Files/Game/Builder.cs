@@ -105,6 +105,12 @@ internal static class Builder
                 kind == Kind.Upgrade ? EffectsOf(tables, tables.Table(UpgradeEffects), lists) : null);
         }
 
+        lists[OfferedLists.Shadow] = OfferedLists.Shadows(kinds[Kind.Unit], kinds[Kind.Destructable]);
+        if (tables.Table(OfferedLists.SplatTable) is { } splats)
+        {
+            lists[OfferedLists.Splat] = OfferedLists.Splats(splats, tables.Label);
+        }
+
         return new GameData(source, tables.Build?.Version, kinds, lists);
     }
 
@@ -181,7 +187,7 @@ internal static class Builder
             field.Rules.MaxEntries,
             field.Rules.Required,
             field.Rules.NoNegative,
-            ownList ? metaType : field.Choice?.Type,
+            ownList || OfferedLists.Has(metaType) ? metaType : field.Choice?.Type,
             metaType switch
             {
                 "icon" => AssetKind.Icon,
@@ -415,8 +421,8 @@ internal static class Builder
     /// <summary>
     /// The most characters World Editor's box takes for a tooltip, whose metadata names a text size: 2048 for a tooltip
     /// (<c>TTDesc</c>: Basic, Revive, Awaken, Normal, Turn Off, Learn), 8191 for an extended one (<c>TTUber</c>)
-    /// (docs/game-facts.md, mdlsvensson, 2026-10-29). Null for any other field: other texts of <c>TTDesc</c> (a model file, a
-    /// description) and a name's <c>TTName</c> were not measured.
+    /// (measured there, 2026-10-29). Null for any other field: other texts of <c>TTDesc</c> (a model file, a description) and a
+    /// name's <c>TTName</c> were not measured.
     /// </summary>
     private static int? TextSize(string maxVal, string label) =>
         !label.StartsWith("Tooltip", StringComparison.Ordinal) ? null : maxVal switch

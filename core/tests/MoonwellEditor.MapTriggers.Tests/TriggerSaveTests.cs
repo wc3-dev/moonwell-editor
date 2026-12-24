@@ -1,0 +1,438 @@
+using System.Text.RegularExpressions;
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
+using MoonwellEditor.Objects;
+using MoonwellEditor.Triggers;
+using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
+using War3Net.Build.Import;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
+using War3Net.IO.Mpq;
+
+namespace MoonwellEditor.MapTriggers.Tests;
+
+/// <summary>Edits of a map's triggers: undo, what a save writes, and what the script has afterwards.</summary>
+public sealed class TriggerSaveTests
+{
+    private const string WarChasers = InstallMaps.WarChasers;
+    private const string Hollow = InstallMaps.ForgottenHollow;
+    private const string Made = "Untitled Trigger 001";
+    private const string Layout = "war3map.triggerlayout.json";
+    private const string Imports = "war3map.imp";
+
+    [InstallTheory]
+    [InlineData(WarChasers, MapLanguage.Jass)]
+    [InlineData(Hollow, MapLanguage.Lua)]
+    public void The_tree_says_what_language_the_scripts_are_in(string path, MapLanguage language)
+    {
+        using var map = EditedMap.Of(path);
+
+        Assert.Equal(language, map.Triggers.Tree.Language);
+        Assert.Null(map.Triggers.Tree.Problem);
+    }
+
+    [InstallFact]
+    public void An_edit_is_unsaved_until_it_is_undone()
+    {
+        using var map = EditedMap.Of(WarChasers);
+
+        AddTrigger(map);
+
+        Assert.True(map.Map.State().Dirty);
+        Assert.Equal(1, map.Triggers.Changes());
+        Assert.Contains(map.Triggers.Tree.Items, item => item.Name == Made);
+        Assert.True(map.Map.Undo());
+        Assert.False(map.Map.State().Dirty);
+        Assert.DoesNotContain(map.Triggers.Tree.Items, item => item.Name == Made);
+        Assert.True(map.Map.Redo());
+        Assert.Contains(map.Triggers.Tree.Items, item => item.Name == Made);
+    }
+
+    [InstallFact]
+    public void An_edit_that_is_refused_or_changes_nothing_is_no_step_to_undo()
+    {
+        using var map = EditedMap.Of(WarChasers);
+        var trigger = map.Triggers.Tree.Items.First(item => item.Kind == TriggerItemKind.Trigger);
+
+        Assert.Throws<RefusedException>(() => map.Triggers.Edit(edits => edits.Rename(edits.Add(TriggerItemKind.Trigger, 0), "   ")));
+        map.Triggers.Edit(edits => edits.Rename(trigger.Id, trigger.Name));
+
+        Assert.False(map.Map.State().CanUndo);
+        Assert.Equal(0, map.Triggers.Changes());
+    }
+
+    [InstallTheory]
+    [InlineData(WarChasers, "war3map.j", "call TriggerRegisterTimerEventPeriodic( gg_trg_Untitled_Trigger_001, 2 )",
+        "call CreateNUnitsAtLoc( 1, 'hfoo', Player(0), GetRectCenter(GetPlayableMapRect()), bj_UNIT_FACING )",
+        "call InitTrig_Untitled_Trigger_001(  )")]
+    [InlineData(Hollow, "war3map.lua", "\nTriggerRegisterTimerEventPeriodic(gg_trg_Untitled_Trigger_001, 2)\n",
+        "\nCreateNUnitsAtLoc(1, FourCC(\"hfoo\"), Player(0), GetRectCenter(GetPlayableMapRect()), bj_UNIT_FACING)\n",
+        "\nInitTrig_Untitled_Trigger_001()\n")]
+    public void A_save_writes_the_script_and_the_trigger_files_and_nothing_else(string path, string script, params string[] lines)
+    {
+        using var map = EditedMap.Of(path);
+        string[] others = ["war3map.w3u", "war3map.doo", "war3mapUnits.doo", "war3map.w3e", "war3map.w3i", "war3map.wts"];
+        var kept = others.Select(map.OnDisk).ToList();
+        var id = AddTrigger(map);
+        map.Triggers.Edit(edits =>
+        {
+            edits.AddFunction(id, new FunctionPlace(), FunctionKind.Event, "TriggerRegisterTimerEventPeriodic");
+            edits.AddFunction(id, new FunctionPlace(), FunctionKind.Action, "CreateNUnitsAtLoc");
+        });
+
+        var report = map.Map.Save();
+
+        Assert.Equal([script, "war3map.wtg", "war3map.wct"], report.Written);
+        Assert.Equal("", report.Note);
+        Assert.False(map.Map.State().Dirty);
+        Assert.Equal(kept, others.Select(map.OnDisk));
+        Assert.All(lines, line => Assert.Contains(line, map.Script));
+        map.Reopen();
+        Assert.Null(map.Triggers.Tree.Problem);
+        Assert.Contains(map.Triggers.Tree.Items, item => item.Id == id && item.Name == Made);
+        Assert.Empty(map.Map.Save().Written);
+    }
+
+    [InstallFact]
+    public void A_moved_card_saves_its_place_in_the_map_and_lists_the_file_in_the_imports_once()
+    {
+        using var map = EditedMap.Of(WarChasers);
+        var imported = ImportsOf(map);
+        var trigger = map.Triggers.Tree.Items.First(item => item.Kind == TriggerItemKind.Trigger);
+
+        map.Triggers.Edit(edits => edits.SetPlaces([new CardMove(trigger.Id, 120, 60)]));
+
+        Assert.True(map.Map.State().Dirty);
+        Assert.Equal([Layout, Imports], map.Map.Save().Written);
+        Assert.False(map.Map.State().Dirty);
+        Assert.Equal([.. imported, Layout], ImportsOf(map));
+
+        map.Reopen();
+        Assert.Equal(new CardPlace(120, 60, false), PlaceOf(map, trigger));
+        map.Triggers.Edit(edits => edits.SetPlaces([new CardMove(trigger.Id, 200, 80)]));
+
+        Assert.Equal([Layout], map.Map.Save().Written);
+        Assert.Equal([.. imported, Layout], ImportsOf(map));
+
+        Assert.True(map.Map.Undo());
+        Assert.True(map.Map.State().Dirty);
+        Assert.Equal([Layout], map.Map.Save().Written);
+        map.Reopen();
+        Assert.Equal(new CardPlace(120, 60, false), PlaceOf(map, trigger));
+    }
+
+    [InstallFact]
+    public void Without_a_map_info_that_can_be_read_the_triggers_are_saved_and_the_script_stays()
+    {
+        using var map = EditedMap.Of(WarChasers);
+        map.Map.Store.Write([("war3map.w3i", new byte[] { 1, 2, 3 })]);
+        map.Reopen();
+        var script = map.Script;
+        AddTrigger(map);
+        map.Map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hfoo", [new NewValue("uhpm", 0, "500")]);
+
+        var report = map.Map.Save();
+
+        Assert.Equal(["war3map.w3u", "war3map.wtg", "war3map.wct"], report.Written);
+        Assert.StartsWith(Texts.Get("script.failed", ("reason", "")), report.Note);
+        Assert.Equal(script, map.Script);
+        Assert.False(map.Map.State().Dirty);
+        Assert.Equal(MapLanguage.Jass, map.Triggers.Tree.Language);
+    }
+
+    [InstallFact]
+    public void Triggers_that_cannot_be_written_as_script_are_saved_and_the_script_keeps_the_ones_it_had()
+    {
+        using var map = EditedMap.Of(WarChasers);
+        var script = map.Script;
+        var id = AddTrigger(map);
+        map.Triggers.Edit(edits => edits.AddFunction(id, new FunctionPlace(), FunctionKind.Action, "KillUnit"));
+        map.Triggers.Edit(edits => edits.DeleteFunction(id, "0"));
+        map.Triggers.Edit(edits => edits.AddFunction(id, new FunctionPlace(), FunctionKind.Action, "SetVariable"));
+
+        var report = map.Map.Save();
+
+        Assert.Equal(["war3map.wtg", "war3map.wct"], report.Written);
+        Assert.Contains(Made, report.Note);
+        Assert.Equal(script, map.Script);
+    }
+
+    // A protected map's triggers are in its script alone. The first save gives it trigger files with the new ones.
+    [InstallFact]
+    public void A_map_without_trigger_files_keeps_the_triggers_in_its_script_through_every_save()
+    {
+        using var map = EditedMap.Unpacked(WarChasers);
+        File.Delete(Path.Combine(map.Location, "war3map.wtg"));
+        File.Delete(Path.Combine(map.Location, "war3map.wct"));
+        map.Reopen();
+        var script = map.Script;
+        foreach (var _ in Enumerable.Range(0, 2))
+        {
+            AddTrigger(map);
+
+            var report = map.Map.Save();
+
+            Assert.Equal(["war3map.wtg", "war3map.wct"], report.Written);
+            Assert.Contains(Texts.Get("script.triggersLost"), report.Note);
+            Assert.Equal(script, map.Script);
+        }
+    }
+
+    [InstallFact]
+    public void Triggers_are_read_only_when_a_file_they_are_saved_in_is_under_another_locale()
+    {
+        using var source = EditedMap.Of(WarChasers);
+        using var map = EditedMap.Made("localized.w3x", path =>
+        {
+            MpqFile Packed(string name, MpqLocale locale) => MpqFile.New(new MemoryStream(source.OnDisk(name)!), name, locale);
+
+            using var archive = new MemoryStream();
+            List<MpqFile> files =
+            [
+                Packed("war3map.wtg", MpqLocale.Neutral), Packed("war3map.wct", MpqLocale.Neutral), Packed("war3map.j", (MpqLocale)0x407),
+            ];
+            MpqArchive.Create(archive, files, new MpqArchiveCreateOptions(), leaveOpen: true).Dispose();
+            File.WriteAllBytes(path, archive.ToArray());
+        });
+
+        Assert.Contains("war3map.j", map.Triggers.Tree.Problem);
+        var refused = Assert.Throws<RefusedException>(() => map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0)));
+        Assert.Equal(map.Triggers.Tree.Problem, refused.Message);
+    }
+
+    // A map is never without a file it once had, so an undo has to write it as it would have been.
+    [InstallFact]
+    public void An_undo_after_a_save_writes_the_trigger_files_back_on_a_map_that_had_none()
+    {
+        using var map = EditedMap.Made("map", path =>
+        {
+            Directory.CreateDirectory(path);
+            foreach (var file in Directory.EnumerateFiles(Fixtures.PathOf("we-3.0")))
+            {
+                File.Copy(file, Path.Combine(path, Path.GetFileName(file)));
+            }
+        });
+        map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+
+        var report = map.Map.Save();
+
+        Assert.Equal(["war3map.wtg", "war3map.wct"], report.Written);
+        Assert.StartsWith("The triggers were saved, but the map has no war3map.", report.Note);
+        Assert.True(map.Map.Undo());
+        Assert.True(map.Map.State().Dirty);
+        Assert.Equal(["war3map.wtg", "war3map.wct"], map.Map.Save().Written);
+        map.Reopen();
+        Assert.Null(map.Triggers.Tree.Problem);
+        Assert.Equal(TriggerItemKind.Root, Assert.Single(map.Triggers.Tree.Items).Kind);
+    }
+
+    // As when it was copied from another map's script.
+    [InstallFact]
+    public void A_banner_in_the_users_own_code_starts_no_part_of_the_script()
+    {
+        const string Rule = "//***************************************************************************";
+        using var map = EditedMap.Of(WarChasers);
+        var (script, header) = (map.Script, map.Triggers.Tree.HeaderCode);
+        var copied = string.Concat(new[] { "Regions", "Triggers", "Items" }.Select(title => $"{Rule}\n//*\n//*  {title}\n//*\n{Rule}\n\n"));
+
+        map.Triggers.Edit(edits => edits.SetHeader(null, copied + "function Mine takes nothing returns nothing\nendfunction"));
+        Assert.Equal("", map.Save());
+        map.Regions(regions => regions[0].Left -= 32);
+        Assert.Equal("", map.Save());
+        Assert.Equal(1, Regex.Count(map.Script, "function Mine "));
+
+        map.Triggers.Edit(edits => edits.SetHeader(null, header));
+        map.Regions(regions => regions[0].Left += 32);
+        Assert.Equal("", map.Save());
+        Assert.Equal(Unspaced(script), Unspaced(map.Script));
+    }
+
+    // As World Editor 3.0.1 has it (2026-12-24): the part for triggers is only there when one of them is on.
+    [InstallTheory]
+    [InlineData(InstallMaps.LostTemple)]
+    [InlineData(InstallMaps.EkrezemsMaze)]
+    public void A_map_whose_triggers_all_went_takes_placed_things_and_triggers_as_before(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var before = map.Script;
+        var triggers = map.Triggers.Tree.Items.Where(item => item.Kind == TriggerItemKind.Trigger).Select(item => item.Id).ToList();
+
+        map.Triggers.Edit(edits => triggers.ForEach(trigger => edits.SetOptions(trigger, new TriggerOptions(Enabled: false))));
+        Assert.Equal("", map.Save());
+        Assert.DoesNotMatch(@"//\*  Triggers\n|InitTrig_|InitCustomTriggers", map.Script);
+        Assert.Contains("gg_trg_", map.Script);
+
+        map.Triggers.Edit(edits => triggers.ForEach(edits.Delete));
+        Assert.Equal("", map.Save());
+        Assert.DoesNotContain("gg_trg_", map.Script);
+
+        var without = map.Script;
+        map.Regions(regions => regions.Add(new Region { Name = "New one", Left = -64f, Bottom = -32f, Right = 64f, Top = 32f, AmbientSound = "" }));
+        Assert.Equal("", map.Save());
+        Assert.Matches(@"function CreateRegions(?s:.*)gg_rct_New_one = Rect(?s:.*)function InitCustomPlayerSlots", map.Script);
+
+        map.Regions(regions => regions.RemoveAt(regions.Count - 1));
+        Assert.Equal("", map.Save());
+        Assert.Equal(without, map.Script);
+
+        Assert.True(map.Map.Undo());
+        Assert.True(map.Map.Undo());
+        Assert.Equal("", map.Save());
+        Assert.Equal(before, map.Script);
+    }
+
+    [InstallFact]
+    public void A_script_a_failed_save_did_not_write_is_written_by_the_next_save()
+    {
+        using var map = EditedMap.Unpacked(WarChasers);
+        AddTrigger(map);
+
+        Assert.Throws<RefusedException>(() => WithLocked(map, "war3map.j", map.Map.Save));
+
+        Assert.True(map.Map.State().Dirty);
+        map.Map.Save();
+        Assert.Contains("gg_trg_Untitled_Trigger_001", map.Script);
+        Assert.False(map.Map.State().Dirty);
+    }
+
+    // The script is written before the files it is made from, so it can be ahead of all of them.
+    [InstallFact]
+    public void A_script_a_failed_save_wrote_is_put_back_when_what_it_was_made_from_is_undone()
+    {
+        using var map = EditedMap.Unpacked(WarChasers);
+        var script = map.Script;
+        var trigger = AddTrigger(map);
+        map.Map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hfoo", [new NewValue("uhpm", 0, "500")]);
+        Name(map, trigger, map.FreeUnit());
+
+        Assert.Throws<RefusedException>(() => WithLocked(map, "war3map.wtg", map.Map.Save));
+        Assert.Contains("gg_trg_Untitled_Trigger_001", map.Script);
+        while (map.Map.Undo())
+        {
+        }
+
+        Assert.True(map.Map.State().Dirty);
+        Assert.Equal("", map.Map.Save().Note);
+
+        Assert.Equal(Unspaced(script), Unspaced(map.Script));
+        Assert.False(map.Map.State().Dirty);
+    }
+
+    [InstallTheory]
+    [InlineData(WarChasers)]
+    [InlineData(Hollow)]
+    public void A_unit_named_for_the_first_time_gets_its_variable_and_is_set_where_it_is_made(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var name = map.FreeUnit();
+        Name(map, AddTrigger(map), name);
+
+        var report = map.Map.Save();
+
+        Assert.Equal("", report.Note);
+        Assert.Matches(map.Lua ? $"(?m)^{name} = nil$" : $@"(?m)^\s*unit\s+{name}\s*= null$", map.Script);
+        Assert.Matches($@"(?m)^\s*(set )?{name} = \w*CreateUnit\w*\(", map.Script);
+        Assert.Matches($@"KillUnit\(\s*{name}\s*\)", map.Script);
+        Assert.True(map.Map.Undo());
+        Assert.True(map.Map.Undo());
+        Assert.Equal("", map.Map.Save().Note);
+        Assert.DoesNotContain("KillUnit( " + name, map.Script);
+    }
+
+    [InstallTheory]
+    [InlineData(WarChasers)]
+    [InlineData(Hollow)]
+    public void A_destructable_named_for_the_first_time_is_marked_as_the_scripts_and_no_longer_when_nothing_names_it(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var script = map.Script;
+        var placed = map.OnDisk(MapDoodads.FileName)!;
+        var tree = DoodadsOf(placed).First(each => each.State == DoodadState.Normal && TestGame.Install
+            .Kind(ObjectKind.Destructable).Object(each.TypeId.ToRawcode()) != null);
+        var name = TriggerNames.Destructable(tree.TypeId.ToRawcode(), tree.CreationNumber);
+        var trigger = AddTrigger(map);
+        map.Triggers.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "KillDestructable"));
+        map.Triggers.Edit(edits => edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, name));
+
+        var report = map.Map.Save();
+
+        Assert.Equal("", report.Note);
+        Assert.Equal([map.Lua ? "war3map.lua" : "war3map.j", MapDoodads.FileName, "war3map.wtg", "war3map.wct"], report.Written);
+        Assert.Matches($@"(?m)^\s*(set )?{name} = \w*CreateDestructable\w*\(", map.Script);
+        Assert.Equal([name], Marked(map.OnDisk(MapDoodads.FileName)!).Except(Marked(placed)));
+
+        while (map.Map.Undo())
+        {
+        }
+
+        Assert.Equal("", map.Map.Save().Note);
+        Assert.Equal(placed, map.OnDisk(MapDoodads.FileName));
+        Assert.Equal(Unspaced(script), Unspaced(map.Script));
+    }
+
+    // A list that was read once and kept would not have it.
+    [InstallFact]
+    public void What_was_just_placed_can_be_chosen_by_its_name_in_the_script()
+    {
+        using var map = EditedMap.Of(WarChasers);
+        var trigger = AddTrigger(map);
+        map.Triggers.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Event, "TriggerRegisterEnterRectSimple"));
+        Assert.DoesNotContain(Regions(), choice => choice.Text == "Région <gen>");
+
+        map.Regions(regions => regions.Add(new Region { Name = "Région", AmbientSound = "" }));
+
+        Assert.Equal("gg_rct_R__gion", Assert.Single(Regions(), choice => choice.Text == "Région <gen>").Value);
+
+        IReadOnlyList<Choice> Regions() => map.Triggers.Document.Choices(trigger, "0/p0", map.Triggers.Names).Variables;
+    }
+
+    // The World Editor of today puts spaces in some blank lines of JASS.
+    private static string Unspaced(string script) => Regex.Replace(script, " +\n", "\n");
+
+    private static int AddTrigger(EditedMap map) => map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+
+    // Has a trigger kill a placed unit.
+    private static void Name(EditedMap map, int trigger, string unit)
+    {
+        map.Triggers.Edit(edits =>
+        {
+            edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "KillUnit");
+            edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, unit);
+        });
+    }
+
+    private static T WithLocked<T>(EditedMap map, string file, Func<T> run)
+    {
+        using (File.Open(Path.Combine(map.Location, file), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            return run();
+        }
+    }
+
+    private static CardPlace? PlaceOf(EditedMap map, TreeItem item) =>
+        map.Triggers.Document.Cards(item.Parent!.Value, map.Triggers.Names).Single(card => card.Id == item.Id).Place;
+
+    private static List<string> ImportsOf(EditedMap map)
+    {
+        if (map.OnDisk(ImportedFiles.MapFileName) is not { } bytes)
+        {
+            return [];
+        }
+
+        using var reader = new BinaryReader(new MemoryStream(bytes));
+        return [.. reader.ReadImportedFiles().Files.Select(file => file.FullPath)];
+    }
+
+    private static List<DoodadData> DoodadsOf(byte[] bytes)
+    {
+        using var reader = new BinaryReader(new MemoryStream(bytes));
+        return reader.ReadMapDoodads().Doodads;
+    }
+
+    private static List<string> Marked(byte[] doodads) =>
+    [
+        .. DoodadsOf(doodads).Where(ScriptMade.Is).Select(each => TriggerNames.Destructable(each.TypeId.ToRawcode(), each.CreationNumber)),
+    ];
+}

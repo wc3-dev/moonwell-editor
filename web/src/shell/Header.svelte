@@ -1,65 +1,72 @@
 <script lang="ts">
-import FileArchive from "@lucide/svelte/icons/file-archive";
-import FolderOpen from "@lucide/svelte/icons/folder-open";
-import Redo2 from "@lucide/svelte/icons/redo-2";
-import Save from "@lucide/svelte/icons/save";
-import Undo2 from "@lucide/svelte/icons/undo-2";
-import { type Icon, t } from "../controls/index.ts";
-import { shownKey } from "./keys.ts";
+/** The bar under the title: a button for each page, and the menu. */
+import MenuIcon from "@lucide/svelte/icons/menu";
+import { Menu, type MenuItem, t } from "../controls/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
 let { shell }: { shell: EditorShell } = $props();
 
-const map = $derived(shell.map);
-</script>
+let menu = $state.raw<HTMLElement | null>(null);
 
-{#snippet button(id: string, Icon: Icon, off: boolean = false)}
-  {@const command = shell.command(id)}
-  {@const key = command.keys[0]}
-  <button
-    type="button"
-    class="tool-button text-muted hover:text-normal disabled:opacity-50 disabled:hover:text-muted"
-    title={key ? t("header.withKey", { name: command.name, key: shownKey(key) }) : command.name}
-    aria-label={command.name}
-    disabled={off || command.ready?.() === false}
-    onclick={() => command.run()}
-  >
-    <Icon size={16} />
-  </button>
-{/snippet}
+const item = (id: string, name: string, on = true): MenuItem => {
+  const { ready, run } = shell.command(id);
+  return { name, note: shell.keyOf(id), off: !on || ready?.() === false, run };
+};
+const items = $derived<MenuItem[]>([
+  item("openFolder", t("menu.openFolder")),
+  item("openArchive", t("menu.openArchive")),
+  item("reload", t("menu.reload")),
+  "line",
+  shell.session.saving
+    ? item("save", t("status.saving"), false)
+    : item("save", t("menu.save"), shell.map?.state.dirty),
+  "line",
+  item("settings", t("menu.settings")),
+  item("commandPalette", t("menu.commandPalette")),
+  ...(shell.panel ? [item(shell.panel.toggle.id, shell.panel.name)] : []),
+  item("about", t("menu.about")),
+]);
+</script>
 
 <header class="toolbar flex min-w-0 items-center gap-1 px-1">
   <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("header.pages")}>
-    {#each shell.subjects as subject (subject.page.name)}
+    {#each shell.subjects as subject (subject.page.id)}
       {@const { name, icon: Icon } = subject.page}
-      {@const shows = map !== null && shell.current === subject}
+      {@const shows = shell.page === subject.page}
+      {@const empty = subject.page.empty?.() ?? ""}
       <button
         type="button"
-        class="tool-button disabled:opacity-50 {shows ? 'text-accent-text' : 'text-muted'}"
-        title={name}
+        class="tool-button {shows
+          ? 'text-accent-text'
+          : 'text-muted hover:text-normal disabled:opacity-50 disabled:hover:text-muted'}"
+        title={empty || name}
         aria-label={name}
         aria-pressed={shows}
-        disabled={!map}
+        disabled={shell.page === null || empty !== ""}
         onclick={() => (shell.current = subject)}
       >
         <Icon size={16} />
       </button>
     {/each}
   </div>
-  <span class="toolbar-rule h-5 w-px shrink-0" aria-hidden="true"></span>
-  <span class="flex min-w-0 flex-1 items-baseline gap-2 px-2">
-    {#if map}
-      <!-- The map's name without the game's colour codes (|cffffcc00 ... |r). -->
-      <b class="shrink-0 font-semibold text-normal">
-        {(map.info.title ?? "").replace(/\|c[0-9a-f]{8}|\|r/gi, "").trim() || map.info.name}
-      </b>
-      <span class="truncate text-faint">{map.info.path}</span>
-    {/if}
-  </span>
-  {@render button("undo", Undo2, map?.state.canUndo === false)}
-  {@render button("redo", Redo2, map?.state.canRedo === false)}
-  {@render button("save", Save)}
-  <span class="toolbar-rule h-5 w-px shrink-0" aria-hidden="true"></span>
-  {@render button("openFolder", FolderOpen)}
-  {@render button("openArchive", FileArchive)}
+  {#if shell.page?.tools}
+    {@const { component: Tools, props } = shell.page.tools}
+    <span class="toolbar-rule h-5 w-px shrink-0" aria-hidden="true"></span>
+    <Tools {...props} />
+  {/if}
+  <button
+    type="button"
+    class="dropdown tool-button ml-auto shrink-0 text-muted hover:text-normal"
+    title={t("header.menu")}
+    aria-label={t("header.menu")}
+    aria-haspopup="menu"
+    aria-expanded={menu !== null}
+    onclick={(event) => (menu = menu ? null : event.currentTarget)}
+  >
+    <MenuIcon size={16} />
+  </button>
 </header>
+
+{#if menu}
+  <Menu label={t("header.menu")} {items} at={menu} joined onclose={() => (menu = null)} />
+{/if}

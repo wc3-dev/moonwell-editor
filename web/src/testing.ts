@@ -7,6 +7,7 @@ if (typeof HTMLElement !== "undefined") {
     unobserve(): void {}
     disconnect(): void {}
   };
+  Element.prototype.scrollIntoView = () => {};
   // They draw nothing either.
   HTMLCanvasElement.prototype.getContext = () => null;
 }

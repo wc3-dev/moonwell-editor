@@ -12,11 +12,16 @@ public sealed class DevelopmentHostTests : IAsyncLifetime
     private static readonly CancellationTokenSource Late = new(TimeSpan.FromMinutes(1));
 
     private readonly TempMap _files = TempMap.Of("we-3.0");
-    private readonly EditorCore _core = new(new EditorHost { GameExport = Fixtures.PathOf("mini-export/war3.w3mod") });
+    private EditorCore _core = null!;
     private DevelopmentHost _host = null!;
 
     public async Task InitializeAsync()
     {
+        _core = new EditorCore(new EditorHost
+        {
+            SettingsFolder = Path.Combine(_files.Root, ".moonwell"),
+            GameExport = Fixtures.PathOf("mini-export/war3.w3mod"),
+        });
         _host = await DevelopmentHost.Start(_core, Page, 0);
         await _core.Start();
     }
@@ -38,7 +43,8 @@ public sealed class DevelopmentHostTests : IAsyncLifetime
         Assert.Contains("\"ok\":true", await Next(page));
 
         // More than one frame's worth, both ways.
-        await Send(page, "objects.set", new { kind = "unit", id = "hfoo", field = "unam", level = 0, value = new string('a', 100_000) });
+        var name = new { field = "unam", level = 0, value = new string('a', 100_000) };
+        await Send(page, "objects.set", new { kind = "unit", id = "hfoo", values = new[] { name } });
         Assert.Contains("\"dirty\":true", await Next(page));
         Assert.Contains("\"ok\":true", await Next(page));
         Assert.True(_core.Dirty);
@@ -105,6 +111,7 @@ public sealed class DevelopmentHostTests : IAsyncLifetime
         Assert.Equal(new Options(), Options.Read([]));
         Assert.Equal(new Options { Sample = true, Port = 6000 }, Options.Read(["--sample", "--port", "6000"]));
         Assert.Equal(Path.GetFullPath("Arena"), Options.Read(["--map", "Arena"])!.Map);
+        Assert.Equal(Path.GetFullPath("mine"), Options.Read(["--settings", "mine"])!.Settings);
         Assert.Equal("http://localhost:3000", Options.Read(["--page", "http://localhost:3000/index.html"])!.Page);
         Assert.Null(Options.Read(["--map"]));
         Assert.Null(Options.Read(["--port", "many"]));

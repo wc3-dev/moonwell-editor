@@ -1,0 +1,163 @@
+using System.Collections.Concurrent;
+using War3Net.Build.Script;
+
+namespace MoonwellEditor.Triggers.Tests;
+
+public sealed class ParameterChoicesTests
+{
+    private static TriggerCatalog Catalog => InstallCatalog.Catalog;
+
+    [InstallFact]
+    public void A_parameter_offers_what_its_type_takes()
+    {
+        var trial = new Trial
+        {
+            Things = [new MapThing("rect", "gg_rct_Spawn_Point", "Spawn Point"), new MapThing("sound", "gg_snd_Horn", "Horn")],
+        };
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var path = trial.AddFunction(id, FunctionKind.Action, "CreateNUnitsAtLoc");
+        trial.AddVariable("Kind", "unitcode");
+        trial.AddVariable("Place", "rect");
+
+        var kind = trial.Choices(id, path + "/p1");
+        Assert.Equal("Unit-Type", kind.Type);
+        Assert.Equal([new Choice("Kind", "Kind")], kind.Variables);
+        Assert.Contains(new Choice("GetUnitTypeId", "Unit-Type Of Unit"), kind.Functions);
+        Assert.Contains(new Choice("GetTrainedUnitType", "Event Response - Trained Unit-Type"), kind.Functions);
+        Assert.Equal((true, ObjectKind.Unit, null), (kind.Value, kind.Object, kind.Pick));
+
+        var player = trial.Choices(id, path + "/p2");
+        Assert.Contains(new Choice("Player00", "Player 1 (Red)"), player.Presets);
+        Assert.False(player.Value);
+
+        // The place is the centre of a region.
+        Assert.Equal(MapPick.Point, trial.Choices(id, path + "/p3").Pick);
+        var region = trial.Choices(id, path + "/p3/p0");
+        Assert.Equal([new Choice("Place", "Place"), new Choice("gg_rct_Spawn_Point", "Spawn Point <gen>")], region.Variables);
+        Assert.Equal(MapPick.Region, region.Pick);
+    }
+
+    [InstallFact]
+    public void Set_variable_offers_every_variable_whatever_it_sets_now()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var set = trial.AddFunction(id, FunctionKind.Action, "SetVariable");
+        trial.AddVariable("Delay", "real");
+        trial.AddVariable("Count", "integer");
+        Assert.False(trial.Choices(id, set + "/p1").Value);
+
+        trial.Set(id, set + "/p0", ParameterKind.Variable, "Delay");
+
+        Assert.Equal(["Delay", "Count"], trial.Choices(id, set + "/p0").Variables.Select(choice => choice.Value));
+        var value = trial.Choices(id, set + "/p1");
+        Assert.Equal(("Real", true), (value.Type, value.Value));
+        Assert.Equal(["Delay"], value.Variables.Select(choice => choice.Value));
+    }
+
+    [InstallFact]
+    public void A_trigger_offers_the_triggers_and_an_event_fewer_functions()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.Add(TriggerItemKind.Script);
+        var run = trial.AddFunction(id, FunctionKind.Action, "ConditionalTriggerExecute");
+        var every = trial.AddFunction(id, FunctionKind.Event, "TriggerRegisterTimerEventPeriodic");
+        var wait = trial.AddFunction(id, FunctionKind.Action, "TriggerSleepAction");
+        Assert.Equal(("0", "0", "2"), (run, every, wait));
+
+        Assert.Equal(
+            [
+                new Choice("gg_trg_Melee_Initialization", "Melee Initialization <gen>"),
+                new Choice("gg_trg_Untitled_Trigger_001", "Untitled Trigger 001 <gen>"),
+            ],
+            trial.Choices(id, "1/p0").Variables);
+        var (inEvent, inAction) = (trial.Choices(id, "0/p0").Functions, trial.Choices(id, "2/p0").Functions);
+        Assert.NotEmpty(inEvent);
+        Assert.True(inEvent.Count < inAction.Count);
+        Assert.Subset(inAction.ToHashSet(), inEvent.ToHashSet());
+    }
+
+    [InstallFact]
+    public void Every_parameter_of_every_function_can_be_filled()
+    {
+        var trial = new Trial();
+        foreach (var type in Catalog.Types.Where(type => type.Variable && type.Script == type.Key))
+        {
+            trial.AddVariable("A_" + type.Key, type.Key);
+        }
+
+        var none = new List<string>();
+        foreach (var function in Catalog.Functions)
+        {
+            foreach (var type in function.Arguments.Where(type => type != "Null").Distinct())
+            {
+                if (!ParameterTypes.TakesValue(Catalog, type)
+                    && Catalog.Named(type).Count == 0
+                    && !Catalog.Functions.Any(each =>
+                        ParameterTypes.Takes(Catalog, type, each, function.Kind == FunctionKind.Event))
+                    && !trial.Triggers.State.Variables.Any(variable =>
+                        ParameterTypes.TakesVariable(Catalog, type, variable.Type)))
+                {
+                    none.Add($"{function.Name}: {type}");
+                }
+            }
+        }
+
+        Assert.Empty(none);
+    }
+
+    // World Editor saved all of these, so the page has to offer them too. Two maps have values from before their types had
+    // names for them.
+    [InstallFact]
+    public void What_the_parameters_of_the_installs_maps_hold_is_offered()
+    {
+        var names = new Trial(store: null);
+        var parameters = 0;
+        var wrong = new ConcurrentBag<string>();
+        var triggers = InstallMaps.All.AsParallel()
+            .Select(map => TriggerDocument.Read(InstallMaps.Open(map).Read, Catalog))
+            .SelectMany(document => document.Tree
+                .Where(item => item.Kind == TriggerItemKind.Trigger)
+                .Select(item => (Document: document, item.Id)))
+            .ToList();
+        Parallel.ForEach(triggers, trigger =>
+        {
+            var view = trigger.Document.Trigger(trigger.Id, names);
+            foreach (var parameter in new[] { view.Events, view.Conditions, view.Actions }.SelectMany(AllIn))
+            {
+                Interlocked.Increment(ref parameters);
+                var choices = trigger.Document.Choices(trigger.Id, parameter.Path, names);
+                if (!IsOffered(parameter, choices))
+                {
+                    wrong.Add($"{choices.Type}: {parameter.Kind} {parameter.Value}");
+                }
+            }
+        });
+
+        Assert.True(parameters > 40_000);
+        Assert.Equal(["Fog Style: Value 0", @"Music Theme: Value war3mapImported\EasterIntro.mp3"], wrong.Distinct().Order());
+    }
+
+    private static bool IsOffered(ParameterView parameter, ParameterChoices choices) => parameter.Kind switch
+    {
+        ParameterKind.Preset => choices.Presets.Any(choice => choice.Value == parameter.Value),
+        ParameterKind.Function => choices.Functions.Any(choice => choice.Value == parameter.Value),
+        ParameterKind.Value => choices.Value,
+
+        // The test does not say what is on the map.
+        ParameterKind.Variable => choices.Variables.Any(choice => choice.Value == parameter.Value)
+            || MapNames.TypeOf(parameter.Value) is not (null or "trigger"),
+        _ => true,
+    };
+
+    private static IEnumerable<ParameterView> AllIn(IEnumerable<FunctionView> functions) => functions.SelectMany(function =>
+        Trial.Parameters(function).SelectMany(AllIn).Concat(function.Blocks.SelectMany(block => AllIn(block.Functions))));
+
+    private static IEnumerable<ParameterView> AllIn(ParameterView parameter) =>
+    [
+        parameter,
+        .. parameter.Function == null ? [] : AllIn([parameter.Function]),
+        .. parameter.Index == null ? [] : AllIn(parameter.Index),
+    ];
+}

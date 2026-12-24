@@ -1,12 +1,9 @@
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Text;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
-using MoonwellEditor.Objects;
 using MoonwellEditor.TerrainRules;
-using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
@@ -17,45 +14,27 @@ namespace MoonwellEditor.Terrain;
 /// The things placed on a map, with what the view needs to draw them: each type's model, scale and tint from the map's
 /// objects, unsaved changes included, and the name triggers use.
 /// </summary>
-/// <param name="objects">The map's objects.</param>
-/// <param name="game">The game's files.</param>
-/// <param name="mode">The graphics mode the map is shown in.</param>
+/// <param name="looks">What their types look like.</param>
 /// <param name="grid">The map's ground; null without it, and things then stand at their files' heights.</param>
-/// <param name="tileset">The letter of the map's tileset; null without a ground.</param>
-/// <param name="pathing">Where units can walk and ships float; null for a map without the file.</param>
-internal sealed class PlacedThings(
-    ObjectsPart objects, IGameFiles game, GraphicsMode mode, TerrainGrid? grid, string? tileset, MapPathingMap? pathing)
+/// <param name="cells">Where units can walk and ships float, a byte a cell; null for a map without the file.</param>
+internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? cells)
 {
-    private const string StartLocation = "sloc";
     private const int White = 0xFFFFFF;
     private const float Quarter = MathF.PI / 2f;
 
-    private readonly Dictionary<(ObjectKind Kind, string Id), TypeLook?> _types = [];
-    private readonly Dictionary<string, string> _models = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, PathingCells?> _cells = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, GroundPicture?> _pictures = new(StringComparer.Ordinal);
-    private readonly Lazy<UnitShadow?> _itemShadow = new(() => ItemShadow(game));
+    private readonly Lazy<UnitShadow?> _itemShadow = new(() => ItemShadow(looks.Game));
     private readonly List<CastShadow> _cast = [];
 
     /// <summary>The shadows that the buildings and destructables made so far cast on the ground in Classic.</summary>
     public IReadOnlyList<CastShadow> Cast => _cast;
 
-    /// <summary>The things of a map's files.</summary>
-    public IReadOnlyList<PlacedThing> Of(MapDoodads? doodads, MapUnits? units)
+    /// <summary>A thing by its number, as the view draws it.</summary>
+    public PlacedThing Of(int number, WidgetData thing) => thing switch
     {
-        var things = new List<PlacedThing>();
-        foreach (var doodad in doodads?.Doodads ?? [])
-        {
-            things.Add(Of(doodad, things.Count + 1));
-        }
-
-        foreach (var unit in units?.Units ?? [])
-        {
-            things.Add(unit.TypeId.ToRawcode() == StartLocation ? StartOf(unit, things.Count + 1) : Of(unit, things.Count + 1));
-        }
-
-        return things;
-    }
+        DoodadData doodad => Of(doodad, number),
+        UnitData unit when unit.IsStart() => StartOf(unit, number),
+        _ => Of((UnitData)thing, number),
+    };
 
     /// <summary>
     /// Along one axis, where the game puts a building or a destructable whose pathing texture is <paramref name="cells"/>
@@ -84,31 +63,31 @@ internal sealed class PlacedThings(
     {
         var id = placed.TypeId.ToRawcode();
         var skin = placed.SkinId == 0 ? id : placed.SkinId.ToRawcode();
-        var destructable = Look(ObjectKind.Destructable, id) != null;
+        var destructable = looks.Find(ObjectKind.Destructable, id) != null;
         var kind = destructable ? ObjectKind.Destructable : ObjectKind.Doodad;
-        var type = Look(kind, id);
-        var look = Look(kind, skin) ?? type;
+        var type = looks.Find(kind, id);
+        var look = looks.Find(kind, skin) ?? type;
         var prefix = destructable ? "b" : "d";
         // A destructable with the state's first flag, as those outside the playable area have, the game makes like a doodad.
         var plain = !destructable || placed.State.HasFlag(DoodadState.NonSolidVisible);
-        var texture = CellsOf(type, destructable ? "bptx" : "dptx");
+        var texture = looks.FootprintOf(type, destructable ? "bptx" : "dptx");
         // A type with a fixed facing ignores the file's (seen in the game, 2026-10-27), but not one without a pathing texture
         // (seen in 3.0.1 on seven destructables and a doodad).
         var turned = texture == null ? -1f : look?.Number(prefix + "fxr", -1f) ?? -1f;
         var facing = turned >= 0 ? turned * MathF.PI / 180f : placed.Rotation;
 
         var (x, y) = (placed.Position.X, placed.Position.Y);
-        if (texture is { } cells)
+        if (texture != null)
         {
             // The game turns the texture by quarters only, and what it cannot turn without a change with it.
-            if (turned < 0 && !cells.Even)
+            if (turned < 0 && !texture.Even)
             {
                 facing = MathF.Floor((facing / Quarter) + 0.5f) % 4 * Quarter;
             }
 
             // The texture's width lies along x, except at a facing nearer 0 or 180.
             var swapped = MathF.Abs(MathF.Cos(facing)) > MathF.Abs(MathF.Sin(facing));
-            var (across, up) = swapped ? (cells.Height, cells.Width) : (cells.Width, cells.Height);
+            var (across, up) = swapped ? (texture.Height, texture.Width) : (texture.Width, texture.Height);
 
             (x, y) = plain ? (Nearest(x, across), Nearest(y, up)) : (OnGrid(x, across), OnGrid(y, up));
         }
@@ -143,7 +122,7 @@ internal sealed class PlacedThings(
             Sized(placed.Scale.X),
             Sized(placed.Scale.Y),
             Sized(placed.Scale.Z),
-            ModelOf(look, prefix, placed.Variation),
+            looks.ModelOf(look, prefix, placed.Variation),
             destructable ? TextureOf(look, x, y) : null,
             (int)(look?.Number(prefix + "tco", -1f) ?? -1f),
             -1,
@@ -162,14 +141,14 @@ internal sealed class PlacedThings(
         var skin = placed.SkinId == 0 ? id : placed.SkinId.ToRawcode();
         var item = placed.IsItem();
         var kind = item ? ObjectKind.Item : ObjectKind.Unit;
-        var type = Look(kind, id);
-        var look = Look(kind, skin) ?? type;
+        var type = looks.Find(kind, id);
+        var look = looks.Find(kind, skin) ?? type;
         var prefix = item ? "i" : "u";
         var scale = look?.Number(prefix + "sca", 1f) ?? 1f;
         var (x, y) = (placed.Position.X, placed.Position.Y);
-        if (!item && CellsOf(type, "upat") is { } cells)
+        if (!item && looks.FootprintOf(type, "upat") is { } texture)
         {
-            (x, y) = (OnGrid(x, cells.Width), OnGrid(y, cells.Height));
+            (x, y) = (OnGrid(x, texture.Width), OnGrid(y, texture.Height));
             Casts(look, "ushb", x, y);
         }
 
@@ -203,7 +182,7 @@ internal sealed class PlacedThings(
             Roll: roll,
             Pitch: pitch,
             Animation: item ? "" : AnimationOf(id, type, look, swims),
-            Under: item || look == null ? null : UnderOf(look));
+            Under: item || look == null ? null : looks.UnderOf(look));
     }
 
     // The player whose colour a unit has: the one it is given on the map, else its type's own, as a tavern's and a mercenary
@@ -221,24 +200,27 @@ internal sealed class PlacedThings(
     private string AnimationOf(string id, TypeLook? type, TypeLook? look, bool swims)
     {
         var words = look?.Text("uani") is { Length: > 0 } own && own != "_" ? own.Replace(',', ' ').Trim().ToLowerInvariant() : "";
-        var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(ability =>
-            objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2" || Look(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id) == true;
+        var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(Turns) == true;
         return $"{words}{(turned ? " alternate" : "")}{(swims ? " swim" : "")}".TrimStart();
+
+        bool Turns(string ability) => looks.Objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2"
+            || looks.Find(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id;
     }
 
     // Whether ships float at a point and nothing walks, as the map's pathing has it.
     private bool OnlyShips(float x, float y)
     {
-        if (grid == null || pathing == null)
+        if (grid == null || cells == null)
         {
             return false;
         }
 
         var column = (int)MathF.Floor((x - grid.Left) / PathingRules.CellSize);
         var row = (int)MathF.Floor((y - grid.Bottom) / PathingRules.CellSize);
-        var at = (row * (int)pathing.Width) + column;
-        return column >= 0 && column < pathing.Width && at >= 0 && at < pathing.Cells.Count
-            && ((int)pathing.Cells[at] & (PathingRules.NotWalkable | PathingRules.NotFloatable)) == PathingRules.NotWalkable;
+        var across = (grid.Columns - 1) * Pathing.CellsAcross;
+        var at = (row * across) + column;
+        return column >= 0 && column < across && at >= 0 && at < cells.Length
+            && (cells[at] & (PathingRules.NotWalkable | PathingRules.NotFloatable)) == PathingRules.NotWalkable;
     }
 
     // How high the ground is that a unit stands on: for a type that samples it at four points, as buildings do, the highest of
@@ -275,28 +257,8 @@ internal sealed class PlacedThings(
         var pitch = Math.Clamp(-MathF.Atan(Climb(cos, sin)), -mostPitch, mostPitch);
         return (pitch, Math.Clamp(MathF.Atan(Climb(-sin, cos) * MathF.Cos(pitch)), -mostRoll, mostRoll));
 
-        float Climb(float east, float north) =>
-            (grid.GroundAt(x + (east * reach), y + (north * reach)) - grid.GroundAt(x - (east * reach), y - (north * reach))) / (2f * reach);
-    }
-
-    // The model of a doodad's or destructable's variation, or the one without a number where the mode does not have it (seen in
-    // 3.0.1, in Classic, on the wheat and the city wall's end).
-    private string? ModelOf(TypeLook? look, string prefix, int variation)
-    {
-        if (look?.Model(prefix + "fil", prefix + "var", variation) is not { } model)
-        {
-            return null;
-        }
-
-        if (!_models.TryGetValue(model, out var found))
-        {
-            found = look.Model(prefix + "fil") is { } plain && plain != model && !game.Has(model, mode, tileset) && game.Has(plain, mode, tileset)
-                ? plain
-                : model;
-            _models[model] = found;
-        }
-
-        return found;
+        float Climb(float east, float north) => (At(east, north) - At(-east, -north)) / (2f * reach);
+        float At(float east, float north) => grid.GroundAt(x + (east * reach), y + (north * reach));
     }
 
     // A destructable's tint, its type's. Of a standard type the game takes one that the map changes in part for none, except for
@@ -315,9 +277,7 @@ internal sealed class PlacedThings(
         }
 
         var blighted = Path.ChangeExtension(texture, null) + "Blight";
-        return grid?.BlightedAt(x, y) == true && game.Has(TerrainTextures.HdOrClassic(game, blighted, mode, tileset), mode, tileset)
-            ? blighted
-            : texture;
+        return grid?.BlightedAt(x, y) == true && looks.HasTexture(blighted) ? blighted : texture;
     }
 
     // Notes the shadow a type casts on the ground, by the field that names its picture.
@@ -329,34 +289,10 @@ internal sealed class PlacedThings(
         }
     }
 
-    // The picture a building's type lays on the ground, from its row in the game's table; null for none.
-    private GroundPicture? UnderOf(TypeLook look)
-    {
-        if (look.Text("uubs") is not { Length: > 0 } id || id == "_")
-        {
-            return null;
-        }
-
-        if (!_pictures.TryGetValue(id, out var picture))
-        {
-            var row = (game.Table("Splats/UberSplatData.slk") ?? []).FirstOrDefault(row => row.Id == id)?.Columns;
-            if (row != null && row.GetValueOrDefault("file") is { Length: > 0 } file)
-            {
-                picture = new GroundPicture(
-                    TerrainTextures.HdOrClassic(game, row.GetValueOrDefault("Dir", "") + "\\" + file, mode, tileset),
-                    float.TryParse(row.GetValueOrDefault("Scale"), CultureInfo.InvariantCulture, out var half) ? half : 0f);
-            }
-
-            _pictures[id] = picture;
-        }
-
-        return picture;
-    }
-
     private PlacedThing StartOf(UnitData placed, int number) => new(
         number,
         ThingKind.StartLocation,
-        StartLocation,
+        ThingRules.StartLocation,
         Texts.Get("terrain.startLocation", ("player", placed.OwnerId + 1)),
         null,
         placed.Position.X,
@@ -374,13 +310,11 @@ internal sealed class PlacedThings(
         placed.Variation);
 
     // The name of a type that stands for one picked by chance when the game starts; null for any other.
-    private static string? RandomName(string id) => id switch
-    {
-        "uDNR" => Texts.Get("terrain.randomUnit"),
-        "bDNR" => Texts.Get("terrain.randomBuilding"),
-        "iDNR" => Texts.Get("terrain.randomItem"),
-        _ => null,
-    };
+    internal static string? RandomName(string id) =>
+        id == ThingRules.RandomUnit ? Texts.Get("terrain.randomUnit")
+        : id == ThingRules.RandomBuilding ? Texts.Get("terrain.randomBuilding")
+        : id == ThingRules.RandomItem ? Texts.Get("terrain.randomItem")
+        : null;
 
     // A unit type's shadow image; null for none ("_" or nothing) or one of no size, and for a building: an ancient has one for
     // when it walks (seen in 3.0.1).
@@ -411,8 +345,8 @@ internal sealed class PlacedThings(
         }
 
         var text = Encoding.UTF8.GetString(bytes);
-        float[] Pair(string key) =>
-            [.. (GameText.Entry(text, "Misc", key) ?? "").Split(',').Select(part => float.TryParse(part, CultureInfo.InvariantCulture, out var value) ? value : 0f)];
+        float[] Pair(string key) => [.. (GameText.Entry(text, "Misc", key) ?? "").Split(',').Select(Number)];
+        static float Number(string part) => float.TryParse(part, CultureInfo.InvariantCulture, out var value) ? value : 0f;
         return GameText.Entry(text, "Misc", "ItemShadowFile") is { Length: > 0 } image
             && Pair("ItemShadowSize") is [> 0f and var width, > 0f and var height] && Pair("ItemShadowOffset") is [var x, var y]
                 ? new UnitShadow(ShadowPicture(image), x, y, width, height, OnWater: false)
@@ -420,42 +354,4 @@ internal sealed class PlacedThings(
     }
 
     private static string ShadowPicture(string name) => $@"ReplaceableTextures\Shadows\{name}.blp";
-
-    private TypeLook? Look(ObjectKind kind, string id)
-    {
-        if (!_types.TryGetValue((kind, id), out var look))
-        {
-            look = _types[(kind, id)] = objects.Find(kind, id) is { } type ? new TypeLook(type, mode) : null;
-        }
-
-        return look;
-    }
-
-    // The cells of a type's pathing texture; null for a type with none, which the game leaves where it is asked to stand (a
-    // destructable to a quarter, too little to draw).
-    private PathingCells? CellsOf(TypeLook? type, string field)
-    {
-        if (type?.Text(field) is not { Length: > 0 } path || path is "_" or "none")
-        {
-            return null;
-        }
-
-        if (!_cells.TryGetValue(path, out var cells))
-        {
-            cells = _cells[path] = game.File(path, GraphicsMode.Sd) is { } bytes && Textures.Decode(bytes) is { } picture
-                ? new PathingCells(picture.Width, picture.Height, picture.Width == picture.Height && OneColor(picture))
-                : null;
-        }
-
-        return cells;
-    }
-
-    private static bool OneColor(Rgba picture)
-    {
-        var pixels = MemoryMarshal.Cast<byte, uint>(picture.Pixels);
-        return !pixels.ContainsAnyExcept(pixels[0]);
-    }
-
-    /// <summary>A pathing texture's size in cells of 32, and whether it is a square of one colour, alike however it is turned.</summary>
-    private readonly record struct PathingCells(int Width, int Height, bool Even);
 }

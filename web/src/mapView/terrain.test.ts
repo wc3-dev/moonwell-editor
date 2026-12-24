@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { connect, part } from "../bridge/index.ts";
 import { lookAtAMap } from "../bridge/testing.ts";
-import { groundAt, readTerrain, slopes } from "./terrain.ts";
+import { groundAt, patchTerrain, readTerrain, slopes, surfaceAt, wholeOf } from "./terrain.ts";
 import { terrainBytes } from "./testing.ts";
 
 describe("readTerrain", () => {
@@ -30,7 +30,74 @@ describe("readTerrain", () => {
   });
 
   it("refuses bytes of another size", () => {
+    expect(readTerrain(new ArrayBuffer(0), 0, 0)).toMatchObject({ columns: 0, rows: 0 });
     expect(() => readTerrain(new ArrayBuffer(12), 0, 0)).toThrow();
+    expect(() => readTerrain(terrainBytes(3, 2, () => 0).slice(0, -1), 0, 0)).toThrow();
+  });
+});
+
+describe("patchTerrain", () => {
+  /** Six by five corners, each as high as its number. */
+  const bytes = (change: (corner: number) => number) => terrainBytes(6, 5, change);
+  const terrain = () =>
+    readTerrain(
+      bytes((corner) => corner),
+      0,
+      0,
+    );
+
+  it("writes the corners, and what the tiles between them have, where they are", () => {
+    const now = terrain();
+    const patch = terrainBytes(
+      3,
+      2,
+      (corner) => 100 + corner,
+      () => 7,
+      [2, 3],
+    );
+    expect(patchTerrain(now, patch)).toEqual({
+      area: { left: 2, bottom: 3, right: 4, top: 4 },
+      tiles: true,
+      dark: true,
+    });
+    const row = (numbers: ArrayLike<number>, wide: number, at: number) =>
+      Array.from(numbers).slice(wide * at, wide * (at + 1));
+    expect(row(now.ground, 6, 2)).toEqual([12, 13, 14, 15, 16, 17]);
+    expect(row(now.ground, 6, 3)).toEqual([18, 19, 100, 101, 102, 23]);
+    expect(row(now.ground, 6, 4)).toEqual([24, 25, 103, 104, 105, 29]);
+    expect(row(now.relief, 6, 3)).toEqual([9, 9.5, 50, 50.5, 51, 11.5]);
+    expect(row(now.water, 6, 4)).toEqual([Number.NaN, Number.NaN, 7, 7, 7, Number.NaN]);
+    // The patch's first tile has layers and a shadow; the map's own first tile has them too.
+    expect(row(now.layers, 5 * 8, 3).slice(16, 20)).toEqual([3, 19, 255, 255]);
+    expect(row(now.shadows, 5 * 4, 3 * 4)).toEqual([
+      ...Array(8).fill(0),
+      255,
+      ...Array(11).fill(0),
+    ]);
+    expect(now.shadows.reduce((sum, each) => sum + Number(each > 0), 0)).toBe(2);
+  });
+
+  it("says when no tile is drawn another way, and none lies in other dark", () => {
+    const now = terrain();
+    const patch = (tile = 1) => {
+      const made = terrainBytes(2, 2, () => 9);
+      new Uint8Array(made)[16 + 4 * 12 + 8] = tile;
+      return made;
+    };
+    expect(patchTerrain(now, patch())).toMatchObject({ tiles: false, dark: false });
+    expect(patchTerrain(now, patch(1 | 4))).toMatchObject({ tiles: true, dark: false });
+    expect(patchTerrain(now, patch(1 | 4 | 2))).toMatchObject({ tiles: true, dark: true });
+  });
+
+  it("refuses one of another map", () => {
+    const outside = terrainBytes(
+      3,
+      3,
+      () => 0,
+      () => 0,
+      [4, 0],
+    );
+    expect(() => patchTerrain(terrain(), outside)).toThrow();
   });
 });
 
@@ -67,6 +134,18 @@ describe("slopes", () => {
     expect(falls.slice(3 * 2, 6 * 2)).toEqual([-10, 0, -158, 0, -148, 0]);
   });
 
+  it("works out some corners as it does all", () => {
+    const terrain = readTerrain(
+      terrainBytes(6, 6, (i) => (i * 37) % 50),
+      0,
+      0,
+    );
+    const falls = new Float32Array(72);
+    slopes(terrain, { left: 0, bottom: 0, right: 2, top: 5 }, falls);
+    slopes(terrain, { left: 3, bottom: 0, right: 5, top: 5 }, falls);
+    expect(falls).toEqual(slopes(terrain, wholeOf(terrain)));
+  });
+
   it("falls along the rows as along the columns", () => {
     const terrain = readTerrain(
       terrainBytes(2, 3, (i) => Math.floor(i / 2) * 30),
@@ -88,6 +167,21 @@ describe("groundAt", () => {
   it("blends the four corners", () => {
     expect(groundAt(terrain, 64, 64)).toBeCloseTo(64, 3);
     expect(groundAt(terrain, 32, 100)).toBeCloseTo(32, 3);
+  });
+
+  it("is the water's surface where that is higher", () => {
+    const lake = readTerrain(
+      terrainBytes(
+        2,
+        2,
+        (i) => (i % 2) * 128,
+        () => 50,
+      ),
+      0,
+      0,
+    );
+    expect([surfaceAt(lake, 0, 0), surfaceAt(lake, 128, 0)]).toEqual([50, 128]);
+    expect(surfaceAt(terrain, 0, 0)).toBe(0);
   });
 
   it("reads the edge outside the grid", () => {

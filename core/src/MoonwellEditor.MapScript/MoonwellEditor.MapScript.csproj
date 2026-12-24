@@ -1,9 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- What the map's script and its terrain both go by: ground heights and the names of what is placed. It knows nothing of
-       the open map. -->
+  <!-- What World Editor makes in a map's script, and the rules the script and the terrain both go by: ground heights, the
+       names of what is placed, the playable area. It knows nothing of the open map. -->
+  <ItemGroup>
+    <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+  <!-- Which part a script has as World Editor writes it can only be tried with a map's objects, which the tie to the open map
+       has. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="MoonwellEditor.MapTriggers.Tests" />
   </ItemGroup>
 
 </Project>

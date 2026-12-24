@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMDX } from "war3-model";
-import { BoneSets, readMdx, sequenceFor, skinOf } from "./mdx.ts";
+import { BoneSets, readModel, sequenceFor, skinOf } from "./mdx.ts";
 
 /** An MDX file from the chunks given, each as its tag and its data bytes. */
 function mdx(...chunks: [string, number[]][]): ArrayBuffer {
@@ -93,7 +93,7 @@ describe("war3-model", () => {
   });
 });
 
-describe("readMdx", () => {
+describe("readModel", () => {
   it("reads a model whose cameras war3-model cannot", () => {
     const camera = [...le("Portrait"), ...new Array(72).fill(0), ...new Array(36).fill(0)];
     const unknown = [...camera, ...le("IDUF", 1)];
@@ -103,13 +103,13 @@ describe("readMdx", () => {
       ["GEOS", geoset(undefined, 1)],
     ];
     expect(() => parseMDX(mdx(...chunks))).toThrow(/camera/i);
-    const read = readMdx(mdx(...chunks));
+    const read = readModel(mdx(...chunks));
     expect(read.Geosets).toHaveLength(1);
     expect(read.Cameras).toEqual([]);
   });
 
   it("throws for what is no model", () => {
-    expect(() => readMdx(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer)).toThrow();
+    expect(() => readModel(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer)).toThrow();
   });
 });
 

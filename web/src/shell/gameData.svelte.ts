@@ -1,4 +1,5 @@
 import { errorText, type GameDataState, on, part } from "../bridge/index.ts";
+import { settings } from "../settings/index.ts";
 
 /** What there is to say about the game's data. */
 export type GameDataView = "missing" | "loading" | "failed" | "ready";
@@ -21,6 +22,8 @@ export class GameData {
   /** Ends once the data is there. */
   readonly ready: Promise<void>;
   #setReady = () => {};
+  // The folder the user chose, until it has loaded.
+  #chosen: string | null = null;
 
   constructor() {
     this.ready = new Promise((resolve) => {
@@ -34,11 +37,15 @@ export class GameData {
     this.#take(await this.#messages.state());
   }
 
-  /** Lets the user choose the game's folder. */
+  /** Lets the user choose the game's folder. It is in the settings once it has loaded: a wrong one replaces none. */
   choose = async (): Promise<void> => {
     this.problem = "";
+    const before = this.state;
     try {
-      this.#take(await this.#messages.choose());
+      const state = await this.#messages.choose();
+      // When the user chooses none, everything is as it was.
+      if (state.version !== before?.version) this.#chosen = state.folder;
+      this.#take(state);
     } catch (error) {
       this.problem = errorText(error);
     }
@@ -48,6 +55,9 @@ export class GameData {
   #take(state: GameDataState): void {
     if (this.state && state.version < this.state.version) return;
     this.state = state;
-    if (state.loaded) this.#setReady();
+    if (!state.loaded) return;
+    if (state.folder !== null && state.folder === this.#chosen) settings.gameFolder = state.folder;
+    this.#chosen = null;
+    this.#setReady();
   }
 }

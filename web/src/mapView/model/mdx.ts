@@ -1,8 +1,8 @@
 /**
- * Reads the game's MDX files with war3-model (wc3-dev's fork, which knows the game's version 1800 files), and what the view
- * needs of them beside the geometry: which bones move each vertex, and which animation a thing stands in.
+ * Reads the game's MDX files, and MDL text, with war3-model (wc3-dev's fork, which knows the game's version 1800 files), and
+ * what the view needs of them beside the geometry: which bones move each vertex, and which animation a thing stands in.
  */
-import { parseMDX } from "war3-model";
+import { parseMDL, parseMDX } from "war3-model";
 import type { ParsedEffect } from "./effects.ts";
 import type { ParsedEmitter } from "./emitters.ts";
 import type { ParsedLayer, ParsedTexture } from "./layers.ts";
@@ -23,15 +23,16 @@ export type ParsedGeoset = {
   SkinWeights?: Uint8Array;
   MaterialID: number;
   LevelOfDetail?: number;
-  MinimumExtent?: ArrayLike<number>;
-  MaximumExtent?: ArrayLike<number>;
-};
+} & Extents;
 
 /** Whether an animation is one a thing stands in, by its name. */
 export const isStand = (name: string): boolean => wordsOf(name).includes("stand");
 
+/** The box around something, as a file gives it. */
+export type Extents = { MinimumExtent?: ArrayLike<number>; MaximumExtent?: ArrayLike<number> };
+
 /** An animation of a model: from which to which of its frames it goes; the greater its rarity, the seldomer it is played. */
-export type ParsedSequence = {
+export type ParsedSequence = Extents & {
   Name: string;
   Interval: ArrayLike<number>;
   NonLooping?: boolean;
@@ -40,6 +41,7 @@ export type ParsedSequence = {
 
 /** A model as war3-model parses it, in what the view reads of it. */
 export type ParsedModel = {
+  Info?: Extents;
   Sequences: readonly ParsedSequence[];
   GlobalSequences?: ArrayLike<number>;
   Textures: readonly ParsedTexture[];
@@ -82,11 +84,16 @@ function without(data: ArrayBuffer, tag: string): ArrayBuffer {
 }
 
 /**
- * A model from its file; throws for one that cannot be read. Its cameras are left out: the view has no use for them, and
- * war3-model cannot read those of some models (LSwm's windmill, IOt0's throne).
+ * A model from its file, MDX or MDL; throws for one that cannot be read. An MDX's cameras are left out: the view has no use
+ * for them, and war3-model cannot read those of some models (LSwm's windmill, IOt0's throne).
  */
-export function readMdx(data: ArrayBuffer): ParsedModel {
-  return parseMDX(without(data, "CAMS")) as unknown as ParsedModel;
+export function readModel(data: ArrayBuffer): ParsedModel {
+  const text = (length: number) => new TextDecoder().decode(new Uint8Array(data, 0, length));
+  if (text(Math.min(4, data.byteLength)) === "MDLX")
+    return parseMDX(without(data, "CAMS")) as unknown as ParsedModel;
+  const written = text(data.byteLength);
+  if (!/^\s*(?:\/\/|Version\b)/.test(written)) throw new Error("It is neither MDX nor MDL.");
+  return parseMDL(written) as unknown as ParsedModel;
 }
 
 /** The sets of bones that move a model's vertices, each once: a vertex moves by the mean of a set's bones. */

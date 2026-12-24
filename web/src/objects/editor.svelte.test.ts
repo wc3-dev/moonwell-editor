@@ -1,0 +1,475 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  connect,
+  type Kind,
+  type NewValue,
+  type ObjectView,
+  objectRules,
+  type TreeEntry,
+} from "../bridge/index.ts";
+import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
+import type { MenuItem, OpenMap, Place, Shell } from "../controls/index.ts";
+import { fieldOf, unitOf } from "../fields/testing.ts";
+import { ObjectLists } from "../lists/index.ts";
+import { entryOf } from "../lists/testing.ts";
+import { settings } from "../settings/index.ts";
+import { useFolder } from "../settings/testing.ts";
+import { ObjectEditor } from "./editor.svelte.ts";
+import { objects } from "./index.ts";
+
+/** A core with a few objects, which it makes, changes and deletes as the real one does. */
+class Objects {
+  readonly all = new Map<string, ObjectView>();
+  readonly core: FakeCore;
+  version = 1;
+  /** Refuses the next message that changes something. */
+  refuses: ReturnType<typeof refused> | null = null;
+
+  constructor() {
+    for (const [id, name, baseId] of [
+      ["hfoo", "Footman", null],
+      ["hkni", "Knight", null],
+      ["h001", "Captain", "hfoo"],
+    ] as const) {
+      this.add("unit", id, name, baseId);
+    }
+    this.add("item", "ratc", "Claws", null);
+    this.core = new FakeCore(({ command, args }) => this.#answer(command, args));
+  }
+
+  add(kind: Kind, id: string, name: string, baseId: string | null): void {
+    const fields = [
+      fieldOf({ id: "unam", type: "string", value: name, changed: baseId !== null }),
+      fieldOf({ id: "uhpm", value: "420" }),
+    ];
+    this.all.set(`${kind}:${id}`, unitOf(fields, { kind, id, name, baseId }));
+  }
+
+  #answer(command: string, args: unknown) {
+    const { kind, id, ...more } = args as {
+      kind: Kind;
+      id: string;
+      baseId?: string;
+      from?: string;
+      values?: NewValue[];
+    };
+    const object = this.all.get(`${kind}:${id}`);
+    switch (command) {
+      case "objects.tree":
+        return answered(
+          [...this.all.values()]
+            .filter((each) => each.kind === kind)
+            .map(({ id, name, baseId, fields }): TreeEntry => {
+              const changed = fields.some((field) => field.changed);
+              return entryOf(id, name, { baseId, changed });
+            }),
+        );
+      case "objects.object":
+        return object ? answered(object) : refused("noObject", `No ${id}.`);
+      case "objects.nextId":
+        return answered("h002");
+      case "objects.usedBy":
+        return answered([]);
+      case "gameData.choices":
+        return answered({});
+    }
+    if (this.refuses) {
+      const answer = this.refuses;
+      this.refuses = null;
+      return answer;
+    }
+    return this.#change(command, kind, id, object, more);
+  }
+
+  #change(
+    command: string,
+    kind: Kind,
+    id: string | null,
+    object: ObjectView | undefined,
+    { baseId, from, values = [] }: { baseId?: string; from?: string; values?: NewValue[] },
+  ) {
+    const made = id ?? "h002";
+    if (command === "objects.set" && object) {
+      const fields = object.fields.map((field) => {
+        const given = values.find((each) => each.field === field.id);
+        return given
+          ? { ...field, value: given.value ?? field.base, changed: given.value !== null }
+          : field;
+      });
+      const name = fields.find((field) => field.id === "unam")?.value ?? "";
+      this.all.set(`${kind}:${id}`, { ...object, name, fields });
+    } else if (command === "objects.create") this.add(kind, made, "Footman", baseId ?? "");
+    else if (command === "objects.copy") {
+      const copied = this.all.get(`${kind}:${from}`);
+      this.add(kind, made, copied?.name ?? "", copied?.baseId ?? from ?? "");
+    } else if (command === "objects.delete") this.all.delete(`${kind}:${id}`);
+    this.version++;
+    map = openMap(map?.info.path ?? "A", this.version, map?.info);
+    return answered(made);
+  }
+}
+
+function openMap(path: string, version = 1, info = mapAt(path)): OpenMap {
+  const parts = { objects: { version, changes: 0 } };
+  return { info, state: { dirty: false, canUndo: false, canRedo: false, parts } };
+}
+
+let core: Objects;
+let map = $state.raw<OpenMap | null>(null);
+let shell: Shell;
+let lists: ObjectLists;
+let editor: ObjectEditor;
+let visited: Place[];
+let said: string[];
+
+const asked = (command: string) =>
+  core.core.asked.filter((each) => each.command === command).map(({ args }) => args);
+const shows = (text: string) =>
+  vi.waitFor(() => expect(`${editor.object?.name} ${editor.object?.id}`).toBe(text));
+const life = (value: string): NewValue[] => [{ field: "uhpm", level: 0, value }];
+
+beforeEach(() => {
+  useFolder();
+  core = new Objects();
+  connect(core.core);
+  map = openMap("A");
+  visited = [];
+  said = [];
+  shell = {
+    get map() {
+      return map;
+    },
+    say: (text) => said.push(text),
+    keyOf: (command) => ({ paste: "Ctrl V", undo: "Ctrl Z" })[command] ?? "",
+    visit: (place) => visited.push(place),
+    show: () => {},
+    pick: null,
+    showObject: null,
+  };
+  lists = new ObjectLists(shell);
+  editor = new ObjectEditor(shell, lists);
+});
+
+describe("the object editor", () => {
+  it("shows the object picked, and the one before until the next is there", async () => {
+    expect(editor.object).toBeNull();
+    editor.open("unit", "hfoo");
+    await shows("Footman hfoo");
+    editor.open("unit", "hkni");
+    expect(editor.object?.id).toBe("hfoo");
+    await shows("Knight hkni");
+  });
+
+  it("says why an object cannot be shown", async () => {
+    editor.open("unit", "hfoo");
+    await shows("Footman hfoo");
+    editor.open("unit", "gone");
+    await vi.waitFor(() => expect(editor.problem).toBe("No gone."));
+    expect(editor.object).toBeNull();
+  });
+
+  it("starts with none in another map, and keeps its object when the map is read again", async () => {
+    editor.open("unit", "hfoo");
+    await shows("Footman hfoo");
+    map = openMap("A", 9);
+    expect(editor.id).toBe("hfoo");
+    map = openMap("B");
+    expect([editor.id, editor.object]).toEqual([null, null]);
+  });
+
+  it("shows the object last picked of a kind when the user comes back to the kind", async () => {
+    editor.open("unit", "hfoo");
+    editor.openKind("item");
+    expect([editor.id, visited.length]).toEqual([null, 1]);
+    editor.open("item", "ratc");
+    editor.openKind("unit");
+    expect([editor.kind, editor.id]).toEqual(["unit", "hfoo"]);
+    expect(visited.map(({ key }) => key)).toEqual(["unit:hfoo", "item:ratc", "unit:hfoo"]);
+  });
+
+  it("has the new value once an edit is done, or says why it was refused", async () => {
+    editor.open("unit", "hfoo");
+    await shows("Footman hfoo");
+    expect(await editor.set(life("500"))).toBeNull();
+    expect(editor.object?.fields[1]?.value).toBe("500");
+    core.refuses = refused("notNumber", "No number.");
+    expect(await editor.set(life("lots"))).toBe("No number.");
+  });
+});
+
+describe("an object as a place to go back to", () => {
+  const list = document.createElement("div");
+
+  it("is called what the tree calls it, and by its id until that is there", async () => {
+    editor.open("unit", "hfoo");
+    const [place] = visited;
+    expect([place?.key, place?.name(), place?.note]).toEqual(["unit:hfoo", "hfoo", "hfoo"]);
+    await vi.waitFor(() => expect(place?.name()).toBe("Footman"));
+  });
+
+  it("shows again scrolled as it was left, whatever its kind, without being visited anew", async () => {
+    editor.panel.list = list;
+    editor.open("unit", "hfoo");
+    await shows("Footman hfoo");
+    const [place] = visited;
+    list.scrollTop = 120;
+    place?.leave?.();
+    editor.open("item", "ratc");
+    await shows("Claws ratc");
+    list.scrollTop = 0;
+
+    await place?.show();
+
+    expect([editor.kind, editor.id, list.scrollTop, visited.length]).toEqual([
+      "unit",
+      "hfoo",
+      120,
+      2,
+    ]);
+  });
+
+  it("leaves the scroll alone when the user has gone on already", async () => {
+    editor.panel.list = list;
+    editor.open("unit", "hfoo");
+    list.scrollTop = 120;
+    visited[0]?.leave?.();
+    editor.open("unit", "hkni");
+    list.scrollTop = 40;
+    const back = visited[0]?.show();
+    editor.open("unit", "hkni");
+    await back;
+    expect(list.scrollTop).toBe(40);
+  });
+});
+
+describe("copy and paste", () => {
+  beforeEach(async () => {
+    Object.assign(navigator, { clipboard: { writeText: vi.fn(async () => {}) } });
+    editor.open("unit", "hfoo");
+    await shows("Footman hfoo");
+    await vi.waitFor(() => expect(editor.lists.find("unit", "hfoo")).toBeDefined());
+  });
+
+  it("are of the field selected when the user is among the fields, and else of the object", async () => {
+    const [, field] = editor.object?.fields ?? [];
+    editor.panel.select(field as never);
+    editor.copy();
+    expect(said.at(-1)).toBe("Copied Footman (hfoo) · Ctrl V pastes it as a new object");
+    editor.zone = "fields";
+    editor.copy();
+    expect(said.at(-1)).toMatch(/^Copied uhpm/);
+    editor.zone = "tree";
+    editor.paste();
+    await vi.waitFor(() => expect(editor.actions.dialog.making?.copies).toBe(true));
+  });
+
+  it("make a new object with an id the user gives, and keep the copied one", async () => {
+    editor.copy();
+    await editor.actions.paste();
+    const { making } = editor.actions.dialog;
+    expect(making).toEqual({
+      from: { kind: "unit", id: "hfoo", name: "Footman", map: "A" },
+      copies: true,
+      id: "h002",
+      problem: "",
+    });
+    if (!making) return;
+    expect(await editor.actions.make(making, " h00B ")).toBeNull();
+    await shows("Footman h00B");
+    expect(asked("objects.copy")).toEqual([{ kind: "unit", from: "hfoo", id: "h00B" }]);
+    expect([said.at(-1), editor.actions.dialog]).toEqual(["Pasted Footman (hfoo) as h00B", {}]);
+    expect(editor.actions.copied?.id).toBe("hfoo");
+  });
+
+  it("do not go to another map, where the id is another object's", async () => {
+    editor.copy();
+    map = openMap("B");
+    await editor.actions.paste();
+    expect(editor.actions.dialog).toEqual({});
+    expect(said.at(-1)).toMatch(/^No object is copied/);
+  });
+});
+
+describe("a new object", () => {
+  it("is based on the one that shows, or on its base when that is the map's own", async () => {
+    editor.open("unit", "h001");
+    await shows("Captain h001");
+    await vi.waitFor(() => expect(editor.lists.find("unit", "h001")).toBeDefined());
+    await editor.actions.startNew();
+    const { making } = editor.actions.dialog;
+    expect(making?.from).toEqual({ kind: "unit", id: "hfoo", name: "Footman" });
+    if (!making) return;
+    await editor.actions.make(making, "");
+    expect(asked("objects.create")).toEqual([{ kind: "unit", baseId: "hfoo", id: null }]);
+    await shows("Footman h002");
+    expect(said).toEqual(["Made h002, based on Footman"]);
+  });
+
+  it("is asked for again when the core refuses its id", async () => {
+    editor.open("unit", "hfoo");
+    await shows("Footman hfoo");
+    await editor.actions.startNew();
+    core.refuses = refused("idTaken", "Taken.");
+    const { making } = editor.actions.dialog;
+    expect(making && (await editor.actions.make(making, "hhes"))).toBe("Taken.");
+    expect(editor.actions.dialog.making).toBe(making);
+  });
+
+  it("needs an object to be based on, and one that can be edited", async () => {
+    await editor.actions.startNew();
+    expect(said).toEqual(["Pick an object to base the new one on."]);
+    core.all.set("unit:hbad", unitOf([], { id: "hbad", readOnly: "damaged" }));
+    editor.open("unit", "hbad");
+    await shows("Footman hbad");
+    await editor.actions.startNew();
+    expect([said.at(-1), editor.actions.dialog]).toEqual(["Read only: damaged", {}]);
+  });
+
+  it("has an id of four plain characters that no other has, or none for the next free one", async () => {
+    editor.lists.of("unit");
+    await vi.waitFor(() => expect(editor.lists.find("unit", "hfoo")).toBeDefined());
+    const problem = (id: string) => editor.actions.idProblem("unit", id);
+    expect(["  ", "h00z", "h!~_"].map(problem)).toEqual(["", "", ""]);
+    for (const id of ["h01", "h0 1", "h0,1", "h0ö1"]) expect(problem(id)).toMatch(/^An id is four/);
+    expect(problem("hfoo")).toBe("hfoo is taken by Footman.");
+  });
+});
+
+describe("the map's own object", () => {
+  beforeEach(async () => {
+    editor.open("unit", "h001");
+    await shows("Captain h001");
+    await vi.waitFor(() => expect(editor.lists.find("unit", "h001")).toBeDefined());
+  });
+
+  it("is copied at once with its key", async () => {
+    await editor.actions.copyNow();
+    await shows("Captain h002");
+    expect(said).toEqual(["Copied Captain (h001) to h002"]);
+  });
+
+  it("is deleted once the user says so, and its base shows", async () => {
+    await editor.actions.askDelete();
+    expect(asked("objects.delete")).toEqual([]);
+    const { deleting } = editor.actions.dialog;
+    expect(deleting).toEqual({ kind: "unit", id: "h001", name: "Captain" });
+    if (deleting) await editor.actions.delete(deleting);
+    await shows("Footman hfoo");
+    expect(asked("objects.delete")).toEqual([{ kind: "unit", id: "h001" }]);
+    expect([said.at(-1), editor.actions.dialog]).toEqual([
+      "Deleted Captain (h001) · Ctrl Z brings it back",
+      {},
+    ]);
+  });
+
+  it("is not asked about in another map, where the id is another object's", async () => {
+    await editor.actions.askDelete();
+    map = openMap("B");
+    expect(editor.actions.dialog).toEqual({});
+  });
+
+  it("is deleted without a question when the settings ask none", async () => {
+    settings.confirm = false;
+    await editor.actions.askDelete();
+    expect(asked("objects.delete")).toHaveLength(1);
+  });
+
+  it("is the only kind that can be deleted or copied at once", async () => {
+    editor.open("unit", "hkni");
+    await shows("Knight hkni");
+    await editor.actions.askDelete();
+    await editor.actions.copyNow();
+    expect(said).toEqual([
+      "Only custom objects can be deleted.",
+      "Only custom objects can be copied at once.",
+    ]);
+  });
+
+  it("gets the name typed in the tree, unless it is as it was or given up", async () => {
+    await editor.actions.renamed("unit", "h001", null);
+    await editor.actions.renamed("unit", "h001", "Captain");
+    expect(asked("objects.set")).toEqual([]);
+    await editor.actions.renamed("unit", "h001", "Major");
+    await shows("Major h001");
+    core.refuses = refused("badText", "Not that.");
+    await editor.actions.renamed("unit", "h001", "\u0000");
+    expect(said).toEqual(["Not that."]);
+  });
+});
+
+describe("an object's menu", () => {
+  const item = async (id: string, name: string) => {
+    editor.open("unit", id);
+    await vi.waitFor(() => expect(editor.object?.id).toBe(id));
+    await vi.waitFor(() => expect(editor.lists.find("unit", id)).toBeDefined());
+    const items = editor.actions.menuOf("unit", id);
+    return items.find((each) => each !== "line" && each.name === name) as
+      | Exclude<MenuItem, "line">
+      | undefined;
+  };
+
+  it("resets and deletes only the map's own, or resets what the map changes", async () => {
+    const off = async (id: string) => [
+      (await item(id, "Reset to defaults"))?.off,
+      (await item(id, "Delete…"))?.off,
+    ];
+    expect(await off("h001")).toEqual([false, false]);
+    expect(await off("hkni")).toEqual([true, true]);
+    await editor.set(life("9"));
+    await vi.waitFor(() => expect(editor.lists.find("unit", "hkni")?.changed).toBe(true));
+    expect(await off("hkni")).toEqual([false, true]);
+  });
+
+  it("puts all that is changed back as one edit", async () => {
+    editor.open("unit", "h001");
+    await shows("Captain h001");
+    await editor.set(life("9"));
+    await (await item("h001", "Reset to defaults"))?.run();
+    expect(asked("objects.set").at(-1)).toEqual({
+      kind: "unit",
+      id: "h001",
+      values: [
+        { field: "unam", level: 0, value: null },
+        { field: "uhpm", level: 0, value: null },
+      ],
+    });
+    expect(said).toEqual(["Reset 2 fields of Captain"]);
+  });
+
+  it("pastes only an object of the same kind", async () => {
+    expect((await item("hkni", "Paste"))?.off).toBe(true);
+    editor.actions.copy("unit", "hfoo");
+    expect((await item("hkni", "Paste Footman"))?.off).toBe(false);
+  });
+
+  it("opens the editor of its tooltip, unless the game shows none for its kind", async () => {
+    await (await item("hkni", "Edit tooltip…"))?.run();
+    expect(editor.actions.dialog.tooltip).toBe(true);
+    const kinds = objectRules.kinds.filter((kind) =>
+      editor.actions
+        .menuOf(kind, "none")
+        .some((each) => each !== "line" && each.name === "Edit tooltip…" && !each.off),
+    );
+    expect(kinds).toEqual(["unit", "item", "ability", "buff", "upgrade"]);
+  });
+
+  it("starts a rename in the tree", async () => {
+    await (await item("h001", "Rename"))?.run();
+    expect(editor.actions.renaming).toBe("h001");
+  });
+});
+
+it("says how many custom objects the map has of each kind", async () => {
+  const subject = objects(shell, lists);
+  const says = (text: string) =>
+    vi.waitFor(() => expect(subject.facts?.()).toEqual([{ name: "Custom objects", value: text }]));
+  await says("Counting them…");
+  await says("Units: 1");
+  core.add("item", "I000", "Boots", "bspd");
+  map = openMap("A", 2);
+  await says("Units: 1, Items: 1");
+  core.all.clear();
+  map = openMap("B", 3);
+  await says("None");
+});

@@ -1,0 +1,35 @@
+namespace MoonwellEditor.Terrain;
+
+/// <summary>Why a message about the map's terrain is refused.</summary>
+public enum TerrainError
+{
+    /// <summary>The map has no terrain file.</summary>
+    NoTerrain,
+
+    /// <summary>The map has no info file, which its bounds and its players are in.</summary>
+    NoInfo,
+
+    /// <summary>The map's file with what would change cannot be read or written, so it stays as it is.</summary>
+    TerrainFile,
+
+    /// <summary>There is no such tile, cliff type, tileset or type of thing.</summary>
+    NoType,
+
+    /// <summary>There is no placed thing with that number.</summary>
+    NoThing,
+
+    /// <summary>There is no region or camera with that number.</summary>
+    NoMark,
+
+    /// <summary>A region or camera has no name, or triggers would call another one the same.</summary>
+    MarkName,
+
+    /// <summary>The map cannot have that many tiles or cliff types, or so few.</summary>
+    TileCount,
+
+    /// <summary>Not a size a map or a region can have.</summary>
+    BadSize,
+
+    /// <summary>Nothing has been copied yet.</summary>
+    NothingCopied,
+}

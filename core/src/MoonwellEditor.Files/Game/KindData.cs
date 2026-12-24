@@ -61,7 +61,7 @@ public sealed class KindData
     /// <summary>
     /// The standard object the fields of the object with this id go by (the object itself, or a custom object's base):
     /// a unit is a hero by its own id's first letter, not its base's, as World Editor makes a copy of the Peasant with
-    /// an upper-case <c>H</c> id a hero with the hero fields (docs/game-facts.md, seen 10-28, mdlsvensson).
+    /// an upper-case <c>H</c> id a hero with the hero fields (seen there, 2026-10-28).
     /// </summary>
     public StandardObject ByOwnId(StandardObject standard, string id)
     {

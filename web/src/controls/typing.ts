@@ -12,6 +12,28 @@ export function typing(send: () => void): () => void {
   };
 }
 
+/**
+ * What is typed in a box of any make, such as an editor of code. The box says `changed` when the user types in it, and `send`
+ * when it loses the focus or goes. A save asks for it too. What was typed is sent once. While `holds` says there is some, the
+ * box takes no other text.
+ */
+export function typedText(read: () => string, send: (text: string) => void) {
+  let stop: (() => void) | null = null;
+  const sendNow = () => {
+    if (!stop) return;
+    stop();
+    stop = null;
+    send(read());
+  };
+  return {
+    changed: () => {
+      stop ??= typing(sendNow);
+    },
+    send: sendNow,
+    holds: () => stop !== null,
+  };
+}
+
 /** Sends everything typed. It goes before whatever is asked of the core after this. */
 export function sendTyped(): void {
   for (const send of [...boxes]) send();

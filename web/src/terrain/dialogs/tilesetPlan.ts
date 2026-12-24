@@ -1,0 +1,90 @@
+/** The plan for another tileset, as its dialog puts it together: each step gives another plan. */
+import type { TilesetPlan, TilesetView } from "../../bridge/index.ts";
+import { type Option, t } from "../../controls/index.ts";
+
+/** The two lists a tileset has. */
+export type TypeList = "tiles" | "cliffs";
+
+/** Where a plan keeps what the ground gets for a type that is taken off a list. */
+const replacements = { tiles: "replaceTiles", cliffs: "replaceCliffs" } as const;
+
+/** The plan that changes nothing. */
+export function planOf({ tileset, tiles, cliffs }: TilesetView): TilesetPlan {
+  return {
+    tileset,
+    tiles: tiles.map(({ id }) => id),
+    cliffs: cliffs.map(({ id }) => id),
+    replaceTiles: {},
+    replaceCliffs: {},
+  };
+}
+
+/** Every type of the game's that one of the lists can have, by its id. */
+export function typesOf(view: TilesetView, list: TypeList) {
+  const all = list === "tiles" ? view.allTiles : view.allCliffs;
+  return new Map(all.map((type) => [type.id, type]));
+}
+
+/** With the type at a place moved by so many places, as far as the list goes. */
+export function moved(plan: TilesetPlan, list: TypeList, at: number, by: number): TilesetPlan {
+  const ids = [...plan[list]];
+  const [id] = ids.splice(at, 1);
+  if (id === undefined || at + by < 0 || at + by > ids.length) return plan;
+  ids.splice(at + by, 0, id);
+  return { ...plan, [list]: ids };
+}
+
+/** With a type listed too. A cliff type brings the tile that the ground beside it shows. */
+export function added(
+  plan: TilesetPlan,
+  list: TypeList,
+  id: string,
+  view: TilesetView,
+): TilesetPlan {
+  const withIt = (ids: string[], more = "") =>
+    more === "" || ids.includes(more) ? ids : [...ids, more];
+  if (list === "tiles") return { ...plan, tiles: withIt(plan.tiles, id) };
+  const cliff = view.allCliffs.find((each) => each.id === id);
+  return { ...plan, cliffs: withIt(plan.cliffs, id), tiles: withIt(plan.tiles, cliff?.groundTile) };
+}
+
+/** With a type taken off, whose ground gets another: the first that is left, until one is picked. */
+export function takenOff(plan: TilesetPlan, list: TypeList, id: string): TilesetPlan {
+  const kept = plan[list].filter((each) => each !== id);
+  const [first] = kept;
+  return first === undefined ? plan : replaced({ ...plan, [list]: kept }, list, id, first);
+}
+
+/** With other ground in the place of a type taken off, and of those that were to become that one. */
+export function replaced(plan: TilesetPlan, list: TypeList, id: string, by: string): TilesetPlan {
+  const before = Object.entries({ ...plan[replacements[list]], [id]: by });
+  const after = before.map(([from, to]) => [from, to === id ? by : to]);
+  return { ...plan, [replacements[list]]: Object.fromEntries(after) };
+}
+
+/** What the ground gets for the types taken off that some of it has. */
+export function replacementsIn(plan: TilesetPlan, list: TypeList, view: TilesetView) {
+  const used = view[list].filter(({ corners }) => corners > 0).map(({ id }) => id);
+  return Object.entries(plan[replacements[list]])
+    .filter(([from]) => used.includes(from) && !plan[list].includes(from))
+    .map(([from, to]) => ({ from, to }));
+}
+
+/** The types to add to a list, each under the first tileset that has it. The plan's own tileset comes first. */
+export function addable(plan: TilesetPlan, list: TypeList, view: TilesetView): Option[] {
+  const left = typesOf(view, list);
+  for (const id of plan[list]) left.delete(id);
+  const options: Option[] = [];
+  const offer = (ids: Iterable<string>, group: string) => {
+    for (const id of ids) {
+      const type = left.get(id);
+      if (type) options.push({ value: id, label: `${type.name} · ${id}`, group });
+      left.delete(id);
+    }
+  };
+  const isOwn = ({ letter }: { letter: string }) => Number(letter === plan.tileset);
+  const tilesets = view.tilesets.toSorted((a, b) => isOwn(b) - isOwn(a));
+  for (const tileset of tilesets) offer(tileset[list], tileset.name);
+  offer([...left.keys()], t("terrain.tileset.others"));
+  return options;
+}

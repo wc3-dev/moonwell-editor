@@ -9,7 +9,9 @@ public sealed record Options
 
           --map <path>     opens this map, a folder or an archive, when the page loads
           --sample         opens a copy of a small sample map with a little of the game's data, for a computer without the game
-          --game <folder>  the Warcraft III folder, when it is not found
+          --game <folder>  the Warcraft III folder, in place of the one in the settings
+          --settings <folder>
+                           the folder of the settings and themes, %USERPROFILE%\.moonwell unless given
           --port <number>  the port to listen at, 5174 unless given
           --page <origin>  the page's address, http://localhost:5173 unless given
         """;
@@ -20,8 +22,11 @@ public sealed record Options
     /// <summary>True to use the sample map and data.</summary>
     public bool Sample { get; init; }
 
-    /// <summary>The Warcraft III folder; null to look for it.</summary>
+    /// <summary>The Warcraft III folder; null for the one in the settings.</summary>
     public string? Game { get; init; }
+
+    /// <summary>The folder of the settings; null for the user's own.</summary>
+    public string? Settings { get; init; }
 
     /// <summary>The port to listen at.</summary>
     public int Port { get; init; } = 5174;
@@ -54,6 +59,9 @@ public sealed record Options
                     break;
                 case "--game":
                     options = options with { Game = Path.GetFullPath(value) };
+                    break;
+                case "--settings":
+                    options = options with { Settings = Path.GetFullPath(value) };
                     break;
                 case "--port" when int.TryParse(value, out var port) && port is > 0 and < 65536:
                     options = options with { Port = port };

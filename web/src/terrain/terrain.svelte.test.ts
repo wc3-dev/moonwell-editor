@@ -1,123 +1,170 @@
 // @vitest-environment jsdom
 import { flushSync } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connect, type MapInfo, type MapState, on, part } from "../bridge/index.ts";
-import { type FakeCore, lookAtAMap } from "../bridge/testing.ts";
-import { graphics, type OpenMap } from "../controls/index.ts";
-import { TerrainEditor } from "./terrain.svelte.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { answered, refused } from "../bridge/testing.ts";
+import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
+import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
 
-const path = "C:\\Maps\\Sample";
-let core: FakeCore;
-let state: MapState;
-let map = $state.raw<OpenMap | null>(null);
-let editor: TerrainEditor;
-let stop = () => {};
-
-const texts = () => editor.notes.map(({ text }) => text);
-const drawn = () => vi.waitFor(() => expect(editor.view.map).toBe(map?.info.path));
-const asked = (command: string) => core.names.filter((name) => name === command).length;
-
-beforeEach(async () => {
-  core = lookAtAMap();
-  connect(core);
-  vi.stubGlobal("fetch", vi.fn(core.fetch));
-  on("map", "changed", (told) => {
-    state = told;
-  });
-  const info: MapInfo = await part("map").open({ path, discard: false });
-  map = { info, state };
-  const shell = {
-    get map() {
-      return map;
-    },
-  };
-  editor = new TerrainEditor(shell);
-  stop = $effect.root(() => editor.follow());
-});
+let desk: Desk;
+const open = async (given: Given = {}) => {
+  desk = await openTerrain(given);
+  return desk;
+};
 afterEach(() => {
-  stop();
-  graphics.mode = "de";
+  desk.stop();
   vi.unstubAllGlobals();
 });
+const texts = () => desk.editor.notes.map(({ text }) => text);
 
-describe("the map", () => {
-  it("is drawn once its scene, ground and things are there", async () => {
-    flushSync();
-    expect(texts()).toEqual(["Drawing the map…"]);
-    await drawn();
+describe("what is said over the map", () => {
+  it("is what keeps it from being drawn", async () => {
+    await open();
     // jsdom has no WebGL.
-    expect(texts()).toEqual(["This page cannot draw 3D (WebGL is off), so the map does not show."]);
-    expect(editor.view.edges).toEqual({ left: -1024, bottom: -768, right: 1024, top: 768 });
-    expect([asked("terrain.scene"), asked("terrain.things")]).toEqual([1, 1]);
+    const noWebGl = "This page cannot draw 3D (WebGL is off), so the map does not show.";
+    expect(texts()).toEqual([noWebGl]);
+    desk.openAnother();
+    expect(texts()).toEqual(["Drawing the map…", noWebGl]);
   });
 
-  it("has only its things asked for again after an object was changed", async () => {
-    await drawn();
-    if (!map) throw new Error("No map.");
-    const { terrain, objects } = map.state.parts;
-    const parts = { terrain, objects: { ...objects, version: 9, changes: 1 } };
-    map = { ...map, state: { ...map.state, parts } as MapState };
-    await vi.waitFor(() => expect(asked("terrain.things")).toBe(2));
-    expect(asked("terrain.scene")).toBe(1);
+  it("is why the core could not say what there is to draw", async () => {
+    let answer = answered({});
+    await open({ answers: { "terrain.changes": () => answer } });
+    answer = refused("terrainFile", "The terrain cannot be read.");
+    await desk.changed({});
+    expect(texts()[0]).toBe("The map could not be drawn: The terrain cannot be read.");
+  });
+});
+
+describe("a group of tools", () => {
+  it("lets go of what another works on", async () => {
+    const { editor } = await open();
+    const { chosen, clip, tools } = editor;
+    editor.toggle("select");
+    chosen.choose([1]);
+    editor.toggle("place");
+    expect(chosen.numbers).toEqual([1]);
+    clip.pasted = { columns: 0, rows: 0, things: [] };
+    editor.toggle("regions");
+    expect([chosen.numbers, clip.pasting]).toEqual([[], false]);
+    chosen.mark = { kind: "region", number: 1 };
+    editor.toggle("cameras");
+    expect(chosen.mark).toBeNull();
+    editor.toggle("cameras");
+    expect(tools.group).toBeNull();
+  });
+});
+
+describe("what is chosen", () => {
+  it("is as the map has it after an edit, and gone with it", async () => {
+    const { editor } = await open({ things: [footman(), footman({ number: 2 })] });
+    const { chosen } = editor;
+    editor.use("select");
+    chosen.choose([2, 1]);
+    await desk.changed({ things: [footman({ number: 2, x: 99 })] });
+    expect(chosen.things.map(({ x }) => x)).toEqual([99, 0]);
+    await desk.changed({ gone: [2] });
+    expect(chosen.numbers).toEqual([1]);
+    // An undo brings it back.
+    await desk.changed({ things: [footman({ number: 2 })] });
+    expect(chosen.numbers).toEqual([2, 1]);
+
+    chosen.mark = { kind: "region", number: 1 };
+    await desk.changed({ regions: [regionMark({ name: "Gate" })] });
+    expect(chosen.region?.name).toBe("Gate");
+    await desk.changed({ regions: [] });
+    expect(chosen.mark).toBeNull();
   });
 
-  it("goes when another is opened, and says why that one cannot be drawn", async () => {
-    await drawn();
-    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 404 }));
-    const info: MapInfo = { ...(map?.info as MapInfo), path: "C:\\Maps\\Other" };
-    map = { info, state };
+  it("is let go when another map opens", async () => {
+    const { editor, openAnother } = await open();
+    const { chosen, tools } = editor;
+    chosen.choose([1]);
+    chosen.area = { left: 0, bottom: 0, right: 1, top: 1 };
+    chosen.mark = { kind: "region", number: 1 };
+    tools.group = "place";
+    tools.placing = { kind: "unit", typeId: "h000", owner: 0 };
+    editor.dialog = "properties";
+    openAnother();
+    await vi.waitFor(() => expect(editor.drawn.ready).toBe(true));
+    expect([chosen.numbers, chosen.area, chosen.mark]).toEqual([[], null, null]);
+    expect([tools.group, tools.placing.typeId, editor.dialog]).toEqual(["place", "", null]);
+  });
+
+  it("goes one at a time with Esc", async () => {
+    const { editor, move, press } = await open();
+    const { chosen, clip, tools } = editor;
+    editor.use("place");
+    tools.placing = { kind: "unit", typeId: "hfoo", owner: 0 };
+    chosen.choose([1]);
+    desk.under.number = 1;
+    press(0, 0);
+    move(50, 0);
+    clip.pasted = { columns: 0, rows: 0, things: [] };
+    const left = () => [
+      clip.pasting,
+      editor.mouse.drag !== null,
+      chosen.numbers.length,
+      tools.placing.typeId,
+    ];
+    editor.letGo();
+    expect(left()).toEqual([false, true, 1, "hfoo"]);
+    editor.letGo();
+    expect(left()).toEqual([false, false, 1, "hfoo"]);
+    editor.letGo();
+    expect(left()).toEqual([false, false, 0, "hfoo"]);
+    editor.letGo();
+    expect(left()).toEqual([false, false, 0, ""]);
+  });
+
+  it("is what the line at the foot names, and what the view looks at", async () => {
+    const things = [footman({ x: -300 }), footman({ number: 2, x: 300 })];
+    const { editor } = await open({ things, cameras: [cameraMark({ x: 64, y: 64 })] });
+    const { chosen, view } = editor;
+    editor.mouse.over = { what: "ground", x: 1, y: 2, z: 3 };
+    expect(editor.named?.text).toBe("Point 1, 2, 3");
+    editor.look();
+    expect([view.camera.x, view.camera.y]).toEqual([1, 2]);
+    editor.picked = { what: "mark", mark: { kind: "camera", number: 1 } };
+    expect(editor.named?.text).toBe("Intro · gg_cam_Intro");
+    editor.look();
+    expect(view.camera.x).toBe(64);
+    chosen.choose([1]);
+    expect(editor.named).toMatchObject({
+      text: "Footman · hfoo · gg_unit_hfoo_0001",
+      owner: "Player 1",
+    });
+    chosen.choose([1, 2]);
+    expect(editor.named?.text).toBe("2 things chosen");
+    editor.look();
+    expect(view.camera.x).toBe(0);
+  });
+
+  it("is ringed, and what a click picked is marked", async () => {
+    const { editor } = await open();
+    const [rings, marks, diamonds] = [
+      vi.spyOn(editor.view, "choose"),
+      vi.spyOn(editor.view, "mark"),
+      vi.spyOn(editor.view, "highlight"),
+    ];
+    editor.chosen.choose([1]);
+    editor.picked = { what: "mark", mark: { kind: "region", number: 1 } };
+    editor.mouse.over = { what: "thing", number: 1 };
     flushSync();
-    expect(editor.view.map).toBe("");
-    await vi.waitFor(() =>
-      expect(texts()).toContain(
-        "The map could not be drawn: The core could not give terrain/ground.",
-      ),
-    );
-  });
-
-  it("stays while it is got in another graphics mode", async () => {
-    await drawn();
-    graphics.mode = "sd";
-    flushSync();
-    expect(editor.view.map).toBe(path);
-    expect(texts()).toContain("Drawing the map…");
+    expect(rings).toHaveBeenLastCalledWith([1]);
+    expect(marks).toHaveBeenLastCalledWith({ kind: "region", number: 1 });
+    expect(diamonds).toHaveBeenLastCalledWith([1]);
   });
 });
 
 describe("the pathing", () => {
   it("is got the first time it is to show", async () => {
-    await drawn();
+    const { editor } = await open();
+    const paint = vi.spyOn(editor.view, "setPathing").mockImplementation(() => {});
     const pathing = "http://core/terrain/pathing";
-    const paint = vi.spyOn(editor.view, "setPathing");
     expect(fetch).not.toHaveBeenCalledWith(pathing);
-
     editor.layers = { ...editor.layers, pathing: "ground" };
     await vi.waitFor(() => expect(paint).toHaveBeenCalledOnce());
     expect(fetch).toHaveBeenCalledWith(pathing);
     expect(editor.view.layers.pathing).toBe("ground");
-  });
-});
-
-describe("what is chosen", () => {
-  const spot = { owner: "", thing: null, x: 100, y: 200 };
-
-  it("is marked, and can be looked at from near", async () => {
-    await drawn();
-    const mark = vi.spyOn(editor.view, "mark");
-    editor.selected = { ...spot, text: "Spawn", mark: "gg_rct_Spawn" };
-    flushSync();
-    expect(mark).toHaveBeenLastCalledWith("gg_rct_Spawn");
-
-    editor.lookAtPicked();
-    expect(editor.view.camera).toMatchObject({ x: 100, y: 200, distance: 900 });
-  });
-
-  it("is let go when the map is drawn anew", async () => {
-    await drawn();
-    editor.selected = { ...spot, text: "Spawn", mark: "gg_rct_Spawn" };
-    flushSync();
-    const parts = { ...state.parts, terrain: { version: 9, changes: 1 } };
-    map = { info: map?.info as MapInfo, state: { ...state, parts } as MapState };
-    await vi.waitFor(() => expect(editor.selected).toBeNull());
   });
 });

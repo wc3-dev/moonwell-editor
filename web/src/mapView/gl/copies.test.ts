@@ -1,8 +1,10 @@
 import { mat4 } from "gl-matrix";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { instanceFloats } from "./batches.ts";
-import { CopyList, copyTexelsOf } from "./copies.ts";
-import { type FakeTexture, fakeGl } from "./testing.ts";
+import { CopyList, CopySheet } from "./copies.ts";
+import { anyGl, type FakeFloats, type FakeTexture, fakeGl } from "./testing.ts";
+
+vi.mock("./program.ts", async () => (await import("./testing.ts")).floatTextures);
 
 const kept = (...copies: number[]) => Uint32Array.from(copies);
 
@@ -49,6 +51,18 @@ describe("CopyList", () => {
     expect(onCard(trees).copies).toEqual([1, 2, 3]);
   });
 
+  it("gives a room that was given back to a batch of about as many copies", () => {
+    const list = new CopyList(fakeGl());
+    const rooms = [100, 100].map((count) => list.room(count));
+    const [first, second] = rooms;
+    if (!first || !second) throw new Error("no rooms");
+    list.giveBack(first);
+    expect(list.room(129).first).not.toBe(first.first);
+    const again = list.room(120);
+    expect([again.first, again.kept.length, again.count]).toEqual([first.first, 120, 0]);
+    expect(list.room(120).first).not.toBe(first.first);
+  });
+
   it("gives a batch with more copies than a page has room for one of its own", () => {
     const list = new CopyList(fakeGl());
     const few = list.room(10);
@@ -58,24 +72,28 @@ describe("CopyList", () => {
   });
 });
 
-describe("copyTexelsOf", () => {
-  /** Copies at 1, 2, 3 and so on along x, each numbered as it is. */
-  const line = (count: number) => {
-    const instances = new Float32Array(count * instanceFloats);
-    for (let copy = 0; copy < count; copy++) {
+describe("CopySheet", () => {
+  /** Copies at 1, 2, 3 and so on along x, each numbered as it is; one with the number 0 is a hole. */
+  const line = (...numbers: number[]) => {
+    const instances = new Float32Array(numbers.length * instanceFloats);
+    numbers.forEach((number, copy) => {
       const at = copy * instanceFloats;
-      instances.set(mat4.fromTranslation(mat4.create(), [copy + 1, 20, 30]), at);
-      instances.set([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, copy + 1], at + 16);
-    }
-    return { instances, count };
+      instances.set(mat4.fromTranslation(mat4.create(), [number, 20, 30]), at);
+      instances.set([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, number], at + 16);
+      if (number === 0) instances.fill(Number.NaN, at, at + instanceFloats);
+    });
+    return { instances, count: numbers.length };
   };
-  const copyAt = ({ width, texels }: ReturnType<typeof copyTexelsOf>, x: number, row: number) =>
-    [...texels.subarray((row * width + x) * 4, (row * width + x) * 4 + 20)].map(
-      (part) => Math.round(part * 10) / 10,
-    );
+  const upTo = (count: number) => Array.from({ length: count }, (_, copy) => copy + 1);
+  const textureOf = ({ texture }: CopySheet) => texture as unknown as FakeFloats;
+  const copyAt = (sheet: CopySheet, x: number, row: number) => {
+    const { width, texels } = textureOf(sheet);
+    const at = (row * width + x * 5) * 4;
+    return [...texels.subarray(at, at + 20)].map((part) => Math.round(part * 10) / 10);
+  };
 
   it("has the rows of a copy's matrix, its tint and number, and its team", () => {
-    expect(copyAt(copyTexelsOf(line(2)), 5, 0)).toEqual([
+    expect(copyAt(new CopySheet(anyGl().gl, line(1, 2)), 1, 0)).toEqual([
       ...[1, 0, 0, 2],
       ...[0, 1, 0, 20],
       ...[0, 0, 1, 30],
@@ -85,8 +103,26 @@ describe("copyTexelsOf", () => {
   });
 
   it("goes on in the next row", () => {
-    const many = copyTexelsOf(line(300));
-    expect([many.width, many.height]).toEqual([256 * 5, 2]);
-    expect(copyAt(many, 0, 1)[15]).toBe(257);
+    const sheet = new CopySheet(anyGl().gl, line(...upTo(300)));
+    expect(textureOf(sheet)).toMatchObject({ width: 256 * 5, height: 2 });
+    expect(copyAt(sheet, 0, 1)[15]).toBe(257);
+  });
+
+  it("writes only the rows with copies that an edit has changed", () => {
+    const { gl, deleted } = anyGl();
+    const numbers = [0, ...upTo(999)];
+    const sheet = new CopySheet(gl, line(...numbers));
+    const { texture } = sheet;
+    sheet.take(line(...numbers));
+    expect(textureOf(sheet).written).toEqual([]);
+    sheet.take(line(...numbers.with(300, 7).with(600, 8)));
+    expect(textureOf(sheet).written).toEqual([{ from: 1, to: 2 }]);
+    expect(copyAt(sheet, 600 - 512, 2)[3]).toBe(8);
+    // It has room for some more in its last row.
+    sheet.take(line(...upTo(1001)));
+    expect([sheet.texture, deleted]).toEqual([texture, []]);
+    sheet.take(line(...upTo(1025)));
+    expect(deleted).toEqual([texture]);
+    expect(copyAt(sheet, 0, 4)[15]).toBe(1025);
   });
 });

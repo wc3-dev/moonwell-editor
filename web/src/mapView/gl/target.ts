@@ -10,7 +10,17 @@ import { fullScreen, program } from "./program.ts";
 /** The most samples a pixel has. */
 const mostSamples = 4;
 
-const fragment = `#version 300 es
+/** The copied colours as they are, for what holds the same. */
+const asDrawn = `#version 300 es
+precision highp float;
+uniform sampler2D drawn;
+out vec4 color;
+void main() {
+  color = vec4(texelFetch(drawn, ivec2(gl_FragCoord.xy), 0).rgb, 1.0);
+}`;
+
+/** The same for the canvas, which takes them as the screen has them. */
+const toCanvas = `#version 300 es
 precision highp float;
 uniform sampler2D drawn;
 out vec4 color;
@@ -29,7 +39,7 @@ type Showing = {
   nothing: WebGLVertexArrayObject;
 };
 
-function makeShowing(gl: WebGL2RenderingContext): Showing {
+function makeShowing(gl: WebGL2RenderingContext, fragment: string): Showing {
   const made = program(gl, fullScreen, fragment);
   return {
     program: made,
@@ -49,8 +59,9 @@ export class Target {
   private readonly colorOnly: WebGLFramebuffer;
   private readonly shape: WebGLFramebuffer;
   private buffers: WebGLRenderbuffer[] = [];
-  /** What shows it on the canvas, made when it first is. */
+  /** What shows it on the canvas, and what lays the copied colours over it; each made when it is first needed. */
   private showing: Showing | null = null;
+  private halving: Showing | null = null;
   /** Whether the ways surfaces face are being written. */
   private facingOn = false;
 
@@ -105,17 +116,35 @@ export class Target {
   /** Shows it on the canvas. */
   show(): void {
     const { gl } = this;
-    this.showing ??= makeShowing(gl);
     this.copyColor();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, ...this.size);
-    gl.useProgram(this.showing.program);
+    gl.disable(gl.BLEND);
+    this.showing ??= makeShowing(gl, toCanvas);
+    this.lay(this.showing);
+  }
+
+  /** Has what was drawn since `copyColor` be half see-through: that copy goes over it, half as strong. */
+  halve(): void {
+    const { gl } = this;
+    this.faces(false);
+    gl.enable(gl.BLEND);
+    gl.blendColor(0, 0, 0, 0.5);
+    gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+    this.halving ??= makeShowing(gl, asDrawn);
+    this.lay(this.halving);
+    gl.disable(gl.BLEND);
+  }
+
+  // Draws the copied colours over all of what is drawn into.
+  private lay({ program, drawn, nothing }: Showing): void {
+    const { gl } = this;
+    gl.useProgram(program);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.color);
-    gl.uniform1i(this.showing.drawn, 0);
+    gl.uniform1i(drawn, 0);
     gl.disable(gl.DEPTH_TEST);
-    gl.disable(gl.BLEND);
-    gl.bindVertexArray(this.showing.nothing);
+    gl.bindVertexArray(nothing);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     gl.enable(gl.DEPTH_TEST);
@@ -192,8 +221,9 @@ export class Target {
     const { gl } = this;
     this.drop();
     for (const frame of [this.drawn, this.colorOnly, this.shape]) gl.deleteFramebuffer(frame);
-    if (!this.showing) return;
-    gl.deleteVertexArray(this.showing.nothing);
-    gl.deleteProgram(this.showing.program);
+    for (const made of [this.showing, this.halving]) {
+      gl.deleteVertexArray(made?.nothing ?? null);
+      gl.deleteProgram(made?.program ?? null);
+    }
   }
 }

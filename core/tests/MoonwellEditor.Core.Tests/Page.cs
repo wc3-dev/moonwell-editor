@@ -8,23 +8,29 @@ namespace MoonwellEditor.Core.Tests;
 internal sealed class Page : IDisposable
 {
     private readonly ConcurrentQueue<string> _told = new();
+    private readonly string _settings;
     private int _id;
 
     public Page(EditorHost? host = null)
     {
-        Core = new EditorCore(host ?? OfExport);
+        host ??= OfExport;
+        _settings = host.SettingsFolder;
+        Core = new EditorCore(host);
         Core.Told += _told.Enqueue;
     }
 
-    /// <summary>A host with the data of the small export in the fixtures.</summary>
+    /// <summary>
+    /// A host with the data of the small export in the fixtures and a settings folder of its own, which goes with the page.
+    /// </summary>
     public static EditorHost OfExport => new()
     {
+        SettingsFolder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "settings", Guid.NewGuid().ToString("N")),
         CacheFolder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "gamedata"),
         GameExport = Fixtures.PathOf("mini-export/war3.w3mod"),
     };
 
     /// <summary>A host with the install on this computer, for an <see cref="InstallFactAttribute"/>.</summary>
-    public static EditorHost OfInstall => new() { CacheFolder = OfExport.CacheFolder };
+    public static EditorHost OfInstall => OfExport with { GameExport = null };
 
     public EditorCore Core { get; }
 
@@ -57,7 +63,14 @@ internal sealed class Page : IDisposable
         return heard;
     }
 
-    public void Dispose() => Core.Dispose();
+    public void Dispose()
+    {
+        Core.Dispose();
+        if (Directory.Exists(_settings))
+        {
+            Directory.Delete(_settings, true);
+        }
+    }
 
     private async Task<JsonElement> Send(string command, object? args)
     {

@@ -47,7 +47,10 @@ internal sealed class OpenedMap
     public FieldView Field(ObjectKind kind, string id, string field, int level = 0) => Object(kind, id).Field(field, level);
 
     public void Set(ObjectKind kind, string id, string field, int level, string value) =>
-        Objects.Set(kind, id, field, level, value);
+        Objects.Set(kind, id, [new NewValue(field, level, value)]);
+
+    /// <summary>Sets several fields of an object as one edit.</summary>
+    public void SetAll(ObjectKind kind, string id, params NewValue[] values) => Objects.Set(kind, id, values);
 
     public ObjectFile? FileOf(ObjectKind kind, bool skin) => Objects.FileOf(kind, skin);
 

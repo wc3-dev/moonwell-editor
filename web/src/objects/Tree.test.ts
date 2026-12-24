@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import type { TreeEntry } from "../bridge/index.ts";
+import type { MenuPlace } from "../controls/index.ts";
 import Tree from "./Tree.svelte";
 
 afterEach(cleanup);
@@ -24,20 +25,32 @@ const many = Array.from({ length: 2000 }, (_, at) =>
 const entries = [...many, entry("ogru", "Orc")];
 
 function show(
-  given: { selected?: string | null; entries?: TreeEntry[] | null; problem?: string } = {},
+  given: {
+    selected?: string | null;
+    entries?: TreeEntry[] | null;
+    problem?: string;
+    renaming?: string | null;
+  } = {},
 ) {
   const picked: string[] = [];
+  const menus: [string, MenuPlace][] = [];
+  const renamed: [string, string | null][] = [];
   const props = {
     kind: "unit" as const,
     entries,
     problem: "",
     selected: null,
+    active: true,
+    renaming: null,
     filter: "",
     onpick: (id: string) => picked.push(id),
+    onmenu: (id: string, at: MenuPlace) => menus.push([id, at]),
+    onrename: (id: string, name: string | null) => renamed.push([id, name]),
     ...given,
   };
   const { rerender } = render(Tree, props);
-  return { picked, change: (more: Partial<typeof props>) => rerender({ ...props, ...more }) };
+  const change = (more: Partial<typeof props>) => rerender({ ...props, ...more });
+  return { picked, menus, renamed, change };
 }
 
 const tree = () => screen.getByRole("tree");
@@ -112,5 +125,39 @@ describe("the tree", () => {
     await change({ entries: null, problem: "No map is open." });
     expect(screen.getByText("No map is open.")).toBeTruthy();
     expect(screen.queryByText("Loading the tree…")).toBeNull();
+  });
+
+  it("opens the menu of an object with a right click, or of the selected one with the key for it", async () => {
+    const { menus } = show({ selected: "ogru" });
+    await tick();
+    await fireEvent.contextMenu(screen.getByRole("treeitem", { selected: true }), {
+      button: 2,
+      clientX: 5,
+      clientY: 6,
+    });
+    await fireEvent.contextMenu(tree(), { button: 2 });
+    await fireEvent.contextMenu(tree());
+    expect(menus).toEqual([
+      ["ogru", { x: 5, y: 6 }],
+      ["ogru", { x: 28, y: 0 }],
+    ]);
+  });
+
+  it("renames an object in its row, once: with Enter or by leaving the box, and not with Esc", async () => {
+    const { renamed, change } = show({ selected: "ogru", renaming: "ogru" });
+    await tick();
+    const box = () => screen.getByLabelText("New name for ogru") as HTMLInputElement;
+    expect([document.activeElement, box().value]).toEqual([box(), "Unit ogru"]);
+    await fireEvent.input(box(), { target: { value: "Grunt" } });
+    await fireEvent.keyDown(box(), { key: "Enter", isComposing: true });
+    expect(renamed).toEqual([]);
+    await fireEvent.keyDown(box(), { key: "Enter" });
+    await fireEvent.blur(box());
+    expect(renamed).toEqual([["ogru", "Grunt"]]);
+
+    await change({ selected: "ogru", renaming: null });
+    await change({ selected: "ogru", renaming: "ogru" });
+    await fireEvent.keyDown(box(), { key: "Escape" });
+    expect(renamed.at(-1)).toEqual(["ogru", null]);
   });
 });

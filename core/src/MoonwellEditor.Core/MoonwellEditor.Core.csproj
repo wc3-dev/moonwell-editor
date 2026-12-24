@@ -4,9 +4,12 @@
   <ItemGroup>
     <ProjectReference Include="..\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Settings\MoonwellEditor.Settings.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Terrain\MoonwellEditor.Terrain.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.MapTriggers\MoonwellEditor.MapTriggers.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Terminal\MoonwellEditor.Terminal.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -28,6 +28,8 @@ dotnet run --project tools/MoonwellEditor.DevHost -- --map C:\Maps\Arena
 ```
 
 `--sample` in place of `--map` opens a copy of a small map with a little of the game's data, for a computer without the game.
+It starts without any settings; otherwise the host uses your own, in `.moonwell` in your home, unless `--settings <folder>`
+names others.
 
 After a change to what crosses the bridge (a message, a type, a rule), write the bridge package again; a test fails until you do:
 

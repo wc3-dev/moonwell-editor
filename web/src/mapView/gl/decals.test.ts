@@ -4,7 +4,9 @@ import { groundRules, type SceneLight } from "../../bridge/index.ts";
 import { readTerrain } from "../terrain.ts";
 import { footman, terrainBytes } from "../testing.ts";
 import { type Decal, DecalLayer, decalCorners, pavingOf, shadowsOf } from "./decals.ts";
+import type { Land } from "./land.ts";
 import { lighting } from "./lighting.ts";
+import { anyGl } from "./testing.ts";
 
 vi.mock("./program.ts", () => ({ program: () => ({}), floatTexture: () => ({}) }));
 
@@ -104,24 +106,7 @@ describe("decalCorners", () => {
   });
 });
 
-/** A WebGL context that makes an object for every create call and keeps the textures bound and deleted. */
-function fakeGl(): { gl: WebGL2RenderingContext; bound: unknown[]; deleted: unknown[] } {
-  const bound: unknown[] = [];
-  const deleted: unknown[] = [];
-  const gl = new Proxy(
-    {},
-    {
-      get: (_, name: string) => {
-        if (name === "bindTexture")
-          return (_target: unknown, texture: unknown) => bound.push(texture);
-        if (name === "deleteTexture") return (texture: unknown) => deleted.push(texture);
-        if (name.startsWith("create")) return () => ({});
-        return () => null;
-      },
-    },
-  ) as WebGL2RenderingContext;
-  return { gl, bound, deleted };
-}
+const land = () => ({ terrain: terrain(), textures: {} }) as unknown as Land;
 
 const light: SceneLight = { toward: [0, 0, 1], color: [1, 1, 1], ambient: [0, 0, 0], sky: 0 };
 
@@ -129,8 +114,8 @@ describe("DecalLayer", () => {
   const shadows = (...x: number[]) => shadowsOf(x.map((at) => footman({ x: at, y: 200, shadow })));
 
   it("keeps its pictures when others are laid, after a change to what stands on the map", () => {
-    const { gl, bound, deleted } = fakeGl();
-    const layer = new DecalLayer(gl, terrain());
+    const { gl, bound, deleted } = anyGl();
+    const layer = new DecalLayer(gl, land());
     layer.lay(shadows(200));
     const picture = {} as WebGLTexture;
     layer.take(shadow.texture, { picture });
@@ -142,8 +127,8 @@ describe("DecalLayer", () => {
   });
 
   it("wants only the pictures it has not loaded, and drops one that comes twice", () => {
-    const { gl, deleted } = fakeGl();
-    const layer = new DecalLayer(gl, terrain());
+    const { gl, deleted } = anyGl();
+    const layer = new DecalLayer(gl, land());
     const flyer = { ...shadow, texture: "Flyer.blp" };
     layer.lay(
       shadowsOf([footman({ x: 200, y: 200, shadow }), footman({ x: 200, y: 200, shadow: flyer })]),

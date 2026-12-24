@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import type { TilesetPlan, TilesetView } from "../../bridge/index.ts";
+import {
+  addable,
+  added,
+  moved,
+  planOf,
+  replaced,
+  replacementsIn,
+  takenOff,
+} from "./tilesetPlan.ts";
+
+const tile = (id: string) => ({ id, name: `Name of ${id}`, texture: "", inMap: false });
+const cliff = (id: string, groundTile: string) => ({ ...tile(id), groundTile });
+const view: TilesetView = {
+  tileset: "L",
+  tiles: [
+    { id: "Ldrt", corners: 5 },
+    { id: "Lgrs", corners: 3 },
+    { id: "Lrok", corners: 0 },
+  ],
+  cliffs: [{ id: "CLdi", corners: 1 }],
+  tilesets: [
+    {
+      letter: "L",
+      name: "Summer",
+      tiles: ["Ldrt", "Lgrs", "Lrok", "Lgrd"],
+      cliffs: ["CLdi", "CLgr"],
+    },
+    { letter: "F", name: "Fall", tiles: ["Lgrd", "Fdrt"], cliffs: [] },
+  ],
+  allTiles: ["Ldrt", "Lgrs", "Lrok", "Lgrd", "Fdrt", "Xdrt"].map(tile),
+  allCliffs: [cliff("CLdi", "Ldrt"), cliff("CLgr", "Lgrd")],
+};
+const plan = planOf(view);
+
+describe("the plan for a tileset", () => {
+  it("changes nothing to begin with", () => {
+    expect(plan).toEqual({
+      tileset: "L",
+      tiles: ["Ldrt", "Lgrs", "Lrok"],
+      cliffs: ["CLdi"],
+      replaceTiles: {},
+      replaceCliffs: {},
+    } satisfies TilesetPlan);
+  });
+
+  it("moves a type in its list, not past its ends", () => {
+    expect(moved(plan, "tiles", 0, 1).tiles).toEqual(["Lgrs", "Ldrt", "Lrok"]);
+    expect(moved(plan, "tiles", 2, -1).tiles).toEqual(["Ldrt", "Lrok", "Lgrs"]);
+    expect(moved(plan, "tiles", 0, -1)).toBe(plan);
+    expect(moved(plan, "tiles", 2, 1)).toBe(plan);
+  });
+
+  it("lists a cliff type's tile with it", () => {
+    expect(added(plan, "cliffs", "CLgr", view)).toMatchObject({
+      cliffs: ["CLdi", "CLgr"],
+      tiles: ["Ldrt", "Lgrs", "Lrok", "Lgrd"],
+    });
+    expect(added(plan, "tiles", "Ldrt", view).tiles).toEqual(plan.tiles);
+  });
+
+  it("gives the ground of a type taken off to another, through a second one taken off", () => {
+    const once = replaced(takenOff(plan, "tiles", "Lgrs"), "tiles", "Lgrs", "Lrok");
+    expect(once.replaceTiles).toEqual({ Lgrs: "Lrok" });
+    const twice = takenOff(once, "tiles", "Lrok");
+    expect(twice.tiles).toEqual(["Ldrt"]);
+    expect(twice.replaceTiles).toEqual({ Lgrs: "Ldrt", Lrok: "Ldrt" });
+  });
+
+  it("keeps the last type of a list", () => {
+    expect(takenOff(plan, "cliffs", "CLdi")).toBe(plan);
+  });
+
+  it("asks what ground gets instead only where some of it has the type", () => {
+    const without = takenOff(takenOff(plan, "tiles", "Lgrs"), "tiles", "Lrok");
+    expect(replacementsIn(without, "tiles", view)).toEqual([{ from: "Lgrs", to: "Ldrt" }]);
+    expect(replacementsIn(added(without, "tiles", "Lgrs", view), "tiles", view)).toEqual([]);
+  });
+
+  it("offers each type that is not listed once, under the first tileset that has it", () => {
+    const offered = (tileset: string) =>
+      addable({ ...plan, tileset }, "tiles", view).map(({ value, group }) => [value, group]);
+    expect(offered("L")).toEqual([
+      ["Lgrd", "Summer"],
+      ["Fdrt", "Fall"],
+      ["Xdrt", "Others"],
+    ]);
+    // The tileset that is picked is the first of them.
+    expect(offered("F")).toEqual([
+      ["Lgrd", "Fall"],
+      ["Fdrt", "Fall"],
+      ["Xdrt", "Others"],
+    ]);
+    expect(addable(plan, "cliffs", view).map(({ value }) => value)).toEqual(["CLgr"]);
+  });
+});

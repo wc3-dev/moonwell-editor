@@ -5,8 +5,9 @@
  */
 import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
 import { Popover } from "bits-ui";
-import type { GraphicsMode, ThingKind } from "../bridge/index.ts";
-import { graphics, t } from "../controls/index.ts";
+import type { ThingKind } from "../bridge/index.ts";
+import { t } from "../controls/index.ts";
+import { graphicsModes, settings } from "../settings/index.ts";
 import { grids, kindSwitched, pathings, type Switch, switched } from "./layers.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 
@@ -31,11 +32,6 @@ const others: { layer: Switch; name: string }[] = [
   { layer: "fog", name: t("terrain.layer.fog") },
   { layer: "bounds", name: t("terrain.layer.bounds") },
   { layer: "wireframe", name: t("terrain.layer.wireframe") },
-];
-const modes: { of: GraphicsMode; name: string }[] = [
-  { of: "sd", name: t("graphics.sd") },
-  { of: "hd", name: t("graphics.hd") },
-  { of: "de", name: t("graphics.de") },
 ];
 
 const layers = $derived(editor.layers);
@@ -108,8 +104,13 @@ const layers = $derived(editor.layers);
           layers.pathing,
           (pathing) => (editor.layers = { ...layers, pathing }),
         )}
-        {@render choice(t("terrain.graphics"), modes, graphics.mode, (mode) => (graphics.mode = mode))}
-        {#if editor.mode !== graphics.mode}
+        {@render choice(
+          t("terrain.graphics"),
+          graphicsModes,
+          settings.graphicsMode,
+          (mode) => (settings.graphicsMode = mode),
+        )}
+        {#if editor.mode !== settings.graphicsMode}
           <p class="mt-1 px-1.5 text-faint">
             {t("terrain.graphics.shown", { mode: t(`graphics.${editor.mode}`) })}
           </p>

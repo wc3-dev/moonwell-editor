@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { keyOf, shownKey, typingIn } from "./keys.ts";
+import { hasTextToCopy, inPopup, isOwn, keyOf, shownKey, typingIn } from "./keys.ts";
 
 const press = (key: string, mods: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {}) => ({
   key,
@@ -33,15 +33,68 @@ describe("a key", () => {
   });
 });
 
+const made = (tag: string, type?: string) =>
+  Object.assign(document.createElement(tag), type ? { type } : {});
+
 describe("typing", () => {
   it("is what the user does in a box for text, and not in a check box or a button", () => {
-    const made = (tag: string, type?: string) =>
-      Object.assign(document.createElement(tag), type ? { type } : {});
-
     expect(typingIn(made("input"))).toBe(true);
     expect(typingIn(made("textarea"))).toBe(true);
     expect(typingIn(made("input", "checkbox"))).toBe(false);
     expect(typingIn(made("button"))).toBe(false);
     expect(typingIn(null)).toBe(false);
+  });
+});
+
+describe("a key that is for what has the focus", () => {
+  const popup = () => {
+    const panel = made("div");
+    panel.setAttribute("data-popup", "");
+    return panel.appendChild(made("input", "checkbox"));
+  };
+
+  it("is Enter or Space on a button, a link or a choice, and on what is in one", () => {
+    const button = made("button");
+    const icon = button.appendChild(made("span"));
+    const option = made("div");
+    option.setAttribute("role", "option");
+    for (const target of [button, icon, option]) {
+      expect([isOwn(target, "Enter"), isOwn(target, "Space")]).toEqual([true, true]);
+    }
+    expect(isOwn(button, "Delete")).toBe(false);
+    expect(isOwn(document.body, "Enter")).toBe(false);
+  });
+
+  it("is each that writes or edits in a box, and in a popup those too", () => {
+    for (const target of [made("input"), made("textarea"), popup()]) {
+      for (const key of ["G", "Shift+G", "Delete", "PageUp", "Shift+PageUp", "Enter"])
+        expect(isOwn(target, key), key).toBe(true);
+      for (const key of ["Ctrl+S", "Ctrl+Shift+P", "Alt+ArrowLeft", "F2", "Shift+F3", "F10"])
+        expect(isOwn(target, key), key).toBe(false);
+    }
+    expect(isOwn(document.body, "G")).toBe(false);
+    expect(isOwn(null, "G")).toBe(false);
+  });
+
+  it("knows a popup by what is around it", () => {
+    expect([inPopup(popup()), inPopup(made("input")), inPopup(null)]).toEqual([true, false, false]);
+  });
+});
+
+describe("text to copy", () => {
+  const select = (text: string, anchorNode: Node, anchorOffset: number) =>
+    ({ toString: () => text, anchorNode, anchorOffset }) as unknown as Selection;
+
+  it("is what is selected on the page, but for what a box kept when the user left it", () => {
+    const page = document.body.appendChild(made("div"));
+    page.append("Footman");
+    const box = page.appendChild(made("input"));
+    expect(hasTextToCopy(null)).toBe(false);
+    expect(hasTextToCopy(select("", page, 0))).toBe(false);
+    expect(hasTextToCopy(select("Foot", page.firstChild as Node, 0))).toBe(true);
+    expect(hasTextToCopy(select("420", page, 1))).toBe(false);
+    box.focus();
+    expect(hasTextToCopy(select("420", page, 1))).toBe(true);
+    page.remove();
   });
 });

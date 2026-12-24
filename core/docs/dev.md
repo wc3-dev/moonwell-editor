@@ -8,13 +8,17 @@ file is the list of what a module may use.
 | Module | What it is | Uses |
 |---|---|---|
 | Bridge | The form of a message, and running messages in order | Nothing |
+| Settings | The `.moonwell` folder: settings, hotkeys, themes, what the editor remembers | Nothing |
 | Files | Map folders and archives, the game's data and pictures, the core's texts | The moonwell packages, War3Net |
 | Session | The open map: undo, what changed, saving, backups | Files |
 | Objects | Object data: trees, values, edits | Session, Files |
-| Map script | What the map's script and its terrain both go by: ground heights, the names of placed things | War3Net |
-| Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. Knows nothing of the open map | Map script, Files, War3Net |
+| Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
+| Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
+| Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
-| Core | Lists the subjects. The app and the development host use this one | All of them |
+| Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
+| Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
+| Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
 
@@ -23,10 +27,12 @@ browser.
 
 ## A subject
 
-What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), its terrain (`terrain`), the
-game's data (`gameData`), pictures and models (`assets`). Each is one class that derives from `Subject` in its own module, and lists
+What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), its terrain (`terrain`), its
+triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), the
+window (`window`), and the terminal's shells (`terminal`). Each is one class that derives from `Subject` in its own module, and
+lists
 
-- **commands**, what the page can ask: `Command.Of<SetArgs, ObjectView>("set", ...)` is `objects.set` on the wire;
+- **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
 - **events**, what it tells the page on its own;
 - **files** the page loads by address, such as `/assets/icon?path=...`;
 - **errors**, the enums of the codes it refuses a command with. It throws a `RefusedException` with one of them; anything else
@@ -39,6 +45,47 @@ A command runs on a background thread, never on the window's. The commands of th
 in the order they came; each other subject has a line of its own (`Subject.TouchesMap`). So the code of a subject needs no
 locks, and the page no queue.
 
+## The settings
+
+`SettingsFolder` is the user's `.moonwell` folder: `settings.json`, `hotkeys.json`, `state.json`, the user's `themes\` and the
+`schemas\` of all these.
+
+- **The page reads and edits the texts.** `settings.files` gives them as they are, `settings.write` takes one whole. So comments
+  and order stay, and what a setting means is written once, on the page. The core only looks up the few keys it needs before
+  there is a page, or without one (`SettingsRules`).
+- **People and other editors change the files too.** Every change on disk is told (`settings.changed`), the page's own writes
+  included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it.
+- **`state.json` is the editor's own.** The page keeps one value of it at a time (`settings.keep`). The core reads the file
+  again before each change, so two editors keep each other's values.
+
+The folder's formats are public: keys are added, never renamed or taken away.
+
+A program must say which folder it uses (`EditorHost.SettingsFolder`), so that a test never writes to the user's own. The
+variable `MOONWELL_EDITOR_HOME` names another one for the programs that use the user's.
+
+## The window
+
+The page draws the title bar, so it works the window through the core: a program hands over an `IWindow`, and the subject
+`window` passes on what the page asks of it. The development host has none.
+
+The window starts in the colours of the last theme, and shows the page once that says it has painted (`window.painted`).
+
+The window closes only when the page says so. It tells the page that the user wants it to (`window.closing`). The page answers
+`window.hold` at once, asks the user about unsaved edits if there are any, and then sends `window.closeNow`, or nothing when the
+user stays. A page that does not answer within three seconds is gone, and the window decides for itself.
+
+## The terminal
+
+A shell runs in a console (`IConsole`), and only Windows has one: the program hands over how to start one
+(`EditorHost.Console`). The development host has none, so there the terminal says that it is only in the window.
+
+- **What is typed is told, not asked** (`Command.Tell`): it comes too often to be answered. It goes ahead of a save that runs, as
+  the subject touches no map.
+- **Each shell is read on a thread of its own.** What it prints (`terminal.output`) can reach the page before the answer that it
+  has started; its end (`terminal.exit`) comes after all it printed.
+- **No shell outlives what shows it.** A page that starts sends `terminal.closeAll`, as it has no tabs for the shells of the page
+  before it. The rest end with the core.
+
 ## The open map
 
 `OpenMap` knows no subject. Each subject that changes the map gives it a part (`IMapPart`), made in `EditorCore.PartsOf`:
@@ -48,6 +95,8 @@ locks, and the page no queue.
 - It changes what they hold inside `OpenMap.Do`, and adds each step it took with how to take it back. An edit that throws is
   taken back whole. There is one history for all parts.
 - `Changes()` counts what differs from the last save. An edit that was changed back leaves nothing unsaved.
+- `Now` gives one of its files with the edits that are not saved, for another part that shows something of it: the lists for a
+  trigger's parameter have the regions as they are now (`OpenMap.Now`). Such a list is made for each answer and never kept.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
 
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
@@ -57,7 +106,8 @@ open, so a page reads its part again when the version is another one than it has
 
 1. Refuse it if a held file is another one on disk.
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
-   matters: objects, then strings; terrain and triggers come after them, as the map's script is made from the files before it.
+   matters: objects, then strings, then terrain, and the script last, as it is made from the files before it. It is still
+   written first (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
 3. Leave out each file that equals the one on disk. No file is ever deleted.
 4. Back up: the replaced files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map.
@@ -73,7 +123,13 @@ War3Net cannot write back exactly is shown but never edited or written.
 
 A value goes to the skin file when the game keeps the field there. A value equal to the standard one takes the map's away,
 unless the standard one differs between graphics modes. A text kept as `TRIGSTR_n` changes that entry of `war3map.wts`, unless
-something else uses the entry too.
+something else uses the entry too. `objects.set` takes several values of an object as one edit, and `null` for a standard one.
+
+A new object is in the main and in the skin file, as World Editor writes it, and gets World Editor's next free id unless the
+user typed one. An id is taken by any object of its kind, also by standard ones that no tree shows, so only the core can say.
+
+What World Editor shows beside the bare values is worked out from the game's data once: the lists it offers
+(`gameData.choices`, with those `OfferedLists` makes for texts), and the names it shows a file by (`FileNames`).
 
 Comments that name a person and a date, such as "(mdlsvensson, 2026-10-29)", are decisions: ask before going against one.
 
@@ -97,7 +153,96 @@ How the game does it was read from its files and seen in the game (3.0.1), and t
 and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it, `Water` how the
 water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
 
-Nothing edits the terrain yet. `TerrainPart` reads its files when they are first asked for, and does not hold them.
+## The terrain as it is edited
+
+`TerrainPart` reads its files when they are first asked for and holds them from the first edit on. `TerrainState` is the terrain
+as it is now, with what the game makes of it (heights, cliffs, textures), worked out when asked for and kept until the terrain
+changes.
+
+Nothing of the map is changed in place. `TerrainPart.Do` gives a `TerrainEdit`, which hands out copies to change and puts them in
+the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the
+pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
+players start and whether the map needs the expansion now. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
+
+A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
+
+A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. War3Net writes all
+others back to the same bytes, so `TerrainOutputs` finds what to save by comparing bytes.
+
+`ThingEdits`, `Properties`, `MarkEdits`, `WholeGround`, `MapSize`, `MapTables`, `Minimap`, `Strokes` and `TerrainClip` are what the
+tools do, each a few functions on a `TerrainEdit`. What was copied stays when another map is opened: `TerrainSubject` has it.
+
+The page does not read the map again after an edit. The scene has a number, and `terrain.changes` gives everything that changed
+since that number, as it is now: the bytes of a part of the ground, the cliffs and the pathing there, the things that look
+another way. When the ground is of another size or has other tiles, it gives a whole scene. `DrawnMap` in the tests is such a
+page, and checks that it ends up with what a new page would read.
+
+What the page sends bit by bit, as a brush's stroke, is one edit: `OpenMap.Do` joins those with the same key.
+
+## The map's script
+
+World Editor makes what is placed on a map in its script, so a save that changed the placed things writes those parts of the
+script again. That includes the units' own values that the script has, such as a team colour. A part of the map that puts one of
+`PlacedScript.SourceFiles` into a save has to do nothing more: `TriggersPart` comes after it and sees the change.
+
+`PlacedPart.All` lists the parts: random groups, item tables, units and items, destructables, regions, cameras, camera bounds,
+start locations, and the tileset's light and sounds. Each says which files it is made from, writes itself, and finds itself in a
+script.
+
+- **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
+  changed by hand stays as it is, and the save says so. Spaces and blank lines do not count: World Editor's versions, and the
+  JassHelper it can send a script through, each have their own.
+- The rest of the script stays byte for byte.
+- A name that something in the script still uses is never taken away: the part stays as it was then, and the save says which name
+  it is.
+- `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
+  writes no banners, so a function that is not in the list counts as the map's own. The map's own code can have a function or a
+  banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
+- A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
+  something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
+  it drops items.
+- **A destructable the script makes is marked in `war3map.doo`** (`ScriptMade`), or the game would make it too. The save sets
+  and clears the marks, after the terrain has put the file, and only when the script takes the change. So nothing else has to
+  mind them.
+
+`InstallScriptsTests` writes every part of the install's 273 maps, and of the campaign maps that War3Net can read, and compares
+it with what World Editor wrote for them. Its versions differ in some natives, such as an item's colour (`PlacedFiles`).
+`TriggerNames`, `PlayableArea` and `TerrainGrid.GroundAt` are what the terrain uses too: each rule is there once.
+
+The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
+because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
+trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why. The trigger files are
+saved all the same. Code stays out too when most of the script's triggers are not in the map's trigger files: a protected map
+has its triggers in the script alone, and would lose them.
+
+A folder's save that fails can leave the script ahead of its files. `TriggersPart` keeps what it was made from until a save has
+written everything, so the next one can take back an edit that was undone meanwhile.
+
+## The triggers
+
+`TriggerDocument` is what a map's trigger files hold: `war3map.wtg` (the tree, the variables, the functions), `war3map.wct` (the
+scripts) and `war3map.triggerlayout.json` (where the cards are, the editor's own). It is read whole and written whole. Files that
+War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31.
+
+- **An edit makes another `TriggerState`.** Neither a state nor anything in it ever changes, so undo puts the one before back.
+  `TriggerEdits` copies a trigger before it changes something in it, and `Edit` keeps the state when nothing differs.
+- **A function is found by its path**, such as `3/c1/p2` (`Found`): the fourth function of the trigger, the second in its
+  blocks, the third parameter of that. A path is right until the next edit, so an edit that moves something gives the new one.
+- **The core says what fits.** `ParameterTypes` holds what a parameter takes, by the game's types, and `Choices` lists it for one
+  parameter: the page has no rules of its own. World Editor saved every value in the install's maps, so a test checks that each
+  is offered.
+- A thing on the map is named by what the script calls it (`gg_rct_Spawn_Point`). `IMapNames` tells the names the user gave.
+
+`TriggersPart` has the document of the open map, read when the page first asks for something of it, and `TriggersSubject` its
+messages. Each edit is one step to undo.
+
+`TriggerCatalog` is the game's `UI\TriggerData.txt`, which says what each function takes and how it reads. War3Net needs it to
+read a map's triggers at all.
+
+`TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
+helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the
+character, but one, where World Editor wrote a helper nothing uses. So do the campaign maps, but for the few that the test names.
+To compare more Lua maps, put some that World Editor saved in a folder and name it in `MOONWELL_LUA_MAPS`.
 
 ## The bridge package
 

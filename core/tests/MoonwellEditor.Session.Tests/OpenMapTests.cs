@@ -58,6 +58,50 @@ public sealed class OpenMapTests
     }
 
     [Fact]
+    public void Edits_that_go_on_with_each_other_are_undone_together()
+    {
+        using var files = TextMap.Folder("a", "b");
+        var map = TextMap.Open(files, "a", "b");
+        void Stroke(int number, string text) => map.Do(map.Text("a"), edit => map.Text("a").Set(edit, text), number);
+
+        Stroke(1, "one");
+        Stroke(1, "two");
+        Stroke(2, "three");
+        Stroke(2, "four");
+
+        Assert.True(map.Undo());
+        Assert.Equal("two", map.Text("a").Text);
+        Assert.True(map.Undo());
+        Assert.Equal("old", map.Text("a").Text);
+        Assert.False(map.Undo());
+        Assert.True(map.Redo());
+        Assert.Equal("two", map.Text("a").Text);
+    }
+
+    [Fact]
+    public void An_edit_goes_on_with_none_before_another_an_undo_or_a_save()
+    {
+        using var files = TextMap.Folder("a", "b");
+        var map = TextMap.Open(files, "a", "b");
+        void Stroke(string text) => map.Do(map.Text("a"), edit => map.Text("a").Set(edit, text), "stroke");
+
+        Stroke("one");
+        map.Text("b").Set("new");
+        Stroke("two");
+        map.Undo();
+        Assert.Equal(("one", "new"), (map.Text("a").Text, map.Text("b").Text));
+
+        map.Undo();
+        Stroke("three");
+        map.Save();
+        Stroke("four");
+        Assert.True(map.Dirty());
+        map.Undo();
+        Assert.Equal("three", map.Text("a").Text);
+        Assert.False(map.Dirty());
+    }
+
+    [Fact]
     public void An_edit_that_changed_nothing_is_not_kept()
     {
         using var files = TextMap.Folder("a");

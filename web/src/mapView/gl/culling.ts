@@ -29,6 +29,17 @@ export function modelReach(
   return reach + travel + 16;
 }
 
+/** How far a model reaches over the ground from its origin, standing as its file has it. */
+export function groundReach(positions: readonly ArrayLike<number>[]): number {
+  let reach = 0;
+  for (const list of positions) {
+    for (let i = 0; i + 2 < list.length; i += 3) {
+      reach = Math.max(reach, Math.hypot(list[i] ?? 0, list[i + 1] ?? 0));
+    }
+  }
+  return reach;
+}
+
 /** The ground's greatest height either way: a cliff stands on it, beyond its copy's place. */
 export function reliefReach(relief: Float32Array): number {
   let most = 0;
@@ -57,12 +68,17 @@ export function planesOf(m: mat4): Float32Array {
 
 /** How far each copy of a model reaches from its place: as far as the model, times the copy's scale. */
 export function radiiOf(instances: Float32Array, count: number, reach: number): Float32Array {
-  return Float32Array.from({ length: count }, (_, copy) => {
-    const at = copy * instanceFloats;
-    const long = (axis: number) =>
-      Math.hypot(...instances.subarray(at + axis * 4, at + axis * 4 + 3));
-    return reach * Math.max(long(0), long(1), long(2));
-  });
+  const radii = new Float32Array(count);
+  for (let copy = 0; copy < count; copy++) {
+    let most = 0;
+    for (let axis = 0; axis < 3; axis++) {
+      const at = copy * instanceFloats + axis * 4;
+      const [x = 0, y = 0, z = 0] = [instances[at], instances[at + 1], instances[at + 2]];
+      most = Math.max(most, x * x + y * y + z * z);
+    }
+    radii[copy] = reach * Math.sqrt(most);
+  }
+  return radii;
 }
 
 /** Puts in `kept` which of a model's copies, one for each of `radii`, a view with these planes sees, in order; gives how many. */

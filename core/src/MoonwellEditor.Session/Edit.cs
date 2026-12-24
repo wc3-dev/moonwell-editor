@@ -9,7 +9,14 @@ public sealed class Edit
     private readonly List<(Action Redo, Action Undo)> _steps = [];
     private readonly HashSet<IMapPart> _parts;
 
-    internal Edit(IMapPart part) => _parts = [part];
+    internal Edit(IMapPart part, object? joins = null)
+    {
+        _parts = [part];
+        Joins = joins;
+    }
+
+    /// <summary>What it has in common with the edits that go on with it; null when none do.</summary>
+    internal object? Joins { get; }
 
     /// <summary>The parts of the map it changed.</summary>
     internal IReadOnlyCollection<IMapPart> Parts => _parts;
@@ -24,6 +31,13 @@ public sealed class Edit
 
     /// <summary>Says that the edit changed another part than the one that makes it.</summary>
     public void Touch(IMapPart part) => _parts.Add(part);
+
+    /// <summary>Adds the steps of an edit that goes on with this one.</summary>
+    internal void Join(Edit next)
+    {
+        _steps.AddRange(next._steps);
+        _parts.UnionWith(next._parts);
+    }
 
     internal void Undo()
     {

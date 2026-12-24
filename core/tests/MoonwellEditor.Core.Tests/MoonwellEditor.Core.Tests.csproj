@@ -1,11 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- They use the core as a program does: messages in, replies and events out. -->
+  <!-- They use the core as a program does: messages in, replies and events out. MapScript and War3Net are for a look at the
+       map's files afterwards. -->
   <ItemGroup>
     <ProjectReference Include="..\..\src\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Settings\MoonwellEditor.Settings.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Terminal\MoonwellEditor.Terminal.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Core\MoonwellEditor.Core.csproj" />
     <ProjectReference Include="..\MoonwellEditor.TestSupport\MoonwellEditor.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
   </ItemGroup>
 
   <ItemGroup>

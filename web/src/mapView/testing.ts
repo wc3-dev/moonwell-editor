@@ -1,32 +1,37 @@
 /** For the tests of the drawing: terrains and things made by hand. */
-import type { PlacedThing } from "../bridge/index.ts";
+import type { CameraMark, PlacedThing, RegionMark } from "../bridge/index.ts";
+
+/** The bytes before the first corner: which corner that is, and how many there are. */
+const head = 16;
 
 /**
- * Terrain bytes as the core writes them: columns, rows, ground, relief, water, layers, tiles and baked shadows (the first
- * quarter of a tile's quarter in shadow).
+ * Terrain bytes as the core writes them: the first corner, columns, rows, ground, relief, water, layers, tiles and baked
+ * shadows (the first quarter of a tile's quarter in shadow).
  */
 export function terrainBytes(
   columns: number,
   rows: number,
   ground: (index: number) => number,
   water: (index: number) => number = () => Number.NaN,
+  [left, bottom]: [column: number, row: number] = [0, 0],
 ): ArrayBuffer {
   const corners = columns * rows;
   const tiles = (columns - 1) * (rows - 1);
-  const buffer = new ArrayBuffer(8 + corners * 12 + tiles * 25);
+  const buffer = new ArrayBuffer(head + corners * 12 + tiles * 25);
   const view = new DataView(buffer);
-  view.setInt32(0, columns, true);
-  view.setInt32(4, rows, true);
+  [left, bottom, columns, rows].forEach((each, at) => {
+    view.setInt32(at * 4, each, true);
+  });
   for (let i = 0; i < corners; i++) {
-    view.setFloat32(8 + i * 4, ground(i), true);
-    view.setFloat32(8 + corners * 4 + i * 4, ground(i) / 2, true);
-    view.setFloat32(8 + corners * 8 + i * 4, water(i), true);
+    view.setFloat32(head + i * 4, ground(i), true);
+    view.setFloat32(head + corners * 4 + i * 4, ground(i) / 2, true);
+    view.setFloat32(head + corners * 8 + i * 4, water(i), true);
   }
-  const layers = new Uint8Array(buffer, 8 + corners * 12, tiles * 8);
+  const layers = new Uint8Array(buffer, head + corners * 12, tiles * 8);
   layers.fill(255);
   layers.set([3, 19], 0);
-  new Uint8Array(buffer, 8 + corners * 12 + tiles * 8, tiles).fill(1);
-  new Uint8Array(buffer, 8 + corners * 12 + tiles * 9, tiles * 16)[0] = 255;
+  new Uint8Array(buffer, head + corners * 12 + tiles * 8, tiles).fill(1);
+  new Uint8Array(buffer, head + corners * 12 + tiles * 9, tiles * 16)[0] = 255;
   return buffer;
 }
 
@@ -57,6 +62,47 @@ export function footman(change: Partial<PlacedThing> = {}): PlacedThing {
     pitch: 0,
     animation: "",
     under: null,
+    ...change,
+  };
+}
+
+/** A region of four by four tiles from the origin, but for what `change` says. */
+export function regionMark(change: Partial<RegionMark> = {}): RegionMark {
+  return {
+    number: 1,
+    name: "Spawn",
+    ref: "gg_rct_Spawn",
+    left: 0,
+    bottom: 0,
+    right: 512,
+    top: 512,
+    color: 0x8080ff,
+    creation: 0,
+    weather: "",
+    sound: "",
+    ...change,
+  };
+}
+
+/** A camera over the origin, as the game's own looks, but for what `change` says. */
+export function cameraMark(change: Partial<CameraMark> = {}): CameraMark {
+  return {
+    number: 1,
+    name: "Intro",
+    ref: "gg_cam_Intro",
+    x: 0,
+    y: 0,
+    z: 0,
+    rotation: 90,
+    angleOfAttack: 304,
+    distance: 1650,
+    fieldOfView: 70,
+    roll: 0,
+    farZ: 5000,
+    nearZ: 100,
+    localPitch: 0,
+    localYaw: 0,
+    localRoll: 0,
     ...change,
   };
 }

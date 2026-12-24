@@ -56,6 +56,16 @@ public sealed class TempMap : IDisposable
         return new TempMap(root, folder, map);
     }
 
+    /// <summary>Copies a map of the install (<see cref="InstallMaps"/>) into a new temporary folder.</summary>
+    public static TempMap OfInstall(string map)
+    {
+        var root = NewRoot();
+        Directory.CreateDirectory(root);
+        var copy = Path.Combine(root, Path.GetFileName(map));
+        File.Copy(InstallMaps.PathOf(map), copy);
+        return new TempMap(root, root, copy);
+    }
+
     /// <inheritdoc/>
     public void Dispose()
     {

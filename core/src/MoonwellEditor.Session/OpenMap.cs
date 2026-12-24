@@ -56,6 +56,9 @@ public sealed class OpenMap
     /// <summary>What was wrong with the map's files, and a note when it is a Moonwell project's build output.</summary>
     public IReadOnlyList<string> Problems { get; }
 
+    /// <summary>The number a part has in <see cref="State"/>: another one after every change to it.</summary>
+    public int VersionOf(IMapPart part) => _versions[part];
+
     /// <summary>A subject's part of the map.</summary>
     public T Part<T>()
         where T : IMapPart =>
@@ -69,12 +72,26 @@ public sealed class OpenMap
     public byte[]? Read(string name) => _files.Read(name);
 
     /// <summary>
+    /// A map file as the map is now, with the edits of the part it belongs to (<see cref="IMapPart.Now"/>); null when the map
+    /// has none.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public byte[]? Now(string name) =>
+        Parts.Select(part => part.Now(name)).FirstOrDefault(bytes => bytes != null) ?? _files.Now(name).Bytes;
+
+    /// <summary>
     /// Makes an edit of <paramref name="part"/>, which adds its steps as it goes; one with no steps changed nothing and is
     /// not kept. When it throws, the steps it took so far are taken back: a refused edit changes nothing.
     /// </summary>
-    public void Do(IMapPart part, Action<Edit> make)
+    /// <param name="part">The part that makes it.</param>
+    /// <param name="make">Makes the edit.</param>
+    /// <param name="joins">
+    /// For what the user does as one edit but the page sends bit by bit, such as a brush's stroke: the same for each bit.
+    /// They are undone together, unless something was done, undone or saved between them. Null for an edit of its own.
+    /// </param>
+    public void Do(IMapPart part, Action<Edit> make, object? joins = null)
     {
-        var edit = new Edit(part);
+        var edit = new Edit(part, joins);
         try
         {
             make(edit);

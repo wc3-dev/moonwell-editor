@@ -22,75 +22,107 @@ public sealed class TileLayers
     /// <summary>The most layers a tile has.</summary>
     public const int Most = 4;
 
-    private readonly int _columns;
-    private readonly TileLayer[][] _tiles;
+    // What a corner holds until a tile by it is asked for.
+    private const byte Unknown = 255;
 
-    private TileLayers(int columns, TileLayer[][] tiles)
+    private readonly MapEnvironment _terrain;
+    private readonly TerrainTextures _textures;
+    private readonly CliffTiles _cliffs;
+    private readonly int _columns;
+    private readonly byte[] _held;
+
+    private TileLayers(MapEnvironment terrain, TerrainTextures textures, CliffTiles cliffs)
     {
-        _columns = columns;
-        _tiles = tiles;
+        _terrain = terrain;
+        _textures = textures;
+        _cliffs = cliffs;
+        _columns = (int)terrain.Width + 1;
+        _held = new byte[terrain.TerrainTiles.Count];
+        Array.Fill(_held, Unknown);
     }
 
-    /// <summary>The layers of every tile of <paramref name="terrain"/>.</summary>
-    public static TileLayers From(MapEnvironment terrain, TerrainTextures textures, CliffTiles cliffs)
+    /// <summary>The layers of a terrain's tiles, each worked out when it is asked for.</summary>
+    public static TileLayers From(MapEnvironment terrain, TerrainTextures textures, CliffTiles cliffs) =>
+        new(terrain, textures, cliffs);
+
+    /// <summary>The layers of the tile whose bottom left corner is at a column and a row.</summary>
+    public IReadOnlyList<TileLayer> At(int column, int row)
     {
-        var columns = (int)terrain.Width + 1;
-        var rows = (int)terrain.Height + 1;
-        var corners = terrain.TerrainTiles;
-        var held = new byte[corners.Count];
-        for (var index = 0; index < corners.Count; index++)
+        // The corners in the order their bits count: bottom right, bottom left, top right, top left.
+        var first = (row * _columns) + column;
+        ReadOnlySpan<int> corners = [first + 1, first, first + _columns + 1, first + _columns];
+        var blight = 0;
+        for (var corner = 0; corner < corners.Length; corner++)
         {
-            var corner = corners[index];
-            var (column, row) = (index % columns, index / columns);
-            held[index] = (byte)(cliffs.GroundType(column, row) is { } type && type < textures.CliffGround.Count
-                ? (cliffs.Upper(column, row) ? textures.CliffUpper : textures.CliffGround)[type]
-                : corner.Texture < textures.Blight ? corner.Texture : 0);
+            blight |= _terrain.TerrainTiles[corners[corner]].IsBlighted ? 1 << corner : 0;
         }
 
-        byte Piece(int x, int y, Func<int, bool> has) => (byte)((has((y * columns) + x + 1) ? 1 : 0)
-            | (has((y * columns) + x) ? 2 : 0) | (has(((y + 1) * columns) + x + 1) ? 4 : 0)
-            | (has(((y + 1) * columns) + x) ? 8 : 0));
-
-        var tiles = new TileLayer[(columns - 1) * (rows - 1)][];
-        for (var y = 0; y < rows - 1; y++)
+        var variation = Cliffs.Raw(_terrain.TerrainTiles[first]) & 0x1F;
+        var layers = new List<TileLayer>(Most);
+        if (!_cliffs.Covered(column, row) && blight != 15)
         {
-            for (var x = 0; x < columns - 1; x++)
+            ReadOnlySpan<byte> held = [Held(corners[0]), Held(corners[1]), Held(corners[2]), Held(corners[3])];
+            for (var next = Above(held, -1); next is { } texture; next = Above(held, texture))
             {
-                var first = (y * columns) + x;
-                var variation = Cliffs.Raw(corners[first]) & 0x1F;
-                TileLayer Layer(byte texture, byte piece, bool whole) =>
-                    new(texture, whole ? WholePiece(textures.All[texture].Extended, variation) : piece);
-
-                var blight = Piece(x, y, corner => corners[corner].IsBlighted);
-                var layers = new List<TileLayer>(Most);
-                if (!cliffs.Covered(x, y) && blight != 15)
-                {
-                    var used = new[] { held[first], held[first + 1], held[first + columns], held[first + columns + 1] }
-                        .Distinct().Order().ToArray();
-                    layers.AddRange(used.Select(texture => Layer(
-                        texture, Piece(x, y, corner => held[corner] == texture), texture == used[0])));
-                }
-
-                if (blight != 0)
-                {
-                    // Four textures and the blight are one more than a tile holds: one that only blight lies over goes.
-                    if (layers.Count == Most)
-                    {
-                        layers.RemoveAt(Math.Max(layers.FindIndex(1, layer => (layer.Piece & ~blight) == 0), 1));
-                    }
-
-                    layers.Add(Layer((byte)textures.Blight, blight, blight == 15));
-                }
-
-                tiles[first - y] = [.. layers];
+                layers.Add(layers.Count == 0 ? Whole(texture, variation) : new TileLayer(texture, PieceOf(held, texture)));
             }
         }
 
-        return new TileLayers(columns, tiles);
+        if (blight != 0)
+        {
+            // Four textures and the blight are one more than a tile holds: one that only blight lies over goes.
+            if (layers.Count == Most)
+            {
+                layers.RemoveAt(Math.Max(layers.FindIndex(1, layer => (layer.Piece & ~blight) == 0), 1));
+            }
+
+            var texture = (byte)_textures.Blight;
+            layers.Add(blight == 15 ? Whole(texture, variation) : new TileLayer(texture, (byte)blight));
+        }
+
+        return layers;
     }
 
-    /// <summary>The layers of the tile whose bottom-left corner is at <paramref name="column"/>, <paramref name="row"/>.</summary>
-    public IReadOnlyList<TileLayer> At(int column, int row) => _tiles[(row * (_columns - 1)) + column];
+    // The texture a corner holds: its cliff's ground, else its own.
+    private byte Held(int index)
+    {
+        if (_held[index] == Unknown)
+        {
+            var (column, row) = (index % _columns, index / _columns);
+            var own = _terrain.TerrainTiles[index].Texture;
+            _held[index] = (byte)(_cliffs.GroundType(column, row) is { } type && type < _textures.CliffGround.Count
+                ? (_cliffs.Upper(column, row) ? _textures.CliffUpper : _textures.CliffGround)[type]
+                : own < _textures.Blight ? own : 0);
+        }
+
+        return _held[index];
+    }
+
+    // The lowest of the textures above one; null when there is none.
+    private static byte? Above(ReadOnlySpan<byte> held, int texture)
+    {
+        byte? next = null;
+        foreach (var each in held)
+        {
+            next = each > texture && (next == null || each < next) ? each : next;
+        }
+
+        return next;
+    }
+
+    private static byte PieceOf(ReadOnlySpan<byte> held, byte texture)
+    {
+        var piece = 0;
+        for (var corner = 0; corner < held.Length; corner++)
+        {
+            piece |= held[corner] == texture ? 1 << corner : 0;
+        }
+
+        return (byte)piece;
+    }
+
+    private TileLayer Whole(byte texture, int variation) =>
+        new(texture, WholePiece(_textures.All[texture].Extended, variation));
 
     // The piece a whole tile is drawn in, by its variation (0 to 31, measured in 3.0.1). An 8 by 4 sheet has 18: the
     // 16 of its right half, then the last and the first piece of its left half; a 4 by 4 sheet has 2, its first and

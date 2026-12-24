@@ -44,7 +44,7 @@ internal sealed class TypeLook
             return null;
         }
 
-        return !found.Changed && found.Modes?.TryGetValue(_mode, out var standard) == true ? standard : found.Value;
+        return !found.Changed && found.Modes?.TryGetValue(_mode, out var standard) == true ? standard.Value : found.Value;
     }
 
     /// <summary>A field's value as a number.</summary>

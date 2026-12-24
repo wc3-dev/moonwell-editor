@@ -11,24 +11,11 @@ namespace MoonwellEditor.Objects;
 /// standard value. A custom object takes its standard values from its standard base, never from the map's changes to
 /// that base, as the game does.
 /// </summary>
-internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings strings, string? valueSet)
+internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings strings, string? valueSet)
 {
     private const string KeyPrefix = "WESTRING_";
 
-    /// <summary>
-    /// The fields that hold an object's name, in the order they are looked at: a buff's name in the game is its
-    /// tooltip, as Moonwell's generator reads it.
-    /// </summary>
-    private static IReadOnlyList<string> NameFields(ObjectKind kind) => kind switch
-    {
-        ObjectKind.Unit or ObjectKind.Item => ["unam"],
-        ObjectKind.Destructable => ["bnam"],
-        ObjectKind.Doodad => ["dnam"],
-        ObjectKind.Ability => ["anam"],
-        ObjectKind.Buff => ["ftip", "fnam"],
-        ObjectKind.Upgrade => ["gnam"],
-        _ => [],
-    };
+    private readonly KindData _data = game.Kind(kind);
 
     /// <summary>
     /// The field that holds World Editor's suffix (<c>(Evil)</c>); null for doodads, which have none.
@@ -47,7 +34,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
     /// The field that holds the number of levels: the kind's level count, or a doodad's number of variations
     /// (<c>dvar</c>, as Moonwell's build counts them).
     /// </summary>
-    private string? LevelField => data.LevelField ?? (kind == ObjectKind.Doodad ? "dvar" : null);
+    private string? LevelField => _data.LevelField ?? (kind == ObjectKind.Doodad ? "dvar" : null);
 
     /// <summary>The kind's name in an object's chain.</summary>
     private static string KindName(ObjectKind kind) => kind switch
@@ -71,7 +58,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
         var custom = map is { Custom: true };
         if (standard != null)
         {
-            standard = data.ByOwnId(standard, id);
+            standard = _data.ByOwnId(standard, id);
         }
 
         var name = Name(standard, map, id);
@@ -79,9 +66,9 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
         var fields = new List<FieldView>();
         if (standard != null)
         {
-            foreach (var field in data.Fields)
+            foreach (var field in _data.Fields)
             {
-                if (!data.Applies(field, standard))
+                if (!_data.Applies(field, standard))
                 {
                     continue;
                 }
@@ -138,9 +125,9 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
     /// </summary>
     public string Name(StandardObject? standard, MapObject? map, string fallback)
     {
-        foreach (var id in NameFields(kind))
+        foreach (var id in ObjectRules.NameFields[kind])
         {
-            var field = data.Field(id);
+            var field = _data.Field(id);
             var value = field == null ? null : MapValue(field, field.PerLevel ? 1 : 0, map);
             if (!string.IsNullOrEmpty(value))
             {
@@ -175,7 +162,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
             ObjectKind.Upgrade => "gar1",
             _ => null,
         };
-        var field = id == null ? null : data.Field(id);
+        var field = id == null ? null : _data.Field(id);
         if (field == null)
         {
             return ("", null);
@@ -197,7 +184,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
     public string Suffix(StandardObject? standard, MapObject? map)
     {
         var id = SuffixField(kind);
-        var field = id == null ? null : data.Field(id);
+        var field = id == null ? null : _data.Field(id);
         var value = field == null ? null : MapValue(field, 0, map);
         return !string.IsNullOrEmpty(value) ? value : standard?.Suffix ?? "";
     }
@@ -208,7 +195,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
     internal int Levels(StandardObject? standard, MapObject? map)
     {
         var id = LevelField;
-        var field = id == null ? null : data.Field(id);
+        var field = id == null ? null : _data.Field(id);
         if (field == null)
         {
             return 0;
@@ -225,7 +212,9 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
     {
         var standardValue = StandardValue(field, level, standard);
         var mapValue = MapValue(field, level, map);
-        var modes = standard.Modes.GetValueOrDefault(Key(field, level));
+        var modes = standard.Modes.GetValueOrDefault(Key(field, level))?.ToDictionary(
+            each => each.Key, each => new ModeValue(each.Value, game.FileNames.Shown(field.Meta, each.Value)));
+        var standardNames = game.FileNames.Shown(field.Meta, standardValue);
         return new FieldView(
             field.Id,
             field.Label,
@@ -244,7 +233,9 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
             field.Asset,
             field.Meta,
             field.Pointer,
-            field.MaxLength);
+            field.MaxLength,
+            mapValue == null ? standardNames : game.FileNames.Shown(field.Meta, mapValue),
+            standardNames);
     }
 
     /// <summary>
@@ -254,7 +245,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
     /// </summary>
     private List<FieldView> WithEffects(List<FieldView> fields)
     {
-        if (data.Effects.Count == 0)
+        if (_data.Effects.Count == 0)
         {
             return fields;
         }
@@ -274,7 +265,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
                 continue;
             }
 
-            var used = data.Effects.GetValueOrDefault(effects.GetValueOrDefault(number, ""))
+            var used = _data.Effects.GetValueOrDefault(effects.GetValueOrDefault(number, ""))
                 ?.FirstOrDefault(each => each.DataType == dataType);
             if (used == null)
             {
@@ -350,7 +341,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
     /// <summary>The map's value of a field (at level 1 for a field of each level), as text; null when it sets none.</summary>
     internal string? MapText(string fieldId, MapObject map)
     {
-        var field = data.Field(fieldId);
+        var field = _data.Field(fieldId);
         return field == null ? null : MapValue(field, field.PerLevel ? 1 : 0, map);
     }
 
@@ -390,7 +381,7 @@ internal sealed class Resolver(ObjectKind kind, KindData data, MapStrings string
             return Real(number);
         }
 
-        if (text.StartsWith(KeyPrefix, StringComparison.Ordinal) && NameFields(kind).Contains(field.Id))
+        if (text.StartsWith(KeyPrefix, StringComparison.Ordinal) && ObjectRules.NameFields[kind].Contains(field.Id))
         {
             return standard.Name;
         }

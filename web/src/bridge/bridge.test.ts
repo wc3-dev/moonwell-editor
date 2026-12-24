@@ -1,5 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { address, connect, errorText, isRefusal, on, onLost, part } from "./bridge.ts";
+import {
+  address,
+  connect,
+  errorText,
+  isRefusal,
+  on,
+  onLost,
+  onWaiting,
+  part,
+  tell,
+} from "./bridge.ts";
 import { answered, FakeCore, refused } from "./testing.ts";
 
 const map = part("map");
@@ -88,6 +98,31 @@ describe("a message", () => {
     const third = map.undo();
     core.reply({ id: core.sent[2]?.id, ok: true, result: true });
     await expect(third).resolves.toBe(true);
+  });
+});
+
+describe("what the core is told", () => {
+  const typed = { id: 1, text: "dir" };
+
+  it("waits for no answer", () => {
+    const { sent } = silent();
+    const waits: boolean[] = [];
+    onWaiting((waiting) => waits.push(waiting));
+
+    tell("terminal", "write", typed);
+
+    expect(sent).toEqual([{ command: "terminal.write", args: typed }]);
+    expect(waits).toEqual([]);
+  });
+
+  it("goes nowhere once the connection is lost", () => {
+    const core = new FakeCore(() => undefined);
+    connect(core);
+    core.lose();
+
+    tell("terminal", "write", typed);
+
+    expect(core.asked).toEqual([]);
   });
 });
 

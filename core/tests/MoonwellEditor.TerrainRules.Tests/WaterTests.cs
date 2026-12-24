@@ -94,7 +94,7 @@ public sealed class WaterTests
     [Fact]
     public void Without_the_games_tables_it_stands_where_every_tilesets_does()
     {
-        Assert.Equal(-89.6f, Water.Level(Of(Tileset.LordaeronSummer), new NoGameFiles()), 3);
+        Assert.Equal(-89.6f, Water.On(Of(Tileset.LordaeronSummer), new NoGameFiles()).Height, 3);
         Assert.Null(Water.Of(Of(Tileset.LordaeronSummer), null, new NoGameFiles(), GraphicsMode.Sd).Shore);
     }
 

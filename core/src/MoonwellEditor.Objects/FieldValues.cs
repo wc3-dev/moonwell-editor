@@ -29,7 +29,7 @@ internal static class FieldValues
                     ObjectsError.BadValue, Texts.Get("error.notYesNo", ("field", field.Label), ("value", value)));
         }
 
-        if (field.Type == FieldType.Choice && SingleChoice(game, field) is { } list)
+        if (SingleChoice(game, field) is { } list)
         {
             value = AsListed(field, list, value);
         }
@@ -85,7 +85,9 @@ internal static class FieldValues
 
     // A field's list when it holds one value of it, not several (flags).
     private static ChoiceList? SingleChoice(GameData game, FieldInfo field) =>
-        field.Choice != null && game.Choices.TryGetValue(field.Choice, out var list) && !list.Flags ? list : null;
+        field is { Type: FieldType.Choice, Choice: { } type } && game.Choices.GetValueOrDefault(type) is { Flags: false } list
+            ? list
+            : null;
 
     // The list's spelling of a value; for a list stored as a whole number, the number as the list writes it.
     private static string AsListed(FieldInfo field, ChoiceList list, string value)

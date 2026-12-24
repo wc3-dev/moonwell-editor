@@ -59,6 +59,33 @@ export function floatTexture(
   return texture;
 }
 
+/** Writes some rows of a float texture `width` texels across, both ends in them, from all of its numbers. */
+export function floatRows(
+  gl: WebGL2RenderingContext,
+  texture: WebGLTexture,
+  width: number,
+  { from, to }: { from: number; to: number },
+  values: Float32Array,
+  channels: 1 | 2 | 3 | 4 = 1,
+): void {
+  const [, format] = floatFormat(gl, channels);
+  const start = from * width * channels;
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage2D(
+    gl.TEXTURE_2D,
+    0,
+    0,
+    from,
+    width,
+    to - from + 1,
+    format,
+    gl.FLOAT,
+    values,
+    start,
+  );
+}
+
 /** A two-channel texture of bytes read as 0 to 1 and blended between texels (two soft masks). */
 export function maskTexture(
   gl: WebGL2RenderingContext,

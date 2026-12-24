@@ -5,36 +5,56 @@ using MoonwellEditor.Session;
 
 namespace MoonwellEditor.Objects;
 
-/// <summary>The edits. Each changes the files in place, as steps that can be undone and redone.</summary>
+/// <summary>Edits of an object's fields. Each changes the files in place, as steps that can be undone and redone.</summary>
 public sealed partial class ObjectsPart
 {
     /// <summary>
-    /// Sets a field of an object at a level (0 for a field without levels; a doodad's variation, from 1). The value (see
-    /// <see cref="FieldValues.Parse"/>) goes to the skin file when the game keeps the field there, else to the main file. A
-    /// value equal to the standard one removes the map's modification instead, unless the standard value differs between
-    /// graphics modes. Text whose modification holds <c>TRIGSTR_n</c> changes that entry of <c>war3map.wts</c> and keeps the
-    /// reference, unless another modification of the map refers to the same entry (or the map has an object file War3Net
-    /// cannot read, which might): then the new text is written inline, so the other field keeps its text.
+    /// Sets fields of an object, as one edit. When one of them is refused, none is set.
+    /// <para>
+    /// A value (see <see cref="FieldValues.Parse"/>) goes to the skin file when the game keeps the field there, else to the
+    /// main file. One equal to the standard value removes the map's modification instead, unless the standard value differs
+    /// between graphics modes. Text whose modification holds <c>TRIGSTR_n</c> changes that entry of <c>war3map.wts</c> and
+    /// keeps the reference, unless another modification of the map refers to the same entry (or the map has an object file
+    /// War3Net cannot read, which might): then the new text is written inline, so the other field keeps its text.
+    /// </para>
     /// </summary>
     /// <exception cref="RefusedException">An <see cref="ObjectsError"/>.</exception>
-    public void Set(ObjectKind kind, string id, string field, int level, string value)
+    public void Set(ObjectKind kind, string id, IReadOnlyList<NewValue> values)
     {
-        var target = Target(kind, id, field, level);
-        var parsed = FieldValues.Parse(_game, target.Field, value);
+        var fields = values
+            .Select(each => (Target: Target(kind, id, each.Field, each.Level), each.Value))
+            .Select(each => (each.Target, Value: each.Value is { } text ? FieldValues.Parse(_game, each.Target.Field, text) : null))
+            .ToList();
         _map.Do(this, edit =>
         {
-            var key = Resolver.Key(target.Field, level);
-            var standard = ResolverOf(kind).StandardValue(target.Field, level, target.Standard);
-            if (!target.Standard.Modes.ContainsKey(key) && FieldValues.IsStandard(_game, target.Field, parsed, standard))
+            // As the map was before the edit: when two of its fields share an entry of the strings file, both texts are
+            // written inline.
+            var references = TriggerStrings();
+            foreach (var (target, value) in fields)
             {
-                RemoveMods(edit, target);
-            }
-            else if (!SetTriggerString(edit, target, parsed))
-            {
-                WriteMod(edit, target, parsed);
+                // One before may have made the object's records, or taken them away.
+                Set(edit, target with { Found = _kinds[kind].Find(id) }, value, references);
             }
         });
     }
+
+    private void Set(Edit edit, FieldTarget target, FieldValue? value, IReadOnlyList<(int Number, FieldMod Mod)> references)
+    {
+        if (value == null || IsStandard(target, value))
+        {
+            RemoveMods(edit, target);
+        }
+        else if (!SetTriggerString(edit, target, value, references))
+        {
+            WriteMod(edit, target, value);
+        }
+    }
+
+    // Whether a value is the standard one in every graphics mode.
+    private bool IsStandard(FieldTarget target, FieldValue value) =>
+        !target.Standard.Modes.ContainsKey(Resolver.Key(target.Field, target.Level))
+        && FieldValues.IsStandard(
+            _game, target.Field, value, ResolverOf(target.Kind).StandardValue(target.Field, target.Level, target.Standard));
 
     // The object and field an edit is about, checked: the object exists, the field applies to it at that level, and the
     // object can be edited.
@@ -63,15 +83,15 @@ public sealed partial class ObjectsPart
                 ObjectsError.NoField, Texts.Get("error.noLevels", ("field", field), ("id", id), ("level", level)));
         }
 
-        return _kinds[kind].ReadOnly(found) is { } reason
-            ? throw new RefusedException(ObjectsError.ReadOnly, reason)
-            : new FieldTarget(kind, _kinds[kind], info, level, id, standard, found);
+        RefuseReadOnly(kind, found);
+        return new FieldTarget(kind, info, level, id, standard, found);
     }
 
     // When the value shown is a TRIGSTR_n text the strings file has, and no other modification refers to that entry, sets
     // the entry to the new text and returns true; the modification keeps the reference. Else returns false, and the value is
     // to be written inline.
-    private bool SetTriggerString(Edit edit, FieldTarget target, FieldValue value)
+    private bool SetTriggerString(
+        Edit edit, FieldTarget target, FieldValue value, IReadOnlyList<(int Number, FieldMod Mod)> references)
     {
         // The value shown is the field's own file's, else the other file's.
         var (field, skin) = (target.Field, target.Field.Skin);
@@ -91,8 +111,8 @@ public sealed partial class ObjectsPart
             return true;
         }
 
-        // An entry another modification also shows is not changed under it.
-        if (_unreadable || Shared(number, shown))
+        // An entry another modification also shows is not changed under it. What an unreadable file shows is not known.
+        if (_unreadable || references.Any(each => each.Number == number && !ReferenceEquals(each.Mod, shown)))
         {
             return false;
         }
@@ -102,20 +122,21 @@ public sealed partial class ObjectsPart
             : throw new RefusedException(ObjectsError.BadText, Texts.Get("error.badString", ("name", reference.Value)));
     }
 
-    // Whether a modification other than own, in any object file of the map, refers to an entry of the strings file.
-    private bool Shared(int number, FieldMod own) =>
-        _kinds.Values
-            .SelectMany(files => files.Files)
-            .SelectMany(file => file.Original.Concat(file.Custom))
-            .SelectMany(entry => entry.Mods)
-            .Any(mod => !ReferenceEquals(mod, own)
-                && mod.Value is FieldValue.Text text
-                && WtsFile.TriggerString(text.Value) == number);
+    // Every modification of the map's object files that refers to an entry of the strings file, with the entry's number.
+    private List<(int Number, FieldMod Mod)> TriggerStrings() =>
+    [
+        .. from file in _kinds.Values.SelectMany(files => files.Files)
+           from entry in file.Original.Concat(file.Custom)
+           from mod in entry.Mods
+           let number = mod.Value is FieldValue.Text text ? WtsFile.TriggerString(text.Value) : null
+           where number != null
+           select (number.Value, mod),
+    ];
 
     // Writes the value into the field's file (skin or main), making the file and the object's entry when they are missing. A
     // modification already there is changed in place and keeps its data pointer; a new one is added at the end and takes the
     // field's. The steps work on that modification itself, so undo and redo keep the record's order.
-    private static void WriteMod(Edit edit, FieldTarget target, FieldValue value)
+    private void WriteMod(Edit edit, FieldTarget target, FieldValue value)
     {
         var skin = target.Field.Skin;
         if (target.Found?.Entry(skin)?.Find(target.Field.Id, target.Level) is { } existing)
@@ -130,7 +151,7 @@ public sealed partial class ObjectsPart
             return;
         }
 
-        var entry = EntryFor(edit, FileFor(edit, target, skin), target);
+        var entry = EntryFor(edit, FileFor(edit, target.Kind, skin), target);
         var pointer = Kinds.HasLevels(target.Kind) ? target.Field.Pointer : 0;
         var mod = entry.Set(target.Field.Id, target.Level, pointer, value);
         var index = IndexOf(entry.Mods, mod);
@@ -140,7 +161,7 @@ public sealed partial class ObjectsPart
     // Removes the map's modification of the field at the level from both files (the first one, should a file hold two). A
     // change to a standard object that is left with no modifications goes too. The undo puts that very modification back
     // where it was, so the record keeps its order and a second one of the field is left as it is.
-    private static void RemoveMods(Edit edit, FieldTarget target)
+    private void RemoveMods(Edit edit, FieldTarget target)
     {
         foreach (var skin in new[] { false, true })
         {
@@ -155,7 +176,7 @@ public sealed partial class ObjectsPart
 
             if (entry.Id == "" && entry.Mods.Count == 0)
             {
-                var file = target.Files.File(skin)!;
+                var file = _kinds[target.Kind].File(skin)!;
                 var index = IndexOf(file.Original, entry);
                 file.Remove(entry);
                 edit.Did(() => file.Remove(entry), () => file.Insert(index, entry));
@@ -164,15 +185,15 @@ public sealed partial class ObjectsPart
     }
 
     // The kind's main or skin file; an empty one is made when the map has none.
-    private static ObjectFile FileFor(Edit edit, FieldTarget target, bool skin)
+    private ObjectFile FileFor(Edit edit, ObjectKind kind, bool skin)
     {
-        var files = target.Files;
+        var files = _kinds[kind];
         if (files.File(skin) is { } file)
         {
             return file;
         }
 
-        var made = ObjectFile.Empty(target.Kind);
+        var made = ObjectFile.Empty(kind);
         files.SetFile(skin, made);
         edit.Did(() => files.SetFile(skin, made), () => files.SetFile(skin, null));
         return made;
@@ -188,10 +209,15 @@ public sealed partial class ObjectsPart
             return found;
         }
 
-        var added = custom ? file.AddCustom(target.Found!.BaseId, target.Id) : file.AddOriginal(target.Id);
-        var index = IndexOf(custom ? file.Custom : file.Original, added);
-        edit.Did(() => file.Insert(index, added), () => file.Remove(added));
-        return added;
+        return Added(edit, file, custom ? file.AddCustom(target.Found!.BaseId, target.Id) : file.AddOriginal(target.Id));
+    }
+
+    // An entry that was just added at the end of its table.
+    private static ObjectEntry Added(Edit edit, ObjectFile file, ObjectEntry entry)
+    {
+        var index = IndexOf(entry.Id == "" ? file.Original : file.Custom, entry);
+        edit.Did(() => file.Insert(index, entry), () => file.Remove(entry));
+        return entry;
     }
 
     // Where an entry or a modification is in its list, by reference.
@@ -211,5 +237,5 @@ public sealed partial class ObjectsPart
 
     /// <summary>A field of an object at a level, checked for an edit.</summary>
     private sealed record FieldTarget(
-        ObjectKind Kind, KindFiles Files, FieldInfo Field, int Level, string Id, StandardObject Standard, MapObject? Found);
+        ObjectKind Kind, FieldInfo Field, int Level, string Id, StandardObject Standard, MapObject? Found);
 }

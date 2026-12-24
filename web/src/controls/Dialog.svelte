@@ -10,6 +10,7 @@
 import X from "@lucide/svelte/icons/x";
 import { Dialog } from "bits-ui";
 import type { Component, Snippet } from "svelte";
+import { dialogOpens } from "./dialogs.ts";
 import { t } from "./text.ts";
 
 type Props = {
@@ -44,6 +45,8 @@ let {
 
 let box: HTMLDivElement | null = $state(null);
 let open = $state(true);
+
+$effect(dialogOpens);
 
 function onOpenChange(next: boolean): void {
   if (next) return;

@@ -17,6 +17,14 @@ public sealed class MapOptionsTests
         Assert.Equal(new MapOptions(setName, versionName, values, objects), MapOptions.Of(set, version));
     }
 
+    [Theory]
+    [InlineData(GameDataSet.Default, "Default", "base")]
+    [InlineData(GameDataSet.Custom, "Custom", "custom_v1")]
+    public void On_a_melee_map_the_game_reads_Default_as_Melee(GameDataSet set, string name, string values)
+    {
+        Assert.Equal(new MapOptions(name, "Frozen Throne", values, "custom_v1"), MapOptions.Of(set, GameDataVersion.TFT, melee: true));
+    }
+
     [Fact]
     public void Read_the_info_file_of_a_map_folder()
     {
@@ -31,14 +39,15 @@ public sealed class MapOptionsTests
                 info = reader.ReadMapInfo();
             }
 
-            info.GameDataSet = GameDataSet.Melee;
+            info.GameDataSet = GameDataSet.Default;
             info.GameDataVersion = GameDataVersion.RoC;
+            info.MapFlags |= MapFlags.MeleeMap;
             using (var writer = new BinaryWriter(File.Create(Path.Combine(folder, "war3map.w3i"))))
             {
                 writer.Write(info);
             }
 
-            Assert.Equal(new MapOptions("Melee", "Reign of Chaos", "melee_v0", "melee_v0"), MapOptions.Read(MapFolder.Open(folder)));
+            Assert.Equal(new MapOptions("Default", "Reign of Chaos", "melee_v0", "melee_v0"), MapOptions.Read(MapFolder.Open(folder)));
         }
         finally
         {

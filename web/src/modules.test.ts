@@ -6,12 +6,18 @@ import { describe, expect, it } from "vitest";
 const modules: Record<string, string[]> = {
   controls: ["bridge"],
   bridge: ["controls"],
-  lists: ["controls", "bridge"],
-  fields: ["controls", "bridge", "lists"],
+  settings: ["controls", "bridge"],
+  lists: ["controls", "bridge", "settings"],
+  fields: ["controls", "bridge", "settings", "lists", "modelPreview"],
   mapView: ["bridge"],
-  objects: ["controls", "bridge", "lists", "fields"],
-  terrain: ["controls", "bridge", "mapView"],
-  shell: ["controls", "bridge"],
+  modelPreview: ["controls", "bridge", "settings", "mapView"],
+  tooltips: ["controls", "bridge", "settings", "lists", "fields"],
+  objects: ["controls", "bridge", "settings", "lists", "fields", "modelPreview", "tooltips"],
+  scripts: ["controls", "bridge", "settings"],
+  triggers: ["controls", "bridge", "settings", "lists", "scripts"],
+  terrain: ["controls", "bridge", "settings", "lists", "mapView"],
+  terminal: ["controls", "bridge", "settings"],
+  shell: ["controls", "bridge", "settings"],
 };
 
 type Import = { file: string; from: string; module: string | undefined };

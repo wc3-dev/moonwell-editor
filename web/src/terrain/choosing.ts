@@ -1,0 +1,119 @@
+/** Choosing on the map: the things in a box on the screen, a piece of the ground, and what stands on it. */
+import {
+  type CornerArea,
+  groundRules,
+  type PlacedThing,
+  type Scene,
+  type ThingKind,
+} from "../bridge/index.ts";
+import type { Outline } from "../mapView/index.ts";
+import { rectangle } from "./groundTools.ts";
+
+/** A box on the view, in the page's pixels from its top left. */
+export type Box = { left: number; top: number; width: number; height: number };
+
+/** Where the corners of a map are. */
+export type Corners = Pick<Scene, "left" | "bottom" | "columns" | "rows">;
+
+const { tileSize } = groundRules;
+
+/** The box between two points. */
+export function boxOf([x0, y0]: [number, number], [x1, y1]: [number, number]): Box {
+  return {
+    left: Math.min(x0, x1),
+    top: Math.min(y0, y1),
+    width: Math.abs(x1 - x0),
+    height: Math.abs(y1 - y0),
+  };
+}
+
+/**
+ * The numbers of the things whose feet are in a box, of the kinds that show.
+ * @param onView Where a point of the map is on the view; null behind the camera.
+ */
+export function thingsInBox(
+  things: Iterable<PlacedThing>,
+  { left, top, width, height }: Box,
+  kinds: ReadonlySet<ThingKind>,
+  onView: (x: number, y: number, z: number) => [number, number] | null,
+): number[] {
+  return [...things]
+    .filter(({ kind, x, y, z }) => {
+      const at = kinds.has(kind) ? onView(x, y, z) : null;
+      if (!at) return false;
+      const [across, down] = [at[0] - left, at[1] - top];
+      return across >= 0 && across <= width && down >= 0 && down <= height;
+    })
+    .map(({ number }) => number);
+}
+
+/** The corners between two points of the map, both ends in it, kept to the map. */
+export function areaOf(
+  { left, bottom, columns, rows }: Corners,
+  from: readonly [number, number],
+  to: readonly [number, number],
+): CornerArea {
+  const near = (value: number, start: number, count: number) =>
+    Math.min(Math.max(Math.round((value - start) / tileSize), 0), count - 1);
+  const [x0, x1] = [near(from[0], left, columns), near(to[0], left, columns)];
+  const [y0, y1] = [near(from[1], bottom, rows), near(to[1], bottom, rows)];
+  return {
+    left: Math.min(x0, x1),
+    bottom: Math.min(y0, y1),
+    right: Math.max(x0, x1),
+    top: Math.max(y0, y1),
+  };
+}
+
+type Sides = [left: number, bottom: number, right: number, top: number];
+
+/** The sides of so many columns and rows of corners around a point, half a tile outside the outermost. */
+export function sidesOf([x, y]: readonly [number, number], columns: number, rows: number): Sides {
+  const [across, up] = [(columns * tileSize) / 2, (rows * tileSize) / 2];
+  return [x - across, y - up, x + across, y + up];
+}
+
+function sidesOfArea({ left, bottom }: Corners, area: CornerArea): Sides {
+  const middle = [
+    left + ((area.left + area.right) / 2) * tileSize,
+    bottom + ((area.bottom + area.top) / 2) * tileSize,
+  ] as const;
+  return sidesOf(middle, area.right - area.left + 1, area.top - area.bottom + 1);
+}
+
+export function areaOutline(corners: Corners, area: CornerArea): Outline {
+  return rectangle(sidesOfArea(corners, area));
+}
+
+/** The numbers of the things that stand on an area. */
+export function thingsOn(
+  things: Iterable<PlacedThing>,
+  corners: Corners,
+  area: CornerArea,
+): number[] {
+  const [left, bottom, right, top] = sidesOfArea(corners, area);
+  return [...things]
+    .filter(({ x, y }) => x >= left && x <= right && y >= bottom && y <= top)
+    .map(({ number }) => number);
+}
+
+/** What a value of some things is, when all have the same; null when they differ, and for none. */
+export function common(
+  things: readonly PlacedThing[],
+  value: (thing: PlacedThing) => number,
+): number | null {
+  const [first, ...rest] = things.map(value);
+  if (first === undefined) return null;
+  return rest.every((each) => Math.abs(each - first) < 1e-4) ? first : null;
+}
+
+/** The numbers with some more, or without them when all of them are in it already. */
+export function toggled(numbers: readonly number[], more: readonly number[]): number[] {
+  const kept = new Set(numbers);
+  const all = more.every((number) => kept.has(number));
+  for (const number of more) {
+    if (all) kept.delete(number);
+    else kept.add(number);
+  }
+  return [...kept];
+}

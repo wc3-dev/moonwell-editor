@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WaterLook } from "../../bridge/index.ts";
+import { wholeOf } from "../terrain.ts";
 import { surfaceOf, waterFramePaths } from "./water.ts";
 
 const look: WaterLook = {
@@ -19,13 +20,18 @@ const look: WaterLook = {
 describe("surfaceOf", () => {
   it("is each corner's surface and its light, none at the first corner of a dark tile", () => {
     // Two tiles, the right one dark; the last column's corners are as the tile before them.
-    const corners = surfaceOf({
+    const terrain = {
       columns: 3,
       rows: 2,
       water: Float32Array.from([10, 20, Number.NaN, 40, 50, 60]),
       tiles: Uint8Array.from([9, 11]),
-    });
+    };
+    const corners = surfaceOf(terrain, wholeOf(terrain));
     expect(Array.from(corners)).toEqual([10, 1, 20, 0, 0, 0, 40, 1, 50, 0, 60, 0]);
+
+    terrain.water.fill(7);
+    surfaceOf(terrain, { left: 1, bottom: 1, right: 2, top: 1 }, corners);
+    expect(Array.from(corners)).toEqual([10, 1, 20, 0, 0, 0, 40, 1, 7, 0, 7, 0]);
   });
 });
 
