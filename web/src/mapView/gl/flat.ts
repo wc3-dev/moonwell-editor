@@ -1,4 +1,4 @@
-/** Draws lines and triangles in plain colours, whatever the light: what the editor adds to the map to work on it. */
+/** Draws lines in plain colours, whatever the light: what the editor adds to the map to work on it. */
 import type { mat4 } from "gl-matrix";
 import { canvasGlsl } from "./canvas.ts";
 import { program } from "./program.ts";
@@ -29,7 +29,7 @@ void main() {
   color = vec4(onCanvas(vColor), 1.0);
 }`;
 
-/** The corners of lines, two each, or of triangles, three each, as they are put together. */
+/** The ends of lines, two each, as they are put together. */
 export class Corners {
   readonly numbers: number[] = [];
 
@@ -38,7 +38,7 @@ export class Corners {
   }
 }
 
-/** Some lines or triangles on the card. */
+/** Some lines on the card. */
 type Shape = { vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number };
 
 export class FlatPass<Name extends string> {
@@ -51,7 +51,7 @@ export class FlatPass<Name extends string> {
     this.viewProjection = gl.getUniformLocation(this.program, "viewProjection");
   }
 
-  /** Has the shape of this name be these corners. */
+  /** Has the lines of this name be these. */
   set(name: Name, { numbers }: Corners): void {
     const { gl } = this;
     const shape = this.shapes.get(name) ?? this.make();
@@ -61,8 +61,8 @@ export class FlatPass<Name extends string> {
     shape.count = numbers.length / cornerFloats;
   }
 
-  /** Draws the shapes of these names, all lines or all triangles. */
-  draw(viewProjection: mat4, names: readonly Name[], what: "lines" | "triangles" = "lines"): void {
+  /** Draws the lines of these names. */
+  draw(viewProjection: mat4, names: readonly Name[]): void {
     const { gl } = this;
     const shapes = names.map((name) => this.shapes.get(name)).filter((shape) => shape?.count);
     if (shapes.length === 0) return;
@@ -71,7 +71,7 @@ export class FlatPass<Name extends string> {
     gl.disable(gl.BLEND);
     for (const shape of shapes) {
       gl.bindVertexArray(shape?.vao ?? null);
-      gl.drawArrays(what === "lines" ? gl.LINES : gl.TRIANGLES, 0, shape?.count ?? 0);
+      gl.drawArrays(gl.LINES, 0, shape?.count ?? 0);
     }
     gl.bindVertexArray(null);
   }

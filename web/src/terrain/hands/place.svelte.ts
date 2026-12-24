@@ -59,15 +59,15 @@ export class PlaceHand implements Hand {
 
   press(at: Press): Drag | null {
     const type = this.#type();
-    const { ground } = at;
-    const thing = type && this.#size > 1 ? null : this.#kit.view.under(at)?.thing;
-    if (thing) return this.#things.pressThing(thing, at);
     if (!type) return this.#things.press(at);
+    const { ground } = at;
+    const thing = this.#size > 1 ? null : this.#kit.view.under(at)?.thing;
+    if (thing) return this.#things.pressThing(thing, at);
     return ground && this.#plant(type, ground);
   }
 
   #plant(type: PlaceType, from: Point): Drag {
-    const { chosen, send, tools } = this.#kit;
+    const { chosen, drawn, send, tools } = this.#kit;
     const { kind, typeId, owner } = tools.placing;
     const trails = this.#trails;
     let spots = $state.raw(this.#spotsAt(type, from));
@@ -86,6 +86,7 @@ export class PlaceHand implements Hand {
       end: async () => {
         const numbers = await send(() => messages.place({ kind, typeId, owner, spots }));
         if (numbers) chosen.choose(numbers);
+        await drawn.caughtUp();
       },
     };
   }

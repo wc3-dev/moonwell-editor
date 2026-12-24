@@ -1,8 +1,7 @@
 /**
- * What the editor draws on the ground: a region's edges in its colour; a camera as a cross on the point it looks at and a line
- * toward where it stands (its rotation and angle of attack, in degrees, as the game keeps them); the one of them that is
- * chosen in white; the edges of the playable area and of the camera's bounds; a green ring round each chosen thing, as World
- * Editor draws it; and in white what a brush covers.
+ * The lines the editor draws on the ground: a region's edges in its colour; a camera as a cross on the point it looks at and a
+ * line toward where it stands (its rotation and angle of attack, in degrees, as the game keeps them); the one of them that is
+ * chosen in white; the edges of the playable area and of the camera's bounds; and in white what a brush covers.
  */
 import type { mat4 } from "gl-matrix";
 import type { CameraMark, MapRect } from "../../bridge/index.ts";
@@ -14,25 +13,19 @@ import { Corners, FlatPass, type Rgb } from "./flat.ts";
 /** How far apart a line follows the ground, and how high above it. */
 const step = 32;
 const lift = 6;
-/** How many sides a ring has. */
-const sides = 40;
 
 const colors = {
   chosen: [1, 1, 1],
   camera: [0.95, 0.85, 0.3],
   playable: [1, 0.55, 0.1],
   cameraBounds: [0.25, 0.75, 1],
-  ring: [0.1, 1, 0.1],
 } satisfies Record<string, Rgb>;
-
-/** A ring on the ground, and how far it is from its middle. */
-export type Ring = { x: number; y: number; radius: number };
 
 /** What is drawn of the marks. */
 type Part = "regions" | "cameras" | "bounds";
 
 export class MarksLayer {
-  private readonly pass: FlatPass<Part | "outlines" | "rings">;
+  private readonly pass: FlatPass<Part | "outlines">;
 
   constructor(gl: WebGL2RenderingContext) {
     this.pass = new FlatPass(gl);
@@ -71,17 +64,9 @@ export class MarksLayer {
     this.pass.set("outlines", corners);
   }
 
-  /** Draws these rings, in place of those it drew. */
-  ring(rings: readonly Ring[], terrain: Terrain): void {
-    const corners = new Corners();
-    for (const ring of rings) addRing(corners, terrain, ring);
-    this.pass.set("rings", corners);
-  }
-
   draw(viewProjection: mat4, shown: Record<Part, boolean>): void {
     const parts = (["regions", "cameras", "bounds"] as const).filter((part) => shown[part]);
     this.pass.draw(viewProjection, [...parts, "outlines"]);
-    this.pass.draw(viewProjection, ["rings"], "triangles");
   }
 
   dispose(): void {
@@ -131,22 +116,4 @@ function addCamera(to: Corners, terrain: Terrain, camera: CameraMark, color: Rgb
     z - Math.sin(pitch) * back,
     color,
   );
-}
-
-/** A ring's triangles, each corner on the ground or the water beneath it. A wide ring has a wider band, so it is not a hair. */
-export function addRing(to: Corners, terrain: Terrain, { x, y, radius }: Ring): void {
-  const width = Math.max(4, radius * 0.07);
-  const add = (side: number, far: number) => {
-    const angle = (side / sides) * Math.PI * 2;
-    const [cornerX, cornerY] = [x + Math.cos(angle) * far, y + Math.sin(angle) * far];
-    to.add(cornerX, cornerY, surfaceAt(terrain, cornerX, cornerY) + lift, colors.ring);
-  };
-  for (let side = 0; side < sides; side++) {
-    add(side, radius - width);
-    add(side, radius);
-    add(side + 1, radius);
-    add(side, radius - width);
-    add(side + 1, radius);
-    add(side + 1, radius - width);
-  }
 }

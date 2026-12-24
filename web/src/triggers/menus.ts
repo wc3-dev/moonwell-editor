@@ -19,14 +19,17 @@ import type { TriggerEditor } from "./editor.svelte.ts";
 import { blockPlace } from "./functionActions.ts";
 import { spotOf } from "./functions.ts";
 
-/** What the user can make: a button above the tree, and an entry of the menus. */
-export const newItems: { kind: TriggerItemKind; name: string; icon: Icon }[] = [
+/** What the user can make: a button above the tree, and an entry of the menus. One has a command too. */
+export const newItems: { kind: TriggerItemKind; name: string; icon: Icon; command?: string }[] = [
   { kind: "category", name: t("triggers.new.category"), icon: FolderPlus },
-  { kind: "trigger", name: t("triggers.new.trigger"), icon: Plus },
+  { kind: "trigger", name: t("triggers.new.trigger"), icon: Plus, command: "newTrigger" },
   { kind: "script", name: t("triggers.new.script"), icon: FileCode },
   { kind: "comment", name: t("triggers.new.comment"), icon: MessageSquarePlus },
   { kind: "variable", name: t("triggers.new.variable"), icon: SquareFunction },
 ];
+
+/** The commands that add a function of a kind to the trigger selected. */
+export const addCommands = { event: "newEvent", condition: "newCondition", action: "newAction" };
 
 /** The name of the button that adds a function of a kind. */
 export function addsName(kind: FunctionKind): string {
@@ -36,7 +39,12 @@ export function addsName(kind: FunctionKind): string {
 
 function making(editor: TriggerEditor): MenuItem[] {
   const off = editor.readOnly;
-  return newItems.map(({ kind, name }) => ({ name, off, run: () => editor.add(kind) }));
+  return newItems.map(({ kind, name, command }) => ({
+    name,
+    note: command && editor.keyOf(command),
+    off,
+    run: () => editor.add(kind),
+  }));
 }
 
 /** The menu of an item, in the tree or, with its card, on the grid. */

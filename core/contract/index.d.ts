@@ -310,6 +310,8 @@ export declare const thingRules: {
   readonly randomItem: string;
   /** The gold mine's type. */
   readonly goldMine: string;
+  /** World Editor's model for a type that neither the map nor the game has and for one without a model: a checkered box. It stands see-through over a thing whose own model shows nothing, too. */
+  readonly unknownModel: string;
   /** The least a doodad's or destructable's scale can be, along each axis. */
   readonly leastScale: number;
   /** The most it can be. */
@@ -1451,8 +1453,8 @@ export type PlacedThing = {
   scaleY: number;
   /** Its scale along z. */
   scaleZ: number;
-  /** Its model's path, as object data writes it; null for a marker (no such type, or one with no model). */
-  model: string | null;
+  /** Its model's path, as object data writes it; one of World Editor's own for a start location, a random type, a type that is not there and one without a model. */
+  model: string;
   /** The texture its model's replaceable texture takes (a tree's); null for none. */
   texture: string | null;
   /** The player whose colour its team colour takes, 0 for player 1; -1 for none. */
@@ -1475,6 +1477,8 @@ export type PlacedThing = {
   animation: string;
   /** The picture a building lays on the ground under it; null for none. */
   under: GroundPicture | null;
+  /** How far its selection circle is across; 0 for one the size of its model. */
+  circle: number;
 };
 
 /** One of the map's random groups: the game picks one line for all the things placed from it. */

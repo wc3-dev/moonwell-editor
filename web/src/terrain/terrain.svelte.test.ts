@@ -139,20 +139,20 @@ describe("what is chosen", () => {
     expect(view.camera.x).toBe(0);
   });
 
-  it("is ringed, and what a click picked is marked", async () => {
-    const { editor } = await open();
-    const [rings, marks, diamonds] = [
-      vi.spyOn(editor.view, "choose"),
-      vi.spyOn(editor.view, "mark"),
-      vi.spyOn(editor.view, "highlight"),
-    ];
-    editor.chosen.choose([1]);
-    editor.picked = { what: "mark", mark: { kind: "region", number: 1 } };
+  it("is circled, as is what a click picked, and not what is under the mouse", async () => {
+    const { editor } = await open({ things: [footman(), footman({ number: 2 })] });
+    const [circles, marks] = [vi.spyOn(editor.view, "choose"), vi.spyOn(editor.view, "mark")];
     editor.mouse.over = { what: "thing", number: 1 };
+    editor.picked = { what: "mark", mark: { kind: "region", number: 1 } };
     flushSync();
-    expect(rings).toHaveBeenLastCalledWith([1]);
+    expect(circles).not.toHaveBeenCalledWith([1]);
     expect(marks).toHaveBeenLastCalledWith({ kind: "region", number: 1 });
-    expect(diamonds).toHaveBeenLastCalledWith([1]);
+    editor.picked = { what: "thing", number: 1 };
+    flushSync();
+    expect(circles).toHaveBeenLastCalledWith([1]);
+    editor.chosen.choose([2]);
+    flushSync();
+    expect(circles).toHaveBeenLastCalledWith([2]);
   });
 });
 

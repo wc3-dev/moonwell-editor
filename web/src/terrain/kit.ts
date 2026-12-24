@@ -2,6 +2,7 @@ import type { MapView } from "../mapView/index.ts";
 import type { Chosen } from "./chosen.svelte.ts";
 import type { Clip } from "./clip.svelte.ts";
 import type { DrawnMap } from "./drawnMap.svelte.ts";
+import type { Gizmo } from "./hands/gizmo.svelte.ts";
 import type { Mouse } from "./mouse.svelte.ts";
 import type { Tools } from "./tools.svelte.ts";
 
@@ -12,7 +13,10 @@ export type Kit = {
   readonly tools: Tools;
   readonly chosen: Chosen;
   readonly clip: Clip;
-  readonly mouse: Pick<Mouse, "ground" | "over">;
+  readonly mouse: Pick<Mouse, "at" | "ground" | "over" | "drag" | "shows">;
+  readonly gizmo: Pick<Gizmo, "press">;
+  /** The ground at the view's corners, another list each time the camera moves or the view gets another size. */
+  readonly seen: readonly (readonly [x: number, y: number])[];
   /** Sends an edit and gives the core's answer. A refusal is shown in the status bar, and then there is none. */
   send<Answer>(edit: () => Promise<Answer>): Promise<Answer | undefined>;
   /** Sends an edit and waits until the view has it. Gives whether the core took it. */

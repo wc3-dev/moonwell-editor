@@ -1,21 +1,26 @@
 import type { MapPick } from "../controls/index.ts";
-import type { MapView } from "../mapView/index.ts";
+import type { At, MapView } from "../mapView/index.ts";
 import { type Found, foundAt } from "./found.ts";
 import type { Drag, Hand, Point, Press } from "./hands/hand.ts";
 
 type MouseAt = Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "ctrlKey">;
+type Shows = Pick<Drag, "ghosts" | "middle">;
 
 /**
- * The mouse on the map: where it is, what it is over, and what it drags. The left button is the tool's in hand; the middle one
+ * The mouse on the map: where it is, what it is over, and what it drags. The left button is the tool's in hand; another one
  * and the wheel move the view (mapView/steering.ts).
  */
 export class Mouse {
+  /** Where it is on the page; null while it is not over the map. */
+  at = $state.raw<At | null>(null);
   /** The ground under it; null off the map. */
   ground = $state.raw<Point | null>(null);
   /** What it is over, as it was when it last moved with no button down. */
   over = $state.raw<Found | null>(null);
   /** What follows it while the button is down. */
   drag = $state.raw<Drag | null>(null);
+  /** Where the last drag left things, until the view has them there. */
+  #landing = $state.raw<Shows | null>(null);
   readonly #view: MapView;
   readonly #hand: () => Hand;
   readonly #wanted: () => MapPick | null;
@@ -29,6 +34,11 @@ export class Mouse {
     this.#view = view;
     this.#hand = hand;
     this.#wanted = wanted;
+  }
+
+  /** Where things are dragged to, or were last, until the view has them there; null for nowhere. */
+  get shows(): Shows | null {
+    return this.drag ?? this.#landing;
   }
 
   #pressOf({ clientX, clientY, shiftKey, ctrlKey }: MouseAt): Press {
@@ -45,6 +55,7 @@ export class Mouse {
 
   readonly moved = (event: PointerEvent): void => {
     const at = this.#pressOf(event);
+    this.at = at;
     this.ground = at.ground;
     if (this.drag) {
       this.drag.move(at);
@@ -61,14 +72,20 @@ export class Mouse {
    * The button is let go. The browser says so once the last button is up, which is another one when two were down, so any
    * button ends a drag.
    */
-  readonly up = (event: PointerEvent): void => {
+  readonly up = async (event: PointerEvent): Promise<void> => {
     const { drag } = this;
+    if (!drag) return;
+    const { ghosts, middle } = drag;
+    const landing = { ghosts, middle };
+    this.#landing = landing;
     this.drag = null;
-    drag?.end(this.#pressOf(event));
+    await drag.end(this.#pressOf(event));
+    if (this.#landing === landing) this.#landing = null;
   };
 
   readonly left = (): void => {
     cancelAnimationFrame(this.#frame);
+    this.at = null;
     this.ground = null;
     this.over = null;
   };
@@ -80,4 +97,11 @@ export class Mouse {
     drag?.drop?.();
     return drag !== null;
   };
+
+  /** Lets go of all that is of the map that was open. */
+  forget(): void {
+    this.drop();
+    this.over = null;
+    this.#landing = null;
+  }
 }

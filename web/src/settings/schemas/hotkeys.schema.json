@@ -86,7 +86,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["R"],
+      "default": ["/", "Shift+/"],
       "description": "Turn the things chosen on the map"
     },
     "selectThings": {
@@ -96,6 +96,46 @@
       },
       "default": ["Space"],
       "description": "Choose things on the map (the Terrain Editor's Select tools)"
+    },
+    "terrainTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["T"],
+      "description": "The tools for the ground, cliffs and water, in turn"
+    },
+    "placeDoodads": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["D"],
+      "description": "Place doodads on the map"
+    },
+    "placeUnits": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["U"],
+      "description": "Place units on the map"
+    },
+    "regionTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["R"],
+      "description": "The tools for regions"
+    },
+    "cameraTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["M"],
+      "description": "The tools for cameras"
     },
     "selectAll": {
       "type": "array",
@@ -126,7 +166,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["PageUp"],
+      "default": ["Ctrl+PageUp"],
       "description": "Raise the doodads chosen on the map"
     },
     "lowerThing": {
@@ -134,7 +174,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["PageDown"],
+      "default": ["Ctrl+PageDown"],
       "description": "Lower the doodads chosen on the map"
     },
     "growThing": {
@@ -142,7 +182,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Shift+PageUp"],
+      "default": ["PageUp"],
       "description": "Make the doodads chosen on the map larger"
     },
     "shrinkThing": {
@@ -150,7 +190,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Shift+PageDown"],
+      "default": ["PageDown"],
       "description": "Make the doodads chosen on the map smaller"
     },
     "nextGrid": {
@@ -168,6 +208,38 @@
       },
       "default": ["P"],
       "description": "The map's pathing: none, ground, naval"
+    },
+    "newTrigger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+T"],
+      "description": "New trigger"
+    },
+    "newEvent": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+E"],
+      "description": "New event of the trigger selected"
+    },
+    "newCondition": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+D"],
+      "description": "New condition of the trigger selected"
+    },
+    "newAction": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+R"],
+      "description": "New action of the trigger selected"
     },
     "filterFields": {
       "type": "array",
@@ -238,7 +310,7 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Ctrl+O"],
       "description": "Open a map archive (.w3x, .w3m)"
     },
     "reload": {
@@ -262,7 +334,7 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["F3"],
       "description": "Show the Terrain Editor"
     },
     "showTriggers": {
@@ -270,7 +342,7 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["F4"],
       "description": "Show the Trigger Editor"
     },
     "showObjects": {
@@ -278,7 +350,7 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["F6"],
       "description": "Show the Object Editor"
     },
     "showScripts": {

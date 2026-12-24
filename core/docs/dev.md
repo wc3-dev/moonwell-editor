@@ -141,8 +141,8 @@ The page draws the map from three answers, in one of the game's graphics modes: 
 - `terrain.scene`: textures, cliff models, water, light, bounds, fog, regions, cameras.
 - `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out. It is asked for by the number the
   scene has; the last few are kept.
-- `terrain.things`: every placed thing with its model, scale and tint, from the map's objects as they are now. So it depends on
-  the versions of two parts, `terrain` and `objects`.
+- `terrain.things`: every placed thing with its model (World Editor's for what has none, `EditorModels`), scale, tint and
+  selection circle, from the map's objects as they are now. So it depends on the versions of two parts, `terrain` and `objects`.
 
 A map may not have the mode asked for: its options list those it has. `MapModes` then picks the one the game shows it in, and
 `scene.mode` says which that is. The things and the files that are asked for next go by that one.

@@ -1,21 +1,12 @@
-import { type PlacedThing, part } from "../../bridge/index.ts";
+import type { PlacedThing } from "../../bridge/index.ts";
+import { type Change, ghostsOf, make, middleAfter } from "../change.ts";
 import { type Box, boxOf, thingsInBox, toggled } from "../choosing.ts";
 import type { Kit } from "../kit.ts";
-import {
-  type Drag,
-  type Hand,
-  isDragged,
-  mostGhosts,
-  movedTo,
-  type Point,
-  type Press,
-} from "./hand.ts";
-
-const messages = part("terrain");
+import { type Drag, type Hand, isDragged, onView, type Point, type Press } from "./hand.ts";
 
 /**
  * The Select tools for placed things: a click chooses one, and with Shift or Ctrl adds it or takes it out. A drag from the
- * ground chooses those in a box, and a drag of one that is chosen moves all that are.
+ * ground chooses those in a box, and a drag of one that is chosen moves all that are, as their gizmo does.
  */
 export class ThingsHand implements Hand {
   readonly #kit: Kit;
@@ -25,7 +16,10 @@ export class ThingsHand implements Hand {
   }
 
   press(at: Press): Drag | null {
-    const thing = this.#kit.view.under(at)?.thing;
+    const { gizmo, view } = this.#kit;
+    const pull = gizmo.press(at);
+    if (pull) return pull;
+    const thing = view.under(at)?.thing;
     return thing ? this.pressThing(thing, at) : new Boxing(this.#kit, at);
   }
 
@@ -43,7 +37,7 @@ export class ThingsHand implements Hand {
 /** The things chosen follow the mouse, once it has gone some way. */
 class Carrying implements Drag {
   /** How far they are carried; null before that. */
-  #by = $state.raw<Point | null>(null);
+  #change = $state.raw<Change | null>(null);
   readonly #kit: Kit;
   readonly #thing: PlacedThing;
   readonly #start: Press;
@@ -57,33 +51,23 @@ class Carrying implements Drag {
   }
 
   move(to: Press): void {
-    if (!to.ground || !(this.#by || isDragged(this.#start, to))) return;
-    this.#by = [to.ground[0] - this.#from[0], to.ground[1] - this.#from[1]];
+    if (!to.ground || !(this.#change || isDragged(this.#start, to))) return;
+    this.#change = { by: [to.ground[0] - this.#from[0], to.ground[1] - this.#from[1]], turn: 0 };
   }
 
   get ghosts(): PlacedThing[] {
-    const { chosen, view } = this.#kit;
-    const by = this.#by;
-    if (!by) return [];
-    return chosen.things
-      .slice(0, mostGhosts)
-      .map((thing) => movedTo(view, thing, [thing.x + by[0], thing.y + by[1]]));
+    return this.#change ? ghostsOf(this.#kit, this.#change) : [];
   }
 
-  end(): void {
-    const { chosen, send } = this.#kit;
-    const by = this.#by;
-    if (by) {
-      const things = chosen.things.map(({ number, x, y }) => ({
-        number,
-        x: x + by[0],
-        y: y + by[1],
-      }));
-      void send(() => messages.move({ things }));
-    } else if (chosen.numbers.length > 1) {
-      // A click on one of several.
-      chosen.choose([this.#thing.number]);
-    }
+  get middle(): Point | null {
+    return this.#change && middleAfter(this.#kit, this.#change);
+  }
+
+  async end(): Promise<void> {
+    const { chosen } = this.#kit;
+    if (this.#change) await make(this.#kit, this.#change);
+    // A click on one of several.
+    else if (chosen.numbers.length > 1) chosen.choose([this.#thing.number]);
   }
 }
 
@@ -99,12 +83,9 @@ class Boxing implements Drag {
   }
 
   move(to: Press): void {
-    const { left, top } = this.#kit.view.canvas.getBoundingClientRect();
-    const onView = ({ clientX, clientY }: Press): [number, number] => [
-      clientX - left,
-      clientY - top,
-    ];
-    this.box = isDragged(this.#start, to) ? boxOf(onView(this.#start), onView(to)) : null;
+    const { view } = this.#kit;
+    const box = () => boxOf(onView(view, this.#start), onView(view, to));
+    this.box = isDragged(this.#start, to) ? box() : null;
   }
 
   end(): void {

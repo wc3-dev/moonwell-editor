@@ -8,7 +8,7 @@ import {
   toBytes,
 } from "../bridge/index.ts";
 import type { Layers } from "./layers.ts";
-import { type Patch, patchTerrain, type Terrain } from "./terrain.ts";
+import { groundAt, type Patch, patchTerrain, surfaceAt, type Terrain } from "./terrain.ts";
 
 /** The map's pathing (`/terrain/pathing`): a byte a cell, row by row from the bottom left, its bits `pathingRules`'. */
 export type PathingCells = { columns: number; rows: number; cells: Uint8Array };
@@ -31,8 +31,7 @@ export type Shown = {
   layers: Layers;
   /** The pathing's cells; null while they are not there. */
   pathing: PathingCells | null;
-  /** The numbers of the things with a white diamond over them, and of those with a green ring around them. */
-  highlighted: readonly number[];
+  /** The numbers of the things with a selection circle around them. */
   chosen: readonly number[];
   /** The region or camera that is drawn white; null for none. */
   marked: Mark | null;
@@ -52,6 +51,15 @@ export type Changed = {
   marks: boolean;
   pathing: boolean;
 };
+
+/** How high what shows is at a point of the map: the ground, or the water over it. */
+export function heightAt(
+  { terrain, layers }: Pick<Shown, "terrain" | "layers">,
+  x: number,
+  y: number,
+): number {
+  return (layers.water ? surfaceAt : groundAt)(terrain, x, y);
+}
 
 export function byNumber(things: Iterable<PlacedThing>): Map<number, PlacedThing> {
   return new Map([...things].map((thing) => [thing.number, thing]));

@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { connect, settingsRules } from "../bridge/index.ts";
 import { answered, FakeCore } from "../bridge/testing.ts";
 import schema from "./schemas/settings.schema.json";
-import { graphicsModes, settings, settingsDefaults, settingsProblems } from "./settings.svelte.ts";
+import {
+  cameraControls,
+  graphicsModes,
+  settings,
+  settingsDefaults,
+  settingsProblems,
+} from "./settings.svelte.ts";
 import { useFolder } from "./testing.ts";
 
 const defaults = {
@@ -11,6 +17,7 @@ const defaults = {
   scale: 100,
   gameFolder: null,
   graphicsMode: "de",
+  cameraControls: "mouse",
   teamColor: "red",
   showHidden: false,
   confirm: true,
@@ -43,6 +50,7 @@ describe("reading settings.json", () => {
         "appearance.uiScale": 80,
         "game.folder": "D:/War3",
         "game.graphicsMode": "hd",
+        "terrain.cameraControls": "touchpad",
         "objects.teamColor": "lightBlue",
         "objects.showHidden": true,
         "editor.confirm": false,
@@ -58,6 +66,7 @@ describe("reading settings.json", () => {
       scale: 80,
       gameFolder: "D:/War3",
       graphicsMode: "hd",
+      cameraControls: "touchpad",
       teamColor: "lightBlue",
       showHidden: true,
       confirm: false,
@@ -86,6 +95,7 @@ describe("reading settings.json", () => {
     ["game.folder", ""],
     ["game.folder", 5],
     ["game.graphicsMode", "ultra"],
+    ["terrain.cameraControls", "pen"],
     ["editor.confirm", 1],
     ["editor.alphaNotice", null],
     ["editor.reopenLastMap", "true"],
@@ -144,6 +154,7 @@ describe("the schema", () => {
   test("offers the values the page takes", () => {
     expect(properties["appearance.uiScale"]?.enum).toEqual(settingsRules.scales);
     expect(properties["game.graphicsMode"]?.enum).toEqual(graphicsModes.map(({ of }) => of));
+    expect(properties["terrain.cameraControls"]?.enum).toEqual(cameraControls.map(({ of }) => of));
   });
 
   test("says what every key is, and allows no other", () => {

@@ -1,16 +1,22 @@
 import { mat4, vec3 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
-import { type CliffPiece, type PlacedThing, playerRules, type Scene } from "../../bridge/index.ts";
+import {
+  type CliffPiece,
+  type PlacedThing,
+  playerRules,
+  type Scene,
+  thingRules,
+} from "../../bridge/index.ts";
 import type { ShorePiece } from "../shore.ts";
 import { footman } from "../testing.ts";
 import {
   type Batch,
   byModel,
   cliffBatches,
+  helperOf,
   instanceFloats,
   instanceMatrix,
   linkedBatch,
-  markerColor,
   shoreBatches,
   singleBatch,
   thingBatches,
@@ -197,8 +203,14 @@ describe("thingBatches", () => {
     );
   });
 
-  it("gives markers their own colour by kind", () => {
-    expect(markerColor("startLocation")).not.toEqual(markerColor("unit"));
+  it("has World Editor's box where a thing is that shows nothing, the same one until that is another", () => {
+    const tree = thing({ kind: "destructable", texture: "Ashen.blp", dead: true, scaleX: 2 });
+    const [batch] = thingBatches([helperOf(tree)]);
+    expect(batch).toMatchObject({ kind: "destructable", texture: null, pose: [], count: 1 });
+    expect(batch?.model).toBe(thingRules.unknownModel);
+    expect(batch?.things[0]).toMatchObject({ number: 7, x: 10, y: 20, scaleX: 2, tint: 0xffffff });
+    expect(thingBatches([helperOf(tree)], batch ? [batch] : [])[0]).toBe(batch);
+    expect(helperOf({ ...tree })).not.toBe(helperOf(tree));
   });
 });
 
@@ -267,13 +279,12 @@ describe("a model by itself", () => {
 });
 
 describe("byModel", () => {
-  it("groups by kind, model, texture and pose, and leaves markers out", () => {
+  it("groups by kind, model, texture and pose", () => {
     const groups = byModel([
       footman({ number: 1 }),
       footman({ number: 2 }),
       footman({ number: 3, model: "Doodads\\Tree.mdl", texture: "Ashen.blp" }),
       footman({ number: 4, model: "Doodads\\Tree.mdl", texture: "Summer.blp" }),
-      footman({ number: 5, model: null }),
       footman({ number: 6 }),
       footman({ number: 7, dead: true }),
       footman({ number: 8, kind: "doodad" }),

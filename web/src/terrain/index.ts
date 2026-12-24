@@ -12,10 +12,11 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
   return {
     page: {
       id: "showTerrain",
+      keys: ["F3"],
       name: t("terrain.page"),
       icon: MountainSnow,
       view: view(TerrainPage, { editor, lists, shell }),
-      tools: view(ToolsBar, { editor }),
+      tools: view(ToolsBar, { editor, shell }),
     },
     changed: ({ parts }) => (parts.terrain?.changes ? t("terrain.changed") : ""),
     commands: commandsOf(editor),
@@ -66,7 +67,8 @@ function commandsOf(editor: TerrainEditor): Command[] {
     {
       id: "turnThing",
       name: t("command.turnThing"),
-      keys: ["R"],
+      // On some keyboards / is typed with Shift.
+      keys: ["/", "Shift+/"],
       ready: () => hasThings() || editor.clip.pasting,
       run: things.turn,
     },
@@ -76,6 +78,37 @@ function commandsOf(editor: TerrainEditor): Command[] {
       keys: ["Space"],
       ready: () => editor.tools.group !== "select",
       run: () => editor.use("select"),
+    },
+    // The letters World Editor has for its palettes.
+    {
+      id: "terrainTools",
+      name: t("command.terrainTools"),
+      keys: ["T"],
+      run: () => editor.use(editor.tools.nextBrushes),
+    },
+    {
+      id: "placeDoodads",
+      name: t("command.placeDoodads"),
+      keys: ["D"],
+      run: () => editor.place("doodad"),
+    },
+    {
+      id: "placeUnits",
+      name: t("command.placeUnits"),
+      keys: ["U"],
+      run: () => editor.place("unit"),
+    },
+    {
+      id: "regionTools",
+      name: t("command.regionTools"),
+      keys: ["R"],
+      run: () => editor.use("regions"),
+    },
+    {
+      id: "cameraTools",
+      name: t("command.cameraTools"),
+      keys: ["M"],
+      run: () => editor.use("cameras"),
     },
     {
       id: "selectAll",
@@ -97,28 +130,28 @@ function commandsOf(editor: TerrainEditor): Command[] {
     {
       id: "raiseThing",
       name: t("command.raiseThing"),
-      keys: ["PageUp"],
+      keys: ["Ctrl+PageUp"],
       ready: hasDoodads,
       run: things.raise,
     },
     {
       id: "lowerThing",
       name: t("command.lowerThing"),
-      keys: ["PageDown"],
+      keys: ["Ctrl+PageDown"],
       ready: hasDoodads,
       run: things.lower,
     },
     {
       id: "growThing",
       name: t("command.growThing"),
-      keys: ["Shift+PageUp"],
+      keys: ["PageUp"],
       ready: hasDoodads,
       run: things.grow,
     },
     {
       id: "shrinkThing",
       name: t("command.shrinkThing"),
-      keys: ["Shift+PageDown"],
+      keys: ["PageDown"],
       ready: hasDoodads,
       run: things.shrink,
     },

@@ -22,6 +22,9 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
     private const int White = 0xFFFFFF;
     private const float Quarter = MathF.PI / 2f;
 
+    // How far a unit's selection circle is across at a selection scale of 1 (UI\MiscData.txt, [SelectionCircle] ScaleFactor).
+    private const float CircleScale = 72f;
+
     private readonly Lazy<UnitShadow?> _itemShadow = new(() => ItemShadow(looks.Game));
     private readonly List<CastShadow> _cast = [];
 
@@ -108,6 +111,7 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
         var size = look?.Number(prefix + "des", 1f) ?? 1f;
         var (least, most) = (look?.Number(prefix + "mis", 0f) ?? 0f, look?.Number(prefix + "mas", float.MaxValue) ?? float.MaxValue);
         float Sized(float scale) => plain ? MathF.Max(MathF.Min(scale, most), least) * size : scale;
+        var (scaleX, scaleY) = (Sized(placed.Scale.X), Sized(placed.Scale.Y));
 
         return new PlacedThing(
             number,
@@ -119,10 +123,10 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
             y,
             z,
             facing,
-            Sized(placed.Scale.X),
-            Sized(placed.Scale.Y),
+            scaleX,
+            scaleY,
             Sized(placed.Scale.Z),
-            looks.ModelOf(look, prefix, placed.Variation),
+            looks.ModelOf(look, prefix, placed.Variation) ?? ThingRules.UnknownModel,
             destructable ? TextureOf(look, x, y) : null,
             (int)(look?.Number(prefix + "tco", -1f) ?? -1f),
             -1,
@@ -132,7 +136,8 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
             placed.Variation,
             Dead: dead,
             Roll: placed.Roll,
-            Pitch: placed.Pitch);
+            Pitch: placed.Pitch,
+            Circle: (look?.Number(prefix + "sel", 0f) ?? 0f) * MathF.Max(scaleX, scaleY));
     }
 
     private PlacedThing Of(UnitData placed, int number)
@@ -144,7 +149,12 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
         var type = looks.Find(kind, id);
         var look = looks.Find(kind, skin) ?? type;
         var prefix = item ? "i" : "u";
-        var scale = look?.Number(prefix + "sca", 1f) ?? 1f;
+        var model = look?.Model(item ? "ifil" : "umdl");
+        var random = EditorModels.OfRandom(id);
+        var scale = look?.Number(prefix + "sca", 1f) ?? random?.Scale ?? 1f;
+        var circle = look == null
+            ? (random?.Circle ?? 0f) * CircleScale
+            : look.Number(prefix + "ssc", 0f) * (item ? 1f : CircleScale);
         var (x, y) = (placed.Position.X, placed.Position.Y);
         if (!item && looks.FootprintOf(type, "upat") is { } texture)
         {
@@ -172,17 +182,18 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
             placed.Scale.X * scale,
             placed.Scale.Y * scale,
             placed.Scale.Z * scale,
-            look?.Model(item ? "ifil" : "umdl"),
+            model ?? (look == null && random != null ? EditorModels.Random : ThingRules.UnknownModel),
             null,
             item ? -1 : ColorOf(placed, look),
             item ? -1 : placed.OwnerId,
             TypeLook.TintOf(look, prefix + "clr", prefix + "clg", prefix + "clb"),
             placed.Variation,
-            item ? _itemShadow.Value : look == null ? null : ShadowOf(look),
+            look == null || model == null ? null : item ? _itemShadow.Value : ShadowOf(look),
             Roll: roll,
             Pitch: pitch,
             Animation: item ? "" : AnimationOf(id, type, look, swims),
-            Under: item || look == null ? null : looks.UnderOf(look));
+            Under: item || look == null ? null : looks.UnderOf(look),
+            Circle: circle);
     }
 
     // The player whose colour a unit has: the one it is given on the map, else its type's own, as a tavern's and a mercenary
@@ -302,7 +313,7 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
         1,
         1,
         1,
-        null,
+        EditorModels.StartLocation,
         null,
         placed.OwnerId,
         placed.OwnerId,

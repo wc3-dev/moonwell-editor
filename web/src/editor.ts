@@ -1,5 +1,6 @@
 import { mount } from "svelte";
 import { type Connection, connect } from "./bridge/index.ts";
+import type { Shell, Subject } from "./controls/index.ts";
 import { ObjectLists } from "./lists/index.ts";
 import { objects } from "./objects/index.ts";
 import { ScriptEditor, scripts } from "./scripts/index.ts";
@@ -9,9 +10,21 @@ import { terminal } from "./terminal/index.ts";
 import { terrain } from "./terrain/index.ts";
 import { triggers } from "./triggers/index.ts";
 
+/** The subjects, in the order the header has their pages. A map opens on the first. This is the one place that lists them. */
+export function subjects(shell: Shell): Subject[] {
+  const lists = new ObjectLists(shell);
+  const scriptEditor = new ScriptEditor(shell);
+  return [
+    terrain(shell, lists),
+    triggers(shell, lists, scriptEditor),
+    objects(shell, lists),
+    scripts(scriptEditor),
+  ];
+}
+
 /**
- * Puts the editor in an element of the page, over the connection it is handed. This is the one place that lists the
- * subjects. The settings come first, so nothing shows before its theme is known.
+ * Puts the editor in an element of the page, over the connection it is handed. The settings come first, so nothing shows
+ * before its theme is known.
  */
 export async function startEditor(
   connection: Connection,
@@ -19,17 +32,7 @@ export async function startEditor(
 ): Promise<Record<string, unknown>> {
   connect(connection);
   await startSettings();
-  const shell = new EditorShell((shell) => {
-    const lists = new ObjectLists(shell);
-    const scriptEditor = new ScriptEditor(shell);
-    // A map opens on the first.
-    return [
-      terrain(shell, lists),
-      triggers(shell, lists, scriptEditor),
-      objects(shell, lists),
-      scripts(scriptEditor),
-    ];
-  }, terminal);
+  const shell = new EditorShell(subjects, terminal);
   void shell.start();
   return mount(Window, { target, props: { shell } });
 }

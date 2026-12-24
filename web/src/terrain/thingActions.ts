@@ -1,6 +1,7 @@
 import { type Arrangement, type PlacedThing, part, type ThingValues } from "../bridge/index.ts";
 import { type Shell, t } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
+import { make } from "./change.ts";
 import { thingsOn } from "./choosing.ts";
 import type { Kit } from "./kit.ts";
 
@@ -130,15 +131,14 @@ export class ThingActions {
    * is drawn.
    */
   async nudge(right: number, ahead: number): Promise<void> {
-    const { chosen, edit, view } = this.#kit;
-    if (this.#nudging || chosen.things.length === 0) return;
+    const { view } = this.#kit;
+    if (this.#nudging) return;
     this.#nudging = true;
     // The way the camera faces, to the nearest quarter.
     const turned = Math.round(view.camera.yaw / (Math.PI / 2)) * (Math.PI / 2);
     const [sin, cos] = [Math.round(Math.sin(turned)), Math.round(Math.cos(turned))];
-    const [dx, dy] = [(right * cos + ahead * sin) * step, (ahead * cos - right * sin) * step];
-    const things = chosen.things.map(({ number, x, y }) => ({ number, x: x + dx, y: y + dy }));
-    await edit(() => messages.move({ things }));
+    const [x, y] = [(right * cos + ahead * sin) * step, (ahead * cos - right * sin) * step];
+    await make(this.#kit, { by: [x, y], turn: 0 });
     this.#nudging = false;
   }
 

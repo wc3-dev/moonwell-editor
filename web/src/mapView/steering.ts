@@ -1,6 +1,7 @@
 /**
- * How the mouse and the keys move the camera, as Blender's do: a middle drag orbits, with Shift it pans and with Ctrl it
- * zooms; the wheel zooms; the numpad's keys are `numpadView`'s; Home frames the map. The arrows pan.
+ * How the mouse and the keys move the camera. A drag with the middle button pans, and with Ctrl it turns the view; for a
+ * touchpad, which has no middle button, the right one does (mdlsvensson, 2026-12-24). The wheel zooms. The arrows pan, and the
+ * other keys are Blender's: the numpad's are `numpadView`'s, and Home frames the map.
  */
 import type { MapRect } from "../bridge/index.ts";
 import { framed, numpadView, orbited, panned, unitsPerPixel, type View, zoomed } from "./camera.ts";
@@ -10,6 +11,8 @@ export type Steered = {
   readonly camera: View;
   /** The map's edges; null while there is none. */
   readonly edges: MapRect | null;
+  /** Whether it is moved as with a touchpad. */
+  readonly touchpad: boolean;
   move(to: View): void;
 };
 
@@ -32,19 +35,27 @@ function keyed(event: KeyboardEvent, { camera, edges }: Steered): View | null {
   return numpadView(camera, event.code, event.ctrlKey);
 }
 
+/**
+ * How many steps nearer the wheel brings the camera: one for a notch of a mouse's. A touchpad tells two fingers that slide in
+ * many small parts, a hundred to a step, and two that spread as Ctrl with the wheel, where the map grows as they do.
+ */
+function stepsOf({ deltaY, ctrlKey }: WheelEvent, touchpad: boolean): number {
+  if (!touchpad) return -Math.sign(deltaY);
+  return -deltaY / (ctrlKey ? 12.8 : 100);
+}
+
 /** Lets the mouse and the keys on a canvas move the camera. */
 export function steer(canvas: HTMLCanvasElement, steered: Steered): void {
-  let drag: { does: "orbit" | "pan" | "zoom"; x: number; y: number } | null = null;
+  let drag: { turns: boolean; x: number; y: number } | null = null;
   const letGo = () => {
     drag = null;
   };
 
   canvas.addEventListener("pointerdown", (event) => {
-    if (event.button !== 1) return;
+    if (event.button !== (steered.touchpad ? 2 : 1)) return;
     event.preventDefault();
     canvas.setPointerCapture(event.pointerId);
-    const does = event.shiftKey ? "pan" : event.ctrlKey ? "zoom" : "orbit";
-    drag = { does, x: event.clientX, y: event.clientY };
+    drag = { turns: event.ctrlKey, x: event.clientX, y: event.clientY };
   });
   canvas.addEventListener("pointermove", (event) => {
     if (!drag) return;
@@ -53,11 +64,8 @@ export function steer(canvas: HTMLCanvasElement, steered: Steered): void {
     const { camera } = steered;
     const [dx, dy] = [event.clientX - drag.x, event.clientY - drag.y];
     drag = { ...drag, x: event.clientX, y: event.clientY };
-    if (drag.does === "orbit") {
-      steered.move(orbited(camera, dx, dy));
-    } else if (drag.does === "zoom") {
-      steered.move(zoomed(camera, -dy / 40));
-    } else {
+    if (drag.turns) steered.move(orbited(camera, dx, dy));
+    else {
       const each = unitsPerPixel(camera, canvas.clientHeight);
       steered.move(panned(camera, -dx * each, dy * each));
     }
@@ -68,7 +76,7 @@ export function steer(canvas: HTMLCanvasElement, steered: Steered): void {
     "wheel",
     (event) => {
       event.preventDefault();
-      steered.move(zoomed(steered.camera, -Math.sign(event.deltaY)));
+      steered.move(zoomed(steered.camera, stepsOf(event, steered.touchpad)));
     },
     { passive: false },
   );

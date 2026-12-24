@@ -3,7 +3,7 @@
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { TreeItem } from "../bridge/index.ts";
-import { IconButton, renameBox, t } from "../controls/index.ts";
+import { IconButton, nameWithKey, renameBox, t } from "../controls/index.ts";
 import { isScript, nameOf } from "../scripts/index.ts";
 import { TreeDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -89,9 +89,10 @@ function lookOf(item: TreeItem): string {
   onfocusin={() => (here.zone = "tree")}
 >
   <div class="flex items-center gap-0.5 px-[3px] py-px">
-    {#each newItems as { kind, name, icon } (kind)}
+    {#each newItems as { kind, name, icon, command } (kind)}
       <IconButton
         {name}
+        title={command && nameWithKey(editor, name, command)}
         {icon}
         size={16}
         class="rounded-ui p-1.5"

@@ -6,14 +6,19 @@ import { steer } from "./steering.ts";
 const start: View = { x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: 1 };
 let canvas: HTMLCanvasElement;
 let camera: View;
+let touchpad: boolean;
 
 beforeEach(() => {
   canvas = document.createElement("canvas");
   canvas.setPointerCapture = () => {};
   camera = start;
+  touchpad = false;
   steer(canvas, {
     get camera() {
       return camera;
+    },
+    get touchpad() {
+      return touchpad;
     },
     edges: { left: -1000, bottom: -1000, right: 3000, top: 1000 },
     move: (to) => {
@@ -36,27 +41,35 @@ function press(key: string, init: KeyboardEventInit = {}): boolean {
   return event.defaultPrevented;
 }
 
-describe("the middle button", () => {
-  it("orbits: the point looked at stays", () => {
-    const { x, y, distance, yaw, pitch } = drag({});
+describe.each([
+  ["the middle button of a mouse", 1, 2, false],
+  ["the right button of a touchpad", 2, 1, true],
+])("%s", (_, button, other, pad) => {
+  beforeEach(() => {
+    touchpad = pad;
+  });
+
+  it("pans: the ground follows the mouse", () => {
+    const { x, y, yaw, pitch } = drag({ button });
+    expect(x).toBeLessThan(0);
+    expect(y).toBeLessThan(0);
+    expect([yaw, pitch]).toEqual([0, 1]);
+  });
+
+  it("turns the view with Ctrl: the point looked at stays", () => {
+    const { x, y, distance, yaw, pitch } = drag({ button, ctrlKey: true });
     expect([x, y, distance]).toEqual([0, 0, 1000]);
     expect(yaw).toBeLessThan(0);
     expect(pitch).toBeLessThan(1);
   });
 
-  it("pans with Shift: the ground follows the mouse", () => {
-    const { x, y, yaw } = drag({ shiftKey: true });
-    expect(x).toBeLessThan(0);
-    expect(y).toBeLessThan(0);
-    expect(yaw).toBe(0);
-  });
-
-  it("zooms with Ctrl: up is nearer", () => {
-    expect(drag({ ctrlKey: true }).distance).toBeLessThan(1000);
+  it("is the only one that does", () => {
+    expect(drag({ button: other })).toBe(start);
+    expect(drag({ button: 0 })).toBe(start);
   });
 
   it("does nothing more once it is let go", () => {
-    const after = drag({});
+    const after = drag({ button });
     mouse("pointermove", { clientX: 500, clientY: 500 });
     expect(camera).toBe(after);
   });
@@ -67,7 +80,7 @@ describe("the middle button", () => {
     page.append(canvas);
     page.addEventListener("pointermove", () => moves++);
 
-    drag({});
+    drag({ button });
     expect(moves).toBe(0);
     mouse("pointermove", {});
     expect(moves).toBe(1);
@@ -79,6 +92,17 @@ it("the wheel zooms, a notch at a time", () => {
   expect(camera.distance).toBeCloseTo(880);
   canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 3 }));
   expect(camera.distance).toBeCloseTo(1000);
+});
+
+it("two fingers on a touchpad zoom as far as they go", () => {
+  touchpad = true;
+  const turn = (init: WheelEventInit) => canvas.dispatchEvent(new WheelEvent("wheel", init));
+  for (let part = 0; part < 10; part++) turn({ deltaY: -10 });
+  expect(camera.distance).toBeCloseTo(880);
+  camera = start;
+  // Spread to twice as far apart, which the browser tells as Ctrl with the wheel.
+  turn({ deltaY: -100 * Math.log(2), ctrlKey: true });
+  expect(camera.distance).toBeCloseTo(500, 0);
 });
 
 describe("a key", () => {

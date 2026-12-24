@@ -6,6 +6,7 @@ import type { Palette } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { entryOf } from "../lists/testing.ts";
 import { footman } from "../mapView/testing.ts";
+import { useFolder } from "../settings/testing.ts";
 import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
 import { terrain } from "./index.ts";
 import TerrainPage from "./TerrainPage.svelte";
@@ -21,7 +22,7 @@ afterEach(() => {
 async function open(given: Given = {}) {
   desk = await openTerrain(given);
   const { editor, lists, shell } = desk;
-  render(ToolsBar, { editor });
+  render(ToolsBar, { editor, shell });
   render(TerrainPage, { editor, lists, shell });
   return editor;
 }
@@ -45,6 +46,38 @@ describe("the header's tools", () => {
     await fireEvent.click(button("Map size, tileset, replace, item tables…"));
     await fireEvent.click(await screen.findByRole("menuitem", { name: "Tileset…" }));
     expect(editor.dialog).toBe("tileset");
+  });
+});
+
+describe("the gizmo", () => {
+  it("lies over the map with a part that says what the mouse would do, or does", async () => {
+    const editor = await open();
+    const { canvas } = editor.view;
+    Object.assign(canvas, { width: 600, height: 600 });
+    Object.defineProperties(canvas, {
+      clientWidth: { value: 600 },
+      clientHeight: { value: 600 },
+      getBoundingClientRect: { value: () => new DOMRect(0, 0, 600, 600) },
+    });
+    editor.view.move({ x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: Math.PI / 2 });
+    editor.use("select");
+    flushSync();
+    const parts = () => [...document.querySelectorAll("[data-part]")];
+    const cursor = () => map().className.replace("h-full", "").trim();
+    expect(parts()).toEqual([]);
+    editor.chosen.choose([1]);
+    flushSync();
+    expect(parts()).toHaveLength(4);
+    desk.move(300, 300);
+    expect(cursor()).toBe("");
+    desk.move(350, 300);
+    expect(cursor()).toBe("cursor-move");
+    desk.move(400, 300);
+    expect(cursor()).toBe("cursor-grab");
+    desk.press(400, 300);
+    flushSync();
+    expect(cursor()).toBe("cursor-grabbing");
+    desk.release(400, 300);
   });
 });
 
@@ -81,7 +114,48 @@ describe("the keys on the map", () => {
     await open();
     const { commands } = terrain(desk.shell, desk.lists);
     const ready = commands.filter(({ ready }) => ready?.() ?? true).map(({ id }) => id);
-    expect(ready).toEqual(["paste", "selectThings", "selectAll", "nextGrid", "nextPathing"]);
+    expect(ready).toEqual([
+      ...["paste", "selectThings", "terrainTools", "placeDoodads", "placeUnits", "regionTools"],
+      ...["cameraTools", "selectAll", "nextGrid", "nextPathing"],
+    ]);
+  });
+
+  it("take the tools, and place what was chosen last of the same kind", async () => {
+    const editor = await open();
+    const { commands } = terrain(desk.shell, desk.lists);
+    expect(commands.find(({ id }) => id === "placeUnits")?.keys).toEqual(["U"]);
+    const { tools } = editor;
+    editor.place("unit");
+    tools.placeType("hfoo");
+    editor.use("cameras");
+    editor.place("unit");
+    expect([tools.group, tools.placing.typeId]).toEqual(["place", "hfoo"]);
+    editor.place("doodad");
+    expect(tools.placing).toMatchObject({ kind: "doodad", typeId: "" });
+  });
+});
+
+describe("the right button", () => {
+  const press = async (to: number) => {
+    const at = (clientX: number) => ({ button: 2, clientX, clientY: 0 });
+    const canvas = map().firstElementChild as Element;
+    await fireEvent(canvas, new MouseEvent("pointerdown", { bubbles: true, ...at(0) }));
+    await fireEvent(canvas, new MouseEvent("pointerup", { bubbles: true, ...at(to) }));
+    await fireEvent.contextMenu(canvas, at(to));
+    return screen.queryByRole("menu") !== null;
+  };
+
+  it("opens the menu of a click, and of a drag only while the middle one moves the view", async () => {
+    const editor = await open();
+    editor.use("select");
+    expect(await press(80)).toBe(true);
+    await fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    useFolder({ settings: '{"terrain.cameraControls": "touchpad"}' });
+    const { camera } = editor.view;
+    expect(await press(80)).toBe(false);
+    expect(await press(2)).toBe(true);
+    expect(editor.view.camera).toBe(camera);
   });
 });
 

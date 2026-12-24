@@ -1,7 +1,7 @@
 <script lang="ts">
 /** The bar under the title: a button for each page, and the menu. */
 import MenuIcon from "@lucide/svelte/icons/menu";
-import { Menu, type MenuItem, t } from "../controls/index.ts";
+import { Menu, type MenuItem, nameWithKey, t } from "../controls/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
 let { shell }: { shell: EditorShell } = $props();
@@ -31,7 +31,7 @@ const items = $derived<MenuItem[]>([
 <header class="toolbar flex min-w-0 items-center gap-1 px-1">
   <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("header.pages")}>
     {#each shell.subjects as subject (subject.page.id)}
-      {@const { name, icon: Icon } = subject.page}
+      {@const { id, name, icon: Icon } = subject.page}
       {@const shows = shell.page === subject.page}
       {@const empty = subject.page.empty?.() ?? ""}
       <button
@@ -39,7 +39,7 @@ const items = $derived<MenuItem[]>([
         class="tool-button {shows
           ? 'text-accent-text'
           : 'text-muted hover:text-normal disabled:opacity-50 disabled:hover:text-muted'}"
-        title={empty || name}
+        title={empty || nameWithKey(shell, name, id)}
         aria-label={name}
         aria-pressed={shows}
         disabled={shell.page === null || empty !== ""}

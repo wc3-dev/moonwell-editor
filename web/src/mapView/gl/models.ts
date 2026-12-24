@@ -5,8 +5,8 @@
  * stand on the ground beneath them: each is raised by the height (without cliff levels) blended from the four corners of the
  * tile it falls in, as the ground is, so the model meets the ground beside it without a gap, and lit without a seam to it or
  * to the next cliff (cliffNormals.ts). Models load in the background, nearest the camera first; a model that is missing,
- * cannot be read or draws nothing leaves its batch `bare`, and its things become markers. Each layer of models is lit by the
- * light it is given: the cliffs by the tileset's terrain light, the things by its unit light.
+ * cannot be read or draws nothing leaves its batch `bare`. Each layer of models is lit by the light it is given: the cliffs by
+ * the tileset's terrain light, the things by its unit light.
  *
  * An edit gives the layer other batches, and only what differs goes to the card: a batch that stays is left alone, one with the
  * same key has the copies written that are others, and only one with a new key is loaded. Of the cliffs, those near the edit are

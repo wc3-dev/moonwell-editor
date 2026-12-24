@@ -4,13 +4,20 @@ import Plus from "@lucide/svelte/icons/plus";
 import type { FunctionKind } from "../bridge/index.ts";
 import { addsName } from "./menus.ts";
 
-let { kind, onclick }: { kind: FunctionKind; onclick: () => void } = $props();
+type Props = {
+  kind: FunctionKind;
+  /** Its tooltip, where that says more than its name. */
+  title?: string;
+  onclick: () => void;
+};
+
+let { kind, title = addsName(kind), onclick }: Props = $props();
 </script>
 
 <button
   type="button"
   class="ml-auto rounded-[4px] bg-raised p-px text-normal hover:bg-accent hover:text-deep"
-  title={addsName(kind)}
+  {title}
   aria-label={addsName(kind)}
   {onclick}
 >

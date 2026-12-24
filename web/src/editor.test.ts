@@ -1,10 +1,14 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { editAUnit, type FakeCore, makeAnObject, start } from "./bridge/testing.ts";
-import { startEditor } from "./editor.ts";
+import { startEditor, subjects } from "./editor.ts";
+import schema from "./settings/schemas/hotkeys.schema.json";
 import { useFolder } from "./settings/testing.ts";
+import { EditorShell } from "./shell/index.ts";
+import { terminal } from "./terminal/index.ts";
 
 const map = "C:\\Maps\\Sample";
 let core: FakeCore;
@@ -184,5 +188,31 @@ describe("the editor", () => {
     await screen.findByText(/^The connection to the editor's core is lost/);
     await ctrl("z");
     await waitFor(() => expect(status()).toMatch(/^The connection to the editor's core is lost/));
+  });
+});
+
+describe("the commands", () => {
+  const shell = () => {
+    useFolder();
+    return new EditorShell(subjects, terminal);
+  };
+
+  it("have the keys that the schema and the page on the settings say", () => {
+    const properties: Record<string, { description: string; default?: unknown }> =
+      schema.properties;
+    const page = readFileSync("docs/settings.md", "utf8");
+    for (const { id, keys } of shell().everyCommand) {
+      expect(properties[id]?.default, id).toEqual(keys);
+      const row = page.split("\n").find((line) => line.startsWith(`| \`${id}\``)) ?? "";
+      const shown = keys.map((key) => (key.includes("`") ? `\`\` ${key} \`\`` : `\`${key}\``));
+      expect(row.split("|").at(-2)?.trim(), id).toBe(shown.join(", ") || "none");
+    }
+  });
+
+  it("have no key twice where only one of them can run", () => {
+    const all = shell();
+    expect(all.everyCommand.filter((command) => all.rivalOf(command)).map(({ id }) => id)).toEqual(
+      [],
+    );
   });
 });

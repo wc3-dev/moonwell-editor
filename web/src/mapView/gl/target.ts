@@ -61,7 +61,7 @@ export class Target {
   private buffers: WebGLRenderbuffer[] = [];
   /** What shows it on the canvas, and what lays the copied colours over it; each made when it is first needed. */
   private showing: Showing | null = null;
-  private halving: Showing | null = null;
+  private fading: Showing | null = null;
   /** Whether the ways surfaces face are being written. */
   private facingOn = false;
 
@@ -124,15 +124,15 @@ export class Target {
     this.lay(this.showing);
   }
 
-  /** Has what was drawn since `copyColor` be half see-through: that copy goes over it, half as strong. */
-  halve(): void {
+  /** Has what was drawn since `copyColor` be see-through, `strength` of it left: that copy goes over it for the rest. */
+  fade(strength: number): void {
     const { gl } = this;
     this.faces(false);
     gl.enable(gl.BLEND);
-    gl.blendColor(0, 0, 0, 0.5);
+    gl.blendColor(0, 0, 0, 1 - strength);
     gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
-    this.halving ??= makeShowing(gl, asDrawn);
-    this.lay(this.halving);
+    this.fading ??= makeShowing(gl, asDrawn);
+    this.lay(this.fading);
     gl.disable(gl.BLEND);
   }
 
@@ -221,7 +221,7 @@ export class Target {
     const { gl } = this;
     this.drop();
     for (const frame of [this.drawn, this.colorOnly, this.shape]) gl.deleteFramebuffer(frame);
-    for (const made of [this.showing, this.halving]) {
+    for (const made of [this.showing, this.fading]) {
       gl.deleteVertexArray(made?.nothing ?? null);
       gl.deleteProgram(made?.program ?? null);
     }

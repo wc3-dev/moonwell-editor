@@ -2,7 +2,7 @@
 /** The settings of the whole editor, which show at once. The switches are together at the bottom (mdlsvensson, 2026-10-29). */
 import { settingsRules } from "../bridge/index.ts";
 import { Choice, Heading, PlayerColors, playerColors, playerOf, t } from "../controls/index.ts";
-import { graphicsModes, settings } from "../settings/index.ts";
+import { cameraControls, graphicsModes, settings } from "../settings/index.ts";
 import CodeThemeSetting from "./CodeThemeSetting.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
 import ThemeSettings from "./ThemeSettings.svelte";
@@ -20,6 +20,12 @@ const switches = [
 
 <Heading text={t("settings.graphicsMode")} />
 <Choice label={t("settings.graphicsMode")} options={graphicsModes} bind:value={settings.graphicsMode} />
+
+<Heading text={t("settings.camera")} />
+<Choice label={t("settings.camera")} options={cameraControls} bind:value={settings.cameraControls} />
+<p class="m-0 mt-1 text-muted">
+  {cameraControls.find(({ of }) => of === settings.cameraControls)?.does}
+</p>
 
 <Heading text={t("settings.scale")} />
 <Choice label={t("settings.scale")} options={scales} bind:value={settings.scale} />

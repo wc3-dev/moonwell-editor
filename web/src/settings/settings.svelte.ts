@@ -34,6 +34,14 @@ export const graphicsModes: { of: GraphicsMode; name: string }[] = [
   { of: "de", name: t("graphics.de") },
 ];
 
+/** What the user moves the camera over the map with (mdlsvensson, 2026-12-24). */
+export type CameraControls = "mouse" | "touchpad";
+
+export const cameraControls: { of: CameraControls; name: string; does: string }[] = [
+  { of: "mouse", name: t("camera.mouse"), does: t("camera.mouse.does") },
+  { of: "touchpad", name: t("camera.touchpad"), does: t("camera.touchpad.does") },
+];
+
 const table = {
   /** The theme, by its id. */
   theme: setting<string>("appearance.theme", defaultTheme, text),
@@ -53,6 +61,11 @@ const table = {
   ),
   /** The mode the page shows the map, icons and values in (mdlsvensson, 2026-10-27). */
   graphicsMode: setting<GraphicsMode>("game.graphicsMode", "de", oneOf(["sd", "hd", "de"])),
+  cameraControls: setting<CameraControls>(
+    "terrain.cameraControls",
+    "mouse",
+    oneOf(["mouse", "touchpad"]),
+  ),
   /** Whose colour a model shows in where no player owns it, by the colour's id (mdlsvensson, 2026-10-29). */
   teamColor: setting<string>("objects.teamColor", "red", oneOf(playerColors.map(({ id }) => id))),
   /** Whether the objects World Editor does not show are listed. */

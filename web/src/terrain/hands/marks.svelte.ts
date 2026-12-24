@@ -25,7 +25,7 @@ export class MarksHand implements Hand {
 
   /** So many of the map's units, but at least so many pixels on the view. */
   #reach(units: number, pixels: number): number {
-    return Math.max(units, this.#kit.view.unitsPerPixel * pixels);
+    return Math.max(units, this.#kit.view.unitsPerPixel() * pixels);
   }
 
   press({ ground }: Press): Drag | null {

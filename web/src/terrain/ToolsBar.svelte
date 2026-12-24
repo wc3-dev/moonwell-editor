@@ -1,13 +1,24 @@
 <script lang="ts">
 /** The groups of tools in the header, and the menu of what changes the whole map. */
 import Wrench from "@lucide/svelte/icons/wrench";
-import { Menu, type MenuItem, t } from "../controls/index.ts";
+import { Menu, type MenuItem, nameWithKey, type Shell, t } from "../controls/index.ts";
 import { choicesOf, groupLooks } from "./looks.ts";
 import type { TerrainDialog, TerrainEditor } from "./terrain.svelte.ts";
+import type { ToolGroup } from "./tools.svelte.ts";
 
-let { editor }: { editor: TerrainEditor } = $props();
+let { editor, shell }: { editor: TerrainEditor; shell: Pick<Shell, "keyOf"> } = $props();
 
 const groups = choicesOf(groupLooks);
+/** The commands that take the tools of a group. */
+const commands: Record<ToolGroup, string[]> = {
+  select: ["selectThings"],
+  ground: ["terrainTools"],
+  cliffs: ["terrainTools"],
+  water: ["terrainTools"],
+  place: ["placeDoodads", "placeUnits"],
+  regions: ["regionTools"],
+  cameras: ["cameraTools"],
+};
 
 let menu = $state.raw<HTMLElement | null>(null);
 
@@ -37,7 +48,7 @@ const items: MenuItem[] = [
     <button
       type="button"
       class="tool-button {on ? 'text-accent-text' : 'text-muted hover:text-normal'}"
-      title={name}
+      title={nameWithKey(shell, name, ...commands[of])}
       aria-label={name}
       aria-pressed={on}
       onclick={() => editor.toggle(of)}

@@ -16,7 +16,7 @@ import {
 import { onDestroy, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import type { CardView } from "../bridge/index.ts";
-import { t } from "../controls/index.ts";
+import { RightPress, t } from "../controls/index.ts";
 import CardNode from "./CardNode.svelte";
 import { setCardGrid } from "./cards.ts";
 import { FunctionDrag } from "./drag.svelte.ts";
@@ -159,22 +159,8 @@ $effect(() => {
   });
 });
 
-// A right press opens a menu where it is let go, unless it moved: then it panned, as in Blueprints. Svelte Flow pans with
-// the right button, but then has no menu of its own.
-let pressed: { x: number; y: number } | null = null;
-
-function onpointerdowncapture({ button, clientX, clientY }: PointerEvent): void {
-  if (button === 2) pressed = { x: clientX, y: clientY };
-}
-
-function oncontextmenucapture(event: MouseEvent): void {
-  const from = pressed;
-  pressed = null;
-  if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > 4) {
-    event.preventDefault();
-    event.stopPropagation();
-  }
-}
+// Svelte Flow pans with the right button, but then has no menu of its own.
+const right = new RightPress();
 
 function oncontextmenu(event: MouseEvent): void {
   event.preventDefault();
@@ -189,9 +175,9 @@ function oncontextmenu(event: MouseEvent): void {
   bind:clientHeight={height}
   class="card-grid relative h-full min-h-0 overflow-hidden bg-raised font-cards [--line-major:color-mix(in_srgb,var(--background-base)_70%,transparent)] [--line-minor:color-mix(in_srgb,var(--border-normal)_55%,transparent)]"
   role="presentation"
-  {onpointerdowncapture}
+  onpointerdowncapture={right.onpointerdown}
   onmousedowncapture={(event) => event.button === 1 && event.preventDefault()}
-  {oncontextmenucapture}
+  oncontextmenucapture={right.oncontextmenu}
   {oncontextmenu}
   ondragover={(event) => drag.overGrid(event)}
   ondrop={drag.drop}

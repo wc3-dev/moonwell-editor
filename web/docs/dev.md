@@ -38,7 +38,7 @@ changed and not saved (`controls/subject.ts`). `editor.ts` calls each one.
   hotkeys, and its key works while the subject's page shows. The id is its name in the user's `hotkeys.json`, so it never
   changes, and it has to be in that file's schema. Commands are listed in the order they have there, and the first of two that
   have the same key runs. Subjects may share one, such as `copy`: then it has the same name in each, and the one whose page
-  shows runs.
+  shows runs. The keys out of the box are in the schema and in [settings.md](settings.md) too, and a test compares them.
 - **What a subject has to say of the map**, such as how many custom objects it has, is a row in the settings' map tab (`facts`).
 - **What one subject needs of another** it asks the shell for. `Shell.pick` has the user point at something on the map, and
   `Shell.showObject` goes to an object. A subject that can do it says so in its `Subject`; the types stand with the controls, so
@@ -117,6 +117,11 @@ its bones are in each frame, how its layers look and what its emitters give off 
 of it, with `modelStore.ts` for what is on the card, `modelPass.ts` for the geosets, `castPass.ts` for their shadows and
 `particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says where each one is.
 
+What has no model of its own has World Editor's, and the core says which: a start location its ring, a random type its question
+mark, and a type that is not there a checkered box. A thing that shows nothing here (most fires and smokes are only particles)
+has that box over it, see-through, to be seen and picked by (`helperOf` in `gl/batches.ts`). Around what is chosen lies the
+game's selection circle (`gl/circles.ts`), as large as the thing's type says, or as its model is where the type says nothing.
+
 `ModelView` (`mapView/modelView.ts`) shows one model by itself on a small canvas, for the pages that let the user pick or look at
 one. It draws with the same `ModelLayer`, so a model looks as it does on the map. A page may have only so many WebGL contexts:
 `attach` gives a function that hands the context back, and it is to be called when the preview goes.
@@ -166,7 +171,13 @@ thing (`Kit` is what they share):
 - **A hand is what the left button does** (`hands/`): it paints, chooses and drags, places, draws regions, pastes. `Mouse` hands
   each press to the one in use, and what that gives back follows the mouse until the button is up. A new tool that drags is a
   new hand.
+- **The things chosen have a gizmo** that moves and turns them, and takes a press before what is under it (`hands/gizmo.svelte.ts`).
+  `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them
+  over the map. A drag of a thing itself does the same through `change.ts`: ghosts show where the things are going, the button's
+  release sends one edit, and the ghosts stay until the view has it.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.
+- **The camera is the view's own** (`mapView/steering.ts`). The middle button moves it, or with the setting for a touchpad the
+  right one, whose drag then opens no menu (`controls/rightPress.ts`).
 - **The panels beside the map** (`docks/`) show how the tools in hand are set, and **the dialogs** (`dialogs/`) are for what
   changes the whole map and for the properties of things. Both are made of the rows in `parts/`.
 - **A dialog keeps what the user changed and nothing else**, and shows the map's own values for the rest. It sends all of it in

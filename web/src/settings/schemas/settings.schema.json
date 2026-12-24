@@ -100,6 +100,11 @@
       "default": "de",
       "description": "Which graphics the icons and models are shown in: sd is Classic, hd is Reforged, de is Definitive Edition."
     },
+    "terrain.cameraControls": {
+      "enum": ["mouse", "touchpad"],
+      "default": "mouse",
+      "description": "Which button moves the camera over the map: mouse is the middle one, touchpad the right one. A drag with it pans, and with Ctrl it rotates."
+    },
     "objects.teamColor": {
       "enum": [
         "red",

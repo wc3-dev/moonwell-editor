@@ -8,7 +8,7 @@ import Lock from "@lucide/svelte/icons/lock";
 import Plus from "@lucide/svelte/icons/plus";
 import Trash from "@lucide/svelte/icons/trash-2";
 import type { ObjectView } from "../bridge/index.ts";
-import { type Tool, Toolbar, t, tCount } from "../controls/index.ts";
+import { nameWithKey, type Shell, type Tool, Toolbar, t, tCount } from "../controls/index.ts";
 import { Fields, FilterBar } from "../fields/index.ts";
 import { kindLooks } from "../lists/index.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
@@ -16,11 +16,10 @@ import type { ObjectEditor } from "./editor.svelte.ts";
 type Props = {
   editor: ObjectEditor;
   object: ObjectView;
-  /** The name of a command with its key. */
-  nameWithKey: (name: string, command: string) => string;
+  shell: Pick<Shell, "keyOf">;
 };
 
-let { editor, object, nameWithKey }: Props = $props();
+let { editor, object, shell }: Props = $props();
 
 const { panel, actions } = $derived(editor);
 const editable = $derived(object.readOnly === null);
@@ -34,7 +33,11 @@ const tools = $derived<Tool[]>([
   ...(editable
     ? ([
         {
-          name: nameWithKey(own ? t("details.newOfBase") : t("details.newOfThis"), "newObject"),
+          name: nameWithKey(
+            shell,
+            own ? t("details.newOfBase") : t("details.newOfThis"),
+            "newObject",
+          ),
           icon: Plus,
           run: actions.startNew,
         },
@@ -42,7 +45,7 @@ const tools = $derived<Tool[]>([
       ] as const)
     : []),
   {
-    name: nameWithKey(t("details.fieldIds"), "fieldIds"),
+    name: nameWithKey(shell, t("details.fieldIds"), "fieldIds"),
     icon: Hash,
     on: panel.showIds,
     run: () => {
@@ -70,7 +73,7 @@ const button =
           <button
             type="button"
             class="{button} hover:border-accent hover:text-normal"
-            title={nameWithKey(t("details.copyMore"), "copyObject")}
+            title={nameWithKey(shell, t("details.copyMore"), "copyObject")}
             onclick={actions.copyNow}
           >
             <Copy size={13} />
@@ -79,7 +82,7 @@ const button =
           <button
             type="button"
             class="{button} hover:border-warning hover:text-warning"
-            title={nameWithKey(t("details.deleteMore"), "deleteObject")}
+            title={nameWithKey(shell, t("details.deleteMore"), "deleteObject")}
             onclick={actions.askDelete}
           >
             <Trash size={13} />

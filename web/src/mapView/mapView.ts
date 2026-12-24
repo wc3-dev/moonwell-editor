@@ -1,4 +1,4 @@
-import { vec4 } from "gl-matrix";
+import { type vec3, vec4 } from "gl-matrix";
 import type {
   CameraMark,
   MapRect,
@@ -14,7 +14,15 @@ import { MapRenderer } from "./gl/renderer.ts";
 import { groundPoint } from "./groundRay.ts";
 import { allLayers, type Layers } from "./layers.ts";
 import { cameraAt, regionAt } from "./picking.ts";
-import { byNumber, type Changed, type Mark, type Outline, type Shown, takeOver } from "./shown.ts";
+import {
+  byNumber,
+  type Changed,
+  heightAt,
+  type Mark,
+  type Outline,
+  type Shown,
+  takeOver,
+} from "./shown.ts";
 import { steer } from "./steering.ts";
 import { edgesOf, groundAt, readTerrain, type Terrain } from "./terrain.ts";
 
@@ -26,6 +34,8 @@ export type Host = {
   moved(): void;
   /** The map looks another way from above (`picture`): there is another, or more of it has loaded. */
   changed(): void;
+  /** Whether the user moves the camera as with a touchpad (steering.ts). */
+  touchpad(): boolean;
 };
 
 /** What is at a point of the view, each null when there is none. */
@@ -65,7 +75,6 @@ export class MapView {
   #layers = allLayers;
   /** What there is besides a map as it is opened. */
   readonly #empty = {
-    highlighted: [],
     chosen: [],
     marked: null,
     ghosts: [],
@@ -201,12 +210,7 @@ export class MapView {
     return this.#shown?.things ?? new Map();
   }
 
-  /** Draws a white diamond over each of the things with these numbers. */
-  highlight(numbers: readonly number[]): void {
-    this.#change("highlighted", numbers);
-  }
-
-  /** Draws a green ring round each of the things with these numbers. */
+  /** Draws the game's selection circle around each of the things with these numbers. */
   choose(numbers: readonly number[]): void {
     this.#change("chosen", numbers);
   }
@@ -245,14 +249,18 @@ export class MapView {
     this.move({ ...to, distance: Math.max(to.distance, Math.min(this.#camera.distance, near)) });
   }
 
-  /** How many of the map's units a pixel of the page is where the camera looks. */
-  get unitsPerPixel(): number {
-    return unitsPerPixel(this.#camera, this.canvas.clientHeight);
+  /** How many of the map's units a pixel of the page is at a point of the map, else where the camera looks; none behind it. */
+  unitsPerPixel(point?: readonly [x: number, y: number, z: number]): number {
+    return unitsPerPixel(this.#camera, this.canvas.clientHeight, point);
   }
 
   /** The map's edges; null while there is none. */
   get edges(): MapRect | null {
     return this.#shown && edgesOf(this.#shown.terrain);
+  }
+
+  get touchpad(): boolean {
+    return this.#host.touchpad();
   }
 
   /** What is at a point of the page; null while nothing is drawn. */
@@ -275,15 +283,25 @@ export class MapView {
 
   /** The point of the ground at a point of the page; null off the map, and while there is none. */
   groundUnder(at: At): [x: number, y: number, z: number] | null {
-    const { width, height } = this.canvas;
     if (!this.#shown) return null;
-    const { origin, direction } = ray(this.#camera, width, height, ...this.#pixel(at));
+    const { origin, direction } = this.ray(at);
     return groundPoint(this.#shown.terrain, origin, direction);
+  }
+
+  /** The line of sight through a point of the page. */
+  ray(at: At): { origin: vec3; direction: vec3 } {
+    const { width, height } = this.canvas;
+    return ray(this.#camera, width, height, ...this.#pixel(at));
   }
 
   /** How high the ground is at a point of the map. */
   groundAt(x: number, y: number): number {
     return this.#shown ? groundAt(this.#shown.terrain, x, y) : 0;
+  }
+
+  /** The same, or how high the water over it is where that shows. */
+  surfaceAt(x: number, y: number): number {
+    return this.#shown ? heightAt(this.#shown, x, y) : 0;
   }
 
   /** Gives, for the camera as it is now, where points of the map are on the canvas in the page's pixels; null behind it. */

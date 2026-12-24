@@ -42,6 +42,9 @@ describe("the general settings", () => {
   it("are in settings.json as soon as they are changed", async () => {
     const { dialog, written } = await open("General");
     await fireEvent.click(dialog.getByRole("radio", { name: "Classic" }));
+    dialog.getByText("Drag with the middle button to pan the map, with Ctrl to rotate it.");
+    await fireEvent.click(dialog.getByRole("radio", { name: "Touchpad" }));
+    dialog.getByText("Drag with the right button to pan the map, with Ctrl to rotate it.");
     await fireEvent.click(dialog.getByRole("radio", { name: "120%" }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /^Ask before reloading/ }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /^Show the alpha notice/ }));
@@ -49,6 +52,7 @@ describe("the general settings", () => {
     await fireEvent.click(dialog.getByRole("radio", { name: "Player 2: Blue" }));
     expect(written("settings.json").at(-1)).toEqual({
       "game.graphicsMode": "sd",
+      "terrain.cameraControls": "touchpad",
       "appearance.uiScale": 120,
       "editor.confirm": false,
       "objects.showHidden": true,

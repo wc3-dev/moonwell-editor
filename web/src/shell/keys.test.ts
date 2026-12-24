@@ -41,6 +41,7 @@ describe("typing", () => {
     expect(typingIn(made("input"))).toBe(true);
     expect(typingIn(made("textarea"))).toBe(true);
     expect(typingIn(made("input", "checkbox"))).toBe(false);
+    expect(typingIn(made("input", "range"))).toBe(false);
     expect(typingIn(made("button"))).toBe(false);
     expect(typingIn(null)).toBe(false);
   });
@@ -63,6 +64,13 @@ describe("a key that is for what has the focus", () => {
     }
     expect(isOwn(button, "Delete")).toBe(false);
     expect(isOwn(document.body, "Enter")).toBe(false);
+  });
+
+  it("is each that moves a slider, and no other", () => {
+    const slider = made("input", "range");
+    for (const key of ["ArrowLeft", "PageUp", "Home", "End"])
+      expect(isOwn(slider, key), key).toBe(true);
+    for (const key of ["T", "Delete", "Ctrl+PageUp"]) expect(isOwn(slider, key), key).toBe(false);
   });
 
   it("is each that writes or edits in a box, and in a popup those too", () => {

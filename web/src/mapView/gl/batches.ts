@@ -12,6 +12,7 @@ import {
   type Scene,
   type ShoreLook,
   type ThingKind,
+  thingRules,
 } from "../../bridge/index.ts";
 import type { ModelLink, Pose } from "../model/model.ts";
 import type { ShorePiece } from "../shore.ts";
@@ -234,11 +235,23 @@ export function keyOf(thing: PlacedThing): string {
   return key;
 }
 
-/** The placed things with a model, grouped by what one batch can draw, in order; markers left out. */
+const helpers = new WeakMap<PlacedThing, PlacedThing>();
+
+/** World Editor's box in the place of a thing that shows nothing itself. A thing has the same one each time. */
+export function helperOf(thing: PlacedThing): PlacedThing {
+  let helper = helpers.get(thing);
+  if (!helper) {
+    const plain = { texture: null, tint: 0xffffff, dead: false, animation: "" };
+    helper = { ...thing, ...plain, model: thingRules.unknownModel };
+    helpers.set(thing, helper);
+  }
+  return helper;
+}
+
+/** The placed things grouped by what one batch can draw, in order. */
 export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing[]> {
   const groups = new Map<string, PlacedThing[]>();
   for (const thing of things) {
-    if (!thing.model) continue;
     const key = keyOf(thing);
     const group = groups.get(key);
     if (group) group.push(thing);
@@ -248,7 +261,7 @@ export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing
 }
 
 /**
- * The placed things with a model, a batch per kind, model, texture and pose.
+ * The placed things, a batch per kind, model, texture and pose.
  * @param old Those there were before: one stays while all of its things do.
  */
 export function thingBatches(things: readonly PlacedThing[], old: readonly Batch[] = []): Batch[] {
@@ -324,18 +337,3 @@ export const classicBatch = (batch: Batch): Batch => ({
   key: `${batch.key}|classic`,
   classic: true,
 });
-
-/** A marker's colour by what it marks, red, green and blue from 0 to 1. */
-export function markerColor(kind: ThingKind): [number, number, number] {
-  switch (kind) {
-    case "startLocation":
-      return [1, 0.85, 0.2];
-    case "item":
-      return [0.3, 0.9, 1];
-    case "destructable":
-    case "doodad":
-      return [0.6, 0.85, 0.4];
-    default:
-      return [1, 0.35, 0.35];
-  }
-}

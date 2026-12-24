@@ -18,6 +18,12 @@ public static class ThingRules
     /// <summary>The gold mine's type.</summary>
     public static string GoldMine => "ngol";
 
+    /// <summary>
+    /// World Editor's model for a type that neither the map nor the game has and for one without a model: a checkered box. It
+    /// stands see-through over a thing whose own model shows nothing, too.
+    /// </summary>
+    public static string UnknownModel => @"Objects\InvalidObject\InvalidObject.mdl";
+
     /// <summary>The least a doodad's or destructable's scale can be, along each axis.</summary>
     public static float LeastScale => 0.1f;
 

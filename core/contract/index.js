@@ -53,6 +53,7 @@ export const thingRules = Object.freeze({
   randomBuilding: "bDNR",
   randomItem: "iDNR",
   goldMine: "ngol",
+  unknownModel: "Objects\\InvalidObject\\InvalidObject.mdl",
   leastScale: 0.1,
   mostScale: 10,
   grid: 64,

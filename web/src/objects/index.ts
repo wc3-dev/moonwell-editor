@@ -12,6 +12,7 @@ export function objects(shell: Shell, lists: ObjectLists): Subject {
   return {
     page: {
       id: "showObjects",
+      keys: ["F6"],
       name: t("objects.page"),
       icon: Boxes,
       view: view(ObjectsPage, { editor, shell }),

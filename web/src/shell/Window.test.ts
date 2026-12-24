@@ -273,7 +273,7 @@ describe("the menu", () => {
       (await screen.findAllByRole("menuitem")).map((each) => each.textContent?.trim()),
     ).toEqual([
       "Open Folder",
-      "Open Archive (.w3x, .w3m)",
+      "Open Archive (.w3x, .w3m) Ctrl O",
       "Reload the map from disk",
       "Save Ctrl S",
       "Settings F10",

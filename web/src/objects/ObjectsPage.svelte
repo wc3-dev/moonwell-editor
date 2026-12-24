@@ -23,12 +23,6 @@ function openMenu(id: string, at: MenuPlace): void {
 const enter = (zone: ObjectEditor["zone"]) => () => {
   editor.zone = zone;
 };
-
-/** A name with the key of a command after it, `Copy (Ctrl C)`. */
-function nameWithKey(name: string, command: string): string {
-  const key = shell.keyOf(command);
-  return key ? t("header.withKey", { name, key }) : name;
-}
 </script>
 
 <main class="grid h-full min-h-0 grid-cols-[290px_1fr_300px] max-[1100px]:grid-cols-[230px_1fr_240px]">
@@ -60,7 +54,7 @@ function nameWithKey(name: string, command: string): string {
     {#if editor.problem}
       <p class="mx-2 mt-1.5 text-warning">{editor.problem}</p>
     {:else if editor.object}
-      <Details {editor} object={editor.object} {nameWithKey} />
+      <Details {editor} object={editor.object} {shell} />
     {:else}
       <p class="mx-2 mt-1.5 text-muted">{t("objects.pick")}</p>
     {/if}

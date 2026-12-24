@@ -5,16 +5,19 @@ import {
   type GraphicsMode,
   type MapInfo,
   part,
+  type ThingKind,
   toText,
 } from "../bridge/index.ts";
 import { type Shell, t } from "../controls/index.ts";
 import { allLayers, type Layers, MapView, type Mark } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
+import { around } from "./change.ts";
 import { Chosen } from "./chosen.svelte.ts";
 import { Clip } from "./clip.svelte.ts";
 import { DrawnMap } from "./drawnMap.svelte.ts";
 import { describe, describeThing, type Found } from "./found.ts";
 import { BrushHand } from "./hands/brush.ts";
+import { Gizmo } from "./hands/gizmo.svelte.ts";
 import { GroundHand } from "./hands/ground.ts";
 import type { Hand } from "./hands/hand.ts";
 import { LookHand } from "./hands/look.ts";
@@ -58,6 +61,8 @@ export class TerrainEditor implements Kit {
   readonly chosen: Chosen;
   readonly clip = new Clip();
   readonly mouse: Mouse;
+  /** What moves and turns the things chosen. */
+  readonly gizmo: Gizmo;
   /** What another page has the user point at. */
   readonly pointing = new Pointing();
   readonly things: ThingActions;
@@ -89,6 +94,7 @@ export class TerrainEditor implements Kit {
       changed: () => {
         this.pictures++;
       },
+      touchpad: () => settings.cameraControls === "touchpad",
     });
     this.drawn = new DrawnMap(this.view);
     this.tools = new Tools(() => this.offers.palette);
@@ -99,6 +105,9 @@ export class TerrainEditor implements Kit {
       () => this.#hand,
       () => this.pointing.what,
     );
+    // Not while a click places more, which the gizmo would take.
+    const places = () => this.tools.group === "place" && this.offers.placeType !== null;
+    this.gizmo = new Gizmo(this, () => this.choosesThings && !places());
     this.things = new ThingActions(this, shell.say);
     this.marks = new MarkActions(this);
     const things = new ThingsHand(this);
@@ -194,6 +203,12 @@ export class TerrainEditor implements Kit {
     if (group !== "select" && group !== "place") this.chosen.choose([]);
   }
 
+  /** Has the next click place a thing of a kind. The type chosen stays when it is of that kind. */
+  place(kind: ThingKind): void {
+    this.use("place");
+    if (this.tools.placing.kind !== kind) this.tools.placeKind(kind);
+  }
+
   /** Has the Select tools choose things, or a piece of the ground. */
   choose(what: "things" | "ground"): void {
     this.tools.selects = what;
@@ -267,12 +282,12 @@ export class TerrainEditor implements Kit {
       view.layers = this.layers;
     });
     $effect(() => {
-      const found = [this.picked, mouse.over].filter((each) => each?.what === "thing");
-      view.highlight(found.map(({ number }) => number));
+      const { picked } = this;
+      const alone = chosen.numbers.length === 0 && picked?.what === "thing";
+      view.choose(alone ? [picked.number] : chosen.numbers);
     });
-    $effect(() => view.choose(chosen.numbers));
     $effect(() => view.mark(chosen.mark ?? markOf(this.picked)));
-    $effect(() => view.showGhosts(mouse.drag?.ghosts ?? this.#hand.ghosts ?? none));
+    $effect(() => view.showGhosts(mouse.shows?.ghosts ?? this.#hand.ghosts ?? none));
     $effect(() => view.outline(mouse.drag?.outlines ?? this.#hand.outlines ?? none));
     $effect(() => () => {
       mouse.drop();
@@ -286,8 +301,7 @@ export class TerrainEditor implements Kit {
     this.chosen.clear();
     this.clip.stop();
     this.tools.forgetMap();
-    this.mouse.drop();
-    this.mouse.over = null;
+    this.mouse.forget();
     this.pointing.giveUp();
     this.picked = null;
     this.dialog = null;
@@ -295,11 +309,3 @@ export class TerrainEditor implements Kit {
 }
 
 const markOf = (found: Found | null): Mark | null => (found?.what === "mark" ? found.mark : null);
-
-/** The rectangle around some points of the map. */
-function around(points: readonly { x: number; y: number }[]) {
-  const most = (values: number[]) => values.reduce((a, b) => Math.max(a, b));
-  const least = (values: number[]) => values.reduce((a, b) => Math.min(a, b));
-  const [xs, ys] = [points.map(({ x }) => x), points.map(({ y }) => y)];
-  return { left: least(xs), bottom: least(ys), right: most(xs), top: most(ys) };
-}

@@ -1,5 +1,6 @@
 import type { Component } from "svelte";
 import type { Kind, MapInfo, MapPick, MapState } from "../bridge/index.ts";
+import { t } from "./text.ts";
 
 /** An icon of the page (Lucide's). */
 export type Icon = Component<{ size?: number }>;
@@ -34,6 +35,8 @@ export type Picked = { script: string } | { x: number; y: number };
 export type Page = {
   /** The id of the command that shows it, such as `showTerrain`. */
   id: string;
+  /** That command's keys out of the box; without this it has none. */
+  keys?: string[];
   name: string;
   icon: Icon;
   /** Why there is nothing on it to show now, for the tooltip of its button, which is off then; "" when there is. */
@@ -138,3 +141,13 @@ export type OpenMap = {
   readonly info: MapInfo;
   readonly state: MapState;
 };
+
+/** A name with the first key of each of some commands after it, for a tooltip: `Copy (Ctrl C)`. */
+export function nameWithKey(
+  shell: Pick<Shell, "keyOf">,
+  name: string,
+  ...commands: string[]
+): string {
+  const keys = commands.map((command) => shell.keyOf(command)).filter(Boolean);
+  return keys.length > 0 ? t("header.withKey", { name, key: keys.join(", ") }) : name;
+}

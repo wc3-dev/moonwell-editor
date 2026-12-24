@@ -7,6 +7,7 @@ import {
   panned,
   ray,
   turned,
+  unitsPerPixel,
   type View,
   viewProjection,
   zoomed,
@@ -37,6 +38,15 @@ describe("viewProjection", () => {
     const at = vec4.transformMat4(vec4.create(), [100, 200, 0, 1], matrix);
     expect((at[0] ?? 0) / (at[3] ?? 1)).toBeCloseTo(0, 4);
     expect((at[1] ?? 0) / (at[3] ?? 1)).toBeCloseTo(0, 4);
+  });
+});
+
+describe("unitsPerPixel", () => {
+  it("goes by how far a point is in the direction of view", () => {
+    const here = unitsPerPixel(down, 600);
+    expect(unitsPerPixel(down, 600, [100, 200, 500])).toBeCloseTo(here / 2);
+    expect(unitsPerPixel(down, 600, [900, -300, 0])).toBeCloseTo(here);
+    expect(unitsPerPixel(down, 600, [100, 200, 1500])).toBeLessThan(0);
   });
 });
 

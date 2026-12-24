@@ -79,6 +79,13 @@ export class Tools {
     return group !== null && group in groupTools ? (group as BrushGroup) : null;
   });
 
+  /** The group with brushes that comes after the one in hand; the first of them when that has none. */
+  get nextBrushes(): BrushGroup {
+    const all = Object.keys(groupTools) as BrushGroup[];
+    const at = this.brushes === null ? -1 : all.indexOf(this.brushes);
+    return all[at + 1] ?? "ground";
+  }
+
   /** The tool for the ground in hand; null when the group has none. */
   readonly tool: GroundTool | null = $derived.by(() => this.brushes && this.#used[this.brushes]);
 

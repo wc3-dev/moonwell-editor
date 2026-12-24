@@ -37,7 +37,10 @@ public enum ThingKind
 /// <param name="ScaleX">Its scale along x.</param>
 /// <param name="ScaleY">Its scale along y.</param>
 /// <param name="ScaleZ">Its scale along z.</param>
-/// <param name="Model">Its model's path, as object data writes it; null for a marker (no such type, or one with no model).</param>
+/// <param name="Model">
+/// Its model's path, as object data writes it; one of World Editor's own for a start location, a random type, a type that is
+/// not there and one without a model.
+/// </param>
 /// <param name="Texture">The texture its model's replaceable texture takes (a tree's); null for none.</param>
 /// <param name="Player">The player whose colour its team colour takes, 0 for player 1; -1 for none.</param>
 /// <param name="Owner">The player who owns it, 0 for player 1; -1 for none.</param>
@@ -53,6 +56,7 @@ public enum ThingKind
 /// The words its animations have in their names beside <c>stand</c>, <c>upgrade first</c> for a keep; empty for a plain one.
 /// </param>
 /// <param name="Under">The picture a building lays on the ground under it; null for none.</param>
+/// <param name="Circle">How far its selection circle is across; 0 for one the size of its model.</param>
 public sealed record PlacedThing(
     int Number,
     ThingKind Kind,
@@ -66,7 +70,7 @@ public sealed record PlacedThing(
     float ScaleX,
     float ScaleY,
     float ScaleZ,
-    string? Model,
+    string Model,
     string? Texture,
     int Player,
     int Owner,
@@ -77,7 +81,8 @@ public sealed record PlacedThing(
     float Roll = 0f,
     float Pitch = 0f,
     string Animation = "",
-    GroundPicture? Under = null);
+    GroundPicture? Under = null,
+    float Circle = 0f);
 
 /// <summary>A picture that lies on the ground, whatever its shape, with its middle under what it belongs to.</summary>
 /// <param name="Texture">The picture's path; outside Classic its <c>_diffuse</c> file, which has two more beside it, if there is one.</param>

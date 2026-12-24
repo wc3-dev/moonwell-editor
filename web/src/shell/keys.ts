@@ -46,7 +46,7 @@ export function shownKey(key: string): string {
 /** Whether something is a box for text of the browser's own. */
 export function isTextBox(target: EventTarget | null): boolean {
   if (target instanceof HTMLInputElement) {
-    return !["checkbox", "radio", "button", "submit", "reset"].includes(target.type);
+    return !["checkbox", "radio", "range", "button", "submit", "reset"].includes(target.type);
   }
   if (target instanceof HTMLTextAreaElement) return true;
   return target instanceof HTMLElement && target.isContentEditable === true;
@@ -85,11 +85,12 @@ const isIn = (target: EventTarget | null, selector: string): boolean =>
 export const inPopup = (target: EventTarget | null) => isIn(target, "[data-popup]");
 
 /**
- * Whether a key is for what has the focus, whatever command it stands for: Enter and Space for a button, and in a box or a
- * popup every key that is pressed without Ctrl or Alt, but for F1 to F12.
+ * Whether a key is for what has the focus, whatever command it stands for: Enter and Space for a button, the keys that move a
+ * slider, and in a box or a popup every key that is pressed without Ctrl or Alt, but for F1 to F12.
  */
 export function isOwn(target: EventTarget | null, key: string): boolean {
   if (["Enter", "Space"].includes(key) && isIn(target, "button, a, [role='option']")) return true;
+  if (/^(Arrow|Page|Home|End)/.test(key) && isIn(target, "input[type='range']")) return true;
   const plain = !/^(Ctrl|Alt)\+|^(Shift\+)?F\d+$/.test(key);
   return plain && (typingIn(target) || inPopup(target));
 }

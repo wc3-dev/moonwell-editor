@@ -21,7 +21,12 @@ beforeEach(async () => {
     state = told;
   });
   info = await part("map").open({ path, discard: false });
-  view = new MapView({ file: (file) => file, moved: () => {}, changed: () => {} });
+  view = new MapView({
+    file: (file) => file,
+    moved: () => {},
+    changed: () => {},
+    touchpad: () => false,
+  });
   drawn = new DrawnMap(view);
 });
 

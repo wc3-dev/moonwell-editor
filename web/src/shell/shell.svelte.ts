@@ -9,7 +9,7 @@ import type {
   Shell,
   Subject,
 } from "../controls/index.ts";
-import { t } from "../controls/index.ts";
+import { nameWithKey, t } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
@@ -104,7 +104,7 @@ export class EditorShell implements Shell {
         ready: canOpen,
         run: () => session.ask(false),
       }),
-      command("openArchive", t("command.openArchive"), [], {
+      command("openArchive", t("command.openArchive"), ["Ctrl+O"], {
         ready: canOpen,
         run: () => session.ask(true),
       }),
@@ -116,7 +116,7 @@ export class EditorShell implements Shell {
   #showing = (subject: Subject): Command => ({
     id: subject.page.id,
     name: t("command.showPage", { page: subject.page.name }),
-    keys: [],
+    keys: subject.page.keys ?? [],
     ready: () => this.page !== null && this.current !== subject && !subject.page.empty?.(),
     run: () => {
       this.current = subject;
@@ -224,9 +224,7 @@ export class EditorShell implements Shell {
 
   /** The name of a command that counts on every page, with its key. */
   nameWithKey(id: string): string {
-    const { name } = this.command(id);
-    const key = this.keyOf(id);
-    return key ? t("header.withKey", { name, key }) : name;
+    return nameWithKey(this, this.command(id).name, id);
   }
 
   /** The commands that count on the page that shows: those of its subject, then the shell's. */

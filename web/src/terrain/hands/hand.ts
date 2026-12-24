@@ -30,9 +30,11 @@ export type Hand = Showing & {
 
 /** What follows the mouse while the button is down. */
 export type Drag = Showing & {
+  /** Where the middle of the things chosen is by now, with which their gizmo goes; null while they stay. */
+  readonly middle?: Point | null;
   move(to: Press): void;
-  /** The button is let go. */
-  end(at: Press): void;
+  /** The button is let go. If this gives a promise, the ghosts and the gizmo stay where they are until it has ended. */
+  end(at: Press): unknown;
   /** It stops where it is, and nothing comes of it: the user pressed Esc, or the browser took the mouse away. */
   drop?(): void;
 };
@@ -47,8 +49,8 @@ export const isDragged = (from: At, to: At): boolean =>
 /** The most ghosts there are at once. */
 export const mostGhosts = 500;
 
-/** A thing as it would stand at another point, as high over the ground as now. */
-export function movedTo(view: MapView, thing: PlacedThing, [x, y]: Point): PlacedThing {
-  const over = thing.z - view.groundAt(thing.x, thing.y);
-  return { ...thing, x, y, z: view.groundAt(x, y) + over };
+/** A point of the page in the view's pixels, from its top left. */
+export function onView({ canvas }: Pick<MapView, "canvas">, { clientX, clientY }: At) {
+  const { left, top } = canvas.getBoundingClientRect();
+  return [clientX - left, clientY - top] satisfies [number, number];
 }

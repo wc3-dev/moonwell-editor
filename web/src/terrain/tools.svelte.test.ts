@@ -20,6 +20,17 @@ describe("the tools", () => {
     expect([tools.brushes, tools.tool, tools.stroke(false)]).toEqual([null, null, null]);
   });
 
+  it("with brushes come one group after the other", () => {
+    const tools = new Tools(() => null);
+    const next = () => {
+      tools.group = tools.nextBrushes;
+      return tools.group;
+    };
+    expect([next(), next(), next(), next()]).toEqual(["ground", "cliffs", "water", "ground"]);
+    tools.group = "regions";
+    expect(next()).toBe("ground");
+  });
+
   it("give the ground the tile chosen only where they are to", () => {
     const palette: Palette = {
       tiles: [tile("Lgrs", false), tile("Ldrt", true), tile("Lrok", true)],

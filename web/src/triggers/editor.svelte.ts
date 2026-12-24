@@ -252,6 +252,11 @@ export class TriggerEditor {
     return this.readOnly ? null : actedOn(this.item, this.here.zone, this.category);
   }
 
+  /** The trigger selected, which a new event, condition or action goes to; null for none that takes them. */
+  get trigger(): TreeItem | null {
+    return this.item?.kind === "trigger" && !this.readOnly ? this.item : null;
+  }
+
   // The tree's items.
 
   /** Makes a new item in the category selected, or beside the item selected, and selects it. */

@@ -47,9 +47,9 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
             // A model the map's own data names may be missing (Forgotten Hollow's 3DPoint.mdl); a standard one may not, though
             // some are only in another mode's files (its spiderwebs in Definitive Edition's).
-            var missing = things.Where(thing => thing.Model != null).DistinctBy(thing => (thing.Kind, thing.TypeId, thing.Model))
-                .Where(thing => !Found(thing.Model!) && !OwnModel(thing)).Select(thing => thing.Model!).ToList();
-            output.WriteLine($"{mode}: {things.Count} things, {things.Count(thing => thing.Model == null)} markers"
+            var missing = things.DistinctBy(thing => (thing.Kind, thing.TypeId, thing.Model))
+                .Where(thing => !Found(thing.Model) && !OwnModel(thing)).Select(thing => thing.Model).ToList();
+            output.WriteLine($"{mode}: {things.Count} things, {things.Count(thing => thing.Model == ThingRules.UnknownModel)} without a model"
                 + (missing.Count > 0 ? "; missing " + string.Join(", ", missing.Take(10)) : ""));
             Assert.NotEmpty(things);
             Assert.Empty(missing);
@@ -96,19 +96,69 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_type_the_map_no_longer_has_is_a_marker()
+    public void A_type_that_is_not_there_or_picked_by_chance_has_World_Editors_model()
     {
         using var made = new MadeMap(TestGame.Export);
-        made.Put(Unit("X000"), Unit("uDNR"), Item("iDNR"));
+        made.Put(Unit("X000"), Unit("uDNR"), Unit("bDNR"), Item("iDNR"));
         made.Put(Doodad("D0ZZ"));
 
         var things = Plain(made);
 
-        Assert.All(things, thing => Assert.Null(thing.Model));
-        Assert.Equal(["D0ZZ", "X000", "Random Unit", "Random Item"], things.Select(thing => thing.Name));
-        Assert.Equal([ThingKind.Doodad, ThingKind.Unit, ThingKind.Unit, ThingKind.Item], things.Select(thing => thing.Kind));
-        Assert.Equal([1, 2, 3, 4], things.Select(thing => thing.Number));
+        var (unknown, random) = (ThingRules.UnknownModel, EditorModels.Random);
+        Assert.Equal([unknown, unknown, random, random, random], things.Select(thing => thing.Model));
+        Assert.Equal([1f, 1f, 2.5f, 5f, 1.5f], things.Select(thing => thing.ScaleX));
+        Assert.Equal([0f, 0f, 72f, 144f, 72f], things.Select(thing => thing.Circle));
+        Assert.Equal(["D0ZZ", "X000", "Random Unit", "Random Building", "Random Item"], things.Select(thing => thing.Name));
+        Assert.Equal(
+            [ThingKind.Doodad, ThingKind.Unit, ThingKind.Unit, ThingKind.Unit, ThingKind.Item], things.Select(thing => thing.Kind));
+        Assert.Equal([1, 2, 3, 4, 5], things.Select(thing => thing.Number));
         Assert.Null(things[0].Ref);
+    }
+
+    [InstallTheory]
+    [InlineData(GraphicsMode.Sd)]
+    [InlineData(GraphicsMode.Hd)]
+    [InlineData(GraphicsMode.De)]
+    public void The_game_has_World_Editors_models(GraphicsMode mode) =>
+        Assert.All([EditorModels.StartLocation, ThingRules.UnknownModel, EditorModels.Random], model => Assert.True(TestGame.Files.Has(model, mode)));
+
+    [InstallFact]
+    public void A_type_without_a_model_has_World_Editors_and_no_shadow()
+    {
+        using var made = new MadeMap();
+        made.Put(Unit("hfoo"), Item("iDNR"));
+        Assert.NotNull(made.Things()[0].Shadow);
+
+        made.Objects.Set(ObjectKind.Unit, "hfoo", [new NewValue("umdl", 0, "")]);
+        var things = made.Things();
+
+        Assert.Equal([ThingRules.UnknownModel, EditorModels.Random], things.Select(thing => thing.Model));
+        Assert.All(things, thing => Assert.Null(thing.Shadow));
+    }
+
+    // A unit's selection scale counts times 72, and a doodad's and a destructable's size times how large they stand.
+    [InstallTheory]
+    [InlineData(ObjectKind.Unit, "hfoo", "ussc", 2.5f, 180f)]
+    [InlineData(ObjectKind.Item, "ratf", "issc", 90f, 90f)]
+    [InlineData(ObjectKind.Destructable, "LTcr", "bsel", 100f, 150f)]
+    [InlineData(ObjectKind.Doodad, "LOca", "dsel", 100f, 168f)] // kept at 1.4 and drawn 1.2 times as large
+    public void A_selection_circle_is_as_large_as_the_type_says(ObjectKind kind, string type, string field, float size, float expected)
+    {
+        using var made = new MadeMap();
+        if (kind is ObjectKind.Unit or ObjectKind.Item)
+        {
+            made.Put(kind == ObjectKind.Item ? Item(type) : Unit(type));
+        }
+        else
+        {
+            var placed = Doodad(type);
+            placed.Scale = new Vector3(1f, 1.5f, 2f);
+            made.Put(placed);
+        }
+
+        made.Objects.Set(kind, type, [new NewValue(field, 0, size.ToString(CultureInfo.InvariantCulture))]);
+
+        Assert.Equal(expected, Assert.Single(made.Things()).Circle, 3);
     }
 
     [Fact]
@@ -123,7 +173,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         Assert.Equal(ThingKind.StartLocation, thing.Kind);
         Assert.Equal("Player 3's start location", thing.Name);
-        Assert.Equal(2, thing.Owner);
+        Assert.Equal(EditorModels.StartLocation, thing.Model);
+        Assert.Equal((2, 2), (thing.Owner, thing.Player));
         Assert.Null(thing.Ref);
     }
 
@@ -137,7 +188,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         made.Objects.Set(ObjectKind.Unit, "h000", [new NewValue("umdl", 0, @"war3mapImported\Box.mdx")]);
         var after = Assert.Single(made.Things());
 
-        Assert.NotNull(before.Model);
+        Assert.NotEqual(ThingRules.UnknownModel, before.Model);
         Assert.Equal(@"war3mapImported\Box.mdx", after.Model);
         Assert.Equal("gg_unit_h000_0001", after.Ref);
         made.Map.Undo();

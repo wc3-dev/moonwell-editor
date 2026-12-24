@@ -60,7 +60,7 @@ describe("the command palette", () => {
       "Does nextGrid G",
       "Open the settings F10",
       "Open a map folder",
-      "Open a map archive (.w3x, .w3m)",
+      "Open a map archive (.w3x, .w3m) Ctrl O",
       "Reload the map from disk",
       "About Moonwell Editor",
       "Show the Object Editor",

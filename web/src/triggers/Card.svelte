@@ -9,8 +9,8 @@ import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import Play from "@lucide/svelte/icons/play";
 import Power from "@lucide/svelte/icons/power";
 import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
-import type { CardView, FunctionKind, FunctionView, TriggerView } from "../bridge/index.ts";
-import { renameBox, t, tCount } from "../controls/index.ts";
+import type { CardView, FunctionView, TriggerView } from "../bridge/index.ts";
+import { nameWithKey, renameBox, t, tCount } from "../controls/index.ts";
 import { isScript } from "../scripts/index.ts";
 import AddButton from "./AddButton.svelte";
 import CommentBox from "./CommentBox.svelte";
@@ -18,7 +18,7 @@ import type { FunctionDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionCard from "./FunctionCard.svelte";
 import { itemIcons, itemTones } from "./looks.ts";
-import { itemMenu } from "./menus.ts";
+import { addCommands, addsName, itemMenu } from "./menus.ts";
 import ScriptBox from "./ScriptBox.svelte";
 
 type Props = {
@@ -80,13 +80,19 @@ function openMenu(event: MouseEvent): void {
   </button>
 {/snippet}
 
-{#snippet list(trigger: TriggerView, title: string, kind: FunctionKind, held: FunctionView[])}
+{#snippet list(trigger: TriggerView, title: string, kind: keyof typeof addCommands, held: FunctionView[])}
   <section class="px-[7px] pt-[5px]" aria-label={title} ondragover={(event) => drag.overList(event, id, kind)}>
     <div
       class="flex items-center px-0.5 pb-[3px] text-small {drag.goesTo(id, kind) ? 'text-normal' : 'text-muted'}"
     >
       {title}
-      {#if !readOnly}<AddButton {kind} onclick={() => functions.askNew(id, kind)} />{/if}
+      {#if !readOnly}
+        <AddButton
+          {kind}
+          title={nameWithKey(editor, addsName(kind), addCommands[kind])}
+          onclick={() => functions.askNew(id, kind)}
+        />
+      {/if}
     </div>
     <div class="flex flex-col gap-1">
       {#each held as each (each.path)}

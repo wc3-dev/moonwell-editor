@@ -1,13 +1,15 @@
 <script lang="ts">
 /**
  * The map in its view, with the tools beside it, and over it: what of the map shows, the minimap, and what is chosen or under
- * the mouse. The left button is the tool's in hand (mouse.svelte.ts); the others and the keys move the view
+ * the mouse. The left button is the tool's in hand (mouse.svelte.ts); another one and the keys move the view
  * (mapView/steering.ts), but for the arrows, which move the things chosen when there are any.
  */
-import { dialogOpen, Menu, type MenuItem, type Shell, t } from "../controls/index.ts";
+import { dialogOpen, Menu, type MenuItem, RightPress, type Shell, t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
+import { settings } from "../settings/index.ts";
 import Dialogs from "./dialogs/Dialogs.svelte";
 import Dock from "./docks/Dock.svelte";
+import Gizmo from "./Gizmo.svelte";
 import LayersBar from "./LayersBar.svelte";
 import { pickNames } from "./looks.ts";
 import Minimap from "./Minimap.svelte";
@@ -21,12 +23,24 @@ let { editor, lists, shell }: Props = $props();
 // svelte-ignore state_referenced_locally
 editor.follow();
 
-const { mouse, named, pointing } = $derived(editor);
+const { gizmo, mouse, named, pointing } = $derived(editor);
 // While the user points at something for another page, the tools are not what the mouse does.
 const group = $derived(pointing.what ? null : editor.tools.group);
 const box = $derived(mouse.drag?.box);
+const cursor = $derived.by(() => {
+  const part = gizmo.held ?? gizmo.over;
+  if (part === "turn") return gizmo.held ? "cursor-grabbing" : "cursor-grab";
+  return part ? "cursor-move" : "";
+});
 
 let menu = $state.raw<{ items: MenuItem[]; at: { x: number; y: number } } | null>(null);
+
+// Only a touchpad's drags are with the right button.
+const right = new RightPress();
+
+function onpointerdowncapture(event: PointerEvent): void {
+  if (settings.cameraControls === "touchpad") right.onpointerdown(event);
+}
 
 function oncontextmenu(event: MouseEvent): void {
   event.preventDefault();
@@ -79,7 +93,7 @@ function onkeydown(event: KeyboardEvent): void {
   <div class="relative min-h-0 overflow-hidden rounded-ui bg-[#0d0d12]">
     <!-- The view's canvas takes the focus and the keys. -->
     <div
-      class="h-full"
+      class="h-full {cursor}"
       role="application"
       aria-label={t("terrain.map")}
       {@attach editor.view.attach}
@@ -89,10 +103,13 @@ function onkeydown(event: KeyboardEvent): void {
       onpointerleave={mouse.left}
       onpointercancel={mouse.drop}
       onlostpointercapture={mouse.drop}
+      {onpointerdowncapture}
+      oncontextmenucapture={right.oncontextmenu}
       {onkeydowncapture}
       {ondblclick}
       {oncontextmenu}
     ></div>
+    {#if gizmo.shape}<Gizmo shape={gizmo.shape} held={gizmo.held} over={gizmo.over} />{/if}
     {#if box}
       <div
         class="pointer-events-none absolute border border-accent bg-accent-background/30"

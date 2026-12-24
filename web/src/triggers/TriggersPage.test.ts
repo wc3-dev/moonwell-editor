@@ -167,6 +167,40 @@ describe("renaming", () => {
   });
 });
 
+describe("the keys that make things", () => {
+  it("make a trigger, and ask what to add to the one selected", async () => {
+    const { map, command } = await showTriggers();
+    expect(command("newEvent").ready?.()).toBe(false);
+    await fireEvent.click(await rowOf("Start"));
+    await screen.findByRole("group", { name: "Start" });
+    for (const [id, title] of [
+      ["newEvent", "New Event"],
+      ["newCondition", "New Condition"],
+      ["newAction", "New Action"],
+    ] as const) {
+      expect(command(id).ready?.()).toBe(true);
+      command(id).run();
+      const dialog = await screen.findByRole("dialog", { name: title });
+      await fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+    await command("newTrigger").run();
+    expect(map.asked("add")).toEqual([{ kind: "trigger", parent: 1 }]);
+  });
+
+  it("do nothing for what has no events, nor when the triggers cannot be edited", async () => {
+    const { command } = await showTriggers();
+    for (const name of ["Spell", "Note", "Setup"]) {
+      await fireEvent.click(await rowOf(name));
+      expect(command("newAction").ready?.(), name).toBe(false);
+    }
+    cleanup();
+    const locked = await showCards({}, { problem: "They cannot be read." });
+    expect(locked.command("newAction").ready?.()).toBe(false);
+    expect(locked.command("newTrigger").ready?.()).toBe(false);
+  });
+});
+
 describe("deleting", () => {
   it("asks first", async () => {
     const { map, command } = await showCards();
