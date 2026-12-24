@@ -1,9 +1,0 @@
-node_modules/
-dist/
-bin/
-obj/
-*.backup/
-test-results/
-base-data/
-.vs/
-.idea/
