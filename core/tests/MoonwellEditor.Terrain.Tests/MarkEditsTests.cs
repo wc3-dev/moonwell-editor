@@ -93,7 +93,7 @@ public sealed class MarkEditsTests
         Assert.Equal(("", ""), (RegionMark.Of(map.State.Regions)[0].Weather, RegionMark.Of(map.State.Regions)[0].Sound));
     }
 
-    [Fact]
+    [InstallFact]
     public void A_region_is_offered_the_maps_sounds_but_not_its_music()
     {
         using var made = new MadeMap(TestGame.Export);

@@ -7,8 +7,8 @@ The editor is in three repositories, cloned side by side in one folder:
 
 | Repository | Holds |
 |---|---|
-| [moonwell-editor-app](../moonwell-editor-app) | The Windows program people install |
-| [moonwell-editor-web](../moonwell-editor-web) | The page it shows |
+| [moonwell-editor-app](https://github.com/wc3-dev/moonwell-editor-app) | The Windows program people install |
+| [moonwell-editor-web](https://github.com/wc3-dev/moonwell-editor-web) | The page it shows |
 | **moonwell-editor-core** | This one: the open map, and the bridge the page talks to it over |
 
 **It never holds** Windows code, or the page's texts.

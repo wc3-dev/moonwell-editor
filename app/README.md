@@ -7,8 +7,8 @@ The editor is in three repositories, cloned side by side in one folder:
 | Repository | Holds |
 |---|---|
 | **moonwell-editor-app** | This one: the window, and what only Windows can do |
-| [moonwell-editor-web](../moonwell-editor-web) | The page it shows |
-| [moonwell-editor-core](../moonwell-editor-core) | The open map, and the bridge the page talks to it over |
+| [moonwell-editor-web](https://github.com/wc3-dev/moonwell-editor-web) | The page it shows |
+| [moonwell-editor-core](https://github.com/wc3-dev/moonwell-editor-core) | The open map, and the bridge the page talks to it over |
 
 **It never holds** what the user sees in the window, which is the page's, or anything about maps, which is the core's.
 
