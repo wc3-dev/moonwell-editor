@@ -71,7 +71,9 @@ public sealed class SettingsAndWindowTests
         Assert.Equal(first.Folder, await GameFolder(page));   // it has no game, which the page is told
 
         Put(host, "settings.json", $$"""{ "game.folder": {{JsonSerializer.Serialize(second.Folder + "\\")}} }""");
-        await Until(async () => await GameFolder(page) == second.Folder + "\\");
+
+        // The version goes up when a load starts and again when it ends.
+        await Until(async () => await GameFolder(page) == second.Folder + "\\" && await HasFailed(page));
         var version = await Version(page);
 
         // The same folder in other letters is no other folder.
@@ -180,6 +182,9 @@ public sealed class SettingsAndWindowTests
 
     private static async Task<string?> GameFolder(Page page) =>
         (await page.Ask("gameData.state")).GetProperty("folder").GetString();
+
+    private static async Task<bool> HasFailed(Page page) =>
+        (await page.Ask("gameData.state")).GetProperty("error").ValueKind == JsonValueKind.String;
 
     private static async Task<int> Version(Page page) => (await page.Ask("gameData.state")).GetProperty("version").GetInt32();
 
