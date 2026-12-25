@@ -95,6 +95,22 @@ public sealed class GroundToolsTests
         Assert.Equal(2, terrain.At(7, 4).CliffLevel);
     }
 
+    // The highest ground there is, over two cliff levels, and the lowest one, a level down.
+    [Theory]
+    [InlineData(15.5f, 4)]
+    [InlineData(-16f, 1)]
+    public void Water_on_the_highest_and_the_lowest_ground_is_as_near_to_it_as_can_be(float height, int level)
+    {
+        var terrain = Grids.Flat(5, 5);
+        terrain.At(2, 2).Height = height;
+        terrain.At(2, 2).CliffLevel = level;
+
+        Use(terrain, GroundTool.ShallowWater, 2 * 128f, 2 * 128f, new Brush(BrushShape.Square, 1, 0), new StrokeStart(-1, height, level, 0));
+
+        var corner = terrain.At(2, 2);
+        Assert.InRange(corner.WaterHeight - (corner.Height + corner.CliffLevel - 2), -2f, 2f);
+    }
+
     [Fact]
     public void Water_lowers_the_corners_below_the_land_and_floods_them_as_deep_as_World_Editors()
     {

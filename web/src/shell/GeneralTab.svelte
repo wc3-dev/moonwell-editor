@@ -4,6 +4,7 @@ import { settingsRules } from "../bridge/index.ts";
 import { Choice, Heading, PlayerColors, playerColors, playerOf, t } from "../controls/index.ts";
 import { cameraControls, graphicsModes, settings } from "../settings/index.ts";
 import CodeThemeSetting from "./CodeThemeSetting.svelte";
+import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
 import ThemeSettings from "./ThemeSettings.svelte";
 
@@ -36,10 +37,7 @@ const switches = [
 <Heading text={t("settings.codeTheme")} />
 <CodeThemeSetting />
 
-{#if shell.panel}
-  {@const { component: Setting, props } = shell.panel.setting}
-  <Setting {...props} />
-{/if}
+{#if shell.panel}<SubjectView view={shell.panel.setting} />{/if}
 
 <Heading text={t("settings.teamColor")} />
 <PlayerColors

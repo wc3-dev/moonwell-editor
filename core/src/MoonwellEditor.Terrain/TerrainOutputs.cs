@@ -19,7 +19,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     private readonly Dictionary<string, byte[]?> _disk = new(files.Bytes);
 
     // The files an edit, an undo or a redo changed since the last save, with their bytes once those were asked for.
-    private readonly Dictionary<string, byte[]?> _changed = [];
+    private readonly Dictionary<string, byte[]?> _changed = state.Mended ? new() { [MapDoodads.FileName] = null } : [];
 
     /// <summary>
     /// Whether a file on disk is still the one known. Which destructables the script makes is no matter: a save marks them anew
@@ -66,6 +66,12 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     /// <summary>Puts the files that differ into a save.</summary>
     public void Write(SaveFiles save)
     {
+        // A save that failed part way can have written some as the terrain was then.
+        foreach (var name in _changed.Keys)
+        {
+            _disk[name] = save.Before(name);
+        }
+
         foreach (var name in Differing())
         {
             save.Put(name, Now(name)!);
@@ -107,7 +113,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         MapUnits.FileName => Bytes(
             files.Units ?? new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins),
             file => file.Units,
-            state.Things.All.Values.OfType<UnitData>(),
+            state.Things.All.Values.OfType<UnitData>().Select(files.InFile),
             name,
             (writer, file) => writer.Write(Fitted(file))),
         MapRegions.FileName => Bytes(
@@ -117,7 +123,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
             name,
             (writer, file) => writer.Write(file)),
         MapCameras.FileName => Bytes(
-            files.Cameras ?? new MapCameras(MapCamerasFormatVersion.v0, true),
+            files.Cameras ?? new MapCameras(MapCamerasFormatVersion.v0, files.LocalAngles),
             file => file.Cameras,
             state.Cameras.All.Values,
             name,

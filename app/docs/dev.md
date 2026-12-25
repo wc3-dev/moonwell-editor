@@ -5,6 +5,7 @@
 | `Program.cs` | Reads the map to open from the arguments, and opens the window |
 | `MainForm.cs` | The window: joins the page to the core, does what the page asks of it, and closes when nothing is lost |
 | `BareWindow.cs` | The window's frame, without a title bar |
+| `Questions.cs` | What the window asks the user itself, when no page can |
 | `PageView.cs` | The page in its WebView2: loads it, passes on its texts and files, loads it again after a crash |
 | `PageSource.cs`, `PageOrigins.cs` | Where the page is, and which addresses are its own |
 | `Dialogs.cs` | The system's dialogs, for the core |
@@ -30,12 +31,19 @@ The page draws it, as Windows cannot draw one as thin. The window keeps its fram
 dragging, snapping, a double click and the menu on a right click are Windows' own. The first pixels at the top are marked too,
 over the buttons, and there the window says that they are its top edge.
 
+A maximized window is as large as the screen without its taskbar. With a taskbar that hides itself that is the whole screen, and
+Windows would take the window for a program in full screen, over which the taskbar never comes up. So the page ends two pixels
+before an edge where one hides.
+
 ## The first moment
 
 The window starts in the colours and at the scale the page had last (`EditorCore.LastLook`), and shows nothing else until the
 page has painted: a light theme must not open on dark (mdlsvensson, 2026-11-03). WebView2 cannot do that alone. Whatever colour it
 is given, it shows a dark grey of its own for a moment where Windows is dark. So `PageView` has a cover over it, which goes when
 the page says that it has painted (`IWindow.ShowPage`), or after three seconds.
+
+The window takes its size once Windows has made it, as only then it has a screen: the size goes by that screen's scaling, and is
+never larger than the screen has room for.
 
 ## Closing
 
@@ -44,9 +52,22 @@ It sends what is typed, asks the user about unsaved edits, and says when the win
 core has done all it was asked, so a save is never cut off.
 
 A page that says nothing for three seconds hangs or is broken, and before there is one nobody can be asked. The window then asks
-the user itself, if there are unsaved edits. The Task Manager closes it without any of this.
+the user itself, if there are unsaved edits, and can save them, as the core has them.
+
+It is the same whoever wants the window closed: the user, Windows as it shuts down, or another program.
 
 The terminal's shells and what runs in them end with the window.
+
+## A page that stops or hangs
+
+The core is in the window's process, so the open map and its edits outlive the page: one that is loaded again shows them. Only
+what is being typed is lost, and what runs in the terminal ends.
+
+- **A page whose process ended** is loaded again at once, under the cover and in a WebView2 of its own, as the old one shows a
+  page of the browser's. The third time within a minute the window asks the user instead: it would only stop again.
+- **A page that does not answer** may only be busy, and nobody can know which. WebView2 says so once, 16 seconds after the first
+  click or key it did not take, and never says that it is over. So the window asks the user whether to wait or to load the page
+  again, and asks once more after a while. A script that waits in the page ends when it is free, and the question goes with it.
 
 ## The terminal
 

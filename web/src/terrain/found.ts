@@ -73,7 +73,12 @@ function words(...parts: (string | null)[]): string {
 
 function ownerOf({ kind, owner }: PlacedThing): string {
   if ((kind !== "unit" && kind !== "startLocation") || owner < 0) return "";
-  if (owner === playerRules.neutralHostile) return t("player.hostile");
-  if (owner === playerRules.neutralPassive) return t("player.passive");
-  return t("player.number", { number: owner + 1 });
+  return playerName(owner);
+}
+
+/** What a player is called by their number alone, for one that the map does not have too. */
+export function playerName(number: number): string {
+  if (number === playerRules.neutralHostile) return t("player.hostile");
+  if (number === playerRules.neutralPassive) return t("player.passive");
+  return t("player.number", { number: number + 1 });
 }

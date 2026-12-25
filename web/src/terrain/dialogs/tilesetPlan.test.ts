@@ -68,6 +68,18 @@ describe("the plan for a tileset", () => {
     expect(twice.replaceTiles).toEqual({ Lgrs: "Ldrt", Lrok: "Ldrt" });
   });
 
+  it("leaves the ground of a type as it is that is taken off and listed again", () => {
+    const without = takenOff(plan, "tiles", "Ldrt");
+    expect(without.replaceTiles).toEqual({ Ldrt: "Lgrs" });
+    const again = added(without, "tiles", "Ldrt", view);
+    expect(again).toEqual({ ...plan, tiles: ["Lgrs", "Lrok", "Ldrt"] });
+    // A cliff type brings its tile back too.
+    expect(added(without, "cliffs", "CLdi", view).replaceTiles).toEqual({});
+    const both = added(plan, "cliffs", "CLgr", view);
+    const back = added(takenOff(both, "cliffs", "CLdi"), "cliffs", "CLdi", view);
+    expect([back.cliffs, back.replaceCliffs]).toEqual([["CLgr", "CLdi"], {}]);
+  });
+
   it("keeps the last type of a list", () => {
     expect(takenOff(plan, "cliffs", "CLdi")).toBe(plan);
   });

@@ -21,9 +21,11 @@ export type MenuPlace = HTMLElement | { x: number; y: number };
 /**
  * The menu of a button, or of what the user clicked with the right button (mdlsvensson, 2026-10-27), on Bits UI's dropdown
  * menu (mdlsvensson, 2026-10-28). The arrow keys and typed letters move between its entries, and Enter runs one. A click
- * outside it or Esc closes it. Its button closes it itself.
+ * outside it or Esc closes it. Its button closes it itself. The focus goes back where it was when it closes, unless what
+ * closed it has moved it.
  */
 import { DropdownMenu } from "bits-ui";
+import { menuOpens } from "./dialogs.ts";
 
 type Props = {
   /** The menu's name for screen readers. */
@@ -43,6 +45,18 @@ const anchor = $derived.by(() => {
   const { x, y } = at;
   return { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) };
 });
+
+const before = document.activeElement;
+
+$effect(menuOpens);
+
+/** The focus is still in the menu, or nowhere once that is off the page. */
+function giveBack(event: Event): void {
+  event.preventDefault();
+  const now = document.activeElement;
+  if (now && now !== document.body && !now.closest("[role='menu']")) return;
+  if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+}
 </script>
 
 <DropdownMenu.Root open onOpenChange={(open) => !open && onclose()}>
@@ -52,7 +66,7 @@ const anchor = $derived.by(() => {
       side="bottom"
       align={joined ? "end" : "start"}
       collisionPadding={4}
-      onCloseAutoFocus={(event) => event.preventDefault()}
+      onCloseAutoFocus={giveBack}
       onInteractOutside={(event) => {
         if (event.target instanceof Node && button?.contains(event.target)) event.preventDefault();
       }}

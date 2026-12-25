@@ -46,7 +46,10 @@ public sealed record TriggerView(
     string? Code);
 
 /// <summary>A function in a trigger.</summary>
-/// <param name="Path">Where it is in the trigger, for the messages about it.</param>
+/// <param name="Id">
+/// Its number, which it keeps as long as the map is open: through edits, moves and undo. One that is changed for another is new.
+/// </param>
+/// <param name="Path">Where it is in the trigger now, for the messages about it.</param>
 /// <param name="Name">Its name in the game's list.</param>
 /// <param name="Kind">What it is.</param>
 /// <param name="Title">Its name in World Editor's lists.</param>
@@ -55,6 +58,7 @@ public sealed record TriggerView(
 /// <param name="Sentence">Its sentence.</param>
 /// <param name="Blocks">Its blocks, for a function that holds others.</param>
 public sealed record FunctionView(
+    int Id,
     string Path,
     string Name,
     FunctionKind Kind,

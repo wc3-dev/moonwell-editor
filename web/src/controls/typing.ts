@@ -1,6 +1,7 @@
 /**
- * The boxes that hold something typed and not sent yet. Saving, and opening another map, send it first, without relying on
- * the box losing the focus: a page whose window is not in front gets no blur.
+ * The boxes that hold something typed and not sent yet. Saving, opening another map and going to another page send it first,
+ * without relying on the box losing the focus: a page whose window is not in front gets no blur, and the arrows beside a
+ * number leave the focus where it was.
  */
 const boxes = new Set<() => void>();
 

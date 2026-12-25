@@ -4,7 +4,18 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/sv
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
-import { aMoment, drag, items, pickFromMenu, rowOf, showCards, showTriggers } from "./testing.ts";
+import { itemOf } from "../scripts/testing.ts";
+import {
+  aMoment,
+  cardOf,
+  cards,
+  drag,
+  items,
+  pickFromMenu,
+  rowOf,
+  showCards,
+  showTriggers,
+} from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -117,6 +128,27 @@ describe("making", () => {
     await waitFor(() => expect(map.asked("addVariable")).toEqual([{ parent: 0, variable }]));
   });
 
+  it("starts a trigger anew though a deleted one had its id", async () => {
+    let shown = cards;
+    const { map } = await showCards({ cards: () => answered(shown) });
+    const left = items.filter(({ id }) => id !== 2);
+    await fireEvent.contextMenu(screen.getByRole("group", { name: "Start" }));
+    await pickFromMenu("Comment");
+    await screen.findByRole("textbox", { name: "Comment" });
+    // It is deleted, and the core gives its id to the next one.
+    shown = [];
+    map.change({ items: left });
+    await gone("Start");
+    map.answers.add = () => {
+      shown = [cardOf(2, "New")];
+      map.tree = { ...map.tree, items: [...left, itemOf(2, 1, "trigger", "New")] };
+      return answered(2);
+    };
+    await fireEvent.click(button("New Trigger"));
+    await screen.findByRole("group", { name: "New" });
+    expect(screen.queryByRole("textbox", { name: "Comment" })).toBeNull();
+  });
+
   it("says why the core refused", async () => {
     const { map } = await showTriggers({ add: () => refused("badPlace", "No room.") });
     await fireEvent.click(button("New Trigger"));
@@ -164,6 +196,24 @@ describe("renaming", () => {
     rename.run();
     const onCard = await nameBox();
     expect(onCard.closest('[role="group"]')).not.toBeNull();
+  });
+
+  it("starts with its key in a row that did not show, whose category opens", async () => {
+    const { command } = await showCards();
+    await fireEvent.click(button("Close Setup"));
+    await gone("Start");
+    command("rename").run();
+    expect((await nameBox()).value).toBe("Start");
+  });
+
+  it("starts with its key in a row that the filter left out, which is cleared", async () => {
+    const { command } = await showCards();
+    const filter = screen.getByRole<HTMLInputElement>("textbox", { name: "Filter triggers" });
+    await fireEvent.input(filter, { target: { value: "old" } });
+    await gone("Start");
+    command("rename").run();
+    expect((await nameBox()).value).toBe("Start");
+    expect(filter.value).toBe("");
   });
 });
 

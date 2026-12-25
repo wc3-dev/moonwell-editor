@@ -119,7 +119,8 @@ public sealed class MapArchive : IMapStore
     /// <c>&lt;archive&gt;.replacing</c> left by an earlier save cut short that cannot be deleted refuses the save
     /// before anything is written. A delete (null bytes) is refused: a save never removes a file from an archive. War3Net
     /// writes <c>(listfile)</c> and <c>(attributes)</c> anew and drops <c>(signature)</c> and any bytes after the
-    /// archive (a signature cannot stay valid after an edit); a hash-table slot that held something in the old archive
+    /// archive (a signature cannot stay valid after an edit); an archive with a file that is damaged gets no
+    /// <c>(attributes)</c>, whose checksums are of the unpacked files; a hash-table slot that held something in the old archive
     /// keeps a deleted entry where War3Net left it empty, so the game finds every file as before. With
     /// <paramref name="stamp"/>, a map whose <see cref="Stamp"/> is another one once the save holds it (World Editor
     /// saved it after the caller checked) is not saved (<see cref="MapArchiveException.ChangedOnDisk"/>).
@@ -157,7 +158,16 @@ public sealed class MapArchive : IMapStore
 
         try
         {
-            Save(written, saving, stamp);
+            try
+            {
+                Save(written, saving, stamp, checksums: true);
+            }
+            catch (Exception e) when (e is not MapArchiveException && !IsLocked(e))
+            {
+                // For the checksums War3Net unpacks every file, and one that is damaged stops it. Without them each is carried
+                // over as it is stored.
+                Save(written, saving, stamp, checksums: false);
+            }
         }
         catch (Exception e)
         {
@@ -262,8 +272,8 @@ public sealed class MapArchive : IMapStore
         }
     }
 
-    // Writes the new archive to saving and checks it against the archive at Path (see Write).
-    private void Save(List<(string Name, byte[] Bytes)> written, string saving, string? stamp)
+    // Writes the new archive to saving, with (attributes) or without, and checks it against the archive at Path (see Write).
+    private void Save(List<(string Name, byte[] Bytes)> written, string saving, string? stamp, bool checksums)
     {
         // Read only, and nobody may write the map while it is read; from here on its stamp cannot change.
         using var source = OpenRead(Path, FileShare.Read);
@@ -306,6 +316,7 @@ public sealed class MapArchive : IMapStore
                 {
                     BlockSize = original.Header.BlockSize,
                     AttributesFlags = AttributesFlags.Crc32,
+                    AttributesCreateMode = checksums ? MpqFileCreateMode.Overwrite : MpqFileCreateMode.Prune,
                 };
                 builder.SaveTo(target, options, leaveOpen: true);
             }

@@ -212,6 +212,16 @@ describe("the hotkeys", () => {
     expect(keysOf(dialog, "Undo").textContent?.trim()).toBe("Ctrl Z");
   });
 
+  it("are not taken from the Enter that asked for one while it is held", async () => {
+    const { dialog } = await open("Hotkeys");
+    // Enter on the button clicks it, and the keyboard repeats the press.
+    await fireEvent.click(keysOf(dialog, "Undo"));
+    await press("Enter", { repeat: true });
+    expect(keysOf(dialog, "Undo").textContent?.trim()).toBe("Press a key…");
+    await press("F7");
+    expect(keysOf(dialog, "Undo").textContent?.trim()).toBe("F7");
+  });
+
   it("say which other command has the same key, and reset all at once", async () => {
     const { dialog } = await open("Hotkeys", { hotkeys: '{"undo": ["Ctrl+S"], "reload": ["F5"]}' });
     dialog.getByText("also Save the map");

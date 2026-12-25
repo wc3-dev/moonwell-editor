@@ -64,8 +64,8 @@ export function parseTheme(
   if (problems.length > 0) return { theme: null, problems };
 
   const file = isRecord(value) ? value : {};
-  const at = (key: string): { line?: number } => {
-    const line = lineOfKey(text, key);
+  const at = (key: string, ...within: string[]): { line?: number } => {
+    const line = lineOfKey(text, key, within);
     return line === undefined ? {} : { line };
   };
 
@@ -79,10 +79,11 @@ export function parseTheme(
 
   const given: Partial<Colors> = {};
   for (const [key, color] of Object.entries(isRecord(file.colors) ? file.colors : {})) {
-    if (!known.has(key)) problems.push({ code: "unknownKey", key, ...at(key) });
+    if (!known.has(key)) problems.push({ code: "unknownKey", key, ...at(key, "colors") });
     else if (typeof color !== "string" || !isHexColor(color)) {
       const required = requiredKeys.some((each) => each === key);
-      problems.push({ code: required ? "badRequiredColor" : "badColor", key, ...at(key) });
+      const code = required ? "badRequiredColor" : "badColor";
+      problems.push({ code, key, ...at(key, "colors") });
     } else given[key as ColorKey] = color;
   }
   const lacking = requiredKeys.filter((key) => given[key] === undefined);

@@ -44,10 +44,18 @@ changed and not saved (`controls/subject.ts`). `editor.ts` calls each one.
   `Shell.showObject` goes to an object. A subject that can do it says so in its `Subject`; the types stand with the controls, so
   neither imports the other.
 - **A place** is something the user looks at, such as an object. The subject hands it to `Shell.visit`, and back and forward go
-  there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`).
+  there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`). A kind of
+  object with none picked in it is a place too.
 - **A page that has nothing to show** says why (`Page.empty`), and its button in the header is off.
+- **A page keeps the props it is made with** (`shell/SubjectView.svelte`): the subject's own state, which tells it of every change.
+  Read from the shell, they would all be new after each edit of the map, and the next page's while this one still closes.
+- **What a save warns of stays** (`Session.warnings`), such as that the map's script is not up to date: whole in a list over the
+  status bar, and in the bar itself until a save has nothing to warn of. A map that is saved to be left stays open then, or
+  nobody would read it. A message (`say`) is gone after a moment, so nothing that the user has to act on goes there.
 - **What takes every key it gets**, such as an editor of code, has `data-leaves-keys` around it. The window keeps the keys of the
   commands named there, or those that it keeps from any text box when none is.
+- **A dialog and a menu** give the focus back where it was when they close. A key that is held as one opens or closes is one press:
+  it does nothing more in what has the focus then (`controls/dialogs.ts`).
 - **A panel** (`Panel`) shows under every page, also while no map is open. There is one. The key that shows and hides it works
   everywhere, and it has an entry in the menu and its setting among the general ones.
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).
@@ -88,6 +96,9 @@ message is there as soon as the core has written it. Only the `bridge` module im
   anew only what it changed. What takes long to make, such as a model, follows a `$derived` of the values it is made from.
 - **The core decides.** The page never works out from a text on screen what something is, and does not check first whether an
   edit is allowed: it sends it, and shows the refusal.
+- **A map that is read again may have other files at the same paths.** `readings` counts how often one was read. The address of
+  an icon has that number in it, as a browser goes on showing the picture that it has of an address, and what else is made of a
+  map's own file is made again when it changes.
 
 The connection is handed to the page: WebView2 in the app, a WebSocket to the core's development host in a browser
 (`VITE_CORE=localhost:6000` for another address than `localhost:5174`).
@@ -101,8 +112,9 @@ The connection is handed to the page: WebView2 in the app, a WebSocket to the co
 - **An edit writes only what it changed.** What the ground is drawn by is on the card as textures, and an edit writes some of
   their rows (`gl/land.ts`). So are the copies of the models (`gl/batches.ts`, `gl/copies.ts`), and the light of the cliffs
   (`gl/seams.ts`). So nothing blinks, and a step of the brush takes some 20 ms on a map with 45,000 things (measured 2026-12-24).
-- **The renderer can be made again at any time.** The graphics card may take the canvas's context away. `GlHost` then makes a
-  new `MapRenderer` from the view's `Shown`, so everything it draws has to be in there.
+- **The renderer can be made again at any time.** The graphics card may take the canvas's context away, and a map that is read
+  again, or looks another way, needs another. `GlHost` then makes a new `MapRenderer` from the view's `Shown`, so everything it
+  draws has to be in there.
 - **It lives as long as the page does.** `attach` puts its canvas in an element, and it draws only while it is in one. What it
   has loaded stays, so coming back from another page shows the map at once.
 
@@ -167,14 +179,15 @@ thing (`Kit` is what they share):
   what has changed since. It asks for one thing at a time, so edits that come faster than they are drawn are drawn together.
   `caughtUp` ends once the last one shows.
 - **What the user works with** knows nothing of the mouse: the tools and how each is set (`Tools`), what is chosen (`Chosen`),
-  what is being pasted (`Clip`), and what the map has to offer them (`Offers`).
+  what is being pasted (`Clip`), and what the map has to offer them (`Offers`). Things of a kind that is hidden are not chosen.
 - **A hand is what the left button does** (`hands/`): it paints, chooses and drags, places, draws regions, pastes. `Mouse` hands
   each press to the one in use, and what that gives back follows the mouse until the button is up. A new tool that drags is a
   new hand.
 - **The things chosen have a gizmo** that moves and turns them, and takes a press before what is under it (`hands/gizmo.svelte.ts`).
   `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them
   over the map. A drag of a thing itself does the same through `change.ts`: ghosts show where the things are going, the button's
-  release sends one edit, and the ghosts stay until the view has it.
+  release sends one edit, and the ghosts stay until the view has it. They go no further than the map's edge, all alike; the core
+  keeps things on the map by the same rule.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.
 - **The camera is the view's own** (`mapView/steering.ts`). The middle button moves it, or with the setting for a touchpad the
   right one, whose drag then opens no menu (`controls/rightPress.ts`).
@@ -190,8 +203,10 @@ written and its names looked up, and what a parameter can be set to, so the page
 
 - **One thing is selected**, in the tree and on the grid. `zone` says where the user is: the selection shows strong there and
   faint on the other side, and the keys act there.
-- **What the page keeps of a map** (the selection, the filter, how each grid was left) is in `here`, and starts anew with another
-  map. Nothing of it is in the map but where the cards stand and which are folded, in `war3map.triggerlayout.json`.
+- **What the page keeps of a map** (the selection, the filter, which blocks are closed, how each grid was left) is in `here`, and
+  starts anew with another map. Nothing of it is in the map but where the cards stand and which are folded, in
+  `war3map.triggerlayout.json`. The core gives the id of an item that was deleted to a new one, which starts with nothing of the
+  other's.
 - **The grid is Svelte Flow**, which pans, zooms and drags. `layout.ts` says where the cards go: one that was never moved stands
   in a column. Moving one card keeps the places of all, so nothing else jumps.
 - **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`).
@@ -208,6 +223,8 @@ first one opens, as Monaco is most of the page's size.
 - **All the packages `@codingame/monaco-vscode-…` have one version**, the one that `monaco-languageclient` asks for, and
   `vscode` is another name for one of them. Move them together.
 - **A document is a file** in VS Code's file system, which is in memory. A model made in another way is disposed by VS Code.
+- **What was sent shows until the map has it** (`ScriptEditor.text`). The map's own text is an older one until then, and to put
+  that in the document would move the caret and take the letters typed since.
 
 ## The terminal
 
@@ -215,15 +232,23 @@ A panel of tabs. Each has a shell, which the core runs, and a screen, which is x
 
 - **A shell starts once its screen is there** (`Terminals.start`), as it has to know how wide that is. What it prints before the
   core has answered is kept until then.
-- **It runs until its tab closes,** also while the panel is hidden or another map opens. A page that is loaded again ends those of
-  the page before, as it has no tabs for them.
+- **It runs until its tab closes,** also while the panel is hidden or another map opens. That map gets a shell of its own, once
+  the panel shows. A page that is loaded again ends those of the page before, as it has no tabs for them.
+- **The screen knows that Windows' console prints to it** (`windowsPty` in `xterm.ts`). Both have to take a larger panel alike, or
+  lines that were printed are lost.
 - **Only the app's window has shells.** In a browser the core says so.
 
 ## What is typed
 
-A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). A save, and opening
-another map, call `sendTyped` first, so nothing typed is lost. An editor of code does so with `typedText`, which also sends when
-it is left.
+A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). A save, opening
+another map, going to another page, a press on the map and choosing another thing call `sendTyped` first, so nothing typed is
+lost, or goes to what is chosen next. The arrows beside a number leave the focus where it is, so a `NumberBox` that they changed
+sends once anything else is pressed. An editor of code registers itself with `typedText`, which also sends when it is left, and
+the box of a new name in a tree with `renameBox`. What a box sends has to reach the core at once, with nothing awaited before it:
+the save is sent right after.
+
+A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
+the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.
 
 ## Texts
 

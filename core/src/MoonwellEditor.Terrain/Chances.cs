@@ -14,6 +14,9 @@ internal static class Chances
     // The number of any class, in the names of the random items that are dropped (YYI1) and for the page.
     private const int AnyClass = 8;
 
+    // The highest level that the file of placed units and items can hold, in three bytes.
+    private const int MostLevel = (1 << 23) - 1;
+
     /// <summary>The number of a type's id in the map's files; 0 for an empty one, which is none.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.NoType"/>: it is not an id.</exception>
     public static int IdOf(string id) => id.Length switch
@@ -62,7 +65,7 @@ internal static class Chances
                     pick.List.Select(each => new RandomUnitTableUnit { UnitId = IdOf(each.Id), Chance = Percent(each.Percent) }));
                 return own;
             default:
-                return new RandomUnitAny { Level = pick.Level, Class = Stored(pick.Class) };
+                return new RandomUnitAny { Level = Math.Clamp(pick.Level, -1, MostLevel), Class = Stored(pick.Class) };
         }
     }
 

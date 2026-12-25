@@ -5,9 +5,9 @@ import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
 import Plus from "@lucide/svelte/icons/plus";
 import SquareFunction from "@lucide/svelte/icons/square-function";
 import type {
-  BlockView,
   CardView,
   FunctionKind,
+  FunctionPlace,
   FunctionView,
   TreeItem,
   TriggerItemKind,
@@ -16,7 +16,6 @@ import type {
 import { type Icon, type MenuItem, t } from "../controls/index.ts";
 import { isScript } from "../scripts/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
-import { blockPlace } from "./functionActions.ts";
 import { spotOf } from "./functions.ts";
 
 /** What the user can make: a button above the tree, and an entry of the menus. One has a command too. */
@@ -141,21 +140,20 @@ export function functionMenu(
   ];
 }
 
-/** The menu of the title of a function's block. */
-export function blockMenu(
+/** The menu of the title of a list of functions: a trigger's own of a kind or, with its place, the block of a function. */
+export function listMenu(
   editor: TriggerEditor,
   trigger: number,
-  parent: FunctionView,
-  block: BlockView,
+  kind: FunctionKind,
+  place: FunctionPlace = {},
 ): MenuItem[] {
   const off = editor.readOnly;
   const { functions, copied } = editor;
-  const place = blockPlace(parent, block);
   return [
-    { name: addsName(block.kind), off, run: () => functions.askNew(trigger, block.kind, place) },
+    { name: addsName(kind), off, run: () => functions.askNew(trigger, kind, place) },
     {
       name: t("triggers.paste"),
-      off: off || copied !== block.kind,
+      off: off || copied !== kind,
       run: () => functions.paste(trigger, place),
     },
   ];

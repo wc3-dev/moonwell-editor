@@ -88,6 +88,29 @@ describe("the dialog for a function", () => {
     );
   });
 
+  it("adds one for an Enter that is held", async () => {
+    const { map } = await showCards(answers);
+    await add();
+    const text = (await dialog()).getByRole("textbox", { name: "Filter functions" });
+    await fireEvent.keyDown(text, { key: "Enter", repeat: true });
+    await dialog();
+    await fireEvent.keyDown(text, { key: "Enter" });
+    await noDialog();
+    // The focus is on the button again, which the key would press: jsdom does not.
+    const plus = screen.getAllByRole("button", { name: "New Action" })[0] as Element;
+    expect(await fireEvent.keyDown(plus, { key: "Enter", repeat: true })).toBe(false);
+    expect(await fireEvent.keyDown(plus, { key: "Enter" })).toBe(true);
+    expect(map.asked("addFunction")).toHaveLength(1);
+  });
+
+  it("leaves the cursor in the box when one is clicked, whose keys go on from it", async () => {
+    await showCards(answers);
+    await add();
+    await dialog();
+    // The browser moves the focus after the press, unless that is prevented.
+    expect(await fireEvent.pointerDown(await option("Unit - Kill"))).toBe(false);
+  });
+
   it("adds one with the button, or with a double click, and none when it is cancelled", async () => {
     const { map } = await showCards(answers);
     await add();
@@ -222,6 +245,37 @@ describe("the dialog for a parameter", () => {
     await fireEvent.change(box);
     await waitFor(() => expect(map.asked("setParameter")).toHaveLength(2));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
+  it("says nothing of a refused value once the one it holds is typed again", async () => {
+    const number = parameterOf("0/p0", { text: "2.00", kind: "value", value: "2", typed: "2" });
+    const { map, shown } = await showParameter(
+      number,
+      { value: true, pick: null },
+      { setParameter: () => refused("badTriggerValue", "Not a number.") },
+    );
+    const box = shown.getByRole<HTMLInputElement>("textbox", { name: "Value" });
+    await fireEvent.input(box, { target: { value: "soon" } });
+    await fireEvent.change(box);
+    await screen.findByText("Not a number.");
+    await fireEvent.input(box, { target: { value: "2" } });
+    await fireEvent.change(box);
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(map.asked("setParameter")).toHaveLength(1);
+  });
+
+  it("goes to the function that a typed name became", async () => {
+    const { shown, becomes } = await showParameter(nothing, { value: true, pick: null });
+    await click("button", "Value");
+    const order = functionOf("0/p0", "Order(smart)", { kind: "call" });
+    const more = { kind: "function", value: "String2OrderIdBJ" } as const;
+    becomes(parameterOf("0/p0", { ...more, text: "Order(smart)", function: order }));
+    const box = shown.getByRole("textbox", { name: "Value" });
+    await fireEvent.input(box, { target: { value: "smart" } });
+    await fireEvent.change(box);
+    await waitFor(() => expect(shown.queryByRole("textbox", { name: "Value" })).toBeNull());
+    const way = shown.getByRole("button", { name: "Function" });
+    expect(way.getAttribute("aria-pressed")).toBe("true");
   });
 
   it("finds an object by its name for a parameter that holds its id", async () => {
@@ -381,6 +435,41 @@ describe("the dialog for a variable", () => {
     await noDialog();
     const variable = { name: "Score", type: "integer", isArray: true, size: 12, initial: "3" };
     expect(map.asked("setVariable")).toEqual([{ id: 5, variable }]);
+  });
+
+  it("is saved by Enter in any of its boxes", async () => {
+    await showVariable();
+    // The browser presses the button of the form. jsdom does not.
+    const { type, form } = screen.getByRole<HTMLButtonElement>("button", { name: "Save" });
+    expect(type).toBe("submit");
+    expect(form?.contains(screen.getByRole("textbox", { name: "Name" }))).toBe(true);
+  });
+
+  it("takes no size that an array cannot have", async () => {
+    const { map, shown } = await showVariable({ ...count, isArray: true, size: 3 });
+    const size = shown.getByRole("spinbutton", { name: "Size" });
+    for (const value of ["2.5", "-5", "32768", "99999999999", ""]) {
+      await fireEvent.input(size, { target: { value } });
+      await save();
+      await aMoment();
+      await dialog();
+    }
+    expect(map.asked("setVariable")).toEqual([]);
+    await fireEvent.input(size, { target: { value: "32767" } });
+    await save();
+    await noDialog();
+    expect(map.asked("setVariable")).toMatchObject([{ variable: { size: 32767 } }]);
+  });
+
+  it("sends no size that was typed for one that is no array any more", async () => {
+    const { map, shown } = await showVariable({ ...count, isArray: true, size: 3 });
+    await fireEvent.input(shown.getByRole("spinbutton", { name: "Size" }), {
+      target: { value: "2.5" },
+    });
+    await fireEvent.click(shown.getByRole("checkbox", { name: "Array" }));
+    await save();
+    await noDialog();
+    expect(map.asked("setVariable")).toMatchObject([{ variable: { isArray: false, size: 1 } }]);
   });
 
   it("stays with what was typed when the core refuses it, and says why", async () => {

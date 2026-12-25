@@ -52,6 +52,8 @@ internal sealed class MadeMap : IDisposable
 
     public void Put(MapDoodads doodads) => Put(MapDoodads.FileName, Bytes(writer => writer.Write(doodads)));
 
+    public void Put(MapRegions regions) => Put(MapRegions.FileName, Bytes(writer => writer.Write(regions)));
+
     /// <summary>Puts units and items, numbered from 1 in their order.</summary>
     public void Put(params UnitData[] units)
     {

@@ -5,6 +5,7 @@ import {
   type ListOf,
   objectRules,
   part,
+  readings,
   type TreeEntry,
 } from "../bridge/index.ts";
 import type { Shell } from "../controls/index.ts";
@@ -93,7 +94,8 @@ export function iconPath(entry: TreeEntry): string {
   return entry.iconModes?.[settings.graphicsMode] ?? entry.icon;
 }
 
-/** The address of a picture of the game's, by its path; "" for none. */
+/** The address of a picture of the map's or the game's, by its path; "" for none. */
 export function iconAddress(path: string): string {
-  return path && address("assets", "icon", { path, mode: settings.graphicsMode });
+  if (!path) return "";
+  return `${address("assets", "icon", { path, mode: settings.graphicsMode })}&read=${readings()}`;
 }

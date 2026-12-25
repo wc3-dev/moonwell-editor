@@ -13,10 +13,13 @@ namespace MoonwellEditor.Triggers;
 public sealed record CardPlace(int X, int Y, bool Folded);
 
 /// <summary>
-/// The file with the cards' places. A map's trigger files have no room for them, so they are in a file of the editor's own,
-/// which the map lists among its imports. Nothing else depends on it: a map without it has its cards laid out anew.
+/// The file with the cards' places, and with what the script has when that is behind the triggers (<see cref="KeptTriggers"/>).
+/// A map's trigger files have no room for those, so they are in a file of the editor's own, which the map lists among its
+/// imports. Nothing else depends on it: a map without it has its cards laid out anew.
 /// </summary>
-/// <remarks>Its form is public: other versions of the editor read and write it.</remarks>
+/// <remarks>
+/// Its form is public: other versions of the editor read and write it. Keys are added, never renamed or taken away.
+/// </remarks>
 internal static class CardLayout
 {
     /// <summary>The file's name in the map.</summary>
@@ -26,37 +29,31 @@ internal static class CardLayout
     private const ImportedFileFlags OwnPath = ImportedFileFlags.UNK1 | ImportedFileFlags.UNK4 | ImportedFileFlags.UNK8;
 
     /// <summary>The places by the items' ids; none for a file that cannot be read.</summary>
-    public static ImmutableDictionary<int, CardPlace> Read(byte[]? bytes)
+    public static ImmutableDictionary<int, CardPlace> Read(byte[]? bytes) => Read(bytes, "cards", cards =>
     {
         var places = ImmutableDictionary.CreateBuilder<int, CardPlace>();
-        try
+        foreach (var card in cards.EnumerateObject())
         {
-            using var file = JsonDocument.Parse(bytes ?? "{}"u8.ToArray());
-            if (file.RootElement.TryGetProperty("cards", out var cards))
+            if (int.TryParse(card.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
             {
-                foreach (var card in cards.EnumerateObject())
-                {
-                    if (int.TryParse(card.Name, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
-                    {
-                        places[id] = new CardPlace(
-                            card.Value.GetProperty("x").GetInt32(),
-                            card.Value.GetProperty("y").GetInt32(),
-                            card.Value.GetProperty("folded").GetBoolean());
-                    }
-                }
+                places[id] = new CardPlace(
+                    card.Value.GetProperty("x").GetInt32(),
+                    card.Value.GetProperty("y").GetInt32(),
+                    card.Value.GetProperty("folded").GetBoolean());
             }
-        }
-        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException
-            or FormatException)
-        {
-            places.Clear();
         }
 
         return places.ToImmutable();
-    }
+    }) ?? ImmutableDictionary<int, CardPlace>.Empty;
 
-    /// <summary>The file for the places.</summary>
-    public static byte[] Write(ImmutableDictionary<int, CardPlace> places)
+    /// <summary>The triggers the script had when the file was written; null when it had the map's.</summary>
+    public static KeptTriggers? Kept(byte[]? bytes) => Read(bytes, "kept", kept => new KeptTriggers(
+        kept.GetProperty("triggers").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal),
+        kept.GetProperty("code").GetString(),
+        kept.GetProperty("script").GetString()!));
+
+    /// <summary>The file for the places, and for the triggers the script has when they are not the map's.</summary>
+    public static byte[] Write(ImmutableDictionary<int, CardPlace> places, KeptTriggers? kept = null)
     {
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
@@ -74,6 +71,21 @@ internal static class CardLayout
             }
 
             writer.WriteEndObject();
+            if (kept != null)
+            {
+                writer.WriteStartObject("kept");
+                writer.WriteString("script", kept.Script);
+                writer.WriteString("code", kept.Code);
+                writer.WriteStartArray("triggers");
+                foreach (var name in kept.Names.Order(StringComparer.Ordinal))
+                {
+                    writer.WriteStringValue(name);
+                }
+
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
+
             writer.WriteEndObject();
         }
 
@@ -95,6 +107,22 @@ internal static class CardLayout
 
         files.Files.Add(new ImportedFile { Flags = OwnPath, FullPath = FileName });
         return Bytes(files);
+    }
+
+    // Something of the file; null when it is not there or has another form.
+    private static T? Read<T>(byte[]? bytes, string key, Func<JsonElement, T> read)
+        where T : class
+    {
+        try
+        {
+            using var file = JsonDocument.Parse(bytes ?? "{}"u8.ToArray());
+            return file.RootElement.TryGetProperty(key, out var value) ? read(value) : null;
+        }
+        catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException
+            or FormatException)
+        {
+            return null;
+        }
     }
 
     private static ImportedFiles? ReadImports(byte[] bytes)

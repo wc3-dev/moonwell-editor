@@ -118,7 +118,7 @@ public static class Samples
             await page.Ask("terrain.changes", new { since = 3, mode = "de" });
             await page.Ask("terrain.place", new
             {
-                kind = "startLocation", typeId = "sloc", owner = 0, spots = new[] { new { x = 128, y = 128 } },
+                kind = "startLocation", typeId = "sloc", owner = 1, spots = new[] { new { x = 128, y = 128 } },
             });
             await page.Ask("terrain.changes", new { since = 4, mode = "de" });
             await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 256, top = 128 });

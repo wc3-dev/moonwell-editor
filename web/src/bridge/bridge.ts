@@ -72,9 +72,10 @@ class Line {
         return;
       }
       const id = ++this.#lastId;
+      // First, so that nobody who hears that the page waits can keep it from the core.
+      this.connection.send(JSON.stringify({ id, command, args }));
       this.#waiting.set(id, { resolve, reject });
       this.#tellWaiting();
-      this.connection.send(JSON.stringify({ id, command, args }));
     });
   }
 

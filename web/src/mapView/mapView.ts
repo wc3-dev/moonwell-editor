@@ -100,7 +100,8 @@ export class MapView {
   readonly attach = (holder: HTMLElement): (() => void) => {
     const sized = new ResizeObserver(() => this.#fit());
     holder.append(this.canvas);
-    sized.observe(this.canvas);
+    // Its size in the screen's pixels: on a screen of another scale nothing else is another.
+    sized.observe(this.canvas, { box: "device-pixel-content-box" });
     this.#attached = true;
     this.#fit();
     this.#redraw();
@@ -115,20 +116,29 @@ export class MapView {
 
   /**
    * Shows a map as the core has it now. The camera starts over player 1's start location, else the map's middle, and stays
-   * where it is when the map is the one it is over already. What has been loaded of that one stays too, unless it is in
-   * another mode or tileset now, and so does what is chosen on it.
+   * where it is when the map is the one it is over already. What is chosen on that one stays too, and what has been loaded
+   * of it, unless it was read from disk again, or has another mode, tileset, water or light now.
    * @param map Which map it is.
    * @param ground The scene's ground, as the core gives its bytes.
+   * @param again Whether it was read from disk since it was shown last: its own files may be others.
    */
-  show(map: string, scene: Scene, ground: ArrayBuffer, things: readonly PlacedThing[]): void {
+  show(
+    map: string,
+    scene: Scene,
+    ground: ArrayBuffer,
+    things: readonly PlacedThing[],
+    again = false,
+  ): void {
     const terrain = readTerrain(ground, scene.left, scene.bottom);
     const before = map === this.#map ? this.#shown : null;
     const now = { scene, terrain, things: byNumber(things) };
+    // What the renderer takes once, when it is made.
     const looks = ({
-      scene: { mode, tileset },
+      scene: { mode, tileset, water, lights },
       terrain: { columns },
-    }: Pick<Shown, keyof typeof now>) => [mode, tileset, columns > 0].join();
-    const kept = before !== null && looks(before) === looks(now);
+    }: Pick<Shown, keyof typeof now>) =>
+      JSON.stringify([mode, tileset, columns > 0, water, lights]);
+    const kept = before !== null && !again && looks(before) === looks(now);
     const sameSize =
       before?.terrain.columns === terrain.columns && before.terrain.rows === terrain.rows;
     const shown = kept ? before : { ...this.#empty, layers: this.#layers, ...before };

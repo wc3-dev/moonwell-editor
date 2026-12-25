@@ -47,6 +47,8 @@ export class DrawnMap {
 
   #wanted: Wanted | null = null;
   #taken: Taken | null = null;
+  /** The map as it was read from disk when the view last got the whole of it. */
+  #read: MapInfo | null = null;
   /** The asking under way; null when all that is wanted is there. */
   #asking: Promise<void> | null = null;
 
@@ -116,7 +118,8 @@ export class DrawnMap {
       const ground = await bytes("terrain", "ground", { number: scene.ground });
       const all = await things;
       if (late()) return false;
-      view.show(info.path, scene, ground, all);
+      view.show(info.path, scene, ground, all, info !== this.#read);
+      this.#read = info;
       this.graphics = view.graphics;
       this.scenes++;
       return true;

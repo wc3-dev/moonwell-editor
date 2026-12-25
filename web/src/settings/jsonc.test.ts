@@ -69,6 +69,17 @@ describe("lineOfKey", () => {
   it("counts the same after a byte order mark", () => {
     expect(lineOfKey('\uFEFF{\n  "a": 1,\n  "b": 2\n}', "b")).toBe(3);
   });
+
+  it("is the line of the last of a key written twice, which is the one that counts", () => {
+    expect(lineOfKey('{\n  "a": 1,\n  "a": 2\n}', "a")).toBe(3);
+  });
+
+  it("is of the object asked for, and not of another that has the key too", () => {
+    const text = '{\n  "a": 1,\n  "in": {\n    "a": 2\n  },\n  "list": [\n    { "a": 3 }\n  ]\n}';
+    expect(lineOfKey(text, "a")).toBe(2);
+    expect(lineOfKey(text, "a", ["in"])).toBe(4);
+    expect(lineOfKey(text, "in", ["in"])).toBeUndefined();
+  });
 });
 
 describe("isBlank", () => {

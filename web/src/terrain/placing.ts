@@ -5,6 +5,7 @@
 import {
   type Brush,
   groundRules,
+  type MapRect,
   type PlacedThing,
   type PlaceSpot,
   type PlaceType,
@@ -132,6 +133,10 @@ export function seeded(seed: number): Random {
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
 }
+
+/** Whether a spot is on the map: the core places nothing off it. */
+export const isOn = ({ left, bottom, right, top }: MapRect, { x, y }: Spot): boolean =>
+  x >= left && x <= right && y >= bottom && y <= top;
 
 /** Whether a thing of a type would stand on one of those already put down. */
 export function crowded(type: PlaceType, spots: readonly Spot[], { x, y }: Spot): boolean {

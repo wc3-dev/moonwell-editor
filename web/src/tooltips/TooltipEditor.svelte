@@ -5,6 +5,7 @@
  * The icon, the key and the costs show, and are edited in their fields. The fields' name, id and length are at the bottom,
  * for the text under the mouse or the cursor, where they cover nothing (mdlsvensson, 2026-10-29).
  */
+import { untrack } from "svelte";
 import type { FieldView, NewValue, ObjectView } from "../bridge/index.ts";
 import { Dialog, DialogButton, t } from "../controls/index.ts";
 import { Picture } from "../lists/index.ts";
@@ -23,6 +24,8 @@ import { type Box, boxesOf, costsOf, iconOf } from "./tooltip.ts";
 
 type Props = {
   object: ObjectView;
+  /** The level that shows, from 1. An object with fewer shows its last. */
+  level?: number;
   /** An ability as the map has it; null until it is there. */
   abilityOf: (id: string) => ObjectView | null;
   /** Sets fields of the object as one edit. Gives why it was refused, or null. */
@@ -30,11 +33,12 @@ type Props = {
   onclose: () => void;
 };
 
-let { object, abilityOf, set, onclose }: Props = $props();
+let { object, level: asked = $bindable(1), abilityOf, set, onclose }: Props = $props();
 
-let level = $state(1);
+const level = $derived(Math.min(asked, Math.max(1, object.levels)));
 const drafts = new Drafts((values) => set(values));
-const boxes = $derived(boxesOf(object, level));
+const opened = untrack(() => object);
+const boxes = $derived(boxesOf(object, level, opened));
 
 const own = $derived(sourceOf(object));
 // A unit's and an item's text can name the values of its abilities too (mdlsvensson, 2026-10-29).
@@ -156,7 +160,9 @@ async function close(): Promise<void> {
       <InsertValue source={own} {level} oninsert={(code) => active?.insert(code)} />
     {/if}
     {#if object.levels > 1}
-      <div class="ml-auto"><LevelPicker bind:level levels={object.levels} /></div>
+      <div class="ml-auto">
+        <LevelPicker bind:level={() => level, (next) => (asked = next)} levels={object.levels} />
+      </div>
     {/if}
   </div>
 

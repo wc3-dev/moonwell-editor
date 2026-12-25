@@ -2,6 +2,7 @@ using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
+using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
@@ -247,12 +248,16 @@ public sealed class ThingEditsTests
         Assert.Equal(3, Assert.IsType<RandomUnitAny>(saved.Single(each => each.TypeId.ToRawcode() == "uDNR").RandomData).Level);
         Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => map.Place(ThingKind.Unit, "zzzz", x, y)).Code);
 
-        // One goes to no player who has one, and to no neutral one.
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 0)));
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 27)));
-        Assert.Equal(1, map.Terrain.Properties(start).Owner);
-        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 9)));
-        Assert.Equal(9, map.Terrain.Properties(start).Owner);
+        // One goes to no player who has one, to no neutral one and to none that the map does not have.
+        foreach (var player in new[] { 0, 27, 9 })
+        {
+            map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], player)));
+            Assert.Equal(1, map.Terrain.Properties(start).Owner);
+        }
+
+        map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs([map.State.StartOf(3)!.Value])));
+        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([start], 3)));
+        Assert.Equal(3, map.Terrain.Properties(start).Owner);
     }
 
     // In the file a placed item's class is one more than in the name of a random item that is dropped, and 0 is any (seen in the
@@ -291,6 +296,116 @@ public sealed class ThingEditsTests
         Assert.All(players, player => Assert.NotEqual("", player.Name));
     }
 
+    // World Editor had 12 players before 1.29 (seen in 67 maps from then, 2026-12-25).
+    [Fact]
+    public void An_old_maps_neutral_units_are_the_neutral_players_and_have_its_own_numbers_in_its_file()
+    {
+        using var map = Old(TestGame.Export, [.. new[] { 12, 15, 3, 24 }.Select(owner => Unit("hfoo", owner)), Unit("ratf", 15, hero: 0)]);
+
+        // The last footman is as this editor saved a hostile one in such a map until 2026-12-25.
+        Assert.Equal([24, 27, 3, 24, -1], map.Things().Select(thing => thing.Owner));
+        Assert.Equal([24, 27, 3, 24, -1], map.Things().Select(thing => thing.Player));
+
+        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([1], PlayerRules.NeutralPassive)));
+        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([3], PlayerRules.NeutralHostile)));
+        map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Item, "ratf", 0, [new PlaceSpot(0, 0)])));
+        map.Map.Save();
+
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(map.Folder, "war3mapUnits.doo")));
+        Assert.Equal([15, 15, 12, 12, 15, 15], reader.ReadMapUnits().Units.Select(unit => unit.OwnerId));
+        Assert.Equal([27, 27, 24, 24, -1, -1], map.Things().Select(thing => thing.Owner));
+        Assert.Throws<RefusedException>(() => map.Terrain.Do(edit =>
+            ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, "hfoo", 12, [new PlaceSpot(0, 0)]))));
+    }
+
+    // The map is from War3Net, which names no World Editor.
+    [Fact]
+    public void The_neutral_units_of_a_map_from_another_program_keep_their_numbers()
+    {
+        using var map = new MadeMap(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
+
+        map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, "hfoo", 24, [new PlaceSpot(0, 0)])));
+        map.Map.Save();
+
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(map.Folder, "war3mapUnits.doo")));
+        Assert.Equal([24, 24, 27], reader.ReadMapUnits().Units.Select(unit => unit.OwnerId).Where(owner => owner > 11).Order());
+    }
+
+    [Fact]
+    public void What_a_failed_save_wrote_is_taken_back_by_the_next_when_it_was_undone()
+    {
+        using var map = new MadeMap(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
+        var (units, regions) = (Path.Combine(map.Folder, "war3mapUnits.doo"), Path.Combine(map.Folder, "war3map.w3r"));
+        var before = File.ReadAllBytes(units);
+        map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, "hfoo", 0, [new PlaceSpot(0, 0)])));
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64)));
+        using (File.Open(regions, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.Throws<RefusedException>(() => map.Map.Save());
+        }
+
+        Assert.NotEqual(before, File.ReadAllBytes(units));
+        Assert.True(map.Map.Undo());
+        Assert.True(map.Map.Undo());
+        map.Map.Save();
+
+        Assert.Equal(before, File.ReadAllBytes(units));
+        Assert.False(map.Map.State().Dirty);
+    }
+
+    [InstallFact]
+    public void An_old_maps_shops_have_their_marks_on_the_minimap()
+    {
+        using var map = Old(TestGame.Install, Unit("ngme", 15), Unit("ngme", 3));
+
+        Assert.Equal(PreviewIconType.NeutralBuilding, Assert.Single(Minimap.MarksOf(map.Terrain.State)).IconType);
+    }
+
+    // World Editor adds 0x10000 to the owner's number of a night elf building that is placed uprooted.
+    [Fact]
+    public void An_uprooted_building_belongs_to_a_player_and_stays_uprooted()
+    {
+        const int Uprooted = 0x10000;
+        using var map = With(TestGame.Export, Unit("Hpal", Uprooted | 1));
+        var thing = Assert.Single(map.Things());
+        Assert.Equal((1, 1), (thing.Owner, thing.Player));
+        Assert.Equal(1, map.Terrain.Properties(thing.Number).Owner);
+
+        map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([thing.Number], 2)));
+        Assert.Equal(Uprooted | 2, ((UnitData)map.Terrain.State.Need(thing.Number)).OwnerId);
+
+        map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([thing.Number], new ThingValues(Owner: 3))));
+        Assert.Equal(Uprooted | 3, ((UnitData)map.Terrain.State.Need(thing.Number)).OwnerId);
+    }
+
+    [Fact]
+    public void An_ability_a_hero_has_not_learnt_stays_so()
+    {
+        var hero = Unit("Hpal", 0);
+        hero.AbilityData.Add(new ModifiedAbilityData { AbilityId = "AHhb".FromRawcode() });
+        using var map = With(TestGame.Export, hero);
+        var number = Assert.Single(map.Things()).Number;
+        var before = map.Terrain.Properties(number).Abilities;
+        Assert.Equal([new HeldAbility("AHhb", false, 0)], before);
+
+        map.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([number], new ThingValues(Abilities: before))));
+
+        Assert.Equal(before, map.Terrain.Properties(number).Abilities);
+        Assert.False(map.Map.State().CanUndo);
+    }
+
+    // World Editor takes any number of them, and the page gets one of each.
+    [InstallFact]
+    public void A_type_with_too_many_variations_is_shown_with_the_first()
+    {
+        using var map = With(TestGame.Install);
+        map.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bvar", 0, "2147483647")]);
+
+        var tree = map.Terrain.PlaceType(new PlaceTypeArgs(GraphicsMode.Sd, ThingKind.Destructable, "LTlt", 0));
+
+        Assert.Equal(ObjectRules.MostLevels, tree.Samples.Count);
+    }
+
     [InstallFact]
     public void A_units_properties_reach_its_file_and_an_undo_gives_back_the_old_ones()
     {
@@ -302,7 +417,8 @@ public sealed class ThingEditsTests
 
         map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([number], new ThingValues(
             Facing: 45, Health: 50, Mana: 10, Level: 5, Strength: 30, Color: 3, Acquisition: -2,
-            Items: [new HeldItem(1, "ratf"), new HeldItem(9, "ratf"), new HeldItem(2, "")], Abilities: [new HeldAbility("AHhb", false, 2)],
+            Items: [new HeldItem(1, "ratf"), new HeldItem(9, "ratf"), new HeldItem(2, "")],
+            Abilities: [new HeldAbility("AHhb", false, 2), new HeldAbility("", false, 1)],
             Drops: [new DropSet([new Chance("ratf", 100)]), new DropSet([])]))));
 
         map.Map.Save();
@@ -310,7 +426,7 @@ public sealed class ThingEditsTests
         Assert.Equal((50, 10, 5, 30), (saved.HP, saved.MP, saved.HeroLevel, saved.HeroStrength));
         Assert.Equal((3, -2f), (saved.CustomPlayerColorId, saved.TargetAcquisition));
         Assert.Equal((1, "ratf"), (Assert.Single(saved.InventoryData).Slot, saved.InventoryData[0].ItemId.ToRawcode()));
-        Assert.Equal(("AHhb", 2), (saved.AbilityData[0].AbilityId.ToRawcode(), saved.AbilityData[0].HeroAbilityLevel));
+        Assert.Equal(("AHhb", 2), (Assert.Single(saved.AbilityData).AbilityId.ToRawcode(), saved.AbilityData[0].HeroAbilityLevel));
         Assert.Equal("ratf", Assert.Single(saved.ItemTableSets).Items[0].ItemId.ToRawcode());
         Assert.Equal(MathF.PI / 4, saved.Rotation, 4);
         Assert.True(map.Map.Undo());
@@ -351,6 +467,7 @@ public sealed class ThingEditsTests
             return (file.SubVersion, info.MapFlags.HasFlag(MapFlags.RequiresExpansion), unit.HeroStrength, unit.MapItemTableId);
         }
 
+        map.Do(edit => MapTables.Set(edit, new MapTables([new ItemTable(0, "Table", [])], [])));
         var number = map.Place(ThingKind.Unit, type, 0, 0);
         Assert.Equal((MapWidgetsSubVersion.v9, false, 0, -1), Saved());
 
@@ -414,6 +531,7 @@ public sealed class ThingEditsTests
         var tree = map.Place(ThingKind.Destructable, "LTlt", x, y);
         DoodadState State() => ((DoodadData)map.State.Things.Find(tree)!).State;
         void Set(ThingValues values) => map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([tree], values)));
+        map.Do(edit => MapTables.Set(edit, new MapTables([new ItemTable(0, "Table", [])], [])));
 
         Set(new ThingValues(Drops: [new DropSet([new Chance("ratf", 100)])]));
         Assert.Equal((DoodadState)0, State());
@@ -422,6 +540,83 @@ public sealed class ThingEditsTests
         Assert.Empty(map.Terrain.Properties(tree).Drops);
         Set(new ThingValues(DropTable: -1));
         Assert.Equal(DoodadState.Normal, State());
+        Set(new ThingValues(DropTable: 0));
+        map.Do(edit => MapTables.Set(edit, new MapTables([], [])));
+        Assert.Equal(DoodadState.Normal, State());
+    }
+
+    // The game makes a doodad itself, unless its file marks it as the script's. An earlier version of the editor gave drops to all
+    // that was selected.
+    [Fact]
+    public void Only_units_and_destructables_are_given_items_to_drop_and_anything_can_lose_them()
+    {
+        using var made = new MadeMap(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
+        var all = made.Terrain.State.Things.All.Keys.ToList();
+        DropSet[] drops = [new DropSet([new Chance("ratf", 100)])];
+        void Set(ThingValues values) => made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs(all, values)));
+        IEnumerable<ThingKind> KindsThatDrop() => all.Select(made.Terrain.Properties)
+            .Where(thing => thing.Drops.Count > 0 || thing.DropTable >= 0).Select(thing => thing.Kind).Distinct().Order();
+        IEnumerable<DoodadData> Scripts() => all.Select(made.Terrain.State.Things.Find).OfType<DoodadData>().Where(ScriptMade.Is);
+        made.Terrain.Do(edit => MapTables.Set(edit, new MapTables([new ItemTable(0, "Table", drops)], [])));
+
+        Assert.All([new ThingValues(Drops: drops), new ThingValues(DropTable: 0)], values =>
+        {
+            Set(values);
+            Assert.Equal([ThingKind.Unit, ThingKind.Destructable], KindsThatDrop());
+            Assert.Equal("LTlt", Assert.Single(Scripts()).TypeId.ToRawcode());
+        });
+
+        made.Terrain.Do(edit => ThingEdits.Each(edit, all, thing =>
+        {
+            thing.MapItemTableId = thing.MapItemTableId < 0 ? 0 : -1;
+            thing.ItemTableSets.AddRange(thing.MapItemTableId < 0 ? Chances.SetsOf(drops) : []);
+            Properties.Mark(thing);
+        }));
+        Assert.Equal(5, KindsThatDrop().Count());
+        Set(new ThingValues(DropTable: -1, Drops: []));
+        Assert.Empty(KindsThatDrop());
+        Assert.Empty(Scripts());
+    }
+
+    // An earlier version of the editor saved a map so: a doodad that was selected with a tree had the tree's drops too, and was
+    // marked as the script's to make, which can only make the tree. In the game it was missing.
+    [Fact]
+    public void A_doodad_that_was_given_items_to_drop_has_none_and_any_save_gives_it_back_to_the_game()
+    {
+        using var made = WithDropsOnAll(out var before);
+        IEnumerable<string> Dropping() => made.Terrain.State.Things.All.Values.OfType<DoodadData>()
+            .Where(each => each.Drops() && ScriptMade.Is(each)).Select(each => each.TypeId.ToRawcode());
+
+        Assert.Equal(["LTlt", "D0ZZ"], Dropping()); // the last is of a type that is not there
+        Assert.Equal((false, 0), (made.Map.State().Dirty, made.Terrain.Changes()));
+
+        made.Objects.Set(ObjectKind.Unit, "hfoo", [new NewValue("uhpm", 0, "500")]);
+        Assert.Equal(["war3map.w3u", MapDoodads.FileName], made.Map.Save().Written);
+
+        const DoodadState TheGames = DoodadState.Normal | DoodadState.WithZ;
+        var saved = Placed(made).Doodads;
+        Assert.Equal([DoodadState.WithZ, TheGames, DoodadState.WithZ, TheGames], saved.Select(each => each.State));
+        Assert.Equal([true, false, true, false], saved.Select(each => each.Drops()));
+        Assert.Equal(before.Select(each => (each.TypeId, each.Position)), saved.Select(each => (each.TypeId, each.Position)));
+        Assert.False(made.Map.State().Dirty);
+        made.Terrain.Do(edit => ThingEdits.Remove(edit, new ThingsArgs([1])));
+        Assert.Equal([MapDoodads.FileName], made.Map.Save().Written);
+        Assert.Empty(made.Map.Save().Written);
+    }
+
+    [Fact]
+    public void Doodads_that_World_Editor_saved_since_they_were_read_are_not_written_over()
+    {
+        using var made = WithDropsOnAll(out _);
+        Assert.NotEmpty(made.Terrain.State.Things.All);
+        var other = Placed(made);
+        other.Doodads.Clear();
+        made.Put(other);
+
+        made.Objects.Set(ObjectKind.Unit, "hfoo", [new NewValue("uhpm", 0, "500")]);
+
+        Assert.Equal(["war3map.w3u"], made.Map.Save().Written);
+        Assert.Empty(Placed(made).Doodads);
     }
 
     [InstallFact]
@@ -464,5 +659,63 @@ public sealed class ThingEditsTests
             Assert.Equal(count, map.State.Things.All.Count);
             return (Record.Exception(() => map.Place(ThingKind.Unit, "hfoo", 0, 0)) as RefusedException)?.Code;
         }
+    }
+
+    // With a hero level of 0 it is an item.
+    private static UnitData Unit(string type, int owner, int hero = 1) => new()
+    {
+        TypeId = type.FromRawcode(),
+        SkinId = type.FromRawcode(),
+        Scale = Vector3.One,
+        OwnerId = owner,
+        HeroLevel = hero,
+        CustomPlayerColorId = -1,
+        RandomData = new RandomUnitAny { Level = 1 },
+    };
+
+    // A small map with nothing on it but these, last saved with World Editor 1.28.
+    private static MadeMap Old(GameData game, params UnitData[] units)
+    {
+        var map = With(game, units);
+        using var reader = new BinaryReader(new MemoryStream(File.ReadAllBytes(Path.Combine(map.Folder, "war3map.w3i"))));
+        var info = reader.ReadMapInfo();
+        info.EditorVersion = (EditorVersion)6059;
+        map.Put(info);
+        return map;
+    }
+
+    // A small map with nothing on it but these.
+    private static MadeMap With(GameData game, params UnitData[] units)
+    {
+        var map = new MadeMap(game, "small-terrain") { GameFiles = new NoGameFiles() };
+        map.Put(units);
+        map.Put(Array.Empty<DoodadData>());
+        return map;
+    }
+
+    // The small map with a second doodad, all marked as the script's: every other one drops an item of its own, the rest what a
+    // table has.
+    private static MadeMap WithDropsOnAll(out IReadOnlyList<DoodadData> doodads)
+    {
+        var made = new MadeMap(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
+        var file = Placed(made);
+        file.Doodads.Add(Copies.Of(file.Doodads[1]));
+        foreach (var (at, each) in file.Doodads.Index())
+        {
+            var own = at % 2 == 0;
+            each.State = DoodadState.WithZ;
+            each.MapItemTableId = own ? -1 : 0;
+            each.ItemTableSets.AddRange(own ? Chances.SetsOf([new DropSet([new Chance("ratf", 100)])]) : []);
+        }
+
+        made.Put(file);
+        doodads = file.Doodads;
+        return made;
+    }
+
+    private static MapDoodads Placed(MadeMap map)
+    {
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(map.Folder, MapDoodads.FileName)));
+        return reader.ReadMapDoodads();
     }
 }

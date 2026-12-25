@@ -130,6 +130,38 @@ public sealed class ParameterChoicesTests
         Assert.Empty(none);
     }
 
+    [InstallFact]
+    public void What_the_installs_maps_have_typed_in_can_be_typed_in()
+    {
+        var typed = 0;
+        var wrong = new ConcurrentBag<string>();
+        Parallel.ForEach(InstallMaps.All.Concat(InstallMaps.Campaigns), map =>
+        {
+            var state = TriggerDocument.Read(InstallMaps.Open(map).Read, Catalog).State;
+            foreach (var function in state.Live.OfType<TriggerDefinition>().SelectMany(trigger => trigger.Functions).SelectMany(In))
+            {
+                foreach (var (index, parameter) in function.Parameters.Index())
+                {
+                    var type = ParameterTypes.Of(Catalog, state, function, index);
+                    if (parameter is { Type: TriggerFunctionParameterType.String, Value.Length: > 0 } && ParameterTypes.TakesValue(Catalog, type))
+                    {
+                        Interlocked.Increment(ref typed);
+                        if (!ParameterTypes.IsValue(Catalog, type, parameter.Value))
+                        {
+                            wrong.Add($"{type}: {parameter.Value}");
+                        }
+                    }
+                }
+            }
+        });
+
+        Assert.True(typed > 100_000);
+        Assert.Empty(wrong.Distinct());
+
+        static IEnumerable<TriggerFunction> In(TriggerFunction function) => function.Parameters
+            .Select(parameter => parameter.Function).OfType<TriggerFunction>().Concat(function.ChildFunctions).SelectMany(In).Prepend(function);
+    }
+
     // World Editor saved all of these, so the page has to offer them too. Two maps have values from before their types had
     // names for them.
     [InstallFact]

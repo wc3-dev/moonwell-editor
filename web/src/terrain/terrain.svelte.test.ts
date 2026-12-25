@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
 import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
 import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
+import { kindSwitched } from "./layers.ts";
 
 let desk: Desk;
 const open = async (given: Given = {}) => {
@@ -73,6 +74,22 @@ describe("what is chosen", () => {
     expect(chosen.region?.name).toBe("Gate");
     await desk.changed({ regions: [] });
     expect(chosen.mark).toBeNull();
+  });
+
+  it("is nothing that does not show, until it shows again", async () => {
+    const things = [footman(), footman({ number: 2, kind: "item", typeId: "ratf" })];
+    const { editor } = await open({ things });
+    const { chosen } = editor;
+    const circles = vi.spyOn(editor.view, "choose");
+    editor.use("select");
+    chosen.choose([1, 2]);
+    editor.layers = kindSwitched(editor.layers, "unit");
+    flushSync();
+    expect(circles).toHaveBeenLastCalledWith([2]);
+    editor.remove();
+    await vi.waitFor(() => expect(desk.sent).toEqual([["remove", { numbers: [2] }]]));
+    editor.layers = kindSwitched(editor.layers, "unit");
+    expect(chosen.numbers).toEqual([1, 2]);
   });
 
   it("is let go when another map opens", async () => {

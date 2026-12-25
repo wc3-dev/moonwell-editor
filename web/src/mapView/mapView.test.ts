@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlacedThing, Scene, TerrainChanges } from "../bridge/index.ts";
 import { allLayers } from "./layers.ts";
 import { MapView } from "./mapView.ts";
 import type { Changed, Shown } from "./shown.ts";
-import { cameraMark, footman, regionMark, terrainBytes } from "./testing.ts";
+import { cameraMark, fakeScreen, footman, regionMark, terrainBytes } from "./testing.ts";
 
 /** Stands in for what draws: it says what it was made with, and what it was told since. */
 type Drawer = {
@@ -175,6 +175,26 @@ describe("what is drawn", () => {
     expect(drawer().shown.marked).toBeNull();
   });
 
+  it("is loaded anew when the map was read again, or has another water or light", () => {
+    const water = { tint: -1 } as Scene["water"];
+    const lights = { sky: "" } as Scene["lights"];
+    view.show("A", flat({ water, lights }), ground, []);
+    view.mark({ kind: "region", number: 1 });
+    view.move({ ...view.camera, x: 40 });
+    view.show("A", flat({ water: { ...water }, lights: { ...lights } }), ground, []);
+    expect(drawers).toHaveLength(1);
+    const blue = { ...water, tint: 0xff0000ff };
+    view.show("A", flat({ water: blue, lights }), ground, []);
+    expect(drawers).toHaveLength(2);
+    const night = { ...lights, sky: "night.dds" };
+    view.show("A", flat({ water: blue, lights: night }), ground, []);
+    expect(drawers).toHaveLength(3);
+    view.show("A", flat({ water: blue, lights: night }), ground, [], true);
+    expect(drawers).toHaveLength(4);
+    expect(drawer().shown.marked).toEqual({ kind: "region", number: 1 });
+    expect(at()).toEqual([40, 256]);
+  });
+
   it("is the same after the graphics context was lost, with every change since the map was opened", () => {
     const scene = flat();
     const layers = { ...allLayers, water: false };
@@ -239,6 +259,19 @@ describe("what is drawn", () => {
 
 describe("in a page", () => {
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("is as sharp as the screen, also once the window is on one of another scale", () => {
+    const moveTo = fakeScreen();
+    vi.spyOn(view.canvas, "clientWidth", "get").mockReturnValue(300);
+    vi.spyOn(view.canvas, "clientHeight", "get").mockReturnValue(200);
+    view.attach(document.createElement("div"));
+    expect([view.canvas.width, view.canvas.height]).toEqual([300, 200]);
+    moveTo(1.5);
+    expect([view.canvas.width, view.canvas.height]).toEqual([450, 300]);
+  });
 
   it("draws only while the page shows, and keeps what it has loaded", async () => {
     const holder = document.createElement("div");

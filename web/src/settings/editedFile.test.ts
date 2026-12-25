@@ -168,6 +168,16 @@ describe("the page's own write that comes back", () => {
     expect(file.values).toEqual({ a: 1 });
   });
 
+  test("stands for every write before it when only the last of a few comes back", () => {
+    file.take("{}");
+    for (const a of [1, 2, 1]) file.change({ a });
+    const [, two, last] = written() as [string, string, string];
+    file.take(last);
+    // Nothing of the page's is on its way any more, so this one is somebody else's.
+    file.take(two);
+    expect(file.values).toEqual({ a: 2 });
+  });
+
   test("is somebody else's after a text from outside", () => {
     file.take("{}");
     file.change({ a: 1 });

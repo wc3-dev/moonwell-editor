@@ -59,8 +59,9 @@ public sealed class MapFolder : IMapStore
     public string? WriteProblem(string name) => null;
 
     /// <summary>
-    /// Writes files: each one is written to a temporary file first, which then replaces the old one. Null bytes delete
-    /// the file (nothing happens when it is not there). The stamp is not checked (see <see cref="IMapStore.Write"/>).
+    /// Writes files: each one is written to a temporary file first, which then replaces the old one, or is deleted when it
+    /// cannot. Null bytes delete the file (nothing happens when it is not there). The stamp is not checked (see
+    /// <see cref="IMapStore.Write"/>).
     /// </summary>
     public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
     {
@@ -76,8 +77,16 @@ public sealed class MapFolder : IMapStore
             }
 
             var temporary = path + ".writing";
-            File.WriteAllBytes(temporary, bytes);
-            File.Move(temporary, path, true);
+            try
+            {
+                File.WriteAllBytes(temporary, bytes);
+                File.Move(temporary, path, true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                TryDelete(temporary);
+                throw;
+            }
         }
     }
 
@@ -92,6 +101,18 @@ public sealed class MapFolder : IMapStore
     {
         var file = new FileInfo(path);
         return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}:{file.Length}" : "missing";
+    }
+
+    // One that cannot be deleted either is left: what went wrong before is what the user should hear of.
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     // A file of this folder: the name must be a plain file name, never a path that leaves the folder.

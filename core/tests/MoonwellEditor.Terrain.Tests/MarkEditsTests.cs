@@ -1,5 +1,7 @@
+using System.Text;
 using MoonwellEditor.Bridge;
 using War3Net.Build.Audio;
+using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 
 namespace MoonwellEditor.Terrain.Tests;
@@ -43,6 +45,34 @@ public sealed class MarkEditsTests
         Assert.Equal("Region 001", Region(Set(new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64))).Name);
         drawn.Follow();
         drawn.AssertWhole();
+    }
+
+    // The triggers know both by the same name.
+    [Theory]
+    [InlineData("Region 000")]
+    [InlineData("Region_000")]
+    [InlineData("Region-000")]
+    public void A_region_is_drawn_beside_one_with_the_default_name(string name)
+    {
+        using var map = Small();
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64, Name: name)));
+
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 128, Bottom: 0, Right: 192, Top: 64)));
+
+        Assert.Equal("Region 001", RegionMark.Of(map.Terrain.State.Regions)[^1].Name);
+    }
+
+    [Theory]
+    [InlineData("Camera 001")]
+    [InlineData("Camera_001")]
+    public void A_camera_is_made_beside_one_with_the_default_name(string name)
+    {
+        using var map = Small();
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetCameraArgs(X: 0, Y: 0, Name: name)));
+
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetCameraArgs(X: 64, Y: 0)));
+
+        Assert.Equal("Camera 002", map.Terrain.State.Cameras.All.Values.Last().Name);
     }
 
     [InstallFact]
@@ -116,6 +146,75 @@ public sealed class MarkEditsTests
         Assert.Equal(["gg_snd_Wind"], made.Terrain.Sounds());
     }
 
+    // As one that a later World Editor writes in another format, or a damaged one.
+    [Fact]
+    public void A_sound_file_that_cannot_be_read_has_no_sounds()
+    {
+        var sounds = new MapSounds(MapSoundsFormatVersion.v1)
+        {
+            Sounds = { new Sound { Name = "gg_snd_Wind", FilePath = @"Sound\Ambient\Wind.wav", EaxSetting = "" } },
+        };
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true))
+        {
+            writer.Write(sounds);
+        }
+
+        var file = stream.ToArray();
+        using var map = Small();
+        map.Put(MapSounds.FileName, file);
+        Assert.Equal(["gg_snd_Wind"], map.Terrain.Sounds());
+
+        foreach (byte version in new byte[] { 4, 255 })
+        {
+            file[0] = version;
+            map.Put(MapSounds.FileName, file);
+            Assert.Empty(map.Terrain.Sounds());
+        }
+    }
+
+    // Another program can have written such a name or sound. The rest of the region can be changed, also when the page sends both as
+    // they are.
+    [Fact]
+    public void A_region_keeps_an_odd_name_and_sound_it_has_and_gets_no_other()
+    {
+        using var map = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        map.Put(new MapRegions(MapRegionsFormatVersion.v5)
+        {
+            Regions = { new Region { Name = "Camp\nTwo", Right = 64, Top = 64, AmbientSound = "gg_snd_Gone" } },
+        });
+        void Set(SetRegionArgs args) => map.Terrain.Do(edit => { MarkEdits.Set(edit, args); });
+        TerrainError Refused(Action act) => (TerrainError)Assert.Throws<RefusedException>(act).Code;
+
+        Set(new SetRegionArgs(1, Right: 512));
+        Set(new SetRegionArgs(1, Top: 512, Name: "Camp\nTwo", Sound: "gg_snd_Gone"));
+
+        Assert.Equal((512f, 512f), (map.Terrain.State.Regions.Find(1)!.Right, map.Terrain.State.Regions.Find(1)!.Top));
+        Assert.Equal(TerrainError.MarkName, Refused(() => Set(new SetRegionArgs(1, Name: "Camp\nThree"))));
+        Assert.Equal(TerrainError.NoType, Refused(() => Set(new SetRegionArgs(1, Sound: "gg_snd_Other"))));
+        Set(new SetRegionArgs(1, Name: "Camp", Sound: ""));
+        Assert.Equal(TerrainError.NoType, Refused(() => Set(new SetRegionArgs(1, Sound: "gg_snd_Gone"))));
+    }
+
+    [Theory]
+    [InlineData("Camp\0")]
+    [InlineData("Camp\r\nTwo")]
+    [InlineData("Camp\tTwo")]
+    public void A_new_name_is_one_line_of_text(string name)
+    {
+        using var map = Small();
+        var tables = MapTables.Of(map.Terrain.State.Info);
+        void Refused(Action<TerrainEdit> make) =>
+            Assert.Equal(TerrainError.MarkName, Assert.Throws<RefusedException>(() => map.Terrain.Do(make)).Code);
+
+        Refused(edit => { MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64, Name: name)); });
+        Refused(edit => { MarkEdits.Set(edit, new SetCameraArgs(X: 0, Y: 0, Name: name)); });
+        Refused(edit => MapTables.Set(edit, tables with { Items = [new ItemTable(0, name, [])] }));
+        Refused(edit => MapTables.Set(edit, tables with { Groups = [new RandomGroup(0, name, [], [])] }));
+
+        Assert.False(map.Map.State().Dirty);
+    }
+
     [InstallFact]
     public void A_camera_is_made_aimed_and_removed()
     {
@@ -146,4 +245,6 @@ public sealed class MarkEditsTests
         Assert.Equal(count, map.State.Cameras.All.Count);
         Assert.False(map.Dirty);
     }
+
+    private static MadeMap Small() => new(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
 }

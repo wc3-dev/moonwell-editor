@@ -14,6 +14,7 @@ import Questions from "./Questions.svelte";
 import SettingsDialog from "./SettingsDialog.svelte";
 import StartPage from "./StartPage.svelte";
 import StatusBar from "./StatusBar.svelte";
+import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
 import TitleBar from "./TitleBar.svelte";
 
@@ -93,16 +94,14 @@ function onmouseup(event: MouseEvent): void {
   <TitleBar {shell} />
   <Header {shell} />
   {#if shell.page}
-    {@const { component: View, props } = shell.page.view}
-    <div class="min-h-0"><View {...props} /></div>
+    <div class="min-h-0">
+      {#key shell.page.view}<SubjectView view={shell.page.view} />{/key}
+    </div>
   {:else}
     <StartPage {shell} />
   {/if}
   <div class="min-h-0">
-    {#if shell.panel}
-      {@const { component: View, props } = shell.panel.view}
-      <View {...props} />
-    {/if}
+    {#if shell.panel}<SubjectView view={shell.panel.view} />{/if}
   </div>
   <StatusBar {shell} />
 </div>

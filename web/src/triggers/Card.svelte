@@ -9,7 +9,7 @@ import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import Play from "@lucide/svelte/icons/play";
 import Power from "@lucide/svelte/icons/power";
 import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
-import type { CardView, FunctionView, TriggerView } from "../bridge/index.ts";
+import type { CardView, FunctionKind, FunctionView, TriggerView } from "../bridge/index.ts";
 import { nameWithKey, renameBox, t, tCount } from "../controls/index.ts";
 import { isScript } from "../scripts/index.ts";
 import AddButton from "./AddButton.svelte";
@@ -18,7 +18,7 @@ import type { FunctionDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionCard from "./FunctionCard.svelte";
 import { itemIcons, itemTones } from "./looks.ts";
-import { addCommands, addsName, itemMenu } from "./menus.ts";
+import { addCommands, addsName, itemMenu, listMenu } from "./menus.ts";
 import ScriptBox from "./ScriptBox.svelte";
 
 type Props = {
@@ -64,6 +64,12 @@ function openMenu(event: MouseEvent): void {
   editor.select(id);
   here.menu = { items: itemMenu(editor, item, card), at: { x: event.clientX, y: event.clientY } };
 }
+
+function openListMenu(event: MouseEvent, kind: FunctionKind): void {
+  event.preventDefault();
+  event.stopPropagation();
+  here.menu = { items: listMenu(editor, id, kind), at: { x: event.clientX, y: event.clientY } };
+}
 </script>
 
 {#snippet tool(name: string, Icon: typeof Power, act: () => unknown, on?: boolean)}
@@ -84,6 +90,8 @@ function openMenu(event: MouseEvent): void {
   <section class="px-[7px] pt-[5px]" aria-label={title} ondragover={(event) => drag.overList(event, id, kind)}>
     <div
       class="flex items-center px-0.5 pb-[3px] text-small {drag.goesTo(id, kind) ? 'text-normal' : 'text-muted'}"
+      role="presentation"
+      oncontextmenu={(event) => openListMenu(event, kind)}
     >
       {title}
       {#if !readOnly}
@@ -95,7 +103,7 @@ function openMenu(event: MouseEvent): void {
       {/if}
     </div>
     <div class="flex flex-col gap-1">
-      {#each held as each (each.path)}
+      {#each held as each (each.id)}
         <FunctionCard {trigger} function={each} {editor} {drag} />
       {/each}
     </div>

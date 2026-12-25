@@ -41,7 +41,7 @@ internal sealed partial class Script
         "RunInitializationTriggers",
     ];
 
-    private readonly string _lineEnd;
+    private readonly LineEnds _ends;
 
     // The user's own texts that have a line like those World Editor's parts are told by, once for each, with where it is.
     private readonly IReadOnlyList<(IReadOnlyList<string> Text, int At)> _own;
@@ -54,19 +54,19 @@ internal sealed partial class Script
     /// like one of World Editor's.
     /// </param>
     public Script(string text, bool lua, IEnumerable<string> own)
-        : this(text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n", lua, LinesOf(text), [.. own.SelectMany(each =>
+        : this(new LineEnds(text, out var lines), lua, lines, [.. own.SelectMany(each =>
         {
-            var lines = LinesOf(each);
-            var from = Math.Max(lines.FindIndex(line => line.Length > 0), 0);
-            var trimmed = lines.GetRange(from, lines.FindLastIndex(line => line.Length > 0) + 1 - from);
+            var code = LineEnds.LinesOf(each);
+            var from = Math.Max(code.FindIndex(line => line.Length > 0), 0);
+            var trimmed = code.GetRange(from, code.FindLastIndex(line => line.Length > 0) + 1 - from);
             return Enumerable.Range(0, trimmed.Count).Where(at => SectionOf(trimmed[at], lua) != null).Select(at => (trimmed, at));
         })])
     {
     }
 
-    private Script(string lineEnd, bool lua, List<string> lines, IReadOnlyList<(IReadOnlyList<string> Text, int At)> own)
+    private Script(LineEnds ends, bool lua, List<string> lines, IReadOnlyList<(IReadOnlyList<string> Text, int At)> own)
     {
-        _lineEnd = lineEnd;
+        _ends = ends;
         _own = own;
         Lua = lua;
         Lines = lines;
@@ -90,10 +90,10 @@ internal sealed partial class Script
     public int GlobalsEnd => Math.Max(Lua ? Lines.FindIndex(IsFunction) : Lines.IndexOf("endglobals"), 0);
 
     /// <summary>A copy, to change without changing this one.</summary>
-    public Script Copy() => new(_lineEnd, Lua, [.. Lines], _own);
+    public Script Copy() => new(_ends, Lua, [.. Lines], _own);
 
     /// <summary>The script's text, with the line ends it had.</summary>
-    public override string ToString() => string.Join(_lineEnd, Lines);
+    public override string ToString() => _ends.Join(Lines);
 
     /// <summary>
     /// World Editor's parts, in the script's order. In JASS a part goes from its banner to the next one, starting with the
@@ -392,8 +392,6 @@ internal sealed partial class Script
 
     [GeneratedRegex(@"^function (\w+)\(\)$")]
     private static partial Regex LuaFunction();
-
-    private static List<string> LinesOf(string text) => [.. text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')];
 
     // The part that a line like this one is World Editor's of: in JASS a banner's title, in Lua a function's first line.
     private static Section? SectionOf(string line, bool lua) =>

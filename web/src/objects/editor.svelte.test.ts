@@ -181,11 +181,22 @@ describe("the object editor", () => {
   it("shows the object last picked of a kind when the user comes back to the kind", async () => {
     editor.open("unit", "hfoo");
     editor.openKind("item");
-    expect([editor.id, visited.length]).toEqual([null, 1]);
+    expect(editor.id).toBeNull();
     editor.open("item", "ratc");
     editor.openKind("unit");
     expect([editor.kind, editor.id]).toEqual(["unit", "hfoo"]);
-    expect(visited.map(({ key }) => key)).toEqual(["unit:hfoo", "item:ratc", "unit:hfoo"]);
+    expect(visited.map(({ key }) => key)).toEqual(["unit:hfoo", "item", "item:ratc", "unit:hfoo"]);
+  });
+
+  it("has a kind without an object picked as a place too, from which back goes to the object left", async () => {
+    editor.open("unit", "hfoo");
+    editor.openKind("item");
+    expect(visited.map((place) => place.name())).toEqual(["hfoo", "Items"]);
+    visited[0]?.show();
+    expect([editor.kind, editor.id]).toEqual(["unit", "hfoo"]);
+    editor.open("item", "ratc");
+    visited[1]?.show();
+    expect([editor.kind, editor.id]).toEqual(["item", null]);
   });
 
   it("has the new value once an edit is done, or says why it was refused", async () => {
@@ -395,6 +406,39 @@ describe("the map's own object", () => {
     core.refuses = refused("badText", "Not that.");
     await editor.actions.renamed("unit", "h001", "\u0000");
     expect(said).toEqual(["Not that."]);
+  });
+
+  it("gets it in the field its name is in, of the two a buff can have it in", async () => {
+    const fields = [
+      fieldOf({ id: "fnam", type: "string", value: "Blizzard (Effect)" }),
+      fieldOf({ id: "ftip", type: "string", value: "" }),
+    ];
+    const effect = { kind: "buff", id: "XHbz", name: "Blizzard (Effect)", baseId: null } as const;
+    core.all.set("buff:XHbz", unitOf(fields, effect));
+    await editor.actions.renamed("buff", "XHbz", "Blizzard (Effect)");
+    expect(asked("objects.set")).toEqual([]);
+    await editor.actions.renamed("buff", "XHbz", "Hail");
+    expect(asked("objects.set")).toEqual([
+      { kind: "buff", id: "XHbz", values: [{ field: "fnam", level: 0, value: "Hail" }] },
+    ]);
+  });
+
+  it("gets it in the one the core calls it by when both have a text", async () => {
+    const fields = [
+      fieldOf({ id: "fnam", type: "string", value: "My Blizzard", base: "", changed: true }),
+      fieldOf({ id: "ftip", type: "string", value: "Blizzard" }),
+    ];
+    const buff = { kind: "buff", id: "BHbd", name: "My Blizzard", baseId: null } as const;
+    core.all.set("buff:BHbd", unitOf(fields, buff));
+    await editor.actions.renamed("buff", "BHbd", "Hail");
+    expect(asked("objects.set")).toEqual([
+      { kind: "buff", id: "BHbd", values: [{ field: "fnam", level: 0, value: "Hail" }] },
+    ]);
+  });
+
+  it("gets a name that is sent at once, ahead of the save that asks for what is typed", () => {
+    void editor.actions.renamed("unit", "h001", "Major");
+    expect(asked("objects.set")).toHaveLength(1);
   });
 });
 

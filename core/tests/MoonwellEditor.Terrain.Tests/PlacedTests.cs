@@ -346,6 +346,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         Assert.Equal(expected, thing.ScaleX, 4);
         Assert.Equal((thing.ScaleX, thing.ScaleX), (thing.ScaleY, thing.ScaleZ));
+        Assert.Equal(placed, thing.Scale);
     }
 
     // Seen in 3.0.1 on a gate whose type is 0.9 at the least and at the most.
@@ -433,7 +434,10 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         doodad.Rotation = placed * MathF.PI / 180f;
         made.Put(doodad);
 
-        Assert.Equal(expected * MathF.PI / 180f, Assert.Single(made.Things()).Facing, 4);
+        var thing = Assert.Single(made.Things());
+        Assert.Equal(expected * MathF.PI / 180f, thing.Facing, 4);
+        // The page turns it on from what its file says.
+        Assert.Equal(expected == placed ? null : doodad.Rotation, thing.FileFacing);
     }
 
     [InstallFact]

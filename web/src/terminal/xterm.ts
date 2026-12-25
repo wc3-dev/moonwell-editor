@@ -33,6 +33,12 @@ type Options = {
 const fontFamily = '"JetBrains Mono Variable", ui-monospace, monospace';
 const fontSize = 12;
 
+/**
+ * What Windows' console does with a screen that grows, which xterm.js has to do too: the new lines are empty ones below. Without
+ * it xterm.js brings older lines back, over which the console then writes its empty ones.
+ */
+const windowsPty = { backend: "conpty" } as const;
+
 /** Opens a screen as large as its element. */
 export async function openScreen(
   element: HTMLElement,
@@ -40,7 +46,13 @@ export async function openScreen(
 ): Promise<Screen> {
   // Its width says how many characters fit. Without it the next one in the list is used.
   await document.fonts.load(`${fontSize}px ${fontFamily}`).catch(() => {});
-  const terminal = new Terminal({ fontFamily, fontSize, cursorBlink: true, scrollback: 5000 });
+  const terminal = new Terminal({
+    fontFamily,
+    fontSize,
+    cursorBlink: true,
+    scrollback: 5000,
+    windowsPty,
+  });
   const fitting = new FitAddon();
   terminal.loadAddon(fitting);
   terminal.open(element);

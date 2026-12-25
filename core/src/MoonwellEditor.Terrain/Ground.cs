@@ -1,3 +1,4 @@
+using System.Numerics;
 using War3Net.Build.Environment;
 
 namespace MoonwellEditor.Terrain;
@@ -19,6 +20,9 @@ internal sealed record Ground(MapEnvironment Terrain, byte[]? Cells, byte[]? Sha
 
     /// <summary>Cells a row.</summary>
     public int CellsAcross => (int)Terrain.Width * TerrainRules.Pathing.CellsAcross;
+
+    /// <summary>Whether a point is on the map, its edges too.</summary>
+    public bool Has(Vector2 at) => at.X >= Terrain.Left && at.Y >= Terrain.Bottom && at.X <= Terrain.Right && at.Y <= Terrain.Top;
 
     /// <summary>The number of the corner nearest a point, one at the edge for a point outside.</summary>
     public int Nearest(float x, float y)

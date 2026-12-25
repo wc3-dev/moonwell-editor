@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { SvelteMap } from "svelte/reactivity";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TreeEntry } from "../bridge/index.ts";
 import type { MenuPlace } from "../controls/index.ts";
 import Tree from "./Tree.svelte";
@@ -30,6 +31,7 @@ function show(
     entries?: TreeEntry[] | null;
     problem?: string;
     renaming?: string | null;
+    onrename?: (id: string, name: string | null) => void;
   } = {},
 ) {
   const picked: string[] = [];
@@ -159,5 +161,41 @@ describe("the tree", () => {
     await change({ selected: "ogru", renaming: "ogru" });
     await fireEvent.keyDown(box(), { key: "Escape" });
     expect(renamed.at(-1)).toEqual(["ogru", null]);
+    expect(document.activeElement).toBe(tree());
+  });
+
+  it("takes the name when its row goes, though Svelte draws then", async () => {
+    // Chromium takes the focus from a box as it is removed, which jsdom does not.
+    const { remove } = Element.prototype;
+    const removed = vi.spyOn(Element.prototype, "remove").mockImplementation(function (
+      this: Element,
+    ) {
+      const { activeElement } = document;
+      if (this.contains(activeElement)) activeElement?.dispatchEvent(new FocusEvent("blur"));
+      remove.call(this);
+    });
+    // As the page does, which first closes the box: Svelte refuses that from a listener it does not know.
+    const state = new SvelteMap([["renaming", true]]);
+    const names: (string | null)[] = [];
+    const onrename = (_: string, name: string | null) => {
+      state.set("renaming", false);
+      names.push(name);
+    };
+    const { change } = show({ selected: "ogru", renaming: "ogru", onrename });
+    await tick();
+    const box = screen.getByLabelText("New name for ogru");
+    await fireEvent.input(box, { target: { value: "Grunt" } });
+    await change({ selected: "ogru", renaming: "ogru", entries: many, onrename });
+    removed.mockRestore();
+    expect([box.isConnected, names]).toEqual([false, ["Grunt"]]);
+  });
+
+  it("stays at its object while the arrows go through the name typed for it", async () => {
+    const { picked } = show({ selected: "ogru", renaming: "ogru" });
+    await tick();
+    const box = screen.getByLabelText("New name for ogru");
+    await fireEvent.keyDown(box, { key: "ArrowUp" });
+    await fireEvent.keyDown(box, { key: "ArrowUp", ctrlKey: true });
+    expect(picked).toEqual([]);
   });
 });

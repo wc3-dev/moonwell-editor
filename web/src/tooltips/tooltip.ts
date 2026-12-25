@@ -87,8 +87,9 @@ export type Box = {
 /**
  * The boxes of an object at a level. An ability that is no hero's has none for learning it, and one that cannot be turned on
  * has none for that: its texts are empty.
+ * @param before The object before its texts were edited. A box that it had stays while they are empty.
  */
-export function boxesOf(object: ObjectView, level: number): Box[] {
+export function boxesOf(object: ObjectView, level: number, before = object): Box[] {
   const recipe = recipes[object.kind];
   if (!recipe) return [];
   return (["main", "off", "learn"] as const).flatMap((name) => {
@@ -103,7 +104,12 @@ export function boxesOf(object: ObjectView, level: number): Box[] {
     };
     if (!title && !text) return [];
     if (name === "learn" && valueAt(object, "aher", level) === "0") return [];
-    const written = [title, text].some((field) => field && (field.value || field.base));
+    const written = [object, before].some((each) =>
+      [ids.title, ids.text].some((id) => {
+        const field = fieldAt(each, id, level);
+        return field && (field.value || field.base);
+      }),
+    );
     return name === "off" && !written ? [] : [box];
   });
 }

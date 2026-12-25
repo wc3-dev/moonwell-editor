@@ -1,4 +1,5 @@
-/** For the tests of the drawing: terrains and things made by hand. */
+/** For the tests of the drawing: terrains and things made by hand, and a screen of another scale. */
+import { vi } from "vitest";
 import type { CameraMark, PlacedThing, RegionMark } from "../bridge/index.ts";
 
 /** The bytes before the first corner: which corner that is, and how many there are. */
@@ -63,6 +64,8 @@ export function footman(change: Partial<PlacedThing> = {}): PlacedThing {
     animation: "",
     under: null,
     circle: 0,
+    scale: 1,
+    fileFacing: null,
     ...change,
   };
 }
@@ -105,5 +108,29 @@ export function cameraMark(change: Partial<CameraMark> = {}): CameraMark {
     localYaw: 0,
     localRoll: 0,
     ...change,
+  };
+}
+
+/**
+ * Puts a `ResizeObserver` in the page that tells, as a browser's does, when what it watches of an element has another size, and
+ * gives what moves the window to a screen of another scale: nothing has another size there but in the screen's pixels.
+ */
+export function fakeScreen(): (scale: number) => void {
+  const told: (() => void)[] = [];
+  class Observer {
+    readonly #tell: () => void;
+    constructor(tell: () => void) {
+      this.#tell = tell;
+    }
+    observe(_: Element, { box }: ResizeObserverOptions = {}): void {
+      if (box === "device-pixel-content-box") told.push(this.#tell);
+    }
+    unobserve(): void {}
+    disconnect(): void {}
+  }
+  vi.stubGlobal("ResizeObserver", Observer);
+  return (scale) => {
+    vi.stubGlobal("devicePixelRatio", scale);
+    for (const tell of told) tell();
   };
 }

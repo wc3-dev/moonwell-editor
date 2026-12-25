@@ -1,4 +1,6 @@
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Info;
@@ -12,7 +14,10 @@ namespace MoonwellEditor.Terrain;
 /// </summary>
 /// <param name="Terrain">The ground, <c>war3map.w3e</c>.</param>
 /// <param name="Doodads">The doodads and destructables, <c>war3map.doo</c>.</param>
-/// <param name="Units">The units, items and start locations, <c>war3mapUnits.doo</c>.</param>
+/// <param name="Units">
+/// The units, items and start locations, <c>war3mapUnits.doo</c>. The neutral players have their numbers of
+/// <see cref="PlayerRules"/>, whatever the file has (see <see cref="InFile"/>).
+/// </param>
 /// <param name="Regions">The regions, <c>war3map.w3r</c>.</param>
 /// <param name="Cameras">The cameras, <c>war3map.w3c</c>.</param>
 /// <param name="Info">The map's info, <c>war3map.w3i</c>: its bounds, its fog and its water's tint.</param>
@@ -50,8 +55,31 @@ internal sealed record TerrainFiles(
     /// <summary>Whether what is placed has a skin in the map's files, as it has since 1.32.</summary>
     public bool Skins => HaveSkins(Doodads, Units, Info);
 
+    /// <summary>Whether a camera has a local pitch, yaw and roll in the map's files, as it has since 1.31.</summary>
+    public bool LocalAngles => Cameras?.UseNewFormat ?? CamerasFile.HasLocalAngles(Info);
+
     /// <summary>What is wrong with the files, for the user.</summary>
     public IReadOnlyList<string> Problems => [.. Unreadable.Values];
+
+    /// <summary>Whether the file a thing is in has room for a skin of its own.</summary>
+    public bool KeepsSkin(WidgetData thing) => (thing is DoodadData ? Doodads?.UseNewFormat : Units?.UseNewFormat) ?? Skins;
+
+    /// <summary>
+    /// A unit as the map's file has it. A map from before World Editor 1.29 has 12 players, and the neutral ones right after them:
+    /// only its file has those numbers, all else goes by the ones of <see cref="PlayerRules"/>.
+    /// </summary>
+    public UnitData InFile(UnitData unit)
+    {
+        var owner = UnitOwner.Of(unit);
+        if (Lower(Info) == 0 || !IsNeutral(owner))
+        {
+            return unit;
+        }
+
+        var filed = Copies.Of(unit);
+        UnitOwner.Give(filed, owner - Lower(Info));
+        return filed;
+    }
 
     /// <summary>Reads the files of a map.</summary>
     public static TerrainFiles Read(IMapStore store)
@@ -78,12 +106,21 @@ internal sealed record TerrainFiles(
             units.UseNewFormat = HasSkins(units.FormatVersion, skins);
         }
 
+        foreach (var unit in units?.Units ?? [])
+        {
+            var owner = UnitOwner.Of(unit) + Lower(info);
+            if (IsNeutral(owner))
+            {
+                UnitOwner.Give(unit, owner);
+            }
+        }
+
         return new TerrainFiles(
             Parse(MapEnvironment.FileName, reader => reader.ReadMapEnvironment()),
             doodads,
             units,
             Parse(MapRegions.FileName, reader => reader.ReadMapRegions()),
-            Parse(MapCameras.FileName, reader => reader.ReadMapCameras()),
+            Parse(MapCameras.FileName, reader => CamerasFile.Read(reader, info)),
             info,
             Parse(MapPathingMap.FileName, reader => reader.ReadMapPathingMap()),
             bytes[ShadowsName],
@@ -112,6 +149,11 @@ internal sealed record TerrainFiles(
             }
         }
     }
+
+    // How much lower the numbers of the neutral players are in a map's file of units.
+    private static int Lower(MapInfo? info) => info == null ? 0 : PlayerRules.NeutralHostile - UnitOwner.Players(info);
+
+    private static bool IsNeutral(int player) => player >= PlayerRules.NeutralHostile && player <= PlayerRules.NeutralPassive;
 
     // A list that holds nothing does not say whether its things would have skins. The map's other list does, else the layout of
     // its info: 31 came with the skins.

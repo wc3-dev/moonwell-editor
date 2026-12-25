@@ -9,7 +9,7 @@ import type {
   Shell,
   Subject,
 } from "../controls/index.ts";
-import { nameWithKey, t } from "../controls/index.ts";
+import { nameWithKey, sendTyped, t } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
@@ -118,10 +118,14 @@ export class EditorShell implements Shell {
     name: t("command.showPage", { page: subject.page.name }),
     keys: subject.page.keys ?? [],
     ready: () => this.page !== null && this.current !== subject && !subject.page.empty?.(),
-    run: () => {
-      this.current = subject;
-    },
+    run: () => this.#go(subject),
   });
+
+  /** Shows a subject's page, once what is typed on the one that shows is sent: its boxes go with it. */
+  #go(subject: Subject | undefined): void {
+    if (subject !== this.current) sendTyped();
+    this.current = subject;
+  }
 
   get map() {
     return this.session.map;
@@ -174,7 +178,7 @@ export class EditorShell implements Shell {
   };
 
   show = (page: string): void => {
-    this.current = this.subjects.find((subject) => subject.page.id === page) ?? this.current;
+    this.#go(this.subjects.find((subject) => subject.page.id === page) ?? this.current);
   };
 
   get pick(): Shell["pick"] {
@@ -182,12 +186,12 @@ export class EditorShell implements Shell {
     if (!asked) return null;
     return async (what) => {
       const asking = this.current;
-      this.current = asked;
+      this.#go(asked);
       try {
         return (await asked.pick?.(what)) ?? null;
       } finally {
         // The user may have gone to another page instead.
-        if (this.current === asked) this.current = asking;
+        if (this.current === asked) this.#go(asking);
       }
     };
   }
@@ -196,7 +200,7 @@ export class EditorShell implements Shell {
     const shows = this.subjects.find((subject) => subject.showObject);
     if (!shows) return null;
     return (kind, id) => {
-      this.current = shows;
+      this.#go(shows);
       shows.showObject?.(kind, id);
     };
   }
@@ -205,7 +209,7 @@ export class EditorShell implements Shell {
   walk = (by: number): void => {
     const visit = this.history.move(by);
     if (!visit) return;
-    this.current = visit.subject;
+    this.#go(visit.subject);
     void visit.place.show();
   };
 

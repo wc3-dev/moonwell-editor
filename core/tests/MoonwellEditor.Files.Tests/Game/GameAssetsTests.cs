@@ -54,6 +54,30 @@ public class GameAssetsTests
         Assert.NotNull(TestGame.Files.File(path, GraphicsMode.De));
     }
 
+    // Unit data names its models without an extension, and other data with .mdl.
+    [Theory]
+    [InlineData(@"units\human\Footman\Footman")]
+    [InlineData(@"units\human\Footman\Footman.mdl")]
+    [InlineData(@"units\human\Footman\Footman.mdx")]
+    public void A_model_of_the_maps_own_is_found_by_every_name_object_data_has_for_it(string path)
+    {
+        var map = Directory.CreateTempSubdirectory("moonwell-editor-assets");
+        try
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(map.FullName, "units", "human", "Footman")).FullName;
+            File.WriteAllBytes(Path.Combine(folder, "Footman.mdx"), [1, 2, 3]);
+            using var assets = new GameAssets(() => MapFolder.Open(map.FullName));
+
+            Assert.Equal([1, 2, 3], assets.File(path));
+            Assert.True(assets.IsMaps(path));
+            Assert.Null(assets.File(path.Replace("Footman", "Knight", StringComparison.Ordinal)));
+        }
+        finally
+        {
+            map.Delete(true);
+        }
+    }
+
     // The game's aliases name models with their stored extension, object data with the other (seen in 3.0.1, in Classic).
     [InstallTheory]
     [InlineData(@"units\undead\HeroLichCIN\HeroLichCIN.mdl")]

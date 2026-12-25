@@ -121,3 +121,4 @@ export {
 export { type Connection, toApp, toDevelopmentHost } from "./connection.ts";
 export { FromMap } from "./fromMap.svelte.ts";
 export { keepSame } from "./keepSame.ts";
+export { mapRead, readings } from "./readings.svelte.ts";

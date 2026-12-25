@@ -5,6 +5,7 @@ using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
+using War3Net.Build.Widget;
 using Color = System.Drawing.Color;
 
 namespace MoonwellEditor.Terrain;
@@ -15,7 +16,7 @@ namespace MoonwellEditor.Terrain;
 /// <param name="Bottom">Its bottom edge.</param>
 /// <param name="Right">Its right edge.</param>
 /// <param name="Top">Its top edge.</param>
-/// <param name="Name">Its name. The triggers and the script that use it do not follow.</param>
+/// <param name="Name">Its name. The triggers that use it follow; code that the user wrote as text does not.</param>
 /// <param name="Color">Its colour in the editor, 0xRRGGBB.</param>
 /// <param name="Weather">The id of its weather; empty for none.</param>
 /// <param name="Sound">The name of the sound heard in it; empty for none.</param>
@@ -45,7 +46,7 @@ public sealed record SetRegionArgs(
 /// <param name="LocalPitch">How far it is tilted from where it looks, in degrees.</param>
 /// <param name="LocalYaw">How far it is turned from where it looks, in degrees.</param>
 /// <param name="LocalRoll">How far it is rolled besides, in degrees.</param>
-/// <param name="Name">Its name. The triggers and the script that use it do not follow.</param>
+/// <param name="Name">Its name. The triggers that use it follow; code that the user wrote as text does not.</param>
 public sealed record SetCameraArgs(
     int? Number = null,
     float? X = null,
@@ -88,7 +89,7 @@ internal static class MarkEdits
     public static int Set(TerrainEdit edit, SetRegionArgs args)
     {
         var all = edit.State.Regions;
-        var region = args.Number is { } number ? Copies.Of(all.Find(number) ?? throw NoMark(number)) : NewRegion(all);
+        var region = args.Number is { } number ? Copies.Of(all.Find(number) ?? throw NoMark(number)) : NewRegion(edit.State);
         Taken(all, args.Number, args.Name ?? region.Name, each => each.Name, TriggerNames.Region);
         region.Name = args.Name ?? region.Name;
         if ((args.Left ?? args.Bottom ?? args.Right ?? args.Top) != null || args.Number == null)
@@ -102,7 +103,7 @@ internal static class MarkEdits
             ? Color.FromArgb(255, (color >> 16) & 255, (color >> 8) & 255, color & 255)
             : region.Color;
         region.WeatherType = args.Weather is { } weather ? edit.State.Types.Weather(weather) : region.WeatherType;
-        region.AmbientSound = args.Sound ?? region.AmbientSound;
+        region.AmbientSound = args.Sound is { } sound && sound != region.AmbientSound ? edit.State.Sound(sound) : region.AmbientSound;
         return Put(args.Number, region, edit.Set, edit.Add);
     }
 
@@ -124,6 +125,11 @@ internal static class MarkEdits
         camera.Roll = args.Roll ?? camera.Roll;
         camera.FarClippingPlane = args.FarZ is { } far ? Math.Max(far, 1f) : camera.FarClippingPlane;
         camera.NearClippingPlane = args.NearZ ?? camera.NearClippingPlane;
+        if (!edit.State.LocalAngles && new[] { args.LocalPitch, args.LocalYaw, args.LocalRoll }.Any(angle => angle is not (null or 0)))
+        {
+            throw new RefusedException(TerrainError.TerrainFile, Texts.Get("terrain.noLocalAngles"));
+        }
+
         camera.LocalPitch = args.LocalPitch ?? camera.LocalPitch;
         camera.LocalYaw = args.LocalYaw ?? camera.LocalYaw;
         camera.LocalRoll = args.LocalRoll ?? camera.LocalRoll;
@@ -135,8 +141,7 @@ internal static class MarkEdits
     {
         foreach (var region in args.Regions.Distinct())
         {
-            _ = edit.State.Regions.Find(region) ?? throw NoMark(region);
-            edit.Set(region, (Region?)null);
+            RemoveRegion(edit, region);
         }
 
         foreach (var camera in args.Cameras.Distinct())
@@ -145,6 +150,38 @@ internal static class MarkEdits
             edit.Set(camera, (Camera?)null);
         }
     }
+
+    /// <summary>
+    /// Takes a region off the map. A waygate that led to it leads nowhere then, as in World Editor's maps: none of their 147
+    /// waygates leads to a region that is not there (seen 2026-12-25).
+    /// </summary>
+    public static void RemoveRegion(TerrainEdit edit, int number)
+    {
+        var gone = (edit.State.Regions.Find(number) ?? throw NoMark(number)).CreationNumber;
+        edit.Set(number, (Region?)null);
+        if (edit.State.Regions.All.Values.All(region => region.CreationNumber != gone))
+        {
+            ThingEdits.Each(
+                edit,
+                edit.State.Things.All.Where(thing => LedTo(thing.Value) == gone).Select(thing => thing.Key),
+                thing => ((UnitData)thing).WaygateDestinationRegionId = -1);
+        }
+    }
+
+    /// <summary>
+    /// Refuses a name that is not one line of text: the script has a random group's in a comment, and no file can hold a NUL.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.MarkName"/>.</exception>
+    public static void NeedOneLine(string name)
+    {
+        if (name.Any(char.IsControl))
+        {
+            throw new RefusedException(TerrainError.MarkName, Texts.Get("terrain.badName"));
+        }
+    }
+
+    // The number of the region a waygate leads to; -1 for none, and for anything else.
+    private static int LedTo(WidgetData thing) => thing is UnitData unit ? unit.WaygateDestinationRegionId : -1;
 
     private static int Put<T>(int? number, T mark, Action<int, T?> set, Func<T, int> add)
         where T : class
@@ -158,20 +195,33 @@ internal static class MarkEdits
         return known;
     }
 
-    private static Region NewRegion(Numbered<Region> all) => new()
+    private static Region NewRegion(TerrainState state)
     {
-        Name = FreeName(all.All.Values.Select(region => region.Name), "Region {0:000}", 0),
-        CreationNumber = all.All.Values.Select(region => region.CreationNumber).DefaultIfEmpty(-1).Max() + 1,
-        WeatherType = WeatherType.None,
-        AmbientSound = string.Empty,
-        Color = RegionColors[all.All.Count % RegionColors.Length],
-        AlphaTileMinimapColor = Color.FromArgb(0, 0, 0, 0),
-    };
+        var all = state.Regions.All.Values;
+
+        // A map can have a waygate whose region is gone. It would lead to a new one with that number.
+        var led = state.Things.All.Values.Select(LedTo).ToHashSet();
+        var number = all.Select(region => region.CreationNumber).DefaultIfEmpty(-1).Max() + 1;
+        while (led.Contains(number))
+        {
+            number++;
+        }
+
+        return new Region
+        {
+            Name = FreeName(all.Select(region => region.Name), "Region {0:000}", 0, TriggerNames.Region),
+            CreationNumber = number,
+            WeatherType = WeatherType.None,
+            AmbientSound = string.Empty,
+            Color = RegionColors[all.Count() % RegionColors.Length],
+            AlphaTileMinimapColor = Color.FromArgb(0, 0, 0, 0),
+        };
+    }
 
     // A new camera looks as the game's does.
     private static Camera NewCamera(Numbered<Camera> all) => new()
     {
-        Name = FreeName(all.All.Values.Select(camera => camera.Name), "Camera {0:000}", 1),
+        Name = FreeName(all.All.Values.Select(camera => camera.Name), "Camera {0:000}", 1, TriggerNames.Camera),
         Rotation = 90,
         AngleOfAttack = 304,
         TargetDistance = 1650,
@@ -193,28 +243,33 @@ internal static class MarkEdits
         static float OnGrid(float edge) => MathF.Round(edge / ToolRules.RegionGrid) * ToolRules.RegionGrid;
     }
 
-    // Refuses no name, and one that the triggers could not tell from another's.
+    // Refuses no name, one of several lines, and one that the triggers could not tell from another's. The one it has it keeps.
     private static void Taken<T>(Numbered<T> all, int? number, string name, Func<T, string> named, Func<string, string> trigger)
         where T : class
     {
+        if (number is { } known && name == named(all.Find(known)!))
+        {
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(name))
         {
             throw new RefusedException(TerrainError.MarkName, Texts.Get("terrain.noName"));
         }
 
-        var own = number is { } known ? named(all.Find(known)!) : null;
-        if (name != own && all.All.Any(each => each.Key != number && trigger(named(each.Value)) == trigger(name)))
+        NeedOneLine(name);
+        if (all.All.Any(each => each.Key != number && trigger(named(each.Value)) == trigger(name)))
         {
             throw new RefusedException(TerrainError.MarkName, Texts.Get("terrain.nameTaken", ("name", name)));
         }
     }
 
-    // The first name with a number from `first` on that none has.
-    private static string FreeName(IEnumerable<string> names, string format, int first)
+    // The first name with a number from `first` on that the triggers can tell from every other.
+    private static string FreeName(IEnumerable<string> names, string format, int first, Func<string, string> trigger)
     {
-        var taken = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var taken = names.Select(trigger).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return Enumerable.Range(first, taken.Count + 1)
-            .Select(number => string.Format(CultureInfo.InvariantCulture, format, number)).First(name => !taken.Contains(name));
+            .Select(number => string.Format(CultureInfo.InvariantCulture, format, number)).First(name => !taken.Contains(trigger(name)));
     }
 
     private static float? Degrees(float? value) => value is { } angle ? ((angle % 360f) + 360f) % 360f : null;

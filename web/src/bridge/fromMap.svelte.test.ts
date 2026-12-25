@@ -75,6 +75,21 @@ describe("an answer from the map", () => {
     expect(shown).toEqual([null, "one"]);
   });
 
+  it("is the map's as it is now until its part has another version", async () => {
+    await settle();
+    expect(texts.now({ id: "hfoo" })).toBeNull();
+    answers[0]?.("one");
+    await settle();
+    expect(texts.now({ id: "hfoo" })).toBe("one");
+    changeTo(2);
+    expect([texts.now({ id: "hfoo" }), texts.get({ id: "hfoo" })]).toEqual([null, "one"]);
+    await settle();
+    // The same answer again is the new one all the same.
+    answers[1]?.("one");
+    await settle();
+    expect(texts.now({ id: "hfoo" })).toBe("one");
+  });
+
   it("is asked for again when its part has another version, and shows until the new one is there", async () => {
     await settle();
     answers[0]?.("one");

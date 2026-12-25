@@ -16,6 +16,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     private const string KeyPrefix = "WESTRING_";
 
     private readonly KindData _data = game.Kind(kind);
+    private readonly IReadOnlyList<FieldInfo> _lists = [.. game.Kind(kind).Fields.Where(field => field.ListOf != null)];
 
     /// <summary>
     /// The field that holds World Editor's suffix (<c>(Evil)</c>); null for doodads, which have none.
@@ -35,6 +36,9 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     /// (<c>dvar</c>, as Moonwell's build counts them).
     /// </summary>
     private string? LevelField => _data.LevelField ?? (kind == ObjectKind.Doodad ? "dvar" : null);
+
+    /// <summary>Whether a field holds the number of levels.</summary>
+    public bool IsLevelCount(string field) => field == LevelField;
 
     /// <summary>The kind's name in an object's chain.</summary>
     private static string KindName(ObjectKind kind) => kind switch
@@ -120,6 +124,32 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     }
 
     /// <summary>
+    /// The object's fields that list others, as its <see cref="View"/> shows them, without the rest of that: each field at each
+    /// level by its label, with what it lists and its value.
+    /// </summary>
+    public IEnumerable<(string Label, ListOf Of, string Value)> Lists(string id, StandardObject? standard, MapObject? map)
+    {
+        // Which fields of an upgrade list others goes by the effects it has.
+        if (kind == ObjectKind.Upgrade)
+        {
+            return View(id, standard, map, null).Fields
+                .Where(field => field.ListOf != null).Select(field => (field.Label, field.ListOf!.Value, field.Value));
+        }
+
+        if (standard == null)
+        {
+            return [];
+        }
+
+        var own = _data.ByOwnId(standard, id);
+        var levels = Levels(own, map);
+        return from field in _lists
+               where _data.Applies(field, own)
+               from level in field.PerLevel ? Enumerable.Range(1, levels) : [0]
+               select (field.Label, field.ListOf!.Value, MapValue(field, level, map) ?? StandardValue(field, level, own));
+    }
+
+    /// <summary>
     /// The object's name: the map's (from its name fields) when it sets one, else the standard object's, else
     /// <paramref name="fallback"/>.
     /// </summary>
@@ -190,7 +220,8 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     }
 
     /// <summary>
-    /// The number of levels: the map's level count when it sets one, else the standard object's; else 0.
+    /// The number of levels: the map's level count when it sets one, else the standard object's; else 0. Of more than
+    /// <see cref="ObjectRules.MostLevels"/>, only so many are shown and edited.
     /// </summary>
     internal int Levels(StandardObject? standard, MapObject? map)
     {
@@ -201,11 +232,11 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
             return 0;
         }
 
-        var text = MapValue(field, 0, map) ?? (standard == null ? "" : StandardValue(field, 0, standard));
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var levels) && levels > 0
-            ? levels
-            : 0;
+        return LevelsIn(MapValue(field, 0, map) ?? (standard == null ? "" : StandardValue(field, 0, standard)));
     }
+
+    /// <summary>The number of levels that a level count's text gives an object, as <see cref="Levels"/> counts them.</summary>
+    internal static int LevelsIn(string text) => Math.Min(CountIn(text), ObjectRules.MostLevels);
 
     /// <summary>One field of an object at a level, as <see cref="View"/> shows it.</summary>
     internal FieldView Field(FieldInfo field, int level, StandardObject standard, MapObject? map)
@@ -228,7 +259,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
             standardValue,
             mapValue != null,
             field.Skin,
-            mapValue == null ? null : Warning(field, mapValue),
+            mapValue == null ? null : WarningOf(field, mapValue),
             modes,
             field.Asset,
             field.Meta,
@@ -293,6 +324,18 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     /// <summary>The effect number of an upgrade field <c>prefix</c>N (<c>gba1</c> is 1); null for any other field.</summary>
     private static string? EffectNumber(string id, string prefix) =>
         id.Length == 4 && id.StartsWith(prefix, StringComparison.Ordinal) && char.IsAsciiDigit(id[3]) ? id[3..] : null;
+
+    // The warning for a value the map sets, and that not all levels show when it gives the object too many.
+    private string? WarningOf(FieldInfo field, string value)
+    {
+        var warning = Warning(field, value);
+        return IsLevelCount(field.Id) && CountIn(value) > ObjectRules.MostLevels
+            ? $"{warning} {Texts.Get("limit.levels", ("limit", Number(ObjectRules.MostLevels)))}".TrimStart()
+            : warning;
+    }
+
+    private static int CountIn(string text) =>
+        int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count > 0 ? count : 0;
 
     /// <summary>
     /// What is wrong with a value the map sets, by the field's rules (World Editor's limits); null when nothing is. A

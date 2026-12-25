@@ -11,42 +11,54 @@ internal class MainForm : BareWindow, IWindow
 {
     private readonly EditorCore _core;
     private readonly PageView _page;
-    private readonly Func<bool> _mayLoseEdits;
+    private readonly IQuestions _questions;
+    private readonly int _wait;
 
     // Runs from the moment the user closes the window until the page says that it has heard.
     private readonly System.Windows.Forms.Timer _unheard;
     private Action? _changed;
     private Action? _closing;
     private volatile bool _maximized;
+    private bool _sized;
     private bool _deciding;
     private bool _mayClose;
 
+    // Why the page is gone; null while there is one, or one is on its way.
+    private string? _gone;
+
     /// <summary>
-    /// Makes the window, in the colours and at the size the page had last, so nothing flashes before the page is there
+    /// Makes the window, in the colours and at the scale the page had last, so nothing flashes before the page is there
     /// (mdlsvensson, 2026-11-03). The page and the game's data load once it is shown.
     /// </summary>
     /// <param name="host">What the core is started with; the window adds itself, its dialogs and the terminal's console.</param>
     /// <param name="source">Where the page is.</param>
-    /// <param name="mayLoseEdits">
-    /// Asked whether the window may close with edits that are not saved, when there is no page to ask; null to ask the user.
-    /// </param>
+    /// <param name="questions">Asks the user what the page cannot; null for dialogs.</param>
     /// <param name="patience">How long the page has to say that it has heard of the close, in milliseconds.</param>
-    public MainForm(EditorHost host, PageSource source, Func<bool>? mayLoseEdits = null, int patience = 3000)
+    /// <param name="wait">
+    /// How long a user who waits for a page that hangs is left alone before the window asks again, in milliseconds.
+    /// </param>
+    public MainForm(
+        EditorHost host, PageSource source, IQuestions? questions = null, int patience = 3000, int wait = 30_000)
     {
-        _mayLoseEdits = mayLoseEdits ?? AskToLoseEdits;
+        _questions = questions ?? new Questions(this);
+        _wait = wait;
         _unheard = new() { Interval = patience };
         _unheard.Tick += (_, _) => DecideAlone();
         Text = Texts.Name;
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        ClientSize = LogicalToDeviceUnits(new Size(1400, 860));
-        MinimumSize = LogicalToDeviceUnits(new Size(900, 600));
 
         _core = new EditorCore(host with { Window = this, Dialogs = new Dialogs(this), Console = ConsoleProcess.Start });
         _page = new PageView(source, address => _core.File(address.AbsolutePath, address.Query)) { Dock = DockStyle.Fill };
         _core.Told += _page.Post;
         _page.Received += text => _core.Receive(text, _page.Post);
         _page.Titled += title => Text = title;
-        _page.Failed += exception => Say(Texts.Stopped(exception.Message));
+        // Later, as WebView2 says nothing more while a dialog is open in one of its events.
+        _page.Hangs += answers => Later(() => AskHanging(answers));
+        _page.Failed += problem => Later(() =>
+        {
+            _gone = problem;
+            AskGone();
+        });
         var (colors, scale) = _core.LastLook;
         Wear(colors);
         ShowAt(scale);
@@ -91,6 +103,27 @@ internal class MainForm : BareWindow, IWindow
         CloseAtLast();
     });
 
+    /// <summary>A window that is all within a screen: no larger than that, and moved as little as it takes.</summary>
+    /// <param name="window">Where it would be.</param>
+    /// <param name="room">The screen, without its taskbar.</param>
+    internal static Rectangle Fit(Rectangle window, Rectangle room)
+    {
+        var (width, height) = (Math.Min(window.Width, room.Width), Math.Min(window.Height, room.Height));
+        return new Rectangle(
+            Math.Clamp(window.X, room.Left, room.Right - width), Math.Clamp(window.Y, room.Top, room.Bottom - height), width, height);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        if (!_sized)
+        {
+            _sized = true;
+            TakeSize();
+        }
+    }
+
     /// <inheritdoc/>
     protected override async void OnLoad(EventArgs e)
     {
@@ -122,12 +155,13 @@ internal class MainForm : BareWindow, IWindow
 
     /// <summary>
     /// The page decides whether the window closes: it may hold something typed that it has not sent, and it asks the user about
-    /// edits that are not saved. Windows shutting down waits for it too; the Task Manager does not.
+    /// edits that are not saved. It does not matter who wants the window closed: the user, Windows shutting down, or another
+    /// program, which WinForms takes for the Task Manager.
     /// </summary>
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
-        if (_mayClose || e.CloseReason is not (CloseReason.UserClosing or CloseReason.WindowsShutDown))
+        if (_mayClose)
         {
             return;
         }
@@ -156,6 +190,17 @@ internal class MainForm : BareWindow, IWindow
         }
     }
 
+    // The size it should have, or what the screen has room for. Only a window that is there has a screen, and so a scaling.
+    private void TakeSize()
+    {
+        var room = Screen.FromHandle(Handle).WorkingArea;
+        Rectangle Fitted(Size size) => Fit(new Rectangle(Location, size), room);
+        var bounds = Fitted(SizeFromClientSize(LogicalToDeviceUnits(new Size(1400, 860))));
+        // Only one that Windows found a place for is moved. The tests' are off the screen.
+        Bounds = StartPosition == FormStartPosition.Manual ? new Rectangle(Location, bounds.Size) : bounds;
+        MinimumSize = Fitted(LogicalToDeviceUnits(new Size(900, 600))).Size;
+    }
+
     // There is no page, or it is broken. Only edits that are not saved keep the window open then.
     private async void DecideAlone()
     {
@@ -167,12 +212,69 @@ internal class MainForm : BareWindow, IWindow
 
         _deciding = true;
         await _core.Idle();
-        if (!_core.Dirty || _mayLoseEdits())
+        if (!_core.Dirty || await SettleEdits())
         {
             CloseAtLast();
         }
 
         _deciding = false;
+        AskGone();
+    }
+
+    // What the user wants done with the edits that are not saved. False when the window is to stay, or they could not be saved.
+    private async Task<bool> SettleEdits()
+    {
+        var answer = _questions.AskUnsaved();
+        if (answer != UnsavedEdits.Save)
+        {
+            return answer == UnsavedEdits.Discard;
+        }
+
+        try
+        {
+            await _core.Save();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Say(Texts.NotSaved(exception.Message));
+            return false;
+        }
+    }
+
+    // The page hangs, or is only busy, which nobody can know: the user says whether to wait. WebView2 tells of it once, so the
+    // window asks again by itself while there is still no answer.
+    private async void AskHanging(Task answers)
+    {
+        while (!answers.IsCompleted && !IsDisposed)
+        {
+            // Not while the user is asked whether to close.
+            if (!_deciding && _questions.AskHanging(answers) && !answers.IsCompleted)
+            {
+                _page.LoadAgain();
+            }
+
+            await Task.WhenAny(answers, Task.Delay(_wait));
+        }
+    }
+
+    // There is no page any more, nor its button to close the window with, so the user loads it again or closes the window.
+    private void AskGone()
+    {
+        if (_gone == null || _deciding || IsDisposed)
+        {
+            return;
+        }
+
+        if (_questions.AskGone(_core.Dirty ? $"{_gone}\n\n{Texts.EditsAreKept}" : _gone))
+        {
+            _gone = null;
+            _page.LoadAgain();
+        }
+        else
+        {
+            Close();
+        }
     }
 
     // Only ever once the core has done all it was asked, so a save is never cut off.
@@ -203,16 +305,12 @@ internal class MainForm : BareWindow, IWindow
         }
     }
 
-    private bool AskToLoseEdits() => MessageBox.Show(
-        this, Texts.CloseUnsaved, Texts.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2)
-        == DialogResult.Yes;
-
     // A window that is closing stops a page that is still being loaded, which is no problem to tell of.
     private void Say(string problem)
     {
         if (!Disposing && !IsDisposed)
         {
-            MessageBox.Show(this, problem, Texts.Name, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            _questions.Tell(problem);
         }
     }
 }

@@ -2,6 +2,7 @@
 import { fireEvent } from "@testing-library/dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renameBox } from "./renameBox.ts";
+import { sendTyped } from "./typing.ts";
 
 let box: HTMLInputElement;
 let list: HTMLButtonElement;
@@ -33,10 +34,21 @@ describe("the box of a new name", () => {
   it("gives null after Esc, and the name after a click elsewhere", async () => {
     const leave = vi.fn();
     renameBox(leave)(box);
+    box.value = "Begin";
     await fireEvent.keyDown(box, { key: "Escape" });
     renameBox(leave)(box);
+    box.value = "End";
     list.focus();
-    expect(leave.mock.calls).toEqual([[null], ["Start"]]);
+    expect(leave.mock.calls).toEqual([[null], ["End"]]);
+  });
+
+  it("gives null when the name is as it was, however it is left", async () => {
+    const leave = vi.fn();
+    renameBox(leave)(box);
+    await fireEvent.keyDown(box, { key: "Enter" });
+    renameBox(leave)(box);
+    list.focus();
+    expect(leave.mock.calls).toEqual([[null], [null]]);
   });
 
   it("keeps its keys, and leaves an Enter that picks a character to the keyboard", async () => {
@@ -47,5 +59,41 @@ describe("the box of a new name", () => {
     await fireEvent.keyDown(box, { key: "Delete" });
     expect([leave.mock.calls, page.mock.calls]).toEqual([[], []]);
     document.body.removeEventListener("keydown", page);
+  });
+
+  it("leaves the keys with Ctrl or Alt and F1 to F12 to the window, as any box does", async () => {
+    const page = vi.fn((event: KeyboardEvent) => event.key);
+    document.body.addEventListener("keydown", page);
+    renameBox(vi.fn())(box);
+    await fireEvent.keyDown(box, { key: "s", ctrlKey: true });
+    await fireEvent.keyDown(box, { key: "F10" });
+    await fireEvent.keyDown(box, { key: "ArrowLeft" });
+    await fireEvent.keyDown(box, { key: "ArrowLeft", altKey: true });
+    document.body.removeEventListener("keydown", page);
+    expect(page.mock.results.map(({ value }) => value)).toEqual(["s", "F10", "ArrowLeft"]);
+    expect(page.mock.calls.at(-1)?.[0].altKey).toBe(true);
+  });
+
+  it("gives what was typed when a save asks for it, once, and nothing when nobody typed", async () => {
+    const leave = vi.fn();
+    renameBox(leave, () => list)(box);
+    sendTyped();
+    expect([leave.mock.calls, document.activeElement]).toEqual([[], box]);
+    await fireEvent.input(box, { target: { value: "Begin" } });
+    sendTyped();
+    sendTyped();
+    expect([leave.mock.calls, document.activeElement]).toEqual([[["Begin"]], list]);
+  });
+
+  it("holds nothing for a save once it was given up or is gone", async () => {
+    const leave = vi.fn();
+    renameBox(leave)(box);
+    await fireEvent.input(box, { target: { value: "Begin" } });
+    await fireEvent.keyDown(box, { key: "Escape" });
+    const goes = renameBox(leave)(box);
+    await fireEvent.input(box, { target: { value: "End" } });
+    goes();
+    sendTyped();
+    expect(leave.mock.calls).toEqual([[null]]);
   });
 });

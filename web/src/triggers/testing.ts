@@ -28,7 +28,9 @@ export function parameterOf(path: string, more: Partial<ParameterView> = {}): Pa
   return { path, ...nothing, function: null, index: null, ...more, text };
 }
 
-/** A function whose sentence is its title, then each of its parameters. */
+let functions = 0;
+
+/** A function whose sentence is its title, then each of its parameters. It has an id of its own, but for one that is given. */
 export function functionOf(
   path: string,
   title: string,
@@ -36,6 +38,7 @@ export function functionOf(
 ): FunctionView {
   const { parameters = [], ...given } = more;
   return {
+    id: ++functions,
     path,
     name: title.replaceAll(" ", ""),
     kind: "action",

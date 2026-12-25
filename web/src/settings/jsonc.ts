@@ -35,14 +35,24 @@ export function parseJsonc(whole: string): { value: unknown; problems: Problem[]
   return { value, problems: [] };
 }
 
-/** The line, counted from 1, of the first property called `key` anywhere in the file. */
-export function lineOfKey(whole: string, key: string): number | undefined {
+/**
+ * The line, counted from 1, of a property of the file's object, or of the one that is `within` it by these keys. Of a key
+ * written twice it is the last one's, as that one counts.
+ */
+export function lineOfKey(
+  whole: string,
+  key: string,
+  within: readonly string[] = [],
+): number | undefined {
   let line: number | undefined;
   visit(
     withoutMark(whole),
     {
-      onObjectProperty(property, _offset, _length, startLine) {
-        if (line === undefined && property === key) line = startLine + 1;
+      onObjectProperty(property, _offset, _length, startLine, _startCharacter, pathOf) {
+        if (property !== key) return;
+        const path = pathOf();
+        if (path.length === within.length && within.every((each, at) => each === path[at]))
+          line = startLine + 1;
       },
     },
     options,

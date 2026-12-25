@@ -28,7 +28,7 @@ internal sealed class PlacedFiles
 {
     // World Editor's builds, as a map names the one it was saved with: 6060 is of 1.29, the first with 24 players, 6140 of 2.0.4,
     // 7000 of 3.0.0 (and of the last 2.0.4) and 7003 of 3.0.1.
-    private const int Editor129 = 6060;
+    internal const int Editor129 = 6060;
     private const int Editor204 = 6140;
     private const int Editor300 = 7000;
     private const int Editor301 = 7003;
@@ -49,7 +49,7 @@ internal sealed class PlacedFiles
         _info = Parsed(MapInfo.FileName, reader => reader.ReadMapInfo());
         _units = Parsed(MapUnits.FileName, reader => reader.ReadMapUnits());
         _regions = Parsed(MapRegions.FileName, reader => reader.ReadMapRegions());
-        _cameras = Parsed(MapCameras.FileName, reader => reader.ReadMapCameras());
+        _cameras = Parsed(MapCameras.FileName, reader => CamerasFile.Read(reader, _info.Value));
         _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
         _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
@@ -95,8 +95,8 @@ internal sealed class PlacedFiles
     /// <summary>True for a map whose script is Lua.</summary>
     public bool Lua => Info.ScriptLanguage == ScriptLanguage.Lua;
 
-    /// <summary>How many players a map can have in the World Editor it was saved with; the neutral ones come after them.</summary>
-    public int Players => (int)Info.EditorVersion >= Editor129 ? 24 : 12;
+    /// <summary>How many players the map can have; the neutral ones come after them (<see cref="UnitOwner.Players"/>).</summary>
+    public int Players => UnitOwner.Players(Info);
 
     /// <summary>Whether every unit, item and destructable is made with its skin, also one that has its own type's.</summary>
     public bool Skins => Info.FormatVersion >= MapInfoFormatVersion.v31;

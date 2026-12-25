@@ -4,6 +4,7 @@
  */
 import type { Kind, TreeEntry } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
+import { fullName } from "./search.ts";
 
 /** One row: a group that opens and closes (depth -1 for the headings Standard and Custom), or an object. */
 export type Line =
@@ -48,8 +49,8 @@ export function groupKeys(kind: Kind, entry: TreeEntry): string[] {
 }
 
 /**
- * The tree's rows. `filter` keeps the objects whose id, name or suffix holds it, ignoring case, and opens every group
- * while it is set; otherwise `isOpen` says which groups are open.
+ * The tree's rows. `filter` keeps the objects whose id holds it, or whose name with its suffix does, ignoring case, and opens
+ * every group while it is set; otherwise `isOpen` says which groups are open.
  */
 export function treeLines(
   entries: TreeEntry[],
@@ -105,7 +106,7 @@ function groupOf(name: string, key: string): Group {
 }
 
 function matches(entry: TreeEntry, wanted: string): boolean {
-  return [entry.id, entry.name, entry.suffix].some((text) => text.toLowerCase().includes(wanted));
+  return [entry.id, fullName(entry)].some((text) => text.toLowerCase().includes(wanted));
 }
 
 /**

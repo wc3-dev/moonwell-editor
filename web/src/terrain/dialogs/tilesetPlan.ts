@@ -41,11 +41,16 @@ export function added(
   id: string,
   view: TilesetView,
 ): TilesetPlan {
-  const withIt = (ids: string[], more = "") =>
-    more === "" || ids.includes(more) ? ids : [...ids, more];
-  if (list === "tiles") return { ...plan, tiles: withIt(plan.tiles, id) };
-  const cliff = view.allCliffs.find((each) => each.id === id);
-  return { ...plan, cliffs: withIt(plan.cliffs, id), tiles: withIt(plan.tiles, cliff?.groundTile) };
+  const withIt = listed(plan, list, id);
+  const cliff = list === "cliffs" ? view.allCliffs.find((each) => each.id === id) : undefined;
+  return cliff?.groundTile ? listed(withIt, "tiles", cliff.groundTile) : withIt;
+}
+
+/** With a type in a list, whose ground stays as it is: what it got instead goes, if the type was taken off before. */
+function listed(plan: TilesetPlan, list: TypeList, id: string): TilesetPlan {
+  const { [id]: _, ...others } = plan[replacements[list]];
+  const ids = plan[list].includes(id) ? plan[list] : [...plan[list], id];
+  return { ...plan, [list]: ids, [replacements[list]]: others };
 }
 
 /** With a type taken off, whose ground gets another: the first that is left, until one is picked. */

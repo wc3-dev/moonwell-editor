@@ -3,6 +3,7 @@ import {
   isRefusal,
   type MapInfo,
   type MapState,
+  mapRead,
   on,
   part,
   type SaveReport,
@@ -44,6 +45,11 @@ export class Session {
   question = $state.raw<Question | null>(null);
   /** Why no map could be opened, while none is; "" when one could. */
   problem = $state("");
+  /**
+   * What the last save wants the user to know, such as why the map's script is not up to date; empty for nothing. It is another
+   * list only once a save says something else.
+   */
+  warnings = $state.raw<readonly string[]>([]);
 
   readonly map: OpenMap | null = $derived(
     this.#info && this.#state ? { info: this.#info, state: this.#state } : null,
@@ -127,14 +133,14 @@ export class Session {
     }
   };
 
-  /** Settles what is not saved before the window closes. False when the user chose to stay, or the save failed. */
+  /** Settles what is not saved before the window closes. False when the user chose to stay, or `#saveToLeave` does. */
   mayClose = async (): Promise<boolean> => {
     sendTyped();
     // The core answers behind the edits just sent, so it knows of them.
     const open = await this.#messages.current().catch(() => this.map);
     if (!open?.state.dirty || !settings.confirm) return true;
     const choice = await this.#askUnsaved(t("ask.beforeClose"), true);
-    return choice === "discard" || (choice === "save" && (await this.save()));
+    return choice === "discard" || (choice === "save" && (await this.#saveToLeave()));
   };
 
   /** Saves the map. True when it did. */
@@ -144,8 +150,12 @@ export class Session {
     this.saving = true;
     try {
       const report = await this.#messages.save();
+      // One that had nothing to write knows nothing new of the map.
+      const news = report.written.length > 0 || report.note !== "";
+      if (news && report.note !== this.warnings.join("\n")) {
+        this.warnings = report.note.split("\n").filter(Boolean);
+      }
       this.#say(savedText(report), {
-        warn: report.note !== "",
         more: [...report.written, report.backup && t("notice.backup", { backup: report.backup })]
           .filter(Boolean)
           .join("\n"),
@@ -162,6 +172,15 @@ export class Session {
       this.saving = false;
     }
   };
+
+  /**
+   * Saves the map before it is left. False when that failed, and when it has something new to warn of, which nobody could read
+   * once the map is gone: leaving it again asks nothing, as all is saved.
+   */
+  async #saveToLeave(): Promise<boolean> {
+    const known = this.warnings;
+    return (await this.save()) && (this.warnings.length === 0 || this.warnings === known);
+  }
 
   undo = async (): Promise<void> => {
     await this.#step(this.#messages.undo, t("notice.undone"), t("notice.nothingToUndo"));
@@ -181,7 +200,7 @@ export class Session {
 
   /**
    * Opens a map in place of the open one. The core refuses while that one has edits that are not saved, and then the user
-   * says what happens to them. False when they chose to stay, or the save failed.
+   * says what happens to them. False when they chose to stay, or `#saveToLeave` does.
    */
   async #leaving(
     question: string,
@@ -192,7 +211,7 @@ export class Session {
     let discard = !settings.confirm;
     while (!(await this.#enter(() => open(discard)))) {
       const choice = await this.#askUnsaved(question, canSave);
-      if (choice === "cancel" || (choice === "save" && !(await this.save()))) return false;
+      if (choice === "cancel" || (choice === "save" && !(await this.#saveToLeave()))) return false;
       discard = choice === "discard";
     }
     return true;
@@ -203,6 +222,8 @@ export class Session {
     this.opening = true;
     try {
       this.#info = await open();
+      mapRead();
+      this.warnings = [];
       return true;
     } catch (error) {
       if (isRefusal(error, "unsaved")) return false;
@@ -246,7 +267,6 @@ function savedText(report: SaveReport): string {
   return [
     tCount("notice.saved", report.written.length),
     backup.length > 0 ? t("notice.backupIn", { folder: backup.join("\\") }) : "",
-    report.note,
   ]
     .filter((text) => text !== "")
     .join(" · ");

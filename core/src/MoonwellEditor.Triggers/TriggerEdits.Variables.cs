@@ -28,7 +28,7 @@ public sealed partial class TriggerEdits
 
     /// <summary>
     /// Changes a variable. Parameters that name it follow its name; with another type they hold nothing, and as an array they
-    /// have an index.
+    /// have an index. An event that waits for it then waits for none: the game tells of no change in an array.
     /// </summary>
     public void SetVariable(int id, VariableInput input)
     {
@@ -40,19 +40,24 @@ public sealed partial class TriggerEdits
         }
         else if (isArray != input.IsArray)
         {
-            ChangeUses(name, parameter => parameter.ArrayIndexer = input.IsArray ? Functions.Typed("0") : null);
+            if (input.IsArray)
+            {
+                ChangeUses(each => each == name, Clear, Watched);
+            }
+
+            ChangeUses(each => each == name, parameter => SetArray(parameter, input.IsArray));
         }
 
         if (name != input.Name)
         {
-            ChangeUses(name, parameter => parameter.Value = input.Name);
+            Follow(name, input.Name);
             Own<TriggerVariableDefinition>(id).Name = input.Name;
         }
 
         Filled(OwnVariable(id), input);
     }
 
-    private static VariableDefinition Filled(VariableDefinition variable, VariableInput input)
+    private VariableDefinition Filled(VariableDefinition variable, VariableInput input)
     {
         variable.Name = input.Name;
         variable.Type = input.Type;
@@ -61,11 +66,20 @@ public sealed partial class TriggerEdits
         variable.IsInitialized = input.Initial.Length > 0;
         if (variable.InitialValue != input.Initial)
         {
-            variable.InitialValue = ParameterTypes.Stored(input.Type, input.Initial);
+            variable.InitialValue = ParameterTypes.Stored(_catalog, input.Type, input.Initial);
         }
 
         return variable;
     }
+
+    // Gives a parameter that names a variable an index, or takes it away.
+    private static void SetArray(TriggerFunctionParameter parameter, bool isArray) =>
+        parameter.ArrayIndexer = isArray ? Functions.Typed("0") : null;
+
+    // The parameters in a function that are for the variable an event waits for, also of one that an action adds or that is
+    // switched off.
+    private IEnumerable<TriggerFunctionParameter> Watched(TriggerFunction function) => function.AllFunctions().SelectMany(each =>
+        each.Parameters.Where((_, index) => ParameterTypes.Of(_catalog, State, each, index) == ParameterTypes.VariableName));
 
     private VariableDefinition VariableOf(int id) =>
         _variables.Find(variable => variable.Id == id) ?? throw Found.Missing();
@@ -105,6 +119,13 @@ public sealed partial class TriggerEdits
         }
 
         ScriptText.Check(input.Initial);
+        if (_variables.Find(variable => variable.Name == before) is { } same && same.Type == input.Type
+            && (same.IsInitialized ? same.InitialValue : "") == input.Initial)
+        {
+            // What the map has stays, also what the list of this game does not have.
+            return;
+        }
+
         if (_catalog.Type(input.Type) is not { Variable: true } type)
         {
             throw Found.Missing();
@@ -124,8 +145,7 @@ public sealed partial class TriggerEdits
         {
             "string" => true,
             "boolean" => value is "true" or "false",
-            "integer" when type.Key != "integer" => value.Length == 4,
-            "integer" or "real" => ParameterTypes.IsValue(type.Key, value),
+            "integer" or "real" => ParameterTypes.IsValue(_catalog, type.Key, value),
             _ => false,
         };
 

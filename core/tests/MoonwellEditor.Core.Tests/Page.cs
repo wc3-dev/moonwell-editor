@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 
 namespace MoonwellEditor.Core.Tests;
@@ -43,9 +44,14 @@ internal sealed class Page : IDisposable
             : throw new InvalidOperationException(reply.GetRawText());
     }
 
-    /// <summary>The code a command is refused with.</summary>
-    public async Task<string> Refused(string command, object? args = null) =>
-        (await Send(command, args)).GetProperty("error").GetProperty("code").GetString()!;
+    /// <summary>The code a command is refused with, which is one that its subject lists.</summary>
+    public async Task<string> Refused(string command, object? args = null)
+    {
+        var code = (await Send(command, args)).GetProperty("error").GetProperty("code").GetString()!;
+        var subject = Core.Subjects.Single(each => each.Name == command.Split('.')[0]);
+        Assert.Contains(code, subject.Errors.Append(typeof(MessageError)).SelectMany(Enum.GetNames).Select(JsonNamingPolicy.CamelCase.ConvertName));
+        return code;
+    }
 
     /// <summary>The payloads of an event heard since it was last asked for, in order.</summary>
     public List<JsonElement> Heard(string name)

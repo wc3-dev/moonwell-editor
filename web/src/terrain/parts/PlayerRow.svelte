@@ -2,6 +2,7 @@
 /** A row with a player, such as the one something belongs to. */
 import type { PlacePlayer } from "../../bridge/index.ts";
 import { playerColors, t } from "../../controls/index.ts";
+import { playerName } from "../found.ts";
 import SelectRow from "./SelectRow.svelte";
 
 type Props = {
@@ -26,7 +27,7 @@ const options = $derived([
   {label}
   {options}
   {value}
-  missing={value === null ? t("terrain.severalPlayers") : `${value}`}
+  missing={value === null ? t("terrain.severalPlayers") : playerName(value)}
   {onpick}
 >
   {#snippet leading(player)}

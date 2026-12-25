@@ -211,7 +211,9 @@ function oncontextmenu(event: MouseEvent): void {
     onnodedragstop={({ targetNode }) => {
       if (!targetNode) return;
       const moved = { id: Number(targetNode.id), ...targetNode.position };
-      void editor.movedCards(placesToSave(boxes, moved));
+      const { x, y } = boxes.find(({ id }) => id === moved.id) ?? {};
+      // A slip on the title bar goes back to where the card was.
+      if (moved.x !== x || moved.y !== y) void editor.movedCards(placesToSave(boxes, moved));
     }}
     onpaneclick={editor.letGo}
   >

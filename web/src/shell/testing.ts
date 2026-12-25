@@ -4,7 +4,7 @@ import { flushSync } from "svelte";
 import { vi } from "vitest";
 import { connect, type GameDataState, type MapState } from "../bridge/index.ts";
 import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
-import { type Command, type Panel, type Subject, view } from "../controls/index.ts";
+import { type Command, type Panel, type Shell, type Subject, view } from "../controls/index.ts";
 import { startSettings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { EditorShell } from "./shell.svelte.ts";
@@ -78,17 +78,24 @@ function filesOf({ settings = null, hotkeys = null, state = null, themes = {} }:
   return { folder: "C:\\.moonwell", settings, hotkeys, state, themes: files, unreadable: [] };
 }
 
-/** The window with two pages, once it has asked the core where things stand. The alpha notice is off, but for `folder`. */
+/**
+ * The window with two pages, or those of the subjects given, once it has asked the core where things stand. The alpha notice is
+ * off, but for `folder`.
+ */
 export async function showWindow(
   own: Answers = {},
   folder: Folder = { settings: '{"editor.alphaNotice": false}' },
-  subjects = [aSubject("showTerrain", "Terrain Editor"), aSubject("showObjects", "Object Editor")],
+  subjects: Subject[] | ((shell: Shell) => Subject[]) = [
+    aSubject("showTerrain", "Terrain Editor"),
+    aSubject("showObjects", "Object Editor"),
+  ],
   panel?: Panel,
 ) {
   const { core, answers } = aCore({ "settings.files": () => answered(filesOf(folder)), ...own });
   useFolder();
   await startSettings();
-  const shell = new EditorShell(() => subjects, panel && (() => panel));
+  const made = typeof subjects === "function" ? subjects : () => subjects;
+  const shell = new EditorShell(made, panel && (() => panel));
   const started = shell.start();
   render(Window, { shell });
   await waitFor(() => {

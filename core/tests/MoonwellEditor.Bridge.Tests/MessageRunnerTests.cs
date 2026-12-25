@@ -50,6 +50,15 @@ public sealed class MessageRunnerTests
     }
 
     [Fact]
+    public async Task An_answer_too_deep_to_be_written_is_a_failure_and_no_bad_request()
+    {
+        using var runner = new MessageRunner([new Sample()]);
+
+        Assert.Contains("\"ok\":true", await Ask(runner, """{"id":1,"command":"sample.nest","args":{"depth":900}}"""));
+        Assert.Contains("\"code\":\"failed\"", await Ask(runner, """{"id":2,"command":"sample.nest","args":{"depth":1100}}"""));
+    }
+
+    [Fact]
     public async Task An_event_comes_before_the_reply_to_what_caused_it()
     {
         using var runner = new MessageRunner([new Sample()]);
@@ -105,6 +114,33 @@ public sealed class MessageRunnerTests
     }
 
     [Fact]
+    public async Task Work_no_page_asked_for_runs_behind_the_messages_that_touch_the_map()
+    {
+        using var held = new ManualResetEventSlim();
+        var ran = new ConcurrentQueue<string>();
+        using var runner = new MessageRunner(
+        [
+            new Holding("first", true, () =>
+            {
+                held.Wait(Soon);
+                ran.Enqueue("first");
+            }),
+        ]);
+
+        runner.Receive("""{"id":1,"command":"first.run"}""", _ => { });
+        var work = runner.Do(() => ran.Enqueue("work"));
+        Assert.Empty(ran);
+        held.Set();
+        await work.WaitAsync(Soon);
+        Assert.Equal(["first", "work"], ran);
+
+        // It fails as the work does, and what comes after it still runs.
+        await Assert.ThrowsAsync<IOException>(() => runner.Do(() => throw new IOException()).WaitAsync(Soon));
+        await runner.Do(() => ran.Enqueue("next")).WaitAsync(Soon);
+        Assert.Equal(["first", "work", "next"], ran);
+    }
+
+    [Fact]
     public async Task A_file_is_found_by_its_address()
     {
         using var runner = new MessageRunner([new Sample()]);
@@ -157,6 +193,7 @@ public sealed class MessageRunnerTests
             }),
             Command.OfNullable<Greeting, string>("find", args => args.Name == "nobody" ? null : args.Name),
             Command.Of<Names, int>("count", args => args.All.Count),
+            Command.Of<Deep, Nest>("nest", args => Enumerable.Range(1, args.Depth).Aggregate(new Nest(), (inner, _) => new Nest { Inner = inner })),
             Command.Do("nothing", () => { }),
             Command.Do<Greeting>("shout", args => _shouted.Send(args)),
             Command.Tell<Greeting>("type", args =>
@@ -176,6 +213,13 @@ public sealed class MessageRunnerTests
     private sealed record Greeting(string Name, int Times = 1);
 
     private sealed record Names([property: System.Text.Json.Serialization.JsonPropertyName("names")] IReadOnlyList<string> All);
+
+    private sealed record Deep(int Depth);
+
+    private sealed record Nest
+    {
+        public Nest? Inner { get; init; }
+    }
 
     private sealed record Portrait(string Name, Size Size = Size.Small, int? Age = null);
 

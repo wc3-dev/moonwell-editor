@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameDataState } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
-import type { Command, Picked, Place, Subject } from "../controls/index.ts";
+import { type Command, type Picked, type Place, type Subject, typing } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { EditorShell } from "./shell.svelte.ts";
@@ -159,6 +159,17 @@ describe("the commands", () => {
     void shell.command("showObjects").run();
     expect(shell.commandOf("F2")).toBe(other);
     expect(shell.commandOf("Delete")).toBeUndefined();
+  });
+
+  it("that show another page send what is typed on this one first", async () => {
+    await shell.session.open("A");
+    const typed: (string | undefined)[] = [];
+    const stop = typing(() => typed.push(shell.page?.name));
+    void shell.command("showObjects").run();
+    shell.show("showObjects");
+    shell.show("showTerrain");
+    stop();
+    expect(typed).toEqual(["Terrain Editor", "Object Editor"]);
   });
 
   it("have a key in the order of the schema of hotkeys.json", async () => {

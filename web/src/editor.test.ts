@@ -2,13 +2,17 @@
 import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync, unmount } from "svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { editAUnit, type FakeCore, makeAnObject, start } from "./bridge/testing.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { part } from "./bridge/index.ts";
+import { answered, editAUnit, type FakeCore, makeAnObject, start } from "./bridge/testing.ts";
+import { view } from "./controls/index.ts";
 import { startEditor, subjects } from "./editor.ts";
 import schema from "./settings/schemas/hotkeys.schema.json";
 import { useFolder } from "./settings/testing.ts";
 import { EditorShell } from "./shell/index.ts";
+import { aSubject, showWindow } from "./shell/testing.ts";
 import { terminal } from "./terminal/index.ts";
+import CommentBox from "./triggers/CommentBox.svelte";
 
 const map = "C:\\Maps\\Sample";
 let core: FakeCore;
@@ -214,5 +218,56 @@ describe("the commands", () => {
     expect(all.everyCommand.filter((command) => all.rivalOf(command)).map(({ id }) => id)).toEqual(
       [],
     );
+  });
+});
+
+describe("a page with something typed", () => {
+  const { remove } = Element.prototype;
+  // Chromium sends the box that has the focus these events as it takes it away. jsdom sends none.
+  beforeEach(() => {
+    Element.prototype.remove = function (this: Element) {
+      const { activeElement } = document;
+      if (activeElement && this.contains(activeElement)) {
+        for (const name of ["change", "blur"]) activeElement.dispatchEvent(new Event(name));
+      }
+      remove.call(this);
+    };
+  });
+  afterEach(() => {
+    Element.prototype.remove = remove;
+  });
+
+  /** A window with a comment typed on the page that shows, and another page on F6. */
+  async function typeAComment() {
+    const [triggers, objects] = [aSubject("showTriggers", "A"), aSubject("showObjects", "B")];
+    const onsend = (comment: string) => void part("triggers").setHeader({ comment });
+    triggers.page.view = view(CommentBox, { value: "", disabled: false, class: "", onsend });
+    objects.page.keys = ["F6"];
+    const answers = { "triggers.setHeader": () => answered() };
+    const shown = await showWindow(answers, undefined, [triggers, objects]);
+    core = shown.core;
+    await shown.shell.session.open("A");
+    flushSync();
+    const box = screen.getByRole("textbox", { name: "Comment" });
+    box.focus();
+    await fireEvent.input(box, { target: { value: "Typed" } });
+    return { ...shown, triggers, objects };
+  }
+
+  it("sends it before a key shows another", async () => {
+    const { shell, asked } = await typeAComment();
+    await press("F6", document.activeElement ?? undefined);
+    flushSync();
+    expect(shell.page?.name).toBe("B");
+    expect(asked("triggers.setHeader")).toEqual([{ comment: "Typed" }]);
+  });
+
+  it("sends it as Svelte takes the box away, when nothing did before", async () => {
+    const { shell, triggers, objects, asked } = await typeAComment();
+    // What the box was given is there still, as for one that goes from a page that stays.
+    objects.page.view.props = triggers.page.view.props;
+    shell.current = objects;
+    flushSync();
+    expect(asked("triggers.setHeader")).toEqual([{ comment: "Typed" }]);
   });
 });

@@ -44,6 +44,19 @@ internal static class SmallMap
     public static byte[] Regions(Action<List<Region>> change) => With(
         MapRegions.FileName, reader => reader.ReadMapRegions(), (writer, regions) => writer.Write(regions), regions => change(regions.Regions));
 
+    /// <summary>A file of cameras with these names, laid out as before 1.31 or since.</summary>
+    public static byte[] Cameras(bool localAngles, params string[] names)
+    {
+        using var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes);
+        writer.Write(new MapCameras(MapCamerasFormatVersion.v0, localAngles)
+        {
+            Cameras = [.. names.Select(name => new Camera { Name = name, TargetDistance = 1650f, FieldOfView = 70f, FarClippingPlane = 5000f })],
+        });
+        writer.Flush();
+        return bytes.ToArray();
+    }
+
     /// <summary>Its units and items, changed.</summary>
     public static byte[] Units(Action<List<UnitData>> change) => With(
         MapUnits.FileName, reader => reader.ReadMapUnits(), (writer, units) => writer.Write(units), units => change(units.Units));

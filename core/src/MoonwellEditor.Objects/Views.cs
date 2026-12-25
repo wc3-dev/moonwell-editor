@@ -45,8 +45,8 @@ public sealed record TreeEntry(
 /// standard object, and for a custom object the object itself. A link that is not an object has the id "".
 /// </param>
 /// <param name="Levels">
-/// The number of levels (variations for a doodad): the map's level count when it changes it, else the standard one;
-/// 0 for kinds without levels.
+/// The number of levels (variations for a doodad): the map's level count when it changes it, else the standard one, but no
+/// more than <see cref="ObjectRules.MostLevels"/>; 0 for kinds without levels.
 /// </param>
 /// <param name="ReadOnly">Why the object cannot be edited; null when it can.</param>
 /// <param name="Fields">The fields, in the kind's field order; a per-level field once for each level.</param>
@@ -91,8 +91,8 @@ public sealed record ChainLink(string Name, string Id);
 /// <param name="Changed">True when the map has a modification of the field at this level.</param>
 /// <param name="Skin">True when the field is kept in the skin file.</param>
 /// <param name="Warning">
-/// What is wrong with the map's value by World Editor's limits (<c>Above World Editor's limit of 500000.</c>), several
-/// joined by a space; null when nothing is or the map does not change the field.
+/// What is wrong with the map's value by World Editor's limits (<c>Above World Editor's limit of 500000.</c>), or that an
+/// object has more levels than show, several joined by a space; null when nothing is or the map does not change the field.
 /// </param>
 /// <param name="Modes">
 /// The standard values per graphics mode when they differ; null when they do not.

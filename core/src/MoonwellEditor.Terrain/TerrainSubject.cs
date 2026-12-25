@@ -70,7 +70,7 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
     ];
 
     /// <inheritdoc/>
-    public override IReadOnlyList<Type> Errors => [typeof(TerrainError)];
+    public override IReadOnlyList<Type> Errors => [typeof(TerrainError), typeof(MapError)];
 
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Rules => [typeof(GroundRules), typeof(PathingRules), typeof(ThingRules), typeof(ToolRules)];

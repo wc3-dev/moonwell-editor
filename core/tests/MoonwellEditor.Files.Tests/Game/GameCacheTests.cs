@@ -35,6 +35,27 @@ public sealed class GameCacheTests
         Assert.Equal(["999", "420", "420"], loads);
     }
 
+    // As changed in the Battle.net app: the same build of the game, with other text.
+    [Fact]
+    public void Cache_of_another_language_is_not_used()
+    {
+        var english = new GameBuild("3.0.1.24371", "0123456789abcdef0123456789abcdef", "enUS");
+        var folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "gamedata-tests", Guid.NewGuid().ToString("N"));
+        var data = TestGame.Export;
+        var path = Cache.PathOf(data.Source, folder);
+        try
+        {
+            Cache.Write(path, data, Cache.Stamp(english));
+
+            Assert.NotNull(Cache.Read(path, data.Source, Cache.Stamp(english)));
+            Assert.Null(Cache.Read(path, data.Source, Cache.Stamp(english with { Locale = "deDE" })));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     /// <summary>
     /// The footman's hit points after a load from a copy of the cache with the footman's hit points set to
     /// 999 and <paramref name="change"/> made to it.

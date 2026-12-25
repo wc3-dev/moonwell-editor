@@ -377,6 +377,24 @@ describe("another map", () => {
     expect(tabs()).toHaveLength(3);
   });
 
+  it("leaves a hidden panel hidden, and gets its shell once that shows", async () => {
+    const { openMap, sent, toggle } = await open();
+    toggle();
+    openMap("C:\\Maps\\Arena");
+    openMap("C:\\Maps\\Other");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect([shows(), tabs().length, sent("start").length]).toEqual([false, 1, 1]);
+
+    toggle();
+    await waitFor(() => expect(names()).toEqual(["PowerShell 7", "PowerShell 7"]));
+    expect([shows(), chosen()]).toEqual([true, 1]);
+    await waitFor(() => expect(cursor()).toBe(1));
+    // From then on the panel shows as it was.
+    toggle();
+    toggle();
+    expect([shows(), tabs().length]).toEqual([true, 2]);
+  });
+
   it("does not open the panel when none runs", () => {
     const { openMap } = show();
     openMap("C:\\Maps\\Arena");

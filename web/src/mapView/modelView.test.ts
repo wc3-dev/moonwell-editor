@@ -5,6 +5,7 @@ import type { Picture, Tells } from "./gl/modelDrawing.ts";
 import type { Files } from "./gl/modelStore.ts";
 import type { ParsedModel } from "./model/mdx.ts";
 import { type ModelState, ModelView } from "./modelView.ts";
+import { fakeScreen } from "./testing.ts";
 
 /** Stands in for what draws: what it was made with and told, and the pictures it drew. */
 type Drawer = {
@@ -229,7 +230,38 @@ describe("a model's view", () => {
     read.model = undefined;
     await view.show(shown);
     expect(view.state.status).toBe("notRead");
+    // Its vertices go by a bone that the file counts and does not name.
+    read.model = footman({ Geosets: [{ ...box, Groups: [new Array(1)] }] });
+    await view.show(shown);
+    expect(view.state.status).toBe("notRead");
     expect(drawers).toHaveLength(0);
+  });
+
+  it("stands on the colour of its place, however CSS writes that, and on the new one once told", async () => {
+    let backgroundColor = "color(srgb 0.9 0.8 0.7)";
+    vi.stubGlobal("getComputedStyle", () => ({ backgroundColor }));
+    await view.show(shown);
+    // Standing still, it draws only what is asked for.
+    mouse("pointerdown", 0, 0);
+    mouse("pointerup", 0, 0);
+    expect((await picture()).background).toEqual([0.9, 0.8, 0.7]);
+    backgroundColor = "rgb(51, 102, 204)";
+    const drawn = drawer().pictures.length;
+    view.repaint();
+    expect((await picture()).background).toEqual([0.2, 0.4, 0.8]);
+    expect(drawer().pictures).toHaveLength(drawn + 1);
+  });
+
+  it("is as sharp as the screen, also once the window is on one of another scale", () => {
+    const moveTo = fakeScreen();
+    const sharp = new ModelView({ file: (path) => path, changed: () => {} });
+    vi.spyOn(sharp.canvas, "clientWidth", "get").mockReturnValue(240);
+    vi.spyOn(sharp.canvas, "clientHeight", "get").mockReturnValue(240);
+    const leave = sharp.attach(document.createElement("div"));
+    expect(sharp.canvas.width).toBe(240);
+    moveTo(2);
+    expect(sharp.canvas.width).toBe(480);
+    leave();
   });
 
   it("gives its graphics context back when it closes, and says nothing after", async () => {

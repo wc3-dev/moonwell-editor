@@ -15,7 +15,7 @@ import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionCard from "./FunctionCard.svelte";
 import { blockPlace } from "./functionActions.ts";
 import { toneOf } from "./looks.ts";
-import { blockMenu, functionMenu } from "./menus.ts";
+import { functionMenu, listMenu } from "./menus.ts";
 
 type Props = {
   trigger: TriggerView;
@@ -26,20 +26,17 @@ type Props = {
 
 let { trigger, function: function_, editor, drag }: Props = $props();
 
-const { functions, readOnly } = $derived(editor);
+const { functions, here, readOnly } = $derived(editor);
 const { id } = $derived(trigger);
 const { path, title, enabled, sentence, blocks } = $derived(function_);
 
 // What holds others and has no parameter says no more in its sentence than in its title.
 const says = $derived(blocks.length === 0 || sentence.some(({ parameter }) => parameter));
 
-// The blocks start open.
-let closed = $state<Record<number, boolean>>({});
-
 function openMenu(event: MouseEvent, items: MenuItem[]): void {
   event.preventDefault();
   event.stopPropagation();
-  editor.here.menu = { items, at: { x: event.clientX, y: event.clientY } };
+  here.menu = { items, at: { x: event.clientX, y: event.clientY } };
 }
 </script>
 
@@ -87,29 +84,32 @@ function openMenu(event: MouseEvent, items: MenuItem[]): void {
 
   {#each blocks as block (block.branch)}
     {@const { branch, kind } = block}
+    {@const key = `${function_.id} ${branch}`}
+    {@const closed = here.closed[key] ?? false}
     <div
       class="flex items-center gap-1 px-2 py-[2px] text-small text-muted"
       class:bg-accent-background={drag.goesTo(id, `${path} block ${branch}`)}
       role="presentation"
-      oncontextmenu={(event) => openMenu(event, blockMenu(editor, id, function_, block))}
+      oncontextmenu={(event) =>
+        openMenu(event, listMenu(editor, id, kind, blockPlace(function_, block)))}
       ondragover={(event) => drag.overBlock(event, id, function_, block)}
     >
       <button
         type="button"
         class="flex items-center gap-0.5 hover:text-normal"
-        aria-expanded={!closed[branch]}
-        onclick={() => (closed[branch] = !closed[branch])}
+        aria-expanded={!closed}
+        onclick={() => (here.closed[key] = !closed)}
       >
-        {#if closed[branch]}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
+        {#if closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
         {block.title}
       </button>
       {#if !readOnly}
         <AddButton {kind} onclick={() => functions.askNew(id, kind, blockPlace(function_, block))} />
       {/if}
     </div>
-    {#if !closed[branch] && block.functions.length > 0}
+    {#if !closed && block.functions.length > 0}
       <div class="flex flex-col gap-1 px-1.5 pb-1.5">
-        {#each block.functions as inner (inner.path)}
+        {#each block.functions as inner (inner.id)}
           <FunctionCard {trigger} function={inner} {editor} {drag} />
         {/each}
       </div>

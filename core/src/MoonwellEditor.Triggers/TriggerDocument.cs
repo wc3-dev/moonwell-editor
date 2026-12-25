@@ -20,7 +20,7 @@ public sealed class TriggerDocument
     private readonly TriggerCatalog _catalog;
     private readonly TriggerFiles _files;
     private readonly TriggerState _opened;
-    private TriggerFunction? _copied;
+    private CopiedFunction? _copied;
 
     private TriggerDocument(TriggerCatalog catalog, TriggerFiles files, TriggerState state, string? problem)
     {
@@ -70,9 +70,23 @@ public sealed class TriggerDocument
         var problem = files.OldFormat ? Texts.Get("trigger.oldFormat")
             : customText != null && files.Scripts != scripts
                 ? Texts.Get("trigger.unpaired", ("triggers", scripts), ("texts", files.Scripts))
-            : !Same(triggers, files.Triggers(state)) || !Same(customText, files.CustomText(state)) ? Texts.Get("trigger.notExact")
+            : !IsExact() ? Texts.Get("trigger.notExact")
             : writeProblem;
         return new TriggerDocument(catalog, files, state, problem);
+
+        // Whether they are written back to the same bytes. War3Net does not write all that it reads, such as a text with a NUL in
+        // it.
+        bool IsExact()
+        {
+            try
+            {
+                return Same(triggers, files.Triggers(state)) && Same(customText, files.CustomText(state));
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                return false;
+            }
+        }
 
         static bool Same(byte[]? file, byte[] written) => file == null || file.AsSpan().SequenceEqual(written);
     }
@@ -88,7 +102,7 @@ public sealed class TriggerDocument
 
         var edits = new TriggerEdits(State, _catalog, _copied);
         var result = make(edits);
-        if (edits.State.DifferencesFrom(State) > 0)
+        if (edits.State.Renamed != State.Renamed || edits.State.DifferencesFrom(State) > 0)
         {
             State = edits.State;
         }
@@ -109,7 +123,8 @@ public sealed class TriggerDocument
     /// it.
     /// </summary>
     /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
-    public void Copy(int trigger, string path) => _copied = Found.In(TriggerOf(trigger), path).Function.Copy();
+    public void Copy(int trigger, string path) =>
+        _copied = new CopiedFunction(Found.In(TriggerOf(trigger), path).Function.Copy(), State);
 
     /// <summary>A card for everything right in a category, in the tree's order.</summary>
     public IReadOnlyList<CardView> Cards(int category, IMapNames names) => new ViewMaker(_catalog, State, names).Cards(category);
@@ -134,12 +149,23 @@ public sealed class TriggerDocument
     /// </summary>
     /// <param name="info">The map's own info, for its language and the World Editor that saved it.</param>
     /// <param name="problem">Why there is none.</param>
-    public TriggerCode? Code(MapInfo info, out string? problem)
+    /// <param name="before">The triggers the script has, when these are to take their place in it.</param>
+    public TriggerCode? Code(MapInfo info, out string? problem, KeptTriggers? before = null) =>
+        Code(State, info, out problem) is not { } code ? null
+        : before == null ? code
+        : code with { Before = before.Names, BeforeUnwritten = before.Code == null };
+
+    /// <summary>What is known of the triggers in a script that was made from these as they were at a time.</summary>
+    /// <param name="state">What they were then.</param>
+    /// <param name="info">The map's own info.</param>
+    public KeptTriggers Kept(TriggerState state, MapInfo info) => new(state.ScriptNames, Code(state, info, out _)?.Hash());
+
+    private TriggerCode? Code(TriggerState state, MapInfo info, out string? problem)
     {
         try
         {
             problem = null;
-            return TriggerScript.Of(_catalog, State, info.ScriptLanguage);
+            return TriggerScript.Of(_catalog, state, info.ScriptLanguage);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -150,8 +176,8 @@ public sealed class TriggerDocument
     }
 
     /// <summary>
-    /// The files the map has to have for what the triggers are now. None for a file the map can do without: one it does not
-    /// have, while nothing was edited.
+    /// The trigger files the map has to have for what the triggers are now. None for a file the map can do without: one it does
+    /// not have, while nothing was edited.
     /// </summary>
     /// <param name="now">Gives a file as the map has it now.</param>
     public IEnumerable<(string Name, byte[] Bytes)> FilesFor(Func<string, byte[]?> now)
@@ -171,14 +197,27 @@ public sealed class TriggerDocument
         {
             yield return (MapCustomTextTriggers.FileName, _files.CustomText(State));
         }
+    }
 
-        if (!TriggerState.SamePlaces(State.Places, CardLayout.Read(now(CardLayout.FileName))))
+    /// <summary>
+    /// The file with the cards' places, and the list of imports with it in. None when the map's says the same. What that says of
+    /// another script than the map's counts for nothing, and stays in it until there is something else to write.
+    /// </summary>
+    /// <param name="now">Gives a file as the map has it now.</param>
+    /// <param name="was">The triggers the script had by what the file says (<see cref="KeptTriggers.In"/>).</param>
+    /// <param name="kept">The triggers the script has; null when it has these.</param>
+    public IEnumerable<(string Name, byte[] Bytes)> LayoutFor(Func<string, byte[]?> now, KeptTriggers? was, KeptTriggers? kept)
+    {
+        var file = CardLayout.Write(State.Places, kept);
+        if (Problem != null || file.AsSpan().SequenceEqual(CardLayout.Write(CardLayout.Read(now(CardLayout.FileName)), was)))
         {
-            yield return (CardLayout.FileName, CardLayout.Write(State.Places));
-            if (CardLayout.ImportsWith(now(ImportedFiles.MapFileName)) is { } imports)
-            {
-                yield return (ImportedFiles.MapFileName, imports);
-            }
+            yield break;
+        }
+
+        yield return (CardLayout.FileName, file);
+        if (CardLayout.ImportsWith(now(ImportedFiles.MapFileName)) is { } imports)
+        {
+            yield return (ImportedFiles.MapFileName, imports);
         }
     }
 

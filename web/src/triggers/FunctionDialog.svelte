@@ -88,6 +88,7 @@ function reveal(option: HTMLElement): void {
       />
     </div>
     <div class="h-[340px] overflow-auto rounded-ui border border-line" role="listbox" aria-label={title}>
+      <!-- A click on one leaves the cursor in the box, for its keys. -->
       {#each found as each (each.name)}
         <button
           type="button"
@@ -97,6 +98,7 @@ function reveal(option: HTMLElement): void {
           class="block w-full px-2 py-[3px] text-left {each === chosen
             ? 'bg-accent-background text-normal'
             : 'text-soft hover:bg-hover'}"
+          onpointerdown={(event) => event.preventDefault()}
           onclick={() => (name = each.name)}
           ondblclick={pick}
           {@attach each === chosen && reveal}

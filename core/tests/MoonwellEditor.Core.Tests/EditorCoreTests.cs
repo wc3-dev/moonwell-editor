@@ -1,8 +1,10 @@
 using System.Text;
 using System.Text.Json;
+using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
+using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Common.Extensions;
 
@@ -132,8 +134,33 @@ public sealed class EditorCoreTests
 
         // The map changed on disk since it was opened: the save is refused.
         await page.Ask("objects.set", Life("500"));
-        File.SetLastWriteTimeUtc(Path.Combine(files.Folder, "war3map.w3u"), DateTime.UtcNow.AddMinutes(1));
+        File.AppendAllText(Path.Combine(files.Folder, "war3map.w3u"), "more");
         Assert.Equal("changedOnDisk", await page.Refused("map.save"));
+    }
+
+    [Fact]
+    public async Task The_program_can_save_without_its_page()
+    {
+        using var files = TempMap.Of("we-3.0");
+        var units = Path.Combine(files.Folder, "war3map.w3u");
+        var before = File.ReadAllBytes(units);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        // The page has just sent an edit, which goes first.
+        var edit = page.Ask("objects.set", Life("500"));
+        await page.Core.Save();
+        await edit;
+        Assert.False(page.Core.Dirty);
+        Assert.NotEqual(before, File.ReadAllBytes(units));
+
+        // A save that is refused says why, and keeps the edits.
+        await page.Ask("objects.set", Life("600"));
+        File.AppendAllText(units, "more");
+        var refused = await Assert.ThrowsAsync<RefusedException>(page.Core.Save);
+        Assert.Equal("ChangedOnDisk", refused.Code.ToString());
+        Assert.True(page.Core.Dirty);
     }
 
     [Fact]
@@ -151,6 +178,20 @@ public sealed class EditorCoreTests
         Assert.True(told[1].GetProperty("version").GetInt32() > told[0].GetProperty("version").GetInt32());
         Assert.Equal(files.Map, (await page.Ask("map.startup")).GetString());
         await page.Ask("map.open", new { path = files.Map });
+    }
+
+    // The contract has only the codes that a subject lists, also those another subject refuses it with (Page.Refused looks).
+    [Fact]
+    public async Task Without_a_map_or_the_games_data_a_command_is_refused_with_a_code_its_subject_lists()
+    {
+        using var files = TempMap.Of("we-3.0");
+        using var page = new Page();
+
+        Assert.Equal("noMap", await page.Refused("objects.tree", new { kind = "unit" }));
+        Assert.Equal("noMap", await page.Refused("terrain.sounds"));
+        Assert.Equal("noMap", await page.Refused("triggers.tree"));
+        Assert.Equal("gameDataMissing", await page.Refused("triggers.catalog"));
+        Assert.Equal("gameDataMissing", await page.Refused("map.open", new { path = files.Map }));
     }
 
     [Fact]
@@ -254,6 +295,65 @@ public sealed class EditorCoreTests
         var footman = await page.Ask("objects.object", new { kind = "unit", id = "hfoo" });
         Assert.Equal("Changed Name", Text(footman, "name"));
         Assert.Equal("999", Text(Field(footman, "uhpm"), "value"));
+    }
+
+    [Fact]
+    public async Task A_number_too_large_for_a_place_is_refused_and_the_map_still_shows()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        var number = (await page.Ask("terrain.things", new { mode = "sd" }))[0].GetProperty("number").GetInt32();
+
+        Assert.Equal("badRequest", await page.Refused("terrain.setProperties", new { numbers = new[] { number }, values = new { x = 1e39 } }));
+
+        Assert.NotEqual(0, (await page.Ask("terrain.things", new { mode = "sd" })).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task A_region_with_an_edge_that_is_no_number_does_not_hide_the_map()
+    {
+        using var files = TempMap.Of("small-terrain");
+        var path = Path.Combine(files.Folder, MapRegions.FileName);
+        using (var reader = new BinaryReader(new MemoryStream(File.ReadAllBytes(path))))
+        {
+            var regions = reader.ReadMapRegions();
+            regions.Regions.Add(new Region { Name = "Broken", Left = float.NaN, AmbientSound = "" });
+            using var writer = new BinaryWriter(File.Create(path));
+            writer.Write(regions);
+        }
+
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        var scene = await page.Ask("terrain.scene", new { mode = "sd" });
+
+        Assert.Contains(scene.GetProperty("regions").EnumerateArray(), region => Text(region, "name") == "Broken");
+    }
+
+    [Fact]
+    public async Task Renaming_an_object_leaves_the_maps_name()
+    {
+        // This map's info has its name as TRIGSTR_001.
+        using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        using var page = new Page();
+        await page.Core.Start();
+        async Task<string?> MapName() => Text(await page.Ask("map.open", new { path = files.Map }), "title");
+        Task Rename(string value) =>
+            page.Ask("objects.set", new { kind = "unit", id = "hfoo", values = new[] { new { field = "unam", level = 0, value } } });
+
+        var name = await MapName();
+        await Rename("TRIGSTR_001");
+        await page.Ask("map.save");
+        Assert.Equal(name, await MapName());
+
+        await Rename("Guard");
+        await page.Ask("map.save");
+
+        Assert.Equal(name, await MapName());
+        Assert.Equal("Guard", Text(await page.Ask("objects.object", new { kind = "unit", id = "hfoo" }), "name"));
     }
 
     [InstallFact]

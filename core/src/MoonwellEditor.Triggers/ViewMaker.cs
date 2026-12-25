@@ -149,6 +149,7 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
         var known = catalog.Function(kind, function.Name)
             ?? throw new InvalidDataException($"The game has no trigger function {function.Name}.");
         return new FunctionView(
+            function.Id(),
             path,
             function.Name,
             kind,

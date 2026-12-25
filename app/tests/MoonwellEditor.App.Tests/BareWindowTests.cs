@@ -43,11 +43,36 @@ public sealed class BareWindowTests
         var before = window.Bounds;
 
         window.WindowState = FormWindowState.Maximized;
-        Assert.Equal(Screen.FromControl(window).WorkingArea, window.RectangleToScreen(window.ClientRectangle));
+        var (room, page) = (Screen.FromControl(window).WorkingArea, window.RectangleToScreen(window.ClientRectangle));
+        Assert.Equal(room.Location, page.Location);
+        Assert.InRange(room.Right - page.Right, 0, 2); // where this computer's taskbar may hide
+        Assert.InRange(room.Bottom - page.Bottom, 0, 2);
         Assert.Equal(ClientArea, window.At(window.ClientSize.Width / 2, 0));
 
         window.WindowState = FormWindowState.Normal;
         Assert.Equal(before, window.Bounds);
+        return Task.CompletedTask;
+    });
+
+    [TaskbarFact]
+    public Task Maximized_it_leaves_a_taskbar_that_hides_itself_the_edge_it_comes_up_at() => Desk.Test(_ =>
+    {
+        using var window = Desk.Show(new Window());
+        Rectangle PageMaximized()
+        {
+            window.WindowState = FormWindowState.Normal;
+            window.WindowState = FormWindowState.Maximized;
+            return window.RectangleToScreen(window.ClientRectangle);
+        }
+
+        // A bar of the test's own stands in for the taskbar, at the left edge.
+        var without = PageMaximized();
+        using (new HiddenBar(Screen.FromControl(window)))
+        {
+            Assert.Equal(Rectangle.FromLTRB(without.Left + 2, without.Top, without.Right, without.Bottom), PageMaximized());
+        }
+
+        Assert.Equal(without, PageMaximized());
         return Task.CompletedTask;
     });
 
@@ -81,5 +106,57 @@ public sealed class BareWindowTests
 
         [DllImport("user32.dll")]
         private static extern nint SendMessage(nint window, int message, nint w, nint l);
+    }
+
+    /// <summary>What Windows takes for a taskbar that hides itself at the left edge of a screen, and nobody sees.</summary>
+    private sealed class HiddenBar : IDisposable
+    {
+        private const uint SetHiddenBar = 12; // ABM_SETAUTOHIDEBAREX
+        private readonly Form _window = new();
+        private Data _data;
+
+        public HiddenBar(Screen screen)
+        {
+            var edges = screen.Bounds;
+            _data = new Data
+            {
+                Size = Marshal.SizeOf<Data>(), Window = _window.Handle,
+                Left = edges.Left, Top = edges.Top, Right = edges.Right, Bottom = edges.Bottom, More = 1,
+            };
+            Assert.NotEqual(0, SHAppBarMessage(SetHiddenBar, ref _data));
+        }
+
+        public void Dispose()
+        {
+            _data.More = 0;
+            SHAppBarMessage(SetHiddenBar, ref _data);
+            _window.Dispose();
+        }
+
+        [DllImport("shell32.dll")]
+        private static extern nint SHAppBarMessage(uint message, ref Data data);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Data
+        {
+            public int Size;
+            public nint Window;
+            public uint Message;
+            public uint Edge;
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+            public nint More;
+        }
+    }
+
+    /// <summary>A fact that needs Windows' taskbar, which knows the bars that hide: skipped on a desktop without it.</summary>
+    private sealed class TaskbarFactAttribute : FactAttribute
+    {
+        public TaskbarFactAttribute() => Skip = FindWindow("Shell_TrayWnd", null) == 0 ? "This desktop has no taskbar" : null;
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern nint FindWindow(string type, string? title);
     }
 }

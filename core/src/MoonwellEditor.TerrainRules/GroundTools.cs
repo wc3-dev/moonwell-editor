@@ -75,8 +75,8 @@ public static class GroundTools
         MapEnvironment terrain, float x, float y, Brush brush)
     {
         var across = (2 * Math.Clamp(brush.Size, 1, LargestBrush)) - 1;
-        var middleX = MathF.Round((x - terrain.Left) / 128f);
-        var middleY = MathF.Round((y - terrain.Bottom) / 128f);
+        var middleX = MathF.Round(Near((x - terrain.Left) / 128f, terrain.Width));
+        var middleY = MathF.Round(Near((y - terrain.Bottom) / 128f, terrain.Height));
         var reach = (across - 1) / 2f;
         var radius = across / 2f;
         for (var row = (int)(middleY - reach); row <= (int)(middleY + reach); row++)
@@ -263,7 +263,7 @@ public static class GroundTools
 
         // The water's surface, in the corners' own height: the ground where the stroke began, so the tileset's water level
         // (−89.6) puts it below that ground as World Editor's is below level 2's.
-        var surface = start.Plateau + start.Level - 2f;
+        var surface = Bounded(start.Plateau + start.Level - 2f);
         var moved = new Queue<int>();
         var levelled = new HashSet<int>();
         foreach (var index in indices)
@@ -338,14 +338,17 @@ public static class GroundTools
         }
     }
 
+    // A column or row under the mouse. Far off the map, one from where no brush reaches it: a larger number would not count up.
+    private static float Near(float at, uint last) => Math.Clamp(at, -2f * LargestBrush, last + (2f * LargestBrush));
+
     // The corners a ramp covers, as World Editor's: those of the 2 × size − 1 tiles across around the tile under the
     // mouse (seen there, 2026-11-07: a size 3 ramp flagged within 6 by 6 corners).
     private static IEnumerable<(int Column, int Row)> RampCovered(MapEnvironment terrain, float x, float y, Brush brush)
     {
         (int Right, int Up)[] corners = [(0, 0), (1, 0), (0, 1), (1, 1)];
         var reach = Math.Clamp(brush.Size, 1, LargestBrush) - 1;
-        var middleX = (int)MathF.Floor((x - terrain.Left) / 128f);
-        var middleY = (int)MathF.Floor((y - terrain.Bottom) / 128f);
+        var middleX = (int)MathF.Floor(Near((x - terrain.Left) / 128f, terrain.Width));
+        var middleY = (int)MathF.Floor(Near((y - terrain.Bottom) / 128f, terrain.Height));
         var tiles =
             from row in Enumerable.Range(middleY - reach, (2 * reach) + 1)
             from column in Enumerable.Range(middleX - reach, (2 * reach) + 1)

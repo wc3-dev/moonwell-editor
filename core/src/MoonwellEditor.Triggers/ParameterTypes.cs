@@ -12,6 +12,12 @@ internal static class ParameterTypes
     /// <summary>The type of the variable of an event, which is given its name.</summary>
     public const string VariableName = "VarAsString_Real";
 
+    /// <summary>The type of an order. The script has a number for each, and the user knows them by their names.</summary>
+    public const string Order = "ordercode";
+
+    /// <summary>The function that gives the order of a name.</summary>
+    public const string OrderOfName = "String2OrderIdBJ";
+
     // Set Variable's parameters: any variable, and a value of its type.
     private const string AnyVariable = "AnyGlobal";
     private const string OfVariable = "Null";
@@ -73,23 +79,37 @@ internal static class ParameterTypes
                 && (NamedOrTyped.Contains(type) || catalog.Named(type).Count == 0));
     }
 
-    /// <summary>Whether a typed value is one of the type. A type whose values are not numbers takes any text.</summary>
-    public static bool IsValue(string type, string value) => type switch
+    /// <summary>
+    /// The type a script has the values of a type in. One that the game's file misspells is a whole number.
+    /// </summary>
+    public static string InScript(TriggerCatalog catalog, string type) => catalog.Type(type)?.Script ?? "integer";
+
+    /// <summary>
+    /// Whether a typed value is one of the type: a number, or for a type that only the script has as a number, such as those of
+    /// objects, an id too. A type whose values are texts takes any.
+    /// </summary>
+    public static bool IsValue(TriggerCatalog catalog, string type, string value) => InScript(catalog, type) switch
     {
-        "integer" => int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _),
+        "integer" => IsWhole(value) || (type is not ("integer" or Order) && IsId(value)),
         "real" => double.TryParse(
             value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var real)
             && double.IsFinite(real),
         _ => true,
     };
 
+    /// <summary>Whether a value is a whole number.</summary>
+    public static bool IsWhole(string value) => int.TryParse(value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _);
+
+    /// <summary>Whether a value can be an id, as objects have: four characters that a script has between single quotes.</summary>
+    public static bool IsId(string value) => value.Length == 4 && value.All(each => each is > ' ' and <= '~' and not ('\'' or '"' or '\\'));
+
     /// <summary>
     /// A typed value as World Editor stores it: a number without a plus or zeros it does not need, as JASS takes one that starts
     /// with a zero for octal, and a real with two decimals. More of them, which no map of World Editor's has, are kept.
     /// </summary>
-    public static string Stored(string type, string value)
+    public static string Stored(TriggerCatalog catalog, string type, string value)
     {
-        if (value.Length == 0 || type is not ("integer" or "real"))
+        if (value.Length == 0 || (type != "real" && (InScript(catalog, type) != "integer" || !IsWhole(value))))
         {
             return value;
         }

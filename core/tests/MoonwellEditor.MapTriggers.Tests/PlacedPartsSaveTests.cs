@@ -276,6 +276,39 @@ public sealed class PlacedPartsSaveTests
         Assert.Equal(1, Count(script, map.Lua ? "\nCreateAllDestructables()" : "call CreateAllDestructables("));
     }
 
+    // Deleted, saved, and back by an undo.
+    [InstallTheory]
+    [InlineData(Monolith)]
+    [InlineData(Hollow)]
+    public void A_unit_that_is_back_is_the_one_that_the_trigger_names(string path)
+    {
+        using var map = EditedMap.Of(path);
+        var name = map.FreeUnit();
+        List<UnitData> all = [];
+        map.Units(all.AddRange);
+        map.Triggers.Edit(edits =>
+        {
+            var trigger = edits.Add(TriggerItemKind.Trigger, 0);
+            edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "KillUnit");
+            edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, name);
+        });
+        Assert.Equal("", map.Save());
+        var script = map.Script;
+        Assert.Matches($@"\b{name} ?= ?\w*CreateUnit", script);
+
+        map.Units(units => units.RemoveAll(unit => TriggerNames.Unit(unit.TypeId.ToRawcode(), unit.CreationNumber) == name));
+        Assert.Equal(Texts.Get("script.thingsLost", ("names", name)), map.Save());
+        Assert.DoesNotMatch($@"\b{name} ?= ?\w*CreateUnit", map.Script);
+
+        map.Units(units =>
+        {
+            units.Clear();
+            units.AddRange(all);
+        });
+        Assert.Equal("", map.Save());
+        Assert.Equal(script, map.Script);
+    }
+
     // World Editor can send a map's script through JassHelper, which has spaces of its own.
     [InstallFact]
     public void A_script_that_JassHelper_spaced_gets_what_changed()

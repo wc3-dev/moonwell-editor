@@ -116,6 +116,29 @@ describe("the map drawn", () => {
     expect([view.map, drawn.scene]).toEqual(["", null]);
   });
 
+  it("is loaded anew when the map was read from disk again, but not whenever it is taken whole", async () => {
+    const shows = vi.spyOn(view, "show");
+    const ready = () => vi.waitFor(() => expect(drawn.ready).toBe(true));
+    show();
+    await ready();
+    // After anything that failed the whole of it is taken again.
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+    show({ pathing: true });
+    await vi.waitFor(() => expect(drawn.problem).toContain("could not give terrain/pathing"));
+    show();
+    await ready();
+    // What the core says of the map once it has read it again.
+    info = { ...info };
+    show();
+    expect(drawn.ready).toBe(false);
+    await ready();
+    expect(shows.mock.calls.map(([map, , , , again]) => [map, again])).toEqual([
+      [path, true],
+      [path, false],
+      [path, true],
+    ]);
+  });
+
   it("says why it could not be drawn, and tries again with the next edit", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
     show();

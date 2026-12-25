@@ -4,7 +4,7 @@ import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import { tick, untrack } from "svelte";
 import type { Kind, TreeEntry } from "../bridge/index.ts";
-import { LongList, type MenuPlace, t } from "../controls/index.ts";
+import { LongList, type MenuPlace, renameBox, t } from "../controls/index.ts";
 import {
   customKey,
   groupKeys,
@@ -87,7 +87,9 @@ async function reveal(entry: TreeEntry): Promise<void> {
   list?.show(lines.findIndex((line) => line.type === "entry" && line.entry.id === entry.id));
 }
 
-function onkeydown(event: KeyboardEvent): void {
+function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
+  // Those in the box of a new name are not for the tree.
+  if (event.target !== event.currentTarget) return;
   if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
   event.preventDefault();
   const next = nextObject(lines, selected, event.key === "ArrowDown" ? 1 : -1);
@@ -106,33 +108,12 @@ function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
   );
 }
 
-/** The box of a new name: it has the cursor with the name selected, and is left once. */
-function renameBox(id: string) {
-  return (box: HTMLInputElement) => {
-    box.focus();
-    box.select();
-    let left = false;
-    const leave = (name: string | null) => {
-      if (left) return;
-      left = true;
-      onrename(id, name);
-    };
-    const key = (event: KeyboardEvent) => {
-      event.stopPropagation();
-      if (event.isComposing || !["Enter", "Escape"].includes(event.key)) return;
-      event.preventDefault();
-      leave(event.key === "Enter" ? box.value : null);
-      list?.focus();
-    };
-    const blur = () => leave(box.value);
-    box.addEventListener("keydown", key);
-    box.addEventListener("blur", blur);
-    return () => {
-      box.removeEventListener("keydown", key);
-      box.removeEventListener("blur", blur);
-    };
-  };
-}
+/** The box of an object's new name. */
+const nameBox = (id: string) =>
+  renameBox(
+    (name) => onrename(id, name),
+    () => list,
+  );
 
 function clearOnEscape(event: KeyboardEvent): void {
   if (event.key === "Escape" && filter) {
@@ -204,7 +185,7 @@ function clearOnEscape(event: KeyboardEvent): void {
             value={line.entry.name}
             aria-label={t("tree.newName", { id: line.entry.id })}
             spellcheck="false"
-            {@attach untrack(() => renameBox(line.entry.id))}
+            {@attach untrack(() => nameBox(line.entry.id))}
           />
           <span class="pl-2 font-mono text-mono text-faint">{line.entry.id}</span>
         </div>

@@ -18,6 +18,8 @@ export class GroundHand implements Hand {
   press({ ground: from }: Press): Drag | null {
     const { chosen, drawn } = this.#kit;
     chosen.area = null;
+    // The things of a paste.
+    chosen.choose([]);
     if (!from) return null;
     return {
       move: ({ ground }) => {

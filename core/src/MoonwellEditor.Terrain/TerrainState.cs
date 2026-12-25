@@ -16,10 +16,12 @@ namespace MoonwellEditor.Terrain;
 /// </summary>
 internal sealed class TerrainState
 {
+    private readonly TerrainFiles _files;
     private readonly IGameFiles _game;
     private readonly ObjectsPart _objects;
     private readonly Func<int> _objectsVersion;
     private readonly Func<string, string?> _readOnly;
+    private readonly Func<IReadOnlyList<string>> _sounds;
     private readonly Dictionary<GraphicsMode, CliffModels> _cliffModels = [];
     private readonly Dictionary<GraphicsMode, (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles)> _cliffs = [];
     private readonly Dictionary<GraphicsMode, TerrainTextures> _textures = [];
@@ -34,13 +36,21 @@ internal sealed class TerrainState
     /// <param name="objects">The map's objects.</param>
     /// <param name="objectsVersion">A number that is another one once the objects have changed.</param>
     /// <param name="readOnly">Says why a file cannot be written, by its name; null when it can.</param>
+    /// <param name="sounds">Gives the names of the sounds that a region can play.</param>
     public TerrainState(
-        TerrainFiles files, IGameFiles game, ObjectsPart objects, Func<int> objectsVersion, Func<string, string?> readOnly)
+        TerrainFiles files,
+        IGameFiles game,
+        ObjectsPart objects,
+        Func<int> objectsVersion,
+        Func<string, string?> readOnly,
+        Func<IReadOnlyList<string>> sounds)
     {
+        _files = files;
         _game = game;
         _objects = objects;
         _objectsVersion = objectsVersion;
         _readOnly = readOnly;
+        _sounds = sounds;
         Types = new GameTypes(game);
         Info = files.Info;
         Things = new Numbered<WidgetData>((files.Doodads?.Doodads ?? []).Concat<WidgetData>(files.Units?.Units ?? []));
@@ -58,7 +68,14 @@ internal sealed class TerrainState
             && files.Bytes.GetValueOrDefault(MapPreviewIcons.FileName) is { } marks
                 ? new MinimapFiles(picture, marks)
                 : null;
+        Mended = readOnly(MapDoodads.FileName) == null && Properties.Mend(this);
     }
+
+    /// <summary>
+    /// Whether some doodads are other ones than in the map's file since they were read (<see cref="Properties.Mend"/>). The next
+    /// save of the map writes them.
+    /// </summary>
+    public bool Mended { get; }
 
     /// <summary>The tiles, cliff types and weathers the game has.</summary>
     public GameTypes Types { get; }
@@ -80,6 +97,9 @@ internal sealed class TerrainState
 
     /// <summary>The cameras.</summary>
     public Numbered<Camera> Cameras { get; }
+
+    /// <summary>Whether the cameras' file has room for a local pitch, yaw and roll.</summary>
+    public bool LocalAngles => _files.LocalAngles;
 
     /// <summary>The ground's heights; null without a ground.</summary>
     public TerrainGrid? Grid => Ground == null ? null : _grid ??= TerrainGrid.From(Ground.Terrain, MapWater.Height, Info);
@@ -115,6 +135,12 @@ internal sealed class TerrainState
             throw new RefusedException(TerrainError.TerrainFile, why);
         }
     }
+
+    /// <summary>The name of a sound for a region to play, which is a variable in the script; empty for none.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoType"/>: the map has no such sound.</exception>
+    public string Sound(string name) => name.Length == 0 || _sounds().Contains(name)
+        ? name
+        : throw new RefusedException(TerrainError.NoType, Texts.Get("terrain.noSound", ("name", name)));
 
     /// <summary>The cliff and ramp models of the ground in a graphics mode, and the tiles they cover.</summary>
     public (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles) CliffsIn(GraphicsMode mode)
@@ -164,6 +190,9 @@ internal sealed class TerrainState
     /// <exception cref="RefusedException"><see cref="TerrainError.NoThing"/>.</exception>
     public WidgetData Need(int thing) => Things.Find(thing)
         ?? throw new RefusedException(TerrainError.NoThing, Texts.Get("terrain.noThing", ("number", thing)));
+
+    /// <inheritdoc cref="TerrainFiles.KeepsSkin"/>
+    public bool KeepsSkin(WidgetData thing) => _files.KeepsSkin(thing);
 
     /// <summary>What placing things goes by.</summary>
     public ThingTypes Placing => new(LooksIn(GraphicsMode.Sd));

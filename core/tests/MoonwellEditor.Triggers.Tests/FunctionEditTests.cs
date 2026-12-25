@@ -1,3 +1,6 @@
+using System.Text.Json;
+using MoonwellEditor.Bridge;
+
 namespace MoonwellEditor.Triggers.Tests;
 
 public sealed class FunctionEditTests
@@ -52,6 +55,43 @@ public sealed class FunctionEditTests
         var view = trial.View(id);
         Assert.Equal(functions.Count, view.Events.Count + view.Conditions.Count + view.Actions.Count);
         Assert.Equal(functions.Select(function => function.Name), trial.Written(id).Functions.Select(function => function.Name));
+    }
+
+    // "Concatenate Strings" joins two texts, so each piece is a function in a parameter of the one before it. A real map has 16
+    // functions in each other (Hive's Revenge II).
+    [Fact]
+    public void A_text_joined_from_many_pieces_can_be_sent_to_the_page()
+    {
+        var made = TriggerDocument.Read(_ => null, MadeCatalog.Of("""
+            [TriggerTypes]
+            string=0,1,1,WESTRING_TRIGTYPE_string
+            [TriggerActions]
+            Show=0,string
+            _Show_Parameters="Show ",~Text
+            [TriggerCalls]
+            OperatorString=0,1,string,string,string
+            _OperatorString_Parameters=~String," + ",~String
+            """));
+        var category = made.Edit(edits => edits.Add(TriggerItemKind.Category, made.Tree[0].Id));
+        var trigger = made.Edit(edits => edits.Add(TriggerItemKind.Trigger, category));
+        var action = made.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), Action, "Show"));
+        var path = action + "/p0";
+        made.Edit(edits =>
+        {
+            for (var pieces = 1; pieces < 200; pieces++)
+            {
+                edits.SetParameter(trigger, path, ParameterKind.Function, "OperatorString");
+                edits.SetParameter(trigger, path + "/p0", ParameterKind.Value, "a");
+                path += "/p1";
+            }
+
+            edits.SetParameter(trigger, path, ParameterKind.Value, "end");
+        });
+
+        var sent = JsonSerializer.Serialize(made.Cards(category, new NoNames()), BridgeJson.Answers);
+
+        Assert.Contains($"\"{path}\"", sent);
+        Assert.Contains("\"end\"", sent);
     }
 
     [InstallFact]
@@ -111,6 +151,39 @@ public sealed class FunctionEditTests
         Assert.Equal("1", moved);
         Assert.Equal(["IfThenElseMultiple", "DoNothing"], trial.Actions(id));
         Assert.Null(trial.Written(id).Functions[1].Branch);
+    }
+
+    // The page keeps by it which blocks are closed.
+    [InstallFact]
+    public void A_function_has_its_number_through_edits_moves_and_undo_and_another_never_has_it()
+    {
+        var trial = new Trial();
+        var (id, other) = (trial.Add(TriggerItemKind.Trigger), trial.Add(TriggerItemKind.Trigger));
+        trial.AddFunction(id, Action, "DoNothing");
+        var parent = trial.AddFunction(id, Action, "IfThenElseMultiple");
+        trial.AddFunction(id, Action, "TriggerSleepAction", new FunctionPlace(parent, 1));
+        var (before, numbers) = (trial.Triggers.State, Numbers(id));
+        Assert.Equal(3, numbers.Values.Distinct().Count());
+
+        trial.Edit(edits => edits.DeleteFunction(id, "0"));
+        trial.Set(id, "0/c0/p0", ParameterKind.Value, "5");
+        Assert.Equal((numbers["IfThenElseMultiple"], numbers["TriggerSleepAction"]), IfAndWait(id));
+        trial.Edit(edits => edits.MoveFunction(id, "0", other, new FunctionPlace()));
+        Assert.Equal((numbers["IfThenElseMultiple"], numbers["TriggerSleepAction"]), IfAndWait(other));
+        trial.Triggers.State = before;
+        Assert.Equal(numbers, Numbers(id));
+
+        trial.Triggers.Copy(id, parent);
+        trial.Edit(edits => edits.Paste(other, new FunctionPlace()));
+        trial.Edit(edits => edits.ChangeFunction(id, "0", "IfThenElseMultiple"));
+        Assert.Empty(Numbers(other).Values.Append(trial.View(id).Actions[0].Id).Intersect(numbers.Values));
+
+        Dictionary<string, int> Numbers(int trigger) => Inside(trial.View(trigger).Actions).ToDictionary(each => each.Name, each => each.Id);
+
+        (int If, int Wait) IfAndWait(int trigger) => (Numbers(trigger)["IfThenElseMultiple"], Numbers(trigger)["TriggerSleepAction"]);
+
+        static IEnumerable<FunctionView> Inside(IEnumerable<FunctionView> functions) => functions.SelectMany(function =>
+            Inside(function.Blocks.SelectMany(block => block.Functions)).Prepend(function));
     }
 
     [InstallFact]
@@ -313,6 +386,44 @@ public sealed class FunctionEditTests
             trial.Set(id, $"{create}/{parameter}", ParameterKind.Value, value);
             return trial.Parameters(id)[parameter[1] - '0'].Value;
         }
+    }
+
+    [InstallFact]
+    public void A_code_is_a_number_or_an_id_of_four_characters()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var weather = trial.AddFunction(id, Action, "AddWeatherEffectSaveLast") + "/p1";
+
+        Assert.All(["storm", "RAh", "RA h", "'RAhr'", "RAh'", ""], value => Assert.Equal(
+            TriggersError.BadTriggerValue, trial.Refused(edits => edits.SetParameter(id, weather, ParameterKind.Value, value))));
+        Assert.All([("RAhr", "RAhr"), ("1380018290", "1380018290"), ("+007", "7")], each =>
+        {
+            trial.Set(id, weather, ParameterKind.Value, each.Item1);
+            Assert.Equal(each.Item2, trial.Parameters(id)[1].Value);
+        });
+    }
+
+    // A script has a number for it, which nobody knows.
+    [InstallTheory]
+    [InlineData("smart")]
+    [InlineData("stop")]
+    public void An_order_is_typed_by_its_name_or_number(string name)
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var order = trial.AddFunction(id, FunctionKind.Condition, "OperatorCompareOrderCode") + "/p2";
+
+        trial.Set(id, order, ParameterKind.Value, name);
+
+        var typed = Order();
+        Assert.Equal((ParameterKind.Function, $"(Order({name}))"), (typed.Kind, typed.Text));
+        trial.Set(id, order, ParameterKind.Value, "851971");
+        Assert.Equal((ParameterKind.Value, "851971"), (Order().Kind, Order().Value));
+        Assert.Equal(
+            TriggersError.BadTriggerValue, trial.Refused(edits => edits.SetParameter(id, order, ParameterKind.Value, "")));
+
+        ParameterView Order() => Trial.Parameters(trial.View(id).Conditions[0])[2];
     }
 
     [InstallFact]

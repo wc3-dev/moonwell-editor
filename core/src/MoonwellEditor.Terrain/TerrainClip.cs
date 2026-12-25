@@ -2,6 +2,7 @@ using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
@@ -41,7 +42,7 @@ public sealed record ClipView(int Columns, int Rows, IReadOnlyList<PlacedThing> 
 
 /// <summary>
 /// A piece of the ground and placed things copied from a map, to put down in it or in another one: it has its tiles and cliff
-/// types by their ids, so that another map's lists can take them.
+/// types by their ids, so that another map's lists can take them, and it remembers the tables and regions its things name.
 /// </summary>
 internal sealed class TerrainClip
 {
@@ -53,9 +54,10 @@ internal sealed class TerrainClip
 
     // Where each is from the copy's middle, and how high over the ground.
     private readonly IReadOnlyList<WidgetData> _things;
+    private readonly Origin _from;
 
-    private TerrainClip(int columns, int rows, ClipCorner[] corners, IReadOnlyList<WidgetData> things) =>
-        (_columns, _rows, _corners, _things) = (columns, rows, corners, things);
+    private TerrainClip(int columns, int rows, ClipCorner[] corners, IReadOnlyList<WidgetData> things, Origin from) =>
+        (_columns, _rows, _corners, _things, _from) = (columns, rows, corners, things, from);
 
     /// <summary>Copies a piece of a map.</summary>
     public static TerrainClip Of(TerrainState state, CopyThingsArgs args)
@@ -89,7 +91,7 @@ internal sealed class TerrainClip
             var over = thing.Position.Z - state.Grid!.GroundAt(thing.Position.X, thing.Position.Y);
             copy.Position = new Vector3(thing.Position.X - middle.X, thing.Position.Y - middle.Y, over);
             return copy;
-        })]);
+        })], new Origin(state));
     }
 
     /// <summary>The same turned a quarter or mirrored about its middle.</summary>
@@ -118,7 +120,7 @@ internal sealed class TerrainClip
             copy.Position = new Vector3(at, thing.Position.Z);
             copy.Rotation = Arrangements.Of(thing.Rotation, how);
             return copy;
-        })]);
+        })], _from);
     }
 
     /// <summary>What it looks like, by the types of the map it would be put in.</summary>
@@ -197,23 +199,34 @@ internal sealed class TerrainClip
 
     private IReadOnlyList<int> PutThings(TerrainEdit edit, Vector2 middle)
     {
-        var terrain = edit.State.NeedGround().Terrain;
+        var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
+        var (tables, regions) = _from.KeptIn(edit.State);
         var (doodad, unit) = (edit.State.NextCreation(true), edit.State.NextCreation(false));
         var numbers = new List<int>();
         foreach (var each in _things)
         {
             var thing = Copies.Of(each);
-            var (x, y) = types.Snapped(
-                types.KindOf(thing), thing.TypeId.ToRawcode(), middle.X + thing.Position.X, middle.Y + thing.Position.Y, thing.Rotation);
-            if (x < terrain.Left || y < terrain.Bottom || x > terrain.Right || y > terrain.Top)
+            var at = types.Snapped(thing, middle + ThingEdits.PlaceOf(thing));
+            if (!ground.Has(at))
             {
                 continue;
             }
 
-            thing.Position = new Vector3(x, y, edit.GroundAt(x, y) + (thing.IsFixed() ? thing.Position.Z : 0));
+            thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y) + (thing.IsFixed() ? thing.Position.Z : 0));
             thing.CreationNumber = thing is DoodadData ? doodad++ : unit++;
+            thing.SkinId = edit.State.KeepsSkin(thing) ? thing.SkinId : thing.TypeId;
+            _from.Tables.Move(thing, tables);
             Properties.Mark(thing);
+            if (thing is UnitData copied)
+            {
+                copied.WaygateDestinationRegionId = regions.Contains(copied.WaygateDestinationRegionId) ? copied.WaygateDestinationRegionId : -1;
+                if (!ThingEdits.HasPlayer(edit.State, types.KindOf(copied), UnitOwner.Of(copied)))
+                {
+                    UnitOwner.Give(copied, PlayerRules.NeutralPassive);
+                }
+            }
+
             numbers.Add(edit.Add(thing));
         }
 
@@ -222,4 +235,28 @@ internal sealed class TerrainClip
 
     // One corner, whose lists are those of the map it is from: its tile and its cliff type go by their ids. Null for none.
     private readonly record struct ClipCorner(TerrainTile Corner, string? Tile, string? Cliff);
+
+    // The map it is from, whose tables and regions its things name by their numbers. In another map a number is something else.
+    private sealed class Origin(TerrainState state)
+    {
+        // It does not keep a map that was closed.
+        private readonly WeakReference<TerrainState> _state = new(state);
+        private readonly HashSet<(int, string, float, float, float, float)> _regions = [.. state.Regions.All.Values.Select(Of)];
+
+        public MapTables Tables { get; } = MapTables.Of(state.Info);
+
+        // What the things can go on naming in a map: all that is in the map they are from, and in another one, such as a later
+        // version of it, what is the very same there.
+        public (MapTables Tables, HashSet<int> Regions) KeptIn(TerrainState map)
+        {
+            var same = _state.TryGetTarget(out var from) && from == map;
+            var tables = MapTables.Of(map.Info);
+            return (
+                same ? tables : tables.SharedWith(Tables),
+                [.. map.Regions.All.Values.Where(region => same || _regions.Contains(Of(region))).Select(region => region.CreationNumber)]);
+        }
+
+        private static (int, string, float, float, float, float) Of(Region region) =>
+            (region.CreationNumber, region.Name, region.Left, region.Bottom, region.Right, region.Top);
+    }
 }

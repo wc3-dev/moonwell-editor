@@ -17,6 +17,7 @@ vi.mock("../mapView/index.ts", () => ({
     readonly attach = () => () => {};
     player = 0;
     show = (model: { path: string }) => shown.push(model);
+    repaint = () => {};
   },
 }));
 

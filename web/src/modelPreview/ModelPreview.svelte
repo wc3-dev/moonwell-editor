@@ -5,7 +5,7 @@
  */
 import MoveVertical from "@lucide/svelte/icons/move-vertical";
 import RotateCw from "@lucide/svelte/icons/rotate-cw";
-import { address } from "../bridge/index.ts";
+import { address, readings } from "../bridge/index.ts";
 import {
   IconButton,
   PlayerColors,
@@ -17,7 +17,7 @@ import {
   tCount,
 } from "../controls/index.ts";
 import { type ModelState, ModelView } from "../mapView/index.ts";
-import { settings } from "../settings/index.ts";
+import { currentTheme, settings } from "../settings/index.ts";
 
 type Props = {
   /** The model's path, as object data has it. */
@@ -49,7 +49,14 @@ $effect(() => {
   view.canvas.setAttribute("aria-label", t("model.name", { path: file }));
 });
 $effect(() => {
+  // Loaded anew too once the map is read again: its own files may be others.
+  void readings();
   void view.show({ path: file, mode, texture: own });
+});
+// It stands on the theme's colour, and draws nothing by itself while it keeps still.
+$effect(() => {
+  void currentTheme();
+  view.repaint();
 });
 
 // It starts as the settings' and follows them (mdlsvensson, 2026-10-29).

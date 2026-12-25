@@ -152,7 +152,7 @@ internal sealed partial class UnitsPart : PlacedPart
 
         // The units, or the buildings, of an owner.
         Func<UnitData, bool> Of(int owner, bool buildings) =>
-            unit => PlacedUnitWriter.OwnerOf(unit) == owner && IsBuilding(files, unit) == buildings;
+            unit => UnitOwner.Of(unit) == owner && IsBuilding(files, unit) == buildings;
 
         var (buildings, others) = (new List<string>(), new List<string>());
         for (var player = 0; player < files.Players; player++)
@@ -194,12 +194,6 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
 {
     // The ability of a haunted gold mine.
     private const string HauntedMine = "Abgm";
-
-    // Is on in the owner's number of a night elf building that was placed uprooted.
-    private const int Uprooted = 0x10000;
-
-    /// <summary>The number of the player who owns a unit.</summary>
-    public static int OwnerOf(UnitData unit) => unit.OwnerId & ~Uprooted;
 
     /// <summary>Makes an owner's units, by their creation numbers.</summary>
     public void All(string player, IEnumerable<(UnitData Unit, int Place)> units)
@@ -245,7 +239,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             Make(unit, name, JassLiteral.FourCC(unit.TypeId), files.Skins || skin != unit.TypeId ? JassLiteral.FourCC(skin) : null);
         }
 
-        if ((unit.OwnerId & Uprooted) != 0)
+        if (UnitOwner.IsUprooted(unit))
         {
             writer.WriteCall("IssueImmediateOrder", name, JassLiteral.String("unroot"));
         }
@@ -303,9 +297,9 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             writer.WriteCall("SetResourceAmount", name, JassLiteral.Int(unit.GoldAmount));
         }
 
-        // Units from old maps have a region without being waygates.
+        // Units from old maps have a region without being waygates. In a damaged map two regions can have one number.
         if (unit.WaygateDestinationRegionId != -1 && Has(unit, "Awrp")
-            && files.Regions.SingleOrDefault(region => region.CreationNumber == unit.WaygateDestinationRegionId) is { } to)
+            && files.Regions.FirstOrDefault(region => region.CreationNumber == unit.WaygateDestinationRegionId) is { } to)
         {
             var region = TriggerNames.Region(to.Name);
             writer.WriteCall("WaygateSetDestination", name, $"GetRectCenterX({region})", $"GetRectCenterY({region})");

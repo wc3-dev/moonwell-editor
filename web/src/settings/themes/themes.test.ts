@@ -93,6 +93,13 @@ describe("a theme on the page", () => {
 });
 
 describe("the user's themes", () => {
+  it("leave the list when they are deleted, also one that could never be read", () => {
+    takeTheme("themes/held.json", null, true);
+    expect(themeFiles()).toHaveLength(1);
+    takeTheme("themes/held.json", null);
+    expect(themeFiles()).toEqual([]);
+  });
+
   it("are the files of the themes folder, each by its name, after the editor's own", () => {
     useFolder({ themes: { mine: themeFileText("Mine"), "My Theme": themeFileText("Spaced") } });
     takeTheme("themes/Loud.JSON", themeFileText("Loud"));

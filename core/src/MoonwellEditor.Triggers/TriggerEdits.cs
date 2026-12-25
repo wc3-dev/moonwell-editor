@@ -20,6 +20,11 @@ public sealed record TriggerOptions(
 /// <param name="Y">Its top edge.</param>
 public sealed record CardMove(int Id, int X, int Y);
 
+/// <summary>A function that was copied.</summary>
+/// <param name="Function">The function.</param>
+/// <param name="From">The triggers as they were then: they say what the variables it names were, and what was not renamed yet.</param>
+internal sealed record CopiedFunction(TriggerFunction Function, TriggerState From);
+
 /// <summary>
 /// One edit of a map's triggers, while it is made (<see cref="TriggerDocument.Edit{T}"/>). It works on lists of its own, and
 /// copies an item before it changes it, so the state it started from stays as it was.
@@ -27,14 +32,14 @@ public sealed record CardMove(int Id, int X, int Y);
 public sealed partial class TriggerEdits
 {
     private readonly TriggerCatalog _catalog;
-    private readonly TriggerFunction? _copied;
+    private readonly CopiedFunction? _copied;
     private readonly List<TriggerItem> _items;
     private readonly List<VariableDefinition> _variables;
 
     // The items that are this edit's own, to change as it likes.
     private readonly HashSet<TriggerItem> _own = new(ReferenceEqualityComparer.Instance);
 
-    internal TriggerEdits(TriggerState start, TriggerCatalog catalog, TriggerFunction? copied)
+    internal TriggerEdits(TriggerState start, TriggerCatalog catalog, CopiedFunction? copied)
     {
         _catalog = catalog;
         _copied = copied;
@@ -104,12 +109,23 @@ public sealed partial class TriggerEdits
         Own<TriggerItem>(id).Name = name;
         if (item is TriggerDefinition { Type: TriggerItemType.Gui, IsComment: false } trigger)
         {
-            ChangeUses(TriggerNames.Trigger(before), parameter => parameter.Value = TriggerNames.Trigger(name));
+            Follow(TriggerNames.Trigger(before), TriggerNames.Trigger(name));
             if (trigger.IsCustomTextTrigger)
             {
                 SetCodeOf(id, Renamed(State.CodeOf(id), TriggerNames.Identifier(before), TriggerNames.Identifier(name)));
             }
         }
+    }
+
+    /// <summary>
+    /// Has the parameters that name things follow them to other names, also in what is switched off, and what was copied when it is
+    /// pasted. The user's own code stays as it is.
+    /// </summary>
+    /// <param name="names">The names now, by those before.</param>
+    public void Follow(IReadOnlyDictionary<string, string> names)
+    {
+        ChangeUses(names.ContainsKey, parameter => parameter.Value = names[parameter.Value]);
+        State = State with { Renamed = State.Renamed.Add(names) };
     }
 
     /// <summary>Changes what is set about a trigger, or a comment's text.</summary>
@@ -257,11 +273,18 @@ public sealed partial class TriggerEdits
                     IsInitiallyOn = trigger.IsInitiallyOn,
                     RunOnMapInit = trigger.RunOnMapInit,
                 };
-                copy.Functions.AddRange(trigger.Functions.Select(Functions.Copy));
+                copy.Functions.AddRange(trigger.Functions.Select(Functions.Own));
                 return copy;
             default:
                 throw Found.Missing();
         }
+    }
+
+    private static void Clear(TriggerFunctionParameter parameter)
+    {
+        parameter.Type = TriggerFunctionParameterType.Undefined;
+        parameter.Value = "";
+        parameter.ArrayIndexer = null;
     }
 
     private static TriggerDefinition NewTrigger(TriggerItemType type) => new(type)
@@ -372,22 +395,29 @@ public sealed partial class TriggerEdits
     private void Insert(List<TriggerItem> items, int parent, int index)
     {
         var inside = State.Live.Where(item => item.ParentId == parent && item.Id != parent).ToList();
+        index = Math.Max(index, 0);
         _items.InsertRange(
-            index < inside.Count ? _items.IndexOf(inside[Math.Max(index, 0)]) : _items.IndexOf(WithInside(parent)[^1]) + 1,
+            index < inside.Count ? _items.IndexOf(inside[index]) : _items.IndexOf(WithInside(parent)[^1]) + 1,
             items);
     }
 
     private void CountAnew() => State = State with { Counts = State.Counts.Clear() };
 
-    private void ClearUses(string name) => ChangeUses(name, parameter =>
+    private void Follow(string before, string now)
     {
-        parameter.Type = TriggerFunctionParameterType.Undefined;
-        parameter.Value = "";
-        parameter.ArrayIndexer = null;
-    });
+        if (before != now)
+        {
+            Follow(new Dictionary<string, string>(StringComparer.Ordinal) { [before] = now });
+        }
+    }
 
-    // Changes each parameter that names a variable or a thing on the map.
-    private void ChangeUses(string name, Action<TriggerFunctionParameter> change)
+    private void ClearUses(string name) => ChangeUses(each => each == name, Clear);
+
+    // Changes each parameter that names one of some variables or things on the map, of all that a function has or of some.
+    private void ChangeUses(
+        Func<string, bool> named,
+        Action<TriggerFunctionParameter> change,
+        Func<TriggerFunction, IEnumerable<TriggerFunctionParameter>>? some = null)
     {
         foreach (var trigger in State.Live.OfType<TriggerDefinition>().Where(trigger => Uses(trigger).Any()).ToList())
         {
@@ -398,7 +428,7 @@ public sealed partial class TriggerEdits
         }
 
         IEnumerable<TriggerFunctionParameter> Uses(TriggerDefinition trigger) => trigger.Functions
-            .SelectMany(function => function.AllParameters())
-            .Where(parameter => parameter.Type == TriggerFunctionParameterType.Variable && parameter.Value == name);
+            .SelectMany(some ?? Functions.AllParameters)
+            .Where(parameter => parameter.Type == TriggerFunctionParameterType.Variable && named(parameter.Value));
     }
 }

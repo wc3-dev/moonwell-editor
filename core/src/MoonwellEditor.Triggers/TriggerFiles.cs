@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using MoonwellEditor.Files;
 using War3Net.Build.Extensions;
 using War3Net.Build.Script;
 
@@ -42,7 +43,11 @@ internal sealed class TriggerFiles
 
     /// <summary>Reads a map's files. Either may be missing. Anything War3Net throws says that it cannot read them.</summary>
     public static TriggerFiles Read(byte[]? triggers, byte[]? customText, TriggerData functions) => new(
-        triggers == null ? New()._triggers : Read(triggers, reader => reader.ReadMapTriggers(functions)),
+        triggers == null ? New()._triggers : Read(triggers, reader =>
+        {
+            CheckCounts(reader);
+            return reader.ReadMapTriggers(functions);
+        }),
         customText == null ? NewCustomText() : Read(customText, reader => reader.ReadMapCustomTextTriggers()));
 
     /// <summary>What they hold.</summary>
@@ -134,9 +139,34 @@ internal sealed class TriggerFiles
         _triggers.TriggerItems.Insert(0, NewRoot());
     }
 
+    // The file has how many items of each type there ever were, and War3Net makes one for each that is not in it: a damaged number
+    // would take all memory. In real maps it is 1,003 at most (500 maps, 2026-12-25).
+    private static void CheckCounts(BinaryReader reader)
+    {
+        const int Most = 100_000;
+        var file = reader.BaseStream;
+        file.Position = sizeof(int);
+        if (Enum.IsDefined((MapTriggersSubVersion)reader.ReadInt32()))
+        {
+            file.Position += sizeof(int);
+            foreach (var _ in Enum.GetValues<TriggerItemType>())
+            {
+                if (reader.ReadInt32() is > Most and var count)
+                {
+                    throw new InvalidDataException(Texts.Get("trigger.itemCount", ("count", count)));
+                }
+
+                var deleted = reader.ReadInt32();
+                file.Position += Math.Max(deleted, 0) * (long)sizeof(int);
+            }
+        }
+
+        file.Position = 0;
+    }
+
     private static T Read<T>(byte[] bytes, Func<BinaryReader, T> read)
     {
-        using var reader = new BinaryReader(new MemoryStream(bytes));
+        using var reader = new FileReader(new MemoryStream(bytes));
         return read(reader);
     }
 
@@ -150,6 +180,15 @@ internal sealed class TriggerFiles
 
         return stream.ToArray();
     }
+}
+
+/// <summary>
+/// Reads no more than the file has. A script's length can be damaged, and room would be made for all of it, some gigabytes.
+/// </summary>
+internal sealed class FileReader(Stream file) : BinaryReader(file)
+{
+    /// <inheritdoc/>
+    public override byte[] ReadBytes(int count) => base.ReadBytes((int)Math.Min(count, BaseStream.Length - BaseStream.Position));
 }
 
 /// <summary>The ids of the tree's items: the item's type in the highest byte, then a number of its own.</summary>

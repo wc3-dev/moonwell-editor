@@ -161,6 +161,23 @@ public sealed class SaveTests
     }
 
     [Fact]
+    public void A_file_written_again_with_the_same_bytes_is_not_changed_on_disk()
+    {
+        // As a copy or a sync does: only the dates are others.
+        using var files = TextMap.Folder("a", "b");
+        var map = TextMap.Open(files, "a", "b");
+        map.Text("a").Set("new");
+        File.SetLastWriteTimeUtc(files.File("a"), Old);
+        File.SetLastWriteTimeUtc(files.File("b"), Old);
+        Assert.Equal(["a"], map.Save().Written);
+
+        // What changes after that is seen.
+        map.Text("a").Set("newer");
+        File.WriteAllText(files.File("b"), "odd");
+        Assert.Equal(MapError.ChangedOnDisk, TextMap.Refused(() => map.Save()));
+    }
+
+    [Fact]
     public void A_file_read_only_while_saving_may_change_between_saves()
     {
         // A part that edits another's file as it is on disk at each save, as the map's script is.
@@ -234,7 +251,7 @@ public sealed class SaveTests
 
         Assert.Equal(["old new True", "old old False", "none none False"], seen);
         Assert.Equal(["b"], report.Written);
-        Assert.Equal("One. Two.", report.Note);
+        Assert.Equal("One.\nTwo.", report.Note);
     }
 
     [Fact]

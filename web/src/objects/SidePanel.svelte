@@ -14,16 +14,21 @@ import Section from "./Section.svelte";
 import Users from "./Users.svelte";
 import { usesOf } from "./uses.ts";
 
-let { editor, object }: { editor: ObjectEditor; object: ObjectView } = $props();
+type Props = {
+  editor: ObjectEditor;
+  object: ObjectView;
+  /** The level whose tooltip shows. */
+  level?: number;
+};
+
+let { editor, object, level = $bindable(1) }: Props = $props();
 
 const model = $derived(modelOf(object));
 const uses = $derived(usesOf(object, editor.lists));
 const users = $derived(editor.usersOf(object));
 
-// It stays from object to object, as does which sections are open.
-let level = $state(1);
 let width = $state(0);
-// The last two start closed (mdlsvensson, 2026-10-29).
+// They stay from object to object. The last two start closed (mdlsvensson, 2026-10-29).
 const open = $state({ model: true, tooltip: true, uses: false, users: false });
 </script>
 

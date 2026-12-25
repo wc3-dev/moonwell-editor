@@ -116,17 +116,93 @@ public sealed class PageViewTests
     });
 
     [WindowFact]
+    public Task The_page_has_the_keyboard_when_the_window_is_in_front() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+
+        Assert.IsType<WebView2>(window.ActiveControl);
+    });
+
+    [WindowFact]
     public Task A_page_whose_process_ended_is_loaded_again() => Desk.Test(async desk =>
     {
         using var window = await Window.Open(desk);
+        window.Page.ShowPage();
         await Desk.Run(window.Page, "window.before = true");
+        var covered = false;
+        window.Page.Browser!.ProcessFailed += (_, _) => covered = Desk.IsCovered(window.Page);
 
-        _ = window.Page.Browser!.CallDevToolsProtocolMethodAsync("Page.crash", "{}");
+        window.Crash();
 
-        await Desk.Until(window.Page, "typeof heard === 'object' && !window.before");
+        await window.Loaded();
+        Assert.True(covered); // or the browser's own page about it would show
         window.Page.Post("again");
         await Desk.Until(window.Page, "heard.join() === 'again'");
         Assert.Null(window.Failure);
+        Assert.IsType<WebView2>(window.ActiveControl);
+    });
+
+    [WindowFact]
+    public Task One_that_ends_each_time_is_not_loaded_without_end() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        for (var end = 1; end < 3; end++)
+        {
+            await Desk.Run(window.Page, "window.before = true");
+            window.Crash();
+            await window.Loaded();
+        }
+
+        Assert.Null(window.Failure);
+        window.Crash();
+        await Desk.Until(() => Task.FromResult(window.Failure != null), "the end of it");
+        Assert.Contains("three times", window.Failure);
+        Assert.False(window.Page.Loaded);
+        Assert.True(Desk.IsCovered(window.Page));
+        Assert.Empty(window.Page.Controls.OfType<WebView2>());
+
+        // The user may still have it loaded, and then it counts anew.
+        window.Page.LoadAgain();
+        await window.Loaded();
+        await Desk.Run(window.Page, "window.before = true");
+        window.Crash();
+        await window.Loaded();
+    });
+
+    [WindowFact]
+    public Task One_that_hangs_is_loaded_again_in_another_browser() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        await Desk.Run(window.Page, "window.before = true; setTimeout(() => { for (;;); })");
+        window.Page.OnProcessFailed(CoreWebView2ProcessFailedKind.RenderProcessUnresponsive);
+        window.Page.OnProcessFailed(CoreWebView2ProcessFailedKind.RenderProcessUnresponsive);
+        await Task.Delay(300);
+        var answers = Assert.Single(window.Hangs);
+        Assert.False(answers.IsCompleted);
+
+        window.Page.LoadAgain();
+
+        Assert.True(answers.IsCompleted);
+        await window.Loaded();
+        Assert.Single(window.Page.Controls.OfType<WebView2>());
+    });
+
+    [WindowFact]
+    public Task One_that_is_only_busy_answers_in_the_end_and_stays() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        await Desk.Run(window.Page, "window.before = true; setTimeout(() => { const from = Date.now(); while (Date.now() - from < 1000); })");
+        window.Page.OnProcessFailed(CoreWebView2ProcessFailedKind.RenderProcessUnresponsive);
+        Assert.False(window.Hangs[0].IsCompleted);
+
+        await window.Hangs[0].WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal("true", await Desk.Run(window.Page, "window.before"));
+        Assert.True(window.Page.Loaded);
+
+        // It may hang again, and that is another time.
+        window.Page.OnProcessFailed(CoreWebView2ProcessFailedKind.RenderProcessUnresponsive);
+        Assert.Equal(2, window.Hangs.Count);
     });
 
     [WindowFact]
@@ -147,7 +223,7 @@ public sealed class PageViewTests
         window.Page.ShowPage();
         window.Page.BackColor = Color.FromArgb(0xe1, 0xe1, 0xe1);
         window.Page.ZoomTo(1.25);
-        await Desk.Until(window.Page, "typeof heard === 'object' && !window.before");
+        await window.Loaded();
         Assert.True(Desk.IsCovered(window.Page));
         Assert.Equal("#e1e1e1", await PixelOf(window.Page));
         Assert.Equal(1.25 * window.DeviceDpi / 96, await PixelRatioOf(window.Page), 3);
@@ -189,7 +265,8 @@ public sealed class PageViewTests
             page.Dock = DockStyle.Fill;
             page.Received += Received.Add;
             page.Titled += Titles.Add;
-            page.Failed += exception => Failure = exception;
+            page.Failed += problem => Failure = problem;
+            page.Hangs += Hangs.Add;
             Controls.Add(page);
         }
 
@@ -199,7 +276,9 @@ public sealed class PageViewTests
 
         public List<string> Titles { get; } = [];
 
-        public Exception? Failure { get; private set; }
+        public List<Task> Hangs { get; } = [];
+
+        public string? Failure { get; private set; }
 
         protected override bool ShowWithoutActivation => true;
 
@@ -209,8 +288,15 @@ public sealed class PageViewTests
             var window = Desk.Show(new Window(new PageView(desk.Source, find ?? (_ => Task.FromResult<PageFile?>(null)))));
             look?.Invoke(window.Page);
             await window.Page.Start();
-            await Desk.Until(window.Page, "typeof heard === 'object' && document.readyState === 'complete'");
+            await window.Loaded();
             return window;
         }
+
+        /// <summary>Waits for the page; another one than the page that had <c>window.before</c> set.</summary>
+        public Task Loaded() => Desk.Until(
+            Page, "typeof heard === 'object' && !window.before && document.readyState === 'complete'");
+
+        /// <summary>Ends the page's process.</summary>
+        public void Crash() => _ = Page.Browser!.CallDevToolsProtocolMethodAsync("Page.crash", "{}");
     }
 }

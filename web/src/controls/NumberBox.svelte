@@ -63,16 +63,34 @@ async function send(typed: string): Promise<boolean> {
 /** Without what is beyond a real's precision. */
 const exact = (number: number) => Math.round(number * 1e6) / 1e6;
 
-// The arrows send once they stop.
+// The arrows send once they stop, or once anything else is pressed: they leave the focus where it is, so the box is not left
+// then, and what its number is of may be gone a moment later.
 let stopped: ReturnType<typeof setTimeout> | undefined;
-onDestroy(() => clearTimeout(stopped));
+let box = $state<HTMLElement>();
+
+function settle(): void {
+  clearTimeout(stopped);
+  window.removeEventListener("pointerdown", onpressed, true);
+}
+
+function sendNow(): void {
+  settle();
+  void draft.send();
+}
+
+function onpressed({ target }: PointerEvent): void {
+  if (!box?.contains(target as Node)) sendNow();
+}
+
+onDestroy(settle);
 
 function go(steps: number): void {
   const from = Number(draft.text ?? now);
   if (!Number.isFinite(from)) return;
   draft.type(String(exact(from + steps * step)));
-  clearTimeout(stopped);
-  stopped = setTimeout(draft.send, 400);
+  settle();
+  stopped = setTimeout(sendNow, 400);
+  window.addEventListener("pointerdown", onpressed, true);
 }
 
 function onkeydown(event: KeyboardEvent): void {
@@ -91,7 +109,10 @@ const arrows = [
 ];
 </script>
 
-<span class="group/number relative inline-flex max-w-full align-top {wide ? 'w-full' : ''}">
+<span
+  class="group/number relative inline-flex max-w-full align-top {wide ? 'w-full' : ''}"
+  bind:this={box}
+>
   <input
     class="min-w-[calc(3ch+30px)] pr-4 pl-1.5 {wide ? 'w-full' : 'max-w-full'} field-sizing-content {look}"
     inputmode="decimal"
@@ -101,10 +122,7 @@ const arrows = [
     value={draft.text ?? shown}
     oninput={(event) => draft.type(event.currentTarget.value)}
     {onkeydown}
-    onblur={() => {
-      clearTimeout(stopped);
-      void draft.send();
-    }}
+    onblur={sendNow}
     {...rest}
   />
   {#if !rest.disabled}

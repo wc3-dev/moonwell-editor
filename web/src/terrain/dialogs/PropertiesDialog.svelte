@@ -57,7 +57,7 @@ async function apply(): Promise<void> {
   {#if now}
     <div class="flex flex-col gap-3">
       {#if several}<p class="m-0 text-faint">{t("terrain.prop.several", { name: now.name })}</p>{/if}
-      <StandingPart {properties} {now} {offers} {lists} />
+      <StandingPart {properties} {now} {offers} {lists} things={drawn.things} />
       {#if properties.isUnit}
         <UnitPart {properties} {now} {lists} regions={drawn.scene?.regions ?? []} />
       {/if}

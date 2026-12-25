@@ -12,6 +12,10 @@ public sealed class OpenMap
     private readonly MapFiles _files;
     private readonly History _history = new();
     private readonly Dictionary<IMapPart, int> _versions = [];
+
+    // What each part last counted as changed, and the versions it and the strings had then: its texts can be in those. A brush
+    // asks at each step, and to count takes long on a map with much object data.
+    private readonly Dictionary<IMapPart, (int Version, int Strings, int Changes)> _counted = [];
     private readonly Func<int> _nextVersion;
 
     /// <summary>Opens a map. Any of its files may be missing.</summary>
@@ -109,6 +113,19 @@ public sealed class OpenMap
         }
     }
 
+    /// <summary>
+    /// Has each part follow, in the same edit, the things on the map that the edit gave other names in the script.
+    /// </summary>
+    /// <param name="edit">The edit that is being made.</param>
+    /// <param name="names">The names now, by those before.</param>
+    public void Renamed(Edit edit, IReadOnlyDictionary<string, string> names)
+    {
+        foreach (var part in Parts)
+        {
+            part.Follow(edit, names);
+        }
+    }
+
     /// <summary>Undoes the last edit; false when there is none.</summary>
     public bool Undo() => Walked(_history.Undo());
 
@@ -126,6 +143,9 @@ public sealed class OpenMap
     public SaveReport Save()
     {
         _files.RefuseChanged();
+
+        // Also a save that fails can have written some of what a part counts by.
+        _counted.Clear();
         var save = new SaveFiles(_files);
         foreach (var part in Parts)
         {
@@ -150,7 +170,10 @@ public sealed class OpenMap
         }
 
         Tell([]);
-        return report.Note.Length > 0 ? report : report with { Note = save.Notes };
+
+        // A reason in one can come from Windows or a library, with line ends of its own.
+        var notes = save.Notes.Prepend(report.Note).Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" "));
+        return report with { Note = string.Join('\n', notes) };
     }
 
     /// <summary>
@@ -159,9 +182,20 @@ public sealed class OpenMap
     /// </summary>
     public MapState State()
     {
-        var parts = Parts.ToDictionary(part => part.Name, part => new PartState(_versions[part], part.Changes()));
+        var parts = Parts.ToDictionary(part => part.Name, part => new PartState(_versions[part], ChangesOf(part)));
         var dirty = _files.PartlySaved || (_history.Dirty && parts.Values.Any(part => part.Changes > 0));
         return new MapState(dirty, _history.CanUndo, _history.CanRedo, parts);
+    }
+
+    private int ChangesOf(IMapPart part)
+    {
+        var (version, strings) = (_versions[part], _versions[Strings]);
+        if (!_counted.TryGetValue(part, out var known) || (known.Version, known.Strings) != (version, strings))
+        {
+            _counted[part] = known = (version, strings, part.Changes());
+        }
+
+        return known.Changes;
     }
 
     private bool Walked(Edit? edit)

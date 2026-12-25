@@ -23,8 +23,12 @@ const footman = (...more: FieldView[]) =>
     ...more,
   ]);
 
-function show(object: ObjectView, abilityOf: (id: string) => ObjectView | null = () => null) {
-  return render(TooltipEditor, { object, abilityOf, set, onclose });
+function show(
+  object: ObjectView,
+  abilityOf: (id: string) => ObjectView | null = () => null,
+  level = 1,
+) {
+  return render(TooltipEditor, { object, level, abilityOf, set, onclose });
 }
 const box = (name: string) => screen.getByRole("textbox", { name });
 const button = (name: RegExp) => screen.getByRole("button", { name });
@@ -135,6 +139,31 @@ describe("an ability", () => {
       { field: "atp1", level: 1, value: "One" },
       { field: "atp1", level: 2, value: "Two" },
     ]);
+  });
+
+  it("opens at the level that shows beside the fields, or at its last", async () => {
+    show(holyLight, undefined, 2);
+    expect(box("Tooltip").textContent).toBe("Level 2");
+    cleanup();
+    show(holyLight, undefined, 7);
+    expect(box("Tooltip").textContent).toBe("Level 2");
+    await fireEvent.click(button(/^Previous level/));
+    expect(box("Tooltip").textContent).toBe("Level 1");
+  });
+
+  it("keeps the texts it has when it is turned off while they are empty", async () => {
+    const autocast = (off: string) =>
+      unitOf([text("atp1", "Tooltip", "Heal"), text("aut1", "Tooltip - Turn Off", off)], {
+        kind: "ability",
+        id: "Ahea",
+      });
+    const { rerender } = show(autocast("Stop"));
+    // The core has the empty text before the next one is typed.
+    await rerender({ object: autocast("") });
+    expect(box("Tooltip - Turn Off").textContent).toBe("");
+    cleanup();
+    show(autocast(""));
+    expect(screen.queryByRole("textbox", { name: "Tooltip - Turn Off" })).toBeNull();
   });
 
   it("has its values to put in, at the level that shows and as the game rounds them", async () => {

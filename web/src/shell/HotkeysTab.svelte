@@ -22,7 +22,8 @@ function listen(event: KeyboardEvent): void {
   event.preventDefault();
   event.stopPropagation();
   const key = keyOf(event);
-  if (key === null) return;
+  // The Enter that clicked the button repeats while it is held.
+  if (key === null || event.repeat) return;
   if (key !== "Escape") setKeys(awaiting, [key]);
   awaiting = null;
 }

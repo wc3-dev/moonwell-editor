@@ -31,8 +31,9 @@ export class EditedFile {
   take(text: string | null, unreadable = false): void {
     const echo = unreadable || text === null ? -1 : this.#ours.indexOf(text);
     if (echo >= 0) {
-      // The page's own write came back, however late, or a later one that stands for the writes before it.
-      this.#ours.splice(0, echo + 1);
+      // The page's own write came back, however late, or a later one that stands for the writes before it. After the last
+      // one nothing is on its way any more, also when the page had written the same text before.
+      this.#ours = text === this.#text ? [] : this.#ours.slice(echo + 1);
       return;
     }
     this.#ours = [];

@@ -137,7 +137,9 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
             Dead: dead,
             Roll: placed.Roll,
             Pitch: placed.Pitch,
-            Circle: (look?.Number(prefix + "sel", 0f) ?? 0f) * MathF.Max(scaleX, scaleY));
+            Circle: (look?.Number(prefix + "sel", 0f) ?? 0f) * MathF.Max(scaleX, scaleY),
+            Scale: placed.Scale.X,
+            FileFacing: facing == placed.Rotation ? null : placed.Rotation);
     }
 
     private PlacedThing Of(UnitData placed, int number)
@@ -185,7 +187,7 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
             model ?? (look == null && random != null ? EditorModels.Random : ThingRules.UnknownModel),
             null,
             item ? -1 : ColorOf(placed, look),
-            item ? -1 : placed.OwnerId,
+            item ? -1 : UnitOwner.Of(placed),
             TypeLook.TintOf(look, prefix + "clr", prefix + "clg", prefix + "clb"),
             placed.Variation,
             look == null || model == null ? null : item ? _itemShadow.Value : ShadowOf(look),
@@ -201,7 +203,7 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
     private static int ColorOf(UnitData placed, TypeLook? look)
     {
         var own = (int)(look?.Number("utco", -1f) ?? -1f);
-        return placed.CustomPlayerColorId >= 0 ? placed.CustomPlayerColorId : own >= 0 ? own : placed.OwnerId;
+        return placed.CustomPlayerColorId >= 0 ? placed.CustomPlayerColorId : own >= 0 ? own : UnitOwner.Of(placed);
     }
 
     // The words of the animation a unit stands in: its type's own, and "alternate" for one that has the ability to root, as the

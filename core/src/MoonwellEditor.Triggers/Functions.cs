@@ -1,30 +1,35 @@
+using System.Runtime.CompilerServices;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using War3Net.Build.Script;
 
 namespace MoonwellEditor.Triggers;
 
-/// <summary>What a function of a trigger has in it, and copies of it.</summary>
+/// <summary>What a function of a trigger has in it, what it is told apart by, and copies of it.</summary>
 internal static class Functions
 {
-    /// <summary>A copy that shares nothing with it.</summary>
-    public static TriggerFunction Copy(this TriggerFunction function)
-    {
-        var copy = new TriggerFunction
-        {
-            Type = function.Type,
-            Branch = function.Branch,
-            Name = function.Name,
-            IsEnabled = function.IsEnabled,
-        };
-        copy.Parameters.AddRange(function.Parameters.Select(Copy));
-        copy.ChildFunctions.AddRange(function.ChildFunctions.Select(Copy));
-        return copy;
-    }
+    // The numbers are never given twice while the editor runs, so not to the functions of a file that is read again either.
+    private static readonly ConditionalWeakTable<TriggerFunction, StrongBox<int>> Ids = [];
+    private static int _lastId;
+
+    /// <summary>The number of a function, which the copies an edit changes have too, and no other function.</summary>
+    public static int Id(this TriggerFunction function) => IdOf(function).Value;
+
+    /// <summary>A copy that shares nothing with it, and is another function.</summary>
+    public static TriggerFunction Copy(this TriggerFunction function) => Copy(function, same: false);
+
+    /// <summary>A copy that shares nothing with it but its number, for an edit to change.</summary>
+    public static TriggerFunction Own(this TriggerFunction function) => Copy(function, same: true);
 
     /// <summary>Every parameter in it: its own, those of the functions and indexes in them, and those of its blocks.</summary>
     public static IEnumerable<TriggerFunctionParameter> AllParameters(this TriggerFunction function) =>
         function.Parameters.SelectMany(All).Concat(function.ChildFunctions.SelectMany(AllParameters));
+
+    /// <summary>It and every function in it: those in its parameters, and those of its blocks.</summary>
+    public static IEnumerable<TriggerFunction> AllFunctions(this TriggerFunction function) => function.Parameters.SelectMany(All)
+        .Select(parameter => parameter.Function).OfType<TriggerFunction>()
+        .Prepend(function)
+        .Concat(function.ChildFunctions.SelectMany(AllFunctions));
 
     /// <summary>
     /// The variables and things on the map that a trigger names in the functions that are enabled, those in a disabled one
@@ -71,12 +76,34 @@ internal static class Functions
         }
     }
 
-    private static TriggerFunctionParameter Copy(TriggerFunctionParameter parameter) => new()
+    private static StrongBox<int> IdOf(TriggerFunction function) =>
+        Ids.GetValue(function, _ => new StrongBox<int>(Interlocked.Increment(ref _lastId)));
+
+    private static TriggerFunction Copy(TriggerFunction function, bool same)
+    {
+        var copy = new TriggerFunction
+        {
+            Type = function.Type,
+            Branch = function.Branch,
+            Name = function.Name,
+            IsEnabled = function.IsEnabled,
+        };
+        copy.Parameters.AddRange(function.Parameters.Select(parameter => Copy(parameter, same)));
+        copy.ChildFunctions.AddRange(function.ChildFunctions.Select(child => Copy(child, same)));
+        if (same)
+        {
+            Ids.Add(copy, IdOf(function));
+        }
+
+        return copy;
+    }
+
+    private static TriggerFunctionParameter Copy(TriggerFunctionParameter parameter, bool same) => new()
     {
         Type = parameter.Type,
         Value = parameter.Value,
-        Function = parameter.Function?.Copy(),
-        ArrayIndexer = parameter.ArrayIndexer == null ? null : Copy(parameter.ArrayIndexer),
+        Function = parameter.Function == null ? null : Copy(parameter.Function, same),
+        ArrayIndexer = parameter.ArrayIndexer == null ? null : Copy(parameter.ArrayIndexer, same),
     };
 }
 

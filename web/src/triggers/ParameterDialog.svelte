@@ -53,13 +53,16 @@ function waysOf({ presets, variables, functions, value }: ParameterChoices) {
   return all.filter(({ there }) => there);
 }
 
-async function set(kind: Way, value: string): Promise<void> {
-  refused = (await functions.setParameter(trigger, path, kind, value)) ?? "";
+async function set(way: Way, value: string): Promise<void> {
+  refused = (await functions.setParameter(trigger, path, way, value)) ?? "";
+  // What was typed can have become something else: the name of an order is a function that gives it.
+  if (!refused && picked === way) picked = null;
 }
 
 // A box left as it opened changes nothing.
 function sendTyped(): void {
   if (kind !== "value" || typed !== parameter.typed) void set("value", typed);
+  else refused = "";
 }
 </script>
 

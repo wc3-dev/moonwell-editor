@@ -462,6 +462,26 @@ public sealed class MapArchiveTests : IDisposable
         AssertCarried(before, Entries(path), "war3map.w3u");
     }
 
+    // The minimap's picture is damaged. The checksums in (attributes) are of the unpacked files, so there are none after it.
+    [Fact]
+    public void Damaged_file_is_carried_over_as_it_is_stored()
+    {
+        var path = Copy(Sample, "damaged.w3x");
+        Spoil(path, "war3mapMap.blp", middle: true);
+        var before = Entries(path);
+        Assert.Null(before.Single(entry => entry.FileName == "war3mapMap.blp").Data);
+        var map = MapArchive.Open(path);
+
+        map.Write([("war3map.w3u", [1, 2, 3])]);
+        map.Write([("war3map.w3u", [1, 2, 3, 4])]);
+
+        var after = Entries(path);
+        AssertCarried(before, after, "war3map.w3u");
+        Assert.Equal([1, 2, 3, 4], MapArchive.Open(path).Read("war3map.w3u"));
+        Assert.DoesNotContain(after, entry => entry.FileName == "(attributes)");
+        Assert.False(File.Exists(path + ".saving"));
+    }
+
     [Fact]
     public void Save_is_refused_when_the_map_changed_after_its_stamp_was_taken()
     {
@@ -809,21 +829,30 @@ public sealed class MapArchiveTests : IDisposable
         {
             var block = archive[(int)hash.BlockIndex];
             var stored = bytes.AsSpan((int)block.FilePosition, (int)block.CompressedSize).ToArray();
-            byte[]? data = null;
-            using (var stream = archive.OpenFile(block))
-            {
-                if (stream.CanRead)
-                {
-                    var memory = new MemoryStream();
-                    stream.CopyTo(memory);
-                    data = memory.ToArray();
-                }
-            }
-
-            entries.Add(new Entry(hash.Name, hash.Locale, block.FileName, block.Flags, stored, data));
+            entries.Add(new Entry(hash.Name, hash.Locale, block.FileName, block.Flags, stored, Unpacked(block)));
         }
 
         return entries;
+
+        byte[]? Unpacked(MpqEntry block)
+        {
+            try
+            {
+                using var stream = archive.OpenFile(block);
+                if (!stream.CanRead)
+                {
+                    return null;
+                }
+
+                var memory = new MemoryStream();
+                stream.CopyTo(memory);
+                return memory.ToArray();
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
     }
 
     // Every entry of before, other than the written files and the specials, is in after with the same flags and the

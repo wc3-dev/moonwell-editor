@@ -55,6 +55,8 @@ export class Terminals {
   // What shells printed that no tab knows yet, by their numbers.
   readonly #early = new Map<number, string>();
   #map: string | undefined;
+  // Whether another map was opened while the panel was hidden, whose shell is still to start.
+  #late = false;
 
   constructor(shell: Shell) {
     this.#shell = shell;
@@ -73,15 +75,19 @@ export class Terminals {
     return this.#shell.map?.info.path;
   }
 
-  /** Another map is open: where shells are in use, a new one starts there, and the others run on. */
+  /**
+   * Another map is open: where shells are in use, a new one starts there, and the others run on. A hidden panel stays hidden,
+   * and the new one starts once it shows.
+   */
   follow(map: string | undefined): void {
     if (map === undefined || map === this.#map) return;
     this.#map = map;
-    if (this.tabs.length > 0) this.add();
+    if (this.open) this.add();
+    else this.#late = this.tabs.length > 0;
   }
 
   toggle = (): void => {
-    if (this.tabs.length === 0) {
+    if (this.tabs.length === 0 || (this.#late && !this.open)) {
       this.add();
       return;
     }
@@ -95,6 +101,7 @@ export class Terminals {
     this.tabs = [...this.tabs, tab];
     this.shown = tab;
     this.open = true;
+    this.#late = false;
   }
 
   /** Puts the cursor in the shell that shows. */

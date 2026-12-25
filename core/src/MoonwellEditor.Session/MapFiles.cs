@@ -41,15 +41,30 @@ internal sealed class MapFiles(IMapStore store)
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
     public FileRead Now(string name) => _held.GetValueOrDefault(name) ?? FromDisk(name);
 
-    /// <summary>Refuses a save when a file held changed on disk since it was read or last saved.</summary>
+    /// <summary>
+    /// Refuses a save when a file held changed on disk since it was read or last saved. One written again with the same bytes,
+    /// as a copy or a sync does, did not change.
+    /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>, or <see cref="MapError.MapFile"/> when the map cannot be read.
     /// </exception>
     public void RefuseChanged()
     {
-        if (OnDisk(() => _held.Any(file => store.Stamp(file.Key) != file.Value.Stamp)))
+        foreach (var (name, file) in _held.ToList())
         {
-            throw ChangedOnDisk();
+            // Taken before the file is read, as in FromDisk.
+            var stamp = OnDisk(() => store.Stamp(name));
+            if (stamp == file.Stamp)
+            {
+                continue;
+            }
+
+            if (!Path.Exists(store.Path) || !Same(OnDisk(() => store.Read(name)), file.Bytes))
+            {
+                throw ChangedOnDisk();
+            }
+
+            _held[name] = file with { Stamp = stamp };
         }
     }
 
@@ -111,7 +126,7 @@ internal sealed class MapFiles(IMapStore store)
         });
 
         var written = new List<string>();
-        foreach (var (name, _, bytes) in changes)
+        foreach (var (name, was, bytes) in changes)
         {
             try
             {
@@ -119,6 +134,12 @@ internal sealed class MapFiles(IMapStore store)
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                if (backup != "" && written.Count == 0 && TryStamp(name) == was.Stamp)
+                {
+                    // The map is as it was: its backup would only push out an older one.
+                    Backups.Delete(backup);
+                }
+
                 var before = written.Count == 0
                     ? ""
                     : Texts.Get("save.savedBefore", ("names", string.Join(", ", written)));
@@ -186,8 +207,8 @@ internal sealed class MapFiles(IMapStore store)
         return new SaveReport([.. changes.Select(change => change.Name)], backup, note);
     }
 
-    // A file held is now the one written. Where its new stamp cannot be read the old one stays: the next save then takes the
-    // file for one changed on disk.
+    // A file held is now the one written. Where its new stamp cannot be read the old one stays: the next save then compares
+    // its bytes.
     private void Wrote(string name, byte[] bytes)
     {
         if (_held.TryGetValue(name, out var file))
@@ -240,5 +261,8 @@ internal sealed record FileChange(string Name, FileRead Before, byte[] Bytes);
 /// archive (<c>&lt;archive name&gt;.bak</c>, so the game's map list does not show it). Empty when there is none: nothing was
 /// written, or only files a folder map did not have.
 /// </param>
-/// <param name="Note">What the user should know about a save that worked; empty for nothing.</param>
+/// <param name="Note">
+/// What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script
+/// being behind its files is told by every save until it is not.
+/// </param>
 public sealed record SaveReport(IReadOnlyList<string> Written, string Backup, string Note);

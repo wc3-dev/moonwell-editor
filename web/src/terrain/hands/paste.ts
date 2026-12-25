@@ -48,7 +48,10 @@ export class PasteHand implements Hand {
     const { chosen, clip, send, tools } = this.#kit;
     if (!goesOn) clip.stop();
     const numbers = await send(() => messages.paste({ x, y, parts: tools.parts }));
-    if (numbers && numbers.length > 0) chosen.choose(numbers);
+    if (!numbers || numbers.length === 0) return;
+    chosen.choose(numbers);
+    // They are what a copy or a cut takes now, and not a piece of the ground that was chosen before.
+    chosen.area = null;
   }
 }
 

@@ -10,14 +10,25 @@ import type { TerrainEditor } from "./terrain.svelte.ts";
 let { editor }: { editor: TerrainEditor } = $props();
 
 const size = 168;
-const pixels = Math.round(size * (window.devicePixelRatio || 1));
+const sharp = () => Math.round(size * (window.devicePixelRatio || 1));
+let pixels = $state(sharp());
 let canvas: HTMLCanvasElement;
+
+/** Keeps it as sharp as the screen: on one of another scale it has another size in the screen's pixels alone. */
+function follow(canvas: HTMLCanvasElement): () => void {
+  const sized = new ResizeObserver(() => {
+    pixels = sharp();
+  });
+  sized.observe(canvas, { box: "device-pixel-content-box" });
+  return () => sized.disconnect();
+}
 
 // Drawn a moment after the last change: while a map loads, one follows another.
 $effect(() => {
   void editor.pictures;
+  const wide = pixels;
   const timer = setTimeout(() => {
-    const picture = editor.view.picture(pixels);
+    const picture = editor.view.picture(wide);
     if (picture) canvas.getContext("2d")?.putImageData(picture, 0, 0);
   }, 300);
   return () => clearTimeout(timer);
@@ -46,6 +57,7 @@ function look(event: PointerEvent): void {
 >
   <canvas
     bind:this={canvas}
+    {@attach follow}
     class="block h-full w-full cursor-crosshair"
     width={pixels}
     height={pixels}

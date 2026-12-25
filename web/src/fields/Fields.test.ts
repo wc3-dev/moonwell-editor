@@ -409,6 +409,56 @@ describe("the fields of each level", () => {
   });
 });
 
+describe("the fields of many levels", () => {
+  const healed = Array.from({ length: 1000 }, (_, at) =>
+    fieldOf({ id: "Hhb1", label: "Healed", level: at + 1, value: `${at + 1}` }),
+  );
+  // A column of short numbers is 72 pixels wide, so ten are in sight.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(720);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const drawn = () =>
+    screen.getAllByRole<HTMLInputElement>("textbox", { name: "Healed" }).map(({ value }) => value);
+  async function scroll(left: number) {
+    const scroller = screen.getByRole("table").parentElement as HTMLElement;
+    scroller.scrollLeft = left;
+    await fireEvent.scroll(scroller);
+  }
+
+  it("have boxes for those in sight, wherever the table is scrolled to", async () => {
+    await show(healed);
+    expect([drawn()[0], drawn().at(-1)]).toEqual(["1", "14"]);
+    expect(screen.getAllByRole("columnheader").at(-1)?.textContent).toBe("14");
+    expect(screen.getByRole("table").getAttribute("aria-colcount")).toBe("1001");
+
+    await scroll(72 * 500 + 40);
+    expect([drawn()[0], drawn().at(-1)]).toEqual(["497", "515"]);
+  });
+
+  it("keep the box with the cursor, and what is typed in it, when it is scrolled out of sight", async () => {
+    const page = await show(healed);
+    const [, second] = screen.getAllByRole<HTMLInputElement>("textbox", { name: "Healed" });
+    second?.focus();
+    await fireEvent.input(second as Element, { target: { value: "77" } });
+
+    await scroll(72 * 500 + 40);
+    expect(drawn().slice(0, 4)).toEqual(["1", "77", "3", "497"]);
+    expect(document.activeElement).toBe(second);
+
+    await fireEvent.keyDown(second as Element, { key: "Enter" });
+    expect(sent(page)).toEqual(["Hhb1:2 77"]);
+  });
+
+  it("can get the cursor while they are out of sight", async () => {
+    const page = await show(healed);
+    await scroll(72 * 500 + 40);
+    await page.panel.focus(healed[1] as FieldView);
+    expect((document.activeElement as HTMLInputElement).value).toBe("2");
+  });
+});
+
 describe("an object's fields", () => {
   it("show what World Editor warns of, which is not refused", async () => {
     await show([{ ...life, warning: "Above World Editor's limit of 500000." }]);

@@ -34,6 +34,12 @@ public sealed record TriggerState
     /// <summary>Where the cards that were moved or folded are, by their items' ids.</summary>
     internal ImmutableDictionary<int, CardPlace> Places { get; init; } = ImmutableDictionary<int, CardPlace>.Empty;
 
+    /// <summary>
+    /// What was renamed since the map was opened, in order: names as parameters have them, by those before. It tells what was
+    /// copied before how the same thing is called now.
+    /// </summary>
+    internal ImmutableList<IReadOnlyDictionary<string, string>> Renamed { get; init; } = [];
+
     /// <summary>The items in the tree.</summary>
     internal IEnumerable<TriggerItem> Live => Items.Where(item => item is not DeletedTriggerItem);
 
@@ -42,8 +48,9 @@ public sealed record TriggerState
         Items.OfType<TriggerDefinition>().Where(trigger => trigger.Type != TriggerItemType.Comment);
 
     /// <summary>The variables a script made from this has for its triggers.</summary>
-    public IReadOnlySet<string> ScriptNames =>
-        Live.OfType<TriggerDefinition>().Select(trigger => TriggerNames.Trigger(trigger.Name)).ToHashSet(StringComparer.Ordinal);
+    public IReadOnlySet<string> ScriptNames => Live.OfType<TriggerDefinition>().Where(trigger => trigger.Type == TriggerItemType.Gui)
+        .Select(trigger => TriggerNames.Trigger(trigger.Name))
+        .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>The top of the tree; null when the file has none.</summary>
     internal TriggerItem? Root => Items.FirstOrDefault(item => item.Type == TriggerItemType.RootCategory);
@@ -54,8 +61,23 @@ public sealed record TriggerState
     /// <summary>
     /// The type of a variable, or of a thing on the map by the name the script gives it; null when the name is neither's.
     /// </summary>
-    internal string? TypeOf(string name) =>
-        Variables.FirstOrDefault(variable => variable.Name == name)?.Type ?? MapNames.TypeOf(name);
+    internal string? TypeOf(string name) => VariableOf(name)?.Type ?? MapNames.TypeOf(name);
+
+    /// <summary>The variable of a name; null when there is none.</summary>
+    internal VariableDefinition? VariableOf(string name) => Variables.FirstOrDefault(variable => variable.Name == name);
+
+    /// <summary>What something is called here that another state, before or after this one, has by a name.</summary>
+    internal string NameHere(string name, TriggerState from)
+    {
+        // What was renamed since the last state both come from, undone there and done again here.
+        var shared = Renamed.Zip(from.Renamed).TakeWhile(both => ReferenceEquals(both.First, both.Second)).Count();
+        foreach (var names in from.Renamed.Skip(shared).Reverse())
+        {
+            name = names.Where(each => each.Value == name).Select(each => each.Key).FirstOrDefault(name);
+        }
+
+        return Renamed.Skip(shared).Aggregate(name, (now, names) => names.GetValueOrDefault(now, now));
+    }
 
     /// <summary>Whether all but the cards' places is the same in another state, so that both make the same script.</summary>
     public bool SameTriggers(TriggerState other) => (this with { Places = other.Places }).DifferencesFrom(other) == 0;

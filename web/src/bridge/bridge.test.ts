@@ -56,6 +56,14 @@ describe("a message", () => {
     await expect(second).resolves.toBe(false);
   });
 
+  it("is on its way to the core before anyone hears that the page waits", () => {
+    const core = silent();
+    const sent: number[] = [];
+    onWaiting(() => sent.push(core.sent.length));
+    void map.undo();
+    expect(sent).toEqual([1]);
+  });
+
   it("takes no answer meant for the page before, when the page was loaded again", async () => {
     const before = silent();
     void map.undo();

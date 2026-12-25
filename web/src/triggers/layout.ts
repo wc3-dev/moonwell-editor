@@ -46,8 +46,12 @@ export function laidOut(cards: CardSize[], columns: number): Box[] {
   const bottoms = new Array<number>(columns).fill(0);
   for (const card of cards) {
     if (!card.place) continue;
-    const column = Math.max(0, Math.min(columns - 1, Math.floor(card.place.x / pitch)));
-    bottoms[column] = Math.max(bottoms[column] ?? 0, card.place.y + card.height + cardGap);
+    const { x, y } = card.place;
+    // It can stand in two columns.
+    for (let column = 0; column < columns; column++) {
+      if (Math.abs(x - column * pitch) >= cardWidth + cardGap) continue;
+      bottoms[column] = Math.max(bottoms[column] ?? 0, y + card.height + cardGap);
+    }
   }
 
   return cards.map((card) => {

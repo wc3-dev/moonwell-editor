@@ -1,5 +1,6 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
 
 namespace MoonwellEditor.Session;
 
@@ -43,7 +44,7 @@ public sealed class MapSubject(
     public override IReadOnlyList<Event> Events => [_changed];
 
     /// <inheritdoc/>
-    public override IReadOnlyList<Type> Errors => [typeof(MapError), typeof(DialogError)];
+    public override IReadOnlyList<Type> Errors => [typeof(MapError), typeof(DialogError), typeof(GameDataError)];
 
     /// <summary>The open map.</summary>
     /// <exception cref="RefusedException"><see cref="MapError.NoMap"/>: there is none.</exception>

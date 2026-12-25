@@ -32,6 +32,8 @@ export type ObjectsHost = {
   /** The object that shows; null for none. */
   readonly object: ObjectView | null;
   open(kind: Kind, id: string): void;
+  /** An object as the map has it now, when the page has it so; null when it has to be read. */
+  now(kind: Kind, id: string): ObjectView | null;
   read(kind: Kind, id: string): Promise<ObjectView>;
   setOf(object: { kind: Kind; id: string }, values: NewValue[]): Promise<string | null>;
 };
@@ -94,10 +96,13 @@ export class ObjectActions {
     return { kind, id, name: this.#lists.find(kind, id)?.name ?? id };
   }
 
-  /** Does something with an object that can be edited. What is in the way, or goes wrong, is said. */
+  /**
+   * Does something with an object that can be edited, at once when the page has it: a name still in its box is then sent ahead
+   * of the save that asks for it. What is in the way, or goes wrong, is said.
+   */
   async #edit(kind: Kind, id: string, act: (object: ObjectView) => unknown): Promise<void> {
     try {
-      const object = await this.#host.read(kind, id);
+      const object = this.#host.now(kind, id) ?? (await this.#host.read(kind, id));
       if (object.readOnly === null) await act(object);
       else this.#say(t("details.readOnly", { reason: object.readOnly }), { warn: true });
     } catch (error) {
@@ -296,8 +301,12 @@ export class ObjectActions {
   }
 }
 
-/** The field with an object's name, which some kinds have in one of two; undefined for an object without one. */
-export function nameField({ kind, fields }: ObjectView) {
+/**
+ * The field with an object's name, which some kinds have in one of two; undefined for an object without one. With a text in
+ * both it is the one the core calls the object by: a buff's own editor name goes before the tooltip the game gives it.
+ */
+export function nameField({ kind, name, fields }: ObjectView) {
   const ids = objectRules.nameFields[kind] ?? [];
-  return ids.map((id) => fields.find((field) => field.id === id)).find(Boolean);
+  const names = ids.flatMap((id) => fields.find((field) => field.id === id) ?? []);
+  return names.find(({ value }) => value === name) ?? names.find(({ value }) => value) ?? names[0];
 }

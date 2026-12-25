@@ -95,6 +95,12 @@ public sealed class EditorCore : IDisposable
     /// <summary>The file at an address of the page's; null when there is none (see <see cref="MessageRunner.File"/>).</summary>
     public Task<PageFile?> File(string path, string query) => _runner.File(path, query);
 
+    /// <summary>
+    /// Saves the open map, with every edit received so far, for a program whose page cannot ask for it any more.
+    /// </summary>
+    /// <exception cref="RefusedException">It was not saved, or not all of it; the message says why.</exception>
+    public Task Save() => _runner.Do(() => _map.Need().Save());
+
     /// <summary>Ends once everything received so far has run.</summary>
     public Task Idle() => _runner.Idle();
 

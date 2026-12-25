@@ -202,6 +202,9 @@ export class FieldPanel {
   /** Puts the cursor in a field's editor. One that a filter or its closed category hides shows first. */
   async focus(field: FieldView): Promise<void> {
     const find = () => this.list?.querySelector<HTMLElement>(`[data-field="${keyOf(field)}"]`);
+    // A table of many levels always has the one selected.
+    this.select(field);
+    await tick();
     if (!find()) {
       this.clearFilters();
       this.#closed[this.isFavourite(field.id) ? favouritesKey : field.category] = false;

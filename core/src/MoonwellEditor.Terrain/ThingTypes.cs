@@ -1,5 +1,8 @@
+using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
+using MoonwellEditor.Objects;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
@@ -24,6 +27,23 @@ internal sealed class ThingTypes(TypeLooks looks)
         _ => ThingKind.Unit,
     };
 
+    /// <summary>The name of a placed thing in the script; null for a doodad or a start location, which have none.</summary>
+    public string? ScriptNameOf(WidgetData thing)
+    {
+        var id = thing.TypeId.ToRawcode();
+        return KindOf(thing) switch
+        {
+            ThingKind.Unit => TriggerNames.Unit(id, thing.CreationNumber),
+            ThingKind.Item => TriggerNames.Item(id, thing.CreationNumber),
+            ThingKind.Destructable => TriggerNames.Destructable(id, thing.CreationNumber),
+            _ => null,
+        };
+    }
+
+    /// <summary>Whether a thing is of a type of doodad that the map or the game has.</summary>
+    public bool IsDoodad(WidgetData thing) =>
+        KindOf(thing) == ThingKind.Doodad && looks.Find(ObjectKind.Doodad, thing.TypeId.ToRawcode()) != null;
+
     /// <summary>A type's look; null for one that stands for another picked by chance, and for a start location.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.NoType"/>: there is no such type.</exception>
     public TypeLook? Need(ThingKind kind, string id)
@@ -43,10 +63,21 @@ internal sealed class ThingTypes(TypeLooks looks)
         return byChance ? null : throw new RefusedException(TerrainError.NoType, Texts.Get("terrain.noType", ("id", id)));
     }
 
-    /// <summary>How many variations a type has, at least one.</summary>
+    /// <summary>
+    /// How many variations a type has, at least one and at most what an object can be given
+    /// (<see cref="ObjectRules.MostLevels"/>).
+    /// </summary>
     public int VariationsOf(ThingKind kind, string id) => kind is ThingKind.Doodad or ThingKind.Destructable
-        ? Math.Max((int)(looks.Find(kind.ObjectKind(), id)?.Number(kind == ThingKind.Doodad ? "dvar" : "bvar", 1f) ?? 1f), 1)
+        ? Math.Clamp((int)(looks.Find(kind.ObjectKind(), id)?.Number(kind == ThingKind.Doodad ? "dvar" : "bvar", 1f) ?? 1f), 1, ObjectRules.MostLevels)
         : 1;
+
+    /// <summary>
+    /// How many levels an ability has, at least one. For one that neither the map nor the game has, the most there can be
+    /// (<see cref="ObjectRules.MostLevels"/>).
+    /// </summary>
+    public int LevelsOf(string ability) => looks.Find(ObjectKind.Ability, ability) is { } look
+        ? Math.Clamp((int)look.Number("alev", 1f), 1, ObjectRules.MostLevels)
+        : ObjectRules.MostLevels;
 
     /// <summary>
     /// The cells of 32 of a type's pathing texture, along x and y where it lies unturned; 0 for a type that World Editor lets
@@ -63,6 +94,13 @@ internal sealed class ThingTypes(TypeLooks looks)
             _ => null,
         };
         return (footprint?.Width ?? 0, footprint?.Height ?? 0);
+    }
+
+    /// <summary>Where a thing goes that is asked to a point, by its type and the way it faces.</summary>
+    public Vector2 Snapped(WidgetData thing, Vector2 at)
+    {
+        var (x, y) = Snapped(KindOf(thing), thing.TypeId.ToRawcode(), at.X, at.Y, thing.Rotation);
+        return new Vector2(x, y);
     }
 
     /// <summary>

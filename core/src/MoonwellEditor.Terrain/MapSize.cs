@@ -79,15 +79,16 @@ internal static class MapSize
         // A map of an odd size keeps it: another program made it so.
         static bool Fits(int size, int old) => size == old
             || (size >= ToolRules.LeastSize && size <= ToolRules.MostSize && size % ToolRules.SizeStep == 0);
-        if (!Fits(now.Width, old.Width) || !Fits(now.Height, old.Height))
+        if (new[] { args.AddLeft, args.AddBottom, args.AddRight, args.AddTop }.Any(add => Math.Abs((long)add) > ToolRules.MostSize)
+            || !Fits(now.Width, old.Width) || !Fits(now.Height, old.Height))
         {
             throw new RefusedException(TerrainError.BadSize, Texts.Get(
                 "terrain.mapSize", ("least", ToolRules.LeastSize), ("most", ToolRules.MostSize), ("step", ToolRules.SizeStep)));
         }
 
         if (Math.Min(Math.Min(args.Left, args.Right), Math.Min(args.Bottom, args.Top)) < 0
-            || now.Width - args.Left - args.Right < ToolRules.LeastPlayable
-            || now.Height - args.Bottom - args.Top < ToolRules.LeastPlayable)
+            || (long)now.Width - args.Left - args.Right < ToolRules.LeastPlayable
+            || (long)now.Height - args.Bottom - args.Top < ToolRules.LeastPlayable)
         {
             throw new RefusedException(
                 TerrainError.BadSize, Texts.Get("terrain.playableSize", ("least", ToolRules.LeastPlayable)));
@@ -177,7 +178,7 @@ internal static class MapSize
             var beside = region.Right <= terrain.Left || region.Left >= terrain.Right;
             if (beside || region.Top <= terrain.Bottom || region.Bottom >= terrain.Top)
             {
-                edit.Set(number, (Region?)null);
+                MarkEdits.RemoveRegion(edit, number);
             }
         }
     }

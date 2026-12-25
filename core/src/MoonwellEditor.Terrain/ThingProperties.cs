@@ -17,7 +17,7 @@ public sealed record HeldItem(int Slot, string Id);
 /// <summary>An ability a placed unit has another way than its type does.</summary>
 /// <param name="Id">The ability's id.</param>
 /// <param name="Autocast">Whether its autocast is on.</param>
-/// <param name="Level">Its level, for a hero's.</param>
+/// <param name="Level">Its level, for a hero's; 0 for one the hero has not learnt.</param>
 public sealed record HeldAbility(string Id, bool Autocast, int Level);
 
 /// <summary>What a unit, building or item picked by chance is picked from.</summary>
@@ -136,8 +136,8 @@ public sealed record ThingProperties(
 /// <param name="Waygate">The creation number of the region a waygate leads to.</param>
 /// <param name="Items">What a unit carries.</param>
 /// <param name="Abilities">The abilities a unit has another way than its type does.</param>
-/// <param name="DropTable">The number of the map's item table it drops from, instead of its own drops.</param>
-/// <param name="Drops">What it drops.</param>
+/// <param name="DropTable">The number of the map's item table a unit or destructable drops from, instead of its own drops.</param>
+/// <param name="Drops">What a unit or destructable drops. No other thing is given any.</param>
 /// <param name="Random">What one picked by chance turns into.</param>
 public sealed record ThingValues(
     float? X = null,

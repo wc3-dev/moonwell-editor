@@ -177,6 +177,16 @@ describe("a theme file with warnings", () => {
     expect(theme?.colors).toEqual(fillColors("dark", four));
   });
 
+  it("says the line of a key where it is wrong, and not of the same key elsewhere in the file", () => {
+    const colors = JSON.stringify({ ...four, extends: "#000000" });
+    const text = `{\n"name": "S",\n"type": "dark",\n"extends": "other",\n"colors": ${colors}\n}`;
+    const { problems } = parseTheme("sample", text, "user");
+    expect(problems).toEqual([
+      { code: "unknownKey", key: "extends", line: 4 },
+      { code: "unknownKey", key: "extends", line: 5 },
+    ]);
+  });
+
   it("loads one with a key at the top the editor does not know", () => {
     const text = '{ "name": "S", "type": "dark", "extends": "other", "colors": {} }';
     const { theme, problems } = parseTheme(

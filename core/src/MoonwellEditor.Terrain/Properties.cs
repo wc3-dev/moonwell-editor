@@ -1,4 +1,5 @@
 using System.Numerics;
+using MoonwellEditor.Bridge;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Common;
 using War3Net.Build.Widget;
@@ -21,13 +22,7 @@ internal static class Properties
             kind,
             id,
             state.LooksIn(Files.Game.GraphicsMode.Sd).Find(kind.ObjectKind(), id)?.Name ?? PlacedThings.RandomName(id) ?? id,
-            kind switch
-            {
-                ThingKind.Unit => TriggerNames.Unit(id, thing.CreationNumber),
-                ThingKind.Item => TriggerNames.Item(id, thing.CreationNumber),
-                ThingKind.Destructable => TriggerNames.Destructable(id, thing.CreationNumber),
-                _ => null,
-            },
+            types.ScriptNameOf(thing),
             thing.Position.X,
             thing.Position.Y,
             thing.Position.Z,
@@ -40,7 +35,7 @@ internal static class Properties
             thing.SkinId == 0 ? id : thing.SkinId.ToRawcode(),
             thing.IsFixed(),
             doodad?.Life ?? 100,
-            kind is ThingKind.Unit or ThingKind.StartLocation ? unit!.OwnerId : -1,
+            kind is ThingKind.Unit or ThingKind.StartLocation ? UnitOwner.Of(unit!) : -1,
             Own(unit?.HP),
             Own(unit?.MP),
             unit?.GoldAmount ?? 0,
@@ -62,9 +57,32 @@ internal static class Properties
     }
 
     /// <summary>Gives things other properties.</summary>
-    public static void Set(TerrainEdit edit, SetPropertiesArgs args) => ThingEdits.Each(edit, args.Numbers, thing =>
+    /// <exception cref="RefusedException">
+    /// <see cref="TerrainError.NoType"/>: the map has no such item table or random group, or something is no id;
+    /// <see cref="TerrainError.TerrainFile"/>: a thing's file has no room for a skin.
+    /// </exception>
+    public static void Set(TerrainEdit edit, SetPropertiesArgs args)
     {
-        var values = args.Values;
+        var tables = MapTables.Of(edit.State.Info);
+        if (args.Values.DropTable is >= 0 and var table && !tables.Has(table))
+        {
+            throw new RefusedException(TerrainError.NoType, Files.Texts.Get("terrain.noTable", ("number", table)));
+        }
+
+        if (args.Values.Random is { From: PickFrom.Group } pick && !tables.Has(pick.Group, pick.Position))
+        {
+            throw new RefusedException(
+                TerrainError.NoType, Files.Texts.Get("terrain.noGroup", ("number", pick.Group), ("position", pick.Position)));
+        }
+
+        ThingEdits.Each(edit, args.Numbers, thing => Set(edit, thing, args.Values));
+    }
+
+    // A unit's life or mana, or -1 for its type's: World Editor makes a unit with 0 as one with its type's, too.
+    private static int Own(int? value) => value is > 0 ? value.Value : -1;
+
+    private static void Set(TerrainEdit edit, WidgetData thing, ThingValues values)
+    {
         var types = edit.State.Placing;
         var (kind, id) = (types.KindOf(thing), thing.TypeId.ToRawcode());
         thing.Rotation = values.Facing is { } facing ? Arrangements.Turned(facing * ThingEdits.Degree) : thing.Rotation;
@@ -74,26 +92,32 @@ internal static class Properties
                 edit, thing, new Vector2(values.X ?? thing.Position.X, values.Y ?? thing.Position.Y));
         }
 
-        thing.SkinId = values.Skin is { } skin ? Chances.IdOf(skin.Length == 0 ? id : skin) : thing.SkinId;
-        SetDrops(thing, values);
+        if (values.Skin is { } skin)
+        {
+            thing.SkinId = Chances.IdOf(skin.Length == 0 ? id : skin);
+            if (thing.SkinId != thing.TypeId && !edit.State.KeepsSkin(thing))
+            {
+                throw new RefusedException(TerrainError.TerrainFile, Files.Texts.Get("terrain.noSkins"));
+            }
+        }
+
+        SetDrops(thing, kind is ThingKind.Unit or ThingKind.Destructable, values);
         if (thing is DoodadData doodad)
         {
             Set(edit, doodad, values, types.VariationsOf(kind, id));
         }
         else if (thing is UnitData unit)
         {
-            Set(edit, unit, values, kind);
+            Set(edit, unit, values, kind, types);
         }
-    });
+    }
 
-    // A unit's life or mana, or -1 for its type's: World Editor makes a unit with 0 as one with its type's, too.
-    private static int Own(int? value) => value is > 0 ? value.Value : -1;
-
-    // A table of the map's takes the place of the thing's own drops, and the other way round.
-    private static void SetDrops(WidgetData thing, ThingValues values)
+    // A table of the map's takes the place of the thing's own drops, and the other way round. What cannot drop items, such as a
+    // doodad that is selected with a tree, is given none. It can lose what an earlier version gave it.
+    private static void SetDrops(WidgetData thing, bool canDrop, ThingValues values)
     {
         var dropped = thing.Drops();
-        if (values.DropTable is { } table)
+        if (values.DropTable is { } table && (canDrop || table < 0))
         {
             thing.MapItemTableId = Math.Max(table, -1);
             if (table >= 0)
@@ -102,7 +126,7 @@ internal static class Properties
             }
         }
 
-        if (values.Drops is { } drops)
+        if (values.Drops is { } drops && (canDrop || drops.Count == 0))
         {
             thing.ItemTableSets.Clear();
             thing.ItemTableSets.AddRange(Chances.SetsOf(drops));
@@ -127,6 +151,29 @@ internal static class Properties
         }
     }
 
+    /// <summary>
+    /// Puts right the doodads that an earlier version of the editor gave items to drop, as it did to those selected with a tree.
+    /// It marked them as the script's to make too, which cannot make a doodad, so they were missing in the game. One of a type
+    /// that neither the map nor the game has can be a destructable, and stays as it is.
+    /// </summary>
+    /// <returns>Whether there were any.</returns>
+    public static bool Mend(TerrainState state)
+    {
+        var mended = false;
+        foreach (var doodad in state.Things.All.Values.OfType<DoodadData>().Where(each => ScriptMade.Is(each) && each.Drops()))
+        {
+            if (state.Placing.IsDoodad(doodad))
+            {
+                doodad.MapItemTableId = -1;
+                doodad.ItemTableSets.Clear();
+                Mark(doodad);
+                mended = true;
+            }
+        }
+
+        return mended;
+    }
+
     private static void Set(TerrainEdit edit, DoodadData doodad, ThingValues values, int variations)
     {
         doodad.Scale = ThingEdits.Sized(
@@ -145,11 +192,11 @@ internal static class Properties
         }
     }
 
-    private static void Set(TerrainEdit edit, UnitData unit, ThingValues values, ThingKind kind)
+    private static void Set(TerrainEdit edit, UnitData unit, ThingValues values, ThingKind kind, ThingTypes types)
     {
-        if (values.Owner is { } owner && owner != unit.OwnerId && ThingEdits.MayOwn(edit, unit, owner))
+        if (values.Owner is { } owner && owner != UnitOwner.Of(unit) && ThingEdits.MayOwn(edit, unit, owner))
         {
-            unit.OwnerId = owner;
+            UnitOwner.Give(unit, owner);
         }
 
         if (kind == ThingKind.StartLocation)
@@ -188,11 +235,11 @@ internal static class Properties
         if (values.Abilities is { } abilities)
         {
             unit.AbilityData.Clear();
-            unit.AbilityData.AddRange(abilities.Select(ability => new ModifiedAbilityData
+            unit.AbilityData.AddRange(abilities.Where(ability => ability.Id.Length > 0).Select(ability => new ModifiedAbilityData
             {
                 AbilityId = Chances.IdOf(ability.Id),
                 IsAutocastActive = ability.Autocast,
-                HeroAbilityLevel = Math.Max(ability.Level, 1),
+                HeroAbilityLevel = Math.Clamp(ability.Level, 0, types.LevelsOf(ability.Id)),
             }));
         }
     }

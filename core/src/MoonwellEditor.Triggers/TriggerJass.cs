@@ -54,15 +54,19 @@ internal sealed class TriggerJass
         return jass._lines;
     }
 
-    /// <summary>A value that was typed in, by its type: text in double quotes, an object's id in single ones.</summary>
-    public static string Literal(TriggerCatalog catalog, string type, string value) =>
-        (catalog.Type(type)?.Script ?? type) switch
-        {
-            "string" => JassLiteral.String(value),
-            "integer" when type != "integer" && value.Length == 4 && !ParameterTypes.IsValue("integer", value) =>
-                JassLiteral.FourCC(value),
-            _ => value,
-        };
+    /// <summary>
+    /// A value that was typed in, by its type: text in double quotes, an object's id in single ones, an order by its name.
+    /// </summary>
+    /// <exception cref="InvalidDataException">It is none of the type: the game would take it for the name of a variable.</exception>
+    public static string Literal(TriggerCatalog catalog, string type, string value) => ParameterTypes.InScript(catalog, type) switch
+    {
+        "string" => JassLiteral.String(value),
+        "integer" when type != "integer" && !ParameterTypes.IsWhole(value) =>
+            type == ParameterTypes.Order ? $"{ParameterTypes.OrderOfName}({JassLiteral.String(value)})"
+            : ParameterTypes.IsId(value) ? JassLiteral.FourCC(value)
+            : throw new InvalidDataException(Texts.Get("trigger.noPreset", ("name", value))),
+        _ => value,
+    };
 
     /// <summary>A named value as the script has it.</summary>
     public static string Named(CatalogPreset preset) =>
@@ -333,7 +337,7 @@ internal sealed class TriggerJass
         ParameterKind.Preset => _types.Global(_catalog.Preset(parameter.Value)!.Code),
         ParameterKind.Function when ParameterTypes.KindFor(type) == FunctionKind.Call =>
             _types.Function(Known(parameter.Function!).ScriptName),
-        ParameterKind.Value => _catalog.Type(type)?.Script ?? type,
+        ParameterKind.Value => ParameterTypes.InScript(_catalog, type),
 
         // A sound of the map can be music, which is a text.
         ParameterKind.Variable when type != ParameterTypes.VariableName => _types.Global(VariableName(parameter.Value))

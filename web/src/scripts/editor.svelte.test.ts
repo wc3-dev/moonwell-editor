@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
+import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
 import { nameOf, ScriptEditor } from "./editor.svelte.ts";
-import { FakeTriggers, itemOf } from "./testing.ts";
+import { FakeTriggers, itemOf, triggerOf } from "./testing.ts";
 
 const calls = vi.hoisted(() => ({
   all: [] as string[],
@@ -151,10 +152,48 @@ describe("what is typed", () => {
     expect(map.asked("setHeader")).toEqual([{ code: "// new top" }]);
   });
 
-  it("is said when the core refuses it", async () => {
+  it("is what shows from then on, and not the older text of the map, until the map has another", async () => {
+    let code = "// First";
+    map.answers.trigger = ({ id }: { id: number }) => answered(triggerOf(id, { code }));
+    map.answers.setCode = (sent: { code: string }) => {
+      code = sent.code;
+      return answered();
+    };
+    const seen: (string | null)[] = [];
+    const stop = $effect.root(() => {
+      $effect(() => {
+        seen.push(editor.text);
+      });
+    });
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+    flushSync();
+    calls.send(2, "// new");
+    flushSync();
+    // Before the core has answered.
+    calls.send(2, "// newer");
+    flushSync();
+    await settled();
+    expect(seen).toEqual(["// First", "// new", "// newer"]);
+    stop();
+
+    // While nothing shows it.
+    calls.send(2, "// newest");
+    await settled();
+    expect(editor.text).toBe("// newest");
+    code = "// undone";
+    map.change();
+    await shows("First", "// undone");
+  });
+
+  it("is said when the core refuses it, and stays", async () => {
     map.answers.setCode = () => refused("badTriggerText", "Not that.");
     calls.send(2, "?");
     await vi.waitFor(() => expect(map.said).toEqual([{ text: "Not that.", warn: true }]));
+    expect(editor.text).toBe("?");
+    // But not in another map, which has another script by its id.
+    map.open("B");
+    editor.open(2);
+    await shows("First", "// First");
   });
 
   it("goes when a script closes", async () => {

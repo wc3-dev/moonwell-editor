@@ -58,6 +58,44 @@ public sealed class CardLayoutTests
         Assert.Equal(places, CardLayout.Read(file));
     }
 
+    // What the script has while that is behind the triggers. An editor that does not know of it reads the places all the same.
+    [Theory]
+    [InlineData("c0de", "\"c0de\"")]
+    [InlineData(null, "null")]
+    public void The_triggers_the_script_has_kept_are_in_it_after_the_places(string? code, string written)
+    {
+        var places = ImmutableDictionary<int, CardPlace>.Empty.Add(33554432, new CardPlace(0, 20, false));
+
+        var file = CardLayout.Write(places, new KeptTriggers(new HashSet<string> { "gg_trg_Two", "gg_trg_One" }, code, "5c1p7"));
+
+        Assert.Equal(
+            $$"""
+            {
+              "version": 1,
+              "cards": {
+                "33554432": {
+                  "x": 0,
+                  "y": 20,
+                  "folded": false
+                }
+              },
+              "kept": {
+                "script": "5c1p7",
+                "code": {{written}},
+                "triggers": [
+                  "gg_trg_One",
+                  "gg_trg_Two"
+                ]
+              }
+            }
+            """.ReplaceLineEndings("\n"),
+            Encoding.UTF8.GetString(file).ReplaceLineEndings("\n"));
+        Assert.Equal(places, CardLayout.Read(file));
+        var kept = CardLayout.Kept(file)!;
+        Assert.Equal(("5c1p7", code), (kept.Script, kept.Code));
+        Assert.Equal(["gg_trg_One", "gg_trg_Two"], kept.Names);
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("{}")]
@@ -66,6 +104,17 @@ public sealed class CardLayoutTests
     public void A_file_of_another_form_has_no_places(string file)
     {
         Assert.Empty(CardLayout.Read(Encoding.UTF8.GetBytes(file)));
+    }
+
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{"cards":{}}""")]
+    [InlineData("""{"kept":7}""")]
+    [InlineData("""{"kept":{"script":"5c1p7","triggers":[]}}""")]
+    [InlineData("""{"kept":{"script":7,"code":null,"triggers":[]}}""")]
+    public void A_file_of_another_form_says_nothing_of_the_script(string file)
+    {
+        Assert.Null(CardLayout.Kept(Encoding.UTF8.GetBytes(file)));
     }
 
     [Fact]

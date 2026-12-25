@@ -39,8 +39,28 @@ public sealed class ArchiveSaveTests
 
         // The archive changed on disk (World Editor saved it): the save is refused.
         map.Text(Units).Set("three");
-        File.SetLastWriteTimeUtc(files.Map, DateTime.UtcNow.AddMinutes(1));
+        SavedElsewhere(files, Units);
         Assert.Equal(MapError.ChangedOnDisk, TextMap.Refused(() => map.Save()));
+    }
+
+    [Fact]
+    public void An_archive_with_the_same_files_is_not_changed_on_disk()
+    {
+        using var files = TempMap.OfArchive();
+        var map = TextMap.Open(files, Units);
+
+        // Written again as it was, as a copy or a sync does.
+        map.Text(Units).Set("one");
+        File.SetLastWriteTimeUtc(files.Map, DateTime.UtcNow.AddMinutes(1));
+        Assert.Equal([Units], map.Save().Written);
+
+        // Another program changed a file no part read: the save keeps that change.
+        map.Text(Units).Set("two");
+        SavedElsewhere(files, Skin);
+        Assert.Equal([Units], map.Save().Written);
+        var after = Contents(files.Map);
+        Assert.Equal("two"u8.ToArray(), after[Units]);
+        Assert.Equal("elsewhere"u8.ToArray(), after[Skin]);
     }
 
     [Fact]
@@ -158,7 +178,7 @@ public sealed class ArchiveSaveTests
         // The save fails and the map on disk is not as it was (another program wrote it meanwhile): the backup stays, and
         // the next save is refused as changed on disk.
         map.Text(Units).Set("two");
-        store.FailWrite = () => File.SetLastWriteTimeUtc(files.Map, DateTime.UtcNow.AddMinutes(1));
+        store.FailWrite = () => SavedElsewhere(files, Units);
         Assert.Equal(MapError.MapFile, TextMap.Refused(() => map.Save()));
         Assert.Equal(3, Directory.GetDirectories(files.Map + ".backup").Length);
         store.FailWrite = null;
@@ -173,11 +193,10 @@ public sealed class ArchiveSaveTests
         var store = new FailingStore(MapArchive.Open(files.Map));
         var map = TextMap.Open(store, Units);
         map.Text(Units).Set("one");
-        store.BeforeWrite = () => File.SetLastWriteTimeUtc(files.Map, DateTime.UtcNow.AddMinutes(1));
-        var bytes = File.ReadAllBytes(files.Map);
+        store.BeforeWrite = () => SavedElsewhere(files, Units);
 
         Assert.Equal(MapError.ChangedOnDisk, TextMap.Refused(() => map.Save()));
-        Assert.Equal(bytes, File.ReadAllBytes(files.Map));
+        Assert.Equal("elsewhere"u8.ToArray(), Contents(files.Map)[Units]);
         Assert.True(map.Dirty());
         store.BeforeWrite = null;
         Assert.Equal(MapError.ChangedOnDisk, TextMap.Refused(() => map.Save()));
@@ -196,6 +215,10 @@ public sealed class ArchiveSaveTests
         Assert.True(map.Dirty());
         Assert.Equal("one", map.Text(Units).Text);
     }
+
+    // Another program, such as World Editor, saves the archive with another text in one of its files.
+    private static void SavedElsewhere(TempMap files, string name) =>
+        MapArchive.Open(files.Map).Write([(name, "elsewhere"u8.ToArray())]);
 
     // Every named file of an archive and its bytes, but the archive's own files, which every save writes anew.
     private static Dictionary<string, byte[]> Contents(string path)

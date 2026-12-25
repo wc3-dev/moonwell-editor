@@ -150,7 +150,9 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
 ## What changes in a save, beyond the files the user changed
 
 - `(listfile)`: written anew; order changes, names of files not in the archive are dropped, added files are added.
-- `(attributes)`: written anew, CRC32 only (a map that had timestamps or MD5s loses them). Allowed by the spec.
+- `(attributes)`: written anew, CRC32 only (a map that had timestamps or MD5s loses them). Allowed by the spec. A map
+  with a damaged file has none after a save: the checksums are of the unpacked files, and War3Net stops at one that it
+  cannot unpack. `Sample.w3x` has none either.
 - `(signature)` and any bytes after the archive (Blizzard's `NGIS` strong signature, or a tool's junk) are dropped.
   A signature cannot stay valid after an edit. Decided (ruling 4): a save drops whatever follows the archive.
 - The hash table gains a deleted entry wherever War3Net would leave a slot empty that the original filled (rule 8).

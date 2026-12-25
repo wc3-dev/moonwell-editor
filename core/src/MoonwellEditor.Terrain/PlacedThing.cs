@@ -57,6 +57,13 @@ public enum ThingKind
 /// </param>
 /// <param name="Under">The picture a building lays on the ground under it; null for none.</param>
 /// <param name="Circle">How far its selection circle is across; 0 for one the size of its model.</param>
+/// <param name="Scale">
+/// The scale along x that the map has for a doodad or a destructable, of which its type can make another <paramref name="ScaleX"/>.
+/// </param>
+/// <param name="FileFacing">
+/// The facing that the map has for a doodad or a destructable which faces another way, in radians: its type's own, or the
+/// nearest quarter. Null for all others.
+/// </param>
 public sealed record PlacedThing(
     int Number,
     ThingKind Kind,
@@ -82,7 +89,9 @@ public sealed record PlacedThing(
     float Pitch = 0f,
     string Animation = "",
     GroundPicture? Under = null,
-    float Circle = 0f);
+    float Circle = 0f,
+    float Scale = 1f,
+    float? FileFacing = null);
 
 /// <summary>A picture that lies on the ground, whatever its shape, with its middle under what it belongs to.</summary>
 /// <param name="Texture">The picture's path; outside Classic its <c>_diffuse</c> file, which has two more beside it, if there is one.</param>

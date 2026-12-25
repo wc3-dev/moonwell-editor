@@ -25,6 +25,9 @@ const starts = $derived([
 ]);
 const object = $derived(chosen?.object && initial ? lists.find(chosen.object, initial) : undefined);
 
+// The game's arrays end at 32767 (JASS_MAX_ARRAY_SIZE), and World Editor's script fills one up to its size.
+const mostSize = 32767;
+
 const label = "mb-1 block text-muted";
 const box =
   "w-full rounded-ui border border-transparent bg-field px-2 py-1 text-normal outline-none focus:border-accent";
@@ -36,7 +39,7 @@ function setType(next: string): void {
 }
 
 async function save(): Promise<void> {
-  const input = { name: name.trim(), type, isArray, size: size || 1, initial };
+  const input = { name: name.trim(), type, isArray, size: isArray ? size : 1, initial };
   const refused = await editor.setVariable(variable.id, input);
   if (refused === null) closeDialog();
   else problem = refused;
@@ -74,7 +77,9 @@ async function save(): Promise<void> {
       {#if isArray}
         <label class="flex items-center gap-1.5">
           {t("triggers.variable.size")}
-          <span class="w-[90px]"><input class={box} type="number" min="1" bind:value={size} /></span>
+          <span class="w-[90px]">
+            <input class={box} type="number" min="1" max={mostSize} required bind:value={size} />
+          </span>
         </label>
       {/if}
     </div>
@@ -134,6 +139,6 @@ async function save(): Promise<void> {
   </form>
   {#snippet actions()}
     <DialogButton onclick={closeDialog}>{t("dialog.cancel")}</DialogButton>
-    <DialogButton look="primary" onclick={() => void save()}>{t("triggers.variable.save")}</DialogButton>
+    <DialogButton look="primary" form="variable">{t("triggers.variable.save")}</DialogButton>
   {/snippet}
 </Dialog>

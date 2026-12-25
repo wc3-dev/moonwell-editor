@@ -22,6 +22,7 @@ let picked = $state.raw<Hsv>(untrack(() => hsvOf(color)));
 // What is typed in the box of the code; null when it shows the colour's.
 let typed = $state<string | null>(null);
 const hex = $derived(hexOf(picked));
+const isColor = $derived(typed === null || readColor(typed) !== null);
 
 const between = (value: number, most = 1) => Math.min(most, Math.max(0, value));
 
@@ -83,6 +84,11 @@ function type(text: string): void {
   const color = readColor(text);
   if (color) picked = hsvOf(color, picked.hue);
 }
+
+/** Gives the colour, unless what is typed is none. */
+function done(): void {
+  if (isColor) onpick(hex);
+}
 </script>
 
 <div class="flex w-[220px] flex-col gap-2 p-1.5">
@@ -124,10 +130,9 @@ function type(text: string): void {
   <div class="flex items-center gap-1.5">
     <span class="size-5 shrink-0 rounded-ui border border-line" style:background-color={hex}></span>
     <input
-      class="w-0 flex-1 rounded-ui border bg-field px-1.5 py-px font-mono text-mono text-normal outline-none focus:border-accent {typed !==
-        null && !readColor(typed)
-        ? 'border-warning'
-        : 'border-transparent'}"
+      class="w-0 flex-1 rounded-ui border bg-field px-1.5 py-px font-mono text-mono text-normal outline-none focus:border-accent {isColor
+        ? 'border-transparent'
+        : 'border-warning'}"
       value={typed ?? hex}
       spellcheck="false"
       aria-label={t("colorPicker.code")}
@@ -135,14 +140,15 @@ function type(text: string): void {
       onkeydown={(event) => {
         if (event.key !== "Enter" || event.isComposing) return;
         event.preventDefault();
-        onpick(hex);
+        done();
       }}
     />
     <button
       type="button"
-      class="rounded-ui bg-button px-2.5 py-px text-normal hover:brightness-110"
+      class="rounded-ui bg-button px-2.5 py-px text-normal hover:brightness-110 disabled:opacity-45 disabled:hover:brightness-100"
+      disabled={!isColor}
       onpointerdown={(event) => event.preventDefault()}
-      onclick={() => onpick(hex)}
+      onclick={done}
     >
       {action}
     </button>

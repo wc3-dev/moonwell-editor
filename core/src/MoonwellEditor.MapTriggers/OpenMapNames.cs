@@ -5,6 +5,7 @@ using MoonwellEditor.Triggers;
 using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
+using MapInfo = War3Net.Build.Info.MapInfo;
 
 namespace MoonwellEditor.MapTriggers;
 
@@ -19,7 +20,7 @@ internal sealed class OpenMapNames(OpenMap map) : IMapNames
     [
         .. In(MapRegions.FileName, reader => reader.ReadMapRegions().Regions
             .Select(region => new MapThing("rect", TriggerNames.Region(region.Name), region.Name))),
-        .. In(MapCameras.FileName, reader => reader.ReadMapCameras().Cameras
+        .. In(MapCameras.FileName, reader => CamerasFile.Read(reader, Parsed(MapInfo.FileName, info => info.ReadMapInfo())).Cameras
             .Select(camera => new MapThing("camerasetup", TriggerNames.Camera(camera.Name), camera.Name))),
         .. In(MapSounds.FileName, reader => reader.ReadMapSounds().Sounds
             .Select(sound => new MapThing(
@@ -43,14 +44,18 @@ internal sealed class OpenMapNames(OpenMap map) : IMapNames
     public string Text(string text) => map.Strings.Shown(text);
 
     // A file that cannot be read has nothing to offer; what names something in it still shows.
-    private List<MapThing> In(string file, Func<BinaryReader, IEnumerable<MapThing>> read)
+    private List<MapThing> In(string file, Func<BinaryReader, IEnumerable<MapThing>> read) =>
+        Parsed(file, reader => read(reader).ToList()) ?? [];
+
+    private T? Parsed<T>(string file, Func<BinaryReader, T> read)
+        where T : class
     {
         try
         {
             if (map.Now(file) is { } bytes)
             {
                 using var reader = new BinaryReader(new MemoryStream(bytes));
-                return [.. read(reader)];
+                return read(reader);
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -58,6 +63,6 @@ internal sealed class OpenMapNames(OpenMap map) : IMapNames
             // War3Net throws whatever a broken file makes it throw.
         }
 
-        return [];
+        return null;
     }
 }

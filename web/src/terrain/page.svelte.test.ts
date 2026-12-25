@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Palette } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { entryOf } from "../lists/testing.ts";
-import { footman } from "../mapView/testing.ts";
+import { fakeScreen, footman, regionMark } from "../mapView/testing.ts";
 import { useFolder } from "../settings/testing.ts";
 import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
 import { terrain } from "./index.ts";
@@ -46,6 +46,18 @@ describe("the header's tools", () => {
     await fireEvent.click(button("Map size, tileset, replace, item tables…"));
     await fireEvent.click(await screen.findByRole("menuitem", { name: "Tileset…" }));
     expect(editor.dialog).toBe("tileset");
+  });
+});
+
+describe("the minimap", () => {
+  it("is as sharp as the screen, also once the window is on one of another scale", async () => {
+    const moveTo = fakeScreen();
+    await open();
+    const minimap = screen.getByLabelText<HTMLCanvasElement>("Minimap");
+    expect([minimap.width, minimap.height]).toEqual([168, 168]);
+    moveTo(1.5);
+    flushSync();
+    expect([minimap.width, minimap.height]).toEqual([252, 252]);
   });
 });
 
@@ -222,7 +234,8 @@ describe("the panel beside the map", () => {
     const things = [
       footman({ facing: Math.PI / 2 }),
       footman({ number: 2, facing: Math.PI / 2, owner: 1 }),
-      footman({ number: 3, kind: "doodad", facing: Math.PI / 2, scaleX: 2 }),
+      // Its type makes it half as large again as the map's file says.
+      footman({ number: 3, kind: "doodad", facing: Math.PI / 2, scale: 2, scaleX: 3 }),
     ];
     const editor = await open({ things });
     editor.use("select");
@@ -237,6 +250,65 @@ describe("the panel beside the map", () => {
     await waitFor(() => expect(desk.sent).toHaveLength(1));
     const values = { scaleX: 10, scaleY: 10, scaleZ: 10 };
     expect(desk.sent).toEqual([["setProperties", { numbers: [3], values }]]);
+  });
+
+  it("shows the facing that is set, and steps from there, where the game turns a thing another way", async () => {
+    // A wall set to 45 degrees, which the game turns to the nearest quarter.
+    const wall = footman({ kind: "doodad", facing: Math.PI / 2, fileFacing: Math.PI / 4 });
+    const editor = await open({ things: [wall] });
+    editor.use("select");
+    editor.chosen.choose([1]);
+    flushSync();
+    const box = dock().getByRole<HTMLInputElement>("textbox", { name: "Facing" });
+    expect(box.value).toBe("45");
+    await fireEvent.keyDown(box, { key: "ArrowUp" });
+    await waitFor(() => expect(desk.sent).toHaveLength(1));
+    expect(desk.sent).toEqual([["setProperties", { numbers: [1], values: { facing: 60 } }]]);
+  });
+
+  it("gives what is typed to what it was typed for, when the next click chooses another", async () => {
+    const editor = await open({
+      things: [footman(), footman({ number: 2, x: 200 })],
+      regions: [regionMark(), regionMark({ number: 2, name: "Gate", left: 600, right: 900 })],
+      answers: { "terrain.setRegion": () => answered(1) },
+    });
+    const typeInto = async (name: string, text: string) => {
+      const box = dock().getByRole<HTMLInputElement>("textbox", { name });
+      box.focus();
+      await fireEvent.input(box, { target: { value: text } });
+    };
+    // The browser moves the focus once the page has had the press.
+    const pressMap = async (x: number, y: number) => {
+      desk.press(x, y);
+      flushSync();
+      (document.activeElement as HTMLElement | null)?.blur();
+      desk.release(x, y);
+      await waitFor(() => expect(editor.mouse.shows).toBeNull());
+    };
+    editor.use("select");
+    editor.chosen.choose([1]);
+    flushSync();
+    await typeInto("Facing", "90");
+    desk.under.number = 2;
+    await pressMap(200, 0);
+    expect(editor.chosen.numbers).toEqual([2]);
+    expect(desk.sent).toEqual([["setProperties", { numbers: [1], values: { facing: 90 } }]]);
+    editor.use("regions");
+    editor.chosen.mark = { kind: "region", number: 1 };
+    flushSync();
+    await typeInto("Name", "North");
+    await pressMap(700, 100);
+    expect(editor.chosen.region?.number).toBe(2);
+    expect(desk.sent.slice(1)).toEqual([["setRegion", { number: 1, name: "North" }]]);
+  });
+
+  it("names the player of a unit that the map does not have", async () => {
+    const editor = await open({ things: [footman({ owner: 11 })] });
+    editor.use("select");
+    editor.chosen.choose([1]);
+    flushSync();
+    const player = dock().getByRole("combobox", { name: "Player" });
+    expect(player.textContent?.trim()).toBe("Player 12");
   });
 
   it("marks a region's name that the core refuses", async () => {

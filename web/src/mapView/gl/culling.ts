@@ -7,9 +7,19 @@ import type { mat4 } from "gl-matrix";
 import type { Animation } from "../model/animation.ts";
 import { instanceFloats } from "./batches.ts";
 
+/** The square of how long a column of a bone's matrix is, which is three rows of four from `at` on. */
+function squared(poses: Float32Array, at: number, column: number): number {
+  const [x = 0, y = 0, z = 0] = [
+    poses[at + column],
+    poses[at + 4 + column],
+    poses[at + 8 + column],
+  ];
+  return x * x + y * y + z * z;
+}
+
 /**
- * How far a model reaches from its origin: its farthest vertex, plus the farthest any bone moves in its animation (a
- * bird circling far from where it stands), a little more.
+ * How far a model reaches from its origin: its farthest vertex, as much farther as a bone makes that in its animation by its
+ * size and by moving (a bird circling far from where it stands), a little more.
  */
 export function modelReach(
   positions: readonly ArrayLike<number>[],
@@ -21,12 +31,14 @@ export function modelReach(
       reach = Math.max(reach, Math.hypot(list[i] ?? 0, list[i + 1] ?? 0, list[i + 2] ?? 0));
     }
   }
-  let travel = 0;
+  let most = reach;
   for (let at = 0; at + 11 < poses.length; at += boneTexels * 4) {
-    const moved = Math.hypot(poses[at + 3] ?? 0, poses[at + 7] ?? 0, poses[at + 11] ?? 0);
-    travel = Math.max(travel, moved);
+    // The first three columns are what the axes become, and the last is how far it moves.
+    const [x, y, z] = [squared(poses, at, 0), squared(poses, at, 1), squared(poses, at, 2)];
+    const moved = Math.sqrt(squared(poses, at, 3));
+    most = Math.max(most, Math.sqrt(Math.max(x, y, z)) * reach + moved);
   }
-  return reach + travel + 16;
+  return most + 16;
 }
 
 /** How far a model reaches over the ground from its origin, standing as its file has it. */

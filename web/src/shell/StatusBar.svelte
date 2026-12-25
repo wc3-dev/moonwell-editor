@@ -1,11 +1,13 @@
 <script lang="ts">
 /**
- * The bottom line: whether the map has edits that are not saved, a short message, the map's problems, and the game's data
- * with the tables the map reads. In the middle a mark while something loads (mdlsvensson, 2026-10-28).
+ * The bottom line: whether the map has edits that are not saved, a short message, what the last save warns of, the map's
+ * problems, and the game's data with the tables the map reads. In the middle a mark while something loads (mdlsvensson,
+ * 2026-10-28).
  */
 import LoaderCircle from "@lucide/svelte/icons/loader-circle";
 import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 import X from "@lucide/svelte/icons/x";
+import { untrack } from "svelte";
 import { onWaiting } from "../bridge/index.ts";
 import { dialogOpen, t, tCount } from "../controls/index.ts";
 import { placeOf, tablesOf } from "./names.ts";
@@ -45,7 +47,14 @@ const gameTitle = $derived.by(() => {
 // dialogs waits for the user, the window has not got the focus.
 let waiting = $state(false);
 let working = $state(false);
-$effect(() => onWaiting((now) => (waiting = now)));
+// A box sends what is typed in it also while Svelte takes it away with its page, where a plain write would throw.
+$effect(() =>
+  onWaiting((now) =>
+    untrack(() => {
+      waiting = now;
+    }),
+  ),
+);
 $effect(() => {
   working = false;
   if (!waiting) return;
@@ -63,17 +72,68 @@ const loading = $derived.by(() => {
 
 const keys = $derived({ undo: shell.keyOf("undo"), redo: shell.keyOf("redo") });
 
-// The problems of a map show when it opens, until the user closes them.
-let closed = $state.raw<unknown>(null);
-const showsProblems = $derived(problems.length > 0 && closed !== map?.info);
+// The problems of a map show when it opens, and what a save warns of after it, until the user closes them. Of both the
+// warnings show, and the problems behind them.
+let closedProblems = $state.raw<unknown>(null);
+let closedWarnings = $state.raw<unknown>(null);
+const warnings = $derived(shell.session.warnings);
+const showsWarnings = $derived(warnings.length > 0 && closedWarnings !== warnings);
+const showsProblems = $derived(
+  problems.length > 0 && closedProblems !== map?.info && !showsWarnings,
+);
 
-const close = () => (closed = map?.info);
+function close(): void {
+  if (showsWarnings) closedWarnings = warnings;
+  else closedProblems = map?.info;
+}
+function switchWarnings(): void {
+  closedWarnings = showsWarnings ? warnings : null;
+}
+function switchProblems(): void {
+  closedProblems = showsProblems ? map?.info : null;
+  closedWarnings = warnings;
+}
 function onkeydown(event: KeyboardEvent): void {
   if (event.key === "Escape" && !event.defaultPrevented && !dialogOpen()) close();
 }
 </script>
 
 <svelte:window {onkeydown} />
+
+{#snippet opener(name: string, open: boolean, onclick: () => void)}
+  <button
+    type="button"
+    class="flex shrink-0 items-center gap-1 text-warning hover:underline"
+    aria-expanded={open}
+    {onclick}
+  >
+    <TriangleAlert size={13} />
+    {name}
+  </button>
+{/snippet}
+
+{#snippet list(title: string, items: readonly string[])}
+  <div
+    class="absolute bottom-[26px] left-1 z-10 w-[560px] max-w-[calc(100%-24px)] rounded-ui border border-line bg-panel p-3 text-soft"
+    role="region"
+    aria-label={title}
+  >
+    <div class="mb-2 flex items-center">
+      <span class="font-semibold text-normal">{title}</span>
+      <button
+        type="button"
+        class="ml-auto text-muted hover:text-normal"
+        aria-label={t("dialog.close")}
+        onclick={close}
+      >
+        <X size={14} />
+      </button>
+    </div>
+    <ul class="m-0 flex list-disc flex-col gap-1 pl-5">
+      {#each items as item, index (index)}<li>{item}</li>{/each}
+    </ul>
+  </div>
+{/snippet}
 
 <footer class="relative flex min-w-0 items-center gap-4 px-2 text-muted">
   {#if shell.problem}
@@ -94,16 +154,11 @@ function onkeydown(event: KeyboardEvent): void {
     </span>
     {#if map && !shell.notice && keys.undo && keys.redo}{t("status.undoRedo", keys)}{/if}
   </span>
+  {#if warnings.length > 0}
+    {@render opener(tCount("status.warnings", warnings.length), showsWarnings, switchWarnings)}
+  {/if}
   {#if problems.length > 0}
-    <button
-      type="button"
-      class="flex shrink-0 items-center gap-1 text-warning hover:underline"
-      aria-expanded={showsProblems}
-      onclick={() => (closed = showsProblems ? map?.info : null)}
-    >
-      <TriangleAlert size={13} />
-      {tCount("status.problems", problems.length)}
-    </button>
+    {@render opener(tCount("status.problems", problems.length), showsProblems, switchProblems)}
   {/if}
   <span class="ml-auto shrink-0" title={gameTitle}>
     {#if shell.game.view === "loading"}
@@ -126,26 +181,9 @@ function onkeydown(event: KeyboardEvent): void {
     </span>
   {/if}
 
-  {#if showsProblems}
-    <div
-      class="absolute bottom-[26px] left-1 z-10 w-[560px] max-w-[calc(100%-24px)] rounded-ui border border-line bg-panel p-3 text-soft"
-      role="region"
-      aria-label={t("status.problemsTitle")}
-    >
-      <div class="mb-2 flex items-center">
-        <span class="font-semibold text-normal">{t("status.problemsTitle")}</span>
-        <button
-          type="button"
-          class="ml-auto text-muted hover:text-normal"
-          aria-label={t("dialog.close")}
-          onclick={close}
-        >
-          <X size={14} />
-        </button>
-      </div>
-      <ul class="m-0 flex list-disc flex-col gap-1 pl-5">
-        {#each problems as problem, index (index)}<li>{problem}</li>{/each}
-      </ul>
-    </div>
+  {#if showsWarnings}
+    {@render list(t("status.warningsTitle"), warnings)}
+  {:else if showsProblems}
+    {@render list(t("status.problemsTitle"), problems)}
   {/if}
 </footer>

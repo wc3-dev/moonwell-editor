@@ -30,20 +30,27 @@ export class ThingActions {
   /** Whether there is something chosen to copy. */
   get canCopy(): boolean {
     const { chosen } = this.#kit;
-    return this.#choosesGround ? chosen.area !== null : chosen.numbers.length > 0;
+    return (this.#choosesGround && chosen.area !== null) || chosen.numbers.length > 0;
   }
 
   // Choosing.
 
+  /** Has the user hold tools that choose things: the Select tools, unless it is the Place tools already. */
+  #takeSelect(): void {
+    const { tools, use } = this.#kit;
+    if (tools.group !== "place" && tools.group !== "select") use("select");
+  }
+
   /** Chooses all of the kinds that show; or the whole map's ground. */
   readonly chooseAll = (): void => {
-    const { chosen, drawn, tools, view } = this.#kit;
+    const { chosen, drawn, view } = this.#kit;
     if (this.#choosesGround) {
       const { columns = 1, rows = 1 } = drawn.scene ?? {};
       chosen.area = { left: 0, bottom: 0, right: columns - 1, top: rows - 1 };
+      chosen.choose([]);
       return;
     }
-    if (tools.group !== "place") tools.group = "select";
+    this.#takeSelect();
     const { kinds } = view.layers;
     this.#chooseWhere(({ kind }) => kinds.has(kind));
   };
@@ -60,9 +67,9 @@ export class ThingActions {
 
   /** Has the next click place more of what a thing is. */
   placeMore({ kind, typeId, owner }: PlacedThing): void {
-    const { tools } = this.#kit;
-    tools.group = "place";
-    tools.placing = { kind, typeId, owner: Math.max(owner, 0) };
+    const { tools, use } = this.#kit;
+    use("place");
+    tools.placeAnother({ kind, typeId, owner: Math.max(owner, 0) });
   }
 
   // Changing those chosen.
@@ -138,7 +145,7 @@ export class ThingActions {
     const turned = Math.round(view.camera.yaw / (Math.PI / 2)) * (Math.PI / 2);
     const [sin, cos] = [Math.round(Math.sin(turned)), Math.round(Math.cos(turned))];
     const [x, y] = [(right * cos + ahead * sin) * step, (ahead * cos - right * sin) * step];
-    await make(this.#kit, { by: [x, y], turn: 0 });
+    await make(this.#kit, { by: [x, y], turn: 0, step });
     this.#nudging = false;
   }
 
@@ -158,18 +165,26 @@ export class ThingActions {
     return (await send(() => messages.copy({ numbers, area }))) !== undefined;
   };
 
+  /** Copies them and takes them off the map, but for start locations: those are in no copy, so a paste could not bring them back. */
   readonly cut = async (): Promise<void> => {
-    if (await this.copy()) this.remove();
+    const { things } = this.#kit.chosen;
+    const numbers = things
+      .filter(({ kind }) => kind !== "startLocation")
+      .map(({ number }) => number);
+    if (numbers.length < things.length) this.#say(t("terrain.startLocationStays"));
+    // Nothing but start locations: what was copied before stays.
+    if (things.length > 0 && numbers.length === 0) return;
+    if (await this.copy()) this.#edit(numbers, (cut) => messages.remove({ numbers: cut }));
   };
 
   /** Has what was copied follow the mouse until a click puts it down. */
   readonly paste = async (): Promise<void> => {
-    const { clip, send, tools } = this.#kit;
+    const { clip, send } = this.#kit;
     const mode = settings.graphicsMode;
     const copied = await send(() => messages.clip({ mode }));
     if (copied === null) this.#say(t("terrain.nothingCopied"));
     if (!copied) return;
-    if (tools.group !== "place") tools.group = "select";
+    this.#takeSelect();
     clip.pasted = copied;
   };
 }

@@ -36,10 +36,11 @@ const colors = {
   },
 };
 
-// Wind4 mixes every colour for its opacity, even at full strength. Without an opacity, the colour itself is enough.
+// Wind4 mixes every colour for its opacity, even at full strength, and in development puts a comment after it. Without an
+// opacity, the colour itself is enough.
 function plainColor(value: string): string {
   return value.replace(
-    /^color-mix\(in \w+, (var\(--[\w-]+\)|#\w+) (var\(--un-[\w-]+-opacity\)|\d+%), transparent\)$/,
+    /^color-mix\(in \w+, (var\(--[\w-]+\)|#\w+) (var\(--un-[\w-]+-opacity\)|\d+%), transparent\)(?: \/\*.*\*\/)?$/,
     (_, color: string, opacity: string) =>
       opacity.endsWith("%") ? `color-mix(in oklab, ${color} ${opacity}, transparent)` : color,
   );

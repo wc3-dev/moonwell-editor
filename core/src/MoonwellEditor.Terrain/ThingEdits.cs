@@ -1,5 +1,8 @@
 using System.Numerics;
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using War3Net.Build.Common;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
@@ -21,7 +24,9 @@ public sealed record PlaceSpot(
 /// <param name="Kind">What they are.</param>
 /// <param name="TypeId">Their type.</param>
 /// <param name="Owner">The player units belong to, from 0; an item's is the neutral one.</param>
-/// <param name="Spots">Where they go. A player has one start location, so that one moves to the first.</param>
+/// <param name="Spots">
+/// Where they go; none is placed off the map. A player has one start location, so that one moves to the first.
+/// </param>
 public sealed record PlaceArgs(ThingKind Kind, string TypeId, int Owner, IReadOnlyList<PlaceSpot> Spots);
 
 /// <summary>Placed things.</summary>
@@ -35,7 +40,7 @@ public sealed record ThingsArgs(IReadOnlyList<int> Numbers);
 public sealed record ThingSpot(int Number, float X, float Y);
 
 /// <summary>Things to move.</summary>
-/// <param name="Things">Each with its new place.</param>
+/// <param name="Things">Each with its new place; one asked off the map stops at its edge.</param>
 public sealed record MoveArgs(IReadOnlyList<ThingSpot> Things);
 
 /// <summary>Things to turn.</summary>
@@ -68,7 +73,9 @@ public sealed record SettleArgs(IReadOnlyList<int>? Numbers);
 /// <param name="Owner">The player, from 0.</param>
 public sealed record OwnArgs(IReadOnlyList<int> Numbers, int Owner);
 
-/// <summary>A type to put in the place of another.</summary>
+/// <summary>
+/// A type to put in the place of another. The triggers that use such a thing follow, as its name there has the type in it.
+/// </summary>
 /// <param name="Kind">What both are.</param>
 /// <param name="From">The type there is.</param>
 /// <param name="To">The type to have.</param>
@@ -91,7 +98,7 @@ internal static class ThingEdits
     // What a file says of a thing that is in no group.
     private const uint NoGroup = uint.MaxValue;
 
-    /// <summary>Places things, and gives their numbers.</summary>
+    /// <summary>Places things, and gives their numbers. What would be off the map is left out.</summary>
     public static IReadOnlyList<int> Place(TerrainEdit edit, PlaceArgs args)
     {
         var state = edit.State;
@@ -104,17 +111,27 @@ internal static class ThingEdits
             return [start];
         }
 
+        if (!HasPlayer(state, args.Kind, args.Owner))
+        {
+            throw new RefusedException(TerrainError.NoType, Texts.Get("terrain.noPlayer", ("number", args.Owner + 1L)));
+        }
+
+        var ground = state.NeedGround();
         var creation = state.NextCreation(args.Kind is ThingKind.Doodad or ThingKind.Destructable);
-        return
-        [
-            .. args.Spots.Take(args.Kind == ThingKind.StartLocation ? 1 : args.Spots.Count).Select((spot, at) =>
+        var numbers = new List<int>();
+        foreach (var spot in args.Spots.Take(args.Kind == ThingKind.StartLocation ? 1 : args.Spots.Count))
+        {
+            var thing = New(args.Kind, args.TypeId, args.Owner, spot, types);
+            var at = types.Snapped(thing, new Vector2(spot.X, spot.Y));
+            if (ground.Has(at))
             {
-                var thing = New(args.Kind, args.TypeId, args.Owner, spot, types);
-                thing.CreationNumber = creation + at;
-                thing.Position = Stood(edit, thing, new Vector2(spot.X, spot.Y));
-                return edit.Add(thing);
-            }),
-        ];
+                thing.CreationNumber = creation++;
+                thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y));
+                numbers.Add(edit.Add(thing));
+            }
+        }
+
+        return numbers;
     }
 
     /// <summary>A new thing, which has yet to get its creation number and its place on the ground.</summary>
@@ -149,28 +166,21 @@ internal static class ThingEdits
     /// <summary>Turns things, each where it stands or all about their middle.</summary>
     public static void Turn(TerrainEdit edit, TurnArgs args)
     {
-        var middle = MiddleOf(args.Numbers.Select(edit.Thing));
-        var by = Matrix3x2.CreateRotation(args.Degrees * Degree, middle);
-        Each(edit, args.Numbers, thing =>
+        float Facing(float facing) => Arrangements.Turned(facing + (args.Degrees * Degree));
+        if (args.Together)
         {
-            thing.Rotation = Arrangements.Turned(thing.Rotation + (args.Degrees * Degree));
-            if (args.Together)
-            {
-                thing.Position = Stood(edit, thing, Vector2.Transform(PlaceOf(thing), by));
-            }
-        });
+            var by = Matrix3x2.CreateRotation(args.Degrees * Degree);
+            AboutMiddle(edit, args.Numbers, away => Vector2.Transform(away, by), Facing);
+        }
+        else
+        {
+            Each(edit, args.Numbers, thing => thing.Rotation = Facing(thing.Rotation));
+        }
     }
 
     /// <summary>Turns things a quarter or mirrors them, about their middle.</summary>
-    public static void Arrange(TerrainEdit edit, ArrangeArgs args)
-    {
-        var middle = MiddleOf(args.Numbers.Select(edit.Thing));
-        Each(edit, args.Numbers, thing =>
-        {
-            thing.Rotation = Arrangements.Of(thing.Rotation, args.How);
-            thing.Position = Stood(edit, thing, middle + Arrangements.Of(PlaceOf(thing) - middle, args.How));
-        });
-    }
+    public static void Arrange(TerrainEdit edit, ArrangeArgs args) => AboutMiddle(
+        edit, args.Numbers, away => Arrangements.Of(away, args.How), facing => Arrangements.Of(facing, args.How));
 
     /// <summary>Gives doodads and destructables another size.</summary>
     public static void Resize(TerrainEdit edit, ResizeArgs args) =>
@@ -201,7 +211,7 @@ internal static class ThingEdits
     {
         if (thing is UnitData unit && MayOwn(edit, unit, args.Owner))
         {
-            unit.OwnerId = args.Owner;
+            UnitOwner.Give(unit, args.Owner);
         }
     });
 
@@ -209,7 +219,18 @@ internal static class ThingEdits
     public static bool MayOwn(TerrainEdit edit, UnitData unit, int player) => edit.State.Placing.KindOf(unit) switch
     {
         ThingKind.Item => false,
-        ThingKind.StartLocation => player < PlayerRules.NeutralHostile && edit.State.StartOf(player) == null,
+        var kind => HasPlayer(edit.State, kind, player) && (kind != ThingKind.StartLocation || edit.State.StartOf(player) == null),
+    };
+
+    /// <summary>
+    /// Whether there is a player whom a new thing can belong to, if one of its kind belongs to a player at all. The script makes
+    /// no units of the two other neutral players, and only the players the map lists have a start location.
+    /// </summary>
+    public static bool HasPlayer(TerrainState state, ThingKind kind, int player) => kind switch
+    {
+        ThingKind.Unit => player == PlayerRules.NeutralHostile || player == PlayerRules.NeutralPassive
+            || (player >= 0 && player < (state.Info is { } info ? UnitOwner.Players(info) : PlayerRules.NeutralHostile)),
+        ThingKind.StartLocation => state.Info?.Players.Exists(each => each.Id == player) == true,
         _ => true,
     };
 
@@ -230,6 +251,11 @@ internal static class ThingEdits
     {
         var types = edit.State.Placing;
         types.Need(args.Kind, args.To);
+        if (args.Swap || args.From == ThingRules.StartLocation)
+        {
+            types.Need(args.Kind, args.From);
+        }
+
         var doodads = args.Kind is ThingKind.Doodad or ThingKind.Destructable;
         var (from, to) = (args.From.FromRawcode(), args.To.FromRawcode());
         var numbers = (args.Numbers ?? [.. edit.State.Things.All.Keys]).Where(number =>
@@ -246,22 +272,31 @@ internal static class ThingEdits
         return numbers.Count;
     }
 
-    /// <summary>Where a thing stands when it is put at a point, by its type and the way it faces.</summary>
+    /// <summary>
+    /// Where a thing stands when it is put at a point, by its type and the way it faces. It stops at the map's edge; one that is
+    /// off the map already goes no further off it.
+    /// </summary>
     public static Vector3 Stood(TerrainEdit edit, WidgetData thing, Vector2 at)
     {
-        var types = edit.State.Placing;
-        var (x, y) = types.Snapped(types.KindOf(thing), thing.TypeId.ToRawcode(), at.X, at.Y, thing.Rotation);
+        var (least, most) = RoomFor(edit, [PlaceOf(thing)]);
+        var near = edit.State.Placing.Snapped(thing, Vector2.Clamp(at, least, most));
+        var place = new Vector2(Inside(near.X, least.X, most.X), Inside(near.Y, least.Y, most.Y));
         var over = thing.IsFixed() ? thing.Position.Z - edit.GroundAt(thing.Position.X, thing.Position.Y) : 0;
-        return new Vector3(x, y, edit.GroundAt(x, y) + over);
+        return new Vector3(place, edit.GroundAt(place.X, place.Y) + over);
+
+        // The place on the grid nearest to the edge can be just over it.
+        static float Inside(float at, float least, float most) =>
+            at > most ? at - ThingRules.Grid : at < least ? at + ThingRules.Grid : at;
     }
+
+    /// <summary>Where a thing is on the map.</summary>
+    public static Vector2 PlaceOf(WidgetData thing) => new(thing.Position.X, thing.Position.Y);
 
     /// <summary>The middle of the box around things.</summary>
     public static Vector2 MiddleOf(IEnumerable<WidgetData> things)
     {
-        var places = things.Select(PlaceOf).ToList();
-        return places.Count == 0
-            ? Vector2.Zero
-            : (places.Aggregate(Vector2.Min) + places.Aggregate(Vector2.Max)) / 2f;
+        var (least, most) = BoxOf([.. things.Select(PlaceOf)]);
+        return (least + most) / 2f;
     }
 
     /// <summary>A scale within what a doodad or destructable can have.</summary>
@@ -279,7 +314,40 @@ internal static class ThingEdits
         }
     }
 
-    private static Vector2 PlaceOf(WidgetData thing) => new(thing.Position.X, thing.Position.Y);
+    // Puts things elsewhere about their middle, facing another way. At the map's edge they all move back alike, so that they
+    // keep their places to each other.
+    private static void AboutMiddle(
+        TerrainEdit edit, IReadOnlyList<int> numbers, Func<Vector2, Vector2> away, Func<float, float> facing)
+    {
+        var things = numbers.Select(edit.Thing).ToList();
+        var middle = MiddleOf(things);
+        Vector2 After(WidgetData thing) => middle + away(PlaceOf(thing) - middle);
+        var room = RoomFor(edit, things.Select(PlaceOf));
+        var box = BoxOf([.. things.Select(After)]);
+        var (size, most) = (box.Most - box.Least, room.Most - room.Least);
+        if (size.X > most.X || size.Y > most.Y)
+        {
+            throw new RefusedException(TerrainError.NoRoom, Texts.Get("terrain.noRoom"));
+        }
+
+        var back = Vector2.Max(room.Least - box.Least, Vector2.Zero) + Vector2.Min(room.Most - box.Most, Vector2.Zero);
+        Each(edit, numbers, thing =>
+        {
+            thing.Rotation = facing(thing.Rotation);
+            thing.Position = Stood(edit, thing, After(thing) + back);
+        });
+    }
+
+    // Where things at some places can go: anywhere on the map, and off it no further than they are.
+    private static (Vector2 Least, Vector2 Most) RoomFor(TerrainEdit edit, IEnumerable<Vector2> places)
+    {
+        var terrain = edit.State.NeedGround().Terrain;
+        return BoxOf([new Vector2(terrain.Left, terrain.Bottom), new Vector2(terrain.Right, terrain.Top), .. places]);
+    }
+
+    private static (Vector2 Least, Vector2 Most) BoxOf(IReadOnlyList<Vector2> places) => places.Count == 0
+        ? default
+        : (places.Aggregate(Vector2.Min), places.Aggregate(Vector2.Max));
 
     private static UnitData NewUnit(ThingKind kind, int owner)
     {

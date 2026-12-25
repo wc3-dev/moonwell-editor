@@ -43,6 +43,12 @@ export class FromMap<Args extends object, Answer> {
     return this.#find(args)?.answer ?? null;
   }
 
+  /** The answer for the map as it is now; null while that one is not there. */
+  now(args: Args): Answer | null {
+    const kept = this.#find(args);
+    return kept && kept.version === this.#open()?.version ? kept.answer : null;
+  }
+
   /** Why the core refused; "" when it did not. */
   problem(args: Args): string {
     return this.#find(args)?.problem ?? "";
@@ -54,15 +60,22 @@ export class FromMap<Args extends object, Answer> {
     await this.#asked.get(JSON.stringify(args))?.done;
   }
 
-  #find(args: Args): Kept<Answer> | undefined {
+  /** The open map, and the version of what the answers come from; undefined while there is nothing to ask of. */
+  #open(): { info: MapInfo; version: string } | undefined {
     const open = this.#shell.map;
     if (!open) return undefined;
     const { info } = open;
     const { parts } = open.state;
     const from = this.#from;
-    if (typeof from !== "function" && !from.every((part) => part in parts)) return undefined;
-    const version =
-      typeof from === "function" ? `${from()}` : from.map((part) => parts[part]?.version).join();
+    if (typeof from === "function") return { info, version: `${from()}` };
+    if (!from.every((part) => part in parts)) return undefined;
+    return { info, version: from.map((part) => parts[part]?.version).join() };
+  }
+
+  #find(args: Args): Kept<Answer> | undefined {
+    const open = this.#open();
+    if (!open) return undefined;
+    const { info, version } = open;
     const key = JSON.stringify(args);
     const kept = this.#kept.get(key);
     const ofThisMap = kept?.map === info;

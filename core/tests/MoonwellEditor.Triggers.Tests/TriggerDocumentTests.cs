@@ -6,7 +6,8 @@ namespace MoonwellEditor.Triggers.Tests;
 
 public sealed class TriggerDocumentTests
 {
-    private static TriggerDocument Read(byte[]? triggers, byte[]? customText = null, byte[]? layout = null) => TriggerDocument.Read(
+    private static TriggerDocument Read(
+        byte[]? triggers, byte[]? customText = null, byte[]? layout = null, TriggerCatalog? catalog = null) => TriggerDocument.Read(
         name => name switch
         {
             MapTriggers.FileName => triggers,
@@ -14,7 +15,7 @@ public sealed class TriggerDocumentTests
             CardLayout.FileName => layout,
             _ => null,
         },
-        InstallCatalog.Catalog);
+        catalog ?? InstallCatalog.Catalog);
 
     private static byte[] Bytes(Action<BinaryWriter> write)
     {
@@ -66,6 +67,45 @@ public sealed class TriggerDocumentTests
         Assert.NotNull(document.Problem);
         Assert.Empty(document.FilesFor(_ => file));
         Assert.Throws<Bridge.RefusedException>(() => document.Edit(edits => edits.Add(TriggerItemKind.Category, 0)));
+    }
+
+    // War3Net reads a text with a NUL in it and does not write one, and it would make room for as much as the length says.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_script_that_is_damaged_is_shown_read_only(bool nul)
+    {
+        var customText = Bytes(writer => writer.Write(
+            new MapCustomTextTriggers(MapCustomTextTriggersFormatVersion.v1, MapCustomTextTriggersSubVersion.v4)
+            {
+                GlobalCustomScriptComment = "", GlobalCustomScriptCode = new CustomTextTrigger { Code = "print(1)" },
+            }));
+        var at = customText.AsSpan().IndexOf("print"u8);
+        if (nul)
+        {
+            customText[at + 5] = 0;
+        }
+        else
+        {
+            BitConverter.GetBytes(int.MaxValue).CopyTo(customText, at - sizeof(int));
+        }
+
+        var document = Read(null, customText, catalog: MadeCatalog.Of("[TriggerTypes]\ninteger=0,1,1,X\n"));
+
+        Assert.NotNull(document.Problem);
+        Assert.StartsWith("print", document.HeaderCode);
+        Assert.Empty(document.FilesFor(_ => customText));
+    }
+
+    // The file has how many items of each type there ever were, and War3Net makes one for each that is not in it. With a number
+    // near two billion that takes all memory; the one here is harmless without the check.
+    [Fact]
+    public void A_damaged_number_of_items_is_a_problem()
+    {
+        var triggers = Bytes(writer => writer.Write(new MapTriggers(MapTriggersFormatVersion.v7, MapTriggersSubVersion.v4)));
+        BitConverter.GetBytes(1_000_000).CopyTo(triggers, 12);
+
+        Assert.Contains("1000000", Read(triggers, catalog: MadeCatalog.Of("[TriggerTypes]\ninteger=0,1,1,X\n")).Problem);
     }
 
     [InstallFact]

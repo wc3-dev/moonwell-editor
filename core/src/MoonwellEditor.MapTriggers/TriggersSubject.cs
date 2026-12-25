@@ -1,4 +1,5 @@
 using MoonwellEditor.Bridge;
+using MoonwellEditor.Files.Game;
 using MoonwellEditor.Session;
 using MoonwellEditor.Triggers;
 
@@ -56,7 +57,7 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
     ];
 
     /// <inheritdoc/>
-    public override IReadOnlyList<Type> Errors => [typeof(TriggersError)];
+    public override IReadOnlyList<Type> Errors => [typeof(TriggersError), typeof(MapError), typeof(GameDataError)];
 
     private TriggersPart Triggers => map.Need().Part<TriggersPart>();
 }

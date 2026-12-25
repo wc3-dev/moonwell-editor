@@ -14,6 +14,7 @@ const send = (points: { x: number; y: number }[]) => {
   });
 };
 const at = (x: number, y = 0) => ({ ground: [x, y] }) as unknown as Press;
+const off = { ground: null } as Press;
 const answered = async (to: unknown) => {
   answer(to);
   await vi.advanceTimersByTimeAsync(0);
@@ -46,6 +47,31 @@ describe("a stroke", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("goes over the ground between two places of a quick mouse", () => {
+    const stroke = new Stroke([0, 0], { apart: 32, repeats: false }, send);
+    stroke.move(at(60, 80));
+    stroke.end();
+    sendTyped();
+    expect(sent.flat()).toEqual([
+      [0, 0],
+      [20, expect.closeTo(80 / 3)],
+      [40, expect.closeTo(160 / 3)],
+      [60, 80],
+    ]);
+  });
+
+  it("does not cross the map from where the mouse left it to where it comes back", () => {
+    const stroke = new Stroke([0, 0], { apart: 32, repeats: false }, send);
+    stroke.move(off);
+    stroke.move(at(10));
+    stroke.move(off);
+    stroke.move(at(500));
+    stroke.move(at(564));
+    stroke.end();
+    sendTyped();
+    expect(sent.flat().map(([x]) => x)).toEqual([0, 500, 532, 564]);
+  });
+
   it("goes on while the button is held still, for a tool that repeats, until it is let go", async () => {
     const stroke = new Stroke([5, 5], { apart: 32, repeats: true }, send);
     await taken();
@@ -70,7 +96,13 @@ describe("a stroke", () => {
     stroke.move(at(64));
     stroke.end();
     sendTyped();
-    expect(sent).toEqual([[[0, 0]], [[64, 0]]]);
+    expect(sent).toEqual([
+      [[0, 0]],
+      [
+        [32, 0],
+        [64, 0],
+      ],
+    ]);
     await taken();
     sendTyped();
     expect(sent).toHaveLength(2);

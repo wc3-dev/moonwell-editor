@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using War3Net.Build.Info;
 
@@ -39,6 +40,9 @@ public static class ScriptFile
             return null;
         }
     }
+
+    /// <summary>A hash of the file (SHA-256), which tells one script from another.</summary>
+    public static string HashOf(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
     /// <summary>The file for a text.</summary>
     public static byte[] BytesOf(string text) => Utf8.GetBytes(text);

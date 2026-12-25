@@ -2,6 +2,7 @@ using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.MapScript;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
@@ -82,7 +83,7 @@ internal static class Minimap
         var id = unit.TypeId.ToRawcode();
         return unit.IsStart() ? PreviewIconType.PlayerStartLocation
             : id == ThingRules.GoldMine ? PreviewIconType.GoldMine
-            : unit.OwnerId >= PlayerRules.NeutralHostile && !unit.IsItem()
+            : UnitOwner.Of(unit) >= PlayerRules.NeutralHostile && !unit.IsItem()
                 && state.LooksIn(GraphicsMode.Sd).Find(ObjectKind.Unit, id)?.Text("unbm") == "1" ? PreviewIconType.NeutralBuilding
             : null;
     }

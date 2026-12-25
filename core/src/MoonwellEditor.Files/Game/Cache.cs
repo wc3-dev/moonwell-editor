@@ -7,8 +7,8 @@ namespace MoonwellEditor.Files.Game;
 
 /// <summary>
 /// The game data of an install saved as JSON in a cache folder, as <c>&lt;hash of the folder's path&gt;.json</c>,
-/// with a stamp of the build it was read from (its build key, which every update of the game changes) and the version
-/// of the code that made it: a cache whose game or code has changed since is not used.
+/// with a stamp of the build it was read from (its build key, which every update of the game changes, and the language
+/// of its text) and the version of the code that made it: a cache whose game or code has changed since is not used.
 /// </summary>
 internal static class Cache
 {
@@ -33,8 +33,8 @@ internal static class Cache
         return Path.Combine(cacheFolder, hash + ".json");
     }
 
-    /// <summary>An install's stamp: its build key.</summary>
-    public static string Stamp(GameBuild build) => "build " + build.Key;
+    /// <summary>An install's stamp: its build key and its language, which the user can change without an update.</summary>
+    public static string Stamp(GameBuild build) => $"build {build.Key} {build.Locale}";
 
     /// <summary>
     /// The cached data of the folder, or null when there is no cache, it is of another stamp, format or code version,

@@ -19,10 +19,35 @@ public sealed partial class TriggerEdits
     public string AddFunction(int trigger, FunctionPlace place, FunctionKind kind, string name) =>
         Put(OwnTrigger(trigger), place, New(kind, name));
 
-    /// <summary>Adds what <see cref="TriggerDocument.Copy"/> kept.</summary>
+    /// <summary>
+    /// Adds what <see cref="TriggerDocument.Copy"/> kept. Its parameters fit the variables and triggers as they are now: one that
+    /// names what was renamed since follows, and one that names what has gone, or a variable of another type, holds nothing.
+    /// </summary>
     /// <returns>Its path.</returns>
-    public string Paste(int trigger, FunctionPlace place) =>
-        Put(OwnTrigger(trigger), place, _copied?.Copy() ?? throw Found.Missing());
+    public string Paste(int trigger, FunctionPlace place)
+    {
+        var (copied, from) = _copied ?? throw Found.Missing();
+        var function = copied.Copy();
+        var watched = Watched(function).ToHashSet();
+        foreach (var parameter in function.AllParameters().Where(each => each.Type == TriggerFunctionParameterType.Variable).ToList())
+        {
+            var before = from.VariableOf(parameter.Value);
+            parameter.Value = State.NameHere(parameter.Value, from);
+            var now = State.VariableOf(parameter.Value);
+            if (before?.Type != now?.Type
+                || (now is { IsArray: true } && watched.Contains(parameter))
+                || (now == null && MapNames.TypeOf(parameter.Value) == "trigger" && !State.ScriptNames.Contains(parameter.Value)))
+            {
+                Clear(parameter);
+            }
+            else if (before?.IsArray != now?.IsArray)
+            {
+                SetArray(parameter, now!.IsArray);
+            }
+        }
+
+        return Put(OwnTrigger(trigger), place, function);
+    }
 
     /// <summary>
     /// Puts another function of its kind in the place of one, with the game's own values. What was in it goes, as the other may
@@ -125,7 +150,7 @@ public sealed partial class TriggerEdits
         var group = list.Where(each => top ? each.Type == function.Type : each.Branch == place.Branch).ToList();
         var next = list.FindIndex(each => top ? each.Type > function.Type : each.Branch > place.Branch);
         list.Insert(
-            place.Index is { } index && index < group.Count ? list.IndexOf(group[Math.Max(index, 0)])
+            place.Index is { } index && Math.Max(index, 0) is var at && at < group.Count ? list.IndexOf(group[at])
                 : group.Count > 0 ? list.IndexOf(group[^1]) + 1
                 : next < 0 ? list.Count
                 : next,
@@ -192,6 +217,18 @@ public sealed partial class TriggerEdits
         Function = New(kind, name),
     };
 
+    // World Editor has no other way to name an order.
+    private TriggerFunctionParameter OrderOfName(string name)
+    {
+        var order = Call(FunctionKind.Call, ParameterTypes.OrderOfName);
+        order.Function!.Parameters[0] = Functions.Typed(name);
+        return order;
+    }
+
+    private static string NoValue(string type, string value) => type is "integer" or "real" or ParameterTypes.Order
+        ? Texts.Get("trigger.notNumber", ("value", value))
+        : Texts.Get("trigger.notId", ("value", value));
+
     private TriggerFunctionParameter Made(string type, ParameterKind kind, string value, bool inEvent)
     {
         var array = kind == ParameterKind.Variable && _variables.Exists(variable => variable.Name == value && variable.IsArray);
@@ -218,9 +255,9 @@ public sealed partial class TriggerEdits
                 };
             case ParameterKind.Value when ParameterTypes.TakesValue(_catalog, type):
                 ScriptText.Check(value);
-                return ParameterTypes.IsValue(type, value)
-                    ? Functions.Typed(ParameterTypes.Stored(type, value))
-                    : throw new RefusedException(TriggersError.BadTriggerValue, Texts.Get("trigger.notNumber", ("value", value)));
+                return ParameterTypes.IsValue(_catalog, type, value) ? Functions.Typed(ParameterTypes.Stored(_catalog, type, value))
+                    : type == ParameterTypes.Order && value.Length > 0 ? OrderOfName(value)
+                    : throw new RefusedException(TriggersError.BadTriggerValue, NoValue(type, value));
             default:
                 throw Found.Missing();
         }

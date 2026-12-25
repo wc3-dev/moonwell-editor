@@ -10,7 +10,7 @@ import {
 } from "../bridge/index.ts";
 import { type Place, type Shell, sendTyped, t } from "../controls/index.ts";
 import { FieldPanel, type FieldsHost, inMode } from "../fields/index.ts";
-import type { ObjectLists } from "../lists/index.ts";
+import { kindLooks, type ObjectLists } from "../lists/index.ts";
 import { nameField, ObjectActions } from "./actions.svelte.ts";
 
 const messages = part("objects");
@@ -77,16 +77,28 @@ export class ObjectEditor implements FieldsHost {
     this.#show(kind, id);
   };
 
-  /** Shows another kind's tree, and the object last picked in it. */
+  /**
+   * Shows another kind's tree, and the object last picked in it. With none picked the tree is a place of its own, so that back
+   * goes to the object the user left.
+   */
   readonly openKind = (kind: Kind): void => {
     if (kind === this.kind) return;
     const id = this.#ids[kind];
     if (id) this.open(kind, id);
     else {
-      sendTyped();
-      this.kind = kind;
+      const show = () => this.#showKind(kind);
+      this.#shell.visit({ key: kind, name: () => kindLooks[kind].name, note: "", show });
+      show();
     }
   };
+
+  /** Shows a kind's tree with nothing picked in it. */
+  #showKind(kind: Kind): void {
+    sendTyped();
+    this.kind = kind;
+    const { [kind]: _, ...ids } = this.#ids;
+    this.#picked = { map: this.#shell.map?.info.path ?? "", ids };
+  }
 
   #show(kind: Kind, id: string): void {
     // What is typed is for the object that shows still.
@@ -120,6 +132,11 @@ export class ObjectEditor implements FieldsHost {
   seen(kind: Kind, id: string): ObjectView | null {
     const object = this.#objects.get({ kind, id });
     return object && inMode(object);
+  }
+
+  /** An object as the map has it now, when the page has it so; null when it has to be read. */
+  now(kind: Kind, id: string): ObjectView | null {
+    return this.#objects.now({ kind, id });
   }
 
   /** An object as the map has it now, whether it shows or not. */

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
+import type { FunctionView } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
 import {
   aMoment,
@@ -162,12 +163,58 @@ describe("the functions on a card", () => {
     );
   });
 
+  it("are pasted into a trigger's own list too, which may be empty", async () => {
+    const { map } = await showGrid([at(nested, 0, 0), at(cardOf(3, "Bare"), 380, 0)]);
+    await fireEvent.contextMenu(cardNamed("Wait"));
+    await pickFromMenu("Copy");
+    await waitFor(() => expect(map.asked("copyFunction")).toHaveLength(1));
+    await aMoment();
+    const bare = within(cardNamed("Bare"));
+    await fireEvent.contextMenu(bare.getByText("Conditions"));
+    const paste = await screen.findByRole("menuitem", { name: "Paste" });
+    expect(paste.hasAttribute("data-disabled")).toBe(true);
+    await fireEvent.contextMenu(bare.getByText("Actions"));
+    await waitFor(() => screen.getByRole("menuitem", { name: "New Action" }));
+    await pickFromMenu("Paste");
+    await waitFor(() => expect(map.asked("pasteFunction")).toEqual([{ trigger: 3, place: {} }]));
+  });
+
   it("close and open with their block", async () => {
     await showGrid([at(nested, 0, 0)]);
     await fireEvent.click(screen.getByRole("button", { name: "Loop - Actions" }));
     expect(screen.queryByRole("group", { name: "Wait" })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Loop - Actions" }));
     cardNamed("Wait");
+  });
+
+  it("stay closed when others come and go, their card is folded, or they are moved", async () => {
+    const loop = (path: string, id: number, name: string, inside: FunctionView[] = []) => {
+      const held = [functionOf(`${path}/c0`, `Wait in ${name}`), ...inside];
+      return functionOf(path, name, { id, blocks: [blockOf(0, `${name} - Actions`, held)] });
+    };
+    const holds = (...actions: FunctionView[]) => [at(cardOf(2, "Start", { actions }), 0, 0)];
+    const isOpen = (name: string) =>
+      screen.getByRole("button", { name: `${name} - Actions` }).ariaExpanded === "true";
+    const areOpen = () => ["First", "Second"].map(isOpen);
+
+    const { map } = await showGrid(
+      holds(functionOf("0", "Kill"), loop("1", -1, "First"), loop("2", -2, "Second")),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "First - Actions" }));
+    expect(areOpen()).toEqual([false, true]);
+    map.answers.cards = () => answered(holds(loop("0", -1, "First"), loop("1", -2, "Second")));
+    map.change();
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Kill" })).toBeNull());
+    expect(areOpen()).toEqual([false, true]);
+
+    await fireEvent.click(screen.getByRole("button", { name: "Fold" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Unfold" }));
+    expect(areOpen()).toEqual([false, true]);
+
+    map.answers.cards = () => answered(holds(loop("0", -2, "Second", [loop("0/c1", -1, "First")])));
+    map.change();
+    await waitFor(() => within(cardNamed("Second")).getByRole("group", { name: "First" }));
+    expect(areOpen()).toEqual([false, true]);
   });
 
   describe("dragged", () => {

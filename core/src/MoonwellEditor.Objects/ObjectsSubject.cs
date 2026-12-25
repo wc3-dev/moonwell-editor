@@ -21,7 +21,7 @@ public sealed class ObjectsSubject(MapSubject map) : Subject("objects")
     ];
 
     /// <inheritdoc/>
-    public override IReadOnlyList<Type> Errors => [typeof(ObjectsError)];
+    public override IReadOnlyList<Type> Errors => [typeof(ObjectsError), typeof(MapError)];
 
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Rules => [typeof(ObjectRules)];
@@ -54,6 +54,12 @@ public static class ObjectRules
             [ObjectKind.Buff] = ["ftip", "fnam"],
             [ObjectKind.Upgrade] = ["gnam"],
         };
+
+    /// <summary>
+    /// The most levels an object can be given, or variations for a doodad. World Editor has no such limit, but an answer has
+    /// every field at every level, and of a map with more only so many show. The most seen in a map is 1000.
+    /// </summary>
+    public static int MostLevels => 2000;
 
     /// <summary>The kinds of the objects that a list or a reference holds.</summary>
     public static IReadOnlyDictionary<ListOf, IReadOnlyList<ObjectKind>> ListKinds { get; } =

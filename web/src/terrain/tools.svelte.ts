@@ -127,17 +127,21 @@ export class Tools {
       kind === "startLocation" && this.placing.owner >= playerRules.neutralHostile
         ? 0
         : this.placing.owner;
-    this.placing = {
+    this.placeAnother({
       kind,
       typeId: kind === "startLocation" ? thingRules.startLocation : "",
       owner,
-    };
-    this.standing = { ...this.standing, variation: null };
+    });
   }
 
   /** Has a click place another type of the same kind. */
   placeType(typeId: string): void {
-    this.placing = { ...this.placing, typeId };
+    this.placeAnother({ ...this.placing, typeId });
+  }
+
+  /** Has a click place something else, of which no variation is chosen yet. */
+  placeAnother(placing: Placing): void {
+    this.placing = placing;
     this.standing = { ...this.standing, variation: null };
   }
 

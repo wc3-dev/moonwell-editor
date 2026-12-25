@@ -18,6 +18,10 @@ internal sealed class PageView : Control
     /// <summary>What the address of every file of the core starts with; the page knows it too (its <c>toApp</c>).</summary>
     public const string FilesAddress = "https://game.moonwelleditor/";
 
+    // A page whose process ends this often within this long, in milliseconds, would only end again.
+    private const int MostEnds = 3;
+    private const long EndsWithin = 60_000;
+
     // A page that does not say that it has painted is broken. It is shown all the same after this long, with what it says of it.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(3);
 
@@ -28,7 +32,9 @@ internal sealed class PageView : Control
     private readonly Func<Uri, Task<PageFile?>> _find;
     private readonly PageOrigins _origins = new();
     private readonly string _address;
+    private readonly List<long> _ends = [];
     private WebView2? _web;
+    private TaskCompletionSource? _hanging;
     private double _zoom = 1;
 
     /// <summary>Makes the view; it is empty before <see cref="Start"/>.</summary>
@@ -49,8 +55,14 @@ internal sealed class PageView : Control
     /// <summary>Raised with the page's title when it changes.</summary>
     public event Action<string>? Titled;
 
-    /// <summary>Raised when the page stopped and could not be loaded again.</summary>
-    public event Action<Exception>? Failed;
+    /// <summary>
+    /// Raised when the page has not answered the user for some time: it hangs, or is only busy. The task ends once it answers
+    /// again, or is gone.
+    /// </summary>
+    public event Action<Task>? Hangs;
+
+    /// <summary>Raised when the page stopped and is not loaded again, with why.</summary>
+    public event Action<string>? Failed;
 
     /// <summary>The version of the computer's WebView2; null when it has none.</summary>
     public static string? BrowserVersion
@@ -89,11 +101,31 @@ internal sealed class PageView : Control
         _cover.Visible = true;
         Controls.Add(web);
         _cover.BringToFront();
+        // The control that has the keyboard whenever the window is in front. WinForms would give it to this view, which does
+        // nothing with it.
+        web.Select();
         await web.EnsureCoreWebView2Async(environment);
         _web = web;
         SetScheme();
         SetUp(web.CoreWebView2, environment);
         web.CoreWebView2.Navigate(_address);
+    }
+
+    /// <summary>
+    /// Loads the page again. It shows the open map, as the edits are in this process; only what is being typed is lost. It gets
+    /// a new WebView2: one whose page hangs never loads another, and one whose page ended shows a page of the browser's own.
+    /// </summary>
+    public async void LoadAgain()
+    {
+        Drop();
+        try
+        {
+            await Start();
+        }
+        catch (Exception exception)
+        {
+            Failed?.Invoke(Texts.Stopped(exception.Message));
+        }
     }
 
     /// <summary>Sends the page a text, from any thread. The texts of one thread arrive in order.</summary>
@@ -123,6 +155,31 @@ internal sealed class PageView : Control
                 _web.ZoomFactor = factor;
             }
         });
+    }
+
+    /// <summary>
+    /// A process of the browser's ended or does not answer. The tests say so of a page that hangs, as WebView2 takes 16 s to.
+    /// </summary>
+    internal void OnProcessFailed(CoreWebView2ProcessFailedKind kind)
+    {
+        switch (kind)
+        {
+            case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+                Wait();
+                break;
+            case CoreWebView2ProcessFailedKind.RenderProcessExited or CoreWebView2ProcessFailedKind.BrowserProcessExited:
+                if (EndsOften())
+                {
+                    Drop();
+                    Failed?.Invoke(Texts.StopsOften);
+                }
+                else
+                {
+                    LoadAgain();
+                }
+
+                break;
+        }
     }
 
     /// <inheritdoc/>
@@ -191,7 +248,7 @@ internal sealed class PageView : Control
         core.DocumentTitleChanged += (_, _) => Titled?.Invoke(core.DocumentTitle);
         core.AddWebResourceRequestedFilter(FilesAddress + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) => Serve(environment, e);
-        core.ProcessFailed += (_, e) => LoadAgain(e.ProcessFailedKind);
+        core.ProcessFailed += (_, e) => OnProcessFailed(e.ProcessFailedKind);
     }
 
     // Answers a request for a file of the core's, once the core has it.
@@ -220,35 +277,60 @@ internal sealed class PageView : Control
         });
     }
 
-    // The page's process ended or hangs. The page is loaded again and shows the open map, as the edits are in this process;
-    // only what is being typed is lost. When the browser's own process ended, its WebView2 cannot be used again.
-    private async void LoadAgain(CoreWebView2ProcessFailedKind kind)
+    // The page took no click or key for 16 s. WebView2 says so once, and never that it is over (measured, 159). A page that is only
+    // busy is not to be lost, so a script waits in it, and runs as soon as it is free.
+    private async void Wait()
     {
+        if (_web == null || _hanging != null)
+        {
+            return;
+        }
+
+        var hanging = _hanging = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Hangs?.Invoke(hanging.Task);
         try
         {
-            switch (kind)
-            {
-                case CoreWebView2ProcessFailedKind.RenderProcessExited:
-                case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
-                    Loaded = false;
-                    _web?.CoreWebView2.Reload();
-                    break;
-                case CoreWebView2ProcessFailedKind.BrowserProcessExited:
-                    Loaded = false;
-                    var old = _web;
-                    _web = null;
-                    old?.Dispose();
-                    await Start();
-                    break;
-            }
+            await _web.CoreWebView2.ExecuteScriptAsync("0");
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is COMException or InvalidOperationException)
         {
-            Failed?.Invoke(exception);
+            // It ended.
+        }
+
+        hanging.TrySetResult();
+        _hanging = _hanging == hanging ? null : _hanging;
+    }
+
+    // Lets go of the page and its WebView2, and of one that is still being made.
+    private void Drop()
+    {
+        Loaded = false;
+        _cover.Visible = true;
+        _hanging?.TrySetResult();
+        _hanging = null;
+        _web = null;
+        foreach (var web in Controls.OfType<WebView2>().ToList())
+        {
+            web.Dispose();
         }
     }
 
-    // Uses the browser, whose process may have just ended: LoadAgain follows then.
+    // Counts one more end of the page. True when there were too many lately, and the count starts anew.
+    private bool EndsOften()
+    {
+        var now = Environment.TickCount64;
+        _ends.RemoveAll(end => now - end > EndsWithin);
+        _ends.Add(now);
+        if (_ends.Count < MostEnds)
+        {
+            return false;
+        }
+
+        _ends.Clear();
+        return true;
+    }
+
+    // Uses the browser, whose process may have just ended: OnProcessFailed follows then.
     private static void Try(Action action)
     {
         try

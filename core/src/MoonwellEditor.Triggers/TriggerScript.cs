@@ -64,6 +64,7 @@ internal sealed partial class TriggerScript
         var own = items.Where(item => item.Type == TriggerItemType.Script && state.Code.GetValueOrDefault(item.Id, "").Length > 0);
         var on = script._triggers.FindAll(IsWritten);
         var atStart = on.FindAll(RunsAtStart);
+        var used = Functions.NamesUsed(on.SelectMany(trigger => trigger.Functions)).ToList();
         var watched = state.Variables.ToLookup(variable => script._watched.Contains(NameOf(variable)));
         return new TriggerCode(
             [.. watched[false].Select(script.Declaration)],
@@ -85,10 +86,11 @@ internal sealed partial class TriggerScript
             ],
             on.Count > 0,
             atStart.Count > 0,
-            Things(Functions.NamesUsed(on.SelectMany(trigger => trigger.Functions))),
+            Things(used),
             Things(script._triggers.SelectMany(trigger => trigger.Functions).SelectMany(function => function.AllParameters())
                 .Select(parameter => parameter.Value).Concat(InTexts(script._triggers))))
         {
+            Needed = used.Where(name => MapNames.TypeOf(name) is "rect" or "camerasetup" or "sound").ToHashSet(StringComparer.Ordinal),
             Watched = [.. watched[true].Select(script.Declaration)],
             InTexts = InTexts(on),
             Notes = script._lua ? OwnNames.Notes(state, script._watched) : [],

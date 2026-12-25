@@ -22,7 +22,8 @@ public sealed class InstallDataTests
         var data = FreshGame.Data;
         var cacheFile = Assert.Single(Directory.GetFiles(FreshGame.Cache, "*.json"));
         using var cached = JsonDocument.Parse(File.ReadAllBytes(cacheFile));
-        Assert.Equal("build " + GameInstall.Build(FreshGame.Folder).Key, cached.RootElement.GetProperty("Stamp").GetString());
+        var build = GameInstall.Build(FreshGame.Folder);
+        Assert.Equal($"build {build.Key} {build.Locale}", cached.RootElement.GetProperty("Stamp").GetString());
         Assert.Equal(data.GameVersion, cached.RootElement.GetProperty("GameVersion").GetString());
     }
 

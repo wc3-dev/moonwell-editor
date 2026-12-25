@@ -1,6 +1,11 @@
 <script lang="ts">
 /** Where things stand, whose they are, how large they are, and how much life they have. */
-import { type ThingProperties, thingRules } from "../../bridge/index.ts";
+import {
+  type PlacedThing,
+  playerRules,
+  type ThingProperties,
+  thingRules,
+} from "../../bridge/index.ts";
 import { t } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
 import type { Offers } from "../offers.svelte.ts";
@@ -17,9 +22,11 @@ type Props = {
   now: ThingProperties;
   offers: Offers;
   lists: ObjectLists;
+  /** All that is placed on the map, by its number. */
+  things: ReadonlyMap<number, PlacedThing>;
 };
 
-let { properties, now, offers, lists }: Props = $props();
+let { properties, now, offers, lists, things }: Props = $props();
 
 const { set, several } = $derived(properties);
 const { kind } = $derived(now);
@@ -28,6 +35,18 @@ const { goldMine, leastScale, mostScale } = thingRules;
 const isMine = $derived(
   now.typeId === goldMine || lists.find("unit", now.typeId)?.baseId === goldMine,
 );
+
+/** The players it can belong to: a start location to one who has no other, and to no neutral one. */
+const players = $derived.by(() => {
+  if (kind !== "startLocation") return offers.players;
+  const others = [...things.values()].filter(
+    (each) => each.kind === "startLocation" && each.number !== now.number,
+  );
+  const taken = new Set(others.map(({ owner }) => owner));
+  return offers.players.filter(
+    ({ number }) => number < playerRules.neutralHostile && !taken.has(number),
+  );
+});
 
 const scales = [
   { value: "scaleX", name: t("terrain.prop.scaleX") },
@@ -59,7 +78,7 @@ const acquisitions = [
       />
     {/if}
     {#if kind === "unit" || kind === "startLocation"}
-      <PlayerRow players={offers.players} value={now.owner} onpick={(owner) => set({ owner })} />
+      <PlayerRow {players} value={now.owner} onpick={(owner) => set({ owner })} />
     {/if}
     {#if properties.isUnit}
       <PlayerRow

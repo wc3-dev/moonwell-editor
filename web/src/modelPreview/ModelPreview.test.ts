@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { connect } from "../bridge/index.ts";
+import { connect, mapRead } from "../bridge/index.ts";
 import { answered, FakeCore } from "../bridge/testing.ts";
 import type { ModelHost, ModelState, ShownModel } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
@@ -20,6 +20,7 @@ class View {
   readonly play = vi.fn();
   readonly turn = vi.fn();
   readonly lower = vi.fn();
+  readonly repaint = vi.fn();
   player = -1;
   closed = false;
   constructor(readonly host: ModelHost) {
@@ -73,6 +74,24 @@ describe("a model's preview", () => {
     expect(View.last.host.file("A b.blp", "hd")).toMatch(/assets\/file\?path=A\+b.blp&mode=hd/);
     unmount();
     expect(View.last.closed).toBe(true);
+  });
+
+  it("loads the model anew once a map is read again, whose own files may be others", async () => {
+    show();
+    await tick();
+    mapRead();
+    await tick();
+    expect(View.last.shown.map(({ path }) => path)).toEqual(["Tree.mdl", "Tree.mdl"]);
+  });
+
+  it("is drawn again once the theme is another, on whose colour it stands", async () => {
+    show();
+    await tick();
+    View.last.repaint.mockClear();
+    settings.theme = "github-light";
+    await tick();
+    expect(View.last.repaint).toHaveBeenCalledOnce();
+    expect(View.last.shown).toHaveLength(1);
   });
 
   it("says why it shows none, and which textures it misses", async () => {

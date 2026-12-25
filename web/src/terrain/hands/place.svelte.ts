@@ -1,6 +1,6 @@
 import { type PlacedThing, type PlaceType, part } from "../../bridge/index.ts";
 import type { Kit } from "../kit.ts";
-import { crowded, ghostOf, type Spot, seeded, spotsUnder } from "../placing.ts";
+import { crowded, ghostOf, isOn, type Spot, seeded, spotsUnder } from "../placing.ts";
 import { type Drag, type Hand, mostGhosts, type Point, type Press } from "./hand.ts";
 import type { ThingsHand } from "./things.svelte.ts";
 
@@ -34,12 +34,13 @@ export class PlaceHand implements Hand {
     return this.#trails ? this.#kit.tools.spread.size : 1;
   }
 
-  /** Where a click at a point puts things, but for those too near to some that are placed with them. */
+  /** Where a click at a point puts things on the map, but for those too near to some that are placed with them. */
   #spotsAt(type: PlaceType, at: Point, placed: readonly Spot[] = []): Spot[] {
     const { spread, standing } = this.#kit.tools;
+    const { edges } = this.#kit.view;
     const brush = { ...spread, size: this.#size };
     const spots = spotsUnder(type, standing, at, brush, seeded(this.#seed));
-    return spots.filter((spot) => !crowded(type, placed, spot));
+    return spots.filter((spot) => (!edges || isOn(edges, spot)) && !crowded(type, placed, spot));
   }
 
   #ghostsOf(type: PlaceType, spots: readonly Spot[]): PlacedThing[] {

@@ -38,4 +38,38 @@ public sealed class UsedByTests
         Assert.DoesNotContain(users, each => each.Id == "Hpal");
         Assert.Contains(map.Objects.UsedBy(ObjectKind.Ability, "AHds"), each => each.Id == "Hpal");
     }
+
+    // Upgrades are the odd ones: which of their fields hold a list goes by the effects they name.
+    [InstallFact]
+    public void Every_object_uses_what_its_own_view_shows_in_a_list()
+    {
+        using var files = TempMap.Of("we-heavy");
+        var map = OpenedMap.Open(files.Map).Objects;
+        var shown = new Dictionary<(ObjectKind Kind, string Id), List<string>>();
+        foreach (var kind in ObjectRules.Kinds)
+        {
+            foreach (var entry in map.Tree(kind))
+            {
+                var view = map.Object(kind, entry.Id);
+                foreach (var use in view.Fields.Where(field => field.ListOf != null)
+                    .SelectMany(field => field.Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(id => (field.ListOf, Id: id, field.Label)))
+                    .SelectMany(each => ObjectRules.ListKinds[each.ListOf!.Value].Select(named => (Named: (named, each.Id), each.Label)))
+                    .Distinct()
+                    .GroupBy(each => each.Named, each => each.Label))
+                {
+                    if (!shown.TryGetValue(use.Key, out var users))
+                    {
+                        shown[use.Key] = users = [];
+                    }
+
+                    users.Add($"{kind} {entry.Id} {view.Name}: {string.Join(", ", use)}");
+                }
+            }
+        }
+
+        Assert.NotEmpty(shown);
+        Assert.All(shown, each => Assert.Equal(
+            each.Value.Order(StringComparer.Ordinal),
+            map.UsedBy(each.Key.Kind, each.Key.Id).Select(user => $"{user.Kind} {user.Id} {user.Name}: {string.Join(", ", user.Fields)}").Order(StringComparer.Ordinal)));
+    }
 }

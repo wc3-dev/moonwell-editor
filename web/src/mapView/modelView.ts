@@ -107,7 +107,8 @@ export class ModelView {
   readonly attach = (holder: HTMLElement): (() => void) => {
     const sized = new ResizeObserver(() => this.#fit());
     holder.prepend(this.canvas);
-    sized.observe(this.canvas);
+    // Its size in the screen's pixels: on a screen of another scale nothing else is another.
+    sized.observe(this.canvas, { box: "device-pixel-content-box" });
     this.#fit();
     return () => {
       sized.disconnect();
@@ -140,7 +141,8 @@ export class ModelView {
     const animations = read.Sequences.map(({ Name }) => Name);
     const playing = sequenceFor(animations, "stand");
     const pose = poseOf(playing);
-    const model = mapModel(read, pose, shown.mode);
+    const model = modelIn(read, pose, shown.mode);
+    if (!model) return this.#change({ status: "notRead" });
     this.#posed.set(pose, model);
     const framing = framingOf(model, [read.Sequences[playing], read.Info]);
     this.#loaded = { shown, file: read, framing };
@@ -170,6 +172,11 @@ export class ModelView {
     this.#redraw();
   }
 
+  /** Draws it on the colour that its place has now: another theme has another. */
+  repaint(): void {
+    this.#redraw();
+  }
+
   /** Puts it back at the height it was at. */
   lower(): void {
     this.#camera.lift = 0;
@@ -188,8 +195,8 @@ export class ModelView {
         file: (path, classic) => this.#host.file(path, classic ? "sd" : mode),
         model: (asked, pose, classic) => {
           if (asked !== path || classic) return undefined;
-          const made = this.#posed.get(pose) ?? mapModel(file, pose, mode);
-          this.#posed.set(pose, made);
+          const made = this.#posed.get(pose) ?? modelIn(file, pose, mode);
+          if (made) this.#posed.set(pose, made);
           return made;
         },
         missing: (path) => {
@@ -330,6 +337,15 @@ export class ModelView {
 const standing: Pose = [];
 const poseOf = (animation: number): Pose => (animation < 0 ? standing : animation);
 
+/** What is drawn of a model in a pose; undefined when its file names what it does not have, such as a bone. */
+function modelIn(file: ParsedModel, pose: Pose, mode: GraphicsMode): MapModel | undefined {
+  try {
+    return mapModel(file, pose, mode);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The model at an address, or why there is none. */
 async function readFrom(
   url: string,
@@ -354,5 +370,7 @@ async function readFrom(
 function backgroundOf(element: Element | null): [number, number, number] {
   const color = element ? getComputedStyle(element).backgroundColor : "";
   const [red = 0, green = 0, blue = 0] = color.match(/[\d.]+/g)?.map(Number) ?? [];
-  return [red / 255, green / 255, blue / 255];
+  // One that CSS has mixed is written `color(srgb 0.9 0.9 0.9)`, any other `rgb(230, 230, 230)`.
+  const full = color.startsWith("color(") ? 1 : 255;
+  return [red / full, green / full, blue / full];
 }

@@ -2,6 +2,7 @@
 /** What changes the whole ground: its cliff levels, its heights, its tiles' variations, and how the doodads stand on it. */
 import { part } from "../../bridge/index.ts";
 import { t, tCount } from "../../controls/index.ts";
+import { thingsOn } from "../choosing.ts";
 import CheckRow from "../parts/CheckRow.svelte";
 import NumberRow from "../parts/NumberRow.svelte";
 import Rows from "../parts/Rows.svelte";
@@ -26,6 +27,10 @@ let height = $state(0);
 let noise = $state(0);
 let inArea = $state(true);
 const area = $derived(inArea ? chosen.area : null);
+/** The things on the area; null for all of the map's. */
+const numbers = $derived(
+  area && drawn.scene ? thingsOn(drawn.things.values(), drawn.scene, area) : null,
+);
 
 const changed = (corners: number) => tCount("terrain.changedCorners", corners);
 </script>
@@ -45,7 +50,7 @@ const changed = (corners: number) => tCount("terrain.changedCorners", corners);
       </Rows>
       <div class="mt-1.5">
         <TextButton
-          disabled={asking.busy || by === 0}
+          disabled={asking.busy || by === 0 || area !== null}
           onclick={() =>
             asking.send(
               () => messages.moveCliffs({ by }),
@@ -94,7 +99,7 @@ const changed = (corners: number) => tCount("terrain.changedCorners", corners);
           disabled={asking.busy}
           onclick={() =>
             asking.send(
-              () => messages.settle({ numbers: null }),
+              () => messages.settle({ numbers }),
               () => t("terrain.heights.settled"),
             )}
         >

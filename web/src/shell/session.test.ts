@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readings } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
 import type { Notice } from "../controls/index.ts";
 import { typing } from "../controls/index.ts";
@@ -139,6 +140,18 @@ describe("edits that are not saved", () => {
     ]);
   });
 
+  it("are saved and the map stays when that has something new to warn of, until it is left again", async () => {
+    answers["map.save"] = () =>
+      answered({ written: ["a"], backup: "", note: "Mind this." }, changed(stateOf(7)));
+    const open = session.open("B");
+    (await question("unsaved")).answer("save");
+    await open;
+    expect([session.map?.info.path, session.warnings]).toEqual(["A", ["Mind this."]]);
+
+    await session.open("B");
+    expect([session.map?.info.path, session.warnings]).toEqual(["B", []]);
+  });
+
   it("are saved first when the user says so", async () => {
     answers["map.save"] = () =>
       answered({ written: ["war3map.w3u"], backup: "", note: "" }, changed(stateOf(7)));
@@ -199,6 +212,17 @@ describe("reading the map again", () => {
     expect(said.at(-1)?.text).toBe("Reloaded the map from disk");
   });
 
+  it("is counted, as is opening one, but not when that failed: the map's own files may be others", async () => {
+    const before = readings();
+    await session.reloadAnyway();
+    expect(readings()).toBe(before + 1);
+    await session.open("B");
+    expect(readings()).toBe(before + 2);
+    answers["map.reload"] = () => refused("mapFile", "No.");
+    await session.reloadAnyway();
+    expect(readings()).toBe(before + 2);
+  });
+
   // Else it would be set in the map read again, once its box goes.
   it("sends what is still in a box first, so it is dropped too", async () => {
     answers["map.undo"] = () => answered(true);
@@ -242,6 +266,19 @@ describe("closing the window", () => {
     expect(await closes).toBe(false);
   });
 
+  it("does not happen while the save has something new to warn of, which nobody could read then", async () => {
+    isDirty(true);
+    answers["map.save"] = () => answered({ written: ["a"], backup: "", note: "Mind this." });
+    const closes = async () => {
+      const closing = session.mayClose();
+      (await question("unsaved")).answer("save");
+      return closing;
+    };
+    expect([await closes(), session.warnings]).toEqual([false, ["Mind this."]]);
+    // It was there to read since.
+    expect(await closes()).toBe(true);
+  });
+
   it("counts what is still in a box", async () => {
     isDirty(false);
     answers["map.undo"] = () => {
@@ -283,22 +320,34 @@ describe("a save", () => {
     expect(said).toEqual([
       {
         text: "Saved 2 files · backup in A.backup\\2026-12-23 12-00-00",
-        warn: false,
         more: "war3map.w3u\nwar3map.wts\nBackup: C:\\Maps\\A.backup\\2026-12-23 12-00-00",
       },
     ]);
   });
 
-  it("warns with the core's note, and says when there was nothing to do", async () => {
+  it("keeps what the core warns of until another writes something and has less to warn of", async () => {
+    const saves = async (written: string[], note: string) => {
+      answers["map.save"] = () => answered({ written, backup: "", note });
+      await session.save();
+      return session.warnings;
+    };
+    const first = await saves(["a"], "Mind this.\nAnd this.");
+    expect(first).toEqual(["Mind this.", "And this."]);
+    // The very list, so it stays closed once the user closed it.
+    expect(await saves(["a"], "Mind this.\nAnd this.")).toBe(first);
+    expect(await saves([], "")).toBe(first);
+    expect(await saves(["a"], "And this.")).toEqual(["And this."]);
+    expect(await saves(["a"], "")).toEqual([]);
+
+    const [saved, nothing] = ["Saved 1 file", "Nothing to save"];
+    expect(said.map(({ text }) => text)).toEqual([saved, saved, nothing, saved, saved]);
+  });
+
+  it("has nothing more to warn of once another map is open", async () => {
     answers["map.save"] = () => answered({ written: ["a"], backup: "", note: "Mind this." });
     await session.save();
-    answers["map.save"] = () => answered({ written: [], backup: "", note: "" });
-    await session.save();
-
-    expect(said.map(({ text, warn }) => [text, warn])).toEqual([
-      ["Saved 1 file · Mind this.", true],
-      ["Nothing to save", false],
-    ]);
+    await session.open("B");
+    expect(session.warnings).toEqual([]);
   });
 
   it("does not start while another runs", async () => {

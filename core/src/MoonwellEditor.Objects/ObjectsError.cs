@@ -12,7 +12,10 @@ public enum ObjectsError
     /// <summary>Text in a number field.</summary>
     NotNumber,
 
-    /// <summary>A value the field's type does not take: a yes/no field's other than 1 and 0, a choice's not on its list.</summary>
+    /// <summary>
+    /// A value the field does not take: a yes/no field's other than 1 and 0, a choice's not on its list, more levels than an
+    /// object can have.
+    /// </summary>
     BadValue,
 
     /// <summary>Text a map file cannot hold.</summary>

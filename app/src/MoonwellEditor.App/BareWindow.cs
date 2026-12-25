@@ -30,6 +30,10 @@ internal class BareWindow : Form
     private const int FrameHeight = 33; // SM_CYFRAME
     private const int FramePadding = 92; // SM_CXPADDEDBORDER
     private const uint OnlyTheFrame = 0x0001 | 0x0002 | 0x0004 | 0x0020; // SWP_NOSIZE, _NOMOVE, _NOZORDER, _FRAMECHANGED
+    private const uint HiddenBarAt = 11; // ABM_GETAUTOHIDEBAREX
+
+    // How many of the screen's pixels are left to a taskbar that hides itself, as Chromium does.
+    private const int HiddenBarWidth = 2;
 
     private Color _border = Color.Black;
 
@@ -58,11 +62,12 @@ internal class BareWindow : Form
     {
         if (m.Msg == CalcSizeMessage && m.WParam != 0)
         {
-            // Windows takes the frame and the bar off the window's rectangle, whose second number is its top. The page starts
-            // at the top all the same, or where the screen does: a maximized window's frame is beyond the screen's edge.
-            var top = Marshal.ReadInt32(m.LParam, sizeof(int));
+            // Windows takes the frame and the bar off the window's rectangle. The page starts at the top all the same, or where
+            // the screen does: a maximized window's frame is beyond the screen's edge.
+            var top = Marshal.PtrToStructure<Edges>(m.LParam).Top;
             base.WndProc(ref m);
-            Marshal.WriteInt32(m.LParam, sizeof(int), IsZoomed(Handle) ? top + HeightOfFrame() : top);
+            var page = Marshal.PtrToStructure<Edges>(m.LParam) with { Top = top };
+            Marshal.StructureToPtr(IsZoomed(Handle) ? Maximized(page) : page, m.LParam, false);
             m.Result = 0;
             return;
         }
@@ -79,6 +84,30 @@ internal class BareWindow : Form
         }
     }
 
+    // A maximized window's page. Windows takes one that covers the whole screen for a program in full screen, and then a
+    // taskbar that hides itself never comes up. So the page ends a little before the edge where there is one.
+    private Edges Maximized(Edges page)
+    {
+        page.Top += HeightOfFrame();
+        var screen = Screen.FromRectangle(Rectangle.FromLTRB(page.Left, page.Top, page.Right, page.Bottom)).Bounds;
+        int Left(uint edge, bool reached) => reached && HidesBar(edge, screen) ? HiddenBarWidth : 0;
+        return new Edges(
+            page.Left + Left(0, page.Left <= screen.Left),
+            page.Top + Left(1, page.Top <= screen.Top),
+            page.Right - Left(2, page.Right >= screen.Right),
+            page.Bottom - Left(3, page.Bottom >= screen.Bottom));
+    }
+
+    // Whether a taskbar hides at an edge of a screen: 0 for the left one, 1 for the top, 2 for the right, 3 for the bottom.
+    private static bool HidesBar(uint edge, Rectangle screen)
+    {
+        var bar = new AppBar
+        {
+            Size = Marshal.SizeOf<AppBar>(), Edge = edge, Screen = new Edges(screen.Left, screen.Top, screen.Right, screen.Bottom),
+        };
+        return SHAppBarMessage(HiddenBarAt, ref bar) != 0;
+    }
+
     private int HeightOfFrame()
     {
         var dpi = GetDpiForWindow(Handle);
@@ -87,6 +116,9 @@ internal class BareWindow : Form
 
     // A Windows without the attribute answers with an error, and nothing changes.
     private void Set(int attribute, int value) => _ = DwmSetWindowAttribute(Handle, attribute, ref value, sizeof(int));
+
+    [DllImport("shell32.dll")]
+    private static extern nint SHAppBarMessage(uint message, ref AppBar bar);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
@@ -102,4 +134,20 @@ internal class BareWindow : Form
 
     [DllImport("user32.dll")]
     private static extern bool SetWindowPos(nint window, nint after, int x, int y, int width, int height, uint flags);
+
+    // RECT
+    [StructLayout(LayoutKind.Sequential)]
+    private record struct Edges(int Left, int Top, int Right, int Bottom);
+
+    // APPBARDATA
+    [StructLayout(LayoutKind.Sequential)]
+    private struct AppBar
+    {
+        public int Size;
+        public nint Window;
+        public uint Message;
+        public uint Edge;
+        public Edges Screen;
+        public nint More;
+    }
 }

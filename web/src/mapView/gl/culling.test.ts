@@ -61,6 +61,16 @@ describe("modelReach", () => {
     poses.set([1, 0, 0, 500, 0, 1, 0, 0, 0, 0, 1, 0], 12);
     expect(modelReach(positions, { poses, boneTexels: 3 })).toBeGreaterThanOrEqual(600);
   });
+
+  it("counts how much larger a bone makes it, but never less than it is by itself", () => {
+    const sized = (size: number) => {
+      const poses = new Float32Array([size, 0, 0, 10, 0, 1, 0, 0, 0, 0, 1, 0]);
+      return modelReach(positions, { poses, boneTexels: 3 });
+    };
+    expect(sized(4)).toBeGreaterThanOrEqual(410);
+    expect(sized(4)).toBeLessThan(450);
+    expect(sized(0)).toBeGreaterThanOrEqual(100);
+  });
 });
 
 describe("reliefReach", () => {

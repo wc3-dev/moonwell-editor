@@ -110,7 +110,8 @@ describe("holding a part", () => {
 describe("a drag", () => {
   it("moves by how far the mouse went, in steps of 64 with Ctrl", () => {
     expect(changeOf("xy", [10, 10], [110, -40], false)).toEqual({ by: [100, -50], turn: 0 });
-    expect(changeOf("xy", [10, 10], [110, -40], true)).toEqual({ by: [128, -64], turn: 0 });
+    const inSteps = { by: [128, -64], turn: 0, step: 64 };
+    expect(changeOf("xy", [10, 10], [110, -40], true)).toEqual(inSteps);
   });
 
   it("turns by the angle between, the short way, in steps of 15 degrees with Ctrl", () => {

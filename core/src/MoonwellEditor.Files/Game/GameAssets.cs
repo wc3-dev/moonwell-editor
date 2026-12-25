@@ -200,8 +200,16 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
 
     private static ConcurrentDictionary<string, byte[]?> NoIcons() => new(StringComparer.OrdinalIgnoreCase);
 
-    // The map's own file of that path, with either slash (imports are named war3mapImported\x.blp and the like). Object
-    // data names a model .mdl, and the map keeps an imported one as .mdx, as the game keeps its own.
+    // The names a file of that path can have in the map. Object data names a model .mdl, or a unit's without an extension
+    // (units\human\Footman\Footman), and the map keeps an imported one as .mdx, as the game keeps its own.
+    private static string[] NamesOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        "" => [path, .. NamesOf(path + ".mdl")],
+        ".mdl" => [path, Path.ChangeExtension(path, ".mdx")],
+        _ => [path],
+    };
+
+    // The map's own file of that path, with either slash (imports are named war3mapImported\x.blp and the like).
     private byte[]? FromMap(string path)
     {
         if (map() is not { } store)
@@ -211,10 +219,7 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
 
         try
         {
-            return store.ReadImport(path)
-                ?? (Path.GetExtension(path).Equals(".mdl", StringComparison.OrdinalIgnoreCase)
-                    ? store.ReadImport(Path.ChangeExtension(path, ".mdx"))
-                    : null);
+            return NamesOf(path).Select(store.ReadImport).FirstOrDefault(bytes => bytes != null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or MapArchiveException)

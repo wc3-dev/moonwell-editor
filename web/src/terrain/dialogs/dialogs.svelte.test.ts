@@ -57,6 +57,16 @@ describe("the map's size", () => {
     expect(desk.sent).toEqual([["setBounds", { ...added, ...outside }]]);
   });
 
+  it("is sent with what an arrow beside a number has just set", async () => {
+    await open("bounds", { scene: { bounds } });
+    await fireEvent.click(screen.getAllByRole("button", { name: "One more" })[0] as Element);
+    const apply = screen.getByRole("button", { name: "Apply" });
+    await fireEvent.pointerDown(apply);
+    await fireEvent.click(apply);
+    await closed();
+    expect(desk.sent).toHaveLength(1);
+  });
+
   it("stays open with what is wrong when it is refused", async () => {
     const answers = { "terrain.setBounds": () => refused("badSize", "That is too small.") };
     await open("bounds", { scene: { bounds }, answers });
@@ -179,6 +189,19 @@ describe("the whole ground", () => {
     await screen.findByText("Every doodad and destructible is on the ground.");
     expect(desk.sent).toEqual([["settle", { numbers: null }]]);
   });
+
+  it("changes nothing outside the terrain chosen while that is what is ticked", async () => {
+    const things = [footman({ kind: "doodad" }), footman({ number: 2, kind: "doodad", x: 900 })];
+    await open("heights", { things });
+    desk.editor.chosen.area = { left: 7, bottom: 7, right: 9, top: 9 };
+    flushSync();
+    const move = () => screen.getByRole<HTMLButtonElement>("button", { name: "Move" });
+    expect(move().disabled).toBe(true);
+    await press("Put every doodad and destructible on the ground");
+    await waitFor(() => expect(desk.sent).toEqual([["settle", { numbers: [1] }]]));
+    await check("Only in the terrain chosen");
+    await waitFor(() => expect(move().disabled).toBe(false));
+  });
 });
 
 describe("the map's tables", () => {
@@ -216,6 +239,17 @@ describe("the map's tables", () => {
     ];
     const group = { number: 0, name: "Random Group 1", positions: ["unit", "unit"], lines };
     expect(desk.sent).toEqual([["setTables", { items: tables.items, groups: [group] }]]);
+  });
+
+  it("give a new one no number that is in use, though the one that has it was deleted", async () => {
+    await open("itemTables", { answers });
+    await screen.findByRole("option", { name: "Boss" });
+    await press("Delete");
+    await press("Add");
+    await press("Apply");
+    await closed();
+    const added = { number: 5, name: "Item Table 6", sets: [] };
+    expect(desk.sent).toEqual([["setTables", { items: [added], groups: [] }]]);
   });
 });
 
@@ -290,6 +324,38 @@ describe("the properties", () => {
     await show({ abilities: [] }, [1], { objects });
     await press("Add an ability");
     await screen.findByPlaceholderText(/^Search abilities/);
+  });
+
+  it("leave out an ability that was added and not picked", async () => {
+    const held = { id: "Adef", autocast: false, level: 1 };
+    await show({ abilities: [held] });
+    await press("Add an ability");
+    await press("Apply");
+    await closed();
+    const sent = { numbers: [1], values: { abilities: [held] } };
+    expect(desk.sent).toEqual([["setProperties", sent]]);
+  });
+
+  it("give a start location only to a player who has none", async () => {
+    const players = [
+      { number: 0, name: "Red" },
+      { number: 1, name: "Blue" },
+      { number: 2, name: "Teal" },
+      { number: 24, name: "Neutral Hostile" },
+    ];
+    const start = { kind: "startLocation", typeId: "sloc" } as const;
+    const things = [footman(start), footman({ ...start, number: 2, owner: 1 })];
+    const answers = {
+      "terrain.properties": () => answered(propertiesOf(start)),
+      "terrain.tables": () => answered({ items: [], groups: [] }),
+      "terrain.players": () => answered(players),
+    };
+    await show(start, [1], { things, answers });
+    const owner = screen.getByRole("combobox", { name: "Player" });
+    await waitFor(() => expect(owner.textContent).toContain("Red"));
+    await fireEvent.click(owner);
+    const names = (await screen.findAllByRole("option")).map((each) => each.textContent?.trim());
+    expect(names).toEqual(["Red", "Teal"]);
   });
 
   it("have a hero's level and attributes", async () => {

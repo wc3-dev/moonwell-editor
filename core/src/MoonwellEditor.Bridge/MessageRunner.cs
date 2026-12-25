@@ -17,15 +17,16 @@ public sealed class MessageRunner : IDisposable
     private readonly Dictionary<string, (Command Command, OrderedLine Line)> _commands = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FileAddress> _files = new(StringComparer.Ordinal);
     private readonly List<OrderedLine> _lines = [];
+    private readonly OrderedLine _map;
 
     /// <summary>Makes a runner for the subjects' messages.</summary>
     /// <exception cref="ArgumentException">Two commands have the same name.</exception>
     public MessageRunner(IReadOnlyList<Subject> subjects)
     {
-        var map = NewLine();
+        _map = NewLine();
         foreach (var subject in subjects)
         {
-            var line = subject.TouchesMap ? map : NewLine();
+            var line = subject.TouchesMap ? _map : NewLine();
             foreach (var command in subject.Commands)
             {
                 _commands.Add($"{subject.Name}.{command.Name}", (command, line));
@@ -98,6 +99,28 @@ public sealed class MessageRunner : IDisposable
     public Task<PageFile?> File(string path, string query) =>
         _files.TryGetValue(path, out var file) ? file.Find(query) : Task.FromResult<PageFile?>(null);
 
+    /// <summary>
+    /// Does something to the map that no page asked for, behind all messages received so far that touch it. It fails as
+    /// <paramref name="work"/> does.
+    /// </summary>
+    public Task Do(Action work)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _map.Add(() =>
+        {
+            try
+            {
+                work();
+                done.SetResult();
+            }
+            catch (Exception exception)
+            {
+                done.SetException(exception);
+            }
+        });
+        return done.Task;
+    }
+
     /// <summary>Ends once everything received so far has run.</summary>
     public Task Idle() => Task.WhenAll(_lines.Select(line =>
     {
@@ -124,16 +147,20 @@ public sealed class MessageRunner : IDisposable
 
     private static string Run(Command command, JsonElement? id, JsonElement args)
     {
+        var ran = false;
         try
         {
-            return Write(new { id, ok = true, result = command.Run(args) });
+            var result = command.Run(args);
+            ran = true;
+            return Write(new { id, ok = true, result });
         }
         catch (RefusedException exception)
         {
             return Failed(id, exception.Code, exception.Message);
         }
-        catch (JsonException exception)
+        catch (JsonException exception) when (!ran)
         {
+            // Not for an answer that cannot be written: that is no mistake of the message.
             return Failed(id, MessageError.BadRequest, exception.Message);
         }
         catch (Exception exception)

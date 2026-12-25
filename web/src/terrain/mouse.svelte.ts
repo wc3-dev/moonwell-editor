@@ -1,4 +1,4 @@
-import type { MapPick } from "../controls/index.ts";
+import { type MapPick, sendTyped } from "../controls/index.ts";
 import type { At, MapView } from "../mapView/index.ts";
 import { type Found, foundAt } from "./found.ts";
 import type { Drag, Hand, Point, Press } from "./hands/hand.ts";
@@ -49,6 +49,8 @@ export class Mouse {
 
   readonly down = (event: PointerEvent): void => {
     if (event.button !== 0) return;
+    // What is typed beside the map is for what is chosen now: the press can choose another before the box loses the focus.
+    sendTyped();
     this.drag = this.#hand().press(this.#pressOf(event));
     if (this.drag) this.#view.canvas.setPointerCapture(event.pointerId);
   };

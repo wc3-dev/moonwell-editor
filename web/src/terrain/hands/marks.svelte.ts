@@ -2,7 +2,7 @@ import { type CameraMark, part, type RegionMark } from "../../bridge/index.ts";
 import { cameraAt, type Outline, regionAt } from "../../mapView/index.ts";
 import { circle, rectangle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
-import type { Drag, Hand, Point, Press } from "./hand.ts";
+import { type Drag, type Hand, isDragged, type Point, type Press } from "./hand.ts";
 
 const messages = part("terrain");
 
@@ -14,7 +14,8 @@ const leastMove = 16;
 
 /**
  * The tools for regions and cameras. A drag on the ground draws a region, one of a region moves it, and one of the chosen
- * region's corner gives it another size. A drag of a camera's cross moves what it looks at.
+ * region's corner gives it another size. A drag of a camera's cross moves what it looks at. While regions or cameras do not
+ * show, none is found under the mouse.
  */
 export class MarksHand implements Hand {
   readonly #kit: Kit;
@@ -28,47 +29,55 @@ export class MarksHand implements Hand {
     return Math.max(units, this.#kit.view.unitsPerPixel() * pixels);
   }
 
-  press({ ground }: Press): Drag | null {
-    const { chosen, drawn, tools } = this.#kit;
-    const { scene } = drawn;
-    if (!ground || !scene) return null;
+  press(at: Press): Drag | null {
+    const { ground } = at;
+    const { chosen, drawn, tools, view } = this.#kit;
+    if (!ground || !drawn.scene) return null;
+    const cameras = view.layers.cameras ? drawn.scene.cameras : [];
+    const regions = view.layers.regions ? drawn.scene.regions : [];
     if (tools.group === "cameras") {
-      const camera = cameraAt(scene.cameras, ...ground, this.#reach(96, 12));
+      const camera = cameraAt(cameras, ...ground, this.#reach(96, 12));
       chosen.mark = camera && { kind: "camera", number: camera.number };
-      return camera && this.#moveCamera(camera, ground);
+      return camera && this.#moveCamera(camera, at);
     }
-    const corner = chosen.region && this.#cornerAcross(chosen.region, ground);
-    if (chosen.region && corner) {
-      return this.#shape(chosen.region.number, ground, (to) => [...corner, ...to]);
-    }
-    const region = regionAt(scene.regions, ...ground);
+    const held = regions.find(({ number }) => number === chosen.region?.number);
+    const corner = held && this.#cornerAcross(held, ground);
+    if (corner) return this.#shape(held.number, at, (to) => [...corner, ...to]);
+    const region = regionAt(regions, ...ground);
     chosen.mark = region && { kind: "region", number: region.number };
-    if (!region) return this.#shape(null, ground, (to) => [...ground, ...to]);
+    if (!region) return this.#shape(null, at, (to) => [...ground, ...to]);
     const { left, bottom, right, top } = region;
-    return this.#shape(region.number, ground, ([x, y]) => {
+    return this.#shape(region.number, at, ([x, y]) => {
       const [dx, dy] = [x - ground[0], y - ground[1]];
       return [left + dx, bottom + dy, right + dx, top + dy];
     });
   }
 
-  /** The corner across from the one of a region that is at a point; null when none is. */
+  /**
+   * The corner across from the one of a region that is at a point; null when none is. Inside the region, a corner reaches no
+   * further than a quarter of its shorter side, so that a small one can be moved too.
+   */
   #cornerAcross({ left, bottom, right, top }: RegionMark, [x, y]: Point): Point | null {
-    const reach = this.#reach(48, 10);
-    const corners = [
-      [left, bottom, right, top],
-      [right, bottom, left, top],
-      [left, top, right, bottom],
-      [right, top, left, bottom],
-    ] as const;
-    const near = corners.find(([cx, cy]) => Math.hypot(x - cx, y - cy) <= reach);
-    return near ? [near[2], near[3]] : null;
+    const inside = x > left && x < right && y > bottom && y < top;
+    const room = inside ? Math.min(right - left, top - bottom) / 4 : Number.POSITIVE_INFINITY;
+    const reach = Math.min(this.#reach(48, 10), room);
+    const corners: { corner: Point; across: Point }[] = [
+      { corner: [left, bottom], across: [right, top] },
+      { corner: [right, bottom], across: [left, top] },
+      { corner: [left, top], across: [right, bottom] },
+      { corner: [right, top], across: [left, bottom] },
+    ];
+    const [near] = corners
+      .map(({ corner: [cx, cy], across }) => ({ away: Math.hypot(x - cx, y - cy), across }))
+      .toSorted((a, b) => a.away - b.away);
+    return near && near.away <= reach ? near.across : null;
   }
 
   /** A drag that gives a region other edges, or draws a new one when it has no number. */
-  #shape(number: number | null, from: Point, edgesAt: (to: Point) => Edges): Drag {
+  #shape(number: number | null, start: Press, edgesAt: (to: Point) => Edges): Drag {
     const { chosen, send } = this.#kit;
     return follow(
-      from,
+      start,
       (to) => rectangle(edgesAt(to)),
       async (to) => {
         const [left, bottom, right, top] = edgesAt(to);
@@ -78,29 +87,34 @@ export class MarksHand implements Hand {
     );
   }
 
-  #moveCamera({ number }: CameraMark, from: Point): Drag {
+  #moveCamera({ number }: CameraMark, start: Press): Drag {
     const { send } = this.#kit;
     return follow(
-      from,
+      start,
       (to) => circle(to, 64),
       ([x, y]) => void send(() => messages.setCamera({ number, x, y })),
     );
   }
 }
 
-/** A drag that shows an outline where the mouse is, and does something there in the end if it has gone some way. */
-function follow(from: Point, outline: (to: Point) => Outline, done: (to: Point) => void): Drag {
-  let to = $state.raw<Point>(from);
-  const outlines = $derived(to === from ? [] : [outline(to)]);
+/**
+ * A drag that shows an outline where the mouse is, and does something there in the end if it has gone some way: over the map,
+ * and on the page too, where a slip of the mouse in a click can be a long way over a map that is seen from far away.
+ */
+function follow(start: Press, outline: (to: Point) => Outline, done: (to: Point) => void): Drag {
+  /** Where the mouse is by now; null until it has gone far enough on the page. */
+  let to = $state.raw<Point | null>(null);
+  const outlines = $derived(to ? [outline(to)] : []);
   return {
     get outlines() {
       return outlines;
     },
-    move: ({ ground }) => {
-      to = ground ?? to;
+    move: (at) => {
+      if (at.ground && (to || isDragged(start, at))) to = at.ground;
     },
     end: () => {
-      if (Math.hypot(to[0] - from[0], to[1] - from[1]) >= leastMove) done(to);
+      const { ground: from } = start;
+      if (to && from && Math.hypot(to[0] - from[0], to[1] - from[1]) >= leastMove) done(to);
     },
   };
 }

@@ -92,9 +92,11 @@ export class Properties {
     return Object.keys(this.#changes).length > 0;
   }
 
-  /** Sends what was changed. */
+  /** Sends what was changed. An ability that was added and never picked is none. */
   readonly send = (): Promise<unknown> => {
-    const values: ThingValues = this.#changes;
+    const { abilities, ...others } = this.#changes;
+    const picked = abilities && { abilities: abilities.filter(({ id }) => id !== "") };
+    const values: ThingValues = { ...others, ...picked };
     return messages.setProperties({ numbers: this.numbers, values });
   };
 }

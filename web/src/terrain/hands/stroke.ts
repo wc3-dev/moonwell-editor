@@ -25,6 +25,8 @@ export class Stroke implements Drag {
   readonly #timer: ReturnType<typeof setInterval> | undefined;
   #gathered: MapPoint[] = [];
   #last: Point;
+  /** Whether the mouse has been off the map since the last point. */
+  #left = false;
   #sending = false;
 
   constructor(from: Point, { apart, repeats }: Pace, send: Send) {
@@ -36,9 +38,19 @@ export class Stroke implements Drag {
   }
 
   move({ ground }: Press): void {
-    if (!ground) return;
+    if (!ground) {
+      this.#left = true;
+      return;
+    }
     const [x, y] = this.#last;
-    if (Math.hypot(ground[0] - x, ground[1] - y) >= this.#apart) this.#add(ground);
+    const [right, ahead] = [ground[0] - x, ground[1] - y];
+    const steps = Math.floor(Math.hypot(right, ahead) / this.#apart);
+    // The browser tells of a quick mouse at places far apart, and the stroke goes over the ground between them. It does not cross
+    // the map from where the mouse left it to where it comes back.
+    for (let step = this.#left ? Math.max(steps, 1) : 1; step <= steps; step++) {
+      this.#add([x + (right * step) / steps, y + (ahead * step) / steps]);
+    }
+    this.#left = false;
   }
 
   readonly end = (): void => clearInterval(this.#timer);

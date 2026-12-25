@@ -25,8 +25,9 @@ const units = $derived(things.filter(({ kind }) => kind === "unit"));
 const doodads = $derived(things.filter(({ number }) => chosen.doodads.includes(number)));
 
 const facing = $derived(
-  common(things, ({ facing }) => {
-    const degrees = Math.round((facing * 180_000) / Math.PI) / 1000;
+  common(things, ({ facing, fileFacing }) => {
+    // The one that is set here, whichever way the game has the thing face.
+    const degrees = Math.round(((fileFacing ?? facing) * 180_000) / Math.PI) / 1000;
     return ((degrees % 360) + 360) % 360;
   }),
 );
@@ -75,7 +76,7 @@ const tools = $derived<Tool[]>([
       {#if doodads.length > 0}
         <NumberRow
           label={t("terrain.scale")}
-          value={common(doodads, ({ scaleX }) => scaleX)}
+          value={common(doodads, ({ scale }) => scale)}
           least={thingRules.leastScale}
           most={thingRules.mostScale}
           step={0.05}

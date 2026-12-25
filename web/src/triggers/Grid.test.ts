@@ -62,6 +62,8 @@ describe("where the cards stand", () => {
   it("stays for a press that moves a few pixels, and for a drag of anything else on the card", async () => {
     const { map } = await showGrid();
     await press(titleOf("Spell"), 0, [700, 70], [702, 71]);
+    // Far enough for a drag, but not to the next of the grid's lines.
+    await press(titleOf("Spell"), 0, [700, 70], [706, 74]);
     await press(within(cardNamed("Start")).getByText("Actions"), 0, [300, 200], [347, 233]);
     expect(map.asked("setPlaces")).toEqual([]);
     expect(viewOf()).toEqual({ x: 230, y: 20, scale: 1 });

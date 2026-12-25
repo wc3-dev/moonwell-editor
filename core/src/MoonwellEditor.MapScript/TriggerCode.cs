@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace MoonwellEditor.MapScript;
 
 /// <summary>A custom script item of the map's triggers.</summary>
@@ -39,6 +41,15 @@ public sealed record TriggerCode(
     public IReadOnlySet<string>? Before { get; init; }
 
     /// <summary>
+    /// Whether those triggers could not be written either, as when one had an empty parameter. The script then has the ones from
+    /// before them, whose names can have been others.
+    /// </summary>
+    public bool BeforeUnwritten { get; init; }
+
+    /// <summary>The regions, cameras and sounds the triggers' functions name: the code cannot do without those either.</summary>
+    public IReadOnlySet<string> Needed { get; init; } = new HashSet<string>();
+
+    /// <summary>
     /// The declarations of the variables whose changes an event waits for, in Lua: those are not among the others, but in a call
     /// at the end of the script (<see cref="JassToLua.Watched"/>).
     /// </summary>
@@ -52,6 +63,13 @@ public sealed record TriggerCode(
 
     /// <summary>For the user, when a save has written the code: what in their own does not fit it.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+
+    /// <summary>A hash of all that it puts in a script: the same for triggers that make the same.</summary>
+    public string Hash() => ScriptFile.HashOf(Encoding.UTF8.GetBytes(string.Join('\0', new IEnumerable<string>[]
+    {
+        Variables, TriggerVariables, InitGlobals, Header, Scripts.SelectMany(item => item.Lines.Prepend(item.Name)), Functions, Watched,
+        Named.Order(StringComparer.Ordinal),
+    }.Select(lines => string.Join('\n', lines)))));
 
     /// <summary>All of its code, which can use what the script makes.</summary>
     internal string Uses(bool lua) => ScriptCode.Of([.. Header, .. Scripts.SelectMany(item => item.Lines), .. Functions], lua);

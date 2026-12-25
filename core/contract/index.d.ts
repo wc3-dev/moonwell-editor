@@ -85,7 +85,7 @@ export type Bridge = {
       changed: MapState;
     };
     files: Record<never, never>;
-    errors: MapError | DialogError;
+    errors: MapError | DialogError | GameDataError;
   };
   /** The open map's objects, of the seven kinds. */
   objects: {
@@ -102,7 +102,7 @@ export type Bridge = {
     tells: Record<never, never>;
     events: Record<never, never>;
     files: Record<never, never>;
-    errors: ObjectsError;
+    errors: ObjectsError | MapError;
   };
   /** The open map's terrain and the things placed on it: how the map view draws them, and what the user does to them. */
   terrain: {
@@ -153,7 +153,7 @@ export type Bridge = {
       ground: GroundArgs;
       pathing: Record<string, never>;
     };
-    errors: TerrainError;
+    errors: TerrainError | MapError;
   };
   /** The open map's triggers. */
   triggers: {
@@ -188,7 +188,7 @@ export type Bridge = {
     tells: Record<never, never>;
     events: Record<never, never>;
     files: Record<never, never>;
-    errors: TriggersError;
+    errors: TriggersError | MapError | GameDataError;
   };
   /** The shells of the terminal (mdlsvensson, 2026-11-01). Their messages have a line of their own: what is typed must not wait for a slow save. */
   terminal: {
@@ -256,6 +256,8 @@ export declare const objectRules: {
   readonly kinds: readonly Kind[];
   /** The fields an object's name is in, in the order they are looked at: the first with a text is its name. A buff's name in the game is its tooltip. */
   readonly nameFields: Partial<Record<Kind, string[]>>;
+  /** The most levels an object can be given, or variations for a doodad. World Editor has no such limit, but an answer has every field at every level, and of a map with more only so many show. The most seen in a map is 1000. */
+  readonly mostLevels: number;
   /** The kinds of the objects that a list or a reference holds. */
   readonly listKinds: Partial<Record<ListOf, Kind[]>>;
   /** The ids a new object can have, as a regular expression that means the same in C# and JavaScript: four characters from `!` to `~`, none of them a comma, as the game splits a list of objects at it (mdlsvensson, 2026-10-29). */
@@ -758,7 +760,7 @@ export type FieldView = {
   changed: boolean;
   /** True when the field is kept in the skin file. */
   skin: boolean;
-  /** What is wrong with the map's value by World Editor's limits (`Above World Editor's limit of 500000.`), several joined by a space; null when nothing is or the map does not change the field. */
+  /** What is wrong with the map's value by World Editor's limits (`Above World Editor's limit of 500000.`), or that an object has more levels than show, several joined by a space; null when nothing is or the map does not change the field. */
   warning: string | null;
   /** The standard values per graphics mode when they differ; null when they do not. */
   modes: Partial<Record<GraphicsMode, ModeValue>> | null;
@@ -843,7 +845,9 @@ export type FunctionPlace = {
 
 /** A function in a trigger. */
 export type FunctionView = {
-  /** Where it is in the trigger, for the messages about it. */
+  /** Its number, which it keeps as long as the map is open: through edits, moves and undo. One that is changed for another is new. */
+  id: number;
+  /** Where it is in the trigger now, for the messages about it. */
   path: string;
   /** Its name in the game's list. */
   name: string;
@@ -949,7 +953,7 @@ export type HeldAbility = {
   id: string;
   /** Whether its autocast is on. */
   autocast: boolean;
-  /** Its level, for a hero's. */
+  /** Its level, for a hero's; 0 for one the hero has not learnt. */
   level: number;
 };
 
@@ -1152,7 +1156,7 @@ export type ModeValue = {
 
 /** Things to move. */
 export type MoveArgs = {
-  /** Each with its new place. */
+  /** Each with its new place; one asked off the map stops at its edge. */
   things: ThingSpot[];
 };
 
@@ -1226,7 +1230,7 @@ export type ObjectView = {
   name: string;
   /** Where the object comes from, broadest first: the kind (`Unit`), for a hero or a building that type, the standard object, and for a custom object the object itself. A link that is not an object has the id "". */
   chain: ChainLink[];
-  /** The number of levels (variations for a doodad): the map's level count when it changes it, else the standard one; 0 for kinds without levels. */
+  /** The number of levels (variations for a doodad): the map's level count when it changes it, else the standard one, but no more than ObjectRules.MostLevels; 0 for kinds without levels. */
   levels: number;
   /** Why the object cannot be edited; null when it can. */
   readOnly: string | null;
@@ -1367,7 +1371,7 @@ export type PlaceArgs = {
   typeId: string;
   /** The player units belong to, from 0; an item's is the neutral one. */
   owner: number;
-  /** Where they go. A player has one start location, so that one moves to the first. */
+  /** Where they go; none is placed off the map. A player has one start location, so that one moves to the first. */
   spots: PlaceSpot[];
 };
 
@@ -1479,6 +1483,10 @@ export type PlacedThing = {
   under: GroundPicture | null;
   /** How far its selection circle is across; 0 for one the size of its model. */
   circle: number;
+  /** The scale along x that the map has for a doodad or a destructable, of which its type can make another ScaleX. */
+  scale: number;
+  /** The facing that the map has for a doodad or a destructable which faces another way, in radians: its type's own, or the nearest quarter. Null for all others. */
+  fileFacing: number | null;
 };
 
 /** One of the map's random groups: the game picks one line for all the things placed from it. */
@@ -1557,7 +1565,7 @@ export type RenameItemArgs = {
   name: string;
 };
 
-/** A type to put in the place of another. */
+/** A type to put in the place of another. The triggers that use such a thing follow, as its name there has the type in it. */
 export type ReplaceThingsArgs = {
   /** What both are. */
   kind: ThingKind;
@@ -1611,7 +1619,7 @@ export type SaveReport = {
   written: string[];
   /** The backup folder: for a folder map it holds the previous bytes of the files written, for an archive the whole previous archive (`<archive name>.bak`, so the game's map list does not show it). Empty when there is none: nothing was written, or only files a folder map did not have. */
   backup: string;
-  /** What the user should know about a save that worked; empty for nothing. */
+  /** What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script being behind its files is told by every save until it is not. */
   note: string;
 };
 
@@ -1755,7 +1763,7 @@ export type SetCameraArgs = {
   localYaw?: number | null;
   /** How far it is rolled besides, in degrees. */
   localRoll?: number | null;
-  /** Its name. The triggers and the script that use it do not follow. */
+  /** Its name. The triggers that use it follow; code that the user wrote as text does not. */
   name?: string | null;
 };
 
@@ -1849,7 +1857,7 @@ export type SetRegionArgs = {
   right?: number | null;
   /** Its top edge. */
   top?: number | null;
-  /** Its name. The triggers and the script that use it do not follow. */
+  /** Its name. The triggers that use it follow; code that the user wrote as text does not. */
   name?: string | null;
   /** Its colour in the editor, 0xRRGGBB. */
   color?: number | null;
@@ -2016,7 +2024,7 @@ export type TerrainChanges = {
 };
 
 /** Why a message about the map's terrain is refused. */
-export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "nothingCopied";
+export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "nothingCopied";
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {
@@ -2183,9 +2191,9 @@ export type ThingValues = {
   items?: HeldItem[] | null;
   /** The abilities a unit has another way than its type does. */
   abilities?: HeldAbility[] | null;
-  /** The number of the map's item table it drops from, instead of its own drops. */
+  /** The number of the map's item table a unit or destructable drops from, instead of its own drops. */
   dropTable?: number | null;
-  /** What it drops. */
+  /** What a unit or destructable drops. No other thing is given any. */
   drops?: DropSet[] | null;
   /** What one picked by chance turns into. */
   random?: RandomPick | null;

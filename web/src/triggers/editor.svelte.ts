@@ -53,6 +53,8 @@ class Here {
   toggled = $state<Record<number, boolean>>({});
   /** The triggers whose comment has a box though there is none yet. */
   commenting = $state<Record<number, boolean>>({});
+  /** The blocks of functions the user closed, each by the function's id and its own number: `12 1`. */
+  closed = $state<Record<string, boolean>>({});
   dialog = $state.raw<Dialog>({});
   menu = $state.raw<{ items: MenuItem[]; at: MenuPlace } | null>(null);
   /** The item whose name is in a box to change, in its row or on its card, which clicking away does not change. */
@@ -265,11 +267,21 @@ export class TriggerEditor {
     if (!item) return;
     const holds = item.kind === "category" || item.kind === "root";
     const parent = holds ? item.id : (item.parent ?? 0);
-    const adding =
+    const making =
       kind === "variable"
         ? messages.addVariable({ parent, variable: this.#newVariable() })
         : messages.add({ kind, parent });
+    const adding = making.then(this.#anew);
     if (await this.edit(adding)) this.select(await adding, true);
+  };
+
+  /** Lets go of what is kept here of an item that was deleted: the core gives its id to a new one. */
+  readonly #anew = (id: number): number => {
+    const { toggled, commenting, views } = this.here;
+    delete toggled[id];
+    delete commenting[id];
+    views.delete(id);
+    return id;
   };
 
   /** A whole number, with the first free name. */
@@ -282,10 +294,14 @@ export class TriggerEditor {
     return { name: name(), type: "integer", isArray: false, size: 1, initial: "" };
   }
 
-  /** Has the name of an item typed, where the user is. */
+  /** Has the name of an item typed, where the user is. The tree shows it then, whatever was closed or filtered out. */
   startRename(item: TreeItem): void {
-    const { zone } = this.here;
-    this.here.renaming = { id: item.id, zone };
+    const { here } = this;
+    if (here.zone === "tree") {
+      this.select(item.id);
+      if (!this.rows.some((row) => row.item.id === item.id)) here.filter = "";
+    }
+    here.renaming = { id: item.id, zone: here.zone };
   }
 
   /** Gives the item renamed the name typed; null when the user gave it up. */

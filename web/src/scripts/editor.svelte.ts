@@ -1,3 +1,5 @@
+import { untrack } from "svelte";
+import { SvelteMap } from "svelte/reactivity";
 import {
   errorText,
   FromMap,
@@ -27,6 +29,9 @@ export class ScriptEditor {
   readonly #triggers: FromMap<{ id: number }, TriggerView>;
   // What the user opened, and the path of the map it is in: another map starts with none.
   #opened = $state.raw<Opened & { map: string }>({ ...none, map: "" });
+  // What was typed in a script, by its id, from when it is sent until the page has it back: the map's text is an older one until
+  // then. What the core refused stays, as in any box.
+  readonly #sent = new SvelteMap<number, { code: string }>();
   // Monaco, started by the first script that shows: it is large, and most maps never ask for it.
   #code: Promise<CodeEditor> | null = null;
 
@@ -58,10 +63,12 @@ export class ScriptEditor {
     return shown === null ? null : (this.items.get(shown) ?? null);
   });
 
-  /** Its text as the map has it; null until it is there. */
+  /** Its text as the map has it, or will have it; null until it is there. */
   readonly text: string | null = $derived.by(() => {
     const { shown } = this;
     if (!shown) return null;
+    const sent = this.#sent.get(shown.id);
+    if (sent) return sent.code;
     if (shown.kind === "root") return this.tree?.headerCode ?? null;
     const trigger = this.#triggers.get({ id: shown.id });
     return trigger && (trigger.code ?? "");
@@ -88,7 +95,10 @@ export class ScriptEditor {
     const map = this.#shell.map?.info.path ?? "";
     const { map: before, ids } = this.#opened;
     // Another map has other scripts by the same ids.
-    if (before !== map && ids.length > 0) void this.#code?.then((code) => code.closeAll());
+    if (before !== map && ids.length > 0) {
+      void this.#code?.then((code) => code.closeAll());
+      this.#sent.clear();
+    }
     this.#opened = { ...withOpened(before === map ? this.#open : none, id), map };
     this.#shell.show(pageId);
   };
@@ -112,9 +122,16 @@ export class ScriptEditor {
   }
 
   async #send(id: number, code: string): Promise<void> {
+    const isRoot = this.items.get(id)?.kind === "root";
+    const sending = isRoot ? messages.setHeader({ code }) : messages.setCode({ id, code });
+    const sent = { code };
+    // It is sent also while Svelte takes the page away, where a plain write would throw.
+    untrack(() => this.#sent.set(id, sent));
     try {
-      if (this.items.get(id)?.kind === "root") await messages.setHeader({ code });
-      else await messages.setCode({ id, code });
+      await sending;
+      await (isRoot ? this.caughtUp() : this.#triggers.caughtUp({ id }));
+      // More may have been typed and sent meanwhile.
+      if (this.#sent.get(id) === sent) this.#sent.delete(id);
     } catch (error) {
       this.#shell.say(errorText(error), { warn: true });
     }

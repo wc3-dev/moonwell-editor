@@ -2,6 +2,7 @@
 /** The bar under the title: a button for each page, and the menu. */
 import MenuIcon from "@lucide/svelte/icons/menu";
 import { Menu, type MenuItem, nameWithKey, t } from "../controls/index.ts";
+import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
 
 let { shell }: { shell: EditorShell } = $props();
@@ -43,16 +44,15 @@ const items = $derived<MenuItem[]>([
         aria-label={name}
         aria-pressed={shows}
         disabled={shell.page === null || empty !== ""}
-        onclick={() => (shell.current = subject)}
+        onclick={() => shell.show(id)}
       >
         <Icon size={16} />
       </button>
     {/each}
   </div>
   {#if shell.page?.tools}
-    {@const { component: Tools, props } = shell.page.tools}
     <span class="toolbar-rule h-5 w-px shrink-0" aria-hidden="true"></span>
-    <Tools {...props} />
+    {#key shell.page.tools}<SubjectView view={shell.page.tools} />{/key}
   {/if}
   <button
     type="button"

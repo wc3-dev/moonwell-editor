@@ -332,6 +332,7 @@ public sealed partial class TriggerScriptTests
         Assert.Null(problem);
         Assert.Equal(["gg_item_ratf_0004", "gg_unit_hfoo_0001"], code!.Placed.Order());
         Assert.Equal(["gg_item_ratf_0003", "gg_item_ratf_0004", "gg_unit_hfoo_0001", "gg_unit_hfoo_0002"], code.Named.Order());
+        Assert.Equal(["gg_rct_Gate"], code.Needed);
     }
 
     // The game's campaigns have some 1,400 of these.
@@ -627,6 +628,28 @@ public sealed partial class TriggerScriptTests
         trial.Edit(edits => edits.SetOptions(id, new TriggerOptions(Enabled: false)));
         Assert.DoesNotContain("Trig_Untitled_Trigger_001", Written(trial));
         Assert.Contains("gg_trg_Untitled_Trigger_001", Written(trial));
+    }
+
+    // As the editor let it be typed once. The game would take the text for the name of a variable.
+    [InstallFact]
+    public void A_text_the_file_has_for_a_code_is_an_order_or_keeps_the_script()
+    {
+        var trial = new Trial(InstallMaps.WarChasers);
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.AddFunction(id, FunctionKind.Condition, "OperatorCompareOrderCode");
+        trial.AddFunction(id, FunctionKind.Action, "UnitApplyTimedLifeBJ");
+        var functions = trial.Triggers.State.Live.OfType<TriggerDefinition>().Single(each => each.Id == id).Functions;
+
+        Assert.All(["smart", "stop"], order =>
+        {
+            functions[0].Parameters[2] = Functions.Typed(order);
+            Assert.Contains($"( GetIssuedOrderIdBJ() == String2OrderIdBJ(\"{order}\") )", Written(trial));
+        });
+
+        functions[1].Parameters[1] = Functions.Typed("generic");
+        var (written, problem) = trial.WriteScript();
+        Assert.Equal(trial.Script, written);
+        Assert.Equal("\"Untitled Trigger 001\": the game has no value generic", problem);
     }
 
     [GeneratedRegex(@"(?:native|function)\s+(\w+)\s+takes")]

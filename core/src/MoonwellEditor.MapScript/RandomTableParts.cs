@@ -84,13 +84,23 @@ internal sealed class RandomGroupsPart : PlacedPart
             }
         }
 
-        writer.WriteElse();
+        // A group that has no lines yet gives nothing.
+        var any = group.UnitSets.Count > 0;
+        if (any)
+        {
+            writer.WriteElse();
+        }
+
         for (var position = 0; position < group.Types.Count; position++)
         {
             Set(position, "-1");
         }
 
-        writer.WriteEndIf();
+        if (any)
+        {
+            writer.WriteEndIf();
+        }
+
         writer.WriteLine();
     }
 }

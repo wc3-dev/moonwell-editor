@@ -51,3 +51,12 @@ it("a code can be typed, and only a colour is taken", async () => {
   await fireEvent.click(screen.getByRole("button", { name: "Add" }));
   expect(onpick.mock.calls).toEqual([["#ffcc00"], ["#ffcc00"]]);
 });
+
+it("a code that is no colour picks none", async () => {
+  await fireEvent.input(code(), { target: { value: "#12" } });
+  await fireEvent.keyDown(code(), { key: "Enter" });
+  const add = screen.getByRole<HTMLButtonElement>("button", { name: "Add" });
+  expect(add.disabled).toBe(true);
+  await fireEvent.click(add);
+  expect(onpick).not.toHaveBeenCalled();
+});

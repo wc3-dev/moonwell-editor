@@ -48,8 +48,9 @@ export function takeTheme(file: string, text: string | null, unreadable = false)
   const id = idOf(file);
   if (id === undefined) return;
   const before = files.find(same(file));
-  // What the page wrote itself comes back with the same text.
-  if (before && !unreadable && before.text === text) return;
+  // What the page wrote itself comes back with the same text. No text is not one: a file that could not be read has none
+  // either, and may be gone now.
+  if (before && text !== null && before.text === text) return;
   const others = files.filter((each) => each !== before);
   const last = before?.id === id ? before.theme : null;
   if (text !== null || unreadable) others.push(read(file, id, text, last));

@@ -14,6 +14,8 @@ const { actions, lists } = $derived(editor);
 const { making, deleting, tooltip } = $derived(actions.dialog);
 
 let menu = $state.raw<{ id: string; at: MenuPlace } | null>(null);
+/** The level whose tooltip shows, beside the fields and in its editor. It stays from object to object. */
+let level = $state(1);
 
 function openMenu(id: string, at: MenuPlace): void {
   editor.open(editor.kind, id);
@@ -65,7 +67,7 @@ const enter = (zone: ObjectEditor["zone"]) => () => {
     aria-label={t("objects.side")}
   >
     {#if editor.object}
-      <SidePanel {editor} object={editor.object} />
+      <SidePanel {editor} object={editor.object} bind:level />
     {/if}
   </aside>
 </main>
@@ -87,6 +89,7 @@ const enter = (zone: ObjectEditor["zone"]) => () => {
 {:else if tooltip && editor.object}
   <TooltipEditor
     object={editor.object}
+    bind:level
     abilityOf={(id) => editor.seen("ability", id)}
     set={editor.set}
     onclose={actions.closeDialog}

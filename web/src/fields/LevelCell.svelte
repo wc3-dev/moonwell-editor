@@ -35,6 +35,7 @@ const title = $derived(
 </script>
 
 <td
+  aria-colindex={field.level + 1}
   class="group border p-0 align-middle {field.warning || problem ? 'border-warning' : 'border-line-faint'} {selected
     ? 'bg-selection'
     : ''} {!editable && field.warning ? 'bg-warning-background' : ''}"

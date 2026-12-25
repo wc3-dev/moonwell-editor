@@ -15,7 +15,7 @@ public sealed class SaveFiles
     internal IReadOnlyList<FileChange> Changes => [.. _order.Select(name => _changes[name])];
 
     /// <summary>What the parts want the user to know.</summary>
-    internal string Notes => string.Join(" ", _notes);
+    internal IReadOnlyList<string> Notes => _notes;
 
     /// <summary>
     /// A file as it was before the save: as the map's parts read it, or on disk for one no part holds. Null for none.

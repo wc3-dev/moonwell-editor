@@ -1,7 +1,7 @@
 <script lang="ts" generics="Item extends { number: number; name: string }">
 /** Things with a name each, in a list to add to and take from, and beside it the one picked. */
 import Plus from "@lucide/svelte/icons/plus";
-import type { Snippet } from "svelte";
+import { type Snippet, untrack } from "svelte";
 import { t } from "../../controls/index.ts";
 import PickList from "../parts/PickList.svelte";
 import Rows from "../parts/Rows.svelte";
@@ -12,7 +12,7 @@ import { withAt } from "./chances.ts";
 type Props = {
   label: string;
   items: Item[];
-  /** Another one, which has a number that no other has. */
+  /** Another one, which has a number that no other has, nor had when the dialog opened. */
   make: (number: number) => Item;
   onset: (items: Item[]) => void;
   /** What it says while there are none. */
@@ -27,8 +27,11 @@ let picked = $state(0);
 const at = $derived(Math.min(picked, items.length - 1));
 const item = $derived(items[at]);
 
+// What drops from one that is removed here has its number until the edit is sent, and would drop from a new one with that.
+const before = untrack(() => items);
+
 function add(): void {
-  const most = items.reduce((most, { number }) => Math.max(most, number), -1);
+  const most = [...before, ...items].reduce((most, { number }) => Math.max(most, number), -1);
   picked = items.length;
   onset([...items, make(most + 1)]);
 }

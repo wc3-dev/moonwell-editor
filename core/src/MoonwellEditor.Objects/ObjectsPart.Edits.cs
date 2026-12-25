@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
@@ -8,22 +11,32 @@ namespace MoonwellEditor.Objects;
 /// <summary>Edits of an object's fields. Each changes the files in place, as steps that can be undone and redone.</summary>
 public sealed partial class ObjectsPart
 {
+    // The files besides the object files whose texts can name an entry of the strings file: the map's info, its triggers, the
+    // texts of its interface and its script, which only an archive may have in a folder.
+    private static readonly string[] OtherTexts =
+    [
+        "war3map.w3i", "war3map.wtg", "war3map.wct", "war3mapSkin.txt", "war3mapMisc.txt", "war3map.j", "war3map.lua",
+        @"scripts\war3map.j", @"scripts\war3map.lua",
+    ];
+
     /// <summary>
-    /// Sets fields of an object, as one edit. When one of them is refused, none is set.
+    /// Sets fields of an object, as one edit. When one of them is refused, none is set. They can be of a level the object has,
+    /// or of one that this edit gives it.
     /// <para>
     /// A value (see <see cref="FieldValues.Parse"/>) goes to the skin file when the game keeps the field there, else to the
     /// main file. One equal to the standard value removes the map's modification instead, unless the standard value differs
     /// between graphics modes. Text whose modification holds <c>TRIGSTR_n</c> changes that entry of <c>war3map.wts</c> and
-    /// keeps the reference, unless another modification of the map refers to the same entry (or the map has an object file
-    /// War3Net cannot read, which might): then the new text is written inline, so the other field keeps its text.
+    /// keeps the reference, unless another modification of the map or another of its files refers to the same entry (or one
+    /// that cannot be read, which might): then the new text is written inline, so what else shows the entry keeps its text.
     /// </para>
     /// </summary>
     /// <exception cref="RefusedException">An <see cref="ObjectsError"/>.</exception>
     public void Set(ObjectKind kind, string id, IReadOnlyList<NewValue> values)
     {
+        var levels = LevelsWith(kind, id, values);
         var fields = values
-            .Select(each => (Target: Target(kind, id, each.Field, each.Level), each.Value))
-            .Select(each => (each.Target, Value: each.Value is { } text ? FieldValues.Parse(_game, each.Target.Field, text) : null))
+            .Select(each => (Target: Target(kind, id, each.Field, each.Level, levels), each.Value))
+            .Select(each => (each.Target, Value: each.Value is { } text ? Parse(each.Target, text) : null))
             .ToList();
         _map.Do(this, edit =>
         {
@@ -36,6 +49,31 @@ public sealed partial class ObjectsPart
                 Set(edit, target with { Found = _kinds[kind].Find(id) }, value, references);
             }
         });
+    }
+
+    // How many levels of an object an edit can set values of: as many as it has, or as the edit gives it when those are more.
+    // The values of the levels an edit takes away can go with them.
+    private int LevelsWith(ObjectKind kind, string id, IReadOnlyList<NewValue> values)
+    {
+        var resolver = ResolverOf(kind);
+        var (found, standard) = Locate(kind, id);
+        var now = resolver.Levels(standard, found);
+        return values.LastOrDefault(each => resolver.IsLevelCount(each.Field)) is { } count
+            ? Math.Max(now, count.Value is { } text ? Resolver.LevelsIn(text) : resolver.Levels(standard, null))
+            : now;
+    }
+
+    // A typed value as the field's file stores it. World Editor takes any number of levels, and the page cannot show them all.
+    private FieldValue Parse(FieldTarget target, string text)
+    {
+        var value = FieldValues.Parse(_game, target.Field, text);
+        return value is FieldValue.Int count && count.Value > ObjectRules.MostLevels && ResolverOf(target.Kind).IsLevelCount(target.Field.Id)
+            ? throw new RefusedException(ObjectsError.BadValue, Texts.Get(
+                "error.tooManyLevels",
+                ("field", target.Field.Label),
+                ("limit", ObjectRules.MostLevels.ToString(CultureInfo.InvariantCulture)),
+                ("value", text)))
+            : value;
     }
 
     private void Set(Edit edit, FieldTarget target, FieldValue? value, IReadOnlyList<(int Number, FieldMod Mod)> references)
@@ -56,9 +94,9 @@ public sealed partial class ObjectsPart
         && FieldValues.IsStandard(
             _game, target.Field, value, ResolverOf(target.Kind).StandardValue(target.Field, target.Level, target.Standard));
 
-    // The object and field an edit is about, checked: the object exists, the field applies to it at that level, and the
-    // object can be edited.
-    private FieldTarget Target(ObjectKind kind, string id, string field, int level)
+    // The object and field an edit is about, checked: the object exists, the field applies to it at that level, of as many as
+    // the edit can set values of, and the object can be edited.
+    private FieldTarget Target(ObjectKind kind, string id, string field, int level, int levels)
     {
         var data = _game.Kind(kind);
         var (found, standard) = Locate(kind, id);
@@ -69,7 +107,6 @@ public sealed partial class ObjectsPart
                 ObjectsError.NoField, Texts.Get("error.noField", ("kind", Kinds.Key(kind)), ("id", id), ("field", field)));
         }
 
-        var levels = info.PerLevel ? ResolverOf(kind).Levels(standard, found) : 0;
         if (info.PerLevel && (level < 1 || level > levels))
         {
             throw new RefusedException(
@@ -111,8 +148,8 @@ public sealed partial class ObjectsPart
             return true;
         }
 
-        // An entry another modification also shows is not changed under it. What an unreadable file shows is not known.
-        if (_unreadable || references.Any(each => each.Number == number && !ReferenceEquals(each.Mod, shown)))
+        // An entry that something else also shows is not changed under it. What an unreadable file shows is not known.
+        if (_unreadable || references.Any(each => each.Number == number && !ReferenceEquals(each.Mod, shown)) || IsNamedElsewhere(number))
         {
             return false;
         }
@@ -121,6 +158,26 @@ public sealed partial class ObjectsPart
             ? true
             : throw new RefusedException(ObjectsError.BadText, Texts.Get("error.badString", ("name", reference.Value)));
     }
+
+    // Whether one of the map's other files names an entry of the strings file, as its info does for the map's own name.
+    private bool IsNamedElsewhere(int number)
+    {
+        try
+        {
+            return OtherTexts.Where(name => _map.Store.IsArchive || !name.Contains('\\'))
+                .Select(_map.Now).OfType<byte[]>()
+                .SelectMany(bytes => TriggerString().Matches(Encoding.Latin1.GetString(bytes)))
+                .Any(match => WtsFile.TriggerString(match.Value) == number);
+        }
+        catch (RefusedException)
+        {
+            // One that another program holds.
+            return true;
+        }
+    }
+
+    [GeneratedRegex("TRIGSTR_[0-9]+")]
+    private static partial Regex TriggerString();
 
     // Every modification of the map's object files that refers to an entry of the strings file, with the entry's number.
     private List<(int Number, FieldMod Mod)> TriggerStrings() =>

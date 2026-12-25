@@ -69,7 +69,7 @@ internal sealed class Trial : IMapNames
     /// <summary>Saves the triggers; gives the names of the files that changed.</summary>
     public IReadOnlyList<string> Save()
     {
-        var changed = Triggers.FilesFor(File)
+        var changed = Triggers.FilesFor(File).Concat(Triggers.LayoutFor(File, null, null))
             .Where(file => File(file.Name) is not { } before || !before.AsSpan().SequenceEqual(file.Bytes))
             .ToList();
         foreach (var (name, bytes) in changed)

@@ -142,7 +142,8 @@ export function changeOf(part: GizmoPart, from: Point, to: Point, inSteps: boole
     inSteps ? Math.round(value / step) * step : value;
   if (part !== "turn") {
     const [x, y] = [to[0] - from[0], to[1] - from[1]];
-    return { by: [stepped(x, steps.move), stepped(y, steps.move)], turn: 0 };
+    const by = [stepped(x, steps.move), stepped(y, steps.move)] as const;
+    return { by, turn: 0, step: inSteps ? steps.move : undefined };
   }
   const turn = Math.atan2(from[0] * to[1] - from[1] * to[0], from[0] * to[0] + from[1] * to[1]);
   return { by: [0, 0], turn: stepped(turn, steps.turn) };

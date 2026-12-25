@@ -108,6 +108,17 @@ describe("the tree's rows", () => {
     ]);
   });
 
+  it("find an object by its name just as they show it", () => {
+    const bolt = { ...entry("ANcb", ["Neutral"], "Storm Bolt"), suffix: "(Creep)" };
+    const found = (text: string) => shape(treeLines([bolt], "ability", text, allOpen)).at(-1);
+    expect(["Storm Bolt", "(creep)", "Storm Bolt (Creep)", "Creep Bolt"].map(found)).toEqual([
+      "ANcb",
+      "ANcb",
+      "ANcb",
+      undefined,
+    ]);
+  });
+
   it("key a group by the kind and its path", () => {
     expect(groupKeys("unit", entries[0] as TreeEntry)).toEqual([
       "unit:Standard",

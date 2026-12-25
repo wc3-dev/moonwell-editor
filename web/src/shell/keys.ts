@@ -37,8 +37,9 @@ const arrows: Record<string, string> = {
 
 /** A key as the page shows it: `Ctrl Shift N`, `Alt ←`. */
 export function shownKey(key: string): string {
+  // Not at the last character, which can be the + key itself: `Ctrl++`.
   return key
-    .split("+")
+    .split(/\+(?=.)/)
     .map((part) => arrows[part] ?? part)
     .join(" ");
 }
@@ -85,11 +86,12 @@ const isIn = (target: EventTarget | null, selector: string): boolean =>
 export const inPopup = (target: EventTarget | null) => isIn(target, "[data-popup]");
 
 /**
- * Whether a key is for what has the focus, whatever command it stands for: Enter and Space for a button, the keys that move a
- * slider, and in a box or a popup every key that is pressed without Ctrl or Alt, but for F1 to F12.
+ * Whether a key is for what has the focus, whatever command it stands for: Enter and Space for a button, Space for a check
+ * box, the keys that move a slider, and in a box or a popup every key that is pressed without Ctrl or Alt, but for F1 to F12.
  */
 export function isOwn(target: EventTarget | null, key: string): boolean {
   if (["Enter", "Space"].includes(key) && isIn(target, "button, a, [role='option']")) return true;
+  if (key === "Space" && isIn(target, "input[type='checkbox']")) return true;
   if (/^(Arrow|Page|Home|End)/.test(key) && isIn(target, "input[type='range']")) return true;
   const plain = !/^(Ctrl|Alt)\+|^(Shift\+)?F\d+$/.test(key);
   return plain && (typingIn(target) || inPopup(target));

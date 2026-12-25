@@ -85,6 +85,23 @@ describe("laidOut", () => {
     );
     expect(boxes[1]?.y).toBe(220);
   });
+
+  it("places it clear of one that stands across two columns too", () => {
+    const place = (x: number) => ({ x, y: 0 });
+    const boxes = laidOut(
+      [
+        { id: 1, place: place(0), height: 100 },
+        { id: 2, place: place(360), height: 100 },
+        { id: 3, place: null, height: 100 },
+        { id: 4, place: null, height: 100 },
+      ],
+      2,
+    );
+    expect(boxes.slice(2).map(({ x, y }) => [x, y])).toEqual([
+      [0, 120],
+      [380, 120],
+    ]);
+  });
 });
 
 describe("placesToSave", () => {

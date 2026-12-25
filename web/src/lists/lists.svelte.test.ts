@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { connect, type Kind, type TreeEntry } from "../bridge/index.ts";
+import { connect, type Kind, mapRead, type TreeEntry } from "../bridge/index.ts";
 import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
-import { ObjectLists } from "./lists.svelte.ts";
+import { iconAddress, ObjectLists } from "./lists.svelte.ts";
 import { entryOf } from "./testing.ts";
 
 const trees: Partial<Record<Kind, TreeEntry[]>> = {
@@ -54,5 +54,16 @@ describe("the lists of objects", () => {
     expect(lists.find("unit", "zshv")?.name).toBe("Unit");
     settings.showHidden = true;
     expect(ids(lists.shown("unit"))).toEqual(["hfoo", "zshv", "Ofar"]);
+  });
+});
+
+describe("a picture's address", () => {
+  it("is another once a map is read again, or the page would show the picture that it has", () => {
+    const before = iconAddress("Mine.blp");
+    expect(before).toContain("path=Mine.blp");
+    expect(iconAddress("Mine.blp")).toBe(before);
+    mapRead();
+    expect(iconAddress("Mine.blp")).not.toBe(before);
+    expect(iconAddress("")).toBe("");
   });
 });

@@ -4,7 +4,7 @@ import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
-import { Heading, Popover, view } from "../controls/index.ts";
+import { Heading, Popover, typing, view } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import { aSubject, changed, command, press, showWindow, stateOf } from "./testing.ts";
 
@@ -346,6 +346,17 @@ describe("the pages", () => {
   });
 });
 
+it("a page's button in the header sends what is typed first", async () => {
+  const { shell } = await showWindow();
+  await shell.session.open("A");
+  flushSync();
+  const shown: (string | undefined)[] = [];
+  const stop = typing(() => shown.push(shell.page?.name));
+  await fireEvent.click(button("Object Editor"));
+  stop();
+  expect([...shown, shell.page?.name]).toEqual(["Terrain Editor", "Object Editor"]);
+});
+
 it("the page that shows has its tools in the header", async () => {
   const terrain = aSubject("showTerrain", "Terrain Editor");
   terrain.page.tools = view(Popover, {
@@ -533,6 +544,39 @@ describe("the status bar", () => {
     core.tell(changed(stateOf(3, true)));
     flushSync();
     expect(screen.getByText("● Terrain and 1 object changed, not saved")).toBeTruthy();
+  });
+
+  it("shows what a save warns of until it is closed, and says that it does until a save does not", async () => {
+    let note = "The script was left as it was.\nThe triggers too.";
+    const saves = { "map.save": () => answered({ written: ["war3map.w3r"], backup: "", note }) };
+    const { shell } = await showWindow({ ...open({ problems: ["One file is odd."] }), ...saves });
+    const list = (name: string) => screen.queryByRole("region", { name });
+    const warnings = () => list("Warnings of the last save");
+    expect(list("Map problems")).toBeTruthy();
+
+    await shell.session.save();
+    await waitFor(() => expect(warnings()).toBeTruthy());
+    expect(within(warnings() as HTMLElement).getAllByRole("listitem")).toHaveLength(2);
+    expect(list("Map problems")).toBeNull();
+    expect(status()).toBe("Saved 1 file");
+
+    await press("Escape");
+    expect(warnings()).toBeNull();
+    await shell.session.save();
+    flushSync();
+    expect(warnings()).toBeNull();
+    await fireEvent.click(button("Last save: 2 warnings"));
+    expect(warnings()).toBeTruthy();
+    await fireEvent.click(button("1 map problem"));
+    expect([warnings(), !!list("Map problems")]).toEqual([null, true]);
+
+    note = "The triggers too.";
+    await shell.session.save();
+    await waitFor(() => expect(warnings()).toBeTruthy());
+    note = "";
+    await shell.session.save();
+    await waitFor(() => expect(warnings()).toBeNull());
+    expect(screen.queryByRole("button", { name: /^Last save/ })).toBeNull();
   });
 
   it("shows a map's problems when it opens, until they are closed", async () => {

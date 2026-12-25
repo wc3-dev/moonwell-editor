@@ -52,7 +52,7 @@ public sealed partial class ObjectsPart : IMapPart
 
         Problems = problems;
         _saved = Describe();
-        _standardUsers = new Lazy<StandardUsers>(() => new StandardUsers(game));
+        _standardUsers = new Lazy<StandardUsers>(() => new StandardUsers(game, ResolverOf));
     }
 
     /// <inheritdoc/>

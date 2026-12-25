@@ -223,7 +223,10 @@ export class MapRenderer {
     }
     // What lies on tiles of some kind lies on others now.
     const tiles = ground === "all" || ground?.tiles;
+    const dry = !this.water.wet;
     if (tiles) this.water.fill();
+    // No picture of the water was asked for while there was none.
+    const floods = dry && this.water.wet;
     if (cliffs || (ground && !this.pbr)) this.takeTerrainModels();
     if (ground) {
       this.terrainModels.level(ground === "all" ? wholeOf(shown.terrain) : ground.area);
@@ -237,11 +240,14 @@ export class MapRenderer {
     this.asks.redraw();
     await Promise.all([
       ...(ground === "all" ? this.loadGround() : []),
+      ...(floods ? [this.loadWater(0, 1)] : []),
       this.terrainModels.load(near),
       this.things.load(near),
       ...this.loadDecals(),
     ]);
-    if (!this.stopped) this.asks.changed();
+    if (this.stopped) return;
+    this.asks.changed();
+    if (floods) void this.loadWater(1);
   }
 
   /**
