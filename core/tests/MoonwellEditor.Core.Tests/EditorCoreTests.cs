@@ -360,7 +360,6 @@ public sealed class EditorCoreTests
         }
     }
 
-    // War3Net does not read all that a map can hold: units of the game's own Roundabout have a kind of random data it does not know.
     [Fact]
     public async Task A_file_that_cannot_be_read_stays_as_it_is_and_the_user_hears_why()
     {

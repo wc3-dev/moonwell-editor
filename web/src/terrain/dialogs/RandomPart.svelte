@@ -44,10 +44,7 @@ const levels = $derived([
     name: `${level}`,
   })),
 ]);
-/** The core cannot keep a placed one of class Miscellaneous. */
-const classes = itemClasses
-  .filter(({ letter }) => letter !== "o")
-  .map(({ number, name }) => ({ of: number, name }));
+const classes = itemClasses.map(({ number, name }) => ({ of: number, name }));
 const positions = $derived(
   groups
     .find(({ number }) => number === random.group)

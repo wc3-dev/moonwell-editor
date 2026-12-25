@@ -85,7 +85,8 @@ public sealed class PlacedScriptTests
     [InlineData(4, "ARTIFACT")]
     [InlineData(5, "PURCHASABLE")]
     [InlineData(6, "CAMPAIGN")]
-    [InlineData(8, "EQUIPMENT")] // 7, MISCELLANEOUS, War3Net does not read
+    [InlineData(7, "MISCELLANEOUS")]
+    [InlineData(8, "EQUIPMENT")]
     public void A_placed_random_item_is_made_with_its_class_and_skin(int number, string name)
     {
         var items = SmallMap.Units(units =>

@@ -208,7 +208,7 @@ script.
   and clears the marks, after the terrain has put the file, and only when the script takes the change. So nothing else has to
   mind them.
 
-`InstallScriptsTests` writes every part of the install's 273 maps, and of the campaign maps that War3Net can read, and compares
+`InstallScriptsTests` writes every part of the install's 273 maps, and of the campaign maps, and compares
 it with what World Editor wrote for them. Its versions differ in some natives, such as an item's colour (`PlacedFiles`).
 `TriggerNames`, `PlayableArea` and `TerrainGrid.GroundAt` are what the terrain uses too: each rule is there once.
 

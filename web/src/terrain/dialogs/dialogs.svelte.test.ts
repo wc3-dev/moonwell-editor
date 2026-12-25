@@ -258,6 +258,7 @@ describe("the properties", () => {
       "Artifact",
       "Purchasable",
       "Campaign",
+      "Miscellaneous",
       "Any class",
     ]);
   });

@@ -2,7 +2,6 @@ using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
-using War3Net.Build.Info;
 
 namespace MoonwellEditor.TestSupport;
 
@@ -31,15 +30,12 @@ public static class InstallMaps
 
     private static readonly Lazy<IReadOnlyList<string>> AllMaps = new(() => In("Maps/"));
 
-    private static readonly Lazy<IReadOnlyList<string>> CampaignMaps = new(() => [.. In("Campaign/").AsParallel().AsOrdered().Where(HasInfo)]);
+    private static readonly Lazy<IReadOnlyList<string>> CampaignMaps = new(() => In("Campaign/"));
 
     /// <summary>Every map of the install that is played for itself, by its path in the game's storage: some hundreds.</summary>
     public static IReadOnlyList<string> All => AllMaps.Value;
 
-    /// <summary>
-    /// The maps of the install's campaigns, in JASS and with many triggers, whose <c>war3map.w3i</c> War3Net can read. It
-    /// cannot read those of World Editor 2.0.4: its format 39 for them has a value for each player that came later.
-    /// </summary>
+    /// <summary>The maps of the install's campaigns, in JASS and with many triggers.</summary>
     public static IReadOnlyList<string> Campaigns => CampaignMaps.Value;
 
     /// <summary>The path of a file that holds a map of the install.</summary>
@@ -74,18 +70,4 @@ public static class InstallMaps
 
     private static IReadOnlyList<string> In(string folder) =>
         [.. new[] { ".w3x", ".w3m" }.SelectMany(extension => TestGame.Files.List(folder, extension, GraphicsMode.Sd))];
-
-    private static bool HasInfo(string map)
-    {
-        using var reader = new BinaryReader(new MemoryStream(Open(map).Read(MapInfo.FileName)!));
-        try
-        {
-            reader.ReadMapInfo();
-            return true;
-        }
-        catch (Exception exception) when (exception is ArgumentException or InvalidDataException or EndOfStreamException)
-        {
-            return false;
-        }
-    }
 }

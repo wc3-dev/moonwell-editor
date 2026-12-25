@@ -15,7 +15,7 @@
     <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
     <!-- The one place these packages' versions are set. The three are known to work together. -->
     <MoonwellVersion>0.70.0</MoonwellVersion>
-    <War3NetVersion>6.1.2-moonwell.7</War3NetVersion>
+    <War3NetVersion>6.1.2-moonwell.8</War3NetVersion>
   </PropertyGroup>
 
   <!-- The same for packages: a project compiles only against the ones it lists. -->

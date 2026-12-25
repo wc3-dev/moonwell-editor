@@ -261,6 +261,7 @@ public sealed class ThingEditsTests
     [InlineData(8, 0)]
     [InlineData(0, 1)]
     [InlineData(5, 6)]
+    [InlineData(6, 7)]
     [InlineData(7, 8)]
     public void The_class_of_a_placed_random_item_is_written_with_World_Editors_number(int picked, int stored)
     {
@@ -277,9 +278,6 @@ public sealed class ThingEditsTests
         map.Map.Save();
         var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units;
         Assert.Equal(stored, (int)Assert.IsType<RandomUnitAny>(saved.Single(each => each.TypeId.ToRawcode() == "iDNR").RandomData).Class);
-
-        // The one War3Net would not read again.
-        Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Pick(6)).Code);
     }
 
     [InstallFact]

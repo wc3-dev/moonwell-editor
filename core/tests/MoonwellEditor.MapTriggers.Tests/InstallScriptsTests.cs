@@ -15,18 +15,17 @@ namespace MoonwellEditor.MapTriggers.Tests;
 public sealed class InstallScriptsTests(ITestOutputHelper output)
 {
     // How many of the install's 273 maps with a script each part is written back to their own script (a map with nothing of
-    // the part counts), and how many have something of it. The rest have a file War3Net cannot read (Roundabout's units,
-    // SilverpineSprint's destructables, DustwallowKeys' terrain), or are Monopoly S2 (no blank line after its drop functions'
-    // locals) and, for the light, SilverpineSprint again (a model of the map's own).
+    // the part counts), and how many have something of it. The rest are Monopoly S2 (no blank line after its drop functions'
+    // locals) and, for the light, SilverpineSprint (a model of the map's own).
     private static readonly Dictionary<Type, (int Same, int Made)> Expected = new()
     {
         [typeof(RandomGroupsPart)] = (273, 8),
         [typeof(ItemTablesPart)] = (273, 11),
-        [typeof(UnitsPart)] = (271, 271),
-        [typeof(DestructablesPart)] = (272, 6),
+        [typeof(UnitsPart)] = (272, 272),
+        [typeof(DestructablesPart)] = (273, 6),
         [typeof(RegionsPart)] = (273, 58),
         [typeof(CamerasPart)] = (273, 11),
-        [typeof(CameraBoundsPart)] = (272, 272),
+        [typeof(CameraBoundsPart)] = (273, 273),
         [typeof(StartLocationsPart)] = (273, 273),
         [typeof(SurroundingsPart)] = (272, 273),
     };
@@ -43,15 +42,13 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
         });
     }
 
-    // War3Net does not know a cliff of HumanX03Interlude's terrain. In some maps World Editor has regions made last in another
-    // order, declares a destructable that nothing sets, as only something switched off names it, or, in OrcX02, sets a colour
-    // that is not in its files.
+    // In some maps World Editor has regions made last in another order, declares a destructable that nothing sets, as only
+    // something switched off names it, or, in OrcX02, sets a colour that is not in its files.
     [InstallFact]
     public void A_campaign_map_whose_files_did_not_change_gets_its_own_script_back_from_every_part()
     {
         string[] known =
         [
-            "CameraBoundsPart Classic/TFT/HumanX03Interlude", "CameraBoundsPart Reforged/TFT/HumanX03Interlude",
             "RegionsPart Reforged/ROC/Human02", "RegionsPart Reforged/ROC/Human09", "RegionsPart Reforged/ROC/NightElf07",
             "RegionsPart Reforged/TFT/HumanX03", "RegionsPart Reforged/TFT/HumanX04",
             "DestructablesPart Classic/TFT/NightElfX03", "DestructablesPart Classic/TFT/OrcX02", "DestructablesPart Reforged/TFT/HumanX01",

@@ -12,7 +12,7 @@ internal static class Chances
     private const int IdLength = 4;
 
     // The number of any class, in the names of the random items that are dropped (YYI1) and for the page.
-    private const int AnyClass = (int)ItemClass.Any;
+    private const int AnyClass = 8;
 
     /// <summary>The number of a type's id in the map's files; 0 for an empty one, which is none.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.NoType"/>: it is not an id.</exception>
@@ -44,7 +44,7 @@ internal static class Chances
         RandomUnitGlobalTable group => new RandomPick(PickFrom.Group, -1, AnyClass, group.TableId, group.Column, []),
         RandomUnitCustomTable own => new RandomPick(
             PickFrom.List, -1, AnyClass, 0, 0, [.. own.RandomUnits.Select(unit => new Chance(IdOf(unit.UnitId), unit.Chance))]),
-        RandomUnitAny any => new RandomPick(PickFrom.Any, any.Level, any.Class == 0 ? AnyClass : (int)any.Class - 1, 0, 0, []),
+        RandomUnitAny any => new RandomPick(PickFrom.Any, any.Level, any.Class == ItemClass.Any ? AnyClass : (int)any.Class - 1, 0, 0, []),
         _ => new RandomPick(PickFrom.Any, -1, AnyClass, 0, 0, []),
     };
 
@@ -67,10 +67,9 @@ internal static class Chances
     }
 
     // A placed item's class has one more in the file than in the names of the random items that are dropped, and 0 is any.
-    // War3Net has the numbers of those names here too, so it cannot read a placed Miscellaneous one, 7, back.
     private static ItemClass Stored(int number)
     {
-        var stored = number == AnyClass ? 0 : (ItemClass)(number + 1);
+        var stored = number == AnyClass ? ItemClass.Any : (ItemClass)(number + 1);
         return Enum.IsDefined(stored) ? stored : throw new RefusedException(TerrainError.NoType, Texts.Get("terrain.noType", ("id", $"{number}")));
     }
 
