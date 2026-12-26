@@ -47,18 +47,15 @@ describe("the things chosen", () => {
     things.raise();
     things.lower();
     things.grow();
-    things.settle();
     expect(await sent()).toEqual([
       ["lift", { numbers: [3], by: 16 }],
       ["lift", { numbers: [3], by: -16 }],
       ["resize", { numbers: [3], times: 1.1 }],
-      ["settle", { numbers: [3] }],
     ]);
     desk.editor.chosen.choose([1]);
     things.raise();
     things.shrink();
-    things.settle();
-    expect(await sent()).toHaveLength(4);
+    expect(await sent()).toHaveLength(3);
   });
 
   it("are nudged the way the arrow points on the screen, a step at a time", async () => {
@@ -88,7 +85,7 @@ describe("the things chosen", () => {
     expect(editor.chosen.numbers).toEqual([1, 2, 3, 4]);
     things.chooseLike(footman(tree));
     expect(editor.chosen.numbers).toEqual([3, 4]);
-    editor.tools.selects = "ground";
+    editor.use("selectArea");
     things.chooseAll();
     expect(editor.chosen.area).toEqual({ left: 0, bottom: 0, right: 16, top: 16 });
     expect(editor.chosen.numbers).toEqual([]);
@@ -154,8 +151,9 @@ describe("a copy", () => {
 
   it("is of a piece of the ground with what stands on it", async () => {
     const things = await choose([]);
-    const { chosen, tools } = desk.editor;
-    tools.selects = "ground";
+    const { editor } = desk;
+    const { chosen } = editor;
+    editor.use("selectArea");
     expect(things.canCopy).toBe(false);
     const area = { left: 7, bottom: 7, right: 9, top: 9 };
     chosen.area = area;

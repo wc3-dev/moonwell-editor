@@ -5,13 +5,13 @@ import { flushSync, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { part } from "./bridge/index.ts";
 import { answered, editAUnit, type FakeCore, makeAnObject, start } from "./bridge/testing.ts";
+import { console } from "./console/index.ts";
 import { view } from "./controls/index.ts";
 import { startEditor, subjects } from "./editor.ts";
 import schema from "./settings/schemas/hotkeys.schema.json";
 import { useFolder } from "./settings/testing.ts";
 import { EditorShell } from "./shell/index.ts";
 import { aSubject, showWindow } from "./shell/testing.ts";
-import { terminal } from "./terminal/index.ts";
 import CommentBox from "./triggers/CommentBox.svelte";
 
 const map = "C:\\Maps\\Sample";
@@ -86,14 +86,14 @@ describe("the editor", () => {
     await waitFor(() => expect(button("Open map folder…").disabled).toBe(false));
     expect(button("Open map folder…").textContent).toContain("Ctrl O");
     expect(core.names[0]).toBe("settings.files");
-    await fireEvent.click(button("Menu"));
-    await screen.findByRole("menuitem", { name: "Terminal Ctrl `" });
+    await fireEvent.click(button("View"));
+    await screen.findByRole("menuitem", { name: "Show or hide the terminal Ctrl `" });
   });
 
   it("opens a map, changes a unit, undoes, redoes and saves", async () => {
     await openTheMap();
     expect(document.title).toBe(`${map} — Moonwell Editor`);
-    expect(screen.getByText("No unsaved changes")).toBeTruthy();
+    expect(screen.getByTitle("No unsaved changes")).toBeTruthy();
 
     await pickTheFootman();
     const before = life().value;
@@ -109,15 +109,15 @@ describe("the editor", () => {
 
     await fireEvent.input(life(), { target: { value: "500" } });
     await press("Enter", life());
-    await screen.findByText("● 1 object changed, not saved");
+    await screen.findByTitle("Objects");
     await waitFor(() =>
       expect(core.names.filter((each) => each === "objects.object").length).toBe(2),
     );
     expect(life().value).toBe("500");
 
     // Another map waits for what happens to the edit.
-    await fireEvent.click(button("Menu"));
-    await fireEvent.click(await screen.findByRole("menuitem", { name: "Open Folder" }));
+    await fireEvent.click(button("File"));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Open a map folder" }));
     const box = await screen.findByLabelText("The path of a map folder or archive (.w3x, .w3m)");
     await fireEvent.input(box, { target: { value: map } });
     await fireEvent.click(button("Open"));
@@ -138,7 +138,7 @@ describe("the editor", () => {
 
     await ctrl("s");
     await waitFor(() => expect(status()).toMatch(/^Saved 1 file · backup in Sample.backup\\/));
-    expect(screen.getByText("No unsaved changes")).toBeTruthy();
+    expect(screen.getByTitle("No unsaved changes")).toBeTruthy();
   });
 
   it("makes a hero from the Paladin, and deletes it", async () => {
@@ -164,7 +164,7 @@ describe("the editor", () => {
     await press("Enter", id);
     await screen.findByRole("heading", { level: 1, name: /H00X/ });
     expect(status()).toBe("Made H00X, based on Paladin");
-    expect(screen.getByText("● 1 object changed, not saved")).toBeTruthy();
+    expect(screen.getByTitle("Objects")).toBeTruthy();
 
     await press("Delete");
     await fireEvent.click(
@@ -183,7 +183,7 @@ describe("the editor", () => {
 
     window.dispatchEvent(new Event("beforeunload"));
 
-    await screen.findByText("● 1 object changed, not saved");
+    await screen.findByTitle("Objects");
   });
 
   it("says when the core is gone", async () => {
@@ -198,7 +198,7 @@ describe("the editor", () => {
 describe("the commands", () => {
   const shell = () => {
     useFolder();
-    return new EditorShell(subjects, terminal);
+    return new EditorShell(subjects, console);
   };
 
   it("have the keys that the schema and the page on the settings say", () => {
@@ -211,6 +211,25 @@ describe("the commands", () => {
       const shown = keys.map((key) => (key.includes("`") ? `\`\` ${key} \`\`` : `\`${key}\``));
       expect(row.split("|").at(-2)?.trim(), id).toBe(shown.join(", ") || "none");
     }
+  });
+
+  it("are each in a menu, but for those that only set the tool in hand", () => {
+    const tools = shell()
+      .everyCommand.filter(({ menu }) => menu === undefined)
+      .map(({ id }) => id);
+    expect(tools).toEqual([
+      ...["selectThings", "selectArea", "terrainTools", "placeDoodads", "placeUnits"],
+      ...[
+        "regionTools",
+        "cameraTools",
+        "brushSize1",
+        "brushSize2",
+        "brushSize3",
+        "brushSize5",
+        "brushSize8",
+      ],
+      ...["roundBrush", "squareBrush"],
+    ]);
   });
 
   it("have no key twice where only one of them can run", () => {
@@ -241,7 +260,7 @@ describe("a page with something typed", () => {
   async function typeAComment() {
     const [triggers, objects] = [aSubject("showTriggers", "A"), aSubject("showObjects", "B")];
     const onsend = (comment: string) => void part("triggers").setHeader({ comment });
-    triggers.page.view = view(CommentBox, { value: "", disabled: false, class: "", onsend });
+    triggers.page.stage = view(CommentBox, { value: "", disabled: false, class: "", onsend });
     objects.page.keys = ["F6"];
     const answers = { "triggers.setHeader": () => answered() };
     const shown = await showWindow(answers, undefined, [triggers, objects]);
@@ -265,7 +284,7 @@ describe("a page with something typed", () => {
   it("sends it as Svelte takes the box away, when nothing did before", async () => {
     const { shell, triggers, objects, asked } = await typeAComment();
     // What the box was given is there still, as for one that goes from a page that stays.
-    objects.page.view.props = triggers.page.view.props;
+    objects.page.stage.props = triggers.page.stage.props;
     shell.current = objects;
     flushSync();
     expect(asked("triggers.setHeader")).toEqual([{ comment: "Typed" }]);

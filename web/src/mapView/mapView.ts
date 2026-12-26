@@ -7,7 +7,7 @@ import type {
   Scene,
   TerrainChanges,
 } from "../bridge/index.ts";
-import { framed, ray, unitsPerPixel, type View, viewProjection } from "./camera.ts";
+import { eye, framed, keptIn, ray, unitsPerPixel, type View, viewProjection } from "./camera.ts";
 import { GlHost } from "./gl/host.ts";
 import { readPathing } from "./gl/overlay.ts";
 import { MapRenderer } from "./gl/renderer.ts";
@@ -20,6 +20,7 @@ import {
   heightAt,
   type Mark,
   type Outline,
+  type RegionShape,
   type Shown,
   takeOver,
 } from "./shown.ts";
@@ -54,6 +55,14 @@ export type At = { clientX: number; clientY: number };
 /** What draws: the graphics card, the processor in its place (slow), or nothing in a browser without WebGL2. */
 export type Graphics = "card" | "software" | "none";
 
+/** How the camera may move. */
+export type CameraWays = {
+  /** No further than a bit outside the map's camera bounds. */
+  limited: boolean;
+  /** Only over the map, with the game's distance and angles. */
+  locked: boolean;
+};
+
 /** The game's own camera looks down 56 degrees from 1650 away (angle of attack 304). */
 const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180 };
 /** How near the mouse must be to a camera's target to be on it, in world units. */
@@ -76,11 +85,14 @@ export class MapView {
   /** What there is besides a map as it is opened. */
   readonly #empty = {
     chosen: [],
-    marked: null,
+    faint: false,
+    marked: [],
+    drafts: [],
     ghosts: [],
     outlines: [],
   } satisfies Partial<Shown>;
   #camera: View = { x: 0, y: 0, z: 0, ...game };
+  #ways: CameraWays = { limited: true, locked: false };
   #map = "";
   #frame = 0;
   #attached = false;
@@ -220,19 +232,25 @@ export class MapView {
     return this.#shown?.things ?? new Map();
   }
 
-  /** Draws the game's selection circle around each of the things with these numbers. */
-  choose(numbers: readonly number[]): void {
+  /** Draws the game's selection circle around each of the things with these numbers, or a faint one. */
+  choose(numbers: readonly number[], faint = false): void {
+    this.#change("faint", faint);
     this.#change("chosen", numbers);
   }
 
-  /** Draws this region or camera white; null for none. */
-  mark(mark: Mark | null): void {
-    this.#change("marked", mark);
+  /** Has these regions and cameras stand out from the others. */
+  mark(marks: readonly Mark[]): void {
+    this.#change("marked", marks);
   }
 
   /** Draws things half see-through that are not on the map, as they would stand there. */
   showGhosts(things: readonly PlacedThing[]): void {
     this.#change("ghosts", things);
+  }
+
+  /** Draws regions as they would be, each in place of the one on the map with its number, all as those that stand out. */
+  draft(regions: readonly RegionShape[]): void {
+    this.#change("drafts", regions);
   }
 
   /** Draws white lines on the ground. */
@@ -245,18 +263,49 @@ export class MapView {
     return this.#camera;
   }
 
-  /** Moves the camera. It looks at the ground, whatever height it is asked to look at. */
+  /**
+   * Moves the camera, as its ways let it. It looks at the ground, whatever height it is asked to look at.
+   */
   move(to: View): void {
     const terrain = this.#shown?.terrain;
-    this.#camera = terrain ? { ...to, z: groundAt(terrain, to.x, to.y) } : to;
+    const kept = this.#kept(this.#ways.locked ? { ...to, ...game } : to);
+    this.#camera = terrain ? { ...kept, z: groundAt(terrain, kept.x, kept.y) } : kept;
     this.#host.moved();
     this.#redraw();
   }
 
+  /** Gives the camera the game's distance and angles, where it is. */
+  snap(): void {
+    this.move({ ...this.#camera, ...game });
+  }
+
+  /**
+   * How the camera may move. It goes no further than a bit outside the map's camera bounds, until that is switched off
+   * (mdlsvensson, 2026-12-25).
+   */
+  set ways(ways: CameraWays) {
+    this.#ways = ways;
+    this.move(this.#camera);
+  }
+
   /** Moves the camera over a rectangle of the map, far enough away to see all of it, but no nearer than it needs to be. */
   frame(rect: MapRect): void {
-    const to = framed(this.#camera, rect);
+    // Where the camera can look, with as much around it as shows what lies further out.
+    const { x, y } = this.#kept(framed(this.#camera, rect));
+    const across = Math.max(x - rect.left, rect.right - x);
+    const up = Math.max(y - rect.bottom, rect.top - y);
+    const around = { left: x - across, bottom: y - up, right: x + across, top: y + up };
+    const to = framed(this.#camera, around);
     this.move({ ...to, distance: Math.max(to.distance, Math.min(this.#camera.distance, near)) });
+  }
+
+  /** A view of the map as the camera may have it. Its edges are the bounds of a map whose info file has none, or none with room. */
+  #kept(view: View): View {
+    if (!this.#ways.limited) return view;
+    const camera = this.#shown?.scene.bounds?.camera;
+    const hasRoom = camera && camera.left < camera.right && camera.bottom < camera.top;
+    const bounds = hasRoom ? camera : this.edges;
+    return bounds ? keptIn(view, bounds) : view;
   }
 
   /** How many of the map's units a pixel of the page is at a point of the map, else where the camera looks; none behind it. */
@@ -312,6 +361,17 @@ export class MapView {
   /** The same, or how high the water over it is where that shows. */
   surfaceAt(x: number, y: number): number {
     return this.#shown ? heightAt(this.#shown, x, y) : 0;
+  }
+
+  /** Where the camera is. */
+  get eye(): [x: number, y: number, z: number] {
+    const [x = 0, y = 0, z = 0] = eye(this.#camera);
+    return [x, y, z];
+  }
+
+  /** Where the middle of a thing's body is; the thing's place while that is not known (see the renderer's). */
+  middleOf(thing: PlacedThing): [x: number, y: number, z: number] {
+    return this.#renderer?.middleOf(thing) ?? [thing.x, thing.y, thing.z];
   }
 
   /** Gives, for the camera as it is now, where points of the map are on the canvas in the page's pixels; null behind it. */

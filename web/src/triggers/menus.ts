@@ -18,13 +18,49 @@ import { isScript } from "../scripts/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { spotOf } from "./functions.ts";
 
-/** What the user can make: a button above the tree, and an entry of the menus. One has a command too. */
-export const newItems: { kind: TriggerItemKind; name: string; icon: Icon; command?: string }[] = [
-  { kind: "category", name: t("triggers.new.category"), icon: FolderPlus },
-  { kind: "trigger", name: t("triggers.new.trigger"), icon: Plus, command: "newTrigger" },
-  { kind: "script", name: t("triggers.new.script"), icon: FileCode },
-  { kind: "comment", name: t("triggers.new.comment"), icon: MessageSquarePlus },
-  { kind: "variable", name: t("triggers.new.variable"), icon: SquareFunction },
+/** What the user can make: a button above the tree, an entry of the menus, and a command with World Editor's key. */
+export const newItems: {
+  kind: TriggerItemKind;
+  name: string;
+  icon: Icon;
+  command: string;
+  key: string;
+}[] = [
+  {
+    kind: "category",
+    name: t("triggers.new.category"),
+    icon: FolderPlus,
+    command: "newCategory",
+    key: "Ctrl+G",
+  },
+  {
+    kind: "trigger",
+    name: t("triggers.new.trigger"),
+    icon: Plus,
+    command: "newTrigger",
+    key: "Ctrl+T",
+  },
+  {
+    kind: "script",
+    name: t("triggers.new.script"),
+    icon: FileCode,
+    command: "newScript",
+    key: "Ctrl+U",
+  },
+  {
+    kind: "comment",
+    name: t("triggers.new.comment"),
+    icon: MessageSquarePlus,
+    command: "newComment",
+    key: "Ctrl+M",
+  },
+  {
+    kind: "variable",
+    name: t("triggers.new.variable"),
+    icon: SquareFunction,
+    command: "newVariable",
+    key: "Ctrl+L",
+  },
 ];
 
 /** The commands that add a function of a kind to the trigger selected. */
@@ -40,7 +76,7 @@ function making(editor: TriggerEditor): MenuItem[] {
   const off = editor.readOnly;
   return newItems.map(({ kind, name, command }) => ({
     name,
-    note: command && editor.keyOf(command),
+    note: editor.keyOf(command),
     off,
     run: () => editor.add(kind),
   }));

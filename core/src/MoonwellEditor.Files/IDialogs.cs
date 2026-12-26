@@ -11,6 +11,11 @@ public interface IDialogs
 
     /// <summary>Asks for a map archive (<c>.w3x</c>, <c>.w3m</c>), with a text that says so.</summary>
     string? AskArchive(string text);
+
+    /// <summary>
+    /// Asks where a new map goes, with a text that says so, and before an archive that is there already is replaced.
+    /// </summary>
+    MapPlace? AskNewMap(string text);
 }
 
 /// <summary>Why a message that asks the user for a path is refused.</summary>

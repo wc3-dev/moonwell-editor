@@ -3,6 +3,7 @@ import {
   type CornerArea,
   groundRules,
   type PlacedThing,
+  type RegionMark,
   type Scene,
   type ThingKind,
 } from "../bridge/index.ts";
@@ -45,6 +46,59 @@ export function thingsInBox(
       return across >= 0 && across <= width && down >= 0 && down <= height;
     })
     .map(({ number }) => number);
+}
+
+/** How long the pieces are that a region's edge is looked at in, which goes up and down with the ground, and how many there are at most. */
+const edgePiece = { least: tileSize, most: 64 };
+
+/**
+ * The numbers of the regions whose edges a box touches or holds. One drawn wholly inside a region is for what lies in there.
+ * @param onView Where a point of the ground is on the view; null behind the camera.
+ */
+export function regionsInBox(
+  regions: readonly RegionMark[],
+  box: Box,
+  onView: (x: number, y: number) => [number, number] | null,
+): number[] {
+  const touches = ({ left, bottom, right, top }: RegionMark): boolean => {
+    const corners = rectangle([left, bottom, right, top]);
+    return corners.some(([fromX, fromY], index) => {
+      const [toX, toY] = corners[(index + 1) % corners.length] ?? [fromX, fromY];
+      const length = Math.hypot(toX - fromX, toY - fromY);
+      const pieces = Math.min(Math.ceil(length / edgePiece.least), edgePiece.most) || 1;
+      const ends = Array.from({ length: pieces + 1 }, (_, at) =>
+        onView(fromX + ((toX - fromX) * at) / pieces, fromY + ((toY - fromY) * at) / pieces),
+      );
+      return ends.some((end, at) => {
+        const before = ends[at - 1];
+        return !!end && !!before && crosses(before, end, box);
+      });
+    });
+  };
+  return regions.filter(touches).map(({ number }) => number);
+}
+
+/** Whether some of a line lies in a box: what is left of it once each side of the box has cut it off. */
+function crosses(
+  from: readonly [number, number],
+  to: readonly [number, number],
+  { left, top, width, height }: Box,
+): boolean {
+  let [first, last] = [0, 1];
+  for (const [start, end, least, most] of [
+    [from[0], to[0], left, left + width],
+    [from[1], to[1], top, top + height],
+  ] as const) {
+    const along = end - start;
+    if (along === 0) {
+      if (start < least || start > most) return false;
+      continue;
+    }
+    const [one, other] = [(least - start) / along, (most - start) / along];
+    first = Math.max(first, Math.min(one, other));
+    last = Math.min(last, Math.max(one, other));
+  }
+  return first <= last;
 }
 
 /** The corners between two points of the map, both ends in it, kept to the map. */

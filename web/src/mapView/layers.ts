@@ -24,6 +24,8 @@ export type Layers = {
   /** The camera bounds and playable area outlines. */
   bounds: boolean;
   grid: GridSize;
+  /** The colour of its lines, 0xRRGGBB. */
+  gridColor: number;
   pathing: PathingView;
 };
 
@@ -40,5 +42,6 @@ export const allLayers: Layers = {
   fog: false,
   bounds: false,
   grid: "none",
+  gridColor: 0xffffff,
   pathing: "none",
 };

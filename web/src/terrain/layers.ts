@@ -31,16 +31,30 @@ export function nextPathing(layers: Layers): Layers {
   return { ...layers, pathing: after(pathings, layers.pathing) };
 }
 
+/** The layers with the ground's next look, in turn: as it is, as lines, and none. */
+export function nextTerrain(layers: Layers): Layers {
+  const { terrain, wireframe } = layers;
+  if (!terrain) return { ...layers, terrain: true, wireframe: false };
+  return wireframe
+    ? { ...layers, terrain: false, wireframe: false }
+    : { ...layers, wireframe: true };
+}
+
+/** The layers with the pathing of ships on, or none. */
+export function navalSwitched(layers: Layers): Layers {
+  return { ...layers, pathing: layers.pathing === "naval" ? "none" : "naval" };
+}
+
 /** The layers with one switched on or off. */
 export function switched(layers: Layers, layer: Switch): Layers {
   return { ...layers, [layer]: !layers[layer] };
 }
 
-/** The layers with a kind of placed thing switched on or off. */
-export function kindSwitched(layers: Layers, kind: ThingKind): Layers {
-  const kinds = new Set(layers.kinds);
-  if (!kinds.delete(kind)) kinds.add(kind);
-  return { ...layers, kinds };
+/** The layers with some kinds of placed things switched together: off while any of them shows, else on. */
+export function kindsSwitched(layers: Layers, ...some: ThingKind[]): Layers {
+  const others = new Set([...layers.kinds].filter((kind) => !some.includes(kind)));
+  const showed = others.size < layers.kinds.size;
+  return { ...layers, kinds: showed ? others : new Set([...others, ...some]) };
 }
 
 function after<Choice>(all: readonly { of: Choice }[], now: Choice): Choice {

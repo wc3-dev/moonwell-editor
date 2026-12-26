@@ -4,8 +4,7 @@
  */
 import { type ThingKind, type TreeEntry, thingRules } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
-import { fullName, iconPath, type Listed } from "../lists/index.ts";
-import type { Listing } from "./parts/PickList.svelte";
+import { fullName, iconPath, type Listed, type Listing } from "../lists/index.ts";
 
 /** The item classes in the game's order, each with the letter its random ids have. The last is any of them. */
 export const itemClasses = [

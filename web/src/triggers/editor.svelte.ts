@@ -10,6 +10,7 @@ import {
   type FunctionView,
   type MapInfo,
   type ParameterChoices,
+  type ParameterView,
   part,
   type TreeItem,
   type TriggerItemKind,
@@ -18,28 +19,60 @@ import {
   type TriggerView,
   type VariableInput,
 } from "../bridge/index.ts";
-import type { MenuItem, MenuPlace, Shell } from "../controls/index.ts";
+import { type MenuItem, type MenuPlace, type Shell, t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import type { ScriptEditor } from "../scripts/index.ts";
-import { FunctionActions } from "./functionActions.ts";
+import { FunctionDrag } from "./drag.svelte.ts";
+import { blockPlace, FunctionActions } from "./functionActions.ts";
+import { functionWith, parametersOf } from "./functions.ts";
 import type { View } from "./layout.ts";
+import { listNames } from "./looks.ts";
 import { actedOn, type TreeRow, treeRows, type Zone } from "./tree.ts";
+import { ChosenVariable } from "./variable.svelte.ts";
 
 const messages = part("triggers");
 
-/** A dialog of the page, by what it is for. One is open at a time. */
-export type Dialog = {
-  /** The place that a function is picked for. */
-  adding?: { trigger: number; kind: FunctionKind; place: FunctionPlace };
-  /** The function that another is picked in place of. */
-  changing?: { trigger: number; function: FunctionView };
-  /** The parameters that are open, each inside the one before it. */
-  parameters?: { trigger: number; paths: string[] };
-  /** The id of the variable that shows. */
-  variable?: number;
-  /** The item it asks whether to delete. */
-  deleting?: TreeItem;
+/** The kinds of function that a trigger has lists of. */
+export type ListKind = Exclude<FunctionKind, "call">;
+
+/** The place that the user asked for a function at. The functions it names go by their ids, as others can come before them. */
+export type AskedGoal = {
+  trigger: number;
+  /** The function in whose block it goes; null for the trigger's own list. */
+  parent: number | null;
+  branch: number;
+  /** The function that it takes the place of; null for none. */
+  changes: number | null;
 };
+
+/** Where the function picked on the shelf goes. */
+export type Goal = {
+  trigger: number;
+  /** What the shelf calls the place, or the function that is changed. */
+  name: string;
+  place: FunctionPlace;
+  /** The path of the function that it takes the place of; null for none. */
+  changes: string | null;
+};
+
+/** The parameter that is open, with what it is in. */
+export type OpenParameter = {
+  trigger: number;
+  /** The parameter itself. */
+  held: ParameterView;
+  /** The function it is one of. */
+  function: FunctionView;
+  /** The function on the card and the parameters around it, the outermost first. */
+  around: { name: string; path: string }[];
+};
+
+/** What the shelf shows: the functions of a kind that a category and the text typed find, and the one chosen. */
+class Offer {
+  kind = $state<ListKind>("action");
+  category = $state("");
+  text = $state("");
+  name = $state("");
+}
 
 /** What the page keeps of one map while it is open. It has no `$derived`, which would end with the page that read it first. */
 class Here {
@@ -55,7 +88,13 @@ class Here {
   commenting = $state<Record<number, boolean>>({});
   /** The blocks of functions the user closed, each by the function's id and its own number: `12 1`. */
   closed = $state<Record<string, boolean>>({});
-  dialog = $state.raw<Dialog>({});
+  readonly offer = new Offer();
+  /** Where the user asked for a function; null for at the end of the trigger selected. */
+  goal = $state.raw<AskedGoal | null>(null);
+  /** The parameter that is open: the function on the card, by its id, and the path from there. Null for none. */
+  parameter = $state.raw<{ trigger: number; function: number; path: string } | null>(null);
+  /** The item it asks whether to delete. */
+  deleting = $state.raw<TreeItem | null>(null);
   menu = $state.raw<{ items: MenuItem[]; at: MenuPlace } | null>(null);
   /** The item whose name is in a box to change, in its row or on its card, which clicking away does not change. */
   renaming = $state.raw<{ id: number; zone: Zone } | null>(null);
@@ -65,6 +104,8 @@ class Here {
   moved = $state.raw<Map<number, CardPlace> | null>(null);
   /** A card the grid is to bring into view. */
   flyTo = $state.raw<number | null>(null);
+  /** The id of a function that the grid is to bring into view on its card. */
+  reveals = $state.raw<number | null>(null);
   /** How the grid of each category was left. */
   readonly views = new Map<number, { view: View; columns: number }>();
 }
@@ -76,6 +117,13 @@ export type Shown = { category: number; cards: CardView[] };
 export class TriggerEditor {
   readonly lists: ObjectLists;
   readonly functions = new FunctionActions(this);
+  readonly variable = new ChosenVariable(this);
+  /** Dragging a function, from a card or from the shelf. */
+  readonly drag = new FunctionDrag(this);
+  /** Whether the user asked to pick a function, until the shelf has the cursor in its box. */
+  asksFunction = $state(false);
+  /** Whether the user asked for a value, until the inspector has the cursor in its box. */
+  asksValue = $state(false);
   readonly #shell: Shell;
   readonly #scripts: ScriptEditor;
   readonly #catalogs: FromMap<object, CatalogView>;
@@ -135,6 +183,38 @@ export class TriggerEditor {
     treeRows(this.tree?.items ?? [], this.isOpen, this.here.filter),
   );
 
+  /** Where the function picked on the shelf goes; null while nothing takes one. */
+  readonly goal: Goal | null = $derived.by(() => {
+    const trigger = this.trigger && this.triggerOf(this.trigger.id);
+    if (!trigger) return null;
+    const { id, name } = trigger;
+    const { goal: asked, offer } = this.here;
+    const last = { trigger: id, place: {}, changes: null };
+    if (asked?.trigger !== id) return { ...last, name: crumbs(name, listNames[offer.kind]) };
+    const changed = functionWith(trigger, asked.changes ?? -1);
+    if (changed) return { ...last, name: crumbs(name, changed.title), changes: changed.path };
+    const parent = functionWith(trigger, asked.parent ?? -1);
+    const block = parent?.blocks.find(({ branch }) => branch === asked.branch);
+    if (!parent || !block) return { ...last, name: crumbs(name, listNames[offer.kind]) };
+    return {
+      ...last,
+      name: crumbs(name, parent.title, block.title),
+      place: blockPlace(parent, block),
+    };
+  });
+
+  /**
+   * The parameter that is open, or the one around it when an undo took the function away that it was one of. Null for none: it
+   * goes with its function.
+   */
+  readonly parameter: OpenParameter | null = $derived.by(() => {
+    const open = this.here.parameter;
+    const trigger = this.triggerOf(open?.trigger ?? -1);
+    const function_ = trigger && functionWith(trigger, open?.function ?? -1);
+    if (!open || !function_ || this.item?.id !== trigger.id) return null;
+    return openIn(trigger.id, function_, open.path);
+  });
+
   constructor(shell: Shell, lists: ObjectLists, scripts: ScriptEditor) {
     this.#shell = shell;
     this.lists = lists;
@@ -193,11 +273,6 @@ export class TriggerEditor {
     return this.#choices.problem({ trigger, path });
   }
 
-  /** Whether the core has said what it can be set to, or why it cannot. */
-  knowsChoices(trigger: number, path: string): boolean {
-    return this.choicesOf(trigger, path) !== null || this.choicesProblem(trigger, path) !== "";
-  }
-
   /** Shows a short message in the status bar. */
   warn(text: string): void {
     this.#shell.say(text, { warn: true });
@@ -230,6 +305,7 @@ export class TriggerEditor {
     const item = this.itemOf(id);
     if (!item) return;
     const { here } = this;
+    if (id !== here.selected?.id) this.#leave();
     here.selected = { id, category: item.kind === "category" ? id : item.parent };
     let around = this.itemOf(item.parent ?? -1);
     while (around && around.kind !== "root") {
@@ -238,6 +314,13 @@ export class TriggerEditor {
     }
     if (fly && this.category !== id) here.flyTo = id;
   };
+
+  /** What was open of the item selected, or asked for in it, is not when the user comes back to it. */
+  #leave(): void {
+    this.here.goal = null;
+    this.here.parameter = null;
+    this.asksValue = false;
+  }
 
   /** Lets go of the card selected: the category that shows is selected then. */
   readonly letGo = (): void => {
@@ -257,6 +340,13 @@ export class TriggerEditor {
   /** The trigger selected, which a new event, condition or action goes to; null for none that takes them. */
   get trigger(): TreeItem | null {
     return this.item?.kind === "trigger" && !this.readOnly ? this.item : null;
+  }
+
+  /** The trigger or script selected when it has such a switch, as its card shows; null for none. */
+  switchable(option: "enabled" | "initiallyOn"): TriggerView | null {
+    const trigger = this.item && !this.readOnly ? this.triggerOf(this.item.id) : null;
+    if (!trigger || trigger.kind === "comment") return null;
+    return option === "initiallyOn" && trigger.kind === "script" ? null : trigger;
   }
 
   // The tree's items.
@@ -314,17 +404,13 @@ export class TriggerEditor {
   }
 
   askDelete(item: TreeItem): void {
-    this.here.dialog = { deleting: item };
+    this.here.deleting = item;
   }
 
   async delete({ id }: TreeItem): Promise<void> {
-    this.closeDialog();
+    this.here.deleting = null;
     await this.edit(messages.delete({ id }));
   }
-
-  readonly closeDialog = (): void => {
-    this.here.dialog = {};
-  };
 
   /** Moves an item to a place of a category, which opens. */
   async move(id: number, parent: number, index: number): Promise<void> {
@@ -346,11 +432,6 @@ export class TriggerEditor {
   /** Changes the map's own script, or the comment on it. */
   setHeader(change: { comment?: string; code?: string }): Promise<boolean> {
     return this.edit(messages.setHeader(change));
-  }
-
-  /** Changes a variable. Gives why it was refused, or null. */
-  setVariable(id: number, variable: VariableInput): Promise<string | null> {
-    return this.done(messages.setVariable({ id, variable }));
   }
 
   // The cards' places.
@@ -394,10 +475,42 @@ export class TriggerEditor {
     return this.#shell.pick;
   }
 
+  /** Brings the shelf back when it is folded away, with the cursor in its box. */
+  askFunction(): void {
+    this.#shell.unfold("shelf");
+    this.asksFunction = true;
+  }
+
+  /** Brings the inspector back when it is folded away, with the cursor in its first value. */
+  askValue(): void {
+    this.#shell.unfold("inspector");
+    this.asksValue = true;
+  }
+
   /** The first key of a command, as a menu shows it. */
   keyOf(command: string): string {
     return this.#shell.keyOf(command);
   }
+}
+
+const crumbs = (...names: string[]) => names.join(" › ");
+
+/** The innermost parameter that a function still has on the way along a path, which starts after the function's own. */
+function openIn(trigger: number, function_: FunctionView, path: string): OpenParameter | null {
+  const around = [{ name: function_.title, path: "" }];
+  let open: OpenParameter | null = null;
+  let at = function_.path;
+  let [holder, parameters] = [function_, parametersOf(function_)];
+  for (const step of path.split("/")) {
+    at = `${at}/${step}`;
+    const held = parameters.find((each) => each.path === at);
+    if (!held) break;
+    open = { trigger, held, function: holder, around: [...around] };
+    around.push({ name: held.name || t("triggers.parameter.index"), path: at });
+    if (held.function) [holder, parameters] = [held.function, parametersOf(held.function)];
+    else parameters = held.index ? [held.index] : [];
+  }
+  return open;
 }
 
 function withPlaces(cards: CardView[], moved: Map<number, CardPlace> | null): CardView[] {

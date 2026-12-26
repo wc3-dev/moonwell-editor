@@ -33,6 +33,13 @@ const { path, title, enabled, sentence, blocks } = $derived(function_);
 // What holds others and has no parameter says no more in its sentence than in its title.
 const says = $derived(blocks.length === 0 || sentence.some(({ parameter }) => parameter));
 
+/** The path of its parameter that is open in the inspector, or that has the open one inside it; "" for none. */
+const open = $derived.by(() => {
+  const { parameter } = editor;
+  if (here.parameter?.function !== function_.id || !parameter) return "";
+  return parameter.around[1]?.path ?? parameter.held.path;
+});
+
 function openMenu(event: MouseEvent, items: MenuItem[]): void {
   event.preventDefault();
   event.stopPropagation();
@@ -47,6 +54,7 @@ function openMenu(event: MouseEvent, items: MenuItem[]): void {
   class:shadow-[0_2px_0_var(--accent-normal)]={drag.goesTo(id, `${path} after`)}
   role="group"
   aria-label={title}
+  data-function={function_.id}
   oncontextmenu={(event) => openMenu(event, functionMenu(editor, trigger, function_))}
   ondragover={(event) => drag.overFunction(event, trigger, function_)}
 >
@@ -70,12 +78,15 @@ function openMenu(event: MouseEvent, items: MenuItem[]): void {
         {#if parameter}
           <button
             type="button"
-            class="mx-px max-w-full rounded-[4px] border bg-raised px-[5px] text-left text-mono leading-[16px] enabled:hover:border-accent {parameter.kind ===
+            class="mx-px max-w-full rounded-[4px] border bg-raised px-[5px] text-left text-mono leading-[16px] outline-accent enabled:hover:border-accent {parameter.kind ===
             'none'
               ? 'border-warning text-warning'
               : 'border-line text-normal'}"
+            class:outline={open === parameter.path}
             disabled={readOnly}
-            onclick={() => functions.openParameter(id, parameter.path)}>{text}</button
+            aria-pressed={open === parameter.path}
+            data-parameter="{id} {parameter.path}"
+            onclick={() => functions.openParameter(id, function_, parameter.path)}>{text}</button
           >
         {:else}{text}{/if}
       {/each}

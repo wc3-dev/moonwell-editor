@@ -149,7 +149,7 @@ const step = (15 * Math.PI) / 180;
 /**
  * The view after a numpad key (`event.code`), as Blender's: 1, 3 and 7 look from the front (north), the right and the
  * top, with Ctrl from the opposite side; 4, 6, 8 and 2 orbit by 15 degrees, with Ctrl pan; 9 turns to the other side;
- * + and - zoom. Null for any other key.
+ * + and - zoom, but not with Ctrl. Null for any other key.
  */
 export function numpadView(view: View, code: string, ctrl: boolean): View | null {
   const pan = view.distance * 0.1;
@@ -171,12 +171,22 @@ export function numpadView(view: View, code: string, ctrl: boolean): View | null
     case "Numpad9":
       return { ...view, yaw: view.yaw + Math.PI };
     case "NumpadAdd":
-      return zoomed(view, 1);
+      return ctrl ? null : zoomed(view, 1);
     case "NumpadSubtract":
-      return zoomed(view, -1);
+      return ctrl ? null : zoomed(view, -1);
     default:
       return null;
   }
+}
+
+/** How far outside the map's camera bounds the camera may look: just past the playable area's edge in most maps. */
+const outside = 512;
+
+/** The view looking at the nearest point that is in some bounds, or a bit outside them. */
+export function keptIn(view: View, { left, bottom, right, top }: MapRect): View {
+  const kept = (at: number, least: number, most: number) =>
+    Math.min(Math.max(at, least - outside), most + outside);
+  return { ...view, x: kept(view.x, left, right), y: kept(view.y, bottom, top) };
 }
 
 /** The view looking at the middle of a rectangle from far enough to see all of it, its angles kept (Blender's Home). */

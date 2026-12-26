@@ -3,7 +3,7 @@
 import X from "@lucide/svelte/icons/x";
 import { untrack } from "svelte";
 import type { Kind } from "../../bridge/index.ts";
-import { IconButton, t } from "../../controls/index.ts";
+import { boxLook, IconButton, t } from "../../controls/index.ts";
 import {
   fullName,
   iconPath,
@@ -12,7 +12,6 @@ import {
   ObjectPicker,
   Picture,
 } from "../../lists/index.ts";
-import { boxLook } from "./box.ts";
 
 type Props = {
   lists: ObjectLists;

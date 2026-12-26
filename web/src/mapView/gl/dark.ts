@@ -8,6 +8,8 @@
  * up to a cell off, by where in its four tiles it is. Where two such blocks meet, both have the mean of their last cells.
  * A cliff's model takes all its shade from one block, the last cells' going on past the edge (a ramp's side lies over two).
  * Classic's water is darkened by its corners instead (see water.ts).
+ * Things in the dark keep as much of their own colour as the ground does, but get none of the fog's, as what blends would add
+ * it to what is behind; the particles of the shore were measured so in 3.0.1, and the rest shows as dark (mdlsvensson, 2026-12-25).
  * HD shows no baked shadows, and outside takes the light away, the water's too: all of it, or nearly all in a map whose
  * options have masked areas partially visible. It blends between the cells' middles all over the map, by way of the
  * fog of war's light halfway (measured in 3.0.1 on twelve maps).
@@ -111,7 +113,7 @@ const vector = (parts: readonly number[]) => `vec${parts.length}(${parts.join(",
 
 /**
  * `vec2 darkAt(vec3 world)`: how deep in a baked shadow, and how dark, a point is, 0 to 1;
- * `vec3 darkened(vec3 rgb, vec3 world)`: a surface's colour there as Classic darkens it;
+ * `vec3 darkened(vec3 rgb, vec3 world)`: a surface's colour there as Classic darkens it, and `thingDarkened` a thing's;
  * `vec3 outside(vec3 light, vec3 world)`, `waterOutside`, `thingOutside`: the ground's, the water's and a thing's linear light
  * there in HD, `float inDark(vec3 world)` how dark it is.
  */
@@ -135,6 +137,9 @@ vec3 darkened(vec3 rgb, vec3 world) {
   vec2 state = mix(mix(vec2(1.0, 0.0), ${vector(states.shadow)}, dark.x),
     mix(${vector(states.dark)}, ${vector(states.darkShadow)}, dark.x), dark.y);
   return rgb * state.x + vec3(${fogColor.map((part) => part.toFixed(4)).join(", ")}) * state.y;
+}
+vec3 thingDarkened(vec3 rgb, vec3 world) {
+  return rgb * mix(1.0, ${states.dark[0]}, darkAt(world).y);
 }
 float inDark(vec3 world) {
   return texture(darkMap, (world.xy - darkOrigin) / ${cellSize}.0 / darkCells).g * darkShown.y;

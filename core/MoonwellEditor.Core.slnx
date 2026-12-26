@@ -6,6 +6,7 @@
     <Project Path="src/MoonwellEditor.MapScript/MoonwellEditor.MapScript.csproj" />
     <Project Path="src/MoonwellEditor.MapTriggers/MoonwellEditor.MapTriggers.csproj" />
     <Project Path="src/MoonwellEditor.Objects/MoonwellEditor.Objects.csproj" />
+    <Project Path="src/MoonwellEditor.Play/MoonwellEditor.Play.csproj" />
     <Project Path="src/MoonwellEditor.Session/MoonwellEditor.Session.csproj" />
     <Project Path="src/MoonwellEditor.Settings/MoonwellEditor.Settings.csproj" />
     <Project Path="src/MoonwellEditor.Terminal/MoonwellEditor.Terminal.csproj" />
@@ -22,6 +23,7 @@
     <Project Path="tests/MoonwellEditor.MapScript.Tests/MoonwellEditor.MapScript.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.MapTriggers.Tests/MoonwellEditor.MapTriggers.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.Objects.Tests/MoonwellEditor.Objects.Tests.csproj" />
+    <Project Path="tests/MoonwellEditor.Play.Tests/MoonwellEditor.Play.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.Session.Tests/MoonwellEditor.Session.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.Settings.Tests/MoonwellEditor.Settings.Tests.csproj" />
     <Project Path="tests/MoonwellEditor.Terminal.Tests/MoonwellEditor.Terminal.Tests.csproj" />

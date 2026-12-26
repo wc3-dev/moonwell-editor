@@ -17,12 +17,12 @@ describe("t", () => {
   });
 
   it("fills the placeholders from the values", () => {
-    expect(t("header.withKey", { name: "Undo", key: "Ctrl Z" })).toBe("Undo (Ctrl Z)");
+    expect(t("topBar.withKey", { name: "Undo", key: "Ctrl Z" })).toBe("Undo (Ctrl Z)");
   });
 
   it("leaves a placeholder with no value as written", () => {
-    expect(t("header.withKey", { name: "Undo" })).toBe("Undo ({key})");
-    expect(t("header.withKey")).toBe("{name} ({key})");
+    expect(t("topBar.withKey", { name: "Undo" })).toBe("Undo ({key})");
+    expect(t("topBar.withKey")).toBe("{name} ({key})");
   });
 
   it("does not fill a value's own braces again", () => {

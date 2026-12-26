@@ -1,4 +1,5 @@
 /** For the terrain's tests: the editor over a core with a small flat map, and a mouse whose place on the page is that on the map. */
+import { render, screen, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { expect, vi } from "vitest";
 import {
@@ -18,6 +19,12 @@ import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
 import type { OpenMap, Shell } from "../controls/index.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { cameraMark, footman, regionMark, terrainBytes } from "../mapView/testing.ts";
+import TerrainContents from "./contents/TerrainContents.svelte";
+import TerrainInspector from "./inspector/TerrainInspector.svelte";
+import { sharedBy } from "./inspector/testing.ts";
+import TerrainShelf from "./shelf/TerrainShelf.svelte";
+import TerrainStage from "./TerrainStage.svelte";
+import TerrainToolbar from "./TerrainToolbar.svelte";
 import { TerrainEditor } from "./terrain.svelte.ts";
 
 type Answer = ReturnType<typeof answered>;
@@ -74,6 +81,7 @@ export async function openTerrain(given: Given = {}) {
     ground: 1,
     ...side,
     tileset: "L",
+    tilesetName: "Lordaeron Summer",
     textures: [],
     cliffs: [],
     regions,
@@ -97,6 +105,9 @@ export async function openTerrain(given: Given = {}) {
     "terrain.players": () => answered([{ number: 0, name: "Player 1" }]),
     "terrain.weathers": () => answered([]),
     "terrain.sounds": () => answered([]),
+    "terrain.tables": () => answered({ items: [], groups: [] }),
+    "terrain.properties": ({ numbers }: { numbers: number[] }) =>
+      answered(sharedBy(things.filter(({ number }) => numbers.includes(number)))),
     "objects.tree": ({ kind }: { kind: Kind }) => answered(given.objects?.[kind] ?? []),
     ...given.answers,
   };
@@ -120,10 +131,14 @@ export async function openTerrain(given: Given = {}) {
     get map() {
       return open.map;
     },
+    problems: [],
+    warnings: [],
+    facts: [{ name: "Name", value: "Sample" }],
     say: (text) => said.push(text),
     keyOf: () => "",
     visit: () => {},
     show: () => {},
+    unfold: () => {},
     pick: null,
     showObject: (kind, id) => shown.push([kind, id]),
   };
@@ -217,3 +232,19 @@ class Opened {
     this.state = state;
   }
 }
+
+/** Shows the areas of the page over a desk. */
+export function showAreas({ editor, lists, shell }: Desk): void {
+  render(TerrainToolbar, { editor, shell });
+  render(TerrainContents, { editor, lists, shell });
+  render(TerrainStage, { editor, lists, shell });
+  render(TerrainShelf, { editor, lists });
+  render(TerrainInspector, { editor, lists, shell });
+}
+
+/** An area of the page, by its name for screen readers. */
+export const areas = {
+  contents: () => within(screen.getByRole("complementary", { name: "What the map has" })),
+  shelf: () => within(screen.getByRole("region", { name: /settings and choices$/ })),
+  inspector: () => within(screen.getByRole("complementary", { name: "What is chosen" })),
+};

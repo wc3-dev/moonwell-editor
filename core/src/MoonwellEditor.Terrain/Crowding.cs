@@ -1,0 +1,172 @@
+using System.Numerics;
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.TerrainRules;
+using War3Net.Build.Widget;
+
+namespace MoonwellEditor.Terrain;
+
+/// <summary>
+/// What stands on a part of the map and takes up room there (<see cref="Body"/>), to find what a thing would stand in. The page
+/// has the same rule, to show where there is room (<c>terrain/room.ts</c>).
+/// </summary>
+internal sealed class Crowding
+{
+    // The side of the squares the things are kept in, so that only those near one are looked at.
+    private const float Square = 512f;
+
+    // No body reaches further than this from where it stands: the largest texture of the game is 32 cells across.
+    private const float Furthest = 1024f;
+
+    private readonly TerrainState _state;
+    private readonly PlacedThings _drawn;
+    private readonly Dictionary<(int X, int Y), List<PlacedThing>> _squares = [];
+
+    /// <summary>What stands near some places.</summary>
+    /// <param name="state">The map's terrain.</param>
+    /// <param name="places">The places.</param>
+    /// <param name="besides">The numbers of the things that do not count.</param>
+    public Crowding(TerrainState state, IReadOnlyCollection<Vector2> places, IReadOnlySet<int>? besides = null)
+    {
+        _state = state;
+        _drawn = new PlacedThings(state.LooksIn(GraphicsMode.Sd), null, null);
+        if (places.Count == 0)
+        {
+            return;
+        }
+
+        var reach = new Vector2(2 * Furthest);
+        var (least, most) = (places.Aggregate(Vector2.Min) - reach, places.Aggregate(Vector2.Max) + reach);
+        foreach (var (number, thing) in state.Things.All)
+        {
+            var at = ThingEdits.PlaceOf(thing);
+            if (at.X >= least.X && at.Y >= least.Y && at.X <= most.X && at.Y <= most.Y && besides?.Contains(number) != true)
+            {
+                Add(number, thing);
+            }
+        }
+    }
+
+    /// <summary>Counts one more thing.</summary>
+    public void Add(int number, WidgetData thing)
+    {
+        var placed = _drawn.Of(number, thing);
+        if (placed.Body != null)
+        {
+            var square = SquareOf(placed.X, placed.Y);
+            if (!_squares.TryGetValue(square, out var things))
+            {
+                _squares[square] = things = [];
+            }
+
+            things.Add(placed);
+        }
+    }
+
+    /// <summary>The numbers of those that a thing stands in.</summary>
+    public IEnumerable<int> Under(WidgetData thing)
+    {
+        var placed = _drawn.Of(0, thing);
+        if (placed.Body == null)
+        {
+            yield break;
+        }
+
+        var (left, bottom) = SquareOf(placed.X - Furthest, placed.Y - Furthest);
+        var (right, top) = SquareOf(placed.X + Furthest, placed.Y + Furthest);
+        for (var y = bottom; y <= top; y++)
+        {
+            for (var x = left; x <= right; x++)
+            {
+                foreach (var other in _squares.GetValueOrDefault((x, y)) ?? [])
+                {
+                    if (Meet(placed, other))
+                    {
+                        yield return other.Number;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether some things that were changed stand in others now that they did not stand in before. What a map's maker has put into
+    /// each other can be moved on.
+    /// </summary>
+    /// <param name="state">The map's terrain, with the change.</param>
+    /// <param name="before">The things as they were, by their numbers.</param>
+    public static bool Came(TerrainState state, IReadOnlyDictionary<int, WidgetData> before)
+    {
+        var now = before.Keys.ToDictionary(number => number, state.Need);
+        var others = new Crowding(
+            state, [.. before.Values.Concat(now.Values).Select(ThingEdits.PlaceOf)], before.Keys.ToHashSet());
+        return now.Any(thing => others.Under(thing.Value).Except(others.Under(before[thing.Key])).Any());
+    }
+
+    private static (int X, int Y) SquareOf(float x, float y) => ((int)MathF.Floor(x / Square), (int)MathF.Floor(y / Square));
+
+    private bool Meet(PlacedThing one, PlacedThing other) => (one.Body!.Across > 0, other.Body!.Across > 0) switch
+    {
+        (true, true) => Meet(Lie(one), one.Body, Lie(other), other.Body),
+        (true, false) => Meet(other, Lie(one), one.Body),
+        (false, true) => Meet(one, Lie(other), other.Body),
+        _ => one.Body.Air == other.Body.Air
+            && Vector2.Distance(new Vector2(one.X, one.Y), new Vector2(other.X, other.Y)) < one.Body.Radius + other.Body.Radius,
+    };
+
+    // Two textures.
+    private static bool Meet(PictureLie one, Body body, PictureLie other, Body otherBody)
+    {
+        for (var y = Math.Max(one.Bottom, other.Bottom); y < Math.Min(one.Bottom + one.Up, other.Bottom + other.Up); y++)
+        {
+            for (var x = Math.Max(one.Left, other.Left); x < Math.Min(one.Left + one.Across, other.Left + other.Across); x++)
+            {
+                if (Cell(one, body, x, y) != '0' && Cell(other, otherBody, x, y) != '0')
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // A unit's circle and a texture.
+    private bool Meet(PlacedThing unit, PictureLie lie, Body body)
+    {
+        if (unit.Body!.Air)
+        {
+            return false;
+        }
+
+        var side = (float)PathingRules.CellSize;
+        var terrain = _state.NeedGround().Terrain;
+        var (at, radius) = (new Vector2(unit.X - terrain.Left, unit.Y - terrain.Bottom), unit.Body.Radius);
+        for (var y = Math.Max(lie.Bottom, (int)MathF.Floor((at.Y - radius) / side)); y < lie.Bottom + lie.Up && y * side < at.Y + radius; y++)
+        {
+            for (var x = Math.Max(lie.Left, (int)MathF.Floor((at.X - radius) / side)); x < lie.Left + lie.Across && x * side < at.X + radius; x++)
+            {
+                var corner = new Vector2(x, y) * side;
+                if (Cell(lie, body, x, y) == '2'
+                    && Vector2.Distance(at, Vector2.Clamp(at, corner, corner + new Vector2(side))) < radius)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static char Cell(PictureLie lie, Body body, int x, int y)
+    {
+        var (column, row) = lie.PixelAt(x, y);
+        return body.Cells[(row * body.Across) + column];
+    }
+
+    private PictureLie Lie(PlacedThing thing)
+    {
+        var terrain = _state.NeedGround().Terrain;
+        return PictureLie.Of(
+            thing.Body!.Across, thing.Body.Up, thing.X - terrain.Left, thing.Y - terrain.Bottom, thing.Facing);
+    }
+}

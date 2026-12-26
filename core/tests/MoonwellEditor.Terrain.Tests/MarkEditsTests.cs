@@ -47,6 +47,31 @@ public sealed class MarkEditsTests
         drawn.AssertWhole();
     }
 
+    [Fact]
+    public void Several_regions_move_equally_far_and_get_a_colour_in_one_edit()
+    {
+        using var map = Small();
+        RegionMark Region(int number) => RegionMark.Of(map.Terrain.State.Regions).Single(region => region.Number == number);
+        (float, float, float, float) Edges(int number) => Region(number) is var at ? (at.Left, at.Bottom, at.Right, at.Top) : default;
+        var one = map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64)));
+        var two = map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 96, Bottom: 0, Right: 192, Top: 64, Color: 0x123456)));
+
+        // Half a cell more than one to the right would be rounded one way for some edges and the other for the rest.
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionsArgs([one, two], X: 48, Y: -32)));
+        Assert.Equal(((64f, -32f, 128f, 32f), (160f, -32f, 256f, 32f)), (Edges(one), Edges(two)));
+        Assert.Equal(0x123456, Region(two).Color);
+
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionsArgs([one, two], Color: 0xABCDEF)));
+        Assert.Equal((0xABCDEF, 0xABCDEF, 64f), (Region(one).Color, Region(two).Color, Region(one).Left));
+
+        var refused = Assert.Throws<RefusedException>(
+            () => map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionsArgs([one, 999], X: 32))));
+        Assert.Equal((TerrainError.NoMark, 64f), ((TerrainError)refused.Code, Region(one).Left));
+        Assert.True(map.Map.Undo());
+        Assert.True(map.Map.Undo());
+        Assert.Equal((0f, 96f, 0x123456), (Region(one).Left, Region(two).Left, Region(two).Color));
+    }
+
     // The triggers know both by the same name.
     [Theory]
     [InlineData("Region 000")]

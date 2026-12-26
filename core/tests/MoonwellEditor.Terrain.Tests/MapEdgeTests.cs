@@ -81,7 +81,7 @@ public sealed class MapEdgeTests : IDisposable
         ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, type, 0, [.. places.Select(place => new PlaceSpot(place.X, place.Y))])));
 
     private void Move(IReadOnlyList<int> numbers, params (int X, int Y)[] places) => _map.Terrain.Do(edit =>
-        ThingEdits.Move(edit, [.. numbers.Zip(places, (number, place) => new ThingSpot(number, place.X, place.Y))]));
+        ThingEdits.Move(edit, new MoveArgs([.. numbers.Zip(places, (number, place) => new ThingSpot(number, place.X, place.Y))])));
 
     private IEnumerable<(int X, int Y)> PlacesOf(IEnumerable<int> numbers) =>
         numbers.Select(number => _map.Terrain.State.Need(number).Position).Select(at => ((int)MathF.Round(at.X), (int)MathF.Round(at.Y)));

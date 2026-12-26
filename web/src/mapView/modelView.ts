@@ -1,12 +1,22 @@
 import type { GraphicsMode } from "../bridge/index.ts";
-import type { Lens, View } from "./camera.ts";
 import { singleBatch } from "./gl/batches.ts";
 import { teamColor } from "./gl/color.ts";
 import { GlHost } from "./gl/host.ts";
 import { ModelDrawing } from "./gl/modelDrawing.ts";
-import { type Framing, framingOf } from "./model/bounds.ts";
-import { type ParsedModel, readModel, sequenceFor } from "./model/mdx.ts";
-import { type MapModel, mapModel, type Pose } from "./model/model.ts";
+import {
+  filledIn,
+  framingIn,
+  front,
+  lens,
+  modelIn,
+  poseOf,
+  readFrom,
+  type ShownModel,
+  viewOf,
+} from "./lone.ts";
+import type { Framing } from "./model/bounds.ts";
+import { type ParsedModel, sequenceFor } from "./model/mdx.ts";
+import type { MapModel, Pose } from "./model/model.ts";
 
 /** How a model view stands. */
 export type ModelState = {
@@ -31,24 +41,7 @@ export type ModelHost = {
   changed(state: ModelState): void;
 };
 
-/** Which model to show: its file's path, the mode it is drawn in, and what its replaceable texture takes, if anything says. */
-export type ShownModel = { path: string; mode: GraphicsMode; texture: string | null };
-
-/** The replaceable textures the game fills in by what a map has, a cliff's and trees', where nothing says: Lordaeron's first. */
-const standIns: Record<number, string> = {
-  11: "ReplaceableTextures\\Cliff\\Cliff0.blp",
-  31: "ReplaceableTextures\\LordaeronTree\\LordaeronSummerTree.blp",
-  32: "ReplaceableTextures\\AshenvaleTree\\AshenTree.blp",
-  33: "ReplaceableTextures\\BarrensTree\\BarrensTree.blp",
-  34: "ReplaceableTextures\\NorthrendTree\\NorthTree.blp",
-  35: "ReplaceableTextures\\Mushroom\\MushroomTree.blp",
-  36: "ReplaceableTextures\\RuinsTree\\RuinsTree.blp",
-  37: "ReplaceableTextures\\OutlandMushroomTree\\MushroomTree.blp",
-};
-
-const lens: Lens = { fieldOfView: Math.PI / 4, near: (distance) => distance / 50 };
-/** Where the camera starts: before the model, a little to its left and above. */
-const start = { yaw: -0.7 * Math.PI, pitch: 0.3, zoom: 1, lift: 0 };
+const start = { ...front, zoom: 1, lift: 0 };
 /** How far the user may tilt, zoom and lift it. */
 const tilts = { least: -1.2, most: 1.45 };
 const zooms = { least: 0.25, most: 3.5, step: 1.12 };
@@ -144,7 +137,7 @@ export class ModelView {
     const model = modelIn(read, pose, shown.mode);
     if (!model) return this.#change({ status: "notRead" });
     this.#posed.set(pose, model);
-    const framing = framingOf(model, [read.Sequences[playing], read.Info]);
+    const framing = framingIn(read, model, playing);
     this.#loaded = { shown, file: read, framing };
     this.#change({ animations, playing });
     this.#gl.make();
@@ -224,11 +217,12 @@ export class ModelView {
   #give(): void {
     if (!this.#loaded || !this.#drawing) return;
     const { shown, file } = this.#loaded;
-    const filled = file.Textures.map(({ ReplaceableId }) => standIns[ReplaceableId ?? 0]);
-    const texture = shown.texture ?? filled.find((path) => path !== undefined) ?? null;
+    const texture = filledIn(file, shown.texture);
     const { playing } = this.#state;
     this.#began = performance.now();
-    this.#drawing.give(singleBatch(shown.path, texture, poseOf(playing), teamColor(this.#player)));
+    void this.#drawing.give(
+      singleBatch(shown.path, texture, poseOf(playing), teamColor(this.#player)),
+    );
     this.#redraw();
   }
 
@@ -307,18 +301,17 @@ export class ModelView {
     this.#last = now;
     if (!this.#loaded || !this.#drawing) return;
     if (this.#state.turning) this.#camera.yaw -= turning * passed;
-    const { middle, radius } = this.#loaded.framing;
+    const { framing } = this.#loaded;
     const { yaw, pitch, zoom, lift } = this.#camera;
-    const [x, y, z] = middle;
-    const distance = (radius / Math.sin(lens.fieldOfView / 2)) * 0.95 * zoom;
-    const view: View = { x, y, z: z + lift * radius, distance, yaw, pitch };
+    const view = viewOf(framing, yaw, pitch, zoom);
+    view.z += lift * framing.radius;
     this.#drawing.draw({
       view,
       lens,
       width: canvas.width,
       height: canvas.height,
       time: Math.max(now - this.#began, 0) / 1000,
-      background: backgroundOf(canvas.parentElement),
+      background: colorBehind(canvas.parentElement),
     });
   }
 
@@ -333,41 +326,8 @@ export class ModelView {
   }
 }
 
-/** The pose for an animation's number; a model without any just stands. */
-const standing: Pose = [];
-const poseOf = (animation: number): Pose => (animation < 0 ? standing : animation);
-
-/** What is drawn of a model in a pose; undefined when its file names what it does not have, such as a bone. */
-function modelIn(file: ParsedModel, pose: Pose, mode: GraphicsMode): MapModel | undefined {
-  try {
-    return mapModel(file, pose, mode);
-  } catch {
-    return undefined;
-  }
-}
-
-/** The model at an address, or why there is none. */
-async function readFrom(
-  url: string,
-  signal: AbortSignal,
-): Promise<ParsedModel | "notFound" | "notLoaded" | "notRead"> {
-  let data: ArrayBuffer;
-  try {
-    const response = await fetch(url, { signal });
-    if (!response.ok) return response.status === 404 ? "notFound" : "notLoaded";
-    data = await response.arrayBuffer();
-  } catch {
-    return "notLoaded";
-  }
-  try {
-    return readModel(data);
-  } catch {
-    return "notRead";
-  }
-}
-
 /** The colour behind an element, so the model stands on the theme's; black where there is none. */
-function backgroundOf(element: Element | null): [number, number, number] {
+export function colorBehind(element: Element | null): [number, number, number] {
   const color = element ? getComputedStyle(element).backgroundColor : "";
   const [red = 0, green = 0, blue = 0] = color.match(/[\d.]+/g)?.map(Number) ?? [];
   // One that CSS has mixed is written `color(srgb 0.9 0.9 0.9)`, any other `rgb(230, 230, 230)`.

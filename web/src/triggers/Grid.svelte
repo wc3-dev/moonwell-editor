@@ -13,13 +13,12 @@ import {
   SvelteFlow,
   useSvelteFlow,
 } from "@xyflow/svelte";
-import { onDestroy, untrack } from "svelte";
+import { onDestroy, tick, untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import type { CardView } from "../bridge/index.ts";
 import { RightPress, t } from "../controls/index.ts";
 import CardNode from "./CardNode.svelte";
 import { setCardGrid } from "./cards.ts";
-import { FunctionDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import {
   type Box,
@@ -44,13 +43,14 @@ let { editor, category, cards }: Props = $props();
 
 const nodeTypes = { card: CardNode };
 const flow = useSvelteFlow();
-const drag = new FunctionDrag(untrack(() => editor));
+const { drag } = untrack(() => editor);
 
 // How it was left, in the map that is open.
 const { views } = untrack(() => editor.here);
 const id = untrack(() => category);
 const left = views.get(id);
 
+let element: HTMLElement | undefined = $state();
 let width = $state(0);
 let height = $state(0);
 // Svelte Flow keeps the view: it is read here, and moved only through `look`.
@@ -148,6 +148,23 @@ $effect(() => {
   here.flyTo = null;
 });
 
+// What was put on a card shows there, which can be a long way down it.
+$effect(() => {
+  const { reveals } = editor.here;
+  if (reveals === null || !ready) return;
+  editor.here.reveals = null;
+  void tick().then(() => {
+    const card = element?.querySelector(`[data-function="${reveals}"]`)?.getBoundingClientRect();
+    const all = element?.getBoundingClientRect();
+    if (!card || !all) return;
+    const by = grid * 2;
+    const over = all.top + by - card.top;
+    const under = card.bottom + by - all.bottom;
+    if (over > 0) look({ ...view, y: view.y + over });
+    else if (under > 0) look({ ...view, y: view.y - Math.min(under, -over) });
+  });
+});
+
 // A name is typed where it can be read.
 $effect(() => {
   const { renaming } = editor.here;
@@ -171,6 +188,7 @@ function oncontextmenu(event: MouseEvent): void {
 </script>
 
 <div
+  bind:this={element}
   bind:clientWidth={width}
   bind:clientHeight={height}
   class="card-grid relative h-full min-h-0 overflow-hidden bg-raised font-cards [--line-major:color-mix(in_srgb,var(--background-base)_70%,transparent)] [--line-minor:color-mix(in_srgb,var(--border-normal)_55%,transparent)]"

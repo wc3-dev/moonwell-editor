@@ -1,7 +1,8 @@
 <script lang="ts">
 /** A row with a whole number to drag. */
+
 import type { Snippet } from "svelte";
-import Row from "./Row.svelte";
+import { Row } from "../../controls/index.ts";
 
 type Props = {
   label: string;

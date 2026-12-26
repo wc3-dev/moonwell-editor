@@ -7,9 +7,12 @@ import { t } from "../controls/index.ts";
 import { fromPicture, onPicture } from "../mapView/index.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 
-let { editor }: { editor: TerrainEditor } = $props();
+let { editor, room }: { editor: TerrainEditor; room: { width: number; height: number } } = $props();
 
-const size = 168;
+// It leaves most of a small view free. A view with no size yet has the usual one.
+const size = $derived(
+  Math.round(Math.min(168, (room.width || 1000) * 0.32, (room.height || 1000) * 0.5)),
+);
 const sharp = () => Math.round(size * (window.devicePixelRatio || 1));
 let pixels = $state(sharp());
 let canvas: HTMLCanvasElement;

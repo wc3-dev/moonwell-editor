@@ -22,7 +22,9 @@ describe("a selection circle", () => {
   it("is as large as its type says, else as its model is, within bounds", () => {
     const thing = { circle: 0, scaleX: 2, scaleY: 1 };
     expect(acrossOf({ ...thing, circle: 180 }, 40)).toBe(180);
-    expect(acrossOf(thing, 40)).toBeCloseTo(104);
+    expect(acrossOf(thing, 60)).toBeCloseTo(156);
+    // Round all of a small one, which would hide it else.
+    expect([20, 25, 40].map((reach) => acrossOf(thing, reach))).toEqual([80, 100, 112]);
     expect([10, 9000, null].map((reach) => acrossOf(thing, reach))).toEqual([56, 1280, 80]);
   });
 

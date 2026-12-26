@@ -11,8 +11,11 @@ import {
 import { type BrushGroup, groundTools, groupTools } from "./groundTools.ts";
 import type { Standing } from "./placing.ts";
 
-/** The groups of tools in the header. */
-export type ToolGroup = BrushGroup | "select" | "place" | "regions" | "cameras";
+/**
+ * The groups of tools in the toolbar. Two choose what is on the map already: `select` things, and `selectArea` a piece of the
+ * map with its ground and all that stands on it.
+ */
+export type ToolGroup = BrushGroup | "select" | "selectArea" | "place" | "regions" | "cameras";
 
 /** What a click places: a type of a kind, and the player it belongs to. */
 export type Placing = {
@@ -24,8 +27,8 @@ export type Placing = {
 
 /** The tool in hand, and how each one is set, which stays as it is while the editor runs. */
 export class Tools {
-  /** The group whose tools the user has out; null for none, and then a click on the map says what is there. */
-  group = $state.raw<ToolGroup | null>(null);
+  /** The group whose tools the user has in hand: the Select tool when no others are. */
+  group = $state.raw<ToolGroup>("select");
   /** The tool last used of each group that has brushes. */
   #used = $state.raw<Record<BrushGroup, GroundTool>>({
     ground: "paint",
@@ -42,9 +45,6 @@ export class Tools {
   keepWater = $state(false);
   #tile = $state("");
   #cliffType = $state(0);
-
-  /** What the Select tools choose. */
-  selects = $state.raw<"things" | "ground">("things");
 
   placing = $state.raw<Placing>({ kind: "unit", typeId: "", owner: 0 });
   standing = $state.raw<Standing>({
@@ -76,7 +76,7 @@ export class Tools {
   /** The group in hand when it is one with brushes, else null. */
   readonly brushes: BrushGroup | null = $derived.by(() => {
     const { group } = this;
-    return group !== null && group in groupTools ? (group as BrushGroup) : null;
+    return group in groupTools ? (group as BrushGroup) : null;
   });
 
   /** The group with brushes that comes after the one in hand; the first of them when that has none. */
@@ -156,6 +156,22 @@ export class Tools {
       cliffType,
       keepWater,
     };
+  }
+
+  /** Whether the tools in hand have a brush: those for the ground, and those that place doodads. */
+  get hasBrush(): boolean {
+    const { kind } = this.placing;
+    const places = this.group === "place" && (kind === "doodad" || kind === "destructable");
+    return places || this.brushes !== null;
+  }
+
+  /** Gives the brush of the tools in hand another size or shape. */
+  setBrush(change: Partial<Pick<Brush, "shape" | "size">>): void {
+    if (this.group === "place") this.spread = { ...this.spread, ...change };
+    else {
+      this.shape = change.shape ?? this.shape;
+      this.size = change.size ?? this.size;
+    }
   }
 
   /** Lets go of what is another thing, or none, in another map: a type of the map's own. */

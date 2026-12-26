@@ -59,6 +59,7 @@ describe("the command palette", () => {
       "Redo Ctrl Y",
       "Does nextGrid G",
       "Open the settings F10",
+      "New map Ctrl N",
       "Open a map folder",
       "Open a map archive (.w3x, .w3m) Ctrl O",
       "Reload the map from disk",
@@ -109,7 +110,7 @@ describe("the command palette", () => {
 
   it("does not give it back to a button, whose ring would show", async () => {
     await withMap();
-    const menu = screen.getByRole("button", { name: "Menu" });
+    const menu = screen.getByRole("button", { name: "File" });
     menu.focus();
     await open();
     await press("Escape");

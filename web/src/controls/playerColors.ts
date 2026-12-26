@@ -1,4 +1,5 @@
 import { playerRules } from "../bridge/index.ts";
+import { hexText } from "./color.ts";
 import { t } from "./text.ts";
 
 /**
@@ -41,5 +42,5 @@ export function playerOf(id: string): number {
 }
 
 function cssOf(color: number): string {
-  return `#${color.toString(16).padStart(6, "0")}`;
+  return hexText(color);
 }

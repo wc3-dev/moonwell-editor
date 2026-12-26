@@ -132,8 +132,10 @@ internal sealed class TerrainClip
     }
 
     /// <summary>
-    /// Puts it down with its middle at a point, and gives the new things' numbers. What would be outside the map is left out.
+    /// Puts it down with its middle at a point, and gives the new things' numbers. What would be outside the map is left out, and so
+    /// is a thing that would stand in one that is there; those of the copy may stand in each other, as they did.
     /// </summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>: that leaves nothing to put down.</exception>
     public IReadOnlyList<int> Paste(TerrainEdit edit, PasteArgs args)
     {
         var middle = new Vector2(args.X, args.Y);
@@ -204,6 +206,8 @@ internal sealed class TerrainClip
         var (tables, regions) = _from.KeptIn(edit.State);
         var (doodad, unit) = (edit.State.NextCreation(true), edit.State.NextCreation(false));
         var numbers = new List<int>();
+        var there = new Crowding(edit.State, [.. _things.Select(thing => middle + ThingEdits.PlaceOf(thing))]);
+        var taken = false;
         foreach (var each in _things)
         {
             var thing = Copies.Of(each);
@@ -214,6 +218,12 @@ internal sealed class TerrainClip
             }
 
             thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y) + (thing.IsFixed() ? thing.Position.Z : 0));
+            if (there.Under(thing).Any())
+            {
+                taken = true;
+                continue;
+            }
+
             thing.CreationNumber = thing is DoodadData ? doodad++ : unit++;
             thing.SkinId = edit.State.KeepsSkin(thing) ? thing.SkinId : thing.TypeId;
             _from.Tables.Move(thing, tables);
@@ -230,7 +240,7 @@ internal sealed class TerrainClip
             numbers.Add(edit.Add(thing));
         }
 
-        return numbers;
+        return taken && numbers.Count == 0 && _corners.Length == 0 ? throw ThingEdits.Taken() : numbers;
     }
 
     // One corner, whose lists are those of the map it is from: its tile and its cliff type go by their ids. Null for none.

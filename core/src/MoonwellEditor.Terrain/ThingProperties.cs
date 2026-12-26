@@ -168,10 +168,6 @@ public sealed record ThingValues(
     IReadOnlyList<DropSet>? Drops = null,
     RandomPick? Random = null);
 
-/// <summary>A placed thing.</summary>
-/// <param name="Number">Its number.</param>
-public sealed record ThingArgs(int Number);
-
 /// <summary>New properties for placed things.</summary>
 /// <param name="Numbers">Their numbers.</param>
 /// <param name="Values">What to change. What a thing of a kind does not have is left out for it.</param>

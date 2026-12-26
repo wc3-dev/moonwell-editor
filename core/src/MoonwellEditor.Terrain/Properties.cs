@@ -26,7 +26,7 @@ internal static class Properties
             thing.Position.X,
             thing.Position.Y,
             thing.Position.Z,
-            thing.Rotation / ThingEdits.Degree,
+            Arrangements.Turned(thing.Rotation) / ThingEdits.Degree,
             thing.Scale.X,
             thing.Scale.Y,
             thing.Scale.Z,

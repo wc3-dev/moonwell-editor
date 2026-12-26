@@ -1,12 +1,11 @@
 // @vitest-environment jsdom
 /** What is typed beside the map, or set with a number's arrows, which send it a moment later and never have the focus. */
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { answered } from "../bridge/testing.ts";
 import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
-import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
-import TerrainPage from "./TerrainPage.svelte";
+import { areas, type Desk, type Given, openTerrain, showAreas } from "./desk.svelte.testing.ts";
 import type { ToolGroup } from "./tools.svelte.ts";
 
 let desk: Desk;
@@ -26,21 +25,24 @@ async function open(group: ToolGroup, given: Given = {}) {
     answers: { "terrain.setRegion": numbered, "terrain.setCamera": numbered },
     ...given,
   });
-  const { editor, lists, shell } = desk;
-  render(TerrainPage, { editor, lists, shell });
+  const { editor } = desk;
+  showAreas(desk);
   editor.use(group);
   flushSync();
   return editor;
 }
 
-const dock = () => within(screen.getByRole("complementary", { name: "Terrain tools" }));
-const boxes = (name: string) => dock().getAllByRole<HTMLInputElement>("textbox", { name });
-const pick = async (name: string) => fireEvent.click(dock().getByRole("option", { name }));
+const box = (area: "shelf" | "inspector", name: string) =>
+  areas[area]().getByRole<HTMLInputElement>("textbox", { name });
+const pick = async (name: string) =>
+  fireEvent.click(areas.contents().getByRole("treeitem", { name }));
 
-/** Goes a step up with the arrow beside a number. */
+/** Goes a step up with the arrow beside a number of what is chosen. */
 async function step(name: string): Promise<void> {
-  const box = boxes(name)[0]?.parentElement as HTMLElement;
-  await fireEvent.click(within(box).getByRole("button", { name: "One more" }));
+  const box = await areas.inspector().findByRole("textbox", { name });
+  await fireEvent.click(
+    within(box.parentElement as HTMLElement).getByRole("button", { name: "One more" }),
+  );
 }
 
 it("goes to the camera or region it was set for, when another is picked in the list", async () => {
@@ -83,9 +85,9 @@ it("counts for what the next click places", async () => {
   });
   editor.tools.placing = { kind: "unit", typeId: "hfoo", owner: 0 };
   await waitFor(() => expect(editor.offers.placeType).not.toBeNull());
-  const [facing] = boxes("Facing");
-  facing?.focus();
-  await fireEvent.input(facing as HTMLElement, { target: { value: "10" } });
+  const facing = box("shelf", "Facing");
+  facing.focus();
+  await fireEvent.input(facing, { target: { value: "10" } });
   desk.press(0, 0);
   desk.release(0, 0);
   await waitFor(() => expect(placed).toEqual([10]));

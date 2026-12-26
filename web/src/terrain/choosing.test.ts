@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { PlacedThing, ThingKind } from "../bridge/index.ts";
-import { areaOf, areaOutline, boxOf, thingsInBox, thingsOn, toggled } from "./choosing.ts";
+import { regionMark } from "../mapView/testing.ts";
+import {
+  areaOf,
+  areaOutline,
+  boxOf,
+  regionsInBox,
+  thingsInBox,
+  thingsOn,
+  toggled,
+} from "./choosing.ts";
 
 const thing = (number: number, x: number, y: number, kind: ThingKind = "unit") =>
   ({ number, kind, x, y, z: 0 }) as PlacedThing;
@@ -19,6 +28,27 @@ describe("a box on the view", () => {
 
   it("leaves out the kinds that do not show", () => {
     expect(find("unit")).toEqual([1]);
+  });
+});
+
+describe("a box round regions", () => {
+  const large = regionMark({ left: -300, bottom: -300, right: 300, top: 300 });
+  const small = regionMark({ number: 2, left: 0, bottom: 0, right: 64, top: 64 });
+  const find = (from: [number, number], to: [number, number]) =>
+    regionsInBox([large, small], boxOf(from, to), (x, y) => (x < -900 ? null : [x, y]));
+
+  it("has those whose edges it touches or holds, and not one that it lies in", () => {
+    expect(find([-20, -20], [100, 100])).toEqual([2]);
+    expect(find([30, 30], [34, 34])).toEqual([]);
+    expect(find([-400, -400], [400, 400])).toEqual([1, 2]);
+    // Thinner than the pieces the edge is looked at in.
+    expect(find([-303, 41], [-297, 43])).toEqual([1]);
+    expect(find([400, 400], [500, 500])).toEqual([]);
+  });
+
+  it("leaves out what is behind the camera", () => {
+    const behind = regionMark({ left: -1000, bottom: 0, right: -950, top: 50 });
+    expect(regionsInBox([behind], boxOf([-2000, -2000], [0, 2000]), () => null)).toEqual([]);
   });
 });
 

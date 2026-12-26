@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { showPage } from "../controls/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { ScriptEditor } from "./editor.svelte.ts";
+import { scripts } from "./index.ts";
 import type { Script } from "./monaco/codeEditor.ts";
-import ScriptsPage from "./ScriptsPage.svelte";
 import { FakeTriggers, itemOf } from "./testing.ts";
 
 const monaco = vi.hoisted(() => ({
@@ -56,7 +57,7 @@ const button = (name: string) => screen.findByRole("button", { name });
 describe("the page", () => {
   it("says how to open a script while none is, without Monaco", () => {
     monaco.starts = vi.fn();
-    render(ScriptsPage, { editor });
+    showPage(scripts(editor).page);
     screen.getByText(/^No script is open/);
     expect(monaco.starts).not.toHaveBeenCalled();
   });
@@ -64,7 +65,7 @@ describe("the page", () => {
   it("shows the script opened last, as the map has it, and marks it in the list", async () => {
     editor.open(1);
     editor.open(2);
-    render(ScriptsPage, { editor });
+    showPage(scripts(editor).page);
     const script = { id: 2, text: "// Second", language: "jass", readOnly: false };
     await waitFor(() => expect(last()).toEqual(script));
     expect(monaco.attached).toBe(1);
@@ -76,7 +77,7 @@ describe("the page", () => {
   it("goes to another with a click, and closes one with its button", async () => {
     editor.open(1);
     editor.open(2);
-    render(ScriptsPage, { editor });
+    showPage(scripts(editor).page);
     await fireEvent.click(await button("First"));
     await waitFor(() => expect(last()?.id).toBe(1));
     await fireEvent.click(await button("Close First"));
@@ -88,13 +89,13 @@ describe("the page", () => {
 
   it("has the map's own script by the page's name for it", async () => {
     editor.open(0);
-    render(ScriptsPage, { editor });
+    showPage(scripts(editor).page);
     await button("Map Script");
   });
 
   it("takes Monaco off when it goes", async () => {
     editor.open(1);
-    render(ScriptsPage, { editor });
+    showPage(scripts(editor).page);
     await waitFor(() => expect(monaco.attached).toBe(1));
     cleanup();
     expect(monaco.attached).toBe(0);
@@ -105,7 +106,7 @@ describe("a script", () => {
   it("of triggers that cannot be edited can only be read, and the page says why", async () => {
     map.tree = { ...map.tree, problem: "They are in an older format.", language: "lua" };
     editor.open(1);
-    render(ScriptsPage, { editor });
+    showPage(scripts(editor).page);
     await waitFor(() => expect(last()).toMatchObject({ readOnly: true, language: "lua" }));
     screen.getByText("They are in an older format.");
     screen.getByText("Lua");
@@ -113,7 +114,7 @@ describe("a script", () => {
 
   it("is drawn in the code theme the settings say", async () => {
     editor.open(1);
-    render(ScriptsPage, { editor });
+    showPage(scripts(editor).page);
     await waitFor(() => expect(monaco.worn).toEqual(["dark-plus"]));
     settings.codeTheme = "nord";
     flushSync();
@@ -125,7 +126,7 @@ describe("a script", () => {
       throw new Error("No workers.");
     };
     editor.open(1);
-    render(ScriptsPage, { editor });
+    showPage(scripts(editor).page);
     await screen.findByText("No workers.");
   });
 });

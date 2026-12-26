@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PlacedThing } from "../bridge/index.ts";
 import { footman } from "../mapView/testing.ts";
-import { type Change, ghostsOf, make, middleAfter } from "./change.ts";
+import { type Change, fits, ghostsOf, make, middleAfter, tilted } from "./change.ts";
 import type { Kit } from "./kit.ts";
+import { Room } from "./room.ts";
 
 /** A map of 2048 by 2048 around 0, 0 with these things chosen. */
 function kitOf(...places: [x: number, y: number][]) {
@@ -67,5 +68,57 @@ describe("things that are turned together", () => {
       [-300, 0],
       [300, 0],
     ]);
+  });
+});
+
+describe("things with a pathing texture", () => {
+  const body = { radius: 0, air: false, across: 4, up: 4, cells: "2".repeat(16) };
+  const tree = footman({ number: 1, kind: "destructable", body });
+  /** The tree chosen, and another east of it. */
+  const kit = {
+    ...kitOf([0, 0]),
+    chosen: { things: [tree], numbers: [1], doodads: [1] },
+    room: new Room([tree, footman({ number: 2, x: 256, body })]),
+  } as unknown as Kit;
+  const by = (x: number): Change => ({ by: [x, 0], turn: 0 });
+
+  it("go by the lines of the grid, as the core puts them there", () => {
+    expect(placesAfter(kit, by(40))).toEqual([[64, 0]]);
+    expect(placesAfter(kit, by(20))).toEqual([[0, 0]]);
+  });
+
+  it("go where there is room, or into others when they may", () => {
+    expect([fits(kit, by(128)), fits(kit, by(192)), fits(kit, by(384))]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(fits(kit, { ...by(192), overlap: true })).toBe(true);
+  });
+});
+
+describe("a thing that is tilted", () => {
+  const angles = ({ facing, pitch, roll }: PlacedThing) =>
+    [facing, pitch, roll].map((each) => Math.round(each * 1000) / 1000 + 0);
+
+  it("leans about the axis of the map, whichever way it faces, as the core has it", () => {
+    expect(angles(tilted(footman(), "north", 0.5))).toEqual([0, 0.5, 0]);
+    expect(angles(tilted(footman(), "east", 0.5))).toEqual([0, 0, 0.5]);
+    const north = footman({ facing: quarter });
+    expect(angles(tilted(north, "east", 0.5))).toEqual([1.571, -0.5, 0]);
+    expect(angles(tilted(north, "north", 0.5))).toEqual([1.571, 0, 0.5]);
+  });
+
+  it("is as it was once it is tilted back", () => {
+    const leaning = footman({ facing: 0.7, pitch: 0.3, roll: -0.4 });
+    const back = tilted(tilted(leaning, "east", 1.1), "east", -1.1);
+    expect(angles(back)).toEqual([0.7, 0.3, -0.4]);
+  });
+
+  it("is a doodad or a destructable: units among them stay", async () => {
+    const things = [footman(), footman({ number: 2, kind: "doodad" })];
+    const kit = { ...kitOf([0, 0]), chosen: { things, numbers: [1, 2], doodads: [2] } };
+    const change = { by: [0, 0], turn: 0.5, about: "north" } as const;
+    expect(ghostsOf(kit as unknown as Kit, change).map(({ number }) => number)).toEqual([2]);
   });
 });

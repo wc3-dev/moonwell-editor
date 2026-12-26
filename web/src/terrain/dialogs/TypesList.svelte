@@ -4,9 +4,8 @@ import ArrowDown from "@lucide/svelte/icons/arrow-down";
 import ArrowUp from "@lucide/svelte/icons/arrow-up";
 import X from "@lucide/svelte/icons/x";
 import type { TilesetPlan, TilesetView } from "../../bridge/index.ts";
-import { IconButton, Select, t } from "../../controls/index.ts";
+import { IconButton, Section, Select, TilePicture, t } from "../../controls/index.ts";
 import { iconAddress } from "../../lists/index.ts";
-import Section from "../parts/Section.svelte";
 import { addable, added, moved, type TypeList, takenOff, typesOf } from "./tilesetPlan.ts";
 
 type Props = {
@@ -36,13 +35,14 @@ const add = $derived(isTiles ? t("terrain.tileset.addTile") : t("terrain.tileset
     {#each ids as id, at (id)}
       {@const type = types.get(id)}
       <li class="flex items-center gap-1 rounded-ui bg-raised py-0.5 pr-1 pl-1.5">
-        <!-- A tile's texture has four rows of its variations: the first of them shows. -->
-        <span
-          class="mr-0.5 block size-6 shrink-0 rounded-ui bg-field"
-          style:background="url('{iconAddress(type?.texture ?? "")}') 0 0 / {isTiles
-            ? 'auto 400%'
-            : 'cover'} no-repeat"
-        ></span>
+        {#if isTiles}
+          <TilePicture address={iconAddress(type?.texture ?? "")} class="mr-0.5 size-6 shrink-0" />
+        {:else}
+          <span
+            class="mr-0.5 block size-6 shrink-0 rounded-ui bg-field"
+            style:background="url('{iconAddress(type?.texture ?? "")}') 0 0 / cover no-repeat"
+          ></span>
+        {/if}
         <span class="min-w-0 flex-1 truncate" title={id}>{type?.name ?? id}</span>
         <span class="mr-1 font-mono text-mono text-faint" title={t("terrain.tileset.corners")}>
           {corners.get(id) ?? 0}

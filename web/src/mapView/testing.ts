@@ -66,6 +66,7 @@ export function footman(change: Partial<PlacedThing> = {}): PlacedThing {
     circle: 0,
     scale: 1,
     fileFacing: null,
+    body: null,
     ...change,
   };
 }

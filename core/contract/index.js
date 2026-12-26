@@ -20,6 +20,17 @@ export const playerRules = Object.freeze({
   neutralPassive: 27,
 });
 
+export const newMapRules = Object.freeze({
+  size: 64,
+  tileset: "L",
+  cliffLevel: 2,
+  highestCliffLevel: 14,
+  marginLeft: 6,
+  marginRight: 6,
+  marginBottom: 4,
+  marginTop: 8,
+});
+
 export const objectRules = Object.freeze({
   kinds: ["unit","item","destructable","doodad","ability","buff","upgrade"],
   nameFields: {"unit":["unam"],"item":["unam"],"destructable":["bnam"],"doodad":["dnam"],"ability":["anam"],"buff":["ftip","fnam"],"upgrade":["gnam"]},

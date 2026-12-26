@@ -123,7 +123,7 @@ public static class Samples
             await page.Ask("terrain.changes", new { since = 4, mode = "de" });
             await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 256, top = 128 });
             await page.Ask("terrain.changes", new { since = 5, mode = "de" });
-            await page.Ask("terrain.properties", new { number = 999 });
+            await page.Ask("terrain.properties", new { numbers = new[] { 999 } });
             await page.Ask("map.save");
         }),
     };
@@ -142,6 +142,7 @@ public static class Samples
         await page.Ask("map.current");
         await page.Ask("settings.recentMaps");
         await page.Ask("map.startup");
+        await page.Ask("play.state");
     }
 
     // What the page a map opens on asks.
@@ -150,6 +151,7 @@ public static class Samples
         await page.Ask("terrain.scene", new { mode = "de" });
         await page.Load("/terrain/ground", "?number=1");
         await page.Ask("terrain.things", new { mode = "de" });
+        await page.Ask("terrain.tables");
     }
 
     // The settings are a copy of a fixture's, or none at all.

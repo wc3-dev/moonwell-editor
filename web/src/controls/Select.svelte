@@ -5,6 +5,8 @@ export type Option = {
   label: string;
   /** The heading it is listed under, with the ones around it that have the same. */
   group?: string | null;
+  /** A short mark after its name. */
+  badge?: string | undefined;
 };
 </script>
 
@@ -54,8 +56,14 @@ let {
 
 let open = $state(false);
 
-const name = $derived(options.find((option) => option.value === value)?.label ?? missing);
+const shown = $derived(options.find((option) => option.value === value));
 </script>
+
+{#snippet mark(badge: string | undefined)}
+  {#if badge}
+    <span class="ml-auto shrink-0 rounded-ui border border-line px-1 text-[10px] leading-3.5 text-muted">{badge}</span>
+  {/if}
+{/snippet}
 
 <!-- It has the value it is given: what is picked and not taken over can be picked again. -->
 <Select.Root
@@ -74,7 +82,7 @@ const name = $derived(options.find((option) => option.value === value)?.label ??
   >
     {@render leading?.(value)}
     <span class="grid min-w-0 flex-1">
-      <span class="col-start-1 row-start-1 truncate">{name}</span>
+      <span class="col-start-1 row-start-1 truncate">{shown?.label ?? missing}</span>
       {#if snug && open}
         <!-- The list is under the whole button, so the button is as wide as the widest choice. -->
         {#each options as option (option.value)}
@@ -82,6 +90,7 @@ const name = $derived(options.find((option) => option.value === value)?.label ??
         {/each}
       {/if}
     </span>
+    {@render mark(shown?.badge)}
     <ChevronDown size={12} class="shrink-0 text-faint" />
   </Select.Trigger>
   <Select.Portal>
@@ -106,6 +115,7 @@ const name = $derived(options.find((option) => option.value === value)?.label ??
           >
             {@render leading?.(option.value)}
             <span class="truncate" title={option.label}>{option.label}</span>
+            {@render mark(option.badge)}
           </Select.Item>
         {/each}
       </Select.Viewport>

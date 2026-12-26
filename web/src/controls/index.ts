@@ -1,7 +1,9 @@
+export { boxLook } from "./box.ts";
+export { default as CheckRow } from "./CheckRow.svelte";
 export { default as Choice } from "./Choice.svelte";
 export { default as ColorPicker } from "./ColorPicker.svelte";
 export { copyText } from "./clipboard.ts";
-export { readColor } from "./color.ts";
+export { hexText, numberOf, readColor } from "./color.ts";
 export { default as Dialog } from "./Dialog.svelte";
 export { default as DialogButton } from "./DialogButton.svelte";
 export { dialogOpen, dialogOpens } from "./dialogs.ts";
@@ -11,22 +13,32 @@ export { default as IconButton } from "./IconButton.svelte";
 export { default as LongList } from "./LongList.svelte";
 export { default as Menu, type MenuItem, type MenuPlace } from "./Menu.svelte";
 export { default as NumberBox } from "./NumberBox.svelte";
+export { default as NumberInput } from "./NumberInput.svelte";
+export { default as NumberRow } from "./NumberRow.svelte";
+export { onlyIn } from "./onlyIn.ts";
 export { default as PlayerColors } from "./PlayerColors.svelte";
 export { default as Popover } from "./Popover.svelte";
 export { playerColors, playerOf } from "./playerColors.ts";
+export { default as Row } from "./Row.svelte";
+export { default as Rows } from "./Rows.svelte";
 export { renameBox } from "./renameBox.ts";
 export { RightPress } from "./rightPress.ts";
+export { default as Section } from "./Section.svelte";
 export { default as Select, type Option } from "./Select.svelte";
+export { default as SelectRow } from "./SelectRow.svelte";
 export {
+  type AreaName,
   type Command,
+  type Console,
   type Fact,
   type Icon,
   type MapPick,
+  type MenuName,
+  menuNames,
   type Notice,
   nameWithKey,
   type OpenMap,
   type Page,
-  type Panel,
   type Picked,
   type Place,
   type Shell,
@@ -34,6 +46,9 @@ export {
   type View,
   view,
 } from "./subject.ts";
+export { default as TextButton } from "./TextButton.svelte";
+export { default as TextRow } from "./TextRow.svelte";
+export { default as TilePicture } from "./TilePicture.svelte";
 export { default as Toolbar, type Tool } from "./Toolbar.svelte";
 export { type TextKey, t, tCount } from "./text.ts";
 export { sendTyped, typedText, typing } from "./typing.ts";

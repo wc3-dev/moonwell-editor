@@ -90,9 +90,11 @@ internal sealed class Page : IDisposable
 }
 
 /// <summary>Dialogs that answer with what they are given.</summary>
-internal sealed class Answers(string? folder) : IDialogs
+internal sealed class Answers(string? folder, MapPlace? newMap = null) : IDialogs
 {
     public string? AskFolder(string text) => folder;
 
     public string? AskArchive(string text) => null;
+
+    public MapPlace? AskNewMap(string text) => newMap;
 }

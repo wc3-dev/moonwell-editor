@@ -1,6 +1,9 @@
 /** The game's packed colours, as the shaders take them: each part from 0 to 1. */
 import { playerRules } from "../../bridge/index.ts";
 
+/** Red, green and blue, from 0 to 1. */
+export type Rgb = readonly [red: number, green: number, blue: number];
+
 /** A colour 0xRRGGBB as red, green and blue. */
 export function rgb(color: number): [number, number, number] {
   return [((color >>> 16) & 255) / 255, ((color >>> 8) & 255) / 255, (color & 255) / 255];

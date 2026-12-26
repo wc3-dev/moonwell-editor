@@ -7,7 +7,8 @@ import {
   type ParameterKind,
   part,
 } from "../bridge/index.ts";
-import type { TriggerEditor } from "./editor.svelte.ts";
+import type { AskedGoal, ListKind, TriggerEditor } from "./editor.svelte.ts";
+import { functionWith, parametersOf, spotOf } from "./functions.ts";
 
 const messages = part("triggers");
 
@@ -24,26 +25,84 @@ export class FunctionActions {
     this.#editor = editor;
   }
 
-  /** Asks which function to add. */
+  /** Shows the functions of a kind on the shelf. The one picked goes to the end of the trigger selected. */
+  show(kind: ListKind): void {
+    const { here } = this.#editor;
+    here.goal = null;
+    this.#offer(kind);
+  }
+
+  #offer(kind: ListKind): void {
+    const { offer } = this.#editor.here;
+    if (kind !== offer.kind) offer.category = "";
+    offer.kind = kind;
+  }
+
+  /** Asks on the shelf which function to add. */
   askNew(trigger: number, kind: FunctionKind, place: FunctionPlace = {}): void {
-    this.#editor.here.dialog = { adding: { trigger, kind, place } };
+    const { parent, branch = 0 } = place;
+    this.#ask(trigger, kind, { parent: this.#idAt(trigger, parent), branch, changes: null });
   }
 
-  /** Asks which function goes in the place of one. */
-  askChange(trigger: number, function_: FunctionView): void {
-    this.#editor.here.dialog = { changing: { trigger, function: function_ } };
+  /** Asks on the shelf which function goes in the place of one. */
+  askChange(trigger: number, { id, kind, name }: FunctionView): void {
+    this.#ask(trigger, kind, { parent: null, branch: 0, changes: id }, name);
   }
 
-  /** Has the function picked that a dialog asked for. */
-  readonly picked = async (name: string): Promise<void> => {
-    const { adding, changing } = this.#editor.here.dialog;
-    this.#editor.closeDialog();
-    if (adding) await this.#editor.edit(messages.addFunction({ ...adding, name }));
-    if (changing) {
-      const { trigger, function: function_ } = changing;
-      await this.#editor.edit(messages.changeFunction({ trigger, path: function_.path, name }));
+  #ask(trigger: number, kind: FunctionKind, goal: Omit<AskedGoal, "trigger">, name = ""): void {
+    if (kind === "call") return;
+    const { here } = this.#editor;
+    this.#editor.select(trigger);
+    here.goal = { trigger, ...goal };
+    this.#offer(kind);
+    Object.assign(here.offer, { category: "", text: "", name });
+    this.#editor.askFunction();
+  }
+
+  #idAt(trigger: number, path: string | null | undefined): number | null {
+    const shown = this.#editor.triggerOf(trigger);
+    const spot = shown && path ? spotOf(shown, path) : null;
+    return spot?.list[spot.index]?.id ?? null;
+  }
+
+  /** Puts the function picked on the shelf where it goes, and opens its first parameter. */
+  async put(name: string): Promise<void> {
+    const { goal, here } = this.#editor;
+    if (!goal) return;
+    const { trigger, place, changes } = goal;
+    if (changes === null) {
+      await this.add(trigger, here.offer.kind, name, place);
+    } else if (await this.#editor.edit(messages.changeFunction({ trigger, path: changes, name }))) {
+      here.goal = null;
+      this.#openFirst(trigger, changes);
     }
-  };
+  }
+
+  /** Adds a function at a place of a trigger, and opens its first parameter. */
+  async add(
+    trigger: number,
+    kind: FunctionKind,
+    name: string,
+    place: FunctionPlace,
+  ): Promise<void> {
+    const adding = messages.addFunction({ trigger, kind, place, name });
+    if (await this.#editor.edit(adding)) this.#openFirst(trigger, await adding);
+  }
+
+  /** Shows a function that was put on a card, and opens its first parameter that has no value, or else its first. */
+  #openFirst(trigger: number, path: string): void {
+    const shown = this.#editor.triggerOf(trigger);
+    const spot = shown && spotOf(shown, path);
+    const function_ = spot?.list[spot.index];
+    if (!function_) return;
+    this.#editor.select(trigger);
+    this.#editor.here.reveals = function_.id;
+    const parameters = parametersOf(function_);
+    const first = parameters.find(({ kind }) => kind === "none") ?? parameters[0];
+    this.#editor.here.parameter = first
+      ? { trigger, function: function_.id, path: first.path.slice(path.length + 1) }
+      : null;
+  }
 
   async copy(trigger: number, { path, kind }: FunctionView): Promise<void> {
     if (await this.#editor.edit(messages.copyFunction({ trigger, path }))) {
@@ -68,26 +127,34 @@ export class FunctionActions {
     return this.#editor.edit(messages.moveFunction({ trigger, path, target, place }));
   }
 
-  // Parameters. A dialog has one open, and those inside it open on top of it.
+  // Parameters. One is open at a time, in the inspector.
 
-  openParameter(trigger: number, path: string): void {
-    this.#editor.here.dialog = { parameters: { trigger, paths: [path] } };
+  /** Opens a parameter of a function on a card, as the user asks for it. */
+  openParameter(trigger: number, { id, path }: FunctionView, parameter: string): void {
+    this.#editor.select(trigger);
+    this.#editor.here.parameter = {
+      trigger,
+      function: id,
+      path: parameter.slice(path.length + 1),
+    };
+    this.#editor.askValue();
   }
 
-  openInner(path: string): void {
-    const { parameters } = this.#editor.here.dialog;
-    if (!parameters) return;
-    const { trigger, paths } = parameters;
-    this.#editor.here.dialog = { parameters: { trigger, paths: [...paths, path] } };
+  /** Opens another parameter of the same function on the card: one inside the one that is open, around it or beside it. */
+  openBeside(parameter: string): void {
+    const { here, parameter: open } = this.#editor;
+    const trigger = open && this.#editor.triggerOf(open.trigger);
+    const function_ = trigger && functionWith(trigger, here.parameter?.function ?? -1);
+    if (function_) this.openParameter(open.trigger, function_, parameter);
   }
 
-  /** Closes the parameter that shows, and goes back to the one it is inside. */
-  closeParameter(path: string): void {
-    const { parameters } = this.#editor.here.dialog;
-    if (!parameters) return;
-    const { trigger, paths } = parameters;
-    const around = paths.slice(0, paths.indexOf(path));
-    this.#editor.here.dialog = around.length > 0 ? { parameters: { trigger, paths: around } } : {};
+  /** Closes the parameter that is open, and goes back to the one it is inside. Gives whether there is one. */
+  closeParameter(): boolean {
+    const { parameter } = this.#editor;
+    const around = parameter?.around.at(-1);
+    if (around?.path) this.openBeside(around.path);
+    else this.#editor.here.parameter = null;
+    return Boolean(around?.path);
   }
 
   /** Gives why the core refused the value, or null. */

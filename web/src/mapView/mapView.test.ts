@@ -124,6 +124,63 @@ describe("the camera", () => {
     expect(view.camera.z).toBe(300);
   });
 
+  it("looks no further than a bit outside the map's camera bounds", () => {
+    const camera = { left: 100, bottom: 200, right: 300, top: 400 };
+    const bounds = { playable: camera, camera };
+    const far = { ...view.camera, x: 9000, y: -9000 };
+    view.show("A", flat({ bounds }), ground, []);
+    view.move(far);
+    expect(at()).toEqual([300 + 512, 200 - 512]);
+    view.move({ ...far, x: 50, y: 450 });
+    expect(at()).toEqual([50, 450]);
+
+    // Without bounds, or with some that hold nothing, they are the map's edges.
+    const nothing = { ...camera, right: 100 };
+    for (const none of [null, { playable: camera, camera: nothing }]) {
+      view.show("A", flat({ bounds: none }), ground, []);
+      view.move(far);
+      expect(at()).toEqual([512 + 512, -512]);
+    }
+  });
+
+  it("goes anywhere once its bounds do not count", () => {
+    view.show("A", flat(), ground, []);
+    view.ways = { limited: false, locked: false };
+    view.move({ ...view.camera, x: 9000, y: -9000 });
+    expect(at()).toEqual([9000, -9000]);
+    view.ways = { limited: true, locked: false };
+    expect(at()).toEqual([512 + 512, -512]);
+  });
+
+  it("has the game's distance and angles when it snaps to them, and keeps them while it is locked", () => {
+    view.show("A", flat(), ground, []);
+    const { distance, yaw, pitch } = view.camera;
+    const looks = () => [view.camera.distance, view.camera.yaw, view.camera.pitch];
+    const elsewhere = { ...view.camera, x: 100, distance: 700, yaw: 1, pitch: 1 };
+    view.move(elsewhere);
+    expect(looks()).toEqual([700, 1, 1]);
+    view.snap();
+    expect([at(), looks()]).toEqual([
+      [100, 256],
+      [distance, yaw, pitch],
+    ]);
+    view.ways = { limited: true, locked: true };
+    view.move({ ...elsewhere, x: 200 });
+    expect([at(), looks()]).toEqual([
+      [200, 256],
+      [distance, yaw, pitch],
+    ]);
+  });
+
+  it("sees a thing that lies further out from further away", () => {
+    const camera = { left: 0, bottom: 0, right: 100, top: 100 };
+    view.show("A", flat({ bounds: { playable: camera, camera } }), ground, []);
+    view.frame({ left: 3612, bottom: 50, right: 3612, top: 50 });
+    expect(at()).toEqual([612, 50]);
+    // The 3000 to it are half of what shows from top to bottom.
+    expect(view.camera.distance).toBeGreaterThan(3000 / Math.tan(Math.PI / 6));
+  });
+
   it("sees all of what it is moved over, and one thing from near", () => {
     view.show("A", flat(), ground, []);
     view.frame({ left: 0, bottom: 0, right: 2000, top: 400 });
@@ -161,25 +218,25 @@ describe("what is drawn", () => {
 
   it("keeps what is loaded when the map has another size, but not in another mode or tileset", () => {
     view.show("A", flat(), ground, []);
-    view.mark({ kind: "region", number: 1 });
+    view.mark([{ kind: "region", number: 1 }]);
     const larger = terrainBytes(9, 9, () => 0);
     view.show("A", flat({ columns: 9, rows: 9 }), larger, []);
     expect(drawer().taken).toMatchObject([{ ground: "all", cliffs: true, things: true }]);
-    expect(drawer().shown).toMatchObject({ terrain: { columns: 9 }, marked: { number: 1 } });
+    expect(drawer().shown).toMatchObject({ terrain: { columns: 9 }, marked: [{ number: 1 }] });
     expect(drawers).toHaveLength(1);
     view.show("A", flat({ tileset: "I" }), ground, []);
     view.show("A", flat({ tileset: "I", mode: "sd" }), ground, []);
-    expect(drawer().shown.marked).toEqual({ kind: "region", number: 1 });
+    expect(drawer().shown.marked).toEqual([{ kind: "region", number: 1 }]);
     view.show("B", flat({ tileset: "I", mode: "sd" }), ground, []);
     expect(drawers).toHaveLength(4);
-    expect(drawer().shown.marked).toBeNull();
+    expect(drawer().shown.marked).toEqual([]);
   });
 
   it("is loaded anew when the map was read again, or has another water or light", () => {
     const water = { tint: -1 } as Scene["water"];
     const lights = { sky: "" } as Scene["lights"];
     view.show("A", flat({ water, lights }), ground, []);
-    view.mark({ kind: "region", number: 1 });
+    view.mark([{ kind: "region", number: 1 }]);
     view.move({ ...view.camera, x: 40 });
     view.show("A", flat({ water: { ...water }, lights: { ...lights } }), ground, []);
     expect(drawers).toHaveLength(1);
@@ -191,7 +248,7 @@ describe("what is drawn", () => {
     expect(drawers).toHaveLength(3);
     view.show("A", flat({ water: blue, lights: night }), ground, [], true);
     expect(drawers).toHaveLength(4);
-    expect(drawer().shown.marked).toEqual({ kind: "region", number: 1 });
+    expect(drawer().shown.marked).toEqual([{ kind: "region", number: 1 }]);
     expect(at()).toEqual([40, 256]);
   });
 
@@ -202,7 +259,7 @@ describe("what is drawn", () => {
     view.change(changed([footman({ x: 9 })]));
     view.layers = layers;
     view.choose([1]);
-    view.mark({ kind: "region", number: 3 });
+    view.mark([{ kind: "region", number: 3 }]);
     view.outline([[[0, 0]]]);
     view.showGhosts([footman({ x: 5 })]);
     view.move({ ...view.camera, x: 40 });
@@ -218,7 +275,7 @@ describe("what is drawn", () => {
       scene,
       layers,
       chosen: [1],
-      marked: { kind: "region", number: 3 },
+      marked: [{ kind: "region", number: 3 }],
       outlines: [[[0, 0]]],
       ghosts: [{ x: 5 }],
     });

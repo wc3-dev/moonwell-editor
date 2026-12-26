@@ -4,7 +4,7 @@ import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
-import { Heading, Popover, typing, view } from "../controls/index.ts";
+import { Heading, typing, view } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import { aSubject, changed, command, press, showWindow, stateOf } from "./testing.ts";
 
@@ -119,10 +119,10 @@ describe("a key", () => {
     await press("g");
     expect(grid.run).toHaveBeenCalledOnce();
 
-    button("Menu").focus();
+    button("File").focus();
     await press("Enter");
     expect(enter.run).not.toHaveBeenCalled();
-    button("Menu").blur();
+    button("File").blur();
     await press("Enter");
     expect(enter.run).toHaveBeenCalledOnce();
     box.remove();
@@ -228,7 +228,7 @@ describe("a key", () => {
 
   it("of Esc lets go of a button, whose ring would show from then on", async () => {
     await showWindow();
-    button("Menu").focus();
+    button("File").focus();
     await press("Escape");
     expect(document.activeElement).toBe(document.body);
   });
@@ -262,47 +262,81 @@ describe("saving, undo and redo", () => {
   });
 });
 
-describe("the menu", () => {
+describe("the menus", () => {
   const item = (name: RegExp) => screen.findByRole("menuitem", { name });
   const isOff = async (name: RegExp) => (await item(name)).hasAttribute("data-disabled");
+  const names = async () =>
+    (await screen.findAllByRole("menuitem")).map((each) => each.textContent?.trim());
 
-  it("has what can be done with a map, with its keys, and what cannot be done now is off", async () => {
-    const { shell, core } = await showWindow();
-    await fireEvent.click(button("Menu"));
-    expect(
-      (await screen.findAllByRole("menuitem")).map((each) => each.textContent?.trim()),
-    ).toEqual([
-      "Open Folder",
-      "Open Archive (.w3x, .w3m) Ctrl O",
+  it("have the commands, with their keys, and what cannot be done now is off", async () => {
+    const { shell } = await showWindow();
+    await fireEvent.click(button("File"));
+    expect(await names()).toEqual([
+      "New map Ctrl N",
+      "Open a map folder",
+      "Open a map archive (.w3x, .w3m) Ctrl O",
+      "Save the map Ctrl S",
       "Reload the map from disk",
-      "Save Ctrl S",
-      "Settings F10",
-      "Command Palette Ctrl Shift P",
-      "About",
+      "Open the settings F10",
     ]);
-    expect(await isOff(/^Open Folder/)).toBe(false);
+    expect(await isOff(/^Open a map folder/)).toBe(false);
     expect(await isOff(/^Reload/)).toBe(true);
     expect(await isOff(/^Save/)).toBe(true);
-    await fireEvent.click(button("Menu"));
+    await fireEvent.click(button("File"));
 
     await shell.session.open("A");
-    await fireEvent.click(button("Menu"));
+    await fireEvent.click(button("File"));
     expect(await isOff(/^Reload/)).toBe(false);
-    expect(await isOff(/^Save/)).toBe(true);
-    await fireEvent.click(button("Menu"));
-
-    core.tell(changed(stateOf(2, true)));
-    await fireEvent.click(button("Menu"));
     expect(await isOff(/^Save/)).toBe(false);
   });
 
-  it("opens and closes with its button, and runs what is picked", async () => {
-    await showWindow();
-    await fireEvent.click(button("Menu"));
-    await item(/^About/);
-    await fireEvent.click(button("Menu"));
+  it("have those of the page that shows, and those that count on every page", async () => {
+    const own = (id: string, menu: "edit.1" | "map.1") => ({ ...command(id), menu });
+    const terrain = aSubject("showTerrain", "Terrain Editor", own("turnThing", "edit.1"));
+    terrain.everywhere = [own("mapBounds", "map.1")];
+    const { shell } = await showWindow({}, undefined, [
+      terrain,
+      aSubject("showObjects", "Object Editor", own("rename", "edit.1")),
+    ]);
+    await shell.session.open("A");
+    flushSync();
+    const all = (menu: "edit" | "map") =>
+      shell.menuOf(menu).flatMap((each) => (each === "line" ? [] : each.name));
+    expect(all("edit")).toEqual(["Does turnThing", "Undo", "Redo"]);
+    shell.show("showObjects");
+    expect(all("edit")).toEqual(["Does rename", "Undo", "Redo"]);
+    expect(all("map")).toEqual(["Does mapBounds"]);
+  });
+
+  it("have the maps opened last, but for the one that is open and those that are gone", async () => {
+    const maps = [
+      { path: "C:\\Maps\\Arena", found: true },
+      { path: "C:\\Maps\\Gone", found: false },
+    ];
+    const { shell } = await showWindow({ "settings.recentMaps": () => answered(maps) });
+    await waitFor(() => expect(shell.recent.maps).toHaveLength(2));
+    await fireEvent.click(button("File"));
+    await fireEvent.click(await item(/^Arena/));
+    await waitFor(() => expect(shell.map?.info.path).toBe("C:\\Maps\\Arena"));
+    await shell.session.open("C:\\Maps\\Other");
+    flushSync();
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    await fireEvent.click(button("Menu"));
+    await fireEvent.click(button("File"));
+    expect((await names()).filter((name) => name?.includes("C:\\Maps"))).toEqual([
+      "Arena C:\\Maps",
+    ]);
+  });
+
+  it("open and close with their titles, run what is picked, and change with the arrows", async () => {
+    await showWindow();
+    await fireEvent.click(button("Help"));
+    await item(/^About/);
+    await fireEvent.click(button("Help"));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await fireEvent.click(button("File"));
+    await fireEvent.keyDown(await screen.findByRole("menu", { name: "File" }), {
+      key: "ArrowLeft",
+    });
     await fireEvent.click(await item(/^About/));
     await dialog("About");
   });
@@ -346,7 +380,7 @@ describe("the pages", () => {
   });
 });
 
-it("a page's button in the header sends what is typed first", async () => {
+it("a page's button sends what is typed first", async () => {
   const { shell } = await showWindow();
   await shell.session.open("A");
   flushSync();
@@ -357,37 +391,133 @@ it("a page's button in the header sends what is typed first", async () => {
   expect([...shown, shell.page?.name]).toEqual(["Terrain Editor", "Object Editor"]);
 });
 
-it("the page that shows has its tools in the header", async () => {
-  const terrain = aSubject("showTerrain", "Terrain Editor");
-  terrain.page.tools = view(Popover, {
-    label: "Brushes",
-    anchor: document.body,
-    onclose: () => {},
-    children: (() => {}) as never,
+describe("the areas", () => {
+  const area = (text: string) => view(Heading, { text });
+  function twoPages() {
+    const terrain = aSubject("showTerrain", "Terrain Editor");
+    Object.assign(terrain.page, {
+      toolbar: area("Brushes"),
+      contents: area("Units"),
+      shelf: area("Tiles"),
+      inspector: area("Footman"),
+    });
+    return [terrain, aSubject("showObjects", "Object Editor")];
+  }
+  const shown = () =>
+    ["Brushes", "Units", "Tiles", "Footman"].filter((text) => screen.queryByText(text));
+  const folder = (state: object | null = null) => ({
+    settings: '{"editor.alphaNotice": false}',
+    state: state && JSON.stringify(state),
   });
-  const { shell } = await showWindow({}, undefined, [
-    terrain,
-    aSubject("showObjects", "Object Editor"),
-  ]);
-  const tools = () => screen.queryByRole("dialog", { name: "Brushes" });
-  expect(tools()).toBeNull();
-  await shell.session.open("A");
-  flushSync();
-  expect(tools()).toBeTruthy();
-  await fireEvent.click(button("Object Editor"));
-  await waitFor(() => expect(tools()).toBeNull());
+
+  async function withMap(...how: Parameters<typeof showWindow>) {
+    const window = await showWindow(...how);
+    await window.shell.session.open("A");
+    flushSync();
+    return window;
+  }
+
+  it("are those the page names, and none while no map is open", async () => {
+    const { shell } = await showWindow({}, undefined, twoPages());
+    expect(shown()).toEqual([]);
+    await shell.session.open("A");
+    flushSync();
+    expect(shown()).toEqual(["Brushes", "Units", "Tiles", "Footman"]);
+    await fireEvent.click(button("Object Editor"));
+    expect(shown()).toEqual([]);
+  });
+
+  it("fold away and come back, with a key or a button, and are found so again", async () => {
+    const { asked } = await withMap({}, undefined, twoPages());
+    await press("a");
+    expect(shown()).toEqual(["Brushes", "Units", "Footman"]);
+    await fireEvent.click(button("Show or hide the Inspector"));
+    expect(shown()).toEqual(["Brushes", "Units"]);
+    await press("a");
+    expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
+    const kept = { showTerrain: { sizes: {}, folded: ["inspector"] } };
+    expect(asked("settings.keep").at(-1)).toEqual({ key: "areas", value: kept });
+    cleanup();
+    await withMap({}, folder({ areas: kept }), twoPages());
+    expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
+  });
+
+  it("are not offered where the page has none", async () => {
+    const { shell } = await withMap({}, undefined, twoPages());
+    const offered = () => shell.offers().some(({ id }) => id === "toolsPanel");
+    expect(offered()).toBe(true);
+    await fireEvent.click(button("Object Editor"));
+    expect(offered()).toBe(false);
+    expect(screen.queryByRole("button", { name: "Show or hide the Shelf" })).toBeNull();
+  });
+
+  it("leave the stage the widest in a small window, unless they were made wider", async () => {
+    const { shell } = await withMap({}, undefined, twoPages());
+    const { areas } = shell;
+    const beside = () => [areas.size("contents"), areas.size("inspector")];
+    const wide = window.innerWidth;
+    const resize = (width: number) => {
+      window.innerWidth = width;
+      window.dispatchEvent(new Event("resize"));
+      flushSync();
+    };
+    resize(1500);
+    expect(beside()).toEqual([270, 290]);
+    areas.resize("contents", 300);
+    resize(900);
+    expect(beside()).toEqual([300, 225]);
+    areas.reset("contents");
+    expect(beside()).toEqual([243, 225]);
+    resize(wide);
+  });
+
+  it("change size with a drag, are kept once it ends, and are as usual after a double click", async () => {
+    const { asked, shell } = await withMap({}, undefined, twoPages());
+    const edge = screen.getByTitle(/^Drag to change the size of Contents/);
+    edge.setPointerCapture = () => {};
+    const at = (clientX: number) => ({ clientX, pointerId: 1 });
+    await fireEvent.pointerDown(edge, at(270));
+    await fireEvent.pointerMove(edge, at(320));
+    expect(shell.areas.size("contents")).toBe(320);
+    const keptAreas = () =>
+      (asked("settings.keep") as { key: string }[]).filter(({ key }) => key === "areas");
+    expect(keptAreas()).toEqual([]);
+    await fireEvent.pointerUp(edge, at(320));
+    await fireEvent.pointerMove(edge, at(400));
+    const kept = { showTerrain: { sizes: { contents: 320 }, folded: [] } };
+    expect(keptAreas()).toEqual([{ key: "areas", value: kept }]);
+    await fireEvent.dblClick(edge);
+    expect(shell.areas.size("contents")).toBe(270);
+  });
+
+  it("are as usual when what was kept of them is odd", async () => {
+    const areas = { showTerrain: { sizes: { contents: "wide", shelf: 3 }, folded: "all" } };
+    const { shell } = await withMap({}, folder({ areas }), twoPages());
+    expect([shell.areas.size("contents"), shell.areas.size("shelf")]).toEqual([270, 230]);
+    expect(shown()).toHaveLength(4);
+  });
 });
 
-describe("the panel under the pages", () => {
-  async function withPanel() {
-    const toggle = command("terminal", "Ctrl+`");
-    const setting = view(Heading, { text: "Its setting" });
-    const panel = { name: "Terminal", toggle, view: view(Heading, { text: "A shell" }), setting };
-    return { toggle, ...(await showWindow({}, undefined, undefined, panel)) };
+/** The console's commands that play the map. */
+const plays = () => [command("play", "Ctrl+F9"), command("stopGame")];
+
+describe("the console", () => {
+  async function withConsole(open = false) {
+    const terminal = { ...command("terminal", "Ctrl+`"), menu: "view.8" as const };
+    const console = {
+      open,
+      commands: [terminal, command("console"), ...plays()],
+      playing: false,
+      close: vi.fn(),
+      showProblems: vi.fn(),
+      view: view(Heading, { text: "A shell" }),
+      setting: view(Heading, { text: "Its setting" }),
+    };
+    return { terminal, console, ...(await showWindow({}, undefined, undefined, console)) };
   }
 
   it("is there with no map too, and stays when another page shows", async () => {
-    const { shell } = await withPanel();
+    const { shell } = await withConsole(true);
     const shown = screen.getByText("A shell");
     await shell.session.open("A");
     flushSync();
@@ -395,34 +525,87 @@ describe("the panel under the pages", () => {
     expect(screen.getByText("A shell")).toBe(shown);
   });
 
-  it("shows and hides with its key, from the menu and from the palette", async () => {
-    const { toggle } = await withPanel();
-    await press("`", { ctrlKey: true });
-    expect(toggle.run).toHaveBeenCalledTimes(1);
+  it("covers the shelf, which is there again behind it", async () => {
+    const terrain = aSubject("showTerrain", "Terrain Editor");
+    terrain.page.shelf = view(Heading, { text: "Tiles" });
+    const state = new SvelteMap([["open", true]]);
+    const { shell } = await showWindow({}, undefined, [terrain], {
+      get open() {
+        return state.get("open") === true;
+      },
+      commands: [command("console"), ...plays()],
+      playing: false,
+      close: () => {},
+      showProblems: () => {},
+      view: view(Heading, { text: "A shell" }),
+      setting: view(Heading, { text: "Its setting" }),
+    });
+    await shell.session.open("A");
+    flushSync();
+    const hidden = (text: string) => screen.getByText(text).closest(".hidden") !== null;
+    expect([hidden("Tiles"), hidden("A shell")]).toEqual([true, false]);
+    state.set("open", false);
+    flushSync();
+    expect([hidden("Tiles"), hidden("A shell")]).toEqual([false, true]);
+  });
 
-    await fireEvent.click(button("Menu"));
-    await fireEvent.click(await screen.findByRole("menuitem", { name: "Terminal Ctrl `" }));
-    expect(toggle.run).toHaveBeenCalledTimes(2);
+  it("shows and hides with its key, from the menu and from the palette", async () => {
+    const { terminal } = await withConsole();
+    await press("`", { ctrlKey: true });
+    expect(terminal.run).toHaveBeenCalledTimes(1);
+
+    await fireEvent.click(button("View"));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Does terminal Ctrl `" }));
+    expect(terminal.run).toHaveBeenCalledTimes(2);
 
     await press("P", { ctrlKey: true, shiftKey: true });
     await fireEvent.click(await screen.findByRole("option", { name: /^Does terminal/ }));
-    await waitFor(() => expect(toggle.run).toHaveBeenCalledTimes(3));
+    await waitFor(() => expect(terminal.run).toHaveBeenCalledTimes(3));
   });
 
   it("has its setting among the general ones", async () => {
-    await withPanel();
+    await withConsole();
     await press("F10");
     within(await dialog("Settings")).getByText("Its setting");
   });
 });
 
-describe("the title bar", () => {
-  it("says what the open map is and where", async () => {
+describe("the top bar", () => {
+  it("plays the map, and closes the game once one runs", async () => {
+    const [play = command("play"), stop = command("stopGame")] = plays();
+    const now = new SvelteMap([
+      ["playing", false],
+      ["ready", false],
+    ]);
+    const { shell } = await showWindow({}, undefined, undefined, {
+      open: false,
+      get playing() {
+        return now.get("playing") === true;
+      },
+      commands: [command("console"), { ...play, ready: () => now.get("ready") === true }, stop],
+      close: () => {},
+      showProblems: () => {},
+      view: view(Heading, { text: "A shell" }),
+      setting: view(Heading, { text: "Its setting" }),
+    });
+    await shell.session.open("A");
+    flushSync();
+    expect(button("Does play").hasAttribute("disabled")).toBe(true);
+    now.set("ready", true);
+    flushSync();
+    await fireEvent.click(button("Does play"));
+    expect(play.run).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Does stopGame" })).toBeNull();
+    now.set("playing", true);
+    flushSync();
+    await fireEvent.click(button("Does stopGame"));
+    expect(stop.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("says which map is open, and where in its tooltip", async () => {
     const info = mapAt("C:\\Maps\\Arena", { title: "|cffff0000Troll|r Arena", expansion: true });
     await showWindow({ "map.current": () => answered({ map: info, state: stateOf(1) }) });
-    for (const text of ["Troll Arena", "Folder", "Expansion", "C:\\Maps\\Arena"])
-      expect(screen.getByText(text)).toBeTruthy();
-    expect(screen.getByTitle("A Frozen Throne (expansion) map")).toBeTruthy();
+    expect(screen.getByTitle("C:\\Maps\\Arena").textContent?.trim()).toBe("Troll Arena");
   });
 
   it("has the window's buttons, but not in a browser", async () => {
@@ -535,60 +718,54 @@ describe("the status bar", () => {
     const { shell, core } = await showWindow({}, undefined, [terrain, objects]);
     await shell.session.open("A");
     flushSync();
-    expect(screen.getByText("No unsaved changes")).toBeTruthy();
+    const dot = () => screen.getByRole("img").title;
+    expect(dot()).toBe("No unsaved changes");
     core.tell(changed(stateOf(2, true)));
     flushSync();
-    expect(screen.getByText("● Unsaved changes")).toBeTruthy();
-    terrain.changed = () => "terrain";
-    objects.changed = ({ parts }) => `${parts.objects?.changes} object`;
+    expect(dot()).toBe("Unsaved changes");
+    terrain.changed = () => "Terrain";
+    objects.changed = ({ parts }) => (parts.objects?.changes ? "Objects" : "");
     core.tell(changed(stateOf(3, true)));
     flushSync();
-    expect(screen.getByText("● Terrain and 1 object changed, not saved")).toBeTruthy();
+    expect(dot()).toBe("Terrain, Objects");
   });
 
-  it("shows what a save warns of until it is closed, and says that it does until a save does not", async () => {
+  it("counts the map's problems and what a save warns of, and a click shows them in the console", async () => {
     let note = "The script was left as it was.\nThe triggers too.";
     const saves = { "map.save": () => answered({ written: ["war3map.w3r"], backup: "", note }) };
-    const { shell } = await showWindow({ ...open({ problems: ["One file is odd."] }), ...saves });
-    const list = (name: string) => screen.queryByRole("region", { name });
-    const warnings = () => list("Warnings of the last save");
-    expect(list("Map problems")).toBeTruthy();
+    const showProblems = vi.fn();
+    const console = {
+      open: false,
+      commands: [command("console"), ...plays()],
+      playing: false,
+      close: vi.fn(),
+      showProblems,
+      view: view(Heading, { text: "A shell" }),
+      setting: view(Heading, { text: "Its setting" }),
+    };
+    const { shell } = await showWindow(
+      { ...open({ problems: ["One file is odd."] }), ...saves },
+      undefined,
+      undefined,
+      console,
+    );
+    expect(shell.problems).toEqual(["One file is odd."]);
+    // Nothing opens by itself.
+    expect(showProblems).not.toHaveBeenCalled();
+    await fireEvent.click(button("1 map problem"));
+    expect(showProblems).toHaveBeenCalledTimes(1);
 
-    await shell.session.save();
-    await waitFor(() => expect(warnings()).toBeTruthy());
-    expect(within(warnings() as HTMLElement).getAllByRole("listitem")).toHaveLength(2);
-    expect(list("Map problems")).toBeNull();
-    expect(status()).toBe("Saved 1 file");
-
-    await press("Escape");
-    expect(warnings()).toBeNull();
     await shell.session.save();
     flushSync();
-    expect(warnings()).toBeNull();
+    expect(status()).toBe("Saved 1 file");
+    expect(shell.warnings).toHaveLength(2);
     await fireEvent.click(button("Last save: 2 warnings"));
-    expect(warnings()).toBeTruthy();
-    await fireEvent.click(button("1 map problem"));
-    expect([warnings(), !!list("Map problems")]).toEqual([null, true]);
+    expect(showProblems).toHaveBeenCalledTimes(2);
 
-    note = "The triggers too.";
-    await shell.session.save();
-    await waitFor(() => expect(warnings()).toBeTruthy());
     note = "";
     await shell.session.save();
-    await waitFor(() => expect(warnings()).toBeNull());
+    flushSync();
     expect(screen.queryByRole("button", { name: /^Last save/ })).toBeNull();
-  });
-
-  it("shows a map's problems when it opens, until they are closed", async () => {
-    await showWindow(open({ problems: ["One file is odd."] }));
-    const list = () => screen.queryByRole("region", { name: "Map problems" });
-    expect(list()?.textContent).toContain("One file is odd.");
-    await press("Escape");
-    expect(list()).toBeNull();
-    await fireEvent.click(button("1 map problem"));
-    expect(list()).toBeTruthy();
-    await fireEvent.click(button("Close"));
-    expect(list()).toBeNull();
   });
 
   it("names the keys to undo with while it has nothing to say", async () => {
@@ -598,6 +775,14 @@ describe("the status bar", () => {
     shell.say("Saved");
     flushSync();
     expect(screen.queryByText(keys)).toBeNull();
+  });
+
+  it("says what the mouse does, where the page says so", async () => {
+    const terrain = aSubject("showTerrain", "Terrain Editor");
+    terrain.page.hint = () => "Drag to paint.";
+    await showWindow(open({}), undefined, [terrain]);
+    expect(screen.getByText("Drag to paint.")).toBeTruthy();
+    expect(screen.queryByText("Undo Ctrl Z · Redo Ctrl Y")).toBeNull();
   });
 
   it("has a mark while the core works for more than a moment and the window has the focus", async () => {

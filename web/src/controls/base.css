@@ -15,7 +15,7 @@
     "New York", "New York Small", "New York Medium", "Inter Variable", ui-sans-serif, system-ui,
     sans-serif;
   --radius-ui: 3px;
-  /* How deep the header bar's edge and a pressed button go. */
+  /* How deep the top bar's edge and a pressed button go. */
   --toolbar-depth: 45%;
   --pressed-top: 42%;
   --pressed-bottom: 24%;
@@ -26,7 +26,7 @@
 :root[data-scheme="dark"] {
   color-scheme: dark;
 }
-/* A light theme's header bar and pressed buttons are shaded less. */
+/* A light theme's top bar and pressed buttons are shaded less. */
 :root[data-scheme="light"] {
   color-scheme: light;
   --toolbar-depth: 16%;
@@ -106,7 +106,7 @@ body {
 }
 
 @layer components {
-  /* The header bar is the one shaded thing in the page (mdlsvensson, 2026-11-01). */
+  /* The top bar is the one shaded thing in the page (mdlsvensson, 2026-11-01). */
   .toolbar {
     --toolbar-light: color-mix(in srgb, var(--background-raised), white 12%);
     --toolbar-dark: color-mix(in srgb, var(--background-base), black var(--toolbar-depth));
@@ -117,10 +117,6 @@ body {
       color-mix(in srgb, var(--background-raised), black 10%)
     );
     box-shadow: inset 0 1px 0 var(--toolbar-light);
-  }
-  .toolbar-rule {
-    background: var(--toolbar-dark);
-    box-shadow: 1px 0 0 var(--toolbar-light);
   }
   .tool-button {
     padding: 3px;
@@ -147,6 +143,17 @@ body {
     box-shadow:
       inset 0 1px 2px var(--pressed-shadow),
       0 1px 0 var(--toolbar-light);
+  }
+  /* In a page's own rows it is flat. */
+  .tool-row .tool-button:not(:disabled):hover {
+    border-color: transparent;
+    background: var(--background-hover);
+  }
+  .tool-row .tool-button[aria-pressed="true"],
+  .tool-row .tool-button[aria-pressed="true"]:hover {
+    border-color: transparent;
+    background: var(--accent-background);
+    box-shadow: none;
   }
 }
 
@@ -178,12 +185,12 @@ body {
   border-bottom-left-radius: 0;
   background: var(--background-panel);
 }
-/* In the header it reaches the bottom edge, where its list starts, and keeps its icon where it was. */
+/* In the top bar it reaches the bottom edge, where its list starts, and keeps its text where it was. */
 .toolbar .dropdown[aria-expanded="true"] {
   align-self: stretch;
-  margin-block: 2.5px -1px;
+  margin-block: 3px -1px;
   border-bottom-width: 0;
-  padding-bottom: 7.5px;
+  padding-bottom: 7px;
 }
 .dropdown-list {
   min-width: var(--bits-floating-anchor-width);
@@ -208,19 +215,18 @@ body:has(.dropdown-list[data-side="top"]) .dropdown[aria-expanded="true"] {
   border-bottom-left-radius: var(--radius-ui);
 }
 /*
- * The header's menu and its button are one shape too (mdlsvensson, 2026-11-02). The list starts at the header's bottom edge,
- * wider than the button and lined up with its right edge (a whole width, so the two edges meet), so it keeps its top
- * edge but for the button's width, which a line of its own colour covers.
+ * A menu of the top bar and its button are one shape too (mdlsvensson, 2026-11-02). The list starts at the bar's bottom edge,
+ * wider than the button and lined up with its left edge, so it keeps its top edge but for the button's width, which a line of
+ * its own colour covers.
  */
 .menu-list {
   position: relative;
-  width: 248px;
-  border-top-right-radius: 0;
+  border-top-left-radius: 0;
 }
 .menu-list::before {
   position: absolute;
   top: -1px;
-  right: 0;
+  left: 0;
   width: calc(var(--bits-floating-anchor-width) - 2px);
   height: 1px;
   background: var(--background-panel);

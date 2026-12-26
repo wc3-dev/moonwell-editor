@@ -89,10 +89,10 @@ export class ModelDrawing {
     this.#layer = new ModelLayer(gl, this.#land, this.#kit, arrived, nothing);
   }
 
-  /** Draws this batch in place of the one before. What the two have in common stays loaded. */
-  give(batch: Batch): void {
+  /** Draws this batch in place of the one before. What the two have in common stays loaded. Ends once all of it is there. */
+  give(batch: Batch): Promise<void> {
     this.#layer.replace([batch]);
-    void this.#layer.load([0, 0]);
+    return this.#layer.load([0, 0]);
   }
 
   /** Whether anything of the model moves, so that it must be drawn again each frame. */

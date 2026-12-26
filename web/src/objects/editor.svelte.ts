@@ -25,6 +25,8 @@ export class ObjectEditor implements FieldsHost {
   filter = $state("");
   /** Where the user is, which is where copy and paste go (mdlsvensson, 2026-10-27). */
   zone = $state.raw<"tree" | "fields">("tree");
+  /** The level whose tooltip shows, beside the fields and in its editor. It stays from object to object. */
+  level = $state(1);
 
   readonly lists: ObjectLists;
   readonly panel: FieldPanel;

@@ -1,0 +1,49 @@
+<script lang="ts">
+/**
+ * The stage of the trigger editor: the cards of one category on a grid, or the map's own script. What is selected in the
+ * contents shows on its category's grid.
+ */
+import { SvelteFlowProvider } from "@xyflow/svelte";
+import { Menu, t } from "../controls/index.ts";
+import DeleteItem from "./DeleteItem.svelte";
+import type { TriggerEditor } from "./editor.svelte.ts";
+import Grid from "./Grid.svelte";
+import MapScript from "./MapScript.svelte";
+
+let { editor }: { editor: TriggerEditor } = $props();
+
+const { here, tree, catalog, shown } = $derived(editor);
+</script>
+
+{#if editor.problem}
+  <div class="rounded-ui bg-panel p-4"><p class="m-0 text-warning">{editor.problem}</p></div>
+{:else if !tree || !catalog || (editor.category !== null && !shown)}
+  <div class="rounded-ui bg-panel p-4"><p class="m-0 text-muted">{t("triggers.loading")}</p></div>
+{:else if shown}
+  <section
+    class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-ui"
+    aria-label={t("triggers.cards")}
+    onpointerdown={() => (here.zone = "grid")}
+    onfocusin={() => (here.zone = "grid")}
+  >
+    {#if tree.problem}
+      <p class="m-0 bg-panel px-3 py-1 text-warning">{tree.problem}</p>
+    {/if}
+    <div class="min-h-0 flex-1">
+      {#key shown.category}
+        <SvelteFlowProvider>
+          <Grid {editor} category={shown.category} cards={shown.cards} />
+        </SvelteFlowProvider>
+      {/key}
+    </div>
+  </section>
+{:else}
+  <MapScript {editor} {tree} />
+{/if}
+
+{#if here.menu}
+  {#key here.menu}
+    <Menu label={t("triggers.menu")} {...here.menu} onclose={() => (here.menu = null)} />
+  {/key}
+{/if}
+{#if here.deleting}<DeleteItem {editor} item={here.deleting} />{/if}

@@ -1,10 +1,7 @@
 <script lang="ts">
 /** One of the map's tiles or cliff types made another, on the whole map or in the piece of terrain chosen; or the two swapped. */
 import { part } from "../../bridge/index.ts";
-import { Choice, t, tCount } from "../../controls/index.ts";
-import CheckRow from "../parts/CheckRow.svelte";
-import Rows from "../parts/Rows.svelte";
-import SelectRow from "../parts/SelectRow.svelte";
+import { CheckRow, Choice, Rows, SelectRow, t, tCount } from "../../controls/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { Asking } from "./asking.svelte.ts";
 import EditDialog from "./EditDialog.svelte";

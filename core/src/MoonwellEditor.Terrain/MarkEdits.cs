@@ -31,6 +31,21 @@ public sealed record SetRegionArgs(
     string? Weather = null,
     string? Sound = null);
 
+/// <summary>What to change of several regions at once; what is null stays as each of them has it.</summary>
+/// <param name="Numbers">The regions' numbers.</param>
+/// <param name="X">How far to move them to the right, which goes to the grid regions lie on (<c>ToolRules.RegionGrid</c>).</param>
+/// <param name="Y">How far to move them up, on that grid too.</param>
+/// <param name="Color">Their colour in the editor, 0xRRGGBB.</param>
+/// <param name="Weather">The id of their weather; empty for none.</param>
+/// <param name="Sound">The name of the sound heard in them; empty for none.</param>
+public sealed record SetRegionsArgs(
+    IReadOnlyList<int> Numbers,
+    float X = 0,
+    float Y = 0,
+    int? Color = null,
+    string? Weather = null,
+    string? Sound = null);
+
 /// <summary>A new camera, or what to change of one; what is null stays as it is, or is as World Editor makes a new one.</summary>
 /// <param name="Number">The camera's number; null for a new one.</param>
 /// <param name="X">The point it looks at.</param>
@@ -105,6 +120,26 @@ internal static class MarkEdits
         region.WeatherType = args.Weather is { } weather ? edit.State.Types.Weather(weather) : region.WeatherType;
         region.AmbientSound = args.Sound is { } sound && sound != region.AmbientSound ? edit.State.Sound(sound) : region.AmbientSound;
         return Put(args.Number, region, edit.Set, edit.Add);
+    }
+
+    /// <summary>Changes several regions, all or none of them.</summary>
+    public static void Set(TerrainEdit edit, SetRegionsArgs args)
+    {
+        // On the grid before they are added, so all of them go equally far.
+        var (x, y) = (OnGrid(args.X), OnGrid(args.Y));
+        var moves = x != 0 || y != 0;
+        foreach (var number in args.Numbers.Distinct())
+        {
+            var region = edit.State.Regions.Find(number) ?? throw NoMark(number);
+            var change = new SetRegionArgs(number, Color: args.Color, Weather: args.Weather, Sound: args.Sound);
+            Set(edit, !moves ? change : change with
+            {
+                Left = region.Left + x,
+                Bottom = region.Bottom + y,
+                Right = region.Right + x,
+                Top = region.Top + y,
+            });
+        }
     }
 
     /// <summary>Makes a camera or changes one, and gives its number.</summary>
@@ -239,9 +274,9 @@ internal static class MarkEdits
             ? (low, high)
             : throw new RefusedException(
                 TerrainError.BadSize, Texts.Get("terrain.regionTooSmall", ("least", ToolRules.RegionGrid)));
-
-        static float OnGrid(float edge) => MathF.Round(edge / ToolRules.RegionGrid) * ToolRules.RegionGrid;
     }
+
+    private static float OnGrid(float edge) => MathF.Round(edge / ToolRules.RegionGrid) * ToolRules.RegionGrid;
 
     // Refuses no name, one of several lines, and one that the triggers could not tell from another's. The one it has it keeps.
     private static void Taken<T>(Numbered<T> all, int? number, string name, Func<T, string> named, Func<string, string> trigger)

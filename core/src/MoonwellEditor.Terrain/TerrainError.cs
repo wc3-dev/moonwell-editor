@@ -36,6 +36,9 @@ public enum TerrainError
     /// <summary>The map is too small for things that are turned or mirrored together.</summary>
     NoRoom,
 
+    /// <summary>Something that takes up room (<see cref="Body"/>) stands where a thing would go.</summary>
+    Taken,
+
     /// <summary>Nothing has been copied yet.</summary>
     NothingCopied,
 }

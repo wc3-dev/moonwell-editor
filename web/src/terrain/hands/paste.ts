@@ -2,6 +2,7 @@ import { type ClipView, groundRules, type PlacedThing, part } from "../../bridge
 import { type Corners, sidesOf } from "../choosing.ts";
 import { rectangle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
+import { marked } from "../room.ts";
 import { type Drag, type Hand, mostGhosts, type Point, type Press } from "./hand.ts";
 
 const messages = part("terrain");
@@ -22,14 +23,16 @@ export class PasteHand implements Hand {
   }
 
   get ghosts(): PlacedThing[] {
-    const { tools, view } = this.#kit;
+    const { room, tools, view } = this.#kit;
     const placed = this.#placed;
     if (!placed || !tools.parts.things) return [];
     const [left, bottom] = placed.at;
-    return placed.clip.things.slice(0, mostGhosts).map((thing) => {
+    const ghosts = placed.clip.things.slice(0, mostGhosts).map((thing) => {
       const [x, y] = [left + thing.x, bottom + thing.y];
       return { ...thing, x, y, z: view.groundAt(x, y) + thing.z };
     });
+    // The core leaves out those that have no room.
+    return marked(room, ghosts);
   }
 
   get outlines() {

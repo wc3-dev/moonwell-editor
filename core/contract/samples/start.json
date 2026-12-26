@@ -16,5 +16,7 @@
   {"command":"settings.recentMaps","args":{}},
   {"ok":true,"result":[{"path":"C:\\Maps\\Sample","found":true},{"path":"C:\\Maps\\Gone.w3x","found":false}]},
   {"command":"map.startup","args":{}},
-  {"ok":true,"result":null}
+  {"ok":true,"result":null},
+  {"command":"play.state","args":{}},
+  {"ok":true,"result":{"running":false,"code":null}}
 ]

@@ -190,11 +190,11 @@ describe("the commands", () => {
   });
 
   it("are offered when they can run where the user is", async () => {
-    expect(offered()).toEqual(["settings", "openFolder", "openArchive", "about"]);
+    expect(offered()).toEqual(["settings", "newMap", "openFolder", "openArchive", "about"]);
     await shell.session.open("A");
     expect(offered()).toEqual([
       ...["save", "undo", "redo", "copyObject", "deleteObject", "nextGrid", "settings"],
-      ...["openFolder", "openArchive", "reload", "about", "showObjects"],
+      ...["newMap", "openFolder", "openArchive", "reload", "about", "showObjects"],
     ]);
   });
 

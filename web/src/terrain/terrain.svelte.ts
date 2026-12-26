@@ -14,8 +14,9 @@ import { settings } from "../settings/index.ts";
 import { around } from "./change.ts";
 import { Chosen } from "./chosen.svelte.ts";
 import { Clip } from "./clip.svelte.ts";
+import { MapContents } from "./contents/contents.svelte.ts";
 import { DrawnMap } from "./drawnMap.svelte.ts";
-import { describe, describeThing, type Found } from "./found.ts";
+import { describe, describeThing } from "./found.ts";
 import { BrushHand } from "./hands/brush.ts";
 import { Gizmo } from "./hands/gizmo.svelte.ts";
 import { GroundHand } from "./hands/ground.ts";
@@ -31,8 +32,12 @@ import { gamePicture } from "./minimap.ts";
 import { Mouse } from "./mouse.svelte.ts";
 import { Offers } from "./offers.svelte.ts";
 import { Pointing } from "./pointing.svelte.ts";
+import { Room } from "./room.ts";
+import { Sight } from "./sight.svelte.ts";
+import { type TableKind, type TableMark, Tables } from "./tables.svelte.ts";
 import { ThingActions } from "./thingActions.ts";
 import { type ToolGroup, Tools } from "./tools.svelte.ts";
+import { TypePictures } from "./typePictures.svelte.ts";
 
 const messages = part("terrain");
 
@@ -40,15 +45,7 @@ const messages = part("terrain");
 export type Note = { text: string; warn: boolean };
 
 /** The dialogs of the page. */
-export type TerrainDialog =
-  | "bounds"
-  | "tileset"
-  | "replaceTiles"
-  | "replaceThings"
-  | "heights"
-  | "itemTables"
-  | "randomGroups"
-  | "properties";
+export type TerrainDialog = "bounds" | "tileset" | "replaceTiles" | "replaceThings" | "heights";
 
 const none: never[] = [];
 
@@ -67,22 +64,32 @@ export class TerrainEditor implements Kit {
   readonly pointing = new Pointing();
   readonly things: ThingActions;
   readonly marks: MarkActions;
+  readonly sight = new Sight();
+  /** What the map has to pick from. */
+  readonly contents = new MapContents(this);
+  readonly tables = new Tables(this);
+  /** The pictures of the types that have no icon. */
+  readonly typePictures: TypePictures;
   /** What the view shows, whatever map is open. */
   layers = $state.raw<Layers>(allLayers);
   /** Whether the minimap shows. */
   minimap = $state(true);
-  /** What a click with no tool in hand picked. */
-  picked = $state.raw<Found | null>(null);
   dialog = $state.raw<TerrainDialog | null>(null);
+  /** Whether the user asks for the values of what is chosen, which may not be there yet to type in. */
+  asksValues = $state(false);
   /** The ground at the view's corners. */
   seen = $state.raw<[number, number][]>([]);
   /** Goes up when the map looks another way from above. */
   pictures = $state(0);
+  /** Where there is room on the map as it is drawn. */
+  readonly room: Room = $derived.by(() => new Room(this.drawn.things.values()));
 
   readonly #shell: Shell;
   readonly #hands;
   /** The map that what is chosen is of. */
   #map: MapInfo | null = null;
+  /** The thing that `lookAlong` was at last. */
+  #lookedAt = 0;
 
   constructor(shell: Shell) {
     this.#shell = shell;
@@ -107,23 +114,21 @@ export class TerrainEditor implements Kit {
     );
     // Not while a click places more, which the gizmo would take.
     const places = () => this.tools.group === "place" && this.offers.placeType !== null;
-    this.gizmo = new Gizmo(this, () => this.choosesThings && !places());
+    this.gizmo = new Gizmo(this, () => this.sight.gizmo && this.choosesThings && !places());
+    this.typePictures = new TypePictures(shell);
     this.things = new ThingActions(this, shell.say);
     this.marks = new MarkActions(this);
     const things = new ThingsHand(this);
     const marks = new MarksHand(this);
     const brush = new BrushHand(this);
     this.#hands = {
-      look: new LookHand(this, (found) => {
-        this.picked = found;
-      }),
       point: new LookHand(
         this,
         (found) => found && this.pointing.take(found, this.drawn),
         () => this.pointing.what,
       ),
       paste: new PasteHand(this),
-      selectGround: new GroundHand(this),
+      selectArea: new GroundHand(this),
       select: things,
       place: new PlaceHand(this, things, () => this.offers.placeType),
       regions: marks,
@@ -136,11 +141,9 @@ export class TerrainEditor implements Kit {
 
   /** What the left button does now. */
   readonly #hand: Hand = $derived.by(() => {
-    const { group, selects } = this.tools;
     if (this.pointing.what) return this.#hands.point;
     if (this.clip.pasting) return this.#hands.paste;
-    if (group === null) return this.#hands.look;
-    return this.#hands[group === "select" && selects === "ground" ? "selectGround" : group];
+    return this.#hands[this.tools.group];
   });
 
   /** Sends an edit and gives the core's answer. A refusal is shown in the status bar, and then there is none. */
@@ -176,7 +179,7 @@ export class TerrainEditor implements Kit {
     return this.drawn.scene?.mode ?? settings.graphicsMode;
   }
 
-  /** What the line at the foot of the map says: what is chosen, else picked, else under the mouse. */
+  /** What the line at the foot of the map says: what is chosen, else under the mouse. */
   readonly named: { text: string; owner: string } | null = $derived.by(() => {
     const [thing, ...more] = this.chosen.things;
     if (more.length > 0) {
@@ -184,21 +187,19 @@ export class TerrainEditor implements Kit {
     }
     if (thing) return describeThing(thing);
     const { over } = this.mouse;
-    return (
-      (this.picked && describe(this.picked, this.drawn)) || (over && describe(over, this.drawn))
-    );
+    return over && describe(over, this.drawn);
   });
 
-  /** Puts the tools of a group in the user's hand, or away when they have them already. */
+  /** Puts the tools of a group in the user's hand, or the Select tool when they have them already. */
   toggle(group: ToolGroup): void {
-    this.use(this.tools.group === group ? null : group);
+    this.use(this.tools.group === group ? "select" : group);
   }
 
-  readonly use = (group: ToolGroup | null): void => {
+  readonly use = (group: ToolGroup): void => {
     this.tools.group = group;
     this.clip.stop();
     this.chosen.mark = null;
-    this.picked = null;
+    this.chosen.area = null;
     if (group !== "select" && group !== "place") this.chosen.choose([]);
   };
 
@@ -208,36 +209,111 @@ export class TerrainEditor implements Kit {
     if (this.tools.placing.kind !== kind) this.tools.placeKind(kind);
   }
 
-  /** Has the Select tools choose things, or a piece of the ground. */
-  choose(what: "things" | "ground"): void {
-    this.tools.selects = what;
-    this.chosen.area = null;
-    if (what === "ground") this.chosen.choose([]);
+  /** The mouse's pointer over the map, by what the tools in hand do there; "" for the usual one. */
+  get cursor(): string {
+    return (this.mouse.drag ?? this.#hand).cursor ?? "";
   }
 
   /** Whether the tools in hand choose placed things, and nothing else has the mouse. */
   get choosesThings(): boolean {
-    const { group, selects } = this.tools;
+    const { group } = this.tools;
     const free = !this.clip.pasting && !this.pointing.what;
-    return free && (group === "place" || (group === "select" && selects === "things"));
+    return free && (group === "place" || group === "select");
   }
 
-  /** Lets go of one thing at a time: what is asked for, pasted, dragged or chosen, and then the type to place. */
+  /**
+   * Goes one step back (mdlsvensson, 2026-12-26). What the mouse has goes first: what is asked for, pasted, dragged, and then the
+   * type a click places. The Select tool comes after that, and then nothing chosen.
+   */
   readonly letGo = (): void => {
     const { chosen, clip, mouse, pointing, tools } = this;
     if (pointing.what) pointing.giveUp();
     else if (clip.pasting) clip.stop();
     else if (mouse.drop()) return;
-    else if (chosen.mark) chosen.mark = null;
-    else if (chosen.area && tools.group === "select") chosen.area = null;
-    else if (chosen.numbers.length > 0) chosen.choose([]);
-    else if (tools.group === "place") tools.forgetMap();
-    else this.picked = null;
+    else if (tools.group === "place" && tools.placing.typeId) tools.placeType("");
+    else if (tools.group !== "select") this.use("select");
+    else {
+      chosen.choose([]);
+      chosen.area = null;
+    }
   };
+
+  /** Chooses things picked from a list, with tools that can move them, and shows their kinds when those are hidden. */
+  pickThings(numbers: readonly number[]): void {
+    const { chosen, drawn, pointing, tools } = this;
+    const things = numbers.flatMap((number) => drawn.things.get(number) ?? []);
+    const [first] = things;
+    if (pointing.what) {
+      if (first?.kind === pointing.what) {
+        pointing.take({ what: "thing", number: first.number }, drawn);
+      }
+      return;
+    }
+    if (tools.group !== "place" && tools.group !== "select") this.use("select");
+    this.clip.stop();
+    chosen.area = null;
+    const { kinds } = this.layers;
+    if (things.some(({ kind }) => !kinds.has(kind))) {
+      this.layers = {
+        ...this.layers,
+        kinds: new Set([...kinds, ...things.map(({ kind }) => kind)]),
+      };
+    }
+    chosen.choose(numbers);
+  }
+
+  /** The same for regions. */
+  pickRegions(numbers: readonly number[]): void {
+    const [number] = numbers;
+    if (number === undefined) this.chosen.mark = null;
+    else this.pickMark({ kind: "region", number });
+    if (numbers.length > 1 && !this.pointing.what) this.chosen.chooseRegions(numbers);
+  }
+
+  /** The same for a region or a camera. */
+  pickMark(mark: Mark): void {
+    const { drawn, layers, pointing, tools } = this;
+    if (pointing.what) {
+      if (mark.kind === pointing.what) pointing.take({ what: "mark", mark }, drawn);
+      return;
+    }
+    const group = mark.kind === "region" ? "regions" : "cameras";
+    if (tools.group !== group) this.use(group);
+    if (!layers[group]) this.layers = { ...layers, [group]: true };
+    this.chosen.mark = mark;
+  }
+
+  /** Goes to the values of what is chosen, to type others. */
+  readonly editValues = (): void => {
+    this.asksValues = true;
+    this.#shell.unfold("inspector");
+  };
+
+  /** Chooses an item table or a random group, whose values show then. */
+  pickTable(table: TableMark): void {
+    this.use("select");
+    this.chosen.choose([]);
+    this.chosen.table = table;
+  }
+
+  /** Makes an item table or a random group, and goes to its name. */
+  async addTable(kind: TableKind): Promise<void> {
+    const number = await this.tables.add(kind);
+    if (number === null) return;
+    this.pickTable({ kind, number });
+    this.editValues();
+  }
+
+  /** Shows where in the contents the item tables or random groups are. */
+  showTables(kind: TableKind): void {
+    this.#shell.unfold("contents");
+    this.contents.reveal(kind);
+  }
 
   /** Takes what is chosen off the map. */
   readonly remove = (): void => {
-    if (this.chosen.mark) this.marks.remove();
+    if (this.tables.areChosen) this.tables.remove();
+    else if (this.chosen.mark) this.marks.remove();
     else this.things.remove();
   };
 
@@ -253,15 +329,34 @@ export class TerrainEditor implements Kit {
     }
   };
 
-  /** Moves the view over what is chosen, else picked, else under the mouse. */
+  /** Moves the view over what is chosen, else under the mouse. */
   readonly look = (): void => {
-    const { region, camera, things } = this.chosen;
-    const found = this.picked ?? this.mouse.over;
-    const under = found && describe(found, this.drawn);
-    if (region) this.view.frame(region);
-    else if (camera) this.view.frame(around([camera]));
+    const { regions, camera, things } = this.chosen;
+    const { over } = this.mouse;
+    const under = over && describe(over, this.drawn);
+    if (regions.length > 0) {
+      this.view.frame(
+        around(
+          regions.flatMap(({ left, bottom, right, top }) => [
+            { x: left, y: bottom },
+            { x: right, y: top },
+          ]),
+        ),
+      );
+    } else if (camera) this.view.frame(around([camera]));
     else if (things.length > 0) this.view.frame(around(things));
     else if (under) this.view.frame(around([under]));
+  };
+
+  /** Moves the view over the next of the things chosen, one after the other, or over the one before when `by` is -1. */
+  readonly lookAlong = (by: 1 | -1): void => {
+    const { things } = this.chosen;
+    const last = things.findIndex(({ number }) => number === this.#lookedAt);
+    const next = last < 0 ? (by > 0 ? 0 : things.length - 1) : last + by + things.length;
+    const thing = things[next % things.length];
+    if (!thing) return;
+    this.#lookedAt = thing.number;
+    this.view.frame(around([thing]));
   };
 
   /** Keeps the view in step with the map and with what the user does, while the page that calls it shows. */
@@ -278,15 +373,15 @@ export class TerrainEditor implements Kit {
       });
     });
     $effect(() => {
-      view.layers = this.layers;
+      view.layers = { ...this.layers, gridColor: this.sight.gridColor };
     });
     $effect(() => {
-      const { picked } = this;
-      const alone = chosen.numbers.length === 0 && picked?.what === "thing";
-      view.choose(alone ? [picked.number] : chosen.numbers);
+      view.ways = this.sight.ways;
     });
-    $effect(() => view.mark(chosen.mark ?? markOf(this.picked)));
+    $effect(() => view.choose(chosen.numbers, this.gizmo.isThere));
+    $effect(() => view.mark(chosen.marks));
     $effect(() => view.showGhosts(mouse.shows?.ghosts ?? this.#hand.ghosts ?? none));
+    $effect(() => view.draft(mouse.shows?.regions ?? none));
     $effect(() => view.outline(mouse.drag?.outlines ?? this.#hand.outlines ?? none));
     $effect(() => () => {
       mouse.drop();
@@ -302,9 +397,6 @@ export class TerrainEditor implements Kit {
     this.tools.forgetMap();
     this.mouse.forget();
     this.pointing.giveUp();
-    this.picked = null;
     this.dialog = null;
   }
 }
-
-const markOf = (found: Found | null): Mark | null => (found?.what === "mark" ? found.mark : null);

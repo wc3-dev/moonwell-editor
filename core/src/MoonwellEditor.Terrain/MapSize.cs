@@ -51,17 +51,7 @@ internal static class MapSize
         var ground = Resized(old, args, after, width, height);
         edit.SetGround(ground);
         var terrain = ground.Terrain;
-        edit.SetInfo(changed =>
-        {
-            changed.CameraBoundsComplements = after;
-            changed.CameraBounds = new Quadrilateral(
-                terrain.Left + ((after.Left + CameraInX) * GroundRules.TileSize),
-                terrain.Right - ((after.Right + CameraInX) * GroundRules.TileSize),
-                terrain.Top - ((after.Top + CameraInY) * GroundRules.TileSize),
-                terrain.Bottom + ((after.Bottom + CameraInY) * GroundRules.TileSize));
-            changed.PlayableMapAreaWidth = width - after.Left - after.Right;
-            changed.PlayableMapAreaHeight = height - after.Bottom - after.Top;
-        });
+        SetPlayable(edit, terrain, after);
         KeepInside(edit, terrain, after);
 
         // The tiles that are new, or that are played on now and were not, or the other way round.
@@ -74,16 +64,49 @@ internal static class MapSize
             select (column, row));
     }
 
+    /// <summary>Has the map's info say what of a terrain is played on, and where its camera goes.</summary>
+    public static void SetPlayable(TerrainEdit edit, MapEnvironment terrain, RectangleMargins margins) => edit.SetInfo(changed =>
+    {
+        changed.CameraBoundsComplements = margins;
+        changed.CameraBounds = new Quadrilateral(
+            terrain.Left + ((margins.Left + CameraInX) * GroundRules.TileSize),
+            terrain.Right - ((margins.Right + CameraInX) * GroundRules.TileSize),
+            terrain.Top - ((margins.Top + CameraInY) * GroundRules.TileSize),
+            terrain.Bottom + ((margins.Bottom + CameraInY) * GroundRules.TileSize));
+        changed.PlayableMapAreaWidth = (int)terrain.Width - margins.Left - margins.Right;
+        changed.PlayableMapAreaHeight = (int)terrain.Height - margins.Bottom - margins.Top;
+    });
+
+    /// <summary>Refuses a number of tiles that no map has across.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.BadSize"/>.</exception>
+    public static void CheckSize(int tiles)
+    {
+        if (tiles < ToolRules.LeastSize || tiles > ToolRules.MostSize || tiles % ToolRules.SizeStep != 0)
+        {
+            throw NoSize();
+        }
+    }
+
+    /// <summary>Whether a tile lies outside the playable area.</summary>
+    public static bool Outside(RectangleMargins margins, int column, int row, int width, int height) =>
+        column < margins.Left || row < margins.Bottom || column >= width - margins.Right || row >= height - margins.Top;
+
     private static void Check(SetBoundsArgs args, (int Width, int Height) old, (int Width, int Height) now)
     {
-        // A map of an odd size keeps it: another program made it so.
-        static bool Fits(int size, int old) => size == old
-            || (size >= ToolRules.LeastSize && size <= ToolRules.MostSize && size % ToolRules.SizeStep == 0);
-        if (new[] { args.AddLeft, args.AddBottom, args.AddRight, args.AddTop }.Any(add => Math.Abs((long)add) > ToolRules.MostSize)
-            || !Fits(now.Width, old.Width) || !Fits(now.Height, old.Height))
+        if (new[] { args.AddLeft, args.AddBottom, args.AddRight, args.AddTop }.Any(add => Math.Abs((long)add) > ToolRules.MostSize))
         {
-            throw new RefusedException(TerrainError.BadSize, Texts.Get(
-                "terrain.mapSize", ("least", ToolRules.LeastSize), ("most", ToolRules.MostSize), ("step", ToolRules.SizeStep)));
+            throw NoSize();
+        }
+
+        // A map of an odd size keeps it: another program made it so.
+        if (now.Width != old.Width)
+        {
+            CheckSize(now.Width);
+        }
+
+        if (now.Height != old.Height)
+        {
+            CheckSize(now.Height);
         }
 
         if (Math.Min(Math.Min(args.Left, args.Right), Math.Min(args.Bottom, args.Top)) < 0
@@ -94,6 +117,9 @@ internal static class MapSize
                 TerrainError.BadSize, Texts.Get("terrain.playableSize", ("least", ToolRules.LeastPlayable)));
         }
     }
+
+    private static RefusedException NoSize() => new(TerrainError.BadSize, Texts.Get(
+        "terrain.mapSize", ("least", ToolRules.LeastSize), ("most", ToolRules.MostSize), ("step", ToolRules.SizeStep)));
 
     private static Ground Resized(Ground old, SetBoundsArgs args, RectangleMargins margins, int width, int height)
     {
@@ -182,7 +208,4 @@ internal static class MapSize
             }
         }
     }
-
-    private static bool Outside(RectangleMargins margins, int column, int row, int width, int height) =>
-        column < margins.Left || row < margins.Bottom || column >= width - margins.Right || row >= height - margins.Top;
 }

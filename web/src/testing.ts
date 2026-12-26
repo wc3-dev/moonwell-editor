@@ -2,6 +2,11 @@
 if (typeof HTMLElement !== "undefined") {
   // Without a height the tree would draw only its first rows.
   Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, value: 600 });
+  globalThis.IntersectionObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as never;
   globalThis.ResizeObserver = class {
     observe(): void {}
     unobserve(): void {}

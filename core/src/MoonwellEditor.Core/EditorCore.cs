@@ -3,6 +3,7 @@ using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
+using MoonwellEditor.Play;
 using MoonwellEditor.Session;
 using MoonwellEditor.Settings;
 using MoonwellEditor.Terminal;
@@ -36,7 +37,7 @@ public sealed class EditorCore : IDisposable
         _assets = new GameAssets(() => _map!.Current?.Store);
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);
         _functions = new GameFunctions(_game.Need, _assets.OfGame);
-        _map = new MapSubject(PartsOf, host.Dialogs, FirstMap);
+        _map = new MapSubject(map => PartsOf(map, _assets), host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
         _map.Opened += Remember;
         _map.Changed += state => _dirty = state.Dirty;
@@ -48,10 +49,12 @@ public sealed class EditorCore : IDisposable
             _game,
             new AssetsSubject(_assets),
             _map,
+            new NewMapSubject(map => PartsOf(map, _assets.Game), _assets.Game, host.Dialogs),
             new ObjectsSubject(_map),
             new TerrainSubject(_map),
             new TriggersSubject(_map, _functions),
             _terminal,
+            new PlaySubject(_map, () => _game.State.Folder, host.Warcraft, host.PlayFolder),
         ];
         _runner = new MessageRunner(Subjects);
     }
@@ -153,9 +156,9 @@ public sealed class EditorCore : IDisposable
         : LoadedGame.FromInstall(folder, _host.CacheFolder);
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
-    private IReadOnlyList<IMapPart> PartsOf(OpenMap map) =>
+    private IReadOnlyList<IMapPart> PartsOf(OpenMap map, IGameFiles files) =>
     [
-        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, _assets),
+        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, files),
         new TriggersPart(map, _game.Need(), _functions),
     ];
 }

@@ -5,6 +5,7 @@
  */
 import CommandIcon from "@lucide/svelte/icons/command";
 import FileArchive from "@lucide/svelte/icons/file-archive";
+import FilePlus from "@lucide/svelte/icons/file-plus";
 import FolderOpen from "@lucide/svelte/icons/folder-open";
 import Settings from "@lucide/svelte/icons/settings";
 import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -83,6 +84,7 @@ const { game, session, frame } = $derived(shell);
 
     <section>
       {@render heading(t("start.open"))}
+      {@render entry("newMap", FilePlus, t("start.newMap"))}
       {@render entry("openFolder", FolderOpen, session.opening ? t("start.opening") : t("start.openFolder"))}
       {@render entry("openArchive", FileArchive, t("start.openArchive"))}
       {@render entry("settings", Settings, t("start.settings"))}

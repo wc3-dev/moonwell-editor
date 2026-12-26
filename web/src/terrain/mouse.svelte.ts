@@ -4,7 +4,7 @@ import { type Found, foundAt } from "./found.ts";
 import type { Drag, Hand, Point, Press } from "./hands/hand.ts";
 
 type MouseAt = Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "ctrlKey">;
-type Shows = Pick<Drag, "ghosts" | "middle">;
+type Shows = Pick<Drag, "ghosts" | "regions" | "middle">;
 
 /**
  * The mouse on the map: where it is, what it is over, and what it drags. The left button is the tool's in hand; another one
@@ -77,8 +77,8 @@ export class Mouse {
   readonly up = async (event: PointerEvent): Promise<void> => {
     const { drag } = this;
     if (!drag) return;
-    const { ghosts, middle } = drag;
-    const landing = { ghosts, middle };
+    const { ghosts, regions, middle } = drag;
+    const landing = { ghosts, regions, middle };
     this.#landing = landing;
     this.drag = null;
     await drag.end(this.#pressOf(event));

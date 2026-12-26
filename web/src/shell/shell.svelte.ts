@@ -1,25 +1,39 @@
 import { errorText, onLost } from "../bridge/index.ts";
 import type {
+  AreaName,
   Command,
+  Console,
   Fact,
+  MenuItem,
+  MenuName,
   Notice,
   Page,
-  Panel,
   Place,
   Shell,
   Subject,
 } from "../controls/index.ts";
 import { nameWithKey, sendTyped, t } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
+import { Areas, areaNames } from "./areas.svelte.ts";
 import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
 import { History } from "./history.svelte.ts";
 import { keysOf } from "./hotkeys.ts";
 import { shownKey } from "./keys.ts";
+import { mapFacts } from "./mapFacts.ts";
+import { placeOf } from "./names.ts";
+import { Recent } from "./recent.svelte.ts";
 import { Session } from "./session.svelte.ts";
 
 /** The shell's own dialogs. */
-export type Shown = "settings" | "about" | "alpha" | "palette";
+export type Shown = "settings" | "about" | "alpha" | "palette" | "newMap";
+
+/** The commands that fold an area away and bring it back. They count where the page has that area. */
+const folds: Readonly<Record<string, AreaName>> = {
+  contentsPanel: "contents",
+  toolsPanel: "shelf",
+  inspectorPanel: "inspector",
+};
 
 /**
  * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
@@ -31,8 +45,9 @@ export class EditorShell implements Shell {
   readonly session: Session;
   readonly frame: Frame;
   readonly subjects: Subject[];
-  /** What shows under every page; null for nothing. */
-  readonly panel: Panel | null;
+  readonly console: Console | null;
+  readonly recent = new Recent();
+  readonly areas = new Areas(() => this.page?.id ?? "");
   /** The subject whose page shows. */
   current = $state.raw<Subject | undefined>();
   /** The dialog that is open; the notice the editor opens with, until the settings turn it off. */
@@ -48,18 +63,23 @@ export class EditorShell implements Shell {
 
   /**
    * @param subjects Makes the subjects, which are handed the shell.
-   * @param panel Makes what shows under every page.
+   * @param console Makes the console.
    */
-  constructor(subjects: (shell: Shell) => Subject[], panel?: (shell: Shell) => Panel) {
-    this.session = new Session(this.say, () => this.history.clear());
+  constructor(subjects: (shell: Shell) => Subject[], console?: (shell: Shell) => Console) {
+    this.session = new Session(this.say, () => {
+      this.history.clear();
+      this.recent.opened(this.map?.info.path);
+    });
     this.frame = new Frame(this.session.mayClose);
     this.subjects = subjects(this);
     this.current = this.subjects[0];
-    this.panel = panel?.(this) ?? null;
+    this.console = console?.(this) ?? null;
     this.commands = [
       ...this.#ownCommands(),
-      ...(this.panel ? [this.panel.toggle] : []),
+      ...this.subjects.flatMap(({ everywhere }) => everywhere ?? []),
       ...this.subjects.map(this.#showing),
+      ...this.#foldCommands(),
+      ...(this.console?.commands ?? []),
     ];
     onLost(() => {
       this.problem = t("error.lost");
@@ -76,47 +96,82 @@ export class EditorShell implements Shell {
     const command = (id: string, name: string, keys: string[], more: Partial<Command>) =>
       ({ id, name, keys, ...more }) as Command;
     return [
-      command("save", t("command.save"), ["Ctrl+S"], { ready: mapOpen, run: session.save }),
+      command("save", t("command.save"), ["Ctrl+S"], {
+        menu: "file.3",
+        ready: mapOpen,
+        run: session.save,
+      }),
       command("undo", t("command.undo"), ["Ctrl+Z"], {
+        menu: "edit.1",
         ready: mapOpen,
         boxHasIt: true,
         run: session.undo,
       }),
       command("redo", t("command.redo"), ["Ctrl+Y", "Ctrl+Shift+Z"], {
+        menu: "edit.1",
         ready: mapOpen,
         boxHasIt: true,
         run: session.redo,
       }),
       command("back", t("command.back"), ["Alt+ArrowLeft"], {
+        menu: "view.2",
         ready: () => history.behind.length > 0,
         run: () => this.walk(-1),
       }),
       command("forward", t("command.forward"), ["Alt+ArrowRight"], {
+        menu: "view.2",
         ready: () => history.ahead.length > 0,
         run: () => this.walk(1),
       }),
-      command("settings", t("command.settings"), ["F10"], { run: shows("settings") }),
+      command("settings", t("command.settings"), ["F10"], {
+        menu: "file.4",
+        run: shows("settings"),
+      }),
       command("commandPalette", t("command.commandPalette"), ["Ctrl+Shift+P"], {
+        menu: "help.1",
         panelHasIt: true,
         run: shows("palette"),
       }),
+      command("newMap", t("command.newMap"), ["Ctrl+N"], {
+        menu: "file.1",
+        ready: canOpen,
+        run: shows("newMap"),
+      }),
       command("openFolder", t("command.openFolder"), [], {
+        menu: "file.1",
         ready: canOpen,
         run: () => session.ask(false),
       }),
       command("openArchive", t("command.openArchive"), ["Ctrl+O"], {
+        menu: "file.1",
         ready: canOpen,
         run: () => session.ask(true),
       }),
-      command("reload", t("command.reload"), [], { ready: mapOpen, run: session.askReload }),
-      command("about", t("command.about"), [], { run: shows("about") }),
+      command("reload", t("command.reload"), [], {
+        menu: "file.3",
+        ready: mapOpen,
+        run: session.askReload,
+      }),
+      command("about", t("command.about"), [], { menu: "help.2", run: shows("about") }),
     ];
+  }
+
+  #foldCommands(): Command[] {
+    return Object.entries(folds).map(([id, area]) => ({
+      id,
+      name: t("command.area", { area: areaNames[area] }),
+      // The letter World Editor has for its tool palette.
+      keys: area === "shelf" ? ["A"] : [],
+      menu: "view.8",
+      run: () => this.areas.toggle(area),
+    }));
   }
 
   #showing = (subject: Subject): Command => ({
     id: subject.page.id,
     name: t("command.showPage", { page: subject.page.name }),
     keys: subject.page.keys ?? [],
+    menu: "view.1",
     ready: () => this.page !== null && this.current !== subject && !subject.page.empty?.(),
     run: () => this.#go(subject),
   });
@@ -137,16 +192,25 @@ export class EditorShell implements Shell {
     return (this.map && hasGame && this.current?.page) || null;
   }
 
+  get problems(): readonly string[] {
+    return this.map?.info.problems ?? [];
+  }
+
+  get warnings(): readonly string[] {
+    return this.session.warnings;
+  }
+
   /** What of the open map is changed and not saved, as the subjects call it; "" for nothing. */
   get changed(): string {
     const { map } = this;
     const all = this.subjects.map(({ changed }) => (map && changed?.(map.state)) || "");
-    return new Intl.ListFormat("en").format(all.filter(Boolean));
+    return all.filter(Boolean).join(", ");
   }
 
-  /** What the subjects know of the open map as a whole. */
-  get facts(): Fact[] {
-    return this.subjects.flatMap(({ facts }) => facts?.() ?? []);
+  get facts(): readonly Fact[] {
+    const { map } = this;
+    if (!map) return [];
+    return [...mapFacts(map.info), ...this.subjects.flatMap(({ facts }) => facts?.() ?? [])];
   }
 
   /** Whether the user can open a map now. */
@@ -179,6 +243,11 @@ export class EditorShell implements Shell {
 
   show = (page: string): void => {
     this.#go(this.subjects.find((subject) => subject.page.id === page) ?? this.current);
+  };
+
+  readonly unfold = (area: AreaName): void => {
+    if (area === "shelf") this.console?.close();
+    this.areas.unfold(area);
   };
 
   get pick(): Shell["pick"] {
@@ -233,7 +302,41 @@ export class EditorShell implements Shell {
 
   /** The commands that count on the page that shows: those of its subject, then the shell's. */
   get #here(): Command[] {
-    return [...(this.page ? (this.current?.commands ?? []) : []), ...this.commands];
+    const { page } = this;
+    const counts = ({ id }: Command) => {
+      const area = folds[id];
+      return area === undefined || page?.[area] !== undefined;
+    };
+    return [...(page ? (this.current?.commands ?? []) : []), ...this.commands.filter(counts)];
+  }
+
+  /** What a menu has on the page that shows, by its groups. */
+  menuOf(menu: MenuName): MenuItem[] {
+    const groups = new Map<number, MenuItem[]>();
+    for (const { id, menu: place, name, ready, run } of this.#here) {
+      const [of, group] = place?.split(".") ?? [];
+      if (of !== menu) continue;
+      const items = groups.get(Number(group)) ?? [];
+      items.push({ name, note: this.keyOf(id), off: ready?.() === false, run });
+      groups.set(Number(group), items);
+    }
+    if (menu === "file") groups.set(2, this.#recentMaps());
+    return [...groups]
+      .filter(([, items]) => items.length > 0)
+      .sort(([one], [other]) => one - other)
+      .flatMap(([, items], at) => (at === 0 ? items : ["line" as const, ...items]));
+  }
+
+  /** The maps opened last, but for the one that is open and those that are gone. */
+  #recentMaps(): MenuItem[] {
+    const open = this.map?.info.path;
+    return (this.recent.maps ?? [])
+      .filter(({ found, path }) => found && path !== open)
+      .slice(0, 6)
+      .map(({ path }) => {
+        const { name, folder } = placeOf(path);
+        return { name, note: folder, off: !this.canOpen, run: () => this.session.open(path) };
+      });
   }
 
   /** The command a key stands for. Of two that have it, it is the one that comes first in the schema of `hotkeys.json`. */

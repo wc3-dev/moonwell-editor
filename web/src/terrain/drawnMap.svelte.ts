@@ -8,6 +8,7 @@ import {
   type PlacedThing,
   part,
   type Scene,
+  type TerrainChanges,
 } from "../bridge/index.ts";
 import type { OpenMap } from "../controls/index.ts";
 import type { Graphics, MapView } from "../mapView/index.ts";
@@ -37,6 +38,8 @@ export class DrawnMap {
   readonly #view: MapView;
   /** Goes up each time the view shows something else, for what reads it. */
   #changes = $state(0);
+  /** Goes up only when things came, went or turned into another type. */
+  #cast = $state(0);
   /** Goes up each time the whole of it was taken: its size, its tileset or its list of tiles may be another. */
   scenes = $state(0);
   /** Whether what is wanted is drawn, but for its last edits. */
@@ -68,6 +71,12 @@ export class DrawnMap {
     return this.#view.things;
   }
 
+  /** The same, for what reads only which things there are and of what types: it is not told of those that only moved. */
+  get roster(): ReadonlyMap<number, PlacedThing> {
+    void this.#cast;
+    return this.#view.things;
+  }
+
   /** Draws a map as it stands now, once the core has said what there is to draw; nothing for null. */
   show(wanted: Wanted | null): void {
     this.#wanted = wanted;
@@ -75,6 +84,7 @@ export class DrawnMap {
       // The map before is gone, but this one in another mode, or read again, shows until the new one is there.
       this.#view.clear();
       this.#changes++;
+      this.#cast++;
     }
     this.ready = this.#isTaken(wanted);
     if (wanted) this.#asking ??= this.#catchUp();
@@ -122,6 +132,7 @@ export class DrawnMap {
       this.#read = info;
       this.graphics = view.graphics;
       this.scenes++;
+      this.#cast++;
       return true;
     };
 
@@ -142,7 +153,11 @@ export class DrawnMap {
         if (!(await show(changes.scene, changes.things))) return;
         taken.pathing = false;
       } else if (late()) return;
-      else if (changes.number !== taken.number) view.change(changes);
+      else if (changes.number !== taken.number) {
+        const others = isAnotherCast(view.things, changes);
+        view.change(changes);
+        if (others) this.#cast++;
+      }
       Object.assign(taken, { number: changes.number, terrain: now.terrain });
       this.#changes++;
     }
@@ -152,6 +167,7 @@ export class DrawnMap {
       view.setThings(keepSame([...view.things.values()], things));
       taken.objects = now.objects;
       this.#changes++;
+      this.#cast++;
     }
     if (wanted.pathing && !taken.pathing) {
       const pathing = await bytes("terrain", "pathing", {});
@@ -160,6 +176,18 @@ export class DrawnMap {
       taken.pathing = true;
     }
   }
+}
+
+/** Whether things come, go or turn into another type with some changes. */
+function isAnotherCast(
+  before: ReadonlyMap<number, PlacedThing>,
+  { allThings, gone, things }: TerrainChanges,
+): boolean {
+  if (allThings || gone.length > 0) return true;
+  return things.some(({ number, typeId, name }) => {
+    const was = before.get(number);
+    return was?.typeId !== typeId || was.name !== name;
+  });
 }
 
 /** The versions of the parts of a map it is drawn from. */

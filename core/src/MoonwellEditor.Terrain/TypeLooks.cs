@@ -71,11 +71,12 @@ internal sealed class TypeLooks(ObjectsPart objects, IGameFiles game, GraphicsMo
     /// </summary>
     public Footprint? FootprintOf(TypeLook? type, string field)
     {
-        if (type?.Text(field) is not { Length: > 0 } path || path is "_" or "none")
-        {
-            return null;
-        }
+        return type?.Text(field) is { Length: > 0 } path && path is not ("_" or "none") ? FootprintAt(path) : null;
+    }
 
+    /// <summary>The pathing texture at a path; null for none.</summary>
+    public Footprint? FootprintAt(string path)
+    {
         if (!_footprints.TryGetValue(path, out var footprint))
         {
             footprint = _footprints[path] = PictureAt(path) is { } picture
@@ -135,9 +136,25 @@ internal sealed class TypeLooks(ObjectsPart objects, IGameFiles game, GraphicsMo
 /// <param name="Even">Whether it is a square of one colour, alike however it is turned.</param>
 internal sealed record Footprint(Rgba Picture, bool Even)
 {
+    private readonly Lazy<Body?> _body = new(() => BodyOf(Picture));
+
+    /// <summary>The room it takes up; null for none.</summary>
+    public Body? Body => _body.Value;
+
     /// <summary>Cells along its width.</summary>
     public int Width => Picture.Width;
 
     /// <summary>Cells along its height.</summary>
     public int Height => Picture.Height;
+
+    // A pixel is red where nothing walks, green where nothing flies and blue where nothing is built.
+    private static Body? BodyOf(Rgba picture)
+    {
+        var cells = string.Concat(
+            from up in Enumerable.Range(0, picture.Height)
+            from across in Enumerable.Range(0, picture.Width)
+            let pixel = (((picture.Height - 1 - up) * picture.Width) + across) * 4
+            select picture.Pixels[pixel] > 127 ? '2' : Math.Max(picture.Pixels[pixel + 1], picture.Pixels[pixel + 2]) > 127 ? '1' : '0');
+        return cells.All(cell => cell == '0') ? null : new Body(0, false, picture.Width, picture.Height, cells);
+    }
 }

@@ -1,0 +1,257 @@
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json;
+
+namespace MoonwellEditor.Play.Tests;
+
+/// <summary>Playing the open map, with a game that is not there.</summary>
+public sealed class PlaySubjectTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "play", Guid.NewGuid().ToString("N")[..8]);
+    private readonly FakeWarcraft _warcraft = new();
+    private readonly MapSubject _maps = new(map => [new TextPart(map), map.Strings]);
+    private readonly PlaySubject _play;
+    private readonly MessageRunner _runner;
+    private readonly List<PlayState> _heard = [];
+
+    public PlaySubjectTests()
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Program)!);
+        File.WriteAllText(Program, "");
+        _play = new PlaySubject(_maps, () => Install, _warcraft, Copies);
+        _runner = new MessageRunner([_maps, _play]);
+        _runner.Told += text =>
+        {
+            var message = JsonDocument.Parse(text).RootElement;
+            if (message.GetProperty("event").GetString() == "play.changed")
+            {
+                _heard.Add(message.GetProperty("payload").Deserialize<PlayState>(JsonSerializerOptions.Web)!);
+            }
+        };
+    }
+
+    private string Install => Path.Combine(_root, "Warcraft III");
+
+    private string Program => Path.Combine(Install, "_retail_", "x86_64", "Warcraft III.exe");
+
+    private string Copies => Path.Combine(_root, "copies");
+
+    public void Dispose()
+    {
+        _runner.Dispose();
+        Directory.Delete(_root, true);
+    }
+
+    [Fact]
+    public async Task A_folder_is_played_as_an_archive_with_its_imports_and_the_edits_that_are_not_saved()
+    {
+        using var files = TempMap.Of("we-3.0");
+        Directory.CreateDirectory(Path.Combine(files.Folder, "war3mapImported"));
+        File.WriteAllText(Path.Combine(files.Folder, "war3mapImported", "a.txt"), "import");
+        Directory.CreateDirectory(Path.Combine(files.Folder, ".git"));
+        File.WriteAllText(Path.Combine(files.Folder, ".git", "HEAD"), "");
+        _maps.Open(files.Map, false);
+        Note.Set("new");
+
+        Assert.Equal("", (await Start()).GetProperty("note").GetString());
+
+        var copy = Path.Combine(Copies, "map.w3x");
+        Assert.Equal((Program, $"-launch -nowfpause -loadfile \"{copy}\""), Assert.Single(_warcraft.Started));
+        var played = MapArchive.Open(copy);
+        Assert.Equal("new", Encoding.UTF8.GetString(played.Read(TextPart.File)!));
+        Assert.Equal("import", Encoding.UTF8.GetString(played.Read(@"war3mapImported\a.txt")!));
+        Assert.Equal(File.ReadAllBytes(Path.Combine(files.Folder, "war3map.w3u")), played.Read("war3map.w3u"));
+        Assert.Null(played.Read(@".git\HEAD"));
+
+        // The map itself has them only once it is saved.
+        Assert.False(File.Exists(Path.Combine(files.Folder, TextPart.File)));
+        Assert.True(_maps.Need().State().Dirty);
+        Assert.Equal([new PlayState(true, null)], _heard);
+    }
+
+    [Fact]
+    public async Task An_archive_is_played_as_a_copy_with_the_edits_that_are_not_saved()
+    {
+        using var files = TempMap.OfArchive();
+        var before = File.ReadAllBytes(files.Map);
+        _maps.Open(files.Map, false);
+        Note.Set("new");
+        await Start();
+        var played = MapArchive.Open(Path.Combine(Copies, "Sample.w3x"));
+        Assert.Equal("new", Encoding.UTF8.GetString(played.Read(TextPart.File)!));
+        Assert.Equal(before, File.ReadAllBytes(files.Map));
+        Assert.Equal(["Sample.w3x"], Directory.GetFileSystemEntries(Copies).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void A_map_with_no_picture_for_the_minimap_gets_a_black_one()
+    {
+        using var files = TempMap.Of(null);
+        File.WriteAllText(Path.Combine(files.Folder, "war3map.w3i"), "");
+        MapCopy.Archive(MapStore.Open(files.Map), [], Path.Combine(_root, "none.w3x"));
+        Assert.Equal(18 + (256 * 256 * 4), MapArchive.Open(Path.Combine(_root, "none.w3x")).Read("war3mapMap.tga")!.Length);
+
+        File.WriteAllText(Path.Combine(files.Folder, "war3mapMap.blp"), "own");
+        MapCopy.Archive(MapStore.Open(files.Map), [], Path.Combine(_root, "own.w3x"));
+        Assert.Null(MapArchive.Open(Path.Combine(_root, "own.w3x")).Read("war3mapMap.tga"));
+    }
+
+    [Fact]
+    public async Task Playing_again_ends_the_game_before_and_its_late_end_counts_for_nothing()
+    {
+        using var files = TempMap.Of("we-3.0");
+        _maps.Open(files.Map, false);
+        await Start();
+        await Start();
+        var (first, second) = (_warcraft.Games[0], _warcraft.Games[1]);
+        Assert.True(first.Over && !second.Over);
+        first.Ends(-1);
+        Assert.True(await Running());
+
+        second.Ends(1);
+        Assert.False(await Running());
+        Assert.Equal([new(true, null), new(false, null), new(true, null), new(false, 1)], _heard);
+    }
+
+    [Fact]
+    public async Task Stop_ends_the_game_and_does_nothing_without_one()
+    {
+        using var files = TempMap.Of("we-3.0");
+        _maps.Open(files.Map, false);
+        await Ask("play.stop");
+        await Start();
+        await Ask("play.stop");
+        Assert.True(_warcraft.Games[0].Over);
+        Assert.Equal([new(true, null), new PlayState(false, null)], _heard);
+    }
+
+    [Fact]
+    public async Task A_game_that_the_editor_did_not_start_is_left_alone()
+    {
+        using var files = TempMap.Of("we-3.0");
+        _maps.Open(files.Map, false);
+        _warcraft.OpenElsewhere = true;
+        Assert.Equal("gameOpen", await Refused());
+        Assert.Empty(_warcraft.Started);
+        Assert.False(Directory.Exists(Copies));
+    }
+
+    [Fact]
+    public async Task What_cannot_be_played_says_why()
+    {
+        Assert.Equal("noMap", await Refused());
+        using var files = TempMap.Of("we-3.0");
+        _maps.Open(files.Map, false);
+
+        _warcraft.Fails = true;
+        Assert.Equal("notStarted", await Refused());
+        Assert.False(await Running());
+
+        // A file where the folder for the copy goes.
+        Directory.Delete(Copies, true);
+        File.WriteAllText(Copies, "");
+        Assert.Equal("noCopy", await Refused());
+
+        File.Delete(Program);
+        Assert.Equal("noGame", await Refused());
+    }
+
+    [Theory]
+    [InlineData(@"C:\maps\Lost Temple.w3x", "Lost Temple.w3x")]
+    [InlineData(@"C:\maps\Lost Temple.w3m\", "Lost Temple.w3x")]
+    [InlineData(@"C:\maps\Älvdal.w3x", "Map.w3x")]
+    [InlineData(@"C:\maps\A name that is longer than there is room for in the path.w3x", "Map.w3x")]
+    public void The_copy_has_the_maps_name_where_the_game_can_open_that(string map, string name) =>
+        Assert.Equal(name, PlaySubject.NameOf(map, 40));
+
+    private TextPart Note => _maps.Need().Part<TextPart>();
+
+    private async Task<JsonElement> Reply(string command)
+    {
+        var reply = new TaskCompletionSource<string>();
+        _runner.Receive(JsonSerializer.Serialize(new { id = 1, command, args = new { } }), reply.SetResult);
+        return JsonDocument.Parse(await reply.Task).RootElement;
+    }
+
+    private async Task<JsonElement> Ask(string command)
+    {
+        var reply = await Reply(command);
+        Assert.True(reply.GetProperty("ok").GetBoolean(), reply.GetRawText());
+        return reply.GetProperty("result");
+    }
+
+    private Task<JsonElement> Start() => Ask("play.start");
+
+    private async Task<bool> Running() => (await Ask("play.state")).GetProperty("running").GetBoolean();
+
+    private async Task<string> Refused() => (await Reply("play.start")).GetProperty("error").GetProperty("code").GetString()!;
+
+    /// <summary>A file of the map that the map had not, as text.</summary>
+    private sealed class TextPart(OpenMap map) : IMapPart
+    {
+        public const string File = "note.txt";
+        private string? _text;
+
+        public string Name => "note";
+
+        public IReadOnlyList<string> Problems => [];
+
+        public int Changes() => _text == null ? 0 : 1;
+
+        public void Set(string text) => map.Do(this, edit =>
+        {
+            _text = text;
+            edit.Did(() => _text = text, () => _text = null);
+        });
+
+        public void Write(SaveFiles save)
+        {
+            if (_text != null)
+            {
+                save.Put(File, Encoding.UTF8.GetBytes(_text));
+            }
+        }
+
+        public void Saved()
+        {
+        }
+    }
+
+    private sealed class FakeWarcraft : IWarcraft
+    {
+        public bool OpenElsewhere { get; set; }
+
+        public bool Fails { get; set; }
+
+        public List<(string Program, string Arguments)> Started { get; } = [];
+
+        public List<FakeGame> Games { get; } = [];
+
+        public bool Open => OpenElsewhere || Games.Any(game => !game.Over);
+
+        public IGame Start(string program, string arguments, Action<int> ended)
+        {
+            if (Fails)
+            {
+                throw new Win32Exception(5);
+            }
+
+            Started.Add((program, arguments));
+            Games.Add(new FakeGame(ended));
+            return Games[^1];
+        }
+    }
+
+    private sealed class FakeGame(Action<int> ended) : IGame
+    {
+        public bool Over { get; private set; }
+
+        public void End() => Over = true;
+
+        public void Ends(int code)
+        {
+            Over = true;
+            ended(code);
+        }
+    }
+}

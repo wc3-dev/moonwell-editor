@@ -135,65 +135,120 @@ of two different pages can share a key, as one page shows at a time.
 
 ### The commands
 
-| Id                 | What it does                                                 | Keys out of the box      |
-| ------------------ | ------------------------------------------------------------ | ------------------------ |
-| `save`             | Save the map                                                 | `Ctrl+S`                 |
-| `undo`             | Undo                                                         | `Ctrl+Z`                 |
-| `redo`             | Redo                                                         | `Ctrl+Y`, `Ctrl+Shift+Z` |
-| `newObject`        | New object based on this one                                 | `Ctrl+Shift+N`           |
-| `copyObject`       | Copy this custom object                                      | `Ctrl+Shift+D`           |
-| `copy`             | Copy what is selected                                        | `Ctrl+C`                 |
-| `paste`            | Paste                                                        | `Ctrl+V`                 |
-| `rename`           | Rename what is selected                                      | `F2`                     |
-| `deleteObject`     | Delete what is selected                                      | `Delete`                 |
-| `turnThing`        | Turn the things chosen on the map                            | `/`, `Shift+/`           |
-| `selectThings`     | Choose things on the map (the Terrain Editor's Select tools) | `Space`                  |
-| `terrainTools`     | The tools for the ground, cliffs and water, in turn          | `T`                      |
-| `placeDoodads`     | Place doodads on the map                                     | `D`                      |
-| `placeUnits`       | Place units on the map                                       | `U`                      |
-| `regionTools`      | The tools for regions                                        | `R`                      |
-| `cameraTools`      | The tools for cameras                                        | `M`                      |
-| `selectAll`        | Choose everything on the map                                 | `Ctrl+A`                 |
-| `cutThings`        | Cut the things chosen on the map                             | `Ctrl+X`                 |
-| `thingProperties`  | Properties of the things chosen on the map                   | `Enter`                  |
-| `raiseThing`       | Raise the doodads chosen on the map                          | `Ctrl+PageUp`            |
-| `lowerThing`       | Lower the doodads chosen on the map                          | `Ctrl+PageDown`          |
-| `growThing`        | Make the doodads chosen on the map larger                    | `PageUp`                 |
-| `shrinkThing`      | Make the doodads chosen on the map smaller                   | `PageDown`               |
-| `nextGrid`         | The map's grid: none, large, medium, small                   | `G`                      |
-| `nextPathing`      | The map's pathing: none, ground, naval                       | `P`                      |
-| `newTrigger`       | New trigger                                                  | `Ctrl+T`                 |
-| `newEvent`         | New event of the trigger selected                            | `Ctrl+E`                 |
-| `newCondition`     | New condition of the trigger selected                        | `Ctrl+D`                 |
-| `newAction`        | New action of the trigger selected                           | `Ctrl+R`                 |
-| `filterFields`     | Filter the fields                                            | `Ctrl+F`                 |
-| `fieldIds`         | Show field ids                                               | `Ctrl+D`                 |
-| `back`             | Back                                                         | `Alt+ArrowLeft`          |
-| `forward`          | Forward                                                      | `Alt+ArrowRight`         |
-| `settings`         | Open the settings                                            | `F10`                    |
-| `commandPalette`   | Open the command palette                                     | `Ctrl+Shift+P`           |
-| `terminal`         | Show or hide the terminal                                    | `` Ctrl+` ``, `Ctrl+Ö`   |
-| `openFolder`       | Open a map folder                                            | none                     |
-| `openArchive`      | Open a map archive (.w3x, .w3m)                              | `Ctrl+O`                 |
-| `reload`           | Reload the map from disk                                     | none                     |
-| `about`            | About Moonwell Editor                                        | none                     |
-| `showTerrain`      | Show the Terrain Editor                                      | `F3`                     |
-| `showTriggers`     | Show the Trigger Editor                                      | `F4`                     |
-| `showObjects`      | Show the Object Editor                                       | `F6`                     |
-| `showScripts`      | Show the Script Editor                                       | none                     |
-| `showDetails`      | Show the details view                                        | none                     |
-| `showTable`        | Show the table view                                          | none                     |
-| `kindUnit`         | Show units                                                   | none                     |
-| `kindItem`         | Show items                                                   | none                     |
-| `kindDestructable` | Show destructibles                                           | none                     |
-| `kindDoodad`       | Show doodads                                                 | none                     |
-| `kindAbility`      | Show abilities                                               | none                     |
-| `kindBuff`         | Show buffs/effects                                           | none                     |
-| `kindUpgrade`      | Show upgrades                                                | none                     |
-| `changedOnly`      | Show changed fields only                                     | none                     |
-| `clearFilters`     | Clear the field filters                                      | none                     |
-| `collapseAll`      | Collapse all categories                                      | none                     |
-| `expandAll`        | Expand all categories                                        | none                     |
+| Id                 | What it does                                                                     | Keys out of the box      |
+| ------------------ | -------------------------------------------------------------------------------- | ------------------------ |
+| `save`             | Save the map                                                                     | `Ctrl+S`                 |
+| `undo`             | Undo                                                                             | `Ctrl+Z`                 |
+| `redo`             | Redo                                                                             | `Ctrl+Y`, `Ctrl+Shift+Z` |
+| `newObject`        | New object based on this one                                                     | `Ctrl+Shift+N`           |
+| `copyObject`       | Copy this custom object                                                          | `Ctrl+Shift+D`           |
+| `copy`             | Copy what is selected                                                            | `Ctrl+C`                 |
+| `paste`            | Paste                                                                            | `Ctrl+V`                 |
+| `rename`           | Rename what is selected                                                          | `F2`                     |
+| `deleteObject`     | Delete what is selected                                                          | `Delete`                 |
+| `turnThing`        | Turn the things chosen on the map                                                | `/`, `Shift+/`           |
+| `turnThingBack`    | Turn the things chosen on the map the other way                                  | `*`, `Shift+*`           |
+| `quarterLeft`      | Turn what is chosen or pasted a quarter left, about its middle                   | `Ctrl+/`                 |
+| `quarterRight`     | Turn what is chosen or pasted a quarter right, about its middle                  | `Ctrl+*`                 |
+| `mirrorLeftRight`  | Mirror what is chosen or pasted left and right                                   | `Ctrl+-`                 |
+| `mirrorUpDown`     | Mirror what is chosen or pasted up and down                                      | `Ctrl++`                 |
+| `selectThings`     | Choose things on the map (the Terrain Editor's Select tool)                      | `Space`                  |
+| `selectArea`       | Choose an area of the map with all in it (the Terrain Editor's Select Area tool) | `Shift+Space`            |
+| `terrainTools`     | The tools for the ground, cliffs and water, in turn                              | `T`                      |
+| `placeDoodads`     | Place doodads on the map                                                         | `D`                      |
+| `placeUnits`       | Place units on the map                                                           | `U`                      |
+| `regionTools`      | The tools for regions                                                            | `R`                      |
+| `cameraTools`      | The tools for cameras                                                            | `M`                      |
+| `selectAll`        | Choose everything on the map                                                     | `Ctrl+A`                 |
+| `placeMore`        | Place more of what is chosen on the map                                          | `Ctrl+P`                 |
+| `showThingObject`  | Show what is chosen on the map in the Object Editor                              | `Ctrl+F1`                |
+| `cutThings`        | Cut the things chosen on the map                                                 | `Ctrl+X`                 |
+| `thingProperties`  | Go to the values of what is chosen on the map                                    | `Enter`                  |
+| `raiseThing`       | Raise the doodads chosen on the map                                              | `Ctrl+PageUp`            |
+| `lowerThing`       | Lower the doodads chosen on the map                                              | `Ctrl+PageDown`          |
+| `growThing`        | Make the doodads chosen on the map larger                                        | `PageUp`                 |
+| `shrinkThing`      | Make the doodads chosen on the map smaller                                       | `PageDown`               |
+| `brushSize1`       | Brush size 1                                                                     | `Ctrl+1`                 |
+| `brushSize2`       | Brush size 2                                                                     | `Ctrl+2`                 |
+| `brushSize3`       | Brush size 3                                                                     | `Ctrl+3`                 |
+| `brushSize5`       | Brush size 5                                                                     | `Ctrl+4`                 |
+| `brushSize8`       | Brush size 8                                                                     | `Ctrl+5`                 |
+| `roundBrush`       | Round brush                                                                      | `Ctrl+[`, `Ctrl+Alt+[`   |
+| `squareBrush`      | Square brush                                                                     | `Ctrl+]`, `Ctrl+Alt+]`   |
+| `nextGrid`         | The map's grid: none, large, medium, small                                       | `G`                      |
+| `nextPathing`      | The map's pathing: none, ground, naval                                           | `P`                      |
+| `navalPathing`     | Show or hide the pathing of ships                                                | `N`                      |
+| `nextTerrain`      | The map's terrain: textured, wireframe, hidden                                   | `Ctrl+T`                 |
+| `doodadLayer`      | Show or hide the doodads and destructibles                                       | `Ctrl+D`                 |
+| `unitLayer`        | Show or hide the units, items and start locations                                | `Ctrl+U`                 |
+| `regionLayer`      | Show or hide the regions                                                         | `Ctrl+R`                 |
+| `cameraLayer`      | Show or hide the cameras                                                         | `Ctrl+M`                 |
+| `waterLayer`       | Show or hide the water                                                           | `W`                      |
+| `shadowLayer`      | Show or hide the shadows                                                         | `S`                      |
+| `lightLayer`       | Show or hide the lighting                                                        | `L`                      |
+| `fogLayer`         | Show or hide the fog                                                             | `F`                      |
+| `boundsLayer`      | Show or hide the playable area and camera bounds                                 | `B`                      |
+| `mapBounds`        | Map size and playable area                                                       | none                     |
+| `mapTileset`       | The map's tileset                                                                | none                     |
+| `replaceTiles`     | Replace tiles or cliffs                                                          | none                     |
+| `replaceThings`    | Replace things on the map                                                        | none                     |
+| `mapHeights`       | Cliff levels and heights                                                         | none                     |
+| `itemTables`       | The map's item tables                                                            | none                     |
+| `randomGroups`     | The map's random groups                                                          | none                     |
+| `makeMinimap`      | Make the minimap picture anew                                                    | none                     |
+| `play`             | Play the map as it is now in Warcraft III                                        | `Ctrl+F9`                |
+| `stopGame`         | Close the game that Play started                                                 | none                     |
+| `gizmo`            | Show or hide the gizmo on what is chosen on the map                              | `Shift+G`                |
+| `nextChosen`       | Look at the next of the things chosen on the map                                 | `` ` ``, `Ö`             |
+| `previousChosen`   | Look at the one before of the things chosen on the map                           | `Shift+~`, `Shift+Ö`     |
+| `snapCamera`       | Give the view the game camera's distance and angles                              | `Ctrl+Shift+C`           |
+| `lockCamera`       | Keep the view at the game camera's distance and angles, or not                   | `C`                      |
+| `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | `Ctrl+Shift+B`           |
+| `letterbox`        | Show or hide the bars of the game's cinematics over the map                      | `X`                      |
+| `contentsPanel`    | Show or hide Contents                                                            | none                     |
+| `toolsPanel`       | Show or hide the Shelf                                                           | `A`                      |
+| `inspectorPanel`   | Show or hide the Inspector                                                       | none                     |
+| `newTrigger`       | New trigger                                                                      | `Ctrl+T`                 |
+| `newCategory`      | New category                                                                     | `Ctrl+G`                 |
+| `newComment`       | New comment                                                                      | `Ctrl+M`                 |
+| `newScript`        | New custom script                                                                | `Ctrl+U`                 |
+| `newVariable`      | New variable                                                                     | `Ctrl+L`                 |
+| `newEvent`         | New event of the trigger selected                                                | `Ctrl+E`                 |
+| `newCondition`     | New condition of the trigger selected                                            | `Ctrl+D`                 |
+| `newAction`        | New action of the trigger selected                                               | `Ctrl+R`                 |
+| `enableTrigger`    | Enable or disable the trigger selected                                           | `Ctrl+I`                 |
+| `initiallyOn`      | Have the trigger selected be on when the game starts, or not                     | `Ctrl+Shift+I`           |
+| `filterFields`     | Filter the fields                                                                | `Ctrl+F`                 |
+| `fieldIds`         | Show field ids                                                                   | `Ctrl+D`                 |
+| `resetField`       | Put the field selected back to the standard                                      | `Ctrl+R`                 |
+| `back`             | Back                                                                             | `Alt+ArrowLeft`          |
+| `forward`          | Forward                                                                          | `Alt+ArrowRight`         |
+| `settings`         | Open the settings                                                                | `F10`                    |
+| `commandPalette`   | Open the command palette                                                         | `Ctrl+Shift+P`           |
+| `terminal`         | Show or hide the terminal                                                        | `` Ctrl+` ``, `Ctrl+Ö`   |
+| `console`          | Show or hide the Console                                                         | none                     |
+| `newMap`           | New map                                                                          | `Ctrl+N`                 |
+| `openFolder`       | Open a map folder                                                                | none                     |
+| `openArchive`      | Open a map archive (.w3x, .w3m)                                                  | `Ctrl+O`                 |
+| `reload`           | Reload the map from disk                                                         | none                     |
+| `about`            | About Moonwell Editor                                                            | none                     |
+| `showTerrain`      | Show the Terrain Editor                                                          | `F3`                     |
+| `showTriggers`     | Show the Trigger Editor                                                          | `F4`                     |
+| `showObjects`      | Show the Object Editor                                                           | `F6`                     |
+| `showScripts`      | Show the Script Editor                                                           | none                     |
+| `showDetails`      | Show the details view                                                            | none                     |
+| `showTable`        | Show the table view                                                              | none                     |
+| `kindUnit`         | Show units                                                                       | none                     |
+| `kindItem`         | Show items                                                                       | none                     |
+| `kindDestructable` | Show destructibles                                                               | none                     |
+| `kindDoodad`       | Show doodads                                                                     | none                     |
+| `kindAbility`      | Show abilities                                                                   | none                     |
+| `kindBuff`         | Show buffs/effects                                                               | none                     |
+| `kindUpgrade`      | Show upgrades                                                                    | none                     |
+| `changedOnly`      | Show changed fields only                                                         | none                     |
+| `clearFilters`     | Clear the field filters                                                          | none                     |
+| `collapseAll`      | Collapse all categories                                                          | none                     |
+| `expandAll`        | Expand all categories                                                            | none                     |
 
 ### When something is wrong
 

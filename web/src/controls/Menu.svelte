@@ -32,12 +32,19 @@ type Props = {
   label: string;
   items: MenuItem[];
   at: MenuPlace;
-  /** Whether it hangs from the right end of the button, as one shape with it (`.menu-list` in base.css). */
+  /** Whether it hangs from the button as one shape with it (`.menu-list` in base.css), and is as high as it needs. */
   joined?: boolean;
+  /** Left or right was pressed, where menus stand beside each other. */
+  onbeside?: (by: 1 | -1) => void;
   onclose: () => void;
 };
 
-let { label, items, at, joined = false, onclose }: Props = $props();
+let { label, items, at, joined = false, onbeside, onclose }: Props = $props();
+
+function onkeydown(event: KeyboardEvent): void {
+  const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : null;
+  if (by && onbeside) onbeside(by);
+}
 
 const button = $derived(at instanceof HTMLElement ? at : null);
 const anchor = $derived.by(() => {
@@ -64,7 +71,7 @@ function giveBack(event: Event): void {
     <DropdownMenu.Content
       customAnchor={anchor}
       side="bottom"
-      align={joined ? "end" : "start"}
+      align="start"
       collisionPadding={4}
       onCloseAutoFocus={giveBack}
       onInteractOutside={(event) => {
@@ -72,9 +79,10 @@ function giveBack(event: Event): void {
       }}
       aria-label={label}
       data-popup
-      class="z-50 max-h-[320px] min-w-[210px] max-w-[360px] overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {joined
-        ? 'menu-list'
-        : ''}"
+      {onkeydown}
+      class="z-50 min-w-[210px] overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {joined
+        ? 'menu-list max-h-[calc(100vh-60px)] max-w-[440px]'
+        : 'max-h-[320px] max-w-[360px]'}"
     >
       {#each items as item, index (index)}
         {#if item === "line"}

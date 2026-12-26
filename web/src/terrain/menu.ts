@@ -1,8 +1,18 @@
+import type { Kind, PlacedThing } from "../bridge/index.ts";
 import type { MenuItem, Shell } from "../controls/index.ts";
 import { t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { objectKindOf } from "./looks.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
+
+/**
+ * The kind of object that a thing on the map is one of; null for what is none: a start location, a random unit, or a type the
+ * map no longer has. Until the list of the kind is there, it counts as one.
+ */
+export function objectOf({ kind, typeId }: PlacedThing, lists: ObjectLists): Kind | null {
+  const objects = objectKindOf(kind);
+  return objects && (lists.of(objects) === null || lists.find(objects, typeId)) ? objects : null;
+}
 
 /**
  * The menu of a right click on the map, with what is under the mouse chosen; null where there is none. While something is
@@ -13,7 +23,7 @@ export function menuOf(
   shell: Pick<Shell, "keyOf" | "showObject">,
   lists: ObjectLists,
 ): MenuItem[] | null {
-  const { chosen, clip, drawn, mouse, things } = editor;
+  const { chosen, clip, drawn, mouse } = editor;
   if (clip.pasting) {
     clip.stop();
     return null;
@@ -21,27 +31,41 @@ export function menuOf(
   if (!editor.choosesThings) return null;
   const thing = mouse.over?.what === "thing" ? drawn.things.get(mouse.over.number) : undefined;
   if (thing && !chosen.numbers.includes(thing.number)) chosen.choose([thing.number]);
+  return menuOfThings(editor, shell, lists, thing);
+}
 
+/**
+ * The menu of the things chosen.
+ * @param thing The one that was clicked, for what is asked of one alone.
+ */
+export function menuOfThings(
+  editor: TerrainEditor,
+  shell: Pick<Shell, "keyOf" | "showObject">,
+  lists: ObjectLists,
+  thing: PlacedThing | undefined,
+): MenuItem[] {
+  const { chosen, things } = editor;
   const none = chosen.numbers.length === 0;
   const { showObject } = shell;
-  const kind = thing && objectKindOf(thing.kind);
-  // Until the list is there, it counts as one: a random unit is not, and what a map no longer has.
-  const isObject = kind && (lists.of(kind) === null || lists.find(kind, thing.typeId));
+  const objects = thing && objectOf(thing, lists);
   const about: MenuItem[] = thing
     ? [
         {
           name: t("terrain.properties"),
           note: shell.keyOf("thingProperties"),
-          run: () => {
-            editor.dialog = "properties";
-          },
+          run: editor.editValues,
         },
-        { name: t("terrain.placeMore"), run: () => things.placeMore(thing) },
+        {
+          name: t("terrain.placeMore"),
+          note: shell.keyOf("placeMore"),
+          run: () => things.placeMore(thing),
+        },
         { name: t("terrain.chooseLike"), run: () => things.chooseLike(thing) },
         {
           name: t("terrain.showObject"),
-          off: !isObject || !showObject,
-          run: () => kind && showObject?.(kind, thing.typeId),
+          note: shell.keyOf("showThingObject"),
+          off: !objects || !showObject,
+          run: () => objects && showObject?.(objects, thing.typeId),
         },
         "line",
       ]

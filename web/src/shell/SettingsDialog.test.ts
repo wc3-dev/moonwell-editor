@@ -1,25 +1,17 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import { answered, mapAt, refused } from "../bridge/testing.ts";
+import { answered, refused } from "../bridge/testing.ts";
 import type { Subject } from "../controls/index.ts";
 import { allThemes, settings } from "../settings/index.ts";
 import { themeFileText } from "../settings/testing.ts";
-import {
-  type Answers,
-  aSubject,
-  type Folder,
-  game,
-  press,
-  showWindow,
-  stateOf,
-} from "./testing.ts";
+import { type Answers, type Folder, game, press, showWindow } from "./testing.ts";
 
 afterEach(cleanup);
 
 /** Opens the settings, with these in the files, on a tab. */
 async function open(
-  tab: "General" | "Hotkeys" | "Map" | "Game data",
+  tab: "General" | "Hotkeys" | "Game data",
   files: Folder & { own?: object } = {},
   answers: Answers = {},
   subjects?: Subject[],
@@ -239,57 +231,6 @@ describe("the hotkeys", () => {
     dialog.getByText(
       'Line 3: save needs a list of keys, such as ["Ctrl+S"], so its usual keys are used.',
     );
-  });
-});
-
-describe("the page on the map", () => {
-  const openMap = (more: object) => ({
-    "map.current": () => answered({ map: mapAt("C:\\Maps\\Arena", more), state: stateOf(1) }),
-  });
-
-  it("says what it is and which tables the game reads for it", async () => {
-    const options = {
-      dataSet: "Custom",
-      dataVersion: "Frozen Throne",
-      values: "custom_v1",
-      objects: "base",
-    };
-    const more = {
-      title: "Troll |cffff0000Arena|r",
-      expansion: false,
-      options,
-      problems: ["One."],
-    };
-    const { dialog } = await open("Map", {}, openMap(more));
-    for (const text of [
-      "Troll Arena",
-      "C:\\Maps\\Arena",
-      "Folder, Reign of Chaos (RoC)",
-      "Custom",
-      "Frozen Throne",
-      "From custom_v1",
-      "Those in the base tables",
-      "1 (the status bar lists them)",
-    ])
-      expect(dialog.getByText(text), text).toBeTruthy();
-  });
-
-  it("says what the subjects know of it", async () => {
-    const objects = {
-      ...aSubject("showObjects", "Object Editor"),
-      facts: () => [{ name: "Custom objects", value: "Units: 12" }],
-    };
-    const { dialog } = await open("Map", {}, openMap({}), [objects]);
-    dialog.getByText("Custom objects");
-    dialog.getByText("Units: 12");
-  });
-
-  it("says when its data set is not known, and when no map is open", async () => {
-    const { dialog } = await open("Map", {}, openMap({}));
-    dialog.getByText("Unknown: the map has no war3map.w3i the editor can read");
-    dialog.getByText("Folder");
-    cleanup();
-    (await open("Map")).dialog.getByText("No map is open.");
   });
 });
 

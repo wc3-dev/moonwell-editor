@@ -1,5 +1,5 @@
 /**
- * The grid and the pathing over the surfaces: the ground's, the cliffs' and the water's shaders paint them by where
+ * The grid, the regions and the pathing over the surfaces: the ground's, the cliffs' and the water's shaders paint them by where
  * each pixel is on the map, so they follow the ground through every edit with nothing to build, however large the map
  * is. Painting every surface the same, with the same strength, comes out as one sheet laid over the blended picture:
  * through the ground's texture passes and the water over it alike.
@@ -7,7 +7,9 @@
 import { groundRules, pathingRules } from "../../bridge/index.ts";
 import type { GridSize, PathingView } from "../layers.ts";
 import type { PathingCells } from "../shown.ts";
+import type { Rgb } from "./color.ts";
 import { byteTexture } from "./program.ts";
+import { type RegionTextures, regionsGlsl } from "./regions.ts";
 
 const { cellSize, notWalkable, notFlyable, notBuildable, notFloatable } = pathingRules;
 const { tileSize } = groundRules;
@@ -44,17 +46,32 @@ export function pathingMask(view: PathingView): [number, number, number] {
 /** What one frame paints over the surfaces. */
 export type Overlay = {
   grid: number;
+  gridColor: Rgb;
   mask: [number, number, number];
   /** The cells, a byte each; a single empty one while there are none. */
   cells: WebGLTexture;
+  /** The regions of the cells, and the list of them (regions.ts); null for none. */
+  regions: RegionTextures["made"];
   /** The map's bottom-left corner, which the grid's lines and the cells count from. */
   origin: [number, number];
 };
 
-export const overlayUniforms = ["gridEvery", "pathingBits", "pathing", "overlayOrigin"];
+export const overlayUniforms = [
+  "gridEvery",
+  "gridColor",
+  "pathingBits",
+  "pathing",
+  "regionCells",
+  "regionList",
+  "regionsShown",
+  "overlayOrigin",
+];
 
-/** The texture unit the cells are bound to, in every program that paints them. */
-const cellUnit = 8;
+/**
+ * The texture units the cells are bound to, in every program that paints them. The regions' are past the sixteen that a fragment
+ * shader has at least: those are how many it may read, not which, and WebGL2 has at least thirty-two.
+ */
+const cellUnits = { pathing: 8, regions: 16, list: 17 };
 
 /** The cells on the card. */
 export class PathingTexture {
@@ -84,20 +101,27 @@ export class PathingTexture {
 export const overlayGlsl = `
 precision highp usampler2D;
 uniform float gridEvery;
+uniform vec3 gridColor;
 uniform uvec3 pathingBits;
 uniform usampler2D pathing;
+uniform usampler2D regionCells;
+uniform bool regionsShown;
 uniform vec2 overlayOrigin;
 float gridLine(vec2 at, vec2 pixel, float every) {
   vec2 off = abs(fract(at / every - 0.5) - 0.5) * every / pixel;
   vec2 line = clamp(1.5 - off, 0.0, 1.0) * clamp(every / pixel / 4.0 - 1.0, 0.0, 1.0);
   return max(line.x, line.y);
 }
+uvec4 cellAt(usampler2D cells, vec2 at) {
+  ivec2 cell = ivec2(floor(at / ${cellSize.toFixed(1)}));
+  return texelFetch(cells, clamp(cell, ivec2(0), textureSize(cells, 0) - 1), 0);
+}
+${regionsGlsl}
 vec3 overlaid(vec3 rgb, vec3 world) {
   vec2 at = world.xy - overlayOrigin;
+  if (regionsShown) rgb = withRegions(rgb, cellAt(regionCells, at), at);
   if (pathingBits != uvec3(0u)) {
-    ivec2 cells = textureSize(pathing, 0);
-    ivec2 cell = clamp(ivec2(floor(at / ${cellSize.toFixed(1)})), ivec2(0), cells - 1);
-    vec3 paint = vec3(notEqual(uvec3(texelFetch(pathing, cell, 0).r) & pathingBits, uvec3(0u)));
+    vec3 paint = vec3(notEqual(uvec3(cellAt(pathing, at).r) & pathingBits, uvec3(0u)));
     if (paint != vec3(0.0)) rgb = mix(rgb, paint, 0.5);
   }
   if (gridEvery > 0.0) {
@@ -108,7 +132,7 @@ vec3 overlaid(vec3 rgb, vec3 world) {
     if (gridEvery < tile) line = max(line, gridLine(at, pixel, tile) * 0.55);
     if (gridEvery < large) line = max(line, gridLine(at, pixel, large) * 0.75);
     vec3 face = cross(dFdx(world), dFdy(world));
-    if (abs(face.z) > 0.25 * length(face)) rgb = mix(rgb, vec3(1.0), line);
+    if (abs(face.z) > 0.25 * length(face)) rgb = mix(rgb, gridColor, line);
   }
   return rgb;
 }`;
@@ -119,12 +143,21 @@ export function setOverlayUniforms(
   uniforms: Record<string, WebGLUniformLocation | null>,
   overlay: Overlay | null,
 ): void {
-  // The sampler of whole numbers must never share a unit with another kind of texture, painting or not.
-  gl.uniform1i(uniforms.pathing ?? null, cellUnit);
+  // The samplers of whole numbers must never share a unit with another kind of texture, painting or not.
+  gl.uniform1i(uniforms.pathing ?? null, cellUnits.pathing);
+  gl.uniform1i(uniforms.regionCells ?? null, cellUnits.regions);
+  gl.uniform1i(uniforms.regionList ?? null, cellUnits.list);
+  gl.uniform1i(uniforms.regionsShown ?? null, overlay?.regions ? 1 : 0);
   gl.uniform1f(uniforms.gridEvery ?? null, overlay?.grid ?? 0);
   gl.uniform3ui(uniforms.pathingBits ?? null, ...(overlay?.mask ?? ([0, 0, 0] as const)));
   if (!overlay) return;
+  gl.uniform3f(uniforms.gridColor ?? null, ...overlay.gridColor);
   gl.uniform2f(uniforms.overlayOrigin ?? null, ...overlay.origin);
-  gl.activeTexture(gl.TEXTURE0 + cellUnit);
+  gl.activeTexture(gl.TEXTURE0 + cellUnits.pathing);
   gl.bindTexture(gl.TEXTURE_2D, overlay.cells);
+  if (!overlay.regions) return;
+  gl.activeTexture(gl.TEXTURE0 + cellUnits.regions);
+  gl.bindTexture(gl.TEXTURE_2D, overlay.regions.cells);
+  gl.activeTexture(gl.TEXTURE0 + cellUnits.list);
+  gl.bindTexture(gl.TEXTURE_2D, overlay.regions.list);
 }

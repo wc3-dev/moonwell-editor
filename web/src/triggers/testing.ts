@@ -2,7 +2,7 @@
  * For the tests of the trigger page: the page over a core with a few triggers, and functions, parameters and cards, of which a
  * test gives only what it cares about.
  */
-import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { createEvent, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { expect } from "vitest";
 import type {
   BlockView,
@@ -17,6 +17,7 @@ import type {
 } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
 import type { Command } from "../controls/index.ts";
+import { showPage } from "../controls/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { ScriptEditor } from "../scripts/index.ts";
 import { type Answers, FakeTriggers, itemOf, triggerOf } from "../scripts/testing.ts";
@@ -159,8 +160,7 @@ export async function showTriggers(answers: Answers = {}, tree: Partial<TriggerT
   map.tree = { ...map.tree, headerComment: "Top", headerCode: "// head", ...tree };
   const scripts = new ScriptEditor(map.shell);
   const subject = triggers(map.shell, new ObjectLists(map.shell), scripts);
-  const { component, props } = subject.page.view;
-  render(component, props);
+  showPage(subject.page);
   await screen.findByRole("treeitem", { name: "Map Script" });
   const command = (id: string) => subject.commands.find((each) => each.id === id) as Command;
   return { map, scripts, subject, command };

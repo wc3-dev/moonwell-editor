@@ -1,14 +1,14 @@
 /**
- * The lines the editor draws on the ground: a region's edges in its colour; a camera as a cross on the point it looks at and a
- * line toward where it stands (its rotation and angle of attack, in degrees, as the game keeps them); the one of them that is
+ * The lines the editor draws on the ground: a camera as a cross on the point it looks at and a
+ * line toward where it stands (its rotation and angle of attack, in degrees, as the game keeps them); those of them that are
  * chosen in white; the edges of the playable area and of the camera's bounds; and in white what a brush covers.
  */
 import type { mat4 } from "gl-matrix";
 import type { CameraMark, MapRect } from "../../bridge/index.ts";
-import type { Mark, Outline, Shown } from "../shown.ts";
+import type { Outline, Shown } from "../shown.ts";
 import { groundAt, surfaceAt, type Terrain } from "../terrain.ts";
-import { rgb } from "./color.ts";
-import { Corners, FlatPass, type Rgb } from "./flat.ts";
+import type { Rgb } from "./color.ts";
+import { Corners, FlatPass } from "./flat.ts";
 
 /** How far apart a line follows the ground, and how high above it. */
 const step = 32;
@@ -22,7 +22,7 @@ const colors = {
 } satisfies Record<string, Rgb>;
 
 /** What is drawn of the marks. */
-type Part = "regions" | "cameras" | "bounds";
+type Part = "cameras" | "bounds";
 
 export class MarksLayer {
   private readonly pass: FlatPass<Part | "outlines">;
@@ -31,20 +31,13 @@ export class MarksLayer {
     this.pass = new FlatPass(gl);
   }
 
-  /** Draws a map's regions, cameras and bounds, in place of those it drew. */
+  /** Draws a map's cameras and bounds, in place of those it drew. */
   mark({ scene, terrain, marked }: Pick<Shown, "scene" | "terrain" | "marked">): void {
-    const isMarked = (kind: Mark["kind"], number: number) =>
-      marked?.kind === kind && marked.number === number;
-    const regions = new Corners();
-    for (const region of scene.regions) {
-      const own = isMarked("region", region.number) ? colors.chosen : rgb(region.color);
-      addLoop(regions, terrain, edgesOf(region), own);
-    }
-    this.pass.set("regions", regions);
-
+    const isMarked = ({ number }: CameraMark) =>
+      marked.some((mark) => mark.kind === "camera" && mark.number === number);
     const cameras = new Corners();
     for (const camera of scene.cameras) {
-      const own = isMarked("camera", camera.number) ? colors.chosen : colors.camera;
+      const own = isMarked(camera) ? colors.chosen : colors.camera;
       addCamera(cameras, terrain, camera, own);
     }
     this.pass.set("cameras", cameras);
@@ -65,7 +58,7 @@ export class MarksLayer {
   }
 
   draw(viewProjection: mat4, shown: Record<Part, boolean>): void {
-    const parts = (["regions", "cameras", "bounds"] as const).filter((part) => shown[part]);
+    const parts = (["cameras", "bounds"] as const).filter((part) => shown[part]);
     this.pass.draw(viewProjection, [...parts, "outlines"]);
   }
 

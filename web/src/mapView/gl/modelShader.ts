@@ -143,9 +143,8 @@ vec3 inFog(vec3 rgb, vec3 fogged) {
   return blendFogged(part.z, rgb, fogged, is(${is.unfogged}) ? 0.0 : fogHere(vWorld));
 }
 vec3 classic(vec4 texel) {
-  vec3 rgb = texel.rgb * vColor;
-  if (model.w != 0) rgb = litTerrain(texel.rgb, vColor, vShade);
-  return inFog(rgb, fogColor);
+  if (model.w != 0) return inFog(litTerrain(texel.rgb, vColor, vShade), fogColor);
+  return inFog(thingDarkened(texel.rgb * vColor, vWorld), fogColor);
 }
 // HD's and Definitive Edition's, linear; \`edge\` is how strong the edges' colour is here.
 vec3 inLight(vec4 texel, vec3 n, float edge) {

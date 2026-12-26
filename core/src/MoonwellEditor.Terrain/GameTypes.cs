@@ -97,6 +97,28 @@ internal sealed class GameTypes(IGameFiles game)
         return [.. _tiles.Value.Keys.Select(id => Tile(id, mode, listed.Contains(id)))];
     }
 
+    /// <summary>Some tiles by their ids, those of them that the game has, with a graphics mode's textures. No map lists them.</summary>
+    public IReadOnlyList<GroundTile> Tiles(IEnumerable<string> ids, GraphicsMode mode) =>
+        [.. ids.Where(_tiles.Value.ContainsKey).Select(id => Tile(id, mode, false))];
+
+    /// <summary>A tile's texture in Classic, else in another graphics mode that has one; null where none has.</summary>
+    public byte[]? AnyTexture(string tile)
+    {
+        var (texture, mode) = PictureOf(StemOf(tile), GraphicsMode.Sd);
+        return game.File(texture, mode);
+    }
+
+    /// <summary>The graphics modes that have the textures of all of some tiles.</summary>
+    public IReadOnlyList<GraphicsMode> ModesOf(IEnumerable<string> ids)
+    {
+        var stems = ids.Where(_tiles.Value.ContainsKey).Select(StemOf).ToList();
+        return
+        [
+            .. Enum.GetValues<GraphicsMode>()
+                .Where(mode => stems.TrueForAll(stem => game.Has(TerrainTextures.HdOrClassic(game, stem, mode), mode))),
+        ];
+    }
+
     /// <summary>Every cliff type of the game.</summary>
     public IReadOnlyList<CliffKind> Cliffs() => [.. _cliffs.Value.Keys.Select(CliffOf)];
 
@@ -111,14 +133,29 @@ internal sealed class GameTypes(IGameFiles game)
 
     private GroundTile Tile(string id, GraphicsMode mode, bool listed)
     {
-        var texture = TerrainTextures.HdOrClassic(game, OfTile(id, "dir") + "\\" + OfTile(id, "file"), mode);
-        return new GroundTile(id, OfTile(id, "comment") is { Length: > 0 } name ? name : id, texture, listed);
+        return new GroundTile(id, OfTile(id, "comment") is { Length: > 0 } name ? name : id, PictureOf(StemOf(id), mode).Texture, listed);
+    }
+
+    private string StemOf(string tile) => OfTile(tile, "dir") + "\\" + OfTile(tile, "file");
+
+    // A texture to show a type by, and the mode that has it: the one asked for, else another. Four tilesets have none in Classic (3.0.1).
+    private (string Texture, GraphicsMode Mode) PictureOf(string stem, GraphicsMode mode)
+    {
+        foreach (var each in Enum.GetValues<GraphicsMode>().Prepend(mode))
+        {
+            if (TerrainTextures.HdOrClassic(game, stem, each) is var texture && game.Has(texture, each))
+            {
+                return (texture, each);
+            }
+        }
+
+        return (TerrainTextures.HdOrClassic(game, stem, mode), mode);
     }
 
     private CliffKind CliffOf(string id) => new(
         id,
         _strings.Value.GetValueOrDefault(OfCliff(id, "name"), id),
-        _cliffs.Value.ContainsKey(id) ? OfCliff(id, "texDir") + "\\" + OfCliff(id, "texFile") + ".blp" : "",
+        _cliffs.Value.ContainsKey(id) ? PictureOf(OfCliff(id, "texDir") + "\\" + OfCliff(id, "texFile"), GraphicsMode.Sd).Texture : "",
         OfCliff(id, "groundTile"));
 
     // The tables have rows with no id of a type too.

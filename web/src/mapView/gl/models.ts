@@ -18,6 +18,7 @@
  */
 import { mat3, type mat4 } from "gl-matrix";
 import type { CornerArea } from "../../bridge/index.ts";
+import { bodyMiddle, groundReach, type Point } from "../model/bounds.ts";
 import { mapPaths, texturePaths } from "../model/files.ts";
 import { blends, type LayerTexture, teamColorId, teamGlowId } from "../model/layers.ts";
 import type { MapLayer, ModelLink } from "../model/model.ts";
@@ -25,7 +26,7 @@ import { type Batch, classicBatch, linkedBatch } from "./batches.ts";
 import type { Casting } from "./castPass.ts";
 import { cliffNormals, hardEdged } from "./cliffNormals.ts";
 import { CopySheet, type Room } from "./copies.ts";
-import { groundReach, modelReach, radiiOf } from "./culling.ts";
+import { modelReach, radiiOf } from "./culling.ts";
 import type { Land } from "./land.ts";
 import type { Lighting } from "./lighting.ts";
 import type { ModelKit } from "./modelKit.ts";
@@ -58,9 +59,8 @@ type Loaded = {
   /** Those of the geosets that are solid, and what blends of both. */
   solid: Drawn[];
   blending: Blending[];
-  /** How far the model reaches from its place, and over the ground alone. */
+  /** How far the model reaches from its place. */
   reach: number;
-  groundReach: number;
   /** What its copies are, and how far each of them reaches. */
   sheet: CopySheet;
   radii: Float32Array;
@@ -172,7 +172,15 @@ export class ModelLayer {
   /** How far the model of a batch reaches over the ground from its place, by the batch's key; null until it has loaded. */
   groundReachOf(key: string): number | null {
     const loaded = this.given.get(key)?.loaded ?? [];
-    return loaded.length > 0 ? Math.max(...loaded.map((each) => each.groundReach)) : null;
+    return loaded.length > 0
+      ? Math.max(...loaded.map(({ stored }) => groundReach(stored.model)))
+      : null;
+  }
+
+  /** The middle of the body of a batch's model, by the batch's key; null for none, and until it has loaded. */
+  middleOf(key: string): Point | null {
+    const [own] = this.given.get(key)?.loaded ?? [];
+    return own ? bodyMiddle(own.stored.model) : null;
   }
 
   /**
@@ -502,7 +510,6 @@ export class ModelLayer {
       solid: geosets.filter(({ geoset }) => geoset.solid),
       blending,
       reach,
-      groundReach: groundReach(positions),
       sheet: new CopySheet(this.gl, batch),
       ...this.standing({ reach, blending }, batch),
     });

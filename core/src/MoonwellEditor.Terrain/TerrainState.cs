@@ -98,6 +98,9 @@ internal sealed class TerrainState
     /// <summary>The cameras.</summary>
     public Numbered<Camera> Cameras { get; }
 
+    /// <summary>Whether the doodads' file has room for a pitch and a roll.</summary>
+    public bool Tilts => _files.Tilts;
+
     /// <summary>Whether the cameras' file has room for a local pitch, yaw and roll.</summary>
     public bool LocalAngles => _files.LocalAngles;
 

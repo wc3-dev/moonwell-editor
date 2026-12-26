@@ -1,7 +1,9 @@
 import CodeXml from "@lucide/svelte/icons/code-xml";
 import { type Subject, t, view } from "../controls/index.ts";
 import { pageId, type ScriptEditor } from "./editor.svelte.ts";
-import ScriptsPage from "./ScriptsPage.svelte";
+import ScriptsContents from "./ScriptsContents.svelte";
+import ScriptsStage from "./ScriptsStage.svelte";
+import ScriptsToolbar from "./ScriptsToolbar.svelte";
 
 export { nameOf, ScriptEditor } from "./editor.svelte.ts";
 export { isScript } from "./opened.ts";
@@ -12,9 +14,12 @@ export function scripts(editor: ScriptEditor): Subject {
     page: {
       id: pageId,
       name: t("scripts.page"),
+      short: t("scripts.pageShort"),
       icon: CodeXml,
       empty: () => (editor.empty ? t("scripts.noneOpen") : ""),
-      view: view(ScriptsPage, { editor }),
+      toolbar: view(ScriptsToolbar, { editor }),
+      contents: view(ScriptsContents, { editor }),
+      stage: view(ScriptsStage, { editor }),
     },
     commands: [],
   };

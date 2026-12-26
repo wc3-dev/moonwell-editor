@@ -1,0 +1,126 @@
+import type { GraphicsMode } from "../bridge/index.ts";
+import { singleBatch } from "./gl/batches.ts";
+import { teamColor } from "./gl/color.ts";
+import { GlHost } from "./gl/host.ts";
+import { ModelDrawing } from "./gl/modelDrawing.ts";
+import {
+  filledIn,
+  framingIn,
+  front,
+  lens,
+  modelIn,
+  poseOf,
+  readFrom,
+  type ShownModel,
+  viewOf,
+} from "./lone.ts";
+import { sequenceFor } from "./model/mdx.ts";
+import type { MapModel } from "./model/model.ts";
+
+/** The colour behind a model, each part of it from 0 to 1. */
+type Color = readonly [red: number, green: number, blue: number];
+
+/** The files of the map or the game, by their paths, as a graphics mode has them. */
+type FileOf = (path: string, mode: GraphicsMode) => string;
+
+/** What the canvas has now: the model whose turn it is, and what draws it, which stays for others of the same mode. */
+type Now = { path: string; model: MapModel };
+
+/** After how many pictures everything is made anew: until then the card keeps the textures of each. */
+const most = 16;
+
+/**
+ * Small pictures of models, for lists of what has no icon. They are drawn as the map draws them, one after another on one
+ * canvas, as a page may have only so many. Whoever asks for a picture keeps it.
+ */
+export class ModelPictures {
+  readonly #canvas = document.createElement("canvas");
+  readonly #gl: GlHost;
+  readonly #file: FileOf;
+  #drawing: ModelDrawing | null = null;
+  #mode: GraphicsMode = "sd";
+  #drawn = 0;
+  #now: Now | null = null;
+  /** The one before, as the canvas draws one at a time. */
+  #before: Promise<unknown> = Promise.resolve();
+
+  /** @param file The address of a file. */
+  constructor(file: FileOf) {
+    this.#file = file;
+    this.#gl = new GlHost(this.#canvas, this.#build);
+  }
+
+  /** The address of a picture of a model, so many pixels wide and high, with the picture itself in it; null when it cannot be read, or nothing of it shows. */
+  draw(shown: ShownModel, size: number, background: Color): Promise<string | null> {
+    const picture = this.#before.then(() => this.#draw(shown, size, background));
+    this.#before = picture.catch(() => {});
+    return picture;
+  }
+
+  async #draw(shown: ShownModel, size: number, background: Color): Promise<string | null> {
+    const { path, mode } = shown;
+    const file = await readFrom(this.#file(path, mode), new AbortController().signal);
+    if (typeof file === "string") return null;
+    const animation = sequenceFor(
+      file.Sequences.map(({ Name }) => Name),
+      "stand",
+    );
+    const pose = poseOf(animation);
+    const model = modelIn(file, pose, mode);
+    if (!model) return null;
+    this.#now = { path, model };
+    this.#drawn++;
+    if (!this.#drawing || this.#mode !== mode || this.#drawn >= most) {
+      this.#drawn = 0;
+      this.#mode = mode;
+      this.#gl.make();
+    }
+    const drawing = this.#drawing;
+    if (!drawing) return null;
+    await drawing.give(singleBatch(path, filledIn(file, shown.texture), pose, teamColor(0)));
+    // The card was taken away while it loaded.
+    if (this.#drawing !== drawing) return null;
+    const canvas = this.#canvas;
+    canvas.width = size;
+    canvas.height = size;
+    drawing.draw({
+      view: viewOf(framingIn(file, model, animation), front.yaw, front.pitch),
+      lens,
+      width: size,
+      height: size,
+      time: 0,
+      background,
+    });
+    if (this.#isEmpty(size)) return null;
+    // At once: a canvas is empty again once the page has been drawn. `toBlob` waits up to a second for a moment without work,
+    // which a page with a large map hardly has.
+    return canvas.toDataURL();
+  }
+
+  /** Whether the canvas has one colour all over, as an effect leaves it that has not begun. */
+  #isEmpty(size: number): boolean {
+    const { gl } = this.#gl;
+    const pixels = new Uint32Array(size * size);
+    gl?.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(pixels.buffer));
+    return pixels.every((pixel) => pixel === pixels[0]);
+  }
+
+  readonly #build = (gl: WebGL2RenderingContext): (() => void) => {
+    const mode = this.#mode;
+    const drawing = new ModelDrawing(
+      gl,
+      mode,
+      {
+        file: (path, classic) => this.#file(path, classic ? "sd" : mode),
+        model: (path, _, classic) =>
+          path === this.#now?.path && !classic ? this.#now.model : undefined,
+      },
+      { arrived: () => {}, nothing: () => {} },
+    );
+    this.#drawing = drawing;
+    return () => {
+      this.#drawing = null;
+      drawing.dispose();
+    };
+  };
+}

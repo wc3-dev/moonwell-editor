@@ -2,7 +2,7 @@ import { areaOf, areaOutline } from "../choosing.ts";
 import type { Kit } from "../kit.ts";
 import type { Drag, Hand, Press } from "./hand.ts";
 
-/** The Select tools for the ground: a drag chooses a piece of it. */
+/** The Select Area tool: a drag chooses a piece of the map. */
 export class GroundHand implements Hand {
   readonly #kit: Kit;
 

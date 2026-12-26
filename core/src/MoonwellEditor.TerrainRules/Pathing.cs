@@ -164,9 +164,7 @@ public sealed class Pathing(
         && (column < margins.Left || column >= terrain.Width - margins.Right
             || row < margins.Bottom || row >= terrain.Height - margins.Top);
 
-    // The pictures' bits on the cells of some tiles, by the cells' numbers. A picture's top row is its north edge; it turns
-    // counter-clockwise by its facing's quarter turns plus one (World Editor's, from the maps), whole cells, with its middle
-    // where the thing stands.
+    // The pictures' bits on the cells of some tiles, by the cells' numbers. A picture's top row is its north edge.
     private Dictionary<int, int> Marks(IReadOnlyCollection<(int Column, int Row)> tiles)
     {
         var marks = new Dictionary<int, int>();
@@ -180,33 +178,28 @@ public sealed class Pathing(
         foreach (var stamp in stamps)
         {
             var picture = stamp.Picture;
-            var turns = ((((int)MathF.Round(stamp.Facing / (MathF.PI / 2)) + 1) % 4) + 4) % 4;
-            var (across, up) = turns % 2 == 0 ? (picture.Width, picture.Height) : (picture.Height, picture.Width);
-            var left = (int)MathF.Round(((stamp.X - terrain.Left) / 32f) - (across / 2f));
-            var bottom = (int)MathF.Round(((stamp.Y - terrain.Bottom) / 32f) - (up / 2f));
-            if (left >= last || bottom >= highest || left + across <= first || bottom + up <= lowest)
+            var lie = PictureLie.Of(
+                picture.Width, picture.Height, stamp.X - terrain.Left, stamp.Y - terrain.Bottom, stamp.Facing);
+            var (right, top) = (lie.Left + lie.Across, lie.Bottom + lie.Up);
+            if (lie.Left >= last || lie.Bottom >= highest || right <= first || top <= lowest)
             {
                 continue;
             }
 
-            for (var pixel = 0; pixel < picture.Width * picture.Height; pixel++)
+            for (var y = Math.Max(lie.Bottom, 0); y < top; y++)
             {
-                var bits = (picture.Pixels[pixel * 4] > 127 ? NotWalkable : 0)
-                    | (picture.Pixels[(pixel * 4) + 1] > 127 ? NotFlyable : 0)
-                    | (picture.Pixels[(pixel * 4) + 2] > 127 ? NotBuildable : 0);
-                var (x, y) = (pixel % picture.Width, picture.Height - 1 - (pixel / picture.Width));
-                (x, y) = turns switch
+                for (var x = Math.Max(lie.Left, 0); x < Math.Min(right, _across); x++)
                 {
-                    0 => (x, y),
-                    1 => (picture.Height - 1 - y, x),
-                    2 => (picture.Width - 1 - x, picture.Height - 1 - y),
-                    _ => (y, picture.Width - 1 - x),
-                };
-                (x, y) = (left + x, bottom + y);
-                if (bits != 0 && x >= 0 && x < _across && y >= 0)
-                {
-                    var index = (y * _across) + x;
-                    marks[index] = stamp.Bridge ? Bridge : marks.GetValueOrDefault(index) | bits;
+                    var (column, row) = lie.PixelAt(x, y);
+                    var pixel = (((picture.Height - 1 - row) * picture.Width) + column) * 4;
+                    var bits = (picture.Pixels[pixel] > 127 ? NotWalkable : 0)
+                        | (picture.Pixels[pixel + 1] > 127 ? NotFlyable : 0)
+                        | (picture.Pixels[pixel + 2] > 127 ? NotBuildable : 0);
+                    if (bits != 0)
+                    {
+                        var index = (y * _across) + x;
+                        marks[index] = stamp.Bridge ? Bridge : marks.GetValueOrDefault(index) | bits;
+                    }
                 }
             }
         }

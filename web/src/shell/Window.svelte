@@ -1,22 +1,21 @@
 <script lang="ts">
 /**
- * The whole page: the title bar, the header, the page of a subject or the start page, the panel under that, and the status bar.
+ * The whole page: the top bar, the areas of the page that shows or the start page, and the status bar.
  */
 import { type Command, dialogOpen, sendTyped, t } from "../controls/index.ts";
 import { currentCodeTheme, currentTheme, putOnCode, settings } from "../settings/index.ts";
 import About from "./About.svelte";
 import AlphaNotice from "./AlphaNotice.svelte";
 import { wear } from "./appearance.ts";
-import Header from "./Header.svelte";
 import { hasTextToCopy, inPopup, isOwn, isTextBox, keyOf, leftKeys, typingIn } from "./keys.ts";
+import NewMap from "./NewMap.svelte";
 import Palette from "./Palette.svelte";
 import Questions from "./Questions.svelte";
 import SettingsDialog from "./SettingsDialog.svelte";
-import StartPage from "./StartPage.svelte";
 import StatusBar from "./StatusBar.svelte";
-import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
-import TitleBar from "./TitleBar.svelte";
+import TopBar from "./TopBar.svelte";
+import Workspace from "./Workspace.svelte";
 
 let { shell }: { shell: EditorShell } = $props();
 
@@ -90,19 +89,9 @@ function onmouseup(event: MouseEvent): void {
   }}
 />
 
-<div class="grid h-full grid-cols-1 grid-rows-[23px_30px_1fr_auto_22px]">
-  <TitleBar {shell} />
-  <Header {shell} />
-  {#if shell.page}
-    <div class="min-h-0">
-      {#key shell.page.view}<SubjectView view={shell.page.view} />{/key}
-    </div>
-  {:else}
-    <StartPage {shell} />
-  {/if}
-  <div class="min-h-0">
-    {#if shell.panel}<SubjectView view={shell.panel.view} />{/if}
-  </div>
+<div class="grid h-full grid-cols-1 grid-rows-[30px_minmax(0,1fr)_22px]">
+  <TopBar {shell} />
+  <Workspace {shell} />
   <StatusBar {shell} />
 </div>
 
@@ -114,5 +103,7 @@ function onmouseup(event: MouseEvent): void {
   <AlphaNotice onclose={() => (shell.dialog = null)} />
 {:else if shell.dialog === "palette"}
   <Palette {shell} />
+{:else if shell.dialog === "newMap"}
+  <NewMap {shell} />
 {/if}
 <Questions session={shell.session} />

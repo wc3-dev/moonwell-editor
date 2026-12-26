@@ -1,13 +1,9 @@
 <script lang="ts">
 /** The placed things of one type made another, on the whole map or among those chosen; or the two types swapped. */
 import { part, type ThingKind } from "../../bridge/index.ts";
-import { t, tCount } from "../../controls/index.ts";
+import { CheckRow, Row, Rows, SelectRow, t, tCount } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
 import { objectKindOf, thingLooks } from "../looks.ts";
-import CheckRow from "../parts/CheckRow.svelte";
-import Row from "../parts/Row.svelte";
-import Rows from "../parts/Rows.svelte";
-import SelectRow from "../parts/SelectRow.svelte";
 import TypePick from "../parts/TypePick.svelte";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { randomOf } from "../types.ts";

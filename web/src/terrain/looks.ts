@@ -1,4 +1,4 @@
-/** The names and icons of the tools, as the header and the panels beside the map show them. */
+/** The names and icons of the tools, as the toolbar and the shelf show them. */
 import Activity from "@lucide/svelte/icons/activity";
 import ArrowBigDownDash from "@lucide/svelte/icons/arrow-big-down-dash";
 import ArrowBigUpDash from "@lucide/svelte/icons/arrow-big-up-dash";
@@ -19,6 +19,7 @@ import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
 import Paintbrush from "@lucide/svelte/icons/paintbrush";
 import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
 import RotateCw from "@lucide/svelte/icons/rotate-cw";
+import Scan from "@lucide/svelte/icons/scan";
 import Shovel from "@lucide/svelte/icons/shovel";
 import Skull from "@lucide/svelte/icons/skull";
 import Spline from "@lucide/svelte/icons/spline";
@@ -50,9 +51,10 @@ export type Look = {
   color?: string;
 };
 
-/** The groups of tools, in the order the header has them, with what the mouse does with each. */
+/** The groups of tools, in the order the toolbar has them. */
 export const groupLooks: Record<ToolGroup, Look> = {
   select: { name: t("terrain.group.select"), icon: MousePointer2 },
+  selectArea: { name: t("terrain.group.selectArea"), icon: Scan },
   ground: { name: t("terrain.group.ground"), icon: Shovel },
   cliffs: { name: t("terrain.group.cliffs"), icon: Mountain },
   water: { name: t("terrain.group.water"), icon: Droplets },

@@ -3,9 +3,10 @@
  * editor shows see-through. Textures and models load in the background, nearest the camera first; each that arrives asks for
  * the map to be drawn again. It can also draw the whole map from above into a picture, for the minimap.
  */
-import { mat3, mat4 } from "gl-matrix";
+import { mat3, mat4, vec3 } from "gl-matrix";
 import { type PlacedThing, thingRules } from "../../bridge/index.ts";
 import { eye, towardCamera, type View, viewProjection } from "../camera.ts";
+import { loadModel } from "../model/model.ts";
 import { shorePieces } from "../shore.ts";
 import { type Changed, heightAt, type Shown } from "../shown.ts";
 import { edgesOf, wholeOf } from "../terrain.ts";
@@ -13,12 +14,15 @@ import {
   type Batch,
   cliffBatches,
   helperOf,
+  instanceMatrix,
   keyOf,
   shoreBatches,
   thingBatches,
 } from "./batches.ts";
 import { setBlending } from "./canvas.ts";
 import { acrossOf, type Circle, CircleLayer } from "./circles.ts";
+import { ClassicReaches } from "./classicReach.ts";
+import { rgb } from "./color.ts";
 import { type DecalKind, DecalLayer, pavingOf, shadowStrength, shadowsOf } from "./decals.ts";
 import { fogAt, onBlended } from "./fog.ts";
 import { FogPass } from "./fogPass.ts";
@@ -33,6 +37,7 @@ import { Occlusion } from "./occlusion.ts";
 import { gridSpacing, type Overlay, PathingTexture, pathingMask } from "./overlay.ts";
 import { PickPass } from "./pickPass.ts";
 import { pictureOf, pictureView } from "./picture.ts";
+import { paintOf, RegionTextures } from "./regions.ts";
 import { ShadowMap, shadowReach, sunView } from "./shadows.ts";
 import { dropSky, makeSky, plainSky, skyTurn } from "./sky.ts";
 import { Target } from "./target.ts";
@@ -56,10 +61,10 @@ const isCliff = ({ cliff }: Batch): boolean => cliff;
 const isShore = (batch: Batch): boolean => !isCliff(batch);
 
 /**
- * How strong what is not on the map is drawn over it: things as they would stand there, and World Editor's box over one that
- * shows nothing itself (the alpha of its ClickHelperColor).
+ * How strong what is not on the map is drawn over it: things as they would stand there, World Editor's box over one that
+ * shows nothing itself (the alpha of its ClickHelperColor), and the selection circles while they are faint.
  */
-const strengths = { ghosts: 0.5, helpers: 96 / 255 };
+const strengths = { ghosts: 0.5, helpers: 96 / 255, circles: 0.3 };
 
 /** The colour around the map. */
 const around = [0.05, 0.05, 0.07] as const;
@@ -89,7 +94,10 @@ export class MapRenderer {
   /** The selection circles around the things chosen, and whether they lie as those stand now. */
   private readonly circles: CircleLayer;
   private circled = false;
+  /** How large the circles are in Classic, for HD and Definitive Edition; null in Classic itself. */
+  private readonly classic: ClassicReaches | null;
   private readonly pathing: PathingTexture;
+  private readonly regions: RegionTextures;
   private readonly pick: PickPass;
   /** The tileset's terrain light (ground and cliffs) and unit light (things) at noon. */
   private readonly terrainLight: Lighting;
@@ -152,7 +160,14 @@ export class MapRenderer {
     this.water = new WaterLayer(gl, land, scene.water);
     this.marks = new MarksLayer(gl);
     this.circles = new CircleLayer(gl);
+    this.classic = pbr
+      ? new ClassicReaches(
+          (path, pose) => loadModel(asks.file(path, true), pose, "sd"),
+          this.arrived,
+        )
+      : null;
     this.pathing = new PathingTexture(gl);
+    this.regions = new RegionTextures(gl);
     this.pick = new PickPass(gl);
     this.kit = new ModelKit(gl, asks, scene.mode);
     const redraw = () => asks.redraw();
@@ -190,7 +205,9 @@ export class MapRenderer {
   }
 
   /** Takes over what changed in what is shown. */
-  update(part: "layers" | "pathing" | "chosen" | "marked" | "ghosts" | "outlines"): void {
+  update(
+    part: "layers" | "pathing" | "chosen" | "faint" | "marked" | "drafts" | "ghosts" | "outlines",
+  ): void {
     const { shown } = this;
     if (part === "layers" || part === "chosen") this.circled = false;
     if (part === "layers") {
@@ -199,6 +216,7 @@ export class MapRenderer {
     }
     if (part === "pathing") this.pathing.set(shown.pathing);
     if (part === "marked") this.marks.mark(shown);
+    if (part === "marked" || part === "drafts") this.takeRegions();
     if (part === "outlines") this.marks.outline(shown.outlines, shown.terrain);
     if (part === "ghosts") {
       const { ghosts } = shown;
@@ -234,6 +252,7 @@ export class MapRenderer {
     if (things) this.takeThings();
     else if (tiles) this.layDecals();
     if (marks || ground) this.marks.mark(shown);
+    if (marks) this.takeRegions();
     if (ground) this.marks.outline(shown.outlines, shown.terrain);
     if (things || ground) this.circled = false;
     if (pathing) this.pathing.set(shown.pathing);
@@ -288,7 +307,7 @@ export class MapRenderer {
     const unitLight = {
       ...this.unitLight,
       ...frame,
-      dark: this.pbr ? { ...dark, shadows: false } : null,
+      dark: { ...dark, shadows: false },
       wireframe: layers.wireframe,
     };
     things.draw(matrix, unitLight, ["solid"], this.shows, faces);
@@ -306,7 +325,7 @@ export class MapRenderer {
       this.terrainModels.draw(matrix, light, ["blended"], isShore);
     }
     if (!this.circled) this.layCircles();
-    this.circles.draw(matrix);
+    this.circles.draw(matrix, this.shown.faint ? strengths.circles : 1);
     things.draw(matrix, { ...unitLight, fog: onBlended(fog) }, ["blended"], this.shows);
     this.drawFaint([helpers], strengths.helpers, matrix, unitLight, this.shows);
     this.drawFaint([ghosts, ghostHelpers], strengths.ghosts, matrix, unitLight);
@@ -386,6 +405,23 @@ export class MapRenderer {
     return pictureOf(pixels, size);
   }
 
+  /**
+   * Where the middle of a thing's body is, of one that is on the map or one that stands as it would: its place where its model
+   * has none, or has not loaded.
+   */
+  middleOf(thing: PlacedThing): [x: number, y: number, z: number] {
+    const middle =
+      this.things.middleOf(keyOf(thing)) ?? this.helpers.middleOf(keyOf(helperOf(thing)));
+    const { x, y, z } = thing;
+    if (!middle) return [x, y, z];
+    const [atX = x, atY = y, atZ = z] = vec3.transformMat4(
+      vec3.create(),
+      middle,
+      instanceMatrix(thing),
+    );
+    return [atX, atY, atZ];
+  }
+
   dispose(): void {
     this.stopped = true;
     const { gl } = this;
@@ -414,6 +450,7 @@ export class MapRenderer {
       this.marks,
       this.circles,
       this.pathing,
+      this.regions,
       this.pick,
     ])
       each?.dispose();
@@ -444,19 +481,36 @@ export class MapRenderer {
     void helpers.load([0, 0]);
   }
 
+  // How far a thing's model reaches over the ground, or Classic's where that is larger; null while neither is known.
+  private reachOf(thing: PlacedThing): number | null {
+    const own =
+      this.things.groundReachOf(keyOf(thing)) ?? this.helpers.groundReachOf(keyOf(helperOf(thing)));
+    const classic = this.classic?.of(thing) ?? null;
+    return own === null || classic === null ? (own ?? classic) : Math.max(own, classic);
+  }
+
   // Lays the circles around the things chosen, of the kinds that show.
   private layCircles(): void {
     const { shown } = this;
     const circles = shown.chosen.flatMap((number): Circle[] => {
       const thing = shown.things.get(number);
       if (!thing || !shown.layers.kinds.has(thing.kind)) return [];
-      const reach =
-        this.things.groundReachOf(keyOf(thing)) ??
-        this.helpers.groundReachOf(keyOf(helperOf(thing)));
+      // A type's own size needs no model.
+      const reach = thing.circle > 0 ? null : this.reachOf(thing);
       return [{ x: thing.x, y: thing.y, across: acrossOf(thing, reach) }];
     });
+    void this.classic?.bring();
     this.circles.lay(circles, (x, y) => heightAt(shown, x, y));
     this.circled = true;
+  }
+
+  // The regions, with those that are dragged where they are by now.
+  private takeRegions(): void {
+    const { drafts, marked, scene, terrain } = this.shown;
+    const dragged = new Set(drafts.map(({ number }) => number));
+    const regions = [...scene.regions.filter(({ number }) => !dragged.has(number)), ...drafts];
+    const chosen = marked.filter(({ kind }) => kind === "region").map(({ number }) => number);
+    this.regions.set(paintOf(regions, new Set([...chosen, ...dragged]), terrain));
   }
 
   private takeTerrainModels(): void {
@@ -498,8 +552,10 @@ export class MapRenderer {
     const { layers, terrain } = this.shown;
     return {
       grid: gridSpacing(layers.grid),
+      gridColor: rgb(layers.gridColor),
       mask: pathingMask(layers.pathing),
       cells: this.pathing.texture,
+      regions: layers.regions ? this.regions.made : null,
       origin: [terrain.left, terrain.bottom],
     };
   }

@@ -1,4 +1,4 @@
-import { type Arrangement, type PlacedThing, part, type ThingValues } from "../bridge/index.ts";
+import { type Arrangement, type PlacedThing, part } from "../bridge/index.ts";
 import { type Shell, t } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import { make } from "./change.ts";
@@ -23,8 +23,7 @@ export class ThingActions {
 
   /** Whether a piece of the ground is what the user chooses now. */
   get #choosesGround(): boolean {
-    const { group, selects } = this.#kit.tools;
-    return group === "select" && selects === "ground";
+    return this.#kit.tools.group === "selectArea";
   }
 
   /** Whether there is something chosen to copy. */
@@ -35,10 +34,10 @@ export class ThingActions {
 
   // Choosing.
 
-  /** Has the user hold tools that choose things: the Select tools, unless it is the Place tools already. */
+  /** Has the user hold tools that choose what is on the map: the Select tool, unless it is one of the others already. */
   #takeSelect(): void {
     const { tools, use } = this.#kit;
-    if (tools.group !== "place" && tools.group !== "select") use("select");
+    if (!["select", "selectArea", "place"].includes(tools.group)) use("select");
   }
 
   /** Chooses all of the kinds that show; or the whole map's ground. */
@@ -79,16 +78,18 @@ export class ThingActions {
     if (numbers.length > 0) void this.#kit.send(() => edit(numbers));
   }
 
-  /** Turns each of them where it stands, by an eighth; or what is being pasted, by a quarter. */
-  readonly turn = (): void => {
+  /** Turns each of them to the left where it stands, by an eighth; or what is being pasted, by a quarter. */
+  readonly turn = (): void => this.#turn("left");
+  /** The same to the right. */
+  readonly turnBack = (): void => this.#turn("right");
+  #turn(to: "left" | "right"): void {
     const { chosen, clip } = this.#kit;
-    if (clip.pasting) void this.arrange("left");
+    if (clip.pasting) void this.arrange(to);
     else {
-      this.#edit(chosen.numbers, (numbers) =>
-        messages.turn({ numbers, degrees: 45, together: false }),
-      );
+      const degrees = to === "left" ? 45 : -45;
+      this.#edit(chosen.numbers, (numbers) => messages.turn({ numbers, degrees, together: false }));
     }
-  };
+  }
 
   /** Turns or mirrors them about their middle; or what is being pasted. */
   async arrange(how: Arrangement): Promise<void> {
@@ -98,22 +99,6 @@ export class ThingActions {
     } else if ((await send(() => messages.arrangeClip({ how }))) !== undefined) {
       await this.paste();
     }
-  }
-
-  /** Gives some of them other properties, as many as are given. Ends once they have them. */
-  async set(numbers: number[], values: ThingValues): Promise<void> {
-    await this.#kit.edit(() => messages.setProperties({ numbers, values }));
-  }
-
-  /** Gives the units and start locations among them to a player. */
-  async own(owner: number): Promise<void> {
-    const numbers = this.#kit.chosen.numbers;
-    await this.#kit.edit(() => messages.own({ numbers, owner }));
-  }
-
-  /** Gives the doodads and destructables among them a size, the same each way. */
-  async scale(scale: number): Promise<void> {
-    await this.set(this.#kit.chosen.doodads, { scaleX: scale, scaleY: scale, scaleZ: scale });
   }
 
   readonly raise = (): void => this.#lift(16);
@@ -127,11 +112,6 @@ export class ThingActions {
   #resize(times: number): void {
     this.#edit(this.#kit.chosen.doodads, (numbers) => messages.resize({ numbers, times }));
   }
-
-  /** Puts the doodads and destructables back on the ground. */
-  readonly settle = (): void => {
-    this.#edit(this.#kit.chosen.doodads, (numbers) => messages.settle({ numbers }));
-  };
 
   /**
    * Moves them a step the way an arrow key points on the screen. One at a time: a key held down waits until the last step

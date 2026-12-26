@@ -6,7 +6,9 @@ import type { TriggerEditor } from "./editor.svelte.ts";
 
 let { editor, item }: { editor: TriggerEditor; item: TreeItem } = $props();
 
-const { closeDialog } = $derived(editor);
+const close = () => {
+  editor.here.deleting = null;
+};
 const text = $derived(
   item.kind === "category"
     ? t("triggers.deleteCategory", { name: item.name })
@@ -14,10 +16,10 @@ const text = $derived(
 );
 </script>
 
-<Dialog title={t("triggers.delete")} oncancel={closeDialog}>
+<Dialog title={t("triggers.delete")} oncancel={close}>
   <p class="m-0">{text}</p>
   {#snippet actions()}
-    <DialogButton onclick={closeDialog}>{t("dialog.cancel")}</DialogButton>
+    <DialogButton onclick={close}>{t("dialog.cancel")}</DialogButton>
     <DialogButton look="danger" onclick={() => void editor.delete(item)}>{t("triggers.delete")}</DialogButton>
   {/snippet}
 </Dialog>

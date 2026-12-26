@@ -24,7 +24,7 @@ public sealed class ThingEditsTests
             edit, new PlaceArgs(ThingKind.Unit, "hfoo", 1, [new PlaceSpot(x, y, 0), new PlaceSpot(x + 128, y, 90)])));
 
         Assert.Equal([count + 1, count + 2], numbers);
-        map.Do(edit => ThingEdits.Move(edit, [new ThingSpot(numbers[0], x + 10, y + 20), new ThingSpot(numbers[1], x + 138, y + 20)]));
+        map.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(numbers[0], x + 10, y + 20), new ThingSpot(numbers[1], x + 138, y + 20)])));
         Assert.Equal((x + 10, y + 20), map.PlaceOf(numbers[0]));
         map.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.Left)));
         Assert.Equal((x + 74, y - 44), map.PlaceOf(numbers[0]));
@@ -72,7 +72,7 @@ public sealed class ThingEditsTests
         var footman = map.Terrain.Things(GraphicsMode.Sd).Single(thing => thing.Number == number);
         Assert.Equal(("hfoo", 0, x, y), (footman.TypeId, footman.Owner, footman.X, footman.Y));
         Assert.StartsWith("gg_unit_hfoo_", footman.Ref);
-        map.Do(edit => ThingEdits.Move(edit, [new ThingSpot(number, x, y)]));
+        map.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(number, x, y)])));
         Assert.Equal(["war3mapUnits.doo"], map.Map.Save().Written);
         var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units[^1];
         Assert.Equal(("hfoo", x), (saved.TypeId.ToRawcode(), saved.Position.X));
@@ -109,7 +109,7 @@ public sealed class ThingEditsTests
     {
         using var map = new EditedMap(InstallMaps.LostTemple);
         var (x, y) = map.OpenGround();
-        var (loose, lifted) = (map.Place(ThingKind.Destructable, "LTlt", x, y), map.Place(ThingKind.Destructable, "LTlt", x, y));
+        var (loose, lifted) = (map.Place(ThingKind.Destructable, "LTlt", x, y), map.Place(ThingKind.Destructable, "LTlt", x, y, overlap: true));
         float Z(int number) => map.State.Things.Find(number)!.Position.Z;
         var z = Z(loose);
         map.Do(edit => ThingEdits.Lift(edit, new LiftArgs([lifted], 50)));
@@ -143,7 +143,7 @@ public sealed class ThingEditsTests
         Assert.Equal(PathingRules.NotWalkable, map.Cells[map.CellAt(x, y)] & PathingRules.NotWalkable);
         Assert.NotNull(drawn.Follow().Pathing);
         drawn.AssertWhole();
-        map.Do(edit => ThingEdits.Move(edit, [new ThingSpot(number, x + 1024, y)]));
+        map.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(number, x + 1024, y)])));
         Assert.Equal(before, map.Cells[map.CellAt(x, y)]);
         map.Do(edit => ThingEdits.Remove(edit, new ThingsArgs([number])));
         drawn.Follow();
@@ -164,11 +164,11 @@ public sealed class ThingEditsTests
         var drawn = new DrawnMap(map.Terrain, GraphicsMode.Sd);
         var (x, y) = map.OpenGround();
 
-        var castle = map.Place(ThingKind.Unit, "hcas", x, y);
+        var castle = map.Place(ThingKind.Unit, "hcas", x, y, overlap: true);
 
         Assert.NotNull(drawn.Follow().Ground);
         drawn.AssertWhole();
-        map.Do(edit => ThingEdits.Move(edit, [new ThingSpot(castle, x + 512, y + 256)]));
+        map.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(castle, x + 512, y + 256)], Overlap: true)));
         drawn.Follow();
         drawn.AssertWhole();
         var tree = map.State.Things.All.First(thing => thing.Value.TypeId.ToRawcode() == "LTlt" || thing.Value.TypeId.ToRawcode() == "ITtw").Key;
@@ -436,6 +436,34 @@ public sealed class ThingEditsTests
         Assert.Empty(after.Drops);
     }
 
+    [InstallFact]
+    public void Things_share_the_values_that_are_the_same_for_all_that_have_them()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var knight = map.Place(ThingKind.Unit, "hkni", x, y, 1);
+        var hero = map.Place(ThingKind.Unit, "Hpal", x + 128, y, 1, overlap: true);
+        var tree = map.Place(ThingKind.Destructable, "LTlt", x, y + 256, overlap: true);
+        IReadOnlyList<HeldItem> claws = [new HeldItem(0, "ratf")];
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([knight, hero], new ThingValues(Health: 50, Items: claws))));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([hero], new ThingValues(Level: 5, Mana: 10))));
+
+        var units = map.Terrain.Shared([knight, hero]);
+        Assert.False(units.OneType);
+        Assert.Equal(("hkni", 50, 5), (units.Shown.TypeId, units.Shown.Health, units.Shown.Level));
+        Assert.Contains(ThingValue.Strength, units.Has);
+        Assert.DoesNotContain(ThingValue.ScaleX, units.Has);
+        // They stand beside each other. Their items are two lists that hold the same.
+        Assert.Equal([ThingValue.X, ThingValue.Mana], units.Differ);
+
+        var all = map.Terrain.Shared([knight, tree, 99_999]);
+        Assert.Equal(map.Terrain.Properties(tree).ScaleX, all.Shown.ScaleX);
+        Assert.Contains(ThingValue.Life, all.Has);
+        Assert.Contains(ThingValue.Drops, all.Has);
+        Assert.True(map.Terrain.Shared([tree]) is { OneType: true, Differ: [] });
+        Assert.Equal(TerrainError.NoThing, Assert.Throws<RefusedException>(() => map.Terrain.Shared([99_999])).Code);
+    }
+
     // What World Editor's script makes of a 0 (3.0.1, 2026-12-24).
     [InstallFact]
     public void A_life_or_mana_of_nothing_is_the_types()
@@ -493,7 +521,7 @@ public sealed class ThingEditsTests
         }
 
         var number = Assert.Single(made.Terrain.State.Things.All).Key;
-        made.Terrain.Do(edit => ThingEdits.Move(edit, [new ThingSpot(number, 640, 512)]));
+        made.Terrain.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(number, 640, 512)])));
         Assert.Equal(MapWidgetsFormatVersion.v7, Saved().FormatVersion);
 
         made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs(

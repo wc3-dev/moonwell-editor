@@ -122,6 +122,9 @@ describe("Blender's keys and mouse", () => {
     expect(numpadView(view, "NumpadAdd", false)?.distance ?? 0).toBeLessThan(1000);
     expect(numpadView(view, "NumpadSubtract", false)?.distance ?? 0).toBeGreaterThan(1000);
     expect(numpadView(view, "KeyA", false)).toBeNull();
+    // Those mirror what is chosen.
+    expect(numpadView(view, "NumpadAdd", true)).toBeNull();
+    expect(numpadView(view, "NumpadSubtract", true)).toBeNull();
   });
 
   it("a middle drag orbits: right turns the view one way, down tilts it toward the top", () => {

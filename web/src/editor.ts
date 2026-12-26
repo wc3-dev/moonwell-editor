@@ -1,16 +1,16 @@
 import { mount } from "svelte";
 import { type Connection, connect } from "./bridge/index.ts";
+import { console } from "./console/index.ts";
 import type { Shell, Subject } from "./controls/index.ts";
 import { ObjectLists } from "./lists/index.ts";
 import { objects } from "./objects/index.ts";
 import { ScriptEditor, scripts } from "./scripts/index.ts";
 import { startSettings } from "./settings/index.ts";
 import { EditorShell, Window } from "./shell/index.ts";
-import { terminal } from "./terminal/index.ts";
 import { terrain } from "./terrain/index.ts";
 import { triggers } from "./triggers/index.ts";
 
-/** The subjects, in the order the header has their pages. A map opens on the first. This is the one place that lists them. */
+/** The subjects, in the order the switch at the top has their pages. A map opens on the first. This is the one place that lists them. */
 export function subjects(shell: Shell): Subject[] {
   const lists = new ObjectLists(shell);
   const scriptEditor = new ScriptEditor(shell);
@@ -32,7 +32,7 @@ export async function startEditor(
 ): Promise<Record<string, unknown>> {
   connect(connection);
   await startSettings();
-  const shell = new EditorShell(subjects, terminal);
+  const shell = new EditorShell(subjects, console);
   void shell.start();
   return mount(Window, { target, props: { shell } });
 }

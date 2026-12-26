@@ -95,7 +95,7 @@ internal static class WholeGround
             ((char)terrain.Tileset).ToString(),
             [.. terrain.TerrainTypes.Select((type, at) => new TypeUse(GameTypes.IdOf(type), tiles.GetValueOrDefault(at)))],
             [.. terrain.CliffTypes.Select((type, at) => new TypeUse(GameTypes.IdOf(type), cliffs.GetValueOrDefault(at)))],
-            Tilesets.All(),
+            Tilesets.All(state.Types.ModesOf),
             state.Types.Tiles(terrain, mode),
             state.Types.Cliffs());
     }
@@ -270,7 +270,9 @@ internal static class WholeGround
         return changed;
     }
 
-    private static Tileset TilesetOf(string letter) =>
+    /// <summary>The tileset with a letter.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoType"/>: there is none.</exception>
+    public static Tileset TilesetOf(string letter) =>
         letter.Length == 1 && Enum.IsDefined((Tileset)letter[0]) && letter[0] != (char)Tileset.Unspecified
             ? (Tileset)letter[0]
             : throw new RefusedException(TerrainError.NoType, Texts.Get("terrain.noTileset", ("letter", letter)));

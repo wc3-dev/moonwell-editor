@@ -169,5 +169,7 @@ public sealed class MapSubjectTests
         public string? AskFolder(string text) => null;
 
         public string? AskArchive(string text) => "archive";
+
+        public MapPlace? AskNewMap(string text) => null;
     }
 }

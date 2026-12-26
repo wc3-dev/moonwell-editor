@@ -1,13 +1,18 @@
 /** Where a model is and how far it reaches, for a camera that is to have all of it in view. */
+import { vec3 } from "gl-matrix";
 import type { Animation } from "./animation.ts";
 import { blends, teamGlowId } from "./layers.ts";
 import type { Extents } from "./mdx.ts";
 import type { MapGeoset, MapModel } from "./model.ts";
 
+/** A point of a model. */
+export type Point = [x: number, y: number, z: number];
+
 /** The middle of a model, and how far it reaches from there. */
-export type Framing = { middle: [number, number, number]; radius: number };
+export type Framing = { middle: Point; radius: number };
 
 type Box = { min: ArrayLike<number>; max: ArrayLike<number> };
+type Body = Pick<MapModel, "geosets" | "animation">;
 
 /** Whether a geoset is a thing's body, and not the glow or the sheets of an effect around it. */
 function isBody({ layers: [first] }: MapGeoset): boolean {
@@ -41,7 +46,7 @@ function eachPlace(
 }
 
 /** The box around a model's body as its animation starts; null for a model without one. */
-function boxOf({ geosets, animation }: Pick<MapModel, "geosets" | "animation">): Box | null {
+function boxOf({ geosets, animation }: Body): Box | null {
   const min = [Infinity, Infinity, Infinity];
   const max = [-Infinity, -Infinity, -Infinity];
   for (const geoset of geosets.filter(isBody)) {
@@ -55,14 +60,77 @@ function boxOf({ geosets, animation }: Pick<MapModel, "geosets" | "animation">):
   return min.every(Number.isFinite) ? { min, max } : null;
 }
 
+function middleOf({ min, max }: Box): Point {
+  const middle = (axis: number) => ((max[axis] ?? 0) + (min[axis] ?? 0)) / 2;
+  return [middle(0), middle(1), middle(2)];
+}
+
+/**
+ * How far a model reaches over the ground from its place, as its animation starts: Reforged's store many bodies much smaller than
+ * they stand, and their bones make them larger. Its effects count only where it has no body.
+ */
+export function groundReach(model: Body): number {
+  const reach = reaches.get(model) ?? reachOf(model);
+  reaches.set(model, reach);
+  return reach;
+}
+
+const reaches = new WeakMap<Body, number>();
+
+function reachOf({ geosets, animation }: Body): number {
+  const bodies = geosets.filter(isBody);
+  let reach = 0;
+  for (const geoset of bodies.length > 0 ? bodies : geosets) {
+    eachPlace(geoset, animation, (x, y) => {
+      reach = Math.max(reach, Math.hypot(x, y));
+    });
+  }
+  return reach;
+}
+
+const middles = new WeakMap<Body, Point | null>();
+
+/**
+ * The middle of a model's body as its animation starts, by the mass of what is seen: each triangle counts by its size. So a long
+ * weapon, a banner or a horn hardly moves it, as it does the middle of the box around them (mdlsvensson, 2026-12-25). Null for a
+ * model without a body.
+ */
+export function bodyMiddle(model: Body): Point | null {
+  let middle = middles.get(model);
+  if (middle === undefined) {
+    middle = massMiddle(model);
+    middles.set(model, middle);
+  }
+  return middle;
+}
+
+function massMiddle({ geosets, animation }: Body): Point | null {
+  const sum: Point = [0, 0, 0];
+  let mass = 0;
+  for (const geoset of geosets.filter(isBody)) {
+    const places: Point[] = [];
+    eachPlace(geoset, animation, (...place) => places.push(place));
+    const { indices } = geoset;
+    for (let at = 0; at + 2 < indices.length; at += 3) {
+      const [a, b, c] = [0, 1, 2].map((corner) => places[indices[at + corner] ?? 0]);
+      if (!a || !b || !c) continue;
+      const size = vec3.length(
+        vec3.cross(vec3.create(), vec3.sub(vec3.create(), b, a), vec3.sub(vec3.create(), c, a)),
+      );
+      if (!Number.isFinite(size)) continue;
+      mass += size;
+      for (const axis of [0, 1, 2] as const)
+        sum[axis] += (size * (a[axis] + b[axis] + c[axis])) / 3;
+    }
+  }
+  return mass > 0 ? [sum[0] / mass, sum[1] / mass, sum[2] / mass] : null;
+}
+
 /**
  * What a camera is to have in view of a model: its body as its animation starts, leaving out glows and what the animation
  * hides, which the boxes its file gives often count; else the first of those boxes that has a size.
  */
-export function framingOf(
-  model: Pick<MapModel, "geosets" | "animation">,
-  given: readonly (Extents | undefined)[],
-): Framing {
+export function framingOf(model: Body, given: readonly (Extents | undefined)[]): Framing {
   const boxes = given.map((each) =>
     each?.MinimumExtent && each.MaximumExtent
       ? { min: each.MinimumExtent, max: each.MaximumExtent }
@@ -72,9 +140,8 @@ export function framingOf(
     if (!box) continue;
     const { min, max } = box;
     const side = (axis: number) => (max[axis] ?? 0) - (min[axis] ?? 0);
-    const mid = (axis: number) => ((max[axis] ?? 0) + (min[axis] ?? 0)) / 2;
     const radius = Math.hypot(side(0), side(1), side(2)) / 2;
-    if (radius > 0 && Number.isFinite(radius)) return { middle: [mid(0), mid(1), mid(2)], radius };
+    if (radius > 0 && Number.isFinite(radius)) return { middle: middleOf(box), radius };
   }
   return { middle: [0, 0, 0], radius: 100 };
 }

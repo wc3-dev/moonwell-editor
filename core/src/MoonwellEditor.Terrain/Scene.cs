@@ -30,6 +30,8 @@ namespace MoonwellEditor.Terrain;
 /// Whether what lies outside the playable area shows faintly in Reforged and Definitive Edition, as where the map's options
 /// have masked areas partially visible; else it is black there.
 /// </param>
+/// <param name="Tilts">Whether the map's file has room for a doodad's or a destructable's tilt.</param>
+/// <param name="TilesetName">The tileset's name, <c>Lordaeron Summer</c>.</param>
 public sealed record Scene(
     GraphicsMode Mode,
     int Number,
@@ -49,7 +51,9 @@ public sealed record Scene(
     IReadOnlyList<string> Problems,
     MapBounds? Bounds = null,
     MapFog? Fog = null,
-    bool FaintOutside = false)
+    bool FaintOutside = false,
+    bool Tilts = false,
+    string TilesetName = "")
 {
     /// <summary>The scene of a map in a graphics mode, its <see cref="Ground"/> still 0, and the bytes of its ground.</summary>
     /// <param name="state">The map's terrain.</param>
@@ -88,7 +92,9 @@ public sealed record Scene(
             problems,
             MapBounds.Of(terrain, state.Info),
             MapFog.Of(state.Info),
-            state.Info?.MapFlags.HasFlag(MapFlags.MaskedAreasArePartiallyVisible) ?? false);
+            state.Info?.MapFlags.HasFlag(MapFlags.MaskedAreasArePartiallyVisible) ?? false,
+            state.Tilts,
+            Tilesets.NameOf(terrain.Tileset));
         return (scene, GroundOf(state, mode));
     }
 

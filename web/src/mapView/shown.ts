@@ -3,6 +3,7 @@ import {
   type CliffPatch,
   type PathingPatch,
   type PlacedThing,
+  type RegionMark,
   type Scene,
   type TerrainChanges,
   toBytes,
@@ -15,6 +16,12 @@ export type PathingCells = { columns: number; rows: number; cells: Uint8Array };
 
 /** A region or a camera, by its number. */
 export type Mark = { kind: "region" | "camera"; number: number };
+
+/** Where a region lies, and its colour. */
+export type RegionShape = Pick<
+  RegionMark,
+  "number" | "color" | "left" | "bottom" | "right" | "top"
+>;
 
 /** A line that goes on from point to point over the ground and back to the first. */
 export type Outline = readonly (readonly [x: number, y: number])[];
@@ -33,10 +40,14 @@ export type Shown = {
   pathing: PathingCells | null;
   /** The numbers of the things with a selection circle around them. */
   chosen: readonly number[];
-  /** The region or camera that is drawn white; null for none. */
-  marked: Mark | null;
+  /** Whether those circles are faint. */
+  faint: boolean;
+  /** The regions and cameras that stand out, as they are chosen. */
+  marked: readonly Mark[];
   /** Things that are not on the map, half see-through: what a click would put down. */
   ghosts: readonly PlacedThing[];
+  /** Regions as they are drawn or dragged, each in place of the one on the map with its number. */
+  drafts: readonly RegionShape[];
   /** White lines on the ground: what a brush covers. */
   outlines: readonly Outline[];
 };

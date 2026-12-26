@@ -231,8 +231,7 @@ void main() {
   }
   vec3 rgb = texel.rgb * (pbr ? linearOf(vColor.rgb) : vColor.rgb);
   if (pbr && !unshaded) rgb = litRough(rgb, vec3(0.0, 0.0, 1.0), vWorld);
-  // Classic darkens those of the shore outside the playable area, as its water (measured in 3.0.1).
-  rgb = pbr ? thingOutside(rgb, vWorld) : rgb * (1.0 - 0.87 * darkAt(vWorld).y);
+  rgb = pbr ? thingOutside(rgb, vWorld) : thingDarkened(rgb, vWorld);
   // What multiplies fades to no change.
   if (blend == ${blends.modulate}) rgb = mix(vec3(1.0), rgb, alpha);
   if (blend == ${blends.modulate2x}) rgb = mix(vec3(0.5), rgb, alpha);

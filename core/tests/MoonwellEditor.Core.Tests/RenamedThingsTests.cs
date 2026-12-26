@@ -38,7 +38,7 @@ public sealed class RenamedThingsTests
             var spots = new[] { new { x = 0, y = 0 } };
             var number = (await page.Ask("terrain.place", new { kind = "unit", typeId = "hfoo", owner = 0, spots }))[0].GetInt32();
             return (
-                (await page.Ask("terrain.properties", new { number })).GetProperty("ref").GetString()!,
+                (await page.Ask("terrain.properties", new { numbers = new[] { number } })).GetProperty("shown").GetProperty("ref").GetString()!,
                 () => page.Ask("terrain.replaceThings", new { kind = "unit", from = "hfoo", to = "hrif", swap = false, vary = false }));
         },
         "KillUnit",

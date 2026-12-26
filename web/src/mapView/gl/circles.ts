@@ -20,8 +20,11 @@ const pictures = [
 
 /** How far above the ground it lies. */
 const lift = 5;
-/** How far across it is around a thing whose model has not loaded, and at least and at most where the model says so. */
-const sizes = { unknown: 80, least: 56, most: 1280 };
+/**
+ * How far across it is around a thing whose model has not loaded, and at least and at most where the model says so. Up to
+ * `whole` it goes round all of the model, whose own body would hide it else.
+ */
+const sizes = { unknown: 80, least: 56, whole: 112, most: 1280 };
 /** How much of its middle, from there out, is empty in all three pictures. */
 const empty = 0.42;
 
@@ -43,7 +46,8 @@ export function acrossOf(
   if (circle > 0) return circle;
   if (reach === null) return sizes.unknown;
   // A little inside the model's furthest corner, which is mostly a weapon or a branch.
-  const across = reach * Math.max(scaleX, scaleY) * 0.65 * 2;
+  const all = reach * Math.max(scaleX, scaleY) * 2;
+  const across = Math.max(all * 0.65, Math.min(all, sizes.whole));
   return Math.min(Math.max(across, sizes.least), sizes.most);
 }
 
@@ -140,10 +144,11 @@ const fragment = `#version 300 es
 precision highp float;
 in vec2 uv;
 uniform sampler2D picture;
+uniform float strength;
 out vec4 color;
 ${canvasGlsl}
 void main() {
-  color = vec4(onCanvas(vec3(0.0, 1.0, 0.0)), texture(picture, uv).a);
+  color = vec4(onCanvas(vec3(0.0, 1.0, 0.0)), texture(picture, uv).a * strength);
 }`;
 
 /** The circles of one of the pictures. */
@@ -160,12 +165,14 @@ export class CircleLayer {
   private readonly program: WebGLProgram;
   private readonly viewProjection: WebGLUniformLocation | null;
   private readonly picture: WebGLUniformLocation | null;
+  private readonly strength: WebGLUniformLocation | null;
   private readonly laid: readonly Laid[];
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.program = program(gl, vertex, fragment);
     this.viewProjection = gl.getUniformLocation(this.program, "viewProjection");
     this.picture = gl.getUniformLocation(this.program, "picture");
+    this.strength = gl.getUniformLocation(this.program, "strength");
     this.laid = pictures.map((): Laid => {
       const vao = gl.createVertexArray();
       const [corners, triangles] = [gl.createBuffer(), gl.createBuffer()];
@@ -206,13 +213,15 @@ export class CircleLayer {
     });
   }
 
-  draw(viewProjection: mat4): void {
+  /** @param strength How much of them shows, from 0 to 1. */
+  draw(viewProjection: mat4, strength: number): void {
     const { gl } = this;
     const laid = this.laid.filter(({ count, picture }) => count > 0 && picture);
     if (laid.length === 0) return;
     gl.useProgram(this.program);
     gl.uniformMatrix4fv(this.viewProjection, false, viewProjection);
     gl.uniform1i(this.picture, 0);
+    gl.uniform1f(this.strength, strength);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

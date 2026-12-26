@@ -16,7 +16,6 @@ import { entryOf } from "../lists/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { ObjectEditor } from "./editor.svelte.ts";
-import { objects } from "./index.ts";
 
 /** A core with a few objects, which it makes, changes and deletes as the real one does. */
 class Objects {
@@ -140,10 +139,14 @@ beforeEach(() => {
     get map() {
       return map;
     },
+    problems: [],
+    warnings: [],
+    facts: [],
     say: (text) => said.push(text),
     keyOf: (command) => ({ paste: "Ctrl V", undo: "Ctrl Z" })[command] ?? "",
     visit: (place) => visited.push(place),
     show: () => {},
+    unfold: () => {},
     pick: null,
     showObject: null,
   };
@@ -502,18 +505,4 @@ describe("an object's menu", () => {
     await (await item("h001", "Rename"))?.run();
     expect(editor.actions.renaming).toBe("h001");
   });
-});
-
-it("says how many custom objects the map has of each kind", async () => {
-  const subject = objects(shell, lists);
-  const says = (text: string) =>
-    vi.waitFor(() => expect(subject.facts?.()).toEqual([{ name: "Custom objects", value: text }]));
-  await says("Counting them…");
-  await says("Units: 1");
-  core.add("item", "I000", "Boots", "bspd");
-  map = openMap("A", 2);
-  await says("Units: 1, Items: 1");
-  core.all.clear();
-  map = openMap("B", 3);
-  await says("None");
 });

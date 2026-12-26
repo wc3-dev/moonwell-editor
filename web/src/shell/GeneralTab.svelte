@@ -37,7 +37,7 @@ const switches = [
 <Heading text={t("settings.codeTheme")} />
 <CodeThemeSetting />
 
-{#if shell.panel}<SubjectView view={shell.panel.setting} />{/if}
+{#if shell.console}<SubjectView view={shell.console.setting} />{/if}
 
 <Heading text={t("settings.teamColor")} />
 <PlayerColors

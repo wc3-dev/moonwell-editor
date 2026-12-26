@@ -10,6 +10,7 @@
     <ProjectReference Include="..\MoonwellEditor.Terrain\MoonwellEditor.Terrain.csproj" />
     <ProjectReference Include="..\MoonwellEditor.MapTriggers\MoonwellEditor.MapTriggers.csproj" />
     <ProjectReference Include="..\MoonwellEditor.Terminal\MoonwellEditor.Terminal.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.Play\MoonwellEditor.Play.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,10 +1,7 @@
 <script lang="ts">
 /** The map's size, and the part of it that is played on. */
 import { part, type SetBoundsArgs, toolRules } from "../../bridge/index.ts";
-import { t } from "../../controls/index.ts";
-import NumberRow from "../parts/NumberRow.svelte";
-import Rows from "../parts/Rows.svelte";
-import Section from "../parts/Section.svelte";
+import { NumberRow, Rows, Section, t } from "../../controls/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { Asking } from "./asking.svelte.ts";
 import { boundsOf, sizeAfter } from "./bounds.ts";

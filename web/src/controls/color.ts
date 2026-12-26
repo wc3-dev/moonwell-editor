@@ -34,3 +34,7 @@ export function hsvOf(hex: string, hue = 0): Hsv {
   };
   return { hue: turned(), saturation: most === 0 ? 0 : spread / most, value: most };
 }
+
+/** A colour 0xRRGGBB as `#rrggbb`, and back. */
+export const hexText = (color: number): string => `#${color.toString(16).padStart(6, "0")}`;
+export const numberOf = (hex: string): number => Number.parseInt(hex.slice(1), 16);

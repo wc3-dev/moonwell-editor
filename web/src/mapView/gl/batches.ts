@@ -235,6 +235,10 @@ export function keyOf(thing: PlacedThing): string {
   return key;
 }
 
+/** What a thing does on the map: it lies dead, or stands in its own animation. */
+export const poseOf = ({ dead, animation }: Pick<PlacedThing, "dead" | "animation">): Pose =>
+  dead ? "death" : animation.split(" ").filter(Boolean);
+
 const helpers = new WeakMap<PlacedThing, PlacedThing>();
 
 /** World Editor's box in the place of a thing that shows nothing itself. A thing has the same one each time. */
@@ -279,7 +283,7 @@ export function thingBatches(things: readonly PlacedThing[], old: readonly Batch
       model: group[0]?.model ?? "",
       texture: group[0]?.texture ?? null,
       cliff: false,
-      pose: group[0]?.dead ? "death" : (group[0]?.animation ?? "").split(" ").filter(Boolean),
+      pose: group[0] ? poseOf(group[0]) : [],
       classic: false,
       kind: group[0]?.kind ?? null,
       instances,

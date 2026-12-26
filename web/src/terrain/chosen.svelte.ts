@@ -8,9 +8,10 @@ import type {
 import { sendTyped } from "../controls/index.ts";
 import type { Mark } from "../mapView/index.ts";
 import type { DrawnMap } from "./drawnMap.svelte.ts";
+import type { TableMark } from "./tables.svelte.ts";
 
 /**
- * What the user has chosen on the map: placed things, a region or a camera, or a piece of the ground. The first three are kept
+ * What the user has chosen on the map: placed things, regions, a camera, a piece of the ground, or a table of the map's. The first three are kept
  * by their numbers, so they are as the map has them now, and what is gone from the map is not chosen. Nor are things of a kind
  * that does not show, until it does again.
  *
@@ -20,7 +21,10 @@ export class Chosen {
   readonly #drawn: Pick<DrawnMap, "scene" | "things">;
   readonly #kinds: () => ReadonlySet<ThingKind>;
   #numbers = $state.raw<readonly number[]>([]);
-  #mark = $state.raw<Mark | null>(null);
+  /** Regions, or one camera. */
+  #marks = $state.raw<readonly Mark[]>([]);
+  /** The item table or random group, which is not on the map itself; null for none. */
+  table = $state.raw<TableMark | null>(null);
   /** The piece of the ground; null for none. */
   area = $state.raw<CornerArea | null>(null);
 
@@ -39,16 +43,27 @@ export class Chosen {
       .map(({ number }) => number),
   );
 
-  readonly region: RegionMark | null = $derived.by(() => {
-    if (this.#mark?.kind !== "region") return null;
-    const { number } = this.#mark;
-    return this.#drawn.scene?.regions.find((region) => region.number === number) ?? null;
+  /** The regions, in the order they were chosen. */
+  readonly regions: readonly RegionMark[] = $derived.by(() => {
+    if (!this.#marks.some(({ kind }) => kind === "region")) return [];
+    const all = new Map(this.#drawn.scene?.regions.map((region) => [region.number, region]));
+    return this.#marks.map(({ number }) => all.get(number)).filter((region) => !!region);
   });
+  /** The region, while there is only one. */
+  readonly region: RegionMark | null = $derived.by(() =>
+    this.regions.length === 1 ? (this.regions[0] ?? null) : null,
+  );
   readonly camera: CameraMark | null = $derived.by(() => {
-    if (this.#mark?.kind !== "camera") return null;
-    const { number } = this.#mark;
-    return this.#drawn.scene?.cameras.find((camera) => camera.number === number) ?? null;
+    const [mark] = this.#marks;
+    if (mark?.kind !== "camera") return null;
+    return this.#drawn.scene?.cameras.find(({ number }) => number === mark.number) ?? null;
   });
+  /** The regions, or the camera. */
+  readonly marks: readonly Mark[] = $derived.by(() =>
+    this.camera
+      ? [{ kind: "camera", number: this.camera.number }]
+      : this.regions.map(({ number }) => ({ kind: "region", number })),
+  );
 
   /** @param kinds The kinds of things that show. */
   constructor(drawn: Pick<DrawnMap, "scene" | "things">, kinds: () => ReadonlySet<ThingKind>) {
@@ -60,22 +75,34 @@ export class Chosen {
   choose(numbers: readonly number[]): void {
     sendTyped();
     this.#numbers = numbers;
+    this.table = null;
   }
 
-  /** The region or camera chosen; null for none. */
+  /** The region or camera chosen, the last of several; null for none. One that is set takes the place of all before. */
   get mark(): Mark | null {
-    return this.region || this.camera ? this.#mark : null;
+    return this.marks.at(-1) ?? null;
   }
 
   set mark(mark: Mark | null) {
+    this.#chooseMarks(mark ? [mark] : []);
+  }
+
+  /** Chooses the regions with these numbers, in place of those chosen before. */
+  chooseRegions(numbers: readonly number[]): void {
+    this.#chooseMarks(numbers.map((number) => ({ kind: "region", number })));
+  }
+
+  #chooseMarks(marks: readonly Mark[]): void {
     sendTyped();
-    this.#mark = mark;
+    this.#marks = marks;
+    this.table = null;
   }
 
   /** Lets go of everything, once another map is open. What is typed still was for the one before. */
   clear(): void {
     this.#numbers = [];
-    this.#mark = null;
+    this.#marks = [];
+    this.table = null;
     this.area = null;
   }
 }

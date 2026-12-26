@@ -33,26 +33,19 @@ export function spotOf(trigger: TriggerView, path: string): Spot | null {
   return null;
 }
 
-/** The parameter at a path of a trigger; null when it has none there. */
-export function parameterAt(trigger: TriggerView, path: string): ParameterView | null {
-  const inFunction = ({ sentence, blocks }: FunctionView): ParameterView | null => {
-    for (const { parameter } of sentence) {
-      const found = parameter && inParameter(parameter);
-      if (found) return found;
-    }
-    return inLists(blocks.map(({ functions }) => functions));
-  };
-  const inParameter = (parameter: ParameterView): ParameterView | null => {
-    if (parameter.path === path) return parameter;
-    const inside = parameter.function && inFunction(parameter.function);
-    return inside || (parameter.index && inParameter(parameter.index));
-  };
-  const inLists = (lists: FunctionView[][]): ParameterView | null => {
-    for (const each of lists.flat()) {
-      const found = inFunction(each);
-      if (found) return found;
+/** The parameters of a function, as its sentence names them. */
+export const parametersOf = ({ sentence }: FunctionView): ParameterView[] =>
+  sentence.flatMap(({ parameter }) => parameter ?? []);
+
+/** The function with an id, wherever it is in a trigger; null when it has none. */
+export function functionWith(trigger: TriggerView, id: number): FunctionView | null {
+  const inList = (list: FunctionView[]): FunctionView | null => {
+    for (const each of list) {
+      if (each.id === id) return each;
+      const inside = inList(each.blocks.flatMap(({ functions }) => functions));
+      if (inside) return inside;
     }
     return null;
   };
-  return inLists(listsOf(trigger));
+  return inList(listsOf(trigger).flat());
 }

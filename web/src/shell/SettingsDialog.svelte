@@ -6,7 +6,6 @@ import { folderProblem, settingsProblems } from "../settings/index.ts";
 import GameTab from "./GameTab.svelte";
 import GeneralTab from "./GeneralTab.svelte";
 import HotkeysTab from "./HotkeysTab.svelte";
-import MapTab from "./MapTab.svelte";
 import { ofSettings } from "./problems.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
@@ -15,7 +14,6 @@ let { shell }: { shell: EditorShell } = $props();
 const tabs = {
   general: t("settings.tab.general"),
   hotkeys: t("settings.tab.hotkeys"),
-  map: t("settings.tab.map"),
   game: t("settings.tab.data"),
 };
 let tab = $state("general");
@@ -44,7 +42,6 @@ const problems = $derived([...settingsProblems().map(ofSettings), folderProblem(
     <Tabs.Content value={tab} class="min-h-[300px] outline-none">
       {#if tab === "general"}<GeneralTab {shell} />
       {:else if tab === "hotkeys"}<HotkeysTab {shell} />
-      {:else if tab === "map"}<MapTab {shell} />
       {:else}<GameTab {shell} />
       {/if}
     </Tabs.Content>

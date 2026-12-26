@@ -1,4 +1,5 @@
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
 using War3Net.Build.Common;
 using War3Net.Build.Providers;
 using War3Net.Common.Extensions;
@@ -10,19 +11,23 @@ namespace MoonwellEditor.TerrainRules;
 /// <param name="Name">Its name, <c>Lordaeron Summer</c>.</param>
 /// <param name="Tiles">Its own tiles' ids, in their order.</param>
 /// <param name="Cliffs">Its own cliff types' ids, in their order.</param>
-public sealed record TilesetKind(string Letter, string Name, IReadOnlyList<string> Tiles, IReadOnlyList<string> Cliffs);
+/// <param name="Modes">The graphics modes that have its tiles' textures: four tilesets have none in Classic (3.0.1).</param>
+public sealed record TilesetKind(
+    string Letter, string Name, IReadOnlyList<string> Tiles, IReadOnlyList<string> Cliffs, IReadOnlyList<GraphicsMode> Modes);
 
 /// <summary>The game's tilesets, from War3Net's list of them: the game's files name them but not their tiles.</summary>
 public static class Tilesets
 {
     /// <summary>Every tileset, by name.</summary>
-    public static IReadOnlyList<TilesetKind> All() => Enum.GetValues<Tileset>()
+    /// <param name="modesOf">Gives the graphics modes that have the textures of all of some tiles.</param>
+    public static IReadOnlyList<TilesetKind> All(Func<IEnumerable<string>, IReadOnlyList<GraphicsMode>> modesOf) => Enum.GetValues<Tileset>()
         .Where(tileset => tileset != Tileset.Unspecified)
         .Select(tileset => new TilesetKind(
             ((char)tileset).ToString(),
             NameOf(tileset),
             Tiles(tileset).ToList(),
-            Cliffs(tileset).ToList()))
+            Cliffs(tileset).ToList(),
+            modesOf(Tiles(tileset))))
         .OrderBy(kind => kind.Name, StringComparer.Ordinal)
         .ToList();
 
@@ -36,7 +41,8 @@ public static class Tilesets
         ? TerrainTypeProvider.GetCliffTypes(tileset).Select(type => ((int)type).ToRawcode())
         : [];
 
-    private static string NameOf(Tileset tileset) => tileset switch
+    /// <summary>A tileset's name, <c>Lordaeron Summer</c>.</summary>
+    public static string NameOf(Tileset tileset) => tileset switch
     {
         Tileset.Ashenvale => Texts.Get("terrain.tileset.ashenvale"),
         Tileset.Barrens => Texts.Get("terrain.tileset.barrens"),

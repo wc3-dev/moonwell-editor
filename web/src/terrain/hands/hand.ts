@@ -1,5 +1,5 @@
 import type { PlacedThing } from "../../bridge/index.ts";
-import type { At, MapView, Outline } from "../../mapView/index.ts";
+import type { At, MapView, Outline, RegionShape } from "../../mapView/index.ts";
 import type { Box } from "../choosing.ts";
 
 /** A point of the ground. */
@@ -18,8 +18,12 @@ type Showing = {
   /** Things as they would stand on the map. */
   readonly ghosts?: readonly PlacedThing[];
   readonly outlines?: readonly Outline[];
+  /** Regions as they would be, each in place of the one on the map with its number. */
+  readonly regions?: readonly RegionShape[];
   /** A box over the view. */
   readonly box?: Box | null;
+  /** The mouse's pointer, as CSS names it; the usual one without. */
+  readonly cursor?: string;
 };
 
 /** What the left button does on the map with a tool in hand. */
@@ -33,7 +37,7 @@ export type Drag = Showing & {
   /** Where the middle of the things chosen is by now, with which their gizmo goes; null while they stay. */
   readonly middle?: Point | null;
   move(to: Press): void;
-  /** The button is let go. If this gives a promise, the ghosts and the gizmo stay where they are until it has ended. */
+  /** The button is let go. If this gives a promise, the ghosts, regions and the gizmo stay where they are until it has ended. */
   end(at: Press): unknown;
   /** It stops where it is, and nothing comes of it: the user pressed Esc, or the browser took the mouse away. */
   drop?(): void;

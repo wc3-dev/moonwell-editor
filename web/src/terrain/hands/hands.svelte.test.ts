@@ -23,21 +23,6 @@ const outlines = () => vi.spyOn(desk.editor.view, "outline");
 const args = <Args>() => desk.sent.map(([, each]) => each as Args);
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-describe("with no tool", () => {
-  it("a click picks what is under the mouse, and a drag does nothing", async () => {
-    const { editor, press, release, under } = await open();
-    under.number = 1;
-    press(5, 5);
-    release(5, 5);
-    expect(editor.picked).toEqual({ what: "thing", number: 1 });
-    expect(editor.named?.text).toBe("Footman · hfoo · gg_unit_hfoo_0001");
-    under.number = 0;
-    press(5, 5);
-    release(50, 5);
-    expect(editor.picked).toEqual({ what: "thing", number: 1 });
-  });
-});
-
 describe("the Select tools", () => {
   it("choose the thing clicked, and with Shift add it or take it out", async () => {
     const { editor, press, release, under } = await open({ things: two });
@@ -110,7 +95,7 @@ describe("the Select tools", () => {
   it("choose a piece of the ground, which stays outlined", async () => {
     const { editor, move, press, release } = await open();
     editor.use("select");
-    editor.tools.selects = "ground";
+    editor.use("selectArea");
     const shown = outlines();
     press(-1024, -1024);
     move(-800, -900);
@@ -143,6 +128,7 @@ describe("the gizmo", () => {
       getBoundingClientRect: { value: () => new DOMRect(0, 0, 600, 600) },
     });
     view.move({ x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: Math.PI / 2 });
+    editor.sight.gizmo = true;
     editor.use("select");
     editor.chosen.choose(numbers);
     flushSync();
@@ -192,10 +178,10 @@ describe("the gizmo", () => {
   it("goes in steps with Ctrl", async () => {
     const { editor, press, unit } = await choose([footman()], [1]);
     const shown = ghosts();
-    press(330, 270);
+    press(334, 266);
     editor.mouse.moved({
-      clientX: 330 + 100 / unit,
-      clientY: 270 + 20 / unit,
+      clientX: 334 + 100 / unit,
+      clientY: 266 + 20 / unit,
       ctrlKey: true,
     } as PointerEvent);
     flushSync();
@@ -206,9 +192,9 @@ describe("the gizmo", () => {
   it("turns one where it stands, and several about the middle of the box around them", async () => {
     const things = [footman(), footman({ number: 2, x: 200, facing: 1 })];
     const one = await choose(things, [1]);
-    one.press(400, 300);
-    one.move(300, 200);
-    one.release(300, 200);
+    one.press(216, 300);
+    one.move(300, 400);
+    one.release(300, 400);
     expect(desk.sent).toEqual([
       ["turn", { numbers: [1], degrees: expect.closeTo(90), together: false }],
     ]);
@@ -217,14 +203,14 @@ describe("the gizmo", () => {
     const { move, press, release, unit } = await choose(things, [1, 2]);
     const shown = ghosts();
     const middle = 300 + 100 / unit;
-    press(middle, 200);
-    move(middle - 100, 300);
+    press(middle, 384);
+    move(middle + 100, 300);
     const turned = shown.mock.calls.at(-1)?.[0].map(({ x, y, facing }) => [x, y, facing]);
     expect(turned).toEqual([
       [expect.closeTo(100), expect.closeTo(-100), expect.closeTo(Math.PI / 2)],
       [expect.closeTo(100), expect.closeTo(100), expect.closeTo(1 + Math.PI / 2)],
     ]);
-    release(middle - 100, 300);
+    release(middle + 100, 300);
     expect(desk.sent).toEqual([
       ["turn", { numbers: [1, 2], degrees: expect.closeTo(90), together: true }],
     ]);
@@ -243,13 +229,93 @@ describe("the gizmo", () => {
 
   it("follows the things as they are dragged themselves", async () => {
     const { editor, move, press, under } = await choose([footman()], [1]);
-    const before = editor.gizmo.shape?.turn[0]?.[0] ?? 0;
+    const before = editor.gizmo.shape?.middle[0] ?? 0;
     under.number = 1;
-    press(300, 300);
-    move(300 + 50, 300);
+    // Beside the gizmo.
+    press(200, 100);
+    move(200 + 50, 100);
     // The desk's mouse is on the map where it is on the page.
     expect(editor.mouse.shows?.middle).toEqual([50, 0]);
-    expect(editor.gizmo.shape?.turn[0]?.[0]).toBeGreaterThan(before);
+    expect(editor.gizmo.shape?.middle[0]).toBeGreaterThan(before);
+  });
+
+  it("is at the middle of the thing's body, and of several at the height between theirs", async () => {
+    const things = [footman(), footman({ number: 2, x: 200 })];
+    const { editor } = await choose(things, []);
+    // The first is tall and leans to the north, and the second lies on the ground.
+    editor.view.middleOf = ({ number, x, y }) => (number === 1 ? [x, y + 30, 200] : [x, y, 20]);
+    const { onCanvas } = editor.view;
+    const seen: number[][] = [];
+    editor.view.onCanvas = () => {
+      const on = onCanvas.call(editor.view);
+      return (...at) => {
+        seen.push(at);
+        return on(...at);
+      };
+    };
+    const middle = (numbers: number[]) => {
+      seen.length = 0;
+      editor.chosen.choose(numbers);
+      flushSync();
+      expect(editor.gizmo.shape).not.toBeNull();
+      return seen[0];
+    };
+    expect(middle([1])).toEqual([0, 30, 200]);
+    expect(middle([1, 2])).toEqual([100, 0, 110]);
+  });
+
+  it("tilts doodads about its standing rings, where the map's file has room for that", async () => {
+    const things = [footman(), footman({ number: 2, kind: "doodad" })];
+    const { editor, move, press, release } = await choose(things, [1, 2]);
+    expect(editor.gizmo.shape?.north).toEqual([]);
+    desk.stop();
+
+    const all = await open({ things, scene: { tilts: true } });
+    const { view } = all.editor;
+    Object.assign(view.canvas, { width: 600, height: 600 });
+    Object.defineProperties(view.canvas, {
+      clientWidth: { value: 600 },
+      clientHeight: { value: 600 },
+      getBoundingClientRect: { value: () => new DOMRect(0, 0, 600, 600) },
+    });
+    // From the south, a little above the ground.
+    view.move({ x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: 0.4 });
+    all.editor.use("select");
+    all.editor.chosen.choose([1]);
+    flushSync();
+    expect(all.editor.gizmo.shape?.north).toEqual([]);
+    all.editor.chosen.choose([1, 2]);
+    flushSync();
+    // Half way up the ring on the left, to its top.
+    all.press(300 - 59, 300 - 55);
+    all.move(300, 300 - 77);
+    expect(all.editor.gizmo.held).toBe("north");
+    all.release(300, 300 - 77);
+    expect(all.sent).toEqual([
+      ["turn", { numbers: [2], degrees: expect.closeTo(45, -1), together: false, about: "north" }],
+    ]);
+    void [move, press, release];
+  });
+
+  it("leaves things where they last had room, but with Shift puts them into others", async () => {
+    const body = { radius: 32, air: false, across: 0, up: 0, cells: "" };
+    const things = [footman({ body }), footman({ number: 2, x: 200, body })];
+    const { editor, move, press, release, unit } = await choose(things, [1]);
+    const shown = ghosts();
+    const at = () => shown.mock.calls.at(-1)?.[0][0]?.x;
+    press(360, 300);
+    move(360 + 100 / unit, 300);
+    expect(at()).toBeCloseTo(100);
+    move(360 + 200 / unit, 300);
+    expect(at()).toBeCloseTo(100);
+    const over = { clientX: 360 + 200 / unit, clientY: 300, ctrlKey: false, shiftKey: true };
+    editor.mouse.moved(over as PointerEvent);
+    flushSync();
+    expect(at()).toBeCloseTo(200);
+    release(360 + 200 / unit, 300);
+    expect(desk.sent).toEqual([
+      ["move", { things: [{ number: 1, x: expect.closeTo(200), y: 0 }], overlap: true }],
+    ]);
   });
 
   it("is there only while a press chooses things, and something is chosen", async () => {
@@ -348,40 +414,91 @@ describe("the Place tools", () => {
     const all = await open({ answers, ...given });
     all.editor.use("place");
     all.editor.tools.placing = { kind, typeId: "hfoo", owner: 3 };
-    await vi.waitFor(() => expect(all.editor.offers.placeType).toEqual(type));
+    await vi.waitFor(() => expect(all.editor.offers.placeType?.name).toBe(type.name));
     return all;
   }
 
-  it("put the type down where the mouse is let go, and choose the new thing", async () => {
+  it("put the type down where the mouse is pressed, and choose the new thing", async () => {
     const { changed, editor, move, press, release } = await place("unit");
     const shown = ghosts();
     move(10, 20);
     expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ x: 10, y: 20, facing: Math.PI * 1.5 }]);
     press(10, 20);
-    // A unit leaves no trail.
-    move(400, 20);
-    expect(desk.sent).toEqual([]);
-    release(400, 20);
-    await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
-    expect(desk.sent[0]).toMatchObject([
-      "place",
-      { kind: "unit", typeId: "hfoo", owner: 3, spots: [{ x: 10, y: 20, facing: 270 }] },
+    expect(desk.sent).toMatchObject([
+      [
+        "place",
+        {
+          kind: "unit",
+          typeId: "hfoo",
+          owner: 3,
+          spots: [{ x: 10, y: 20, facing: 270 }],
+          overlap: false,
+        },
+      ],
     ]);
+    release(10, 20);
+    flushSync();
+    // The next shows once the mouse goes on.
+    await vi.waitFor(() => expect(shown.mock.calls.at(-1)?.[0]).toEqual([]));
     await quiet();
     await changed({ things: [footman({ number: 7, x: 10, y: 20 })] });
     expect(editor.chosen.numbers).toEqual([7]);
   });
 
-  it("leave a trail of doodads, none on another", async () => {
+  /** What was sent in one trail: where they go, and whether they may stand in others. */
+  const placed = () => {
+    const all = args<{ spots: { x: number }[]; trail: number; overlap: boolean }>();
+    expect(new Set(all.map(({ trail }) => trail)).size).toBe(1);
+    const spots = all.flatMap((each) => each.spots.map(({ x }) => x));
+    return { spots, overlap: all.some(({ overlap }) => overlap) };
+  };
+  /** A type that takes up a circle of 32. */
+  const body = { radius: 32, air: false, across: 0, up: 0, cells: "" };
+  const wide = { ...type, samples: [footman({ number: 0, body })] };
+  const roomy = { ...answers, "terrain.placeType": () => answered(wide) };
+
+  it("leave a trail while the mouse is dragged, none on another", async () => {
     const { move, press, release } = await place("doodad");
     press(0, 0);
     move(20, 0);
     move(100, 0);
     move(200, 0);
     release(200, 0);
+    await vi.waitFor(() => expect(placed().spots).toHaveLength(3));
+    // At least 64 apart, as near to that as the steps of the drag go.
+    expect(placed()).toEqual({ spots: [0, 68, expect.closeTo(142.9, 1)], overlap: false });
+  });
+
+  it("put down another as soon as there is room beside the last, and beside what is there", async () => {
+    const things = [footman({ x: 200, body })];
+    const { move, press, release } = await place("unit", { answers: roomy, things });
+    press(0, 0);
+    move(320, 0);
+    release(320, 0);
+    await vi.waitFor(() => expect(placed().spots).toHaveLength(4));
+    // Between 136 and 264 the one that is there takes the room.
+    expect(placed()).toEqual({ spots: [0, 64, 128, 272], overlap: false });
+  });
+
+  it("show red what has no room, which a click does not put down, but one with Shift does", async () => {
+    const { move, press, release } = await place("unit", {
+      answers: roomy,
+      things: [footman({ body })],
+    });
+    const shown = ghosts();
+    move(20, 0);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ x: 20, tint: 0xff3030 }]);
+    press(20, 0);
+    release(20, 0);
+    await quiet();
+    expect(desk.sent).toEqual([]);
+    press(20, 0, { shiftKey: true });
+    release(20, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
-    const [placed] = args<{ spots: { x: number }[] }>();
-    expect(placed?.spots.map(({ x }) => x)).toEqual([0, 100, 200]);
+    expect(placed()).toEqual({ spots: [20], overlap: true });
+    await quiet();
+    move(100, 0);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ x: 100, tint: 0xffffff }]);
   });
 
   it("choose a thing that is there already, but not with a brush of several", async () => {
@@ -425,18 +542,19 @@ describe("the Regions tools", () => {
   const answers = { "terrain.setRegion": () => answered(4) };
   const region = regionMark({ left: 0, bottom: 0, right: 512, top: 256 });
 
-  it("draw a new one on the ground, and choose it", async () => {
+  it("draw a new one on the grid of the ground, and choose it", async () => {
     const { changed, editor, move, press, release } = await open({ answers });
     editor.use("regions");
-    const shown = outlines();
+    const shown = vi.spyOn(editor.view, "draft");
     press(-600, -600);
     move(-300, -500);
-    expect(shown.mock.calls.at(-1)?.[0][0]).toHaveLength(4);
+    const draft = { left: -608, bottom: -608, right: -288, top: -512 };
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([draft]);
     release(-300, -500);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
     expect(desk.sent[0]).toEqual([
       "setRegion",
-      { number: null, left: -600, bottom: -600, right: -300, top: -500 },
+      { number: null, left: -608, bottom: -608, right: -288, top: -512 },
     ]);
     await quiet();
     await changed({ regions: [region, regionMark({ number: 4 })] });
@@ -456,8 +574,98 @@ describe("the Regions tools", () => {
     await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
     expect(args()).toEqual([
       { number: 1, left: 64, bottom: 0, right: 576, top: 256 },
-      { number: 1, left: 0, bottom: 0, right: 600, top: 400 },
+      { number: 1, left: 0, bottom: 0, right: 608, top: 416 },
     ]);
+  });
+
+  it("give one another size by its border, half a cell wide, and say so with the pointer", async () => {
+    const { editor, move, press, release } = await open({ answers, regions: [region] });
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("regions");
+    const drag = (from: readonly [number, number], to: readonly [number, number]) => {
+      move(...from);
+      const pointer = editor.cursor;
+      press(...from);
+      move(...to);
+      release(...to);
+      return pointer;
+    };
+    expect(drag([500, 128], [560, 300])).toBe("ew-resize");
+    expect(drag([256, 10], [300, -60])).toBe("ns-resize");
+    // Inside the border, and a corner goes further in than that.
+    expect(drag([490, 128], [490, 128])).toBe("move");
+    expect(drag([484, 230], [484, 230])).toBe("nesw-resize");
+    expect(drag([10, 10], [-60, -60])).toBe("nesw-resize");
+    expect(drag([10, 250], [-60, 330])).toBe("nwse-resize");
+    // Not past the side across from it.
+    expect(drag([500, 128], [-20, 128])).toBe("ew-resize");
+    expect(drag([256, 128], [256, 130])).toBe("move");
+    move(-600, -600);
+    expect(editor.cursor).toBe("");
+    // Looking east, what goes to the right of the map goes up on the view.
+    editor.view.move({ ...editor.view.camera, yaw: Math.PI / 2 });
+    move(400, 100);
+    move(500, 128);
+    expect(editor.cursor).toBe("ns-resize");
+    await quiet();
+    const all = { number: 1, left: 0, bottom: 0, right: 512, top: 256 };
+    expect(args()).toEqual([
+      { ...all, right: 576 },
+      { ...all, bottom: -64 },
+      { ...all, left: -64, bottom: -64 },
+      { ...all, left: -64, top: 352 },
+      { ...all, right: 32 },
+    ]);
+  });
+
+  it("choose several with a box drawn with Shift, or a click, and move and remove them together", async () => {
+    const regions = [
+      region,
+      regionMark({ number: 2, left: 64, bottom: 64, right: 128, top: 128 }),
+      regionMark({ number: 3, left: 600, bottom: 0, right: 700, top: 64 }),
+    ];
+    const { editor, move, press, release } = await open({ answers, regions });
+    editor.view.onCanvas = () => (x, y) => [x, y];
+    editor.use("regions");
+    const chosen = () => editor.chosen.regions.map(({ number }) => number);
+    const draw = (from: readonly [number, number], to: readonly [number, number]) => {
+      press(...from, { shiftKey: true });
+      move(...to);
+      expect(editor.mouse.drag?.box).toBeTruthy();
+      release(...to);
+    };
+    // The large one is not chosen by a box inside it.
+    draw([40, 40], [200, 200]);
+    expect(chosen()).toEqual([2]);
+    draw([400, 20], [650, 40]);
+    expect([chosen(), editor.chosen.region]).toEqual([[2, 1, 3], null]);
+    press(300, 200, { ctrlKey: true });
+    release(300, 200);
+    expect([chosen(), desk.sent]).toEqual([[2, 3], []]);
+
+    const shown = vi.spyOn(editor.view, "draft");
+    press(96, 96);
+    move(160, 60);
+    expect(editor.cursor).toBe("move");
+    const drafts = [
+      { number: 2, left: 128, bottom: 32 },
+      { number: 3, left: 664, bottom: -32 },
+    ];
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject(drafts);
+    release(160, 60);
+    flushSync();
+    // They stay there until the map has them.
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject(drafts);
+    await vi.waitFor(() => expect(shown.mock.calls.at(-1)?.[0]).toEqual([]));
+    expect(desk.sent).toHaveLength(1);
+    expect(desk.sent[0]).toEqual(["setRegions", { numbers: [2, 3], x: 64, y: -32 }]);
+    editor.remove();
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
+    expect(desk.sent[1]).toEqual(["removeMarks", { regions: [2, 3], cameras: [] }]);
+    // A click on one of several.
+    press(610, 30);
+    release(610, 30);
+    expect(chosen()).toEqual([3]);
   });
 
   it("move a small one that is chosen, and resize it by a corner from outside", async () => {
@@ -474,8 +682,8 @@ describe("the Regions tools", () => {
     drag([68, 68], [128, 96]);
     await quiet();
     expect(args()).toEqual([
-      { number: 1, left: 100, bottom: 0, right: 164, top: 64 },
-      { number: 1, left: 100, bottom: 0, right: 164, top: 64 },
+      { number: 1, left: 96, bottom: 0, right: 160, top: 64 },
+      { number: 1, left: 96, bottom: 0, right: 160, top: 64 },
       { number: 1, left: 0, bottom: 0, right: 128, top: 96 },
     ]);
   });
@@ -490,7 +698,7 @@ describe("the Regions tools", () => {
     move(100, 100);
     release(100, 100);
     await quiet();
-    expect(args()).toEqual([{ number: 1, left: 0, bottom: 0, right: 100, top: 100 }]);
+    expect(args()).toEqual([{ number: 1, left: 0, bottom: 0, right: 96, top: 96 }]);
   });
 
   it("leave one where it is when the mouse slips in a click, however far away it is seen from", async () => {
@@ -508,7 +716,7 @@ describe("the Regions tools", () => {
     expect([editor.chosen.region?.number, desk.sent]).toEqual([1, []]);
     slip(5);
     await quiet();
-    expect(args()).toEqual([{ number: 1, left: 50, bottom: 0, right: 562, top: 256 }]);
+    expect(args()).toEqual([{ number: 1, left: 64, bottom: 0, right: 576, top: 256 }]);
   });
 
   it("only choose one with a click", async () => {
@@ -540,7 +748,7 @@ describe("the Regions and Cameras tools", () => {
     move(600, 400);
     release(600, 400);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
-    expect(args()).toEqual([{ number: null, left: 510, bottom: 250, right: 600, top: 400 }]);
+    expect(args()).toEqual([{ number: null, left: 512, bottom: 256, right: 608, top: 416 }]);
   });
 });
 
@@ -590,8 +798,7 @@ describe("a paste", () => {
 
   it("of ground with things on it leaves those chosen, which a cut takes and copies", async () => {
     const { editor, press } = await open({ answers });
-    editor.use("select");
-    editor.choose("ground");
+    editor.use("selectArea");
     editor.chosen.area = { left: 0, bottom: 0, right: 1, top: 2 };
     await editor.things.paste();
     press(70, 20);

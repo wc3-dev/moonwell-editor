@@ -87,6 +87,17 @@ export type Bridge = {
     files: Record<never, never>;
     errors: MapError | DialogError | GameDataError;
   };
+  /** Makes new maps. It does nothing to the open map: the page opens a new one with `map.open`, as any other. */
+  newMap: {
+    commands: {
+      make: { args: NewMapArgs; answer: string | null };
+      tilesets: { args: ViewArgs; answer: NewTileset[] };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: NewMapError | TerrainError | DialogError | MapError | GameDataError;
+  };
   /** The open map's objects, of the seven kinds. */
   objects: {
     commands: {
@@ -122,7 +133,7 @@ export type Bridge = {
       place: { args: PlaceArgs; answer: number[] };
       placeType: { args: PlaceTypeArgs; answer: PlaceType };
       players: { args: Record<string, never>; answer: PlacePlayer[] };
-      properties: { args: ThingArgs; answer: ThingProperties };
+      properties: { args: ThingsArgs; answer: SharedProperties };
       remove: { args: ThingsArgs; answer: null };
       removeMarks: { args: MarksArgs; answer: null };
       replaceThings: { args: ReplaceThingsArgs; answer: number };
@@ -136,6 +147,7 @@ export type Bridge = {
       setMinimap: { args: SetMinimapArgs; answer: null };
       setProperties: { args: SetPropertiesArgs; answer: null };
       setRegion: { args: SetRegionArgs; answer: number };
+      setRegions: { args: SetRegionsArgs; answer: null };
       setTables: { args: MapTables; answer: null };
       setTileset: { args: TilesetPlan; answer: null };
       settle: { args: SettleArgs; answer: null };
@@ -209,6 +221,20 @@ export type Bridge = {
     files: Record<never, never>;
     errors: TerminalError;
   };
+  /** Plays the open map in the game. The game gets a copy, with the edits that are not saved, so the map itself is not written. A copy is an archive in a short path besides: the game opens no map that is a folder, nor one whose path is long. */
+  play: {
+    commands: {
+      start: { args: Record<string, never>; answer: PlayStarted };
+      state: { args: Record<string, never>; answer: PlayState };
+      stop: { args: Record<string, never>; answer: null };
+    };
+    tells: Record<never, never>;
+    events: {
+      changed: PlayState;
+    };
+    files: Record<never, never>;
+    errors: PlayError | MapError;
+  };
 };
 
 /** Every code a message can be refused with. */
@@ -248,6 +274,26 @@ export declare const playerRules: {
   readonly neutralHostile: number;
   /** The player who owns the critters, shops and mines. */
   readonly neutralPassive: number;
+};
+
+/** What both sides know of a new map: what World Editor's dialog starts with, and the edge round its playable area, which is the same for every size (3.0.1). */
+export declare const newMapRules: {
+  /** The tiles a new map has each way, until another size is picked. */
+  readonly size: number;
+  /** The letter of its tileset, until another is picked. */
+  readonly tileset: string;
+  /** Its cliff level, until another is picked. */
+  readonly cliffLevel: number;
+  /** The highest cliff level it can have; the lowest is 0. */
+  readonly highestCliffLevel: number;
+  /** The tiles left of its playable area. */
+  readonly marginLeft: number;
+  /** The tiles right of its playable area. */
+  readonly marginRight: number;
+  /** The tiles below its playable area. */
+  readonly marginBottom: number;
+  /** The tiles above its playable area. */
+  readonly marginTop: number;
 };
 
 /** What both sides know about objects. */
@@ -430,6 +476,20 @@ export type BlockView = {
   kind: FunctionKind;
   /** The functions in it. */
   functions: FunctionView[];
+};
+
+/** The room a thing takes up, where World Editor puts nothing else that takes some: a building's, doodad's or destructable's pathing texture, or the circle a unit walks in. Counted in the 466 maps of the install (3.0.1, 2026-12-25), but for what their makers put into each other on purpose: no two textures share a cell, no two units on the ground and no two in the air are nearer than their circles, and no circle on the ground has a cell of a texture in it where nothing walks. Items, start locations and bridges stand anywhere. */
+export type Body = {
+  /** How far a unit's circle reaches; 0 for a thing with a texture. */
+  radius: number;
+  /** Whether it is a unit that flies, over all but the others that do. */
+  air: boolean;
+  /** The texture's cells of 32 from left to right, as it lies in its file; 0 for a unit. */
+  across: number;
+  /** Its cells from bottom to top. */
+  up: number;
+  /** A digit for each cell, row by row from the bottom left: 2 where nothing walks, 1 where only nothing is built, 0 for none of it. */
+  cells: string;
 };
 
 /** A ground brush. */
@@ -1158,6 +1218,8 @@ export type ModeValue = {
 export type MoveArgs = {
   /** Each with its new place; one asked off the map stops at its edge. */
   things: ThingSpot[];
+  /** Whether they may come to stand in others; else that is refused. */
+  overlap?: boolean;
 };
 
 /** How far to move all cliff levels. */
@@ -1188,6 +1250,43 @@ export type MoveItemArgs = {
   index: number;
 };
 
+/** A new map, as World Editor's dialog makes one. */
+export type NewMapArgs = {
+  /** How many tiles it is across. */
+  width: number;
+  /** How many tiles it is from the bottom to the top. */
+  height: number;
+  /** The letter of its tileset, whose own tiles and cliff types it lists. */
+  tileset: string;
+  /** The id of the tile that covers it, one of the tileset's own. */
+  tile: string;
+  /** The cliff level of its ground. */
+  cliffLevel: number;
+  /** The water on it. */
+  water?: NewWater;
+  /** Whether its ground is uneven. */
+  randomHeights?: boolean;
+  /** Whether its script is Lua, else JASS. */
+  lua?: boolean;
+  /** Where its archive goes, with or without `.w3x`; null to ask the user in a dialog of the system's. */
+  path?: string | null;
+};
+
+/** Why no new map was made. */
+export type NewMapError = "mapExists" | "notWritten";
+
+/** A tileset a new map can have. */
+export type NewTileset = {
+  /** Its letter, `L`. */
+  letter: string;
+  /** Its name, `Lordaeron Summer`. */
+  name: string;
+  /** Its own tiles, one of which covers the map; World Editor takes the first until another is picked. */
+  tiles: GroundTile[];
+  /** The graphics modes that have its tiles' textures: four tilesets have none in Classic (3.0.1). */
+  modes: GraphicsMode[];
+};
+
 /** A field's new value. */
 export type NewValue = {
   /** The field's id. */
@@ -1197,6 +1296,9 @@ export type NewValue = {
   /** The value, as the user typed it; null to put the standard value back. */
   value: string | null;
 };
+
+/** The water a new map is covered with. */
+export type NewWater = "none" | "shallow" | "deep";
 
 /** An object. */
 export type ObjectArgs = {
@@ -1373,6 +1475,10 @@ export type PlaceArgs = {
   owner: number;
   /** Where they go; none is placed off the map. A player has one start location, so that one moves to the first. */
   spots: PlaceSpot[];
+  /** Whether they may stand in others; else those that would are left out. */
+  overlap?: boolean;
+  /** The number of the drag that they are a part of, another one for each: its parts are one edit. Null for a part of none. */
+  trail?: number | null;
 };
 
 /** A player a placed unit can belong to. */
@@ -1487,6 +1593,25 @@ export type PlacedThing = {
   scale: number;
   /** The facing that the map has for a doodad or a destructable which faces another way, in radians: its type's own, or the nearest quarter. Null for all others. */
   fileFacing: number | null;
+  /** The room it takes up; null for a thing that others can stand in. */
+  body: Body | null;
+};
+
+/** Why the map is not played. */
+export type PlayError = "noGame" | "gameOpen" | "noCopy" | "notStarted";
+
+/** A game that was started. */
+export type PlayStarted = {
+  /** What the user should know about the copy, as SaveReport.Note has it of a save; empty for nothing. */
+  note: string;
+};
+
+/** Whether a game runs that the editor started. */
+export type PlayState = {
+  /** Whether it runs. */
+  running: boolean;
+  /** The exit code of one that ended by itself just now; null for any other. */
+  code: number | null;
 };
 
 /** One of the map's random groups: the game picks one line for all the things placed from it. */
@@ -1669,6 +1794,10 @@ export type Scene = {
   fog: MapFog | null;
   /** Whether what lies outside the playable area shows faintly in Reforged and Definitive Edition, as where the map's options have masked areas partially visible; else it is black there. */
   faintOutside: boolean;
+  /** Whether the map's file has room for a doodad's or a destructable's tilt. */
+  tilts: boolean;
+  /** The tileset's name, `Lordaeron Summer`. */
+  tilesetName: string;
 };
 
 /** One of the tileset's lights at noon. */
@@ -1867,6 +1996,22 @@ export type SetRegionArgs = {
   sound?: string | null;
 };
 
+/** What to change of several regions at once; what is null stays as each of them has it. */
+export type SetRegionsArgs = {
+  /** The regions' numbers. */
+  numbers: number[];
+  /** How far to move them to the right, which goes to the grid regions lie on (`ToolRules.RegionGrid`). */
+  x?: number;
+  /** How far to move them up, on that grid too. */
+  y?: number;
+  /** Their colour in the editor, 0xRRGGBB. */
+  color?: number | null;
+  /** The id of their weather; empty for none. */
+  weather?: string | null;
+  /** The name of the sound heard in them; empty for none. */
+  sound?: string | null;
+};
+
 /** What a variable becomes. */
 export type SetVariableArgs = {
   /** Its id. */
@@ -1906,6 +2051,18 @@ export type SettingsFiles = {
 export type SettleArgs = {
   /** Their numbers; null for all there are. */
   numbers: number[] | null;
+};
+
+/** What some placed things have in common. */
+export type SharedProperties = {
+  /** The first of them; what it does not have itself, such as a unit a scale, is of the first that has it. */
+  shown: ThingProperties;
+  /** The values that any of them has. */
+  has: ThingValue[];
+  /** Those that are not the same for all that have them. */
+  differ: ThingValue[];
+  /** Whether they are all of one type. */
+  oneType: boolean;
 };
 
 /** The models the game lays along the water's shore, particle emitters all. */
@@ -2024,7 +2181,7 @@ export type TerrainChanges = {
 };
 
 /** Why a message about the map's terrain is refused. */
-export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "nothingCopied";
+export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "nothingCopied";
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {
@@ -2050,12 +2207,6 @@ export type ThemeText = {
   file: string;
   /** The file's text. */
   text: string;
-};
-
-/** A placed thing. */
-export type ThingArgs = {
-  /** Its number. */
-  number: number;
 };
 
 /** What kind of thing is placed. */
@@ -2141,6 +2292,9 @@ export type ThingSpot = {
   y: number;
 };
 
+/** A value of a placed thing that can be set (ThingValues). */
+export type ThingValue = "x" | "y" | "z" | "facing" | "scaleX" | "scaleY" | "scaleZ" | "variation" | "fixedHeight" | "life" | "owner" | "health" | "mana" | "gold" | "acquisition" | "level" | "strength" | "agility" | "intelligence" | "color" | "waygate" | "items" | "abilities" | "drops" | "random";
+
 /** What to change of placed things, as ThingProperties has it; what is null stays as each has it. */
 export type ThingValues = {
   /** Where it stands. */
@@ -2221,6 +2375,8 @@ export type TilesetKind = {
   tiles: string[];
   /** Its own cliff types' ids, in their order. */
   cliffs: string[];
+  /** The graphics modes that have its tiles' textures: four tilesets have none in Classic (3.0.1). */
+  modes: GraphicsMode[];
 };
 
 /** A tileset for the map. */
@@ -2353,11 +2509,18 @@ export type TriggersError = "noCatalog" | "triggersReadOnly" | "notThere" | "bad
 export type TurnArgs = {
   /** Their numbers. */
   numbers: number[];
-  /** How far, counter-clockwise. */
+  /** How far, counter-clockwise for who looks against the line they turn about. */
   degrees: number;
-  /** Whether they turn about their middle, else each where it stands. */
+  /** Whether they turn about their middle, else each where it stands. They tilt each where it stands. */
   together: boolean;
+  /** What they turn about. Only doodads and destructables tilt; units and items among them stay as they are. */
+  about?: TurnAxis;
+  /** Whether they may come to stand in others; else that is refused. */
+  overlap?: boolean;
 };
+
+/** What things are turned about. */
+export type TurnAxis = "up" | "east" | "north";
 
 /** A tile or cliff type the map lists. */
 export type TypeUse = {

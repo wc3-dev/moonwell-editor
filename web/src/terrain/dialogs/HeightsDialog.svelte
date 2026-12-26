@@ -1,13 +1,8 @@
 <script lang="ts">
 /** What changes the whole ground: its cliff levels, its heights, its tiles' variations, and how the doodads stand on it. */
 import { part } from "../../bridge/index.ts";
-import { t, tCount } from "../../controls/index.ts";
+import { CheckRow, NumberRow, Rows, Section, TextButton, t, tCount } from "../../controls/index.ts";
 import { thingsOn } from "../choosing.ts";
-import CheckRow from "../parts/CheckRow.svelte";
-import NumberRow from "../parts/NumberRow.svelte";
-import Rows from "../parts/Rows.svelte";
-import Section from "../parts/Section.svelte";
-import TextButton from "../parts/TextButton.svelte";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { Asking } from "./asking.svelte.ts";
 import EditDialog from "./EditDialog.svelte";

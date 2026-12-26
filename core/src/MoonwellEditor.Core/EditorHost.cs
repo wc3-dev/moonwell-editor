@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using MoonwellEditor.Files;
+using MoonwellEditor.Play;
 using MoonwellEditor.Terminal;
 
 namespace MoonwellEditor.Core;
@@ -28,6 +29,12 @@ public sealed record EditorHost
 
     /// <summary>Starts a shell of the terminal in a console; null where there is none, and so no terminal.</summary>
     public StartConsole? Console { get; init; }
+
+    /// <summary>The game that a map is played in.</summary>
+    public IWarcraft Warcraft { get; init; } = new Warcraft();
+
+    /// <summary>The folder for the copy of a map that is played. The game opens no map whose path is long.</summary>
+    public string PlayFolder { get; init; } = Path.Combine(Path.GetTempPath(), "MoonwellEditor", "Play");
 
     /// <summary>Opens a folder or a file in the program the computer has for it.</summary>
     public Action<string> OpenPath { get; init; } =

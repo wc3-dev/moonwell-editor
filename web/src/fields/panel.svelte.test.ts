@@ -136,6 +136,16 @@ describe("a field's menu", () => {
     expect(entry("Reset to default")?.off).toBe(true);
   });
 
+  it("is not needed to put the field selected back, for which there is a key", async () => {
+    expect(page.panel.canReset).toBe(false);
+    page.panel.select(item("uhpm"));
+    expect(page.panel.canReset).toBe(false);
+    page.panel.select(item("unam"));
+    expect(page.panel.canReset).toBe(true);
+    await page.panel.resetSelected();
+    expect(page.sent).toEqual([[{ field: "unam", level: 0, value: null }]]);
+  });
+
   it("makes a total a favourite by its base, and takes it out again", () => {
     open("ua1b");
     entry("Add to favourites")?.run();

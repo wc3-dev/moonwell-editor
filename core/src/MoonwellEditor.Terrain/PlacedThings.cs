@@ -139,7 +139,8 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
             Pitch: placed.Pitch,
             Circle: (look?.Number(prefix + "sel", 0f) ?? 0f) * MathF.Max(scaleX, scaleY),
             Scale: placed.Scale.X,
-            FileFacing: facing == placed.Rotation ? null : placed.Rotation);
+            FileFacing: facing == placed.Rotation ? null : placed.Rotation,
+            Body: BodyOf(type, destructable, dead));
     }
 
     private PlacedThing Of(UnitData placed, int number)
@@ -195,7 +196,31 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
             Pitch: pitch,
             Animation: item ? "" : AnimationOf(id, type, look, swims),
             Under: item || look == null ? null : looks.UnderOf(look),
-            Circle: circle);
+            Circle: circle,
+            Body: item ? null : BodyOf(id, type));
+    }
+
+    // The room a doodad or a destructable takes up. A dead one has another texture, a tree's stump none, and a bridge is there to
+    // be stood on.
+    private Body? BodyOf(TypeLook? type, bool destructable, bool dead) => destructable && type?.Text("bwal") == "1"
+        ? null
+        : looks.FootprintOf(type, !destructable ? "dptx" : dead ? "bptd" : "bptx")?.Body;
+
+    // The room a unit takes up: a building's texture, else its circle, which one that cannot be run into has at 0. Those for a unit
+    // and a building picked by chance are World Editor's (UI\WorldEditData.txt, RandomUnitCollisionRadius and
+    // RandomBuildingPathingTexture).
+    private Body? BodyOf(string id, TypeLook? type)
+    {
+        if (type == null)
+        {
+            return id == ThingRules.RandomUnit ? new Body(32)
+                : id == ThingRules.RandomBuilding ? looks.FootprintAt(@"PathTextures\12x12Simple.tga")?.Body
+                : null;
+        }
+
+        return type.Text("ubdg") == "1" && looks.FootprintOf(type, "upat") is { } texture ? texture.Body
+            : type.Number("ucol", 0f) is > 0f and var radius ? new Body(radius, type.Text("umvt") == "fly")
+            : null;
     }
 
     // The player whose colour a unit has: the one it is given on the map, else its type's own, as a tavern's and a mercenary

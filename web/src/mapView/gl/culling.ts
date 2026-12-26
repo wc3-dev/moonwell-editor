@@ -41,17 +41,6 @@ export function modelReach(
   return most + 16;
 }
 
-/** How far a model reaches over the ground from its origin, standing as its file has it. */
-export function groundReach(positions: readonly ArrayLike<number>[]): number {
-  let reach = 0;
-  for (const list of positions) {
-    for (let i = 0; i + 2 < list.length; i += 3) {
-      reach = Math.max(reach, Math.hypot(list[i] ?? 0, list[i + 1] ?? 0));
-    }
-  }
-  return reach;
-}
-
 /** The ground's greatest height either way: a cliff stands on it, beyond its copy's place. */
 export function reliefReach(relief: Float32Array): number {
   let most = 0;

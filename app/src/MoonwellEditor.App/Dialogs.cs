@@ -23,4 +23,19 @@ internal sealed class Dialogs(Form window) : IDialogs
         };
         return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileName : null;
     });
+
+    // A folder map is called as an archive is, as World Editor calls those it saves.
+    public MapPlace? AskNewMap(string text) => window.Invoke(() =>
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = text,
+            Filter = $"{Texts.NewArchive}|*.w3x|{Texts.NewFolder}|*.w3x",
+            DefaultExt = "w3x",
+            RestoreDirectory = true,
+        };
+        return dialog.ShowDialog(window) == DialogResult.OK
+            ? new MapPlace(dialog.FileName, Folder: dialog.FilterIndex == 2)
+            : null;
+    });
 }

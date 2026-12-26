@@ -1,20 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { triggerOf } from "../scripts/testing.ts";
-import { parameterAt, spotOf } from "./functions.ts";
-import { blockOf, functionOf, parameterOf } from "./testing.ts";
+import { functionWith, spotOf } from "./functions.ts";
+import { blockOf, functionOf } from "./testing.ts";
 
-const inner = parameterOf("1/c1/p0/p0", { value: "udg_Hero" });
-const outer = parameterOf("1/c1/p0", {
-  value: "GetUnitLoc",
-  function: functionOf("1/c1/p0", "Position", { kind: "call", parameters: [inner] }),
-});
-const index = parameterOf("2/p0/i", { value: "3" });
 const kill = functionOf("1/c0", "Kill");
-const move = functionOf("1/c1", "Move", { parameters: [outer] });
+const move = functionOf("1/c1", "Move");
 const loop = functionOf("1", "Loop", { blocks: [blockOf(0, "Loop - Actions", [kill, move])] });
 const trigger = triggerOf(1, {
   events: [functionOf("0", "Start", { kind: "event" })],
-  actions: [loop, functionOf("2", "Set", { parameters: [parameterOf("2/p0", { index })] })],
+  actions: [loop, functionOf("2", "Set")],
 });
 
 describe("a function's spot", () => {
@@ -37,11 +31,10 @@ describe("a function's spot", () => {
   });
 });
 
-describe("a parameter", () => {
-  it("is found in a block, in another's function, and as an index", () => {
-    expect(parameterAt(trigger, "1/c1/p0")).toBe(outer);
-    expect(parameterAt(trigger, "1/c1/p0/p0")).toBe(inner);
-    expect(parameterAt(trigger, "2/p0/i")).toBe(index);
-    expect(parameterAt(trigger, "9/p0")).toBeNull();
+describe("a function with an id", () => {
+  it("is found wherever it is, also in a block", () => {
+    expect(functionWith(trigger, loop.id)).toBe(loop);
+    expect(functionWith(trigger, move.id)).toBe(move);
+    expect(functionWith(trigger, -1)).toBeNull();
   });
 });

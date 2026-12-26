@@ -1,32 +1,29 @@
 <script lang="ts">
 /** The maps opened last, the latest first. One that is gone stays until the user takes it off. */
 import X from "@lucide/svelte/icons/x";
-import { errorText, part, type RecentMap } from "../bridge/index.ts";
+import { errorText, type RecentMap } from "../bridge/index.ts";
 import { Dialog, DialogButton, t } from "../controls/index.ts";
 import { placeOf } from "./names.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
 let { shell }: { shell: EditorShell } = $props();
 
-const messages = part("settings");
-let maps = $state.raw<RecentMap[] | null>(null);
+const { maps } = $derived(shell.recent);
 // The map that is gone, while the dialog asks whether to take it off.
 let gone = $state.raw<RecentMap | null>(null);
 
-messages.recentMaps().then(
-  (known) => (maps = known),
-  () => (maps = []),
-);
+// svelte-ignore state_referenced_locally
+void shell.recent.load();
 
 function open(map: RecentMap): void {
   if (map.found) void shell.session.open(map.path);
   else gone = map;
 }
 
-async function forget({ path }: RecentMap): Promise<void> {
+async function forget(map: RecentMap): Promise<void> {
   gone = null;
   try {
-    maps = await messages.forgetMap({ path });
+    await shell.recent.forget(map);
   } catch (error) {
     shell.say(errorText(error), { warn: true });
   }

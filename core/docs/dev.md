@@ -15,9 +15,10 @@ file is the list of what a module may use.
 | Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
 | Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
-| Terrain | The open map's terrain and placed things, and the scene the page draws | Session, Objects (to read), Terrain rules, Map script, Files |
+| Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
+| Play | The open map played in the game, as a copy of it | Session, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
 
 Every module also uses the bridge, for its messages.
@@ -27,9 +28,9 @@ browser.
 
 ## A subject
 
-What the editor does is split into subjects: the open map itself (`map`), its objects (`objects`), its terrain (`terrain`), its
-triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), the
-window (`window`), and the terminal's shells (`terminal`). Each is one class that derives from `Subject` in its own module, and
+What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
+terrain (`terrain`), its triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), the
+window (`window`), the terminal's shells (`terminal`), and the map played in the game (`play`). Each is one class that derives from `Subject` in its own module, and
 lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
@@ -86,6 +87,18 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   has started; its end (`terminal.exit`) comes after all it printed.
 - **No shell outlives what shows it.** A page that starts sends `terminal.closeAll`, as it has no tabs for the shells of the page
   before it. The rest end with the core.
+
+## Playing the map
+
+`play.start` writes a copy of the open map with the edits that are not saved (`OpenMap.Copy`), and starts the game with it.
+
+- **The copy is an archive in the computer's folder for temporary files.** The game shows its menu for a map that is a folder
+  (3.0.1), and waits for ever with one whose path has more than 173 characters. A map with no picture for the minimap gets a
+  black one, as the game ends without.
+- **It is started with no window mode.** The game would keep it as the player's own.
+- **One game at a time.** It keeps its map open, and two get in each other's way. So one that the editor started ends when the map
+  is played again, and one that it did not start is left alone and the map not played.
+- **The game goes on when the editor closes.** The tests hand over a game of their own (`EditorHost.Warcraft`).
 
 ## The open map
 
@@ -185,6 +198,12 @@ type in it. `TerrainPart` tells the other parts, but not while another region ha
 Things stay on the map. What would be placed off it is left out, a thing that is moved stops at the edge, and things that are
 turned together all move back alike. One that is off the map already goes no further off it.
 
+Things take up room (`Body`), as in World Editor (mdlsvensson, 2026-12-25): a building, a doodad or a destructable the cells of its
+pathing texture, a unit its circle. `Crowding` finds what one would stand in. What would be placed or pasted there is left out, and
+to move or turn something into another is refused (`TerrainError.Taken`), unless the page says that they may overlap. What stands in
+something already can be moved on. Numbers typed as a place are taken as they are. The page has the same rule in `terrain/room.ts`,
+to show it before it asks: change both.
+
 A thing can name an item table, a random group or, as a waygate, a region. The edit that removes one of those takes it from the
 things too, so none names what is not there: the script would not take such a thing. In another map their numbers mean something
 else. What is pasted there names only what is the very same in both maps, as in two versions of one. Any other waygate leads
@@ -201,7 +220,7 @@ the edits and the page know the ones of `PlayerRules`.
 A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. What needs all that
 such a file holds is refused too: the minimap's marks are made from the units, and a smaller map takes off what falls outside.
 So is what an older map's file has no room for, as a save would leave it out: a skin before 1.32, a camera's local angles before
-1.31, an item table or a random group in an info older than those. What is pasted there has its type's own skin.
+1.31, a doodad's tilt before 2.0.4, an item table or a random group in an info older than those. What is pasted there has its type's own skin.
 
 Until World Editor 3.0 the cameras' file does not say which of two layouts it has, so `CamerasFile` goes by the map's info. In the
 wrong one a camera can still be read, with the first letters of its name as angles.
@@ -218,7 +237,21 @@ since that number, as it is now: the bytes of a part of the ground, the cliffs a
 another way. When the ground is of another size or has other tiles, it gives a whole scene. `DrawnMap` in the tests is such a
 page, and checks that it ends up with what a new page would read.
 
-What the page sends bit by bit, as a brush's stroke, is one edit: `OpenMap.Do` joins those with the same key.
+What the page sends bit by bit, as a brush's stroke or things placed in one drag, is one edit: `OpenMap.Do` joins those with the same key.
+
+## A new map
+
+`NewMapSubject` makes a map and gives its path; the page then opens it as any other. `NewMaps/` has two blank maps that World
+Editor 3.0.1 saved, one with a JASS script and one with Lua. `NewMap` gives a copy of one the ground, the size and the tileset
+asked for, through the same `TerrainEdit` as every other edit, so the script, the pathing and the info follow as in a save.
+`MapCopy` writes it beside its place first, so what fails leaves nothing behind.
+
+It has World Editor's margins, flags, heights and water, and is no melee map where no town can be at the start location. The tests
+compare it with maps that World Editor made (`tests/fixtures/we-new-maps`), file by file. Only what goes by chance differs, and the
+minimap's picture, which is the ground's or the water's mean colour.
+
+The user says where it goes in a dialog of the system's (`IDialogs.AskNewMap`), which asks before a map is replaced. Without one, as
+in the development host, the page sends a path, and a map that is there already is never replaced.
 
 ## The map's script
 

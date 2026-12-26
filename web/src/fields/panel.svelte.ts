@@ -239,6 +239,17 @@ export class FieldPanel {
     return this.set(changed.map((field) => ({ field, value: null })));
   }
 
+  /** Whether the item selected has something to put back. */
+  get canReset(): boolean {
+    return this.editable && this.selected !== null && isChanged(this.selected);
+  }
+
+  /** Puts the item selected back to the standard, and says why when that was refused. */
+  readonly resetSelected = async (): Promise<void> => {
+    const refused = this.selected && (await this.reset(this.selected));
+    if (refused) this.#say(refused, { warn: true });
+  };
+
   /** Copies the value of an item, for `paste` and as a text for other programs. There is no cut. */
   copy(item: Item): void {
     this.#copied = item;
@@ -286,11 +297,9 @@ export class FieldPanel {
         "line",
         {
           name: t("fields.reset"),
-          off: !this.editable || !isChanged(item),
-          run: async () => {
-            const refused = await this.reset(item);
-            if (refused !== null) this.#say(refused, { warn: true });
-          },
+          note: this.#shell.keyOf("resetField"),
+          off: !this.canReset,
+          run: this.resetSelected,
         },
         "line",
         {

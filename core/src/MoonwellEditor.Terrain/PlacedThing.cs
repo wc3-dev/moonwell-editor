@@ -64,6 +64,7 @@ public enum ThingKind
 /// The facing that the map has for a doodad or a destructable which faces another way, in radians: its type's own, or the
 /// nearest quarter. Null for all others.
 /// </param>
+/// <param name="Body">The room it takes up; null for a thing that others can stand in.</param>
 public sealed record PlacedThing(
     int Number,
     ThingKind Kind,
@@ -91,7 +92,8 @@ public sealed record PlacedThing(
     GroundPicture? Under = null,
     float Circle = 0f,
     float Scale = 1f,
-    float? FileFacing = null);
+    float? FileFacing = null,
+    Body? Body = null);
 
 /// <summary>A picture that lies on the ground, whatever its shape, with its middle under what it belongs to.</summary>
 /// <param name="Texture">The picture's path; outside Classic its <c>_diffuse</c> file, which has two more beside it, if there is one.</param>

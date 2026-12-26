@@ -91,8 +91,8 @@ internal sealed class EditedMap : IDisposable
     public T Do<T>(Func<TerrainEdit, T> make) => Terrain.Do(make);
 
     /// <summary>Places a thing and gives its number.</summary>
-    public int Place(ThingKind kind, string type, float x, float y, int owner = 0) =>
-        Do(edit => ThingEdits.Place(edit, new PlaceArgs(kind, type, owner, [new PlaceSpot(x, y, Variation: 0)])))[0];
+    public int Place(ThingKind kind, string type, float x, float y, int owner = 0, bool overlap = false) =>
+        Do(edit => ThingEdits.Place(edit, new PlaceArgs(kind, type, owner, [new PlaceSpot(x, y, Variation: 0)], overlap)))[0];
 
     /// <summary>Where a thing's file has it.</summary>
     public (float X, float Y) PlaceOf(int number)

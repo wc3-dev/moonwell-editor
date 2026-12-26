@@ -8,12 +8,12 @@ namespace MoonwellEditor.Files.Game;
 /// the game's, from the Warcraft III install's storage. Icons go to the page as PNG, the others as the bytes the files hold.
 /// The install is the one the game data is read from (<see cref="Use"/>).
 /// </summary>
-/// <param name="map">Gives the open map; it may be called on any thread.</param>
-public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
+public sealed class GameAssets : IDisposable, IGameFiles
 {
     // The icons decoded lately; the tree asks for the same few hundred again and again.
     private const int IconsKept = 4000;
 
+    private readonly Func<IMapStore?> _map;
     private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     // An install put aside for another stays open until the end: a request may still be reading it.
@@ -28,6 +28,17 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
     // By mode and path as asked. Another map or install gets a new one, so an icon still being read for the old one is not
     // kept for it.
     private volatile ConcurrentDictionary<string, byte[]?> _icons = NoIcons();
+
+    /// <summary>The assets, of no install yet.</summary>
+    /// <param name="map">Gives the open map; it may be called on any thread.</param>
+    public GameAssets(Func<IMapStore?> map)
+    {
+        _map = map;
+        Game = new GameAlone(this);
+    }
+
+    /// <summary>The game's files alone, for what has nothing to do with the open map.</summary>
+    public IGameFiles Game { get; }
 
     /// <summary>
     /// Ends once the first install is open, or there is none (<see cref="UseNone"/>). Awaiting it never throws.
@@ -61,11 +72,11 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
 
     /// <inheritdoc/>
     public byte[]? File(string path, GraphicsMode mode = GraphicsMode.De, string? tileset = null) =>
-        FromMap(path) ?? (_files is { } files && Stored(files, path, mode, tileset) is { } found ? files.Storage.Read(found) : null);
+        FromMap(path) ?? Game.File(path, mode, tileset);
 
     /// <inheritdoc/>
     public bool Has(string path, GraphicsMode mode, string? tileset = null) =>
-        FromMap(path) != null || (_files is { } files && Stored(files, path, mode, tileset) != null);
+        FromMap(path) != null || Game.Has(path, mode, tileset);
 
     // The same, or a file only other modes have: the data gives the Priest an icon there, which a list shows in any mode.
     private byte[]? FileOfAny(string path, GraphicsMode mode) => FromMap(path) ?? _files?.Read(path, mode.Key());
@@ -212,7 +223,7 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
     // The map's own file of that path, with either slash (imports are named war3mapImported\x.blp and the like).
     private byte[]? FromMap(string path)
     {
-        if (map() is not { } store)
+        if (_map() is not { } store)
         {
             return null;
         }
@@ -227,5 +238,20 @@ public sealed class GameAssets(Func<IMapStore?> map) : IDisposable, IGameFiles
             // An import there but not readable (a protected map's bogus entry) is as good as none: the game's is next.
             return null;
         }
+    }
+
+    private sealed class GameAlone(GameAssets assets) : IGameFiles
+    {
+        public byte[]? File(string path, GraphicsMode mode, string? tileset = null) =>
+            assets._files is { } files && Stored(files, path, mode, tileset) is { } found ? files.Storage.Read(found) : null;
+
+        public bool Has(string path, GraphicsMode mode, string? tileset = null) =>
+            assets._files is { } files && Stored(files, path, mode, tileset) != null;
+
+        public bool IsMaps(string path) => false;
+
+        public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => assets.List(folder, extension, mode);
+
+        public IReadOnlyList<MetaRow>? Table(string path) => assets.Table(path);
     }
 }

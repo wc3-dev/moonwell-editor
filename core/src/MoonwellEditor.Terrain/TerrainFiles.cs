@@ -55,6 +55,9 @@ internal sealed record TerrainFiles(
     /// <summary>Whether what is placed has a skin in the map's files, as it has since 1.32.</summary>
     public bool Skins => HaveSkins(Doodads, Units, Info);
 
+    /// <summary>Whether a doodad or a destructable has a pitch and a roll in the map's file, as it has since 2.0.4.</summary>
+    public bool Tilts => Doodads?.FormatVersion >= MapWidgetsFormatVersion.v12;
+
     /// <summary>Whether a camera has a local pitch, yaw and roll in the map's files, as it has since 1.31.</summary>
     public bool LocalAngles => Cameras?.UseNewFormat ?? CamerasFile.HasLocalAngles(Info);
 

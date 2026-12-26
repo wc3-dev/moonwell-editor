@@ -59,12 +59,12 @@ A file the editor writes has a `$schema` line, which gives Rider and VS Code sug
 editor writes the schema to `.moonwell\schemas\theme.schema.json` at every start, so it matches the version you have.
 Keep the line.
 
-| Key       | Required | What it is                                                                                                                                                                                                   |
-| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `$schema` | no       | Where the schema is, for suggestions in the program you edit in. The editor ignores it.                                                                                                                      |
-| `name`    | yes      | The name Settings shows.                                                                                                                                                                                     |
-| `type`    | yes      | `"dark"` or `"light"`. Sets the header's shading, the scroll bars and number boxes, the defaults for colours left out, and the code theme used when none is chosen (Dark Plus, or Light Plus for `"light"`). |
-| `colors`  | yes      | The colours, below.                                                                                                                                                                                          |
+| Key       | Required | What it is                                                                                                                                                                                                    |
+| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `$schema` | no       | Where the schema is, for suggestions in the program you edit in. The editor ignores it.                                                                                                                       |
+| `name`    | yes      | The name Settings shows.                                                                                                                                                                                      |
+| `type`    | yes      | `"dark"` or `"light"`. Sets the top bar's shading, the scroll bars and number boxes, the defaults for colours left out, and the code theme used when none is chosen (Dark Plus, or Light Plus for `"light"`). |
+| `colors`  | yes      | The colours, below.                                                                                                                                                                                           |
 
 ## Colour values
 
@@ -94,7 +94,7 @@ amount is given in brackets.
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `background.base`      | **Required.** The theme's deepest background: the trigger cards' bodies, and text on the accent colour. The gaps and fields are worked out from it. | none                                                                                            |
 | `background.panel`     | **Required.** The panels, and the window's frame.                                                                                                   | none                                                                                            |
-| `background.gutter`    | The gaps between panels, the title bar and the status bar.                                                                                          | `background.base`, 22% toward black (light: 7%)                                                 |
+| `background.gutter`    | The gaps between panels, the top bar and the status bar.                                                                                            | `background.base`, 22% toward black (light: 7%)                                                 |
 | `background.raised`    | Rows, headers, cards and buttons inside a panel; the trigger canvas.                                                                                | `background.panel`, 9% toward `text.normal`                                                     |
 | `background.hover`     | Under the pointer.                                                                                                                                  | `background.raised`                                                                             |
 | `background.field`     | Text boxes, dropdowns and checkboxes.                                                                                                               | `background.base`, 30% toward black (light: 3%)                                                 |

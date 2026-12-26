@@ -1,10 +1,15 @@
-import { part, type SetCameraArgs, type SetRegionArgs } from "../bridge/index.ts";
+import {
+  part,
+  type SetCameraArgs,
+  type SetRegionArgs,
+  type SetRegionsArgs,
+} from "../bridge/index.ts";
 import { aimOf, viewThrough } from "./aim.ts";
 import type { Kit } from "./kit.ts";
 
 const messages = part("terrain");
 
-/** What the user does with the region or camera chosen. */
+/** What the user does with the regions or the camera chosen. */
 export class MarkActions {
   readonly #kit: Kit;
 
@@ -17,6 +22,13 @@ export class MarkActions {
     const { chosen, edit } = this.#kit;
     const number = chosen.region?.number;
     return number !== undefined && edit(() => messages.setRegion({ number, ...values }));
+  }
+
+  /** Gives all the regions chosen some values, as one undo. */
+  async setRegions(values: Pick<SetRegionsArgs, "color" | "weather" | "sound">): Promise<boolean> {
+    const { chosen, edit } = this.#kit;
+    const numbers = chosen.regions.map(({ number }) => number);
+    return numbers.length > 0 && edit(() => messages.setRegions({ numbers, ...values }));
   }
 
   /** The same for the camera. */
@@ -44,12 +56,10 @@ export class MarkActions {
 
   readonly remove = (): void => {
     const { chosen, send } = this.#kit;
-    const { region, camera } = chosen;
-    if (!region && !camera) return;
-    const [regions, cameras] = [region, camera].map((mark) => (mark ? [mark.number] : [])) as [
-      number[],
-      number[],
-    ];
+    const [regions, cameras] = (["region", "camera"] as const).map((of) =>
+      chosen.marks.filter(({ kind }) => kind === of).map(({ number }) => number),
+    ) as [number[], number[]];
+    if (regions.length + cameras.length === 0) return;
     void send(() => messages.removeMarks({ regions, cameras }));
   };
 }

@@ -33,7 +33,7 @@ describe("the menu of a right click on the map", () => {
     const menu = await click(1);
     expect(chosen.numbers).toEqual([1]);
     expect(named(menu)).toEqual([
-      "Properties…",
+      "Properties",
       "Place more of these",
       "Choose all of this type",
       "Show in the Object Editor",
@@ -43,9 +43,9 @@ describe("the menu of a right click on the map", () => {
       "Delete",
     ]);
     chosen.choose([1, 2]);
-    run(await click(2), "Properties…");
+    run(await click(2), "Properties");
     expect(chosen.numbers).toEqual([1, 2]);
-    expect(desk.editor.dialog).toBe("properties");
+    expect(desk.editor.asksValues).toBe(true);
   });
 
   it("goes to the thing's object when it has one", async () => {

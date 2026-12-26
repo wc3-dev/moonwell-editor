@@ -1,10 +1,8 @@
 /** Draws lines in plain colours, whatever the light: what the editor adds to the map to work on it. */
 import type { mat4 } from "gl-matrix";
 import { canvasGlsl } from "./canvas.ts";
+import type { Rgb } from "./color.ts";
 import { program } from "./program.ts";
-
-/** Red, green and blue, from 0 to 1. */
-export type Rgb = readonly [red: number, green: number, blue: number];
 
 /** How many numbers a corner has: its place and its colour. */
 const cornerFloats = 6;

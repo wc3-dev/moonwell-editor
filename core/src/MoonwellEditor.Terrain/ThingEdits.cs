@@ -27,7 +27,12 @@ public sealed record PlaceSpot(
 /// <param name="Spots">
 /// Where they go; none is placed off the map. A player has one start location, so that one moves to the first.
 /// </param>
-public sealed record PlaceArgs(ThingKind Kind, string TypeId, int Owner, IReadOnlyList<PlaceSpot> Spots);
+/// <param name="Overlap">Whether they may stand in others; else those that would are left out.</param>
+/// <param name="Trail">
+/// The number of the drag that they are a part of, another one for each: its parts are one edit. Null for a part of none.
+/// </param>
+public sealed record PlaceArgs(
+    ThingKind Kind, string TypeId, int Owner, IReadOnlyList<PlaceSpot> Spots, bool Overlap = false, long? Trail = null);
 
 /// <summary>Placed things.</summary>
 /// <param name="Numbers">Their numbers.</param>
@@ -41,13 +46,30 @@ public sealed record ThingSpot(int Number, float X, float Y);
 
 /// <summary>Things to move.</summary>
 /// <param name="Things">Each with its new place; one asked off the map stops at its edge.</param>
-public sealed record MoveArgs(IReadOnlyList<ThingSpot> Things);
+/// <param name="Overlap">Whether they may come to stand in others; else that is refused.</param>
+public sealed record MoveArgs(IReadOnlyList<ThingSpot> Things, bool Overlap = false);
+
+/// <summary>What things are turned about.</summary>
+public enum TurnAxis
+{
+    /// <summary>The line up through them: they face another way.</summary>
+    Up,
+
+    /// <summary>The line to the east: they tilt north or south.</summary>
+    East,
+
+    /// <summary>The line to the north: they tilt east or west.</summary>
+    North,
+}
 
 /// <summary>Things to turn.</summary>
 /// <param name="Numbers">Their numbers.</param>
-/// <param name="Degrees">How far, counter-clockwise.</param>
-/// <param name="Together">Whether they turn about their middle, else each where it stands.</param>
-public sealed record TurnArgs(IReadOnlyList<int> Numbers, float Degrees, bool Together);
+/// <param name="Degrees">How far, counter-clockwise for who looks against the line they turn about.</param>
+/// <param name="Together">Whether they turn about their middle, else each where it stands. They tilt each where it stands.</param>
+/// <param name="About">What they turn about. Only doodads and destructables tilt; units and items among them stay as they are.</param>
+/// <param name="Overlap">Whether they may come to stand in others; else that is refused.</param>
+public sealed record TurnArgs(
+    IReadOnlyList<int> Numbers, float Degrees, bool Together, TurnAxis About = TurnAxis.Up, bool Overlap = false);
 
 /// <summary>Things to turn or mirror about their middle.</summary>
 /// <param name="Numbers">Their numbers.</param>
@@ -98,7 +120,10 @@ internal static class ThingEdits
     // What a file says of a thing that is in no group.
     private const uint NoGroup = uint.MaxValue;
 
-    /// <summary>Places things, and gives their numbers. What would be off the map is left out.</summary>
+    /// <summary>
+    /// Places things, and gives their numbers. What would be off the map is left out, and what would stand in something, one of
+    /// the others too.
+    /// </summary>
     public static IReadOnlyList<int> Place(TerrainEdit edit, PlaceArgs args)
     {
         var state = edit.State;
@@ -107,7 +132,7 @@ internal static class ThingEdits
         if (args.Kind == ThingKind.StartLocation && args.Spots.Count > 0
             && state.StartOf(args.Owner) is { } start)
         {
-            Move(edit, [new ThingSpot(start, args.Spots[0].X, args.Spots[0].Y)]);
+            Move(edit, new MoveArgs([new ThingSpot(start, args.Spots[0].X, args.Spots[0].Y)]));
             return [start];
         }
 
@@ -119,16 +144,25 @@ internal static class ThingEdits
         var ground = state.NeedGround();
         var creation = state.NextCreation(args.Kind is ThingKind.Doodad or ThingKind.Destructable);
         var numbers = new List<int>();
+        var there = args.Overlap ? null : new Crowding(state, [.. args.Spots.Select(spot => new Vector2(spot.X, spot.Y))]);
         foreach (var spot in args.Spots.Take(args.Kind == ThingKind.StartLocation ? 1 : args.Spots.Count))
         {
             var thing = New(args.Kind, args.TypeId, args.Owner, spot, types);
             var at = types.Snapped(thing, new Vector2(spot.X, spot.Y));
-            if (ground.Has(at))
+            if (!ground.Has(at))
             {
-                thing.CreationNumber = creation++;
-                thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y));
-                numbers.Add(edit.Add(thing));
+                continue;
             }
+
+            thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y));
+            if (there?.Under(thing).Any() == true)
+            {
+                continue;
+            }
+
+            thing.CreationNumber = creation++;
+            numbers.Add(edit.Add(thing));
+            there?.Add(numbers[^1], thing);
         }
 
         return numbers;
@@ -155,18 +189,28 @@ internal static class ThingEdits
     }
 
     /// <summary>Moves things, each to its place on the ground there; one whose height is fixed keeps it over the ground.</summary>
-    public static void Move(TerrainEdit edit, IReadOnlyList<ThingSpot> things)
+    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>.</exception>
+    public static void Move(TerrainEdit edit, MoveArgs args) => InRoom(edit, args.Things.Select(thing => thing.Number), args.Overlap, () =>
     {
-        foreach (var (number, x, y) in things)
+        foreach (var (number, x, y) in args.Things)
         {
             Each(edit, [number], thing => thing.Position = Stood(edit, thing, new Vector2(x, y)));
         }
-    }
+    });
 
-    /// <summary>Turns things, each where it stands or all about their middle.</summary>
-    public static void Turn(TerrainEdit edit, TurnArgs args)
+    /// <summary>Turns things, each where it stands or all about their middle, or tilts them.</summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="TerrainError.Taken"/>, or <see cref="TerrainError.TerrainFile"/>: the map's file has no room for a tilt.
+    /// </exception>
+    public static void Turn(TerrainEdit edit, TurnArgs args) => InRoom(edit, args.Numbers, args.Overlap, () =>
     {
         float Facing(float facing) => Arrangements.Turned(facing + (args.Degrees * Degree));
+        if (args.About != TurnAxis.Up)
+        {
+            Tilts.Tilt(edit, args.Numbers, args.About, args.Degrees * Degree);
+            return;
+        }
+
         if (args.Together)
         {
             var by = Matrix3x2.CreateRotation(args.Degrees * Degree);
@@ -176,11 +220,12 @@ internal static class ThingEdits
         {
             Each(edit, args.Numbers, thing => thing.Rotation = Facing(thing.Rotation));
         }
-    }
+    });
 
     /// <summary>Turns things a quarter or mirrors them, about their middle.</summary>
-    public static void Arrange(TerrainEdit edit, ArrangeArgs args) => AboutMiddle(
-        edit, args.Numbers, away => Arrangements.Of(away, args.How), facing => Arrangements.Of(facing, args.How));
+    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>.</exception>
+    public static void Arrange(TerrainEdit edit, ArrangeArgs args) => InRoom(edit, args.Numbers, false, () => AboutMiddle(
+        edit, args.Numbers, away => Arrangements.Of(away, args.How), facing => Arrangements.Of(facing, args.How)));
 
     /// <summary>Gives doodads and destructables another size.</summary>
     public static void Resize(TerrainEdit edit, ResizeArgs args) =>
@@ -311,6 +356,21 @@ internal static class ThingEdits
             var thing = Copies.Of(edit.Thing(number));
             change(thing);
             edit.Set(number, thing);
+        }
+    }
+
+    /// <summary>What is thrown when a thing would stand in another.</summary>
+    public static RefusedException Taken() => new(TerrainError.Taken, Texts.Get("terrain.taken"));
+
+    // Makes a change of where things stand, and refuses it when one comes to stand in something. Not among those that change:
+    // they keep their places to each other.
+    private static void InRoom(TerrainEdit edit, IEnumerable<int> numbers, bool overlap, Action change)
+    {
+        var before = overlap ? null : numbers.Distinct().ToDictionary(number => number, edit.Thing);
+        change();
+        if (before != null && Crowding.Came(edit.State, before))
+        {
+            throw Taken();
         }
     }
 

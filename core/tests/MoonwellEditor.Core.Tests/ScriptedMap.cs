@@ -11,6 +11,8 @@ internal sealed class ScriptedMap : IDisposable
 {
     private readonly TempMap _files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
 
+    private int _pasted;
+
     private ScriptedMap()
     {
     }
@@ -63,15 +65,16 @@ internal sealed class ScriptedMap : IDisposable
     /// <summary>Copies a placed thing.</summary>
     public Task Copy(int number) => Page.Ask("terrain.copy", new { numbers = new[] { number } });
 
-    /// <summary>Pastes what was copied, and gives the number of the first thing.</summary>
+    /// <summary>Pastes what was copied where nothing stands yet, and gives the number of the first thing.</summary>
     public async Task<int> Paste()
     {
         var parts = new { tiles = false, cliffs = false, heights = false, water = false, things = true };
-        return (await Page.Ask("terrain.paste", new { x = 0, y = 0, parts }))[0].GetInt32();
+        return (await Page.Ask("terrain.paste", new { x = 256 * ++_pasted, y = 0, parts }))[0].GetInt32();
     }
 
     /// <summary>The properties of a placed thing.</summary>
-    public Task<JsonElement> Properties(int number) => Page.Ask("terrain.properties", new { number });
+    public async Task<JsonElement> Properties(int number) =>
+        (await Page.Ask("terrain.properties", new { numbers = new[] { number } })).GetProperty("shown");
 
     /// <summary>Gives the map other item tables and random groups.</summary>
     public Task Tables(object[]? items = null, object[]? groups = null) =>

@@ -36,7 +36,7 @@ describe("the tree", () => {
 
   it("shows the cards of the category that what is selected is in", async () => {
     const { map } = await showCards();
-    screen.getByTitle("Unit - Kill Unit");
+    within(screen.getByRole("group", { name: "Kill Unit" })).getByTitle("Unit - Kill Unit");
     expect(map.asked("cards")).toEqual([{ category: 1 }]);
     await fireEvent.click(await rowOf("Note"));
     await aMoment();
@@ -89,7 +89,7 @@ describe("the tree", () => {
 
   it("is as the user left it when the page comes back, and anew for another map", async () => {
     const { map, subject } = await showCards();
-    const { editor } = subject.page.view.props as { editor: { item: { name: string } } };
+    const { editor } = subject.page.stage.props as { editor: { item: { name: string } } };
     map.open("A");
     await waitFor(() => expect(editor.item?.name).toBe("Start"));
     map.open("B");
@@ -218,24 +218,44 @@ describe("renaming", () => {
 });
 
 describe("the keys that make things", () => {
-  it("make a trigger, and ask what to add to the one selected", async () => {
+  it("make a trigger, and ask on the shelf what to add to the one selected", async () => {
     const { map, command } = await showTriggers();
     expect(command("newEvent").ready?.()).toBe(false);
     await fireEvent.click(await rowOf("Start"));
     await screen.findByRole("group", { name: "Start" });
     for (const [id, title] of [
-      ["newEvent", "New Event"],
-      ["newCondition", "New Condition"],
-      ["newAction", "New Action"],
+      ["newEvent", "Events"],
+      ["newCondition", "Conditions"],
+      ["newAction", "Actions"],
     ] as const) {
       expect(command(id).ready?.()).toBe(true);
       command(id).run();
-      const dialog = await screen.findByRole("dialog", { name: title });
-      await fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await screen.findByRole("listbox", { name: title });
+      const box = screen.getByRole("textbox", { name: "Filter functions" });
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      box.blur();
     }
     await command("newTrigger").run();
-    expect(map.asked("add")).toEqual([{ kind: "trigger", parent: 1 }]);
+    await command("newComment").run();
+    expect(map.asked("add")).toEqual([
+      { kind: "trigger", parent: 1 },
+      { kind: "comment", parent: 1 },
+    ]);
+  });
+
+  it("switch the trigger or script selected on and off, as its card does", async () => {
+    const { map, command } = await showCards();
+    await fireEvent.click(await rowOf("Start"));
+    await command("enableTrigger").run();
+    await command("initiallyOn").run();
+    expect(map.asked("setOptions")).toEqual([
+      { id: 2, options: { enabled: false } },
+      { id: 2, options: { initiallyOn: false } },
+    ]);
+    for (const name of ["Setup", "Variable_001"]) {
+      await fireEvent.click(await rowOf(name));
+      expect(command("enableTrigger").ready?.(), name).toBe(false);
+    }
   });
 
   it("do nothing for what has no events, nor when the triggers cannot be edited", async () => {
@@ -248,6 +268,7 @@ describe("the keys that make things", () => {
     const locked = await showCards({}, { problem: "They cannot be read." });
     expect(locked.command("newAction").ready?.()).toBe(false);
     expect(locked.command("newTrigger").ready?.()).toBe(false);
+    expect(locked.command("enableTrigger").ready?.()).toBe(false);
   });
 });
 
@@ -435,7 +456,7 @@ describe("the page", () => {
     await screen.findByText("Point to Warcraft III first.");
   });
 
-  it("counts what is changed for the save's list", async () => {
+  it("says that they are changed while they are", async () => {
     const { subject } = await showTriggers();
     const state = (changes: number) => ({
       dirty: changes > 0,
@@ -444,7 +465,7 @@ describe("the page", () => {
       parts: { triggers: { version: 1, changes } },
     });
     const texts = [0, 1, 3].map((changes) => subject.changed?.(state(changes)));
-    expect(texts).toEqual(["", "1 item in the triggers", "3 items in the triggers"]);
+    expect(texts).toEqual(["", "Triggers", "Triggers"]);
   });
 
   it("shows no more once it is gone, and sends what was typed on it", async () => {

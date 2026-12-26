@@ -147,6 +147,22 @@ export function byteTexture(
   return texture;
 }
 
+/** A texture of whole numbers up to 65535, four a texel, read with texelFetch. */
+export function numberTexture(
+  gl: WebGL2RenderingContext,
+  width: number,
+  height: number,
+  values: Uint16Array,
+): WebGLTexture {
+  const texture = gl.createTexture();
+  const [inside, format, type] = [gl.RGBA16UI, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT];
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, inside, width, height, 0, format, type, values);
+  nearest(gl);
+  return texture;
+}
+
 /** A 1 by 1 texture of one colour, for a texture still loading or missing. */
 export function plainTexture(
   gl: WebGL2RenderingContext,

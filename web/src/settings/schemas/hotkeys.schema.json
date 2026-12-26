@@ -89,13 +89,61 @@
       "default": ["/", "Shift+/"],
       "description": "Turn the things chosen on the map"
     },
+    "turnThingBack": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["*", "Shift+*"],
+      "description": "Turn the things chosen on the map the other way"
+    },
+    "quarterLeft": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+/"],
+      "description": "Turn what is chosen or pasted a quarter left, about its middle"
+    },
+    "quarterRight": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+*"],
+      "description": "Turn what is chosen or pasted a quarter right, about its middle"
+    },
+    "mirrorLeftRight": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+-"],
+      "description": "Mirror what is chosen or pasted left and right"
+    },
+    "mirrorUpDown": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl++"],
+      "description": "Mirror what is chosen or pasted up and down"
+    },
     "selectThings": {
       "type": "array",
       "items": {
         "type": "string"
       },
       "default": ["Space"],
-      "description": "Choose things on the map (the Terrain Editor's Select tools)"
+      "description": "Choose things on the map (the Terrain Editor's Select tool)"
+    },
+    "selectArea": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+Space"],
+      "description": "Choose an area of the map with all in it (the Terrain Editor's Select Area tool)"
     },
     "terrainTools": {
       "type": "array",
@@ -145,6 +193,22 @@
       "default": ["Ctrl+A"],
       "description": "Choose everything on the map"
     },
+    "placeMore": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+P"],
+      "description": "Place more of what is chosen on the map"
+    },
+    "showThingObject": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+F1"],
+      "description": "Show what is chosen on the map in the Object Editor"
+    },
     "cutThings": {
       "type": "array",
       "items": {
@@ -159,7 +223,7 @@
         "type": "string"
       },
       "default": ["Enter"],
-      "description": "Properties of the things chosen on the map"
+      "description": "Go to the values of what is chosen on the map"
     },
     "raiseThing": {
       "type": "array",
@@ -193,6 +257,62 @@
       "default": ["PageDown"],
       "description": "Make the doodads chosen on the map smaller"
     },
+    "brushSize1": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+1"],
+      "description": "Brush size 1"
+    },
+    "brushSize2": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+2"],
+      "description": "Brush size 2"
+    },
+    "brushSize3": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+3"],
+      "description": "Brush size 3"
+    },
+    "brushSize5": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+4"],
+      "description": "Brush size 5"
+    },
+    "brushSize8": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+5"],
+      "description": "Brush size 8"
+    },
+    "roundBrush": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+[", "Ctrl+Alt+["],
+      "description": "Round brush"
+    },
+    "squareBrush": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+]", "Ctrl+Alt+]"],
+      "description": "Square brush"
+    },
     "nextGrid": {
       "type": "array",
       "items": {
@@ -209,6 +329,254 @@
       "default": ["P"],
       "description": "The map's pathing: none, ground, naval"
     },
+    "navalPathing": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["N"],
+      "description": "Show or hide the pathing of ships"
+    },
+    "nextTerrain": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+T"],
+      "description": "The map's terrain: textured, wireframe, hidden"
+    },
+    "doodadLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+D"],
+      "description": "Show or hide the doodads and destructibles"
+    },
+    "unitLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+U"],
+      "description": "Show or hide the units, items and start locations"
+    },
+    "regionLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+R"],
+      "description": "Show or hide the regions"
+    },
+    "cameraLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+M"],
+      "description": "Show or hide the cameras"
+    },
+    "waterLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["W"],
+      "description": "Show or hide the water"
+    },
+    "shadowLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["S"],
+      "description": "Show or hide the shadows"
+    },
+    "lightLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["L"],
+      "description": "Show or hide the lighting"
+    },
+    "fogLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F"],
+      "description": "Show or hide the fog"
+    },
+    "boundsLayer": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["B"],
+      "description": "Show or hide the playable area and camera bounds"
+    },
+    "mapBounds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Map size and playable area"
+    },
+    "mapTileset": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's tileset"
+    },
+    "replaceTiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Replace tiles or cliffs"
+    },
+    "replaceThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Replace things on the map"
+    },
+    "mapHeights": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Cliff levels and heights"
+    },
+    "itemTables": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's item tables"
+    },
+    "randomGroups": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "The map's random groups"
+    },
+    "makeMinimap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Make the minimap picture anew"
+    },
+    "play": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+F9"],
+      "description": "Play the map as it is now in Warcraft III"
+    },
+    "stopGame": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Close the game that Play started"
+    },
+    "gizmo": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+G"],
+      "description": "Show or hide the gizmo on what is chosen on the map"
+    },
+    "nextChosen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["`", "Ö"],
+      "description": "Look at the next of the things chosen on the map"
+    },
+    "previousChosen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+~", "Shift+Ö"],
+      "description": "Look at the one before of the things chosen on the map"
+    },
+    "snapCamera": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+C"],
+      "description": "Give the view the game camera's distance and angles"
+    },
+    "lockCamera": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["C"],
+      "description": "Keep the view at the game camera's distance and angles, or not"
+    },
+    "limitCamera": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+B"],
+      "description": "Keep the view in the map's camera bounds, or not"
+    },
+    "letterbox": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["X"],
+      "description": "Show or hide the bars of the game's cinematics over the map"
+    },
+    "contentsPanel": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide Contents"
+    },
+    "toolsPanel": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["A"],
+      "description": "Show or hide the Shelf"
+    },
+    "inspectorPanel": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the Inspector"
+    },
     "newTrigger": {
       "type": "array",
       "items": {
@@ -216,6 +584,38 @@
       },
       "default": ["Ctrl+T"],
       "description": "New trigger"
+    },
+    "newCategory": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+G"],
+      "description": "New category"
+    },
+    "newComment": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+M"],
+      "description": "New comment"
+    },
+    "newScript": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+U"],
+      "description": "New custom script"
+    },
+    "newVariable": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+L"],
+      "description": "New variable"
     },
     "newEvent": {
       "type": "array",
@@ -241,6 +641,22 @@
       "default": ["Ctrl+R"],
       "description": "New action of the trigger selected"
     },
+    "enableTrigger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+I"],
+      "description": "Enable or disable the trigger selected"
+    },
+    "initiallyOn": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+I"],
+      "description": "Have the trigger selected be on when the game starts, or not"
+    },
     "filterFields": {
       "type": "array",
       "items": {
@@ -256,6 +672,14 @@
       },
       "default": ["Ctrl+D"],
       "description": "Show field ids"
+    },
+    "resetField": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+R"],
+      "description": "Put the field selected back to the standard"
     },
     "back": {
       "type": "array",
@@ -296,6 +720,22 @@
       },
       "default": ["Ctrl+`", "Ctrl+Ö"],
       "description": "Show or hide the terminal"
+    },
+    "console": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Show or hide the Console"
+    },
+    "newMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+N"],
+      "description": "New map"
     },
     "openFolder": {
       "type": "array",

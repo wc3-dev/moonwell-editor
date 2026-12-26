@@ -146,11 +146,7 @@ public sealed class OpenMap
 
         // Also a save that fails can have written some of what a part counts by.
         _counted.Clear();
-        var save = new SaveFiles(_files);
-        foreach (var part in Parts)
-        {
-            part.Write(save);
-        }
+        var save = ToSave();
 
         SaveReport report;
         try
@@ -171,10 +167,28 @@ public sealed class OpenMap
 
         Tell([]);
 
-        // A reason in one can come from Windows or a library, with line ends of its own.
-        var notes = save.Notes.Prepend(report.Note).Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" "));
-        return report with { Note = string.Join('\n', notes) };
+        return report with { Note = NoteOf(save.Notes.Prepend(report.Note)) };
     }
+
+    /// <summary>
+    /// What a save would write now, for a copy of the map elsewhere. Nothing is written, and its edits stay unsaved.
+    /// </summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk, so the edits do not fit the map there.
+    /// <see cref="MapError.MapFile"/>: the map cannot be read.
+    /// </exception>
+    public CopyFiles Copy()
+    {
+        _files.RefuseChanged();
+        var save = ToSave();
+        return new CopyFiles([.. save.Changes.Select(change => (change.Name, change.Bytes))], NoteOf(save.Notes));
+    }
+
+    /// <summary>
+    /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
+    /// its edits stay unsaved.
+    /// </summary>
+    public IReadOnlyList<(string Name, byte[] Bytes)> Edited() => [.. ToSave().Changes.Select(change => (change.Name, change.Bytes))];
 
     /// <summary>
     /// Where the map stands. It has unsaved edits when edits were made since it was opened or last saved and they left
@@ -185,6 +199,21 @@ public sealed class OpenMap
         var parts = Parts.ToDictionary(part => part.Name, part => new PartState(_versions[part], ChangesOf(part)));
         var dirty = _files.PartlySaved || (_history.Dirty && parts.Values.Any(part => part.Changes > 0));
         return new MapState(dirty, _history.CanUndo, _history.CanRedo, parts);
+    }
+
+    // A reason in one can come from Windows or a library, with line ends of its own.
+    private static string NoteOf(IEnumerable<string> notes) =>
+        string.Join('\n', notes.Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" ")));
+
+    private SaveFiles ToSave()
+    {
+        var save = new SaveFiles(_files);
+        foreach (var part in Parts)
+        {
+            part.Write(save);
+        }
+
+        return save;
     }
 
     private int ChangesOf(IMapPart part)
@@ -233,6 +262,11 @@ public sealed class OpenMap
             && Directory.EnumerateFiles(project.FullName, "*.csproj").Any();
     }
 }
+
+/// <summary>What a copy of the map has in place of what is on disk.</summary>
+/// <param name="Files">The files that are other ones in it.</param>
+/// <param name="Note">What the user should know, as <see cref="SaveReport.Note"/> has it.</param>
+public sealed record CopyFiles(IReadOnlyList<(string Name, byte[] Bytes)> Files, string Note);
 
 /// <summary>Where the open map stands.</summary>
 /// <param name="Dirty">True when there are edits that are not saved.</param>
