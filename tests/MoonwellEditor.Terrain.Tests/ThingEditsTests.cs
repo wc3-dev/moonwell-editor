@@ -115,7 +115,7 @@ public sealed class ThingEditsTests
         map.Do(edit => ThingEdits.Lift(edit, new LiftArgs([lifted], 50)));
         Assert.Equal((z + 50, true), (Z(lifted), map.Terrain.Properties(lifted).FixedHeight));
 
-        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 3, 128), new MapPoint(x, y));
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 3, 7), new MapPoint(x, y));
 
         Assert.True(Z(loose) > z + 60);
         Assert.Equal(z + 50, Z(lifted));
@@ -198,6 +198,75 @@ public sealed class ThingEditsTests
         Assert.True(map.Map.Undo());
         Assert.Equal(["hfoo", "hrif", "hfoo"], Types());
         Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Replace("hfoo", "zzzz", swap: false)).Code);
+    }
+
+    // As World Editor 3.0.1 does it (checked 2026-12-26): a Farm at 256, 1536 becomes a Lumber Mill at 288, 1568, and that a Farm
+    // at 320, 1600.
+    [InstallFact]
+    public void What_is_replaced_goes_to_the_grid_of_its_new_type()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var farm = map.Place(ThingKind.Unit, "hhou", x, y);
+        var footman = map.Place(ThingKind.Unit, "hfoo", x + 197, y + 7);
+        var blocker = map.Place(ThingKind.Destructable, "YTpc", x - 192, y, overlap: true);
+        void Replace(ThingKind kind, string from, string to, int number) =>
+            map.Do(edit => ThingEdits.Replace(edit, new ReplaceThingsArgs(kind, from, to, false, false, [number])));
+
+        Replace(ThingKind.Unit, "hhou", "hlum", farm);
+        Assert.Equal((x + 32, y + 32), map.PlaceOf(farm));
+        Replace(ThingKind.Unit, "hlum", "hhou", farm);
+        Assert.Equal((x + 64, y + 64), map.PlaceOf(farm));
+        Replace(ThingKind.Destructable, "YTpc", "YTpb", blocker);
+        Assert.Equal((x - 160, y + 32), map.PlaceOf(blocker));
+        Replace(ThingKind.Unit, "hfoo", "hrif", footman);
+        Assert.Equal((x + 197, y + 7), map.PlaceOf(footman));
+
+        while (map.Map.Undo())
+        {
+        }
+
+        Assert.False(map.Dirty);
+    }
+
+    // As World Editor 3.0.1 does it (checked 2026-12-26 on a Banner at 152 degrees). A Granary's pathing texture is 8 cells by 6.
+    [InstallTheory]
+    [InlineData("LSgs", 180f)]
+    [InlineData("LObr", 152f)]
+    public void A_replaced_doodad_faces_a_quarter_turn_where_its_grid_is_not_the_same_each_way(string to, float facing)
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var banner = map.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Doodad, "LOh1", 0, [new PlaceSpot(x, y, 152, Variation: 0)])))[0];
+
+        map.Do(edit => ThingEdits.Replace(edit, new ReplaceThingsArgs(ThingKind.Doodad, "LOh1", to, false, false, [banner])));
+
+        Assert.Equal(facing, map.FacingOf(banner));
+    }
+
+    [InstallFact]
+    public void A_replaced_unit_loses_the_skills_of_the_old_type_and_keeps_the_rest()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var (hero, priest) = (map.Place(ThingKind.Unit, "Hpal", x, y), map.Place(ThingKind.Unit, "hmpr", x + 192, y));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs(
+            [hero], new ThingValues(Level: 5, Items: [new HeldItem(0, "ratf")], Abilities: [new HeldAbility("AHhb", false, 2)]))));
+        map.Do(edit => Properties.Set(edit, new SetPropertiesArgs(
+            [priest], new ThingValues(Abilities: [new HeldAbility("Ahea", false, 1)]))));
+        void Replace(string from, string to) =>
+            map.Do(edit => ThingEdits.Replace(edit, new ReplaceThingsArgs(ThingKind.Unit, from, to, false, false)));
+
+        Replace("hmpr", "hsor");
+        Replace("Hpal", "Hamg");
+
+        var now = map.Terrain.Properties(hero);
+        Assert.Equal(("Hamg", 5, "ratf"), (now.TypeId, now.Level, Assert.Single(now.Items).Id));
+        Assert.Empty(now.Abilities);
+        Assert.Empty(map.Terrain.Properties(priest).Abilities);
+        Assert.True(map.Map.Undo());
+        Assert.Equal([new HeldAbility("AHhb", false, 2)], map.Terrain.Properties(hero).Abilities);
     }
 
     [InstallFact]
