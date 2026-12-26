@@ -5,33 +5,23 @@ import { Queue } from "./queue.ts";
 /** Sends some points of a stroke; gives nothing when the core refused them. */
 type Send = (points: MapPoint[]) => Promise<unknown>;
 
-type Pace = {
-  /** How far apart its points are, in the map's units. */
-  apart: number;
-  /** Whether it goes on while the mouse is still. */
-  repeats: boolean;
-};
-
-/** How often a stroke that repeats has another point, in milliseconds. */
-const every = 100;
+/** How far apart its points are, in the map's units: near enough that it passes no corner of the ground by. */
+const apart = 32;
 
 /**
- * A brush going over the ground, from the button's press to its release. It sends its points as they come.
+ * A brush going over the ground, from the button's press to its release. It sends its points as they come. Held still it does
+ * no more, as World Editor's.
  */
 export class Stroke implements Drag {
   readonly #points: Queue<MapPoint>;
-  readonly #apart: number;
-  readonly #timer: ReturnType<typeof setInterval> | undefined;
   #last: Point;
   /** Whether the mouse has been off the map since the last point. */
   #left = false;
 
-  constructor(from: Point, { apart, repeats }: Pace, send: Send) {
-    this.#points = new Queue(send, () => this.end());
-    this.#apart = apart;
+  constructor(from: Point, send: Send) {
+    this.#points = new Queue(send);
     this.#last = from;
     this.#add(from);
-    if (repeats) this.#timer = setInterval(() => this.#add(this.#last), every);
   }
 
   move({ ground }: Press): void {
@@ -41,7 +31,7 @@ export class Stroke implements Drag {
     }
     const [x, y] = this.#last;
     const [right, ahead] = [ground[0] - x, ground[1] - y];
-    const steps = Math.floor(Math.hypot(right, ahead) / this.#apart);
+    const steps = Math.floor(Math.hypot(right, ahead) / apart);
     // The browser tells of a quick mouse at places far apart, and the stroke goes over the ground between them. It does not cross
     // the map from where the mouse left it to where it comes back.
     for (let step = this.#left ? Math.max(steps, 1) : 1; step <= steps; step++) {
@@ -50,7 +40,7 @@ export class Stroke implements Drag {
     this.#left = false;
   }
 
-  readonly end = (): void => clearInterval(this.#timer);
+  readonly end = (): void => {};
   readonly drop = this.end;
 
   #add(at: Point): void {

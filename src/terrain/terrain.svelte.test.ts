@@ -6,6 +6,9 @@ import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
 import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
 import { kindsSwitched } from "./layers.ts";
 
+// jsdom has no 2D canvas to make the game's picture on.
+vi.mock("./minimap.ts", () => ({ gamePicture: () => new Uint8Array([1, 2, 3]) }));
+
 let desk: Desk;
 const open = async (given: Given = {}) => {
   desk = await openTerrain(given);
@@ -33,6 +36,43 @@ describe("what is said over the map", () => {
     answer = refused("terrainFile", "The terrain cannot be read.");
     await desk.changed({});
     expect(texts()[0]).toBe("The map could not be drawn: The terrain cannot be read.");
+  });
+});
+
+describe("the minimap of a map that is saved", () => {
+  const old = (is: boolean) => ({ answers: { "terrain.minimapIsOld": () => answered(is) } });
+  const kept = () => desk.sent.filter(([name]) => name === "keepMinimap").map(([, args]) => args);
+  const draws = () =>
+    vi.spyOn(desk.editor.view, "picture").mockResolvedValue({ width: 1024 } as ImageData);
+
+  it("is drawn anew when the map is another one, with the last edits in it", async () => {
+    await open(old(true));
+    const picture = draws();
+    const caughtUp = vi.spyOn(desk.editor.drawn, "caughtUp");
+    await desk.editor.freshenMinimap();
+    expect(kept()).toEqual([{ pixels: "AQID" }]);
+    expect(caughtUp.mock.invocationCallOrder[0]).toBeLessThan(
+      picture.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(desk.said).toEqual([]);
+  });
+
+  it("stays when the map is as it was saved, and when nothing can be drawn", async () => {
+    await open(old(false));
+    const picture = draws();
+    await desk.editor.freshenMinimap();
+    expect(picture).not.toHaveBeenCalled();
+    desk.stop();
+    await open(old(true));
+    // jsdom has no WebGL.
+    await desk.editor.freshenMinimap();
+    expect(kept()).toEqual([]);
+  });
+
+  it("is the save's to complain of when the core refuses", async () => {
+    await open({ answers: { "terrain.minimapIsOld": () => refused("terrainFile", "No.") } });
+    await expect(desk.editor.freshenMinimap()).resolves.toBeUndefined();
+    expect(desk.said).toEqual([]);
   });
 });
 

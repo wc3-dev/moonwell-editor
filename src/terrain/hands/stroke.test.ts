@@ -30,7 +30,7 @@ afterEach(() => vi.useRealTimers());
 
 describe("a stroke", () => {
   it("sends one step at a time, with the points gathered meanwhile together", async () => {
-    const stroke = new Stroke([0, 0], { apart: 32, repeats: false }, send);
+    const stroke = new Stroke([0, 0], send);
     stroke.move(at(40));
     stroke.move(at(50));
     stroke.move(at(80));
@@ -48,7 +48,7 @@ describe("a stroke", () => {
   });
 
   it("goes over the ground between two places of a quick mouse", () => {
-    const stroke = new Stroke([0, 0], { apart: 32, repeats: false }, send);
+    const stroke = new Stroke([0, 0], send);
     stroke.move(at(60, 80));
     stroke.end();
     sendTyped();
@@ -61,7 +61,7 @@ describe("a stroke", () => {
   });
 
   it("does not cross the map from where the mouse left it to where it comes back", () => {
-    const stroke = new Stroke([0, 0], { apart: 32, repeats: false }, send);
+    const stroke = new Stroke([0, 0], send);
     stroke.move(off);
     stroke.move(at(10));
     stroke.move(off);
@@ -72,19 +72,16 @@ describe("a stroke", () => {
     expect(sent.flat().map(([x]) => x)).toEqual([0, 500, 532, 564]);
   });
 
-  it("goes on while the button is held still, for a tool that repeats, until it is let go", async () => {
-    const stroke = new Stroke([5, 5], { apart: 32, repeats: true }, send);
+  it("does no more while the button is held still", async () => {
+    const stroke = new Stroke([5, 5], send);
     await taken();
-    await vi.advanceTimersByTimeAsync(100);
-    await taken();
-    expect(sent).toEqual([[[5, 5]], [[5, 5]]]);
+    await vi.advanceTimersByTimeAsync(2000);
     stroke.end();
-    await vi.advanceTimersByTimeAsync(500);
-    expect(sent).toHaveLength(2);
+    expect(sent).toEqual([[[5, 5]]]);
   });
 
   it("ends when the core refuses a step", async () => {
-    const stroke = new Stroke([0, 0], { apart: 32, repeats: true }, send);
+    const stroke = new Stroke([0, 0], send);
     stroke.move(at(64));
     await refused();
     await vi.advanceTimersByTimeAsync(500);
@@ -92,7 +89,7 @@ describe("a stroke", () => {
   });
 
   it("has what it gathered go before a save that is asked for meanwhile", async () => {
-    const stroke = new Stroke([0, 0], { apart: 32, repeats: false }, send);
+    const stroke = new Stroke([0, 0], send);
     stroke.move(at(64));
     stroke.end();
     sendTyped();

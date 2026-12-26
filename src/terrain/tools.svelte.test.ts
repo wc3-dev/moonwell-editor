@@ -7,6 +7,7 @@ const tile = (id: string, inMap: boolean): GroundTile => ({
   name: id,
   texture: "",
   inMap,
+  buildable: true,
   modes: [],
 });
 const cliff = { id: "CLdi", name: "", texture: "", groundTile: "", modes: [] };

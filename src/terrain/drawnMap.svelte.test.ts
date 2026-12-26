@@ -39,7 +39,7 @@ const raise = {
   stroke: 1,
   tool: "raise",
   points: [{ x: 0, y: 0 }],
-  brush: { shape: "circle", size: 2, strength: 64 },
+  brush: { shape: "circle", size: 2, strength: 5 },
 } as const;
 const stroke = () => messages.stroke({ ...raise, points: [...raise.points] });
 

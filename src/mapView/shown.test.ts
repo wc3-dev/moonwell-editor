@@ -113,19 +113,19 @@ describe("takeOver", () => {
     const before = groundAt(shown.terrain, 0, 0);
     const pieces = shown.scene.cliffs.length;
 
-    const brush = { shape: "circle", size: 2, strength: 64 } as const;
-    const raise = () =>
-      terrain.stroke({ stroke: 1, tool: "raise", points: [{ x: 0, y: 0 }], brush });
-    await raise();
+    const brush = { shape: "circle", size: 2, strength: 5 } as const;
+    const raise = (stroke: number) =>
+      terrain.stroke({ stroke, tool: "raise", points: [{ x: 0, y: 0 }], brush });
+    await raise(1);
     const raised = takeOver(shown, await terrain.changes({ since: 0, mode: "de" }));
     expect(groundAt(shown.terrain, 0, 0)).toBe(before + 64);
     expect(raised.ground).toMatchObject({
-      area: { left: 6, bottom: 4, right: 10, top: 8 },
+      area: { left: 7, bottom: 5, right: 9, top: 7 },
       tiles: false,
     });
     expect(raised.things).toBe(true);
     // Its middle raised again, what stands there with it.
-    await raise();
+    await raise(2);
     takeOver(shown, await terrain.changes({ since: 1, mode: "de" }));
     const there = [...shown.things.values()].filter(({ typeId, x, y }) => {
       return typeId === "hfoo" && Math.hypot(x, y) < 200;
@@ -133,7 +133,7 @@ describe("takeOver", () => {
     expect(there.length).toBeGreaterThan(0);
     for (const { x, y, z } of there) expect(z).toBeCloseTo(groundAt(shown.terrain, x, y), 2);
 
-    await terrain.stroke({ stroke: 2, tool: "cliffUp", points: [{ x: 256, y: 0 }], brush });
+    await terrain.stroke({ stroke: 3, tool: "cliffUp", points: [{ x: 256, y: 0 }], brush });
     const cliff = takeOver(shown, await terrain.changes({ since: 2, mode: "de" }));
     expect(cliff).toMatchObject({ ground: { tiles: true }, cliffs: true });
     expect(shown.scene.cliffs.length).toBeGreaterThan(pieces);

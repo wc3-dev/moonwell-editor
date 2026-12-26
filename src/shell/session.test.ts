@@ -15,15 +15,18 @@ let session: Session;
 let answers: Answers;
 let said: (Notice & { text: string })[];
 let opened: number;
+let beforeSave: ReturnType<typeof vi.fn<() => Promise<void>>>;
 
 beforeEach(() => {
   ({ core, answers } = aCore());
   useFolder();
   said = [];
   opened = 0;
+  beforeSave = vi.fn(async () => {});
   session = new Session(
     (text, options) => said.push({ text, ...options }),
     () => opened++,
+    beforeSave,
   );
 });
 
@@ -162,6 +165,22 @@ describe("edits that are not saved", () => {
     expect(core.names.slice(-3)).toEqual(["map.open", "map.save", "map.open"]);
     expect(asked("map.open").at(-1)).toEqual({ path: "B", discard: false });
     expect(session.map?.info.path).toBe("B");
+  });
+
+  it("are saved once the subjects have done what they have to before it", async () => {
+    let done = () => {};
+    beforeSave.mockReturnValue(
+      new Promise((resolve) => {
+        done = resolve;
+      }),
+    );
+    answers["map.save"] = () => answered({ written: [], backup: "", note: "" });
+    const saved = session.save();
+    await vi.waitFor(() => expect(beforeSave).toHaveBeenCalledOnce());
+    expect([session.saving, asked("map.save")]).toEqual([true, []]);
+    done();
+    expect(await saved).toBe(true);
+    expect(asked("map.save")).toHaveLength(1);
   });
 
   it("stay when they could not be saved", async () => {

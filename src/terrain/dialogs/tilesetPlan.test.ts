@@ -16,6 +16,7 @@ const tile = (id: string) => ({
   name: `Name of ${id}`,
   texture: "",
   inMap: false,
+  buildable: true,
   modes: modesOf(id),
 });
 const cliff = (id: string, groundTile: string) => ({ ...tile(id), groundTile });

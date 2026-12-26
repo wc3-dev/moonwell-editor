@@ -338,15 +338,47 @@ export class TerrainEditor implements Kit {
 
   /** Makes the picture that the game shows as the map's minimap from how the map looks now. */
   readonly makeMinimap = async (): Promise<void> => {
-    const { edges } = this.view;
-    const picture = await this.view.picture(1024);
-    if (!edges || !picture) return;
-    const playable = this.drawn.scene?.bounds?.playable ?? edges;
-    const pixels = toText(gamePicture(picture, edges, playable));
-    if (await this.edit(() => messages.setMinimap({ pixels }))) {
+    const pixels = await this.#minimapPixels();
+    if (pixels !== null && (await this.edit(() => messages.setMinimap({ pixels })))) {
       this.#shell.say(t("terrain.minimapMade"));
     }
   };
+
+  /**
+   * Has the save that comes write such a picture, when the map is another one than it was saved as. A map that this page has
+   * not drawn yet keeps its own, and a save goes on without one that cannot be made.
+   */
+  readonly freshenMinimap = async (): Promise<void> => {
+    const { drawn } = this;
+    if (drawn.scene === null) return;
+    try {
+      if (!(await messages.minimapIsOld())) return;
+      // While another page shows, the map is drawn as it was when this one was left.
+      drawn.show(this.#wanted);
+      await drawn.caughtUp();
+      const pixels = drawn.ready ? await this.#minimapPixels() : null;
+      if (pixels !== null) await messages.keepMinimap({ pixels });
+    } catch {
+      // The save says what is wrong with the map, if anything is.
+    }
+  };
+
+  async #minimapPixels(): Promise<string | null> {
+    const { edges } = this.view;
+    const picture = await this.view.picture(1024);
+    if (!edges || !picture) return null;
+    const playable = this.drawn.scene?.bounds?.playable ?? edges;
+    return toText(gamePicture(picture, edges, playable));
+  }
+
+  /** The map to draw as it stands now, and how. */
+  get #wanted() {
+    const { map } = this.#shell;
+    const pathing = this.layers.pathing !== "none";
+    const { hour } = this.sight;
+    const files = changedFiles();
+    return map && { map, mode: settings.graphicsMode, hour, pathing, files };
+  }
 
   /** Moves the view over what is chosen, else under the mouse. */
   readonly look = (): void => {
@@ -382,14 +414,11 @@ export class TerrainEditor implements Kit {
   follow(): void {
     const { chosen, drawn, mouse, view } = this;
     $effect(() => {
-      const { map } = this.#shell;
-      const pathing = this.layers.pathing !== "none";
-      const { hour } = this.sight;
-      const files = changedFiles();
-      const wanted = map && { map, mode: settings.graphicsMode, hour, pathing, files };
+      const wanted = this.#wanted;
       untrack(() => {
-        if (map?.info !== this.#map) this.#forget();
-        this.#map = map?.info ?? null;
+        const info = wanted?.map.info ?? null;
+        if (info !== this.#map) this.#forget();
+        this.#map = info;
         drawn.show(wanted);
       });
     });
