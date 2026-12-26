@@ -73,6 +73,64 @@ public sealed class DayLightsTests
         Assert.Equal(DayLights.Read("L", TestGame.Files, GraphicsMode.De).Sky, lights.Sky);
     }
 
+    [InstallFact]
+    public void At_night_the_sky_is_another_and_the_light_dimmer()
+    {
+        var files = TestGame.Files;
+
+        var night = DayLights.Read("L", files, GraphicsMode.De, hour: 0);
+
+        // The first key of the day, and the last one of the day before.
+        Near([0.298f * 0.7f, 0.5137f * 0.7f, 1f * 0.7f], night.Terrain.Color);
+        Near([0.796f * 0.7f, 0.5294f * 0.7f, 0.3098f * 0.7f], [.. DayLights.Read("L", files, GraphicsMode.De, hour: 24).Terrain.Color.Reverse()]);
+        Assert.EndsWith("day_ibl.dds", night.Sky, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith("night_ibl.dds", night.NightSky, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith("water_ibl.dds", night.NightWaterSky, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Measured in the game (3.0.1, Definitive Edition) every quarter of an hour.
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(3.6f, 1)]
+    [InlineData(4.8f, 0.5f)]
+    [InlineData(6, 0)]
+    [InlineData(15.6f, 0)]
+    [InlineData(16.8f, 0.5f)]
+    [InlineData(18, 1)]
+    [InlineData(24, 1)]
+    public void The_nights_sky_comes_and_goes_over_the_hours_before_dusk_and_dawn(float hour, float night)
+    {
+        var files = new NoGameFiles();
+
+        Assert.Equal(night, DayLights.Read("L", files, GraphicsMode.De, hour: hour).Night, 0.0001f);
+        Assert.Equal(0, DayLights.Read("L", files, GraphicsMode.Sd, hour: hour).Night);
+    }
+
+    [Fact]
+    public void A_map_with_its_own_lights_is_lit_by_them_in_every_mode()
+    {
+        var own = new OwnLights(Fixtures.Bytes("we-lights/classic.mdl"), null);
+
+        var classic = DayLights.Read("L", new NoGameFiles(), GraphicsMode.Sd, own: own);
+        var definitive = DayLights.Read("L", new NoGameFiles(), GraphicsMode.De, own: own);
+
+        Near([1.2949f, 1.2949f, 1.2949f], classic.Terrain.Color);
+        Near([-0.6755f, -0.4058f, 0.6157f], classic.Terrain.Toward);
+        Near([0.2f, 0.2f, 0.2f], classic.Terrain.Ambient);
+        Near([0.8399f * 0.2f, 0.8399f * 0.2f, 0.9804f * 0.2f], definitive.Terrain.Ambient);
+        Assert.Equal(0.4f, definitive.Terrain.Sky, 0.0001f);
+        Assert.Equal(DayLights.Default, classic.Units);
+    }
+
+    [Fact]
+    public void A_light_of_the_old_layout_with_keys_reads_as_one_of_the_new()
+    {
+        var mdx = Mdx(800, Light(800, intensity: 1f, ambient: 0.5f, keys: true));
+
+        Near([1f, 1f, 1f], DayLights.At(mdx, 0)!.Color);
+        Near([2f, 2f, 2f], DayLights.At(mdx, 12)!.Color);
+    }
+
     [Fact]
     public void Without_the_files_the_light_is_the_default()
     {
@@ -88,7 +146,7 @@ public sealed class DayLightsTests
     {
         var mdx = Mdx(800, light: Light(800, intensity: 2f, ambient: 0.5f));
 
-        var light = DayLights.Noon(mdx);
+        var light = DayLights.At(mdx, DayLights.Noon);
 
         Assert.NotNull(light);
         Near([0f, 0f, 1f], light.Toward);
@@ -99,8 +157,8 @@ public sealed class DayLightsTests
     [Fact]
     public void Is_null_for_a_model_with_no_directional_light()
     {
-        Assert.Null(DayLights.Noon(Mdx(800, light: null)));
-        Assert.Null(DayLights.Noon([1, 2, 3]));
+        Assert.Null(DayLights.At(Mdx(800, light: null), DayLights.Noon));
+        Assert.Null(DayLights.At([1, 2, 3], DayLights.Noon));
     }
 
     [Fact]
@@ -111,8 +169,8 @@ public sealed class DayLightsTests
         byte[] lite = [.. Encoding.ASCII.GetBytes("LITE"), .. BitConverter.GetBytes(8), .. new byte[8]];
         byte[] empty = [.. Encoding.ASCII.GetBytes("MDLX"), .. lite];
 
-        Assert.Null(Finishes(() => DayLights.Noon(negative)));
-        Assert.Null(Finishes(() => DayLights.Noon(empty)));
+        Assert.Null(Finishes(() => DayLights.At(negative, DayLights.Noon)));
+        Assert.Null(Finishes(() => DayLights.At(empty, DayLights.Noon)));
     }
 
     // The result of a read that must end within two seconds.
@@ -160,7 +218,7 @@ public sealed class DayLightsTests
     }
 
     // One directional light with no tracks: white at `intensity`, white ambient at `ambient`.
-    private static byte[] Light(int version, float intensity, float ambient)
+    private static byte[] Light(int version, float intensity, float ambient, bool keys = false)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream);
@@ -185,6 +243,19 @@ public sealed class DayLightsTests
         if (version > 800)
         {
             writer.Write(new byte[6 * 4]);
+        }
+
+        if (keys)
+        {
+            // Its intensity goes from 1 at midnight to 3 at the next one.
+            writer.Write(Encoding.ASCII.GetBytes("KLAI"));
+            writer.Write(2);
+            writer.Write(1);
+            writer.Write(-1);
+            writer.Write(0);
+            writer.Write(1f);
+            writer.Write(60000);
+            writer.Write(3f);
         }
 
         var bytes = stream.ToArray();

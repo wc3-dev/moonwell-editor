@@ -1,6 +1,7 @@
 using Moonwell.GameData;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Light;
 using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Play;
@@ -52,6 +53,7 @@ public sealed class EditorCore : IDisposable
             new NewMapSubject(map => PartsOf(map, _assets.Game), _assets.Game, host.Dialogs),
             new ObjectsSubject(_map),
             new TerrainSubject(_map),
+            new LightSubject(_map, _assets, host.Dialogs),
             new TriggersSubject(_map, _functions),
             _terminal,
             new PlaySubject(_map, () => _game.State.Folder, host.Warcraft, host.PlayFolder),
@@ -158,7 +160,7 @@ public sealed class EditorCore : IDisposable
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
     private IReadOnlyList<IMapPart> PartsOf(OpenMap map, IGameFiles files) =>
     [
-        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, files),
+        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, files), new LightPart(map, files),
         new TriggersPart(map, _game.Need(), _functions),
     ];
 }

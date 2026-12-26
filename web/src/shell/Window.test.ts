@@ -768,23 +768,6 @@ describe("the status bar", () => {
     expect(screen.queryByRole("button", { name: /^Last save/ })).toBeNull();
   });
 
-  it("names the keys to undo with while it has nothing to say", async () => {
-    const { shell } = await showWindow(open({}));
-    const keys = "Undo Ctrl Z · Redo Ctrl Y";
-    expect(screen.getByText(keys)).toBeTruthy();
-    shell.say("Saved");
-    flushSync();
-    expect(screen.queryByText(keys)).toBeNull();
-  });
-
-  it("says what the mouse does, where the page says so", async () => {
-    const terrain = aSubject("showTerrain", "Terrain Editor");
-    terrain.page.hint = () => "Drag to paint.";
-    await showWindow(open({}), undefined, [terrain]);
-    expect(screen.getByText("Drag to paint.")).toBeTruthy();
-    expect(screen.queryByText("Undo Ctrl Z · Redo Ctrl Y")).toBeNull();
-  });
-
   it("has a mark while the core works for more than a moment and the window has the focus", async () => {
     const { shell } = await showWindow({ "map.undo": () => answered(true) });
     await shell.session.open("A");

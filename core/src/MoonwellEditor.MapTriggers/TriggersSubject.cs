@@ -19,6 +19,10 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
         Command.Of<ItemArgs, VariableView>("variable", args => Triggers.Document.Variable(args.Id, Triggers.Names)),
         Command.Of<FunctionArgs, ParameterChoices>(
             "choices", args => Triggers.Document.Choices(args.Trigger, args.Path, Triggers.Names)),
+        Command.Of<ItemArgs, IReadOnlyList<string>>(
+            "emptiedByDelete", args => Triggers.Document.Emptied(edits => edits.Delete(args.Id))),
+        Command.Of<SetVariableArgs, IReadOnlyList<string>>(
+            "emptiedBySetVariable", args => Triggers.Document.Emptied(edits => edits.SetVariable(args.Id, args.Variable))),
 
         Command.Of<AddItemArgs, int>("add", args => Triggers.Edit(edits => edits.Add(args.Kind, args.Parent))),
         Command.Do<RenameItemArgs>("rename", args => Triggers.Edit(edits => edits.Rename(args.Id, args.Name))),

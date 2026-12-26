@@ -185,6 +185,14 @@
       "default": ["M"],
       "description": "The tools for cameras"
     },
+    "lightTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+L"],
+      "description": "The tool for the map's light"
+    },
     "selectAll": {
       "type": "array",
       "items": {

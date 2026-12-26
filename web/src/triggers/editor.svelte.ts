@@ -1,10 +1,12 @@
 import {
+  type BlockView,
   type CardMove,
   type CardPlace,
   type CardView,
   type CatalogView,
   errorText,
   FromMap,
+  type FunctionCategory,
   type FunctionKind,
   type FunctionPlace,
   type FunctionView,
@@ -19,9 +21,9 @@ import {
   type TriggerView,
   type VariableInput,
 } from "../bridge/index.ts";
-import { type MenuItem, type MenuPlace, type Shell, t } from "../controls/index.ts";
+import { type MenuItem, type MenuPlace, type Shell, sendTyped, t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
-import type { ScriptEditor } from "../scripts/index.ts";
+import { isScript, nameOf, type ScriptEditor } from "../scripts/index.ts";
 import { FunctionDrag } from "./drag.svelte.ts";
 import { blockPlace, FunctionActions } from "./functionActions.ts";
 import { functionWith, parametersOf } from "./functions.ts";
@@ -66,6 +68,13 @@ export type OpenParameter = {
   around: { name: string; path: string }[];
 };
 
+/** An item that the user asked to delete. */
+export type Deleting = {
+  item: TreeItem;
+  /** The triggers it would take a value away from that the script needs. */
+  emptied: string[];
+};
+
 /** What the shelf shows: the functions of a kind that a category and the text typed find, and the one chosen. */
 class Offer {
   kind = $state<ListKind>("action");
@@ -80,6 +89,8 @@ class Here {
   selected = $state.raw<{ id: number; category: number | null } | null>(null);
   /** Where the user is. The one selection shows strong there and faint on the other side. */
   zone = $state.raw<Zone>("tree");
+  /** Whether the trigger selected has the whole stage. */
+  full = $state(false);
   /** What the tree is filtered by. */
   filter = $state("");
   /** The categories the user opened or closed. The others are as World Editor has them. */
@@ -94,7 +105,7 @@ class Here {
   /** The parameter that is open: the function on the card, by its id, and the path from there. Null for none. */
   parameter = $state.raw<{ trigger: number; function: number; path: string } | null>(null);
   /** The item it asks whether to delete. */
-  deleting = $state.raw<TreeItem | null>(null);
+  deleting = $state.raw<Deleting | null>(null);
   menu = $state.raw<{ items: MenuItem[]; at: MenuPlace } | null>(null);
   /** The item whose name is in a box to change, in its row or on its card, which clicking away does not change. */
   renaming = $state.raw<{ id: number; zone: Zone } | null>(null);
@@ -130,6 +141,7 @@ export class TriggerEditor {
   readonly #cards: FromMap<{ category: number }, CardView[]>;
   readonly #choices: FromMap<{ trigger: number; path: string }, ParameterChoices>;
   #last: Shown | null = null;
+  #lastOpened: TriggerView | null = null;
 
   readonly #path = $derived.by(() => this.#shell.map?.info.path);
 
@@ -176,6 +188,13 @@ export class TriggerEditor {
     const cards = this.#cards.get({ category });
     if (cards) this.#last = { category, cards: withPlaces(cards, this.here.moved) };
     return this.#last;
+  });
+
+  /** The trigger that has the whole stage; null for none. Until its card is there it is the one before. */
+  readonly opened: TriggerView | null = $derived.by(() => {
+    const full = this.here.full && this.item?.kind === "trigger";
+    this.#lastOpened = full ? (this.triggerOf(this.item.id) ?? this.#lastOpened) : null;
+    return this.#lastOpened;
   });
 
   /** The rows of the tree. */
@@ -263,6 +282,11 @@ export class TriggerEditor {
     return this.#titles.get(`${kind} ${name}`) ?? title;
   }
 
+  /** The category of a function, whose icon and name World Editor shows; undefined when the game has none of it. */
+  categoryOf({ category }: FunctionView): FunctionCategory | undefined {
+    return this.catalog?.categories.find(({ key }) => key === category);
+  }
+
   /** What a parameter of a trigger can be set to; null until it is there. */
   choicesOf(trigger: number, path: string): ParameterChoices | null {
     return this.#choices.get({ trigger, path });
@@ -300,12 +324,35 @@ export class TriggerEditor {
 
   // Selecting.
 
-  /** Selects an item, and opens the categories it is in. With `fly` the grid goes to its card. */
-  readonly select = (id: number, fly = false): void => {
+  /**
+   * Selects an item, and opens the categories it is in. With `fly` the grid goes to its card. While a trigger has the whole
+   * stage, another one that is selected gets it, and for anything else the grid comes back.
+   */
+  readonly select = (id: number, fly = false): void =>
+    this.#show(id, fly, this.here.full && this.item?.kind === "trigger");
+
+  /** Opens an item: a trigger over the whole stage, a script in the script editor, and of the others the grid shows them. */
+  readonly open = (id: number): void => {
+    const item = this.itemOf(id);
+    if (!item) return;
+    if (isScript(item)) this.openScript(id);
+    // The grid comes back as it was left, but at the card for one that was opened from the tree.
+    else this.#show(id, item.kind !== "trigger" || this.here.zone === "tree", true);
+  };
+
+  /** Goes back to the grid from the trigger that has the whole stage. */
+  readonly showGrid = (): void => {
+    if (this.opened) this.#show(this.opened.id, false, false);
+  };
+
+  #show(id: number, fly: boolean, full: boolean): void {
     const item = this.itemOf(id);
     if (!item) return;
     const { here } = this;
+    // What is typed is for the trigger that shows still.
+    if (here.full) sendTyped();
     if (id !== here.selected?.id) this.#leave();
+    here.full = full && item.kind === "trigger";
     here.selected = { id, category: item.kind === "category" ? id : item.parent };
     let around = this.itemOf(item.parent ?? -1);
     while (around && around.kind !== "root") {
@@ -313,7 +360,23 @@ export class TriggerEditor {
       around = this.itemOf(around.parent ?? -1);
     }
     if (fly && this.category !== id) here.flyTo = id;
-  };
+    this.#visit(here.full ? item : (this.itemOf(this.category ?? -1) ?? item));
+  }
+
+  /** What the stage shows is a place to go back to: a trigger, the grid of a category, or the map's own script. */
+  #visit(shown: TreeItem): void {
+    const { id, kind } = shown;
+    this.#shell.visit({
+      key: `triggers:${id}`,
+      name: () => nameOf(this.itemOf(id) ?? shown),
+      note: "",
+      // A grid comes back with the card that is selected on it.
+      show: () => {
+        const selected = this.category === id ? (this.item?.id ?? id) : id;
+        this.#show(selected, false, kind === "trigger");
+      },
+    });
+  }
 
   /** What was open of the item selected, or asked for in it, is not when the user comes back to it. */
   #leave(): void {
@@ -330,6 +393,22 @@ export class TriggerEditor {
 
   toggle(item: TreeItem): void {
     this.here.toggled[item.id] = !this.isOpen(item);
+  }
+
+  /** Whether the user closed a block of a function. */
+  isClosed({ id }: FunctionView, { branch }: BlockView): boolean {
+    return this.here.closed[`${id} ${branch}`] ?? false;
+  }
+
+  toggleBlock(function_: FunctionView, block: BlockView): void {
+    this.here.closed[`${function_.id} ${block.branch}`] = !this.isClosed(function_, block);
+  }
+
+  /** Opens a menu at the mouse, for what a right click was on and nothing around it. */
+  openMenu(event: MouseEvent, items: MenuItem[]): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.here.menu = { items, at: { x: event.clientX, y: event.clientY } };
   }
 
   /** What a rename or a delete acts on, where the user is; null for nothing. */
@@ -403,8 +482,14 @@ export class TriggerEditor {
       await this.edit(messages.rename({ id, name: typed }));
   }
 
-  askDelete(item: TreeItem): void {
-    this.here.deleting = item;
+  async askDelete(item: TreeItem): Promise<void> {
+    const { here } = this;
+    try {
+      const emptied = await messages.emptiedByDelete({ id: item.id });
+      here.deleting = { item, emptied };
+    } catch (error) {
+      this.warn(errorText(error));
+    }
   }
 
   async delete({ id }: TreeItem): Promise<void> {

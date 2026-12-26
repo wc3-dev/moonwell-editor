@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+    <PackageReference Include="Moonwell.ModelFiles" Version="$(MoonwellVersion)" />
     <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
   </ItemGroup>
 

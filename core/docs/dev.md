@@ -15,7 +15,8 @@ file is the list of what a module may use.
 | Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
 | Triggers | A map's triggers: the game's functions, the trigger files and their edits, the cards' places, and the code they put in the script. Knows nothing of the open map | Map script, Files, War3Net |
 | Terrain rules | How the game draws a map's ground: cliffs, texture pieces, light, water. What World Editor's brushes and its pathing do. Knows nothing of the open map | Map script, Files, War3Net |
-| Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects (to read), Terrain rules, Map script, Files |
+| Light | The open map's own lights of the day and the night | Session, Terrain rules, Files, the moonwell packages |
+| Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects and Light (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
 | Play | The open map played in the game, as a copy of it | Session, Files |
@@ -29,9 +30,9 @@ browser.
 ## A subject
 
 What the editor does is split into subjects: the open map itself (`map`), new maps (`newMap`), its objects (`objects`), its
-terrain (`terrain`), its triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`), the user's settings (`settings`), the
-window (`window`), the terminal's shells (`terminal`), and the map played in the game (`play`). Each is one class that derives from `Subject` in its own module, and
-lists
+terrain (`terrain`), its lights (`light`), its triggers (`triggers`), the game's data (`gameData`), pictures and models (`assets`),
+the user's settings (`settings`), the window (`window`), the terminal's shells (`terminal`), and the map played in the game
+(`play`). Each is one class that derives from `Subject` in its own module, and lists
 
 - **commands**, what the page can ask: `Command.Of<ObjectArgs, ObjectView>("object", ...)` is `objects.object` on the wire;
 - **events**, what it tells the page on its own;
@@ -123,7 +124,7 @@ open, so a page reads its part again when the version is another one than it has
 
 1. Refuse it if a held file has other bytes on disk. A new date alone, as a copy or a sync gives a file, is no change.
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
-   matters: objects, then strings, then terrain, and the script last, as it is made from the files before it. It is still
+   matters: objects, then strings, then terrain, then the lights, and the script last, as it is made from the files before it. It is still
    written first (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
 3. Leave out each file that equals the one on disk. No file is ever deleted.
 4. Back up: the replaced files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
@@ -167,6 +168,8 @@ The page draws the map from three answers, in one of the game's graphics modes: 
 - `terrain.scene`: textures, cliff models, water, light, bounds, fog, regions, cameras.
 - `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out. It is asked for by the number the
   scene has; the last few are kept.
+- `terrain.lights`: what lights the map at an hour of the day. The scene has that at noon. It depends on the version of a part of
+  its own, `light`.
 - `terrain.things`: every placed thing with its model (World Editor's for what has none, `EditorModels`), scale, tint and
   selection circle, from the map's objects as they are now. So it depends on the versions of two parts, `terrain` and `objects`.
 
@@ -176,8 +179,8 @@ A map may not have the mode asked for: its options list those it has. `MapModes`
 Textures and models come from `/assets/file`: the map's own file first, then the game's in the mode.
 
 How the game does it was read from its files and seen in the game (3.0.1), and the comments say which. `Cliffs`, `TileLayers`
-and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it, `Water` how the
-water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
+and `Ramps` say what covers a tile and which corners take whose texture, `DayLights` what light falls on it at an hour, `Water`
+how the water and its shore look. `TerrainGrid` has the heights, which the map's script needs too.
 
 ## The terrain as it is edited
 
@@ -239,6 +242,31 @@ page, and checks that it ends up with what a new page would read.
 
 What the page sends bit by bit, as a brush's stroke or things placed in one drag, is one edit: `OpenMap.Do` joins those with the same key.
 
+## The map's lights
+
+A light of the game is a model that holds only lamps, whose animation is the day: the hour goes from its first frame to its last.
+One lights the ground and the cliffs, another all that stands on them. A tileset has both, others in each graphics mode, and a map
+can have either of its own. `LightDay` works out a lamp's value at an hour as the game animates any model, and `DayLights` makes a
+`SceneLights` of a map's lights.
+
+`LightPart` has the map's own. `war3map.w3l` names their models and says which are on, the models lie beside it, and
+`war3map.imp` lists those that are on. The script names them too (`SurroundingsPart`), so it is written again when `war3map.w3l` is.
+
+- **A light goes on from the one that lit the map**, so to turn it on changes nothing on the screen. One that is turned off keeps
+  its model, and `war3map.w3l` its path, as in World Editor: on again, it is what it was.
+- **An edit changes only what it is about.** The models are Moonwell's `LightModel`, which gives a file back byte for byte, but
+  for the values that were set. A point that is moved keeps the lines beside it straight where they were, and one that is made
+  leaves the line where it was, also in a curve (`Timelines`).
+- **The first point of a value stays at midnight,** or the value would have none until the first one after it.
+- **The page has numbers for people** (`LightNumbers`): red, green and blue, where the model has blue first, and for the direction
+  the lamp's place in the sky seen from above, where the model has a turn.
+- A light is written as `.mdl` in the map, as World Editor does, and read from `.mdl` or `.mdx`. An `.mdx` has no place for a sky in
+  shadow that changes over the day: to export one that does is refused.
+- **HD and Definitive Edition have a sky for the day and one for the night,** which go over into each other for 2.4 hours before 6
+  and before 18, as measured in the game (3.0.1).
+
+The tests have files that World Editor made of the same map (`tests/fixtures/we-lights`).
+
 ## A new map
 
 `NewMapSubject` makes a map and gives its path; the page then opens it as any other. `NewMaps/` has two blank maps that World
@@ -260,7 +288,7 @@ script again. That includes the units' own values that the script has, such as a
 `PlacedScript.SourceFiles` into a save has to do nothing more: `TriggersPart` comes after it and sees the change.
 
 `PlacedPart.All` lists the parts: random groups, item tables, units and items, destructables, regions, cameras, camera bounds,
-start locations, and the tileset's light and sounds. Each says which files it is made from, writes itself, and finds itself in a
+start locations, and the lights and the tileset's sounds. Each says which files it is made from, writes itself, and finds itself in a
 script.
 
 - **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
@@ -323,7 +351,11 @@ War3Net would not write back to the same bytes are shown and never edited, and s
   parameter: the page has no rules of its own. World Editor saved every value in the install's maps, so a test checks that each
   is offered.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
-  object. An order is a number there, so the name of one becomes the function `Order(name)`, as World Editor has it.
+  object. An order is a number there, so the name of one becomes the function `Order(name)`, as World Editor has it. A text can
+  have several lines (`ParameterTypes.HasLines`), with World Editor's line ends in the file.
+- **What an edit would empty is told before it is made** (`TriggerDocument.Emptied`). A variable or trigger that goes, or a variable
+  of another type, leaves the parameters that named it without a value, and one such holds all the triggers back from the script. So
+  the page asks for the triggers it would be in, and then asks the user.
 - A thing on the map is named by what the script calls it (`gg_rct_Spawn_Point`). `IMapNames` tells the names the user gave.
 - **A parameter goes on naming what is renamed**, a thing on the map too, also in what is switched off. The user's own code stays
   as it is, but for a trigger's own name in its text. Triggers that cannot be edited stay too, and the save says what the script

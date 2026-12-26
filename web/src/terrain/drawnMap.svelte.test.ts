@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { connect, type MapInfo, type MapState, on, part } from "../bridge/index.ts";
-import { editTheTerrain, type FakeCore } from "../bridge/testing.ts";
+import { connect, type MapInfo, type MapState, on, part, type Scene } from "../bridge/index.ts";
+import { answered, editTheTerrain, type FakeCore } from "../bridge/testing.ts";
 import { MapView } from "../mapView/index.ts";
-import { DrawnMap } from "./drawnMap.svelte.ts";
+import { DrawnMap, noon } from "./drawnMap.svelte.ts";
 
 const path = "C:\\Maps\\Sample";
 const messages = part("terrain");
@@ -31,8 +31,8 @@ beforeEach(async () => {
 });
 
 /** Shows the map as it stands now, as a page does each time the core tells of a change. */
-const show = (more: { pathing?: boolean; mode?: "de" | "sd" } = {}) =>
-  drawn.show({ map: { info, state }, mode: "de", pathing: false, ...more });
+const show = (more: { pathing?: boolean; mode?: "de" | "sd"; hour?: number } = {}) =>
+  drawn.show({ map: { info, state }, mode: "de", hour: noon, pathing: false, ...more });
 const asked = (command: string) => core.names.filter((name) => name === command).length;
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -148,5 +148,54 @@ describe("the map drawn", () => {
     show();
     await vi.waitFor(() => expect(drawn.ready).toBe(true));
     expect(drawn.problem).toBe("");
+  });
+});
+
+describe("the light on the map", () => {
+  /** The lights of an hour, as any core would say them, and the hours it was asked for. */
+  const lightsOf = (hour: number, version: number) => ({ sky: `${version}`, waterSky: `${hour}` });
+  let hours: number[];
+  let version: number;
+  beforeEach(() => {
+    hours = [];
+    version = 1;
+    const { send } = core;
+    core.send = (text) => {
+      const { id, command, args } = JSON.parse(text);
+      if (command !== "terrain.lights") return send.call(core, text);
+      hours.push(args.hour);
+      const result = lightsOf(args.hour, version);
+      setTimeout(() => core.reply(id, answered(result)));
+    };
+  });
+
+  it("is noon's until another hour is wanted, and nothing else is asked for again then", async () => {
+    const lit = vi.spyOn(view, "light");
+    show();
+    await vi.waitFor(() => expect(drawn.ready).toBe(true));
+    expect(hours).toEqual([]);
+    const { lights } = view.scene as Scene;
+    for (const hour of [17, 18, 19]) show({ hour });
+    await vi.waitFor(() => expect(lit).toHaveBeenLastCalledWith(lights, lightsOf(19, 1)));
+    expect(hours.at(-1)).toBe(19);
+    // Those that came while it was asking are passed over.
+    expect(hours.length).toBeLessThan(3);
+    expect(asked("terrain.scene")).toBe(1);
+  });
+
+  it("is taken anew for noon too once one of the map's lights is another", async () => {
+    const lit = vi.spyOn(view, "light");
+    show({ hour: 18 });
+    await vi.waitFor(() => expect(drawn.ready).toBe(true));
+    // The map is at that hour from the start.
+    expect([hours, lit.mock.calls]).toEqual([[18], []]);
+    version = 2;
+    state = { ...state, parts: { ...state.parts, light: { version: 99, changes: 1 } } };
+    show({ hour: 18 });
+    await vi.waitFor(() => expect(lit).toHaveBeenCalledOnce());
+    expect(lit).toHaveBeenCalledWith(lightsOf(12, 2), lightsOf(18, 2));
+    show({ hour: 18 });
+    await quiet();
+    expect(lit).toHaveBeenCalledOnce();
   });
 });

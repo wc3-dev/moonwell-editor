@@ -232,7 +232,7 @@ describe("what is drawn", () => {
     expect(drawer().shown.marked).toEqual([]);
   });
 
-  it("is loaded anew when the map was read again, or has another water or light", () => {
+  it("is loaded anew when the map was read again, or has another water", () => {
     const water = { tint: -1 } as Scene["water"];
     const lights = { sky: "" } as Scene["lights"];
     view.show("A", flat({ water, lights }), ground, []);
@@ -243,13 +243,27 @@ describe("what is drawn", () => {
     const blue = { ...water, tint: 0xff0000ff };
     view.show("A", flat({ water: blue, lights }), ground, []);
     expect(drawers).toHaveLength(2);
-    const night = { ...lights, sky: "night.dds" };
-    view.show("A", flat({ water: blue, lights: night }), ground, []);
+    view.show("A", flat({ water: blue, lights }), ground, [], true);
     expect(drawers).toHaveLength(3);
-    view.show("A", flat({ water: blue, lights: night }), ground, [], true);
-    expect(drawers).toHaveLength(4);
     expect(drawer().shown.marked).toEqual([{ kind: "region", number: 1 }]);
     expect(at()).toEqual([40, 256]);
+  });
+
+  it("gets another light with all that is loaded kept", () => {
+    const [noon, evening] = ["noon", "evening"].map((sky) => ({ sky }) as Scene["lights"]);
+    if (!noon || !evening) return;
+    view.show("A", flat({ lights: noon }), ground, [], false, evening);
+    expect([drawer().shown.scene.lights, drawer().shown.lights]).toEqual([noon, evening]);
+    view.light(evening, noon);
+    expect([view.scene?.lights, drawer().shown.lights]).toEqual([evening, noon]);
+    expect(drawer().told).toEqual(["lights"]);
+    // The whole scene anew has it at once, too.
+    view.show("A", flat({ lights: noon }), ground, []);
+    expect([drawers.length, drawer().told, drawer().shown.lights]).toEqual([
+      1,
+      ["lights", "lights"],
+      null,
+    ]);
   });
 
   it("is the same after the graphics context was lost, with every change since the map was opened", () => {

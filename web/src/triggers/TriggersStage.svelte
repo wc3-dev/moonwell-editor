@@ -1,18 +1,20 @@
 <script lang="ts">
 /**
- * The stage of the trigger editor: the cards of one category on a grid, or the map's own script. What is selected in the
- * contents shows on its category's grid.
+ * The stage of the trigger editor: the cards of one category on a grid, the trigger that the user opened, or the map's own
+ * script. What is selected in the contents shows on its category's grid.
  */
 import { SvelteFlowProvider } from "@xyflow/svelte";
 import { Menu, t } from "../controls/index.ts";
+import ChangeVariable from "./ChangeVariable.svelte";
 import DeleteItem from "./DeleteItem.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import Grid from "./Grid.svelte";
 import MapScript from "./MapScript.svelte";
+import OpenTrigger from "./OpenTrigger.svelte";
 
 let { editor }: { editor: TriggerEditor } = $props();
 
-const { here, tree, catalog, shown } = $derived(editor);
+const { here, tree, catalog, opened, shown, variable } = $derived(editor);
 </script>
 
 {#if editor.problem}
@@ -22,7 +24,7 @@ const { here, tree, catalog, shown } = $derived(editor);
 {:else if shown}
   <section
     class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-ui"
-    aria-label={t("triggers.cards")}
+    aria-label={opened?.name ?? t("triggers.cards")}
     onpointerdown={() => (here.zone = "grid")}
     onfocusin={() => (here.zone = "grid")}
   >
@@ -30,11 +32,15 @@ const { here, tree, catalog, shown } = $derived(editor);
       <p class="m-0 bg-panel px-3 py-1 text-warning">{tree.problem}</p>
     {/if}
     <div class="min-h-0 flex-1">
-      {#key shown.category}
-        <SvelteFlowProvider>
-          <Grid {editor} category={shown.category} cards={shown.cards} />
-        </SvelteFlowProvider>
-      {/key}
+      {#if opened}
+        {#key opened.id}<OpenTrigger {editor} trigger={opened} />{/key}
+      {:else}
+        {#key shown.category}
+          <SvelteFlowProvider>
+            <Grid {editor} category={shown.category} cards={shown.cards} />
+          </SvelteFlowProvider>
+        {/key}
+      {/if}
     </div>
   </section>
 {:else}
@@ -46,4 +52,5 @@ const { here, tree, catalog, shown } = $derived(editor);
     <Menu label={t("triggers.menu")} {...here.menu} onclose={() => (here.menu = null)} />
   {/key}
 {/if}
-{#if here.deleting}<DeleteItem {editor} item={here.deleting} />{/if}
+{#if here.deleting}<DeleteItem {editor} {...here.deleting} />{/if}
+{#if variable.asks}<ChangeVariable {variable} asks={variable.asks} />{/if}

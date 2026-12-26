@@ -3,6 +3,7 @@
  * A box to type in over a list of what that finds. The arrow keys go along the list from the box, and Enter takes the one they
  * are on. A click leaves the cursor in the box.
  */
+import type { Snippet } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { boxLook, LongList } from "../controls/index.ts";
 import { type Listing, Picture } from "../lists/index.ts";
@@ -28,6 +29,8 @@ type Props = {
   /** What it says when nothing is found. */
   none: string;
   box?: Attachment<HTMLInputElement>;
+  /** What shows the icon of one, by its path, in place of the picture itself. */
+  picture?: Snippet<[path: string]>;
 };
 
 let {
@@ -44,6 +47,7 @@ let {
   ondragend,
   none,
   box,
+  picture,
 }: Props = $props();
 
 const rowHeight = 22;
@@ -114,7 +118,7 @@ function onkeydown(event: KeyboardEvent): void {
         ondragstart={(event) => ondragstart?.(event, item)}
         {ondragend}
       >
-        {#if icon}<Picture path={icon} class="size-4" />{/if}
+        {#if icon}{#if picture}{@render picture(icon)}{:else}<Picture path={icon} class="size-4" />{/if}{/if}
         <span class="min-w-0 flex-1 truncate">{name}</span>
         {#if note}<span class="font-mono text-mono text-faint">{note}</span>{/if}
       </button>

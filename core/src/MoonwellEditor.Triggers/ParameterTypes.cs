@@ -79,6 +79,9 @@ internal static class ParameterTypes
                 && (NamedOrTyped.Contains(type) || catalog.Named(type).Count == 0));
     }
 
+    /// <summary>Whether a typed value can have several lines, as World Editor's box for it: a text the player reads.</summary>
+    public static bool HasLines(string type) => type is "string" or "StringExt";
+
     /// <summary>
     /// The type a script has the values of a type in. One that the game's file misspells is a whole number.
     /// </summary>

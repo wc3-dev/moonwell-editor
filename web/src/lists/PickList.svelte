@@ -12,6 +12,7 @@ export type Listing = {
 
 <script lang="ts">
 /** A list of things by their names, one of which is picked: with a click, or the arrow keys once the list has the focus. */
+import type { Snippet } from "svelte";
 import { LongList } from "../controls/index.ts";
 import Picture from "./Picture.svelte";
 
@@ -25,9 +26,11 @@ type Props = {
   onopen?: (key: string) => void;
   /** The class of the names' colour. */
   color?: string;
+  /** What shows the icon of one, by its path, in place of the picture itself. */
+  picture?: Snippet<[path: string]>;
 };
 
-let { label, items, picked, onpick, onopen, color = "" }: Props = $props();
+let { label, items, picked, onpick, onopen, color = "", picture }: Props = $props();
 
 const rowHeight = 22;
 let list: LongList<Listing> | undefined = $state();
@@ -72,7 +75,7 @@ function onkeydown(event: KeyboardEvent): void {
       }}
       ondblclick={() => onopen?.(key)}
     >
-      {#if icon}<Picture path={icon} class="size-4" />{/if}
+      {#if icon}{#if picture}{@render picture(icon)}{:else}<Picture path={icon} class="size-4" />{/if}{/if}
       <span class="min-w-0 flex-1 truncate">{name}</span>
       {#if note}<span class="font-mono text-mono text-faint">{note}</span>{/if}
     </button>

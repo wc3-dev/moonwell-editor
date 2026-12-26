@@ -1,7 +1,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Text.Json;
-using War3Net.Build.Extensions;
+using MoonwellEditor.Files;
 using War3Net.Build.Import;
 
 namespace MoonwellEditor.Triggers;
@@ -93,21 +93,10 @@ internal static class CardLayout
     }
 
     /// <summary>
-    /// The map's list of imports (<c>war3map.imp</c>) with the file in it, as World Editor's save drops a file no import names.
-    /// Null when it is in it already, or when the list cannot be read and written back to the same bytes: the map works without
-    /// the places.
+    /// The map's list of imports with the file in it, as World Editor's save drops a file no import names. Null when it is in it
+    /// already, or when the list cannot be written: the map works without the places.
     /// </summary>
-    public static byte[]? ImportsWith(byte[]? imports)
-    {
-        var files = imports == null ? new ImportedFiles(ImportedFilesFormatVersion.v1) : ReadImports(imports);
-        if (files == null || files.Files.Exists(file => file.FullPath.Equals(FileName, StringComparison.OrdinalIgnoreCase)))
-        {
-            return null;
-        }
-
-        files.Files.Add(new ImportedFile { Flags = OwnPath, FullPath = FileName });
-        return Bytes(files);
-    }
+    public static byte[]? ImportsWith(byte[]? imports) => ImportList.With(imports, FileName, OwnPath);
 
     // Something of the file; null when it is not there or has another form.
     private static T? Read<T>(byte[]? bytes, string key, Func<JsonElement, T> read)
@@ -123,30 +112,5 @@ internal static class CardLayout
         {
             return null;
         }
-    }
-
-    private static ImportedFiles? ReadImports(byte[] bytes)
-    {
-        try
-        {
-            using var reader = new BinaryReader(new MemoryStream(bytes));
-            var files = reader.ReadImportedFiles();
-            return Bytes(files).AsSpan().SequenceEqual(bytes) ? files : null;
-        }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-        {
-            return null;
-        }
-    }
-
-    private static byte[] Bytes(ImportedFiles files)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new BinaryWriter(stream))
-        {
-            writer.Write(files);
-        }
-
-        return stream.ToArray();
     }
 }

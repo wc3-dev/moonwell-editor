@@ -78,9 +78,10 @@ export const catalogOf = (...functions: FunctionEntry[]): CatalogView => ({
   ],
   functions,
   variableTypes: [
-    { key: "integer", title: "Integer", presets: [], value: true, object: null },
-    { key: "unitcode", title: "Unit-Type", presets: [], value: true, object: "unit" },
-    { key: "unit", title: "Unit", presets: [], value: false, object: null },
+    { key: "integer", title: "Integer", presets: [], value: true, lines: false, object: null },
+    { key: "unitcode", title: "Unit-Type", presets: [], value: true, lines: false, object: "unit" },
+    { key: "unit", title: "Unit", presets: [], value: false, lines: false, object: null },
+    { key: "string", title: "String", presets: [], value: true, lines: true, object: null },
     {
       key: "player",
       title: "Player",
@@ -89,6 +90,7 @@ export const catalogOf = (...functions: FunctionEntry[]): CatalogView => ({
         { value: "Player01", text: "Player 2 (Blue)" },
       ],
       value: false,
+      lines: false,
       object: null,
     },
   ],

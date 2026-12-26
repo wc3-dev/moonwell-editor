@@ -404,6 +404,30 @@ public sealed class FunctionEditTests
         });
     }
 
+    // A page's boxes have line ends of their own.
+    [InstallFact]
+    public void A_text_keeps_its_lines_with_the_line_ends_of_world_editor()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var text = trial.AddFunction(id, Action, "DisplayTextToForce") + "/p1";
+        Assert.True(trial.Choices(id, text).Lines);
+
+        trial.Set(id, text, ParameterKind.Value, "Line one\ntwo");
+        Assert.Equal("Line one\r\ntwo", trial.Written(id).Functions[0].Parameters[1].Value);
+
+        var before = trial.Triggers.State;
+        trial.Set(id, text, ParameterKind.Value, "Line one\ntwo");
+        Assert.Same(before, trial.Triggers.State);
+        Assert.Equal(
+            TriggersError.BadTriggerText, trial.Refused(edits => edits.SetParameter(id, text, ParameterKind.Value, "a\0b")));
+
+        // A line of the script is one line, and so is a number.
+        var code = trial.AddFunction(id, Action, "CustomScriptCode") + "/p0";
+        var wait = trial.AddFunction(id, Action, "TriggerSleepAction") + "/p0";
+        Assert.All([code, wait], path => Assert.False(trial.Choices(id, path).Lines));
+    }
+
     // A script has a number for it, which nobody knows.
     [InstallTheory]
     [InlineData("smart")]

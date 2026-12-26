@@ -1,6 +1,9 @@
 <script lang="ts">
 /** The toolbar of the terrain page: the groups of tools, one of which is in hand, and how the map shows. */
+import Clock from "@lucide/svelte/icons/clock";
 import { nameWithKey, type Shell, t } from "../controls/index.ts";
+import { noon } from "./drawnMap.svelte.ts";
+import { clock } from "./light/values.ts";
 import { choicesOf, groupLooks } from "./looks.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 import type { ToolGroup } from "./tools.svelte.ts";
@@ -19,6 +22,7 @@ const commands: Record<ToolGroup, string[]> = {
   place: ["placeDoodads", "placeUnits"],
   regions: ["regionTools"],
   cameras: ["cameraTools"],
+  light: ["lightTools"],
 };
 </script>
 
@@ -37,4 +41,14 @@ const commands: Record<ToolGroup, string[]> = {
     </button>
   {/each}
 </div>
+{#if editor.sight.hour !== noon}
+  <button
+    type="button"
+    class="ml-auto flex h-[22px] shrink-0 items-center gap-1 rounded-ui px-2 font-mono text-mono text-accent-text hover:bg-hover"
+    title={t("terrain.hour.backToNoon")}
+    onclick={() => editor.showHour(noon)}
+  >
+    <Clock size={12} />{clock(editor.sight.hour)}
+  </button>
+{/if}
 <ViewMenu {editor} />

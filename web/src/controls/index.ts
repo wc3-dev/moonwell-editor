@@ -47,6 +47,7 @@ export {
   view,
 } from "./subject.ts";
 export { default as TextButton } from "./TextButton.svelte";
+export { default as TextInput } from "./TextInput.svelte";
 export { default as TextRow } from "./TextRow.svelte";
 export { default as TilePicture } from "./TilePicture.svelte";
 export { default as Toolbar, type Tool } from "./Toolbar.svelte";

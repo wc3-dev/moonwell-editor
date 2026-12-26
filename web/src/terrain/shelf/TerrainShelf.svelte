@@ -5,6 +5,7 @@ import type { ObjectLists } from "../../lists/index.ts";
 import { groupLooks } from "../looks.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import BrushShelf from "./BrushShelf.svelte";
+import LightShelf from "./LightShelf.svelte";
 import MarksShelf from "./MarksShelf.svelte";
 import PlaceShelf from "./PlaceShelf.svelte";
 import SelectShelf from "./SelectShelf.svelte";
@@ -13,8 +14,11 @@ let { editor, lists }: { editor: TerrainEditor; lists: ObjectLists } = $props();
 
 const { group } = $derived(editor.tools);
 const selects = $derived(group === "select" || group === "selectArea");
-// The Select tools need none of what the map offers.
-const problem = $derived(selects ? "" : editor.offers.problem);
+// The Select tools need none of what the map offers, nor does its light.
+const problem = $derived.by(() => {
+  if (group === "light") return editor.light.problem;
+  return selects ? "" : editor.offers.problem;
+});
 </script>
 
 <section
@@ -31,6 +35,8 @@ const problem = $derived(selects ? "" : editor.offers.problem);
       <PlaceShelf {editor} {lists} />
     {:else if group === "regions" || group === "cameras"}
       <MarksShelf {editor} {group} />
+    {:else if group === "light"}
+      <LightShelf {editor} />
     {:else}
       <BrushShelf {editor} {group} />
     {/if}

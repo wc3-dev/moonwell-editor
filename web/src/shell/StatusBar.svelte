@@ -1,8 +1,8 @@
 <script lang="ts">
 /**
- * The bottom line: a dot that says whether the map has edits that are not saved, a short message or what the mouse does, how many
- * warnings and problems there are, which the console lists, and the game's data with the tables the map reads. In the middle a mark while something loads (mdlsvensson,
- * 2026-10-28).
+ * The bottom line: a dot that says whether the map has edits that are not saved, a short message, how many warnings and problems
+ * there are, which the console lists, and the game's data with the tables the map reads. In the middle a mark while something loads
+ * (mdlsvensson, 2026-10-28). It does not say how the editor is used (mdlsvensson, 2026-12-26).
  */
 import LoaderCircle from "@lucide/svelte/icons/loader-circle";
 import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
@@ -66,10 +66,7 @@ const loading = $derived.by(() => {
   return working ? t("status.loading") : "";
 });
 
-const keys = $derived({ undo: shell.keyOf("undo"), redo: shell.keyOf("redo") });
-
 const warnings = $derived(shell.warnings);
-const hint = $derived(shell.page?.hint?.() ?? "");
 </script>
 
 {#snippet counted(name: string)}
@@ -94,19 +91,12 @@ const hint = $derived(shell.page?.hint?.() ?? "");
       <span class="block size-2 rounded-full {dirty ? 'bg-changed' : 'bg-line'}"></span>
     </span>
   {/if}
-  <span class="flex min-w-0">
-    <span
-      class="truncate {shell.notice?.warn ? 'text-warning' : 'text-accent-text'}"
-      title={shell.notice ? [shell.notice.text, shell.notice.more].filter(Boolean).join("\n") : undefined}
-      role="status"
-    >
-      {shell.notice?.text ?? ""}
-    </span>
-    {#if !shell.notice && hint}
-      <span class="truncate" title={hint}>{hint}</span>
-    {:else if map && !shell.notice && keys.undo && keys.redo}
-      {t("status.undoRedo", keys)}
-    {/if}
+  <span
+    class="truncate {shell.notice?.warn ? 'text-warning' : 'text-accent-text'}"
+    title={shell.notice ? [shell.notice.text, shell.notice.more].filter(Boolean).join("\n") : undefined}
+    role="status"
+  >
+    {shell.notice?.text ?? ""}
   </span>
   {#if warnings.length > 0}
     {@render counted(tCount("status.warnings", warnings.length))}

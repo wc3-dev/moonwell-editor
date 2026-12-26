@@ -8,6 +8,7 @@ import X from "@lucide/svelte/icons/x";
 import type { FunctionEntry } from "../bridge/index.ts";
 import { dialogOpen, IconButton, TextButton, t } from "../controls/index.ts";
 import { type Listing, PickList } from "../lists/index.ts";
+import CategoryIcon from "./CategoryIcon.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FoundList from "./FoundList.svelte";
 import { functionIcons, listNames } from "./looks.ts";
@@ -81,6 +82,8 @@ function atBox(input: HTMLInputElement): void {
 
 <svelte:window {onkeydown} />
 
+{#snippet picture(path: string)}<CategoryIcon {path} />{/snippet}
+
 <section
   class="flex min-h-0 min-w-0 overflow-hidden rounded-ui bg-panel"
   aria-label={t("triggers.functions")}
@@ -103,6 +106,7 @@ function atBox(input: HTMLInputElement): void {
       items={categories}
       picked={category}
       onpick={(picked) => (offer.category = picked)}
+      {picture}
     />
   </div>
   <div class="flex min-h-0 min-w-0 flex-1 flex-col px-2 py-2">
@@ -121,6 +125,7 @@ function atBox(input: HTMLInputElement): void {
       ondragend={editor.drag.end}
       none={catalog ? t("triggers.function.none") : ""}
       box={atBox}
+      {picture}
     />
   </div>
   <div class="flex w-[34%] min-w-[130px] max-w-[260px] shrink-0 flex-col gap-2 overflow-auto border-l border-line-faint px-2.5 py-2">

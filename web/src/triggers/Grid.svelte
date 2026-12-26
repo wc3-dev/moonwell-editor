@@ -75,7 +75,6 @@ setCardGrid({
   get editor() {
     return editor;
   },
-  drag,
   get zoom() {
     return view.zoom;
   },

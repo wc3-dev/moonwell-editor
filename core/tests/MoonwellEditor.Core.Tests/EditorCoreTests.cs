@@ -357,6 +357,36 @@ public sealed class EditorCoreTests
     }
 
     [InstallFact]
+    public async Task What_would_hold_the_script_back_is_told_before_it_is_done()
+    {
+        using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        var root = (await page.Ask("triggers.tree")).GetProperty("items")[0].GetProperty("id").GetInt32();
+        var parent = (await page.Ask("triggers.add", new { kind = "category", parent = root })).GetInt32();
+        var delay = new { name = "Delay", type = "real", isArray = false, size = 1, initial = "" };
+        var id = (await page.Ask("triggers.addVariable", new { parent, variable = delay })).GetInt32();
+        var trigger = (await page.Ask("triggers.add", new { kind = "trigger", parent })).GetInt32();
+        await page.Ask("triggers.rename", new { id = trigger, name = "Waits" });
+        await page.Ask("triggers.addFunction", new { trigger, place = new { }, kind = "action", name = "TriggerSleepAction" });
+        await page.Ask("triggers.setParameter", new { trigger, path = "0/p0", kind = "variable", value = "Delay" });
+        await page.Ask("map.save");
+        page.Heard("map.changed");
+
+        var byDelete = await page.Ask("triggers.emptiedByDelete", new { id });
+        var byType = await page.Ask("triggers.emptiedBySetVariable", new { id, variable = delay with { type = "integer" } });
+        var byName = await page.Ask("triggers.emptiedBySetVariable", new { id, variable = delay with { name = "Pause" } });
+
+        Assert.All([byDelete, byType], names => Assert.Equal("Waits", Assert.Single(names.EnumerateArray()).GetString()));
+        Assert.Empty(byName.EnumerateArray());
+        Assert.Empty(page.Heard("map.changed"));
+
+        await page.Ask("triggers.delete", new { id });
+        Assert.Contains("\"Waits\"", Text(await page.Ask("map.save"), "note"));
+    }
+
+    [InstallFact]
     public async Task A_trigger_is_made_undone_and_saved()
     {
         using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
@@ -548,7 +578,7 @@ public sealed class EditorCoreTests
         var subjects = page.Core.Subjects;
 
         Assert.Equal(
-            ["settings", "window", "gameData", "assets", "map", "newMap", "objects", "terrain", "triggers", "terminal", "play"],
+            ["settings", "window", "gameData", "assets", "map", "newMap", "objects", "terrain", "light", "triggers", "terminal", "play"],
             subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()
             .Append(typeof(Bridge.MessageError))

@@ -1,0 +1,264 @@
+using Moonwell.MapFiles;
+using War3Net.Build.Extensions;
+
+namespace MoonwellEditor.Light.Tests;
+
+public sealed class LightPartTests : IDisposable
+{
+    private const string Terrain = "079d2a69-355a-4d2d-ba0a-fe2ce2e17f10.mdl";
+    private const string Units = "d02387a5-99c4-44ae-8a9e-2b9b8c130bea.mdl";
+
+    private static readonly LightPlace TerrainColor = Place(LightQuality.Color);
+
+    private TempMap _files = TempMap.Of("we-lights");
+
+    [Fact]
+    public void World_Editors_lights_are_read_and_nothing_of_them_is_written_again()
+    {
+        var (map, light) = Open();
+
+        var shown = light.Shown(GraphicsMode.De);
+
+        Assert.True(shown.Terrain.Own);
+        Assert.True(shown.Units.Own);
+        Assert.Empty(shown.Terrain.Problem);
+        var lamp = Assert.Single(shown.Terrain.Lamps);
+        Assert.Equal(Enum.GetValues<LightQuality>(), lamp.Values.Select(value => value.Quality));
+        Assert.Equal(11, lamp.Values[(int)LightQuality.Color].Points.Count);
+        Assert.Equal([0.298039f, 0.513726f, 1f], lamp.Values[(int)LightQuality.Color].Points[0].Value);
+        Assert.Null(lamp.Values[(int)LightQuality.Color].Line);
+        Assert.Single(lamp.Values[(int)LightQuality.AmbientIntensity].Points);
+        Assert.Equal(97, lamp.Values[(int)LightQuality.Direction].Line!.Count);
+        Assert.Equal(Fixtures.Bytes($"we-lights/{Units}"), light.Models.Units);
+
+        // An edit that is taken back leaves every file as it was.
+        light.Turn(LightKind.Units, false, GraphicsMode.De);
+        map.Undo();
+        Assert.False(map.State().Dirty);
+        Assert.Empty(map.Save().Written);
+    }
+
+    [Fact]
+    public void A_light_that_is_turned_off_keeps_its_path_and_leaves_the_list_of_imports()
+    {
+        var (map, light) = Open();
+
+        light.Turn(LightKind.Terrain, false, GraphicsMode.De);
+
+        Assert.Null(light.Models.Terrain);
+        Assert.Equal(1, map.State().Parts["light"].Changes);
+        map.Save();
+        var file = LightFile.Read(Saved(LightFile.FileName));
+        Assert.Equal((false, Terrain), (file.TerrainCustomLightOn, file.TerrainModelPath)); // as World Editor writes it
+        Assert.Equal((true, Units), (file.UnitCustomLightOn, file.UnitModelPath));
+        Assert.Equal([Units], Imports());
+
+        // On again it is what it was, also when the map was opened anew.
+        (map, light) = Open();
+        light.Turn(LightKind.Terrain, true, GraphicsMode.De);
+        map.Save();
+        Assert.Equal(Fixtures.Bytes("we-lights/war3map.w3l"), Saved(LightFile.FileName));
+        Assert.Equal([Units, Terrain], Imports());
+        Assert.Equal(Fixtures.Bytes($"we-lights/{Terrain}"), Saved(Terrain));
+    }
+
+    [Fact]
+    public void One_drag_of_a_point_is_one_edit_and_only_that_line_of_the_model_changes()
+    {
+        var (map, light) = Open();
+
+        foreach (var hour in new[] { 12.5f, 13f, 13.5f })
+        {
+            LightEdits.Set(light, new SetLightPointArgs(LightKind.Terrain, 0, LightQuality.Color, 5, hour, Trail: 1));
+        }
+
+        map.Save();
+        var (before, after) = (Lines(Fixtures.Bytes($"we-lights/{Terrain}")), Lines(Saved(Terrain)));
+        Assert.Equal(before.Length, after.Length);
+        Assert.Equal("37117", Assert.Single(after.Except(before)).Trim().Split(':')[0]); // 3367 + 13.5 / 24 * 60000
+        Assert.Equal(Fixtures.Bytes("we-lights/war3map.w3l"), Saved(LightFile.FileName));
+
+        map.Undo();
+        Assert.Equal(Fixtures.Bytes($"we-lights/{Terrain}"), light.Models.Terrain);
+        Assert.False(map.State().CanUndo);
+    }
+
+    [Fact]
+    public void Points_are_added_changed_and_taken_away()
+    {
+        var (_, light) = Open();
+        LightTimeline Color() => light.Shown(GraphicsMode.De).Terrain.Lamps[0].Values[(int)LightQuality.Color];
+        var count = Color().Points.Count;
+
+        var at = LightEdits.Add(light, new AddLightPointArgs(LightKind.Terrain, 0, LightQuality.Color, 18));
+        LightEdits.Set(light, new SetLightPointArgs(LightKind.Terrain, 0, LightQuality.Color, at, Value: [1, 0, 0]));
+
+        Assert.Equal(count + 1, Color().Points.Count);
+        Assert.Equal([1f, 0f, 0f], Color().Points[at].Value);
+        var evening = DayLights.At(light.Models.Terrain!, 18, sky: true)!.Color;
+        Assert.True(evening[0] > 0.5f && evening[1] == 0 && evening[2] == 0);
+
+        LightEdits.Remove(light, new RemoveLightPointArgs(LightKind.Terrain, 0, LightQuality.Color, at));
+        Assert.Equal(count, Color().Points.Count);
+        Assert.Equal(LightError.FirstPoint, Refused(() => LightEdits.Remove(light, new RemoveLightPointArgs(LightKind.Terrain, 0, LightQuality.Color, 0))));
+        Assert.Equal(LightError.NoPoint, Refused(() => LightEdits.Remove(light, new RemoveLightPointArgs(LightKind.Terrain, 0, LightQuality.Color, 99))));
+        Assert.Equal(LightError.NoPoint, Refused(() => LightEdits.Add(light, new AddLightPointArgs(LightKind.Terrain, 7, LightQuality.Color, 3))));
+
+        LightEdits.Hold(light, new HoldLightArgs(LightKind.Terrain, 0, LightQuality.Color, 0));
+        Assert.Equal([0.298039f, 0.513726f, 1f], Assert.Single(Color().Points).Value);
+    }
+
+    [Fact]
+    public void A_light_that_was_both_in_World_Editor_is_two_once_they_differ()
+    {
+        var both = LightFile.Read(Fixtures.Bytes("we-lights/war3map.w3l"));
+        both.SingleLightValue = 1;
+        Put(LightFile.FileName, both.ToBytes());
+        Put(Terrain, Fixtures.Bytes($"we-lights/{Units}"));
+        var (map, light) = Open();
+
+        light.Edit(TerrainColor, (model, value) => Timelines.Set(model, value, 1, 4, null));
+        map.Save();
+        Assert.False(LightFile.Read(Saved(LightFile.FileName)).SingleLightOn);
+
+        light.Copy(LightKind.Terrain);
+        Assert.Equal(light.Models.Terrain, light.Models.Units);
+        map.Save();
+        Assert.Equal(Saved(Terrain), Saved(Units));
+    }
+
+    [Fact]
+    public void A_map_without_lights_gets_its_first_from_a_file()
+    {
+        _files.Dispose();
+        _files = TempMap.Of(null);
+        var (map, light) = Open();
+        Assert.Equal(OwnLights.None, light.Models);
+        Assert.Equal(LightError.Off, Refused(() => light.Copy(LightKind.Units)));
+
+        light.Use(LightKind.Units, LightFiles.Read(Fixtures.PathOf("we-lights/exported.mdx")));
+        map.Save();
+
+        var file = LightFile.Read(Saved(LightFile.FileName));
+        Assert.Equal((true, false), (file.UnitCustomLightOn, file.TerrainCustomLightOn));
+        Assert.EndsWith(".mdl", file.UnitModelPath);
+        Assert.Equal([file.UnitModelPath], Imports());
+        var model = LightModel.Read(Saved(file.UnitModelPath));
+        Assert.Equal(LightModelFormat.Mdl, model.Format);
+
+        // Turned off before a save, there is nothing left of one.
+        map.Undo();
+        Assert.Equal(OwnLights.None, light.Models);
+    }
+
+    [Fact]
+    public void An_export_can_be_imported_again_in_both_forms()
+    {
+        var (_, light) = Open();
+        var model = light.ModelNow(LightKind.Terrain, GraphicsMode.De);
+
+        foreach (var name in new[] { "light.mdl", "light.mdx" })
+        {
+            var path = LightFiles.Write(Path.Combine(_files.Folder, name), model);
+            var again = DayLights.At(LightFiles.Read(path), 18, sky: true)!;
+            var before = DayLights.At(light.Models.Terrain!, 18, sky: true)!;
+            Assert.Equal(before.Toward, again.Toward);
+            Assert.Equal(before.Color, again.Color);
+            Assert.Equal((before.Ambient[0], before.Sky), (again.Ambient[0], again.Sky));
+        }
+
+        LightEdits.Add(light, new AddLightPointArgs(LightKind.Terrain, 0, LightQuality.ShadowIntensity, 12));
+        var changing = light.ModelNow(LightKind.Terrain, GraphicsMode.De);
+        Assert.Equal(LightError.NotExported, Refused(() => LightFiles.Write(Path.Combine(_files.Folder, "other.mdx"), changing)));
+        Assert.Equal(LightError.NotALight, Refused(() => LightFiles.Read(Path.Combine(_files.Folder, "nothing.mdl"))));
+        Assert.Equal(LightError.NotALight, Refused(() => LightFiles.Read(Path.Combine(_files.Folder, "war3map.w3l"))));
+    }
+
+    [Fact]
+    public void Lights_that_another_program_changed_meanwhile_are_not_edited()
+    {
+        var (_, light) = Open();
+        _ = light.Models;
+        Put(Terrain, Fixtures.Bytes("we-lights/classic.mdl"));
+
+        var refused = Assert.Throws<RefusedException>(() => light.Turn(LightKind.Units, false, GraphicsMode.De));
+
+        Assert.Equal(MapError.ChangedOnDisk, refused.Code);
+    }
+
+    [Fact]
+    public void Lights_that_cannot_be_read_stay_as_they_are_and_say_so()
+    {
+        Put(LightFile.FileName, [1, 2, 3]);
+        var (_, light) = Open();
+
+        Assert.Contains(LightFile.FileName, light.Shown(GraphicsMode.De).Terrain.Problem);
+        Assert.Equal(LightError.LightFile, Refused(() => light.Use(LightKind.Terrain, Fixtures.Bytes("we-lights/classic.mdl"))));
+
+        Put(LightFile.FileName, Fixtures.Bytes("we-lights/war3map.w3l"));
+        File.Delete(Path.Combine(_files.Folder, Units));
+        (_, light) = Open();
+        Assert.Contains(Units, light.Shown(GraphicsMode.De).Units.Problem);
+        Assert.Empty(light.Shown(GraphicsMode.De).Units.Lamps);
+    }
+
+    [InstallFact]
+    public void A_light_starts_from_the_one_that_lit_the_map()
+    {
+        _files.Dispose();
+        _files = TempMap.Of(null);
+        Put("war3map.w3i", Fixtures.Bytes("map-info/war3map.w3i"));
+        foreach (var mode in Enum.GetValues<GraphicsMode>())
+        {
+            var (_, light) = Open(TestGame.Files);
+            var before = DayLights.Read("L", TestGame.Files, mode, hour: 18);
+
+            light.Turn(LightKind.Terrain, true, mode);
+            light.Turn(LightKind.Units, true, mode);
+
+            var after = DayLights.Read("L", TestGame.Files, mode, hour: 18, own: light.Models);
+            foreach (var (one, other) in new[] { (before.Terrain, after.Terrain), (before.Units, after.Units) })
+            {
+                Near(one.Toward, other.Toward);
+                Near(one.Color, other.Color);
+                Near(one.Ambient, other.Ambient);
+                Assert.Equal(one.Sky, other.Sky, 0.001f);
+            }
+        }
+    }
+
+    [InstallFact]
+    public void The_games_different_lights_are_offered_by_their_names()
+    {
+        var names = DayLights.StockLights(TestGame.Files, GraphicsMode.De).Select(light => light.Name);
+
+        Assert.Equal(["Ashenvale", "Dalaran", "Dungeon", "Felwood", "Lordaeron", "Underground"], names);
+    }
+
+    public void Dispose() => _files.Dispose();
+
+    private static LightPlace Place(LightQuality quality) => new AddLightPointArgs(LightKind.Terrain, 0, quality, 0);
+
+    private static LightError Refused(Action edit) => (LightError)Assert.Throws<RefusedException>(edit).Code;
+
+    private static string[] Lines(byte[] model) => System.Text.Encoding.UTF8.GetString(model).Split('\n');
+
+    private static void Near(float[] expected, float[] actual) =>
+        Assert.All(expected.Zip(actual), pair => Assert.Equal(pair.First, pair.Second, 0.001f));
+
+    private (OpenMap Map, LightPart Light) Open(IGameFiles? game = null)
+    {
+        var map = new OpenMap(MapStore.Open(_files.Map), map => [map.Strings, new LightPart(map, game ?? new NoGameFiles())]);
+        return (map, map.Part<LightPart>());
+    }
+
+    private void Put(string name, byte[] bytes) => File.WriteAllBytes(Path.Combine(_files.Folder, name), bytes);
+
+    private byte[] Saved(string name) => File.ReadAllBytes(Path.Combine(_files.Folder, name));
+
+    private List<string> Imports()
+    {
+        using var reader = new BinaryReader(new MemoryStream(Saved(ImportList.FileName)));
+        return [.. reader.ReadImportedFiles().Files.Select(file => file.FullPath)];
+    }
+}

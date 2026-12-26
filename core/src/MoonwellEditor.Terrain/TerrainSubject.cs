@@ -2,6 +2,7 @@ using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Session;
+using MoonwellEditor.TerrainRules;
 
 namespace MoonwellEditor.Terrain;
 
@@ -24,6 +25,7 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Of<ViewArgs, Scene>("scene", args => Kept(Terrain.Scene(args.Mode))),
         Command.Of<ViewArgs, IReadOnlyList<PlacedThing>>("things", args => Terrain.Things(args.Mode)),
         Command.Of<ChangesArgs, TerrainChanges>("changes", args => ChangesSince(args.Since, args.Mode)),
+        Command.Of<HourArgs, SceneLights>("lights", args => Terrain.Lights(args.Mode, args.Hour)),
         Command.Of<ViewArgs, Palette>("palette", args => Terrain.Palette(args.Mode)),
         Command.Do<StrokeArgs>("stroke", args => Terrain.Strokes.Go(args)),
         Command.Of("players", () => Terrain.Players()),
@@ -113,6 +115,11 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
 /// <summary>How the map is to be shown.</summary>
 /// <param name="Mode">The graphics mode chosen.</param>
 public sealed record ViewArgs(GraphicsMode Mode);
+
+/// <summary>When the map is to be shown.</summary>
+/// <param name="Mode">The graphics mode chosen.</param>
+/// <param name="Hour">The hour of the game's day, 0 to 24.</param>
+public sealed record HourArgs(GraphicsMode Mode, float Hour);
 
 /// <summary>What the page has drawn.</summary>
 /// <param name="Since">The number of the last change it has, from <c>terrain.scene</c> or <c>terrain.changes</c>.</param>

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/sv
 import { afterEach, describe, expect, it } from "vitest";
 import type { Kind, ParameterChoices } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
+import { sendTyped } from "../controls/index.ts";
 import { entryOf as objectOf } from "../lists/testing.ts";
 import { useFolder } from "../settings/testing.ts";
 import { aMoment, cardOf, functionOf, parameterOf, showCards } from "./testing.ts";
@@ -32,6 +33,7 @@ describe("a parameter", () => {
       { value: "UnitOf", text: "Unit - Unit of Type" },
     ],
     value: false,
+    lines: false,
     object: null,
     pick: "unit",
   };
@@ -115,12 +117,12 @@ describe("a parameter", () => {
     );
     const box = shown.getByRole<HTMLInputElement>("textbox", { name: "Value" });
     expect(box.value).toBe("2");
-    await fireEvent.change(box);
+    await fireEvent.blur(box);
     await fireEvent.input(box, { target: { value: "soon" } });
-    await fireEvent.change(box);
+    await fireEvent.blur(box);
     await screen.findByText("Not a number.");
     await fireEvent.input(box, { target: { value: "3" } });
-    await fireEvent.change(box);
+    await fireEvent.blur(box);
     await waitFor(() => expect(map.asked("setParameter")).toHaveLength(2));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
@@ -134,12 +136,39 @@ describe("a parameter", () => {
     );
     const box = shown.getByRole<HTMLInputElement>("textbox", { name: "Value" });
     await fireEvent.input(box, { target: { value: "soon" } });
-    await fireEvent.change(box);
+    await fireEvent.blur(box);
     await screen.findByText("Not a number.");
     await fireEvent.input(box, { target: { value: "2" } });
-    await fireEvent.change(box);
+    await fireEvent.blur(box);
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(map.asked("setParameter")).toHaveLength(1);
+  });
+
+  it("keeps the lines of a text, and has Shift Enter for another", async () => {
+    const lines = { kind: "value", value: "TRIGSTR_017", typed: "Line one\r\ntwo" } as const;
+    const text = parameterOf("0/p0", { text: "Line one two", ...lines });
+    const { map, shown } = await showParameter(text, { value: true, lines: true, pick: null });
+    const box = shown.getByRole<HTMLTextAreaElement>("textbox", { name: "Value" });
+    expect(box.value).toBe("Line one\ntwo");
+    // A box left as it opened changes nothing, also when it has other line ends.
+    await fireEvent.input(box, { target: { value: "Line one\ntwo" } });
+    await fireEvent.blur(box);
+    await fireEvent.input(box, { target: { value: "Line one\ntwo\nthree" } });
+    await fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    await aMoment();
+    expect(map.asked("setParameter")).toEqual([]);
+    await fireEvent.keyDown(box, { key: "Enter" });
+    const set = { trigger: 2, path: "0/p0", kind: "value", value: "Line one\ntwo\nthree" };
+    await waitFor(() => expect(map.asked("setParameter")).toEqual([set]));
+  });
+
+  it("sends what is typed in its box before a save", async () => {
+    const number = parameterOf("0/p0", { text: "2.00", kind: "value", value: "2", typed: "2" });
+    const { map, shown } = await showParameter(number, { value: true, pick: null });
+    const box = shown.getByRole("textbox", { name: "Value" });
+    await fireEvent.input(box, { target: { value: "3" } });
+    sendTyped();
+    await waitFor(() => expect(map.asked("setParameter")).toMatchObject([{ value: "3" }]));
   });
 
   it("goes to the function that a typed name became", async () => {
@@ -150,7 +179,7 @@ describe("a parameter", () => {
     becomes(parameterOf("0/p0", { ...more, text: "Order(smart)", function: order }));
     const box = shown.getByRole("textbox", { name: "Value" });
     await fireEvent.input(box, { target: { value: "smart" } });
-    await fireEvent.change(box);
+    await fireEvent.blur(box);
     await waitFor(() => expect(shown.queryByRole("textbox", { name: "Value" })).toBeNull());
     const way = shown.getByRole("button", { name: "Function" });
     expect(way.getAttribute("aria-pressed")).toBe("true");
@@ -428,9 +457,71 @@ describe("a variable", () => {
     await pickOption("Initial value", "Player 2 (Blue)");
     await waitFor(() => expect(sent().at(-1)).toMatchObject({ initial: "Player01" }));
     cleanup();
-    await showVariable();
+    const second = await showVariable();
     await pickOption("Type", "Unit");
     await waitFor(() => expect(inspector().queryByText("Initial value")).toBeNull());
+    await waitFor(() => expect(second.sent()).toHaveLength(1));
+  });
+
+  it("starts with a text of several lines", async () => {
+    const text = { type: "string", typeTitle: "String", initial: "Line one\r\ntwo" };
+    const { sent } = await showVariable({ ...count, ...text });
+    expect(box("Initial value").value).toBe("Line one\ntwo");
+    await type("Initial value", "One\ntwo");
+    await waitFor(() => expect(sent()).toMatchObject([{ initial: "One\ntwo" }]));
+  });
+
+  describe("that triggers use", () => {
+    const emptied = { emptiedBySetVariable: () => answered(["Start", "Old"]) };
+    const dialog = async () => within(await screen.findByRole("dialog"));
+    const type = () => inspector().getByRole("combobox", { name: "Type" }).textContent?.trim();
+
+    it("asks before another type, names them, and stays as it was when the user cancels", async () => {
+      const { sent, map } = await showVariable(count, emptied);
+      await pickOption("Type", "Player");
+      const asks = await dialog();
+      asks.getByText("Change the type of Count?");
+      expect(asks.getAllByRole("listitem").map((each) => each.textContent)).toEqual([
+        "Start",
+        "Old",
+      ]);
+      const variable = { ...integer, type: "player", initial: "" };
+      expect(map.asked("emptiedBySetVariable")).toEqual([{ id: 5, variable }]);
+      await fireEvent.click(asks.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect([type(), sent()]).toEqual(["Integer", []]);
+    });
+
+    it("has the other type once the user says so", async () => {
+      const { sent } = await showVariable(count, emptied);
+      await pickOption("Type", "Player");
+      await fireEvent.click((await dialog()).getByRole("button", { name: "Change" }));
+      await waitFor(() => expect(sent()).toEqual([{ ...integer, type: "player", initial: "" }]));
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await waitFor(() => expect(type()).toBe("Player"));
+    });
+
+    it("asks before it becomes an array, and lets go of the tick when the user cancels", async () => {
+      const { sent } = await showVariable(count, emptied);
+      const array = inspector().getByRole<HTMLInputElement>("checkbox", { name: "Array" });
+      await fireEvent.click(array);
+      const asks = await dialog();
+      asks.getByText("Make Count an array?");
+      expect(array.checked).toBe(true);
+      await fireEvent.click(asks.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(array.checked).toBe(false));
+      expect(sent()).toEqual([]);
+    });
+
+    it("does not ask for its name, its size or what it starts with", async () => {
+      const { sent, map } = await showVariable(count, emptied);
+      await fireEvent.input(box("Name"), { target: { value: "Score" } });
+      await fireEvent.blur(box("Name"));
+      await fireEvent.input(box("Initial value"), { target: { value: "4" } });
+      await fireEvent.blur(box("Initial value"));
+      await waitFor(() => expect(sent()).toHaveLength(2));
+      expect(map.asked("emptiedBySetVariable")).toEqual([]);
+    });
   });
 
   it("starts with an object that is found by its name", async () => {

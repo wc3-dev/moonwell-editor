@@ -97,4 +97,8 @@ internal sealed class Answers(string? folder, MapPlace? newMap = null) : IDialog
     public string? AskArchive(string text) => null;
 
     public MapPlace? AskNewMap(string text) => newMap;
+
+    public string? AskFile(string text, IReadOnlyList<string> extensions) => null;
+
+    public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => null;
 }

@@ -2,19 +2,19 @@
 /**
  * A card of a category's grid (mdlsvensson, 2026-10-31). A trigger is the outer card: its events, conditions and actions are
  * cards inside it and are never loose. Comments, variables and scripts are cards too, and a category in this one is a small
- * card that a double click opens. The grid moves a card by its title bar, marked `data-grip`, except by what is `nodrag` on it.
+ * card. A double click opens what a card is of. The grid moves a card by its title bar, marked `data-grip`, except by what is
+ * `nodrag` on it.
  */
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import Play from "@lucide/svelte/icons/play";
 import Power from "@lucide/svelte/icons/power";
 import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
-import type { CardView, FunctionKind, FunctionView, TriggerView } from "../bridge/index.ts";
+import type { CardView, FunctionView, TriggerView } from "../bridge/index.ts";
 import { nameWithKey, renameBox, t, tCount } from "../controls/index.ts";
 import { isScript } from "../scripts/index.ts";
 import AddButton from "./AddButton.svelte";
 import CommentBox from "./CommentBox.svelte";
-import type { FunctionDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionCard from "./FunctionCard.svelte";
 import { itemIcons, itemTones } from "./looks.ts";
@@ -24,13 +24,12 @@ import ScriptBox from "./ScriptBox.svelte";
 type Props = {
   card: CardView;
   editor: TriggerEditor;
-  drag: FunctionDrag;
   onfold: (folded: boolean) => void;
 };
 
-let { card, editor, drag, onfold }: Props = $props();
+let { card, editor, onfold }: Props = $props();
 
-const { here, functions, readOnly } = $derived(editor);
+const { drag, here, functions, readOnly } = $derived(editor);
 const { id, kind, name, trigger, variable } = $derived(card);
 const Icon = $derived(itemIcons[kind]);
 const folded = $derived(card.place?.folded ?? false);
@@ -52,23 +51,17 @@ const variableText = $derived.by(() => {
   return initial ? `${type} · ${initialText}` : type;
 });
 
-function open(): void {
-  if (isScript(card)) editor.openScript(id);
-  else editor.select(id, true);
+/** A double click anywhere on the card opens it, but on a button or in a box, which has its own use for one. */
+function ondblclick({ target }: MouseEvent): void {
+  const own = ".nodrag, textarea, .cm-editor, button:not([data-parameter])";
+  if (!(target as HTMLElement).closest(own)) editor.open(id);
 }
 
 function openMenu(event: MouseEvent): void {
-  event.preventDefault();
   const item = editor.itemOf(id);
   if (!item) return;
   editor.select(id);
-  here.menu = { items: itemMenu(editor, item, card), at: { x: event.clientX, y: event.clientY } };
-}
-
-function openListMenu(event: MouseEvent, kind: FunctionKind): void {
-  event.preventDefault();
-  event.stopPropagation();
-  here.menu = { items: listMenu(editor, id, kind), at: { x: event.clientX, y: event.clientY } };
+  editor.openMenu(event, itemMenu(editor, item, card));
 }
 </script>
 
@@ -91,7 +84,7 @@ function openListMenu(event: MouseEvent, kind: FunctionKind): void {
     <div
       class="flex items-center px-0.5 pb-[3px] text-small {drag.goesTo(id, kind) ? 'text-normal' : 'text-muted'}"
       role="presentation"
-      oncontextmenu={(event) => openListMenu(event, kind)}
+      oncontextmenu={(event) => editor.openMenu(event, listMenu(editor, id, kind))}
     >
       {title}
       {#if !readOnly}
@@ -104,7 +97,7 @@ function openListMenu(event: MouseEvent, kind: FunctionKind): void {
     </div>
     <div class="flex flex-col gap-1">
       {#each held as each (each.id)}
-        <FunctionCard {trigger} function={each} {editor} {drag} />
+        <FunctionCard {trigger} function={each} {editor} />
       {/each}
     </div>
   </section>
@@ -115,6 +108,7 @@ function openListMenu(event: MouseEvent, kind: FunctionKind): void {
   role="group"
   aria-label={name}
   onpointerdown={(event) => event.button === 0 && editor.select(id)}
+  {ondblclick}
   oncontextmenu={openMenu}
 >
   <div
@@ -124,9 +118,6 @@ function openListMenu(event: MouseEvent, kind: FunctionKind): void {
     class:cursor-grab={!readOnly}
     data-grip
     role="presentation"
-    ondblclick={(event) => {
-      if (!(event.target as HTMLElement).closest(".nodrag")) open();
-    }}
   >
     {#if kind !== "category"}
       {@const folds = folded ? t("triggers.unfold") : t("triggers.fold")}
@@ -170,9 +161,11 @@ function openListMenu(event: MouseEvent, kind: FunctionKind): void {
             initiallyOn,
           )}
         {/if}
-        {#if isScript(card)}
-          {@render tool(t("triggers.openScript"), SquareArrowOutUpRight, open)}
-        {/if}
+        {@render tool(
+          t(isScript(card) ? "triggers.openScript" : "triggers.openTrigger"),
+          SquareArrowOutUpRight,
+          () => editor.open(id),
+        )}
       </span>
     {/if}
   </div>

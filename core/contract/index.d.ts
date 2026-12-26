@@ -125,6 +125,7 @@ export type Bridge = {
       convertedTileset: { args: TilesetArgs; answer: TilesetPlan };
       copy: { args: CopyThingsArgs; answer: null };
       lift: { args: LiftArgs; answer: null };
+      lights: { args: HourArgs; answer: SceneLights };
       move: { args: MoveArgs; answer: null };
       moveCliffs: { args: MoveCliffsArgs; answer: number };
       own: { args: OwnArgs; answer: null };
@@ -167,6 +168,26 @@ export type Bridge = {
     };
     errors: TerrainError | MapError;
   };
+  /** The open map's own lights of the day and the night, which World Editor makes in its Light Editor. How they light the map at an hour is for the terrain to say (`terrain.lights`). */
+  light: {
+    commands: {
+      addPoint: { args: AddLightPointArgs; answer: number };
+      copy: { args: CopyLightArgs; answer: null };
+      export: { args: ExportLightArgs; answer: string | null };
+      holdValue: { args: HoldLightArgs; answer: null };
+      import: { args: ImportLightArgs; answer: null };
+      lights: { args: ShownLightsArgs; answer: LightsView };
+      removePoint: { args: RemoveLightPointArgs; answer: null };
+      setPoint: { args: SetLightPointArgs; answer: null };
+      start: { args: StartLightArgs; answer: null };
+      stock: { args: ShownLightsArgs; answer: StockLight[] };
+      turn: { args: TurnLightArgs; answer: null };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: LightError | MapError | DialogError;
+  };
   /** The open map's triggers. */
   triggers: {
     commands: {
@@ -180,6 +201,8 @@ export type Bridge = {
       copyFunction: { args: FunctionArgs; answer: null };
       delete: { args: ItemArgs; answer: null };
       deleteFunction: { args: FunctionArgs; answer: null };
+      emptiedByDelete: { args: ItemArgs; answer: string[] };
+      emptiedBySetVariable: { args: SetVariableArgs; answer: string[] };
       enableFunction: { args: EnableFunctionArgs; answer: null };
       move: { args: MoveItemArgs; answer: null };
       moveFunction: { args: MoveFunctionArgs; answer: string };
@@ -394,6 +417,14 @@ export declare const toolRules: {
   readonly regionGrid: number;
 };
 
+/** What the values of a light can be, as World Editor's Light Editor has it (3.0.1). */
+export declare const lightRules: {
+  /** How many hours a day has. */
+  readonly hoursInDay: number;
+  /** The highest intensity, of all three kinds. The lowest is 0. */
+  readonly mostIntensity: number;
+};
+
 /** The program's version and the versions of what it runs on. */
 export type About = {
   /** The program's. */
@@ -424,6 +455,18 @@ export type AddItemArgs = {
   kind: TriggerItemKind;
   /** The id of the category it goes into, after what is there. */
   parent: number;
+};
+
+/** What `light.addPoint` takes. It gives the point's number: that of the one there, when there is one at that hour. */
+export type AddLightPointArgs = {
+  /** When. The point has the value the line has then. */
+  hour: number;
+  /** Which light. */
+  kind: LightKind;
+  /** Which of its lamps, by its place. */
+  lamp: number;
+  /** Which of the lamp's values. */
+  quality: LightQuality;
 };
 
 /** A new variable. */
@@ -731,6 +774,12 @@ export type CopyArgs = {
   id: string | null;
 };
 
+/** What `light.copy` takes: the light that the other one becomes the same as. */
+export type CopyLightArgs = {
+  /** Which light. */
+  from: LightKind;
+};
+
 /** What to copy. */
 export type CopyThingsArgs = {
   /** The things, by their numbers. A start location is left out: a player has one. */
@@ -786,6 +835,16 @@ export type EnableFunctionArgs = {
   path: string;
   /** False to switch it off. */
   enabled: boolean;
+};
+
+/** What `light.export` takes. */
+export type ExportLightArgs = {
+  /** Which light, the tileset's when the map has none of its own. */
+  kind: LightKind;
+  /** The graphics mode the map shows in. */
+  mode: GraphicsMode;
+  /** Where to, `.mdl` or `.mdx`; null to ask the user, where there is a window. */
+  path?: string | null;
 };
 
 /** How an object file stores a field's value. */
@@ -1025,12 +1084,40 @@ export type HeldItem = {
   id: string;
 };
 
+/** What `light.holdValue` takes: a value that is the same all day from now on. */
+export type HoldLightArgs = {
+  /** The hour whose value it has. */
+  hour: number;
+  /** Which light. */
+  kind: LightKind;
+  /** Which of its lamps, by its place. */
+  lamp: number;
+  /** Which of the lamp's values. */
+  quality: LightQuality;
+};
+
+/** When the map is to be shown. */
+export type HourArgs = {
+  /** The graphics mode chosen. */
+  mode: GraphicsMode;
+  /** The hour of the game's day, 0 to 24. */
+  hour: number;
+};
+
 /** What `/assets/icon` takes: any texture, which it gives as PNG. */
 export type IconArgs = {
   /** Its path as object data writes it (`ReplaceableTextures\CommandButtons\BTNFootman.blp`). */
   path: string;
   /** The graphics mode it is shown in. */
   mode?: GraphicsMode;
+};
+
+/** What `light.import` takes. */
+export type ImportLightArgs = {
+  /** Which light becomes what the file has. */
+  kind: LightKind;
+  /** The file; null to ask the user, where there is a window. */
+  path?: string | null;
 };
 
 /** An item of the tree. */
@@ -1065,12 +1152,65 @@ export type KindArgs = {
   kind: Kind;
 };
 
+/** One lamp of a light. */
+export type LampView = {
+  /** Its name in the model, which is not always one for people: `Unit_Light|world_axis_pivot|Main_Key_Light`. */
+  name: string;
+  /** Its values, one of each LightQuality. */
+  values: LightTimeline[];
+};
+
 /** Doodads and destructables to move up or down, which then keep that height whatever the ground does. */
 export type LiftArgs = {
   /** Their numbers; units and items among them are left as they are. */
   numbers: number[];
   /** How far up, in game units; down when negative. */
   by: number;
+};
+
+/** Why a message about the map's lights is refused. */
+export type LightError = "lightFile" | "noStock" | "off" | "noPoint" | "firstPoint" | "notALight" | "notExported";
+
+/** What a day and night light lights. */
+export type LightKind = "terrain" | "units";
+
+/** A point of a value's line over the day. */
+export type LightPoint = {
+  /** Its hour, 0 to 24. */
+  hour: number;
+  /** The value then. */
+  value: number[];
+};
+
+/** The values of a light that change over the day. */
+export type LightQuality = "color" | "intensity" | "ambientColor" | "ambientIntensity" | "shadowIntensity" | "direction";
+
+/** A value of a lamp over the day. Its numbers are red, green and blue from 0 to 1 for a colour, one number for a strength, and for the direction where the lamp stands in the sky seen from above: east and north from the middle, which is straight up, with the horizon 1 away (LightNumbers). */
+export type LightTimeline = {
+  /** Which it is. */
+  quality: LightQuality;
+  /** Its points by their hours, from midnight on. One alone is the value all day. */
+  points: LightPoint[];
+  /** The value at every quarter of an hour, the last one's midnight too, when it does not go straight from point to point; else null. */
+  line: number[][] | null;
+};
+
+/** A light of a map. */
+export type LightView = {
+  /** Whether it is the map's own; else it is the tileset's, which cannot be changed. */
+  own: boolean;
+  /** Why the map's own cannot be shown or changed; empty when it can. */
+  problem: string;
+  /** What it is made of: one lamp, but for some of Reforged's, which have another for the edges. */
+  lamps: LampView[];
+};
+
+/** The lights of a map: one for the ground and one for all that stands on it. */
+export type LightsView = {
+  /** The terrain's. */
+  terrain: LightView;
+  /** The units'. */
+  units: LightView;
 };
 
 /** The game's files to pick from for a field. */
@@ -1379,6 +1519,8 @@ export type ParameterChoices = {
   functions: Choice[];
   /** Whether it takes a value that is typed in. */
   value: boolean;
+  /** Whether that value can have several lines. */
+  lines: boolean;
   /** The kind of the object whose id that value is; null for any other value. */
   object: Kind | null;
   /** What a click on the map can give it; null for nothing. */
@@ -1682,6 +1824,18 @@ export type ReloadArgs = {
   discard?: boolean;
 };
 
+/** What `light.removePoint` takes. */
+export type RemoveLightPointArgs = {
+  /** Which of its points, by its place. The first one of the day stays. */
+  point: number;
+  /** Which light. */
+  kind: LightKind;
+  /** Which of its lamps, by its place. */
+  lamp: number;
+  /** Which of the lamp's values. */
+  quality: LightQuality;
+};
+
 /** An item's new name. */
 export type RenameItemArgs = {
   /** Its id. */
@@ -1780,7 +1934,7 @@ export type Scene = {
   cliffs: CliffPiece[];
   /** How the water looks. */
   water: WaterLook;
-  /** The lights at noon. */
+  /** The lights at noon, the map's own where it has some; `terrain.lights` gives another hour's. */
   lights: SceneLights;
   /** The regions. */
   regions: RegionMark[];
@@ -1800,7 +1954,7 @@ export type Scene = {
   tilesetName: string;
 };
 
-/** One of the tileset's lights at noon. */
+/** One of a map's lights at an hour of the day. */
 export type SceneLight = {
   /** The direction toward the light, a unit vector (x east, y north, z up). */
   toward: number[];
@@ -1808,20 +1962,26 @@ export type SceneLight = {
   color: number[];
   /** The light's ambient intensity: in white in Classic, in its ambient colour in HD and Definitive Edition. */
   ambient: number[];
-  /** How strongly the sky lights what the sun does not, in HD and Definitive Edition; 0 in Classic. */
+  /** How strongly the sky lights what the sun does not, in HD and Definitive Edition, which is the light's shadow intensity; 0 in Classic. */
   sky: number;
 };
 
-/** The tileset's lights at noon, as World Editor shows the map (its lighting set to Noon). */
+/** A map's lights at an hour of the day. */
 export type SceneLights = {
   /** The terrain's light, for the ground and the cliffs. */
   terrain: SceneLight;
   /** The units' light, for every placed thing's model. */
   units: SceneLight;
-  /** For HD and Definitive Edition, the environment map's path; empty in Classic, or without one. */
+  /** For HD and Definitive Edition, the path of the day's environment map; empty in Classic, or without one. */
   sky: string;
-  /** The one the water mirrors. */
+  /** The one the water mirrors by day. */
   waterSky: string;
+  /** The night's environment map. */
+  nightSky: string;
+  /** The one the water mirrors at night. */
+  nightWaterSky: string;
+  /** How much of the night's there is, 0 to 1; the rest is the day's. */
+  night: number;
 };
 
 /** A piece of a function's sentence: text, or the place of an argument. */
@@ -1920,6 +2080,24 @@ export type SetHeaderArgs = {
   comment?: string | null;
   /** Its text. */
   code?: string | null;
+};
+
+/** What `light.setPoint` takes. */
+export type SetLightPointArgs = {
+  /** Which of its points, by its place; 0 for a value that is the same all day. */
+  point: number;
+  /** Its new hour, kept between the points beside it; null for the one it has. A point at midnight stays there. */
+  hour?: number | null;
+  /** Its new value, kept to what it can be; null for the one it has. */
+  value?: number[] | null;
+  /** The same number for each step of one drag, which is one edit then. */
+  trail?: number | null;
+  /** Which light. */
+  kind: LightKind;
+  /** Which of its lamps, by its place. */
+  lamp: number;
+  /** Which of the lamp's values. */
+  quality: LightQuality;
 };
 
 /** A picture for the minimap. */
@@ -2081,6 +2259,22 @@ export type ShowArgs = {
   place?: string | null;
 };
 
+/** Whose lights to show. */
+export type ShownLightsArgs = {
+  /** The graphics mode the map shows in: the game has other lights in each. */
+  mode: GraphicsMode;
+};
+
+/** What `light.start` takes: which of the game's lights the map's own goes on from. */
+export type StartLightArgs = {
+  /** Which light. The terrain's starts from a terrain's. */
+  kind: LightKind;
+  /** The letter of a tileset that has the game's. */
+  tileset: string;
+  /** The graphics mode, as the game has other lights in each. */
+  mode: GraphicsMode;
+};
+
 /** What `terminal.start` takes. */
 export type StartShellArgs = {
   /** The shell, by its id. The first one found runs in place of one that is not there. */
@@ -2089,6 +2283,14 @@ export type StartShellArgs = {
   columns: number;
   /** Its height in lines. */
   rows: number;
+};
+
+/** One of the game's own lights, which a map's can start from. */
+export type StockLight = {
+  /** Its name, `Lordaeron`. */
+  name: string;
+  /** The letter of a tileset that has it. */
+  tileset: string;
 };
 
 /** What a tool for the ground does at some points, as a part of a stroke: from the mouse button's press to its release. */
@@ -2522,6 +2724,16 @@ export type TurnArgs = {
 /** What things are turned about. */
 export type TurnAxis = "up" | "east" | "north";
 
+/** What `light.turn` takes. */
+export type TurnLightArgs = {
+  /** Which light. */
+  kind: LightKind;
+  /** Whether the map has its own. */
+  on: boolean;
+  /** The graphics mode the map shows in: a new one starts from the light it has there. */
+  mode: GraphicsMode;
+};
+
 /** A tile or cliff type the map lists. */
 export type TypeUse = {
   /** Its id. */
@@ -2578,6 +2790,8 @@ export type VariableType = {
   presets: Choice[];
   /** Whether it can start with a value that is typed in. */
   value: boolean;
+  /** Whether that value can have several lines. */
+  lines: boolean;
   /** The kind of the object whose id that value is; null for any other value. */
   object: Kind | null;
 };

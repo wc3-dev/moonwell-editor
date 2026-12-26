@@ -4,7 +4,7 @@ import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { TreeItem } from "../bridge/index.ts";
 import { renameBox, t } from "../controls/index.ts";
-import { isScript, nameOf } from "../scripts/index.ts";
+import { nameOf } from "../scripts/index.ts";
 import { TreeDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { itemIcons } from "./looks.ts";
@@ -45,6 +45,8 @@ function onkeydown(event: KeyboardEvent): void {
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     const opens = event.key === "ArrowRight";
     if (row?.children && editor.isOpen(row.item) !== opens) editor.toggle(row.item);
+  } else if (event.key === "Enter" && row) {
+    editor.open(row.item.id);
   } else {
     return;
   }
@@ -126,7 +128,7 @@ function lookOf(item: TreeItem): string {
         tabindex="-1"
         draggable={!readOnly && item.kind !== "root" && !renaming}
         onclick={() => pick(item)}
-        ondblclick={() => isScript(item) && !renaming && editor.openScript(item.id)}
+        ondblclick={() => !renaming && editor.open(item.id)}
         oncontextmenu={(event) => {
           event.preventDefault();
           openMenu(item, event.clientX, event.clientY);

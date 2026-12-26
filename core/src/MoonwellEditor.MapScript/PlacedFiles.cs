@@ -1,4 +1,5 @@
 using System.Text;
+using Moonwell.MapFiles;
 using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
@@ -40,6 +41,7 @@ internal sealed class PlacedFiles
     private readonly Lazy<MapCameras?> _cameras;
     private readonly Lazy<MapDoodads?> _doodads;
     private readonly Lazy<MapEnvironment?> _terrain;
+    private readonly Lazy<LightFile?> _lights;
     private readonly Lazy<MapCustomTextTriggers?> _userCode;
     private readonly Lazy<TerrainGrid> _ground;
 
@@ -52,6 +54,7 @@ internal sealed class PlacedFiles
         _cameras = Parsed(MapCameras.FileName, reader => CamerasFile.Read(reader, _info.Value));
         _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
+        _lights = new Lazy<LightFile?>(() => sources.Read(LightFile.FileName) is { } bytes ? LightFile.Read(bytes) : null);
         _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
         _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
     }
@@ -72,6 +75,9 @@ internal sealed class PlacedFiles
     public MapCameras? Cameras => _cameras.Value;
 
     public MapDoodads? Doodads => _doodads.Value;
+
+    /// <summary>What names the lights the map has of its own; null when it has no such file.</summary>
+    public LightFile? Lights => _lights.Value;
 
     /// <summary>The user's own code, text by text; none when its file cannot be read.</summary>
     public IReadOnlyList<string> UserCode

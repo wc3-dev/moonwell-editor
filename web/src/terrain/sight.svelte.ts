@@ -1,5 +1,6 @@
 import { allLayers, type CameraWays } from "../mapView/index.ts";
 import { remember, remembered } from "../settings/index.ts";
+import { noon } from "./drawnMap.svelte.ts";
 
 /** A colour 0xRRGGBB as it was remembered; null for anything else. */
 const colorIn = (kept: unknown): number | null =>
@@ -11,6 +12,8 @@ export class Sight {
   ways = $state.raw<CameraWays>({ limited: true, locked: false });
   /** Whether the bars of the game's cinematics lie over the view. */
   letterbox = $state(false);
+  /** The hour the map is lit at, 0 to 24. Noon whenever the editor starts, as that is what a map is worked on in. */
+  hour = $state(noon);
   #gizmo = $state(remembered("showsGizmo") === true);
   #gridColor = $state(colorIn(remembered("gridColor")) ?? allLayers.gridColor);
 

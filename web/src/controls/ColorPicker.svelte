@@ -14,9 +14,11 @@ type Props = {
   /** What its button says. */
   action: string;
   onpick: (color: string) => void;
+  /** Is told each colour on the way there. */
+  onpicking?: (color: string) => void;
 };
 
-let { color, action, onpick }: Props = $props();
+let { color, action, onpick, onpicking = () => {} }: Props = $props();
 
 let picked = $state.raw<Hsv>(untrack(() => hsvOf(color)));
 // What is typed in the box of the code; null when it shows the colour's.
@@ -29,6 +31,7 @@ const between = (value: number, most = 1) => Math.min(most, Math.max(0, value));
 function pick(part: Partial<Hsv>): void {
   picked = { ...picked, ...part };
   typed = null;
+  onpicking(hex);
 }
 
 /** Follows the mouse while it drags, with its place in the element from 0 to 1 each way. */
@@ -82,7 +85,9 @@ const stepHue = steps((x, y, far) => {
 function type(text: string): void {
   typed = text;
   const color = readColor(text);
-  if (color) picked = hsvOf(color, picked.hue);
+  if (!color) return;
+  picked = hsvOf(color, picked.hue);
+  onpicking(color);
 }
 
 /** Gives the colour, unless what is typed is none. */

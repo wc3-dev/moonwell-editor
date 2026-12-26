@@ -15,7 +15,14 @@ import type { Standing } from "./placing.ts";
  * The groups of tools in the toolbar. Two choose what is on the map already: `select` things, and `selectArea` a piece of the
  * map with its ground and all that stands on it.
  */
-export type ToolGroup = BrushGroup | "select" | "selectArea" | "place" | "regions" | "cameras";
+export type ToolGroup =
+  | BrushGroup
+  | "select"
+  | "selectArea"
+  | "place"
+  | "regions"
+  | "cameras"
+  | "light";
 
 /** What a click places: a type of a kind, and the player it belongs to. */
 export type Placing = {

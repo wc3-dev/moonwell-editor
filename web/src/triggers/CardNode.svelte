@@ -20,7 +20,7 @@ function onwheel(event: WheelEvent): void {
 </script>
 
 <div style:width="{cardWidth}px" {onwheel}>
-  <Card {card} editor={grid.editor} drag={grid.drag} onfold={(folded) => grid.fold(card.id, folded)} />
+  <Card {card} editor={grid.editor} onfold={(folded) => grid.fold(card.id, folded)} />
   {#if grid.zoom < farZoom && !renaming}
     <div
       class="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 rounded-[8px] bg-black/75 px-[0.3em] py-[0.15em] leading-[1.15] font-medium break-words text-white"

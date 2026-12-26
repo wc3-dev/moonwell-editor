@@ -1,4 +1,5 @@
 using System.Text;
+using MoonwellEditor.Light;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
@@ -85,7 +86,7 @@ internal sealed class MadeMap : IDisposable
     public void Dispose() => _files.Dispose();
 
     public static OpenMap Open(IMapStore store, GameData game, IGameFiles files) =>
-        new(store, map => [new ObjectsPart(map, game), map.Strings, new TerrainPart(map, files)]);
+        new(store, map => [new ObjectsPart(map, game), map.Strings, new TerrainPart(map, files), new LightPart(map, files)]);
 
     private static byte[] Bytes(Action<BinaryWriter> write)
     {

@@ -43,6 +43,7 @@ export function triggerOf(id: number, more: Partial<TriggerView> = {}): TriggerV
 // After any other message that works, the triggers are another version.
 const reading = [
   ...["catalog", "tree", "cards", "trigger", "variable", "choices", "copyFunction"],
+  ...["emptiedByDelete", "emptiedBySetVariable"],
   "objects.tree",
 ];
 
@@ -125,6 +126,7 @@ export class FakeTriggers {
 
   #usual(message: string, { id = -1 }: { id?: number }): Answer {
     if (message === "tree") return answered(this.tree);
+    if (message.startsWith("emptiedBy")) return answered([]);
     if (message !== "trigger") return answered();
     const item = this.tree.items.find((each) => each.id === id);
     if (!item) return refused("notThere", `No ${id}.`);

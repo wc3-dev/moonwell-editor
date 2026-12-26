@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Moonwell.MapFiles;
 using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
@@ -61,7 +62,7 @@ public static partial class PlacedScript
     public static IReadOnlyList<string> SourceFiles { get; } =
     [
         MapUnits.FileName, MapDoodads.FileName, MapRegions.FileName, MapCameras.FileName, MapInfo.FileName, MapEnvironment.FileName,
-        MapCustomTextTriggers.FileName, .. ObjectFiles,
+        LightFile.FileName, MapCustomTextTriggers.FileName, .. ObjectFiles,
     ];
 
     /// <summary>

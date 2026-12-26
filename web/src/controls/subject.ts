@@ -63,8 +63,6 @@ export type Page = {
   shelf?: View;
   /** At the right: the values of what is selected. */
   inspector?: View;
-  /** What the mouse does now, for the status bar; "" for nothing to say. */
-  hint?: () => string;
 };
 
 /**

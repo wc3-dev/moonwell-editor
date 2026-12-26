@@ -1,268 +1,226 @@
 using System.Numerics;
 using System.Text;
+using Moonwell.ModelFiles;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
 
 namespace MoonwellEditor.TerrainRules;
 
-/// <summary>One of the tileset's lights at noon.</summary>
+/// <summary>One of a map's lights at an hour of the day.</summary>
 /// <param name="Toward">The direction toward the light, a unit vector (x east, y north, z up).</param>
 /// <param name="Color">The light's colour times its intensity: red, green and blue.</param>
 /// <param name="Ambient">The light's ambient intensity: in white in Classic, in its ambient colour in HD and Definitive Edition.</param>
-/// <param name="Sky">How strongly the sky lights what the sun does not, in HD and Definitive Edition; 0 in Classic.</param>
+/// <param name="Sky">
+/// How strongly the sky lights what the sun does not, in HD and Definitive Edition, which is the light's shadow intensity; 0 in
+/// Classic.
+/// </param>
 public sealed record SceneLight(float[] Toward, float[] Color, float[] Ambient, float Sky = 0);
 
-/// <summary>The tileset's lights at noon, as World Editor shows the map (its lighting set to Noon).</summary>
+/// <summary>A map's lights at an hour of the day.</summary>
 /// <param name="Terrain">The terrain's light, for the ground and the cliffs.</param>
 /// <param name="Units">The units' light, for every placed thing's model.</param>
-/// <param name="Sky">For HD and Definitive Edition, the environment map's path; empty in Classic, or without one.</param>
-/// <param name="WaterSky">The one the water mirrors.</param>
-public sealed record SceneLights(SceneLight Terrain, SceneLight Units, string Sky = "", string WaterSky = "");
+/// <param name="Sky">For HD and Definitive Edition, the path of the day's environment map; empty in Classic, or without one.</param>
+/// <param name="WaterSky">The one the water mirrors by day.</param>
+/// <param name="NightSky">The night's environment map.</param>
+/// <param name="NightWaterSky">The one the water mirrors at night.</param>
+/// <param name="Night">How much of the night's there is, 0 to 1; the rest is the day's.</param>
+public sealed record SceneLights(
+    SceneLight Terrain,
+    SceneLight Units,
+    string Sky = "",
+    string WaterSky = "",
+    string NightSky = "",
+    string NightWaterSky = "",
+    float Night = 0);
+
+/// <summary>The models of the lights a map has of its own, made in World Editor's Light Editor or in this one's.</summary>
+/// <param name="Terrain">The terrain's; null where the map has the tileset's.</param>
+/// <param name="Units">The units'; null where the map has the tileset's.</param>
+public sealed record OwnLights(byte[]? Terrain, byte[]? Units)
+{
+    /// <summary>Those of a map with none.</summary>
+    public static readonly OwnLights None = new(null, null);
+}
+
+/// <summary>What a day and night light lights.</summary>
+public enum LightKind
+{
+    /// <summary>The ground and the cliffs.</summary>
+    Terrain,
+
+    /// <summary>Every placed thing.</summary>
+    Units,
+}
 
 /// <summary>
-/// The tileset's day and night lights, models the game plays over its day: World Editor's data
+/// A map's day and night lights, models the game plays over its day: the map's own, else its tileset's. World Editor's data
 /// (<c>UI\WorldEditData.txt</c>) names a terrain and a unit model a tileset (<c>[TerrainLights]</c>,
 /// <c>[UnitLights]</c>), each a directional light whose colour, intensity, ambient and turn are keyed over its first
-/// sequence, one day from midnight. Noon is that sequence's middle. The game lights by the ambient intensity alone, in
+/// sequence, one day from midnight (<see cref="LightDay"/>). The game lights by the ambient intensity alone, in
 /// white, whatever the ambient colour (measured in 3.0.1 in Classic). HD and Definitive Edition take the ambient colour
-/// too, and light by an environment map as well (<c>[DayEnvironmentMap]</c>, its Default for a tileset with none), by the
-/// number after the ambient intensity (read in the game's shaders, and measured in 3.0.1).
+/// too, and light by an environment map as well (<c>[DayEnvironmentMap]</c> and <c>[NightEnvironmentMap]</c>, the Default for a
+/// tileset with none), by the number after the ambient intensity, the shadow intensity (read in the game's shaders, and measured
+/// in 3.0.1).
 /// </summary>
 public static class DayLights
 {
+    /// <summary>The hour World Editor shows a map at, which its data calls Noon.</summary>
+    public const float Noon = 12;
+
+    // From when to when the game has day: its units sleep and see less far outside it.
+    private const float Dawn = 6;
+    private const float Dusk = 18;
+
+    // How many hours before each the one sky starts to go over into the other: a tenth of the day (measured in 3.0.1 in Definitive
+    // Edition).
+    private const float SkyTurns = 2.4f;
+
     /// <summary>The light without the tileset's files: high in the south-west.</summary>
     public static readonly SceneLight Default = new([-0.3f, -0.35f, 0.89f], [1f, 1f, 1f], [0.3f, 0.3f, 0.3f]);
 
     /// <summary>
-    /// The lights of a map in a graphics mode: those of the tileset its info names (World Editor's Map Options), else of its
-    /// own. World Editor writes that one's into the map's script, and the game lights by it (seen in 3.0.1).
+    /// The lights of a map in a graphics mode: its own, else those of the tileset its info names (World Editor's Map Options),
+    /// else of its own tileset. World Editor writes that one's into the map's script, and the game lights by it (seen in 3.0.1).
     /// </summary>
-    public static SceneLights Of(MapEnvironment terrain, MapInfo? info, IGameFiles files, GraphicsMode mode) =>
-        Read(TilesetOf(terrain, info), files, mode, Letter(terrain.Tileset));
-
-    /// <summary>The letter of the tileset whose lights a map has.</summary>
-    internal static string TilesetOf(MapEnvironment terrain, MapInfo? info) =>
-        Letter(info is { LightEnvironment: not 0 } ? info.LightEnvironment : terrain.Tileset);
+    public static SceneLights Of(
+        MapEnvironment terrain, MapInfo? info, IGameFiles files, GraphicsMode mode, float hour = Noon, OwnLights? own = null) =>
+        Read(TilesetOf(terrain, info), files, mode, Letter(terrain.Tileset), hour, own);
 
     /// <summary>
     /// The lights of a tileset (its letter, <c>L</c>) in a graphics mode, under the sky of <paramref name="land"/>, the
     /// tileset the map is made of: a map lit by another tileset's lights keeps its own's environment map (seen in 3.0.1).
     /// </summary>
-    public static SceneLights Read(string tileset, IGameFiles files, GraphicsMode mode, string? land = null)
+    public static SceneLights Read(
+        string tileset, IGameFiles files, GraphicsMode mode, string? land = null, float hour = Noon, OwnLights? own = null)
     {
-        var data = files.File("UI/WorldEditData.txt", mode);
-        var text = data == null ? "" : Encoding.UTF8.GetString(data);
-        string? Entry(string section, string key) => GameText.Entry(text, section, key)?.Trim('"');
+        var data = DataIn(files, mode);
 
-        SceneLight Light(string section)
-        {
-            var path = Entry(section, tileset);
-            var model = path == null ? null : files.File(path, mode);
-            return (model == null ? null : Noon(model, mode != GraphicsMode.Sd)) ?? Default;
-        }
+        // The game takes the model a map has of its own in every mode as it is.
+        SceneLight Light(LightKind kind, byte[]? model) =>
+            (model ?? Stock(data, tileset, kind, files, mode)) is { } file
+                ? At(file, hour, mode != GraphicsMode.Sd) ?? Default
+                : Default;
 
         // The data names the pictures the maps were made from; the game holds them as DDS.
         string Sky(string section)
         {
-            var named = mode == GraphicsMode.Sd ? null : Entry(section, land ?? tileset) ?? Entry(section, "Default");
+            var named = mode == GraphicsMode.Sd
+                ? null
+                : Entry(data, section, land ?? tileset) ?? Entry(data, section, "Default");
             var path = named == null ? "" : Path.ChangeExtension(named, ".dds");
-            return path != "" && files.File(path, mode) != null ? path : "";
+            return path != "" && files.Has(path, mode) ? path : "";
         }
 
         return new SceneLights(
-            Light("TerrainLights"), Light("UnitLights"), Sky("DayEnvironmentMap"), Sky("DayWaterEnvironmentMap"));
+            Light(LightKind.Terrain, own?.Terrain),
+            Light(LightKind.Units, own?.Units),
+            Sky("DayEnvironmentMap"),
+            Sky("DayWaterEnvironmentMap"),
+            Sky("NightEnvironmentMap"),
+            Sky("NightWaterEnvironmentMap"),
+            mode == GraphicsMode.Sd ? 0 : NightAt(hour));
+    }
+
+    // How much of the night's sky there is: evenly less until dawn, and evenly more until dusk.
+    private static float NightAt(float hour) => hour switch
+    {
+        < Dawn => Math.Min((Dawn - hour) / SkyTurns, 1),
+        < Dusk => Math.Max(1 - ((Dusk - hour) / SkyTurns), 0),
+        _ => 1,
+    };
+
+    /// <summary>The model of a tileset's light in a graphics mode; null without its files.</summary>
+    public static byte[]? Stock(string tileset, LightKind kind, IGameFiles files, GraphicsMode mode) =>
+        Stock(DataIn(files, mode), tileset, kind, files, mode);
+
+    /// <summary>
+    /// The game's different lights, each a pair for the terrain and the units: its name, which the game's files give it, and the
+    /// letter of a tileset that has it. Most tilesets share one.
+    /// </summary>
+    public static IReadOnlyList<(string Name, string Tileset)> StockLights(IGameFiles files, GraphicsMode mode)
+    {
+        var data = DataIn(files, mode);
+        return
+        [
+            .. Enum.GetValues<Tileset>()
+                .Select(tileset => (Tileset: Letter(tileset), Path: Entry(data, SectionOf(LightKind.Terrain), Letter(tileset))))
+                .Where(light => light.Path != null)
+                .Select(light => (Name: NameOf(light.Path!), light.Tileset))
+                .DistinctBy(light => light.Name)
+                .OrderBy(light => light.Name, StringComparer.Ordinal),
+        ];
     }
 
     /// <summary>
-    /// The first directional light of a model file at noon, the middle of its first sequence; null for a file that is
-    /// not a model or has no directional light. A light's direction is its node's turn of straight down (the light's
-    /// shadows fall that way, as World Editor draws them). Keys are read as linear, their tangents left out. With
-    /// <paramref name="sky"/> the ambient light has its own colour and the light its sky's strength (see
+    /// The first directional light of a model file at an hour of the day; null for a file that is not a model or has no
+    /// directional light. With <paramref name="sky"/> the ambient light has its own colour and the light its sky's strength (see
     /// <see cref="SceneLight"/>).
     /// </summary>
-    public static SceneLight? Noon(byte[] mdx, bool sky = false)
+    public static SceneLight? At(byte[] file, float hour, bool sky = false)
     {
-        if (mdx.Length < 4 || Encoding.ASCII.GetString(mdx, 0, 4) != "MDLX")
+        if (LightDay.Read(file) is not { } model
+            || model.Lights.FirstOrDefault(each => each.Type == LightType.Directional) is not { } light)
         {
             return null;
         }
 
-        try
-        {
-            var version = 800;
-            var noon = 0f;
-            for (var at = 4; at + 8 <= mdx.Length;)
-            {
-                var tag = Encoding.ASCII.GetString(mdx, at, 4);
-                var size = BitConverter.ToInt32(mdx, at + 4);
-                var data = at + 8;
-                if (size < 0 || size > mdx.Length - data)
-                {
-                    return null;
-                }
+        var time = LightDay.TimeAt(model, hour);
+        var intensity = Number(light.Intensity, 1);
+        var ambient = Number(light.AmbIntensity, 0);
+        return new SceneLight(
+            TowardOf(LightDay.At(light.Rotation, time)),
+            [.. Color(light.Color).Select(channel => channel * intensity)],
+            sky ? [.. Color(light.AmbColor).Select(channel => channel * ambient)] : [ambient, ambient, ambient],
+            sky ? Number(light.ShadowIntensity, 0) : 0);
 
-                switch (tag)
-                {
-                    case "VERS":
-                        version = BitConverter.ToInt32(mdx, data);
-                        break;
-                    case "SEQS" when size >= 88:
-                        noon = (BitConverter.ToUInt32(mdx, data + 80) + BitConverter.ToUInt32(mdx, data + 84)) / 2f;
-                        break;
-                    case "LITE":
-                        return Lights(mdx, data, data + size, version, noon, sky);
-                }
+        float Number(LightValue value, float none) => LightDay.At(value, time) is [var number] ? number : none;
 
-                at = data + size;
-            }
-        }
-        catch (ArgumentException)
-        {
-            // a chunk that runs past the end
-        }
-
-        return null;
+        // A model has its colours blue first (measured in 3.0.1).
+        float[] Color(LightValue value) => LightDay.At(value, time) is [var blue, var green, var red] ? [red, green, blue] : [1, 1, 1];
     }
 
-    private static string Letter(War3Net.Build.Common.Tileset tileset) => ((char)tileset).ToString();
-
-    // The first directional light in a LITE chunk at a frame.
-    private static SceneLight? Lights(byte[] mdx, int start, int end, int version, float frame, bool sky)
+    /// <summary>
+    /// The direction toward a light by its node's turn, which turns straight up there: the light's shadows fall the other way, as
+    /// World Editor draws them. Straight up for a light without one.
+    /// </summary>
+    public static float[] TowardOf(float[]? turn)
     {
-        for (var at = start; at < end;)
+        if (turn is not [var x, var y, var z, var w])
         {
-            var size = BitConverter.ToInt32(mdx, at);
-            var node = at + 4;
-            if (size <= 0 || size > end - at)
-            {
-                return null;
-            }
-
-            var nodeSize = BitConverter.ToInt32(mdx, node);
-            if (nodeSize < 96 || nodeSize > size - 4)
-            {
-                return null;
-            }
-            var turn = Quaternion.Identity;
-            foreach (var (tag, keys) in Tracks(mdx, node + 96, node + nodeSize))
-            {
-                if (tag == "KGRT")
-                {
-                    var q = At(keys, frame);
-                    turn = Quaternion.Normalize(new Quaternion(q[0], q[1], q[2], q[3]));
-                }
-            }
-
-            var statics = node + nodeSize;
-            var type = BitConverter.ToInt32(mdx, statics);
-            // Version 1800 has one number more before the attenuation and six after the ambient intensity.
-            var colourAt = statics + (version > 800 ? 16 : 12);
-            float Static(int index) => BitConverter.ToSingle(mdx, colourAt + index * 4);
-            float[] colour = [Static(0), Static(1), Static(2)];
-            var intensity = Static(3);
-            float[] ambientColour = [Static(4), Static(5), Static(6)];
-            var ambient = Static(7);
-            foreach (var (tag, keys) in Tracks(mdx, colourAt + (version > 800 ? 14 : 8) * 4, at + size))
-            {
-                var value = At(keys, frame);
-                switch (tag)
-                {
-                    case "KLAC":
-                        // Keys hold blue, green and red; the static colour red, green and blue (both measured in 3.0.1).
-                        colour = [value[2], value[1], value[0]];
-                        break;
-                    case "KLAI":
-                        intensity = value[0];
-                        break;
-                    case "KLBC":
-                        ambientColour = [value[2], value[1], value[0]];
-                        break;
-                    case "KLBI":
-                        ambient = value[0];
-                        break;
-                }
-            }
-
-            if (type == 1)
-            {
-                var toward = Vector3.Normalize(Vector3.Transform(Vector3.UnitZ, turn));
-                return new SceneLight(
-                    [toward.X, toward.Y, toward.Z],
-                    colour.Select(channel => channel * intensity).ToArray(),
-                    sky ? ambientColour.Select(channel => channel * ambient).ToArray() : [ambient, ambient, ambient],
-                    sky && version > 800 ? Static(8) : 0f);
-            }
-
-            at += size;
+            return [0, 0, 1];
         }
 
-        return null;
+        var toward = Vector3.Normalize(Vector3.Transform(Vector3.UnitZ, Quaternion.Normalize(new Quaternion(x, y, z, w))));
+        return [toward.X, toward.Y, toward.Z];
     }
 
-    // The tracks a node or light holds, each its tag and keys (frame and value); stops at a tag it does not know.
-    private static List<(string Tag, List<(int Frame, float[] Value)> Keys)> Tracks(byte[] mdx, int at, int end)
+    /// <summary>The letter of the tileset whose lights a map has when it has none of its own.</summary>
+    public static string TilesetOf(MapInfo info) => Letter(info.LightEnvironment != 0 ? info.LightEnvironment : info.Tileset);
+
+    /// <summary>The same, of a map whose info file may be missing.</summary>
+    internal static string TilesetOf(MapEnvironment terrain, MapInfo? info) =>
+        Letter(info is { LightEnvironment: not 0 } ? info.LightEnvironment : terrain.Tileset);
+
+    private static string Letter(Tileset tileset) => ((char)tileset).ToString();
+
+    private static string SectionOf(LightKind kind) => kind == LightKind.Terrain ? "TerrainLights" : "UnitLights";
+
+    private static string DataIn(IGameFiles files, GraphicsMode mode) =>
+        files.File("UI/WorldEditData.txt", mode) is { } data ? Encoding.UTF8.GetString(data) : "";
+
+    private static string? Entry(string data, string section, string key) => GameText.Entry(data, section, key)?.Trim('"');
+
+    private static byte[]? Stock(string data, string tileset, LightKind kind, IGameFiles files, GraphicsMode mode) =>
+        Entry(data, SectionOf(kind), tileset) is { } path ? files.File(path, mode) : null;
+
+    // Environment\DNC\DNCLordaeron\DNCLordaeronTerrain\DNCLordaeronTerrain.mdl is Lordaeron's.
+    private static string NameOf(string path)
     {
-        var sizes = new Dictionary<string, int>
-        {
-            ["KGTR"] = 3, ["KGRT"] = 4, ["KGSC"] = 3, ["KLAS"] = 1, ["KLAE"] = 1, ["KLAC"] = 3, ["KLAI"] = 1,
-            ["KLBC"] = 3, ["KLBI"] = 1, ["KLAV"] = 1,
-        };
-        var tracks = new List<(string, List<(int, float[])>)>();
-        while (at + 16 <= end)
-        {
-            var tag = Encoding.ASCII.GetString(mdx, at, 4);
-            if (!sizes.TryGetValue(tag, out var width))
-            {
-                break;
-            }
-
-            var count = BitConverter.ToInt32(mdx, at + 4);
-            var tangents = BitConverter.ToInt32(mdx, at + 8) > 1;
-            var key = at + 16;
-            var keyBytes = 4 + (width * 4 * (tangents ? 3 : 1));
-            if (count < 0 || count > (end - key) / keyBytes)
-            {
-                break;
-            }
-
-            var keys = new List<(int, float[])>();
-            for (var i = 0; i < count; i++)
-            {
-                var value = new float[width];
-                for (var j = 0; j < width; j++)
-                {
-                    value[j] = BitConverter.ToSingle(mdx, key + 4 + j * 4);
-                }
-
-                keys.Add((BitConverter.ToInt32(mdx, key), value));
-                key += 4 + width * 4 * (tangents ? 3 : 1);
-            }
-
-            tracks.Add((tag, keys));
-            at = key;
-        }
-
-        return tracks;
-    }
-
-    // A track's value at a frame: linear between the keys either side, the first or last key outside them.
-    private static float[] At(List<(int Frame, float[] Value)> keys, float frame)
-    {
-        if (keys.Count == 0)
-        {
-            return [0f, 0f, 0f, 1f];
-        }
-
-        var after = keys.FindIndex(key => key.Frame >= frame);
-        if (after <= 0)
-        {
-            return after == 0 ? keys[0].Value : keys[^1].Value;
-        }
-
-        var (from, to) = (keys[after - 1], keys[after]);
-        var t = (frame - from.Frame) / Math.Max(to.Frame - from.Frame, 1);
-        return from.Value.Select((value, index) => value + (to.Value[index] - value) * t).ToArray();
+        var name = Path.GetFileNameWithoutExtension(path.Replace('\\', '/'));
+        name = name.StartsWith("DNC", StringComparison.OrdinalIgnoreCase) ? name[3..] : name;
+        return name.EndsWith("Terrain", StringComparison.OrdinalIgnoreCase) ? name[..^"Terrain".Length] : name;
     }
 }

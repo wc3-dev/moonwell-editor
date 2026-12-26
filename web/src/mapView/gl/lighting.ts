@@ -1,5 +1,5 @@
 /**
- * How the view lights the ground, cliffs and models by the tileset's light at noon (the core's DayLights).
+ * How the view lights the ground, cliffs and models by the map's lights at an hour (the core's DayLights).
  * Classic is the game's fixed-function lighting: the texture times the ambient light plus the light's colour by how
  * much the surface faces it, at most 1; for the ground and cliffs worked out at each vertex and blended between them, as
  * the game does (seen in 3.0.1). HD and Definitive Edition work in linear colour as the game's shaders do (read in

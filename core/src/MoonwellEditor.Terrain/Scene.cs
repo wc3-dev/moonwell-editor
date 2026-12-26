@@ -20,7 +20,7 @@ namespace MoonwellEditor.Terrain;
 /// <param name="CliffTextures">Each cliff type's texture, in the order the cliff pieces count them.</param>
 /// <param name="Cliffs">The cliff and ramp models.</param>
 /// <param name="Water">How the water looks.</param>
-/// <param name="Lights">The lights at noon.</param>
+/// <param name="Lights">The lights at noon, the map's own where it has some; <c>terrain.lights</c> gives another hour's.</param>
 /// <param name="Regions">The regions.</param>
 /// <param name="Cameras">The cameras.</param>
 /// <param name="Problems">What of the map's files could not be read.</param>
@@ -61,8 +61,9 @@ public sealed record Scene(
     /// <param name="game">The game's files.</param>
     /// <param name="mode">The graphics mode.</param>
     /// <param name="number">The number of the terrain's last change.</param>
+    /// <param name="own">The lights the map has of its own.</param>
     internal static (Scene Scene, byte[] Ground) Of(
-        TerrainState state, IReadOnlyList<string> problems, IGameFiles game, GraphicsMode mode, int number)
+        TerrainState state, IReadOnlyList<string> problems, IGameFiles game, GraphicsMode mode, int number, OwnLights own)
     {
         var (regions, cameras) = (RegionMark.Of(state.Regions), CameraMark.Of(state.Cameras));
         if (state.Ground is not { Terrain: var terrain } ground)
@@ -86,7 +87,7 @@ public sealed record Scene(
             TerrainRules.Cliffs.Textures(terrain, game),
             state.CliffsIn(mode).Pieces,
             TerrainRules.Water.Of(terrain, state.Info, game, mode),
-            DayLights.Of(terrain, state.Info, game, mode),
+            DayLights.Of(terrain, state.Info, game, mode, own: own),
             regions,
             cameras,
             problems,

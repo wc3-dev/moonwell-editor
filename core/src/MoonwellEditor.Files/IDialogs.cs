@@ -16,6 +16,17 @@ public interface IDialogs
     /// Asks where a new map goes, with a text that says so, and before an archive that is there already is replaced.
     /// </summary>
     MapPlace? AskNewMap(string text);
+
+    /// <summary>Asks for a file, with a text that says which, among those of some kinds.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="extensions">The kinds' extensions, such as <c>.mdl</c>.</param>
+    string? AskFile(string text, IReadOnlyList<string> extensions);
+
+    /// <summary>Asks where a file goes, with a text that says so, and before one that is there already is replaced.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="name">The name it offers, without an extension.</param>
+    /// <param name="extensions">What it can be, by the extensions; the first is what it is unless the user picks another.</param>
+    string? AskNewFile(string text, string name, IReadOnlyList<string> extensions);
 }
 
 /// <summary>Why a message that asks the user for a path is refused.</summary>

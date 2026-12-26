@@ -15,8 +15,8 @@ namespace MoonwellEditor.MapTriggers.Tests;
 public sealed class InstallScriptsTests(ITestOutputHelper output)
 {
     // How many of the install's 273 maps with a script each part is written back to their own script (a map with nothing of
-    // the part counts), and how many have something of it. The rest are Monopoly S2 (no blank line after its drop functions'
-    // locals) and, for the light, SilverpineSprint (a model of the map's own).
+    // the part counts), and how many have something of it. The one left is Monopoly S2 (no blank line after its drop functions'
+    // locals).
     private static readonly Dictionary<Type, (int Same, int Made)> Expected = new()
     {
         [typeof(RandomGroupsPart)] = (273, 8),
@@ -27,7 +27,7 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
         [typeof(CamerasPart)] = (273, 11),
         [typeof(CameraBoundsPart)] = (273, 273),
         [typeof(StartLocationsPart)] = (273, 273),
-        [typeof(SurroundingsPart)] = (272, 273),
+        [typeof(SurroundingsPart)] = (273, 273),
     };
 
     [InstallFact]

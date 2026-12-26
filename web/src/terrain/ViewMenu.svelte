@@ -1,14 +1,23 @@
 <script lang="ts">
 /**
  * How the map shows, behind one button: each kind of placed thing, the regions and the cameras, the rest of World Editor's
- * View menu (the terrain, water, light, fog, grid, pathing and minimap), and the graphics mode.
+ * View menu (the terrain, water, light, fog, grid, pathing and minimap), the hour it is lit at, and the graphics mode.
  */
 import Eye from "@lucide/svelte/icons/eye";
 import { Popover } from "bits-ui";
 import type { ThingKind } from "../bridge/index.ts";
-import { ColorPicker, hexText, numberOf, Popover as PopoverUnder, t } from "../controls/index.ts";
+import {
+  ColorPicker,
+  hexText,
+  numberOf,
+  Popover as PopoverUnder,
+  TextButton,
+  t,
+} from "../controls/index.ts";
 import { graphicsModes, settings } from "../settings/index.ts";
+import { noon } from "./drawnMap.svelte.ts";
 import { grids, kindsSwitched, pathings, type Switch, switched } from "./layers.ts";
+import { clock } from "./light/values.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 
 let { editor }: { editor: TerrainEditor } = $props();
@@ -105,6 +114,23 @@ let coloring = $state.raw<HTMLElement | null>(null);
       {@render check(t("terrain.sight.lock"), sight.ways.locked, sight.switchLock)}
       {@render check(t("terrain.sight.letterbox"), sight.letterbox, () => (sight.letterbox = !sight.letterbox))}
       <div class="my-1.5 border-t border-line-faint"></div>
+      <div class="mb-1.5 flex items-center gap-2 px-1.5">
+        <span class="w-14 text-faint">{t("terrain.hour")}</span>
+        <input
+          type="range"
+          class="min-w-0 flex-1"
+          aria-label={t("terrain.hour")}
+          aria-valuetext={clock(sight.hour)}
+          min={0}
+          max={24}
+          step={0.25}
+          bind:value={() => sight.hour, editor.showHour}
+        />
+        <span class="w-9 text-right font-mono text-mono text-normal">{clock(sight.hour)}</span>
+        <TextButton disabled={sight.hour === noon} onclick={() => editor.showHour(noon)}>
+          {t("terrain.hour.noon")}
+        </TextButton>
+      </div>
       <div class="flex items-end justify-between gap-2">
         {@render choice(t("terrain.grid"), grids, layers.grid, (grid) => (editor.layers = { ...layers, grid }))}
         <button

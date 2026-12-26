@@ -5,6 +5,7 @@ import {
   type PlacedThing,
   type RegionMark,
   type Scene,
+  type SceneLights,
   type TerrainChanges,
   toBytes,
 } from "../bridge/index.ts";
@@ -36,6 +37,8 @@ export type Shown = {
   /** The placed things by their numbers. */
   things: Map<number, PlacedThing>;
   layers: Layers;
+  /** The lights at the hour that shows; null for those at noon, which the scene has. */
+  lights: SceneLights | null;
   /** The pathing's cells; null while they are not there. */
   pathing: PathingCells | null;
   /** The numbers of the things with a selection circle around them. */

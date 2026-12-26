@@ -8,6 +8,14 @@ type Props = {
 };
 
 let { name, on, onchange }: Props = $props();
+
+/** The browser has switched the box already, but it is on when `on` says so: the core may take a moment, or refuse. */
+function change(event: Event & { currentTarget: HTMLInputElement }): void {
+  const box = event.currentTarget;
+  onchange(box.checked);
+  box.checked = on === true;
+  box.indeterminate = on === null;
+}
 </script>
 
 <label class="flex w-fit cursor-pointer items-center gap-2 text-soft hover:text-normal">
@@ -15,7 +23,7 @@ let { name, on, onchange }: Props = $props();
     type="checkbox"
     checked={on === true}
     indeterminate={on === null}
-    onchange={(event) => onchange(event.currentTarget.checked)}
+    onchange={change}
   />
   {name}
 </label>

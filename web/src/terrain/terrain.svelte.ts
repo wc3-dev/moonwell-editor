@@ -27,6 +27,7 @@ import { PasteHand } from "./hands/paste.ts";
 import { PlaceHand } from "./hands/place.svelte.ts";
 import { ThingsHand } from "./hands/things.svelte.ts";
 import type { Kit } from "./kit.ts";
+import { LightTool } from "./light/light.svelte.ts";
 import { MarkActions } from "./markActions.ts";
 import { gamePicture } from "./minimap.ts";
 import { Mouse } from "./mouse.svelte.ts";
@@ -68,6 +69,8 @@ export class TerrainEditor implements Kit {
   /** What the map has to pick from. */
   readonly contents = new MapContents(this);
   readonly tables = new Tables(this);
+  /** The map's lights. */
+  readonly light: LightTool;
   /** The pictures of the types that have no icon. */
   readonly typePictures: TypePictures;
   /** What the view shows, whatever map is open. */
@@ -118,6 +121,7 @@ export class TerrainEditor implements Kit {
     this.typePictures = new TypePictures(shell);
     this.things = new ThingActions(this, shell.say);
     this.marks = new MarkActions(this);
+    this.light = new LightTool(this, shell);
     const things = new ThingsHand(this);
     const marks = new MarksHand(this);
     const brush = new BrushHand(this);
@@ -133,6 +137,8 @@ export class TerrainEditor implements Kit {
       place: new PlaceHand(this, things, () => this.offers.placeType),
       regions: marks,
       cameras: marks,
+      // What it works on is on the shelf.
+      light: { press: () => null },
       ground: brush,
       cliffs: brush,
       water: brush,
@@ -201,6 +207,14 @@ export class TerrainEditor implements Kit {
     this.chosen.mark = null;
     this.chosen.area = null;
     if (group !== "select" && group !== "place") this.chosen.choose([]);
+    this.light.choose(null);
+    if (group === "light") this.showHour(this.sight.hour);
+  };
+
+  /** Shows the map at an hour of the day, and its light when that is hidden. */
+  readonly showHour = (hour: number): void => {
+    this.sight.hour = hour;
+    if (!this.layers.lighting) this.layers = { ...this.layers, lighting: true };
   };
 
   /** Has the next click place a thing of a kind. The type chosen stays when it is of that kind. */
@@ -223,13 +237,14 @@ export class TerrainEditor implements Kit {
 
   /**
    * Goes one step back (mdlsvensson, 2026-12-26). What the mouse has goes first: what is asked for, pasted, dragged, and then the
-   * type a click places. The Select tool comes after that, and then nothing chosen.
+   * type a click places or the point of a light. The Select tool comes after that, and then nothing chosen.
    */
   readonly letGo = (): void => {
-    const { chosen, clip, mouse, pointing, tools } = this;
+    const { chosen, clip, light, mouse, pointing, tools } = this;
     if (pointing.what) pointing.giveUp();
     else if (clip.pasting) clip.stop();
-    else if (mouse.drop()) return;
+    else if (mouse.drop() || light.isHeld) return;
+    else if (light.chosen) light.choose(null);
     else if (tools.group === "place" && tools.placing.typeId) tools.placeType("");
     else if (tools.group !== "select") this.use("select");
     else {
@@ -312,7 +327,8 @@ export class TerrainEditor implements Kit {
 
   /** Takes what is chosen off the map. */
   readonly remove = (): void => {
-    if (this.tables.areChosen) this.tables.remove();
+    if (this.light.chosen) void this.light.remove();
+    else if (this.tables.areChosen) this.tables.remove();
     else if (this.chosen.mark) this.marks.remove();
     else this.things.remove();
   };
@@ -365,7 +381,8 @@ export class TerrainEditor implements Kit {
     $effect(() => {
       const { map } = this.#shell;
       const pathing = this.layers.pathing !== "none";
-      const wanted = map && { map, mode: settings.graphicsMode, pathing };
+      const { hour } = this.sight;
+      const wanted = map && { map, mode: settings.graphicsMode, hour, pathing };
       untrack(() => {
         if (map?.info !== this.#map) this.#forget();
         this.#map = map?.info ?? null;
@@ -395,6 +412,7 @@ export class TerrainEditor implements Kit {
     this.chosen.clear();
     this.clip.stop();
     this.tools.forgetMap();
+    this.light.forget();
     this.mouse.forget();
     this.pointing.giveUp();
     this.dialog = null;

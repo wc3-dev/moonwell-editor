@@ -38,4 +38,25 @@ internal sealed class Dialogs(Form window) : IDialogs
             ? new MapPlace(dialog.FileName, Folder: dialog.FilterIndex == 2)
             : null;
     });
+
+    public string? AskFile(string text, IReadOnlyList<string> extensions) => window.Invoke(() =>
+    {
+        // All its kinds at once: the user need not know which one it is.
+        var kinds = string.Join(';', extensions.Select(extension => $"*{extension}"));
+        using var dialog = new OpenFileDialog { Title = text, Filter = $"{kinds}|{kinds}", RestoreDirectory = true };
+        return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileName : null;
+    });
+
+    public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => window.Invoke(() =>
+    {
+        using var dialog = new SaveFileDialog
+        {
+            Title = text,
+            FileName = name,
+            Filter = string.Join('|', extensions.Select(extension => $"*{extension}|*{extension}")),
+            DefaultExt = extensions[0].TrimStart('.'),
+            RestoreDirectory = true,
+        };
+        return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileName : null;
+    });
 }

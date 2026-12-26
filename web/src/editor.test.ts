@@ -222,6 +222,7 @@ describe("the commands", () => {
       ...[
         "regionTools",
         "cameraTools",
+        "lightTools",
         "brushSize1",
         "brushSize2",
         "brushSize3",

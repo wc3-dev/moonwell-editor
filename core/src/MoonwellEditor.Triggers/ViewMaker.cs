@@ -97,6 +97,7 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
                     .Select(function => new Choice(function.Name, function.FullTitle)),
             ],
             ParameterTypes.TakesValue(catalog, type),
+            ParameterTypes.HasLines(type),
             ParameterTypes.ObjectOf(type),
             ParameterTypes.PickOf(type));
     }
@@ -114,6 +115,7 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
                 type.Title,
                 catalog.Named(type.Key),
                 ParameterTypes.TakesValue(catalog, type.Key),
+                ParameterTypes.HasLines(type.Key),
                 ParameterTypes.ObjectOf(type.Key))),
         ]);
 

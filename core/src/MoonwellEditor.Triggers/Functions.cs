@@ -42,6 +42,12 @@ internal static class Functions
             .Select(parameter => parameter.Value)
             .Concat(NamesUsed(function.ChildFunctions)));
 
+    /// <summary>How many parameters hold nothing in the functions that are enabled, those in a disabled one left out.</summary>
+    public static int Empty(IEnumerable<TriggerFunction> functions) => functions
+        .Where(function => function.IsEnabled)
+        .Sum(function => Empty(function.ChildFunctions) + function.Parameters.SelectMany(All)
+            .Count(parameter => Kinds.Of(parameter.Type) == ParameterKind.None));
+
     /// <summary>The variables whose changes an event waits for, also one that an action adds; not those in a disabled function.</summary>
     public static IEnumerable<string> Watched(IEnumerable<TriggerFunction> functions) =>
         FirstOf("TriggerRegisterVariableEvent", functions);

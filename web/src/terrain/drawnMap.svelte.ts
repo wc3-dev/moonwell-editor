@@ -15,8 +15,11 @@ import type { Graphics, MapView } from "../mapView/index.ts";
 
 const messages = part("terrain");
 
-/** What is to be drawn: an open map as it stands now, in a graphics mode, and whether its pathing is needed. */
-export type Wanted = { map: OpenMap; mode: GraphicsMode; pathing: boolean };
+/** What is to be drawn: an open map as it stands now, in a graphics mode, at an hour, and whether its pathing is needed. */
+export type Wanted = { map: OpenMap; mode: GraphicsMode; hour: number; pathing: boolean };
+
+/** The hour whose lights the scene has. */
+export const noon = 12;
 
 /** What is drawn: which map in which mode, and how far its edits are taken over. */
 type Taken = {
@@ -26,6 +29,9 @@ type Taken = {
   number: number;
   terrain: number;
   objects: number;
+  light: number;
+  /** The hour it is lit at. */
+  hour: number;
   pathing: boolean;
 };
 
@@ -119,16 +125,20 @@ export class DrawnMap {
   }
 
   async #take(wanted: Wanted): Promise<void> {
-    const { map, mode } = wanted;
+    const { map, mode, hour } = wanted;
     const { info, state } = map;
     const view = this.#view;
     // Another map may be open by the time an answer is there.
     const late = () => this.#wanted?.map.info !== info || this.#wanted.mode !== mode;
+    const lightsAt = (at: number) => messages.lights({ mode, hour: at });
     const show = async (scene: Scene, things: Promise<PlacedThing[]> | PlacedThing[]) => {
-      const ground = await bytes("terrain", "ground", { number: scene.ground });
-      const all = await things;
+      const [ground, all, lights] = await Promise.all([
+        bytes("terrain", "ground", { number: scene.ground }),
+        things,
+        hour === noon ? null : lightsAt(hour),
+      ]);
       if (late()) return false;
-      view.show(info.path, scene, ground, all, info !== this.#read);
+      view.show(info.path, scene, ground, all, info !== this.#read, lights);
       this.#read = info;
       this.graphics = view.graphics;
       this.scenes++;
@@ -140,7 +150,7 @@ export class DrawnMap {
     if (!taken || !this.#isTaken(wanted)) {
       const scene = await messages.scene({ mode });
       if (!(await show(scene, messages.things({ mode })))) return;
-      taken = { info, mode, number: scene.number, ...versions(state), pathing: false };
+      taken = { info, mode, number: scene.number, ...versions(state), hour, pathing: false };
       this.#taken = taken;
       this.ready = true;
       this.#changes++;
@@ -151,7 +161,7 @@ export class DrawnMap {
       const changes = await messages.changes({ since: taken.number, mode });
       if (changes.scene) {
         if (!(await show(changes.scene, changes.things))) return;
-        taken.pathing = false;
+        Object.assign(taken, { light: now.light, hour, pathing: false });
       } else if (late()) return;
       else if (changes.number !== taken.number) {
         const others = isAnotherCast(view.things, changes);
@@ -168,6 +178,13 @@ export class DrawnMap {
       taken.objects = now.objects;
       this.#changes++;
       this.#cast++;
+    }
+    if (taken.light !== now.light || taken.hour !== hour) {
+      const known = taken.light === now.light ? view.scene?.lights : undefined;
+      const [day, lights] = await Promise.all([known ?? lightsAt(noon), lightsAt(hour)]);
+      if (late()) return;
+      view.light(day, lights);
+      Object.assign(taken, { light: now.light, hour });
     }
     if (wanted.pathing && !taken.pathing) {
       const pathing = await bytes("terrain", "pathing", {});
@@ -191,6 +208,7 @@ function isAnotherCast(
 }
 
 /** The versions of the parts of a map it is drawn from. */
-function versions({ parts }: OpenMap["state"]): Pick<Taken, "terrain" | "objects"> {
-  return { terrain: parts.terrain?.version ?? 0, objects: parts.objects?.version ?? 0 };
+function versions({ parts }: OpenMap["state"]): Pick<Taken, "terrain" | "objects" | "light"> {
+  const of = (part: string) => parts[part]?.version ?? 0;
+  return { terrain: of("terrain"), objects: of("objects"), light: of("light") };
 }

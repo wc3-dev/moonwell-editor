@@ -6,6 +6,7 @@
     <ProjectReference Include="..\..\src\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Light\MoonwellEditor.Light.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.TerrainRules\MoonwellEditor.TerrainRules.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Terrain\MoonwellEditor.Terrain.csproj" />
     <ProjectReference Include="..\MoonwellEditor.TestSupport\MoonwellEditor.TestSupport.csproj" />

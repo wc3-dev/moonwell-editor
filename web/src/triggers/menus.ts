@@ -85,9 +85,9 @@ function making(editor: TriggerEditor): MenuItem[] {
 /** The menu of an item, in the tree or, with its card, on the grid. */
 export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView): MenuItem[] {
   const off = editor.readOnly;
-  const open: MenuItem[] = isScript(item)
-    ? [{ name: t("triggers.openScript"), run: () => editor.openScript(item.id) }, "line"]
-    : [];
+  const opens = isScript(item) || (item.kind === "trigger" && editor.opened?.id !== item.id);
+  const name = t(isScript(item) ? "triggers.openScript" : "triggers.openTrigger");
+  const open: MenuItem[] = opens ? [{ name, run: () => editor.open(item.id) }, "line"] : [];
   if (item.kind === "root") return [...open, ...making(editor)];
   return [
     ...open,
@@ -105,7 +105,7 @@ export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView)
       note: editor.keyOf("deleteObject"),
       danger: true,
       off,
-      run: () => editor.askDelete(item),
+      run: () => void editor.askDelete(item),
     },
   ];
 }

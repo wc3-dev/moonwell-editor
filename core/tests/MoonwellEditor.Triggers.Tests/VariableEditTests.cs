@@ -73,6 +73,60 @@ public sealed class VariableEditTests
         Assert.Equal(ParameterKind.None, trial.Parameters(trigger)[0].Kind);
     }
 
+    [InstallFact]
+    public void The_triggers_that_an_edit_would_leave_without_a_value_are_named_and_stay_as_they_are()
+    {
+        var (trial, trigger, variable) = Waiting();
+        trial.Edit(edits => edits.Rename(trigger, "Waits"));
+        var other = trial.Add(TriggerItemKind.Trigger);
+        trial.Edit(edits => edits.Rename(other, "Runs it"));
+        var block = trial.AddFunction(other, FunctionKind.Action, "IfThenElseMultiple");
+        var run = trial.AddFunction(other, FunctionKind.Action, "ConditionalTriggerExecute", new FunctionPlace(block, 1));
+        trial.Set(other, run + "/p0", ParameterKind.Variable, "gg_trg_Waits");
+        var before = trial.Triggers.State;
+        IReadOnlyList<string> Deleted(int id) => trial.Triggers.Emptied(edits => edits.Delete(id));
+        IReadOnlyList<string> Set(VariableInput input) => trial.Triggers.Emptied(edits => edits.SetVariable(variable, input));
+
+        Assert.Equal(["Waits"], Deleted(variable));
+        Assert.Equal(["Waits"], Set(new VariableInput("Delay", "integer", false, 1, "")));
+        Assert.Equal(["Runs it"], Deleted(trigger));
+
+        // What a category has in it goes with it.
+        Assert.Empty(Deleted(trial.Category));
+        Assert.Empty(Deleted(other));
+        Assert.Empty(Set(Real("Pause", isArray: true)));
+        Assert.Same(before, trial.Triggers.State);
+    }
+
+    [InstallFact]
+    public void A_trigger_whose_functions_are_not_in_the_script_is_not_named()
+    {
+        var (trial, trigger, variable) = Waiting();
+        IReadOnlyList<string> Deleted() => trial.Triggers.Emptied(edits => edits.Delete(variable));
+
+        trial.Edit(edits => edits.EnableFunction(trigger, "0", false));
+        Assert.Empty(Deleted());
+
+        trial.Edit(edits => edits.EnableFunction(trigger, "0", true));
+        Assert.Single(Deleted());
+
+        trial.Edit(edits => edits.SetOptions(trigger, new TriggerOptions(Enabled: false)));
+        Assert.Empty(Deleted());
+    }
+
+    [InstallFact]
+    public void A_text_that_a_variable_starts_with_keeps_its_lines()
+    {
+        var trial = new Trial();
+        var id = trial.AddVariable("Hint", "string", "Line one\ntwo");
+        Assert.Equal("Line one\r\ntwo", trial.Written().Variables.Single().InitialValue);
+
+        var before = trial.Triggers.State;
+        trial.Edit(edits => edits.SetVariable(id, new VariableInput("Hint", "string", false, 1, "Line one\ntwo")));
+
+        Assert.Same(before, trial.Triggers.State);
+    }
+
     // The game tells of no change in an array.
     [Fact]
     public void An_event_waits_for_no_variable_that_becomes_an_array()

@@ -119,6 +119,25 @@ public sealed class TriggerDocument
     });
 
     /// <summary>
+    /// The names of the triggers in which an edit would take a value away that the script needs. Until each has another, the
+    /// script keeps the triggers it has. The edit is not made.
+    /// </summary>
+    /// <exception cref="RefusedException">The edit would be refused: a <see cref="TriggersError"/>.</exception>
+    public IReadOnlyList<string> Emptied(Action<TriggerEdits> make)
+    {
+        var edits = new TriggerEdits(State, _catalog, _copied);
+        make(edits);
+        var before = State.Live.OfType<TriggerDefinition>().ToLookup(trigger => trigger.Id);
+        return
+        [
+            .. edits.State.Live.OfType<TriggerDefinition>()
+                .Where(trigger => TriggerScript.IsWritten(trigger) && !before[trigger.Id].Contains(trigger)
+                    && Functions.Empty(trigger.Functions) > before[trigger.Id].Sum(each => Functions.Empty(each.Functions)))
+                .Select(trigger => trigger.Name),
+        ];
+    }
+
+    /// <summary>
     /// Keeps a copy of a function for <see cref="TriggerEdits.Paste"/>. What happens to the trigger afterwards does not change
     /// it.
     /// </summary>

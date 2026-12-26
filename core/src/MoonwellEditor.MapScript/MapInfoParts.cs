@@ -1,3 +1,4 @@
+using Moonwell.MapFiles;
 using MoonwellEditor.Files;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
@@ -75,13 +76,14 @@ internal sealed class StartLocationsPart : PlacedPart
 }
 
 /// <summary>
-/// <c>main</c>'s light and ambient sounds: the light is the map's own when it has one, else its tileset's, as the sounds are.
+/// <c>main</c>'s lights and ambient sounds. Each light is one the map has of its own, else that of the tileset the map is lit by; the
+/// sounds are the map's tileset's.
 /// </summary>
 internal sealed class SurroundingsPart : PlacedPart
 {
     public override string Title => Texts.Get("script.part.surroundings");
 
-    public override IReadOnlyList<string> Files => [MapInfo.FileName];
+    public override IReadOnlyList<string> Files => [MapInfo.FileName, LightFile.FileName];
 
     protected override (string Function, IReadOnlyList<string> Natives)? Natives =>
         ("main", ["SetDayNightModels", "SetAmbientDaySound", "SetAmbientNightSound"]);
@@ -90,6 +92,7 @@ internal sealed class SurroundingsPart : PlacedPart
     {
         var info = files.Info;
         var light = info.LightEnvironment == 0 ? info.Tileset : info.LightEnvironment;
+        var own = files.Lights;
         string Line(string native, params string[] texts) =>
             CameraBoundsPart.LineOf(files, native, [.. texts.Select(JassLiteral.String)]);
         return new Content
@@ -98,8 +101,8 @@ internal sealed class SurroundingsPart : PlacedPart
             [
                 Line(
                     "SetDayNightModels",
-                    LightEnvironmentProvider.GetTerrainLightEnvironmentModel(light),
-                    LightEnvironmentProvider.GetUnitLightEnvironmentModel(light)),
+                    own is { TerrainCustomLightOn: true } ? own.TerrainModelPath : LightEnvironmentProvider.GetTerrainLightEnvironmentModel(light),
+                    own is { UnitCustomLightOn: true } ? own.UnitModelPath : LightEnvironmentProvider.GetUnitLightEnvironmentModel(light)),
                 Line("SetAmbientDaySound", SoundEnvironmentProvider.GetAmbientDaySound(info.Tileset)),
                 Line("SetAmbientNightSound", SoundEnvironmentProvider.GetAmbientNightSound(info.Tileset)),
             ],

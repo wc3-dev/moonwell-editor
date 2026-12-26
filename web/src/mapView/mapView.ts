@@ -5,6 +5,7 @@ import type {
   PlacedThing,
   RegionMark,
   Scene,
+  SceneLights,
   TerrainChanges,
 } from "../bridge/index.ts";
 import { eye, framed, keptIn, ray, unitsPerPixel, type View, viewProjection } from "./camera.ts";
@@ -84,6 +85,7 @@ export class MapView {
   #layers = allLayers;
   /** What there is besides a map as it is opened. */
   readonly #empty = {
+    lights: null,
     chosen: [],
     faint: false,
     marked: [],
@@ -129,10 +131,11 @@ export class MapView {
   /**
    * Shows a map as the core has it now. The camera starts over player 1's start location, else the map's middle, and stays
    * where it is when the map is the one it is over already. What is chosen on that one stays too, and what has been loaded
-   * of it, unless it was read from disk again, or has another mode, tileset, water or light now.
+   * of it, unless it was read from disk again, or has another mode, tileset or water now.
    * @param map Which map it is.
    * @param ground The scene's ground, as the core gives its bytes.
    * @param again Whether it was read from disk since it was shown last: its own files may be others.
+   * @param lights What lights it at the hour to show; null for noon.
    */
   show(
     map: string,
@@ -140,16 +143,16 @@ export class MapView {
     ground: ArrayBuffer,
     things: readonly PlacedThing[],
     again = false,
+    lights: SceneLights | null = null,
   ): void {
     const terrain = readTerrain(ground, scene.left, scene.bottom);
     const before = map === this.#map ? this.#shown : null;
-    const now = { scene, terrain, things: byNumber(things) };
+    const now = { scene, terrain, things: byNumber(things), lights };
     // What the renderer takes once, when it is made.
     const looks = ({
-      scene: { mode, tileset, water, lights },
+      scene: { mode, tileset, water },
       terrain: { columns },
-    }: Pick<Shown, keyof typeof now>) =>
-      JSON.stringify([mode, tileset, columns > 0, water, lights]);
+    }: Pick<Shown, "scene" | "terrain">) => JSON.stringify([mode, tileset, columns > 0, water]);
     const kept = before !== null && !again && looks(before) === looks(now);
     const sameSize =
       before?.terrain.columns === terrain.columns && before.terrain.rows === terrain.rows;
@@ -157,8 +160,10 @@ export class MapView {
     this.#shown = Object.assign(shown, now, { pathing: sameSize ? before.pathing : null });
     if (!before) this.#camera = { ...startOf(things, terrain), ...game };
     this.#map = map;
-    if (kept) this.#take({ ground: "all", cliffs: true, things: true, marks: true, pathing: true });
-    else {
+    if (kept) {
+      this.#take({ ground: "all", cliffs: true, things: true, marks: true, pathing: true });
+      this.#renderer?.update("lights");
+    } else {
       this.#gl ??= new GlHost(this.canvas, this.#build);
       this.#gl.make();
     }
@@ -168,6 +173,17 @@ export class MapView {
   /** Takes over what an edit of the map changed; what it says of a whole new scene is for `show`. */
   change(changes: TerrainChanges): void {
     if (this.#shown) this.#take(takeOver(this.#shown, changes));
+  }
+
+  /**
+   * Lights the map another way, with all that is loaded kept.
+   * @param noon Its lights at noon, which its pictures have (`picture`).
+   * @param now Its lights at the hour to show.
+   */
+  light(noon: SceneLights, now: SceneLights): void {
+    if (!this.#shown) return;
+    this.#shown.scene = { ...this.#shown.scene, lights: noon };
+    this.#change("lights", now);
   }
 
   /** Shows these placed things in place of those it showed: their types look another way. */

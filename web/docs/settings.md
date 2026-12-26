@@ -159,6 +159,7 @@ of two different pages can share a key, as one page shows at a time.
 | `placeUnits`       | Place units on the map                                                           | `U`                      |
 | `regionTools`      | The tools for regions                                                            | `R`                      |
 | `cameraTools`      | The tools for cameras                                                            | `M`                      |
+| `lightTools`       | The tool for the map's light                                                     | `Shift+L`                |
 | `selectAll`        | Choose everything on the map                                                     | `Ctrl+A`                 |
 | `placeMore`        | Place more of what is chosen on the map                                          | `Ctrl+P`                 |
 | `showThingObject`  | Show what is chosen on the map in the Object Editor                              | `Ctrl+F1`                |

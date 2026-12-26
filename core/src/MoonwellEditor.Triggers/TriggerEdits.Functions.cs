@@ -102,7 +102,9 @@ public sealed partial class TriggerEdits
 
         var index = found.Holder?.Parameters.IndexOf(parameter);
         var type = index is { } argument ? ParameterTypes.Of(_catalog, State, found.Holder!, argument) : ParameterTypes.Index;
-        var (before, made) = (State.TypeOf(parameter.Value), Made(type, kind, value, found.Function.Type == TriggerFunctionType.Event));
+        var before = State.TypeOf(parameter.Value);
+        value = kind == ParameterKind.Value ? ScriptText.Text(value, parameter.Value) : value;
+        var made = Made(type, kind, value, found.Function.Type == TriggerFunctionType.Event);
         parameter.Type = made.Type;
         parameter.Value = made.Value;
         parameter.Function = made.Function;
@@ -254,7 +256,6 @@ public sealed partial class TriggerEdits
                     ArrayIndexer = array ? Functions.Typed("0") : null,
                 };
             case ParameterKind.Value when ParameterTypes.TakesValue(_catalog, type):
-                ScriptText.Check(value);
                 return ParameterTypes.IsValue(_catalog, type, value) ? Functions.Typed(ParameterTypes.Stored(_catalog, type, value))
                     : type == ParameterTypes.Order && value.Length > 0 ? OrderOfName(value)
                     : throw new RefusedException(TriggersError.BadTriggerValue, NoValue(type, value));

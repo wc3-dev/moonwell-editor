@@ -84,3 +84,8 @@ export const toolRules = Object.freeze({
   minimapSize: 256,
   regionGrid: 32,
 });
+
+export const lightRules = Object.freeze({
+  hoursInDay: 24,
+  mostIntensity: 9.999999,
+});

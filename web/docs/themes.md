@@ -135,17 +135,20 @@ amount is given in brackets.
 
 ### Kinds of object
 
-The icon and name of each kind of object.
+The icon and name of each kind of object, and the icons of the functions on the trigger page.
 
-| Key                 | Left out (dark, light)                          |
-| ------------------- | ----------------------------------------------- |
-| `kind.unit`         | `#2472c8`, `#0451a5`                            |
-| `kind.item`         | `kind.upgrade` and `kind.doodad`, half and half |
-| `kind.destructable` | `#0dbc79`, `#00bc00`                            |
-| `kind.doodad`       | `#e5e510`, `#949800`                            |
-| `kind.ability`      | `#11a8cd`, `#0598bc`                            |
-| `kind.buff`         | `#bc3fbc`, `#bc05bc`                            |
-| `kind.upgrade`      | `#cd3131`, `#cd3131`                            |
+| Key                 | Functions of                                                            | Left out (dark, light)                          |
+| ------------------- | ----------------------------------------------------------------------- | ----------------------------------------------- |
+| `kind.unit`         | Unit, Unit Group, Selection, Player, Region, Location                   | `#2472c8`, `#0451a5`                            |
+| `kind.item`         | Item, Animation, Special Effect, Quest, Leaderboard, Multiboard, Wait   | `kind.upgrade` and `kind.doodad`, half and half |
+| `kind.destructable` | Destructible, Doodad, Game, AI, Set Variable, conditions and loops      | `#0dbc79`, `#00bc00`                            |
+| `kind.doodad`       | Hero, Neutral Building, Camera, Cinematic, Sound, Time, Countdown Timer | `#e5e510`, `#949800`                            |
+| `kind.ability`      | Ability, Environment                                                    | `#11a8cd`, `#0598bc`                            |
+| `kind.buff`         | Dialog, Command Card, Visibility                                        | `#bc3fbc`, `#bc05bc`                            |
+| `kind.upgrade`      | Player Group, with three of the others                                  | `#cd3131`, `#cd3131`                            |
+
+The other functions' icons are in `text.muted`, and Melee Game's is in `text.soft`. On a card's coloured title bar an icon is
+white, as the title is.
 
 ### Terminal
 

@@ -6,6 +6,7 @@ import type { TerrainEditor } from "../terrain.svelte.ts";
 import CameraValues from "./CameraValues.svelte";
 import ChosenThings from "./ChosenThings.svelte";
 import GroundValues from "./GroundValues.svelte";
+import LightPointValues from "./LightPointValues.svelte";
 import MapValues from "./MapValues.svelte";
 import RegionValues from "./RegionValues.svelte";
 import TableValues from "./TableValues.svelte";
@@ -35,6 +36,8 @@ const { itemTable, randomGroup } = $derived(editor.tables);
     {#key itemTable.number}<TableValues {editor} {lists} table={itemTable} />{/key}
   {:else if randomGroup}
     {#key randomGroup.number}<TableValues {editor} {lists} group={randomGroup} />{/key}
+  {:else if editor.light.chosen}
+    <LightPointValues {editor} chosen={editor.light.chosen} />
   {:else}
     <MapValues {shell} />
   {/if}

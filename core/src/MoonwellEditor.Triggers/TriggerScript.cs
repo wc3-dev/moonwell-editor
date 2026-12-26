@@ -111,7 +111,8 @@ internal sealed partial class TriggerScript
 
     private static string NameOf(VariableDefinition variable) => "udg_" + variable.Name;
 
-    private static bool IsWritten(TriggerDefinition trigger) => trigger is { IsEnabled: true, IsComment: false };
+    /// <summary>Whether the script has a trigger's functions: not those of one that is off.</summary>
+    public static bool IsWritten(TriggerDefinition trigger) => trigger is { IsEnabled: true, IsComment: false };
 
     private static bool RunsAtStart(TriggerDefinition trigger) => trigger.IsInitiallyOn
         && (trigger.IsCustomTextTrigger

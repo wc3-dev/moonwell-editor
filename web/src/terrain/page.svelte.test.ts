@@ -183,9 +183,17 @@ describe("the keys on the map", () => {
     const ready = commands.filter(({ ready }) => ready?.() ?? true).map(({ id }) => id);
     expect(ready).toEqual([
       ...["paste", "selectArea", "terrainTools", "placeDoodads", "placeUnits", "regionTools"],
-      ...["cameraTools", "selectAll", "nextGrid", "nextPathing", "navalPathing", "nextTerrain"],
-      ...["doodadLayer", "unitLayer", "regionLayer", "cameraLayer", "waterLayer", "shadowLayer"],
-      ...["lightLayer", "fogLayer", "boundsLayer", "gizmo", "snapCamera", "lockCamera"],
+      ...["cameraTools", "lightTools", "selectAll", "nextGrid", "nextPathing", "navalPathing"],
+      ...["nextTerrain", "doodadLayer", "unitLayer", "regionLayer", "cameraLayer", "waterLayer"],
+      ...[
+        "shadowLayer",
+        "lightLayer",
+        "fogLayer",
+        "boundsLayer",
+        "gizmo",
+        "snapCamera",
+        "lockCamera",
+      ],
       ...["limitCamera", "letterbox"],
     ]);
   });

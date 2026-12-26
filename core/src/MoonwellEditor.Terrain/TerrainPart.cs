@@ -1,9 +1,11 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Light;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
+using MoonwellEditor.TerrainRules;
 using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
@@ -128,8 +130,13 @@ public sealed class TerrainPart : IMapPart
         // Of a file that is there but cannot be read, the problems say so already.
         var none = State.Ground == null && !_files.Value.Unreadable.ContainsKey(MapEnvironment.FileName);
         IReadOnlyList<string> problems = [.. _files.Value.Problems, .. none ? [Texts.Get("terrain.none")] : Array.Empty<string>()];
-        return Terrain.Scene.Of(State, problems, _game, Shown(chosen), Log.Number);
+        return Terrain.Scene.Of(State, problems, _game, Shown(chosen), Log.Number, OwnLights);
     }
+
+    /// <summary>What lights the map at an hour of the day, where it is shown in the graphics mode chosen.</summary>
+    internal SceneLights Lights(GraphicsMode chosen, float hour) => State.Ground is { } ground
+        ? DayLights.Of(ground.Terrain, State.Info, _game, Shown(chosen), Math.Clamp(hour, 0, LightDay.Hours), OwnLights)
+        : new SceneLights(DayLights.Default, DayLights.Default);
 
     /// <summary>The placed things as they look where the map is shown in the graphics mode chosen.</summary>
     internal IReadOnlyList<PlacedThing> Things(GraphicsMode chosen)
@@ -194,6 +201,8 @@ public sealed class TerrainPart : IMapPart
 
     /// <summary>The bytes of its pathing.</summary>
     internal byte[] Pathing() => PathingBytes.Write(State.Ground);
+
+    private OwnLights OwnLights => _map.Part<LightPart>().Models;
 
     // The mode the map is shown in to a player who chose one.
     private GraphicsMode Shown(GraphicsMode chosen) => MapModes.Shown(State.Info, chosen);

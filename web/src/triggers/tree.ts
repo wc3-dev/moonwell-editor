@@ -1,7 +1,7 @@
 /** The rows of the trigger tree, and where one of them goes that is dragged. */
 import type { TreeItem } from "../bridge/index.ts";
 
-/** Where the user is: in the tree at the side, or on the grid of cards. */
+/** Where the user is: in the tree at the side, or on the stage, with its grid of cards or one trigger. */
 export type Zone = "tree" | "grid";
 
 /**

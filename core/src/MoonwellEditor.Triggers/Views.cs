@@ -117,6 +117,7 @@ public sealed record VariableView(
 /// <param name="Variables">The variables, and the things on the map.</param>
 /// <param name="Functions">The functions, by their titles.</param>
 /// <param name="Value">Whether it takes a value that is typed in.</param>
+/// <param name="Lines">Whether that value can have several lines.</param>
 /// <param name="Object">The kind of the object whose id that value is; null for any other value.</param>
 /// <param name="Pick">What a click on the map can give it; null for nothing.</param>
 public sealed record ParameterChoices(
@@ -125,6 +126,7 @@ public sealed record ParameterChoices(
     IReadOnlyList<Choice> Variables,
     IReadOnlyList<Choice> Functions,
     bool Value,
+    bool Lines,
     ObjectKind? Object,
     MapPick? Pick);
 
@@ -177,5 +179,7 @@ public sealed record FunctionEntry(
 /// <param name="Title">Its name.</param>
 /// <param name="Presets">The values it has names for, which such a variable can start with.</param>
 /// <param name="Value">Whether it can start with a value that is typed in.</param>
+/// <param name="Lines">Whether that value can have several lines.</param>
 /// <param name="Object">The kind of the object whose id that value is; null for any other value.</param>
-public sealed record VariableType(string Key, string Title, IReadOnlyList<Choice> Presets, bool Value, ObjectKind? Object);
+public sealed record VariableType(
+    string Key, string Title, IReadOnlyList<Choice> Presets, bool Value, bool Lines, ObjectKind? Object);

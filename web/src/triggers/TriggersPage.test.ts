@@ -287,6 +287,17 @@ describe("deleting", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  it("names the triggers that would have a value missing", async () => {
+    const { map, command } = await showCards({ emptiedByDelete: () => answered(["Old"]) });
+    command("deleteObject").run();
+    const dialog = within(await screen.findByRole("dialog"));
+    dialog.getByText("Delete Start?");
+    dialog.getByText("1 trigger uses it, and would have a value missing:");
+    expect(dialog.getByRole("listitem").textContent).toBe("Old");
+    expect(map.asked("emptiedByDelete")).toEqual([{ id: 2 }]);
+    expect(map.asked("delete")).toEqual([]);
+  });
+
   it("says that all of a category goes", async () => {
     await showTriggers();
     await fireEvent.contextMenu(await rowOf("Other"));

@@ -70,6 +70,7 @@ const reads = [
   "tileset",
   "tables",
   "properties",
+  "lights",
 ];
 
 /** The editor with a map open that shows. `stop` is to be called at the end. */
@@ -90,10 +91,12 @@ export async function openTerrain(given: Given = {}) {
     ...given.scene,
   } as unknown as Scene;
   let version = 1;
+  let lit = 1;
   let changes: Partial<TerrainChanges> = {};
   const parts = () => ({
     terrain: { version, changes: 0 },
     objects: { version: 1, changes: 0 },
+    light: { version: lit, changes: 0 },
   });
   const state = (): MapState => ({ dirty: true, canUndo: true, canRedo: false, parts: parts() });
 
@@ -105,6 +108,7 @@ export async function openTerrain(given: Given = {}) {
     "terrain.players": () => answered([{ number: 0, name: "Player 1" }]),
     "terrain.weathers": () => answered([]),
     "terrain.sounds": () => answered([]),
+    "terrain.lights": () => answered({ sky: "", waterSky: "" }),
     "terrain.tables": () => answered({ items: [], groups: [] }),
     "terrain.properties": ({ numbers }: { numbers: number[] }) =>
       answered(sharedBy(things.filter(({ number }) => numbers.includes(number)))),
@@ -205,6 +209,12 @@ export async function openTerrain(given: Given = {}) {
       version++;
       core.tell({ event: "map.changed", payload: state() });
       await editor.drawn.caughtUp();
+      flushSync();
+    },
+    /** The core tells that a light of the map's is another, before it answers the edit. */
+    relit: () => {
+      lit++;
+      core.tell({ event: "map.changed", payload: state() });
       flushSync();
     },
     /** Another map is open. */

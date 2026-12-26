@@ -4,6 +4,7 @@ import type { ObjectLists } from "../../lists/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import BoundsDialog from "./BoundsDialog.svelte";
 import HeightsDialog from "./HeightsDialog.svelte";
+import LightFileDialog from "./LightFileDialog.svelte";
 import ReplaceThingsDialog from "./ReplaceThingsDialog.svelte";
 import ReplaceTilesDialog from "./ReplaceTilesDialog.svelte";
 import TilesetDialog from "./TilesetDialog.svelte";
@@ -27,3 +28,4 @@ const onclose = () => {
 {:else if dialog === "replaceThings"}
   <ReplaceThingsDialog {editor} {lists} {onclose} />
 {/if}
+{#if editor.light.asks}<LightFileDialog light={editor.light} asks={editor.light.asks} />{/if}

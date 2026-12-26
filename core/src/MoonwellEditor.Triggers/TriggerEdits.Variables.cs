@@ -66,7 +66,7 @@ public sealed partial class TriggerEdits
         variable.IsInitialized = input.Initial.Length > 0;
         if (variable.InitialValue != input.Initial)
         {
-            variable.InitialValue = ParameterTypes.Stored(_catalog, input.Type, input.Initial);
+            variable.InitialValue = ParameterTypes.Stored(_catalog, input.Type, ScriptText.Text(input.Initial, variable.InitialValue ?? ""));
         }
 
         return variable;
@@ -118,7 +118,6 @@ public sealed partial class TriggerEdits
             throw new RefusedException(TriggersError.NameTaken, Texts.Get("trigger.nameTaken", ("name", input.Name)));
         }
 
-        ScriptText.Check(input.Initial);
         if (_variables.Find(variable => variable.Name == before) is { } same && same.Type == input.Type
             && (same.IsInitialized ? same.InitialValue : "") == input.Initial)
         {

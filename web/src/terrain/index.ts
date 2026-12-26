@@ -4,7 +4,6 @@ import { type Command, type Fact, type Shell, type Subject, t, view } from "../c
 import type { ObjectLists } from "../lists/index.ts";
 import type { Layers } from "../mapView/index.ts";
 import TerrainContents from "./contents/TerrainContents.svelte";
-import { hintOf } from "./hint.ts";
 import TerrainInspector from "./inspector/TerrainInspector.svelte";
 import {
   kindsSwitched,
@@ -39,9 +38,14 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
       stage: view(TerrainStage, { editor, lists, shell }),
       shelf: view(TerrainShelf, { editor, lists }),
       inspector: view(TerrainInspector, { editor, lists, shell }),
-      hint: () => hintOf(editor),
     },
-    changed: ({ parts }) => (parts.terrain?.changes ? t("terrain.changed") : ""),
+    changed: ({ parts }) =>
+      [
+        parts.terrain?.changes && t("terrain.changed"),
+        parts.light?.changes && t("terrain.light.changed"),
+      ]
+        .filter(Boolean)
+        .join(", "),
     commands: commandsOf(editor, shell, lists),
     everywhere: mapCommands(editor, shell),
     facts: () => factsOf(editor),
@@ -129,8 +133,9 @@ export function commandsOf(editor: TerrainEditor, shell: Shell, lists: ObjectLis
 function thingCommands(editor: TerrainEditor, shell: Shell, lists: ObjectLists): Command[] {
   const { chosen, things } = editor;
   const hasThings = () => chosen.numbers.length > 0;
-  /** Whether something is chosen that has a place or a name: a thing, a region, a camera or a table. */
-  const hasValues = () => hasThings() || chosen.mark !== null || editor.tables.areChosen;
+  /** Whether something is chosen that has values: a thing, a region, a camera, a table or a point of a light. */
+  const hasValues = () =>
+    hasThings() || chosen.mark !== null || editor.tables.areChosen || editor.light.chosen !== null;
   const turns = () => hasThings() || editor.clip.pasting;
   const object = () => {
     const [thing] = chosen.things;
@@ -291,6 +296,13 @@ function thingCommands(editor: TerrainEditor, shell: Shell, lists: ObjectLists):
       name: t("command.cameraTools"),
       keys: ["M"],
       run: () => editor.use("cameras"),
+    },
+    {
+      id: "lightTools",
+      name: t("command.lightTools"),
+      // L alone shows and hides the lighting.
+      keys: ["Shift+L"],
+      run: () => editor.use("light"),
     },
     {
       id: "selectAll",

@@ -1,0 +1,83 @@
+using Moonwell.MapFiles;
+using MoonwellEditor.TerrainRules;
+
+namespace MoonwellEditor.Light;
+
+/// <summary>A light the map can have of its own. It never changes: an edit makes another one.</summary>
+/// <param name="On">Whether the map has it instead of the tileset's.</param>
+/// <param name="Path">The path of its model in the map; empty for none so far.</param>
+/// <param name="Model">
+/// Its model. One that was turned off keeps it, to be there when it is turned on again. Null for none, or when the map does not have it.
+/// </param>
+internal sealed record OwnLight(bool On, string Path, byte[]? Model)
+{
+    /// <summary>None so far.</summary>
+    public static readonly OwnLight None = new(false, "", null);
+
+    /// <summary>Whether the map is the same with another one in its place. What one that is off had is no matter.</summary>
+    public bool IsSame(OwnLight other) => On == other.On && (!On || (Path == other.Path && SameModel(other)));
+
+    /// <summary>Whether both have the same model.</summary>
+    public bool SameModel(OwnLight other) => Model.AsSpan().SequenceEqual(other.Model);
+}
+
+/// <summary>The lights a map has of its own, as its file <c>war3map.w3l</c> names them. They never change.</summary>
+internal sealed record MapLights(OwnLight Terrain, OwnLight Units)
+{
+    /// <summary>Those of a map with none.</summary>
+    public static readonly MapLights None = new(OwnLight.None, OwnLight.None);
+
+    /// <summary>Both.</summary>
+    public IReadOnlyList<OwnLight> All => [Terrain, Units];
+
+    /// <summary>Reads them.</summary>
+    /// <param name="read">Gives a file of the map by its path; null when it has none.</param>
+    /// <exception cref="LightFileException">The file is of another version, or none.</exception>
+    public static MapLights Read(Func<string, byte[]?> read)
+    {
+        if (read(LightFile.FileName) is not { } bytes)
+        {
+            return None;
+        }
+
+        var file = LightFile.Read(bytes);
+        OwnLight Light(bool on, string path) => new(on, path, path.Length > 0 ? read(path) : null);
+        return new MapLights(
+            Light(file.TerrainCustomLightOn, file.TerrainModelPath), Light(file.UnitCustomLightOn, file.UnitModelPath));
+    }
+
+    /// <summary>The one of a kind.</summary>
+    public OwnLight Of(LightKind kind) => kind == LightKind.Terrain ? Terrain : Units;
+
+    /// <summary>Those with another one of a kind.</summary>
+    public MapLights With(LightKind kind, OwnLight light) =>
+        kind == LightKind.Terrain ? this with { Terrain = light } : this with { Units = light };
+
+    /// <summary>The file that names them. A light that is off keeps the path it had there, as in World Editor.</summary>
+    /// <param name="file">The map's file as it is; null for none.</param>
+    /// <param name="edited">Whether they are others than those the map had.</param>
+    public byte[] FileFrom(byte[]? file, bool edited)
+    {
+        var made = file == null ? LightFile.Empty() : LightFile.Read(file);
+        if (Terrain.On != made.TerrainCustomLightOn)
+        {
+            made.TerrainCustomLightValue = Terrain.On ? 1 : 0;
+        }
+
+        if (Units.On != made.UnitCustomLightOn)
+        {
+            made.UnitCustomLightValue = Units.On ? 1 : 0;
+        }
+
+        made.TerrainModelPath = Terrain.On ? Terrain.Path : made.TerrainModelPath;
+        made.UnitModelPath = Units.On ? Units.Path : made.UnitModelPath;
+
+        // World Editor's Both edits the two as one, and copies the units' over the terrain's: it must not once they differ.
+        if (edited && !(Terrain.On && Units.On && Terrain.SameModel(Units)))
+        {
+            made.SingleLightValue = 0;
+        }
+
+        return made.ToBytes();
+    }
+}

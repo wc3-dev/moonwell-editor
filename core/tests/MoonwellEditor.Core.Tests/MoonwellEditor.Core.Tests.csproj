@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Moonwell.MapFiles" Version="$(MoonwellVersion)" />
     <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
   </ItemGroup>
 

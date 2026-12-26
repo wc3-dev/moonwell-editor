@@ -171,5 +171,9 @@ public sealed class MapSubjectTests
         public string? AskArchive(string text) => "archive";
 
         public MapPlace? AskNewMap(string text) => null;
+
+        public string? AskFile(string text, IReadOnlyList<string> extensions) => null;
+
+        public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => null;
     }
 }

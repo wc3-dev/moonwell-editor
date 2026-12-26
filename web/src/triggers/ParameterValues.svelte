@@ -11,7 +11,7 @@ import type {
   ParameterKind,
   ParameterView,
 } from "../bridge/index.ts";
-import { boxLook, t } from "../controls/index.ts";
+import { TextInput, t } from "../controls/index.ts";
 import { fullName, iconPath, type Listing } from "../lists/index.ts";
 import type { OpenParameter, TriggerEditor } from "./editor.svelte.ts";
 import FoundList from "./FoundList.svelte";
@@ -34,7 +34,6 @@ let picked = $state<Way | null>(null);
 const way = $derived(picked ?? (ways.find((each) => each.way === kind) ?? ways[0])?.way);
 
 let filter = $state("");
-let typed = $derived(held.typed);
 let refused = $state("");
 
 const listed = $derived.by((): Listing[] => {
@@ -74,20 +73,16 @@ function waysOf({ presets, variables, functions, value }: ParameterChoices) {
   return all.filter(({ there }) => there);
 }
 
-async function set(way: Way, value: string): Promise<void> {
+/** Gives whether the core took it. */
+async function set(way: Way, value: string): Promise<boolean> {
   refused = (await functions.setParameter(trigger, path, way, value)) ?? "";
   // What was typed can have become something else: the name of an order is a function that gives it.
   if (!refused && picked === way) picked = null;
-}
-
-// A box left as it opened changes nothing.
-function sendTyped(): void {
-  if (kind !== "value" || typed !== held.typed) void set("value", typed);
-  else refused = "";
+  return !refused;
 }
 
 /** Puts the cursor in the box, once the user asks for the value. */
-function firstBox(box: HTMLInputElement): void {
+function firstBox(box: HTMLInputElement | HTMLTextAreaElement): void {
   if (!editor.asksValue) return;
   editor.asksValue = false;
   box.focus();
@@ -179,14 +174,13 @@ function onkeydown(event: KeyboardEvent): void {
   {/if}
 
   {#if way === "value" && !choices?.object}
-    <input
-      class="w-full px-1.5 {boxLook(refused !== '')}"
-      aria-label={t("triggers.parameter.value")}
-      spellcheck="false"
-      autocomplete="off"
-      bind:value={typed}
-      onchange={sendTyped}
-      {@attach firstBox}
+    <TextInput
+      label={t("triggers.parameter.value")}
+      value={held.typed}
+      lines={choices?.lines}
+      onset={(typed) => set("value", typed)}
+      dropped={() => (refused = "")}
+      box={firstBox}
     />
   {:else if way}
     {#key way}

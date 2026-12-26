@@ -27,6 +27,7 @@ const shownNow = (change: Partial<Shown> = {}): Shown => ({
   ),
   things: byNumber([1, 2, 3].map((number) => footman({ number }))),
   layers: allLayers,
+  lights: null,
   pathing: null,
   chosen: [],
   faint: false,

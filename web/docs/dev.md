@@ -102,7 +102,7 @@ its place:
 - **There is one selection.** Contents, stage and inspector show the same.
 - **Esc goes one step back,** and what the next click would make goes first (mdlsvensson, 2026-12-26): it stops a paste or a drag,
   then lets go of the type to place, then takes the Select tool, then lets go of what is selected. On the Triggers page it first
-  lets go of the place that the shelf's next function was asked for.
+  lets go of the place that the shelf's next function was asked for, then goes from the trigger opened back to the grid.
 
 ## Settings
 
@@ -171,6 +171,11 @@ What a model shows is worked out in `mapView/model/`, from its file alone and wi
 its bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies
 of it, with `modelStore.ts` for what is on the card, `modelPass.ts` for the geosets, `castPass.ts` for their shadows and
 `particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says where each one is.
+
+The light is that of an hour, which the page says (`MapView.light`), noon until then. Another one is only other numbers and, in
+Reforged and Definitive Edition, another environment map, so no model or ground is loaded again (`gl/lights.ts`). Before dawn and
+dusk the day's map and the night's go over into each other, as in the game: `MixedSky` draws one between the two. A picture of the
+map is always taken at noon: the minimap must not get dark with the hour.
 
 What has no model of its own has World Editor's, and the core says which: a start location its ring, a random type its question
 mark, and a type that is not there a checkered box. A thing that shows nothing here (most fires and smokes are only particles)
@@ -252,11 +257,16 @@ thing (`Kit` is what they share):
 - **The selection circles** show what is chosen. The gizmo is off until the user shows it (`Sight.gizmo`, which is remembered), and
   the circles are faint under it.
 - **How the user looks at the map** is in `Sight`, whatever map is open: the camera's limits, the cinematic bars, the gizmo, the colour of the
-  grid.
+  grid, and the hour it is lit at, which is noon whenever the editor starts.
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
 - **The map's item tables and random groups** (`Tables`) are in the contents too, where new ones are made, and their values in the
   inspector. They are on no place of the map, so they are only chosen while nothing on it is.
+- **The map's lights** are the Light tool's (`light/`). What it works on is no place of the map but an hour, so its lines are on the
+  shelf, and the mouse does nothing on the map. The point chosen is in the inspector, and the map shows at its hour
+  (`LightTool`). A drag of a point, and a colour while it is picked, show on the map at once and are one undo: the page sends the
+  latest of what came meanwhile, and shows the point where the mouse has it until the core's answer does. The tileset's light can
+  be looked at, but not changed until the map has its own.
 - **A tool is always in hand:** Select when no other is. It chooses things, and Select Area a piece of the map with its ground and
   all that stands on it.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.
@@ -286,11 +296,21 @@ written and its names looked up, and what a parameter can be set to, so the page
   other's.
 - **The grid is Svelte Flow**, which pans, zooms and drags. `layout.ts` says where the cards go: one that was never moved stands
   in a column. Moving one card keeps the places of all, so nothing else jumps.
+- **A trigger that is opened has the whole stage** (`OpenTrigger.svelte`; mdlsvensson, 2026-12-26), by a double click on its row or
+  its card: its events, conditions and actions as lines below each other, as those who come from World Editor know them. Another
+  trigger that is selected then takes its place, and anything else brings the grid back. A line and a card on the grid are made
+  of the same parts (`Sentence.svelte`, `BlockTitle.svelte`), and the shelf, the inspector and a drag work alike on both.
+- **What the stage shows is a place** for back and forward: a grid, a trigger that is opened, or the map's own script.
 - **The shelf has the game's functions** (`TriggersShelf.svelte`), and `TriggerEditor.goal` is where the one picked goes: last in
   the trigger selected, or where the user asked for it. That names a function by its id, as its path changes when another comes
   before it.
+- **The icon of a category of functions is World Editor's picture drawn anew** (`CategoryIcon.svelte`). `icons/` has an SVG with
+  the name of each of the game's files, in the theme's colours. It is 16 units wide, as it shows in 16 pixels: what it is of is
+  solid, and a thin line goes along the middle of a pixel. A picture that is not drawn there shows as the game has it.
 - **The inspector has one parameter**, or the variable selected (`TriggersInspector.svelte`). `TriggerEditor.parameter` is the one
   that is open with those around it. When an undo takes the function away that it was one of, it is the one around it.
+- **A change that would hold the map's script back is asked about** first (`Emptied.svelte`): a delete, and a variable's other type.
+  The core says which triggers it would leave without a value (`emptiedByDelete`, `emptiedBySetVariable`).
 - **A function that is dragged**, from a card or from the shelf, goes to the innermost place that takes its kind
   (`drag.svelte.ts`).
 - **A script on a card is in CodeMirror** (`ScriptBox.svelte`), not in Monaco, which puts a click in the wrong place when CSS

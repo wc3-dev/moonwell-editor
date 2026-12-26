@@ -115,6 +115,7 @@ function firstValue(rows: HTMLElement): void {
           label={t("triggers.variable.initial")}
           value={initial}
           placeholder={t("triggers.variable.default")}
+          lines={chosen.lines}
           onset={(initial) => set({ initial })}
         />
       {:else if starts.length > 1}

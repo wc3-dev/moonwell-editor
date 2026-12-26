@@ -37,6 +37,10 @@ export function spotOf(trigger: TriggerView, path: string): Spot | null {
 export const parametersOf = ({ sentence }: FunctionView): ParameterView[] =>
   sentence.flatMap(({ parameter }) => parameter ?? []);
 
+/** Whether its sentence says more than its title: what holds others and has no parameter says the same in both. */
+export const saysMore = (function_: FunctionView): boolean =>
+  function_.blocks.length === 0 || parametersOf(function_).length > 0;
+
 /** The function with an id, wherever it is in a trigger; null when it has none. */
 export function functionWith(trigger: TriggerView, id: number): FunctionView | null {
   const inList = (list: FunctionView[]): FunctionView | null => {

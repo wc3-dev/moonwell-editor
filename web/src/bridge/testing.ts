@@ -62,11 +62,13 @@ export class FakeCore implements Connection {
     // What it is only told has no reply.
     if (id === undefined) return;
     if (!answer) this.unanswered.push(asked);
-    const { told = [], ...reply } = answer ?? refused("failed", `Nothing answers ${text}`);
-    setTimeout(() => {
-      this.tell(...told);
-      this.#receive(JSON.stringify({ id, ...reply }));
-    });
+    setTimeout(() => this.reply(id, answer ?? refused("failed", `Nothing answers ${text}`)));
+  }
+
+  /** Answers the message with an id. */
+  reply(id: number, { told = [], ...reply }: Answer): void {
+    this.tell(...told);
+    this.#receive(JSON.stringify({ id, ...reply }));
   }
 
   /** Tells the page something on the core's own. */

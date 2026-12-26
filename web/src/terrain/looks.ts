@@ -26,6 +26,7 @@ import Spline from "@lucide/svelte/icons/spline";
 import Square from "@lucide/svelte/icons/square";
 import SquareDashed from "@lucide/svelte/icons/square-dashed";
 import SquareX from "@lucide/svelte/icons/square-x";
+import Sun from "@lucide/svelte/icons/sun";
 import TreePine from "@lucide/svelte/icons/tree-pine";
 import TrendingUp from "@lucide/svelte/icons/trending-up";
 import TrianglesUpDown from "@lucide/svelte/icons/triangles-centerline-dashed-horizontal";
@@ -61,6 +62,7 @@ export const groupLooks: Record<ToolGroup, Look> = {
   place: { name: t("terrain.group.place"), icon: TreePine },
   regions: { name: t("terrain.group.regions"), icon: SquareDashed },
   cameras: { name: t("terrain.group.cameras"), icon: Video },
+  light: { name: t("terrain.group.light"), icon: Sun },
 };
 
 /** The tools are icons with their names as tooltips (mdlsvensson, 2026-11-07). */

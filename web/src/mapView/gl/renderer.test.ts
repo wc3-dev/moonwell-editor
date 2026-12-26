@@ -38,6 +38,7 @@ const dry = (mode: Scene["mode"]): Shown => ({
   ),
   things: new Map(),
   layers: allLayers,
+  lights: null,
   pathing: null,
   chosen: [],
   faint: false,
