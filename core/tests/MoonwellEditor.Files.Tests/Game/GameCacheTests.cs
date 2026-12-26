@@ -56,6 +56,44 @@ public sealed class GameCacheTests
         }
     }
 
+    // Those of other builds of the editor, of which only so many stay, and of another install, which all do.
+    [Fact]
+    public void Each_build_of_the_editor_has_a_file_and_those_used_last_stay()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "gamedata-tests", Guid.NewGuid().ToString("N"));
+        var data = TestGame.Export;
+        var own = Cache.PathOf(data.Source, folder);
+        var install = Path.GetFileName(own).Split('-')[0];
+        Directory.CreateDirectory(folder);
+        try
+        {
+            string Put(string name, int daysAgo)
+            {
+                var path = Path.Combine(folder, name);
+                File.WriteAllText(path, "{}");
+                File.SetLastAccessTimeUtc(path, DateTime.UtcNow.AddDays(-daysAgo));
+                return path;
+            }
+
+            var others = Enumerable.Range(1, 9).Select(day => Put($"{install}-{day}.json", day)).ToList();
+            var before = Put($"{install}.json", 20);
+            var another = Put("0123456789abcdef-1.json", 30);
+
+            Cache.Write(own, data, "stamp");
+            Assert.Equivalent(new[] { another, own }.Concat(others.Take(7)), Directory.GetFiles(folder), strict: true);
+
+            // Used again, it is the last of them.
+            File.SetLastAccessTimeUtc(own, DateTime.UtcNow.AddDays(-40));
+            Assert.NotNull(Cache.Read(own, data.Source, "stamp"));
+            Assert.True(File.GetLastAccessTimeUtc(own) > DateTime.UtcNow.AddMinutes(-5));
+            Assert.False(File.Exists(before));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     /// <summary>
     /// The footman's hit points after a load from a copy of the cache with the footman's hit points set to
     /// 999 and <paramref name="change"/> made to it.

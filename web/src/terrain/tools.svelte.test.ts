@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { GroundTile, Palette } from "../bridge/index.ts";
 import { Tools } from "./tools.svelte.ts";
 
-const tile = (id: string, inMap: boolean): GroundTile => ({ id, name: id, texture: "", inMap });
-const cliff = { id: "CLdi", name: "", texture: "", groundTile: "" };
+const tile = (id: string, inMap: boolean): GroundTile => ({
+  id,
+  name: id,
+  texture: "",
+  inMap,
+  modes: [],
+});
+const cliff = { id: "CLdi", name: "", texture: "", groundTile: "", modes: [] };
 
 describe("the tools", () => {
   it("have each group with brushes keep the one it had last", () => {

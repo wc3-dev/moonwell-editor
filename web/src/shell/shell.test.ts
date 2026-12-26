@@ -185,16 +185,16 @@ describe("the commands", () => {
     expect(shell.commandOf("F5")?.id).toBe("save");
     expect(shell.commandOf("Ctrl+3")?.id).toBe("showObjects");
     expect([shell.keyOf("save"), shell.keyOf("showTerrain")]).toEqual(["F5", ""]);
-    expect(shell.nameWithKey("save")).toBe("Save the map (F5)");
+    expect(shell.nameWithKey("save")).toBe("Save Map (F5)");
     expect(shell.nameWithKey("showTerrain")).toBe("Show the Terrain Editor");
   });
 
   it("are offered when they can run where the user is", async () => {
-    expect(offered()).toEqual(["settings", "newMap", "openFolder", "openArchive", "about"]);
+    expect(offered()).toEqual(["settings", "newMap", "openArchive", "openFolder", "about"]);
     await shell.session.open("A");
     expect(offered()).toEqual([
-      ...["save", "undo", "redo", "copyObject", "deleteObject", "nextGrid", "settings"],
-      ...["newMap", "openFolder", "openArchive", "reload", "about", "showObjects"],
+      ...["save", "saveAs", "undo", "redo", "copyObject", "deleteObject", "nextGrid"],
+      ...["settings", "newMap", "openArchive", "openFolder", "reload", "about", "showObjects"],
     ]);
   });
 
@@ -245,6 +245,26 @@ describe("a page", () => {
     shell.showObject?.("unit", "hfoo");
     expect(shell.page?.name).toBe("Object Editor");
     expect(showObject).toHaveBeenCalledWith("unit", "hfoo");
+  });
+
+  it("goes to a trigger that uses something on the map, on the page that has them", async () => {
+    expect((await on(terrain)).usedBy).toBeNull();
+    const usedBy = { find: vi.fn(async () => ({ users: [], emptied: [] })), show: vi.fn() };
+    const shell = await on(terrain, { ...objects, usedBy });
+    await shell.usedBy?.find(["gg_snd_Horn"]);
+    expect(usedBy.find).toHaveBeenCalledWith(["gg_snd_Horn"]);
+    expect(shell.page?.name).toBe("Terrain Editor");
+    shell.usedBy?.show(7);
+    expect(shell.page?.name).toBe("Object Editor");
+    expect(usedBy.show).toHaveBeenCalledWith(7);
+  });
+
+  it("has files brought in without leaving it, if a page can", async () => {
+    expect((await on(terrain)).importer).toBeNull();
+    const importer = { bring: vi.fn(async () => ["a.wav"]), replace: vi.fn(async () => true) };
+    const shell = await on(terrain, { ...objects, importer });
+    expect(await shell.importer?.bring([".wav"])).toEqual(["a.wav"]);
+    expect(shell.page?.name).toBe("Terrain Editor");
   });
 
   it("has the user point at the map, and shows again once they did", async () => {

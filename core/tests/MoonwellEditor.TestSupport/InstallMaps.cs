@@ -26,6 +26,9 @@ public static class InstallMaps
     /// <summary>A Lua script that names units, destructables, items, regions and cameras.</summary>
     public const string ForgottenHollow = "Maps/ForsakenKingdom/Scenario/(1)ForgottenHollow.w3x";
 
+    /// <summary>Eight AIs made in World Editor's AI Editor are in it.</summary>
+    public const string Monolith = "Maps/FrozenThrone/Scenario/(4)Monolith.w3x";
+
     private static readonly string Folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "install-maps");
 
     private static readonly Lazy<IReadOnlyList<string>> AllMaps = new(() => In("Maps/"));

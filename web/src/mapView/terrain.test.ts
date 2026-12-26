@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connect, part } from "../bridge/index.ts";
+import { bytes, connect, part, thingsOf } from "../bridge/index.ts";
 import { lookAtAMap } from "../bridge/testing.ts";
 import { groundAt, patchTerrain, readTerrain, slopes, surfaceAt, wholeOf } from "./terrain.ts";
 import { terrainBytes } from "./testing.ts";
@@ -195,9 +195,9 @@ describe("groundAt", () => {
     await part("map").open({ path: "C:\\Maps\\Sample", discard: false });
     const { scene, things } = part("terrain");
     const { left, bottom, ground } = await scene({ mode: "de" });
-    const file = await core.fetch(`http://core/terrain/ground?number=${ground}`);
-    const terrain = readTerrain(await file.arrayBuffer(), left, bottom);
-    const footmen = (await things({ mode: "de" })).filter(({ typeId }) => typeId === "hfoo");
+    const terrain = readTerrain(await bytes("terrain", "ground", { number: ground }), left, bottom);
+    const all = thingsOf(await things({ mode: "de" }));
+    const footmen = all.filter(({ typeId }) => typeId === "hfoo");
 
     expect(footmen).toHaveLength(16);
     for (const { x, y, z } of footmen) expect(groundAt(terrain, x, y)).toBeCloseTo(z, 2);

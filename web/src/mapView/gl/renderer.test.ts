@@ -9,6 +9,7 @@ import { anyGl } from "./testing.ts";
 
 vi.mock("./program.ts", () => ({
   fullScreen: "",
+  shaders: () => [],
   program: () => ({}),
   floatTexture: () => ({}),
   floatRows: () => {},
@@ -53,10 +54,6 @@ const water = 9;
 let asked: string[];
 beforeEach(() => {
   asked = [];
-  vi.stubGlobal("fetch", async (path: string) => {
-    asked.push(path);
-    return new Response(null, { status: 404 });
-  });
 });
 
 it.each([
@@ -66,7 +63,11 @@ it.each([
   "loads the water's pictures once a map gets its first water, in %s",
   async (mode, wanted) => {
     const shown = dry(mode);
-    const asks = { file: (path: string) => path, redraw: () => {}, changed: () => {} };
+    const read = async (path: string) => {
+      asked.push(path);
+      return null;
+    };
+    const asks = { read, redraw: () => {}, changed: () => {} };
     const renderer = new MapRenderer(anyGl().gl, shown, asks, [0, 0]);
     const frames = async () => {
       await new Promise((resolve) => setTimeout(resolve, 5));

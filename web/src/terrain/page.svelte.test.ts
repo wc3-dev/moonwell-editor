@@ -54,7 +54,7 @@ describe("the Map menu", () => {
       desk.lists,
     );
     const { editor } = page.stage.props as { editor: typeof desk.editor };
-    expect(everywhere.map(({ menu }) => menu?.split(".")[0])).toEqual(Array(8).fill("map"));
+    expect(everywhere.map(({ menu }) => menu?.split(".")[0])).toEqual(Array(7).fill("map"));
     await everywhere.find(({ id }) => id === "mapTileset")?.run();
     expect([show.mock.calls, editor.dialog]).toEqual([[["showTerrain"]], "tileset"]);
   });
@@ -308,7 +308,13 @@ describe("a double click", () => {
 });
 
 describe("the shelf", () => {
-  const tile = (id: string, name: string, inMap: boolean) => ({ id, name, texture: "", inMap });
+  const tile = (id: string, name: string, inMap: boolean) => ({
+    id,
+    name,
+    texture: "",
+    inMap,
+    modes: [],
+  });
 
   it("has the map's tiles to paint with, and the others of its tileset", async () => {
     const palette: Palette = {

@@ -6,6 +6,11 @@
     <!-- wc3.dev's mark, drawn at 16 to 256 px (mdlsvensson, 2026-10-27). -->
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- The first map opens a quarter sooner without the runtime counting what runs often, and a published program sooner still
+         with its code compiled ahead (measured 2026-12-26). -->
+    <TieredPGO>false</TieredPGO>
+    <PublishReadyToRun>true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>

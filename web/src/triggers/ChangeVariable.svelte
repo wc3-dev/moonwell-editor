@@ -1,7 +1,6 @@
 <script lang="ts">
 /** Asks whether to change a variable in a way that takes it away from the triggers that use it. */
-import { Dialog, DialogButton, t } from "../controls/index.ts";
-import Emptied from "./Emptied.svelte";
+import { Dialog, DialogButton, Emptied, t } from "../controls/index.ts";
 import type { ChosenVariable } from "./variable.svelte.ts";
 
 type Props = { variable: ChosenVariable; asks: NonNullable<ChosenVariable["asks"]> };

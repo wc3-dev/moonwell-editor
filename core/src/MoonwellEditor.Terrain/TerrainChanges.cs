@@ -8,12 +8,12 @@ namespace MoonwellEditor.Terrain;
 /// </summary>
 /// <param name="Number">The number of the last change, for the page to ask with the next time.</param>
 /// <param name="Scene">
-/// The whole scene, when the ground is another one (of another size, tileset or list of tiles) or this is the first time.
+/// The whole scene, with its ground and its things (<see cref="Scene.Ground"/>), when the ground is another one (of another size,
+/// tileset or list of tiles) or the changes since are not known any more. There is nothing else then.
 /// </param>
 /// <param name="Ground">The bytes of the corners changed and the tiles round them (<see cref="GroundRules"/>).</param>
 /// <param name="Cliffs">The cliff and ramp models there, when they may be others.</param>
 /// <param name="Pathing">The pathing there.</param>
-/// <param name="AllThings">Whether <paramref name="Things"/> are all there are.</param>
 /// <param name="Things">The placed things that are new, or drawn another way.</param>
 /// <param name="Gone">The numbers of those that are not on the map any more.</param>
 /// <param name="Regions">All the regions, when one changed.</param>
@@ -24,7 +24,6 @@ public sealed record TerrainChanges(
     byte[]? Ground,
     CliffPatch? Cliffs,
     PathingPatch? Pathing,
-    bool AllThings,
     IReadOnlyList<PlacedThing> Things,
     IReadOnlyList<int> Gone,
     IReadOnlyList<RegionMark>? Regions,
@@ -38,19 +37,16 @@ public sealed record TerrainChanges(
     // How many tiles from a changed corner things stand another way: a building is as high as the highest ground round it.
     private const int FootingReach = 3;
 
-    /// <summary>What some steps changed; null for all of the terrain.</summary>
+    /// <summary>What some steps changed, or the whole scene there is in their place.</summary>
     internal static TerrainChanges Of(
-        TerrainState state, IReadOnlyList<TerrainStep>? steps, Scene? scene, GraphicsMode mode, int number)
+        TerrainState state, IReadOnlyList<TerrainStep> steps, Scene? scene, GraphicsMode mode, int number)
     {
-        var placed = new PlacedThings(state.LooksIn(mode), state.Grid, state.Ground?.Cells);
-        // On another ground everything may stand and look another way.
-        if (steps == null || scene != null)
+        if (scene != null)
         {
-            return new TerrainChanges(
-                number, scene, null, null, null, true, [.. state.Things.All.Select(each => placed.Of(each.Key, each.Value))], [],
-                scene?.Regions, scene?.Cameras);
+            return new TerrainChanges(number, scene, null, null, null, [], [], null, null);
         }
 
+        var placed = new PlacedThings(state.LooksIn(mode), state.Grid, state.Ground?.Cells);
         var changed = steps.SelectMany(step => step.Things.Keys).ToHashSet();
         var area = AreaOf(state, steps, mode);
         if (state.Ground is { } ground && Footing(steps) is { } footing)
@@ -72,7 +68,6 @@ public sealed record TerrainChanges(
             area is { } corners ? Terrain.Scene.GroundOf(state, mode, corners) : null,
             area is { } round && steps.Any(step => step.ChangesCliffs) ? CliffPatch.Of(state.CliffsIn(mode).Pieces, round) : null,
             PathingPatch.Of(state, steps),
-            false,
             [.. things.Where(each => each.Thing != null).Select(each => placed.Of(each.Number, each.Thing!))],
             [.. things.Where(each => each.Thing == null).Select(each => each.Number)],
             steps.Any(step => step.Regions.Count > 0) ? RegionMark.Of(state.Regions) : null,

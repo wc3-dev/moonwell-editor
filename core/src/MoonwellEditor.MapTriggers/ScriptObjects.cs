@@ -1,24 +1,29 @@
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 
 namespace MoonwellEditor.MapTriggers;
 
-/// <summary>What a map's script takes from its objects, each looked up once.</summary>
-internal sealed class ScriptObjects(ObjectsPart objects)
+/// <summary>What a map's script takes from its objects, each looked up once, and from sounds.</summary>
+/// <param name="objects">The objects.</param>
+/// <param name="sounds">The game's sounds.</param>
+/// <param name="import">Gives a sound's file that the map has, by its path; null for none.</param>
+internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, Func<string, byte[]?> import)
 {
     private readonly Dictionary<(ObjectKind Kind, string Id), Dictionary<string, string?>?> _values = [];
 
     /// <summary>The objects as the map had them before a save, for one that changes them.</summary>
     /// <param name="map">The open map.</param>
     /// <param name="game">The game's standard data.</param>
+    /// <param name="sounds">The game's sounds.</param>
     /// <param name="read">Gives a file as it was before the save.</param>
-    public static ScriptObjects Before(OpenMap map, GameData game, Func<string, byte[]?> read)
+    public static ScriptObjects Before(OpenMap map, GameData game, GameSounds sounds, Func<string, byte[]?> read)
     {
         var before = new OpenMap(new MapBefore(map.Store, read), opened => [new ObjectsPart(opened, game), opened.Strings]);
-        return new ScriptObjects(before.Part<ObjectsPart>());
+        return new ScriptObjects(before.Part<ObjectsPart>(), sounds, map.Store.ReadImport);
     }
 
     /// <summary>The script's sources: some map files with these objects.</summary>
@@ -28,6 +33,9 @@ internal sealed class ScriptObjects(ObjectsPart objects)
         id => objects.Find(ObjectKind.Destructable, id) != null)
     {
         BaseOf = BaseOf,
+        // Without the tables every sound would lose the game's values.
+        SoundLabel = name => sounds.HasLabels ? sounds.Label(name) : throw new InvalidDataException(Texts.Get("script.noSoundTables")),
+        SoundLength = path => sounds.FileOf(path, import).Milliseconds,
     };
 
     private string? BaseOf(string ability) => objects.BaseOf(ObjectKind.Ability, ability) is var standard && standard != ability ? standard : null;

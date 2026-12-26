@@ -37,8 +37,7 @@ public sealed class OldMapsTests
         await map.Place("hfoo", 24);
         Assert.Equal("", await map.Save());
         await map.Reopen();
-        var things = (await map.Page.Ask("terrain.things", new { mode = "sd" })).EnumerateArray();
-        await map.Copy(things.Single(thing => thing.GetProperty("typeId").GetString() == "hfoo").GetProperty("number").GetInt32());
+        await map.Copy((await map.Page.Things()).Single(thing => thing.Look.GetProperty("typeId").GetString() == "hfoo").Number);
         await map.SavedBy(to);
 
         var pasted = await map.Paste();

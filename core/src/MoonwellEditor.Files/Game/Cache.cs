@@ -6,15 +6,20 @@ using Moonwell.GameData;
 namespace MoonwellEditor.Files.Game;
 
 /// <summary>
-/// The game data of an install saved as JSON in a cache folder, as <c>&lt;hash of the folder's path&gt;.json</c>,
-/// with a stamp of the build it was read from (its build key, which every update of the game changes, and the language
-/// of its text) and the version of the code that made it: a cache whose game or code has changed since is not used.
+/// The game data of an install saved as JSON in a cache folder, with a stamp of the build it was read from (its build key, which
+/// every update of the game changes, and the language of its text) and the version of the code that made it: a cache whose game or
+/// code has changed since is not used. Each version of the code has a file of its own,
+/// <c>&lt;hash of the folder's path&gt;-&lt;hash of the version&gt;.json</c>: two programs that took turns with one would each make
+/// it again, which takes seconds.
 /// </summary>
 internal static class Cache
 {
     // Raised whenever what is cached changes (these records, or what Moonwell's reader makes), so an older cache is
     // built again.
     private const int Format = 1;
+
+    // How many files stay of an install, those used last: of 8 MB each, and every build of the code leaves another.
+    private const int Kept = 8;
 
     /// <summary>
     /// The version of the code that builds the data: the module ids of this assembly and of Moonwell's reader
@@ -26,12 +31,8 @@ internal static class Cache
         + typeof(GameTables).Assembly.ManifestModule.ModuleVersionId.ToString("N");
 
     /// <summary>The cache's file for a game data folder.</summary>
-    public static string PathOf(string folder, string cacheFolder)
-    {
-        var key = Encoding.UTF8.GetBytes(Normalized(folder).ToUpperInvariant());
-        var hash = Convert.ToHexStringLower(SHA256.HashData(key)).Substring(0, 16);
-        return Path.Combine(cacheFolder, hash + ".json");
-    }
+    public static string PathOf(string folder, string cacheFolder) =>
+        Path.Combine(cacheFolder, $"{HashOf(folder)}-{Hash(CodeVersion)}.json");
 
     /// <summary>An install's stamp: its build key and its language, which the user can change without an update.</summary>
     public static string Stamp(GameBuild build) => $"build {build.Key} {build.Locale}";
@@ -77,6 +78,7 @@ internal static class Cache
             kinds[kind] = new KindData(kind, cached.LevelField, cached.Fields, cached.Objects, cached.Effects);
         }
 
+        Try(() => File.SetLastAccessTimeUtc(path, DateTime.UtcNow));
         return new GameData(folder, file.GameVersion, kinds, file.Choices);
     }
 
@@ -109,15 +111,37 @@ internal static class Cache
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
         {
-            try
+            Try(() => File.Delete(temporary));
+            return;
+        }
+
+        Try(() =>
+        {
+            var others = new DirectoryInfo(Path.GetDirectoryName(path)!).GetFiles(HashOf(data.Source) + "*.json")
+                .Where(other => other.FullName != Path.GetFullPath(path));
+            foreach (var old in others.OrderByDescending(other => other.LastAccessTimeUtc).Skip(Kept - 1))
             {
-                File.Delete(temporary);
+                Try(old.Delete);
             }
-            catch (Exception left) when (left is IOException or UnauthorizedAccessException)
-            {
-            }
+        });
+    }
+
+    // What the cache does without when it fails.
+    private static void Try(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException)
+        {
         }
     }
+
+    private static string HashOf(string folder) => Hash(Normalized(folder).ToUpperInvariant());
+
+    private static string Hash(string text) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
 
     private static string Normalized(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
 

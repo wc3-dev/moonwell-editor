@@ -146,6 +146,17 @@ public sealed class SettingsFolderTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""{ "game.graphicsMode": "sd" }""", "sd")]
+    [InlineData("""{ "game.graphicsMode": 2 }""", "de")]
+    [InlineData("{}", "de")]
+    public void The_graphics_mode_is_the_one_written_there(string text, string mode)
+    {
+        Put("settings.json", text);
+
+        Assert.Equal(mode, Open().GraphicsMode);
+    }
+
+    [Theory]
     [InlineData("""{ "appearance.uiScale": 120 }""", 120)]
     [InlineData("""{ "appearance.uiScale": 80 }""", 80)]
     [InlineData("""{ "appearance.uiScale": 85 }""", 100)]

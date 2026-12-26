@@ -1,6 +1,6 @@
-# Settings
+# Preferences
 
-What Settings in the Moonwell Editor shows is kept in a file you can open and edit: `settings.json`, in the editor's
+What Preferences in the Moonwell Editor shows is kept in a file you can open and edit: `settings.json`, in the editor's
 `.moonwell` folder, and the hotkeys are kept in `hotkeys.json` beside it. This page is the reference for both files.
 They keep their keys and meanings between versions, so one written today still works after an update.
 
@@ -12,7 +12,7 @@ In your home folder, `C:\Users\<name>\.moonwell\`:
 
 ```
 .moonwell\
-  settings.json   what Settings shows, the theme, the code theme, the Warcraft III folder (this page)
+  settings.json   what Preferences shows, the theme, the code theme, the Warcraft III folder (this page)
   hotkeys.json    only the hotkeys that differ from the defaults (this page, further down)
   state.json      what the editor remembers on its own, such as the recent maps
   themes\         your own themes
@@ -23,9 +23,9 @@ In your home folder, `C:\Users\<name>\.moonwell\`:
 versions; leave it alone. The folder can be copied to another PC or kept in git. `MOONWELL_EDITOR_HOME` names another
 folder to use instead (for testing).
 
-In the editor, **Settings** shows the same values. Both ways change the same file:
+In the editor, **Preferences** shows the same values. Both ways change the same file:
 
-- A change made in Settings is edited into `settings.json`. Your comments (also the one after a value), the order of
+- A change made in Preferences is edited into `settings.json`. Your comments (also the one after a value), the order of
   the keys, your indentation and your line ends stay as they are. Only a value that differs from the default is
   written: a setting put back to its default is removed from the file, and the `//` comment after it on its line goes
   with it (the comments above it stay). Of a key written twice, the last one counts.
@@ -69,7 +69,7 @@ and VS Code suggestions and checks for every key below; keep it.
 | `editor.reopenLastMap`   | Open the last map again when the editor starts, if it is still there.                                                                     | `true`, `false`                                                                                                                                                                                                                                                                                                              | `false`                                                         |
 | `terminal.shell`         | The shell a new terminal runs.                                                                                                            | A shell's id (`"pwsh"`, `"bash"`, `"cmd"`), or `null`.                                                                                                                                                                                                                                                                       | `null`: the first one found                                     |
 
-`game.folder` is written by the editor when you choose a folder in Settings and the game data in it has loaded. You can
+`game.folder` is written by the editor when you choose a folder in Preferences and the game data in it has loaded. You can
 also write it yourself: the editor loads that folder at once when it differs from the one in use.
 
 ## When something is wrong
@@ -77,25 +77,25 @@ also write it yourself: the editor loads that folder at once when it differs fro
 The editor never stops starting over this file.
 
 - **A value it can't use** (`"appearance.uiScale": 90`, a team colour that is not a colour's name, the id of no code theme,
-  a `true` in quotes) is ignored, and the default is used. Settings shows a line saying which key and on which line of the
+  a `true` in quotes) is ignored, and the default is used. Preferences shows a line saying which key and on which line of the
   file.
 - **An unknown key** is kept as it is and gives no warning, so a file written for a newer editor still loads in an
   older one.
 - **A file that can't be read as JSON** (a missing comma, a half-saved edit) keeps the settings the editor already
-  has. Settings shows the line of the first mistake, and the editor writes nothing to the file until it is fixed, so
+  has. Preferences shows the line of the first mistake, and the editor writes nothing to the file until it is fixed, so
   your edit is never written over. Save a fixed file and the editor reads it again.
 - **A file the editor could not open at start** (another program holds it) is treated the same way: the defaults are
-  used, nothing is written to it, and Settings says so until a save of the file brings its text.
+  used, nothing is written to it, and Preferences says so until a save of the file brings its text.
 - **A file with nothing in it** (empty, or only comments) is no settings: every default.
-- **A file that is not there** is every default. The first change you make in Settings creates it.
+- **A file that is not there** is every default. The first change you make in Preferences creates it.
 - **A theme id with no theme** (a theme file you removed, or a VS Code theme's id from before the editor had its own
   themes) shows the default theme. The id stays in the file, and the theme comes back when a theme with that id does.
-- **A change the editor can't save** (the disk is full, the folder is locked) is kept for the session, and Settings says
+- **A change the editor can't save** (the disk is full, the folder is locked) is kept for the session, and Preferences says
   that it was not saved.
 
 ## hotkeys.json
 
-The Hotkeys tab of Settings is kept in `hotkeys.json`, in the same folder. It holds only the commands whose keys differ
+The Hotkeys tab of Preferences is kept in `hotkeys.json`, in the same folder. It holds only the commands whose keys differ
 from the defaults, by the command's id, each with its list of keys. It is JSON with comments and trailing commas
 allowed, like `settings.json`, and a file the editor makes starts with a `$schema` line that gives Rider and VS Code
 suggestions for every id below; keep it.
@@ -104,8 +104,8 @@ suggestions for every id below; keep it.
 {
   "$schema": "./schemas/hotkeys.schema.json",
 
-  // Save with F5 instead.
-  "save": ["F5"],
+  // Save with F8 instead.
+  "save": ["F8"],
   "kindUnit": ["Alt+1"],
 
   // No key for Undo.
@@ -137,7 +137,8 @@ of two different pages can share a key, as one page shows at a time.
 
 | Id                 | What it does                                                                     | Keys out of the box      |
 | ------------------ | -------------------------------------------------------------------------------- | ------------------------ |
-| `save`             | Save the map                                                                     | `Ctrl+S`                 |
+| `save`             | Save Map                                                                         | `Ctrl+S`                 |
+| `saveAs`           | Save Map As                                                                      | `Ctrl+Shift+S`           |
 | `undo`             | Undo                                                                             | `Ctrl+Z`                 |
 | `redo`             | Redo                                                                             | `Ctrl+Y`, `Ctrl+Shift+Z` |
 | `newObject`        | New object based on this one                                                     | `Ctrl+Shift+N`           |
@@ -160,7 +161,7 @@ of two different pages can share a key, as one page shows at a time.
 | `regionTools`      | The tools for regions                                                            | `R`                      |
 | `cameraTools`      | The tools for cameras                                                            | `M`                      |
 | `lightTools`       | The tool for the map's light                                                     | `Shift+L`                |
-| `selectAll`        | Choose everything on the map                                                     | `Ctrl+A`                 |
+| `selectAll`        | Choose everything                                                                | `Ctrl+A`                 |
 | `placeMore`        | Place more of what is chosen on the map                                          | `Ctrl+P`                 |
 | `showThingObject`  | Show what is chosen on the map in the Object Editor                              | `Ctrl+F1`                |
 | `cutThings`        | Cut the things chosen on the map                                                 | `Ctrl+X`                 |
@@ -189,14 +190,13 @@ of two different pages can share a key, as one page shows at a time.
 | `lightLayer`       | Show or hide the lighting                                                        | `L`                      |
 | `fogLayer`         | Show or hide the fog                                                             | `F`                      |
 | `boundsLayer`      | Show or hide the playable area and camera bounds                                 | `B`                      |
-| `mapBounds`        | Map size and playable area                                                       | none                     |
-| `mapTileset`       | The map's tileset                                                                | none                     |
-| `replaceTiles`     | Replace tiles or cliffs                                                          | none                     |
-| `replaceThings`    | Replace things on the map                                                        | none                     |
+| `mapBounds`        | Map Size                                                                         | none                     |
+| `mapTileset`       | Modify Tileset                                                                   | none                     |
+| `findReplace`      | Find and Replace                                                                 | none                     |
 | `mapHeights`       | Cliff levels and heights                                                         | none                     |
 | `itemTables`       | The map's item tables                                                            | none                     |
 | `randomGroups`     | The map's random groups                                                          | none                     |
-| `makeMinimap`      | Make the minimap picture anew                                                    | none                     |
+| `makeMinimap`      | Update Minimap                                                                   | none                     |
 | `play`             | Play the map as it is now in Warcraft III                                        | `Ctrl+F9`                |
 | `stopGame`         | Close the game that Play started                                                 | none                     |
 | `gizmo`            | Show or hide the gizmo on what is chosen on the map                              | `Shift+G`                |
@@ -219,24 +219,42 @@ of two different pages can share a key, as one page shows at a time.
 | `newAction`        | New action of the trigger selected                                               | `Ctrl+R`                 |
 | `enableTrigger`    | Enable or disable the trigger selected                                           | `Ctrl+I`                 |
 | `initiallyOn`      | Have the trigger selected be on when the game starts, or not                     | `Ctrl+Shift+I`           |
+| `useAsSound`       | Make a sound of the file selected                                                | `Ctrl+U`                 |
+| `useAsMusic`       | Make music of the file selected                                                  | `Ctrl+M`                 |
+| `playSound`        | Play the sound selected, or stop it                                              | `Space`                  |
+| `openAi`           | Open an AI file                                                                  | none                     |
+| `addAi`            | Add the AI to the map                                                            | none                     |
+| `copyAi`           | Save a copy of the AI                                                            | none                     |
+| `exportAi`         | Export the AI's script                                                           | none                     |
+| `duplicateLine`    | Duplicate the lines selected                                                     | `Ctrl+D`                 |
+| `lineUp`           | Move the lines selected up                                                       | `Alt+ArrowUp`            |
+| `lineDown`         | Move the lines selected down                                                     | `Alt+ArrowDown`          |
 | `filterFields`     | Filter the fields                                                                | `Ctrl+F`                 |
 | `fieldIds`         | Show field ids                                                                   | `Ctrl+D`                 |
 | `resetField`       | Put the field selected back to the standard                                      | `Ctrl+R`                 |
+| `importFiles`      | Import files                                                                     | `Ctrl+I`                 |
+| `importFolder`     | Import a folder                                                                  | `Ctrl+Shift+I`           |
+| `replaceFile`      | Replace the file                                                                 | none                     |
+| `exportFiles`      | Export the files chosen                                                          | `Ctrl+E`                 |
+| `filterFiles`      | Filter the files                                                                 | `Ctrl+F`                 |
 | `back`             | Back                                                                             | `Alt+ArrowLeft`          |
 | `forward`          | Forward                                                                          | `Alt+ArrowRight`         |
-| `settings`         | Open the settings                                                                | `F10`                    |
+| `settings`         | Preferences                                                                      | `F10`                    |
 | `commandPalette`   | Open the command palette                                                         | `Ctrl+Shift+P`           |
 | `terminal`         | Show or hide the terminal                                                        | `` Ctrl+` ``, `Ctrl+Ö`   |
 | `console`          | Show or hide the Console                                                         | none                     |
-| `newMap`           | New map                                                                          | `Ctrl+N`                 |
-| `openFolder`       | Open a map folder                                                                | none                     |
-| `openArchive`      | Open a map archive (.w3x, .w3m)                                                  | `Ctrl+O`                 |
-| `reload`           | Reload the map from disk                                                         | none                     |
+| `newMap`           | New Map                                                                          | `Ctrl+N`                 |
+| `openArchive`      | Open Map                                                                         | `Ctrl+O`                 |
+| `openFolder`       | Open Folder                                                                      | `Ctrl+Shift+O`           |
+| `reload`           | Reload Map from Disk                                                             | none                     |
 | `about`            | About Moonwell Editor                                                            | none                     |
 | `showTerrain`      | Show the Terrain Editor                                                          | `F3`                     |
 | `showTriggers`     | Show the Trigger Editor                                                          | `F4`                     |
 | `showObjects`      | Show the Object Editor                                                           | `F6`                     |
+| `showSounds`       | Show the Sound Editor                                                            | `F5`                     |
 | `showScripts`      | Show the Script Editor                                                           | none                     |
+| `showFiles`        | Show the Files                                                                   | `F12`                    |
+| `showAi`           | Show the AI Editor                                                               | `F8`                     |
 | `showDetails`      | Show the details view                                                            | none                     |
 | `showTable`        | Show the table view                                                              | none                     |
 | `kindUnit`         | Show units                                                                       | none                     |
@@ -247,7 +265,7 @@ of two different pages can share a key, as one page shows at a time.
 | `kindBuff`         | Show buffs/effects                                                               | none                     |
 | `kindUpgrade`      | Show upgrades                                                                    | none                     |
 | `changedOnly`      | Show changed fields only                                                         | none                     |
-| `clearFilters`     | Clear the field filters                                                          | none                     |
+| `clearFilters`     | Clear the filters                                                                | none                     |
 | `collapseAll`      | Collapse all categories                                                          | none                     |
 | `expandAll`        | Expand all categories                                                            | none                     |
 
@@ -265,6 +283,6 @@ the line.
   a fixed file and the editor reads it again.
 - **A file the editor could not open at start** (another program holds it) is treated the same way: the default keys are
   used, nothing is written to it, and the Hotkeys tab says so until a save of the file brings its text.
-- **A file with nothing in it, or no file** is every default. The first key you set in Settings creates it.
-- **A change the editor can't save** (the disk is full, the folder is locked) is kept for the session, and Settings says
+- **A file with nothing in it, or no file** is every default. The first key you set in Preferences creates it.
+- **A change the editor can't save** (the disk is full, the folder is locked) is kept for the session, and Preferences says
   that it was not saved.

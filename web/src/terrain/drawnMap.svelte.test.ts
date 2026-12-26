@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { connect, type MapInfo, type MapState, on, part, type Scene } from "../bridge/index.ts";
 import { answered, editTheTerrain, type FakeCore } from "../bridge/testing.ts";
 import { MapView } from "../mapView/index.ts";
-import { DrawnMap, noon } from "./drawnMap.svelte.ts";
+import { DrawnMap, noon, type Wanted } from "./drawnMap.svelte.ts";
 
 const path = "C:\\Maps\\Sample";
 const messages = part("terrain");
@@ -16,13 +16,12 @@ let drawn: DrawnMap;
 beforeEach(async () => {
   core = editTheTerrain();
   connect(core);
-  vi.stubGlobal("fetch", vi.fn(core.fetch));
   on("map", "changed", (told) => {
     state = told;
   });
   info = await part("map").open({ path, discard: false });
   view = new MapView({
-    file: (file) => file,
+    read: async () => null,
     moved: () => {},
     changed: () => {},
     touchpad: () => false,
@@ -31,8 +30,8 @@ beforeEach(async () => {
 });
 
 /** Shows the map as it stands now, as a page does each time the core tells of a change. */
-const show = (more: { pathing?: boolean; mode?: "de" | "sd"; hour?: number } = {}) =>
-  drawn.show({ map: { info, state }, mode: "de", hour: noon, pathing: false, ...more });
+const show = (more: Partial<Wanted> = {}) =>
+  drawn.show({ map: { info, state }, mode: "de", hour: noon, pathing: false, files: [], ...more });
 const asked = (command: string) => core.names.filter((name) => name === command).length;
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -58,9 +57,11 @@ describe("the map drawn", () => {
     show();
     await vi.waitFor(() => expect(changes).toHaveBeenCalledOnce());
     expect(view.groundAt(0, 0)).toBe(64);
+    // Its things came as a file, with the ground.
     expect([shows.mock.calls.length, asked("terrain.scene"), asked("terrain.things")]).toEqual([
-      1, 1, 1,
+      1, 1, 0,
     ]);
+    expect(things).toBeGreaterThan(0);
     expect([drawn.ready, drawn.things.size, drawn.scenes]).toEqual([true, things, 1]);
   });
 
@@ -96,7 +97,7 @@ describe("the map drawn", () => {
     show();
     await vi.waitFor(() => expect(drawn.ready).toBe(true));
     expect(paint).not.toHaveBeenCalled();
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(new ArrayBuffer(8)));
+    vi.spyOn(core, "read").mockImplementationOnce(async (_, use) => use(new Uint8Array(8)));
     show({ pathing: true });
     await vi.waitFor(() => expect(paint).toHaveBeenCalledOnce());
     show({ pathing: true });
@@ -116,13 +117,30 @@ describe("the map drawn", () => {
     expect([view.map, drawn.scene]).toEqual(["", null]);
   });
 
+  it("is loaded anew when a file it is made of is another one, but not for any other file", async () => {
+    const shows = vi.spyOn(view, "show");
+    const ready = () => vi.waitFor(() => expect(drawn.ready).toBe(true));
+    const uses = vi.spyOn(view, "shows").mockImplementation((file) => file === "tree.mdx");
+    show();
+    await ready();
+    show({ files: ["icon.blp"] });
+    expect(drawn.ready).toBe(true);
+    show({ files: ["icon.blp", "tree.mdx"] });
+    expect(drawn.ready).toBe(false);
+    await ready();
+    show({ files: ["icon.blp", "tree.mdx"] });
+    await quiet();
+    expect(shows.mock.calls.map(([, , , , again]) => again)).toEqual([true, true]);
+    expect(uses).toHaveBeenCalledTimes(2);
+  });
+
   it("is loaded anew when the map was read from disk again, but not whenever it is taken whole", async () => {
     const shows = vi.spyOn(view, "show");
     const ready = () => vi.waitFor(() => expect(drawn.ready).toBe(true));
     show();
     await ready();
     // After anything that failed the whole of it is taken again.
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.spyOn(core, "read").mockResolvedValueOnce(null);
     show({ pathing: true });
     await vi.waitFor(() => expect(drawn.problem).toContain("could not give terrain/pathing"));
     show();
@@ -140,7 +158,7 @@ describe("the map drawn", () => {
   });
 
   it("says why it could not be drawn, and tries again with the next edit", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.spyOn(core, "read").mockResolvedValueOnce(null);
     show();
     await vi.waitFor(() => expect(drawn.problem).toContain("could not give terrain/ground"));
     await quiet();

@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { blends } from "./layers.ts";
 import type { ParsedModel } from "./mdx.ts";
-import { loadModel, mapModel, pageAt } from "./model.ts";
+import { mapModel, modelOf, pageAt } from "./model.ts";
 import type { ModelNode } from "./nodes.ts";
 import type { Track } from "./tracks.ts";
 
@@ -255,20 +255,8 @@ describe("an animation asked for by its number", () => {
   });
 });
 
-describe("loadModel", () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it("is null for a file that is not a model", async () => {
-    vi.stubGlobal("fetch", async () => new Response(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])));
-    expect(await loadModel("https://game.moonwelleditor/file?path=x")).toBeNull();
-  });
-
-  it("is null when the file is missing", async () => {
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
-    expect(await loadModel("https://game.moonwelleditor/file?path=x")).toBeNull();
-  });
+it("is none of a file that is not a model", () => {
+  expect(modelOf(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toBeNull();
 });
 
 describe("a model's emitters", () => {

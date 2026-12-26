@@ -1,4 +1,3 @@
-import type { GraphicsMode } from "../bridge/index.ts";
 import { singleBatch } from "./gl/batches.ts";
 import { teamColor } from "./gl/color.ts";
 import { GlHost } from "./gl/host.ts";
@@ -8,9 +7,10 @@ import {
   framingIn,
   front,
   lens,
+  modelFrom,
   modelIn,
   poseOf,
-  readFrom,
+  type ReadFile,
   type ShownModel,
   viewOf,
 } from "./lone.ts";
@@ -35,8 +35,8 @@ export type ModelState = {
 
 /** What the view needs of the page it is in, and what it tells it. */
 export type ModelHost = {
-  /** The address of a file of the map or the game, by its path, as a graphics mode has it. */
-  file(path: string, mode: GraphicsMode): string;
+  /** Reads a file of the map or the game. */
+  read: ReadFile;
   /** It stands another way. */
   changed(state: ModelState): void;
 };
@@ -127,7 +127,7 @@ export class ModelView {
 
     const loading = new AbortController();
     this.#loading = loading;
-    const read = await readFrom(this.#host.file(shown.path, shown.mode), loading.signal);
+    const read = await modelFrom(this.#host.read, shown, loading.signal);
     if (loading.signal.aborted) return;
     if (typeof read === "string") return this.#change({ status: read });
 
@@ -185,7 +185,9 @@ export class ModelView {
       gl,
       mode,
       {
-        file: (path, classic) => this.#host.file(path, classic ? "sd" : mode),
+        read: (path, use, { classic, ...how } = {}) =>
+          this.#host.read(path, classic ? "sd" : mode, use, how),
+        sharper: this.#redraw,
         model: (asked, pose, classic) => {
           if (asked !== path || classic) return undefined;
           const made = this.#posed.get(pose) ?? modelIn(file, pose, mode);

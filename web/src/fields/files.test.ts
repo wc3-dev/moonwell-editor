@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { byList, modelsFor, searchPaths } from "./files.ts";
-import { fieldOf } from "./testing.ts";
+import { buttonsFirst, byList, mapPaths, modelsFor, searchPaths } from "./files.ts";
+import { fieldOf, importOf } from "./testing.ts";
 
 const models = [
   "Abilities\\Spells\\Human\\HolyBolt\\HolyBolt.mdl",
@@ -31,6 +31,40 @@ describe("a search of the game's files", () => {
 
   it("gives no more than asked for", () => {
     expect(searchPaths(models, "", 2, none)).toEqual(models.slice(0, 2));
+  });
+});
+
+describe("the map's own files", () => {
+  const files = [
+    importOf("war3mapImported\\Ship.mdx"),
+    importOf("war3mapImported\\Ship_Portrait.mdx"),
+    importOf("war3mapImported\\Hull.blp"),
+    importOf("war3mapImported\\BTNShip.tga"),
+    importOf("ReplaceableTextures\\CommandButtonsDisabled\\DISBTNShip.blp"),
+    importOf("war3mapImported\\horn.wav", { kind: "sound" }),
+  ];
+
+  it("are offered by what a field names, without those that the game finds by another's name", () => {
+    expect(mapPaths(files, "model", "de")).toEqual(["war3mapImported\\Ship.mdx"]);
+    const icons = mapPaths(files, "icon", "de");
+    expect(searchPaths(icons, "", 9, buttonsFirst)).toEqual([
+      "war3mapImported\\BTNShip.tga",
+      "war3mapImported\\Hull.blp",
+    ]);
+  });
+
+  it("are offered once, and only where they show", () => {
+    const icon = "BTNA.blp";
+    const versions = [
+      importOf(icon, { path: `_HD.w3mod\\${icon}`, mode: "hd" }),
+      importOf(icon.toLowerCase()),
+      importOf("BTNOfHd.blp", { mode: "hd" }),
+      importOf("BTNOfTeens.blp", { teen: true }),
+      importOf("BTNGerman.blp", { locale: "deDE" }),
+      importOf("BTNGone.blp", { size: null }),
+    ];
+    expect(mapPaths(versions, "icon", "hd")).toEqual([icon, "BTNOfHd.blp"]);
+    expect(mapPaths(versions, "icon", "sd")).toEqual(["btna.blp"]);
   });
 });
 

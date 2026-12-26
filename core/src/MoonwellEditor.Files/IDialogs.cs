@@ -15,12 +15,19 @@ public interface IDialogs
     /// <summary>
     /// Asks where a new map goes, with a text that says so, and before an archive that is there already is replaced.
     /// </summary>
-    MapPlace? AskNewMap(string text);
+    /// <param name="text">The text.</param>
+    /// <param name="like">The map it is a copy of, whose folder, name and kind it offers; null for one of its own.</param>
+    MapPlace? AskNewMap(string text, MapPlace? like = null);
 
     /// <summary>Asks for a file, with a text that says which, among those of some kinds.</summary>
     /// <param name="text">The text.</param>
     /// <param name="extensions">The kinds' extensions, such as <c>.mdl</c>.</param>
     string? AskFile(string text, IReadOnlyList<string> extensions);
+
+    /// <summary>Asks for one or more files, with a text that says which.</summary>
+    /// <param name="text">The text.</param>
+    /// <param name="extensions">What they can be, by the extensions; null for files of any kind.</param>
+    IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions);
 
     /// <summary>Asks where a file goes, with a text that says so, and before one that is there already is replaced.</summary>
     /// <param name="text">The text.</param>

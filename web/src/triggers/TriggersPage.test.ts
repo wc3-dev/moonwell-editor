@@ -479,6 +479,18 @@ describe("the page", () => {
     expect(texts).toEqual(["", "Triggers", "Triggers"]);
   });
 
+  it("opens a trigger for another page, also before the tree was read", async () => {
+    const { map, subject } = await showTriggers({
+      uses: () => answered({ users: [{ id: 2, name: "Start", inText: false }], emptied: [] }),
+    });
+    const uses = await subject.usedBy?.find(["gg_snd_Horn"]);
+    expect(map.asked("uses")).toEqual([{ names: ["gg_snd_Horn"] }]);
+    map.change();
+    subject.usedBy?.show(uses?.users[0]?.id ?? -1);
+    await vi.waitFor(() => isSelected("Start"));
+    await screen.findByRole("heading", { name: "Start" });
+  });
+
   it("shows no more once it is gone, and sends what was typed on it", async () => {
     const { map } = await showTriggers();
     const comment = await screen.findByRole("textbox", { name: "Comment" });

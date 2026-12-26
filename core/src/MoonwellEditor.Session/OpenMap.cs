@@ -51,6 +51,9 @@ public sealed class OpenMap
     /// <summary>The map's game data option; null when it has no info file the editor can read.</summary>
     public MapOptions? Options { get; }
 
+    /// <summary>The files outside the map that its parts edit.</summary>
+    public OutsideFiles Outside { get; } = new();
+
     /// <summary>The map's strings file.</summary>
     public MapStrings Strings { get; }
 
@@ -62,6 +65,11 @@ public sealed class OpenMap
 
     /// <summary>The number a part has in <see cref="State"/>: another one after every change to it.</summary>
     public int VersionOf(IMapPart part) => _versions[part];
+
+    /// <summary>The same number of the files that the map has besides its own; 0 in a map that nobody edits those of.</summary>
+    public int ImportsVersion => Parts.FirstOrDefault(part => part is IMapImports) is { } part ? _versions[part] : 0;
+
+    private IMapImports Imports => Parts.OfType<IMapImports>().SingleOrDefault() ?? Store;
 
     /// <summary>A subject's part of the map.</summary>
     public T Part<T>()
@@ -126,6 +134,36 @@ public sealed class OpenMap
         }
     }
 
+    /// <summary>Has each part forget, in the same edit, the things that the edit takes from the map.</summary>
+    /// <param name="edit">The edit that is being made.</param>
+    /// <param name="names">The names they had in the script.</param>
+    public void Removed(Edit edit, IReadOnlySet<string> names)
+    {
+        foreach (var part in Parts)
+        {
+            part.Forget(edit, names);
+        }
+    }
+
+    /// <summary>
+    /// A file the map has besides its own, as it is now, saved or not, by its path with either slash; null when it has none.
+    /// </summary>
+    public byte[]? ReadImport(string path) => Imports.ReadImport(path);
+
+    /// <summary>The paths of the files the map has besides its own, as they are now, with an extension (<c>.ai</c>).</summary>
+    public IReadOnlyList<string> ImportsWith(string extension) => Imports.ImportsWith(extension);
+
+    /// <summary>Has each part follow, in the same edit, what the edit did to files of the map that its data may name.</summary>
+    /// <param name="edit">The edit that is being made.</param>
+    /// <param name="files">What became of the files.</param>
+    public void FilesChanged(Edit edit, FileChanges files)
+    {
+        foreach (var part in Parts)
+        {
+            part.FollowFiles(edit, files);
+        }
+    }
+
     /// <summary>Undoes the last edit; false when there is none.</summary>
     public bool Undo() => Walked(_history.Undo());
 
@@ -133,12 +171,13 @@ public sealed class OpenMap
     public bool Redo() => Walked(_history.Redo());
 
     /// <summary>
-    /// Saves the edits: writes each file the parts put that differs from the map's, after a backup. A file the map has is
-    /// never deleted. Afterwards nothing is unsaved, and undo still works.
+    /// Saves the edits: writes each file the parts put that differs from the map's, after a backup, and takes away only the
+    /// imported ones that the user took out. Afterwards nothing is unsaved, and undo still works.
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk; nothing was written.
     /// <see cref="MapError.MapFile"/>: the map could not be read or written; what was not written stays unsaved.
+    /// <see cref="MapError.OutsideChanged"/> or <see cref="MapError.OutsideFile"/>: a file outside it was not saved, nor the map.
     /// </exception>
     public SaveReport Save()
     {
@@ -147,6 +186,9 @@ public sealed class OpenMap
         // Also a save that fails can have written some of what a part counts by.
         _counted.Clear();
         var save = ToSave();
+
+        // Before the map's own: when one fails, the map is as it was, and the next save finds those that were written saved.
+        var outside = Outside.Write(save.Outside);
 
         SaveReport report;
         try
@@ -165,9 +207,9 @@ public sealed class OpenMap
             part.Saved();
         }
 
-        Tell([]);
+        Tell(Parts.Where(part => part.ChangedBySave));
 
-        return report with { Note = NoteOf(save.Notes.Prepend(report.Note)) };
+        return report with { Written = [.. report.Written, .. outside], Note = NoteOf(save.Notes.Prepend(report.Note)) };
     }
 
     /// <summary>
@@ -185,10 +227,34 @@ public sealed class OpenMap
     }
 
     /// <summary>
+    /// Saves the map with its edits as another one, and the files outside it that are edited with it where they are. This one's own
+    /// stay as they were, and its edits unsaved: the other one is there to be opened in its place.
+    /// </summary>
+    /// <param name="place">Where the other one goes (see <see cref="MapCopy.Write"/>).</param>
+    /// <returns>What the user should know, as <see cref="SaveReport.Note"/> has it.</returns>
+    /// <exception cref="RefusedException">As in <see cref="Save"/>.</exception>
+    public string SaveAs(MapPlace place)
+    {
+        _files.RefuseChanged();
+        var save = ToSave();
+        Outside.Write(save.Outside);
+        try
+        {
+            MapCopy.Write(Store, [.. save.Changes.Select(change => (change.Name, change.Bytes))], place);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
+        {
+            throw new RefusedException(MapError.MapFile, e.Message, e);
+        }
+
+        return NoteOf(save.Notes);
+    }
+
+    /// <summary>
     /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
     /// its edits stay unsaved.
     /// </summary>
-    public IReadOnlyList<(string Name, byte[] Bytes)> Edited() => [.. ToSave().Changes.Select(change => (change.Name, change.Bytes))];
+    public IReadOnlyList<(string Name, byte[]? Bytes)> Edited() => [.. ToSave().Changes.Select(change => (change.Name, change.Bytes))];
 
     /// <summary>
     /// Where the map stands. It has unsaved edits when edits were made since it was opened or last saved and they left
@@ -264,9 +330,9 @@ public sealed class OpenMap
 }
 
 /// <summary>What a copy of the map has in place of what is on disk.</summary>
-/// <param name="Files">The files that are other ones in it.</param>
+/// <param name="Files">The files that are other ones in it; those without bytes are not in it.</param>
 /// <param name="Note">What the user should know, as <see cref="SaveReport.Note"/> has it.</param>
-public sealed record CopyFiles(IReadOnlyList<(string Name, byte[] Bytes)> Files, string Note);
+public sealed record CopyFiles(IReadOnlyList<(string Name, byte[]? Bytes)> Files, string Note);
 
 /// <summary>Where the open map stands.</summary>
 /// <param name="Dirty">True when there are edits that are not saved.</param>

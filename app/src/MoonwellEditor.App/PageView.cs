@@ -218,12 +218,24 @@ internal sealed class PageView : Control
                 new Uri(PageAddress).Host, _source.Folder, CoreWebView2HostResourceAccessKind.Allow);
         }
 
+        var files = new SharedFiles(core, environment, address => _find(new Uri(new Uri(FilesAddress), address)));
+
         // Only the window's own pages use the bridge, and the window never leaves them.
         core.WebMessageReceived += (_, e) =>
         {
-            if (_origins.Contains(e.Source))
+            if (!_origins.Contains(e.Source))
+            {
+                return;
+            }
+
+            // A text is for the core. Anything else asks for files.
+            if (e.WebMessageAsJson is ['"', ..])
             {
                 Received?.Invoke(e.TryGetWebMessageAsString());
+            }
+            else
+            {
+                files.Ask(e.WebMessageAsJson);
             }
         };
         core.NavigationStarting += (_, e) =>

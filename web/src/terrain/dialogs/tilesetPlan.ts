@@ -1,6 +1,6 @@
 /** The plan for another tileset, as its dialog puts it together: each step gives another plan. */
 import type { TilesetPlan, TilesetView } from "../../bridge/index.ts";
-import { type Option, t } from "../../controls/index.ts";
+import { type Option, onlyIn, t } from "../../controls/index.ts";
 
 /** The two lists a tileset has. */
 export type TypeList = "tiles" | "cliffs";
@@ -83,7 +83,10 @@ export function addable(plan: TilesetPlan, list: TypeList, view: TilesetView): O
   const offer = (ids: Iterable<string>, group: string) => {
     for (const id of ids) {
       const type = left.get(id);
-      if (type) options.push({ value: id, label: `${type.name} · ${id}`, group });
+      if (type) {
+        const badge = onlyIn(type.modes);
+        options.push({ value: id, label: `${type.name} · ${id}`, group, badge });
+      }
       left.delete(id);
     }
   };

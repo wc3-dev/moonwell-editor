@@ -6,7 +6,6 @@
 import { mat3, mat4, vec3 } from "gl-matrix";
 import { type PlacedThing, thingRules } from "../../bridge/index.ts";
 import { eye, towardCamera, type View, viewProjection } from "../camera.ts";
-import { loadModel } from "../model/model.ts";
 import { shorePieces } from "../shore.ts";
 import { type Changed, heightAt, type Shown } from "../shown.ts";
 import { edgesOf, wholeOf } from "../terrain.ts";
@@ -33,6 +32,7 @@ import { Lights, type LitBy } from "./lights.ts";
 import { MarksLayer } from "./marks.ts";
 import { mirroredTable } from "./mirrored.ts";
 import { ModelKit } from "./modelKit.ts";
+import { type Files, loadModel } from "./modelStore.ts";
 import { ModelLayer, type Part } from "./models.ts";
 import { Occlusion } from "./occlusion.ts";
 import { gridSpacing, type Overlay, PathingTexture, pathingMask } from "./overlay.ts";
@@ -40,15 +40,14 @@ import { PickPass } from "./pickPass.ts";
 import { pictureOf, pictureView } from "./picture.ts";
 import { paintOf, RegionTextures } from "./regions.ts";
 import { ShadowMap, shadowReach, sunView } from "./shadows.ts";
-import { makeSky } from "./sky.ts";
+import { makeSky, type SkyMaps } from "./sky.ts";
 import { Target } from "./target.ts";
+import { loadTexture, type Make } from "./textureFile.ts";
 import { makeGroundTexture, makeTexture, tiles } from "./textures.ts";
 import { ripplesPath, WaterLayer } from "./water.ts";
 
 /** What a renderer asks of the view it draws for. */
-export type Asks = {
-  /** The address of a file of the map or the game, by its path; Classic's own with `classic`, whatever the mode. */
-  file(path: string, classic?: boolean): string;
+export type Asks = Pick<Files, "read"> & {
   /** Something has arrived or changed: draw another frame. */
   redraw(): void;
   /** The map looks another way from above. */
@@ -66,6 +65,9 @@ const isShore = (batch: Batch): boolean => !isCliff(batch);
  * shows nothing itself (the alpha of its ClickHelperColor), and the selection circles while they are faint.
  */
 const strengths = { ghosts: 0.5, helpers: 96 / 255, circles: 0.3 };
+
+/** How long the sides of the images are at most that the ground shows with at first: it is all over the view, and has few. */
+const groundSide = 512;
 
 /** The colour around the map. */
 const around = [0.05, 0.05, 0.07] as const;
@@ -124,6 +126,7 @@ export class MapRenderer {
   /** The fog over what is solid; null in Classic, where each surface has it in its own shader. */
   private readonly fogPass: FogPass | null;
   private stopped = false;
+  private loaded = false;
 
   /** @param near Where the camera starts: the models nearest it load first. */
   constructor(
@@ -155,7 +158,7 @@ export class MapRenderer {
       gl,
       this.mirrored,
       scene.lights,
-      (path) => this.made(path, (data) => makeSky(gl, data)),
+      (path) => this.sky(path),
       () => this.noSun(),
     );
 
@@ -164,16 +167,13 @@ export class MapRenderer {
     this.marks = new MarksLayer(gl);
     this.circles = new CircleLayer(gl);
     this.classic = pbr
-      ? new ClassicReaches(
-          (path, pose) => loadModel(asks.file(path, true), pose, "sd"),
-          this.arrived,
-        )
+      ? new ClassicReaches((path, pose) => loadModel(asks, path, pose, "sd", true), this.arrived)
       : null;
     this.pathing = new PathingTexture(gl);
     this.regions = new RegionTextures(gl);
     this.pick = new PickPass(gl);
-    this.kit = new ModelKit(gl, asks, scene.mode);
     const redraw = () => asks.redraw();
+    this.kit = new ModelKit(gl, { read: asks.read, sharper: redraw }, scene.mode);
     const models = (arrived: () => void, failed: () => void) =>
       new ModelLayer(gl, land, this.kit, arrived, () => {
         failed();
@@ -194,6 +194,11 @@ export class MapRenderer {
       this.update(part);
     }
     void this.load(near);
+  }
+
+  /** Whether the map it was made for has yet to arrive in whole. */
+  get loading(): boolean {
+    return !this.loaded;
   }
 
   /** Whether anything moves (an animation, the water), so the map must be drawn again each frame. */
@@ -390,7 +395,7 @@ export class MapRenderer {
    * water, doodads and destructables, whatever the layers show, but nothing that World Editor alone would. It is noon on it,
    * whatever hour the view shows. It draws what has loaded so far, and casts no shadows.
    */
-  picture(size: number): ImageData {
+  async picture(size: number): Promise<ImageData> {
     const { gl } = this;
     const view = pictureView(edgesOf(this.shown.terrain), size);
     this.things.camera = fromAbove;
@@ -417,7 +422,7 @@ export class MapRenderer {
     const pixels = target.pixels();
     target.dispose();
     this.rest();
-    return pictureOf(pixels, size);
+    return pictureOf(await pixels, size);
   }
 
   /**
@@ -599,7 +604,7 @@ export class MapRenderer {
 
   private async load(near: readonly [x: number, y: number]): Promise<void> {
     const start = performance.now();
-    await Promise.all([
+    const ground = Promise.all([
       ...this.loadGround(),
       this.light(),
       this.loadRipples(),
@@ -607,14 +612,19 @@ export class MapRenderer {
       this.loadWater(0, 1),
       ...this.loadDecals(),
     ]);
+    // Asked for next, and there after it.
+    const models = Promise.all([this.terrainModels.load(near), this.things.load(near)]);
+    await ground;
     if (this.stopped) return;
     performance.measure("map ground", { start });
     this.asks.changed();
     void this.loadWater(1);
     void this.loadCircles();
-    await Promise.all([this.terrainModels.load(near), this.things.load(near)]);
+    await models;
     if (this.stopped) return;
+    this.loaded = true;
     performance.measure("map models", { start });
+    this.asks.redraw();
     this.asks.changed();
   }
 
@@ -627,7 +637,8 @@ export class MapRenderer {
       if (bumps && gloss) kinds.push(["bumps", bumps], ["gloss", gloss]);
       return kinds.map(async ([kind, file]) => {
         const srgb = this.pbr && kind === "sheet";
-        const sheet = await this.made(file, (data) => makeGroundTexture(this.gl, data, srgb));
+        const make: Make = (bytes, texture) => makeGroundTexture(this.gl, bytes, srgb, texture);
+        const sheet = await this.texture(file, make, groundSide);
         if (sheet) this.ground.setSheet(path, sheet, kind);
       });
     });
@@ -647,8 +658,8 @@ export class MapRenderer {
         const textures = await Promise.all(
           files.map(async ([kind, file]) => {
             const srgb = this.pbr && kind === "picture";
-            const texture = await this.made(file, (data) =>
-              makeTexture(this.gl, data, undefined, srgb),
+            const texture = await this.texture(file, (bytes, texture) =>
+              makeTexture(this.gl, bytes, undefined, srgb, texture),
             );
             return [kind, texture] as const;
           }),
@@ -667,13 +678,15 @@ export class MapRenderer {
 
   private async loadRipples(): Promise<void> {
     if (!this.pbr) return;
-    const ripples = await this.made(ripplesPath, (data) => makeTexture(this.gl, data, tiles));
+    const ripples = await this.texture(ripplesPath, (bytes, texture) =>
+      makeTexture(this.gl, bytes, tiles, false, texture),
+    );
     if (ripples) this.water.setRipples(ripples);
   }
 
   private async loadCircles(): Promise<void> {
     for (const [index, path] of this.circles.files.entries()) {
-      const picture = await this.made(path, (data) => makeTexture(this.gl, data));
+      const picture = await this.texture(path, (bytes) => makeTexture(this.gl, bytes));
       if (picture) this.circles.take(index, picture);
     }
   }
@@ -682,22 +695,27 @@ export class MapRenderer {
   private async loadWater(from: number, to?: number): Promise<void> {
     const paths = this.water.framePaths(this.pbr).slice(from, to);
     for (const [index, path] of paths.entries()) {
-      const frame = await this.made(path, (data) => makeTexture(this.gl, data, tiles, this.pbr));
+      const frame = await this.texture(path, (bytes, texture) =>
+        makeTexture(this.gl, bytes, tiles, this.pbr, texture),
+      );
       if (frame) this.water.setFrame(from + index, frame);
     }
   }
 
-  // What is made of a file, and asks for it to be drawn; null for no file, one that cannot be read, or once stopped.
-  private async made<T>(path: string, make: (data: ArrayBuffer) => T | null): Promise<T | null> {
+  // The texture of a file, which then asks to be drawn; null for no file, one that cannot be read, or once stopped.
+  private async texture(path: string, make: Make, side?: number): Promise<WebGLTexture | null> {
     if (!path) return null;
-    try {
-      const response = await fetch(this.asks.file(path));
-      const data = response.ok ? await response.arrayBuffer() : null;
-      const made = data && !this.stopped ? make(data) : null;
-      if (made) this.asks.redraw();
-      return made;
-    } catch {
-      return null;
-    }
+    const now: Make = (bytes, texture) => (this.stopped ? null : make(bytes, texture));
+    const made = await loadTexture(this.asks, path, now, () => this.asks.redraw(), side);
+    if (made) this.asks.redraw();
+    return made;
+  }
+
+  private async sky(path: string): Promise<SkyMaps | null> {
+    if (!path) return null;
+    const make = (bytes: Uint8Array) => (this.stopped ? null : makeSky(this.gl, bytes));
+    const made = await this.asks.read(path, make).catch(() => null);
+    if (made) this.asks.redraw();
+    return made;
   }
 }

@@ -59,5 +59,5 @@ public sealed class BakedShadowsTests
     }
 
     private static byte[] Shadows(MadeMap made, GraphicsMode mode) =>
-        made.Terrain.Scene(mode).Ground[^(Across * Across)..];
+        made.Terrain.Drawn(mode).Ground[^(Across * Across)..];
 }

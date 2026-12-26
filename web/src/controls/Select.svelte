@@ -20,6 +20,7 @@ import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import { Select } from "bits-ui";
 import type { Snippet } from "svelte";
 import type { HTMLButtonAttributes } from "svelte/elements";
+import Badge from "./Badge.svelte";
 
 type Props = {
   /** Its name for screen readers. */
@@ -59,12 +60,6 @@ let open = $state(false);
 const shown = $derived(options.find((option) => option.value === value));
 </script>
 
-{#snippet mark(badge: string | undefined)}
-  {#if badge}
-    <span class="ml-auto shrink-0 rounded-ui border border-line px-1 text-[10px] leading-3.5 text-muted">{badge}</span>
-  {/if}
-{/snippet}
-
 <!-- It has the value it is given: what is picked and not taken over can be picked again. -->
 <Select.Root
   type="single"
@@ -90,7 +85,7 @@ const shown = $derived(options.find((option) => option.value === value));
         {/each}
       {/if}
     </span>
-    {@render mark(shown?.badge)}
+    <Badge text={shown?.badge} class="ml-auto" />
     <ChevronDown size={12} class="shrink-0 text-faint" />
   </Select.Trigger>
   <Select.Portal>
@@ -115,7 +110,7 @@ const shown = $derived(options.find((option) => option.value === value));
           >
             {@render leading?.(option.value)}
             <span class="truncate" title={option.label}>{option.label}</span>
-            {@render mark(option.badge)}
+            <Badge text={option.badge} class="ml-auto" />
           </Select.Item>
         {/each}
       </Select.Viewport>

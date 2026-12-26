@@ -390,6 +390,47 @@ describe("a save", () => {
   });
 });
 
+describe("saving the map as another one", () => {
+  const saved = (note = "") => answered({ map: mapAt("B"), note }, changed(stateOf(9)));
+
+  it("goes on with that one, and says what the save warned of", async () => {
+    await editA();
+    answers["map.saveAs"] = () => saved("The script is behind.");
+    await session.saveAs();
+    expect(asked("map.saveAs")).toEqual([{ path: null }]);
+    expect(session.map).toEqual({ info: mapAt("B"), state: stateOf(9) });
+    expect(session.warnings).toEqual(["The script is behind."]);
+    expect(said).toEqual([{ text: "Saved as B" }]);
+    expect([opened, session.saving, session.opening]).toEqual([2, false, false]);
+  });
+
+  it("changes nothing when the user gives no place, or it cannot be written", async () => {
+    await editA();
+    const before = session.map;
+    answers["map.saveAs"] = () => answered(null);
+    await session.saveAs();
+    expect(said).toEqual([]);
+    answers["map.saveAs"] = () => refused("mapFile", "The disk is full.");
+    await session.saveAs();
+    expect(said).toEqual([{ text: "Not saved: The disk is full.", warn: true }]);
+    answers["map.saveAs"] = () => refused("changedOnDisk", "It changed.");
+    await session.saveAs();
+    expect(session.question).toEqual({ about: "changedOnDisk", text: "It changed." });
+    expect(session.map).toEqual(before);
+    expect(opened).toBe(1);
+  });
+
+  it("asks for the place where the core has no window", async () => {
+    await session.open("A");
+    answers["map.saveAs"] = ({ path }: { path: string | null }) =>
+      path === null ? refused("noDialogs") : saved();
+    await session.saveAs();
+    expect(session.question).toEqual({ about: "saveAs" });
+    await session.saveAs("B");
+    expect(session.map?.info.path).toBe("B");
+  });
+});
+
 describe("undo and redo", () => {
   it("say what they did, or that there was nothing", async () => {
     answers["map.undo"] = () => answered(true);

@@ -1,0 +1,72 @@
+using MoonwellEditor.Files;
+using MoonwellEditor.Session;
+
+namespace MoonwellEditor.Imports;
+
+/// <summary>An imported file of the open map. It never changes: an edit makes another one.</summary>
+/// <param name="Path">Its path in the map.</param>
+/// <param name="Content">
+/// What is in it. A file that was only moved has the very same, and one that was replaced has another.
+/// </param>
+internal sealed record Import(string Path, Content Content);
+
+/// <summary>
+/// What is in an imported file, wherever that is: in the map on disk until a save takes it from there, else in the
+/// <see cref="Spool"/>. It may be read on any thread.
+/// </summary>
+internal sealed class Content
+{
+    private readonly IMapStore _map;
+    private readonly Spool _spool;
+    private volatile Place _place;
+
+    private Content(IMapStore map, Spool spool, Place place) => (_map, _spool, _place) = (map, spool, place);
+
+    /// <summary>What a file of the map's has in it. The map's list can name one that is not there: there is nothing in that.</summary>
+    public static Content InMap(IMapStore map, Spool spool, string path) => new(map, spool, new Place(path, null));
+
+    /// <summary>What a new file has in it.</summary>
+    public static Content New(IMapStore map, Spool spool, byte[] bytes) => new(map, spool, new Place(null, spool.Keep(bytes)));
+
+    /// <summary>Where the map on disk has it; null when it is kept elsewhere.</summary>
+    public string? InMapAt => _place.Path;
+
+    /// <summary>The files that it names, once somebody has looked (<see cref="FileNamesIn"/>).</summary>
+    public IReadOnlyCollection<string>? Names { get; set; }
+
+    /// <summary>How long it is; null when the map does not have it.</summary>
+    /// <param name="sizes">The sizes of the map's files on disk.</param>
+    public long? SizeIn(IReadOnlyDictionary<string, long> sizes) =>
+        _place is { Path: { } path } ? sizes.TryGetValue(path, out var size) ? size : null : _place.Kept!.Length;
+
+    /// <summary>The bytes; null when the map does not have it.</summary>
+    public byte[]? Read()
+    {
+        while (true)
+        {
+            var place = _place;
+            var bytes = place.Path is { } path ? _map.ReadImport(path) : _spool.Read(place.Kept!);
+
+            // A save may have moved it meanwhile.
+            if (bytes != null || place == _place)
+            {
+                return bytes;
+            }
+        }
+    }
+
+    /// <summary>Keeps it outside the map: a save is about to write another file over it there, or to take it away.</summary>
+    /// <param name="bytes">The bytes the map has for it.</param>
+    public void Keep(byte[] bytes)
+    {
+        if (_place.Path != null)
+        {
+            _place = new Place(null, _spool.Keep(bytes));
+        }
+    }
+
+    /// <summary>Says that a save has put it in the map.</summary>
+    public void Saved(string path) => _place = new Place(path, null);
+
+    private sealed record Place(string? Path, Kept? Kept);
+}

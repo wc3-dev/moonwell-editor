@@ -45,7 +45,7 @@ public sealed class MapModesTests
         var golem = "nggg".FromRawcode();
         made.Put(new UnitData { TypeId = golem, SkinId = golem, Position = new Vector3(64, 64, 0), Scale = Vector3.One });
 
-        Assert.Equal(GraphicsMode.De, made.Terrain.Scene(GraphicsMode.Sd).Scene.Mode);
+        Assert.Equal(GraphicsMode.De, made.Terrain.Drawn(GraphicsMode.Sd).Scene.Mode);
         Assert.Equal(1f, Assert.Single(made.Things(GraphicsMode.Sd)).ScaleX); // the golem's in Classic is 1.5
     }
 }

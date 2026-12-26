@@ -1,6 +1,8 @@
 using System.Text;
 using Moonwell.MapFiles;
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Sounds;
+using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Info;
@@ -22,6 +24,12 @@ public sealed record ScriptSources(
 {
     /// <summary>The standard ability that a custom ability of the map is based on; null for any other id.</summary>
     public Func<string, string?> BaseOf { get; init; } = _ => null;
+
+    /// <summary>The values of a row of the game's sound tables, by its name; null for none.</summary>
+    public Func<string, SoundLabel?> SoundLabel { get; init; } = _ => null;
+
+    /// <summary>How long a sound's file plays, in milliseconds, by its path; 0 when that is not known.</summary>
+    public Func<string, int> SoundLength { get; init; } = _ => 0;
 }
 
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
@@ -42,6 +50,7 @@ internal sealed class PlacedFiles
     private readonly Lazy<MapDoodads?> _doodads;
     private readonly Lazy<MapEnvironment?> _terrain;
     private readonly Lazy<LightFile?> _lights;
+    private readonly Lazy<MapSounds?> _sounds;
     private readonly Lazy<MapCustomTextTriggers?> _userCode;
     private readonly Lazy<TerrainGrid> _ground;
 
@@ -55,6 +64,7 @@ internal sealed class PlacedFiles
         _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
         _lights = new Lazy<LightFile?>(() => sources.Read(LightFile.FileName) is { } bytes ? LightFile.Read(bytes) : null);
+        _sounds = Parsed(MapSounds.FileName, reader => reader.ReadMapSounds());
         _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
         _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
     }
@@ -78,6 +88,15 @@ internal sealed class PlacedFiles
 
     /// <summary>What names the lights the map has of its own; null when it has no such file.</summary>
     public LightFile? Lights => _lights.Value;
+
+    /// <summary>The map's sounds and music, in the order of their file.</summary>
+    public IReadOnlyList<Sound> Sounds => _sounds.Value?.Sounds ?? [];
+
+    /// <summary>
+    /// What the script says of how long its sounds play. That goes on counting for a file that did not change: World Editor's versions
+    /// have measured some otherwise, and a file can be missing now.
+    /// </summary>
+    public SoundLengths SoundLengths { get; init; } = SoundLengths.None;
 
     /// <summary>The user's own code, text by text; none when its file cannot be read.</summary>
     public IReadOnlyList<string> UserCode
@@ -124,6 +143,12 @@ internal sealed class PlacedFiles
 
     /// <summary>The standard ability that a custom ability of the map is based on; null for any other id.</summary>
     public string? BaseOf(string ability) => _sources.BaseOf(ability);
+
+    /// <summary>The values of a row of the game's sound tables; null for none.</summary>
+    public SoundLabel? SoundLabel(string name) => _sources.SoundLabel(name);
+
+    /// <summary>How long a sound's file plays, in milliseconds; 0 when that is not known.</summary>
+    public int SoundLength(string path) => _sources.SoundLength(path);
 
     /// <summary>
     /// Marks the destructables the script makes (<see cref="ScriptMade.Mark"/>), and gives the file with those marks; null when

@@ -291,7 +291,7 @@ export class ModelLayer {
     );
   }
 
-  /** Loads the models of the batches not loaded yet, those nearest `near` first, a few at a time. */
+  /** Loads the models of the batches not loaded yet, those nearest `near` first. */
   async load(near: readonly [x: number, y: number]): Promise<void> {
     const distance = ({ batch: { instances } }: Given) =>
       Math.hypot((instances[12] ?? 0) - near[0], (instances[13] ?? 0) - near[1]);
@@ -300,12 +300,7 @@ export class ModelLayer {
       .sort((a, b) => distance(a) - distance(b));
     for (const given of queue) given.asked = true;
     this.loads++;
-    const worker = async () => {
-      for (let given = queue.shift(); given && !this.stopped; given = queue.shift()) {
-        if (this.has(given)) await this.bring(given, (batch) => batch, 0);
-      }
-    };
-    await Promise.all(Array.from({ length: 6 }, worker));
+    await Promise.all(queue.map((given) => this.bring(given, (batch) => batch, 0)));
     this.loads--;
     if (this.whole || this.stopped || this.loads > 0) return;
     this.whole = true;

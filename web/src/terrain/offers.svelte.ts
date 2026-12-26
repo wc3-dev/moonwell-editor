@@ -35,7 +35,7 @@ export class Offers {
     this.#types = new FromMap(shell, ["objects"], messages.placeType);
     this.#playersOf = new FromMap(shell, [], () => messages.players());
     this.#weathersOf = new FromMap(shell, [], () => messages.weathers());
-    this.#soundsOf = new FromMap(shell, [], () => messages.sounds());
+    this.#soundsOf = new FromMap(shell, ["sounds"], () => messages.sounds());
     this.tileset = new FromMap(shell, ["terrain"], messages.tileset);
     this.tables = new FromMap(shell, ["terrain"], () => messages.tables());
     this.properties = new FromMap(shell, ["terrain", "objects"], messages.properties);

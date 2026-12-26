@@ -27,6 +27,9 @@ public interface IMapPart
     /// <summary>Everything was saved: what it holds now is what is on disk.</summary>
     void Saved();
 
+    /// <summary>Whether the last save changed what the page shows of it, as other parts put files that it shows too.</summary>
+    bool ChangedBySave => false;
+
     /// <summary>
     /// One of its files as it is now, with the edits that are not saved, for another part that shows something of it. Null for
     /// a file that is not its own or that it has not changed.
@@ -39,6 +42,29 @@ public interface IMapPart
     /// <param name="edit">The edit, which takes its steps.</param>
     /// <param name="names">The names now, by those before.</param>
     void Follow(Edit edit, IReadOnlyDictionary<string, string> names)
+    {
+    }
+
+    /// <summary>Forgets, in an edit of another part, things that are gone from the map: what named one names nothing.</summary>
+    /// <param name="edit">The edit, which takes its steps.</param>
+    /// <param name="names">The names they had in the script.</param>
+    void Forget(Edit edit, IReadOnlySet<string> names)
+    {
+    }
+
+    /// <summary>
+    /// Every place in it, as it is now, that names a file by its path, whether the map has that file or not. Only looking must not
+    /// keep a save from being made when a file is another one on disk by then, so what is read for it is read from the map itself.
+    /// </summary>
+    IEnumerable<FileUse> FileUses() => [];
+
+    /// <summary>
+    /// Follows, in an edit of another part, files of the map that got other paths, went, or have something else in them. A part that
+    /// cannot be edited leaves its data as they are, and refuses nothing.
+    /// </summary>
+    /// <param name="edit">The edit, which takes its steps.</param>
+    /// <param name="files">What became of the files.</param>
+    void FollowFiles(Edit edit, FileChanges files)
     {
     }
 }

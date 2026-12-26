@@ -5,7 +5,7 @@
  */
 import MoveVertical from "@lucide/svelte/icons/move-vertical";
 import RotateCw from "@lucide/svelte/icons/rotate-cw";
-import { address, readings } from "../bridge/index.ts";
+import { readGameFile, readings } from "../bridge/index.ts";
 import {
   IconButton,
   PlayerColors,
@@ -34,7 +34,7 @@ let { path, texture = "", size, choices = false }: Props = $props();
 
 let model = $state.raw<ModelState | null>(null);
 const view = new ModelView({
-  file: (path, mode) => address("assets", "file", { path, mode, tileset: null }),
+  read: (path, mode, use, how) => readGameFile(path, { mode, tileset: null }, use, how),
   changed: (state) => {
     model = state;
   },

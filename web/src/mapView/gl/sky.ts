@@ -5,7 +5,7 @@
  * sun, up being +y in them; the water's stay as they are (both read in the game's shaders, 3.0.1).
  */
 import { vec3 } from "gl-matrix";
-import { fullScreen, program } from "./program.ts";
+import { fullScreen, program, shaders } from "./program.ts";
 
 /** The two cubes on the card, `side` pixels wide, each with `levels` mipmaps. */
 export type SkyMaps = { light: WebGLTexture; mirror: WebGLTexture; side: number; levels: number };
@@ -41,8 +41,7 @@ export function skyFile(bytes: Uint8Array): SkyFile | null {
 }
 
 /** An environment map's cubes; null when the file is not one or the card cannot take it. */
-export function makeSky(gl: WebGL2RenderingContext, data: ArrayBuffer): SkyMaps | null {
-  const bytes = new Uint8Array(data);
+export function makeSky(gl: WebGL2RenderingContext, bytes: Uint8Array): SkyMaps | null {
   const file = skyFile(bytes);
   const srgb = gl.getExtension("WEBGL_compressed_texture_s3tc_srgb");
   if (!file || !srgb) return null;
@@ -122,6 +121,8 @@ void main() {
   color = vec4(mix(textureLod(one, way, level).rgb, textureLod(other, way, level).rgb, share), 1.0);
 }`;
 
+const sources = shaders(fullScreen, mixing);
+
 /** How each face of a cube lies: the way its pixels go across, the way they go down, and its middle. */
 const cubeFaces = [
   { across: [0, 0, -1], down: [0, -1, 0], ahead: [1, 0, 0] },
@@ -146,7 +147,7 @@ export class MixedSky {
 
   constructor(gl: WebGL2RenderingContext) {
     this.#gl = gl;
-    this.#program = program(gl, fullScreen, mixing);
+    this.#program = program(gl, sources);
     this.#into = gl.createFramebuffer();
     this.#nothing = gl.createVertexArray();
   }
@@ -204,7 +205,6 @@ export class MixedSky {
   dispose(): void {
     const gl = this.#gl;
     if (this.#mixed) dropSky(gl, this.#mixed);
-    gl.deleteProgram(this.#program);
     gl.deleteFramebuffer(this.#into);
     gl.deleteVertexArray(this.#nothing);
   }

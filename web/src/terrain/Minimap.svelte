@@ -30,11 +30,15 @@ function follow(canvas: HTMLCanvasElement): () => void {
 $effect(() => {
   void editor.pictures;
   const wide = pixels;
-  const timer = setTimeout(() => {
-    const picture = editor.view.picture(wide);
-    if (picture) canvas.getContext("2d")?.putImageData(picture, 0, 0);
+  let late = false;
+  const timer = setTimeout(async () => {
+    const picture = await editor.view.picture(wide);
+    if (picture && !late) canvas.getContext("2d")?.putImageData(picture, 0, 0);
   }, 300);
-  return () => clearTimeout(timer);
+  return () => {
+    late = true;
+    clearTimeout(timer);
+  };
 });
 
 // The view's edges are read again with each move: another map has others.

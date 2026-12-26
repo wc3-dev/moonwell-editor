@@ -51,10 +51,7 @@ const libraries: [string, string][] = [
     </div>
   </div>
 
-  {#if about}
-    <Row label={t("about.version")} value={about.version} mono />
-    <Row label={t("about.moonwell")} value={about.moonwell} mono />
-  {/if}
+  {#if about}<Row label={t("about.version")} value={about.version} mono />{/if}
   {#if game}<Row label={t("about.game")} value={game} mono />{/if}
   {#if about}
     <Row label={t("about.dotNet")} value={about.dotNet} mono />

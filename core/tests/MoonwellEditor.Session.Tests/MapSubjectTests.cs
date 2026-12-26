@@ -138,10 +138,86 @@ public sealed class MapSubjectTests
         Assert.Contains("\"result\":null", Ask(new MapSubject(_ => []), "startup", "{}"));
     }
 
-    // The subject with a part for the file a, and the C# events it raised, in order.
-    private static (MapSubject Subject, List<string> Told) Subject()
+    [Fact]
+    public async Task The_map_to_open_first_is_read_before_it_is_asked_for()
     {
-        var subject = new MapSubject(map => [new TextPart(map, "a"), map.Strings]);
+        using var files = TextMap.Folder("a", "war3map.w3i");
+        var (subject, told) = Subject(files.Map);
+        using var go = new ManualResetEventSlim();
+        OpenMap? prepared = null;
+
+        subject.ReadAhead(map =>
+        {
+            Assert.Same(map, subject.Nearest); // its imports are looked for meanwhile
+            go.Wait();
+            prepared = map;
+        });
+        Assert.Null(subject.Current);
+        Assert.Empty(told);
+        var opening = Task.Run(() => subject.Open(files.Map, false));
+        await Task.Delay(100);
+        Assert.False(opening.IsCompleted);
+        go.Set();
+        await opening;
+
+        Assert.NotNull(prepared);
+        Assert.Same(prepared, subject.Current);
+        Assert.Same(prepared, subject.Nearest);
+        Assert.Equal(["opened", "changed"], told);
+
+        // Once: it may be another one the next time.
+        subject.Open(files.Map, false);
+        Assert.NotSame(prepared, subject.Current);
+    }
+
+    [Fact]
+    public void One_that_was_saved_since_is_read_again_and_so_is_another()
+    {
+        using var files = TextMap.Folder("a", "war3map.w3i");
+        using var other = TextMap.Folder("a", "war3map.w3i");
+        var (subject, _) = Subject(files.Map);
+        using var read = new ManualResetEventSlim();
+        subject.ReadAhead(_ => read.Set());
+        Assert.True(read.Wait(TimeSpan.FromSeconds(20)));
+        File.WriteAllText(files.File("a"), "saved");
+        File.WriteAllText(files.File("war3map.w3i"), "saved");
+
+        subject.Open(files.Map, false);
+
+        Assert.Equal("saved", subject.Need().Text("a").Text);
+
+        (subject, _) = Subject(files.Map);
+        subject.ReadAhead(_ => { });
+        subject.Open(other.Map, false);
+        Assert.Equal(other.Folder, subject.Need().Store.Path);
+    }
+
+    [Fact]
+    public void Of_one_that_cannot_be_read_the_page_is_told_when_it_opens_it()
+    {
+        using var files = TextMap.Folder("a");
+        var broken = Path.Combine(files.Root, "broken.w3x");
+        File.WriteAllText(broken, "no archive");
+        var (subject, _) = Subject(broken);
+
+        subject.ReadAhead(_ => Assert.Fail("There is no map."));
+
+        Assert.Equal(MapError.MapFile, TextMap.Refused(() => subject.Open(broken, false)));
+        Assert.Null(subject.Nearest);
+        subject.Open(files.Map, false);
+
+        // Not while a map is open, nor where there is none to open first.
+        subject.ReadAhead(_ => Assert.Fail("A map is open."));
+        Assert.Same(subject.Current, subject.Nearest);
+        (subject, _) = Subject();
+        subject.ReadAhead(_ => Assert.Fail("There is no map."));
+        Assert.Null(subject.Nearest);
+    }
+
+    // The subject with a part for the file a, and the C# events it raised, in order.
+    private static (MapSubject Subject, List<string> Told) Subject(string? first = null)
+    {
+        var subject = new MapSubject(map => [new TextPart(map, "a"), map.Strings], startup: () => first);
         var told = new List<string>();
         subject.Opened += () => told.Add("opened");
         subject.Changed += _ => told.Add("changed");
@@ -170,9 +246,11 @@ public sealed class MapSubjectTests
 
         public string? AskArchive(string text) => "archive";
 
-        public MapPlace? AskNewMap(string text) => null;
+        public MapPlace? AskNewMap(string text, MapPlace? like = null) => null;
 
         public string? AskFile(string text, IReadOnlyList<string> extensions) => null;
+
+        public IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions) => null;
 
         public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => null;
     }

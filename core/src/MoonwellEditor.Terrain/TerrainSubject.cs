@@ -9,12 +9,13 @@ namespace MoonwellEditor.Terrain;
 /// <summary>The open map's terrain and the things placed on it: how the map view draws them, and what the user does to them.</summary>
 public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
 {
-    // A page that asks for another scene before it has the ground of the one before still gets that.
-    private const int GroundsKept = 3;
+    // A page that asks for another scene before it has the files of the one before still gets those.
+    private const int DrawingsKept = 3;
 
     private readonly Lock _lock = new();
-    private readonly Dictionary<int, byte[]> _grounds = [];
+    private readonly Dictionary<int, Drawing> _drawings = [];
     private int _last;
+    private volatile object? _mode;
 
     // What was copied stays when another map is opened, to be put down there.
     private TerrainClip? _clip;
@@ -22,8 +23,12 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
     /// <inheritdoc/>
     public override IReadOnlyList<Command> Commands =>
     [
-        Command.Of<ViewArgs, Scene>("scene", args => Kept(Terrain.Scene(args.Mode))),
-        Command.Of<ViewArgs, IReadOnlyList<PlacedThing>>("things", args => Terrain.Things(args.Mode)),
+        Command.Of<ViewArgs, Scene>("scene", args =>
+        {
+            _mode = args.Mode;
+            return Kept(Terrain.Drawn(args.Mode));
+        }),
+        Command.Of<ViewArgs, ThingTable>("things", args => ThingTable.Of(Terrain.Things(args.Mode))),
         Command.Of<ChangesArgs, TerrainChanges>("changes", args => ChangesSince(args.Since, args.Mode)),
         Command.Of<HourArgs, SceneLights>("lights", args => Terrain.Lights(args.Mode, args.Hour)),
         Command.Of<ViewArgs, Palette>("palette", args => Terrain.Palette(args.Mode)),
@@ -69,9 +74,14 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
     /// <inheritdoc/>
     public override IReadOnlyList<FileAddress> Files =>
     [
-        FileAddress.Of<GroundArgs>("ground", args => Task.FromResult(GroundOf(args.Number))),
+        FileAddress.Of<DrawingArgs>("ground", args => Task.FromResult(Find(args.Number) is { } drawing ? Bytes(drawing.Ground) : null)),
+        FileAddress.Of<DrawingArgs>("things", async args =>
+            Find(args.Number) is { } drawing ? new PageFile("application/json", await drawing.Things) : null),
         FileAddress.Of<NoArgs>("pathing", _ => Task.Run(() => map.Current is null ? null : Bytes(Terrain.Pathing()))),
     ];
+
+    /// <summary>The graphics mode the page asked for last; null before the first.</summary>
+    public GraphicsMode? Mode => (GraphicsMode?)_mode;
 
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Errors => [typeof(TerrainError), typeof(MapError)];
@@ -86,26 +96,26 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
 
     private TerrainChanges ChangesSince(int number, GraphicsMode mode)
     {
-        var (changes, ground) = Terrain.Since(number, mode);
-        return changes.Scene is { } scene ? changes with { Scene = Kept((scene, ground!)) } : changes;
+        var (changes, drawing) = Terrain.Since(number, mode);
+        return drawing == null ? changes : changes with { Scene = Kept(drawing) };
     }
 
-    // A scene with the number its ground is kept by.
-    private Scene Kept((Scene Scene, byte[] Ground) made)
+    // A scene with the number its files are kept by.
+    private Scene Kept(Drawing drawing)
     {
         lock (_lock)
         {
-            _grounds[++_last] = made.Ground;
-            _grounds.Remove(_last - GroundsKept);
-            return made.Scene with { Ground = _last };
+            _drawings[++_last] = drawing;
+            _drawings.Remove(_last - DrawingsKept);
+            return drawing.Scene with { Ground = _last };
         }
     }
 
-    private PageFile? GroundOf(int number)
+    private Drawing? Find(int number)
     {
         lock (_lock)
         {
-            return _grounds.TryGetValue(number, out var bytes) ? Bytes(bytes) : null;
+            return _drawings.GetValueOrDefault(number);
         }
     }
 
@@ -126,6 +136,9 @@ public sealed record HourArgs(GraphicsMode Mode, float Hour);
 /// <param name="Mode">The graphics mode chosen.</param>
 public sealed record ChangesArgs(int Since, GraphicsMode Mode);
 
-/// <summary>What <c>/terrain/ground</c> takes: a scene's ground, as long as it is one of the last few asked for.</summary>
+/// <summary>
+/// What <c>/terrain/ground</c> and <c>/terrain/things</c> take: a scene, as long as it is one of the last few asked for. The things
+/// are what <c>terrain.things</c> answers.
+/// </summary>
 /// <param name="Number">The scene's <c>ground</c>.</param>
-public sealed record GroundArgs(int Number);
+public sealed record DrawingArgs(int Number);

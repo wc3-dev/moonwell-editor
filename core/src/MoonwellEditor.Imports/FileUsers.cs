@@ -1,0 +1,57 @@
+using MoonwellEditor.Files.Game;
+using MoonwellEditor.Session;
+
+namespace MoonwellEditor.Imports;
+
+/// <summary>What of an open map names which of its files. Each part is asked again only when it has changed.</summary>
+internal sealed class FileUsers(OpenMap map)
+{
+    private const string Portrait = "_portrait";
+    private const string Disabled = "dis";
+
+    private readonly Dictionary<IMapPart, ((int Part, int Strings) Version, ILookup<string, FileUse> Uses)> _uses = [];
+
+    /// <summary>The map.</summary>
+    public OpenMap Map => map;
+
+    /// <summary>
+    /// Whatever names a file. A portrait and a button that cannot be clicked are not named themselves: the game finds them by the model
+    /// and the icon they belong to.
+    /// </summary>
+    /// <param name="name">The path that the map's data name it by.</param>
+    public IReadOnlyList<FileUse> Of(string name)
+    {
+        var key = FilePaths.Key(name, null);
+        var file = key[(key.LastIndexOf('\\') + 1)..];
+        var model = key.Replace(Portrait + "|", "|", StringComparison.Ordinal);
+        var button = file.StartsWith(Disabled, StringComparison.Ordinal) ? @"\" + file[Disabled.Length..] : null;
+        return
+        [
+            .. from part in map.Parts
+               let uses = UsesIn(part)
+               from use in uses[key]
+                   .Concat(model == key ? [] : uses[model])
+                   .Concat(button == null ? [] : uses.Where(each => (@"\" + each.Key).EndsWith(button, StringComparison.Ordinal)).SelectMany(each => each))
+               select use,
+        ];
+    }
+
+    private ILookup<string, FileUse> UsesIn(IMapPart part)
+    {
+        var version = (map.VersionOf(part), map.VersionOf(map.Strings));
+        if (!_uses.TryGetValue(part, out var known) || known.Version != version)
+        {
+            var uses = from use in part.FileUses()
+                       from key in KeysOf(use.File)
+                       select (key, use);
+            _uses[part] = known = (version, uses.ToLookup(each => each.key, each => each.use, StringComparer.Ordinal));
+        }
+
+        return known.Uses;
+    }
+
+    // A path without an extension can stand for a model or for a picture.
+    private static IEnumerable<string> KeysOf(string path) => Path.HasExtension(path)
+        ? [FilePaths.Key(path, null)]
+        : [FilePaths.Key(path, null), FilePaths.Key(path, AssetKind.Model), FilePaths.Key(path, AssetKind.Texture)];
+}

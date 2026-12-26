@@ -60,7 +60,7 @@ public sealed class TiltsTests
 
         var thing = (DoodadData)made.Terrain.State.Need(doodad);
         Assert.Equal((0f, 0f, Round(-MathF.PI / 6)), (Round(thing.Rotation), Round(thing.Pitch), Round(thing.Roll))); // such a tree faces south
-        Assert.True(made.Terrain.Scene(GraphicsMode.Sd).Scene.Tilts);
+        Assert.True(made.Terrain.Drawn(GraphicsMode.Sd).Scene.Tilts);
         made.Map.Save();
         Assert.True(made.Map.Undo());
         Assert.Equal(0, ((DoodadData)made.Terrain.State.Need(doodad)).Pitch);
@@ -80,7 +80,7 @@ public sealed class TiltsTests
             made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([number], 30, false, TurnAxis.East))));
 
         Assert.Equal(TerrainError.TerrainFile, refused.Code);
-        Assert.False(made.Terrain.Scene(GraphicsMode.Sd).Scene.Tilts);
+        Assert.False(made.Terrain.Drawn(GraphicsMode.Sd).Scene.Tilts);
     }
 
     private static DoodadData Doodad() => new()

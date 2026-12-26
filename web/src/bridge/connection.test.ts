@@ -3,13 +3,14 @@ import { toApp, toDevelopmentHost } from "./connection.ts";
 
 describe("the way to the app", () => {
   it("posts and receives through WebView2", () => {
-    const posted: string[] = [];
-    let post: (event: { data: unknown }) => void = () => {};
+    const posted: unknown[] = [];
+    const listeners = new Map<string, (event: never) => void>();
     const connection = toApp({
-      postMessage: (text) => posted.push(text),
-      addEventListener: (_, listener) => {
-        post = listener;
+      postMessage: (message) => posted.push(message),
+      addEventListener: (event: string, listener: (event: never) => void) => {
+        listeners.set(event, listener);
       },
+      releaseBuffer: () => {},
     });
     const received: string[] = [];
     connection.listen(
@@ -18,7 +19,7 @@ describe("the way to the app", () => {
     );
 
     connection.send("there");
-    post({ data: "back" });
+    listeners.get("message")?.({ data: "back" } as never);
 
     expect([posted, received]).toEqual([["there"], ["back"]]);
     expect(connection.files).toBe("https://game.moonwelleditor");
@@ -26,6 +27,24 @@ describe("the way to the app", () => {
 });
 
 describe("the way to the development host", () => {
+  it("reads its files from there", async () => {
+    const asked: [string, RequestInit][] = [];
+    vi.stubGlobal("fetch", async (address: string, how: RequestInit) => {
+      asked.push([address, how]);
+      return new Response(new Uint8Array([1, 2]), { status: address.includes("none") ? 404 : 200 });
+    });
+    const connection = toDevelopmentHost("localhost:5174");
+    const { signal } = new AbortController();
+
+    expect(await connection.read("/assets/file?path=a", (bytes) => [...bytes])).toEqual([1, 2]);
+    expect(await connection.read("/assets/none", () => 1, { signal, turn: "later" })).toBeNull();
+
+    expect(asked).toEqual([
+      ["http://localhost:5174/assets/file?path=a", { signal: null, priority: "auto" }],
+      ["http://localhost:5174/assets/none", { signal, priority: "low" }],
+    ]);
+  });
+
   let socket: FakeSocket;
 
   class FakeSocket extends EventTarget {

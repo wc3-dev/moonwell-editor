@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { connect, part, type Scene, type TerrainChanges, toText } from "../bridge/index.ts";
+import {
+  bytes,
+  connect,
+  part,
+  type Scene,
+  type TerrainChanges,
+  thingsOf,
+  toText,
+} from "../bridge/index.ts";
 import { editTheTerrain } from "../bridge/testing.ts";
 import { allLayers } from "./layers.ts";
 import { byNumber, type Shown, takeOver } from "./shown.ts";
@@ -44,7 +52,6 @@ const nothing: TerrainChanges = {
   ground: null,
   cliffs: null,
   pathing: null,
-  allThings: false,
   things: [],
   gone: [],
   regions: null,
@@ -80,8 +87,6 @@ describe("takeOver", () => {
     expect([...shown.things.keys()]).toEqual([1, 2, 7]);
     expect(shown.things.get(1)).toBe(first);
     expect(shown.things.get(2)?.x).toBe(9);
-    takeOver(shown, { ...nothing, allThings: true, things: [footman({ number: 5 })] });
-    expect([...shown.things.keys()]).toEqual([5]);
   });
 
   it("writes the pathing of an area into the map's, if that is there", () => {
@@ -99,11 +104,11 @@ describe("takeOver", () => {
     await part("map").open({ path: "C:\\Maps\\Sample", discard: false });
     const terrain = part("terrain");
     const whole = await terrain.scene({ mode: "de" });
-    const file = await core.fetch(`http://core/terrain/ground?number=${whole.ground}`);
+    const ground = await bytes("terrain", "ground", { number: whole.ground });
     const shown = shownNow({
       scene: whole,
-      terrain: readTerrain(await file.arrayBuffer(), whole.left, whole.bottom),
-      things: byNumber(await terrain.things({ mode: "de" })),
+      terrain: readTerrain(ground, whole.left, whole.bottom),
+      things: byNumber(thingsOf(await terrain.things({ mode: "de" }))),
     });
     const before = groundAt(shown.terrain, 0, 0);
     const pieces = shown.scene.cliffs.length;
@@ -112,10 +117,13 @@ describe("takeOver", () => {
     const raise = () =>
       terrain.stroke({ stroke: 1, tool: "raise", points: [{ x: 0, y: 0 }], brush });
     await raise();
-    const { ground, things } = takeOver(shown, await terrain.changes({ since: 0, mode: "de" }));
+    const raised = takeOver(shown, await terrain.changes({ since: 0, mode: "de" }));
     expect(groundAt(shown.terrain, 0, 0)).toBe(before + 64);
-    expect(ground).toMatchObject({ area: { left: 6, bottom: 4, right: 10, top: 8 }, tiles: false });
-    expect(things).toBe(true);
+    expect(raised.ground).toMatchObject({
+      area: { left: 6, bottom: 4, right: 10, top: 8 },
+      tiles: false,
+    });
+    expect(raised.things).toBe(true);
     // Its middle raised again, what stands there with it.
     await raise();
     takeOver(shown, await terrain.changes({ since: 1, mode: "de" }));

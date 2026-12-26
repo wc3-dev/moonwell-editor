@@ -11,6 +11,9 @@ public interface IMapNames
 
     /// <summary>A text as the map shows it: a <c>TRIGSTR_n</c> as its strings file has it, any other as it is.</summary>
     string Text(string text);
+
+    /// <summary>The paths of the map's files with an extension, for a value that is one (<c>.ai</c>).</summary>
+    IReadOnlyList<string> Files(string extension) => [];
 }
 
 /// <summary>A thing on the map that a trigger can name.</summary>

@@ -1,5 +1,4 @@
-import Workflow from "@lucide/svelte/icons/workflow";
-import { type Command, type Shell, type Subject, t, view } from "../controls/index.ts";
+import { type Command, editorIcons, type Shell, type Subject, t, view } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import type { ScriptEditor } from "../scripts/index.ts";
 import { TriggerEditor } from "./editor.svelte.ts";
@@ -64,7 +63,7 @@ export function triggers(shell: Shell, lists: ObjectLists, scripts: ScriptEditor
       keys: ["F4"],
       name: t("triggers.page"),
       short: t("triggers.pageShort"),
-      icon: Workflow,
+      icon: editorIcons.triggers,
       toolbar: view(TriggersToolbar, { editor }),
       contents: view(TriggersContents, { editor }),
       stage: view(TriggersStage, { editor }),
@@ -98,5 +97,6 @@ export function triggers(shell: Shell, lists: ObjectLists, scripts: ScriptEditor
       switches("initiallyOn", t("command.initiallyOn"), "Ctrl+Shift+I", "initiallyOn"),
     ],
     changed: ({ parts }) => (parts.triggers?.changes ? t("triggers.changed") : ""),
+    usedBy: { find: editor.usesOf, show: editor.go },
   };
 }

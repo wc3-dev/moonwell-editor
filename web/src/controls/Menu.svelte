@@ -3,6 +3,8 @@
 export type MenuItem =
   | {
       name: string;
+      /** What stands small under its name, such as the folder of a map. */
+      under?: string;
       /** What stands small at its right, such as its key. */
       note?: string;
       /** Whether it cannot be picked now. */
@@ -81,7 +83,7 @@ function giveBack(event: Event): void {
       data-popup
       {onkeydown}
       class="z-50 min-w-[210px] overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {joined
-        ? 'menu-list max-h-[calc(100vh-60px)] max-w-[440px]'
+        ? 'menu-list max-h-[calc(100vh-60px)] max-w-[480px]'
         : 'max-h-[320px] max-w-[360px]'}"
     >
       {#each items as item, index (index)}
@@ -95,7 +97,12 @@ function giveBack(event: Event): void {
               ? 'text-warning'
               : 'data-highlighted:text-normal'}"
           >
-            <span class="min-w-0 truncate">{item.name}</span>
+            <span class="flex min-w-0 flex-col">
+              <span class="truncate">{item.name}</span>
+              {#if item.under}
+                <span class="truncate font-mono text-[11px] leading-4 text-muted/75">{item.under}</span>
+              {/if}
+            </span>
             {#if item.note}
               <span class="ml-auto shrink-0 font-mono text-mono text-faint">{item.note}</span>
             {/if}

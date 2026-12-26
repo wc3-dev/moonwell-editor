@@ -12,10 +12,10 @@ interface ImportMetaEnv {
   readonly VITE_CORE?: string;
 }
 
-/** What WebView2 gives the page: texts to and from the app. */
+/** What WebView2 gives the page: texts to and from the app, and files in memory they share. */
 interface Window {
   chrome?: {
-    webview?: {
+    webview?: import("./bridge/sharedFiles.ts").SharingView & {
       postMessage(text: string): void;
       addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
     };

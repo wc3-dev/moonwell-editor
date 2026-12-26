@@ -21,10 +21,7 @@ internal sealed class DrawnMap
     public DrawnMap(TerrainPart terrain, GraphicsMode mode)
     {
         (_terrain, _mode) = (terrain, mode);
-        (_scene, _ground) = terrain.Scene(mode);
-        _pathing = terrain.Pathing();
-        _cliffs = [.. _scene.Cliffs];
-        _things = terrain.Things(mode).ToDictionary(thing => thing.Number);
+        (_scene, _ground, _pathing, _cliffs, _things) = Whole(terrain.Drawn(mode));
         Number = _scene.Number;
     }
 
@@ -34,11 +31,11 @@ internal sealed class DrawnMap
     /// <summary>Takes what has changed since then, and gives it.</summary>
     public TerrainChanges Follow()
     {
-        var (changes, ground) = _terrain.Since(Number, _mode);
+        var (changes, drawing) = _terrain.Since(Number, _mode);
         Number = changes.Number;
-        if (changes.Scene is { } scene)
+        if (drawing != null)
         {
-            (_scene, _ground, _cliffs, _pathing) = (scene, ground!, [.. scene.Cliffs], _terrain.Pathing());
+            (_scene, _ground, _pathing, _cliffs, _things) = Whole(drawing);
         }
 
         if (changes.Ground is { } patch)
@@ -63,7 +60,6 @@ internal sealed class DrawnMap
             }
         }
 
-        _things = changes.AllThings ? [] : _things;
         foreach (var number in changes.Gone)
         {
             _things.Remove(number);
@@ -81,7 +77,7 @@ internal sealed class DrawnMap
     /// <summary>Checks that it is what a page that reads the whole now would draw.</summary>
     public void AssertWhole()
     {
-        var (scene, ground) = _terrain.Scene(_mode);
+        var (scene, ground, _) = _terrain.Drawn(_mode);
         Assert.True(ground.AsSpan().SequenceEqual(_ground), "The ground differs at byte " + ground.AsSpan().CommonPrefixLength(_ground));
         Assert.Equal(Ordered(scene.Cliffs), Ordered(_cliffs));
         Assert.True(_terrain.Pathing().AsSpan().SequenceEqual(_pathing), "The pathing differs.");
@@ -91,6 +87,12 @@ internal sealed class DrawnMap
         Assert.Equal(scene.Textures, _scene.Textures);
         Assert.Equal((scene.Columns, scene.Rows, scene.Tileset), (_scene.Columns, _scene.Rows, _scene.Tileset));
     }
+
+    // The ground is a copy, as the terrain keeps its own to be drawn again.
+    private (Scene Scene, byte[] Ground, byte[] Pathing, List<CliffPiece> Cliffs, Dictionary<int, PlacedThing> Things) Whole(
+        Drawing drawing) =>
+        (drawing.Scene, [.. drawing.Ground], _terrain.Pathing(), [.. drawing.Scene.Cliffs],
+            _terrain.Things(_mode).ToDictionary(thing => thing.Number));
 
     private static IEnumerable<CliffPiece> Ordered(IEnumerable<CliffPiece> pieces) =>
         pieces.OrderBy(piece => piece.Row).ThenBy(piece => piece.Column).ThenBy(piece => piece.Model, StringComparer.Ordinal);

@@ -38,6 +38,8 @@ export type FakeFloats = {
 
 /** For `vi.mock("./program.ts")`: the textures of floats without a graphics card. */
 export const floatTextures = {
+  fullScreen: "",
+  shaders: () => [],
   floatTexture: (_: unknown, width: number, height: number, texels: Float32Array): FakeFloats => ({
     width,
     height,

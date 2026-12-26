@@ -93,12 +93,14 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
                     .Select(each => new Choice(TriggerNames.Trigger(each.Name), MapNames.Shown(each.Name))),
             ],
             [
-                .. catalog.FunctionsByTitle.Where(function => ParameterTypes.Takes(catalog, type, function, inEvent))
+                .. catalog.FunctionsByTitle
+                    .Where(function => function.Offered && ParameterTypes.Takes(catalog, type, function, inEvent))
                     .Select(function => new Choice(function.Name, function.FullTitle)),
             ],
             ParameterTypes.TakesValue(catalog, type),
             ParameterTypes.HasLines(type),
             ParameterTypes.ObjectOf(type),
+            ParameterTypes.FileOf(type) is { } extension ? names.Files(extension) : [],
             ParameterTypes.PickOf(type));
     }
 
@@ -106,8 +108,10 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
     public static CatalogView Catalog(TriggerCatalog catalog) => new(
         catalog.Categories,
         [
-            .. catalog.FunctionsByTitle.Where(function => function.Kind != FunctionKind.Call).Select(function => new FunctionEntry(
-                function.Name, function.Kind, function.Category?.Key ?? "", function.FullTitle, function.Sentence, function.Hint)),
+            .. catalog.FunctionsByTitle
+                .Where(function => function.Offered && function.Kind != FunctionKind.Call)
+                .Select(function => new FunctionEntry(
+                    function.Name, function.Kind, function.Category?.Key ?? "", function.FullTitle, function.Sentence, function.Hint)),
         ],
         [
             .. catalog.Types.Where(type => type.Variable).Select(type => new VariableType(
@@ -145,7 +149,10 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
     private string? Named(string type, string value) =>
         catalog.Named(type).FirstOrDefault(choice => choice.Value == value)?.Text;
 
-    private FunctionView Function(TriggerFunction function, string path)
+    /// <summary>A function.</summary>
+    /// <param name="function">The function.</param>
+    /// <param name="path">Where it is.</param>
+    public FunctionView Function(TriggerFunction function, string path)
     {
         var kind = Kinds.Of(function.Type);
         var known = catalog.Function(kind, function.Name)

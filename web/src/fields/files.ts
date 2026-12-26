@@ -1,5 +1,5 @@
-/** The game's icons and models to pick from (mdlsvensson, 2026-10-27), and which of them a field is likely to want. */
-import type { FieldView, Kind } from "../bridge/index.ts";
+/** The icons and models to pick from, the game's (mdlsvensson, 2026-10-27) and the map's own, and which a field is likely to want. */
+import type { AssetKind, FieldView, GraphicsMode, ImportedFile, Kind } from "../bridge/index.ts";
 
 /**
  * The paths that hold every word of a text, whichever slash it is typed with, best first: those with all of them in the file's
@@ -26,6 +26,43 @@ export function searchPaths(
     .map(({ path }) => path);
 }
 
+/** The same for all the ways to write a path: in either letter case, with either slash, and `.mdl` for `.mdx`. */
+export const pathKey = (path: string): string =>
+  path
+    .trim()
+    .toLowerCase()
+    .replaceAll("/", "\\")
+    .replace(/\.mdx$/, ".mdl");
+
+/** The button of a command, by its file's name as the game's are called. The game finds one that is off by the one that is on. */
+const isButton = (path: string) => /(^|\\)(btn|pasbtn|atc|upg)[^\\]*$/i.test(path);
+const isOff = (path: string) => /(^|\\)dis(btn|pasbtn|atc|upg)[^\\]*$/i.test(path);
+
+/**
+ * The map's own files that a field can name in a graphics mode, by the paths it names them by. Any picture can be an icon. Left
+ * out are those that the game finds by another's name: a model's portrait, and an icon that is off.
+ */
+export function mapPaths(
+  files: readonly ImportedFile[],
+  kind: AssetKind,
+  mode: GraphicsMode,
+): string[] {
+  const wanted = kind === "model" ? "model" : "picture";
+  const paths = new Map<string, string>();
+  for (const { name, size, ...file } of files) {
+    if (file.kind !== wanted || size === null || file.teen || file.locale) continue;
+    if (file.mode !== "any" && file.mode !== mode) continue;
+    if (kind === "model" ? /_portrait\.md[lx]$/i.test(name) : kind === "icon" && isOff(name))
+      continue;
+    const key = pathKey(name);
+    if (!paths.has(key)) paths.set(key, name);
+  }
+  return [...paths.values()];
+}
+
+/** The map's pictures that are called as an icon is first: the others are most often textures of its models. */
+export const buttonsFirst = (path: string): number => (isButton(path) ? 0 : 1);
+
 // Two that are not in the order are both at infinity, whose difference is no number.
 const compare = (a: number, b: number) => (a === b ? 0 : a - b);
 
@@ -33,10 +70,10 @@ const compare = (a: number, b: number) => (a === b ? 0 : a - b);
 export function byList(paths: readonly string[]): (path: string) => number {
   const places = new Map<string, number>();
   for (const [at, path] of paths.entries()) {
-    const key = path.toLowerCase().replaceAll("/", "\\");
+    const key = pathKey(path);
     if (!places.has(key)) places.set(key, at);
   }
-  return (path) => places.get(path.toLowerCase()) ?? Number.POSITIVE_INFINITY;
+  return (path) => places.get(pathKey(path)) ?? Number.POSITIVE_INFINITY;
 }
 
 const missiles = ["ua1m", "ua2m", "amat", "fmat"];

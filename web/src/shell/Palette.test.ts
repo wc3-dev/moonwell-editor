@@ -54,15 +54,16 @@ describe("the command palette", () => {
     await withMap(command("nextGrid", "G"));
     await open();
     expect(listed()).toEqual([
-      "Save the map Ctrl S",
+      "Save Map Ctrl S",
+      "Save Map As… Ctrl Shift S",
       "Undo Ctrl Z",
       "Redo Ctrl Y",
       "Does nextGrid G",
-      "Open the settings F10",
-      "New map Ctrl N",
-      "Open a map folder",
-      "Open a map archive (.w3x, .w3m) Ctrl O",
-      "Reload the map from disk",
+      "Preferences F10",
+      "New Map… Ctrl N",
+      "Open Map… Ctrl O",
+      "Open Folder… Ctrl Shift O",
+      "Reload Map from Disk",
       "About Moonwell Editor",
       "Show the Object Editor",
     ]);
@@ -87,6 +88,7 @@ describe("the command palette", () => {
     await waitFor(() => expect(palette()).toBeNull());
 
     await open();
+    await press("ArrowDown");
     await press("ArrowDown");
     await press("Enter");
     await waitFor(() => expect(asked("map.undo")).toHaveLength(1));
@@ -122,7 +124,7 @@ describe("the command palette", () => {
     await open();
     expect(await press("Tab")).toBe(false);
     await press("F10");
-    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "Preferences" })).toBeNull();
     expect(asked("map.save")).toEqual([]);
   });
 

@@ -1,0 +1,175 @@
+<script lang="ts">
+/** The contents of the AI editor: the AIs of the map and of files beside it, and under the one picked its parts. */
+import Bot from "@lucide/svelte/icons/bot";
+import type { AiEntryView } from "../bridge/index.ts";
+import { type Icon, renameBox, t } from "../controls/index.ts";
+import { type AiEditor, fileOf } from "./editor.svelte.ts";
+import { sectionIcons } from "./looks.ts";
+import { aiMenu, groupMenu } from "./menus.ts";
+import { type Section, sectionNames, sections } from "./texts.ts";
+
+let { editor }: { editor: AiEditor } = $props();
+
+const { ai, entries, entry, here } = $derived(editor);
+
+/** A row: an AI, a part of the one picked, or a group of it. */
+type TreeRow = {
+  key: string;
+  depth: number;
+  icon: Icon | null;
+  name: string;
+  note: string;
+  title: string;
+  entry?: AiEntryView;
+  section: Section;
+  group: number | null;
+};
+
+const rows = $derived.by(() =>
+  (entries ?? []).flatMap((each): TreeRow[] => {
+    const own: TreeRow = {
+      key: each.id,
+      depth: 0,
+      icon: Bot,
+      name: each.name || fileOf(each.id),
+      note: each.inMap ? t("ai.inMap") : fileOf(each.id),
+      title: each.id,
+      entry: each,
+      section: "general",
+      group: null,
+    };
+    if (each !== entry || !ai || ai.entry.id !== each.id) return [own];
+    return [own, ...sections.flatMap(partsOf)];
+  }),
+);
+
+function partsOf(section: Section): TreeRow[] {
+  const row = { depth: 1, note: countOf(section), title: "", section, group: null };
+  const own = { ...row, key: section, icon: sectionIcons[section], name: sectionNames[section] };
+  if (section !== "groups") return [own];
+  const groups = (ai?.groups ?? []).map(({ id, name, units }) => ({
+    ...row,
+    key: `group ${id}`,
+    depth: 2,
+    icon: null,
+    name,
+    note: `${units.length}`,
+    group: id,
+  }));
+  return [own, ...groups];
+}
+
+function countOf(section: Section): string {
+  return ai && section !== "general" && section !== "heroes" ? `${ai[section].length}` : "";
+}
+
+const picked = $derived(
+  rows.findIndex(
+    ({ depth, section, group }) =>
+      depth > 0 && section === here.section && group === (editor.group?.id ?? null),
+  ),
+);
+
+let tree: HTMLDivElement | undefined = $state();
+
+function pick(row: TreeRow): void {
+  tree?.focus({ preventScroll: true });
+  // A click on an AI that shows already goes to its first part.
+  editor.show(row.section, row.group, row.entry?.id);
+}
+
+function openMenu(row: TreeRow, x: number, y: number): void {
+  pick(row);
+  const { group } = row;
+  if (row.entry) here.menu = { items: aiMenu(editor, row.entry), at: { x, y } };
+  else if (group !== null) here.menu = { items: groupMenu(editor, group), at: { x, y } };
+}
+
+function onkeydown(event: KeyboardEvent): void {
+  if (event.target !== tree) return;
+  const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  if (by === undefined) return;
+  event.preventDefault();
+  const next = rows[picked + by];
+  // The AI above its first part shows that part, so the arrow goes on to the AI before.
+  const to = next?.entry === entry && by < 0 ? rows[picked + 2 * by] : next;
+  if (to) pick(to);
+}
+
+/** The key for a menu goes to the tree, and opens the menu of the row picked. */
+function menuByKey(event: MouseEvent): void {
+  const row = rows[picked];
+  if (event.button === 2 || event.target !== tree || !row) return;
+  event.preventDefault();
+  const box = tree?.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
+  if (box) openMenu(row, box.left + 28, box.bottom);
+}
+
+function reveal(row: HTMLElement): void {
+  row.scrollIntoView({ block: "nearest" });
+}
+</script>
+
+<aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("ai.contents")}>
+  <div
+    class="min-h-0 flex-1 overflow-auto py-1 outline-none"
+    role="tree"
+    aria-label={t("ai.contents")}
+    tabindex="0"
+    bind:this={tree}
+    {onkeydown}
+    oncontextmenu={menuByKey}
+  >
+    {#each rows as row, at (`${row.entry ? "ai" : "part"} ${row.key}`)}
+      {@const selected = at === picked}
+      {@const RowIcon = row.icon}
+      {@const renaming = row.group !== null && here.renaming === row.group}
+      <!-- svelte-ignore a11y_click_events_have_key_events (the tree has the keys) -->
+      <div
+        class="flex h-[22px] items-center gap-1.5 pr-2 {selected
+          ? 'bg-selection text-normal [&_*]:text-inherit'
+          : row.entry && row.entry === entry
+            ? 'text-normal hover:bg-hover'
+            : 'text-soft hover:bg-hover'}"
+        style:padding-left="{row.depth * 16 + 8}px"
+        role="treeitem"
+        aria-level={row.depth + 1}
+        aria-selected={selected}
+        aria-expanded={row.entry ? row.entry === entry : undefined}
+        tabindex="-1"
+        title={row.title || undefined}
+        onclick={() => !renaming && pick(row)}
+        oncontextmenu={(event) => {
+          event.preventDefault();
+          openMenu(row, event.clientX, event.clientY);
+        }}
+        {@attach selected && reveal}
+      >
+        {#if RowIcon}<span class="shrink-0 text-muted"><RowIcon size={15} /></span>{:else}<span class="w-[15px] shrink-0"></span>{/if}
+        {#if renaming}
+          <input
+            class="min-w-0 flex-1 rounded-ui border border-accent bg-field px-1 py-0 text-normal outline-none"
+            value={row.name}
+            aria-label={t("ai.name")}
+            spellcheck="false"
+            {@attach renameBox(
+              (name) => editor.renamed(ai?.groups.findIndex(({ id }) => id === row.group) ?? -1, name),
+              () => tree,
+            )}
+          />
+        {:else}
+          <span class="min-w-0 flex-1 truncate">{row.name}</span>
+          {#if row.entry?.changed}
+            <span
+              class="size-1.5 shrink-0 rounded-full bg-warning"
+              role="img"
+              aria-label={t("ai.hasChanges")}
+              title={t("ai.hasChanges")}
+            ></span>
+          {/if}
+          <span class="max-w-[50%] shrink-0 truncate text-small text-faint">{row.note}</span>
+        {/if}
+      </div>
+    {/each}
+  </div>
+</aside>

@@ -6,6 +6,7 @@
 import type { Bridge, ErrorCode } from "@wc3-dev/moonwell-editor-bridge";
 import { t } from "../controls/index.ts";
 import type { Connection } from "./connection.ts";
+import type { Use, When } from "./sharedFiles.ts";
 
 type SubjectName = keyof Bridge;
 
@@ -189,15 +190,37 @@ export function onWaiting(listener: (waiting: boolean) => void): () => void {
   return theLine().on(waits, (waiting) => listener(waiting as boolean));
 }
 
+/** Where a file of a subject is among the core's. */
+function pathOf(subject: string, file: string, args: unknown): string {
+  const given = Object.entries(args as Record<string, unknown>).filter(
+    ([, value]) => value != null,
+  );
+  const query = new URLSearchParams(given.map(([name, value]) => [name, String(value)]));
+  const asked = query.size > 0 ? `?${query}` : "";
+  return `/${subject}/${file}${asked}`;
+}
+
 /** The address of a file of a subject (`address("assets", "icon", { path })`), for an image's `src`. */
 export function address<S extends SubjectName, F extends keyof Bridge[S]["files"] & string>(
   subject: S,
   file: F,
   args: Bridge[S]["files"][F],
 ): string {
-  const query = new URLSearchParams(args as Record<string, string>);
-  const asked = query.size > 0 ? `?${query}` : "";
-  return `${theLine().connection.files}/${subject}/${file}${asked}`;
+  return theLine().connection.files + pathOf(subject, file, args);
+}
+
+/**
+ * What `use` makes of the bytes of a file of a subject; null for no such file. The bytes are gone once it returns, as the app
+ * has them in memory it shares with the page.
+ */
+export function read<S extends SubjectName, F extends keyof Bridge[S]["files"] & string, T>(
+  subject: S,
+  file: F,
+  args: Bridge[S]["files"][F],
+  use: Use<T>,
+  when?: When,
+): Promise<T | null> {
+  return theLine().connection.read(pathOf(subject, file, args), use, when);
 }
 
 /** The bytes of a file of a subject. */
@@ -206,7 +229,7 @@ export async function bytes<S extends SubjectName, F extends keyof Bridge[S]["fi
   file: F,
   args: Bridge[S]["files"][F],
 ): Promise<ArrayBuffer> {
-  const response = await fetch(address(subject, file, args));
-  if (!response.ok) throw new Error(t("error.file", { file: `${subject}/${file}` }));
-  return response.arrayBuffer();
+  const found = await read(subject, file, args, (bytes) => bytes.slice().buffer);
+  if (!found) throw new Error(t("error.file", { file: `${subject}/${file}` }));
+  return found;
 }

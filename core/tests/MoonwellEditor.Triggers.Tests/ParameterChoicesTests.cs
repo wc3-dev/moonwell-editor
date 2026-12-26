@@ -38,6 +38,24 @@ public sealed class ParameterChoicesTests
     }
 
     [InstallFact]
+    public void The_script_of_an_AI_is_one_of_the_map_by_its_path()
+    {
+        const string rush = @"war3mapImported\Rush.ai";
+        var trial = new Trial { AiScripts = [rush] };
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var path = trial.AddFunction(id, FunctionKind.Action, "StartMeleeAI");
+
+        var script = trial.Choices(id, path + "/p1");
+        Assert.True(script.Value);
+        Assert.Equal([rush], script.Files);
+        Assert.Empty(trial.Choices(id, path + "/p0").Files);
+
+        // World Editor has the path in the triggers of Monolith in the same way.
+        trial.Set(id, path + "/p1", ParameterKind.Value, rush);
+        Assert.Contains("\"war3mapImported\\\\Rush.ai\"", trial.WriteScript().Script, StringComparison.Ordinal);
+    }
+
+    [InstallFact]
     public void Set_variable_offers_every_variable_whatever_it_sets_now()
     {
         var trial = new Trial();

@@ -21,7 +21,7 @@ import {
   steepenedGlsl,
   vertexLightGlsl,
 } from "./lighting.ts";
-import { program } from "./program.ts";
+import { program, shaders } from "./program.ts";
 import { plainArray } from "./textures.ts";
 import { lineIndices } from "./wire.ts";
 
@@ -137,6 +137,9 @@ const castFragment = `#version 300 es
 void main() {
 }`;
 
+const drawing = shaders(vertex, fragment);
+const casting = shaders(castVertex, castFragment);
+
 /** What a texture's pass reads its pieces from: its colours, and in HD and Definitive Edition its slopes and finish. */
 export type SheetKind = "sheet" | "bumps" | "gloss";
 
@@ -180,7 +183,7 @@ export class GroundLayer {
     textures: readonly TerrainTexture[],
     pbr: boolean,
   ) {
-    this.program = program(gl, vertex, fragment);
+    this.program = program(gl, drawing);
     this.uniforms = Object.fromEntries(
       [
         "viewProjection",
@@ -234,7 +237,7 @@ export class GroundLayer {
 
   private madeToCast(): GroundLayer["casting"] {
     const { gl, corners } = this;
-    const made = program(gl, castVertex, castFragment);
+    const made = program(gl, casting);
     const names = ["viewProjection", "heights", "size", "origin"];
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -387,7 +390,6 @@ export class GroundLayer {
     if (this.casting) {
       gl.deleteBuffer(this.casting.tiles);
       gl.deleteVertexArray(this.casting.vao);
-      gl.deleteProgram(this.casting.program);
     }
     for (const { instances, sheets } of this.passes) {
       gl.deleteBuffer(instances);
@@ -396,6 +398,5 @@ export class GroundLayer {
     for (const sheet of Object.values(this.plain)) gl.deleteTexture(sheet);
     gl.deleteBuffer(this.corners);
     gl.deleteVertexArray(this.vao);
-    gl.deleteProgram(this.program);
   }
 }

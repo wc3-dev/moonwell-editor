@@ -1,3 +1,4 @@
+using System.Text;
 using War3Net.IO.Mpq;
 
 namespace MoonwellEditor.Files;
@@ -51,7 +52,10 @@ public sealed class MapArchive : IMapStore
     /// <summary>
     /// The names of the archive's files that have one (from its <c>(listfile)</c> or <see cref="KnownNames"/>).
     /// </summary>
-    internal IReadOnlyList<string> Names => _contents.Names;
+    internal IReadOnlyCollection<string> Names => [.. _contents.Sizes.Keys];
+
+    /// <summary>How many files it has with no known name.</summary>
+    internal int Unnamed => _contents.Unnamed;
 
     /// <summary>For tests: runs on the new archive's file after it is written and before the check reads it.</summary>
     internal Action<string>? BeforeCheck { get; set; }
@@ -97,7 +101,22 @@ public sealed class MapArchive : IMapStore
             return bytes;
         }
 
-        return _contents.Hashed.Contains(MpqHash.GetHashedFileName(name)) ? Load(Path, [name]).Files[name] : null;
+        return _contents.Hashed.Contains(MpqHash.GetHashedFileName(name)) ? ReadAlone(Path, name) : null;
+    }
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, byte[]?> ReadAll(IReadOnlyCollection<string> names) =>
+        names.Count == 0 ? new Dictionary<string, byte[]?>() : Load(Path, names).Files;
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, long> Sizes()
+    {
+        if (MapFolder.StampOf(Path) != _contents.Stamp)
+        {
+            _contents = Load(Path, MapStore.ObjectAndStringFiles);
+        }
+
+        return _contents.Sizes;
     }
 
     /// <summary>
@@ -117,8 +136,7 @@ public sealed class MapArchive : IMapStore
     /// why; when the replace fails half way, the map's path is never left empty, and the message says whether the old
     /// map or the new one is there (<see cref="MapArchiveException.Saved"/> is true for the new one). A
     /// <c>&lt;archive&gt;.replacing</c> left by an earlier save cut short that cannot be deleted refuses the save
-    /// before anything is written. A delete (null bytes) is refused: a save never removes a file from an archive. War3Net
-    /// writes <c>(listfile)</c> and <c>(attributes)</c> anew and drops <c>(signature)</c> and any bytes after the
+    /// before anything is written. A file with null bytes is not carried over. War3Net writes <c>(listfile)</c> and <c>(attributes)</c> anew and drops <c>(signature)</c> and any bytes after the
     /// archive (a signature cannot stay valid after an edit); an archive with a file that is damaged gets no
     /// <c>(attributes)</c>, whose checksums are of the unpacked files; a hash-table slot that held something in the old archive
     /// keeps a deleted entry where War3Net left it empty, so the game finds every file as before. With
@@ -127,17 +145,8 @@ public sealed class MapArchive : IMapStore
     /// </summary>
     public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
     {
-        var written = new List<(string Name, byte[] Bytes)>();
-        foreach (var (name, bytes) in files)
-        {
-            if (bytes is null)
-            {
-                throw MapArchiveException.NotSaved(Path, Texts.Get("archive.wouldRemove", ("name", name)));
-            }
-
-            written.Add((name, bytes));
-        }
-
+        var written = files.Where(file => file.Bytes != null).Select(file => (file.Name, Bytes: file.Bytes!)).ToList();
+        var removed = files.Where(file => file.Bytes == null).Select(file => file.Name).ToList();
         var saving = Path + ".saving";
         var replacing = Path + ".replacing";
 
@@ -160,13 +169,13 @@ public sealed class MapArchive : IMapStore
         {
             try
             {
-                Save(written, saving, stamp, checksums: true);
+                Save(written, removed, saving, stamp, checksums: true);
             }
             catch (Exception e) when (e is not MapArchiveException && !IsLocked(e))
             {
                 // For the checksums War3Net unpacks every file, and one that is damaged stops it. Without them each is carried
                 // over as it is stored.
-                Save(written, saving, stamp, checksums: false);
+                Save(written, removed, saving, stamp, checksums: false);
             }
         }
         catch (Exception e)
@@ -273,7 +282,8 @@ public sealed class MapArchive : IMapStore
     }
 
     // Writes the new archive to saving, with (attributes) or without, and checks it against the archive at Path (see Write).
-    private void Save(List<(string Name, byte[] Bytes)> written, string saving, string? stamp, bool checksums)
+    private void Save(
+        List<(string Name, byte[] Bytes)> written, List<string> removed, string saving, string? stamp, bool checksums)
     {
         // Read only, and nobody may write the map while it is read; from here on its stamp cannot change.
         using var source = OpenRead(Path, FileShare.Read);
@@ -286,7 +296,7 @@ public sealed class MapArchive : IMapStore
         MpqArchiveBuilder? builder = null;
         try
         {
-            original.AddFileNames(KnownNames);
+            AddNames(original);
             original.AddFileNames(written.Select(file => file.Name));
             var pre = ReadPreArchive(source);
 
@@ -305,6 +315,11 @@ public sealed class MapArchive : IMapStore
                 }
             }
 
+            foreach (var name in removed)
+            {
+                builder.RemoveFile(name);
+            }
+
             using (var target = new FileStream(saving, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
                 target.Write(pre);
@@ -315,6 +330,7 @@ public sealed class MapArchive : IMapStore
                 var options = new MpqArchiveCreateOptions
                 {
                     BlockSize = original.Header.BlockSize,
+                    HashTableSize = HashTableSize(original, written),
                     AttributesFlags = AttributesFlags.Crc32,
                     AttributesCreateMode = checksums ? MpqFileCreateMode.Overwrite : MpqFileCreateMode.Prune,
                 };
@@ -322,7 +338,7 @@ public sealed class MapArchive : IMapStore
             }
 
             BeforeCheck?.Invoke(saving);
-            Check(original, source, pre, written, saving);
+            Check(original, source, pre, written, removed, saving);
         }
         finally
         {
@@ -335,6 +351,28 @@ public sealed class MapArchive : IMapStore
                 }
             }
         }
+    }
+
+    // How many slots the new hash table has: as many as the old one, whose files with no known name can only stay in one of that
+    // size, unless files come that would fill it. The game looks through a run of full slots for each file that a map does not
+    // have, so a quarter stays empty. Null is War3Net's own choice, the old size or what the files need.
+    private static ushort? HashTableSize(MpqArchive original, List<(string Name, byte[] Bytes)> written)
+    {
+        var added = written.Count(file => OldFlags(original, file.Name) == null);
+        if (added == 0 || Enumerable.Range(0, original.Count).Any(i => original[i].FileName == null))
+        {
+            return null;
+        }
+
+        // With a new (listfile) and (attributes).
+        var files = original.Count + added + 2;
+        var size = original.GetHashTable().Count;
+        while (files > size / 4 * 3)
+        {
+            size *= 2;
+        }
+
+        return size <= ushort.MaxValue ? (ushort)size : null;
     }
 
     // The flags of a file's entry in the archive (the neutral locale's, as a new file is written), or null when the
@@ -392,18 +430,19 @@ public sealed class MapArchive : IMapStore
     // new archive the way the game looks files up (a named file from the slot its name hashes to, one with no known
     // name from wherever the game may have started for it, see FindUnnamed) with the same flags and the same stored
     // bytes (decompressed bytes for a file encrypted by its position, which moves); each written file holds its new
-    // bytes; the bytes before the MPQ header are the same; and there are no other entries. (listfile), (attributes)
+    // bytes; the removed ones are gone; the bytes before the MPQ header are the same; and there are no other entries. (listfile), (attributes)
     // and (signature) are left out: War3Net writes them anew. Throws MapArchiveException on the first difference.
     private void Check(
         MpqArchive original,
         Stream originalStream,
         byte[] pre,
         List<(string Name, byte[] Bytes)> written,
+        List<string> removed,
         string saving)
     {
         using var stream = OpenRead(saving, FileShare.Read);
         using var saved = MpqArchive.Open(stream, loadListFile: true);
-        saved.AddFileNames(KnownNames);
+        AddNames(saved);
         saved.AddFileNames(written.Select(file => file.Name));
         for (var i = 0; i < original.Count; i++)
         {
@@ -423,6 +462,7 @@ public sealed class MapArchive : IMapStore
         var specials = new[] { "(listfile)", "(attributes)", "(signature)" }
             .Select(MpqHash.GetHashedFileName)
             .ToHashSet();
+        var gone = removed.Select(MpqHash.GetHashedFileName).ToHashSet();
         var writtenBytes = new Dictionary<ulong, (string Name, byte[] Bytes)>();
         foreach (var file in written)
         {
@@ -434,7 +474,8 @@ public sealed class MapArchive : IMapStore
         {
             // A hash entry that points at no block is no file; War3Net leaves it out.
             var entry = oldTable[slot];
-            if (entry.IsEmpty || entry.IsDeleted || entry.BlockIndex >= original.Count || specials.Contains(entry.Name))
+            if (entry.IsEmpty || entry.IsDeleted || entry.BlockIndex >= original.Count || specials.Contains(entry.Name)
+                || gone.Contains(entry.Name))
             {
                 continue;
             }
@@ -591,16 +632,31 @@ public sealed class MapArchive : IMapStore
     private static BufferedStream OpenRead(string path, FileShare share) =>
         new(new FileStream(path, FileMode.Open, FileAccess.Read, share), 64 * 1024);
 
+    // One file of the archive at path, without what else Load reads: a map can have thousands of imports, each read by itself.
+    private static byte[]? ReadAlone(string path, string name)
+    {
+        using var stream = OpenRead(path, FileShare.ReadWrite | FileShare.Delete);
+        try
+        {
+            using var archive = MpqArchive.Open(stream);
+            return ReadFile(archive, name);
+        }
+        catch (Exception e)
+        {
+            throw new MapArchiveException(path, e.Message, e);
+        }
+    }
+
     // Reads the archive at path: its stamp (taken first, so a change made while reading is seen later), the bytes
     // before the MPQ header, the names of its files, and the bytes of the files named (null for one it does not have).
-    private static Contents Load(string path, IReadOnlyList<string> names)
+    private static Contents Load(string path, IReadOnlyCollection<string> names)
     {
         var stamp = MapFolder.StampOf(path);
         using var stream = OpenRead(path, FileShare.ReadWrite | FileShare.Delete);
         try
         {
             using var archive = MpqArchive.Open(stream, loadListFile: true);
-            archive.AddFileNames(KnownNames);
+            AddNames(archive);
 
             var shared = archive.EnumerateHashes().GroupBy(hash => hash.BlockIndex).Count(block => block.Count() > 1);
             if (shared > 0)
@@ -614,22 +670,55 @@ public sealed class MapArchive : IMapStore
                 files[name] = ReadFile(archive, name);
             }
 
-            var listed = new List<string>();
+            var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            var unnamed = 0;
             for (var i = 0; i < archive.Count; i++)
             {
                 if (archive[i].FileName is { } name)
                 {
-                    listed.Add(name);
+                    sizes[name] = archive[i].FileSize;
+                }
+                else if (archive[i].Flags.HasFlag(MpqFileFlags.Exists))
+                {
+                    unnamed++;
                 }
             }
 
             var hashed = archive.EnumerateHashes().Select(hash => hash.Name).ToHashSet();
-            return new Contents(stamp, ReadPreArchive(stream), listed, files, Localized(archive), hashed);
+            return new Contents(stamp, ReadPreArchive(stream), sizes, unnamed, files, Localized(archive), hashed);
         }
         catch (Exception e) when (e is not MapArchiveException)
         {
             throw new MapArchiveException(path, e.Message, e);
         }
+    }
+
+    // Tells War3Net the names of files it may not know: the ones every map can have, the map's list of imports, and those that the
+    // archive's (listfile) has with forward slashes, as World Editor writes some. A name's hash is that with backslashes.
+    private static void AddNames(MpqArchive archive)
+    {
+        archive.AddFileNames(KnownNames);
+        archive.AddFileNames(ImportList.Paths(BytesOf(ImportList.FileName)).Where(IsPlain));
+        archive.AddFileNames(
+            Encoding.UTF8.GetString(BytesOf("(listfile)") ?? [])
+                .Split(['\r', '\n', ';'], StringSplitOptions.RemoveEmptyEntries)
+                .Where(name => name.Contains('/') && IsPlain(name))
+                .Select(name => name.Replace('/', '\\')));
+
+        byte[]? BytesOf(string file)
+        {
+            try
+            {
+                return ReadFile(archive, file);
+            }
+            catch (InvalidDataException)
+            {
+                return null;
+            }
+        }
+
+        // War3Net knows no hash of another.
+        static bool IsPlain(string name) => !name.Any(letter => letter >= 0x200);
     }
 
     // The known files the archive holds under a locale other than the neutral one, each with why it may not be
@@ -708,16 +797,18 @@ public sealed class MapArchive : IMapStore
     /// <summary>What <see cref="Load"/> read from the archive.</summary>
     /// <param name="Stamp">The archive's <see cref="MapArchive.Stamp"/> before reading.</param>
     /// <param name="PreArchive">The bytes before the MPQ header.</param>
-    /// <param name="Names">The names of the files that have one.</param>
+    /// <param name="Sizes">The sizes of the files that have a name, by that (letter case ignored).</param>
     /// <param name="Files">
     /// The files read, by name (letter case ignored); null for one the archive does not have.
     /// </param>
+    /// <param name="Unnamed">How many files it has with no known name.</param>
     /// <param name="Problems">Why a known file may not be written, by name (letter case ignored).</param>
     /// <param name="Hashed">The name hashes of the archive's entries: a file with none is not looked for.</param>
     private sealed record Contents(
         string Stamp,
         byte[] PreArchive,
-        IReadOnlyList<string> Names,
+        IReadOnlyDictionary<string, long> Sizes,
+        int Unnamed,
         Dictionary<string, byte[]?> Files,
         Dictionary<string, string> Problems,
         HashSet<ulong> Hashed);

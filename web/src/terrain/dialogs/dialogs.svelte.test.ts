@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Scene, TilesetView } from "../../bridge/index.ts";
+import type { GraphicsMode, Scene, TilesetView } from "../../bridge/index.ts";
 import { answered, refused } from "../../bridge/testing.ts";
 import { entryOf } from "../../lists/testing.ts";
 import { footman } from "../../mapView/testing.ts";
@@ -43,17 +43,63 @@ const bounds: Scene["bounds"] = {
 describe("the map's size", () => {
   const outside = { left: 1, bottom: 1, right: 1, top: 1 };
 
-  it("is sent with what is typed, once it is applied", async () => {
+  const added = (left: number, bottom: number, right: number, top: number) => ({
+    addLeft: left,
+    addBottom: bottom,
+    addRight: right,
+    addTop: top,
+  });
+  /** Drags an edge or a corner so many pixels, of which a tile has 18.15. */
+  async function drag(grip: string, x: number, y: number): Promise<void> {
+    const at = document.querySelector(`[data-grip="${grip}"]`) as Element;
+    await fireEvent.pointerDown(at, { button: 0, clientX: 100, clientY: 100 });
+    await fireEvent.pointerMove(at, { clientX: 100 + x, clientY: 100 + y });
+    await fireEvent.pointerUp(at);
+    // It is let go: the pointer goes on without it.
+    await fireEvent.pointerMove(at, { clientX: 0, clientY: 0 });
+  }
+
+  it("is dragged with its ratio locked until the user unlocks it", async () => {
     await open("bounds", { scene: { bounds } });
-    screen.getByText("The map becomes 16 × 16 tiles, 14 × 14 of them playable.");
-    await type("Left", "32");
-    await fireEvent.blur(box("Left"));
-    screen.getByText("The map becomes 48 × 16 tiles, 46 × 14 of them playable.");
+    const lock = screen.getByRole("button", { name: "Keep the ratio of width to height" });
+    expect(lock.getAttribute("aria-pressed")).toBe("true");
+    screen.getByText("14 × 14 tiles are played on.");
+    await drag("1 0", 290, 0);
+    expect([box("Width").value, box("Height").value]).toEqual(["32", "32"]);
+    screen.getByText("30 × 30 tiles are played on.");
+    await fireEvent.click(lock);
+    // The map is shown smaller now, so that the frame fits.
+    await drag("0 1", 0, -313);
+    expect([box("Width").value, box("Height").value]).toEqual(["32", "64"]);
     expect(desk.sent).toEqual([]);
     await press("Apply");
     await closed();
-    const added = { addLeft: 32, addBottom: 0, addRight: 0, addTop: 0 };
-    expect(desk.sent).toEqual([["setBounds", { ...added, ...outside }]]);
+    expect(desk.sent).toEqual([["setBounds", { ...added(0, 8, 16, 40), ...outside }]]);
+  });
+
+  it("is sent with what is typed, once it is applied", async () => {
+    await open("bounds", { scene: { bounds } });
+    await type("Width", "64");
+    await fireEvent.blur(box("Width"));
+    expect(box("Height").value).toBe("64");
+    await type("Left", "4");
+    await fireEvent.blur(box("Left"));
+    screen.getByText("59 × 62 tiles are played on.");
+    await press("Apply");
+    await closed();
+    const margins = { ...outside, left: 4 };
+    expect(desk.sent).toEqual([["setBounds", { ...added(24, 24, 24, 24), ...margins }]]);
+  });
+
+  it("says that what stands on ground that goes is removed", async () => {
+    const wide = { playable: { ...bounds?.playable, right: 7040 }, camera: bounds?.camera };
+    await open("bounds", { scene: { bounds: wide as Scene["bounds"], columns: 65 } });
+    const warns = () => screen.queryByText(/is removed with it/);
+    expect(warns()).toBeNull();
+    await press("Keep the ratio of width to height");
+    await type("Width", "32");
+    await fireEvent.blur(box("Width"));
+    expect(warns()).toBeTruthy();
   });
 
   it("is sent with what an arrow beside a number has just set", async () => {
@@ -69,8 +115,8 @@ describe("the map's size", () => {
   it("stays open with what is wrong when it is refused", async () => {
     const answers = { "terrain.setBounds": () => refused("badSize", "That is too small.") };
     await open("bounds", { scene: { bounds }, answers });
-    await type("Top", "3", 1);
-    await fireEvent.blur(box("Top", 1));
+    await type("Top", "3");
+    await fireEvent.blur(box("Top"));
     await press("Apply");
     expect((await screen.findByRole("alert")).textContent).toBe("That is too small.");
     expect(desk.editor.dialog).toBe("bounds");
@@ -90,14 +136,24 @@ describe("the map's size", () => {
   });
 });
 
-const tile = (id: string, name: string) => ({ id, name, texture: "", inMap: true });
+const everyMode: GraphicsMode[] = ["sd", "hd", "de"];
+const tile = (id: string, name: string, modes = everyMode) => ({
+  id,
+  name,
+  texture: "",
+  inMap: true,
+  modes,
+});
 const tileset: TilesetView = {
   tileset: "L",
   tiles: [
     { id: "Ldrt", corners: 5 },
     { id: "Lgrs", corners: 1 },
   ],
-  cliffs: [{ id: "CLdi", corners: 1 }],
+  cliffs: [
+    { id: "CLdi", corners: 1 },
+    { id: "CLgr", corners: 0 },
+  ],
   tilesets: [
     {
       letter: "L",
@@ -107,12 +163,24 @@ const tileset: TilesetView = {
       modes: ["sd", "hd", "de"],
     },
   ],
-  allTiles: [tile("Ldrt", "Dirt"), tile("Lgrs", "Grass")],
-  allCliffs: [{ id: "CLdi", name: "Dirt Cliff", texture: "", groundTile: "Ldrt" }],
+  allTiles: [tile("Ldrt", "Dirt"), tile("Lgrs", "Grass", ["hd", "de"])],
+  allCliffs: [
+    { id: "CLdi", name: "Dirt Cliff", texture: "", groundTile: "Ldrt", modes: ["de"] },
+    { id: "CLgr", name: "Grass Cliff", texture: "", groundTile: "Lgrs", modes: everyMode },
+  ],
 };
 const hasTileset = { "terrain.tileset": () => answered(tileset) };
 
 describe("the tileset", () => {
+  it("marks the textures that Classic graphics do not have", async () => {
+    await open("tileset", { answers: hasTileset });
+    await screen.findByText("Dirt");
+    const listed = screen.getAllByRole("listitem").map((each) => {
+      return each.textContent?.trim().replace(/\s+/g, " ");
+    });
+    expect(listed).toEqual(["Dirt 5", "Grass HD 1", "Dirt Cliff DE 1", "Grass Cliff 0"]);
+  });
+
   it("is sent with what the ground gets for a tile taken off", async () => {
     await open("tileset", { answers: hasTileset });
     await screen.findByText("Dirt");
@@ -121,7 +189,7 @@ describe("the tileset", () => {
     screen.getByRole("region", { name: "Taken off the list, and what the ground gets instead" });
     await press("Apply");
     await closed();
-    const plan = { tileset: "L", tiles: ["Lgrs"], cliffs: ["CLdi"] };
+    const plan = { tileset: "L", tiles: ["Lgrs"], cliffs: ["CLdi", "CLgr"] };
     expect(desk.sent).toEqual([
       ["setTileset", { ...plan, replaceTiles: { Ldrt: "Lgrs" }, replaceCliffs: {} }],
     ]);
@@ -131,7 +199,7 @@ describe("the tileset", () => {
 describe("a tile", () => {
   it("is replaced where the user chose, and the dialog says how much of it", async () => {
     const answers = { ...hasTileset, "terrain.replaceTiles": () => answered(5) };
-    await open("replaceTiles", { answers });
+    await open("findReplace", { answers });
     const area = { left: 1, bottom: 1, right: 4, top: 4 };
     desk.editor.chosen.area = area;
     flushSync();
@@ -148,6 +216,17 @@ describe("a tile", () => {
       ["replaceTiles", { ...what, area: null }],
     ]);
   });
+
+  it("or a cliff type is, whichever is picked", async () => {
+    const answers = { ...hasTileset, "terrain.replaceTiles": () => answered(1) };
+    await open("findReplace", { answers });
+    await fireEvent.click(screen.getByRole("radio", { name: "Cliff types" }));
+    await screen.findByText("Dirt Cliff · 1 corner");
+    await press("Replace");
+    await waitFor(() => expect(desk.sent).toHaveLength(1));
+    const what = { from: "CLdi", to: "CLgr", cliffs: true, swap: false, area: null };
+    expect(desk.sent).toEqual([["replaceTiles", what]]);
+  });
 });
 
 describe("the things of a type", () => {
@@ -155,7 +234,7 @@ describe("the things of a type", () => {
     const things = [footman(), footman({ number: 2 }), footman({ number: 3 })];
     const objects = { unit: [entryOf("hfoo", "Footman"), entryOf("hkni", "Knight")] };
     const answers = { "terrain.replaceThings": () => answered(2) };
-    await open("replaceThings", { things, objects, answers }, [1, 2]);
+    await open("findReplace", { things, objects, answers }, [1, 2]);
     // It begins with the type of what is chosen.
     await screen.findByRole("button", { name: "Replace: Footman" });
     screen.getByText("2 on the map");

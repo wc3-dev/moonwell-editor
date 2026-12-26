@@ -1,6 +1,5 @@
-import Boxes from "@lucide/svelte/icons/boxes";
 import { objectRules } from "../bridge/index.ts";
-import { type Command, type Shell, type Subject, t, view } from "../controls/index.ts";
+import { type Command, editorIcons, type Shell, type Subject, t, view } from "../controls/index.ts";
 import { kindLooks, type ObjectLists } from "../lists/index.ts";
 import { ObjectEditor } from "./editor.svelte.ts";
 import ObjectsContents from "./ObjectsContents.svelte";
@@ -17,7 +16,7 @@ export function objects(shell: Shell, lists: ObjectLists): Subject {
       keys: ["F6"],
       name: t("objects.page"),
       short: t("objects.pageShort"),
-      icon: Boxes,
+      icon: editorIcons.objects,
       toolbar: view(ObjectsToolbar, { editor, shell }),
       contents: view(ObjectsContents, { editor }),
       stage: view(ObjectsStage, { editor }),

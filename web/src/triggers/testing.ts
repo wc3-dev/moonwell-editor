@@ -11,49 +11,19 @@ import type {
   CatalogView,
   FunctionEntry,
   FunctionView,
-  ParameterView,
   TriggerTree,
   TriggerView,
 } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
 import type { Command } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
+import { functionOf, parameterOf } from "../functions/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { ScriptEditor } from "../scripts/index.ts";
 import { type Answers, FakeTriggers, itemOf, triggerOf } from "../scripts/testing.ts";
 import { triggers } from "./index.ts";
 
-export function parameterOf(path: string, more: Partial<ParameterView> = {}): ParameterView {
-  const text = more.text ?? "Unit";
-  const nothing = { name: "Unit", kind: "none", value: "", typed: "" } as const;
-  return { path, ...nothing, function: null, index: null, ...more, text };
-}
-
-let functions = 0;
-
-/** A function whose sentence is its title, then each of its parameters. It has an id of its own, but for one that is given. */
-export function functionOf(
-  path: string,
-  title: string,
-  more: Partial<FunctionView> & { parameters?: ParameterView[] } = {},
-): FunctionView {
-  const { parameters = [], ...given } = more;
-  return {
-    id: ++functions,
-    path,
-    name: title.replaceAll(" ", ""),
-    kind: "action",
-    title,
-    category: "TC_UNIT",
-    enabled: true,
-    sentence: [
-      { text: `${title} `, parameter: null },
-      ...parameters.map((parameter) => ({ text: parameter.text, parameter })),
-    ],
-    blocks: [],
-    ...given,
-  };
-}
+export { functionOf, parameterOf };
 
 export function blockOf(branch: number, title: string, functions: FunctionView[]): BlockView {
   return { branch, title, kind: "action", functions };

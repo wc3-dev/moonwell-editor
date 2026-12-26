@@ -31,27 +31,28 @@ async function forget(map: RecentMap): Promise<void> {
 </script>
 
 {#if maps?.length === 0}
-  <p class="m-0 text-muted">{t("start.noRecent")}</p>
+  <p class="m-0 px-2 py-1 text-muted">{t("start.noRecent")}</p>
 {:else if maps}
   <ul class="m-0 list-none p-0" aria-label={t("start.recent")}>
     {#each maps as map (map.path)}
       {@const { name, folder } = placeOf(map.path)}
-      <li class="group flex min-w-0 items-center gap-2.5 py-0.5">
+      <li class="group flex min-w-0 items-center rounded-ui pr-1.5 hover:bg-hover">
         <button
           type="button"
-          class="shrink-0 hover:underline disabled:opacity-45 disabled:hover:no-underline {map.found
-            ? 'text-accent-text'
-            : 'text-faint'}"
+          class="flex min-w-0 flex-1 flex-col px-2 py-1 text-left disabled:opacity-45"
+          aria-label={name}
           title={map.found ? map.path : t("start.gone", { path: map.path })}
           disabled={!shell.canOpen}
           onclick={() => open(map)}
         >
-          {name}
+          <span class="max-w-full truncate {map.found ? 'font-semibold text-normal' : 'text-muted'}">{name}</span>
+          <span class="max-w-full truncate font-mono text-[11px] leading-4 {map.found ? 'text-muted/75' : 'text-faint'}">
+            {folder}
+          </span>
         </button>
-        <span class="min-w-0 truncate text-muted">{folder}</span>
         <button
           type="button"
-          class="ml-auto shrink-0 rounded-ui p-0.5 text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-hover hover:text-normal"
+          class="shrink-0 rounded-ui p-0.5 text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-normal"
           title={t("start.forget", { name })}
           aria-label={t("start.forget", { name })}
           onclick={() => forget(map)}

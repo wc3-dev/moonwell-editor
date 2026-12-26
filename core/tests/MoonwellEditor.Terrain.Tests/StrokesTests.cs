@@ -239,7 +239,7 @@ public sealed class StrokesTests(ITestOutputHelper output)
             Scale = System.Numerics.Vector3.One,
             State = DoodadState.Normal,
         })]);
-        var number = made.Terrain.Scene(GraphicsMode.De).Scene.Number;
+        var number = made.Terrain.Drawn(GraphicsMode.De).Scene.Number;
         made.Terrain.Things(GraphicsMode.De);
         foreach (var tool in new[] { GroundTool.Raise, GroundTool.Paint, GroundTool.CliffUp })
         {
@@ -264,11 +264,11 @@ public sealed class StrokesTests(ITestOutputHelper output)
     {
         using var map = new EditedMap(InstallMaps.LostTemple);
 
-        var changes = map.Terrain.Since(5, GraphicsMode.Sd).Changes;
+        var (changes, drawing) = map.Terrain.Since(5, GraphicsMode.Sd);
 
-        Assert.NotNull(changes.Scene);
-        Assert.True(changes.AllThings);
-        Assert.Equal(map.State.Things.All.Count, changes.Things.Count);
+        Assert.Same(changes.Scene, drawing!.Scene);
+        Assert.Empty(changes.Things); // they come with the scene
+        Assert.Empty(changes.Gone);
     }
 
     [InstallFact]

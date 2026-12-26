@@ -18,6 +18,12 @@ public static partial class SettingsRules
     /// <summary>In <c>settings.json</c>, whether the last map opens at start.</summary>
     public static string ReopenLastMap => "editor.reopenLastMap";
 
+    /// <summary>In <c>settings.json</c>, the graphics mode maps are shown in: <c>sd</c>, <c>hd</c> or <c>de</c>.</summary>
+    public static string GraphicsMode => "game.graphicsMode";
+
+    /// <summary>The graphics mode when none is chosen.</summary>
+    public static string DefaultGraphicsMode => "de";
+
     /// <summary>In <c>settings.json</c>, the size of the whole page in percent, one of <see cref="Scales"/>.</summary>
     public static string Scale => "appearance.uiScale";
 

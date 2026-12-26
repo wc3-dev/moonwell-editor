@@ -9,6 +9,8 @@ import { anyGl } from "./testing.ts";
 type Made = { values: Float32Array; rows: [number, number][] };
 
 vi.mock("./program.ts", () => ({
+  fullScreen: "",
+  shaders: () => [],
   floatTexture: (_: unknown, _width: number, _height: number, values: Float32Array): Made => ({
     values: values.slice(),
     rows: [],

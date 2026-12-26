@@ -34,8 +34,6 @@ public enum NewMapError
 public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, IGameFiles game, IDialogs? dialogs = null)
     : Subject("newMap")
 {
-    private const string Extension = ".w3x";
-
     /// <inheritdoc/>
     public override bool TouchesMap => false;
 
@@ -102,19 +100,18 @@ public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, 
                 : dialogs.AskNewMap(Texts.Get("choose.newMap"));
         }
 
-        string path;
+        MapPlace place;
         try
         {
-            path = Path.GetFullPath(typed);
+            place = new MapPlace(Path.GetFullPath(typed), Folder: false).Named();
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
             throw new RefusedException(NewMapError.NotWritten, Texts.Get("newMap.notWritten", ("error", e.Message)), e);
         }
 
-        path = Path.GetExtension(path).ToLowerInvariant() is Extension or ".w3m" ? path : path + Extension;
-        return Path.Exists(path)
-            ? throw new RefusedException(NewMapError.MapExists, Texts.Get("newMap.exists", ("path", path)))
-            : new MapPlace(path, Folder: false);
+        return Path.Exists(place.Path)
+            ? throw new RefusedException(NewMapError.MapExists, Texts.Get("map.taken", ("path", place.Path)))
+            : place;
     }
 }

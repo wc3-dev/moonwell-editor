@@ -15,7 +15,7 @@ import {
   setPosedFrame,
   setPosedModel,
 } from "./posed.ts";
-import { program } from "./program.ts";
+import { program, shaders } from "./program.ts";
 
 /** The alpha from which on a texture that has holes covers, as the models' own shader has it. */
 const covering = 0.75;
@@ -56,6 +56,8 @@ void main() {
 /** What is drawn next: what has no holes, or what its texture's alpha cuts out. */
 export type Casting = "whole" | "cut";
 
+const sources = { whole: shaders(vertex(false), whole), cut: shaders(vertex(true), holed) };
+
 export class CastPass {
   private readonly programs: Record<Casting, WebGLProgram>;
   private readonly uniforms: Record<Casting, Record<string, WebGLUniformLocation | null>>;
@@ -64,8 +66,8 @@ export class CastPass {
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.programs = {
-      whole: program(gl, vertex(false), whole),
-      cut: program(gl, vertex(true), holed),
+      whole: program(gl, sources.whole),
+      cut: program(gl, sources.cut),
     };
     const uniforms = (made: WebGLProgram) =>
       Object.fromEntries(
@@ -104,9 +106,5 @@ export class CastPass {
     else gl.enable(gl.CULL_FACE);
     const { length } = geoset.indices;
     gl.drawElementsInstanced(gl.TRIANGLES, length, gl.UNSIGNED_SHORT, 0, standing.room.count);
-  }
-
-  dispose(): void {
-    for (const made of Object.values(this.programs)) this.gl.deleteProgram(made);
   }
 }

@@ -14,14 +14,16 @@ namespace MoonwellEditor.Terrain;
 /// <param name="Name">Its name, <c>Dirt</c>.</param>
 /// <param name="Texture">Its texture's path, for a picture of it.</param>
 /// <param name="InMap">Whether the map lists it; one that it does not joins its list when it is painted.</param>
-public sealed record GroundTile(string Id, string Name, string Texture, bool InMap);
+/// <param name="Modes">The graphics modes that have its texture.</param>
+public sealed record GroundTile(string Id, string Name, string Texture, bool InMap, IReadOnlyList<GraphicsMode> Modes);
 
 /// <summary>A type of cliff.</summary>
 /// <param name="Id">Its id, <c>CLdi</c>.</param>
 /// <param name="Name">Its name, from World Editor's strings.</param>
 /// <param name="Texture">Its texture's path, for a picture of it.</param>
 /// <param name="GroundTile">The tile that the ground beside it shows, which a map with it lists too.</param>
-public sealed record CliffKind(string Id, string Name, string Texture, string GroundTile);
+/// <param name="Modes">The graphics modes that have its texture.</param>
+public sealed record CliffKind(string Id, string Name, string Texture, string GroundTile, IReadOnlyList<GraphicsMode> Modes);
 
 /// <summary>What the tools for the ground offer.</summary>
 /// <param name="Tiles">The tiles of the map's tileset, then the map's others.</param>
@@ -109,15 +111,8 @@ internal sealed class GameTypes(IGameFiles game)
     }
 
     /// <summary>The graphics modes that have the textures of all of some tiles.</summary>
-    public IReadOnlyList<GraphicsMode> ModesOf(IEnumerable<string> ids)
-    {
-        var stems = ids.Where(_tiles.Value.ContainsKey).Select(StemOf).ToList();
-        return
-        [
-            .. Enum.GetValues<GraphicsMode>()
-                .Where(mode => stems.TrueForAll(stem => game.Has(TerrainTextures.HdOrClassic(game, stem, mode), mode))),
-        ];
-    }
+    public IReadOnlyList<GraphicsMode> ModesOf(IEnumerable<string> ids) =>
+        ModesWith([.. ids.Where(_tiles.Value.ContainsKey).Select(StemOf)]);
 
     /// <summary>Every cliff type of the game.</summary>
     public IReadOnlyList<CliffKind> Cliffs() => [.. _cliffs.Value.Keys.Select(CliffOf)];
@@ -133,10 +128,18 @@ internal sealed class GameTypes(IGameFiles game)
 
     private GroundTile Tile(string id, GraphicsMode mode, bool listed)
     {
-        return new GroundTile(id, OfTile(id, "comment") is { Length: > 0 } name ? name : id, PictureOf(StemOf(id), mode).Texture, listed);
+        var stem = StemOf(id);
+        var name = OfTile(id, "comment") is { Length: > 0 } comment ? comment : id;
+        return new GroundTile(id, name, PictureOf(stem, mode).Texture, listed, ModesWith([stem]));
     }
 
     private string StemOf(string tile) => OfTile(tile, "dir") + "\\" + OfTile(tile, "file");
+
+    private IReadOnlyList<GraphicsMode> ModesWith(List<string> stems) =>
+    [
+        .. Enum.GetValues<GraphicsMode>()
+            .Where(mode => stems.TrueForAll(stem => game.Has(TerrainTextures.HdOrClassic(game, stem, mode), mode))),
+    ];
 
     // A texture to show a type by, and the mode that has it: the one asked for, else another. Four tilesets have none in Classic (3.0.1).
     private (string Texture, GraphicsMode Mode) PictureOf(string stem, GraphicsMode mode)
@@ -152,11 +155,17 @@ internal sealed class GameTypes(IGameFiles game)
         return (TerrainTextures.HdOrClassic(game, stem, mode), mode);
     }
 
-    private CliffKind CliffOf(string id) => new(
-        id,
-        _strings.Value.GetValueOrDefault(OfCliff(id, "name"), id),
-        _cliffs.Value.ContainsKey(id) ? PictureOf(OfCliff(id, "texDir") + "\\" + OfCliff(id, "texFile"), GraphicsMode.Sd).Texture : "",
-        OfCliff(id, "groundTile"));
+    private CliffKind CliffOf(string id)
+    {
+        var stem = OfCliff(id, "texDir") + "\\" + OfCliff(id, "texFile");
+        var known = _cliffs.Value.ContainsKey(id);
+        return new CliffKind(
+            id,
+            _strings.Value.GetValueOrDefault(OfCliff(id, "name"), id),
+            known ? PictureOf(stem, GraphicsMode.Sd).Texture : "",
+            OfCliff(id, "groundTile"),
+            known ? ModesWith([stem]) : []);
+    }
 
     // The tables have rows with no id of a type too.
     private static Dictionary<string, MetaRow> Rows(IGameFiles game, string table) => (game.Table(table) ?? [])

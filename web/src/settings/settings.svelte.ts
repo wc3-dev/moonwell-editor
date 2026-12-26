@@ -60,7 +60,11 @@ const table = {
     value === null ? null : text(value),
   ),
   /** The mode the page shows the map, icons and values in (mdlsvensson, 2026-10-27). */
-  graphicsMode: setting<GraphicsMode>("game.graphicsMode", "de", oneOf(["sd", "hd", "de"])),
+  graphicsMode: setting<GraphicsMode>(
+    settingsRules.graphicsMode,
+    settingsRules.defaultGraphicsMode as GraphicsMode,
+    oneOf(["sd", "hd", "de"]),
+  ),
   cameraControls: setting<CameraControls>(
     "terrain.cameraControls",
     "mouse",

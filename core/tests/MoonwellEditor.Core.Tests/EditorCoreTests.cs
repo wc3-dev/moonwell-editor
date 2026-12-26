@@ -80,6 +80,32 @@ public sealed class EditorCoreTests
     }
 
     [Fact]
+    public async Task A_map_is_saved_as_another_one_which_is_edited_from_then_on()
+    {
+        using var files = TempMap.Of("we-3.0");
+        var units = Path.Combine(files.Folder, "war3map.w3u");
+        var before = File.ReadAllBytes(units);
+        var copy = Path.Combine(files.Root, "Copy.w3x");
+        using var page = new Page(Page.OfExport with { Dialogs = new Answers(null, new MapPlace(copy, Folder: false)) });
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("objects.set", Life("500"));
+
+        var saved = await page.Ask("map.saveAs");
+
+        Assert.Equal(copy, Text(saved.GetProperty("map"), "path"));
+        Assert.False(page.Core.Dirty);
+        Assert.Equal(before, File.ReadAllBytes(units));
+        Assert.Equal([copy, files.Map], (await page.Ask("settings.recentMaps")).EnumerateArray().Select(map => Text(map, "path")));
+        Assert.Equal("500", Text(Field(await page.Ask("objects.object", new { kind = "unit", id = "hfoo" }), "uhpm"), "value"));
+
+        await page.Ask("objects.set", Life("600"));
+        await page.Ask("map.save");
+        Assert.Equal(before, File.ReadAllBytes(units));
+        Assert.NotEqual(before, MapStore.Open(copy).Read("war3map.w3u"));
+    }
+
+    [Fact]
     public async Task Objects_are_made_copied_and_deleted()
     {
         using var files = TempMap.Of("we-3.0");
@@ -180,6 +206,49 @@ public sealed class EditorCoreTests
         await page.Ask("map.open", new { path = files.Map });
     }
 
+    // The page takes about as long to load as the map to be read, which is ready then. It has the map's own files too.
+    [InstallFact]
+    public async Task The_map_to_open_first_is_drawn_before_the_page_asks_for_it()
+    {
+        using var files = TempMap.OfInstall(InstallMaps.LostTemple);
+        var host = Page.OfInstall with { Map = files.Map };
+        Directory.CreateDirectory(host.SettingsFolder);
+        System.IO.File.WriteAllText(Path.Combine(host.SettingsFolder, "settings.json"), """{ "game.graphicsMode": "sd" }""");
+        using var page = new Page(host);
+        await page.Core.Start();
+        await page.Core.Idle();
+        Assert.Equal(JsonValueKind.Null, (await page.Ask("map.current")).ValueKind);
+        Assert.Empty(page.Heard("map.changed"));
+
+        await page.Ask("map.open", new { path = (await page.Ask("map.startup")).GetString() });
+        var ahead = await page.Ask("terrain.scene", new { mode = "sd" });
+        var things = await page.Core.File("/terrain/things", "?number=" + ahead.GetProperty("ground").GetInt32());
+
+        using var other = new Page(Page.OfInstall);
+        await other.Core.Start();
+        await other.Ask("map.open", new { path = files.Map });
+        var scene = await other.Ask("terrain.scene", new { mode = "sd" });
+        Assert.Equal(scene.GetRawText(), ahead.GetRawText());
+        Assert.Equal((await other.Core.File("/terrain/things", "?number=1"))!.Bytes, things!.Bytes);
+    }
+
+    // The window's thread starts the core, and may have ended by the time the game's data is there.
+    [Fact]
+    public async Task Once_started_it_does_without_the_thread_it_was_started_on()
+    {
+        using var page = new Page();
+        var thread = new WindowsThread();
+        var own = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(thread);
+        var started = page.Core.Start();
+        SynchronizationContext.SetSynchronizationContext(own);
+
+        await started;
+        await page.Core.Idle();
+
+        Assert.Equal(0, thread.Asked);
+    }
+
     // The contract has only the codes that a subject lists, also those another subject refuses it with (Page.Refused looks).
     [Fact]
     public async Task Without_a_map_or_the_games_data_a_command_is_refused_with_a_code_its_subject_lists()
@@ -255,17 +324,18 @@ public sealed class EditorCoreTests
         await page.Ask("map.open", new { path = files.Map });
 
         var scene = await page.Ask("terrain.scene", new { mode = "sd" });
-        var things = await page.Ask("terrain.things", new { mode = "sd" });
+        var things = await page.Things();
 
         Assert.Equal((17, 13), (scene.GetProperty("columns").GetInt32(), scene.GetProperty("rows").GetInt32()));
         Assert.Equal(0, scene.GetProperty("problems").GetArrayLength());
         Assert.Equal("sd", Text(scene, "mode"));
-        Assert.Contains(things.EnumerateArray(), thing => Text(thing, "kind") == "startLocation");
+        Assert.Contains(things, thing => Text(thing.Look, "kind") == "startLocation");
+        Assert.Equal((await page.Ask("terrain.things", new { mode = "sd" })).GetRawText(), Encoding.UTF8.GetString((await File("things", scene))!.Bytes));
         var ground = await Ground(scene);
         Assert.Equal([0, 0, 17, 13], Enumerable.Range(0, 4).Select(at => BitConverter.ToInt32(ground!.Bytes, at * 4)));
         Assert.Equal(64 * 48 + 8, (await page.Core.File("/terrain/pathing", ""))!.Bytes.Length);
 
-        // The grounds of the last few scenes are kept, and each scene has a number of its own.
+        // The files of the last few scenes are kept, and each scene has a number of its own.
         var second = await page.Ask("terrain.scene", new { mode = "de" });
         Assert.NotNull(await Ground(scene));
         for (var i = 0; i < 3; i++)
@@ -274,10 +344,12 @@ public sealed class EditorCoreTests
         }
 
         Assert.Null(await Ground(scene));
+        Assert.Null(await File("things", scene));
         Assert.NotEqual(scene.GetProperty("ground").GetInt32(), second.GetProperty("ground").GetInt32());
 
-        Task<Bridge.PageFile?> Ground(JsonElement of) =>
-            page.Core.File("/terrain/ground", "?number=" + of.GetProperty("ground").GetInt32());
+        Task<Bridge.PageFile?> Ground(JsonElement of) => File("ground", of);
+        Task<Bridge.PageFile?> File(string name, JsonElement of) =>
+            page.Core.File("/terrain/" + name, "?number=" + of.GetProperty("ground").GetInt32());
     }
 
     [InstallFact]
@@ -304,11 +376,11 @@ public sealed class EditorCoreTests
         using var page = new Page();
         await page.Core.Start();
         await page.Ask("map.open", new { path = files.Map });
-        var number = (await page.Ask("terrain.things", new { mode = "sd" }))[0].GetProperty("number").GetInt32();
+        var number = (await page.Things())[0].Number;
 
         Assert.Equal("badRequest", await page.Refused("terrain.setProperties", new { numbers = new[] { number }, values = new { x = 1e39 } }));
 
-        Assert.NotEqual(0, (await page.Ask("terrain.things", new { mode = "sd" })).GetArrayLength());
+        Assert.NotEmpty(await page.Things());
     }
 
     [Fact]
@@ -528,8 +600,7 @@ public sealed class EditorCoreTests
         using var page = new Page(Page.OfInstall);
         await page.Core.Start();
         await page.Ask("map.open", new { path = files.Map });
-        var things = (await page.Ask("terrain.things", new { mode = "sd" })).EnumerateArray().ToList();
-        var number = things.First(thing => Text(thing, "kind") == "destructable").GetProperty("number").GetInt32();
+        var number = (await page.Things()).First(thing => Text(thing.Look, "kind") == "destructable").Number;
         var tree = Text((await page.Ask("terrain.properties", new { numbers = new[] { number } })).GetProperty("shown"), "ref")!;
         Assert.False(IsScripts(files.Map, tree));
 
@@ -578,7 +649,10 @@ public sealed class EditorCoreTests
         var subjects = page.Core.Subjects;
 
         Assert.Equal(
-            ["settings", "window", "gameData", "assets", "map", "newMap", "objects", "terrain", "light", "triggers", "terminal", "play"],
+            [
+                "settings", "window", "gameData", "assets", "map", "newMap", "objects", "terrain", "light", "imports", "sounds", "triggers",
+                "ai", "terminal", "play",
+            ],
             subjects.Select(subject => subject.Name));
         var codes = subjects.SelectMany(subject => subject.Errors).Distinct()
             .Append(typeof(Bridge.MessageError))
@@ -610,5 +684,19 @@ public sealed class EditorCoreTests
     {
         var part = state.GetProperty("parts").GetProperty("objects");
         return (part.GetProperty("version").GetInt32(), part.GetProperty("changes").GetInt32());
+    }
+
+    /// <summary>What a window's thread is to what it awaits. It counts how often it is asked to go on.</summary>
+    private sealed class WindowsThread : SynchronizationContext
+    {
+        private int _asked;
+
+        public int Asked => _asked;
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            Interlocked.Increment(ref _asked);
+            base.Post(d, state);
+        }
     }
 }

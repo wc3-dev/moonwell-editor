@@ -4,7 +4,7 @@ import { flushSync } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
 import { settings } from "../settings/index.ts";
-import { type Answers, game, press, showWindow } from "./testing.ts";
+import { type Answers, game, showWindow } from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -16,29 +16,28 @@ describe("the start page", () => {
   it("names the editor and its version", async () => {
     await showWindow();
     expect(screen.getByRole("heading", { level: 1, name: "Moonwell Editor" })).toBeTruthy();
-    expect(screen.getByText("Edit Warcraft III: Reforged maps · 1.2.3")).toBeTruthy();
+    expect(screen.getByText("Moonwell Editor 1.2.3")).toBeTruthy();
   });
 
   it("opens a map folder or a map archive", async () => {
     const { asked } = await showWindow({ "map.ask": () => answered(null) });
-    await fireEvent.click(button("Open map folder…"));
-    await fireEvent.click(button("Open map archive…"));
+    await fireEvent.click(button("Open Folder…"));
+    await fireEvent.click(button("Open Map…"));
     expect(asked("map.ask")).toEqual([{ archive: false }, { archive: true }]);
   });
 
-  it("opens the settings and the command palette, and shows their keys", async () => {
-    await showWindow(
-      {},
-      { settings: '{"editor.alphaNotice": false}', hotkeys: '{"settings": ["F9"]}' },
-    );
-    expect(button("Settings…").textContent).toContain("F9");
-    await fireEvent.click(button("Settings…"));
-    await screen.findByRole("dialog", { name: "Settings" });
-    await press("Escape");
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(button("All commands…").textContent).toContain("Ctrl Shift P");
-    await fireEvent.click(button("All commands…"));
-    await screen.findByPlaceholderText("Type a command…");
+  it("shows the keys of what it opens, the user's own too", async () => {
+    await showWindow({}, { hotkeys: '{"newMap": ["F9"]}' });
+    const tiles = within(screen.getByRole("group", { name: "Start", hidden: true }));
+    expect(
+      tiles
+        .getAllByRole("button", { hidden: true })
+        .map((tile) => [tile.ariaLabel, tile.querySelector("kbd")?.textContent]),
+    ).toEqual([
+      ["New Map…", "F9"],
+      ["Open Map…", "Ctrl O"],
+      ["Open Folder…", "Ctrl Shift O"],
+    ]);
   });
 
   it("asks for the game's folder when it is not found, and the maps wait for it", async () => {
@@ -48,7 +47,7 @@ describe("the start page", () => {
       "settings.recentMaps": () => answered([{ path: "D:\\Maps\\Arena", found: true }]),
     });
     await screen.findByText(/could not find the game/);
-    expect(button("Open map folder…").disabled).toBe(true);
+    expect(button("Open Folder…").disabled).toBe(true);
     expect(
       ((await screen.findByRole("button", { name: "Arena" })) as HTMLButtonElement).disabled,
     ).toBe(true);
@@ -59,7 +58,7 @@ describe("the start page", () => {
     expect(screen.queryByRole("button", { name: chooseGame })).toBeNull();
 
     core.tell({ event: "gameData.changed", payload: { ...game, version: 3 } });
-    await waitFor(() => expect(button("Open map folder…").disabled).toBe(false));
+    await waitFor(() => expect(button("Open Folder…").disabled).toBe(false));
     expect(button("Arena").disabled).toBe(false);
     expect(screen.queryByText("Loading Warcraft III: Reforged data…")).toBeNull();
   });
@@ -99,7 +98,7 @@ describe("the recent maps", () => {
       "listitem",
     );
     expect(
-      items.map((item) => within(item).getAllByRole("button")[0]?.textContent?.trim()),
+      items.map((item) => within(item).getAllByRole("button")[0]?.getAttribute("aria-label")),
     ).toEqual(["Arena", "Troll Valley.w3x"]);
     expect(items.every((item) => within(item).queryByText("D:\\Maps"))).toBe(true);
   });

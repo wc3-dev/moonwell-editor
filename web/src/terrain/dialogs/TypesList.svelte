@@ -4,7 +4,15 @@ import ArrowDown from "@lucide/svelte/icons/arrow-down";
 import ArrowUp from "@lucide/svelte/icons/arrow-up";
 import X from "@lucide/svelte/icons/x";
 import type { TilesetPlan, TilesetView } from "../../bridge/index.ts";
-import { IconButton, Section, Select, TilePicture, t } from "../../controls/index.ts";
+import {
+  Badge,
+  IconButton,
+  onlyIn,
+  Section,
+  Select,
+  TilePicture,
+  t,
+} from "../../controls/index.ts";
 import { iconAddress } from "../../lists/index.ts";
 import { addable, added, moved, type TypeList, takenOff, typesOf } from "./tilesetPlan.ts";
 
@@ -43,8 +51,9 @@ const add = $derived(isTiles ? t("terrain.tileset.addTile") : t("terrain.tileset
             style:background="url('{iconAddress(type?.texture ?? "")}') 0 0 / cover no-repeat"
           ></span>
         {/if}
-        <span class="min-w-0 flex-1 truncate" title={id}>{type?.name ?? id}</span>
-        <span class="mr-1 font-mono text-mono text-faint" title={t("terrain.tileset.corners")}>
+        <span class="min-w-0 truncate" title={id}>{type?.name ?? id}</span>
+        <Badge text={onlyIn(type?.modes ?? [])} />
+        <span class="mr-1 ml-auto font-mono text-mono text-faint" title={t("terrain.tileset.corners")}>
           {corners.get(id) ?? 0}
         </span>
         <IconButton

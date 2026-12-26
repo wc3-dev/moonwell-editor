@@ -29,12 +29,11 @@ export function console(shell: Shell): Console {
         menu: "view.8",
         run: terminals.toggleOpen,
       },
-      // World Editor's key.
+      // World Editor's key. The top bar has a button for it, and the menus have none (mdlsvensson, 2026-12-26).
       {
         id: "play",
         name: t("command.play"),
         keys: ["Ctrl+F9"],
-        menu: "map.4",
         ready: () => shell.map !== null && !play.starting,
         run: play.start,
       },
@@ -42,7 +41,6 @@ export function console(shell: Shell): Console {
         id: "stopGame",
         name: t("command.stopGame"),
         keys: [],
-        menu: "map.4",
         ready: () => play.running,
         run: play.stop,
       },

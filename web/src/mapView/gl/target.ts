@@ -5,7 +5,7 @@
  * (occlusion.ts) and the fog (fogPass.ts). So nothing has to be drawn twice for them; WebGL2 does not hand out the canvas's own.
  */
 import { blendsLight, canvasFormat, inLight } from "./canvas.ts";
-import { fullScreen, program } from "./program.ts";
+import { fullScreen, program, type Shaders, shaders } from "./program.ts";
 
 /** The most samples a pixel has. */
 const mostSamples = 4;
@@ -32,6 +32,11 @@ void main() {
   color = vec4(rgb, 1.0); // what blends leaves it see-through, and the page would show through
 }`;
 
+const sources = {
+  showing: shaders(fullScreen, toCanvas),
+  fading: shaders(fullScreen, asDrawn),
+};
+
 type Showing = {
   program: WebGLProgram;
   drawn: WebGLUniformLocation | null;
@@ -39,13 +44,23 @@ type Showing = {
   nothing: WebGLVertexArrayObject;
 };
 
-function makeShowing(gl: WebGL2RenderingContext, fragment: string): Showing {
-  const made = program(gl, fullScreen, fragment);
+function makeShowing(gl: WebGL2RenderingContext, sources: Shaders): Showing {
+  const made = program(gl, sources);
   return {
     program: made,
     drawn: gl.getUniformLocation(made, "drawn"),
     nothing: gl.createVertexArray(),
   };
+}
+
+/** Ends once the card has done all it was given so far, or the context is lost. */
+async function drawnSoFar(gl: WebGL2RenderingContext): Promise<void> {
+  const mark = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!mark) return;
+  gl.flush();
+  do await new Promise((resolve) => setTimeout(resolve, 5));
+  while (gl.clientWaitSync(mark, 0, 0) === gl.TIMEOUT_EXPIRED);
+  gl.deleteSync(mark);
 }
 
 export class Target {
@@ -120,7 +135,7 @@ export class Target {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, ...this.size);
     gl.disable(gl.BLEND);
-    this.showing ??= makeShowing(gl, toCanvas);
+    this.showing ??= makeShowing(gl, sources.showing);
     this.lay(this.showing);
   }
 
@@ -131,7 +146,7 @@ export class Target {
     gl.enable(gl.BLEND);
     gl.blendColor(0, 0, 0, 1 - strength);
     gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
-    this.fading ??= makeShowing(gl, asDrawn);
+    this.fading ??= makeShowing(gl, sources.fading);
     this.lay(this.fading);
     gl.disable(gl.BLEND);
   }
@@ -150,15 +165,27 @@ export class Target {
     gl.enable(gl.DEPTH_TEST);
   }
 
-  /** Its colours, four bytes a pixel, the bottom row first. */
-  pixels(): Uint8Array {
+  /**
+   * Its colours as they are now, four bytes a pixel, the bottom row first. They come once the card has drawn them, which can be
+   * a while when it has much to do; the page goes on meanwhile.
+   */
+  async pixels(): Promise<Uint8Array> {
     const { gl } = this;
     const [width, height] = this.size;
     const pixels = new Uint8Array(width * height * 4);
+    const buffer = gl.createBuffer();
     this.copyColor();
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.colorOnly);
-    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, pixels.length, gl.STREAM_READ);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    await drawnSoFar(gl);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.deleteBuffer(buffer);
     return pixels;
   }
 
@@ -221,9 +248,6 @@ export class Target {
     const { gl } = this;
     this.drop();
     for (const frame of [this.drawn, this.colorOnly, this.shape]) gl.deleteFramebuffer(frame);
-    for (const made of [this.showing, this.fading]) {
-      gl.deleteVertexArray(made?.nothing ?? null);
-      gl.deleteProgram(made?.program ?? null);
-    }
+    for (const made of [this.showing, this.fading]) gl.deleteVertexArray(made?.nothing ?? null);
   }
 }

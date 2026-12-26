@@ -2,9 +2,11 @@ using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
+using MoonwellEditor.Sounds;
 using MoonwellEditor.Triggers;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
@@ -21,19 +23,25 @@ namespace MoonwellEditor.MapTriggers.Tests;
 /// </summary>
 internal sealed class EditedMap : IDisposable
 {
-    private static readonly GameFunctions Functions = new(() => TestGame.Install, path => TestGame.Files.File(path, GraphicsMode.Sd));
+    private static readonly GameFunctions Functions =
+        new(() => TestGame.Install, () => new TriggerCatalog(path => TestGame.Files.File(path, GraphicsMode.Sd)));
+
+    private static readonly Lazy<GameSounds> InstallSounds = new(() => new GameSounds(TestGame.Files));
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "MoonwellEditor.Tests", "maps", Guid.NewGuid().ToString("N"));
     private readonly Changes _changes = new();
     private readonly GameData _game;
+    private readonly GameSounds _sounds;
     private readonly Func<GameFunctions> _functions;
 
     private EditedMap(string name, Action<string> make, bool install = true, Func<string, byte[]?>? functions = null)
     {
         _game = install ? TestGame.Install : TestGame.Export;
+        _sounds = install ? InstallSounds.Value : new GameSounds(new NoGameFiles());
         _functions = install
             ? () => Functions
-            : () => new GameFunctions(() => TestGame.Export, functions ?? (_ => "[TriggerCategories]\n"u8.ToArray()));
+            : () => new GameFunctions(
+                () => TestGame.Export, () => new TriggerCatalog(functions ?? (_ => "[TriggerCategories]\n"u8.ToArray())));
         Directory.CreateDirectory(_folder);
         Location = Path.Combine(_folder, name);
         make(Location);
@@ -45,6 +53,9 @@ internal sealed class EditedMap : IDisposable
 
     /// <summary>The open map.</summary>
     public OpenMap Map { get; private set; }
+
+    /// <summary>Its sounds.</summary>
+    public SoundPart Sounds => Map.Part<SoundPart>();
 
     /// <summary>Its triggers.</summary>
     public TriggersPart Triggers => Map.Part<TriggersPart>();
@@ -150,6 +161,9 @@ internal sealed class EditedMap : IDisposable
     public void Doodads(Action<List<DoodadData>> change) =>
         Change(MapDoodads.FileName, r => r.ReadMapDoodads(), (w, v) => w.Write(v), v => change(v.Doodads));
 
+    /// <summary>Has the next save put a file into the map, as an import does.</summary>
+    public void PutFile(string name, byte[] bytes) => _changes.Files[name] = bytes;
+
     /// <summary>Gives the last region another name in one edit, as the terrain tools do.</summary>
     public void RenameRegion(string name) =>
         Rename(MapRegions.FileName, () =>
@@ -202,7 +216,7 @@ internal sealed class EditedMap : IDisposable
     }
 
     private OpenMap Opened() => new(MapStore.Open(Location), map =>
-        [new ObjectsPart(map, _game), map.Strings, _changes, new TriggersPart(map, _game, _functions())]);
+        [new ObjectsPart(map, _game), map.Strings, _changes, new SoundPart(map, _sounds), new TriggersPart(map, _game, _sounds, _functions())]);
 
     private void Rename(string file, Func<(string Before, string Now)> rename) => Map.Do(_changes, edit =>
     {

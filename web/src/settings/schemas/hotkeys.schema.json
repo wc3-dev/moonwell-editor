@@ -15,7 +15,15 @@
         "type": "string"
       },
       "default": ["Ctrl+S"],
-      "description": "Save the map"
+      "description": "Save Map"
+    },
+    "saveAs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+S"],
+      "description": "Save Map As"
     },
     "undo": {
       "type": "array",
@@ -199,7 +207,7 @@
         "type": "string"
       },
       "default": ["Ctrl+A"],
-      "description": "Choose everything on the map"
+      "description": "Choose everything"
     },
     "placeMore": {
       "type": "array",
@@ -431,7 +439,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Map size and playable area"
+      "description": "Map Size"
     },
     "mapTileset": {
       "type": "array",
@@ -439,23 +447,15 @@
         "type": "string"
       },
       "default": [],
-      "description": "The map's tileset"
+      "description": "Modify Tileset"
     },
-    "replaceTiles": {
+    "findReplace": {
       "type": "array",
       "items": {
         "type": "string"
       },
       "default": [],
-      "description": "Replace tiles or cliffs"
-    },
-    "replaceThings": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "default": [],
-      "description": "Replace things on the map"
+      "description": "Find and Replace"
     },
     "mapHeights": {
       "type": "array",
@@ -487,7 +487,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Make the minimap picture anew"
+      "description": "Update Minimap"
     },
     "play": {
       "type": "array",
@@ -665,6 +665,86 @@
       "default": ["Ctrl+Shift+I"],
       "description": "Have the trigger selected be on when the game starts, or not"
     },
+    "useAsSound": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+U"],
+      "description": "Make a sound of the file selected"
+    },
+    "useAsMusic": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+M"],
+      "description": "Make music of the file selected"
+    },
+    "playSound": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Space"],
+      "description": "Play the sound selected, or stop it"
+    },
+    "openAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Open an AI file"
+    },
+    "addAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Add the AI to the map"
+    },
+    "copyAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Save a copy of the AI"
+    },
+    "exportAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Export the AI's script"
+    },
+    "duplicateLine": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+D"],
+      "description": "Duplicate the lines selected"
+    },
+    "lineUp": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+ArrowUp"],
+      "description": "Move the lines selected up"
+    },
+    "lineDown": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+ArrowDown"],
+      "description": "Move the lines selected down"
+    },
     "filterFields": {
       "type": "array",
       "items": {
@@ -689,6 +769,46 @@
       "default": ["Ctrl+R"],
       "description": "Put the field selected back to the standard"
     },
+    "importFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+I"],
+      "description": "Import files"
+    },
+    "importFolder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+I"],
+      "description": "Import a folder"
+    },
+    "replaceFile": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Replace the file"
+    },
+    "exportFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+E"],
+      "description": "Export the files chosen"
+    },
+    "filterFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+F"],
+      "description": "Filter the files"
+    },
     "back": {
       "type": "array",
       "items": {
@@ -711,7 +831,7 @@
         "type": "string"
       },
       "default": ["F10"],
-      "description": "Open the settings"
+      "description": "Preferences"
     },
     "commandPalette": {
       "type": "array",
@@ -743,15 +863,7 @@
         "type": "string"
       },
       "default": ["Ctrl+N"],
-      "description": "New map"
-    },
-    "openFolder": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      },
-      "default": [],
-      "description": "Open a map folder"
+      "description": "New Map"
     },
     "openArchive": {
       "type": "array",
@@ -759,7 +871,15 @@
         "type": "string"
       },
       "default": ["Ctrl+O"],
-      "description": "Open a map archive (.w3x, .w3m)"
+      "description": "Open Map"
+    },
+    "openFolder": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+O"],
+      "description": "Open Folder"
     },
     "reload": {
       "type": "array",
@@ -767,7 +887,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Reload the map from disk"
+      "description": "Reload Map from Disk"
     },
     "about": {
       "type": "array",
@@ -801,6 +921,14 @@
       "default": ["F6"],
       "description": "Show the Object Editor"
     },
+    "showSounds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F5"],
+      "description": "Show the Sound Editor"
+    },
     "showScripts": {
       "type": "array",
       "items": {
@@ -808,6 +936,22 @@
       },
       "default": [],
       "description": "Show the Script Editor"
+    },
+    "showFiles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F12"],
+      "description": "Show the Files"
+    },
+    "showAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F8"],
+      "description": "Show the AI Editor"
     },
     "showDetails": {
       "type": "array",
@@ -895,7 +1039,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Clear the field filters"
+      "description": "Clear the filters"
     },
     "collapseAll": {
       "type": "array",

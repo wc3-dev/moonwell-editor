@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   address,
+  bytes,
   connect,
   errorText,
   isRefusal,
@@ -8,8 +9,10 @@ import {
   onLost,
   onWaiting,
   part,
+  read,
   tell,
 } from "./bridge.ts";
+import { readGameFile } from "./gameFiles.ts";
 import { answered, FakeCore, refused } from "./testing.ts";
 
 const map = part("map");
@@ -21,6 +24,7 @@ function silent() {
   let receive: (text: string) => void = () => {};
   connect({
     files: "http://core",
+    read: async () => null,
     send: (text) => sent.push(JSON.parse(text)),
     listen: (listener) => {
       receive = listener;
@@ -169,6 +173,43 @@ describe("a lost connection", () => {
     await expect(map.redo()).rejects.toThrow(/lost/);
     expect(core.names).toEqual(["map.undo"]);
     expect(told).toBe(1);
+  });
+});
+
+describe("a file", () => {
+  const icon = { file: "/assets/icon", query: "?path=a.blp", type: "", bytes: "AQID" };
+
+  it("is what is made of its bytes, or a copy of them", async () => {
+    connect(new FakeCore(() => undefined, [icon]));
+
+    const args = { path: "a.blp" };
+    expect(await read("assets", "icon", args, (bytes) => bytes.length)).toBe(3);
+    expect(new Uint8Array(await bytes("assets", "icon", args))).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it("that the core does not have is none, and an error where it must be there", async () => {
+    connect(new FakeCore(() => undefined));
+
+    expect(await read("assets", "icon", { path: "b.blp" }, () => 1)).toBeNull();
+    await expect(bytes("assets", "icon", { path: "b.blp" })).rejects.toThrow("assets/icon");
+  });
+
+  it("is asked for as a mode and a tileset have it, a short one first and the whole of it last", async () => {
+    const core = new FakeCore(() => undefined);
+    const reads = vi.spyOn(core, "read");
+    connect(core);
+    const { signal } = new AbortController();
+
+    const use = () => 1;
+    await readGameFile("A b.dds", { mode: "de", tileset: "L" }, use, { side: 256, signal });
+    await readGameFile("A b.dds", { mode: "de", tileset: "L" }, use, { later: true });
+    await readGameFile("A.mdx", { mode: "sd", tileset: null }, use);
+
+    expect(reads.mock.calls.map(([address, , when]) => [address, when])).toEqual([
+      ["/assets/file?path=A+b.dds&mode=de&tileset=L&side=256", { signal, turn: "first" }],
+      ["/assets/file?path=A+b.dds&mode=de&tileset=L", { signal: undefined, turn: "later" }],
+      ["/assets/file?path=A.mdx&mode=sd", { signal: undefined, turn: undefined }],
+    ]);
   });
 });
 

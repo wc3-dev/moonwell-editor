@@ -3,10 +3,9 @@
 import type { ObjectLists } from "../../lists/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import BoundsDialog from "./BoundsDialog.svelte";
+import FindReplaceDialog from "./FindReplaceDialog.svelte";
 import HeightsDialog from "./HeightsDialog.svelte";
 import LightFileDialog from "./LightFileDialog.svelte";
-import ReplaceThingsDialog from "./ReplaceThingsDialog.svelte";
-import ReplaceTilesDialog from "./ReplaceTilesDialog.svelte";
 import TilesetDialog from "./TilesetDialog.svelte";
 
 let { editor, lists }: { editor: TerrainEditor; lists: ObjectLists } = $props();
@@ -23,9 +22,7 @@ const onclose = () => {
   <HeightsDialog {editor} {onclose} />
 {:else if dialog === "tileset"}
   <TilesetDialog {editor} {onclose} />
-{:else if dialog === "replaceTiles"}
-  <ReplaceTilesDialog {editor} {onclose} />
-{:else if dialog === "replaceThings"}
-  <ReplaceThingsDialog {editor} {lists} {onclose} />
+{:else if dialog === "findReplace"}
+  <FindReplaceDialog {editor} {lists} {onclose} />
 {/if}
 {#if editor.light.asks}<LightFileDialog light={editor.light} asks={editor.light.asks} />{/if}

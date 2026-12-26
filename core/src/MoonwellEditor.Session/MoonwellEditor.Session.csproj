@@ -6,4 +6,12 @@
     <ProjectReference Include="..\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Moonwell.GameData" Version="$(MoonwellVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Alias="ObjectKind" Include="Moonwell.GameData.Kind" />
+  </ItemGroup>
+
 </Project>

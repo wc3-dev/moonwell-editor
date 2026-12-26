@@ -16,6 +16,9 @@ public sealed class MapSubject(
     private readonly Event<MapState> _changed = new("changed");
     private OpenMap? _map;
     private Func<string?>? _startup = startup;
+
+    // The map to open first while it is read ahead, until another is open.
+    private Ahead? _ahead;
     private int _version;
 
     /// <summary>Raised after another map was opened, or the open one was read again, on the thread it ran on.</summary>
@@ -27,6 +30,12 @@ public sealed class MapSubject(
     /// <summary>The open map; null until one is opened. It may be asked for on any thread.</summary>
     public OpenMap? Current => Volatile.Read(ref _map);
 
+    /// <summary>
+    /// The map whose files count: the open one, and until there is one that which <see cref="ReadAhead"/> read. It may be asked for
+    /// on any thread.
+    /// </summary>
+    public OpenMap? Nearest => Current ?? Volatile.Read(ref _ahead)?.Map;
+
     /// <inheritdoc/>
     public override IReadOnlyList<Command> Commands =>
     [
@@ -37,6 +46,7 @@ public sealed class MapSubject(
         Command.Of("undo", () => Need().Undo()),
         Command.Of("redo", () => Need().Redo()),
         Command.Of("save", () => Need().Save()),
+        Command.OfNullable<SaveAsArgs, SavedAs>("saveAs", args => SaveAs(args.Path)),
         Command.Of<ReloadArgs, MapInfo>("reload", args => Reload(args.Discard)),
     ];
 
@@ -61,18 +71,40 @@ public sealed class MapSubject(
     public MapInfo Open(string path, bool discard)
     {
         RefuseUnsaved(discard, () => Texts.Get("error.unsavedOpen"));
-        IMapStore store;
-        try
+        _ahead?.Done.Wait();
+        return Use(_ahead is { Map: { } map } ahead && ahead.Path == path && ahead.Stamp == StampOf(map.Store)
+            ? map
+            : Read(StoreAt(path)));
+    }
+
+    /// <summary>
+    /// Reads the map to open first before a page asks for it, as the page takes about as long to load. It returns at once: the map
+    /// is read beside the messages, none of which reaches it before <see cref="Open"/>, and that waits for it. One that cannot be
+    /// read is left: the page is told why once it opens it.
+    /// </summary>
+    /// <param name="prepare">Makes ready of the map what will be asked of it. It must not throw.</param>
+    public void ReadAhead(Action<OpenMap> prepare)
+    {
+        if (Current != null || _startup?.Invoke() is not { } path)
         {
-            store = MapStore.Open(path);
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
-            or MapArchiveException or ArgumentException or NotSupportedException)
-        {
-            throw new RefusedException(MapError.MapFile, e.Message, e);
+            return;
         }
 
-        return Use(store);
+        var ahead = new Ahead(path);
+        Volatile.Write(ref _ahead, ahead);
+        ahead.Done = Task.Run(() =>
+        {
+            try
+            {
+                var store = StoreAt(path);
+                ahead.Stamp = StampOf(store);
+                prepare(ahead.Map = Read(store));
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                // As above.
+            }
+        });
     }
 
     /// <summary>Reads the open map again: the edits that were not saved are dropped, and so is the undo history.</summary>
@@ -83,15 +115,93 @@ public sealed class MapSubject(
     {
         var map = Need();
         RefuseUnsaved(discard, () => Texts.Get("error.unsavedReload"));
-        return Use(map.Store);
+        return Use(Read(map.Store));
     }
 
-    // The new map is made before the old one is dropped, so one that cannot be read leaves the old one open.
-    private MapInfo Use(IMapStore store)
+    // The other map is read as any that is opened, so the undo history ends here. Null when the user did not say where it goes.
+    private SavedAs? SaveAs(string? typed)
     {
-        var map = new OpenMap(store, parts, () => ++_version);
+        var map = Need();
+        if (PlaceFor(map.Store, typed) is not { } place)
+        {
+            return null;
+        }
+
+        if (IsAt(map.Store, place))
+        {
+            return new SavedAs(InfoOf(map), map.Save().Note);
+        }
+
+        var note = map.SaveAs(place);
+        return new SavedAs(Use(Read(StoreAt(place.Path))), note);
+    }
+
+    // Windows asks before a map is replaced, by the name the user gave it. Where the user types the path, none is.
+    private MapPlace? PlaceFor(IMapStore store, string? typed)
+    {
+        MapPlace? asked = null;
+        MapPlace place;
+        if (typed == null)
+        {
+            asked = Window.AskNewMap(Texts.Get("choose.saveAs"), new MapPlace(store.Path, !store.IsArchive));
+            if (asked == null)
+            {
+                return null;
+            }
+
+            place = asked.Named();
+        }
+        else
+        {
+            place = new MapPlace(MapFiles.OnDisk(() => FullPath(typed)), !store.IsArchive).Named();
+        }
+
+        return place != asked && !IsAt(store, place) && Path.Exists(place.Path)
+            ? throw new RefusedException(MapError.PlaceTaken, Texts.Get("map.taken", ("path", place.Path)))
+            : place;
+    }
+
+    private static string FullPath(string typed)
+    {
+        try
+        {
+            return Path.GetFullPath(typed);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException)
+        {
+            throw new IOException(e.Message, e);
+        }
+    }
+
+    private static bool IsAt(IMapStore store, MapPlace place) =>
+        place.Folder != store.IsArchive && PlainPath(place.Path).Equals(PlainPath(store.Path), StringComparison.OrdinalIgnoreCase);
+
+    private static string PlainPath(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+
+    private static IMapStore StoreAt(string path)
+    {
+        try
+        {
+            return MapStore.Open(path);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException
+            or MapArchiveException or ArgumentException or NotSupportedException)
+        {
+            throw new RefusedException(MapError.MapFile, e.Message, e);
+        }
+    }
+
+    // An archive has one for all its files. In a folder this is the one that World Editor always writes.
+    private static string StampOf(IMapStore store) => store.Stamp("war3map.w3i");
+
+    // The new map is made before the old one is dropped, so one that cannot be read leaves the old one open.
+    private OpenMap Read(IMapStore store) => new(store, parts, () => ++_version);
+
+    private MapInfo Use(OpenMap map)
+    {
         map.Changed += () => Tell(map);
         Volatile.Write(ref _map, map);
+        Volatile.Write(ref _ahead, null);
         Opened?.Invoke();
         Tell(map);
         return InfoOf(map);
@@ -112,17 +222,10 @@ public sealed class MapSubject(
         }
     }
 
-    private string? Ask(bool archive)
-    {
-        if (dialogs == null)
-        {
-            throw new RefusedException(DialogError.NoDialogs, Texts.Get("choose.noDialogs"));
-        }
+    private IDialogs Window => dialogs ?? throw new RefusedException(DialogError.NoDialogs, Texts.Get("choose.noDialogs"));
 
-        return archive
-            ? dialogs.AskArchive(Texts.Get("choose.archive"))
-            : dialogs.AskFolder(Texts.Get("choose.folder"));
-    }
+    private string? Ask(bool archive) =>
+        archive ? Window.AskArchive(Texts.Get("choose.archive")) : Window.AskFolder(Texts.Get("choose.folder"));
 
     // Given once, so a page that is loaded again does not open it again.
     private string? TakeStartup()
@@ -145,6 +248,27 @@ public sealed class MapSubject(
             options,
             map.Problems);
     }
+
+    // A map that is read before it is asked for.
+    private sealed class Ahead(string path)
+    {
+        private volatile OpenMap? _map;
+
+        // The path it is asked for by.
+        public string Path { get; } = path;
+
+        // Its stamp before it was read.
+        public string? Stamp { get; set; }
+
+        // The map once it is read; null for one that cannot be.
+        public OpenMap? Map
+        {
+            get => _map;
+            set => _map = value;
+        }
+
+        public Task Done { get; set; } = Task.CompletedTask;
+    }
 }
 
 /// <summary>What <c>map.open</c> takes.</summary>
@@ -155,6 +279,17 @@ public sealed record OpenArgs(string Path, bool Discard = false);
 /// <summary>What <c>map.ask</c> takes.</summary>
 /// <param name="Archive">True to ask for an archive, false for a folder.</param>
 public sealed record AskArgs(bool Archive);
+
+/// <summary>What <c>map.saveAs</c> takes.</summary>
+/// <param name="Path">
+/// Where the map goes, for a page with no window to ask in; null to ask the user. It is kept as the open one is, as an archive or a folder.
+/// </param>
+public sealed record SaveAsArgs(string? Path = null);
+
+/// <summary>The map that another was saved as, which is open now in its place.</summary>
+/// <param name="Map">It, as <c>map.open</c> gives it.</param>
+/// <param name="Note">What the user should know about the save, as that of <c>map.save</c>; empty for nothing.</param>
+public sealed record SavedAs(MapInfo Map, string Note);
 
 /// <summary>What <c>map.reload</c> takes.</summary>
 /// <param name="Discard">True to drop its unsaved edits.</param>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutPieces, ddsInfo, decodedImage, isClear } from "./textures.ts";
+import { cutPieces, ddsInfo, decodedImage, isClear, isShort } from "./textures.ts";
 
 /** A DDS file's header with room for its largest image, as Lords_Dirt.dds has it: 512 by 256 DXT5. */
 function dds(width: number, height: number, fourCC: string, mipmaps = 1): Uint8Array<ArrayBuffer> {
@@ -48,6 +48,26 @@ describe("ddsInfo", () => {
     ]);
   });
 
+  // 512 by 256 in DXT1 with all its ten images, as the core gives it with those up to 128 alone.
+  it("finds the images of a file whose largest are left out", () => {
+    const sizes = [512, 256, 128, 64, 32, 16, 8, 4, 2, 1].map((side) => {
+      const blocks = (length: number) => Math.ceil(Math.max(length, 1) / 4);
+      return blocks(side) * blocks(side / 2) * 8;
+    });
+    const sum = (list: number[]) => list.reduce((all, each) => all + each, 0);
+    const whole = dds(512, 256, "DXT1", 10).slice(0, 128 + sum(sizes));
+    const file = new Uint8Array(128 + sum(sizes.slice(2)));
+    file.set(whole.subarray(0, 128));
+
+    const info = ddsInfo(file);
+
+    expect([isShort(file), isShort(whole)]).toEqual([true, false]);
+    expect(info?.images).toHaveLength(8);
+    expect(info?.images[0]).toEqual({ offset: 128, length: sizes[2], width: 128, height: 64 });
+    expect(info?.images[1]?.offset).toBe(128 + (sizes[2] ?? 0));
+    expect([info?.width, info?.height]).toEqual([512, 256]);
+  });
+
   it("is null for bytes that are not a DDS", () => {
     expect(ddsInfo(new Uint8Array([66, 76, 80, 49, 0, 0, 0, 0]))).toBeNull();
   });
@@ -84,7 +104,7 @@ describe("decodedImage", () => {
   it("decodes an ATI2 normal map as a graphics card samples it: red and green, blue 0", () => {
     const file = dds(4, 4, "ATI2");
     file.set([200, 200, 0, 0, 0, 0, 0, 0, 50, 50, 0, 0, 0, 0, 0, 0], 128);
-    const image = decodedImage(file.buffer);
+    const image = decodedImage(file);
     expect(image?.width).toBe(4);
     expect(image?.height).toBe(4);
     expect(Array.from(image?.data ?? [])).toEqual(new Array(16).fill([200, 50, 0, 0]).flat());
@@ -93,13 +113,11 @@ describe("decodedImage", () => {
   it("decodes a DXT1 image", () => {
     const file = dds(4, 4, "DXT1");
     file.set([0x00, 0xf8, 0, 0, 0, 0, 0, 0], 128); // red all over
-    expect(Array.from(decodedImage(file.buffer)?.data.subarray(0, 4) ?? [])).toEqual([
-      255, 0, 0, 255,
-    ]);
+    expect(Array.from(decodedImage(file)?.data.subarray(0, 4) ?? [])).toEqual([255, 0, 0, 255]);
   });
 
   it("is null for bytes that are no image it reads", () => {
-    expect(decodedImage(new Uint8Array([1, 2, 3, 4]).buffer)).toBeNull();
+    expect(decodedImage(new Uint8Array([1, 2, 3, 4]))).toBeNull();
   });
 });
 
@@ -109,13 +127,13 @@ describe("isClear", () => {
     bytes.set(new TextEncoder().encode("DDS "), 0);
     bytes.set(new TextEncoder().encode(kind), 84);
     bytes.set(last, bytes.length - 16);
-    return bytes.buffer;
+    return bytes;
   };
 
   it("knows a texture that is see-through all over by its smallest picture", () => {
     expect(isClear(dds("DXT5"))).toBe(true);
     expect(isClear(dds("DXT5", 3, 0))).toBe(false);
     expect(isClear(dds("DXT1"))).toBe(false);
-    expect(isClear(new ArrayBuffer(4))).toBe(false);
+    expect(isClear(new Uint8Array(4))).toBe(false);
   });
 });

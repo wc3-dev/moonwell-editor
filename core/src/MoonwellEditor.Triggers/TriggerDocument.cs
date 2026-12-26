@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
@@ -137,6 +138,25 @@ public sealed class TriggerDocument
         ];
     }
 
+    /// <summary>The triggers and scripts that name things on the map, in the tree's order, also where they are switched off.</summary>
+    /// <param name="names">The names in the script.</param>
+    public IReadOnlyList<TriggerUser> Users(IReadOnlySet<string> names)
+    {
+        var inText = new Regex($@"(?<!\w)(?:{string.Join('|', names.Select(Regex.Escape))})(?!\w)", RegexOptions.CultureInvariant);
+        return
+        [
+            .. State.Live.OfType<TriggerDefinition>()
+                .Where(trigger => trigger.Functions.SelectMany(Functions.AllParameters)
+                    .Any(parameter => parameter.Type == TriggerFunctionParameterType.Variable && names.Contains(parameter.Value)))
+                .Select(trigger => new TriggerUser(trigger.Id, trigger.Name, InText: false)),
+            .. State.WithCode.Where(trigger => names.Count > 0 && inText.IsMatch(State.CodeOf(trigger.Id)))
+                .Select(trigger => new TriggerUser(trigger.Id, trigger.Name, InText: true)),
+            .. State.Root is { } root && names.Count > 0 && inText.IsMatch(ScriptText.Shown(State.HeaderCode))
+                ? [new TriggerUser(root.Id, root.Name, InText: true)]
+                : Array.Empty<TriggerUser>(),
+        ];
+    }
+
     /// <summary>
     /// Keeps a copy of a function for <see cref="TriggerEdits.Paste"/>. What happens to the trigger afterwards does not change
     /// it.
@@ -240,6 +260,47 @@ public sealed class TriggerDocument
         }
     }
 
+    /// <summary>
+    /// The texts in the triggers: those typed in as values, what variables start with, and the user's own code. A file's path can be
+    /// one, or be in one.
+    /// </summary>
+    public IEnumerable<TriggerText> AllTexts() =>
+    [
+        .. from trigger in State.Live.OfType<TriggerDefinition>()
+           from parameter in trigger.Functions.SelectMany(Functions.AllParameters)
+           where parameter.Type == TriggerFunctionParameterType.String
+           select new TriggerText(TriggerTextOf.Value, trigger.Id, trigger.Name, parameter.Value),
+        .. from variable in State.Variables
+           where variable.IsInitialized
+           select new TriggerText(TriggerTextOf.Variable, variable.Id, variable.Name, variable.InitialValue),
+        .. from trigger in State.WithCode
+           select new TriggerText(TriggerTextOf.Code, trigger.Id, trigger.Name, State.CodeOf(trigger.Id)),
+        new TriggerText(TriggerTextOf.Header, null, "", HeaderCode),
+    ];
+
     private TriggerDefinition TriggerOf(int id) =>
         State.Live.OfType<TriggerDefinition>().FirstOrDefault(trigger => trigger.Id == id) ?? throw Found.Missing();
 }
+
+/// <summary>What a text in the triggers is.</summary>
+public enum TriggerTextOf
+{
+    /// <summary>A value that was typed in.</summary>
+    Value,
+
+    /// <summary>What a variable starts with.</summary>
+    Variable,
+
+    /// <summary>The code of a trigger that is text.</summary>
+    Code,
+
+    /// <summary>The map's own script.</summary>
+    Header,
+}
+
+/// <summary>A text in the triggers.</summary>
+/// <param name="Of">What it is.</param>
+/// <param name="Id">The trigger or the variable it is of.</param>
+/// <param name="Name">That one's name.</param>
+/// <param name="Text">The text.</param>
+public sealed record TriggerText(TriggerTextOf Of, int? Id, string Name, string Text);

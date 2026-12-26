@@ -16,7 +16,7 @@ import {
   setPosedFrame,
   setPosedModel,
 } from "./posed.ts";
-import { program } from "./program.ts";
+import { program, shaders } from "./program.ts";
 import type { SeamlessNormals } from "./seams.ts";
 import { lineIndices } from "./wire.ts";
 
@@ -82,6 +82,8 @@ export function bitsOf(
   return own | is.hd | maps;
 }
 
+const sources = shaders(modelVertex, modelFragment);
+
 export class ModelPass {
   private readonly program: WebGLProgram;
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
@@ -91,7 +93,7 @@ export class ModelPass {
   private standing: Standing | null = null;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.program = program(gl, modelVertex, modelFragment);
+    this.program = program(gl, sources);
     this.uniforms = Object.fromEntries(
       modelUniforms.map((name) => [name, gl.getUniformLocation(this.program, name)]),
     );
@@ -190,6 +192,5 @@ export class ModelPass {
 
   dispose(): void {
     for (const { buffer } of this.wires.values()) this.gl.deleteBuffer(buffer);
-    this.gl.deleteProgram(this.program);
   }
 }

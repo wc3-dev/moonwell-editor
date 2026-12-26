@@ -5,7 +5,7 @@ a change when you save it. This page is the reference for the file. It keeps its
 theme written today still works after an update.
 
 A theme sets the colours of the interface and of the terminal panel. It does not set fonts, corners or sizes, and it does
-not set the colours of scripts: those have a theme of their own (the **Code theme** in Settings, one of VS Code's
+not set the colours of scripts: those have a theme of their own (the **Code theme** in Preferences, one of VS Code's
 themes).
 
 ## Where themes are
@@ -14,17 +14,17 @@ The editor comes with 64 themes, one for each code theme, with the same id and n
 `gruvbox-dark-medium`, `one-dark-pro`). Kanagawa Dragon is the default.
 
 Your own themes are the `.json` files in the `themes` folder of the editor's `.moonwell` folder, in your home folder:
-`C:\Users\<name>\.moonwell\themes\`. In **Settings**, under the theme, **Open themes folder** opens it (and makes it if it
+`C:\Users\<name>\.moonwell\themes\`. In **Preferences**, under the theme, **Open themes folder** opens it (and makes it if it
 is not there yet). The files are listed by their id, which is the file's name without `.json`: `my-theme.json` is the
 theme `my-theme`, and a file called `Warm Dusk.json` is the theme `Warm Dusk`. The id is what `appearance.theme` in
 [`settings.json`](settings.md) holds.
 
-A theme file with the id of one of the editor's own themes (`nord.json`) is used **in its place**, and Settings says so.
+A theme file with the id of one of the editor's own themes (`nord.json`) is used **in its place**, and Preferences says so.
 Delete the file and the editor's own theme is back.
 
 The easiest way to make a theme is to start from a copy:
 
-- **Copy as new theme**, in Settings, writes the theme shown into the themes folder as `<id>-copy.json` (then
+- **Copy as new theme**, in Preferences, writes the theme shown into the themes folder as `<id>-copy.json` (then
   `<id>-copy-2.json` and on, while the name is taken), named `<name> (copy)` (`<name> (copy 2)` and on, so two copies
   never share a name in the picker), with **every colour written**, the worked-out ones too. It uses the copy at once
   and opens the file in the program your computer opens `.json` files with. Change a colour, save, and the editor shows
@@ -62,7 +62,7 @@ Keep the line.
 | Key       | Required | What it is                                                                                                                                                                                                    |
 | --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `$schema` | no       | Where the schema is, for suggestions in the program you edit in. The editor ignores it.                                                                                                                       |
-| `name`    | yes      | The name Settings shows.                                                                                                                                                                                      |
+| `name`    | yes      | The name Preferences shows.                                                                                                                                                                                   |
 | `type`    | yes      | `"dark"` or `"light"`. Sets the top bar's shading, the scroll bars and number boxes, the defaults for colours left out, and the code theme used when none is chosen (Dark Plus, or Light Plus for `"light"`). |
 | `colors`  | yes      | The colours, below.                                                                                                                                                                                           |
 
@@ -185,13 +185,13 @@ The editor never stops starting over a theme file, and never shows a broken page
 
 - **A file that can't be used is left out of the theme list.** That is a file that can't be read as JSON, has no `name`,
   has a `type` that is not `"dark"` or `"light"`, or lacks a required colour (or gives it as something that isn't a hex
-  colour). Settings lists the file with the reason and the line of the mistake.
+  colour). Preferences lists the file with the reason and the line of the mistake.
 - **A key the editor doesn't know, or a colour that isn't a hex colour,** is a warning. That key is ignored (the colour
-  is worked out instead) and the rest of the theme loads. Settings lists the warnings under the theme.
+  is worked out instead) and the rest of the theme loads. Preferences lists the warnings under the theme.
 - **A file the editor could not open at start** (another program holds it) is listed as unreadable and left out until a
   save of the file brings its text.
 - **If the chosen theme can't be loaded** (no theme has the id, or its file is left out) the editor uses the default
-  theme, and Settings says why. The id stays in `settings.json`, and the theme comes back when a file with that id loads.
+  theme, and Preferences says why. The id stays in `settings.json`, and the theme comes back when a file with that id loads.
 
 ## Saving a theme file
 
@@ -200,7 +200,7 @@ The editor watches the themes folder. When you save a file:
 - A new file is added to the theme list, and a changed one is read again. If it is the theme in use, the page changes at
   once.
 - **A file with a mistake keeps the last version that loaded.** A half-saved edit, or a typo, doesn't change the page;
-  Settings shows the problem until you save a file that loads. A file that never loaded is left out.
+  Preferences shows the problem until you save a file that loads. A file that never loaded is left out.
 - A deleted file leaves the list. If it was the theme in use, the default theme is shown until it is back.
 
 ## Staying the same

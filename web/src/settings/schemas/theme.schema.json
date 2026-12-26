@@ -13,7 +13,7 @@
     "name": {
       "type": "string",
       "minLength": 1,
-      "description": "The name Settings shows."
+      "description": "The name Preferences shows."
     },
     "type": {
       "enum": ["dark", "light"],

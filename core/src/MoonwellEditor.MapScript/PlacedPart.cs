@@ -107,7 +107,7 @@ internal abstract class PlacedPart
     /// <summary>The parts, in the order they are written.</summary>
     public static IReadOnlyList<PlacedPart> All { get; } =
     [
-        new RandomGroupsPart(), new ItemTablesPart(), new UnitsPart(), new DestructablesPart(), new RegionsPart(),
+        new RandomGroupsPart(), new ItemTablesPart(), new SoundsPart(), new UnitsPart(), new DestructablesPart(), new RegionsPart(),
         new CamerasPart(), new CameraBoundsPart(), new StartLocationsPart(), new SurroundingsPart(),
     ];
 
@@ -133,6 +133,9 @@ internal abstract class PlacedPart
     /// <param name="files">The files.</param>
     /// <param name="names">The placed things that have a variable.</param>
     public abstract Content Write(PlacedFiles files, IReadOnlySet<string> names);
+
+    /// <summary>Whether it can be another one once a save has changed some files, by their names.</summary>
+    public virtual bool IsMadeFrom(IReadOnlySet<string> changed) => Files.Any(changed.Contains);
 
     /// <summary>Whether it makes a placed thing, by the thing's name, and so changes once a trigger names that.</summary>
     public virtual bool Makes(string name) => false;

@@ -27,9 +27,18 @@ public sealed partial class TriggerCatalog
     /// <param name="read">Gives a file of the game by its path; null when the game has none.</param>
     /// <exception cref="RefusedException"><see cref="TriggersError.NoCatalog"/>: the game has no such list.</exception>
     public TriggerCatalog(Func<string, byte[]?> read)
+        : this(read, ai: false)
     {
-        var file = new CatalogFile(TextOf(@"UI\TriggerData.txt")
-            ?? throw new RefusedException(TriggersError.NoCatalog, Texts.Get("trigger.noCatalog")));
+    }
+
+    private TriggerCatalog(Func<string, byte[]?> read, bool ai)
+    {
+        var file = FileOf(@"UI\TriggerData.txt");
+        List<CatalogEntry> ofAi = ai ? [.. FileOf(@"UI\AIEditorData.txt").Section("AIFunctions")] : [];
+
+        // One that both files have is the AI's.
+        file.PutFirst(CatalogFile.FunctionSections[FunctionKind.Call], ofAi);
+
         ForWar3Net = file.ForWar3Net();
         _texts = GameText.Strings(read(@"UI\WorldEditStrings.txt"));
         foreach (var (key, text) in GameText.Strings(read(@"UI\WorldEditGameStrings.txt")))
@@ -62,7 +71,8 @@ public sealed partial class TriggerCatalog
             each.Key == FunctionKind.Call ? entry.Value(2, 4) : "",
             each.Key == FunctionKind.Call && entry.Value(1, 4) != "0",
             entry.Field("ScriptName") is { Length: > 0 } name ? name.Trim() : entry.Key,
-            hints.GetValueOrDefault(entry.Key + "Hint", ""))))];
+            hints.GetValueOrDefault(entry.Key + "Hint", ""),
+            !ai || entry.Field("UseWithAI") == "1" || ofAi.Contains(entry))))];
 
         FunctionsByTitle = [.. Functions.OrderBy(function => function.FullTitle, StringComparer.InvariantCultureIgnoreCase)];
         _functions = Functions.ToDictionary(function => (function.Kind, function.Name));
@@ -72,8 +82,19 @@ public sealed partial class TriggerCatalog
         _scriptTypes = new Lazy<ScriptTypes>(() => ScriptTypes.Read(TextOf(@"scripts\common.j"), TextOf(@"scripts\Blizzard.j")));
         View = ViewMaker.Catalog(this);
 
+        CatalogFile FileOf(string path) => new(TextOf(path)
+            ?? throw new RefusedException(TriggersError.NoCatalog, Texts.Get("trigger.noCatalog", ("name", path))));
+
         string? TextOf(string path) => read(path) is { } bytes ? Encoding.UTF8.GetString(bytes) : null;
     }
+
+    /// <summary>
+    /// The functions that the condition of an AI can use: those in the game's <c>UI\AIEditorData.txt</c>, and the few of a trigger that
+    /// the game's file marks for it. The others of a trigger are there for what else an AI's file can have.
+    /// </summary>
+    /// <param name="read">Gives a file of the game by its path; null when the game has none.</param>
+    /// <exception cref="RefusedException"><see cref="TriggersError.NoCatalog"/>: the game has no such list.</exception>
+    public static TriggerCatalog ForAi(Func<string, byte[]?> read) => new(read, ai: true);
 
     /// <summary>The categories of functions, in the game's order.</summary>
     public IReadOnlyList<FunctionCategory> Categories { get; }

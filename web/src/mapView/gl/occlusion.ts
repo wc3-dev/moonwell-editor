@@ -6,7 +6,7 @@
  */
 import type { mat4 } from "gl-matrix";
 import { depthGlsl, depthUniforms, setDepth } from "./behind.ts";
-import { fullScreen, program } from "./program.ts";
+import { fullScreen, program, shaders } from "./program.ts";
 import type { Target } from "./target.ts";
 
 /**
@@ -87,6 +87,11 @@ void main() {
   color = vec4(vec3(sum / weights), 1.0);
 }`;
 
+const sources = {
+  measure: shaders(fullScreen, measuring),
+  blur: shaders(fullScreen, blurring),
+};
+
 export class Occlusion {
   private readonly measure: WebGLProgram;
   private readonly blur: WebGLProgram;
@@ -98,8 +103,8 @@ export class Occlusion {
   private size: [number, number] = [0, 0];
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.measure = program(gl, fullScreen, measuring);
-    this.blur = program(gl, fullScreen, blurring);
+    this.measure = program(gl, sources.measure);
+    this.blur = program(gl, sources.blur);
     const uniforms = (made: WebGLProgram, names: string[]) =>
       Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(made, name)]));
     this.measureUniforms = uniforms(this.measure, [...depthUniforms, "facing", "across"]);
@@ -178,8 +183,6 @@ export class Occlusion {
     for (const texture of this.textures) gl.deleteTexture(texture);
     gl.deleteFramebuffer(this.frame);
     gl.deleteVertexArray(this.nothing);
-    gl.deleteProgram(this.measure);
-    gl.deleteProgram(this.blur);
   }
 }
 

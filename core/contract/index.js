@@ -4,6 +4,8 @@ export const settingsRules = Object.freeze({
   writable: "^(?:settings\\.json|hotkeys\\.json|themes/[A-Za-z0-9][A-Za-z0-9 ._-]*\\.json|schemas/[A-Za-z0-9][A-Za-z0-9 ._-]*\\.schema\\.json)(?![\\s\\S])",
   gameFolder: "game.folder",
   reopenLastMap: "editor.reopenLastMap",
+  graphicsMode: "game.graphicsMode",
+  defaultGraphicsMode: "de",
   scale: "appearance.uiScale",
   scales: [80,100,120],
   defaultScale: 100,
@@ -88,4 +90,42 @@ export const toolRules = Object.freeze({
 export const lightRules = Object.freeze({
   hoursInDay: 24,
   mostIntensity: 9.999999,
+});
+
+export const importRules = Object.freeze({
+  folder: "war3mapImported\\",
+  roots: ["war3mapImported","_HD.w3mod","_DE.w3mod","_Teen.w3mod","_Locales"],
+  locales: ["enUS","deDE","esES","frFR","itIT","koKR","plPL","ruRU","zhCN","zhTW","esMX","ptBR"],
+});
+
+export const soundRules = Object.freeze({
+  mostName: 83,
+  mostVolume: 127,
+  mostFade: 127,
+  leastPitch: 0.1,
+  mostPitch: 2,
+  mostDistance: 100000,
+  channels: 23,
+  extensions: [".wav",".mp3",".ogg",".flac"],
+  effects: ["DefaultEAXON","SpellsEAX","DoodadsEAX","CombatSoundsEAX","MissilesEAX","KotoDrumsEAX","HeroAcksEAX"],
+});
+
+export const aiRules = Object.freeze({
+  heroes: 3,
+  heroLevels: 10,
+  firstHero: "1HIA",
+  secondHero: "2HIA",
+  thirdHero: "3HIA",
+  anyTown: -1,
+  mainTown: 0,
+  firstMine: -3,
+  mostTowns: 11,
+  allWorkers: -1,
+  workersNotAttacking: -2,
+  allUnits: -1,
+  firstHeroOnly: 1095319880,
+  always: -1,
+  ownCondition: -2,
+  mostUnits: 999,
+  mostSeconds: 99999,
 });

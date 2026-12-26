@@ -15,7 +15,7 @@ public sealed class SceneTests(ITestOutputHelper output)
     {
         using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
 
-        var (scene, ground) = made.Terrain.Scene(GraphicsMode.Sd);
+        var (scene, ground, _) = made.Terrain.Drawn(GraphicsMode.Sd);
 
         Assert.Equal(0, scene.Columns);
         Assert.Empty(ground);
@@ -28,7 +28,7 @@ public sealed class SceneTests(ITestOutputHelper output)
         using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
         made.Put(MapEnvironment.FileName, [1, 2, 3]);
 
-        var (scene, _) = made.Terrain.Scene(GraphicsMode.Sd);
+        var scene = made.Terrain.Drawn(GraphicsMode.Sd).Scene;
 
         Assert.Contains("war3map.w3e", Assert.Single(scene.Problems));
     }
@@ -52,7 +52,7 @@ public sealed class SceneTests(ITestOutputHelper output)
         };
         made.Put(info);
 
-        var (scene, _) = made.Terrain.Scene(GraphicsMode.Sd);
+        var scene = made.Terrain.Drawn(GraphicsMode.Sd).Scene;
 
         Assert.Empty(scene.Problems);
         var margins = info.CameraBoundsComplements;
@@ -93,7 +93,7 @@ public sealed class SceneTests(ITestOutputHelper output)
     {
         var map = MadeMap.OfInstall(InstallMaps.LostTemple);
 
-        var (scene, ground) = map.Part<TerrainPart>().Scene(GraphicsMode.Hd);
+        var (scene, ground, _) = map.Part<TerrainPart>().Drawn(GraphicsMode.Hd);
 
         Assert.Equal(161, scene.Columns);
         Assert.Equal("I", scene.Tileset);
@@ -113,9 +113,9 @@ public sealed class SceneTests(ITestOutputHelper output)
     public void A_scene_is_made_in_time(string map)
     {
         var terrain = MadeMap.OfInstall(map).Part<TerrainPart>();
-        terrain.Scene(GraphicsMode.Sd); // the files' first read is not the scene's cost
+        terrain.Drawn(GraphicsMode.Sd); // the files' first read is not the scene's cost
         var clock = Stopwatch.StartNew();
-        var (scene, ground) = terrain.Scene(GraphicsMode.Hd);
+        var (scene, ground, _) = terrain.Drawn(GraphicsMode.Hd);
         var made = clock.ElapsedMilliseconds;
         var things = terrain.Things(GraphicsMode.Hd);
 
@@ -141,7 +141,7 @@ public sealed class SceneTests(ITestOutputHelper output)
         using var made = new MadeMap();
         made.Put(terrain);
         var clock = Stopwatch.StartNew();
-        var (scene, ground) = made.Terrain.Scene(GraphicsMode.Hd);
+        var (scene, ground, _) = made.Terrain.Drawn(GraphicsMode.Hd);
 
         output.WriteLine($"481 by 481: {clock.ElapsedMilliseconds} ms, {scene.Cliffs.Count} cliff pieces, {ground.Length / 1024} KB");
         Assert.Equal(16 + (481 * 481 * 12) + (480 * 480 * 9) + (480 * 480 * 16), ground.Length);

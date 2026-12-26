@@ -4,7 +4,11 @@ import { Lights } from "./lights.ts";
 import type { SkyMaps } from "./sky.ts";
 import { anyGl } from "./testing.ts";
 
-vi.mock("./program.ts", () => ({ fullScreen: "", program: () => ({}) }));
+vi.mock("./program.ts", () => ({
+  fullScreen: "",
+  shaders: () => [],
+  program: () => ({}),
+}));
 
 const light = (red: number): SceneLight => ({
   toward: [0, 0, 2],

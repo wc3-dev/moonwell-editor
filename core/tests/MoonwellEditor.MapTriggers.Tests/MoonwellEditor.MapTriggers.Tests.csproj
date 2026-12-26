@@ -7,6 +7,7 @@
     <ProjectReference Include="..\..\src\MoonwellEditor.Objects\MoonwellEditor.Objects.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.MapScript\MoonwellEditor.MapScript.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.MapTriggers\MoonwellEditor.MapTriggers.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Sounds\MoonwellEditor.Sounds.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Triggers\MoonwellEditor.Triggers.csproj" />
     <ProjectReference Include="..\MoonwellEditor.TestSupport\MoonwellEditor.TestSupport.csproj" />
   </ItemGroup>

@@ -8,9 +8,10 @@ import {
   framingIn,
   front,
   lens,
+  modelFrom,
   modelIn,
   poseOf,
-  readFrom,
+  type ReadFile,
   type ShownModel,
   viewOf,
 } from "./lone.ts";
@@ -20,11 +21,11 @@ import type { MapModel } from "./model/model.ts";
 /** The colour behind a model, each part of it from 0 to 1. */
 type Color = readonly [red: number, green: number, blue: number];
 
-/** The files of the map or the game, by their paths, as a graphics mode has them. */
-type FileOf = (path: string, mode: GraphicsMode) => string;
-
 /** What the canvas has now: the model whose turn it is, and what draws it, which stays for others of the same mode. */
 type Now = { path: string; model: MapModel };
+
+/** How long the sides of a texture's images are at most: it never gets larger ones, for which a picture has no room. */
+const textureSide = 512;
 
 /** After how many pictures everything is made anew: until then the card keeps the textures of each. */
 const most = 16;
@@ -36,7 +37,7 @@ const most = 16;
 export class ModelPictures {
   readonly #canvas = document.createElement("canvas");
   readonly #gl: GlHost;
-  readonly #file: FileOf;
+  readonly #read: ReadFile;
   #drawing: ModelDrawing | null = null;
   #mode: GraphicsMode = "sd";
   #drawn = 0;
@@ -44,9 +45,9 @@ export class ModelPictures {
   /** The one before, as the canvas draws one at a time. */
   #before: Promise<unknown> = Promise.resolve();
 
-  /** @param file The address of a file. */
-  constructor(file: FileOf) {
-    this.#file = file;
+  /** @param read Reads a file of the map or the game. */
+  constructor(read: ReadFile) {
+    this.#read = read;
     this.#gl = new GlHost(this.#canvas, this.#build);
   }
 
@@ -59,7 +60,7 @@ export class ModelPictures {
 
   async #draw(shown: ShownModel, size: number, background: Color): Promise<string | null> {
     const { path, mode } = shown;
-    const file = await readFrom(this.#file(path, mode), new AbortController().signal);
+    const file = await modelFrom(this.#read, shown);
     if (typeof file === "string") return null;
     const animation = sequenceFor(
       file.Sequences.map(({ Name }) => Name),
@@ -111,7 +112,11 @@ export class ModelPictures {
       gl,
       mode,
       {
-        file: (path, classic) => this.#file(path, classic ? "sd" : mode),
+        read: async (path, use, { classic, side, later } = {}) =>
+          later
+            ? null
+            : this.#read(path, classic ? "sd" : mode, use, { side: side && textureSide }),
+        sharper: () => {},
         model: (path, _, classic) =>
           path === this.#now?.path && !classic ? this.#now.model : undefined,
       },

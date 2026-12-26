@@ -140,6 +140,9 @@ internal static class ParameterTypes
         _ => null,
     };
 
+    /// <summary>The extension of the files a type's values are the paths of, where the map's are offered; null for any other type.</summary>
+    public static string? FileOf(string type) => type == "aiscript" ? ".ai" : null;
+
     /// <summary>What a click on the map can give a parameter; null for nothing.</summary>
     public static MapPick? PickOf(string type) => type switch
     {

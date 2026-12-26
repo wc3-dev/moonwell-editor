@@ -105,7 +105,6 @@ const button =
   class="toolbar relative grid min-w-0 grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center select-none [app-region:drag]"
 >
   <div class="flex items-center self-stretch">
-    <img src="./logo.svg" alt="" class="mx-2 size-4" draggable="false" />
     {@render arrow("back")}
     {@render arrow("forward")}
     <div class="ml-1 flex items-center gap-px self-stretch" role="group" aria-label={t("topBar.menus")}>

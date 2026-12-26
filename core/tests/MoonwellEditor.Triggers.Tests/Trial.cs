@@ -46,6 +46,10 @@ internal sealed class Trial : IMapNames
 
     public IReadOnlyList<MapThing> Things { get; init; } = [];
 
+    public IReadOnlyList<string> AiScripts { get; init; } = [];
+
+    public IReadOnlyList<string> Files(string extension) => extension == ".ai" ? AiScripts : [];
+
     public string? ObjectName(ObjectKind kind, string id) => (kind, id) == (ObjectKind.Unit, "hfoo") ? "Footman" : null;
 
     public string Text(string text) => text;

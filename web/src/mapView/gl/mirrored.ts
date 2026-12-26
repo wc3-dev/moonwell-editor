@@ -39,15 +39,23 @@ export function mirroredShares(across: number, rough: number, looks = 512): [num
   return [own / looks, white / looks];
 }
 
-/** The table as a texture: across it how squarely the surface is seen, up it how rough it is, both 0 to 1. */
-export function mirroredTable(gl: WebGL2RenderingContext): WebGLTexture {
-  const shares = new Float32Array(side * side * 2);
+/** The table's shares, which take a while to work out: they are kept once they are known. */
+let shares: Float32Array | null = null;
+
+function tableOfShares(): Float32Array {
+  const table = new Float32Array(side * side * 2);
   for (let row = 0; row < side; row++)
     for (let column = 0; column < side; column++)
-      shares.set(
+      table.set(
         mirroredShares((column + 0.5) / side, (row + 0.5) / side),
         (row * side + column) * 2,
       );
+  return table;
+}
+
+/** The table as a texture: across it how squarely the surface is seen, up it how rough it is, both 0 to 1. */
+export function mirroredTable(gl: WebGL2RenderingContext): WebGLTexture {
+  shares ??= tableOfShares();
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);

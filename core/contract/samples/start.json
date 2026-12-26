@@ -8,7 +8,7 @@
   {"command":"window.state","args":{}},
   {"ok":true,"result":null},
   {"command":"window.about","args":{}},
-  {"ok":true,"result":{"version":"0.1.0","moonwell":"0.70.0","dotNet":"10.0.1","browser":"143.0.3650.80"}},
+  {"ok":true,"result":{"version":"0.1.0","dotNet":"10.0.1","browser":"143.0.3650.80"}},
   {"command":"gameData.state","args":{}},
   {"ok":true,"result":{"folder":"C:\\Warcraft III","loaded":true,"error":null,"version":2,"game":null}},
   {"command":"map.current","args":{}},

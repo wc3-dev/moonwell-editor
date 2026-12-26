@@ -36,7 +36,7 @@ public sealed record TriggerState
 
     /// <summary>
     /// What was renamed since the map was opened, in order: names as parameters have them, by those before. It tells what was
-    /// copied before how the same thing is called now.
+    /// copied before how the same thing is called now: nothing for one that is gone.
     /// </summary>
     internal ImmutableList<IReadOnlyDictionary<string, string>> Renamed { get; init; } = [];
 

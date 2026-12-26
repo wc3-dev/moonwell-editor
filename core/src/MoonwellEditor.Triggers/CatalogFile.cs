@@ -57,6 +57,10 @@ internal sealed class CatalogFile
     public IEnumerable<CatalogEntry> Section(string name) =>
         _sections.GetValueOrDefault(name, []).DistinctBy(entry => entry.Key, StringComparer.Ordinal);
 
+    /// <summary>Puts more into a section, before what it has.</summary>
+    public void PutFirst(string name, IEnumerable<CatalogEntry> entries) =>
+        _sections[name] = [.. entries, .. _sections.GetValueOrDefault(name, [])];
+
     /// <summary>
     /// What War3Net needs to read a map's triggers: how many arguments each function has. Its own reader stops at lines the
     /// game's file has, so it gets a file with nothing else in it.

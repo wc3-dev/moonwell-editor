@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlacedThing, Scene, TerrainChanges } from "../bridge/index.ts";
+import { startPrograms } from "./gl/program.ts";
+import type { Asks } from "./gl/renderer.ts";
 import { allLayers } from "./layers.ts";
 import { MapView } from "./mapView.ts";
 import type { Changed, Shown } from "./shown.ts";
@@ -9,13 +11,21 @@ import { cameraMark, fakeScreen, footman, regionMark, terrainBytes } from "./tes
 /** Stands in for what draws: it says what it was made with, and what it was told since. */
 type Drawer = {
   shown: Shown;
+  asks: Asks;
   near: [number, number];
   told: string[];
   taken: Changed[];
   frames: number;
 };
 const drawers = vi.hoisted((): Drawer[] => []);
+/** Whether what draws still loads the map. */
+const loads = vi.hoisted(() => ({ now: false }));
 const under = vi.hoisted(() => ({ number: 0 }));
+
+vi.mock("./gl/program.ts", async (original) => ({
+  ...(await original<typeof import("./gl/program.ts")>()),
+  startPrograms: vi.fn(),
+}));
 
 vi.mock("./gl/renderer.ts", () => ({
   MapRenderer: class {
@@ -26,10 +36,13 @@ vi.mock("./gl/renderer.ts", () => ({
     constructor(
       _: unknown,
       readonly shown: Shown,
-      __: unknown,
+      readonly asks: Asks,
       readonly near: [number, number],
     ) {
       drawers.push(this);
+    }
+    get loading() {
+      return loads.now;
     }
     update = (part: string) => this.told.push(part);
     take = async (changed: Changed) => this.taken.push(changed);
@@ -57,7 +70,7 @@ beforeEach(() => {
   lost.now = false;
   moves = 0;
   view = new MapView({
-    file: (path) => path,
+    read: async () => null,
     moved: () => moves++,
     changed: () => {},
     touchpad: () => false,
@@ -332,6 +345,56 @@ describe("in a page", () => {
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.useRealTimers();
+    loads.now = false;
+  });
+
+  it("has the card start on the shaders of a mode before there is a map in it", () => {
+    view.prepare("de");
+    view.prepare("sd");
+    expect(vi.mocked(startPrograms).mock.calls).toEqual([
+      [gl, true],
+      [gl, false],
+    ]);
+    expect(drawers).toHaveLength(0);
+  });
+
+  it("draws less often while a map loads, but at once when the camera moves", () => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    const drawnAfter = (milliseconds: number) => {
+      const { asks, frames } = drawer();
+      asks.redraw();
+      vi.advanceTimersByTime(milliseconds);
+      return drawer().frames - frames;
+    };
+    loads.now = true;
+    view.attach(document.createElement("div"));
+    view.show("A", flat(), ground, []);
+    expect(drawnAfter(20)).toBe(1);
+    expect(drawnAfter(100)).toBe(0);
+    expect(drawnAfter(60)).toBe(1);
+    view.move({ ...view.camera, x: 1 });
+    expect(drawnAfter(20)).toBe(1);
+    loads.now = false;
+    expect(drawnAfter(20)).toBe(1);
+  });
+
+  it("reads files as the scene has them, or Classic's, and none any more once it is gone", async () => {
+    const read = vi.fn(async () => null);
+    view = new MapView({ read, moved: () => {}, changed: () => {}, touchpad: () => false });
+    view.canvas.getContext = (() => gl) as never;
+    view.show("A", flat(), ground, []);
+    const use = () => 1;
+    await drawer().asks.read("A.blp", use, { side: 256 });
+    await drawer().asks.read("A.mdx", use, { classic: true });
+    const calls = read.mock.calls as unknown as [string, Scene, () => 1, { signal: AbortSignal }][];
+    expect(calls.map(([path, { mode, tileset }]) => [path, mode, tileset])).toEqual([
+      ["A.blp", "de", "L"],
+      ["A.mdx", "sd", "L"],
+    ]);
+    expect(calls[0]?.[3]).toMatchObject({ side: 256, signal: { aborted: false } });
+    view.clear();
+    expect(calls[0]?.[3].signal.aborted).toBe(true);
   });
 
   it("is as sharp as the screen, also once the window is on one of another scale", () => {
@@ -413,7 +476,7 @@ describe("what is under the mouse", () => {
   it("is nothing with no map, or without 3D", () => {
     expect(view.under(middle)).toBeNull();
     view = new MapView({
-      file: (path) => path,
+      read: async () => null,
       moved: () => {},
       changed: () => {},
       touchpad: () => false,

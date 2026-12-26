@@ -128,6 +128,17 @@ public sealed partial class TriggerEdits
         State = State with { Renamed = State.Renamed.Add(names) };
     }
 
+    /// <summary>
+    /// Has the parameters that name things on the map hold nothing, also in what is switched off, and in what was copied when it is
+    /// pasted. The user's own code stays as it is.
+    /// </summary>
+    /// <param name="names">The names of what is gone.</param>
+    public void Forget(IReadOnlySet<string> names)
+    {
+        ChangeUses(names.Contains, Clear);
+        State = State with { Renamed = State.Renamed.Add(names.ToDictionary(name => name, _ => "")) };
+    }
+
     /// <summary>Changes what is set about a trigger, or a comment's text.</summary>
     public void SetOptions(int id, TriggerOptions options)
     {
@@ -401,6 +412,22 @@ public sealed partial class TriggerEdits
             items);
     }
 
+    /// <summary>
+    /// Has the values that are a file's path follow it to another one: parameters, also in what is switched off, and what variables
+    /// start with. The user's own code stays as it is.
+    /// </summary>
+    /// <param name="renamed">Gives what a path has to be now; null when it can stay.</param>
+    public void FollowFiles(Func<string, string?> renamed)
+    {
+        Change(
+            parameter => parameter.Type == TriggerFunctionParameterType.String && renamed(parameter.Value) != null,
+            parameter => parameter.Value = renamed(parameter.Value)!);
+        foreach (var variable in _variables.Where(variable => variable.IsInitialized && renamed(variable.InitialValue) != null).ToList())
+        {
+            OwnVariable(variable.Id).InitialValue = renamed(variable.InitialValue)!;
+        }
+    }
+
     private void CountAnew() => State = State with { Counts = State.Counts.Clear() };
 
     private void Follow(string before, string now)
@@ -417,6 +444,12 @@ public sealed partial class TriggerEdits
     private void ChangeUses(
         Func<string, bool> named,
         Action<TriggerFunctionParameter> change,
+        Func<TriggerFunction, IEnumerable<TriggerFunctionParameter>>? some = null) =>
+        Change(parameter => parameter.Type == TriggerFunctionParameterType.Variable && named(parameter.Value), change, some);
+
+    private void Change(
+        Func<TriggerFunctionParameter, bool> which,
+        Action<TriggerFunctionParameter> change,
         Func<TriggerFunction, IEnumerable<TriggerFunctionParameter>>? some = null)
     {
         foreach (var trigger in State.Live.OfType<TriggerDefinition>().Where(trigger => Uses(trigger).Any()).ToList())
@@ -429,6 +462,6 @@ public sealed partial class TriggerEdits
 
         IEnumerable<TriggerFunctionParameter> Uses(TriggerDefinition trigger) => trigger.Functions
             .SelectMany(some ?? Functions.AllParameters)
-            .Where(parameter => parameter.Type == TriggerFunctionParameterType.Variable && named(parameter.Value));
+            .Where(which);
     }
 }

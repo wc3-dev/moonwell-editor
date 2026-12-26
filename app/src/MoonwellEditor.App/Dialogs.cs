@@ -25,13 +25,16 @@ internal sealed class Dialogs(Form window) : IDialogs
     });
 
     // A folder map is called as an archive is, as World Editor calls those it saves.
-    public MapPlace? AskNewMap(string text) => window.Invoke(() =>
+    public MapPlace? AskNewMap(string text, MapPlace? like = null) => window.Invoke(() =>
     {
         using var dialog = new SaveFileDialog
         {
             Title = text,
-            Filter = $"{Texts.NewArchive}|*.w3x|{Texts.NewFolder}|*.w3x",
+            Filter = $"{(like == null ? $"{Texts.NewArchive}|*.w3x" : $"{Texts.Archives}|*.w3x;*.w3m")}|{Texts.NewFolder}|*.w3x",
+            FilterIndex = like is { Folder: true } ? 2 : 1,
             DefaultExt = "w3x",
+            InitialDirectory = Path.GetDirectoryName(like?.Path) ?? "",
+            FileName = Path.GetFileName(like?.Path) ?? "",
             RestoreDirectory = true,
         };
         return dialog.ShowDialog(window) == DialogResult.OK
@@ -41,10 +44,20 @@ internal sealed class Dialogs(Form window) : IDialogs
 
     public string? AskFile(string text, IReadOnlyList<string> extensions) => window.Invoke(() =>
     {
-        // All its kinds at once: the user need not know which one it is.
-        var kinds = string.Join(';', extensions.Select(extension => $"*{extension}"));
-        using var dialog = new OpenFileDialog { Title = text, Filter = $"{kinds}|{kinds}", RestoreDirectory = true };
+        using var dialog = new OpenFileDialog { Title = text, Filter = KindsOf(extensions), RestoreDirectory = true };
         return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileName : null;
+    });
+
+    public IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions) => window.Invoke(() =>
+    {
+        using var dialog = new OpenFileDialog
+        {
+            Title = text,
+            Filter = extensions == null ? "*.*|*.*" : KindsOf(extensions),
+            Multiselect = true,
+            RestoreDirectory = true,
+        };
+        return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileNames : null;
     });
 
     public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => window.Invoke(() =>
@@ -59,4 +72,11 @@ internal sealed class Dialogs(Form window) : IDialogs
         };
         return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileName : null;
     });
+
+    // All the kinds at once: the user need not know which one it is.
+    private static string KindsOf(IReadOnlyList<string> extensions)
+    {
+        var kinds = string.Join(';', extensions.Select(extension => $"*{extension}"));
+        return $"{kinds}|{kinds}";
+    }
 }

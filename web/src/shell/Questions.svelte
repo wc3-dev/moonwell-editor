@@ -9,11 +9,13 @@ let path = $state("");
 
 const close = () => (session.question = null);
 
-function open(event?: SubmitEvent): void {
+function give(event?: SubmitEvent): void {
   event?.preventDefault();
-  if (path.trim() === "") return;
+  const typed = path.trim();
+  if (typed === "") return;
+  const saves = session.question?.about === "saveAs";
   close();
-  void session.open(path.trim());
+  void (saves ? session.saveAs(typed) : session.open(typed));
 }
 </script>
 
@@ -69,11 +71,12 @@ function open(event?: SubmitEvent): void {
       </DialogButton>
     {/snippet}
   </Dialog>
-{:else if session.question?.about === "path"}
-  <Dialog title={t("dialog.path.title")} oncancel={close}>
-    <form onsubmit={open}>
+{:else if session.question?.about === "path" || session.question?.about === "saveAs"}
+  {@const saves = session.question.about === "saveAs"}
+  <Dialog title={saves ? t("dialog.path.saveTitle") : t("dialog.path.title")} oncancel={close}>
+    <form onsubmit={give}>
       <label>
-        {t("dialog.path.label")}
+        {saves ? t("dialog.path.saveLabel") : t("dialog.path.label")}
         <input
           class="mt-1 w-full rounded-ui border border-transparent bg-field px-2 py-1 font-mono text-mono text-normal outline-none focus:border-accent"
           spellcheck="false"
@@ -83,7 +86,9 @@ function open(event?: SubmitEvent): void {
     </form>
     {#snippet actions()}
       <DialogButton onclick={close}>{t("dialog.cancel")}</DialogButton>
-      <DialogButton look="primary" onclick={open}>{t("dialog.path.open")}</DialogButton>
+      <DialogButton look="primary" onclick={give}>
+        {saves ? t("dialog.path.save") : t("dialog.path.open")}
+      </DialogButton>
     {/snippet}
   </Dialog>
 {/if}

@@ -8,7 +8,7 @@ import type { ObjectEditor } from "./editor.svelte.ts";
 let { editor }: { editor: ObjectEditor } = $props();
 </script>
 
-<div class="tool-row flex shrink-0 flex-wrap gap-0.5 px-1 pt-1" role="group" aria-label={t("objects.kinds")}>
+<div class="tool-row flex shrink-0 flex-wrap justify-center gap-0.5 px-1 pt-1" role="group" aria-label={t("objects.kinds")}>
   {#each objectRules.kinds as kind (kind)}
     {@const { name, icon: Icon, color } = kindLooks[kind]}
     {@const shows = kind === editor.kind}

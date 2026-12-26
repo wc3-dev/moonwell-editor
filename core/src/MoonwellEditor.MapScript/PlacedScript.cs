@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Moonwell.MapFiles;
 using MoonwellEditor.Files;
+using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
 using War3Net.Build.Script;
@@ -33,8 +34,8 @@ public sealed record ScriptChange(string? Text, IReadOnlyList<string> Notes, byt
 
 /// <summary>
 /// The parts of a map's script that World Editor makes from the map's files: placed units and items
-/// (<c>war3mapUnits.doo</c>), destructables (<c>war3map.doo</c>), regions (<c>war3map.w3r</c>), cameras (<c>war3map.w3c</c>)
-/// and, from <c>war3map.w3i</c>, the camera bounds, start locations, random groups, item tables and the tileset's light and
+/// (<c>war3mapUnits.doo</c>), destructables (<c>war3map.doo</c>), regions (<c>war3map.w3r</c>), cameras (<c>war3map.w3c</c>),
+/// sounds (<c>war3map.w3s</c>) and, from <c>war3map.w3i</c>, the camera bounds, start locations, random groups, item tables and the tileset's light and
 /// sounds. The game makes doodads from <c>war3map.doo</c> itself.
 /// </summary>
 /// <remarks>
@@ -61,7 +62,7 @@ public static partial class PlacedScript
     /// </summary>
     public static IReadOnlyList<string> SourceFiles { get; } =
     [
-        MapUnits.FileName, MapDoodads.FileName, MapRegions.FileName, MapCameras.FileName, MapInfo.FileName, MapEnvironment.FileName,
+        MapUnits.FileName, MapDoodads.FileName, MapRegions.FileName, MapCameras.FileName, MapSounds.FileName, MapInfo.FileName, MapEnvironment.FileName,
         LightFile.FileName, MapCustomTextTriggers.FileName, .. ObjectFiles,
     ];
 
@@ -88,16 +89,18 @@ public static partial class PlacedScript
         bool marks = true,
         IReadOnlyDictionary<string, ScriptSources>? behind = null)
     {
-        var was = new PlacedFiles(before);
-        var now = new PlacedFiles(after);
+        var (was, now) = (new PlacedFiles(before), new PlacedFiles(after));
         Script old;
+        SoundLengths lengths;
         try
         {
             old = new Script(script, now.Lua, was.UserCode);
+            lengths = SoundLengths.In(old, []);
+            (was, now) = (new PlacedFiles(before) { SoundLengths = lengths }, new PlacedFiles(after) { SoundLengths = SoundLengths.In(old, changed) });
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            var left = PlacedPart.All.Where(part => part.Files.Any(changed.Contains)).Select(part => part.Title);
+            var left = PlacedPart.All.Where(part => part.IsMadeFrom(changed)).Select(part => part.Title);
             return new ScriptChange(null, [Texts.Get("script.failed", ("reason", exception.Message))])
             {
                 Behind = [.. left.Union(behind?.Keys ?? [])], TriggersBehind = triggers != null,
@@ -119,7 +122,7 @@ public static partial class PlacedScript
         foreach (var part in PlacedPart.All)
         {
             var late = behind?.GetValueOrDefault(part.Title);
-            var newFiles = late != null || part.Files.Any(changed.Contains) || (doodads != null && part is DestructablesPart);
+            var newFiles = late != null || part.IsMadeFrom(changed) || (doodads != null && part is DestructablesPart);
             if (!newFiles && !otherNames.Exists(part.Makes))
             {
                 continue;
@@ -128,7 +131,7 @@ public static partial class PlacedScript
             try
             {
                 var have = part.Cut(old);
-                var made = part.Write(late == null ? was : new PlacedFiles(late), part.NamesIn(old, names));
+                var made = part.Write(late == null ? was : new PlacedFiles(late) { SoundLengths = lengths }, part.NamesIn(old, names));
                 var written = part.Write(now, all);
                 if (have.Same(written) || (made.Same(written) && !part.AlwaysFollows(changed)))
                 {
@@ -189,6 +192,7 @@ public static partial class PlacedScript
     {
         var files = new PlacedFiles(sources);
         var script = new Script(text, files.Lua, files.UserCode);
+        files = new PlacedFiles(sources) { SoundLengths = SoundLengths.In(script, []) };
         var have = part.Cut(script);
         var written = part.Write(files, part.NamesIn(script, script.SetThings()));
         var difference = have.Difference(written);

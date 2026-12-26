@@ -209,13 +209,13 @@ describe("what is picked in a list", () => {
 
 describe("the pathing", () => {
   it("is got the first time it is to show", async () => {
-    const { editor } = await open();
+    const { editor, core } = await open();
     const paint = vi.spyOn(editor.view, "setPathing").mockImplementation(() => {});
-    const pathing = "http://core/terrain/pathing";
-    expect(fetch).not.toHaveBeenCalledWith(pathing);
+    const reads = () => vi.mocked(core.read).mock.calls.map(([address]) => address);
+    expect(reads()).not.toContain("/terrain/pathing");
     editor.layers = { ...editor.layers, pathing: "ground" };
     await vi.waitFor(() => expect(paint).toHaveBeenCalledOnce());
-    expect(fetch).toHaveBeenCalledWith(pathing);
+    expect(reads()).toContain("/terrain/pathing");
     expect(editor.view.layers.pathing).toBe("ground");
   });
 });

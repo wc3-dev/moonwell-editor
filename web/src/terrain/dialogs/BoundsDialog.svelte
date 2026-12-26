@@ -1,11 +1,14 @@
 <script lang="ts">
-/** The map's size, and the part of it that is played on. */
+/** The map's size, dragged on the map from above or typed, and how much of it at each side is not played on. */
+import Lock from "@lucide/svelte/icons/lock";
+import LockOpen from "@lucide/svelte/icons/lock-open";
 import { part, type SetBoundsArgs, toolRules } from "../../bridge/index.ts";
-import { NumberRow, Rows, Section, t } from "../../controls/index.ts";
+import { IconButton, NumberRow, Rows, Section, t } from "../../controls/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { Asking } from "./asking.svelte.ts";
-import { boundsOf, sizeAfter } from "./bounds.ts";
+import { boundsOf, resized, sizeAfter } from "./bounds.ts";
 import EditDialog from "./EditDialog.svelte";
+import SizeFrame from "./SizeFrame.svelte";
 
 let { editor, onclose }: { editor: TerrainEditor; onclose: () => void } = $props();
 
@@ -20,14 +23,22 @@ let edit = $state.raw<SetBoundsArgs | null>(null);
 const { scene } = $derived(drawn);
 const bounds = $derived(edit ?? (scene && boundsOf(scene)));
 const size = $derived(scene && bounds && sizeAfter(scene, bounds));
+const cuts = $derived(
+  bounds !== null && Math.min(bounds.addLeft, bounds.addRight, bounds.addBottom, bounds.addTop) < 0,
+);
 
-const sides = [
-  { name: t("terrain.edge.left"), added: "addLeft", outside: "left" },
-  { name: t("terrain.edge.right"), added: "addRight", outside: "right" },
-  { name: t("terrain.edge.top"), added: "addTop", outside: "top" },
-  { name: t("terrain.edge.bottom"), added: "addBottom", outside: "bottom" },
+/** What the width is to the height when that was locked: the map's own to begin with. Null while it is not. */
+// svelte-ignore state_referenced_locally
+let ratio = $state(size && size.across / size.up);
+
+const margins = [
+  { name: t("terrain.edge.left"), side: "left" },
+  { name: t("terrain.edge.right"), side: "right" },
+  { name: t("terrain.edge.top"), side: "top" },
+  { name: t("terrain.edge.bottom"), side: "bottom" },
 ] as const;
 const steps = { step: toolRules.sizeStep, least: toolRules.leastSize, most: toolRules.mostSize };
+const limits = { ...steps, whole: true };
 
 async function apply(): Promise<void> {
   const bounds = edit;
@@ -39,39 +50,63 @@ async function apply(): Promise<void> {
   title={t("terrain.bounds.title")}
   {asking}
   action={{ name: t("terrain.apply"), ready: bounds !== null, run: apply }}
+  large
   {onclose}
 >
-  {#if bounds && size}
-    <div class="grid grid-cols-2 gap-x-4">
-      <Section title={t("terrain.bounds.add")}>
-        <Rows>
-          {#each sides as { name, added } (added)}
-            <NumberRow
-              label={name}
-              value={bounds[added]}
-              step={toolRules.sizeStep}
-              whole
-              onset={(tiles) => (edit = { ...bounds, [added]: tiles })}
+  {#if scene && bounds && size}
+    <div class="grid grid-cols-[minmax(0,1fr)_190px] gap-x-4">
+      <SizeFrame {editor} map={scene} edit={bounds} {ratio} onset={(next) => (edit = next)} />
+      <div class="flex flex-col gap-4">
+        <Section title={t("terrain.bounds.size")}>
+          <div class="flex items-center gap-1.5">
+            <div class="min-w-0 flex-1">
+              <Rows>
+                <NumberRow
+                  label={t("terrain.bounds.width")}
+                  value={size.across}
+                  {...limits}
+                  onset={(across) =>
+                    (edit = resized(scene, bounds, { across, up: size.up }, ratio))}
+                />
+                <NumberRow
+                  label={t("terrain.bounds.height")}
+                  value={size.up}
+                  {...limits}
+                  onset={(up) =>
+                    (edit = resized(scene, bounds, { across: ratio ? up * ratio : size.across, up }, ratio))}
+                />
+              </Rows>
+            </div>
+            <IconButton
+              name={t("terrain.bounds.lock")}
+              icon={ratio === null ? LockOpen : Lock}
+              pressed={ratio !== null}
+              size={15}
+              class="rounded-ui p-1.5"
+              onclick={() => (ratio = ratio === null ? size.across / size.up : null)}
             />
-          {/each}
-        </Rows>
-      </Section>
-      <Section title={t("terrain.bounds.margins")}>
-        <Rows>
-          {#each sides as { name, outside } (outside)}
-            <NumberRow
-              label={name}
-              value={bounds[outside]}
-              least={0}
-              whole
-              onset={(tiles) => (edit = { ...bounds, [outside]: tiles })}
-            />
-          {/each}
-        </Rows>
-      </Section>
+          </div>
+        </Section>
+        <Section title={t("terrain.bounds.margins")}>
+          <Rows>
+            {#each margins as { name, side } (side)}
+              <NumberRow
+                label={name}
+                value={bounds[side]}
+                least={0}
+                whole
+                onset={(tiles) => (edit = { ...bounds, [side]: tiles })}
+              />
+            {/each}
+          </Rows>
+          <p class="mt-2 mb-0 text-muted">
+            {t("terrain.bounds.playable", { across: size.playAcross, up: size.playUp })}
+          </p>
+        </Section>
+        {#if cuts}<p class="m-0 text-warning">{t("terrain.bounds.cuts")}</p>{/if}
+        <p class="mt-auto mb-0 text-faint">{t("terrain.bounds.hint", steps)}</p>
+      </div>
     </div>
-    <p class="mt-2 mb-0">{t("terrain.bounds.now", size)}</p>
-    <p class="mt-1 mb-0 text-faint">{t("terrain.bounds.hint", steps)}</p>
   {:else}
     <p class="m-0">{t("terrain.bounds.none")}</p>
   {/if}

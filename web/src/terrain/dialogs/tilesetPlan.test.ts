@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { TilesetPlan, TilesetView } from "../../bridge/index.ts";
+import type { GraphicsMode, TilesetPlan, TilesetView } from "../../bridge/index.ts";
 import {
   addable,
   added,
@@ -10,7 +10,14 @@ import {
   takenOff,
 } from "./tilesetPlan.ts";
 
-const tile = (id: string) => ({ id, name: `Name of ${id}`, texture: "", inMap: false });
+const modesOf = (id: string): GraphicsMode[] => (id === "Fdrt" ? ["hd", "de"] : ["sd", "hd", "de"]);
+const tile = (id: string) => ({
+  id,
+  name: `Name of ${id}`,
+  texture: "",
+  inMap: false,
+  modes: modesOf(id),
+});
 const cliff = (id: string, groundTile: string) => ({ ...tile(id), groundTile });
 const view: TilesetView = {
   tileset: "L",
@@ -104,6 +111,12 @@ describe("the plan for a tileset", () => {
       ["Lgrd", "Fall"],
       ["Fdrt", "Fall"],
       ["Xdrt", "Others"],
+    ]);
+    // What Classic does not have is marked.
+    expect(addable(plan, "tiles", view).map(({ badge }) => badge)).toEqual([
+      undefined,
+      "HD",
+      undefined,
     ]);
     expect(addable(plan, "cliffs", view).map(({ value }) => value)).toEqual(["CLgr"]);
   });

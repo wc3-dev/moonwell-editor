@@ -152,10 +152,12 @@ public sealed record LoadedGame(GameData Data, GameFiles? Files)
     public static LoadedGame FromInstall(string folder, string cacheFolder)
     {
         GameData.RequireInstall(folder);
+        // Most often the data is in the cache, and to read that takes as long as to open the files.
+        var cached = Task.Run(() => GameData.Cached(folder, GameInstall.Build(folder), cacheFolder));
         var files = GameFiles.Open(folder);
         try
         {
-            return new LoadedGame(GameData.Load(files, cacheFolder), files);
+            return new LoadedGame(cached.GetAwaiter().GetResult() ?? GameData.Load(files, cacheFolder), files);
         }
         catch
         {

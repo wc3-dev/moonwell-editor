@@ -1,5 +1,5 @@
 /** A model by itself: how it is read, how it stands, and where a camera is to have all of it in view. */
-import type { GraphicsMode } from "../bridge/index.ts";
+import type { GraphicsMode, Reading, Use } from "../bridge/index.ts";
 import type { Lens, View } from "./camera.ts";
 import { type Framing, framingOf } from "./model/bounds.ts";
 import { type ParsedModel, readModel } from "./model/mdx.ts";
@@ -37,23 +37,31 @@ export function modelIn(file: ParsedModel, pose: Pose, mode: GraphicsMode): MapM
   }
 }
 
-/** The model at an address, or why there is none. */
-export async function readFrom(
-  url: string,
-  signal: AbortSignal,
+/** Reads a file of the map or the game, by its path, as a graphics mode has it. */
+export type ReadFile = <T>(
+  path: string,
+  mode: GraphicsMode,
+  use: Use<T>,
+  how?: Reading,
+) => Promise<T | null>;
+
+/** The model of a file, or why there is none. */
+export async function modelFrom(
+  read: ReadFile,
+  { path, mode }: ShownModel,
+  signal?: AbortSignal,
 ): Promise<ParsedModel | "notFound" | "notLoaded" | "notRead"> {
-  let data: ArrayBuffer;
+  const parsed = (bytes: Uint8Array) => {
+    try {
+      return readModel(bytes);
+    } catch {
+      return "notRead";
+    }
+  };
   try {
-    const response = await fetch(url, { signal });
-    if (!response.ok) return response.status === 404 ? "notFound" : "notLoaded";
-    data = await response.arrayBuffer();
+    return (await read(path, mode, parsed, { signal })) ?? "notFound";
   } catch {
     return "notLoaded";
-  }
-  try {
-    return readModel(data);
-  } catch {
-    return "notRead";
   }
 }
 

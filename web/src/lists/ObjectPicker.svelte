@@ -16,18 +16,22 @@ type Props = {
   kinds: readonly Kind[];
   /** What else there is to pick, which is listed before something is typed: ids that stand for one picked by chance. */
   others?: readonly Listed[] | undefined;
+  /** Objects that are listed too before something is typed, such as those most often picked. */
+  first?: readonly Listed[];
   anchor: HTMLElement;
   onpick: (picked: Listed) => void;
   onclose: () => void;
 };
 
-let { lists, kinds, others = [], anchor, onpick, onclose }: Props = $props();
+let { lists, kinds, others = [], first = [], anchor, onpick, onclose }: Props = $props();
 
 const most = 12;
 
 let box = $state<HTMLElement | null>(null);
 let text = $state("");
-const found = $derived(text.trim() === "" ? others : lists.search(kinds, text, most, others));
+const found = $derived(
+  text.trim() === "" ? [...others, ...first] : lists.search(kinds, text, most, others),
+);
 const problem = $derived(kinds.map((kind) => lists.problem(kind)).find(Boolean));
 const prompt = $derived(
   t("picker.prompt", { what: kinds.map((kind) => kindLooks[kind].many).join(t("picker.and")) }),

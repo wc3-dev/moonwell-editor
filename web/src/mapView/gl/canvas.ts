@@ -23,9 +23,9 @@ export function canvasFormat(gl: WebGL2RenderingContext): number {
   return blendsLight(gl) ? gl.SRGB8_ALPHA8 : gl.RGBA8;
 }
 
-/** A shader's source for this context: with LIGHT defined where it blends in linear light. */
-export function forCanvas(gl: WebGL2RenderingContext, source: string): string {
-  return blendsLight(gl) ? source.replace(/^(#version .*\n)/, "$1#define LIGHT\n") : source;
+/** A shader's source for a context that blends in linear light or not: with LIGHT defined where it does. */
+export function forCanvas(source: string, light: boolean): string {
+  return light ? source.replace(/^(#version .*\n)/, "$1#define LIGHT\n") : source;
 }
 
 /** A part of an sRGB colour in linear light. */

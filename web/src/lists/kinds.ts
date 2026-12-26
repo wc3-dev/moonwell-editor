@@ -1,12 +1,5 @@
-import Flame from "@lucide/svelte/icons/flame";
-import HandFist from "@lucide/svelte/icons/hand-fist";
-import Lamp from "@lucide/svelte/icons/lamp";
-import LayersPlus from "@lucide/svelte/icons/layers-plus";
-import Sword from "@lucide/svelte/icons/sword";
-import Trees from "@lucide/svelte/icons/trees";
-import User from "@lucide/svelte/icons/user";
 import type { Kind } from "../bridge/index.ts";
-import { type Icon, t } from "../controls/index.ts";
+import { type Icon, kindIcons, t } from "../controls/index.ts";
 
 type KindLook = {
   /** What the objects of the kind are called together, as the name of a list. */
@@ -21,31 +14,46 @@ type KindLook = {
 
 /** How the page shows each kind of object. */
 export const kindLooks: Record<Kind, KindLook> = {
-  unit: { name: t("kind.unit"), many: t("kindMany.unit"), icon: User, color: "text-kind-unit" },
-  item: { name: t("kind.item"), many: t("kindMany.item"), icon: Sword, color: "text-kind-item" },
+  unit: {
+    name: t("kind.unit"),
+    many: t("kindMany.unit"),
+    icon: kindIcons.unit,
+    color: "text-kind-unit",
+  },
+  item: {
+    name: t("kind.item"),
+    many: t("kindMany.item"),
+    icon: kindIcons.item,
+    color: "text-kind-item",
+  },
   destructable: {
     name: t("kind.destructable"),
     many: t("kindMany.destructable"),
-    icon: Trees,
+    icon: kindIcons.destructable,
     color: "text-kind-destructable",
   },
   doodad: {
     name: t("kind.doodad"),
     many: t("kindMany.doodad"),
-    icon: Lamp,
+    icon: kindIcons.doodad,
     color: "text-kind-doodad",
   },
   ability: {
     name: t("kind.ability"),
     many: t("kindMany.ability"),
-    icon: HandFist,
+    icon: kindIcons.ability,
     color: "text-kind-ability",
   },
-  buff: { name: t("kind.buff"), many: t("kindMany.buff"), icon: Flame, color: "text-kind-buff" },
+  buff: {
+    name: t("kind.buff"),
+    many: t("kindMany.buff"),
+    icon: kindIcons.buff,
+    color: "text-kind-buff",
+  },
   upgrade: {
     name: t("kind.upgrade"),
     many: t("kindMany.upgrade"),
-    icon: LayersPlus,
+    icon: kindIcons.upgrade,
     color: "text-kind-upgrade",
   },
 };

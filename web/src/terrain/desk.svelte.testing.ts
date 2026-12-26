@@ -14,8 +14,9 @@ import {
   type Scene,
   type TerrainChanges,
   type TreeEntry,
+  type Use,
 } from "../bridge/index.ts";
-import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
+import { answered, FakeCore, mapAt, tableOf } from "../bridge/testing.ts";
 import type { OpenMap, Shell } from "../controls/index.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { cameraMark, footman, regionMark, terrainBytes } from "../mapView/testing.ts";
@@ -48,7 +49,6 @@ const unchanged = {
   ground: null,
   cliffs: null,
   pathing: null,
-  allThings: false,
   things: [],
   gone: [],
   regions: null,
@@ -102,7 +102,7 @@ export async function openTerrain(given: Given = {}) {
 
   const answers: Record<string, (args: never) => Answer> = {
     "terrain.scene": () => answered({ ...scene, number: version }),
-    "terrain.things": () => answered(things),
+    "terrain.things": () => answered(tableOf(things)),
     "terrain.changes": () => answered({ ...unchanged, ...changes, number: version }),
     "terrain.palette": () => answered({ tiles: [], cliffs: [] }),
     "terrain.players": () => answered([{ number: 0, name: "Player 1" }]),
@@ -118,12 +118,15 @@ export async function openTerrain(given: Given = {}) {
   const core = new FakeCore(({ command, args }) =>
     (answers[command] ?? (() => answered()))(args as never),
   );
+  const ground = new Uint8Array(terrainBytes(side.columns, side.rows, () => 0));
+  core.read = async <T>(address: string, use: Use<T>) => {
+    const isThings = address.startsWith("/terrain/things");
+    return use(
+      isThings ? new TextEncoder().encode(JSON.stringify(tableOf(things))) : ground.slice(),
+    );
+  };
+  vi.spyOn(core, "read");
   connect(core);
-  const ground = terrainBytes(side.columns, side.rows, () => 0);
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => new Response(ground)),
-  );
 
   const open = new Opened({ ...mapAt("C:\\Maps\\Sample") }, state());
   on("map", "changed", (told) => {
@@ -145,6 +148,8 @@ export async function openTerrain(given: Given = {}) {
     unfold: () => {},
     pick: null,
     showObject: (kind, id) => shown.push([kind, id]),
+    usedBy: null,
+    importer: null,
   };
   const editor = new TerrainEditor(shell);
   const { view } = editor;

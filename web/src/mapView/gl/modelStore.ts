@@ -1,10 +1,12 @@
 /** The models and textures on the graphics card, each loaded once however many batches draw it. */
-import type { GraphicsMode } from "../../bridge/index.ts";
+import type { GraphicsMode, Reading, Use } from "../../bridge/index.ts";
 import type { LayerTexture } from "../model/layers.ts";
-import { loadModel, type MapGeoset, type MapModel, type Pose } from "../model/model.ts";
+import type { MapGeoset, MapModel, Pose } from "../model/model.ts";
+import { readApart } from "../model/modelReader.ts";
 import { particleCorners, slotFloats } from "./particles.ts";
 import { attributes } from "./posed.ts";
 import { floatTexture } from "./program.ts";
+import { loadTexture } from "./textureFile.ts";
 import { isClear, makeTexture } from "./textures.ts";
 
 /** A geoset on the card: its vertices, and the triangles between them. */
@@ -26,15 +28,35 @@ export type StoredModel = {
   looks: WebGLTexture;
 };
 
-/** Where the files are, and who hears of those that are not there. */
+/** How a file is read: Classic's own with `classic`, whatever the mode. */
+export type FileReading = Pick<Reading, "side" | "later"> & { classic?: boolean };
+
+/** How the files are read, and who hears of those that are not there. */
 export type Files = {
-  /** The address of a file of the map or the game, by its path; Classic's own with `classic`, whatever the mode. */
-  file(path: string, classic?: boolean): string;
+  /**
+   * What `use` makes of the bytes of a file of the map or the game, by its path, which are gone once it returns; null for no
+   * such file.
+   */
+  read<T>(path: string, use: Use<T>, how?: FileReading): Promise<T | null>;
+  /** Is told when a texture has got its largest images. */
+  sharper(): void;
   /** A model that is at hand already, in a pose; without it, and where it gives undefined, a model is loaded. */
   model?(path: string, pose: Pose, classic: boolean): MapModel | undefined;
   /** Is told of a texture that cannot be read. */
   missing?(path: string): void;
 };
+
+/** What the view draws of the model at a path in a pose; null when it is missing or cannot be read. */
+export async function loadModel(
+  { read }: Pick<Files, "read">,
+  path: string,
+  pose: Pose,
+  mode: GraphicsMode,
+  classic: boolean,
+): Promise<MapModel | null> {
+  const use = (bytes: Uint8Array) => readApart(bytes, pose, mode);
+  return await read(path, use, { classic }).catch(() => null);
+}
 
 export class ModelStore {
   private readonly models = new Map<string, Promise<StoredModel | null>>();
@@ -57,9 +79,9 @@ export class ModelStore {
     const key = JSON.stringify([classic, path, pose]).toLowerCase();
     let known = this.models.get(key);
     if (!known) {
-      const { file, model: given } = this.files;
+      const { files, mode } = this;
       const read = async () =>
-        given?.(path, pose, classic) ?? loadModel(file(path, classic), pose, this.mode);
+        files.model?.(path, pose, classic) ?? loadModel(files, path, pose, mode, classic);
       known = read().then((model) => (model && !this.stopped ? this.stored(model) : null));
       this.models.set(key, known);
     }
@@ -95,17 +117,14 @@ export class ModelStore {
     repeats: { across: boolean; down: boolean },
     srgb: boolean,
   ): Promise<WebGLTexture | null> {
+    const make = (bytes: Uint8Array, before?: WebGLTexture) => {
+      const made = this.stopped ? null : makeTexture(this.gl, bytes, repeats, srgb, before);
+      if (made && isClear(bytes)) this.clear.add(made);
+      return made;
+    };
     for (const path of paths) {
-      try {
-        const response = await fetch(this.files.file(path));
-        if (!response.ok) continue;
-        const data = await response.arrayBuffer();
-        const made = this.stopped ? null : makeTexture(this.gl, data, repeats, srgb);
-        if (made && isClear(data)) this.clear.add(made);
-        if (made) return made;
-      } catch {
-        // the next file, if any
-      }
+      const made = await loadTexture(this.files, path, make, () => this.files.sharper());
+      if (made) return made;
     }
     const [first] = paths;
     if (first !== undefined && !this.stopped) this.files.missing?.(first);

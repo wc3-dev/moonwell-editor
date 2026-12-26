@@ -6,7 +6,7 @@
 import type { mat4 } from "gl-matrix";
 import type { PlacedThing } from "../../bridge/index.ts";
 import { canvasGlsl } from "./canvas.ts";
-import { program } from "./program.ts";
+import { program, shaders } from "./program.ts";
 
 /** The pictures, each with how far across the largest circle is that has it (UI\MiscData.txt, [SelectionCircle]). */
 const pictures = [
@@ -151,6 +151,8 @@ void main() {
   color = vec4(onCanvas(vec3(0.0, 1.0, 0.0)), texture(picture, uv).a * strength);
 }`;
 
+const sources = shaders(vertex, fragment);
+
 /** The circles of one of the pictures. */
 type Laid = {
   vao: WebGLVertexArrayObject;
@@ -169,7 +171,7 @@ export class CircleLayer {
   private readonly laid: readonly Laid[];
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.program = program(gl, vertex, fragment);
+    this.program = program(gl, sources);
     this.viewProjection = gl.getUniformLocation(this.program, "viewProjection");
     this.picture = gl.getUniformLocation(this.program, "picture");
     this.strength = gl.getUniformLocation(this.program, "strength");
@@ -244,6 +246,5 @@ export class CircleLayer {
       gl.deleteBuffer(triangles);
       gl.deleteVertexArray(vao);
     }
-    gl.deleteProgram(this.program);
   }
 }

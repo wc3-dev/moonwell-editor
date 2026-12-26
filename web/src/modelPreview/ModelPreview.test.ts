@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { tick } from "svelte";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { connect, mapRead } from "../bridge/index.ts";
 import { answered, FakeCore } from "../bridge/testing.ts";
 import type { ModelHost, ModelState, ShownModel } from "../mapView/index.ts";
@@ -49,9 +49,12 @@ const tell = async (state: Partial<ModelState>) => {
   await tick();
 };
 
+let read: MockInstance<FakeCore["read"]>;
 beforeEach(() => {
   useFolder();
-  connect(new FakeCore(() => answered()));
+  const core = new FakeCore(() => answered());
+  read = vi.spyOn(core, "read");
+  connect(core);
 });
 afterEach(cleanup);
 
@@ -71,7 +74,12 @@ describe("a model's preview", () => {
       { path: "Tree.mdl", mode: "sd", texture: null },
       { path: "Tree.mdl", mode: "sd", texture: "Bark.blp" },
     ]);
-    expect(View.last.host.file("A b.blp", "hd")).toMatch(/assets\/file\?path=A\+b.blp&mode=hd/);
+    await View.last.host.read("A b.blp", "hd", () => {});
+    expect(read).toHaveBeenCalledWith(
+      "/assets/file?path=A+b.blp&mode=hd",
+      expect.anything(),
+      expect.anything(),
+    );
     unmount();
     expect(View.last.closed).toBe(true);
   });

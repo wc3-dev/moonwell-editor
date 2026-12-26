@@ -1,3 +1,4 @@
+export { default as Badge } from "./Badge.svelte";
 export { boxLook } from "./box.ts";
 export { default as CheckRow } from "./CheckRow.svelte";
 export { default as Choice } from "./Choice.svelte";
@@ -6,8 +7,11 @@ export { copyText } from "./clipboard.ts";
 export { hexText, numberOf, readColor } from "./color.ts";
 export { default as Dialog } from "./Dialog.svelte";
 export { default as DialogButton } from "./DialogButton.svelte";
+export { default as Drawing } from "./Drawing.svelte";
 export { dialogOpen, dialogOpens } from "./dialogs.ts";
 export { Draft } from "./draft.svelte.ts";
+export { drawingOf, editorIcons, kindIcons } from "./drawings.ts";
+export { default as Emptied } from "./Emptied.svelte";
 export { default as Heading } from "./Heading.svelte";
 export { default as IconButton } from "./IconButton.svelte";
 export { default as LongList } from "./LongList.svelte";
@@ -32,6 +36,7 @@ export {
   type Console,
   type Fact,
   type Icon,
+  type Importer,
   type MapPick,
   type MenuName,
   menuNames,
@@ -43,6 +48,7 @@ export {
   type Place,
   type Shell,
   type Subject,
+  type UsedBy,
   type View,
   view,
 } from "./subject.ts";
@@ -53,3 +59,4 @@ export { default as TilePicture } from "./TilePicture.svelte";
 export { default as Toolbar, type Tool } from "./Toolbar.svelte";
 export { type TextKey, t, tCount } from "./text.ts";
 export { sendTyped, typedText, typing } from "./typing.ts";
+export { default as UsedByTriggers } from "./UsedByTriggers.svelte";

@@ -5,6 +5,7 @@ import {
   connect,
   type FieldView,
   type GraphicsMode,
+  type ImportedFile,
   type Kind,
   type NewValue,
   type ObjectView,
@@ -14,6 +15,18 @@ import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
 import type { Shell } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { FieldPanel, type FieldsHost } from "./panel.svelte.ts";
+
+/** A file of the map's for a test, which gives only what it cares about. */
+export const importOf = (name: string, more: Partial<ImportedFile> = {}): ImportedFile => ({
+  path: name,
+  name,
+  mode: "any",
+  teen: false,
+  locale: "",
+  kind: /\.md[lx]$/i.test(name) ? "model" : "picture",
+  size: 1024,
+  ...more,
+});
 
 /** A field for a test, which gives only what it cares about. */
 export function fieldOf(given: Partial<FieldView> & { id: string }): FieldView {
@@ -90,17 +103,21 @@ export class FakePage implements FieldsHost {
       choices = {},
       objects = {},
       files = () => [],
+      imports = [],
     }: {
       choices?: Record<string, ChoiceList>;
       objects?: Partial<Record<Kind, TreeEntry[]>>;
       /** The game's icons or models in a graphics mode. */
       files?: (asked: AskedFiles) => string[];
+      /** The files that the map has besides its own. */
+      imports?: ImportedFile[];
     } = {},
   ) {
     this.object = object;
     connect(
       new FakeCore(({ command, args }) => {
         if (command === "gameData.choices") return answered(choices);
+        if (command === "imports.list") return answered({ files: imports, problem: null });
         return answered(command === "assets.list" ? files(args as AskedFiles) : null);
       }),
     );
@@ -117,6 +134,8 @@ export class FakePage implements FieldsHost {
       unfold: () => {},
       pick: null,
       showObject: null,
+      usedBy: null,
+      importer: null,
     };
     const lists = {
       of: (kind: Kind) => objects[kind] ?? null,

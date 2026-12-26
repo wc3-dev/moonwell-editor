@@ -422,16 +422,14 @@ function move(list: Float32Array, at: number, matrix: mat4, point: boolean): voi
   list.set(v, at);
 }
 
-/** The model at a game file's URL as the view draws it in a pose; null when it is missing or cannot be read. */
-export async function loadModel(
-  url: string,
+/** What the view draws of a model's file in a pose; null when it cannot be read. */
+export function modelOf(
+  bytes: Uint8Array,
   pose: Pose = [],
   mode: GraphicsMode = "de",
-): Promise<MapModel | null> {
+): MapModel | null {
   try {
-    const response = await fetch(url);
-    if (!response.ok) return null;
-    return mapModel(readModel(await response.arrayBuffer()), pose, mode);
+    return mapModel(readModel(bytes), pose, mode);
   } catch {
     return null;
   }

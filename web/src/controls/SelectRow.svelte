@@ -6,7 +6,7 @@ import Select from "./Select.svelte";
 
 type Props = {
   label: string;
-  options: readonly { of: Value; name: string }[];
+  options: readonly { of: Value; name: string; badge?: string | undefined }[];
   value: Value | null;
   onpick: (value: Value) => void;
   /** What it shows for a value that is none of them. */
@@ -26,7 +26,7 @@ function pick(picked: string): void {
 <Row {label}>
   <Select
     {label}
-    options={options.map(({ of, name }) => ({ value: `${of}`, label: name }))}
+    options={options.map(({ of, name, badge }) => ({ value: `${of}`, label: name, badge }))}
     value={`${value}`}
     {missing}
     onpick={pick}

@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from "vitest";
 import type { MapEmitter } from "../model/emitters.ts";
 import { particleCorners, slotFloats } from "./particles.ts";
 
-vi.mock("./program.ts", () => ({ program: () => ({}) }));
+vi.mock("./program.ts", () => ({
+  fullScreen: "",
+  shaders: () => [],
+  program: () => ({}),
+}));
 
 const giving = (change: Partial<MapEmitter>) =>
   ({ births: Float32Array.of(0, 0.5), head: true, tail: false, ...change }) as MapEmitter;

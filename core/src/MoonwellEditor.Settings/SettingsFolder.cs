@@ -84,6 +84,12 @@ public sealed class SettingsFolder : IDisposable
     public bool ReopenLastMap =>
         Settings() is { } settings && Get(settings, SettingsRules.ReopenLastMap) is { ValueKind: JsonValueKind.True };
 
+    /// <summary>The graphics mode maps are shown in, whatever is written there.</summary>
+    public string GraphicsMode =>
+        Settings() is { } settings && Text(Get(settings, SettingsRules.GraphicsMode)) is { } mode
+            ? mode
+            : SettingsRules.DefaultGraphicsMode;
+
     /// <summary>The page's size in percent.</summary>
     public int Scale =>
         Settings() is { } settings

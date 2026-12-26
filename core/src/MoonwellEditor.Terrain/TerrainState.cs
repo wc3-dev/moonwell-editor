@@ -19,7 +19,7 @@ internal sealed class TerrainState
     private readonly TerrainFiles _files;
     private readonly IGameFiles _game;
     private readonly ObjectsPart _objects;
-    private readonly Func<int> _objectsVersion;
+    private readonly Func<int> _looksVersion;
     private readonly Func<string, string?> _readOnly;
     private readonly Func<IReadOnlyList<string>> _sounds;
     private readonly Dictionary<GraphicsMode, CliffModels> _cliffModels = [];
@@ -34,21 +34,21 @@ internal sealed class TerrainState
     /// <param name="files">The files.</param>
     /// <param name="game">The game's files.</param>
     /// <param name="objects">The map's objects.</param>
-    /// <param name="objectsVersion">A number that is another one once the objects have changed.</param>
+    /// <param name="looksVersion">A number that is another one once the objects or the files that they name have changed.</param>
     /// <param name="readOnly">Says why a file cannot be written, by its name; null when it can.</param>
     /// <param name="sounds">Gives the names of the sounds that a region can play.</param>
     public TerrainState(
         TerrainFiles files,
         IGameFiles game,
         ObjectsPart objects,
-        Func<int> objectsVersion,
+        Func<int> looksVersion,
         Func<string, string?> readOnly,
         Func<IReadOnlyList<string>> sounds)
     {
         _files = files;
         _game = game;
         _objects = objects;
-        _objectsVersion = objectsVersion;
+        _looksVersion = looksVersion;
         _readOnly = readOnly;
         _sounds = sounds;
         Types = new GameTypes(game);
@@ -175,10 +175,10 @@ internal sealed class TerrainState
     /// <summary>What the types of things look like in a graphics mode, as the map's objects are now.</summary>
     public TypeLooks LooksIn(GraphicsMode mode)
     {
-        if (_looksOf != _objectsVersion())
+        if (_looksOf != _looksVersion())
         {
             _looks.Clear();
-            _looksOf = _objectsVersion();
+            _looksOf = _looksVersion();
         }
 
         if (!_looks.TryGetValue(mode, out var looks))

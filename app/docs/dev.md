@@ -7,6 +7,7 @@
 | `BareWindow.cs` | The window's frame, without a title bar |
 | `Questions.cs` | What the window asks the user itself, when no page can |
 | `PageView.cs` | The page in its WebView2: loads it, passes on its texts and files, loads it again after a crash |
+| `SharedFiles.cs` | Gives the page many of the core's files at once, in memory that both share |
 | `PageSource.cs`, `PageOrigins.cs` | Where the page is, and which addresses are its own |
 | `Dialogs.cs` | The system's dialogs, for the core |
 | `ConsoleProcess.cs` | A console of Windows with a program in it, for the terminal's shells |
@@ -20,6 +21,10 @@ What the page asks of the window itself, such as to be maximized, it asks the co
   program.
 - `https://game.moonwelleditor/` is the core's files, such as icons. Each request is answered by the core; one it has no file
   for gets a 404.
+
+For the thousands of files that a map is drawn from, requests took the browser ten times as long as the core needs to find them.
+So the page asks for those in a message to the window, `{"files": [[7, "/assets/file?path=..."]]}`, each with a number. As soon as
+some are found, `SharedFiles` puts them into memory that the page shares, and says where in it each is.
 
 The bridge can write files and start shells, so only the window's own pages may use it, and the window never leaves them: a link
 to anywhere else, or to a new window, does nothing.

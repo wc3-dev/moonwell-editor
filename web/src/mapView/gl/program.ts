@@ -1,5 +1,5 @@
 /** Small WebGL2 helpers the layers share. */
-import { forCanvas } from "./canvas.ts";
+import { blendsLight, forCanvas } from "./canvas.ts";
 
 /** The vertex shader of a pass over the whole picture: three vertices of no buffer. */
 export const fullScreen = `#version 300 es
@@ -7,32 +7,78 @@ void main() {
   gl_Position = vec4(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0, 0.0, 1.0);
 }`;
 
-/** A shader program from its two sources; throws with the compiler's log when one does not compile. */
-export function program(
-  gl: WebGL2RenderingContext,
-  vertex: string,
-  fragment: string,
-): WebGLProgram {
-  const made = gl.createProgram();
-  for (const [type, source] of [
+/** The two sources of a shader program. */
+export type Shaders = readonly [vertex: string, fragment: string];
+
+/** Those of every program there is. */
+const every: Shaders[] = [];
+
+/** Names the sources of a program, so that `startPrograms` knows of it. */
+export function shaders(vertex: string, fragment: string): Shaders {
+  const made = [vertex, fragment] as const;
+  every.push(made);
+  return made;
+}
+
+/** A program, whose shaders are kept until it is known that they compile. */
+type Started = { program: WebGLProgram; shaders: WebGLShader[]; checked: boolean };
+
+/** The programs of each context, by the sources that the card was given. */
+const programs = new WeakMap<WebGL2RenderingContext, Map<string, Started>>();
+
+// Has the card make a program, and does not wait for it.
+function started(gl: WebGL2RenderingContext, sources: Shaders, light: boolean): Started {
+  const known = programs.get(gl) ?? new Map<string, Started>();
+  programs.set(gl, known);
+  const [vertex = "", fragment = ""] = sources.map((source) => forCanvas(source, light));
+  const before = known.get(vertex + fragment);
+  if (before) return before;
+  const program = gl.createProgram();
+  const compiled = [
     [gl.VERTEX_SHADER, vertex],
     [gl.FRAGMENT_SHADER, fragment],
-  ] as const) {
+  ] as const;
+  const shaders = compiled.map(([type, source]) => {
     const shader = gl.createShader(type);
     if (!shader) throw new Error("No shader");
-    gl.shaderSource(shader, forCanvas(gl, source));
+    gl.shaderSource(shader, source);
     gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-      throw new Error(gl.getShaderInfoLog(shader) ?? "The shader does not compile");
-    }
-    gl.attachShader(made, shader);
-    gl.deleteShader(shader);
-  }
-  gl.linkProgram(made);
-  if (!gl.getProgramParameter(made, gl.LINK_STATUS)) {
-    throw new Error(gl.getProgramInfoLog(made) ?? "The program does not link");
-  }
+    gl.attachShader(program, shader);
+    return shader;
+  });
+  gl.linkProgram(program);
+  const made = { program, shaders, checked: false };
+  known.set(vertex + fragment, made);
   return made;
+}
+
+/**
+ * Has the card make every program there is ahead of what draws with them, for a context that blends in linear light or not. It
+ * makes many at a time, and can take seconds for them all where it has not made them before.
+ */
+export function startPrograms(gl: WebGL2RenderingContext, light: boolean): void {
+  for (const sources of every) started(gl, sources, light);
+}
+
+/** Forgets the programs of a context that is lost, and they with it. */
+export function forgetPrograms(gl: WebGL2RenderingContext): void {
+  programs.delete(gl);
+}
+
+/**
+ * The shader program of two sources, which is the same for all that draw with it on a context, and stays as long as that; throws
+ * with the compiler's log when one of them does not compile.
+ */
+export function program(gl: WebGL2RenderingContext, sources: Shaders): WebGLProgram {
+  const made = started(gl, sources, blendsLight(gl));
+  if (made.checked) return made.program;
+  if (!gl.getProgramParameter(made.program, gl.LINK_STATUS)) {
+    const logs = made.shaders.map((shader) => gl.getShaderInfoLog(shader));
+    throw new Error([...logs, gl.getProgramInfoLog(made.program)].filter(Boolean).join("\n"));
+  }
+  for (const shader of made.shaders) gl.deleteShader(shader);
+  made.checked = true;
+  return made.program;
 }
 
 // A float texture's format on the card and in memory, by its channels.

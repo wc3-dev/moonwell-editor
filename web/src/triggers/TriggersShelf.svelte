@@ -7,10 +7,10 @@
 import X from "@lucide/svelte/icons/x";
 import type { FunctionEntry } from "../bridge/index.ts";
 import { dialogOpen, IconButton, TextButton, t } from "../controls/index.ts";
+import { FoundList } from "../functions/index.ts";
 import { type Listing, PickList } from "../lists/index.ts";
 import CategoryIcon from "./CategoryIcon.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
-import FoundList from "./FoundList.svelte";
 import { functionIcons, listNames } from "./looks.ts";
 
 let { editor }: { editor: TriggerEditor } = $props();

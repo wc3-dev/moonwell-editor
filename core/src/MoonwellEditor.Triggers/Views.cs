@@ -9,6 +9,12 @@ namespace MoonwellEditor.Triggers;
 /// <param name="Expanded">Whether World Editor shows a category open.</param>
 public sealed record TreeItem(int Id, int? Parent, TriggerItemKind Kind, string Name, bool Enabled, bool Expanded);
 
+/// <summary>A trigger or a script that uses something on the map.</summary>
+/// <param name="Id">Its id; the map's own for the map's script.</param>
+/// <param name="Name">Its name.</param>
+/// <param name="InText">Whether it names it in a text of the user's, which follows no change.</param>
+public sealed record TriggerUser(int Id, string Name, bool InText);
+
 /// <summary>A card of a category's grid.</summary>
 /// <param name="Id">The item's id.</param>
 /// <param name="Kind">What it is.</param>
@@ -119,6 +125,7 @@ public sealed record VariableView(
 /// <param name="Value">Whether it takes a value that is typed in.</param>
 /// <param name="Lines">Whether that value can have several lines.</param>
 /// <param name="Object">The kind of the object whose id that value is; null for any other value.</param>
+/// <param name="Files">The map's files whose path that value can be.</param>
 /// <param name="Pick">What a click on the map can give it; null for nothing.</param>
 public sealed record ParameterChoices(
     string Type,
@@ -128,6 +135,7 @@ public sealed record ParameterChoices(
     bool Value,
     bool Lines,
     ObjectKind? Object,
+    IReadOnlyList<string> Files,
     MapPick? Pick);
 
 /// <summary>One of the things a parameter can be set to.</summary>

@@ -20,7 +20,7 @@ const middle: Pivot = [0, 0, 0];
 /** A view of 800 by 600 pixels. */
 function viewOf(camera: typeof above): MapView {
   const view = new MapView({
-    file: (path) => path,
+    read: async () => null,
     moved: () => {},
     changed: () => {},
     touchpad: () => false,

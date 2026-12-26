@@ -16,7 +16,7 @@ import {
   steepenedGlsl,
   vertexLightGlsl,
 } from "./lighting.ts";
-import { program } from "./program.ts";
+import { program, shaders } from "./program.ts";
 import { setWaterColor, waterColorGlsl, waterColorUniforms } from "./water.ts";
 
 const { tileSize, drawn, wet } = groundRules;
@@ -182,6 +182,8 @@ void main() {
   color = vec4(onCanvas(overlaid(shown(rgb, world), world)), texel.a * strong);
 }`;
 
+const sources = shaders(vertex, fragment);
+
 /** What a picture is drawn with: its colours and, beside a Reforged one, its slopes and its roughness and metal. */
 export type DecalKind = "picture" | "bumps" | "gloss";
 
@@ -210,7 +212,7 @@ export class DecalLayer {
     private readonly strength = 1,
     private readonly water: WaterLook | null = null,
   ) {
-    this.program = program(gl, vertex, fragment);
+    this.program = program(gl, sources);
     this.uniforms = Object.fromEntries(
       [
         "viewProjection",
@@ -318,6 +320,5 @@ export class DecalLayer {
     this.lift();
     for (const textures of this.loaded.values()) this.drop(textures);
     this.loaded.clear();
-    this.gl.deleteProgram(this.program);
   }
 }

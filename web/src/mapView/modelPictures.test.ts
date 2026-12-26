@@ -6,7 +6,13 @@ import type { Files } from "./gl/modelStore.ts";
 import { ModelPictures } from "./modelPictures.ts";
 
 /** Stands in for what draws: what it was made with, and what it drew. */
-type Drawer = { mode: string; given: Batch[]; pictures: Picture[]; gone: boolean };
+type Drawer = {
+  mode: string;
+  files: Files;
+  given: Batch[];
+  pictures: Picture[];
+  gone: boolean;
+};
 const drawers = vi.hoisted((): Drawer[] => []);
 
 vi.mock("./gl/modelDrawing.ts", () => ({
@@ -52,20 +58,24 @@ const gl = {
   },
 };
 const asked: string[] = [];
+/** How long the sides of the textures' images were to be. */
+const sides: (number | undefined)[] = [];
 
 beforeEach(() => {
   drawers.length = 0;
   asked.length = 0;
+  sides.length = 0;
   canvas.empty = false;
-  vi.stubGlobal("fetch", async (url: string) => {
-    asked.push(url);
-    return new Response("", { status: url.includes("Gone") ? 404 : 200 });
-  });
   HTMLCanvasElement.prototype.getContext = (() => gl) as never;
   HTMLCanvasElement.prototype.toDataURL = () => "data:picture";
 });
 
-const pictures = () => new ModelPictures((path, mode) => `${mode}:${path}`);
+const pictures = () =>
+  new ModelPictures(async (path, mode, use, { side } = {}) => {
+    asked.push(`${mode}:${path}`);
+    sides.push(side);
+    return path.includes("Gone") ? null : use(new Uint8Array());
+  });
 const tree = { path: "Tree.mdl", mode: "de", texture: null } as const;
 const black = [0, 0, 0] as const;
 
@@ -92,6 +102,17 @@ describe("the pictures of models", () => {
     expect(await all.draw({ ...tree, path: "Gone.mdl" }, 56, black)).toBeNull();
     canvas.empty = true;
     expect(await all.draw(tree, 56, black)).toBeNull();
+  });
+
+  it("take a texture once, no larger than a small picture has room for", async () => {
+    await pictures().draw(tree, 56, black);
+    const files = drawers[0]?.files;
+    const use = () => "made";
+    expect(await files?.read("Bark.blp", use, { side: 256 })).toBe("made");
+    expect(await files?.read("Bark.blp", use, { later: true })).toBeNull();
+    expect(await files?.read("Own.mdl", use, { classic: true })).toBe("made");
+    expect(asked).toEqual(["de:Tree.mdl", "de:Bark.blp", "sd:Own.mdl"]);
+    expect(sides).toEqual([undefined, 512, undefined]);
   });
 
   it("do not keep what they were drawn with, nor use it for another graphics mode", async () => {

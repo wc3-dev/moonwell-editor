@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Moonwell Editor settings",
-  "description": "What Settings shows, and the theme, the code theme and the Warcraft III folder. Only what differs from the default needs to be here.",
+  "description": "What Preferences shows, and the theme, the code theme and the Warcraft III folder. Only what differs from the default needs to be here.",
   "type": "object",
   "additionalProperties": false,
   "properties": {

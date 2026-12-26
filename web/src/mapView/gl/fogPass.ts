@@ -6,7 +6,7 @@ import type { mat4 } from "gl-matrix";
 import { depthGlsl, depthUniforms, setDepth } from "./behind.ts";
 import { canvasGlsl } from "./canvas.ts";
 import { type FogAt, fogGlsl, fogUniforms, setFogUniforms } from "./fog.ts";
-import { fullScreen, program } from "./program.ts";
+import { fullScreen, program, shaders } from "./program.ts";
 import type { Target } from "./target.ts";
 
 const fragment = `#version 300 es
@@ -22,13 +22,15 @@ void main() {
   color = vec4(onCanvas(fogColor), fogOver(place.w, place.xyz));
 }`;
 
+const sources = shaders(fullScreen, fragment);
+
 export class FogPass {
   private readonly program: WebGLProgram;
   private readonly uniforms: Record<string, WebGLUniformLocation | null>;
   private readonly nothing: WebGLVertexArrayObject;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.program = program(gl, fullScreen, fragment);
+    this.program = program(gl, sources);
     this.uniforms = Object.fromEntries(
       [...depthUniforms, ...fogUniforms].map((name) => [
         name,
@@ -55,6 +57,5 @@ export class FogPass {
 
   dispose(): void {
     this.gl.deleteVertexArray(this.nothing);
-    this.gl.deleteProgram(this.program);
   }
 }

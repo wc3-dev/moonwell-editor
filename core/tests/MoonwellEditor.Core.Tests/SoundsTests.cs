@@ -1,0 +1,102 @@
+using System.Text.Json;
+using MoonwellEditor.Files;
+
+namespace MoonwellEditor.Core.Tests;
+
+/// <summary>The map's sounds through the messages of a page: what plays them follows, down to the script.</summary>
+public sealed class SoundsTests
+{
+    private const string Tone = "war3mapImported/testtone.wav";
+
+    [Fact]
+    public async Task A_region_follows_the_name_of_its_sound_and_plays_none_once_it_is_gone()
+    {
+        using var map = await WithTone();
+        var sound = (await map.Page.Ask("sounds.add", new { paths = new[] { Tone }, music = false }))[0].GetInt32();
+        Assert.Equal("gg_snd_testtone", Assert.Single((await map.Page.Ask("terrain.sounds")).EnumerateArray()).GetString());
+        await map.Page.Ask(
+            "terrain.setRegion", new { left = 0, bottom = 0, right = 128, top = 128, name = "Camp", sound = "gg_snd_testtone" });
+        Assert.Equal("", await map.Save());
+        Assert.Contains("SetSoundPosition(gg_snd_testtone,", map.Script);
+
+        await map.Page.Ask("sounds.rename", new { number = sound, name = "Horn" });
+        Assert.Equal("gg_snd_Horn", await SoundOfCamp(map));
+        Assert.Equal("", await map.Save());
+        Assert.Contains("gg_snd_Horn = CreateSound(\"war3mapImported/testtone.wav\", false, false, false, 0, 0, \"DefaultEAXON\")", map.Script);
+        Assert.Contains("SetSoundPosition(gg_snd_Horn,", map.Script);
+        Assert.DoesNotContain("gg_snd_testtone", map.Script);
+
+        await map.Page.Ask("sounds.remove", new { numbers = new[] { sound } });
+        Assert.Equal("", await SoundOfCamp(map));
+        Assert.Equal("", await map.Save());
+        Assert.DoesNotContain("gg_snd_", map.Script);
+
+        // Both are one step.
+        await map.Page.Ask("map.undo");
+        Assert.Equal("gg_snd_Horn", await SoundOfCamp(map));
+        Assert.Equal("", await map.Save());
+        Assert.Contains("SetSoundPosition(gg_snd_Horn,", map.Script);
+    }
+
+    [Fact]
+    public async Task A_page_gets_the_sounds_their_files_and_what_is_refused()
+    {
+        using var map = await WithTone();
+
+        Assert.Empty((await map.Page.Ask("sounds.list")).GetProperty("sounds").EnumerateArray());
+        Assert.Empty((await map.Page.Ask("sounds.game")).EnumerateArray());
+        var file = await map.Page.Ask("sounds.file", new { path = Tone });
+        Assert.Equal(("wav", 1000, true), (
+            file.GetProperty("format").GetString(), file.GetProperty("milliseconds").GetInt32(), file.GetProperty("imported").GetBoolean()));
+
+        Assert.Equal("noSoundFile", await map.Page.Refused("sounds.add", new { paths = new[] { "none.wav" }, music = false }));
+        await map.Page.Ask("sounds.add", new { paths = new[] { Tone, Tone }, music = false });
+        Assert.Equal("soundNameTaken", await map.Page.Refused("sounds.rename", new { number = 1, name = "testtone01" }));
+        Assert.Equal("noSound", await map.Page.Refused("sounds.set", new { numbers = new[] { 1, 9 }, volume = 3 }));
+        await map.Page.Ask("sounds.set", new { numbers = new[] { 1, 2 }, volume = 300, is3D = true });
+        var sounds = (await map.Page.Ask("sounds.list")).GetProperty("sounds").EnumerateArray().ToList();
+        Assert.All(sounds, sound => Assert.Equal((127, true), (sound.GetProperty("volume").GetInt32(), sound.GetProperty("is3D").GetBoolean())));
+        Assert.Equal(2, (await map.Page.Ask("map.current")).GetProperty("state").GetProperty("parts").GetProperty("sounds").GetProperty("changes").GetInt32());
+    }
+
+    [Fact]
+    public async Task Another_file_in_the_place_of_a_sound_counts_whatever_it_is_called()
+    {
+        using var map = await WithTone();
+        await map.Page.Ask("sounds.add", new { paths = new[] { Tone }, music = false });
+        await map.Save();
+        Assert.Contains("SetSoundDuration(gg_snd_testtone, 1000)", map.Script);
+
+        await map.Page.Ask("imports.remove", new { paths = new[] { Tone.Replace('/', '\\') } });
+        await map.Save();
+        Assert.Contains("SetSoundDuration(gg_snd_testtone, 4000)", map.Script);
+
+        // The game plays it for the sound, though the sound names another extension.
+        await Upload("war3mapImported\\testtone.ogg", SoundBytes.Wav(2000));
+        var file = await map.Page.Ask("sounds.file", new { path = Tone });
+        Assert.Equal(("wav", 2000, "war3mapImported\\testtone.ogg"), (
+            file.GetProperty("format").GetString(), file.GetProperty("milliseconds").GetInt32(), file.GetProperty("path").GetString()));
+        await map.Save();
+        Assert.Contains("gg_snd_testtone = CreateSound(\"war3mapImported/testtone.wav\"", map.Script);
+        Assert.Contains("SetSoundDuration(gg_snd_testtone, 2000)", map.Script);
+
+        async Task Upload(string path, byte[] bytes)
+        {
+            var upload = (await map.Page.Ask("imports.upload", new { bytes = Convert.ToBase64String(bytes) })).GetInt32();
+            await map.Page.Ask("imports.add", new { files = new[] { new { path, upload } } });
+        }
+    }
+
+    private static async Task<string> SoundOfCamp(ScriptedMap map) =>
+        (await map.Page.Ask("terrain.scene", new { mode = "sd" })).GetProperty("regions").EnumerateArray()
+            .Single(region => region.GetProperty("name").GetString() == "Camp").GetProperty("sound").GetString()!;
+
+    private static async Task<ScriptedMap> WithTone()
+    {
+        var map = await ScriptedMap.Open();
+        var path = Tone.Replace('/', '\\');
+        map.OnDisk.Write([(path, SoundBytes.Wav(1000)), (ImportList.FileName, ImportList.With(map.OnDisk.Read(ImportList.FileName), path, 0)!)]);
+        await map.Reopen();
+        return map;
+    }
+}

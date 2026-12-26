@@ -1,8 +1,7 @@
 namespace MoonwellEditor.Files;
 
 /// <summary>
-/// A map stored as a folder of loose files (a World Editor folder map, or a Moonwell project's <c>map/</c>). Files are
-/// named by their plain file name, such as <c>war3map.w3u</c>.
+/// A map stored as a folder of loose files (a World Editor folder map, or a Moonwell project's <c>map/</c>).
 /// </summary>
 public sealed class MapFolder : IMapStore
 {
@@ -39,20 +38,30 @@ public sealed class MapFolder : IMapStore
     }
 
     /// <inheritdoc />
-    public byte[]? ReadImport(string path)
-    {
-        var separator = System.IO.Path.DirectorySeparatorChar;
-        var relative = path.Trim().Replace('\\', separator).Replace('/', separator).TrimStart(separator);
-        if (relative.Length == 0 || relative.IndexOfAny(System.IO.Path.GetInvalidPathChars()) >= 0)
-        {
-            return null;
-        }
+    public byte[]? ReadImport(string path) =>
+        Below(path.Trim().Replace('/', '\\').TrimStart('\\')) is { } full && File.Exists(full) ? File.ReadAllBytes(full) : null;
 
-        var root = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(Path)) + separator;
-        var full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, relative));
-        return full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(full)
-            ? File.ReadAllBytes(full)
-            : null;
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, long> Sizes()
+    {
+        var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        Add(new DirectoryInfo(Path), "");
+        return sizes;
+
+        void Add(DirectoryInfo folder, string inside)
+        {
+            foreach (var entry in folder.EnumerateFileSystemInfos().Where(entry => !entry.Name.StartsWith('.')))
+            {
+                if (entry is FileInfo file)
+                {
+                    sizes[inside + file.Name] = file.Length;
+                }
+                else
+                {
+                    Add((DirectoryInfo)entry, inside + entry.Name + '\\');
+                }
+            }
+        }
     }
 
     /// <summary>Null: a folder's files may always be written.</summary>
@@ -60,8 +69,8 @@ public sealed class MapFolder : IMapStore
 
     /// <summary>
     /// Writes files: each one is written to a temporary file first, which then replaces the old one, or is deleted when it
-    /// cannot. Null bytes delete the file (nothing happens when it is not there). The stamp is not checked (see
-    /// <see cref="IMapStore.Write"/>).
+    /// cannot. A folder that the file is in is made. Null bytes delete the file (nothing happens when it is not there), and the
+    /// folders of the map's that are empty then. The stamp is not checked (see <see cref="IMapStore.Write"/>).
     /// </summary>
     public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
     {
@@ -72,10 +81,16 @@ public sealed class MapFolder : IMapStore
             var bytes = files[i].Bytes;
             if (bytes is null)
             {
-                File.Delete(path);
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    DeleteEmpty(System.IO.Path.GetDirectoryName(path)!);
+                }
+
                 continue;
             }
 
+            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
             var temporary = path + ".writing";
             try
             {
@@ -92,6 +107,10 @@ public sealed class MapFolder : IMapStore
 
     /// <inheritdoc />
     public string Stamp(string name) => StampOf(FilePath(name));
+
+    /// <summary>Whether a folder can have a file by the name a map has it by: one without a name of Windows's or that leaves it cannot be.</summary>
+    internal static bool CanHold(string name) =>
+        name.Split('\\').All(part => part.Length > 0 && part is not ("." or "..") && part.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0);
 
     /// <summary>
     /// A file's write time (UTC, in ticks) and its length, as <c>ticks:length</c>; <c>missing</c> when there is no such
@@ -115,15 +134,26 @@ public sealed class MapFolder : IMapStore
         }
     }
 
-    // A file of this folder: the name must be a plain file name, never a path that leaves the folder.
-    private string FilePath(string name)
+    // The folders of the map's that a deleted file leaves empty, up to the map's own. One that cannot be deleted is left.
+    private void DeleteEmpty(string folder)
     {
-        if (string.IsNullOrEmpty(name) || name != System.IO.Path.GetFileName(name) || name is "." or ".."
-            || name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
+        try
         {
-            throw new ArgumentException($"\"{name}\" is not a file name.", nameof(name));
+            while (folder.Length > Path.Length && !Directory.EnumerateFileSystemEntries(folder).Any())
+            {
+                Directory.Delete(folder);
+                folder = System.IO.Path.GetDirectoryName(folder)!;
+            }
         }
-
-        return System.IO.Path.Combine(Path, name);
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
     }
+
+    // A file of this folder: a path that leaves it is a mistake of the caller's.
+    private string FilePath(string name) =>
+        Below(name) ?? throw new ArgumentException($"\"{name}\" is not a file of a map.", nameof(name));
+
+    // The full path of a file below this folder; null for a path that names none or leaves it.
+    private string? Below(string name) => CanHold(name) ? System.IO.Path.Combine([Path, .. name.Split('\\')]) : null;
 }

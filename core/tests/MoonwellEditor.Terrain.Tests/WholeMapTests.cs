@@ -78,6 +78,23 @@ public sealed class WholeMapTests(ITestOutputHelper output)
     }
 
     [InstallFact]
+    public void The_graphics_modes_that_have_a_texture_are_told_of_each_tile_and_cliff_type()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var view = map.Terrain.TilesetOf(GraphicsMode.Sd);
+        var tiles = view.AllTiles.ToDictionary(tile => tile.Id, tile => tile.Modes);
+
+        // A tileset has the modes that all of its tiles have.
+        Assert.All(view.Tilesets, kind => Assert.Equal(
+            kind.Modes,
+            Enum.GetValues<GraphicsMode>().Where(mode => kind.Tiles.Where(tiles.ContainsKey).All(id => tiles[id].Contains(mode)))));
+        Assert.Equal(Enum.GetValues<GraphicsMode>(), tiles["Ldrt"]);
+        Assert.Contains(view.AllTiles, tile => tile.Modes.Count > 0 && !tile.Modes.Contains(GraphicsMode.Sd));
+        Assert.Contains(view.AllCliffs, cliff => cliff.Modes.Count > 0 && !cliff.Modes.Contains(GraphicsMode.Sd));
+        Assert.Contains(view.AllCliffs, cliff => cliff.Modes.Contains(GraphicsMode.Sd));
+    }
+
+    [InstallFact]
     public void A_list_of_more_than_16_tiles_is_kept_in_the_newer_file()
     {
         using var map = new EditedMap(InstallMaps.LostTemple);

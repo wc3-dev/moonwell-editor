@@ -8,7 +8,12 @@ import type { Land } from "./land.ts";
 import { lighting } from "./lighting.ts";
 import { anyGl } from "./testing.ts";
 
-vi.mock("./program.ts", () => ({ program: () => ({}), floatTexture: () => ({}) }));
+vi.mock("./program.ts", () => ({
+  fullScreen: "",
+  shaders: () => [],
+  program: () => ({}),
+  floatTexture: () => ({}),
+}));
 
 /** A map of 4 by 4 tiles, its corner at 0, 0. */
 const terrain = () =>

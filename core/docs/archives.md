@@ -128,7 +128,8 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
 2. Pass the original's block size (read from the header, 2 bytes at header + 14; War3Net's header is internal) in
    `MpqArchiveCreateOptions`, with `AttributesFlags.Crc32` as the builder's own default uses. The hash table size is
    kept by the builder.
-3. Replace a file with `AddFile(file, oldFlags)` only. Do not call `RemoveFile` for it first: the builder's remove
+3. Replace a file with `AddFile(file, oldFlags)` only. (Since 2026-12-26 a save can take imported files out, with `RemoveFile` alone.
+   A hash table that new files would fill grows, unless the archive has files with no known name.) Do not call `RemoveFile` for it first: the builder's remove
    list filters the new file out too.
 4. Call `AddFileNames` with the names the app knows before building, so files missing from `(listfile)` keep or regain
    their names.

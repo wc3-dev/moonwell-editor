@@ -70,19 +70,20 @@ public sealed class GameData
     public static GameData Load(GameFiles files, string cacheFolder)
     {
         var folder = files.Storage.Folder;
-        var path = Cache.PathOf(folder, cacheFolder);
-        var stamp = Cache.Stamp(files.Build);
-        var cached = Cache.Read(path, folder, stamp);
-        if (cached != null)
+        if (Cached(folder, files.Build, cacheFolder) is { } cached)
         {
             return cached;
         }
 
         using var tables = GameTables.OpenInstall(files);
         var data = Builder.Build(tables, folder);
-        Cache.Write(path, data, stamp);
+        Cache.Write(Cache.PathOf(folder, cacheFolder), data, Cache.Stamp(files.Build));
         return data;
     }
+
+    /// <summary>The data of a build of the install in a folder, from the cache; null when it is not there.</summary>
+    internal static GameData? Cached(string folder, GameBuild build, string cacheFolder) =>
+        Cache.Read(Cache.PathOf(folder, cacheFolder), folder, Cache.Stamp(build));
 
     /// <summary>
     /// The game data of an exported folder (<c>war3.w3mod</c>), for the tests, the samples and the development host only:

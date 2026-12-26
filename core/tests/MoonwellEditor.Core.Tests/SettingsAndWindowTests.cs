@@ -159,7 +159,6 @@ public sealed class SettingsAndWindowTests
         Assert.Equal("1.2.3", about.GetProperty("version").GetString());
         Assert.Equal("143.0.1", about.GetProperty("browser").GetString());
         Assert.Equal(Environment.Version.ToString(), about.GetProperty("dotNet").GetString());
-        Assert.Matches(@"^\d+\.\d+\.\d+$", about.GetProperty("moonwell").GetString());
     }
 
     private static void Put(EditorHost host, string file, string text)

@@ -2,7 +2,7 @@
 import type { mat4 } from "gl-matrix";
 import { canvasGlsl } from "./canvas.ts";
 import type { Rgb } from "./color.ts";
-import { program } from "./program.ts";
+import { program, shaders } from "./program.ts";
 
 /** How many numbers a corner has: its place and its colour. */
 const cornerFloats = 6;
@@ -27,6 +27,8 @@ void main() {
   color = vec4(onCanvas(vColor), 1.0);
 }`;
 
+const sources = shaders(vertex, fragment);
+
 /** The ends of lines, two each, as they are put together. */
 export class Corners {
   readonly numbers: number[] = [];
@@ -45,7 +47,7 @@ export class FlatPass<Name extends string> {
   private readonly shapes = new Map<Name, Shape>();
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.program = program(gl, vertex, fragment);
+    this.program = program(gl, sources);
     this.viewProjection = gl.getUniformLocation(this.program, "viewProjection");
   }
 
@@ -94,6 +96,5 @@ export class FlatPass<Name extends string> {
       gl.deleteBuffer(buffer);
       gl.deleteVertexArray(vao);
     }
-    gl.deleteProgram(this.program);
   }
 }

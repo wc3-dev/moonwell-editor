@@ -5,12 +5,14 @@ using War3Net.Build.Info;
 namespace MoonwellEditor.Terrain;
 
 /// <summary>
-/// What the map view draws in a graphics mode, but for the placed things (<c>terrain.things</c>) and the ground's corners and
-/// tiles, which go as bytes.
+/// What the map view draws in a graphics mode, but for the placed things and the ground's corners and tiles, which are files of
+/// their own.
 /// </summary>
 /// <param name="Mode">The mode it is drawn in: the one asked for, or another when the map does not have that.</param>
 /// <param name="Number">The number of the last change it has: <c>terrain.changes</c> gives those since then.</param>
-/// <param name="Ground">The number <c>/terrain/ground</c> gives this scene's ground by.</param>
+/// <param name="Ground">
+/// The number <c>/terrain/ground</c> gives this scene's ground by, and <c>/terrain/things</c> what is placed on it.
+/// </param>
 /// <param name="Columns">Corners a row; 0 when the map has no terrain.</param>
 /// <param name="Rows">Rows of corners.</param>
 /// <param name="Left">The x of the first column.</param>
@@ -62,8 +64,15 @@ public sealed record Scene(
     /// <param name="mode">The graphics mode.</param>
     /// <param name="number">The number of the terrain's last change.</param>
     /// <param name="own">The lights the map has of its own.</param>
+    /// <param name="cast">Waits for the shadows that all its things cast in Classic, which are made meanwhile.</param>
     internal static (Scene Scene, byte[] Ground) Of(
-        TerrainState state, IReadOnlyList<string> problems, IGameFiles game, GraphicsMode mode, int number, OwnLights own)
+        TerrainState state,
+        IReadOnlyList<string> problems,
+        IGameFiles game,
+        GraphicsMode mode,
+        int number,
+        OwnLights own,
+        Func<IReadOnlyList<CastShadow>> cast)
     {
         var (regions, cameras) = (RegionMark.Of(state.Regions), CameraMark.Of(state.Cameras));
         if (state.Ground is not { Terrain: var terrain } ground)
@@ -96,28 +105,31 @@ public sealed record Scene(
             state.Info?.MapFlags.HasFlag(MapFlags.MaskedAreasArePartiallyVisible) ?? false,
             state.Tilts,
             Tilesets.NameOf(terrain.Tileset));
-        return (scene, GroundOf(state, mode));
+        return (scene, GroundOf(state, mode, null, cast));
     }
 
-    /// <summary>The bytes of some of a map's corners in a graphics mode, or of all.</summary>
-    internal static byte[] GroundOf(TerrainState state, GraphicsMode mode, TileRect? corners = null)
+    /// <summary>The bytes of some of a map's corners in a graphics mode.</summary>
+    internal static byte[] GroundOf(TerrainState state, GraphicsMode mode, TileRect corners) =>
+        GroundOf(state, mode, corners, () => CastOn(state, corners));
+
+    private static byte[] GroundOf(TerrainState state, GraphicsMode mode, TileRect? corners, Func<IReadOnlyList<CastShadow>> cast)
     {
         var (terrain, cliffs) = (state.NeedGround().Terrain, state.CliffsIn(mode).Tiles);
         var shadows = mode == GraphicsMode.Sd
-            ? BakedShadows.With(state.Ground!.Shadows, state.Grid!, CastOn(state, corners), state.LooksIn(mode))
+            ? BakedShadows.With(state.Ground!.Shadows, state.Grid!, cast(), state.LooksIn(mode))
             : state.Ground!.Shadows;
         return GroundBytes.Write(state.Grid!, TileLayers.From(terrain, state.TexturesIn(mode), cliffs), cliffs, shadows, corners);
     }
 
     // The shadows cast on some corners by what stands on them or near them.
-    private static IReadOnlyList<CastShadow> CastOn(TerrainState state, TileRect? corners)
+    private static IReadOnlyList<CastShadow> CastOn(TerrainState state, TileRect corners)
     {
-        var near = corners?.Wider(BakedShadows.Furthest);
+        var near = corners.Wider(BakedShadows.Furthest);
         var things = new PlacedThings(state.LooksIn(GraphicsMode.Sd), state.Grid, state.Ground?.Cells);
         foreach (var (number, thing) in state.Things.All)
         {
             var (column, row) = state.Ground!.TileAt(thing.Position.X, thing.Position.Y);
-            if (near?.Holds(column, row) != false)
+            if (near.Holds(column, row))
             {
                 things.Of(number, thing);
             }

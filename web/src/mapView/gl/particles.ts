@@ -17,7 +17,7 @@ import {
   vertexLightGlsl,
 } from "./lighting.ts";
 import { attributes, type Standing } from "./posed.ts";
-import { program } from "./program.ts";
+import { program, shaders } from "./program.ts";
 
 /** How many rounds an emitter goes before its particles' numbers come again. */
 const mostTurns = 4096;
@@ -240,6 +240,8 @@ void main() {
   color = vec4(onCanvas(pbr ? srgbOf(rgb) : rgb), blend == ${blends.key} ? 1.0 : alpha);
 }`;
 
+const sources = shaders(vertex, fragment);
+
 /** An emitter on the card: its corners, and its picture. */
 export type DrawnEmitter = {
   emitter: MapEmitter;
@@ -274,7 +276,7 @@ export class ParticlePass {
   private picking = false;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
-    this.program = program(gl, vertex, fragment);
+    this.program = program(gl, sources);
     this.uniforms = Object.fromEntries(
       [
         ...Object.keys(units),
@@ -381,9 +383,5 @@ export class ParticlePass {
     gl.uniform1i(uniforms.unfogged ?? null, emitter.unfogged ? 1 : 0);
     if (!this.picking) blendAs(gl, emitter.blend);
     gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, copies);
-  }
-
-  dispose(): void {
-    this.gl.deleteProgram(this.program);
   }
 }

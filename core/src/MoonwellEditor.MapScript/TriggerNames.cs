@@ -24,6 +24,12 @@ public static partial class TriggerNames
     /// <summary>A camera's name.</summary>
     public static string Camera(string name) => "gg_cam_" + Identifier(name);
 
+    /// <summary>What a sound's name starts with. The map's file has the whole of it.</summary>
+    public const string SoundPrefix = "gg_snd_";
+
+    /// <summary>A sound's name, of which only the letters, the digits and <c>_</c> count, as in World Editor.</summary>
+    public static string Sound(string name) => SoundPrefix + Other().Replace(name, "").TrimEnd('_');
+
     /// <summary>A trigger's name.</summary>
     public static string Trigger(string name) => "gg_trg_" + Identifier(name);
 

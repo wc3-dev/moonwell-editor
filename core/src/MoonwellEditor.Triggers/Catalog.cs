@@ -44,6 +44,7 @@ internal sealed record CatalogPreset(string Key, string Type, string Title, stri
 /// <param name="InEvents">Whether a call may be used in an event's arguments.</param>
 /// <param name="ScriptName">Its name in the script.</param>
 /// <param name="Hint">World Editor's hint; empty for none.</param>
+/// <param name="Offered">Whether the user can choose it; a file can have it all the same.</param>
 internal sealed record CatalogFunction(
     string Name,
     FunctionKind Kind,
@@ -55,7 +56,8 @@ internal sealed record CatalogFunction(
     string Returns,
     bool InEvents,
     string ScriptName,
-    string Hint)
+    string Hint,
+    bool Offered)
 {
     /// <summary>Its name in a list of all categories, as World Editor writes it: Unit - Create Units Facing Angle.</summary>
     public string FullTitle => Category is { Shown: true } ? $"{Category.Title} - {Title}" : Title;

@@ -23,6 +23,7 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
             "emptiedByDelete", args => Triggers.Document.Emptied(edits => edits.Delete(args.Id))),
         Command.Of<SetVariableArgs, IReadOnlyList<string>>(
             "emptiedBySetVariable", args => Triggers.Document.Emptied(edits => edits.SetVariable(args.Id, args.Variable))),
+        Command.Of<UsesArgs, TriggerUses>("uses", args => Triggers.Uses(args.Names.ToHashSet(StringComparer.Ordinal))),
 
         Command.Of<AddItemArgs, int>("add", args => Triggers.Edit(edits => edits.Add(args.Kind, args.Parent))),
         Command.Do<RenameItemArgs>("rename", args => Triggers.Edit(edits => edits.Rename(args.Id, args.Name))),
@@ -73,6 +74,10 @@ public sealed record CategoryArgs(int Category);
 /// <summary>An item of the tree.</summary>
 /// <param name="Id">Its id.</param>
 public sealed record ItemArgs(int Id);
+
+/// <summary>Things on the map.</summary>
+/// <param name="Names">Their names in the script, such as <c>gg_snd_Horn</c>.</param>
+public sealed record UsesArgs(IReadOnlyList<string> Names);
 
 /// <summary>A new category, trigger, script or comment, which gets the first free name of its kind.</summary>
 /// <param name="Kind">What it is.</param>

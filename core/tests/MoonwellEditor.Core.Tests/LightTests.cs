@@ -35,12 +35,14 @@ public sealed class LightTests
     public async Task The_scene_and_the_lights_at_an_hour_are_the_maps_own()
     {
         using var map = await ScriptedMap.Open();
+        var before = (await map.Page.Ask("terrain.scene", new { mode = "sd" })).GetProperty("lights").GetProperty("units");
         await map.Page.Ask("light.import", new { kind = "units", path = Fixtures.PathOf("we-lights/exported.mdx") });
 
         var noon = (await map.Page.Ask("terrain.scene", new { mode = "sd" })).GetProperty("lights").GetProperty("units");
         var same = (await map.Page.Ask("terrain.lights", new { mode = "sd", hour = 12 })).GetProperty("units");
         var night = (await map.Page.Ask("terrain.lights", new { mode = "sd", hour = 0 })).GetProperty("units");
 
+        Assert.NotEqual(before.GetRawText(), noon.GetRawText());
         Assert.Equal(noon.GetRawText(), same.GetRawText());
         Assert.NotEqual(noon.GetProperty("color").GetRawText(), night.GetProperty("color").GetRawText());
     }

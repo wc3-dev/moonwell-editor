@@ -80,7 +80,7 @@ describe("a key", () => {
     const { shell } = await showWindow();
     await shell.session.open("A");
     expect(await press("F10")).toBe(false);
-    await dialog("Settings");
+    await dialog("Preferences");
   });
 
   it("does nothing while its command cannot run, and is the browser's when it has none", async () => {
@@ -94,7 +94,7 @@ describe("a key", () => {
     const { shell, asked } = await showWindow({ "map.save": () => refused("failed") });
     await shell.session.open("A");
     await press("F10");
-    await dialog("Settings");
+    await dialog("Preferences");
     await press("s", { ctrlKey: true });
     expect(asked("map.save")).toEqual([]);
     await press("Escape");
@@ -208,7 +208,7 @@ describe("a key", () => {
       await press("s", ctrl);
       expect(asked("map.save")).toEqual([]);
       await press("F10");
-      await dialog("Settings");
+      await dialog("Preferences");
       expect(seen).toEqual(["s"]);
       remove();
     });
@@ -266,28 +266,31 @@ describe("the menus", () => {
   const item = (name: RegExp) => screen.findByRole("menuitem", { name });
   const isOff = async (name: RegExp) => (await item(name)).hasAttribute("data-disabled");
   const names = async () =>
-    (await screen.findAllByRole("menuitem")).map((each) => each.textContent?.trim());
+    (await screen.findAllByRole("menuitem")).map((each) =>
+      each.textContent?.trim().replace(/\s+/g, " "),
+    );
 
   it("have the commands, with their keys, and what cannot be done now is off", async () => {
     const { shell } = await showWindow();
     await fireEvent.click(button("File"));
     expect(await names()).toEqual([
-      "New map Ctrl N",
-      "Open a map folder",
-      "Open a map archive (.w3x, .w3m) Ctrl O",
-      "Save the map Ctrl S",
-      "Reload the map from disk",
-      "Open the settings F10",
+      "New Map… Ctrl N",
+      "Open Map… Ctrl O",
+      "Open Folder… Ctrl Shift O",
+      "Save Map Ctrl S",
+      "Save Map As… Ctrl Shift S",
+      "Reload Map from Disk",
+      "Preferences F10",
     ]);
-    expect(await isOff(/^Open a map folder/)).toBe(false);
+    expect(await isOff(/^Open Folder/)).toBe(false);
     expect(await isOff(/^Reload/)).toBe(true);
-    expect(await isOff(/^Save/)).toBe(true);
+    expect(await isOff(/^Save Map Ctrl/)).toBe(true);
     await fireEvent.click(button("File"));
 
     await shell.session.open("A");
     await fireEvent.click(button("File"));
     expect(await isOff(/^Reload/)).toBe(false);
-    expect(await isOff(/^Save/)).toBe(false);
+    expect(await isOff(/^Save Map Ctrl/)).toBe(false);
   });
 
   it("have those of the page that shows, and those that count on every page", async () => {
@@ -316,6 +319,9 @@ describe("the menus", () => {
     const { shell } = await showWindow({ "settings.recentMaps": () => answered(maps) });
     await waitFor(() => expect(shell.recent.maps).toHaveLength(2));
     await fireEvent.click(button("File"));
+    // They are between what saves the map and the preferences.
+    const all = shell.menuOf("file").map((each) => (each === "line" ? "" : each.name));
+    expect(all.slice(-5)).toEqual(["Reload Map from Disk", "", "Arena", "", "Preferences"]);
     await fireEvent.click(await item(/^Arena/));
     await waitFor(() => expect(shell.map?.info.path).toBe("C:\\Maps\\Arena"));
     await shell.session.open("C:\\Maps\\Other");
@@ -566,7 +572,7 @@ describe("the console", () => {
   it("has its setting among the general ones", async () => {
     await withConsole();
     await press("F10");
-    within(await dialog("Settings")).getByText("Its setting");
+    within(await dialog("Preferences")).getByText("Its setting");
   });
 });
 
@@ -656,7 +662,7 @@ describe("the top bar", () => {
     it("not with the mouse's own buttons while a dialog is open", async () => {
       const steps = await visited("a", "b");
       await press("F10");
-      await dialog("Settings");
+      await dialog("Preferences");
       await fireEvent.mouseUp(document.body, { button: 3 });
       expect(steps()).toEqual([1, 0]);
     });
@@ -670,7 +676,8 @@ describe("the top bar", () => {
       await fireEvent.click(button("Back"));
       const items = await screen.findAllByRole("menuitem");
       expect(steps()).toEqual([2, 0]);
-      expect(items.map((each) => each.textContent?.trim())).toEqual(["Unit b b", "Unit a a"]);
+      const names = items.map((each) => each.textContent?.trim().replace(/\s+/g, " "));
+      expect(names).toEqual(["Unit b b", "Unit a a"]);
       await fireEvent.click(items[1] as HTMLElement);
       expect(steps()).toEqual([0, 2]);
     });

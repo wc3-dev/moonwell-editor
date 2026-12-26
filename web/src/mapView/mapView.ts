@@ -3,17 +3,21 @@ import type {
   CameraMark,
   MapRect,
   PlacedThing,
+  Reading,
   RegionMark,
   Scene,
   SceneLights,
   TerrainChanges,
+  Use,
 } from "../bridge/index.ts";
 import { eye, framed, keptIn, ray, unitsPerPixel, type View, viewProjection } from "./camera.ts";
 import { GlHost } from "./gl/host.ts";
 import { readPathing } from "./gl/overlay.ts";
+import { startPrograms } from "./gl/program.ts";
 import { MapRenderer } from "./gl/renderer.ts";
 import { groundPoint } from "./groundRay.ts";
 import { allLayers, type Layers } from "./layers.ts";
+import { startReaders } from "./model/modelReader.ts";
 import { cameraAt, regionAt } from "./picking.ts";
 import {
   byNumber,
@@ -30,8 +34,13 @@ import { edgesOf, groundAt, readTerrain, type Terrain } from "./terrain.ts";
 
 /** What the view needs of the page it is in, and what it tells it. */
 export type Host = {
-  /** The address of a file of the map or the game, by its path, as the scene's graphics mode and tileset have it. */
-  file(path: string, scene: Pick<Scene, "mode" | "tileset">): string;
+  /** Reads a file of the map or the game, by its path, as the scene's graphics mode and tileset have it. */
+  read<T>(
+    path: string,
+    scene: Pick<Scene, "mode" | "tileset">,
+    use: Use<T>,
+    how: Reading,
+  ): Promise<T | null>;
   /** The camera moved, or the view has another size. */
   moved(): void;
   /** The map looks another way from above (`picture`): there is another, or more of it has loaded. */
@@ -66,8 +75,20 @@ export type CameraWays = {
 
 /** The game's own camera looks down 56 degrees from 1650 away (angle of attack 304). */
 const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180 };
+/** The same for all the paths that a model or a texture is asked for by. */
+const fileKey = (path: string): string =>
+  path
+    .toLowerCase()
+    .replaceAll("/", "\\")
+    .replace(/\.(mdl|mdx|blp|dds|tga|tif)$/, "");
+
 /** How near the mouse must be to a camera's target to be on it, in world units. */
 const cameraReach = 96;
+/**
+ * How many milliseconds at least are from one frame to the next while a map loads, but for one that the user waits for. To draw
+ * as often as the screen shows it made it load for a third longer (measured 2026-12-26).
+ */
+const loadingPace = 150;
 /** From how near one thing is looked at. */
 const near = 900;
 
@@ -97,7 +118,12 @@ export class MapView {
   #ways: CameraWays = { limited: true, locked: false };
   #map = "";
   #frame = 0;
+  /** When the last frame was drawn, and whether the user waits for the next. */
+  #drawn = Number.NEGATIVE_INFINITY;
+  #urgent = false;
   #attached = false;
+  /** Every file that it has asked for, also those that are not there. */
+  readonly #asked = new Set<string>();
 
   constructor(host: Host) {
     this.#host = host;
@@ -170,6 +196,15 @@ export class MapView {
     this.move(this.#camera);
   }
 
+  /** Gets ready for a map in a graphics mode while the core has yet to say what there is of it. */
+  prepare(mode: Scene["mode"]): void {
+    this.#gl ??= new GlHost(this.canvas, this.#build);
+    const { gl } = this.#gl;
+    if (!gl) return;
+    startPrograms(gl, mode !== "sd");
+    startReaders();
+  }
+
   /** Takes over what an edit of the map changed; what it says of a whole new scene is for `show`. */
   change(changes: TerrainChanges): void {
     if (this.#shown) this.#take(takeOver(this.#shown, changes));
@@ -202,8 +237,14 @@ export class MapView {
     return this.#map;
   }
 
+  /** Whether what it shows can be made of a file, or would be if that were there. */
+  shows(path: string): boolean {
+    return this.#asked.has(fileKey(path));
+  }
+
   /** Shows nothing. */
   clear(): void {
+    this.#asked.clear();
     if (!this.#map) return;
     this.#map = "";
     this.#shown = null;
@@ -286,6 +327,7 @@ export class MapView {
     const terrain = this.#shown?.terrain;
     const kept = this.#kept(this.#ways.locked ? { ...to, ...game } : to);
     this.#camera = terrain ? { ...kept, z: groundAt(terrain, kept.x, kept.y) } : kept;
+    this.#urgent = true;
     this.#host.moved();
     this.#redraw();
   }
@@ -434,7 +476,7 @@ export class MapView {
   }
 
   /** The whole map from above, `size` by `size` pixels (see `onPicture`); null while nothing is drawn. */
-  picture(size: number): ImageData | null {
+  async picture(size: number): Promise<ImageData | null> {
     return this.#renderer?.picture(size) ?? null;
   }
 
@@ -442,12 +484,16 @@ export class MapView {
     const shown = this.#shown;
     // A map without terrain has nothing to stand on.
     if (!shown || shown.terrain.columns === 0) return () => {};
+    const gone = new AbortController();
     const renderer = new MapRenderer(
       gl,
       shown,
       {
-        file: (path, classic) =>
-          this.#host.file(path, classic ? { ...shown.scene, mode: "sd" } : shown.scene),
+        read: (path, use, { classic, ...how } = {}) => {
+          this.#asked.add(fileKey(path));
+          const scene = classic ? { ...shown.scene, mode: "sd" as const } : shown.scene;
+          return this.#host.read(path, scene, use, { ...how, signal: gone.signal });
+        },
         redraw: this.#redraw,
         changed: this.#host.changed,
       },
@@ -457,6 +503,7 @@ export class MapView {
     this.#redraw();
     return () => {
       this.#renderer = null;
+      gone.abort();
       renderer.dispose();
     };
   };
@@ -484,6 +531,12 @@ export class MapView {
     if (this.#frame || !this.#attached) return;
     this.#frame = requestAnimationFrame((now) => {
       this.#frame = 0;
+      // The card has enough to do with what loads.
+      const waits = this.#renderer?.loading && !this.#urgent;
+      if (waits && now - this.#drawn < loadingPace) {
+        this.#redraw();
+        return;
+      }
       this.#draw(now);
       // Animations and water keep it drawing, a frame at a time.
       if (this.#renderer?.moving) this.#redraw();
@@ -491,6 +544,8 @@ export class MapView {
   };
 
   #draw(now: number): void {
+    this.#drawn = now;
+    this.#urgent = false;
     this.#renderer?.draw(this.#camera, this.canvas.width, this.canvas.height, now);
   }
 }

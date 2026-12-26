@@ -1,5 +1,6 @@
 import {
   errorText,
+  filesChanged,
   isRefusal,
   type MapInfo,
   type MapState,
@@ -27,7 +28,9 @@ export type Question =
   /** Whether to read the map again from disk. */
   | { about: "reload" }
   /** Where the map is, when the core has no window to ask with. */
-  | { about: "path" };
+  | { about: "path" }
+  /** Where the map is to be saved, when the core has none. */
+  | { about: "saveAs" };
 
 /** The open map: opening, saving, undo and redo. With the settings' questions off, it asks nothing and edits are lost. */
 export class Session {
@@ -59,6 +62,7 @@ export class Session {
   constructor(say: Shell["say"], opened: () => void = () => {}) {
     this.#say = say;
     this.#opened = opened;
+    on("assets", "changed", ({ paths }) => filesChanged(paths));
     on("map", "changed", (state) => {
       if (this.opening) this.#told = state;
       else this.#state = state;
@@ -162,16 +166,47 @@ export class Session {
       });
       return true;
     } catch (error) {
-      if (isRefusal(error, "changedOnDisk")) {
-        this.question = { about: "changedOnDisk", text: error.message };
-      } else {
-        this.#say(t("notice.notSaved", { error: errorText(error) }), { warn: true });
-      }
+      this.#notSaved(error);
       return false;
     } finally {
       this.saving = false;
     }
   };
+
+  /**
+   * Saves the map as another one, with its edits, and goes on with that one. The map it was stays as it is on disk.
+   * @param path Where it goes; null to have the core ask the user.
+   */
+  saveAs = async (path: string | null = null): Promise<void> => {
+    if (this.saving) return;
+    sendTyped();
+    this.saving = true;
+    try {
+      let note = "";
+      const done = await this.#enter(async () => {
+        const saved = await this.#messages.saveAs({ path });
+        note = saved?.note ?? "";
+        return saved?.map ?? null;
+      });
+      if (!done) return;
+      this.warnings = note.split("\n").filter(Boolean);
+      this.#opened();
+      this.#say(t("notice.savedAs", { path: this.map?.info.path ?? "" }));
+    } catch (error) {
+      if (isRefusal(error, "noDialogs")) this.question = { about: "saveAs" };
+      else this.#notSaved(error);
+    } finally {
+      this.saving = false;
+    }
+  };
+
+  #notSaved(error: unknown): void {
+    if (isRefusal(error, "changedOnDisk")) {
+      this.question = { about: "changedOnDisk", text: error.message };
+    } else {
+      this.#say(t("notice.notSaved", { error: errorText(error) }), { warn: true });
+    }
+  }
 
   /**
    * Saves the map before it is left. False when that failed, and when it has something new to warn of, which nobody could read
@@ -217,11 +252,13 @@ export class Session {
     return true;
   }
 
-  // False when the core refused because of the edits that are not saved.
-  async #enter(open: () => Promise<MapInfo>): Promise<boolean> {
+  // False when the core refused because of the edits that are not saved, and when it gave no map.
+  async #enter(open: () => Promise<MapInfo | null>): Promise<boolean> {
     this.opening = true;
     try {
-      this.#info = await open();
+      const info = await open();
+      if (!info) return false;
+      this.#info = info;
       mapRead();
       this.warnings = [];
       return true;

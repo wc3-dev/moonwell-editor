@@ -149,6 +149,8 @@ beforeEach(() => {
     unfold: () => {},
     pick: null,
     showObject: null,
+    usedBy: null,
+    importer: null,
   };
   lists = new ObjectLists(shell);
   editor = new ObjectEditor(shell, lists);

@@ -3,7 +3,7 @@ import { parseMDX } from "war3-model";
 import { BoneSets, readModel, sequenceFor, skinOf } from "./mdx.ts";
 
 /** An MDX file from the chunks given, each as its tag and its data bytes. */
-function mdx(...chunks: [string, number[]][]): ArrayBuffer {
+function mdx(...chunks: [string, number[]][]): Uint8Array<ArrayBuffer> {
   const parts: number[] = [..."MDLX"].map((c) => c.charCodeAt(0));
   for (const [tag, data] of chunks) {
     const size = data.length;
@@ -11,7 +11,7 @@ function mdx(...chunks: [string, number[]][]): ArrayBuffer {
     parts.push(size & 0xff, (size >> 8) & 0xff, (size >> 16) & 0xff, size >>> 24);
     parts.push(...data);
   }
-  return new Uint8Array(parts).buffer;
+  return new Uint8Array(parts);
 }
 
 /** Little-endian bytes: 32-bit numbers, then 4-letter tags as they come. */
@@ -55,7 +55,8 @@ function geoset(skin: number[] | undefined, width: 1 | 2, tangents = true): numb
 // The game's models are version 1800; war3-model is wc3-dev's fork, which reads them.
 describe("war3-model", () => {
   const skin = [3, 1, 0, 0, 200, 55, 0, 0, 2, 0, 0, 0, 255, 0, 0, 0];
-  const skins = (file: ArrayBuffer) => parseMDX(file).Geosets.map((each) => each.SkinWeights);
+  const skins = (file: Uint8Array<ArrayBuffer>) =>
+    parseMDX(file.buffer).Geosets.map((each) => each.SkinWeights);
 
   it("reads a skin of two-byte numbers, as the game's version 1800 files write it", () => {
     const file = mdx(["VERS", le(1800)], ["GEOS", geoset(skin, 2)]);
@@ -78,7 +79,7 @@ describe("war3-model", () => {
       ["VERS", le(1800)],
       ["CAMS", [...le((4 + camera.length) | 0x3000000), ...camera]],
     );
-    expect(parseMDX(file).Cameras.map((each) => each.Name)).toEqual(["Portrait"]);
+    expect(parseMDX(file.buffer).Cameras.map((each) => each.Name)).toEqual(["Portrait"]);
   });
 
   it("reads a version 1800 light, with its seven numbers more", () => {
@@ -87,7 +88,7 @@ describe("war3-model", () => {
     const numbers = new Float32Array([80, 200, 1, 1, 1, 1, 1, 1, 1, 0.5, 0, 0, 0, 0, 0, 0]);
     const light = [...node, ...le(1, 0), ...new Uint8Array(numbers.buffer)];
     const file = mdx(["VERS", le(1800)], ["LITE", [...le(4 + light.length), ...light]]);
-    const [sun] = parseMDX(file).Lights;
+    const [sun] = parseMDX(file.buffer).Lights;
     expect(sun?.AttenuationEnd).toBe(200);
     expect(sun?.AmbIntensity).toBe(0.5);
   });
@@ -102,14 +103,21 @@ describe("readModel", () => {
       ["CAMS", [...le(4 + unknown.length), ...unknown]],
       ["GEOS", geoset(undefined, 1)],
     ];
-    expect(() => parseMDX(mdx(...chunks))).toThrow(/camera/i);
+    expect(() => parseMDX(mdx(...chunks).buffer)).toThrow(/camera/i);
     const read = readModel(mdx(...chunks));
     expect(read.Geosets).toHaveLength(1);
     expect(read.Cameras).toEqual([]);
   });
 
+  it("reads one that is among others in the same memory", () => {
+    const file = mdx(["VERS", le(1000)], ["GEOS", geoset(undefined, 1)]);
+    const memory = new Uint8Array(file.length + 48);
+    memory.set(file, 16);
+    expect(readModel(memory.subarray(16, 16 + file.length)).Geosets).toHaveLength(1);
+  });
+
   it("throws for what is no model", () => {
-    expect(() => readModel(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer)).toThrow();
+    expect(() => readModel(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow();
   });
 });
 

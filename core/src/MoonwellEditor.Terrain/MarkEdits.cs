@@ -142,6 +142,23 @@ internal static class MarkEdits
         }
     }
 
+    /// <summary>Gives the regions other sounds.</summary>
+    /// <param name="edit">The edit.</param>
+    /// <param name="change">Gives the name of the sound that each has now, by the one it had.</param>
+    public static void ChangeSounds(TerrainEdit edit, Func<string, string> change)
+    {
+        foreach (var (number, region) in edit.State.Regions.All.ToList())
+        {
+            var before = region.AmbientSound ?? "";
+            if (change(before) is var after && after != before)
+            {
+                var copy = Copies.Of(region);
+                copy.AmbientSound = after;
+                edit.Set(number, copy);
+            }
+        }
+    }
+
     /// <summary>Makes a camera or changes one, and gives its number.</summary>
     public static int Set(TerrainEdit edit, SetCameraArgs args)
     {

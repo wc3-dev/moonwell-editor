@@ -18,7 +18,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     {
         var map = MadeMap.OfInstall(name);
         var terrain = map.Part<TerrainPart>();
-        var (scene, _) = terrain.Scene(GraphicsMode.Sd);
+        var scene = terrain.Drawn(GraphicsMode.Sd).Scene;
         var made = terrain.Things(GraphicsMode.Sd).Select(thing => thing.Ref)
             .Concat(scene.Regions.Select(region => region.Ref))
             .Concat(scene.Cameras.Select(camera => camera.Ref))

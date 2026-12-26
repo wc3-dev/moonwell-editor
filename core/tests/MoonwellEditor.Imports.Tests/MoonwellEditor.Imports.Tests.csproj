@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />
+    <ProjectReference Include="..\..\src\MoonwellEditor.Imports\MoonwellEditor.Imports.csproj" />
+    <ProjectReference Include="..\MoonwellEditor.TestSupport\MoonwellEditor.TestSupport.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="MoonwellEditor.Bridge" />
+    <Using Include="MoonwellEditor.Files" />
+    <Using Include="MoonwellEditor.Session" />
+    <Using Include="MoonwellEditor.TestSupport" />
+  </ItemGroup>
+
+</Project>

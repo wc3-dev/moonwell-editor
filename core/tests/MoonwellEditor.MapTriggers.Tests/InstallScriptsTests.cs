@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
@@ -21,6 +22,7 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
     {
         [typeof(RandomGroupsPart)] = (273, 8),
         [typeof(ItemTablesPart)] = (273, 11),
+        [typeof(SoundsPart)] = (273, 31),
         [typeof(UnitsPart)] = (272, 272),
         [typeof(DestructablesPart)] = (273, 6),
         [typeof(RegionsPart)] = (273, 58),
@@ -43,7 +45,8 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
     }
 
     // In some maps World Editor has regions made last in another order, declares a destructable that nothing sets, as only
-    // something switched off names it, or, in OrcX02, sets a colour that is not in its files.
+    // something switched off names it, or, in OrcX02, sets a colour that is not in its files. World Editor 2.0, which wrote
+    // Reforged's scripts, had another rule for the keys of a dialogue's texts: saved by 3.0.1 they are as written here.
     [InstallFact]
     public void A_campaign_map_whose_files_did_not_change_gets_its_own_script_back_from_every_part()
     {
@@ -53,6 +56,8 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
             "RegionsPart Reforged/TFT/HumanX03", "RegionsPart Reforged/TFT/HumanX04",
             "DestructablesPart Classic/TFT/NightElfX03", "DestructablesPart Classic/TFT/OrcX02", "DestructablesPart Reforged/TFT/HumanX01",
             "DestructablesPart Reforged/TFT/NightElfX03", "DestructablesPart Reforged/TFT/UndeadX07b", "UnitsPart Classic/TFT/OrcX02",
+            "SoundsPart Reforged/ROC/Undead04", "SoundsPart Reforged/ROC/Undead07", "SoundsPart Reforged/TFT/HumanX04",
+            "SoundsPart Reforged/TFT/NightElfX04Interlude", "SoundsPart Reforged/TFT/OrcX02_02", "SoundsPart Reforged/TFT/OrcX02_05",
         ];
 
         var results = Compare(InstallMaps.Campaigns);
@@ -66,6 +71,7 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
     private IReadOnlyCollection<(Type Part, string Map, bool Same, bool Made, string Difference)> Compare(IReadOnlyList<string> maps)
     {
         var results = new ConcurrentBag<(Type Part, string Map, bool Same, bool Made, string Difference)>();
+        var sounds = new GameSounds(TestGame.Files);
         Parallel.ForEach(maps, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount / 2 }, path =>
         {
             var store = InstallMaps.Open(path);
@@ -75,7 +81,7 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
             }
 
             var map = new OpenMap(store, opened => [new ObjectsPart(opened, TestGame.Install), opened.Strings]);
-            var sources = new ScriptObjects(map.Part<ObjectsPart>()).With(store.Read);
+            var sources = new ScriptObjects(map.Part<ObjectsPart>(), sounds, store.ReadImport).With(store.Read);
             foreach (var part in PlacedPart.All)
             {
                 string? difference;

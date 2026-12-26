@@ -43,6 +43,9 @@ internal sealed class OpenMapNames(OpenMap map) : IMapNames
     /// <inheritdoc/>
     public string Text(string text) => map.Strings.Shown(text);
 
+    /// <inheritdoc/>
+    public IReadOnlyList<string> Files(string extension) => map.ImportsWith(extension);
+
     // A file that cannot be read has nothing to offer; what names something in it still shows.
     private List<MapThing> In(string file, Func<BinaryReader, IEnumerable<MapThing>> read) =>
         Parsed(file, reader => read(reader).ToList()) ?? [];

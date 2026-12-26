@@ -1,8 +1,8 @@
 import type { Component } from "svelte";
-import type { Kind, MapInfo, MapPick, MapState } from "../bridge/index.ts";
+import type { Kind, MapInfo, MapPick, MapState, TriggerUses } from "../bridge/index.ts";
 import { t } from "./text.ts";
 
-/** An icon of the page (Lucide's). */
+/** An icon of the page: Lucide's, or a drawing of ours (`drawings.ts`). */
 export type Icon = Component<{ size?: number }>;
 
 /**
@@ -11,6 +11,8 @@ export type Icon = Component<{ size?: number }>;
  */
 export type Subject = {
   page: Page;
+  /** What it asks the user, over whichever page shows. */
+  dialogs?: View;
   commands: Command[];
   /** Those that count on every page, such as what changes the whole map. */
   everywhere?: Command[];
@@ -22,6 +24,29 @@ export type Subject = {
   pick?: (what: MapPick) => Promise<Picked | null>;
   /** For the subject whose page shows the objects: goes to one of them. */
   showObject?: (kind: Kind, id: string) => void;
+  /** For the subject that has the triggers. */
+  usedBy?: UsedBy;
+  /** For the subject that has the map's files: brings some in for the others. */
+  importer?: Importer;
+};
+
+/** Which triggers use something on the map. */
+export type UsedBy = {
+  /** Finds them, by the names that the map's script has for some things, such as `gg_snd_Horn`. */
+  find: (names: string[]) => Promise<TriggerUses>;
+  /** Goes to one of them. */
+  show: (trigger: number) => void;
+};
+
+/** Brings files of the user's into the map, for a page that needs some of its own kinds. */
+export type Importer = {
+  /** Has the user choose files, by their extensions (`.wav`), and imports them. It gives their paths in the map; none for none. */
+  bring: (extensions: readonly string[]) => Promise<string[]>;
+  /**
+   * Has the user choose a file, by its extension, and puts it in the place of one of the map's, or of the game's for this map. True
+   * when it did.
+   */
+  replace: (path: string, extensions: readonly string[]) => Promise<boolean>;
 };
 
 /** Something to say of a map: what it is, and what it is for this one. */
@@ -59,8 +84,8 @@ export type Page = {
   toolbar?: View;
   /** At the left: what the map has, to pick from. */
   contents?: View;
-  /** Under the stage: how the tool in hand is set, and what the next click makes. */
-  shelf?: View;
+  /** Under the stage: how the tool in hand is set, and what the next click makes. A page can have it at times only. */
+  shelf?: View | undefined;
   /** At the right: the values of what is selected. */
   inspector?: View;
 };
@@ -157,6 +182,10 @@ export type Shell = {
   readonly pick: ((what: MapPick) => Promise<Picked | null>) | null;
   /** Goes to an object on the page that shows them. Null when there is no such page. */
   readonly showObject: ((kind: Kind, id: string) => void) | null;
+  /** Finds the triggers that use something on the map, and goes to one. Null when no page has the triggers. */
+  readonly usedBy: UsedBy | null;
+  /** Brings files into the map, with this page still showing. Null when nothing can. */
+  readonly importer: Importer | null;
 };
 
 /** Something the user has looked at, such as an object, for back and forward. */

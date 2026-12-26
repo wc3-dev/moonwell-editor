@@ -1,5 +1,5 @@
 import { SvelteMap } from "svelte/reactivity";
-import { address, part, readings, type ThingKind } from "../bridge/index.ts";
+import { part, readGameFile, readings, type ThingKind } from "../bridge/index.ts";
 import type { Shell } from "../controls/index.ts";
 import { colorBehind, ModelPictures } from "../mapView/index.ts";
 import { currentTheme, settings } from "../settings/index.ts";
@@ -87,8 +87,8 @@ export class TypePictures {
     const key = [readings(), ...Object.values(shown), ...background].join("|");
     const known = this.#models.get(key);
     if (known) return known;
-    this.#pictures ??= new ModelPictures((path, mode) =>
-      address("assets", "file", { path, mode, tileset: null }),
+    this.#pictures ??= new ModelPictures((path, mode, use, how) =>
+      readGameFile(path, { mode, tileset: null }, use, how),
     );
     const pixels = Math.round(size * (window.devicePixelRatio || 1));
     const made = this.#pictures.draw(shown, pixels, background);

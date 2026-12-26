@@ -44,6 +44,15 @@ internal sealed class Page : IDisposable
             : throw new InvalidOperationException(reply.GetRawText());
     }
 
+    /// <summary>The placed things of the open map as they look in Classic: what each has that others can have too, and its number.</summary>
+    public async Task<IReadOnlyList<(JsonElement Look, int Number)>> Things()
+    {
+        var table = await Ask("terrain.things", new { mode = "sd" });
+        var looks = table.GetProperty("looks");
+        return [.. table.GetProperty("look").EnumerateArray().Zip(
+            table.GetProperty("number").EnumerateArray(), (look, number) => (looks[look.GetInt32()], number.GetInt32()))];
+    }
+
     /// <summary>The code a command is refused with, which is one that its subject lists.</summary>
     public async Task<string> Refused(string command, object? args = null)
     {
@@ -96,9 +105,11 @@ internal sealed class Answers(string? folder, MapPlace? newMap = null) : IDialog
 
     public string? AskArchive(string text) => null;
 
-    public MapPlace? AskNewMap(string text) => newMap;
+    public MapPlace? AskNewMap(string text, MapPlace? like = null) => newMap;
 
     public string? AskFile(string text, IReadOnlyList<string> extensions) => null;
+
+    public IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions) => null;
 
     public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => null;
 }

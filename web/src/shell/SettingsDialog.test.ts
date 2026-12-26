@@ -20,7 +20,7 @@ async function open(
   const text = JSON.stringify({ "editor.alphaNotice": false, ...own });
   const window = await showWindow(answers, { settings: text, ...folder }, subjects);
   await press("F10");
-  const element = await screen.findByRole("dialog", { name: "Settings" });
+  const element = await screen.findByRole("dialog", { name: "Preferences" });
   const dialog = within(element);
   if (tab !== "General") {
     // Bits UI's tabs open as the press starts.
@@ -176,19 +176,19 @@ describe("the hotkeys", () => {
     expect(keysOf(dialog, "Redo").textContent?.trim()).toBe("Ctrl Y, Ctrl Shift Z");
     expect(keysOf(dialog, "Show the Object Editor").textContent?.trim()).toBe("None");
 
-    await fireEvent.click(keysOf(dialog, "Save the map"));
-    expect(keysOf(dialog, "Save the map").textContent?.trim()).toBe("Press a key…");
+    await fireEvent.click(keysOf(dialog, "Save Map"));
+    expect(keysOf(dialog, "Save Map").textContent?.trim()).toBe("Press a key…");
     // A modifier alone is no key yet.
     await press("Control", { ctrlKey: true });
     await press("F5");
-    expect(keysOf(dialog, "Save the map").textContent?.trim()).toBe("F5");
+    expect(keysOf(dialog, "Save Map").textContent?.trim()).toBe("F5");
     expect(written("hotkeys.json").at(-1)).toMatchObject({ save: ["F5"] });
     expect(shell.commandOf("F5")?.id).toBe("save");
 
-    const reset = dialog.getByRole("button", { name: "Reset Save the map" }) as HTMLButtonElement;
+    const reset = dialog.getByRole("button", { name: "Reset Save Map" }) as HTMLButtonElement;
     expect(reset.title).toBe("Back to Ctrl S");
     await fireEvent.click(reset);
-    expect(keysOf(dialog, "Save the map").textContent?.trim()).toBe("Ctrl S");
+    expect(keysOf(dialog, "Save Map").textContent?.trim()).toBe("Ctrl S");
     expect(reset.disabled).toBe(true);
   });
 
@@ -216,11 +216,11 @@ describe("the hotkeys", () => {
 
   it("say which other command has the same key, and reset all at once", async () => {
     const { dialog } = await open("Hotkeys", { hotkeys: '{"undo": ["Ctrl+S"], "reload": ["F5"]}' });
-    dialog.getByText("also Save the map");
+    dialog.getByText("also Save Map");
     dialog.getByText("also Undo");
     await fireEvent.click(dialog.getByRole("button", { name: "Reset every hotkey" }));
     expect(dialog.queryByText(/^also/)).toBeNull();
-    expect(keysOf(dialog, "Reload the map from disk").textContent?.trim()).toBe("None");
+    expect(keysOf(dialog, "Reload Map from Disk").textContent?.trim()).toBe("None");
   });
 
   it("say what is wrong with their file", async () => {

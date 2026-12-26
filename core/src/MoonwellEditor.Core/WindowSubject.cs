@@ -81,7 +81,6 @@ public sealed record WindowState(bool Maximized);
 
 /// <summary>The program's version and the versions of what it runs on.</summary>
 /// <param name="Version">The program's.</param>
-/// <param name="Moonwell">Of the Moonwell packages it reads the game with.</param>
 /// <param name="DotNet">Of .NET.</param>
 /// <param name="Browser">Of the WebView2 that shows the page; null when it is not known.</param>
-public sealed record About(string Version, string Moonwell, string DotNet, string? Browser);
+public sealed record About(string Version, string DotNet, string? Browser);

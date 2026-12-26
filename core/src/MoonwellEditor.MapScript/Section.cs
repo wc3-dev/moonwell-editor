@@ -10,7 +10,6 @@ internal enum Section
     MapItemTables,
     UnitItemTables,
     DestructableItemTables,
-    SoundAssets,
     Sounds,
     Destructables,
     Items,
@@ -39,8 +38,7 @@ internal static class Sections
         [Section.MapItemTables] = ("Map Item Tables", Names(@"ItemTable\d+_DropItems")),
         [Section.UnitItemTables] = ("Unit Item Tables", Names(@"Unit\d+_DropItems")),
         [Section.DestructableItemTables] = ("Destructible Item Tables", Names(@"(Doodad|Destructable)\d+_DropItems")),
-        [Section.SoundAssets] = ("Sound Assets", null),
-        [Section.Sounds] = ("Sounds", Names("InitSounds")),
+        [Section.Sounds] = ("Sound Assets", Names("InitSounds")),
         [Section.Destructables] = ("Destructable Objects", Names("CreateAllDestructables")),
         [Section.Items] = ("Items", Names("CreateAllItems")),
         [Section.Units] = ("Unit Creation", Names(

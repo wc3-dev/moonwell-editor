@@ -61,7 +61,9 @@ export type Bridge = {
       list: { args: ListArgs; answer: string[] };
     };
     tells: Record<never, never>;
-    events: Record<never, never>;
+    events: {
+      changed: ChangedFiles;
+    };
     files: {
       file: FileArgs;
       icon: IconArgs;
@@ -77,6 +79,7 @@ export type Bridge = {
       redo: { args: Record<string, never>; answer: boolean };
       reload: { args: ReloadArgs; answer: MapInfo };
       save: { args: Record<string, never>; answer: SaveReport };
+      saveAs: { args: SaveAsArgs; answer: SavedAs | null };
       startup: { args: Record<string, never>; answer: string | null };
       undo: { args: Record<string, never>; answer: boolean };
     };
@@ -155,7 +158,7 @@ export type Bridge = {
       sounds: { args: Record<string, never>; answer: string[] };
       stroke: { args: StrokeArgs; answer: null };
       tables: { args: Record<string, never>; answer: MapTables };
-      things: { args: ViewArgs; answer: PlacedThing[] };
+      things: { args: ViewArgs; answer: ThingTable };
       tileset: { args: ViewArgs; answer: TilesetView };
       turn: { args: TurnArgs; answer: null };
       weathers: { args: Record<string, never>; answer: WeatherKind[] };
@@ -163,8 +166,9 @@ export type Bridge = {
     tells: Record<never, never>;
     events: Record<never, never>;
     files: {
-      ground: GroundArgs;
+      ground: DrawingArgs;
       pathing: Record<string, never>;
+      things: DrawingArgs;
     };
     errors: TerrainError | MapError;
   };
@@ -187,6 +191,40 @@ export type Bridge = {
     events: Record<never, never>;
     files: Record<never, never>;
     errors: LightError | MapError | DialogError;
+  };
+  /** The files that the open map has besides its own, which World Editor shows in its Asset Manager: bringing them in, moving, replacing and removing them, and writing them out. */
+  imports: {
+    commands: {
+      add: { args: AddImportsArgs; answer: AddedImports };
+      choose: { args: ChooseImportsArgs; answer: ChosenFile[] | null };
+      export: { args: ExportImportsArgs; answer: ExportedImports | null };
+      list: { args: Record<string, never>; answer: ImportsView };
+      move: { args: MoveImportsArgs; answer: MovedImports };
+      remove: { args: ImportPathsArgs; answer: null };
+      upload: { args: UploadArgs; answer: number };
+      uses: { args: ImportPathsArgs; answer: ImportUses[] };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: ImportsError | MapError | DialogError;
+  };
+  /** The open map's sounds and music, and the game's and the map's files that can become one. */
+  sounds: {
+    commands: {
+      add: { args: AddSoundsArgs; answer: number[] };
+      file: { args: SoundFileArgs; answer: SoundFileView };
+      game: { args: Record<string, never>; answer: GameSound[] };
+      list: { args: Record<string, never>; answer: SoundsView };
+      remove: { args: SoundNumbersArgs; answer: null };
+      rename: { args: RenameSoundArgs; answer: null };
+      reset: { args: SoundNumbersArgs; answer: null };
+      set: { args: SetSoundsArgs; answer: null };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: SoundError | MapError;
   };
   /** The open map's triggers. */
   triggers: {
@@ -218,12 +256,65 @@ export type Bridge = {
       setVariable: { args: SetVariableArgs; answer: null };
       tree: { args: Record<string, never>; answer: TriggerTree };
       trigger: { args: ItemArgs; answer: TriggerView };
+      uses: { args: UsesArgs; answer: TriggerUses };
       variable: { args: ItemArgs; answer: VariableView };
     };
     tells: Record<never, never>;
     events: Record<never, never>;
     files: Record<never, never>;
     errors: TriggersError | MapError | GameDataError;
+  };
+  /** The AIs of computer players, which World Editor makes in its AI Editor: those in the open map, and files outside it that are edited and saved with it. */
+  ai: {
+    commands: {
+      addBuild: { args: AiBuildArgs; answer: null };
+      addCondition: { args: AiConditionArgs; answer: null };
+      addGroup: { args: AiGroupArgs; answer: null };
+      addHarvest: { args: AiHarvestArgs; answer: null };
+      addTarget: { args: AiTargetArgs; answer: null };
+      addToMap: { args: AddAiArgs; answer: string };
+      addUnit: { args: AiUnitArgs; answer: null };
+      addWave: { args: AiWaveArgs; answer: null };
+      choices: { args: AiParameterArgs; answer: ParameterChoices };
+      close: { args: CloseAiArgs; answer: null };
+      copy: { args: CopyAiArgs; answer: string | null };
+      create: { args: NewAiArgs; answer: string };
+      duplicate: { args: AiLinesArgs; answer: null };
+      exportScript: { args: CopyAiArgs; answer: string | null };
+      functions: { args: Record<string, never>; answer: FunctionEntry[] };
+      list: { args: Record<string, never>; answer: AiEntryView[] };
+      move: { args: MoveAiLinesArgs; answer: null };
+      open: { args: OpenAiArgs; answer: string | null };
+      remove: { args: AiLinesArgs; answer: null };
+      removeFromMap: { args: AiArgs; answer: null };
+      sameSkills: { args: SameAiSkillsArgs; answer: null };
+      setAttack: { args: AiAttackArgs; answer: null };
+      setBuild: { args: AiBuildArgs; answer: null };
+      setChance: { args: AiChanceArgs; answer: null };
+      setConditionName: { args: NameAiConditionArgs; answer: null };
+      setFunction: { args: AiFunctionArgs; answer: null };
+      setGroupName: { args: NameAiGroupArgs; answer: null };
+      setHarvest: { args: AiHarvestArgs; answer: null };
+      setHero: { args: AiHeroArgs; answer: null };
+      setName: { args: NameAiArgs; answer: null };
+      setOption: { args: AiOptionArgs; answer: null };
+      setParameter: { args: SetAiParameterArgs; answer: null };
+      setPath: { args: MoveAiArgs; answer: string };
+      setRace: { args: AiRaceArgs; answer: null };
+      setRole: { args: AiRoleArgs; answer: null };
+      setSkill: { args: AiSkillArgs; answer: null };
+      setTarget: { args: AiTargetArgs; answer: null };
+      setUnit: { args: AiUnitArgs; answer: null };
+      setWave: { args: AiWaveArgs; answer: null };
+      setWhen: { args: AiWhenArgs; answer: null };
+      types: { args: AiTypesArgs; answer: AiTypes };
+      view: { args: AiArgs; answer: AiView };
+      writeScript: { args: AiArgs; answer: null };
+    };
+    tells: Record<never, never>;
+    events: Record<never, never>;
+    files: Record<never, never>;
+    errors: AiError | ImportsError | MapError | DialogError | TriggersError | GameDataError;
   };
   /** The shells of the terminal (mdlsvensson, 2026-11-01). Their messages have a line of their own: what is typed must not wait for a slow save. */
   terminal: {
@@ -271,6 +362,10 @@ export declare const settingsRules: {
   readonly gameFolder: string;
   /** In `settings.json`, whether the last map opens at start. */
   readonly reopenLastMap: string;
+  /** In `settings.json`, the graphics mode maps are shown in: `sd`, `hd` or `de`. */
+  readonly graphicsMode: string;
+  /** The graphics mode when none is chosen. */
+  readonly defaultGraphicsMode: string;
   /** In `settings.json`, the size of the whole page in percent, one of SettingsRules.Scales. */
   readonly scale: string;
   /** The sizes the page can have, in percent. */
@@ -425,16 +520,94 @@ export declare const lightRules: {
   readonly mostIntensity: number;
 };
 
+/** What the page needs to know of imported files. */
+export declare const importRules: {
+  /** The folder World Editor puts an imported file in, unless the user says otherwise. */
+  readonly folder: string;
+  /** The folders that have a place of their own in a map. One that is imported goes there and not into another folder: its files come from a map, or are laid out for one. */
+  readonly roots: readonly string[];
+  /** The languages that a file can be for. */
+  readonly locales: readonly string[];
+};
+
+/** What the values of a sound can be, as World Editor's Sound Editor has it (3.0.1). */
+export declare const soundRules: {
+  /** The most characters a name can have, without what the script puts in front of it. */
+  readonly mostName: number;
+  /** The loudest a sound can be. The quietest is 0. */
+  readonly mostVolume: number;
+  /** The highest rate a sound can fade at. The lowest is 0. */
+  readonly mostFade: number;
+  /** The lowest pitch. */
+  readonly leastPitch: number;
+  /** The highest pitch. */
+  readonly mostPitch: number;
+  /** The largest distance. The smallest is 0. */
+  readonly mostDistance: number;
+  /** How many channels there are, by their numbers from 0 on. */
+  readonly channels: number;
+  /** What a sound's file can be called. The game goes by what is in it, so one kind can stand under the name of another. */
+  readonly extensions: readonly string[];
+  /** The effects. */
+  readonly effects: readonly string[];
+};
+
+/** What the page has to know of an AI's numbers and codes. */
+export declare const aiRules: {
+  /** How many heroes an AI has. */
+  readonly heroes: number;
+  /** The highest level a hero has a skill chosen for. */
+  readonly heroLevels: number;
+  /** The first hero trained, as a type to build or to attack with. */
+  readonly firstHero: string;
+  /** The second hero trained. */
+  readonly secondHero: string;
+  /** The third hero trained. */
+  readonly thirdHero: string;
+  /** The town of a line that is for any town. */
+  readonly anyTown: number;
+  /** The main town. The expansions follow it. */
+  readonly mainTown: number;
+  /** The town of the first mine in use. The next mines go down from it. */
+  readonly firstMine: number;
+  /** The highest number of an expansion or a mine. */
+  readonly mostTowns: number;
+  /** What the workers of a line are for all of them. */
+  readonly allWorkers: number;
+  /** What they are for all that are in no attack. */
+  readonly workersNotAttacking: number;
+  /** What a number of units is for all of them. */
+  readonly allUnits: number;
+  /** What the minimum forces are for the first hero alone. */
+  readonly firstHeroOnly: number;
+  /** What the condition of a line is when it always counts. */
+  readonly always: number;
+  /** What it is for a line with a condition of its own. */
+  readonly ownCondition: number;
+  /** The highest number that a quantity, a strength or a number of workers can be. */
+  readonly mostUnits: number;
+  /** The highest number of seconds that a delay can be. */
+  readonly mostSeconds: number;
+};
+
 /** The program's version and the versions of what it runs on. */
 export type About = {
   /** The program's. */
   version: string;
-  /** Of the Moonwell packages it reads the game with. */
-  moonwell: string;
   /** Of .NET. */
   dotNet: string;
   /** Of the WebView2 that shows the page; null when it is not known. */
   browser: string | null;
+};
+
+/** What `ai.addToMap` takes: an AI goes into the map as it is now, with the script made of it, and gives the id it has there. */
+export type AddAiArgs = {
+  /** The AI. */
+  id: string;
+  /** Its path in the map; null for one named after its file. */
+  path?: string | null;
+  /** Whether it takes the place of files that are there, which is refused otherwise. */
+  replace?: boolean;
 };
 
 /** A new function, with what the game fills in for it. */
@@ -447,6 +620,14 @@ export type AddFunctionArgs = {
   kind: FunctionKind;
   /** Its name. */
   name: string;
+};
+
+/** What `imports.add` takes. All of it is one edit. */
+export type AddImportsArgs = {
+  /** The files. */
+  files: NewImport[];
+  /** Whether they take the place of imported files with the same paths; one that may not is left out. */
+  replace?: boolean;
 };
 
 /** A new category, trigger, script or comment, which gets the first free name of its kind. */
@@ -469,12 +650,487 @@ export type AddLightPointArgs = {
   quality: LightQuality;
 };
 
+/** What `sounds.add` takes. It gives the numbers of the new sounds, in the order of their paths. */
+export type AddSoundsArgs = {
+  /** Paths of the game's sounds, or of files the map has. */
+  paths: string[];
+  /** Whether they become music, which plays over all else and which the script has as a text. */
+  music: boolean;
+};
+
 /** A new variable. */
 export type AddVariableArgs = {
   /** The id of the category it goes into. */
   parent: number;
   /** What it is. */
   variable: VariableInput;
+};
+
+/** What came of `imports.add`. */
+export type AddedImports = {
+  /** The paths of the files that the map has now. */
+  added: string[];
+  /** The files that were left out. */
+  left: LeftImport[];
+};
+
+/** What a message about one AI takes. */
+export type AiArgs = {
+  /** The AI's id (AiEntryView.Id). */
+  id: string;
+};
+
+/** What `ai.setAttack` takes; what is null stays. */
+export type AiAttackArgs = {
+  /** How many of the last waves come again. */
+  repeatedWaves?: number | null;
+  /** The id of the group it waits for, or AiRules.FirstHeroOnly. */
+  minimumForces?: number | null;
+  /** How many seconds pass before the first wave. */
+  initialDelay?: number | null;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.addBuild` and `ai.setBuild` take. */
+export type AiBuildArgs = {
+  /** The place of the line, or the one a new line gets. */
+  index: number;
+  /** What it is. */
+  line: AiBuildLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What an entry of the building list makes. */
+export type AiBuildKind = "unit" | "upgrade" | "expansion";
+
+/** What a line of the building list is. */
+export type AiBuildLine = {
+  /** What it makes. */
+  kind: AiBuildKind;
+  /** The type of the unit, the building or the upgrade, or a hero of AiRules; empty for an expansion. */
+  code: string;
+  /** Where, as the numbers of AiRules have it. */
+  town: number;
+};
+
+/** Something to build, train or research. */
+export type AiBuildView = {
+  /** What it is. */
+  line: AiBuildLine;
+  /** How many there are to be of it by then, where it is: one more than the lines before it ask for. For an upgrade, its level. */
+  count: number;
+  /** When it counts. */
+  when: AiWhenView;
+};
+
+/** What `ai.setChance` takes. The other orders share what is left of the 100 times as they did. */
+export type AiChanceArgs = {
+  /** Which order of its heroes, by its place. */
+  order: number;
+  /** How often of 100 times it comes. */
+  chance: number;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.addCondition` takes: a condition with a free name, and the game's own values. */
+export type AiConditionArgs = {
+  /** The place it gets. */
+  index: number;
+  /** The name of one of `ai.functions`, which it asks; empty to ask nothing yet. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** A condition with a name. */
+export type AiConditionView = {
+  /** Its number, by which lines name it. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** What it asks; null when it asks nothing yet, and so always holds. */
+  asks: FunctionView | null;
+  /** How many lines have it. */
+  uses: number;
+};
+
+/** An AI of the map or of a file outside it, as the list of them shows it. */
+export type AiEntryView = {
+  /** What it goes by: its path, in the map or on the disk. */
+  id: string;
+  /** Its name; empty when it cannot be read. */
+  name: string;
+  /** Its race. */
+  race: AiRace;
+  /** Whether it is in the map. */
+  inMap: boolean;
+  /** Whether it has edits that are not saved. */
+  changed: boolean;
+  /** Why it cannot be read or edited; null when it can. */
+  problem: string | null;
+};
+
+/** Why a message about an AI is refused. */
+export type AiError = "noAi" | "aiUnreadable" | "aiUnsaved" | "aiOpen" | "aiNotWritten" | "noScript" | "noLine" | "badAiValue";
+
+/** What `ai.setFunction` takes: a condition asks something else, with the game's own values. */
+export type AiFunctionArgs = {
+  /** The list of conditions, or the list of a line that has one of its own. */
+  place: AiPlace;
+  /** The place of the condition or the line. */
+  index: number;
+  /** The name of one of `ai.functions`; empty to ask nothing. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.addGroup` takes: a group with nothing in it. */
+export type AiGroupArgs = {
+  /** The place it gets. */
+  index: number;
+  /** The AI. */
+  id: string;
+};
+
+/** Units that attack together. */
+export type AiGroupView = {
+  /** Its number, by which waves name it. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** What is in it. */
+  units: AiUnitView[];
+  /** How many waves are its. */
+  waves: number;
+};
+
+/** What `ai.addHarvest` and `ai.setHarvest` take. */
+export type AiHarvestArgs = {
+  /** The place of the line, or the one a new line gets. */
+  index: number;
+  /** What it is. */
+  line: AiHarvestLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What a line of the harvesting list is. */
+export type AiHarvestLine = {
+  /** What the workers harvest. */
+  resource: AiResource;
+  /** Where, as the numbers of AiRules have it. */
+  town: number;
+  /** How many, or AiRules.AllWorkers or AiRules.WorkersNotAttacking. */
+  workers: number;
+};
+
+/** Workers at a town. */
+export type AiHarvestView = {
+  /** What they do. */
+  line: AiHarvestLine;
+  /** When it counts. */
+  when: AiWhenView;
+};
+
+/** What `ai.setHero` takes. A hero that the AI has already changes places with the one that goes; any other gets its skills in turn. */
+export type AiHeroArgs = {
+  /** Which of its heroes, by its place. */
+  hero: number;
+  /** The type of it; empty for none. */
+  code: string;
+  /** The AI. */
+  id: string;
+};
+
+/** A hero. */
+export type AiHeroView = {
+  /** Its type; empty for none. */
+  code: string;
+  /** The abilities it can learn, for the page to choose from; the last is its ultimate. */
+  abilities: string[];
+  /** What it learns at each level when it is the first hero trained, the second and the third. */
+  skills: string[][];
+};
+
+/** What `ai.remove` and `ai.duplicate` take. The waves of a group go with it. Copies come after the last of the lines. */
+export type AiLinesArgs = {
+  /** The list. */
+  place: AiPlace;
+  /** The places of the lines, each once. */
+  indexes: number[];
+  /** The AI. */
+  id: string;
+};
+
+/** The lists of an AI. */
+export type AiList = "builds" | "harvests" | "targets" | "groups" | "units" | "waves" | "conditions";
+
+/** What `ai.setOption` takes. */
+export type AiOptionArgs = {
+  /** What it does or does not do. */
+  option: AiOptions;
+  /** Whether it does. */
+  on: boolean;
+  /** The AI. */
+  id: string;
+};
+
+/** What an AI does and does not do, by World Editor's names for it. */
+export type AiOptions = "melee" | "targetHeroes" | "repairStructures" | "heroesFlee" | "unitsFlee" | "groupsFlee" | "haveNoMercy" | "ignoreInjured" | "takeItems" | "slowHarvesting" | "allowHomeChanges" | "smartArtillery" | "removeInjuries" | "setPlayerName" | "randomPaths" | "defendUsers" | "buyItems";
+
+/** An order the heroes can be trained in. */
+export type AiOrderView = {
+  /** Which hero comes first, second and third, by their places in AiView.Heroes. */
+  heroes: number[];
+  /** How often it comes, of 100 times. */
+  chance: number;
+};
+
+/** What `ai.choices` takes: a parameter of a condition. */
+export type AiParameterArgs = {
+  /** The list of conditions, or the list of a line that has one of its own. */
+  place: AiPlace;
+  /** The place of the condition or the line. */
+  index: number;
+  /** Where the parameter is in it. */
+  path: string;
+  /** The AI. */
+  id: string;
+};
+
+/** A list of an AI. */
+export type AiPlace = {
+  /** Which one. */
+  list: AiList;
+  /** The place of the group whose units it has, for AiList.Units. */
+  group?: number;
+};
+
+/** The race of an AI, by its number in the file. */
+export type AiRace = "custom" | "human" | "orc" | "undead" | "nightElf";
+
+/** What `ai.setRace` takes. The AI starts over from what a new one of the race has, but for its name, options and conditions. */
+export type AiRaceArgs = {
+  /** Its race. */
+  race: AiRace;
+  /** The AI. */
+  id: string;
+};
+
+/** What workers harvest. */
+export type AiResource = "gold" | "lumber";
+
+/** What the workers and the buildings of an AI are for. */
+export type AiRole = "goldWorker" | "lumberWorker" | "hall" | "mine";
+
+/** What `ai.setRole` takes, for an AI of a custom race. */
+export type AiRoleArgs = {
+  /** Which of its workers or buildings. */
+  role: AiRole;
+  /** The type of it; empty for none. */
+  code: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What the script of an AI is. */
+export type AiScriptState = "none" | "made" | "old" | "other";
+
+/** The script of an AI in the map, which a trigger starts. */
+export type AiScriptView = {
+  /** Its path in the map: that of the AI, but for the extension. */
+  path: string;
+  /** Whether it is the one made of the AI. */
+  state: AiScriptState;
+  /** Why none can be made of the AI as it is now; null when one can. */
+  problem: string | null;
+};
+
+/** What `ai.setSkill` takes. */
+export type AiSkillArgs = {
+  /** Which of its heroes, by its place. */
+  hero: number;
+  /** Whether that is for when it is trained first (0), second or third. */
+  place: number;
+  /** The level, from 0. */
+  level: number;
+  /** The ability it learns; empty for none. */
+  code: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.addTarget` and `ai.setTarget` take. */
+export type AiTargetArgs = {
+  /** The place of the line, or the one a new line gets. */
+  index: number;
+  /** What it is. */
+  line: AiTargetLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What an AI can attack. */
+export type AiTargetKind = "alliance" | "expansion" | "majorAssault" | "enemyExpansion" | "anyTown" | "creepCamp" | "purchaseZeppelin";
+
+/** What a line of the target list is. */
+export type AiTargetLine = {
+  /** What it is. */
+  kind: AiTargetKind;
+  /** The least strength of a creep camp; 0 for any other target, as the next two. */
+  from: number;
+  /** The most. */
+  to: number;
+  /** Whether it can have flying creeps. */
+  flyers: boolean;
+};
+
+/** Something to attack. */
+export type AiTargetView = {
+  /** What it is. */
+  line: AiTargetLine;
+  /** When it counts. */
+  when: AiWhenView;
+};
+
+/** What an AI of a race would build, train, research and attack with, for the page to offer first, by the types' ids. */
+export type AiTypes = {
+  /** Its heroes. */
+  heroes: string[];
+  /** Its other units. */
+  units: string[];
+  /** Its buildings. */
+  buildings: string[];
+  /** Its upgrades. */
+  upgrades: string[];
+};
+
+/** What `ai.types` takes. */
+export type AiTypesArgs = {
+  /** The race of an AI. */
+  race: AiRace;
+};
+
+/** What `ai.addUnit` and `ai.setUnit` take. */
+export type AiUnitArgs = {
+  /** The place of the group. */
+  group: number;
+  /** The place of the line in it, or the one a new line gets. */
+  index: number;
+  /** What it is. */
+  line: AiUnitLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What a line of a group is. */
+export type AiUnitLine = {
+  /** The type of the units, or a hero of AiRules. */
+  code: string;
+  /** How many there have to be. AiRules.AllUnits for all there are; Max then says how many of them stay at home, or is AiRules.AllUnits too. */
+  min: number;
+  /** How many there can be, or AiRules.AllUnits. */
+  max: number;
+};
+
+/** Some units of a group. */
+export type AiUnitView = {
+  /** Which, and how many. */
+  line: AiUnitLine;
+  /** When they count. */
+  when: AiWhenView;
+};
+
+/** An AI. */
+export type AiView = {
+  /** What the list of them shows of it. */
+  entry: AiEntryView;
+  /** Its script; null for an AI outside the map. */
+  script: AiScriptView | null;
+  /** What it does; an option that is not here it does not. */
+  options: AiOptions[];
+  /** The type that harvests gold; empty for none. */
+  goldWorker: string;
+  /** The type that harvests lumber. */
+  lumberWorker: string;
+  /** The type of a town hall, which an expansion is. */
+  hall: string;
+  /** The type on a gold mine that an expansion needs; the town hall for a race without. */
+  mine: string;
+  /** The conditions that its lines can name. */
+  conditions: AiConditionView[];
+  /** Its heroes, AiRules.Heroes of them. */
+  heroes: AiHeroView[];
+  /** In which orders they can be trained, and how often each comes. */
+  orders: AiOrderView[];
+  /** What it builds, trains and researches; what comes first matters most. */
+  builds: AiBuildView[];
+  /** What its workers harvest; what comes first matters most. */
+  harvests: AiHarvestView[];
+  /** What it attacks: the first there is. */
+  targets: AiTargetView[];
+  /** The groups that attack. */
+  groups: AiGroupView[];
+  /** The attacks, in order. */
+  waves: AiWaveView[];
+  /** How many of the last waves come again after the last one. */
+  repeatedWaves: number;
+  /** What has to be there before it attacks: the id of a group, or AiRules.FirstHeroOnly. */
+  minimumForces: number;
+  /** How many seconds pass before the first wave. */
+  initialDelay: number;
+  /** The names of the custom objects that only the AI knows, by their ids. */
+  names: Record<string, string>;
+};
+
+/** What `ai.addWave` and `ai.setWave` take. */
+export type AiWaveArgs = {
+  /** The place of the wave, or the one a new wave gets. */
+  index: number;
+  /** What it is. */
+  line: AiWaveLine;
+  /** The AI. */
+  id: string;
+};
+
+/** What a wave is. */
+export type AiWaveLine = {
+  /** The number of the group that attacks. */
+  group: number;
+  /** How many seconds pass before the next one. */
+  delay: number;
+};
+
+/** An attack. */
+export type AiWaveView = {
+  /** Who, and what comes after. */
+  line: AiWaveLine;
+  /** Whether it comes again after the last one. */
+  repeated: boolean;
+};
+
+/** What `ai.setWhen` takes. */
+export type AiWhenArgs = {
+  /** The list. */
+  place: AiPlace;
+  /** The place of the line in it. */
+  index: number;
+  /** The id of a condition with a name, AiRules.Always, or AiRules.OwnCondition: that one first asks what the line's condition asked before. */
+  condition: number;
+  /** The AI. */
+  id: string;
+};
+
+/** When a line counts. */
+export type AiWhenView = {
+  /** The id of a condition with a name, or AiRules.Always or AiRules.OwnCondition. */
+  condition: number;
+  /** What the line's own condition asks; null when it asks nothing yet, and for any other. */
+  asks: FunctionView | null;
 };
 
 /** Some of the map's corners, or all. */
@@ -664,6 +1320,12 @@ export type ChangeFunctionArgs = {
   name: string;
 };
 
+/** Files of the open map that came, went or have something else in them, as after an import: what the page made of them is not right any more. It is told before `map.changed`. */
+export type ChangedFiles = {
+  /** Their paths as object data write them. */
+  paths: string[];
+};
+
 /** What the page has drawn. */
 export type ChangesArgs = {
   /** The number of the last change it has, from `terrain.scene` or `terrain.changes`. */
@@ -704,6 +1366,26 @@ export type ChoiceList = {
   entries: ChoiceEntry[];
 };
 
+/** What `imports.choose` takes: what to look for on the computer. Nothing is imported yet. */
+export type ChooseImportsArgs = {
+  /** Whether to ask for a folder with all that is in it, else for files. */
+  folder: boolean;
+  /** The folder of the map the files go to (`war3mapImported`); empty for none. */
+  into: string;
+  /** The files and folders; null to ask the user, where there is a window. */
+  paths?: string[] | null;
+  /** What the files can be (`.wav`), when only some kinds are of use. Others are left out. */
+  extensions?: string[] | null;
+};
+
+/** A file on the computer that can be imported. */
+export type ChosenFile = {
+  /** Its full path. */
+  source: string;
+  /** The path it gets in the map. */
+  path: string;
+};
+
 /** A type of cliff. */
 export type CliffKind = {
   /** Its id, `CLdi`. */
@@ -714,6 +1396,8 @@ export type CliffKind = {
   texture: string;
   /** The tile that the ground beside it shows, which a map with it lists too. */
   groundTile: string;
+  /** The graphics modes that have its texture. */
+  modes: GraphicsMode[];
 };
 
 /** The cliff and ramp models on some of the map's tiles, in place of those that were there. */
@@ -758,10 +1442,26 @@ export type ClipView = {
   things: PlacedThing[];
 };
 
+/** What `ai.close` takes. */
+export type CloseAiArgs = {
+  /** The AI, which is in a file outside the map. */
+  id: string;
+  /** Whether edits that are not saved are dropped, which undo brings back. */
+  discard?: boolean;
+};
+
 /** What `terminal.close` takes. */
 export type CloseShellArgs = {
   /** The shell that runs. */
   id: number;
+};
+
+/** What `ai.copy` and `ai.exportScript` take. The first saves an AI as it is now in another file, opens that and gives its id; the other gives the path of the script it wrote. Both give null when the user picks no file. */
+export type CopyAiArgs = {
+  /** The AI. */
+  id: string;
+  /** The file it goes to; null to ask the user, where there is a window. */
+  path?: string | null;
 };
 
 /** A new custom object that is a copy of another object. */
@@ -821,6 +1521,12 @@ export type CurrentMap = {
 /** Why a message that asks the user for a path is refused. */
 export type DialogError = "noDialogs";
 
+/** What `/terrain/ground` and `/terrain/things` take: a scene, as long as it is one of the last few asked for. The things are what `terrain.things` answers. */
+export type DrawingArgs = {
+  /** The scene's `ground`. */
+  number: number;
+};
+
 /** A set of what a thing drops: the game drops one item of each. */
 export type DropSet = {
   /** The items and their chances. */
@@ -837,6 +1543,16 @@ export type EnableFunctionArgs = {
   enabled: boolean;
 };
 
+/** What `imports.export` takes. One file goes to a file, and several to a folder, where they keep their paths in the map. */
+export type ExportImportsArgs = {
+  /** The files' paths in the map. */
+  paths: string[];
+  /** The file that one is written to, over one that is there. Null to ask the user, where there is a window. */
+  file?: string | null;
+  /** The folder that several go to, or one that keeps its path. A file that is there already stays. */
+  folder?: string | null;
+};
+
 /** What `light.export` takes. */
 export type ExportLightArgs = {
   /** Which light, the tileset's when the map has none of its own. */
@@ -845,6 +1561,14 @@ export type ExportLightArgs = {
   mode: GraphicsMode;
   /** Where to, `.mdl` or `.mdx`; null to ask the user, where there is a window. */
   path?: string | null;
+};
+
+/** What came of `imports.export`. */
+export type ExportedImports = {
+  /** The file or the folder written to. */
+  path: string;
+  /** The files that were not written. */
+  left: LeftImport[];
 };
 
 /** How an object file stores a field's value. */
@@ -905,7 +1629,30 @@ export type FileArgs = {
   mode?: GraphicsMode;
   /** The letter of the tileset it is shown on, which has some files of its own; none for the plain file. */
   tileset?: string | null;
+  /** Leaves out the images of a DDS that are longer than this either way, so that the rest is there soon: its header stays as it is. */
+  side?: number | null;
 };
+
+/** One place in the open map that names a file. */
+export type FileUse = {
+  /** What names it. */
+  user: FileUser;
+  /** The path as it is there. */
+  file: string;
+  /** What names it, for the user: an object's or a trigger's name, or another file's path. */
+  name: string;
+  /** Where in that, for the user; empty when there is no more to say. */
+  field: string;
+  /** An object's kind. */
+  kind: Kind | null;
+  /** An object's id, or the number of a trigger or a variable. */
+  id: string | null;
+  /** Whether what names the file follows it to another path (IMapPart.FollowFiles). A text that the user wrote, and a file that no part edits, stay as they are. */
+  follows: boolean;
+};
+
+/** What names a file by its path. */
+export type FileUser = "object" | "trigger" | "variable" | "script" | "sound" | "light" | "screen" | "file";
 
 /** What `settings.forgetMap` takes. */
 export type ForgetMapArgs = {
@@ -1001,14 +1748,18 @@ export type GameDataState = {
   game: string | null;
 };
 
+/** One of the game's own sound files. */
+export type GameSound = {
+  /** Its path, as World Editor writes it into a map. */
+  path: string;
+  /** The row of the game's sound tables it is played by, whose values it has; empty for none. */
+  label: string;
+  /** Whether it is music. */
+  music: boolean;
+};
+
 /** A graphics mode of the game, which has files and some values of its own. */
 export type GraphicsMode = "sd" | "hd" | "de";
-
-/** What `/terrain/ground` takes: a scene's ground, as long as it is one of the last few asked for. */
-export type GroundArgs = {
-  /** The scene's `ground`. */
-  number: number;
-};
 
 /** A picture that lies on the ground, whatever its shape, with its middle under what it belongs to. */
 export type GroundPicture = {
@@ -1028,6 +1779,8 @@ export type GroundTile = {
   texture: string;
   /** Whether the map lists it; one that it does not joins its list when it is painted. */
   inMap: boolean;
+  /** The graphics modes that have its texture. */
+  modes: GraphicsMode[];
 };
 
 /** What a ground brush does to the corners under it. */
@@ -1112,12 +1865,63 @@ export type IconArgs = {
   mode?: GraphicsMode;
 };
 
+/** What an imported file is, by its extension. */
+export type ImportKind = "model" | "picture" | "sound" | "aiScript" | "aiData" | "text" | "preload" | "other";
+
 /** What `light.import` takes. */
 export type ImportLightArgs = {
   /** Which light becomes what the file has. */
   kind: LightKind;
   /** The file; null to ask the user, where there is a window. */
   path?: string | null;
+};
+
+/** The graphics modes the game shows an imported file in. */
+export type ImportMode = "any" | "hd" | "de";
+
+/** Imported files, by their paths in the map. */
+export type ImportPathsArgs = {
+  /** The paths. */
+  paths: string[];
+};
+
+/** What names an imported file. */
+export type ImportUses = {
+  /** The file's path in the map. */
+  path: string;
+  /** What names it. */
+  uses: FileUse[];
+  /** Whether the game has a file of the same path, which this one takes the place of in the map. */
+  ofGame: boolean;
+};
+
+/** A file that the map has besides its own. */
+export type ImportedFile = {
+  /** Its whole path in the map, which tells it from the others. */
+  path: string;
+  /** The path that object data name it by: the whole one without the folders for a mode, teenagers and a language. */
+  name: string;
+  /** The graphics mode it is for. */
+  mode: ImportMode;
+  /** Whether it is for the game's version for teenagers. */
+  teen: boolean;
+  /** The language it is for (`deDE`); empty for all. */
+  locale: string;
+  /** What it is. */
+  kind: ImportKind;
+  /** Its size in bytes; null when the map lists it and does not have it. */
+  size: number | null;
+};
+
+/** Why a message about the map's imported files is refused. */
+export type ImportsError = "listFile" | "badPath" | "pathTaken" | "noFile" | "disk";
+
+/** The files the map has besides its own. */
+export type ImportsView = {
+  /** The files, sorted by their paths. */
+  files: ImportedFile[];
+  /** Why they cannot be edited, for the user; null when they can. */
+  problem: string | null;
 };
 
 /** An item of the tree. */
@@ -1158,6 +1962,16 @@ export type LampView = {
   name: string;
   /** Its values, one of each LightQuality. */
   values: LightTimeline[];
+};
+
+/** A file that something was not done with. */
+export type LeftImport = {
+  /** Its path in the map. */
+  path: string;
+  /** Whether that is because the map has a file there already. */
+  taken: boolean;
+  /** Why, for the user. */
+  reason: string;
 };
 
 /** Doodads and destructables to move up or down, which then keep that height whatever the ground does. */
@@ -1233,7 +2047,7 @@ export type MapBounds = {
 };
 
 /** Why a message about the open map is refused. */
-export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile";
+export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile" | "placeTaken" | "outsideChanged" | "outsideFile";
 
 /** The map's fog, as its info has it. */
 export type MapFog = {
@@ -1354,6 +2168,26 @@ export type ModeValue = {
   fileNames: string | null;
 };
 
+/** What `ai.setPath` takes. The script of the AI goes with it, and the triggers that start it follow. It gives the new id. */
+export type MoveAiArgs = {
+  /** The AI, which is in the map. */
+  id: string;
+  /** Its path there. */
+  path: string;
+};
+
+/** What `ai.move` takes: lines that go together to another place of their list. */
+export type MoveAiLinesArgs = {
+  /** The list. */
+  place: AiPlace;
+  /** The places of the lines. */
+  indexes: number[];
+  /** The place of the line they go before, or the number of lines for the end. */
+  to: number;
+  /** The AI. */
+  id: string;
+};
+
 /** Things to move. */
 export type MoveArgs = {
   /** Each with its new place; one asked off the map stops at its edge. */
@@ -1380,6 +2214,12 @@ export type MoveFunctionArgs = {
   place: FunctionPlace;
 };
 
+/** What `imports.move` takes. All of it is one edit; when one file cannot be moved, none is. What names a file follows it, but for the user's own texts and what is in other files. */
+export type MoveImportsArgs = {
+  /** The files. */
+  files: MovedImport[];
+};
+
 /** An item's new place in the tree. */
 export type MoveItemArgs = {
   /** Its id. */
@@ -1388,6 +2228,72 @@ export type MoveItemArgs = {
   parent: number;
   /** Its place among what is there, counted without itself. */
   index: number;
+};
+
+/** Where an imported file goes. What is null stays as it is. */
+export type MovedImport = {
+  /** Its path in the map. */
+  path: string;
+  /** The path that object data name it by. */
+  name?: string | null;
+  /** The graphics mode it is for. */
+  mode?: ImportMode | null;
+  /** Whether it is for the game's version for teenagers. */
+  teen?: boolean | null;
+  /** The language it is for; empty for all. */
+  locale?: string | null;
+};
+
+/** What came of `imports.move`. */
+export type MovedImports = {
+  /** The new paths, in the order asked. */
+  paths: string[];
+  /** What names a file by a path that it does not have any more. */
+  behind: FileUse[];
+};
+
+/** What `ai.setName` takes. */
+export type NameAiArgs = {
+  /** Its name. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.setConditionName` takes. */
+export type NameAiConditionArgs = {
+  /** The place of the condition. */
+  index: number;
+  /** Its name, which no other condition has. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.setGroupName` takes. */
+export type NameAiGroupArgs = {
+  /** The place of the group. */
+  index: number;
+  /** Its name. */
+  name: string;
+  /** The AI. */
+  id: string;
+};
+
+/** What `ai.create` takes. It gives the id of the new AI, which is in the map. */
+export type NewAiArgs = {
+  /** The race it plays, which says what it starts with. */
+  race: AiRace;
+};
+
+/** A file to import: one on the computer, or one that the page sent. */
+export type NewImport = {
+  /** Its path in the map. */
+  path: string;
+  /** Its full path on the computer. */
+  source?: string | null;
+  /** The number that `imports.upload` gave it. */
+  upload?: number | null;
 };
 
 /** A new map, as World Editor's dialog makes one. */
@@ -1483,6 +2389,12 @@ export type ObjectView = {
 /** Why a message about the map's objects is refused. */
 export type ObjectsError = "noObject" | "noField" | "notNumber" | "badValue" | "badText" | "readOnly" | "idInvalid" | "idTaken";
 
+/** What `ai.open` takes. It gives the AI's id, or null when the user picks no file. */
+export type OpenAiArgs = {
+  /** The file; null to ask the user, where there is a window. */
+  path?: string | null;
+};
+
 /** What `map.open` takes. */
 export type OpenArgs = {
   /** The map: a folder, a Moonwell project's folder, or an archive file. */
@@ -1523,6 +2435,8 @@ export type ParameterChoices = {
   lines: boolean;
   /** The kind of the object whose id that value is; null for any other value. */
   object: Kind | null;
+  /** The map's files whose path that value can be. */
+  files: string[];
   /** What a click on the map can give it; null for nothing. */
   pick: MapPick | null;
 };
@@ -1844,6 +2758,14 @@ export type RenameItemArgs = {
   name: string;
 };
 
+/** What `sounds.rename` takes. Triggers and regions that have the sound follow. */
+export type RenameSoundArgs = {
+  /** The sound's number. */
+  number: number;
+  /** Its new name, of which only the letters, the digits and `_` count. */
+  name: string;
+};
+
 /** A type to put in the place of another. The triggers that use such a thing follow, as its name there has the type in it. */
 export type ReplaceThingsArgs = {
   /** What both are. */
@@ -1892,13 +2814,41 @@ export type ResizeArgs = {
   times: number;
 };
 
+/** What `ai.sameSkills` takes: a hero learns the same as when it is trained at another place. */
+export type SameAiSkillsArgs = {
+  /** Which of its heroes, by its place. */
+  hero: number;
+  /** The place whose skills change. */
+  place: number;
+  /** The place they are taken from. */
+  from: number;
+  /** The AI. */
+  id: string;
+};
+
+/** What `map.saveAs` takes. */
+export type SaveAsArgs = {
+  /** Where the map goes, for a page with no window to ask in; null to ask the user. It is kept as the open one is, as an archive or a folder. */
+  path?: string | null;
+};
+
 /** What a save did. */
 export type SaveReport = {
-  /** The files written, by name (`war3map.w3u`), in the order written; empty when none changed. */
+  /** The files written, by name (`war3map.w3u`), in the order written, then those outside the map by their paths; empty when none changed. */
   written: string[];
-  /** The backup folder: for a folder map it holds the previous bytes of the files written, for an archive the whole previous archive (`<archive name>.bak`, so the game's map list does not show it). Empty when there is none: nothing was written, or only files a folder map did not have. */
+  /** The imported files taken from the map, by path. */
+  removed: string[];
+  /** The backup folder: for a folder map it holds the previous bytes of the files written or taken away, for an archive the whole previous archive (`<archive name>.bak`, so the game's map list does not show it). Empty when there is none: nothing was written, or only files a folder map did not have. */
   backup: string;
   /** What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script being behind its files is told by every save until it is not. */
+  note: string;
+};
+
+/** The map that another was saved as, which is open now in its place. */
+export type SavedAs = {
+  /** It, as `map.open` gives it. */
+  map: MapInfo;
+  /** What the user should know about the save, as that of `map.save`; empty for nothing. */
   note: string;
 };
 
@@ -1908,13 +2858,13 @@ export type ScaleArgs = {
   percent: number;
 };
 
-/** What the map view draws in a graphics mode, but for the placed things (`terrain.things`) and the ground's corners and tiles, which go as bytes. */
+/** What the map view draws in a graphics mode, but for the placed things and the ground's corners and tiles, which are files of their own. */
 export type Scene = {
   /** The mode it is drawn in: the one asked for, or another when the map does not have that. */
   mode: GraphicsMode;
   /** The number of the last change it has: `terrain.changes` gives those since then. */
   number: number;
-  /** The number `/terrain/ground` gives this scene's ground by. */
+  /** The number `/terrain/ground` gives this scene's ground by, and `/terrain/things` what is placed on it. */
   ground: number;
   /** Corners a row; 0 when the map has no terrain. */
   columns: number;
@@ -1990,6 +2940,22 @@ export type SentencePart = {
   text: string;
   /** The argument's number from 0; null for text. */
   argument: number | null;
+};
+
+/** What `ai.setParameter` takes. */
+export type SetAiParameterArgs = {
+  /** The list of conditions, or the list of a line that has one of its own. */
+  place: AiPlace;
+  /** The place of the condition or the line. */
+  index: number;
+  /** Where the parameter is in it. */
+  path: string;
+  /** What it holds now. */
+  kind: ParameterKind;
+  /** The key of a named value, the name of a function, or what was typed. */
+  value: string;
+  /** The AI. */
+  id: string;
 };
 
 /** New values of an object's fields, set as one edit. */
@@ -2190,6 +3156,36 @@ export type SetRegionsArgs = {
   sound?: string | null;
 };
 
+/** What `sounds.set` takes. What is left out stays, and a number is kept to what it can be. */
+export type SetSoundsArgs = {
+  /** The numbers of the sounds. */
+  numbers: number[];
+  /** Whether it starts again at its end. */
+  looping?: boolean | null;
+  /** Whether it comes from a place. */
+  is3D?: boolean | null;
+  /** Whether it ends once it is too far away to hear. */
+  stopOutOfRange?: boolean | null;
+  /** How loud it is. */
+  volume?: number | null;
+  /** How fast it gets loud when it starts. */
+  fadeIn?: number | null;
+  /** How fast it gets quiet when it ends. */
+  fadeOut?: number | null;
+  /** How high it is; 1 is as recorded. */
+  pitch?: number | null;
+  /** How near it is at its loudest. */
+  minDistance?: number | null;
+  /** From where on it gets no quieter. */
+  maxDistance?: number | null;
+  /** From where on it is not heard. */
+  distanceCutoff?: number | null;
+  /** The name of its effect. */
+  effect?: string | null;
+  /** The number of its channel. */
+  channel?: number | null;
+};
+
 /** What a variable becomes. */
 export type SetVariableArgs = {
   /** Its id. */
@@ -2263,6 +3259,88 @@ export type ShowArgs = {
 export type ShownLightsArgs = {
   /** The graphics mode the map shows in: the game has other lights in each. */
   mode: GraphicsMode;
+};
+
+/** Why a message about the map's sounds is refused. */
+export type SoundError = "soundFile" | "noSound" | "noSoundFile" | "soundNameTaken" | "notAName" | "noGameValues";
+
+/** What `sounds.file` takes. */
+export type SoundFileArgs = {
+  /** The path of a sound's file, as the map or the game has it. */
+  path: string;
+};
+
+/** What a sound's file is. */
+export type SoundFileView = {
+  /** What kind it is; unknown for one that is not there. */
+  format: SoundFormat;
+  /** How long it plays; 0 when that is not known. */
+  milliseconds: number;
+  /** Whether it is one that the map has itself, in place of the game's or not. */
+  imported: boolean;
+  /** Where it is, to load it from and to put another one in its place: the map can have it with another extension than was asked for. */
+  path: string;
+};
+
+/** What a sound's file is, which its first bytes say: the game keeps many under the name of another kind. */
+export type SoundFormat = "unknown" | "wav" | "mp3" | "ogg" | "flac";
+
+/** What takes the numbers of some of the map's sounds. */
+export type SoundNumbersArgs = {
+  /** The numbers. */
+  numbers: number[];
+};
+
+/** One of the map's sounds, or a piece of its music. */
+export type SoundView = {
+  /** Its number while the map is open. */
+  number: number;
+  /** Its name, without what the script puts in front of it. */
+  name: string;
+  /** The whole name, as triggers have it. */
+  scriptName: string;
+  /** The path of its file. */
+  path: string;
+  /** Whether it is music, of which only the file and the name count. */
+  music: boolean;
+  /** Whether its file is one of the map's. */
+  imported: boolean;
+  /** Whether the game has values for it, to which it can be reset. */
+  fromGame: boolean;
+  /** Whether it has others than those. */
+  changed: boolean;
+  /** Whether it starts again at its end. */
+  looping: boolean;
+  /** Whether it comes from a place. */
+  is3D: boolean;
+  /** Whether it ends once it is too far away to hear. */
+  stopOutOfRange: boolean;
+  /** How loud it is. */
+  volume: number;
+  /** How fast it gets loud when it starts. */
+  fadeIn: number;
+  /** How fast it gets quiet when it ends. */
+  fadeOut: number;
+  /** How high it is; 1 is as recorded. */
+  pitch: number;
+  /** How near it is at its loudest. */
+  minDistance: number;
+  /** From where on it gets no quieter. */
+  maxDistance: number;
+  /** From where on it is not heard. */
+  distanceCutoff: number;
+  /** The name of its effect. */
+  effect: string;
+  /** The number of its channel. */
+  channel: number;
+};
+
+/** The map's sounds and music. */
+export type SoundsView = {
+  /** Each of them, in the file's order. */
+  sounds: SoundView[];
+  /** Why they cannot be edited; null when they can. */
+  problem: string | null;
 };
 
 /** What `light.start` takes: which of the game's lights the map's own goes on from. */
@@ -2362,7 +3440,7 @@ export type TerminalStarted = {
 export type TerrainChanges = {
   /** The number of the last change, for the page to ask with the next time. */
   number: number;
-  /** The whole scene, when the ground is another one (of another size, tileset or list of tiles) or this is the first time. */
+  /** The whole scene, with its ground and its things (Scene.Ground), when the ground is another one (of another size, tileset or list of tiles) or the changes since are not known any more. There is nothing else then. */
   scene: Scene | null;
   /** The bytes of the corners changed and the tiles round them (GroundRules). */
   ground: string | null;
@@ -2370,8 +3448,6 @@ export type TerrainChanges = {
   cliffs: CliffPatch | null;
   /** The pathing there. */
   pathing: PathingPatch | null;
-  /** Whether Things are all there are. */
-  allThings: boolean;
   /** The placed things that are new, or drawn another way. */
   things: PlacedThing[];
   /** The numbers of those that are not on the map any more. */
@@ -2413,6 +3489,38 @@ export type ThemeText = {
 
 /** What kind of thing is placed. */
 export type ThingKind = "unit" | "item" | "startLocation" | "destructable" | "doodad";
+
+/** What a placed thing has that others can have too: PlacedThing says what each is. */
+export type ThingLook = {
+  /** What it is. */
+  kind: ThingKind;
+  /** Its type's id. */
+  typeId: string;
+  /** Its type's name. */
+  name: string;
+  /** Its model's path. */
+  model: string;
+  /** The texture its model's replaceable texture takes; null for none. */
+  texture: string | null;
+  /** The player whose colour its team colour takes; -1 for none. */
+  player: number;
+  /** The player who owns it; -1 for none. */
+  owner: number;
+  /** Its tint, 0xRRGGBB. */
+  tint: number;
+  /** Which of its model's shapes it is. */
+  variation: number;
+  /** Its shadow image in Classic; null for none. */
+  shadow: UnitShadow | null;
+  /** Whether it is a destructable placed dead. */
+  dead: boolean;
+  /** The words its animations have in their names beside `stand`. */
+  animation: string;
+  /** The picture it lays on the ground under it; null for none. */
+  under: GroundPicture | null;
+  /** The room it takes up; null for none. */
+  body: Body | null;
+};
 
 /** Everything World Editor's dialog for a placed thing shows. */
 export type ThingProperties = {
@@ -2492,6 +3600,42 @@ export type ThingSpot = {
   x: number;
   /** Where it goes. */
   y: number;
+};
+
+/** All placed things, in less room than one by one: a map has many thousands, and most of what one has others have too. So that is there once, and the rest by columns, each with a value a thing. A map's 14,000 trees and doodads took 5.5 MB one by one, and longer to cross the bridge than to be worked out (measured 2026-12-26). */
+export type ThingTable = {
+  /** What the things have that others can have too, each once. */
+  looks: ThingLook[];
+  /** Where in Looks each thing's is. */
+  look: number[];
+  /** The things' numbers, PlacedThing.Number. */
+  number: number[];
+  /** The names triggers use for them; empty for one without. */
+  ref: string[];
+  /** Where they stand. */
+  x: number[];
+  /** Where they stand. */
+  y: number[];
+  /** Where they stand. */
+  z: number[];
+  /** Their facings. */
+  facing: number[];
+  /** Their scales along x. */
+  scaleX: number[];
+  /** Their scales along y. */
+  scaleY: number[];
+  /** Their scales along z. */
+  scaleZ: number[];
+  /** How far they are turned about their own x. */
+  roll: number[];
+  /** How far they are turned about their own y. */
+  pitch: number[];
+  /** How far their selection circles are across. */
+  circle: number[];
+  /** The scales the map has for them. */
+  scale: number[];
+  /** The facings the map has for them; Facing again for one without. */
+  fileFacing: number[];
 };
 
 /** A value of a placed thing that can be set (ThingValues). */
@@ -2678,6 +3822,24 @@ export type TriggerTree = {
   language: MapLanguage;
 };
 
+/** A trigger or a script that uses something on the map. */
+export type TriggerUser = {
+  /** Its id; the map's own for the map's script. */
+  id: number;
+  /** Its name. */
+  name: string;
+  /** Whether it names it in a text of the user's, which follows no change. */
+  inText: boolean;
+};
+
+/** What uses some things on the map. */
+export type TriggerUses = {
+  /** The triggers and scripts that name one, in the tree's order. */
+  users: TriggerUser[];
+  /** The names of the triggers that would miss a value without them. Until each has another, the script keeps the triggers it has. */
+  emptied: string[];
+};
+
 /** A trigger, a script or a comment. */
 export type TriggerView = {
   /** Its id. */
@@ -2764,6 +3926,20 @@ export type UnitShadow = {
   height: number;
   /** Whether it lies on the water over the ground too, as an item's does not (seen in 3.0.1). */
   onWater: boolean;
+};
+
+/** What `imports.upload` takes: a file the page was given, such as one dropped on it, or a piece of it. It gives a number for the file, which `imports.add` takes once all of it is there. */
+export type UploadArgs = {
+  /** The piece. */
+  bytes: string;
+  /** The number the first piece got; null for that one. */
+  upload?: number | null;
+};
+
+/** Things on the map. */
+export type UsesArgs = {
+  /** Their names in the script, such as `gg_snd_Horn`. */
+  names: string[];
 };
 
 /** What a variable is. */

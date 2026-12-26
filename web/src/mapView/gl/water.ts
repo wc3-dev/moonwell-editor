@@ -27,7 +27,7 @@ import {
   setLighting,
   vertexLightGlsl,
 } from "./lighting.ts";
-import { plainTexture, program } from "./program.ts";
+import { plainTexture, program, shaders } from "./program.ts";
 import type { Target } from "./target.ts";
 
 const { tileSize, outside, wet } = groundRules;
@@ -254,6 +254,8 @@ void main() {
   color = vec4(overlaid(mix(flow.rgb * seen, fogColor, fogHere(world)), world), flow.a);
 }`;
 
+const sources = shaders(vertex, fragment);
+
 export class WaterLayer {
   private readonly program: WebGLProgram;
   private readonly vao: WebGLVertexArrayObject;
@@ -272,7 +274,7 @@ export class WaterLayer {
     private readonly land: Land,
     private readonly look: WaterLook,
   ) {
-    this.program = program(gl, vertex, fragment);
+    this.program = program(gl, sources);
     this.uniforms = Object.fromEntries(
       [
         "viewProjection",
@@ -417,6 +419,5 @@ export class WaterLayer {
     gl.deleteTexture(this.white);
     gl.deleteTexture(this.ripples);
     gl.deleteVertexArray(this.vao);
-    gl.deleteProgram(this.program);
   }
 }

@@ -331,6 +331,39 @@ public sealed class MapArchiveTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_cannot_be_made_of_an_archive_with_an_unnamed_file_but_another_archive_can()
+    {
+        const string unlisted = "Moonwell\\hello.txt";
+        var path = Path.Combine(_folder, "unlisted.w3x");
+        var folder = Path.Combine(_folder, "Folder");
+        Rebuild(Sample, path, unlisted: unlisted);
+        var map = MapArchive.Open(path);
+
+        var refused = Assert.Throws<IOException>(() => MapCopy.Write(map, [], new MapPlace(folder, Folder: true)));
+        MapCopy.Write(map, [], new MapPlace(Path.Combine(_folder, "Copy.w3x"), Folder: false));
+
+        Assert.Contains(" 1 ", refused.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(folder));
+        Assert.Equal(War3NetReads(Sample, unlisted), War3NetReads(Path.Combine(_folder, "Copy.w3x"), unlisted));
+        Assert.Equal(["Copy.w3x", "unlisted.w3x"], Directory.GetFileSystemEntries(_folder).Select(Path.GetFileName).Order());
+    }
+
+    [Fact]
+    public void A_folder_has_the_script_at_the_top_wherever_the_archive_has_it()
+    {
+        var path = Path.Combine(_folder, "scripts.w3x");
+        File.Copy(Sample, path);
+        var map = MapArchive.Open(path);
+        var script = map.Read("war3map.lua")!;
+        var folder = Path.Combine(_folder, "Folder");
+
+        MapCopy.Write(map, [("war3map.lua", null), (@"scripts\war3map.lua", script)], new MapPlace(folder, Folder: true));
+
+        Assert.Equal(script, File.ReadAllBytes(Path.Combine(folder, "war3map.lua")));
+        Assert.False(Directory.Exists(Path.Combine(folder, "scripts")));
+    }
+
+    [Fact]
     public void Unnamed_file_stays_where_the_game_finds_it()
     {
         // Moonwell\hello.txt unnamed, and found by the game (from the slot its name hashes to, forward to the first
@@ -586,18 +619,37 @@ public sealed class MapArchiveTests : IDisposable
     }
 
     [Fact]
-    public void Delete_is_refused()
+    public void A_file_can_be_taken_out_and_the_game_finds_every_other_one()
     {
-        var path = Copy(Sample, "Sample.w3x");
-        var bytes = File.ReadAllBytes(path);
+        // One with no known name, which the game finds only by walking over the slots before it.
+        const string unlisted = "Moonwell\\hello.txt";
+        var path = Path.Combine(_folder, "unlisted.w3x");
+        Rebuild(Sample, path, unlisted: unlisted);
+        var before = Entries(path);
         var map = MapArchive.Open(path);
+        Assert.Equal(map.Read("war3map.lua")!.Length, map.Sizes()["war3map.lua"]);
+        Assert.False(map.Sizes().ContainsKey(unlisted));
 
-        var problem = Assert.Throws<MapArchiveException>(
-            () => map.Write([("war3map.w3a", [1, 2, 3]), ("war3map.w3u", null)]));
-        Assert.Contains("war3map.w3u", problem.Message);
-        Assert.Equal(bytes, File.ReadAllBytes(path));
-        Assert.False(File.Exists(path + ".saving"));
-        Assert.False(File.Exists(path + ".replacing"));
+        var gone = map.Names.Where(name => name != "war3map.w3i" && !Specials.Contains(name)).ToList();
+        map.Write([("war3map.w3a", [1, 2, 3]), ("war3map.w3q", null), .. gone.Select(name => (name, (byte[]?)null))]);
+
+        Assert.All(gone, name => Assert.Null(map.Read(name)));
+        AssertCarried([.. before.Where(entry => !gone.Contains(entry.FileName!))], Entries(path), "war3map.w3a");
+        Assert.True(GameFinds(path, unlisted));
+        Assert.Equal(War3NetReads(Sample, unlisted), War3NetReads(path, unlisted));
+        Assert.DoesNotContain("war3map.lua", map.Names);
+    }
+
+    [Fact]
+    public void Several_files_are_read_at_once()
+    {
+        var map = MapArchive.Open(Sample);
+
+        var files = map.ReadAll(["war3map.lua", "WAR3MAP.W3I", "none.blp"]);
+
+        Assert.Equal(map.Read("war3map.lua"), files["war3map.lua"]);
+        Assert.Equal(map.Read("war3map.w3i"), files["war3map.w3i"]);
+        Assert.Null(files["none.blp"]);
     }
 
     [Fact]

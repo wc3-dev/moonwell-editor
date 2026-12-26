@@ -64,11 +64,10 @@ export type ParsedModel = {
 };
 
 /** A file without its chunks of a tag. */
-function without(data: ArrayBuffer, tag: string): ArrayBuffer {
-  const view = new DataView(data);
-  const bytes = new Uint8Array(data);
+function without(bytes: Uint8Array, tag: string): ArrayBuffer {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const kept: Uint8Array[] = [bytes.subarray(0, 4)];
-  for (let at = 4; at + 8 <= data.byteLength; ) {
+  for (let at = 4; at + 8 <= bytes.length; ) {
     const end = at + 8 + view.getUint32(at + 4, true);
     const name = String.fromCharCode(...bytes.subarray(at, at + 4));
     if (name !== tag) kept.push(bytes.subarray(at, end));
@@ -87,11 +86,10 @@ function without(data: ArrayBuffer, tag: string): ArrayBuffer {
  * A model from its file, MDX or MDL; throws for one that cannot be read. An MDX's cameras are left out: the view has no use
  * for them, and war3-model cannot read those of some models (LSwm's windmill, IOt0's throne).
  */
-export function readModel(data: ArrayBuffer): ParsedModel {
-  const text = (length: number) => new TextDecoder().decode(new Uint8Array(data, 0, length));
-  if (text(Math.min(4, data.byteLength)) === "MDLX")
-    return parseMDX(without(data, "CAMS")) as unknown as ParsedModel;
-  const written = text(data.byteLength);
+export function readModel(bytes: Uint8Array): ParsedModel {
+  if (new TextDecoder().decode(bytes.subarray(0, 4)) === "MDLX")
+    return parseMDX(without(bytes, "CAMS")) as unknown as ParsedModel;
+  const written = new TextDecoder().decode(bytes);
   if (!/^\s*(?:\/\/|Version\b)/.test(written)) throw new Error("It is neither MDX nor MDL.");
   return parseMDL(written) as unknown as ParsedModel;
 }

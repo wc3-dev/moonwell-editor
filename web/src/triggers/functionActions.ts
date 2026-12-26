@@ -7,8 +7,9 @@ import {
   type ParameterKind,
   part,
 } from "../bridge/index.ts";
+import { parametersOf } from "../functions/index.ts";
 import type { AskedGoal, ListKind, TriggerEditor } from "./editor.svelte.ts";
-import { functionWith, parametersOf, spotOf } from "./functions.ts";
+import { functionWith, spotOf } from "./functions.ts";
 
 const messages = part("triggers");
 
@@ -141,12 +142,12 @@ export class FunctionActions {
   }
 
   /** Opens another parameter of the same function on the card: one inside the one that is open, around it or beside it. */
-  openBeside(parameter: string): void {
+  readonly openBeside = (parameter: string): void => {
     const { here, parameter: open } = this.#editor;
     const trigger = open && this.#editor.triggerOf(open.trigger);
     const function_ = trigger && functionWith(trigger, here.parameter?.function ?? -1);
     if (function_) this.openParameter(open.trigger, function_, parameter);
-  }
+  };
 
   /** Closes the parameter that is open, and goes back to the one it is inside. Gives whether there is one. */
   closeParameter(): boolean {

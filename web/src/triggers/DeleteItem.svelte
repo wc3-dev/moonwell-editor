@@ -1,7 +1,6 @@
 <script lang="ts">
 /** Asks whether to delete an item of the tree, and says which triggers that would take a value away from. */
-import { Dialog, DialogButton, t } from "../controls/index.ts";
-import Emptied from "./Emptied.svelte";
+import { Dialog, DialogButton, Emptied, t } from "../controls/index.ts";
 import type { Deleting, TriggerEditor } from "./editor.svelte.ts";
 
 let { editor, item, emptied }: { editor: TriggerEditor } & Deleting = $props();

@@ -97,9 +97,14 @@ export class EditorShell implements Shell {
       ({ id, name, keys, ...more }) as Command;
     return [
       command("save", t("command.save"), ["Ctrl+S"], {
-        menu: "file.3",
+        menu: "file.2",
         ready: mapOpen,
         run: session.save,
+      }),
+      command("saveAs", t("command.saveAs"), ["Ctrl+Shift+S"], {
+        menu: "file.2",
+        ready: mapOpen,
+        run: () => session.saveAs(),
       }),
       command("undo", t("command.undo"), ["Ctrl+Z"], {
         menu: "edit.1",
@@ -137,18 +142,18 @@ export class EditorShell implements Shell {
         ready: canOpen,
         run: shows("newMap"),
       }),
-      command("openFolder", t("command.openFolder"), [], {
-        menu: "file.1",
-        ready: canOpen,
-        run: () => session.ask(false),
-      }),
       command("openArchive", t("command.openArchive"), ["Ctrl+O"], {
         menu: "file.1",
         ready: canOpen,
         run: () => session.ask(true),
       }),
+      command("openFolder", t("command.openFolder"), ["Ctrl+Shift+O"], {
+        menu: "file.1",
+        ready: canOpen,
+        run: () => session.ask(false),
+      }),
       command("reload", t("command.reload"), [], {
-        menu: "file.3",
+        menu: "file.2",
         ready: mapOpen,
         run: session.askReload,
       }),
@@ -274,6 +279,23 @@ export class EditorShell implements Shell {
     };
   }
 
+  get usedBy(): Shell["usedBy"] {
+    const has = this.subjects.find((subject) => subject.usedBy);
+    const { usedBy } = has ?? {};
+    if (!usedBy) return null;
+    return {
+      find: usedBy.find,
+      show: (trigger) => {
+        this.#go(has);
+        usedBy.show(trigger);
+      },
+    };
+  }
+
+  get importer(): Shell["importer"] {
+    return this.subjects.find((subject) => subject.importer)?.importer ?? null;
+  }
+
   /** Goes a number of steps forward through the places the user has been to, or back when it is below 0. */
   walk = (by: number): void => {
     const visit = this.history.move(by);
@@ -320,7 +342,7 @@ export class EditorShell implements Shell {
       items.push({ name, note: this.keyOf(id), off: ready?.() === false, run });
       groups.set(Number(group), items);
     }
-    if (menu === "file") groups.set(2, this.#recentMaps());
+    if (menu === "file") groups.set(3, this.#recentMaps());
     return [...groups]
       .filter(([, items]) => items.length > 0)
       .sort(([one], [other]) => one - other)
@@ -335,7 +357,7 @@ export class EditorShell implements Shell {
       .slice(0, 6)
       .map(({ path }) => {
         const { name, folder } = placeOf(path);
-        return { name, note: folder, off: !this.canOpen, run: () => this.session.open(path) };
+        return { name, under: folder, off: !this.canOpen, run: () => this.session.open(path) };
       });
   }
 

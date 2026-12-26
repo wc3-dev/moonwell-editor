@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Batch } from "./gl/batches.ts";
 import type { Picture, Tells } from "./gl/modelDrawing.ts";
 import type { Files } from "./gl/modelStore.ts";
+import type { ReadFile } from "./lone.ts";
 import type { ParsedModel } from "./model/mdx.ts";
 import { type ModelState, ModelView } from "./modelView.ts";
 import { fakeScreen } from "./testing.ts";
@@ -80,7 +81,13 @@ const gl = {
   isContextLost: () => false,
   getExtension: (name: string) => (name === "WEBGL_lose_context" ? { loseContext: lost } : null),
 };
-const answer = { status: 200 };
+/** What becomes of a file that is read, and which was the last. */
+const file = { is: "there" as "there" | "gone" | "broken", last: "" };
+const readFile: ReadFile = async (path, mode, use) => {
+  file.last = `${mode}:${path}`;
+  if (file.is === "broken") throw new Error("The connection is lost.");
+  return file.is === "gone" ? null : use(new Uint8Array());
+};
 let view: ModelView;
 let states: ModelState[];
 let detach: () => void;
@@ -88,16 +95,12 @@ let detach: () => void;
 beforeEach(() => {
   drawers.length = 0;
   lost.mockClear();
-  answer.status = 200;
+  file.is = "there";
   read.model = footman();
-  vi.stubGlobal("fetch", async () => new Response(answer.status === 200 ? "" : null, answer));
   HTMLCanvasElement.prototype.getContext = (() => gl) as never;
   HTMLCanvasElement.prototype.setPointerCapture = () => {};
   states = [];
-  view = new ModelView({
-    file: (path, mode) => `${mode}:${path}`,
-    changed: (state) => states.push(state),
-  });
+  view = new ModelView({ read: readFile, changed: (state) => states.push(state) });
   detach = view.attach(document.createElement("div"));
 });
 afterEach(() => {
@@ -191,7 +194,8 @@ describe("a model's view", () => {
       ["sd", false],
     ]);
     expect([view.state.turning, view.state.lifted]).toEqual([true, false]);
-    expect(drawer().files.file("a.blp")).toBe("sd:a.blp");
+    await drawer().files.read("a.blp", () => {});
+    expect(file.last).toBe("sd:a.blp");
   });
 
   it("shows only the last of two models asked for at once", async () => {
@@ -220,13 +224,13 @@ describe("a model's view", () => {
   });
 
   it("says why there is no model", async () => {
-    answer.status = 404;
+    file.is = "gone";
     await view.show(shown);
     expect(view.state.status).toBe("notFound");
-    answer.status = 500;
+    file.is = "broken";
     await view.show(shown);
     expect(view.state.status).toBe("notLoaded");
-    answer.status = 200;
+    file.is = "there";
     read.model = undefined;
     await view.show(shown);
     expect(view.state.status).toBe("notRead");
@@ -254,7 +258,7 @@ describe("a model's view", () => {
 
   it("is as sharp as the screen, also once the window is on one of another scale", () => {
     const moveTo = fakeScreen();
-    const sharp = new ModelView({ file: (path) => path, changed: () => {} });
+    const sharp = new ModelView({ read: readFile, changed: () => {} });
     vi.spyOn(sharp.canvas, "clientWidth", "get").mockReturnValue(240);
     vi.spyOn(sharp.canvas, "clientHeight", "get").mockReturnValue(240);
     const leave = sharp.attach(document.createElement("div"));
@@ -275,7 +279,7 @@ describe("a model's view", () => {
 
   it("says so where there is no WebGL", async () => {
     HTMLCanvasElement.prototype.getContext = () => null;
-    const blind = new ModelView({ file: (path) => path, changed: () => {} });
+    const blind = new ModelView({ read: readFile, changed: () => {} });
     await blind.show(shown);
     expect(blind.state.status).toBe("noWebGl");
   });

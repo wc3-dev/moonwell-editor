@@ -3,6 +3,7 @@
  * process ending). The browser gives it back once asked for it, and then everything is made again, so the canvas does not
  * stay blank.
  */
+import { forgetPrograms } from "./program.ts";
 
 /** An extension TypeScript's DOM types lack. */
 type ProvokingVertex = {
@@ -38,6 +39,7 @@ export class GlHost {
       // Without this the browser does not give the context back.
       event.preventDefault();
       this.clear();
+      if (this.gl) forgetPrograms(this.gl);
     });
     canvas.addEventListener("webglcontextrestored", () => this.make());
   }

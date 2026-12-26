@@ -60,6 +60,66 @@ public sealed class PageViewTests
             """);
     });
 
+    // More than goes over at once, and a file of no whole number of words before another.
+    [WindowFact]
+    public Task Many_files_come_together_in_memory_that_the_page_shares() => Desk.Test(async desk =>
+    {
+        var large = new byte[30 << 20];
+        large[^1] = 7;
+        using var window = await Window.Open(desk, address => address.PathAndQuery switch
+        {
+            "/assets/file?path=A%20b.blp" => Task.FromResult<PageFile?>(new PageFile("", "one"u8.ToArray())),
+            "/assets/file?path=two" => Task.Run(() => (PageFile?)new PageFile("", "two!"u8.ToArray())),
+            "/assets/large" => Task.FromResult<PageFile?>(new PageFile("", large)),
+            "/assets/broken" => throw new IOException("It cannot be read."),
+            _ => Task.FromResult<PageFile?>(null),
+        });
+
+        await Desk.Run(window.Page, """
+            window.got = [];
+            chrome.webview.addEventListener("sharedbufferreceived", (event) => {
+              const buffer = event.getBuffer();
+              for (const [number, at, length] of event.additionalData) {
+                const bytes = length < 0 ? null : new Uint8Array(buffer, at, length);
+                got.push([number, at % 16, bytes && (length > 99 ? length + ":" + bytes.at(-1) : new TextDecoder().decode(bytes))].join());
+              }
+              chrome.webview.releaseBuffer(buffer);
+            });
+            chrome.webview.postMessage({ files: [[1, "/assets/file?path=A%20b.blp"], [2, "/assets/none"], [3, "/assets/large"]] });
+            chrome.webview.postMessage({ files: [[4, "/assets/broken"], [5, "/assets/file?path=two"]] });
+            """);
+
+        await Desk.Until(window.Page, "got.length === 5");
+        Assert.Equal("\"1,0,one 2,0, 3,0,31457280:7 4,0, 5,0,two!\"", await Desk.Run(window.Page, "got.sort().join(' ')"));
+        Assert.Empty(window.Received);
+    });
+
+    [WindowFact]
+    public Task Files_for_a_page_that_ended_go_nowhere() => Desk.Test(async desk =>
+    {
+        var late = new TaskCompletionSource<PageFile?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = new TaskCompletionSource();
+        using var window = await Window.Open(desk, _ =>
+        {
+            asked.TrySetResult();
+            return late.Task;
+        });
+        await Desk.Run(window.Page, "window.before = true; chrome.webview.postMessage({ files: [[1, '/assets/file']] })");
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        using (var browser = Process.GetProcessById((int)window.Page.Browser!.BrowserProcessId))
+        {
+            browser.Kill();
+            await browser.WaitForExitAsync();
+        }
+
+        late.SetResult(new PageFile("", [1, 2, 3]));
+
+        await window.Loaded();
+        await Desk.Run(window.Page, "send('here')");
+        await Desk.Until(() => Task.FromResult(window.Received.Contains("here")), "a text of the new page");
+        Assert.Null(window.Failure);
+    });
+
     [WindowFact]
     public Task The_window_never_leaves_its_page() => Desk.Test(async desk =>
     {

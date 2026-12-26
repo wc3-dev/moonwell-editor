@@ -41,6 +41,18 @@ internal sealed class MapFiles(IMapStore store)
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
     public FileRead Now(string name) => _held.GetValueOrDefault(name) ?? FromDisk(name);
 
+    /// <summary>Several files at once (see <see cref="Now"/>), by their names.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: one cannot be read.</exception>
+    public IReadOnlyDictionary<string, FileRead> NowAll(IReadOnlyCollection<string> names) => OnDisk(() =>
+    {
+        var stamps = names.ToDictionary(name => name, store.Stamp, StringComparer.OrdinalIgnoreCase);
+        var read = store.ReadAll(names);
+        return stamps.ToDictionary(
+            file => file.Key,
+            file => _held.GetValueOrDefault(file.Key) ?? new FileRead(read[file.Key], file.Value),
+            StringComparer.OrdinalIgnoreCase);
+    });
+
     /// <summary>
     /// Refuses a save when a file held changed on disk since it was read or last saved. One written again with the same bytes,
     /// as a copy or a sync does, did not change.
@@ -69,8 +81,8 @@ internal sealed class MapFiles(IMapStore store)
     }
 
     /// <summary>
-    /// Writes files over the map's. A folder's are written one at a time, each through a temporary file that then replaces
-    /// it, and those written before one that fails stay written. An archive is written once, with all of them (see
+    /// Writes files over the map's, and takes away those without bytes. A folder's are written one at a time, each through a
+    /// temporary file that then replaces it, and those written before one that fails stay written. An archive is written once, with all of them (see
     /// <see cref="MapArchive.Write"/>).
     /// </summary>
     /// <exception cref="RefusedException">
@@ -79,17 +91,19 @@ internal sealed class MapFiles(IMapStore store)
     /// </exception>
     public SaveReport Write(IReadOnlyList<FileChange> changes)
     {
-        // In a folder, a file whose bytes are not the ones read changed even if its time did not. An archive gives the
-        // bytes it read while its stamp is the same, so there only the stamp sees a change.
+        // In a folder, a file whose bytes are not the ones read changed even if its time did not. An archive has one stamp for
+        // all its files, which sees any change.
         foreach (var change in changes)
         {
-            if (!Same(OnDisk(() => store.Read(change.Name)), change.Before.Bytes))
+            if (store.IsArchive
+                ? OnDisk(() => store.Stamp(change.Name)) != change.Before.Stamp
+                : !Same(OnDisk(() => store.Read(change.Name)), change.Before.Bytes))
             {
                 throw ChangedOnDisk();
             }
         }
 
-        var report = changes.Count == 0 ? new SaveReport([], "", "")
+        var report = changes.Count == 0 ? new SaveReport([], [], "", "")
             : store.IsArchive ? WriteArchive(changes)
             : WriteFolder(changes);
         PartlySaved = false;
@@ -121,7 +135,9 @@ internal sealed class MapFiles(IMapStore store)
         {
             foreach (var change in replaced)
             {
-                File.WriteAllBytes(Path.Combine(folder, change.Name), change.Before.Bytes!);
+                var file = Path.Combine(folder, change.Name);
+                Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllBytes(file, change.Before.Bytes!);
             }
         });
 
@@ -160,7 +176,7 @@ internal sealed class MapFiles(IMapStore store)
             Backups.Prune(backup, FolderBackups);
         }
 
-        return new SaveReport(written, backup, "");
+        return ReportOf(changes, backup, "");
     }
 
     private SaveReport WriteArchive(IReadOnlyList<FileChange> changes)
@@ -172,7 +188,7 @@ internal sealed class MapFiles(IMapStore store)
         var note = "";
         try
         {
-            store.Write([.. changes.Select(change => (change.Name, (byte[]?)change.Bytes))], stamp);
+            store.Write([.. changes.Select(change => (change.Name, change.Bytes))], stamp);
         }
         catch (MapArchiveException e) when (e.Saved)
         {
@@ -204,12 +220,18 @@ internal sealed class MapFiles(IMapStore store)
         }
 
         Backups.Prune(backup, ArchiveBackups);
-        return new SaveReport([.. changes.Select(change => change.Name)], backup, note);
+        return ReportOf(changes, backup, note);
+    }
+
+    private static SaveReport ReportOf(IReadOnlyList<FileChange> changes, string backup, string note)
+    {
+        IReadOnlyList<string> Names(bool written) => [.. changes.Where(change => change.Bytes != null == written).Select(change => change.Name)];
+        return new SaveReport(Names(written: true), Names(written: false), backup, note);
     }
 
     // A file held is now the one written. Where its new stamp cannot be read the old one stays: the next save then compares
     // its bytes.
-    private void Wrote(string name, byte[] bytes)
+    private void Wrote(string name, byte[]? bytes)
     {
         if (_held.TryGetValue(name, out var file))
         {
@@ -248,16 +270,20 @@ internal sealed class MapFiles(IMapStore store)
 /// <param name="Stamp">Its <see cref="IMapStore.Stamp"/> before it was read.</param>
 internal sealed record FileRead(byte[]? Bytes, string Stamp);
 
-/// <summary>A file a save writes.</summary>
+/// <summary>A file a save writes or takes away.</summary>
 /// <param name="Name">Its name.</param>
 /// <param name="Before">The map's file it replaces.</param>
-/// <param name="Bytes">Its new bytes.</param>
-internal sealed record FileChange(string Name, FileRead Before, byte[] Bytes);
+/// <param name="Bytes">Its new bytes; null when it goes.</param>
+internal sealed record FileChange(string Name, FileRead Before, byte[]? Bytes);
 
 /// <summary>What a save did.</summary>
-/// <param name="Written">The files written, by name (<c>war3map.w3u</c>), in the order written; empty when none changed.</param>
+/// <param name="Written">
+/// The files written, by name (<c>war3map.w3u</c>), in the order written, then those outside the map by their paths; empty when
+/// none changed.
+/// </param>
+/// <param name="Removed">The imported files taken from the map, by path.</param>
 /// <param name="Backup">
-/// The backup folder: for a folder map it holds the previous bytes of the files written, for an archive the whole previous
+/// The backup folder: for a folder map it holds the previous bytes of the files written or taken away, for an archive the whole previous
 /// archive (<c>&lt;archive name&gt;.bak</c>, so the game's map list does not show it). Empty when there is none: nothing was
 /// written, or only files a folder map did not have.
 /// </param>
@@ -265,4 +291,4 @@ internal sealed record FileChange(string Name, FileRead Before, byte[] Bytes);
 /// What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script
 /// being behind its files is told by every save until it is not.
 /// </param>
-public sealed record SaveReport(IReadOnlyList<string> Written, string Backup, string Note);
+public sealed record SaveReport(IReadOnlyList<string> Written, IReadOnlyList<string> Removed, string Backup, string Note);

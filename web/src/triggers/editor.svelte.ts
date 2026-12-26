@@ -12,21 +12,22 @@ import {
   type FunctionView,
   type MapInfo,
   type ParameterChoices,
-  type ParameterView,
   part,
   type TreeItem,
   type TriggerItemKind,
   type TriggerOptions,
   type TriggerTree,
+  type TriggerUses,
   type TriggerView,
   type VariableInput,
 } from "../bridge/index.ts";
-import { type MenuItem, type MenuPlace, type Shell, sendTyped, t } from "../controls/index.ts";
+import { type MenuItem, type MenuPlace, type Shell, sendTyped } from "../controls/index.ts";
+import { type OpenParameter, openIn } from "../functions/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { isScript, nameOf, type ScriptEditor } from "../scripts/index.ts";
 import { FunctionDrag } from "./drag.svelte.ts";
 import { blockPlace, FunctionActions } from "./functionActions.ts";
-import { functionWith, parametersOf } from "./functions.ts";
+import { functionWith } from "./functions.ts";
 import type { View } from "./layout.ts";
 import { listNames } from "./looks.ts";
 import { actedOn, type TreeRow, treeRows, type Zone } from "./tree.ts";
@@ -57,16 +58,8 @@ export type Goal = {
   changes: string | null;
 };
 
-/** The parameter that is open, with what it is in. */
-export type OpenParameter = {
-  trigger: number;
-  /** The parameter itself. */
-  held: ParameterView;
-  /** The function it is one of. */
-  function: FunctionView;
-  /** The function on the card and the parameters around it, the outermost first. */
-  around: { name: string; path: string }[];
-};
+/** The parameter that is open, with the trigger it is in. */
+export type OpenInTrigger = OpenParameter & { trigger: number };
 
 /** An item that the user asked to delete. */
 export type Deleting = {
@@ -226,12 +219,13 @@ export class TriggerEditor {
    * The parameter that is open, or the one around it when an undo took the function away that it was one of. Null for none: it
    * goes with its function.
    */
-  readonly parameter: OpenParameter | null = $derived.by(() => {
+  readonly parameter: OpenInTrigger | null = $derived.by(() => {
     const open = this.here.parameter;
     const trigger = this.triggerOf(open?.trigger ?? -1);
     const function_ = trigger && functionWith(trigger, open?.function ?? -1);
     if (!open || !function_ || this.item?.id !== trigger.id) return null;
-    return openIn(trigger.id, function_, open.path);
+    const inside = openIn(function_, open.path);
+    return inside && { trigger: trigger.id, ...inside };
   });
 
   constructor(shell: Shell, lists: ObjectLists, scripts: ScriptEditor) {
@@ -240,9 +234,10 @@ export class TriggerEditor {
     this.#scripts = scripts;
     this.#catalogs = new FromMap(shell, [], () => messages.catalog());
     // The sentences have the names of objects, and of what is on the map.
-    const parts = ["triggers", "objects", "terrain"];
+    const parts = ["triggers", "objects", "terrain", "sounds"];
     this.#cards = new FromMap(shell, parts, messages.cards);
-    this.#choices = new FromMap(shell, parts, messages.choices);
+    // Some values are the paths of imported files.
+    this.#choices = new FromMap(shell, [...parts, "imports"], messages.choices);
   }
 
   get tree(): TriggerTree | null {
@@ -296,6 +291,15 @@ export class TriggerEditor {
   choicesProblem(trigger: number, path: string): string {
     return this.#choices.problem({ trigger, path });
   }
+
+  /** The triggers that name some things on the map in the script. */
+  readonly usesOf = (names: string[]): Promise<TriggerUses> => messages.uses({ names });
+
+  /** Opens an item for another page, which may ask before the tree was read. */
+  readonly go = async (id: number): Promise<void> => {
+    await this.#scripts.caughtUp();
+    this.open(id);
+  };
 
   /** Shows a short message in the status bar. */
   warn(text: string): void {
@@ -579,24 +583,6 @@ export class TriggerEditor {
 }
 
 const crumbs = (...names: string[]) => names.join(" › ");
-
-/** The innermost parameter that a function still has on the way along a path, which starts after the function's own. */
-function openIn(trigger: number, function_: FunctionView, path: string): OpenParameter | null {
-  const around = [{ name: function_.title, path: "" }];
-  let open: OpenParameter | null = null;
-  let at = function_.path;
-  let [holder, parameters] = [function_, parametersOf(function_)];
-  for (const step of path.split("/")) {
-    at = `${at}/${step}`;
-    const held = parameters.find((each) => each.path === at);
-    if (!held) break;
-    open = { trigger, held, function: holder, around: [...around] };
-    around.push({ name: held.name || t("triggers.parameter.index"), path: at });
-    if (held.function) [holder, parameters] = [held.function, parametersOf(held.function)];
-    else parameters = held.index ? [held.index] : [];
-  }
-  return open;
-}
 
 function withPlaces(cards: CardView[], moved: Map<number, CardPlace> | null): CardView[] {
   if (!moved) return cards;

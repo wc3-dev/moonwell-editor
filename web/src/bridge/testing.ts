@@ -1,18 +1,19 @@
 /** Cores for the page's tests, in place of the real one at the other end of the connection. */
 import { isDeepStrictEqual } from "node:util";
-import type { ErrorCode, MapInfo } from "@wc3-dev/moonwell-editor-bridge";
+import type { ErrorCode, MapInfo, PlacedThing, ThingTable } from "@wc3-dev/moonwell-editor-bridge";
 import editing from "@wc3-dev/moonwell-editor-bridge/samples/edit-a-unit.json";
 import shaping from "@wc3-dev/moonwell-editor-bridge/samples/edit-the-terrain.json";
 import looking from "@wc3-dev/moonwell-editor-bridge/samples/look-at-a-map.json";
 import making from "@wc3-dev/moonwell-editor-bridge/samples/make-an-object.json";
 import starting from "@wc3-dev/moonwell-editor-bridge/samples/start.json";
 import type { Connection } from "./connection.ts";
+import type { Use, When } from "./sharedFiles.ts";
 
 type Told = { event: string; payload: unknown };
 type Asked = { command: string; args: unknown };
 type Reply = { ok: boolean; result?: unknown; error?: { code: string; message: string } };
 /** A file the page loaded by its address; its bytes are in base 64. */
-type Loaded = { file: string; query: string; type: string; bytes: string };
+export type Loaded = { file: string; query: string; type: string; bytes: string };
 
 /** What a core does with a message: what it tells first, and its reply. */
 type Answer = Reply & { told?: Told[] };
@@ -36,13 +37,10 @@ export class FakeCore implements Connection {
     this.#loaded = loaded;
   }
 
-  /** Its files, for `vi.stubGlobal("fetch", core.fetch)`. */
-  readonly fetch = async (address: string): Promise<Response> => {
-    const found = this.#loaded.find(({ file, query }) => address === this.files + file + query);
-    return found
-      ? new Response(Buffer.from(found.bytes, "base64"))
-      : new Response(null, { status: 404 });
-  };
+  async read<T>(address: string, use: Use<T>, _when?: When): Promise<T | null> {
+    const found = this.#loaded.find(({ file, query }) => address === file + query);
+    return found ? use(new Uint8Array(Buffer.from(found.bytes, "base64"))) : null;
+  }
 
   /** The names of the messages the page sent. */
   get names(): string[] {
@@ -91,6 +89,29 @@ export function refused(code: ErrorCode, message = `Refused: ${code}`): Answer {
 export function mapAt(path: string, more: Partial<MapInfo> = {}): MapInfo {
   const unknown = { title: null, expansion: null, options: null, problems: [] };
   return { name: path, path, archive: false, ...unknown, ...more };
+}
+
+/** Some things as `terrain.things` answers them, each with a look of its own. */
+export function tableOf(things: readonly PlacedThing[]): ThingTable {
+  const column = <K extends keyof PlacedThing>(name: K) => things.map((thing) => thing[name]);
+  return {
+    looks: things.map((thing) => ({ ...thing })),
+    look: things.map((_, at) => at),
+    number: column("number"),
+    ref: things.map(({ ref }) => ref ?? ""),
+    x: column("x"),
+    y: column("y"),
+    z: column("z"),
+    facing: column("facing"),
+    scaleX: column("scaleX"),
+    scaleY: column("scaleY"),
+    scaleZ: column("scaleZ"),
+    roll: column("roll"),
+    pitch: column("pitch"),
+    circle: column("circle"),
+    scale: column("scale"),
+    fileFacing: things.map(({ fileFacing, facing }) => fileFacing ?? facing),
+  };
 }
 
 /** A core for the start of a page whose user has settings, a theme and two recent maps, one of which is gone. */

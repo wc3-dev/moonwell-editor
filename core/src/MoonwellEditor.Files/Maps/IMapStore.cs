@@ -2,9 +2,10 @@ namespace MoonwellEditor.Files;
 
 /// <summary>
 /// Where a map's files are kept: a folder of loose files (<see cref="MapFolder"/>) or an MPQ archive, a <c>.w3x</c>
-/// or <c>.w3m</c> (<see cref="MapArchive"/>). Files are named as the map names them, such as <c>war3map.w3u</c>.
+/// or <c>.w3m</c> (<see cref="MapArchive"/>). Files are named as the map names them, such as <c>war3map.w3u</c>, and those in
+/// a folder of the map's by their path with backslashes (<c>war3mapImported\BTNSword.blp</c>).
 /// </summary>
-public interface IMapStore
+public interface IMapStore : IMapImports
 {
     /// <summary>The full path of the folder or of the archive file.</summary>
     string Path { get; }
@@ -15,11 +16,18 @@ public interface IMapStore
     /// <summary>A file's bytes, or null when the map has no such file.</summary>
     byte[]? Read(string name);
 
+    /// <summary>Several files' bytes at once, by their names: an archive is opened for them only once.</summary>
+    IReadOnlyDictionary<string, byte[]?> ReadAll(IReadOnlyCollection<string> names) =>
+        names.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(name => name, Read, StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
-    /// A file the map holds by a path that may be in a folder (an import: <c>war3mapImported\BTNSword.blp</c>), either
-    /// slash; null when it has none, or the path leaves the map.
+    /// The size of every file the map has, by its name. An archive's files with no known name are not in it, nor what starts
+    /// with a dot in a folder: that is no file of the map's.
     /// </summary>
-    byte[]? ReadImport(string path) => null;
+    IReadOnlyDictionary<string, long> Sizes() => new Dictionary<string, long>();
+
+    /// <inheritdoc cref="IMapImports.ReadImport"/>
+    byte[]? IMapImports.ReadImport(string path) => null;
 
     /// <summary>
     /// Why the map's file <paramref name="name"/> may not be written, or null when it may (an
@@ -28,7 +36,7 @@ public interface IMapStore
     string? WriteProblem(string name);
 
     /// <summary>
-    /// Writes files; null bytes delete a file (an archive refuses a delete). With <paramref name="stamp"/>, the stamp
+    /// Writes files; null bytes delete a file. With <paramref name="stamp"/>, the stamp
     /// the caller checked, an archive refuses the save (<see cref="MapArchiveException.ChangedOnDisk"/>) when it has
     /// another one once the save holds it; a folder, whose files are written one at a time and not held, ignores it.
     /// </summary>
@@ -39,6 +47,19 @@ public interface IMapStore
     /// changed since. A folder looks at that file alone; an archive has one stamp for all its files.
     /// </summary>
     string Stamp(string name);
+}
+
+/// <summary>The files a map has besides its own, for whoever shows what it uses, on any thread.</summary>
+public interface IMapImports
+{
+    /// <summary>
+    /// A file the map holds by a path that may be in a folder (an import: <c>war3mapImported\BTNSword.blp</c>), either
+    /// slash; null when it has none, or the path leaves the map.
+    /// </summary>
+    byte[]? ReadImport(string path);
+
+    /// <summary>The paths of its imported files with an extension (<c>.ai</c>); none where nobody keeps a list of them.</summary>
+    IReadOnlyList<string> ImportsWith(string extension) => [];
 }
 
 /// <summary>Opens a map, whichever way it is stored.</summary>

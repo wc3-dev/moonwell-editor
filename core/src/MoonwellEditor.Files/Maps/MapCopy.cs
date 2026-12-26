@@ -5,7 +5,12 @@ namespace MoonwellEditor.Files;
 /// <summary>Where a new map goes.</summary>
 /// <param name="Path">The archive's or the folder's path.</param>
 /// <param name="Folder">Whether the map is a folder of loose files, else an archive.</param>
-public sealed record MapPlace(string Path, bool Folder);
+public sealed record MapPlace(string Path, bool Folder)
+{
+    /// <summary>The place by a name that the game and the editor know: an archive without a map's extension gets <c>.w3x</c>.</summary>
+    public MapPlace Named() =>
+        Folder || System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".w3x" or ".w3m" ? this : this with { Path = Path + ".w3x" };
+}
 
 /// <summary>Makes a map's file or folder out of another map.</summary>
 public static class MapCopy
@@ -30,23 +35,22 @@ public static class MapCopy
     /// <exception cref="IOException">It cannot be written, or the folder there is not empty.</exception>
     /// <exception cref="UnauthorizedAccessException">It may not be written.</exception>
     /// <exception cref="MapArchiveException">The archive cannot be read or written.</exception>
-    public static void Make(byte[] archive, MapPlace place, Func<IMapStore, IReadOnlyList<(string Name, byte[] Bytes)>> change)
+    public static void Make(byte[] archive, MapPlace place, Func<IMapStore, IReadOnlyList<(string Name, byte[]? Bytes)>> change)
     {
-        var path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(place.Path));
-        if (Directory.Exists(path) && (!place.Folder || Directory.EnumerateFileSystemEntries(path).Any()))
-        {
-            throw new IOException(Texts.Get("map.folderTaken", ("path", path)));
-        }
-
+        var path = FreePath(place);
         var making = path + ".making";
         try
         {
             File.WriteAllBytes(making, archive);
             var map = MapArchive.Open(making);
-            map.Write([.. change(map).Select(file => (file.Name, (byte[]?)file.Bytes))]);
+            if (change(map) is { Count: > 0 } changed)
+            {
+                map.Write(changed);
+            }
+
             if (place.Folder)
             {
-                Unpack(map, path);
+                WriteFolder(FilesOf(map), path);
             }
             else
             {
@@ -60,53 +64,99 @@ public static class MapCopy
     }
 
     /// <summary>
+    /// Writes a map with changed files as another map, which can be of the other kind. What fails leaves nothing behind, as in
+    /// <see cref="Make"/>.
+    /// </summary>
+    /// <param name="map">The map to copy, which is only read.</param>
+    /// <param name="changed">The files that are other ones in the copy; those without bytes are not in it.</param>
+    /// <param name="place">Where the copy goes, as in <see cref="Make"/>, and not in the map's own folder.</param>
+    /// <exception cref="IOException">
+    /// The map cannot be read, or the copy not written there. Or it goes into a folder, which cannot hold one of the archive's files.
+    /// </exception>
+    /// <exception cref="UnauthorizedAccessException">They may not be.</exception>
+    /// <exception cref="MapArchiveException">The archive cannot be read, or not written with the changed files.</exception>
+    public static void Write(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, MapPlace place)
+    {
+        if (map.IsArchive)
+        {
+            Make(File.ReadAllBytes(map.Path), place, _ => changed);
+            return;
+        }
+
+        var path = FreePath(place);
+        var own = System.IO.Path.TrimEndingDirectorySeparator(map.Path) + System.IO.Path.DirectorySeparatorChar;
+        if (path.StartsWith(own, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new IOException(Texts.Get("map.insideMap", ("path", path)));
+        }
+
+        if (place.Folder)
+        {
+            WriteFolder(FilesOf(map.Path, changed), path);
+        }
+        else
+        {
+            Pack(map.Path, changed, path);
+        }
+    }
+
+    /// <summary>
     /// Writes an archive with all the files of a map, which can be a folder, for the game to open. An archive that is there is
     /// replaced. The game ends as it opens a map with no picture for the minimap: such a copy gets a black one.
     /// </summary>
     /// <param name="map">The map to copy, which is only read.</param>
-    /// <param name="changed">The files that are other ones in the copy.</param>
+    /// <param name="changed">The files that are other ones in the copy; those without bytes are not in it.</param>
     /// <param name="path">Where the copy goes.</param>
     /// <exception cref="IOException">The map cannot be read, or the copy not written.</exception>
     /// <exception cref="UnauthorizedAccessException">They may not be.</exception>
     /// <exception cref="MapArchiveException">The archive cannot be read, or not written with the changed files.</exception>
-    public static void Archive(IMapStore map, IReadOnlyList<(string Name, byte[] Bytes)> changed, string path)
+    public static void Archive(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
     {
         if (!Pictures.Any(name => IsIn(changed, name) || map.Read(name) != null))
         {
             changed = [.. changed, (BlackPicture, BlackTarga())];
         }
 
-        if (map.IsArchive && changed.Count > 0)
-        {
-            Make(File.ReadAllBytes(map.Path), new MapPlace(path, Folder: false), _ => changed);
-            return;
-        }
-
-        var making = path + ".making";
-        try
-        {
-            if (map.IsArchive)
-            {
-                File.Copy(map.Path, making, overwrite: true);
-            }
-            else
-            {
-                Pack(map.Path, changed, making);
-            }
-
-            File.Move(making, path, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(making);
-        }
+        Write(map, changed, new MapPlace(path, Folder: false));
     }
 
-    private static bool IsIn(IReadOnlyList<(string Name, byte[] Bytes)> files, string name) =>
+    // The full path of a place that is free: an archive there is replaced by another, but nothing else that has something in it.
+    private static string FreePath(MapPlace place)
+    {
+        var path = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(place.Path));
+        return Directory.Exists(path) && (!place.Folder || Directory.EnumerateFileSystemEntries(path).Any())
+            ? throw new IOException(Texts.Get("map.folderTaken", ("path", path)))
+            : place.Folder && File.Exists(path)
+            ? throw new IOException(Texts.Get("map.taken", ("path", path)))
+            : path;
+    }
+
+    private static bool IsIn(IReadOnlyList<(string Name, byte[]? Bytes)> files, string name) =>
         files.Any(file => file.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 
+    // What a folder is to have of an archive. A folder map keeps its script at the top, and an archive may have it in a folder.
+    private static IReadOnlyDictionary<string, byte[]> FilesOf(MapArchive map)
+    {
+        const string scripts = @"scripts\war3map.";
+        var names = map.Sizes().Keys.Except(OfArchive, StringComparer.OrdinalIgnoreCase).ToList();
+        var lost = map.Unnamed + names.Count(name => !MapFolder.CanHold(name));
+        if (lost > 0)
+        {
+            throw new IOException(Texts.Get("map.notInFolder", ("count", lost)));
+        }
+
+        var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, bytes) in map.ReadAll(names))
+        {
+            var top = name.StartsWith(scripts, StringComparison.OrdinalIgnoreCase) ? System.IO.Path.GetFileName(name) : name;
+            files[names.Contains(top, StringComparer.OrdinalIgnoreCase) ? name : top] = bytes!;
+        }
+
+        return files;
+    }
+
     // Imports are in folders of the map's folder. What starts with a dot is no file of the map's.
-    private static void Pack(string folder, IReadOnlyList<(string Name, byte[] Bytes)> changed, string path)
+    private static IReadOnlyDictionary<string, byte[]> FilesOf(string folder, IReadOnlyList<(string Name, byte[]? Bytes)> changed)
     {
         var files = new SortedDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
@@ -120,21 +170,44 @@ public static class MapCopy
 
         foreach (var (name, bytes) in changed)
         {
-            files[name] = bytes;
+            files.Remove(name);
+            if (bytes != null)
+            {
+                files[name] = bytes;
+            }
         }
 
+        return files;
+    }
+
+    private static void Pack(string folder, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
+    {
         var builder = new MpqArchiveBuilder();
-        foreach (var (name, bytes) in files)
+        foreach (var (name, bytes) in FilesOf(folder, changed))
         {
             builder.AddFile(MpqFile.New(new MemoryStream(bytes), name));
         }
 
-        builder.SaveTo(path, new MpqArchiveCreateOptions
+        var making = path + ".making";
+        try
         {
-            ListFileCreateMode = MpqFileCreateMode.Overwrite,
-            AttributesCreateMode = MpqFileCreateMode.Prune,
-            BlockSize = 3,
-        });
+            // War3Net would make a folder that is not there.
+            using (var stream = File.Create(making))
+            {
+                builder.SaveTo(stream, new MpqArchiveCreateOptions
+                {
+                    ListFileCreateMode = MpqFileCreateMode.Overwrite,
+                    AttributesCreateMode = MpqFileCreateMode.Prune,
+                    BlockSize = 3,
+                });
+            }
+
+            File.Move(making, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(making);
+        }
     }
 
     // 256 by 256 pixels with 32 bits each and nothing in them, from the top left.
@@ -150,28 +223,29 @@ public static class MapCopy
         return file;
     }
 
-    private static void Unpack(MapArchive map, string folder)
+    // It is made beside its place, where a folder of that name is not this one's to take.
+    private static void WriteFolder(IReadOnlyDictionary<string, byte[]> files, string path)
     {
-        var made = !Directory.Exists(folder);
-        Directory.CreateDirectory(folder);
-        var written = new List<string>();
+        var making = path + ".unpacking";
+        if (System.IO.Path.Exists(making))
+        {
+            throw new IOException(Texts.Get("map.taken", ("path", making)));
+        }
+
+        Directory.CreateDirectory(making);
         try
         {
-            foreach (var name in map.Names.Except(OfArchive, StringComparer.OrdinalIgnoreCase))
+            MapFolder.Open(making).Write([.. files.Select(file => (file.Key, (byte[]?)file.Value))]);
+            if (Directory.Exists(path))
             {
-                var file = System.IO.Path.Combine(folder, name);
-                written.Add(file);
-                File.WriteAllBytes(file, map.Read(name)!);
+                Directory.Delete(path);
             }
+
+            Directory.Move(making, path);
         }
         catch
         {
-            written.ForEach(File.Delete);
-            if (made)
-            {
-                Directory.Delete(folder);
-            }
-
+            Directory.Delete(making, recursive: true);
             throw;
         }
     }

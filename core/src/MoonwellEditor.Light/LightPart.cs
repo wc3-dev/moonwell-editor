@@ -106,6 +106,46 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         }
     }
 
+    /// <inheritdoc/>
+    public IEnumerable<FileUse> FileUses() =>
+        from kind in Enum.GetValues<LightKind>()
+        let light = Now.Of(kind)
+        where light.On && light.Path.Length > 0
+        select new FileUse(FileUser.Light, light.Path, kind == LightKind.Terrain ? Texts.Get("light.ofTerrain") : Texts.Get("light.ofUnits"));
+
+    /// <summary>
+    /// A light's model can be moved and replaced as any file. When it goes, the light is turned off: the map then has the tileset's.
+    /// </summary>
+    /// <inheritdoc/>
+    public void FollowFiles(Edit edit, FileChanges files)
+    {
+        var before = Now;
+        var after = Enum.GetValues<LightKind>().Aggregate(before, (lights, kind) => lights.With(kind, Followed(lights.Of(kind))));
+        if (after.All.SequenceEqual(before.All))
+        {
+            return;
+        }
+
+        try
+        {
+            Hold();
+        }
+        catch (RefusedException)
+        {
+            return;
+        }
+
+        Put(edit, before, after);
+        edit.Touch(this);
+
+        OwnLight Followed(OwnLight light) =>
+            !light.On ? light
+            : files.Renamed(light.Path) is { } path ? light with { Path = path }
+            : files.IsGone(light.Path) ? light with { On = false }
+            : files.IsOther(light.Path) ? light with { Model = map.Now(light.Path) }
+            : light;
+    }
+
     /// <summary>Both lights as the page shows them: the map's own, or the tileset's in a graphics mode where it has none.</summary>
     internal LightsView Shown(GraphicsMode mode)
     {
@@ -249,11 +289,16 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
                 var after = make(before);
                 if (after != before)
                 {
-                    _now = after;
-                    edit.Did(() => _now = after, () => _now = before);
+                    Put(edit, before, after);
                 }
             },
             joins);
+    }
+
+    private void Put(Edit edit, MapLights before, MapLights after)
+    {
+        _now = after;
+        edit.Did(() => _now = after, () => _now = before);
     }
 
     // From now on a save is refused once a file is another one on disk; and it may be one already.

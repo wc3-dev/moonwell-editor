@@ -1,14 +1,19 @@
 using Moonwell.GameData;
+using MoonwellEditor.Ai;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Files.Sounds;
+using MoonwellEditor.Imports;
 using MoonwellEditor.Light;
 using MoonwellEditor.MapTriggers;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Play;
 using MoonwellEditor.Session;
 using MoonwellEditor.Settings;
+using MoonwellEditor.Sounds;
 using MoonwellEditor.Terminal;
 using MoonwellEditor.Terrain;
+using MoonwellEditor.Triggers;
 using GameData = MoonwellEditor.Files.Game.GameData;
 
 namespace MoonwellEditor.Core;
@@ -19,15 +24,21 @@ namespace MoonwellEditor.Core;
 /// </summary>
 public sealed class EditorCore : IDisposable
 {
+    // How long after a map was opened it is made ready for the other graphics modes.
+    private static readonly TimeSpan Pause = TimeSpan.FromSeconds(1.5);
+
     private readonly EditorHost _host;
     private readonly SettingsFolder _settings;
     private readonly GameAssets _assets;
     private readonly GameDataSubject _game;
     private readonly GameFunctions _functions;
+    private readonly GameFunctions _aiFunctions;
     private readonly MapSubject _map;
+    private readonly TerrainSubject _terrain;
     private readonly TerminalSubject _terminal;
     private readonly MessageRunner _runner;
     private volatile bool _dirty;
+    private volatile KnownSounds? _sounds;
 
     /// <summary>Makes the core. It loads nothing of the game or a map before <see cref="Start"/>.</summary>
     public EditorCore(EditorHost host)
@@ -35,13 +46,16 @@ public sealed class EditorCore : IDisposable
         _host = host;
         _settings = new SettingsFolder(host.SettingsFolder);
         _settings.GameFolderChanged += ChangeGame;
-        _assets = new GameAssets(() => _map!.Current?.Store);
+        _assets = new GameAssets(() => _map!.Nearest?.Part<ImportsPart>());
         _game = new GameDataSubject(LoadGame, _assets, host.Dialogs);
-        _functions = new GameFunctions(_game.Need, _assets.OfGame);
+        _functions = new GameFunctions(_game.Need, () => new TriggerCatalog(_assets.OfGame));
+        _aiFunctions = new GameFunctions(_game.Need, () => TriggerCatalog.ForAi(_assets.OfGame));
         _map = new MapSubject(map => PartsOf(map, _assets), host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
         _map.Opened += Remember;
-        _map.Changed += state => _dirty = state.Dirty;
+        _map.Opened += () => _ = DrawAhead(_map.Need());
+        _map.Changed += Follow;
+        _terrain = new TerrainSubject(_map);
         _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
         [
@@ -52,9 +66,12 @@ public sealed class EditorCore : IDisposable
             _map,
             new NewMapSubject(map => PartsOf(map, _assets.Game), _assets.Game, host.Dialogs),
             new ObjectsSubject(_map),
-            new TerrainSubject(_map),
+            _terrain,
             new LightSubject(_map, _assets, host.Dialogs),
+            new ImportsSubject(_map, _assets.Game, host.Dialogs),
+            new SoundsSubject(_map),
             new TriggersSubject(_map, _functions),
+            new AiSubject(_map, _aiFunctions, host.Dialogs),
             _terminal,
             new PlaySubject(_map, () => _game.State.Folder, host.Warcraft, host.PlayFolder),
         ];
@@ -87,6 +104,8 @@ public sealed class EditorCore : IDisposable
         if ((_host.GameExport ?? _host.GameFolder ?? _settings.GameFolder ?? GameInstall.Find()) is { } folder)
         {
             _game.Load(folder);
+            // Not on the thread this is called on: the window's may have ended once the data is there.
+            _ = Task.Run(ReadAhead);
         }
 
         return _game.Loading;
@@ -120,14 +139,64 @@ public sealed class EditorCore : IDisposable
 
     private static About AboutOf(EditorHost host)
     {
-        static string VersionOf(Type type) => type.Assembly.GetName().Version!.ToString(3);
-        return new About(
-            host.Version ?? VersionOf(typeof(EditorCore)), VersionOf(typeof(GameInstall)), Environment.Version.ToString(), host.Browser);
+        var version = host.Version ?? typeof(EditorCore).Assembly.GetName().Version!.ToString(3);
+        return new About(version, Environment.Version.ToString(), host.Browser);
     }
+
+    // The page takes about as long to load as the first map to be read and drawn, so neither waits for the other.
+    private async Task ReadAhead()
+    {
+        await _game.Loading;
+        await _runner.Do(() =>
+        {
+            if (_game.State.Loaded)
+            {
+                _map.ReadAhead(map => map.Part<TerrainPart>().DrawAhead(Mode));
+            }
+        });
+    }
+
+    // Makes what the page needs to draw a map before it asks: as soon as the map is open, and for the other graphics modes once
+    // the page is likely done with this one. Each is a turn of its own, so messages that come meanwhile wait for one at most.
+    private async Task DrawAhead(OpenMap map)
+    {
+        var mode = Mode;
+        await Draw(mode);
+        await Task.Delay(Pause);
+
+        // Definitive Edition first, which has most to load once it is switched to.
+        foreach (var other in Enum.GetValues<GraphicsMode>().OrderDescending().Where(other => other != mode))
+        {
+            await Draw(other);
+        }
+
+        Task Draw(GraphicsMode of) => _runner.Do(() =>
+        {
+            if (_map.Current == map)
+            {
+                map.Part<TerrainPart>().DrawAhead(of);
+            }
+        });
+    }
+
+    // The mode the page shows maps in, as far as is known before it asks for one.
+    private GraphicsMode Mode => _terrain.Mode
+        ?? (Enum.TryParse<GraphicsMode>(_settings.GraphicsMode, ignoreCase: true, out var chosen) ? chosen : GraphicsMode.De);
 
     // The map the program was started with, else the last one when the user wants that and it is still there.
     private string? FirstMap() =>
         _host.Map ?? (_settings.ReopenLastMap ? _settings.RecentMaps.Take(1).FirstOrDefault(Path.Exists) : null);
+
+    private void Follow(MapState state)
+    {
+        _dirty = state.Dirty;
+
+        // What was made of a file before can be wrong now.
+        if (_map.Current?.Part<ImportsPart>().TakeTouched() is { Count: > 0 } touched)
+        {
+            _assets.MapFilesChanged(touched);
+        }
+    }
 
     private void Remember()
     {
@@ -158,11 +227,30 @@ public sealed class EditorCore : IDisposable
         : LoadedGame.FromInstall(folder, _host.CacheFolder);
 
     // A map's parts, in the order a save writes them (docs/dev.md, "A save").
-    private IReadOnlyList<IMapPart> PartsOf(OpenMap map, IGameFiles files) =>
-    [
-        new ObjectsPart(map, _game.Need()), map.Strings, new TerrainPart(map, files), new LightPart(map, files),
-        new TriggersPart(map, _game.Need(), _functions),
-    ];
+    private IReadOnlyList<IMapPart> PartsOf(OpenMap map, IGameFiles files)
+    {
+        var game = _game.Need();
+        var sounds = SoundsOf(game);
+        return
+        [
+            new ObjectsPart(map, game), map.Strings, new ImportsPart(map), new TerrainPart(map, files), new LightPart(map, files),
+            new SoundPart(map, sounds), new TriggersPart(map, game, sounds, _functions), new AiPart(map, _aiFunctions),
+        ];
+    }
+
+    // To read them takes a second, so every map has the same ones for as long as the game's data is the same.
+    private GameSounds SoundsOf(GameData game)
+    {
+        // The map to open first is read on a thread of its own. Two that ask at once only make them twice.
+        if (_sounds is not { } known || known.Game != game)
+        {
+            _sounds = known = new KnownSounds(game, new GameSounds(_assets.Game));
+        }
+
+        return known.Sounds;
+    }
+
+    private sealed record KnownSounds(GameData Game, GameSounds Sounds);
 }
 
 /// <summary>What of the page's look the window shares.</summary>

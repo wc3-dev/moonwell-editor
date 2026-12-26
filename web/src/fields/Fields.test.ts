@@ -8,7 +8,7 @@ import { entryOf } from "../lists/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import Fields from "./Fields.svelte";
-import { choicesOf, FakePage, fieldOf, unitOf } from "./testing.ts";
+import { choicesOf, FakePage, fieldOf, importOf, unitOf } from "./testing.ts";
 
 beforeEach(() => useFolder());
 afterEach(cleanup);
@@ -322,6 +322,26 @@ describe("the game's files", () => {
     ]);
     await fireEvent.click(await option("C.mdl"));
     expect(sent(page)).toEqual(["atat C.mdl,B.mdl"]);
+  });
+
+  it("come after the map's own, which take the place of the game's", async () => {
+    const page = await show([model("umdl", "war3mapImported/ship.mdl")], {
+      files: () => models,
+      imports: [importOf("war3mapImported\\Ship.mdx"), importOf("a.mdx"), importOf("Hull.blp")],
+    });
+    await fireEvent.click(button("Pick the Art"));
+    await option("B.mdl");
+    // To jsdom an open popover is hidden, and what is hidden has no name.
+    const offered = (group: string) =>
+      [...document.querySelectorAll(`[role=group][aria-label="${group}"] [role=option]`)].map(
+        (each) => each.getAttribute("title"),
+      );
+    expect(offered("In this map")).toEqual(["war3mapImported\\Ship.mdx", "a.mdx"]);
+    expect(offered("In the game")).toEqual(["B.mdl", "C.mdl"]);
+    const ship = await option("war3mapImported\\Ship.mdx");
+    expect(ship.getAttribute("aria-selected")).toBe("true");
+    await fireEvent.click(await option("a.mdx"));
+    expect(sent(page)).toEqual(["umdl a.mdx"]);
   });
 
   it("are those of the graphics mode", async () => {

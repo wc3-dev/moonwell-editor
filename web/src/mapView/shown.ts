@@ -82,11 +82,11 @@ export function byNumber(things: Iterable<PlacedThing>): Map<number, PlacedThing
 /** Takes over what the core says an edit changed; it says nothing of a whole new scene, which `MapView.show` takes. */
 export function takeOver(shown: Shown, changes: TerrainChanges): Changed {
   const { scene, terrain, pathing } = shown;
-  const { ground, cliffs, regions, cameras, allThings, things, gone } = changes;
+  const { ground, cliffs, regions, cameras, things, gone } = changes;
   const changed: Changed = {
     ground: ground === null ? null : patchTerrain(terrain, toBytes(ground)),
     cliffs: cliffs !== null,
-    things: allThings || things.length > 0 || gone.length > 0,
+    things: things.length > 0 || gone.length > 0,
     marks: regions !== null || cameras !== null,
     pathing: pathing !== null && changes.pathing !== null,
   };
@@ -96,7 +96,6 @@ export function takeOver(shown: Shown, changes: TerrainChanges): Changed {
     regions: regions ?? scene.regions,
     cameras: cameras ?? scene.cameras,
   };
-  if (allThings) shown.things = byNumber(things);
   for (const number of gone) shown.things.delete(number);
   for (const thing of things) shown.things.set(thing.number, thing);
   if (pathing && changes.pathing) writeCells(pathing, changes.pathing);

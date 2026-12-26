@@ -1,6 +1,13 @@
-import MountainSnow from "@lucide/svelte/icons/mountain-snow";
 import { tick } from "svelte";
-import { type Command, type Fact, type Shell, type Subject, t, view } from "../controls/index.ts";
+import {
+  type Command,
+  editorIcons,
+  type Fact,
+  type Shell,
+  type Subject,
+  t,
+  view,
+} from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import type { Layers } from "../mapView/index.ts";
 import TerrainContents from "./contents/TerrainContents.svelte";
@@ -32,7 +39,7 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
       keys: ["F3"],
       name: t("terrain.page"),
       short: t("terrain.pageShort"),
-      icon: MountainSnow,
+      icon: editorIcons.terrain,
       toolbar: view(TerrainToolbar, { editor, shell }),
       contents: view(TerrainContents, { editor, lists, shell }),
       stage: view(TerrainStage, { editor, lists, shell }),
@@ -99,8 +106,7 @@ function mapCommands(editor: TerrainEditor, shell: Shell): Command[] {
   return [
     opens("mapBounds", t("terrain.menu.bounds"), "bounds"),
     opens("mapTileset", t("terrain.menu.tileset"), "tileset"),
-    opens("replaceTiles", t("terrain.menu.replaceTiles"), "replaceTiles"),
-    opens("replaceThings", t("terrain.menu.replaceThings"), "replaceThings"),
+    opens("findReplace", t("terrain.menu.findReplace"), "findReplace"),
     opens("mapHeights", t("terrain.menu.heights"), "heights"),
     lists("itemTables", t("terrain.tables.items"), "itemTable"),
     lists("randomGroups", t("terrain.tables.groups"), "randomGroup"),

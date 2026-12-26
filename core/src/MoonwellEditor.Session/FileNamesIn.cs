@@ -1,0 +1,62 @@
+using System.Text;
+
+namespace MoonwellEditor.Session;
+
+/// <summary>Finds the names of files in a script, a text or a model, by their extensions.</summary>
+public static class FileNamesIn
+{
+    // The game takes no longer path.
+    private const int Longest = 259;
+
+    private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "mdl", "mdx", "blp", "dds", "tga", "wav", "mp3", "ogg", "flac", "ai", "txt", "slk", "j", "lua", "fdf", "toc", "pld",
+    };
+
+    private static readonly int LongestExtension = Extensions.Max(extension => extension.Length);
+
+    /// <summary>The names in a text, each once. It can have the backslashes of a path doubled, as a script does.</summary>
+    public static IReadOnlyCollection<string> Text(string text) => Bytes(Encoding.Latin1.GetBytes(text));
+
+    /// <summary>The names in a file, each once: a text, or a model, which has them among its numbers.</summary>
+    public static IReadOnlyCollection<string> Bytes(ReadOnlySpan<byte> bytes)
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (var at = 0; bytes[at..].IndexOf((byte)'.') is >= 0 and var next; at++)
+        {
+            at += next;
+            var end = at + 1;
+            while (end < bytes.Length && end - at <= LongestExtension + 1 && char.IsAsciiLetterOrDigit((char)bytes[end]))
+            {
+                end++;
+            }
+
+            if (!Extensions.Contains(Encoding.Latin1.GetString(bytes[(at + 1)..end])))
+            {
+                continue;
+            }
+
+            var from = at;
+            while (from > 0 && at - from < Longest && IsOfName(bytes[from - 1]))
+            {
+                from--;
+            }
+
+            var name = Encoding.Latin1.GetString(bytes[from..end]).Replace(@"\\", @"\", StringComparison.Ordinal);
+            names.Add(name.Trim());
+
+            // Lua can have a text between these too, which a name can have in it.
+            foreach (var mark in new[] { "'", "[[" })
+            {
+                if (name.LastIndexOf(mark, StringComparison.Ordinal) is >= 0 and var start)
+                {
+                    names.Add(name[(start + mark.Length)..].Trim());
+                }
+            }
+        }
+
+        return names;
+    }
+
+    private static bool IsOfName(byte letter) => letter is >= (byte)' ' and <= (byte)'~' && !"<>:\"|?*=,".Contains((char)letter);
+}

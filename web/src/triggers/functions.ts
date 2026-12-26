@@ -1,5 +1,6 @@
 /** Finds the functions and parameters of a trigger by their paths. */
-import type { FunctionView, ParameterView, TriggerView } from "../bridge/index.ts";
+import type { FunctionView, TriggerView } from "../bridge/index.ts";
+import { parametersOf } from "../functions/index.ts";
 
 /** Where a function is: the list it is in, whose it is, and its place there. */
 export type Spot = {
@@ -32,10 +33,6 @@ export function spotOf(trigger: TriggerView, path: string): Spot | null {
   }
   return null;
 }
-
-/** The parameters of a function, as its sentence names them. */
-export const parametersOf = ({ sentence }: FunctionView): ParameterView[] =>
-  sentence.flatMap(({ parameter }) => parameter ?? []);
 
 /** Whether its sentence says more than its title: what holds others and has no parameter says the same in both. */
 export const saysMore = (function_: FunctionView): boolean =>

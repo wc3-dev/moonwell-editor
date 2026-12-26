@@ -42,7 +42,11 @@ const gone = $derived.by(() => {
       from,
       to,
       name: named(from),
-      options: plan[list].map((id) => ({ of: id, name: named(id) })),
+      options: plan[list].map((id) => ({
+        of: id,
+        name: named(id),
+        badge: onlyIn(types.get(id)?.modes ?? []),
+      })),
     }));
   });
 });
@@ -61,7 +65,7 @@ async function apply(): Promise<void> {
 </script>
 
 <EditDialog
-  title={t("terrain.tileset.kind")}
+  title={t("terrain.tileset.title")}
   {asking}
   problem={offers.tileset.problem({ mode })}
   action={{ name: t("terrain.apply"), ready: plan !== null, run: apply }}

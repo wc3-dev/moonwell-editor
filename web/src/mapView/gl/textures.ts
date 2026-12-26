@@ -2,40 +2,59 @@
  * Textures: the game's DDS files go to the graphics card still compressed where WebGL takes their
  * compression (DXT1, DXT3, DXT5 through WEBGL_compressed_texture_s3tc; ATI2, an HD normal map's two channels, through
  * EXT_texture_compression_rgtc), with the mipmaps the file holds; where the card takes none they are decoded here, and
- * so is a BLP (war3-model's decoder). dds-parser reads only those four, so an uncompressed or DX10 DDS is not drawn.
+ * so is a BLP (war3-model's decoder). dds-parser decodes only those four, so an uncompressed or DX10 DDS is not drawn.
  */
-import { type DdsFormat, decodeDds, parseHeaders } from "dds-parser";
+import { type DdsFormat, decodeDds } from "dds-parser";
 import { decodeBLP, getBLPImageData } from "war3-model";
 
-/** A DDS file's size, compression and images (the largest first). */
+/** A DDS file's size, compression and images (the largest first), and whether the largest of them were left out of it. */
 export type DdsInfo = {
   width: number;
   height: number;
   format: DdsFormat;
   images: { offset: number; length: number; width: number; height: number }[];
+  short: boolean;
 };
 
-/** The DDS header of `bytes`; null when they are not a DDS file dds-parser can read. */
+/** The four letters at a place in a file. */
+const lettersAt = (bytes: Uint8Array, at: number): string =>
+  String.fromCharCode(...bytes.subarray(at, at + 4));
+
+/** The compressions that are read, by their letters in a DDS's header. */
+const formats: Record<string, DdsFormat> = {
+  DXT1: "dxt1",
+  DXT3: "dxt3",
+  DXT5: "dxt5",
+  ATI2: "ati2",
+};
+
+/** The DDS header of `bytes`; null when they are not a DDS file of a compression that is read. */
 export function ddsInfo(bytes: Uint8Array): DdsInfo | null {
-  if (bytes.length < 128 || String.fromCharCode(...bytes.subarray(0, 4)) !== "DDS ") return null;
-  try {
-    const own = bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength,
-    ) as ArrayBuffer;
-    const { format, shape, images } = parseHeaders(own);
-    return { ...shape, format, images: imagesOf(shape, blockBytesOf(format), images.length) };
-  } catch {
-    return null;
-  }
+  if (bytes.length < 128 || lettersAt(bytes, 0) !== "DDS ") return null;
+  const format = formats[lettersAt(bytes, 84)];
+  if (!format) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, 128);
+  const [height, width] = [view.getUint32(12, true), view.getUint32(16, true)];
+  const mipmapped = (view.getUint32(8, true) & 0x20000) !== 0;
+  const count = mipmapped ? Math.max(view.getUint32(28, true), 1) : 1;
+  const images = imagesOf({ width, height }, blockBytesOf(format), count);
+  const { offset, length } = images.at(-1) as DdsInfo["images"][number];
+  // The core leaves out the largest, and the others move up (`side` of its files): the file is as much shorter.
+  const missing = offset + length - bytes.length;
+  const first = images.findIndex((image) => image.offset - 128 === missing);
+  if (first <= 0) return { width, height, format, images, short: false };
+  const kept = images.slice(first).map((image) => ({ ...image, offset: image.offset - missing }));
+  return { width, height, format, images: kept, short: true };
 }
+
+/** Whether a file is a texture without its largest images. */
+export const isShort = (bytes: Uint8Array): boolean => ddsInfo(bytes)?.short ?? false;
 
 const blockBytesOf = (format: DdsFormat): number => (format === "dxt1" ? 8 : 16);
 
 /**
  * Where a DDS holds its images, one after another from its header on. Each side is half the one before's, down to 1, and
- * each image is whole blocks of 4 by 4 texels. dds-parser has neither right: it halves the short side of a sheet that is
- * not square to 0, and counts half blocks (ICG_Structure_Rubble_V1_V3_ORM, 1016 by 1012).
+ * each image is whole blocks of 4 by 4 texels (ICG_Structure_Rubble_V1_V3_ORM is 1016 by 1012).
  */
 function imagesOf(
   { width, height }: { width: number; height: number },
@@ -117,47 +136,43 @@ function cardFormat(
  * A ground texture as a texture array of its pieces (see `cutPieces`), with mipmaps: a DDS's own mipmaps still
  * compressed, down to the last whose pieces are a block; a texture WebGL cannot take compressed decoded, its mipmaps
  * made. With `srgb` it reads as linear colour. Null when the bytes cannot be read.
+ * @param texture The one it was made before of a file without the largest images.
  */
 export function makeGroundTexture(
   gl: WebGL2RenderingContext,
-  data: ArrayBuffer,
+  bytes: Uint8Array,
   srgb = false,
+  texture?: WebGLTexture,
 ): WebGLTexture | null {
-  const bytes = new Uint8Array(data);
-  const head = String.fromCharCode(...bytes.subarray(0, 4));
-  const info = head === "DDS " ? ddsInfo(bytes) : null;
+  const info = ddsInfo(bytes);
   const format = info && cardFormat(gl, info.format, srgb);
   if (info && format) {
     const extended = info.width === info.height * 2;
     const layers = extended ? 32 : 16;
     const blockBytes = blockBytesOf(info.format);
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
-    let levels = 0;
-    for (const image of info.images) {
-      const side = image.height / 4;
-      if (side < 4) break;
-      const cut = cutPieces(
-        bytes.subarray(image.offset, image.offset + image.length),
-        image.width,
-        image.height,
-        blockBytes,
-        extended,
-      );
-      gl.compressedTexImage3D(gl.TEXTURE_2D_ARRAY, levels++, format, side, side, layers, 0, cut);
+    // Down to the last whose pieces are a block.
+    const images = info.images.filter(({ height }) => height >= 16);
+    if (images.length === 0) return null;
+    const target = gl.TEXTURE_2D_ARRAY;
+    const made = texture ?? gl.createTexture();
+    gl.bindTexture(target, made);
+    for (const [level, { offset, length, width, height }] of images.entries()) {
+      const side = height / 4;
+      const image = bytes.subarray(offset, offset + length);
+      const cut = cutPieces(image, width, height, blockBytes, extended);
+      gl.compressedTexImage3D(target, level, format, side, side, layers, 0, cut);
     }
-    if (levels === 0) return null;
-    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAX_LEVEL, levels - 1);
+    gl.texParameteri(target, gl.TEXTURE_MAX_LEVEL, images.length - 1);
     arrayFilter(gl);
-    return texture;
+    return made;
   }
-  const pixels = decodedImage(data);
+  const pixels = decodedImage(bytes);
   if (!pixels) return null;
   const extended = pixels.width === pixels.height * 2;
   const side = pixels.height / 4;
   const cut = cutPieces(pixels.data, pixels.width, pixels.height, 4, extended, 1);
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+  const made = texture ?? gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, made);
   gl.texImage3D(
     gl.TEXTURE_2D_ARRAY,
     0,
@@ -172,7 +187,7 @@ export function makeGroundTexture(
   );
   gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
   arrayFilter(gl);
-  return texture;
+  return made;
 }
 
 /** A texture array of one texel in one layer, for a ground texture still loading or missing. */
@@ -205,9 +220,8 @@ export function plainArray(
  * shader turns the normal round, so a full blue would light it from inside.
  */
 export function decodedImage(
-  data: ArrayBuffer,
+  bytes: Uint8Array,
 ): { width: number; height: number; data: Uint8Array } | null {
-  const bytes = new Uint8Array(data);
   try {
     const info = ddsInfo(bytes);
     const top = info?.images[0];
@@ -222,8 +236,8 @@ export function decodedImage(
       );
       return { width: top.width, height: top.height, data: pixels };
     }
-    if (String.fromCharCode(...bytes.subarray(0, 3)) === "BLP") {
-      const top = getBLPImageData(decodeBLP(data), 0);
+    if (lettersAt(bytes, 0).startsWith("BLP")) {
+      const top = getBLPImageData(decodeBLP(bytes.slice().buffer), 0);
       return { width: top.width, height: top.height, data: new Uint8Array(top.data.buffer) };
     }
   } catch {
@@ -241,12 +255,19 @@ function arrayFilter(gl: WebGL2RenderingContext): void {
   sharpAslant(gl, gl.TEXTURE_2D_ARRAY);
 }
 
+/** How sharp a card keeps what is seen at a slant. To ask it waits for all it has been given to do, so it is asked once. */
+const sharpest = new WeakMap<WebGL2RenderingContext, number>();
+
 // Keeps the texture bound to `target` sharp where it is seen at a slant, as the game does.
 function sharpAslant(gl: WebGL2RenderingContext, target: number): void {
   const anisotropic = gl.getExtension("EXT_texture_filter_anisotropic");
   if (!anisotropic) return;
-  const most = gl.getParameter(anisotropic.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number;
-  gl.texParameterf(target, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, most));
+  let most = sharpest.get(gl);
+  if (most === undefined) {
+    most = Math.min(16, gl.getParameter(anisotropic.MAX_TEXTURE_MAX_ANISOTROPY_EXT) as number);
+    sharpest.set(gl, most);
+  }
+  gl.texParameterf(target, anisotropic.TEXTURE_MAX_ANISOTROPY_EXT, most);
 }
 
 /** Whether a texture repeats past its edges either way, or stops at them. */
@@ -256,79 +277,63 @@ export type Repeats = { across: boolean; down: boolean };
 export const stops: Repeats = { across: false, down: false };
 export const tiles: Repeats = { across: true, down: true };
 
-/** A texture made from a file's bytes, with mipmaps; null when they cannot be read. With `srgb` it reads as linear colour. */
+/**
+ * A texture made from a file's bytes, with mipmaps; null when they cannot be read. With `srgb` it reads as linear colour.
+ * @param texture The one it was made before of a file without the largest images.
+ */
 export function makeTexture(
   gl: WebGL2RenderingContext,
-  data: ArrayBuffer,
+  bytes: Uint8Array,
   repeat = stops,
   srgb = false,
+  texture?: WebGLTexture,
 ): WebGLTexture | null {
-  const bytes = new Uint8Array(data);
-  const head = String.fromCharCode(...bytes.subarray(0, 4));
-  if (head === "DDS ") return ddsTexture(gl, data, repeat, srgb);
-  const image = decodedImage(data);
-  return image && rgbaTexture(gl, image.width, image.height, image.data, repeat, srgb);
+  const info = ddsInfo(bytes);
+  const format = info && cardFormat(gl, info.format, srgb);
+  const image = format ? null : decodedImage(bytes);
+  if (!format && !image) return null;
+  const made = texture ?? gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, made);
+  if (info && format) putDds(gl, bytes, info, format);
+  else if (image) putPixels(gl, image, srgb);
+  filter(gl, repeat);
+  return made;
 }
 
 /** Whether a texture's file shows nothing anywhere: a DXT5 one whose smallest picture is see-through all over. */
-export function isClear(data: ArrayBuffer): boolean {
-  const bytes = new Uint8Array(data);
-  const text = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
-  if (text(0) !== "DDS " || text(84) !== "DXT5") return false;
+export function isClear(bytes: Uint8Array): boolean {
+  if (lettersAt(bytes, 0) !== "DDS " || lettersAt(bytes, 84) !== "DXT5") return false;
   // The last sixteen texels' alphas: two ends and where between them each lies.
   return bytes.subarray(-16, -8).every((part) => part === 0);
 }
 
-function ddsTexture(
+/** One whose largest images are yet to come has none smaller than this until then: each takes the card as long as a larger one. */
+const leastSide = 16;
+
+// Each image the file holds is a mipmap of the texture bound; the chain may stop before 1 by 1. They go there one by one: with
+// room made for all of them at once (texStorage2D) it took twice as long (measured 2026-12-26).
+function putDds(
   gl: WebGL2RenderingContext,
-  data: ArrayBuffer,
-  repeat: Repeats,
-  srgb: boolean,
-): WebGLTexture | null {
-  const bytes = new Uint8Array(data);
-  const info = ddsInfo(bytes);
-  const top = info?.images[0];
-  if (!info || !top) return null;
-  const format = cardFormat(gl, info.format, srgb);
-  if (format) {
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    // Each image the file holds is a mipmap; the chain may stop before 1 by 1.
-    let levels = 0;
-    for (const image of info.images) {
-      gl.compressedTexImage2D(
-        gl.TEXTURE_2D,
-        levels++,
-        format,
-        image.width,
-        image.height,
-        0,
-        bytes.subarray(image.offset, image.offset + image.length),
-      );
-    }
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels - 1);
-    filter(gl, repeat);
-    return texture;
+  bytes: Uint8Array,
+  { images, short }: DdsInfo,
+  format: number,
+): void {
+  const put = short ? images.filter(({ width }) => width >= leastSide) : images;
+  for (const [level, { offset, length, width, height }] of put.entries()) {
+    const image = bytes.subarray(offset, offset + length);
+    gl.compressedTexImage2D(gl.TEXTURE_2D, level, format, width, height, 0, image);
   }
-  const image = decodedImage(data);
-  return image && rgbaTexture(gl, image.width, image.height, image.data, repeat, srgb);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, put.length - 1);
 }
 
-function rgbaTexture(
+function putPixels(
   gl: WebGL2RenderingContext,
-  width: number,
-  height: number,
-  pixels: Uint8Array,
-  repeat: Repeats,
+  { width, height, data }: { width: number; height: number; data: Uint8Array },
   srgb: boolean,
-): WebGLTexture {
-  const texture = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, texture);
+): void {
   const format = srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8;
-  gl.texImage2D(gl.TEXTURE_2D, 0, format, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+  gl.texImage2D(gl.TEXTURE_2D, 0, format, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
   gl.generateMipmap(gl.TEXTURE_2D);
-  filter(gl, repeat);
-  return texture;
 }
 
 function filter(gl: WebGL2RenderingContext, { across, down }: Repeats): void {

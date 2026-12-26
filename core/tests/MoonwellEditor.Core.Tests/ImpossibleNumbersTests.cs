@@ -47,8 +47,8 @@ public sealed class ImpossibleNumbersTests
             "terrain.place", new { kind, typeId, owner, spots = new[] { new { x = 0, y = 0 } } }));
 
         await Place(0);
-        var number = (await map.Page.Ask("terrain.things", new { mode = "sd" })).EnumerateArray()
-            .Single(thing => thing.GetProperty("kind").GetString() == kind && thing.GetProperty("owner").GetInt32() == 0).GetProperty("number").GetInt32();
+        var number = (await map.Page.Things())
+            .Single(thing => thing.Look.GetProperty("kind").GetString() == kind && thing.Look.GetProperty("owner").GetInt32() == 0).Number;
         await map.Page.Ask("terrain.own", new { numbers = new[] { number }, owner });
         await map.Set(number, new { owner });
         Assert.Equal(0, (await map.Properties(number)).GetProperty("owner").GetInt32());

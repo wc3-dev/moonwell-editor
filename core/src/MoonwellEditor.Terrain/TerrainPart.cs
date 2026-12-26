@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
@@ -9,6 +11,7 @@ using MoonwellEditor.TerrainRules;
 using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
+using MapInfo = War3Net.Build.Info.MapInfo;
 
 namespace MoonwellEditor.Terrain;
 
@@ -23,6 +26,10 @@ public sealed class TerrainPart : IMapPart
     private readonly Lazy<TerrainFiles> _files;
     private readonly Lazy<TerrainState> _state;
     private readonly Lazy<TerrainOutputs> _outputs;
+
+    // What was made to be drawn, by the graphics mode, and the versions of the map's other parts it was made of. An edit of the
+    // terrain drops them all.
+    private readonly Dictionary<GraphicsMode, ((int Objects, int Imports, int Strings, int Light) Of, Drawing Drawing)> _drawings = [];
     private bool _held;
 
     /// <summary>The terrain of a map, not read yet.</summary>
@@ -34,7 +41,9 @@ public sealed class TerrainPart : IMapPart
         _state = new Lazy<TerrainState>(() =>
         {
             var objects = map.Part<ObjectsPart>();
-            return new TerrainState(_files.Value, game, objects, () => map.VersionOf(objects), ReadOnly, Sounds);
+            // Versions only go up, over all the parts.
+            return new TerrainState(
+                _files.Value, game, objects, () => Math.Max(map.VersionOf(objects), map.ImportsVersion), ReadOnly, Sounds);
         });
         _outputs = new Lazy<TerrainOutputs>(() => new TerrainOutputs(_files.Value, _state.Value));
         Strokes = new Strokes(this);
@@ -85,6 +94,62 @@ public sealed class TerrainPart : IMapPart
     /// <inheritdoc/>
     public byte[]? Now(string name) => _held ? _outputs.Value.Edited(name) : null;
 
+    /// <summary>Has the regions that play a sound follow its name.</summary>
+    /// <inheritdoc/>
+    public void Follow(Edit edit, IReadOnlyDictionary<string, string> names) =>
+        ChangeRegionSounds(edit, names.Keys, sound => names.GetValueOrDefault(sound, sound));
+
+    /// <summary>Has the regions that play a sound play none.</summary>
+    /// <inheritdoc/>
+    public void Forget(Edit edit, IReadOnlySet<string> names) =>
+        ChangeRegionSounds(edit, names, sound => names.Contains(sound) ? "" : sound);
+
+    /// <summary>What the map's info names: the pictures or models on the loading screen and on the one before a campaign's map.</summary>
+    /// <inheritdoc/>
+    public IEnumerable<FileUse> FileUses()
+    {
+        var info = InfoNow();
+        return
+            from screen in new[]
+            {
+                (Path: info?.LoadingScreenPath, Name: Texts.Get("terrain.loadingScreen")),
+                (Path: info?.PrologueScreenPath, Name: Texts.Get("terrain.prologueScreen")),
+            }
+            where !string.IsNullOrEmpty(screen.Path)
+            select new FileUse(FileUser.Screen, screen.Path, screen.Name);
+    }
+
+    /// <inheritdoc/>
+    public void FollowFiles(Edit edit, FileChanges files)
+    {
+        // The info is all this needs: with it the whole terrain is read, so not before it has to be.
+        if (!files.Moved || InfoNow() is not { } now || (Moved(now.LoadingScreenPath) ?? Moved(now.PrologueScreenPath)) == null)
+        {
+            return;
+        }
+
+        try
+        {
+            Hold();
+            if (TerrainEdit.Make(State, terrain => terrain.SetInfo(info =>
+            {
+                info.LoadingScreenPath = Moved(info.LoadingScreenPath) ?? info.LoadingScreenPath;
+                info.PrologueScreenPath = Moved(info.PrologueScreenPath) ?? info.PrologueScreenPath;
+            })) is { } step)
+            {
+                Note(step);
+                edit.Did(() => Put(step, true), () => Put(step, false));
+                edit.Touch(this);
+            }
+        }
+        catch (RefusedException)
+        {
+            // It stays, and what the user is told names it.
+        }
+
+        string? Moved(string? path) => path == null ? null : files.Renamed(path);
+    }
+
     /// <summary>Makes an edit (see <see cref="TerrainEdit"/>).</summary>
     /// <param name="make">Makes it.</param>
     /// <param name="joins">What it has in common with the edits it goes on with (see <see cref="OpenMap.Do"/>).</param>
@@ -124,13 +189,37 @@ public sealed class TerrainPart : IMapPart
     /// <summary>What the tools for the ground offer, where the map is shown in the graphics mode chosen.</summary>
     internal Palette Palette(GraphicsMode chosen) => State.Types.For(State.NeedGround().Terrain, Shown(chosen));
 
-    /// <summary>The scene of the map in the graphics mode chosen, its <see cref="Scene.Ground"/> still 0, and its ground's bytes.</summary>
-    internal (Scene Scene, byte[] Ground) Scene(GraphicsMode chosen)
+    /// <summary>
+    /// What the page draws the map from in the graphics mode chosen. It is made once, and again only when the map is another one
+    /// since, so it can be made before the page asks for it.
+    /// </summary>
+    internal Drawing Drawn(GraphicsMode chosen)
     {
-        // Of a file that is there but cannot be read, the problems say so already.
-        var none = State.Ground == null && !_files.Value.Unreadable.ContainsKey(MapEnvironment.FileName);
-        IReadOnlyList<string> problems = [.. _files.Value.Problems, .. none ? [Texts.Get("terrain.none")] : Array.Empty<string>()];
-        return Terrain.Scene.Of(State, problems, _game, Shown(chosen), Log.Number, OwnLights);
+        var mode = Shown(chosen);
+        var now = (
+            _map.VersionOf(_map.Part<ObjectsPart>()), _map.ImportsVersion, _map.VersionOf(_map.Strings), _map.VersionOf(_map.Part<LightPart>()));
+        if (!_drawings.TryGetValue(mode, out var made) || made.Of != now)
+        {
+            made = _drawings[mode] = (now, Draw(mode));
+        }
+
+        return made.Drawing;
+    }
+
+    /// <summary>
+    /// Makes what the page will ask for once it draws the map in the graphics mode chosen. Whatever goes wrong, the page is told
+    /// when it asks.
+    /// </summary>
+    public void DrawAhead(GraphicsMode chosen)
+    {
+        try
+        {
+            Drawn(chosen);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // As above.
+        }
     }
 
     /// <summary>What lights the map at an hour of the day, where it is shown in the graphics mode chosen.</summary>
@@ -139,11 +228,7 @@ public sealed class TerrainPart : IMapPart
         : new SceneLights(DayLights.Default, DayLights.Default);
 
     /// <summary>The placed things as they look where the map is shown in the graphics mode chosen.</summary>
-    internal IReadOnlyList<PlacedThing> Things(GraphicsMode chosen)
-    {
-        var placed = new PlacedThings(State.LooksIn(Shown(chosen)), State.Grid, State.Ground?.Cells);
-        return [.. State.Things.All.Select(thing => placed.Of(thing.Key, thing.Value))];
-    }
+    internal IReadOnlyList<PlacedThing> Things(GraphicsMode chosen) => AllOf(Placed(Shown(chosen)));
 
     /// <summary>What the page needs of a type to place it.</summary>
     internal PlaceType PlaceType(PlaceTypeArgs args) => Terrain.PlaceType.Of(State, Shown(args.Mode), args);
@@ -177,7 +262,7 @@ public sealed class TerrainPart : IMapPart
     {
         try
         {
-            if (_map.Store.Read(MapSounds.FileName) is { } bytes)
+            if (_map.Now(MapSounds.FileName) is { } bytes)
             {
                 using var reader = new BinaryReader(new MemoryStream(bytes));
                 return [.. reader.ReadMapSounds().Sounds.Where(sound => !sound.Flags.HasFlag(SoundFlags.Music)).Select(sound => sound.Name)];
@@ -191,12 +276,12 @@ public sealed class TerrainPart : IMapPart
         return [];
     }
 
-    /// <summary>What has changed since one of the changes, by its number.</summary>
-    internal (TerrainChanges Changes, byte[]? Ground) Since(int number, GraphicsMode chosen)
+    /// <summary>What has changed since one of the changes, by its number, and what to draw where that is a whole scene.</summary>
+    internal (TerrainChanges Changes, Drawing? Drawing) Since(int number, GraphicsMode chosen)
     {
         var steps = Log.Since(number);
-        var (scene, ground) = steps == null || steps.Any(step => step.Ground != null) ? Scene(chosen) : (null, null);
-        return (TerrainChanges.Of(State, steps, scene, Shown(chosen), Log.Number), ground);
+        var drawing = steps == null || steps.Any(step => step.Ground != null) ? Drawn(chosen) : null;
+        return (TerrainChanges.Of(State, steps ?? [], drawing?.Scene, Shown(chosen), Log.Number), drawing);
     }
 
     /// <summary>The bytes of its pathing.</summary>
@@ -204,8 +289,84 @@ public sealed class TerrainPart : IMapPart
 
     private OwnLights OwnLights => _map.Part<LightPart>().Models;
 
+    private Drawing Draw(GraphicsMode mode)
+    {
+        // Of a file that is there but cannot be read, the problems say so already.
+        var none = State.Ground == null && !_files.Value.Unreadable.ContainsKey(MapEnvironment.FileName);
+        IReadOnlyList<string> problems = [.. _files.Value.Problems, .. none ? [Texts.Get("terrain.none")] : Array.Empty<string>()];
+
+        // The things and the ground take about as long, so both are made at once. What each needs of the state is not the
+        // other's: the ground takes the types' looks only once it has waited for the shadows.
+        var placed = Placed(mode);
+        var things = Task.Run(() => AllOf(placed));
+        try
+        {
+            var (scene, ground) = Terrain.Scene.Of(State, problems, _game, mode, Log.Number, OwnLights, () =>
+            {
+                things.GetAwaiter().GetResult();
+                return placed.Cast;
+            });
+            var all = things.GetAwaiter().GetResult();
+            // They are the map's no more, so they can be written while the map is worked on.
+            return new Drawing(scene, ground, Task.Run(() => ThingTable.Of(all).ToBytes()));
+        }
+        finally
+        {
+            // No edit may come while they are still made.
+            Task.WaitAny(things);
+        }
+    }
+
+    private PlacedThings Placed(GraphicsMode mode) => new(State.LooksIn(mode), State.Grid, State.Ground?.Cells);
+
+    private List<PlacedThing> AllOf(PlacedThings placed) => [.. State.Things.All.Select(thing => placed.Of(thing.Key, thing.Value))];
+
+    // Gives regions other sounds in an edit of another part. To read the terrain takes a while on a large map, so not without need.
+    private void ChangeRegionSounds(Edit edit, IEnumerable<string> names, Func<string, string> change)
+    {
+        var sounds = names.Where(name => name.StartsWith(TriggerNames.SoundPrefix, StringComparison.Ordinal)).ToArray();
+        if (sounds.Length == 0
+            || _map.Now(MapRegions.FileName) is not { } bytes
+            || !Encoding.Latin1.GetString(bytes).AsSpan().ContainsAny(SearchValues.Create(sounds, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        Hold();
+        if (TerrainEdit.Make(State, terrain => MarkEdits.ChangeSounds(terrain, change)) is { } step)
+        {
+            Note(step);
+            edit.Did(() => Put(step, true), () => Put(step, false));
+            edit.Touch(this);
+        }
+    }
+
     // The mode the map is shown in to a player who chose one.
     private GraphicsMode Shown(GraphicsMode chosen) => MapModes.Shown(State.Info, chosen);
+
+    // The map's info as it is now, without the rest of the terrain. Null when there is none that can be read.
+    private MapInfo? InfoNow()
+    {
+        try
+        {
+            if (_state.IsValueCreated)
+            {
+                return State.Info;
+            }
+
+            if (_map.Store.Read(MapInfo.FileName) is { } bytes)
+            {
+                using var reader = new BinaryReader(new MemoryStream(bytes));
+                return reader.ReadMapInfo();
+            }
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw. The scene says so.
+        }
+
+        return null;
+    }
 
     // From now on a save is refused once a file is another one on disk; and it may be one already.
     private void Hold()
@@ -232,6 +393,7 @@ public sealed class TerrainPart : IMapPart
     {
         _outputs.Value.Changed(step);
         Log.Add(step);
+        _drawings.Clear();
     }
 
     // The names in the script of what a step renamed or gave another type, by those before. A name that something else on the map

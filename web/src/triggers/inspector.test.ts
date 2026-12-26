@@ -35,6 +35,7 @@ describe("a parameter", () => {
     value: false,
     lines: false,
     object: null,
+    files: [],
     pick: "unit",
   };
   const nothing = parameterOf("0/p0");
@@ -68,6 +69,16 @@ describe("a parameter", () => {
     await aMoment();
     return { ...page, shown, becomes };
   }
+
+  it("offers the files of the map that a value can be the path of", async () => {
+    const files = ["war3mapImported\\Rush.ai", "war3mapImported\\Slow.ai"];
+    const given = { functions: [], variables: [], value: true, files, pick: null };
+    const { shown, map } = await showParameter(nothing, given);
+    await fireEvent.click(shown.getByRole("button", { name: files[1] ?? "" }));
+    expect(map.asked("setParameter")).toEqual([
+      { trigger: 2, path: "0/p0", kind: "value", value: files[1] },
+    ]);
+  });
 
   it("has the ways there are to fill it, and starts on the first", async () => {
     const { shown, map } = await showParameter();
