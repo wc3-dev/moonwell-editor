@@ -69,6 +69,11 @@ const playable = $derived({
   width: width - rules.marginLeft - rules.marginRight,
   height: height - rules.marginBottom - rules.marginTop,
 });
+/** Why the map is no melee map, which World Editor says too; "" when it is one. */
+const noMelee = $derived.by(() => {
+  if (water !== "none") return t("newMap.noTownInWater");
+  return tiles.find(({ id }) => id === tile)?.buildable === false ? t("newMap.noTown") : "";
+});
 const ready = $derived(!making && tile !== "" && path?.trim() !== "");
 
 async function make(): Promise<void> {
@@ -186,6 +191,8 @@ async function make(): Promise<void> {
       <input type="checkbox" bind:checked={randomHeights} />
       {t("newMap.randomHeights")}
     </label>
+
+    {#if noMelee}<p class="m-0 text-muted" role="status">{noMelee}</p>{/if}
 
     {#if path !== null}
       <label>

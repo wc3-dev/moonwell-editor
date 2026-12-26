@@ -63,6 +63,10 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     /// <summary>Whether a file holds something else than on disk.</summary>
     public bool Differ() => Differing().Any();
 
+    /// <summary>Whether the minimap may show another map than a save writes: the ground or what is placed on it is not as on disk.</summary>
+    public bool MinimapIsOld() => Differing().Any(name =>
+        name is MapEnvironment.FileName or MapDoodads.FileName or MapUnits.FileName);
+
     /// <summary>Puts the files that differ into a save.</summary>
     public void Write(SaveFiles save)
     {

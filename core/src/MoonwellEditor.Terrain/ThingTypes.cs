@@ -96,6 +96,19 @@ internal sealed class ThingTypes(TypeLooks looks)
         return (footprint?.Width ?? 0, footprint?.Height ?? 0);
     }
 
+    /// <summary>
+    /// The way a doodad or destructable faces that is asked to face a way, in radians: a quarter turn, where its type's pathing
+    /// texture is another when it is turned.
+    /// </summary>
+    public float Faced(DoodadData thing)
+    {
+        const float Quarter = MathF.PI / 2f;
+        var kind = KindOf(thing);
+        var texture = looks.FootprintOf(
+            looks.Find(kind.ObjectKind(), thing.TypeId.ToRawcode()), kind == ThingKind.Destructable ? "bptx" : "dptx");
+        return texture is { Even: false } ? MathF.Floor((thing.Rotation / Quarter) + 0.5f) % 4 * Quarter : thing.Rotation;
+    }
+
     /// <summary>Where a thing goes that is asked to a point, by its type and the way it faces.</summary>
     public Vector2 Snapped(WidgetData thing, Vector2 at)
     {
@@ -105,7 +118,8 @@ internal sealed class ThingTypes(TypeLooks looks)
 
     /// <summary>
     /// Where World Editor puts a thing asked to a point: a type with a pathing texture on the 64 grid, its middle 32 off it along
-    /// an axis with an odd number of 64s. All of these are places the game leaves it at.
+    /// an axis with an odd number of 64s. In the middle between two places it goes to the greater one. All of these are places the
+    /// game leaves it at.
     /// </summary>
     /// <param name="kind">What it is.</param>
     /// <param name="id">Its type.</param>
@@ -130,6 +144,6 @@ internal sealed class ThingTypes(TypeLooks looks)
 
         static float Near(float at, int cells) => cells / 2 % 2 == 1
             ? (MathF.Floor(at / Grid) * Grid) + (Grid / 2f)
-            : MathF.Round(at / Grid) * Grid;
+            : MathF.Floor((at / Grid) + 0.5f) * Grid;
     }
 }

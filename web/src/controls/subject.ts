@@ -18,6 +18,8 @@ export type Subject = {
   everywhere?: Command[];
   /** What of it is changed and not saved, such as `2 objects`; "" for nothing. */
   changed?: (state: MapState) => string;
+  /** What it has to do before the map is saved, such as to bring the minimap's picture up to date. It never fails. */
+  beforeSave?: () => Promise<void>;
   /** What it knows of the open map as a whole, for the inspector while nothing is selected. */
   facts?: () => Fact[];
   /** For the subject whose page shows the map: has the user point at something there. Null when they gave up. */

@@ -69,6 +69,8 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Of("tables", () => MapTables.Of(Terrain.State.Info)),
         Command.Do<MapTables>("setTables", args => Terrain.Do(edit => MapTables.Set(edit, args))),
         Command.Do<SetMinimapArgs>("setMinimap", args => Terrain.Do(edit => Minimap.Set(edit, args))),
+        Command.Of("minimapIsOld", () => Terrain.MinimapIsOld()),
+        Command.Do<SetMinimapArgs>("keepMinimap", args => Terrain.KeepMinimap(args)),
     ];
 
     /// <inheritdoc/>

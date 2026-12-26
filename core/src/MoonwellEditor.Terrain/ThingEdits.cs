@@ -290,7 +290,9 @@ internal static class ThingEdits
     }
 
     /// <summary>
-    /// Puts a type in the place of another, with its own skin where the old one had its own. Gives how many things changed.
+    /// Puts a type in the place of another, with its own skin where the old one had its own. Gives how many things changed. As in
+    /// World Editor a unit loses what was set for the old type's abilities, a hero its learned skills, and each goes to the grid
+    /// of its new type and faces a way that has.
     /// </summary>
     public static int Replace(TerrainEdit edit, ReplaceThingsArgs args)
     {
@@ -313,6 +315,17 @@ internal static class ThingEdits
             thing.SkinId = thing.SkinId == thing.TypeId || thing.SkinId == 0 ? type : thing.SkinId;
             thing.TypeId = type;
             thing.Variation = doodads && (args.Vary || thing.Variation >= count) ? Random.Shared.Next(count) : thing.Variation;
+            if (thing is DoodadData doodad)
+            {
+                doodad.Rotation = types.Faced(doodad);
+            }
+            else
+            {
+                ((UnitData)thing).AbilityData.Clear();
+            }
+
+            var at = PlaceOf(thing);
+            thing.Position = types.Snapped(thing, at) == at ? thing.Position : Stood(edit, thing, at);
         });
         return numbers.Count;
     }

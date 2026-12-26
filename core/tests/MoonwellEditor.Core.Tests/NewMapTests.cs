@@ -48,7 +48,7 @@ public sealed class NewMapTests : IDisposable
         Assert.Equal(Start(theirs) with { X = 0, Y = 0 }, Start(ours) with { X = 0, Y = 0 });
         Assert.Equal(Info(theirs, 0, 0), Info(ours, 0, 0));
         Assert.Equal(Script(theirs), Script(ours));
-        Assert.Equal(Triggers(theirs), Triggers(ours));
+        Assert.Equal(Triggers(theirs, @"Untitled \d+"), Triggers(ours, Regex.Escape(name + ".w3x")));
 
         // Only the place of the start location's mark differs, which is the third and the fourth number.
         var (marks, ourMarks) = (theirs.Read("war3map.mmp")!, ours.Read("war3map.mmp")!);
@@ -77,7 +77,9 @@ public sealed class NewMapTests : IDisposable
         static string Script(IMapStore map) =>
             Regex.Replace(Encoding.UTF8.GetString(map.Read("war3map.j")!), @"(DefineStartLocation\( 0), .+ \)", "$1 )");
 
-        static string Triggers(IMapStore map) => Regex.Replace(Encoding.Latin1.GetString(map.Read("war3map.wtg")!), @"Untitled \d+", "");
+        // The top of the tree has the map's name, which World Editor's have only once they are saved again.
+        static string Triggers(IMapStore map, string top) =>
+            Regex.Replace(Encoding.Latin1.GetString(map.Read("war3map.wtg")!), top, "The top");
     }
 
     [InstallFact]

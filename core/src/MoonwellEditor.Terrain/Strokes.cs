@@ -34,7 +34,13 @@ internal sealed class Strokes(TerrainPart terrain)
     private long? _stroke;
     private StrokeStart _start = new(-1, 0, 0, 0);
 
-    /// <summary>Does a part of a stroke. What the first part begins on counts for all of it.</summary>
+    // The corner the brush was around last.
+    private (int Column, int Row)? _last;
+
+    /// <summary>
+    /// Does a part of a stroke. What the first part begins on counts for all of it, and the brush is used once at each corner the
+    /// mouse comes to, however long it stays: as World Editor's.
+    /// </summary>
     public void Go(StrokeArgs args)
     {
         var ground = terrain.State.NeedGround();
@@ -47,7 +53,7 @@ internal sealed class Strokes(TerrainPart terrain)
         {
             var begun = ground.Terrain.TerrainTiles[ground.Nearest(args.Points[0].X, args.Points[0].Y)];
             var level = begun.IsWater ? (int)MathF.Round(begun.WaterHeight - begun.Height) + WaterLevels : begun.CliffLevel;
-            (_stroke, _start) = (args.Stroke, new StrokeStart(-1, begun.Height, level, 0));
+            (_stroke, _start, _last) = (args.Stroke, new StrokeStart(-1, begun.Height, level, 0), null);
         }
 
         terrain.Do(
@@ -60,9 +66,17 @@ internal sealed class Strokes(TerrainPart terrain)
                     Texture = texture,
                     CliffType = Math.Clamp(args.CliffType, 0, Math.Max(changed.CliffTypes.Count - 1, 0)),
                     KeepWater = args.KeepWater,
+                    BlightTile = args.Tool == GroundTool.Blight ? edit.State.Types.BlightTileOf(changed) : -1,
                 };
                 foreach (var point in args.Points)
                 {
+                    var middle = GroundTools.Middle(changed, point.X, point.Y);
+                    if (middle == _last && args.Tool != GroundTool.Ramp)
+                    {
+                        continue;
+                    }
+
+                    _last = middle;
                     GroundTools.Use(changed, args.Tool, point.X, point.Y, args.Brush, start, edit.Corner);
                 }
             },

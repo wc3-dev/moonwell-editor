@@ -17,20 +17,32 @@ describe("what a brush covers", () => {
   const map = { left: 0, bottom: 0 };
   const at = [140, 250] as const;
 
-  it("is around the nearest corner, 2 × size − 1 corners across as World Editor's", () => {
+  it("is around the nearest corner, size − 1 corners each way", () => {
     const corner = (size: number) => brushOutline({ shape: "square", size }, "raise", at, map)[0];
     expect(corner(1)).toEqual([128 - 64, 256 - 64]);
     expect(corner(2)).toEqual([128 - 192, 256 - 192]);
   });
 
-  it("is around the tile there for a ramp", () => {
-    const [corner] = brushOutline({ shape: "square", size: 2 }, "ramp", at, map);
-    expect(corner).toEqual([192 - 192, 192 - 192]);
+  it("is the tile there for a ramp, with any brush", () => {
+    const tile = [
+      [128, 128],
+      [256, 128],
+      [256, 256],
+      [128, 256],
+    ];
+    expect(brushOutline({ shape: "square", size: 2 }, "ramp", at, map)).toEqual(tile);
+    expect(brushOutline({ shape: "circle", size: 8 }, "ramp", at, map)).toEqual(tile);
   });
 
-  it("is as wide when it is round", () => {
-    const outline = brushOutline({ shape: "circle", size: 4 }, "raise", [0, 0], map);
-    expect(outline.length).toBeGreaterThanOrEqual(16);
-    for (const [x, y] of outline) expect(Math.hypot(x, y)).toBeCloseTo(448);
+  it("goes around the corners a round brush covers, as the core counts them", () => {
+    const areaOf = (size: number) => {
+      const outline = brushOutline({ shape: "circle", size }, "raise", [0, 0], map);
+      const twice = outline.reduce((sum, [x, y], index) => {
+        const [nextX, nextY] = outline[(index + 1) % outline.length] ?? [x, y];
+        return sum + x * nextY - nextX * y;
+      }, 0);
+      return twice / 2 / 128 ** 2;
+    };
+    expect([1, 2, 3, 5, 8].map(areaOf)).toEqual([1, 5, 13, 49, 149]);
   });
 });

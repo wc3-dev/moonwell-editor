@@ -34,6 +34,18 @@ export const pathKey = (path: string): string =>
     .replaceAll("/", "\\")
     .replace(/\.mdx$/, ".mdl");
 
+/** The fields with the model of a doodad's and a destructable's variations, and those with how many there are. */
+const variations: Record<string, string> = { dfil: "dvar", bfil: "bvar" };
+
+/**
+ * The file of a model that a field names. A kind with several variations has a file for each, with its number before the
+ * extension, and the field names none of them: the first is given.
+ */
+export function modelFile(path: string, { id }: FieldView, fields: readonly FieldView[]): string {
+  const count = fields.find((field) => field.id === variations[id]);
+  return Number(count?.value) > 1 ? path.replace(/(\.md[lx])?$/i, "0$1") : path;
+}
+
 /** The button of a command, by its file's name as the game's are called. The game finds one that is off by the one that is on. */
 const isButton = (path: string) => /(^|\\)(btn|pasbtn|atc|upg)[^\\]*$/i.test(path);
 const isOff = (path: string) => /(^|\\)dis(btn|pasbtn|atc|upg)[^\\]*$/i.test(path);

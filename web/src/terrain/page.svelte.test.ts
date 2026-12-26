@@ -313,6 +313,7 @@ describe("the shelf", () => {
     name,
     texture: "",
     inMap,
+    buildable: true,
     modes: [],
   });
 

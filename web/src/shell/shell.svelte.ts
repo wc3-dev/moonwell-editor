@@ -66,10 +66,14 @@ export class EditorShell implements Shell {
    * @param console Makes the console.
    */
   constructor(subjects: (shell: Shell) => Subject[], console?: (shell: Shell) => Console) {
-    this.session = new Session(this.say, () => {
-      this.history.clear();
-      this.recent.opened(this.map?.info.path);
-    });
+    this.session = new Session(
+      this.say,
+      () => {
+        this.history.clear();
+        this.recent.opened(this.map?.info.path);
+      },
+      () => Promise.all(this.subjects.map(({ beforeSave }) => beforeSave?.())),
+    );
     this.frame = new Frame(this.session.mayClose);
     this.subjects = subjects(this);
     this.current = this.subjects[0];

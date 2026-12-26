@@ -5,14 +5,19 @@ namespace MoonwellEditor.TerrainRules.Tests;
 
 public sealed class GroundToolsTests
 {
-    // World Editor's size n covers 2n - 1 corners across, around the corner nearest the mouse (seen there on Lost Temple,
-    // 2026-11-07: a size 2 paint gave 3 by 3 corners, size 3 and 5 cliffs 5 by 5 and 9 by 9).
+    private static readonly StrokeStart Start = new(-1, 0, 2, 0);
+
+    // Counted in maps World Editor 3.0.1 saved after a click of each brush, 2026-12-26.
     [Theory]
     [InlineData(BrushShape.Square, 1, 1)]
     [InlineData(BrushShape.Square, 2, 9)]
     [InlineData(BrushShape.Square, 3, 25)]
     [InlineData(BrushShape.Square, 5, 81)]
-    [InlineData(BrushShape.Circle, 3, 21)]
+    [InlineData(BrushShape.Circle, 1, 1)]
+    [InlineData(BrushShape.Circle, 2, 5)]
+    [InlineData(BrushShape.Circle, 3, 13)]
+    [InlineData(BrushShape.Circle, 5, 49)]
+    [InlineData(BrushShape.Circle, 8, 149)]
     public void A_brush_covers_World_Editors_corners(BrushShape shape, int size, int corners)
     {
         var terrain = Grids.Flat(21, 21);
@@ -32,33 +37,68 @@ public sealed class GroundToolsTests
         Assert.Equal(9, GroundTools.Covered(terrain, 0, 0, new Brush(BrushShape.Square, 3, 0)).Count());
     }
 
-    [Fact]
-    public void Raise_lifts_the_middle_most_and_lower_takes_it_back()
+    // The heights are in the terrain file's steps, 512 to a level, from maps World Editor 3.0.1 saved after a click, 2026-12-26: those
+    // of the middle row, from the middle out.
+    [Theory]
+    [InlineData(GroundTool.Raise, 1, new[] { 25, 0 })]
+    [InlineData(GroundTool.Raise, 2, new[] { 51, 0 })]
+    [InlineData(GroundTool.Raise, 3, new[] { 76, 54, 0 })]
+    [InlineData(GroundTool.Raise, 5, new[] { 128, 118, 90, 48, 0 })]
+    [InlineData(GroundTool.Raise, 8, new[] { 204, 199, 184, 160, 127, 88, 45, 0 })]
+    [InlineData(GroundTool.Lower, 3, new[] { -77, -55, 0 })]
+    [InlineData(GroundTool.Lower, 5, new[] { -128, -119, -91, -49, 0 })]
+    public void A_raise_and_a_lower_go_as_far_as_World_Editors(GroundTool tool, int size, int[] heights)
     {
-        var terrain = Grids.Flat(7, 7);
-        var brush = new Brush(BrushShape.Circle, 2, 64);
-        var changed = new List<int>();
+        foreach (var shape in new[] { BrushShape.Circle, BrushShape.Square })
+        {
+            var terrain = Grids.Flat(21, 21);
 
-        Use(terrain, GroundTool.Raise, 3 * 128f, 3 * 128f, brush, new StrokeStart(-1, 0, 2, 0), changed);
+            Use(terrain, tool, 10 * 128f, 10 * 128f, new Brush(shape, size, 1), Start);
 
-        Assert.Equal(0.5f, terrain.At(3, 3).Height);
-        Assert.InRange(terrain.At(4, 3).Height, 0.01f, 0.49f);
-        Assert.Equal(9, changed.Count);
-        Use(terrain, GroundTool.Lower, 3 * 128f, 3 * 128f, brush, new StrokeStart(-1, 0, 2, 0));
-        Assert.Equal(0f, terrain.At(3, 3).Height, 3);
+            Assert.Equal(heights.Select(height => (float)height), heights.Select((_, right) => Steps(terrain, 10 + right, 10)));
+            Assert.Equal(heights.Select(height => (float)height), heights.Select((_, up) => Steps(terrain, 10, 10 - up)));
+        }
     }
 
     [Fact]
-    public void Plateau_brings_the_corners_to_its_height_and_smooth_evens_a_bump()
+    public void A_raise_rounds_each_time_and_goes_by_the_strength()
     {
         var terrain = Grids.Flat(7, 7);
-        var brush = new Brush(BrushShape.Square, 1, 0);
+        var brush = new Brush(BrushShape.Circle, 3, 1);
 
-        Use(terrain, GroundTool.Plateau, 3 * 128f, 3 * 128f, brush, new StrokeStart(-1, 2f, 2, 0));
-        Assert.Equal(2f, terrain.At(3, 3).Height);
+        Use(terrain, GroundTool.Raise, 3 * 128f, 3 * 128f, brush, Start);
+        Use(terrain, GroundTool.Raise, 3 * 128f, 3 * 128f, brush, Start);
 
-        Use(terrain, GroundTool.Smooth, 3 * 128f, 3 * 128f, brush, new StrokeStart(-1, 0, 2, 0));
-        Assert.InRange(terrain.At(3, 3).Height, 0.1f, 1.9f);
+        // As World Editor saved two clicks in one place.
+        Assert.Equal((152, 108, 68), (Steps(terrain, 3, 3), Steps(terrain, 4, 3), Steps(terrain, 4, 4)));
+        Use(terrain, GroundTool.Raise, 3 * 128f, 3 * 128f, brush with { Size = 1, Strength = 2 }, Start);
+        Assert.Equal(152 + 51, Steps(terrain, 3, 3));
+    }
+
+    // A hill of a size 5 raise with World Editor's smooth, and with its smooth turned round, over the middle (2026-12-26).
+    [Theory]
+    [InlineData(GroundTool.Smooth, 2, new[] { 125, 115, 90 })]
+    [InlineData(GroundTool.Roughen, 3, new[] { 133, 123, 93 })]
+    public void Smooth_and_roughen_change_a_hill_as_much_as_World_Editors(GroundTool tool, int size, int[] heights)
+    {
+        var terrain = Grids.Flat(13, 13);
+        Use(terrain, GroundTool.Raise, 6 * 128f, 6 * 128f, new Brush(BrushShape.Circle, 5, 1), Start);
+
+        Use(terrain, tool, 6 * 128f, 6 * 128f, new Brush(BrushShape.Circle, size, 1), Start);
+
+        Assert.Equal(heights.Select(height => (float)height), heights.Select((_, right) => Steps(terrain, 6 + right, 6)));
+    }
+
+    [Fact]
+    public void Smooth_leaves_level_ground_and_plateau_brings_the_corners_to_its_height()
+    {
+        var terrain = Grids.Flat(7, 7);
+        var brush = new Brush(BrushShape.Square, 3, 1);
+
+        Use(terrain, GroundTool.Plateau, 3 * 128f, 3 * 128f, brush, Start with { Plateau = 2.125f });
+        Use(terrain, GroundTool.Smooth, 3 * 128f, 3 * 128f, brush with { Size = 1 }, Start);
+
+        Assert.Equal((2.125f, 2.125f, 2.125f), (terrain.At(1, 1).Height, terrain.At(5, 5).Height, terrain.At(3, 3).Height));
     }
 
     [Fact]
@@ -128,45 +168,50 @@ public sealed class GroundToolsTests
         Assert.Equal(166.4f, grid.Water(2, 2)!.Value - grid.Ground(2, 2), 2);
     }
 
-    [Fact]
-    public void Ramp_flags_only_World_Editors_three_corners_across_a_cliff_and_leaves_their_levels()
+    // Cliffs World Editor 3.0.1 had a click of its ramp tool on, 2026-12-26: a level a corner, then R where the ramp is. The mouse is
+    // so many columns and rows from the lower left corner.
+    [Theory]
+    [InlineData("an edge", 2.2f, 1.5f, "3.3.3.3.3. 3.3.3.3.3. 3.3.3R3.3. 2.2.2R2.2. 2.2.2R2.2.")]
+    [InlineData("an edge, by the next column", 2.8f, 1.99f, "3.3.3.3.3. 3.3.3.3.3. 3.3.3.3R3. 2.2.2.2R2. 2.2.2.2R2.")]
+    [InlineData("behind an edge", 2.2f, 2.3f, "3.3.3.3.3. 3.3.3.3.3. 3.3.3.3.3. 2.2.2.2.2. 2.2.2.2.2.")]
+    [InlineData("a corner", 2.25f, 2.25f, "2.2.2R2R2R 2.2.2R2R2R 3.3.3R2R2R 3.3.3.2.2. 3.3.3.2.2.")]
+    [InlineData("a corner, out along its side", 2.7f, 2.25f, "2.2.2.2.2. 2.2.2.2.2. 3.3.3R2R2R 3.3.3.2.2. 3.3.3.2.2.")]
+    [InlineData("a corner, up along its side", 2.25f, 2.7f, "2.2.2R2.2. 2.2.2R2.2. 3.3.3R2.2. 3.3.3.2.2. 3.3.3.2.2.")]
+    [InlineData("a corner, far out", 2.7f, 2.7f, "2.2.2.2.2. 2.2.2.2.2. 3.3.3.2.2. 3.3.3.2.2. 3.3.3.2.2.")]
+    [InlineData("an inner corner", 2.02f, 2.78f, "2.2R2R2R2. 2.2R2R3R3. 3.3R3R3R3. 3.3.3.3.3. 3.3.3.2.2.")]
+    [InlineData("an inner corner, along its side", 2.72f, 2.85f, "2.2.2.2.2. 2.2.2.3.3. 3.3.3.3.3. 3.3.3.3.3. 3.3.3.2.2.")]
+    [InlineData("a cliff of one corner", 1.6f, 2.09f, "2.2.2.2.2. 2.2.2.2.2. 2.3R2R2R2. 2.2.2.2.2. 2.2.2.2.2.")]
+    [InlineData("a cliff of two levels", 2.65f, 2f, "2.2.2.2.2. 4.4.4.2.2. 4.4.4.2.2. 4.4.4.2.2. 2.2.2.2.2.")]
+    [InlineData("another cliff past the slope", 2.7f, 2.09f, "2.2.2.2.2. 3.3.3.2.3. 3.3.3R2R3R 3.3.3.2.3. 2.2.2.2.2.")]
+    [InlineData("a lower level past the slope", 2.63f, 2.15f, "2.2.2.2.2. 3.3.3.2.1. 3.3.3.2.1. 3.3.3.2.1. 2.2.2.2.2.")]
+    [InlineData("a corner of a slanted cliff", 2.23f, 1.76f, "3.3.3.3.3. 3.3.3.3.2. 3.3.3.2.2. 3.3.2.2.2. 2.2.2.2.2.")]
+    public void A_ramp_is_where_World_Editor_makes_it(string where, float across, float up, string cliff)
     {
-        // A cliff a level up east of column 5, as World Editor's sample had; its size 3 ramp across the edge flagged the
-        // top corner and the two below it, not the plateau behind or the ground further out.
-        var terrain = Grids.Flat(11, 11);
-        for (var row = 0; row <= 10; row++)
+        var rows = cliff.Split(' ');
+        var terrain = Grids.Flat(5, 5);
+        for (var at = 0; at < 25; at++)
         {
-            for (var column = 0; column <= 5; column++)
-            {
-                terrain.At(column, row).CliffLevel = 3;
-            }
+            terrain.At(at % 5, 4 - (at / 5)).CliffLevel = rows[at / 5][at % 5 * 2] - '0';
         }
 
-        var brush = new Brush(BrushShape.Square, 3, 0);
-        Use(terrain, GroundTool.Ramp, 6 * 128f, 5 * 128f, brush, new StrokeStart(-1, 0, 2, 0));
+        // The brush's size and shape make no difference to it.
+        foreach (var brush in new Brush[] { new(BrushShape.Circle, 1, 1), new(BrushShape.Square, 3, 1), new(BrushShape.Circle, 8, 1) })
+        {
+            terrain.TerrainTiles.ForEach(corner => corner.IsRamp = false);
 
-        var flagged = Enumerable.Range(4, 5).Where(column => terrain.At(column, 5).IsRamp).ToList();
-        Assert.Equal([5, 6, 7], flagged);
-        Assert.Equal((3, 2), (terrain.At(5, 5).CliffLevel, terrain.At(6, 5).CliffLevel));
+            Use(terrain, GroundTool.Ramp, across * 128f, up * 128f, brush, Start);
+
+            var made = string.Join(' ', Enumerable.Range(0, 5).Select(row => string.Concat(Enumerable.Range(0, 5)
+                .Select(column => terrain.At(column, 4 - row)).Select(corner => $"{corner.CliffLevel}{(corner.IsRamp ? 'R' : '.')}"))));
+            Assert.True(cliff == made, $"{where}: {made}");
+        }
     }
 
     [Fact]
-    public void Ramp_on_flat_ground_flags_nothing()
+    public void Ramps_along_a_slanted_cliff_flag_World_Editors_corners()
     {
-        var terrain = Grids.Flat(5, 5);
-        var changed = new List<int>();
-
-        var brush = new Brush(BrushShape.Square, 3, 0);
-        Use(terrain, GroundTool.Ramp, 2 * 128f, 2 * 128f, brush, new StrokeStart(-1, 0, 2, 0), changed);
-
-        Assert.Empty(changed);
-    }
-
-    [Fact]
-    public void Ramp_across_a_slanted_cliff_flags_World_Editors_corners()
-    {
-        // World Editor's size 3 ramp across a cliff whose edge runs corner to corner (seen there, 2026-11-07), from column 19,
-        // row 39 at the top left: a level, then R where World Editor flagged a ramp. The ramp covers 5 by 5 tiles.
+        // World Editor's ramps along a cliff whose edge runs corner to corner (seen there, 2026-11-07), from column 19, row 39 at the
+        // top left: a level, then R where it flagged a ramp.
         string[] map =
         [
             "2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.",
@@ -196,13 +241,24 @@ public sealed class GroundToolsTests
             }
         }
 
-        var brush = new Brush(BrushShape.Square, 3, 0);
-        Use(terrain, GroundTool.Ramp, 28.5f * 128f, 27.5f * 128f, brush, new StrokeStart(-1, 0, 2, 0));
+        // By its inner corners, a little toward the cliff from each.
+        var brush = new Brush(BrushShape.Circle, 1, 1);
+        foreach (var (cell, line) in new[] { (8, 13), (9, 12), (10, 11), (11, 10) })
+        {
+            Use(terrain, GroundTool.Ramp, (19 + cell - 0.2f) * 128f, (39 - line + 0.2f) * 128f, brush, Start);
+        }
 
-        char Mark(int cell, int line) => terrain.At(19 + cell, 39 - line).IsRamp ? 'R' : '.';
-        var flagged = string.Join(Environment.NewLine, map.Select((row, line) => string.Concat(
-            Enumerable.Range(0, 15).Select(cell => $"{row[cell * 2]}{Mark(cell, line)}"))));
-        Assert.Equal(string.Join(Environment.NewLine, map), flagged);
+        string Marked() => string.Join(Environment.NewLine, map.Select((row, line) => string.Concat(Enumerable.Range(0, 15)
+            .Select(cell => $"{row[cell * 2]}{(terrain.At(19 + cell, 39 - line).IsRamp ? 'R' : '.')}"))));
+        Assert.Equal(string.Join(Environment.NewLine, map), Marked());
+
+        // An outer corner between two of those has a ramp then, as World Editor's (2026-12-26), and one with a cliff beside it none.
+        Use(terrain, GroundTool.Ramp, (19 + 9 + 0.2f) * 128f, (39 - 11 - 0.2f) * 128f, brush, Start);
+        Assert.True(terrain.At(19 + 11, 39 - 13).IsRamp);
+        var before = Marked();
+        Use(terrain, GroundTool.Ramp, (19 + 12 + 0.2f) * 128f, (39 - 8 - 0.2f) * 128f, brush, Start);
+        Use(terrain, GroundTool.Ramp, (19 + 7 + 0.2f) * 128f, (39 - 13 - 0.2f) * 128f, brush, Start);
+        Assert.NotEqual(before, Marked());
     }
 
     [Fact]
@@ -227,20 +283,38 @@ public sealed class GroundToolsTests
     }
 
     [Fact]
-    public void Noise_moves_each_corner_within_the_strength_and_roughen_undoes_what_smooth_would_do()
+    public void Blight_has_rough_dirt_under_it_and_here_and_there_two_corners_off()
     {
-        var terrain = Grids.Flat(9, 9);
-        var brush = new Brush(BrushShape.Square, 3, 64);
-        var start = new StrokeStart(-1, 0, 2, 0);
+        var terrain = Grids.Flat(81, 81);
+        var brush = new Brush(BrushShape.Circle, 1, 1);
+        for (var at = 0; at < 100; at++)
+        {
+            Use(terrain, GroundTool.Blight, (4 + (at % 10 * 8)) * 128f, (4 + (at / 10 * 8)) * 128f, brush, Start with { BlightTile = 1 });
+        }
 
-        Use(terrain, GroundTool.Noise, 4 * 128f, 4 * 128f, brush, start);
-        Assert.All(terrain.TerrainTiles, corner => Assert.InRange(corner.Height, -0.5f, 0.5f));
-        Assert.True(terrain.TerrainTiles.Select(corner => corner.Height).Distinct().Count() > 10);
+        Assert.Equal((100, 100), (terrain.TerrainTiles.Count(corner => corner.IsBlighted), terrain.TerrainTiles.Count(corner => corner is { IsBlighted: true, Texture: 1 })));
+        for (var at = 0; at < terrain.TerrainTiles.Count; at++)
+        {
+            var (column, row) = ((at % 81) - 4, (at / 81) - 4);
+            var off = Math.Max(Math.Abs(column - (8 * (int)Math.Round(column / 8.0))), Math.Abs(row - (8 * (int)Math.Round(row / 8.0))));
+            Assert.True(terrain.TerrainTiles[at].Texture == 0 || off is 0 or 2, $"{column}, {row}");
+        }
 
-        var bump = Grids.Flat(7, 7);
-        bump.At(3, 3).Height = 1;
-        Use(bump, GroundTool.Roughen, 3 * 128f, 3 * 128f, new Brush(BrushShape.Square, 1, 0), start);
-        Assert.InRange(bump.At(3, 3).Height, 1.01f, 1.1f);
+        // World Editor's had it on 18 of 64 around single corners, and on 33 of 64 that three to five corners reach.
+        Assert.InRange(terrain.TerrainTiles.Count(corner => corner is { IsBlighted: false, Texture: 1 }) / 1600.0, 0.15, 0.25);
+    }
+
+    [Fact]
+    public void Noise_moves_every_corner_up_to_World_Editors_64_units()
+    {
+        var terrain = Grids.Flat(21, 21);
+
+        Use(terrain, GroundTool.Noise, 10 * 128f, 10 * 128f, new Brush(BrushShape.Square, 8, 1), Start);
+
+        var steps = Enumerable.Range(3 * 21, 15 * 21).Where(at => at % 21 is >= 3 and < 18).Select(at => Steps(terrain, at % 21, at / 21)).ToList();
+        Assert.All(steps, step => Assert.Contains(step, Enumerable.Range(-10, 21).Select(lifts => (float)Math.Floor(lifts * 25.6))));
+        Assert.InRange(steps.Distinct().Count(), 15, 21);
+        Assert.True(steps.Max() > 150 && steps.Min() < -150);
     }
 
     [Fact]
@@ -270,6 +344,9 @@ public sealed class GroundToolsTests
         var raw = (corner.CliffVariation << 4) | corner.Variation;
         Assert.Equal((7, 17), (raw >> 5, raw & 0x1F));
     }
+
+    // A corner's height in the terrain file's steps, 512 to a level.
+    private static float Steps(MapEnvironment terrain, int column, int row) => terrain.At(column, row).Height * 512;
 
     private static void Use(
         MapEnvironment terrain, GroundTool tool, float x, float y, Brush brush, StrokeStart start, List<int>? changed = null) =>

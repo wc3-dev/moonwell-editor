@@ -343,18 +343,18 @@ describe("the tools with a brush", () => {
     editor.tools.take("raise");
     editor.tools.size = 2;
     press(0, 0, { shiftKey: true });
-    move(70, 0);
-    release(70, 0);
+    move(40, 0);
+    release(40, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
     const [first, second] = args<{ stroke: number }>();
     expect(desk.sent[0]?.[0]).toBe("stroke");
     expect(first).toMatchObject({
       tool: "lower",
-      brush: { shape: "circle", size: 2, strength: 16 },
+      brush: { shape: "circle", size: 2, strength: 1 },
       points: [{ x: 0, y: 0 }],
       tile: null,
     });
-    expect(second).toEqual({ ...first, points: [{ x: 70, y: 0 }] });
+    expect(second).toEqual({ ...first, points: [{ x: 40, y: 0 }] });
     press(0, 0);
     release(0, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(3));
@@ -456,6 +456,11 @@ describe("the Place tools", () => {
   const body = { radius: 32, air: false, across: 0, up: 0, cells: "" };
   const wide = { ...type, samples: [footman({ number: 0, body })] };
   const roomy = { ...answers, "terrain.placeType": () => answered(wide) };
+  /** One that keeps to a grid, a tile wide. */
+  const onGrid = {
+    ...answers,
+    "terrain.placeType": () => answered({ ...type, cellsX: 4, cellsY: 4 }),
+  };
 
   it("leave a trail while the mouse is dragged, none on another", async () => {
     const { move, press, release } = await place("doodad");
@@ -502,7 +507,7 @@ describe("the Place tools", () => {
   });
 
   it("choose a thing that is there already, but not with a brush of several", async () => {
-    const { editor, press, release, under } = await place("doodad");
+    const { editor, press, release, under } = await place("doodad", { answers: onGrid });
     under.number = 1;
     press(0, 0);
     release(0, 0);
@@ -515,11 +520,11 @@ describe("the Place tools", () => {
   });
 
   it("put nothing off the map", async () => {
-    const { editor, move, press, release } = await place("doodad");
+    const { editor, move, press, release } = await place("doodad", { answers: onGrid });
     editor.tools.spread = { shape: "square", size: 2 };
     const shown = ghosts();
     move(940, 0);
-    // Three rows of three, a tile apart and by chance a little off that: the last column is past the edge.
+    // Three rows of three, a tile apart: the last column is past the edge.
     expect(shown.mock.calls.at(-1)?.[0]).toHaveLength(6);
     press(940, 0);
     release(940, 0);

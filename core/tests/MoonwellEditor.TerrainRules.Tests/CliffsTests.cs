@@ -275,7 +275,7 @@ public sealed class CliffsTests(ITestOutputHelper output)
     [InstallTheory]
     [InlineData(2)]
     [InlineData(3)]
-    public void A_ramp_brush_across_a_cliff_makes_a_ramp_with_its_two_sides(int size)
+    public void The_ramp_tool_on_a_cliff_makes_a_ramp_with_its_two_sides(int size)
     {
         // A straight snow cliff: rows 6 and up a level higher.
         var terrain = Grids.Flat(12, 12);
@@ -287,12 +287,12 @@ public sealed class CliffsTests(ITestOutputHelper output)
 
         var brush = new Brush(BrushShape.Square, size, 0);
         var start = new StrokeStart(-1, 0, 2, 0);
-        GroundTools.Use(terrain, GroundTool.Ramp, 6 * 128f, 5 * 128f, brush, start, at => terrain.TerrainTiles[at]);
+        GroundTools.Use(terrain, GroundTool.Ramp, 6 * 128f, 5.9f * 128f, brush, start, at => terrain.TerrainTiles[at]);
         var (pieces, _) = Cliffs.Of(terrain, TestGame.Files, GraphicsMode.Sd);
 
         static bool Side(CliffPiece piece) => piece.Model.Contains("CliffTrans", StringComparison.Ordinal);
         Assert.Equal(2, pieces.Count(Side));
-        Assert.DoesNotContain(pieces, piece => !Side(piece) && piece.Column >= 6 - size && piece.Column <= 5 + size);
+        Assert.DoesNotContain(pieces, piece => !Side(piece) && piece.Column is (5 or 6));
         Assert.All(pieces, piece => Assert.NotNull(TestGame.Files.File(piece.Model, GraphicsMode.Sd)));
     }
 

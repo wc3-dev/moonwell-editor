@@ -91,12 +91,39 @@ describe("a brush of things", () => {
       spotsUnder(tree, standing, middle, { shape: "square", size }).map(({ x, y }) => `${x},${y}`);
     expect(square(1)).toHaveLength(1);
     expect(new Set(square(2)).size).toBe(9);
-    const round = spotsUnder(tree, standing, middle, { shape: "circle", size: 3 });
-    expect(round.length).toBeLessThan(25);
+  });
+
+  it("has the rows of a round one as World Editor's: every other one half a step off", () => {
+    const round = (type: PlaceType, size: number) =>
+      spotsUnder(type, standing, [320, 320], { shape: "circle", size });
+    expect([2, 3, 5, 8].map((size) => round(tree, size).length)).toEqual([7, 15, 57, 183]);
+    const rowOf = (type: PlaceType, size: number, up: number) =>
+      round(type, size).flatMap(({ x, y }) => (y === 320 + up ? [x - 320] : []));
+    expect(rowOf(tree, 3, 0)).toEqual([-256, -128, 0, 128, 256]);
+    expect(rowOf(tree, 3, -128)).toEqual([-192, -64, 64, 192]);
+    expect(rowOf(tree, 3, 256)).toEqual([0]);
+    expect(rowOf(tree, 8, 128).at(0)).toBe(-960);
+    expect(rowOf(tree, 8, 128).at(-1)).toBe(832);
+  });
+
+  it("puts them as close as their pathing goes, the longer way of it", () => {
+    const xs = (type: PlaceType) => {
+      const all = spotsUnder(type, standing, middle, { shape: "square", size: 2 }).map(
+        ({ x }) => x,
+      );
+      return [...new Set(all)].sort((a, b) => a - b);
+    };
+    expect(xs({ ...tree, cellsX: 20, cellsY: 4 })).toEqual([-640, 0, 640]);
+    expect(xs({ ...tree, cellsX: 2, cellsY: 2 })).toEqual([-32, 32, 96]);
+  });
+
+  it("is one of a type without pathing, where the mouse is", () => {
+    const spots = spotsUnder(rock, standing, [70.5, 100], { shape: "square", size: 8 });
+    expect(spots.map(({ x, y }) => [x, y])).toEqual([[70.5, 100]]);
   });
 
   it("comes out the same from the same seed", () => {
-    const once = () => spotsUnder(rock, standing, middle, { shape: "circle", size: 3 }, seeded(7));
+    const once = () => spotsUnder(tree, standing, middle, { shape: "circle", size: 3 }, seeded(7));
     expect(once()).toEqual(once());
   });
 

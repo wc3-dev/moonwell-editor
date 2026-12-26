@@ -30,18 +30,23 @@ public sealed class StrokesTests(ITestOutputHelper output)
     }
 
     [InstallFact]
-    public void A_stroke_is_one_edit_and_leaves_nothing_changed_when_it_is_undone()
+    public void A_stroke_is_one_edit_used_once_at_each_corner_and_leaves_nothing_changed_when_it_is_undone()
     {
         using var map = new EditedMap(InstallMaps.LostTemple);
         Assert.False(map.Dirty);
         var height = map.Corner(80, 80).Height;
         var cells = map.Cells.ToArray();
-        var brush = new Brush(BrushShape.Circle, 3, 64);
+        var brush = new Brush(BrushShape.Circle, 1, 20);
+        var (x, y) = map.At(80, 80);
+        void Go(params MapPoint[] points) => map.Terrain.Strokes.Go(new StrokeArgs(7, GroundTool.Raise, [.. points], brush));
 
-        map.Terrain.Strokes.Go(new StrokeArgs(7, GroundTool.Raise, [map.At(80, 80)], brush));
-        map.Terrain.Strokes.Go(new StrokeArgs(7, GroundTool.Raise, [map.At(80, 80)], brush));
+        // Held still or moved about at one corner it does no more than a click, as World Editor's; back from another it does.
+        Go(new MapPoint(x, y), new MapPoint(x + 50, y - 50));
+        Go(new MapPoint(x, y));
+        Assert.Equal(height + 1f, map.Corner(80, 80).Height, 2);
+        Go(new MapPoint(x + 128, y), new MapPoint(x, y));
 
-        Assert.Equal(height + 1f, map.Corner(80, 80).Height, 3);
+        Assert.Equal(height + 2f, map.Corner(80, 80).Height, 2);
         Assert.True(map.Dirty);
         Assert.True(map.Map.Undo());
         Assert.Equal(height, map.Corner(80, 80).Height);
@@ -49,7 +54,7 @@ public sealed class StrokesTests(ITestOutputHelper output)
         Assert.False(map.Dirty);
         Assert.False(map.Map.State().CanUndo);
         Assert.True(map.Map.Redo());
-        Assert.Equal(height + 1f, map.Corner(80, 80).Height, 3);
+        Assert.Equal(height + 2f, map.Corner(80, 80).Height, 2);
     }
 
     [InstallFact]
@@ -57,7 +62,7 @@ public sealed class StrokesTests(ITestOutputHelper output)
     {
         using var map = new EditedMap(InstallMaps.LostTemple);
         var (column, row) = map.Land(6);
-        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 1, 256), map.At(column, row));
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 1, 40), map.At(column, row));
         var plateau = map.Corner(column, row).Height;
 
         void Go(long stroke, int right) => map.Terrain.Strokes.Go(
@@ -131,7 +136,7 @@ public sealed class StrokesTests(ITestOutputHelper output)
         var (x, y) = map.At(column, row);
         Assert.Equal(PathingRules.NotBuildable, map.Cells[map.CellAt(x, y)]);
 
-        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 1, 128), map.At(column, row), map.At(column, row), map.At(column, row));
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 1, 60), map.At(column, row));
 
         Assert.Equal(PathingRules.NotFloatable, map.Cells[map.CellAt(x, y)] & PathingRules.NotFloatable);
         var written = map.Map.Save().Written;
@@ -186,17 +191,17 @@ public sealed class StrokesTests(ITestOutputHelper output)
         var (column, row) = map.Land(8);
         (GroundTool Tool, int Size, int Right, int Up, string? Tile)[] strokes =
         [
-            (GroundTool.Raise, 3, 0, 0, null), (GroundTool.Paint, 2, 1, 1, "Idrt"), (GroundTool.CliffUp, 3, 0, 0, null),
-            (GroundTool.Ramp, 1, 3, 0, null), (GroundTool.DeepWater, 2, -6, 2, null), (GroundTool.Blight, 4, 2, -4, null),
+            (GroundTool.Raise, 3, 0, 0, null), (GroundTool.Paint, 2, 1, 1, "Irbk"), (GroundTool.CliffUp, 3, 0, 0, null),
+            (GroundTool.Ramp, 1, -3, 0, null), (GroundTool.DeepWater, 2, -6, 2, null), (GroundTool.Blight, 4, 2, -4, null),
             (GroundTool.Boundary, 2, -4, -4, null), (GroundTool.Noise, 5, 5, 5, null), (GroundTool.CliffDownTwo, 2, 8, 8, "Isnw"),
             (GroundTool.Smooth, 4, 3, 3, null), (GroundTool.CliffUpTwo, 4, 20, -10, null), (GroundTool.Lower, 8, 40, 30, null),
         ];
         foreach (var (tool, size, right, up, tile) in strokes)
         {
-            map.Stroke(tool, new Brush(BrushShape.Circle, size, 100), tile, map.At(column + right, row + up));
+            map.Stroke(tool, new Brush(BrushShape.Circle, size, 2), tile, map.At(column + right, row + up));
             var changes = drawn.Follow();
             Assert.Null(changes.Scene);
-            Assert.NotNull(changes.Ground);
+            Assert.True(changes.Ground != null, $"{tool} sends no ground");
             Assert.True(changes.Ground.Length < 60_000, $"{tool} sends {changes.Ground.Length} bytes");
             drawn.AssertWhole();
         }
@@ -249,7 +254,7 @@ public sealed class StrokesTests(ITestOutputHelper output)
             {
                 var at = new MapPoint(20000 + (part * 256), 20000);
                 var tile = tool == GroundTool.Paint ? "Lgrs" : null;
-                made.Terrain.Strokes.Go(new StrokeArgs((int)tool + 1, tool, [at], new Brush(BrushShape.Circle, 8, 16), tile));
+                made.Terrain.Strokes.Go(new StrokeArgs((int)tool + 1, tool, [at], new Brush(BrushShape.Circle, 8, 1), tile));
                 made.Map.State();
                 number = made.Terrain.Since(number, GraphicsMode.De).Changes.Number;
             }
@@ -281,7 +286,7 @@ public sealed class StrokesTests(ITestOutputHelper output)
         made.Put(Grids.Flat(65, 65));
 
         var refused = Assert.Throws<RefusedException>(
-            () => made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, points, new Brush(BrushShape.Circle, 3, 16))));
+            () => made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, points, new Brush(BrushShape.Circle, 3, 1))));
 
         Assert.Equal(MapError.ChangedOnDisk, refused.Code);
         Assert.Contains("war3map.w3e", refused.Message);

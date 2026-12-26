@@ -127,8 +127,10 @@ export type Bridge = {
       clip: { args: ViewArgs; answer: ClipView | null };
       convertedTileset: { args: TilesetArgs; answer: TilesetPlan };
       copy: { args: CopyThingsArgs; answer: null };
+      keepMinimap: { args: SetMinimapArgs; answer: null };
       lift: { args: LiftArgs; answer: null };
       lights: { args: HourArgs; answer: SceneLights };
+      minimapIsOld: { args: Record<string, never>; answer: boolean };
       move: { args: MoveArgs; answer: null };
       moveCliffs: { args: MoveCliffsArgs; answer: number };
       own: { args: OwnArgs; answer: null };
@@ -1197,7 +1199,7 @@ export type Brush = {
   shape: BrushShape;
   /** 1 to 8, as World Editor's: 2 × size − 1 corners across. */
   size: number;
-  /** How far a raise, a lower or noise moves the ground in the brush's middle at each step, in game units. */
+  /** How strong a raise, a lower or noise is: 1 for World Editor's, 2 for twice as strong. */
   strength: number;
 };
 
@@ -1781,6 +1783,8 @@ export type GroundTile = {
   inMap: boolean;
   /** The graphics modes that have its texture. */
   modes: GraphicsMode[];
+  /** Whether a building can stand on it. */
+  buildable: boolean;
 };
 
 /** What a ground brush does to the corners under it. */

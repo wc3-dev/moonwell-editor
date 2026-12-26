@@ -4,7 +4,6 @@
  */
 import {
   type Brush,
-  groundRules,
   type MapRect,
   type PlacedThing,
   type PlaceSpot,
@@ -81,8 +80,14 @@ export function spotAt(
 }
 
 /**
- * The things a brush puts down at a point: one for size 1, else one in each square of a grid under the brush, a little off
- * its middle by chance when the type keeps to no grid of its own.
+ * How far from its middle a round brush puts things, in steps. It gives as many as World Editor's sizes 2, 3, 5 and 8 do:
+ * 7, 15, 57 and 183 (counted in maps it saved, 3.0.1).
+ */
+const farthest = (reach: number) => 1.1 * reach + 0.03;
+
+/**
+ * The things a brush puts down at a point, as World Editor's: one for size 1 and for a type that keeps to no grid, else a grid of
+ * them, as close as the type's pathing textures go. Every other row of a round brush is half a step off.
  */
 export function spotsUnder(
   type: PlaceType,
@@ -91,17 +96,15 @@ export function spotsUnder(
   { shape, size }: Pick<Brush, "shape" | "size">,
   random: Random = Math.random,
 ): Spot[] {
-  if (size <= 1) return [spotAt(type, standing, [x, y], random)];
-  const { tileSize } = groundRules;
-  const step = Math.max(1, Math.ceil(Math.max(type.cellsX, type.cellsY) / 4)) * tileSize;
+  const step = Math.max(type.cellsX, type.cellsY) * (grid / 2);
+  if (size <= 1 || step === 0) return [spotAt(type, standing, [x, y], random)];
   const reach = size - 1;
   const spots: Spot[] = [];
   for (let row = -reach; row <= reach; row++) {
     for (let column = -reach; column <= reach; column++) {
-      if (shape === "circle" && Math.hypot(column, row) > reach + 0.5) continue;
-      const off = () => (type.cellsX > 0 ? 0 : (random() - 0.5) * step * 0.6);
-      const at = [x + column * step + off(), y + row * step + off()] as const;
-      spots.push(spotAt(type, standing, at, random));
+      const across = shape === "circle" && row % 2 !== 0 ? column - 0.5 : column;
+      if (shape === "circle" && Math.hypot(across, row) > farthest(reach)) continue;
+      spots.push(spotAt(type, standing, [x + across * step, y + row * step], random));
     }
   }
   return spots;

@@ -42,12 +42,12 @@ const facts = $derived(tool ? groundTools[tool] : {});
         <SliderRow label={t("terrain.size")} least={1} most={toolRules.largestBrush} bind:value={tools.size} />
         {#if group === "ground"}
           <SliderRow
-            label={t("terrain.strength")}
-            least={8}
-            most={128}
-            step={8}
+            label={t("terrain.strengthPercent")}
+            least={25}
+            most={400}
+            step={25}
             disabled={!facts.strength}
-            bind:value={tools.strength}
+            bind:value={() => tools.strength * 100, (percent) => (tools.strength = percent / 100)}
           />
         {/if}
       </Rows>

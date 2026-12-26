@@ -55,6 +55,7 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
         .join(", "),
     commands: commandsOf(editor, shell, lists),
     everywhere: mapCommands(editor, shell),
+    beforeSave: editor.freshenMinimap,
     facts: () => factsOf(editor),
     pick: editor.pointing.ask,
   };

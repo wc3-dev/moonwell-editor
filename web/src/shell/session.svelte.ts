@@ -37,6 +37,7 @@ export class Session {
   readonly #messages = part("map");
   readonly #say: Shell["say"];
   readonly #opened: () => void;
+  readonly #beforeSave: () => Promise<unknown>;
   #info = $state.raw<MapInfo | null>(null);
   #state = $state.raw<MapState | null>(null);
   // What the core told while it opened a map. It says where the map stands before it answers what it is, and the page
@@ -58,10 +59,18 @@ export class Session {
     this.#info && this.#state ? { info: this.#info, state: this.#state } : null,
   );
 
-  /** @param opened Called when another map is open. */
-  constructor(say: Shell["say"], opened: () => void = () => {}) {
+  /**
+   * @param opened Called when another map is open.
+   * @param beforeSave Called before the map is saved, which waits for it.
+   */
+  constructor(
+    say: Shell["say"],
+    opened: () => void = () => {},
+    beforeSave: () => Promise<unknown> = async () => {},
+  ) {
     this.#say = say;
     this.#opened = opened;
+    this.#beforeSave = beforeSave;
     on("assets", "changed", ({ paths }) => filesChanged(paths));
     on("map", "changed", (state) => {
       if (this.opening) this.#told = state;
@@ -153,6 +162,7 @@ export class Session {
     sendTyped();
     this.saving = true;
     try {
+      await this.#beforeSave();
       const report = await this.#messages.save();
       // One that had nothing to write knows nothing new of the map.
       const news = report.written.length > 0 || report.note !== "";
@@ -183,6 +193,7 @@ export class Session {
     this.saving = true;
     try {
       let note = "";
+      await this.#beforeSave();
       const done = await this.#enter(async () => {
         const saved = await this.#messages.saveAs({ path });
         note = saved?.note ?? "";

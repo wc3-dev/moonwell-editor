@@ -1,5 +1,5 @@
 import { part } from "../../bridge/index.ts";
-import { brushOutline, groundTools } from "../groundTools.ts";
+import { brushOutline } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
 import type { Drag, Hand, Press } from "./hand.ts";
 import { Stroke } from "./stroke.ts";
@@ -28,12 +28,6 @@ export class BrushHand implements Hand {
     const does = tools.stroke(shiftKey);
     if (!ground || !does) return null;
     const stroke = ++strokes;
-    const pace = {
-      apart: Math.max(32, tools.size * 32),
-      repeats: groundTools[does.tool].repeats === true,
-    };
-    return new Stroke(ground, pace, (points) =>
-      send(() => messages.stroke({ stroke, ...does, points })),
-    );
+    return new Stroke(ground, (points) => send(() => messages.stroke({ stroke, ...does, points })));
   }
 }

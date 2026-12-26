@@ -6,12 +6,18 @@ import { type Answers, press, showWindow } from "./testing.ts";
 
 afterEach(cleanup);
 
-const tile = (id: string, name: string) => ({ id, name, texture: `${id}.blp`, inMap: true });
+const tile = (id: string, name: string, buildable = true) => ({
+  id,
+  name,
+  texture: `${id}.blp`,
+  inMap: true,
+  buildable,
+});
 const tilesets = [
   {
     letter: "L",
     name: "Lordaeron Summer",
-    tiles: [tile("Ldrt", "Dirt"), tile("Lgrs", "Grass")],
+    tiles: [tile("Ldrt", "Dirt"), tile("Lgrs", "Grass"), tile("Lrok", "Rock", false)],
     modes: ["sd", "hd", "de"],
   },
   {
@@ -66,6 +72,19 @@ describe("a new map", () => {
     await isGone();
     expect(asked("newMap.make")).toEqual([plain]);
     expect(asked("map.open")).toEqual([{ path: made, discard: false }]);
+  });
+
+  it("says when it won't be a melee map, as no town can be at its start location", async () => {
+    const { click, dialog } = await ask();
+    const said = () => dialog.queryByText(/won't be a melee map/)?.textContent ?? "";
+    expect(said()).toBe("");
+    await click("Rock");
+    expect(said()).toMatch(/^No town can stand on this tile/);
+    await click("Deep", "radio");
+    expect(said()).toMatch(/^The start location stands in the water/);
+    await click("None", "radio");
+    await click("Grass");
+    expect(said()).toBe("");
   });
 
   it("has what is picked", async () => {

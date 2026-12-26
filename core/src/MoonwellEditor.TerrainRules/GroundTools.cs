@@ -3,9 +3,10 @@ using War3Net.Build.Environment;
 namespace MoonwellEditor.TerrainRules;
 
 /// <summary>
-/// What the ground brushes do, after World Editor's palette: a brush covers the corners within its outline around the
-/// corner nearest the mouse, 2 × size − 1 corners across. The cliff and water tools set a cliff level, and the corners
-/// around follow so that no tile spans more than two levels, the most the cliff models cover (their letters go to C).
+/// What the ground brushes do, as World Editor's do (measured in 3.0.1, 2026-12-26). A round brush covers the corners at most
+/// size − 1 from the one nearest the mouse, a square one those at most as many columns and rows from it. The cliff and water tools
+/// set a cliff level, and the corners around follow so that no tile spans more than two levels, the most the cliff models cover
+/// (their letters go to C).
 /// </summary>
 public static class GroundTools
 {
@@ -22,10 +23,22 @@ public static class GroundTools
     // The most levels a tile's corners may differ.
     private const int Spread = 2;
 
-    // How far a smooth brings a corner toward its neighbours' height each time, and a roughen away from it, in the
-    // brush's middle: World Editor's weights (0.80 and 0.20, 1.00 and 0.05 in its WorldEditData.txt).
-    private const float SmoothPart = 0.2f;
-    private const float RoughenPart = 0.05f;
+    // A corner's height is a whole number of these to a level in the terrain file, and World Editor rounds each time it changes one.
+    private const double Steps = 512;
+
+    // How far a raise lifts the middle of a brush of size 1, in the steps above; one of size n lifts it n times as far. Noise goes
+    // up to ten times this either way, by whole times, with any size.
+    private const double Lift = 25.6;
+    private const int NoiseLifts = 10;
+
+    // What a smooth and a roughen make of a corner's own height and of the average of the three by three corners around it: World
+    // Editor's weights, from its WorldEditData.txt.
+    private static readonly (double Own, double Around) Smoothed = (0.80, 0.20);
+    private static readonly (double Own, double Around) Roughened = (1.00, 0.05);
+
+    // Blight lays rough dirt by chance on one in so many of the corners two columns or rows from each corner it covers.
+    private const int BlightChance = 5;
+    private const int BlightReach = 2;
 
     // How often a painted corner gets each variation, by its number: World Editor's, from its WorldEditData.txt's
     // [TerrainCellRarity]. 16 and 17 are a sheet's two plain pieces.
@@ -67,35 +80,35 @@ public static class GroundTools
     /// <summary>A corner's ground variation.</summary>
     public static int VariationOf(TerrainTile corner) => Cliffs.Raw(corner) & 0x1F;
 
+    /// <summary>The column and row of the corner a brush is around at a point of the map, which may be off it.</summary>
+    public static (int Column, int Row) Middle(MapEnvironment terrain, float x, float y) => (
+        (int)MathF.Round(Near((x - terrain.Left) / 128f, terrain.Width)),
+        (int)MathF.Round(Near((y - terrain.Bottom) / 128f, terrain.Height)));
+
     /// <summary>
-    /// The corners a brush covers at a point of the map, each with its weight: 1 in the middle, falling toward 0 at the
-    /// outline.
+    /// The corners a brush covers at a point of the map, each with how much of a raise it gets: 1 in the middle, falling to 0 at
+    /// size − 1 from it, so that a square brush raises no more than a round one.
     /// </summary>
     public static IEnumerable<(int Column, int Row, float Weight)> Covered(
         MapEnvironment terrain, float x, float y, Brush brush)
     {
-        var across = (2 * Math.Clamp(brush.Size, 1, LargestBrush)) - 1;
-        var middleX = MathF.Round(Near((x - terrain.Left) / 128f, terrain.Width));
-        var middleY = MathF.Round(Near((y - terrain.Bottom) / 128f, terrain.Height));
-        var reach = (across - 1) / 2f;
-        var radius = across / 2f;
-        for (var row = (int)(middleY - reach); row <= (int)(middleY + reach); row++)
+        var reach = Math.Clamp(brush.Size, 1, LargestBrush) - 1;
+        var (middleColumn, middleRow) = Middle(terrain, x, y);
+        for (var row = middleRow - reach; row <= middleRow + reach; row++)
         {
-            for (var column = (int)(middleX - reach); column <= (int)(middleX + reach); column++)
+            for (var column = middleColumn - reach; column <= middleColumn + reach; column++)
             {
                 if (column < 0 || row < 0 || column > terrain.Width || row > terrain.Height)
                 {
                     continue;
                 }
 
-                var distance = MathF.Sqrt(((column - middleX) * (column - middleX)) + ((row - middleY) * (row - middleY)));
-                if (brush.Shape == BrushShape.Circle && distance > radius)
+                var distance = float.Hypot(column - middleColumn, row - middleRow);
+                var weight = distance <= reach ? MathF.Cos(MathF.PI / 2f * distance / Math.Max(reach, 1)) : 0;
+                if (brush.Shape == BrushShape.Square || distance <= reach)
                 {
-                    continue;
+                    yield return (column, row, weight);
                 }
-
-                var cosine = MathF.Cos(MathF.PI / 2f * distance / (radius + 0.5f));
-                yield return (column, row, cosine * cosine);
             }
         }
     }
@@ -120,21 +133,35 @@ public static class GroundTools
         Func<int, TerrainTile> change)
     {
         var columns = (int)terrain.Width + 1;
-        var covered = tool == GroundTool.Ramp
-            ? RampCovered(terrain, x, y, brush).Select(c => (c.Column, c.Row, Weight: 1f)).ToList()
-            : Covered(terrain, x, y, brush).ToList();
-        if (ChangesCliffs(tool))
+        var covered = Covered(terrain, x, y, brush).ToList();
+        if (tool == GroundTool.Ramp)
+        {
+            var (across, up) = (Near((x - terrain.Left) / 128f, terrain.Width), Near((y - terrain.Bottom) / 128f, terrain.Height));
+            foreach (var index in RampTool.At(terrain, across, up).Where(index => !terrain.TerrainTiles[index].IsRamp))
+            {
+                change(index).IsRamp = true;
+            }
+        }
+        else if (ChangesCliffs(tool))
         {
             UseCliff(terrain, tool, covered.Select(c => (c.Row * columns) + c.Column), start, change);
         }
         else
         {
             var evens = tool is GroundTool.Smooth or GroundTool.Roughen;
+            var sound = tool == GroundTool.Blight && start.BlightTile >= 0
+                ? covered.Where(c => !terrain.TerrainTiles[(c.Row * columns) + c.Column].IsBlighted).ToList()
+                : [];
             var around = evens ? covered.Select(c => Around(terrain, c.Column, c.Row)).ToList() : null;
             for (var i = 0; i < covered.Count; i++)
             {
                 var (column, row, weight) = covered[i];
                 UseOn(terrain, (row * columns) + column, tool, weight, brush, start, around?[i] ?? 0, change);
+            }
+
+            foreach (var (column, row, _) in sound)
+            {
+                RoughUp(terrain, column, row, start.BlightTile, change);
             }
         }
 
@@ -171,6 +198,29 @@ public static class GroundTools
                     change(around).CliffLevel = bounded;
                     moved.Enqueue(around);
                 }
+            }
+        }
+    }
+
+    // A corner that got blight has another tile under it, and so have some of the corners around it.
+    private static void RoughUp(MapEnvironment terrain, int column, int row, int tile, Func<int, TerrainTile> change)
+    {
+        var columns = (int)terrain.Width + 1;
+        var index = (row * columns) + column;
+        if (terrain.TerrainTiles[index].Texture != tile)
+        {
+            var corner = change(index);
+            corner.Texture = tile;
+            Vary(corner, AnyVariation());
+        }
+
+        foreach (var (right, up, _) in Within(terrain, column, row, BlightReach))
+        {
+            var around = (up * columns) + right;
+            var far = Math.Max(Math.Abs(right - column), Math.Abs(up - row)) == BlightReach;
+            if (far && !terrain.TerrainTiles[around].IsBlighted && Random.Shared.Next(BlightChance) == 0)
+            {
+                GiveTile(terrain, around, tile, change);
             }
         }
     }
@@ -218,14 +268,16 @@ public static class GroundTools
             GroundTool.BoundaryRemove => false,
             _ => corner.IsBoundary,
         };
+        var own = corner.Height * Steps;
+        var lift = Lift * brush.Strength;
         var height = Bounded(tool switch
         {
-            GroundTool.Raise => corner.Height + (brush.Strength / 128f * weight),
-            GroundTool.Lower => corner.Height - (brush.Strength / 128f * weight),
-            GroundTool.Noise => corner.Height + (((Random.Shared.NextSingle() * 2f) - 1f) * brush.Strength / 128f * weight),
+            GroundTool.Raise => Whole(own + (lift * brush.Size * weight)),
+            GroundTool.Lower => Whole(own - (lift * brush.Size * weight)),
+            GroundTool.Noise => Whole(own + (lift * Random.Shared.Next(-NoiseLifts, NoiseLifts + 1))),
             GroundTool.Plateau => start.Plateau,
-            GroundTool.Smooth => corner.Height + ((around - corner.Height) * SmoothPart * weight),
-            GroundTool.Roughen => corner.Height - ((around - corner.Height) * RoughenPart * weight),
+            GroundTool.Smooth => Whole((own * Smoothed.Own) + (around * Steps * Smoothed.Around)),
+            GroundTool.Roughen => Whole((own * Roughened.Own) + (around * Steps * Roughened.Around)),
             _ => corner.Height,
         });
         if (corner.Height == height && corner.IsBlighted == blight && corner.IsBoundary == boundary)
@@ -239,6 +291,9 @@ public static class GroundTools
         corner.IsBoundary = boundary;
     }
 
+    // A height in steps, as World Editor rounds it: down. What is a hair under a whole step by a double's error is that step.
+    private static float Whole(double steps) => (float)(Math.Floor(steps + 1e-4) / Steps);
+
     // A cliff or water tool on the corners at `indices`; then the corners around follow (see Follow).
     private static void UseCliff(
         MapEnvironment terrain,
@@ -248,16 +303,6 @@ public static class GroundTools
         Func<int, TerrainTile> change)
     {
         var corners = terrain.TerrainTiles;
-        if (tool == GroundTool.Ramp)
-        {
-            foreach (var index in indices.Where(index => !corners[index].IsRamp && RampFits(terrain, index)))
-            {
-                change(index).IsRamp = true;
-            }
-
-            return;
-        }
-
         var water = tool is GroundTool.ShallowWater or GroundTool.DeepWater;
         var level = Math.Clamp(start.Level + StepOf(tool), 0, HighestLevel);
 
@@ -340,40 +385,6 @@ public static class GroundTools
 
     // A column or row under the mouse. Far off the map, one from where no brush reaches it: a larger number would not count up.
     private static float Near(float at, uint last) => Math.Clamp(at, -2f * LargestBrush, last + (2f * LargestBrush));
-
-    // The corners a ramp covers, as World Editor's: those of the 2 × size − 1 tiles across around the tile under the
-    // mouse (seen there, 2026-11-07: a size 3 ramp flagged within 6 by 6 corners).
-    private static IEnumerable<(int Column, int Row)> RampCovered(MapEnvironment terrain, float x, float y, Brush brush)
-    {
-        (int Right, int Up)[] corners = [(0, 0), (1, 0), (0, 1), (1, 1)];
-        var reach = Math.Clamp(brush.Size, 1, LargestBrush) - 1;
-        var middleX = (int)MathF.Floor(Near((x - terrain.Left) / 128f, terrain.Width));
-        var middleY = (int)MathF.Floor(Near((y - terrain.Bottom) / 128f, terrain.Height));
-        var tiles =
-            from row in Enumerable.Range(middleY - reach, (2 * reach) + 1)
-            from column in Enumerable.Range(middleX - reach, (2 * reach) + 1)
-            where brush.Shape == BrushShape.Square
-                || Math.Pow(column - middleX, 2) + Math.Pow(row - middleY, 2) <= Math.Pow(reach + 0.5, 2)
-            select (Column: column, Row: row);
-        return tiles
-            .SelectMany(_ => corners, (tile, by) => (Column: tile.Column + by.Right, Row: tile.Row + by.Up))
-            .Distinct()
-            .Where(at => at is { Column: >= 0, Row: >= 0 } && at.Column <= terrain.Width && at.Row <= terrain.Height);
-    }
-
-    // Whether a ramp may flag a corner, as World Editor's does (seen there, 2026-11-07): one on a cliff's top edge (a corner
-    // around it a level lower), or one below it, within √5 of a corner a level higher (two corners out from a straight
-    // edge, three across from a slanted one).
-    private static bool RampFits(MapEnvironment terrain, int index)
-    {
-        var columns = (int)terrain.Width + 1;
-        var level = terrain.TerrainTiles[index].CliffLevel;
-        return Within(terrain, index % columns, index / columns, 2).Any(each =>
-        {
-            var other = terrain.TerrainTiles[(each.Row * columns) + each.Column].CliffLevel;
-            return (other == level + 1 && each.Distance <= 5) || (other == level - 1 && each.Distance <= 2);
-        });
-    }
 
     // The average height of a corner and the up to eight around it.
     private static float Around(MapEnvironment terrain, int column, int row)

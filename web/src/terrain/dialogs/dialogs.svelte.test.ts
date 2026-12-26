@@ -142,6 +142,7 @@ const tile = (id: string, name: string, modes = everyMode) => ({
   name,
   texture: "",
   inMap: true,
+  buildable: true,
   modes,
 });
 const tileset: TilesetView = {

@@ -45,7 +45,8 @@ export class Tools {
 
   shape = $state.raw<BrushShape>("circle");
   size = $state(3);
-  strength = $state(16);
+  /** How strong a raise, a lower and noise are: 1 for World Editor's. */
+  strength = $state(1);
   /** Whether the tools that can also give the ground the tile chosen. */
   alsoTile = $state(false);
   /** Whether the tools for cliffs leave the water. */

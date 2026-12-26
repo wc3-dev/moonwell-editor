@@ -11,7 +11,15 @@ import { IconButton, Popover, t } from "../controls/index.ts";
 import { Picture } from "../lists/index.ts";
 import { ModelPreview } from "../modelPreview/index.ts";
 import { settings } from "../settings/index.ts";
-import { buttonsFirst, byList, mapPaths, modelsFor, pathKey, searchPaths } from "./files.ts";
+import {
+  buttonsFirst,
+  byList,
+  mapPaths,
+  modelFile,
+  modelsFor,
+  pathKey,
+  searchPaths,
+} from "./files.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
 
 type Props = {
@@ -52,7 +60,9 @@ const groups = $derived(
     { name: t("files.ofGame"), found: searchPaths(paths?.game ?? [], text, most, order) },
   ].filter(({ found }) => found.length > 0),
 );
-const previewed = $derived(pointed ?? values[0] ?? "");
+const previewed = $derived(
+  pointed ?? (values[0] ? modelFile(values[0], field, panel.object?.fields ?? []) : ""),
+);
 
 $effect(() => {
   if (!open) return;
