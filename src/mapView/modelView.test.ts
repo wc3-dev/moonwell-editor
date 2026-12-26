@@ -77,7 +77,11 @@ const footman = (change: Partial<ParsedModel> = {}): ParsedModel => ({
 });
 
 const lost = vi.fn();
+const emptied = vi.fn();
 const gl = {
+  bindFramebuffer: () => {},
+  clearColor: () => {},
+  clear: emptied,
   isContextLost: () => false,
   getExtension: (name: string) => (name === "WEBGL_lose_context" ? { loseContext: lost } : null),
 };
@@ -95,6 +99,7 @@ let detach: () => void;
 beforeEach(() => {
   drawers.length = 0;
   lost.mockClear();
+  emptied.mockClear();
   file.is = "there";
   read.model = footman();
   HTMLCanvasElement.prototype.getContext = (() => gl) as never;
@@ -221,6 +226,15 @@ describe("a model's view", () => {
     // Another animation may show something.
     view.play(0);
     expect(view.state.status).toBe("shows");
+  });
+
+  it("leaves nothing of the model before when there is no model", async () => {
+    await view.show(shown);
+    await view.show({ ...shown, path: "Knight.mdl" });
+    expect(emptied).not.toHaveBeenCalled();
+    file.is = "gone";
+    await view.show(shown);
+    expect(emptied).toHaveBeenCalledOnce();
   });
 
   it("says why there is no model", async () => {

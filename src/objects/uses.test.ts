@@ -54,6 +54,19 @@ describe("the model that stands for an object", () => {
     expect(modelOf(unitOf([model("umdl", " ")]))).toBeNull();
   });
 
+  it("is the first of a doodad's or destructable's variations, which have a file each", () => {
+    const pathOf = (model: string, path: string, count: string, variations: string) =>
+      modelOf(
+        unitOf([
+          fieldOf({ id: model, type: "string", asset: "model", value: path }),
+          fieldOf({ id: count, value: variations }),
+        ]),
+      )?.path;
+    expect(pathOf("dfil", "Trash", "dvar", "4")).toBe("Trash0");
+    expect(pathOf("bfil", "Tree.mdl", "bvar", "10")).toBe("Tree0.mdl");
+    expect(pathOf("dfil", "Brazier.mdx", "dvar", "1")).toBe("Brazier.mdx");
+  });
+
   it("has a destructable's own texture", () => {
     const tree = [model("bfil", "Tree.mdl"), fieldOf({ id: "btxf", value: "Bark.blp" })];
     expect(modelOf(unitOf(tree))).toEqual({ path: "Tree.mdl", texture: "Bark.blp" });

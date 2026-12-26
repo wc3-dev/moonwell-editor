@@ -129,13 +129,13 @@ export class ModelView {
     this.#loading = loading;
     const read = await modelFrom(this.#host.read, shown, loading.signal);
     if (loading.signal.aborted) return;
-    if (typeof read === "string") return this.#change({ status: read });
+    if (typeof read === "string") return this.#fail(read);
 
     const animations = read.Sequences.map(({ Name }) => Name);
     const playing = sequenceFor(animations, "stand");
     const pose = poseOf(playing);
     const model = modelIn(read, pose, shown.mode);
-    if (!model) return this.#change({ status: "notRead" });
+    if (!model) return this.#fail("notRead");
     this.#posed.set(pose, model);
     const framing = framingIn(read, model, playing);
     this.#loaded = { shown, file: read, framing };
@@ -226,6 +226,15 @@ export class ModelView {
       singleBatch(shown.path, texture, poseOf(playing), teamColor(this.#player)),
     );
     this.#redraw();
+  }
+
+  // Says why there is no model, on an empty canvas: the model before shows until then.
+  #fail(status: ModelState["status"]): void {
+    const { gl } = this.#gl;
+    gl?.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl?.clearColor(0, 0, 0, 0);
+    gl?.clear(gl.COLOR_BUFFER_BIT);
+    this.#change({ status });
   }
 
   #change(change: Partial<ModelState>): void {
