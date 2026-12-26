@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
@@ -90,6 +91,9 @@ internal static class NewMap
     private const float Noise = 64f;
     private const int OwnNoise = 6;
 
+    // What World Editor called the blank map before it had a name.
+    private static ReadOnlySpan<byte> BlankTop => "Untitled 393221"u8;
+
     // How much of the ground shows through the water on the minimap.
     private const float Clear = 0.3f;
 
@@ -100,6 +104,16 @@ internal static class NewMap
         using var bytes = new MemoryStream();
         stream.CopyTo(bytes);
         return bytes.ToArray();
+    }
+
+    /// <summary>
+    /// The blank map's triggers for a map of another file name, which the top of their tree has: World Editor puts it there when it
+    /// saves a map it has opened from a file (3.0.1).
+    /// </summary>
+    public static byte[] Triggers(byte[] blank, string name)
+    {
+        var at = blank.AsSpan().IndexOf(BlankTop);
+        return at < 0 ? blank : [.. blank[..at], .. Encoding.UTF8.GetBytes(name), .. blank[(at + BlankTop.Length)..]];
     }
 
     /// <summary>Refuses what no map can be.</summary>

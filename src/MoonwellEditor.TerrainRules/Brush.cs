@@ -15,16 +15,19 @@ public enum GroundTool
     /// <summary>Brings the ground to the height where the stroke began.</summary>
     Plateau,
 
-    /// <summary>Evens the ground out toward its neighbours' height.</summary>
+    /// <summary>Evens the ground out toward its neighbours' height, as much under all of the brush.</summary>
     Smooth,
 
-    /// <summary>Moves the ground away from its neighbours' height: a smooth turned round.</summary>
+    /// <summary>
+    /// World Editor's smooth turned round: moves the ground away from the height it has with no hills, by a part of its neighbours'
+    /// height.
+    /// </summary>
     Roughen,
 
-    /// <summary>Raises or lowers each corner by chance, up to the brush's strength in its middle.</summary>
+    /// <summary>Raises or lowers each corner by chance, up to 64 units with any brush.</summary>
     Noise,
 
-    /// <summary>Lays the tileset's blight on the corners.</summary>
+    /// <summary>Lays the tileset's blight on the corners, and rough dirt under it and here and there around it.</summary>
     Blight,
 
     /// <summary>Takes the blight off the corners.</summary>
@@ -51,7 +54,10 @@ public enum GroundTool
     /// <summary>Brings the corners to the cliff level where the stroke began, in the cliff type chosen.</summary>
     CliffLevel,
 
-    /// <summary>Flags the corners as a ramp's: three rows across a cliff of one level make a ramp up it.</summary>
+    /// <summary>
+    /// Makes a ramp where the cliff under the mouse is a level high: a line of three corners down from its edge, or three by three at
+    /// a corner of it, with a brush of any size.
+    /// </summary>
     Ramp,
 
     /// <summary>
@@ -77,9 +83,7 @@ public enum BrushShape
 /// <summary>A ground brush.</summary>
 /// <param name="Shape">Its outline.</param>
 /// <param name="Size">1 to 8, as World Editor's: 2 × size − 1 corners across.</param>
-/// <param name="Strength">
-/// How far a raise, a lower or noise moves the ground in the brush's middle at each step, in game units.
-/// </param>
+/// <param name="Strength">How strong a raise, a lower or noise is: 1 for World Editor's, 2 for twice as strong.</param>
 public sealed record Brush(BrushShape Shape, int Size, float Strength);
 
 /// <summary>What the steps of one stroke share, worked out where it began.</summary>
@@ -90,4 +94,6 @@ public sealed record Brush(BrushShape Shape, int Size, float Strength);
 /// </param>
 /// <param name="CliffType">The cliff type a cliff tool gives the corners: its number in the map's list.</param>
 /// <param name="KeepWater">Whether a cliff tool leaves the corners' water as it is; else it takes the water away.</param>
-public sealed record StrokeStart(int Texture, float Plateau, int Level, int CliffType, bool KeepWater = false);
+/// <param name="BlightTile">The tile blight lays under and around itself: its number in the map's list; -1 for none.</param>
+public sealed record StrokeStart(
+    int Texture, float Plateau, int Level, int CliffType, bool KeepWater = false, int BlightTile = -1);

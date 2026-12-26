@@ -24,7 +24,7 @@ public sealed class DrawnTests
         Assert.Equal(ThingTable.Of(map.Terrain.Things(GraphicsMode.De)).ToBytes(), await made.Things);
 
         var (column, row) = map.Land(3);
-        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Circle, 3, 16), map.At(column, row));
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Circle, 3, 1), map.At(column, row));
 
         var raised = map.Terrain.Drawn(GraphicsMode.De);
         Assert.NotEqual(made.Ground, raised.Ground);

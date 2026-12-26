@@ -15,7 +15,7 @@ public sealed class TerrainClipTests
         var (column, row) = map.Ground.TileAt(x, y);
         map.Place(ThingKind.Unit, "hfoo", x + 128, y);
         var number = map.State.Things.All.Keys.Max();
-        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 1, 128), map.At(column + 1, row));
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Square, 1, 20), map.At(column + 1, row));
         var raised = map.Corner(column + 1, row).Height;
         var drawn = new DrawnMap(map.Terrain, GraphicsMode.Sd);
         var count = map.State.Things.All.Count;

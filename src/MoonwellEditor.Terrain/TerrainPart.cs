@@ -11,6 +11,7 @@ using MoonwellEditor.TerrainRules;
 using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
+using War3Net.Build.Widget;
 using MapInfo = War3Net.Build.Info.MapInfo;
 
 namespace MoonwellEditor.Terrain;
@@ -78,6 +79,12 @@ public sealed class TerrainPart : IMapPart
 
         if (_held)
         {
+            // The page makes the picture, but where the marks are takes no page.
+            if (State is { Minimap: { } minimap, Ground: not null } && ReadOnly(MapUnits.FileName) == null && _outputs.Value.MinimapIsOld())
+            {
+                Keep(Minimap.Marked(State, minimap));
+            }
+
             _outputs.Value.Write(save);
         }
     }
@@ -184,6 +191,21 @@ public sealed class TerrainPart : IMapPart
         var made = default(T);
         Do(edit => { made = make(edit); }, joins);
         return made!;
+    }
+
+    /// <summary>
+    /// Whether a save is to have a new picture for the minimap first, as each of World Editor's has: the ground or what is placed on
+    /// it is not as on disk. Not when the map's author imported a picture for it.
+    /// </summary>
+    internal bool MinimapIsOld() => _held && _outputs.Value.MinimapIsOld()
+        && !ImportList.Paths(_map.Read(ImportList.FileName)).Contains(TerrainFiles.MinimapName, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gives the map a picture for its minimap that the next save writes. It is no edit: undo has nothing to take back.</summary>
+    /// <exception cref="RefusedException">As in <see cref="Do"/>, and what <see cref="Minimap.Of"/> refuses.</exception>
+    internal void KeepMinimap(SetMinimapArgs args)
+    {
+        Hold();
+        Keep(Minimap.Of(State, args));
     }
 
     /// <summary>What the tools for the ground offer, where the map is shown in the graphics mode chosen.</summary>
@@ -382,6 +404,15 @@ public sealed class TerrainPart : IMapPart
     // The first of its files that is another one on disk than the one that was read; null when none is.
     private string? OtherOnDisk(Func<string, byte[]?> read) => TerrainFiles.Names.FirstOrDefault(name =>
         !_files.Value.Unreadable.ContainsKey(name) && !_outputs.Value.Knows(name, read(name)));
+
+    private void Keep(MinimapFiles minimap)
+    {
+        if (minimap != State.Minimap)
+        {
+            _outputs.Value.Changed(new TerrainStep(0) { Minimap = new(State.Minimap, minimap) });
+            State.Minimap = minimap;
+        }
+    }
 
     private void Put(TerrainStep step, bool after)
     {

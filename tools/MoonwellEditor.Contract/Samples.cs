@@ -41,6 +41,7 @@ public static class Samples
             await page.Ask("map.undo");
             await page.Ask("map.redo");
             await Look();
+            await page.Ask("terrain.minimapIsOld");
             await page.Ask("map.save");
 
             // What a page asks again each time the version of its part has changed.
@@ -106,13 +107,14 @@ public static class Samples
             await LookAtTheMap(page);
             await page.Ask("terrain.palette", new { mode = "de" });
             await page.Ask("terrain.players");
-            var brush = new { shape = "circle", size = 2, strength = 64 };
-            var raise = new { stroke = 1, tool = "raise", points = new[] { new { x = 0, y = 0 } }, brush };
-            await page.Ask("terrain.stroke", raise);
+            // Raises the ground by 64 units.
+            var brush = new { shape = "circle", size = 2, strength = 5 };
+            object Raise(int stroke) => new { stroke, tool = "raise", points = new[] { new { x = 0, y = 0 } }, brush };
+            await page.Ask("terrain.stroke", Raise(1));
             await page.Ask("terrain.changes", new { since = 0, mode = "de" });
-            await page.Ask("terrain.stroke", raise);
+            await page.Ask("terrain.stroke", Raise(2));
             await page.Ask("terrain.changes", new { since = 1, mode = "de" });
-            await page.Ask("terrain.stroke", new { stroke = 2, tool = "cliffUp", points = new[] { new { x = 256, y = 0 } }, brush });
+            await page.Ask("terrain.stroke", new { stroke = 3, tool = "cliffUp", points = new[] { new { x = 256, y = 0 } }, brush });
             await page.Ask("terrain.changes", new { since = 2, mode = "de" });
             await page.Ask("map.undo");
             await page.Ask("terrain.changes", new { since = 3, mode = "de" });
@@ -124,6 +126,7 @@ public static class Samples
             await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 256, top = 128 });
             await page.Ask("terrain.changes", new { since = 5, mode = "de" });
             await page.Ask("terrain.properties", new { numbers = new[] { 999 } });
+            await page.Ask("terrain.minimapIsOld");
             await page.Ask("map.save");
         }),
     };

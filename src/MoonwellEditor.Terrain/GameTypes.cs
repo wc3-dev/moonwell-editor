@@ -15,7 +15,9 @@ namespace MoonwellEditor.Terrain;
 /// <param name="Texture">Its texture's path, for a picture of it.</param>
 /// <param name="InMap">Whether the map lists it; one that it does not joins its list when it is painted.</param>
 /// <param name="Modes">The graphics modes that have its texture.</param>
-public sealed record GroundTile(string Id, string Name, string Texture, bool InMap, IReadOnlyList<GraphicsMode> Modes);
+/// <param name="Buildable">Whether a building can stand on it.</param>
+public sealed record GroundTile(
+    string Id, string Name, string Texture, bool InMap, IReadOnlyList<GraphicsMode> Modes, bool Buildable = true);
 
 /// <summary>A type of cliff.</summary>
 /// <param name="Id">Its id, <c>CLdi</c>.</param>
@@ -64,6 +66,14 @@ internal sealed class GameTypes(IGameFiles game)
 
     /// <summary>What a column says of a tile; empty for nothing.</summary>
     public string OfTile(string id, string column) => _tiles.Value.GetValueOrDefault(id)?.Columns.GetValueOrDefault(column) ?? "";
+
+    /// <summary>
+    /// The place in a map's list of the tile World Editor lays under blight: the one that <c>blightPri</c> puts first, rough dirt
+    /// (seen in 3.0.1 on Lordaeron Summer, 2026-12-26); -1 when none says.
+    /// </summary>
+    public int BlightTileOf(MapEnvironment terrain) => terrain.TerrainTypes
+        .Select((type, at) => (At: at, First: int.TryParse(OfTile(IdOf(type), "blightPri"), out var first) ? first : int.MaxValue))
+        .Where(tile => tile.First < int.MaxValue).DefaultIfEmpty((At: -1, First: 0)).MinBy(tile => tile.First).At;
 
     /// <summary>What a column says of a cliff type; empty for nothing.</summary>
     public string OfCliff(string id, string column) => _cliffs.Value.GetValueOrDefault(id)?.Columns.GetValueOrDefault(column) ?? "";
@@ -130,7 +140,7 @@ internal sealed class GameTypes(IGameFiles game)
     {
         var stem = StemOf(id);
         var name = OfTile(id, "comment") is { Length: > 0 } comment ? comment : id;
-        return new GroundTile(id, name, PictureOf(stem, mode).Texture, listed, ModesWith([stem]));
+        return new GroundTile(id, name, PictureOf(stem, mode).Texture, listed, ModesWith([stem]), OfTile(id, "buildable") != "0");
     }
 
     private string StemOf(string tile) => OfTile(tile, "dir") + "\\" + OfTile(tile, "file");

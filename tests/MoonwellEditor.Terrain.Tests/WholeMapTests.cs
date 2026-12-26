@@ -268,6 +268,52 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.True(map.Dirty);
     }
 
+    // As World Editor, which makes both files anew each time it saves (3.0.1).
+    [InstallFact]
+    public void A_save_has_the_minimap_as_the_map_is_then()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var pixels = Enumerable.Repeat((byte)90, 256 * 256 * 4).ToArray();
+        map.Do(edit => edit.SetInfo(info => info.MapName = "Another"));
+        Assert.False(map.Terrain.MinimapIsOld());
+        var (number, start) = map.State.Things.All.First(thing => thing.Value.IsStart());
+        map.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(number, start.Position.X + 512, start.Position.Y)])));
+        Assert.True(map.Terrain.MinimapIsOld());
+
+        // The marks are right without the page, which makes the picture.
+        var written = map.Map.Save().Written;
+        Assert.Contains("war3map.mmp", written);
+        Assert.DoesNotContain("war3mapMap.blp", written);
+        var marks = map.Saved("war3map.mmp", reader => reader.ReadMapPreviewIcons()).Icons;
+        Assert.Equal(Minimap.MarksOf(map.State).Select(mark => (mark.X, mark.Y)), marks.Select(mark => (mark.X, mark.Y)));
+        Assert.False(map.Terrain.MinimapIsOld());
+        Assert.False(map.Dirty);
+
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Circle, 3, 1), map.At(80, 80));
+        map.Terrain.KeepMinimap(new SetMinimapArgs(pixels));
+        written = map.Map.Save().Written;
+        Assert.Contains("war3mapMap.blp", written);
+        Assert.DoesNotContain("war3map.mmp", written);
+
+        // It is no edit of its own: the first undo has the stroke, and the ground is another one than the picture's again.
+        var height = map.Corner(80, 80).Height;
+        Assert.True(map.Map.Undo());
+        Assert.NotEqual(height, map.Corner(80, 80).Height);
+        Assert.True(map.Terrain.MinimapIsOld());
+    }
+
+    [InstallFact]
+    public void A_picture_that_the_author_imported_for_the_minimap_stays()
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(33, 33));
+        made.Put("war3map.imp", ImportList.Changed(null, [], ["war3mapMap.blp"])!);
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, [new MapPoint(2000, 2000)], new Brush(BrushShape.Circle, 3, 1)));
+
+        Assert.True(made.Map.State().Dirty);
+        Assert.False(made.Terrain.MinimapIsOld());
+    }
+
     [InstallFact]
     public void Item_tables_and_random_groups_are_written_to_the_info()
     {

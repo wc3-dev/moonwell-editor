@@ -34,6 +34,8 @@ public enum NewMapError
 public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, IGameFiles game, IDialogs? dialogs = null)
     : Subject("newMap")
 {
+    private const string TriggersName = "war3map.wtg";
+
     /// <inheritdoc/>
     public override bool TouchesMap => false;
 
@@ -79,7 +81,8 @@ public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, 
             {
                 var map = new OpenMap(store, parts);
                 map.Part<TerrainPart>().Do(edit => NewMap.Make(edit, args, game));
-                return map.Edited();
+                var triggers = NewMap.Triggers(store.Read(TriggersName)!, Path.GetFileName(place.Path));
+                return [.. map.Edited(), (TriggersName, triggers)];
             });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
