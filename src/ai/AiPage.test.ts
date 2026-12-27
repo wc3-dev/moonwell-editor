@@ -167,6 +167,38 @@ describe("a list", () => {
     await waitFor(() => expect(lines()).toEqual(["1 Footman 2–4", "2 First Hero All"]));
   });
 
+  it.each(["add", "duplicate"] as const)(
+    "of the groups stays when a new one has the number of the open one that was deleted: %s",
+    async (how) => {
+      const { ais, editor } = showAi();
+      const group = (id: number, name: string) => ({ id, name, units: [], waves: 0 });
+      const have = (groups: ReturnType<typeof group>[]) => () => {
+        ais.change({ groups });
+        return answered();
+      };
+      const all = group(0, "All Units");
+      ais.change({ groups: [all, group(1, "Second")] });
+      ais.answers.remove = have([all]);
+      ais.answers.addGroup = have([all, group(1, "Untitled Attack Group")]);
+      ais.answers.duplicate = have([all, group(1, "All Units")]);
+      await part("Second 0");
+      await waitFor(() => expect(editor.list).toBe("units"));
+      await editor.removeGroup(1);
+      await waitFor(() => expect(editor.list).toBe("groups"));
+
+      if (how === "add") {
+        await fireEvent.click(button("Add New Group"));
+      } else {
+        await line(0);
+        await editor.lines.duplicate();
+      }
+      await waitFor(() => expect(editor.ai?.groups).toHaveLength(2));
+
+      expect(editor.list).toBe("groups");
+      await waitFor(() => expect(chosen()).toEqual([1]));
+    },
+  );
+
   it("of an AI that cannot be edited can be looked at", async () => {
     const { editor, ready } = showAi();
     await fireEvent.click(await screen.findByRole("treeitem", { name: "Old In the map" }));
