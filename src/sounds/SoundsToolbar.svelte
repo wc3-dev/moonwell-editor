@@ -56,16 +56,17 @@ const sources: { of: Source; name: string }[] = [
       type="button"
       class={button}
       title={nameWithKey(editor, name, id)}
+      aria-label={name}
       disabled={off}
       onmousedown={(event) => event.preventDefault()}
       onclick={() => void run()}
     >
       <Icon size={14} />
-      {name}
+      <span class="hidden @[620px]:inline">{name}</span>
     </button>
   {/each}
 </div>
-<div class="ml-auto flex min-w-0 max-w-[520px] flex-1 items-center justify-end gap-1">
+<div class="ml-auto flex min-w-0 max-w-[520px] flex-1 basis-[230px] items-center justify-end gap-1">
   <FilterBox class="h-[22px] min-w-0 flex-1 px-2" label={t("sounds.filterFiles")} bind:text={here.fileFilter} />
   <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("sounds.source")}>
     {#each sources as { of, name } (of)}

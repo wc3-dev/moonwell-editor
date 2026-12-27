@@ -39,7 +39,7 @@ const columns = $derived(
 );
 const rows = $derived(
   [
-    page && "28px",
+    page && "minmax(28px, auto)",
     "minmax(120px, 1fr)",
     (consoleShows || shows("shelf")) && `minmax(90px, ${areas.size("shelf")}px)`,
   ]
@@ -58,7 +58,8 @@ const rows = $derived(
   <div class="grid min-h-0 min-w-0 grid-cols-1 gap-1" style:grid-template-rows={rows}>
     {#if page}
       <div class="tool-row flex min-w-0 items-center gap-1 rounded-ui bg-panel px-1" data-area="toolbar">
-        <div class="flex min-w-0 flex-1 items-center gap-1">
+        <!-- A page's buttons go without their texts by the room that is left here, and on to a second row when that is too little. -->
+        <div class="@container flex min-w-0 flex-1 flex-wrap items-center gap-1">
           {#if page.toolbar}{#key page}<SubjectView view={page.toolbar} />{/key}{/if}
         </div>
         <Folds {shell} {page} />

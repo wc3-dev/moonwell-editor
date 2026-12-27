@@ -29,7 +29,7 @@ const commands: Record<ToolGroup, string> = {
 };
 </script>
 
-<div class="flex shrink-0 gap-0.5" role="group" aria-label={t("terrain.tools")}>
+<div class="flex min-w-0 flex-[1_1_0] flex-wrap gap-0.5" role="group" aria-label={t("terrain.tools")}>
   {#each groups as { of, name, icon: Icon } (of)}
     {@const on = editor.tools.group === of}
     <button
@@ -47,7 +47,7 @@ const commands: Record<ToolGroup, string> = {
 {#if editor.sight.hour !== noon}
   <button
     type="button"
-    class="ml-auto flex h-[22px] shrink-0 items-center gap-1 rounded-ui px-2 font-mono text-mono text-accent-text hover:bg-hover"
+    class="flex h-[22px] shrink-0 items-center gap-1 rounded-ui px-2 font-mono text-mono text-accent-text hover:bg-hover"
     title={t("terrain.hour.backToNoon")}
     onclick={() => editor.showHour(noon)}
   >

@@ -57,6 +57,35 @@ describe("the map's sounds", () => {
     ]);
   });
 
+  it("and the files go to the first and the last with Home and End", async () => {
+    showSounds([horn, war, bell]);
+    await sound("Horn");
+    await fireEvent.keyDown(contents(), { key: "End" });
+    expect(chosen(contents())).toEqual(["War"]);
+    await fireEvent.keyDown(contents(), { key: "Home" });
+    expect(chosen(contents())).toEqual(["Bell"]);
+
+    await fileRow("tone.wav");
+    const marked = () =>
+      within(files())
+        .getAllByRole("treeitem")
+        .map((row) => row.className.includes("outline-line"));
+    await fireEvent.keyDown(files(), { key: "End" });
+    expect(marked().lastIndexOf(true)).toBe(marked().length - 1);
+    await fireEvent.keyDown(files(), { key: "Home" });
+    expect(marked().indexOf(true)).toBe(0);
+  });
+
+  it("are made with buttons that have a name also where there is no room for it", () => {
+    showSounds([horn]);
+    const buttons = within(screen.getByRole("group", { name: "Files into the map" })).getAllByRole(
+      "button",
+    );
+    expect(buttons.map((button) => button.ariaLabel)).toEqual(
+      buttons.map((button) => button.textContent?.trim()),
+    );
+  });
+
   it("have their file shown when the map writes its path in another way", async () => {
     showSounds([{ ...bell, path: "War3mapImported\\Tone.wav" }]);
     await fireEvent.click(await sound("Bell"));
