@@ -8,6 +8,9 @@ namespace MoonwellEditor.Files.Game;
 /// </summary>
 public interface IGameFiles
 {
+    /// <summary>The game's files alone, without those of the map.</summary>
+    IGameFiles Game => this;
+
     /// <summary>
     /// A file's bytes in a graphics mode, the mode's own or else Classic's; null when there is none, though another mode may
     /// have one: the game shows nothing for it then (seen in 3.0.1).

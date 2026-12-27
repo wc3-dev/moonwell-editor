@@ -38,7 +38,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
         Game = new GameAlone(this);
     }
 
-    /// <summary>The game's files alone, for what has nothing to do with the open map.</summary>
+    /// <inheritdoc/>
     public IGameFiles Game { get; }
 
     /// <summary>
