@@ -55,7 +55,7 @@ const locale = $derived(same((file) => file.locale));
 let width = $state(0);
 </script>
 
-<aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("imports.side")}>
+<aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("imports.inspector")}>
   {#if chosen.length > 0}
     <div class="flex shrink-0 items-center gap-2 px-2 py-1">
       <span class="min-w-0 truncate font-semibold text-normal" title={one?.path}>
