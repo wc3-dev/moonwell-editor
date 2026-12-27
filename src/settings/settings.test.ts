@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, test } from "vitest";
 import { connect, settingsRules } from "../bridge/index.ts";
 import { answered, FakeCore } from "../bridge/testing.ts";
@@ -142,6 +143,19 @@ describe("setting one", () => {
 });
 
 describe("the schema", () => {
+  test("says of each key what the page on the settings says first", () => {
+    const rows = readFileSync("docs/settings.md", "utf8").matchAll(
+      /^\| `([a-z]+\.\w+)` +\| (.*?) +\|/gm,
+    );
+    const said = new Map([...rows].map(([, key = "", text = ""]) => [key, text]));
+    const { $schema: _, ...keys } = schema.properties;
+    expect([...said.keys()].sort()).toEqual(Object.keys(keys).sort());
+    for (const [key, { description }] of Object.entries(keys)) {
+      const text = said.get(key)?.replaceAll("`", "").replace(/\.$/, "") ?? "";
+      expect(description.startsWith(text), `${key}: ${description}`).toBe(true);
+    }
+  });
+
   const properties: Record<string, { default?: unknown; enum?: unknown[]; description?: string }> =
     schema.properties;
 

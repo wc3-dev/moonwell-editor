@@ -169,7 +169,13 @@ they mean is written here only. [settings.md](settings.md) and [themes.md](theme
   variables that the classes' colours are made of.
 - **A code theme is VS Code's own file**, from the package `tm-themes` (`settings/codeThemes/`). Monaco reads it as it is. The
   script boxes on the trigger cards have one colour per kind of word from it, in the CSS variables `--code-…`.
-- **What the editor remembers by itself** is in `state.json` (`remember`), and never in the user's files.
+- **What the editor remembers by itself** is in `state.json` (`remember`), and never in the user's files. Another window of the
+  editor changes that file too, and this page does not hear of it. So of a value with much in it, such as the favourites, only what
+  changed is sent (`rememberInList`, or `remember` with the keys to it): the rest would be as it was when this page started.
+- **A file that another program holds** is told as unreadable, and again once it can be read. What was changed meanwhile goes to
+  the file then.
+- **A control has no value while the file's cannot be used** (`standsIn`), though the default shows: to pick the default is a change
+  then, which takes the other out of the file.
 
 Nothing flashes at the start. The page mounts nothing before it has the settings, and the theme is among them. The window shows
 the background of the last theme (`shell/appearance.ts` keeps it) until the page says that it has painted (`Frame.appear`).
@@ -538,9 +544,14 @@ terminal. A shell is run by the core, and has a screen, which is xterm.js's and 
 - **A shell starts once its screen is there** (`Terminals.start`), as it has to know how wide that is. What it prints before the
   core has answered is kept until then.
 - **It runs until its tab closes,** also while the console is hidden or another map opens. That map gets a shell of its own, once
-  a shell shows. A page that is loaded again ends those of the page before, as it has no tabs for them.
+  a shell shows, unless the user goes to one of the others before. A page that is loaded again ends those of the page before, as
+  it has no tabs for them.
 - **The screen knows that Windows' console prints to it** (`windowsPty` in `xterm.ts`). Both have to take a larger console alike, or
   lines that were printed are lost.
+- **Its text can always be read.** xterm.js moves a colour that cannot be told from what is behind it (`minimumContrastRatio`), as in
+  VS Code's terminal, whose themes the editor's are made of.
+- **A character is as wide as the shell counts it** (`widths.ts`): two columns for an emoji, which xterm.js by itself gives one.
+- **A link that a program prints** opens as a new window, which the app hands to the user's own browser.
 - **Only the app's window has shells.** In a browser the core says so.
 
 ## What is typed

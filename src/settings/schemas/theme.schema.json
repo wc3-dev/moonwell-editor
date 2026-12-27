@@ -17,7 +17,7 @@
     },
     "type": {
       "enum": ["dark", "light"],
-      "description": "Sets the header's shading, the scroll bars and number boxes, the defaults for colours left out, and the code theme used when none is chosen."
+      "description": "Sets the top bar's shading, what the browser draws, such as the menu of a text box, the defaults for colours left out, and the code theme used when none is chosen."
     },
     "colors": {
       "type": "object",
@@ -35,19 +35,19 @@
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Required. The panels, and the window's frame."
+          "description": "Required. The panels."
         },
         "background.gutter": {
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "The gaps between panels, the top bar and the status bar. Left out: background.base, 22% toward black (light: 7%)."
+          "description": "The gaps between panels, and the status bar. Left out: background.base, 22% toward black (light: 7%)."
         },
         "background.raised": {
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Rows, headers, cards and buttons inside a panel, and the trigger canvas. Left out: background.panel, 9% toward text.normal."
+          "description": "The top bar, in shades of it; rows, headers, cards and buttons inside a panel; the trigger canvas. Left out: background.panel, 9% toward text.normal."
         },
         "background.hover": {
           "type": "string",
@@ -197,7 +197,7 @@
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "The terminal's text. Left out: text.normal."
+          "description": "The terminal's text. Left out: text.normal, or white or black where that does not read on terminal.background."
         },
         "terminal.cursor": {
           "type": "string",
@@ -269,37 +269,37 @@
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Left out: terminal.red, 20% toward text.normal."
+          "description": "Left out: terminal.red, 20% toward terminal.foreground."
         },
         "terminal.brightGreen": {
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Left out: terminal.green, 20% toward text.normal."
+          "description": "Left out: terminal.green, 20% toward terminal.foreground."
         },
         "terminal.brightYellow": {
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Left out: terminal.yellow, 20% toward text.normal."
+          "description": "Left out: terminal.yellow, 20% toward terminal.foreground."
         },
         "terminal.brightBlue": {
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Left out: terminal.blue, 20% toward text.normal."
+          "description": "Left out: terminal.blue, 20% toward terminal.foreground."
         },
         "terminal.brightMagenta": {
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Left out: terminal.magenta, 20% toward text.normal."
+          "description": "Left out: terminal.magenta, 20% toward terminal.foreground."
         },
         "terminal.brightCyan": {
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Left out: terminal.cyan, 20% toward text.normal."
+          "description": "Left out: terminal.cyan, 20% toward terminal.foreground."
         },
         "terminal.brightWhite": {
           "type": "string",
