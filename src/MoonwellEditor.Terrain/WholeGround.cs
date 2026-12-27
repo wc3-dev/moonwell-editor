@@ -186,30 +186,38 @@ internal static class WholeGround
     {
         var types = edit.State.Types;
         var terrain = edit.State.NeedGround().Terrain;
-        var from = args.Cliffs ? terrain.CliffTypes.IndexOf(types.Cliff(args.From)) : terrain.TerrainTypes.IndexOf(types.Tile(args.From));
-        if (from < 0 || args.From == args.To)
+        var from = Places(args.From);
+        if (from.Count == 0 || args.From == args.To)
         {
             return 0;
         }
 
         var to = args.Cliffs ? terrain.CliffTypes.IndexOf(types.Cliff(args.To)) : edit.TileOf(args.To);
+        var others = args.Swap ? Places(args.To) : [];
         return to < 0 ? 0 : Each(
             edit,
             args.Area,
-            corner => Of(corner) == from || (args.Swap && Of(corner) == to),
+            corner => from.Contains(Of(corner)) || others.Contains(Of(corner)),
             corner =>
             {
+                var type = from.Contains(Of(corner)) ? to : from[0];
                 if (args.Cliffs)
                 {
-                    corner.CliffTexture = corner.CliffTexture == from ? to : from;
+                    corner.CliffTexture = type;
                 }
                 else
                 {
-                    corner.Texture = corner.Texture == from ? to : from;
+                    corner.Texture = type;
                 }
             });
 
         int Of(TerrainTile corner) => args.Cliffs ? corner.CliffTexture : corner.Texture;
+
+        // Where the map lists a type, which another program can have made it do twice.
+        List<int> Places(string id) => args.Cliffs
+            ? PlacesOf(terrain.CliffTypes, types.Cliff(id))
+            : PlacesOf(edit.State.NeedGround().Terrain.TerrainTypes, types.Tile(id));
+        static List<int> PlacesOf<T>(IReadOnlyList<T> all, T type) => [.. all.Index().Where(each => Equals(each.Item, type)).Select(each => each.Index)];
     }
 
     /// <summary>

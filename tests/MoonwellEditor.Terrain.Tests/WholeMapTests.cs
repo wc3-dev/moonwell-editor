@@ -44,6 +44,42 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Replace("Zzzz", to.Id, swap: false)).Code);
     }
 
+    [InstallTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_type_that_the_map_lists_twice_is_replaced_at_both_places(bool cliffs)
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        IReadOnlyList<TypeUse> Uses() => map.Terrain.TilesetOf(GraphicsMode.Sd) is var view && cliffs ? view.Cliffs : view.Tiles;
+        var (first, second) = (Uses()[0], Uses()[1]);
+        map.Do(edit =>
+        {
+            var ground = edit.State.NeedGround();
+            var terrain = Copies.Of(ground.Terrain);
+            if (cliffs)
+            {
+                terrain.CliffTypes.Add(terrain.CliffTypes[0]);
+            }
+            else
+            {
+                terrain.TerrainTypes.Add(terrain.TerrainTypes[0]);
+            }
+
+            edit.SetGround(ground with { Terrain = terrain });
+            var corner = edit.Corner(terrain.TerrainTiles.FindIndex(each => (cliffs ? each.CliffTexture : each.Texture) == 0));
+            (corner.Texture, corner.CliffTexture) = cliffs
+                ? (corner.Texture, terrain.CliffTypes.Count - 1)
+                : (terrain.TerrainTypes.Count - 1, corner.CliffTexture);
+        });
+        Assert.Equal(1, Uses()[^1].Corners);
+        int Replace(string from, string to) =>
+            map.Do(edit => WholeGround.Replace(edit, new ReplaceTilesArgs(from, to, cliffs, Swap: true)));
+
+        Assert.Equal(first.Corners + second.Corners, Replace(first.Id, second.Id));
+
+        Assert.Equal((second.Corners, first.Corners, 0), (Uses()[0].Corners, Uses()[1].Corners, Uses()[^1].Corners));
+    }
+
     [InstallFact]
     public void Another_tileset_takes_every_tile_and_cliff_along_and_the_maps_info_names_it()
     {
