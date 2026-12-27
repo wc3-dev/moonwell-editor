@@ -1,6 +1,5 @@
 using System.Text;
 using MoonwellEditor.Bridge;
-using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Environment;

@@ -3,7 +3,6 @@ using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
-using MoonwellEditor.TerrainRules;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;

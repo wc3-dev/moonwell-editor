@@ -1,5 +1,3 @@
-using MoonwellEditor.Files;
-
 namespace MoonwellEditor.Objects;
 
 /// <summary>What each object's records hold, as text, to tell which objects changed.</summary>

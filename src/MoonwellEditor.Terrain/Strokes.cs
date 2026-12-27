@@ -1,5 +1,4 @@
 using MoonwellEditor.TerrainRules;
-using War3Net.Build.Environment;
 
 namespace MoonwellEditor.Terrain;
 

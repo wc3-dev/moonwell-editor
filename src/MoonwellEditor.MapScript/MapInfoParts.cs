@@ -1,10 +1,8 @@
 using Moonwell.MapFiles;
 using MoonwellEditor.Files;
 using War3Net.Build.Environment;
-using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Build.Providers;
-using War3Net.Build.Widget;
 using War3Net.CodeAnalysis.Jass;
 
 namespace MoonwellEditor.MapScript;

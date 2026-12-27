@@ -4,7 +4,6 @@ using MoonwellEditor.Files;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
-using War3Net.Build.Info;
 using War3Net.Build.Widget;
 
 namespace MoonwellEditor.Terrain;
