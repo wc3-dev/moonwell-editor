@@ -203,6 +203,7 @@ export class FakeAis {
       shows: () => true,
       unfold: (area) => void this.unfolded.push(area),
       showObject: null,
+      showSound: null,
       mapBeside: null,
       importer: null,
       usedBy: null,

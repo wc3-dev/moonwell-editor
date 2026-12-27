@@ -67,6 +67,7 @@ function commandOf(event: KeyboardEvent): Command | undefined {
 function run(event: KeyboardEvent, command: Command): void {
   // The browser has its own use for some, such as saving the page.
   event.preventDefault();
+  if (event.repeat && command.once) return;
   lastTyped.forget();
   if (!shell.canRun(command)) return;
   sendTyped();

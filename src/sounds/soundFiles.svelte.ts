@@ -6,7 +6,7 @@ import {
   type SoundFileView,
   type SoundView,
 } from "../bridge/index.ts";
-import { clicked, type Held, type Shell, sendTyped } from "../controls/index.ts";
+import { clicked, type Held, isTyping, type Shell, sendTyped } from "../controls/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
 import { foldersOf, isFound, plainOf, type Row, rowsOf } from "./files.ts";
 import type { Here, Source } from "./here.svelte.ts";
@@ -34,13 +34,24 @@ export class SoundFiles {
       const game = this.#game.get({});
       return game?.filter(({ music }) => music === (source === "music")) ?? null;
     }
-    const imported = this.#imported.get({})?.files;
-    return (
-      imported
-        ?.filter(({ kind, size }) => kind === "sound" && size !== null)
-        .map(({ path }) => ({ path: slashed(path), label: "", music: false })) ?? null
+    const files = this.#imported.get({})?.files;
+    if (!files) return null;
+    // The map names a file for one graphics mode or language by its name alone, which several can share.
+    const names = new Map(
+      files
+        .filter(({ kind, size }) => kind === "sound" && size !== null)
+        .map(({ name }) => [name.toLowerCase(), slashed(name)]),
     );
+    return [...names.values()].map((path) => ({ path, label: "", music: false }));
   });
+  readonly #paths: ReadonlySet<string> | null = $derived.by(
+    () => this.#offered && new Set(this.#offered.map(({ path }) => path)),
+  );
+
+  /** The files chosen, but for those that an undo or another page has taken away or given another name. */
+  readonly chosen: string[] = $derived.by(() =>
+    this.#editor.here.paths.filter((path) => this.#paths?.has(path) ?? true),
+  );
 
   /** The rows of the stage; null until they are there. */
   readonly rows: Row[] | null = $derived.by(() => {
@@ -102,27 +113,38 @@ export class SoundFiles {
     const { here } = this.#editor;
     const list = (this.rows ?? []).flatMap((row) => (row.folder ? [] : [row.path]));
     const last = typeof here.last === "string" ? here.last : null;
-    here.paths = clicked(list, here.paths, last, path, held);
+    here.paths = clicked(list, this.chosen, last, path, held);
     here.numbers = [];
-    if (!held?.shiftKey) here.last = path;
+    if (!held?.shiftKey || last === null || !list.includes(last)) here.last = path;
   };
 
-  /** Has the stage show the file of a sound, when the game or the map has it. */
+  /** Has the stage show the file of a sound, when the game or the map has it, also when the filter does not find that. */
   reveal({ path, imported }: SoundView): void {
-    const file = imported ? { path: slashed(path), music: false } : this.ofGame(path);
+    const own = { path: slashed(path), label: "", music: false };
+    const file = imported ? own : this.ofGame(path);
     if (!file) return;
-    this.#editor.here.source = imported ? "imported" : file.music ? "music" : "sounds";
+    const { here } = this.#editor;
+    here.source = imported ? "imported" : file.music ? "music" : "sounds";
+    if (!isFound(file, here.fileFilter.trim())) here.fileFilter = "";
     this.#open(file.path);
   }
 
-  /** Chooses files on the stage that were just brought into the map, once it has them. `here` is what the page kept of that map. */
-  async choose(paths: readonly string[], here: Here): Promise<void> {
+  /**
+   * Chooses files on the stage that were just brought into the map, once it has them. The user may have gone on meanwhile, or be
+   * typing: then all stays as it is.
+   * @param here What the page kept of that map.
+   * @param since The `moment` of it at which they had the files brought in.
+   */
+  async choose(paths: readonly string[], here: Here, since: string): Promise<void> {
     await this.#imported.caughtUp({});
-    const added = paths.map(slashed);
+    const files = this.#imported.get({})?.files ?? [];
+    const added = [
+      ...new Set(files.filter(({ path }) => paths.includes(path)).map(({ name }) => slashed(name))),
+    ];
     const [first] = added;
     // Another map may have been opened meanwhile.
-    if (first === undefined || here !== this.#editor.here) return;
-    sendTyped();
+    if (first === undefined || here !== this.#editor.here || since !== here.moment || isTyping())
+      return;
     here.source = "imported";
     here.fileFilter = "";
     here.numbers = [];

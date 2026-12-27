@@ -22,6 +22,7 @@ export function foldCommands(shell: EditorShell): Command[] {
     name: t("command.area", { area: areaNames[area] }),
     keys: [foldKeys[area]],
     menu: "view.8",
+    once: true,
     run: () => shell.toggle(area),
   }));
 }
@@ -46,6 +47,7 @@ function pageCommands(shell: EditorShell): Command[] {
       name: t("command.stageOnly"),
       keys: ["F11"],
       ready: showsPage,
+      once: true,
       run: shell.showStageOnly,
     },
   ];

@@ -28,6 +28,8 @@ export type Subject = {
   mapBeside?: (beside: MapBeside) => View;
   /** For the subject whose page shows the objects: goes to one of them. */
   showObject?: (kind: Kind, id: string) => void;
+  /** For the subject whose page shows the sounds: goes to one of them, by its number. */
+  showSound?: (number: number) => void;
   /** For the subject that has the triggers. */
   usedBy?: UsedBy;
   /** For the subject that has the map's files: brings some in for the others. */
@@ -203,6 +205,8 @@ export type Command = {
   boxHasIt?: boolean | "typed";
   /** True for what would go past an open menu or panel to the page under it, such as Delete: its keys are the panel's. */
   panelHasIt?: boolean;
+  /** True for what switches something on and off: a key held down does it once. */
+  once?: boolean;
   run: () => unknown;
 };
 
@@ -239,6 +243,8 @@ export type Shell = {
   readonly mapBeside: ((beside: MapBeside) => View) | null;
   /** Goes to an object on the page that shows them. Null when there is no such page. */
   readonly showObject: ((kind: Kind, id: string) => void) | null;
+  /** Goes to one of the map's sounds on the page that shows them. Null when there is no such page. */
+  readonly showSound: ((number: number) => void) | null;
   /** Finds the triggers that use something on the map, and goes to one. Null when no page has the triggers. */
   readonly usedBy: UsedBy | null;
   /** Brings files into the map, with this page still showing. Null when nothing can. */

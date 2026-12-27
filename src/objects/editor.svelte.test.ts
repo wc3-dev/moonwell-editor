@@ -171,6 +171,7 @@ beforeEach(() => {
     shows: () => true,
     unfold: () => {},
     showObject: null,
+    showSound: null,
     usedBy: null,
     mapBeside: null,
     importer: null,

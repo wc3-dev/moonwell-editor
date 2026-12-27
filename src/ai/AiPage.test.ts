@@ -6,9 +6,13 @@ import { answered, refused } from "../bridge/testing.ts";
 import { type Place, sendTyped } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { parameterOf } from "../functions/testing.ts";
+import { settings } from "../settings/index.ts";
 import { file, goldOf, inMap, showAi, viewOf } from "./testing.ts";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  settings.confirm = true;
+});
 
 const part = async (name: string) => fireEvent.click(await screen.findByRole("treeitem", { name }));
 /** The lines of the list on the stage; a select that opens has options too. */
@@ -791,6 +795,17 @@ describe("the conditions", () => {
     expect(editor.condition.parameter?.held.path).toBe("0/p0");
   });
 
+  it("that a line has are asked about, unless the settings have it ask nothing", async () => {
+    const { ais, editor } = await showConditions();
+    ais.answers.remove = () => answered();
+    await line(0);
+    await editor.lines.remove();
+    expect([editor.here.deleting, ais.asked("remove").length]).toEqual([true, 0]);
+    settings.confirm = false;
+    await editor.lines.remove();
+    expect([editor.here.deleting, ais.asked("remove").length]).toEqual([false, 1]);
+  });
+
   it("are added from the shelf, with the name to type first", async () => {
     const { ais, editor } = await showConditions();
     ais.answers.addCondition = () => {
@@ -996,6 +1011,15 @@ describe("the AI itself", () => {
     ais.starters = [];
     await editor.files.removeFromMap(entry);
     expect(ais.asked("removeFromMap")).toHaveLength(2);
+  });
+
+  it("leaves the map without a question when the settings have it ask nothing", async () => {
+    const { ais, editor, entry } = await showInMap();
+    ais.starters = ["Melee Start"];
+    settings.confirm = false;
+    await editor.files.removeFromMap(entry);
+    expect(editor.here.removing).toBeNull();
+    expect(ais.asked("removeFromMap")).toHaveLength(1);
   });
 
   it("stays in a map that is opened while it is asked what starts it", async () => {

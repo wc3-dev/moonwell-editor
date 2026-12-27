@@ -135,6 +135,27 @@ describe("a key", () => {
     expect(done).toEqual(["sent", "copied"]);
   });
 
+  it("that is held down switches something once, and does anything else as long as it is held", async () => {
+    const [play, undo] = [{ ...command("playSound", "Space"), once: true }, command("more", "F8")];
+    const subject = aSubject("showSounds", "Sound Editor", play, undo);
+    subject.page.contents = subject.page.stage;
+    const { shell } = await showWindow({}, undefined, [subject]);
+    await shell.session.open("A");
+    flushSync();
+    for (const key of [" ", "F8"]) {
+      expect(await press(key)).toBe(false);
+      expect(await press(key, { repeat: true })).toBe(false);
+    }
+    expect(play.run).toHaveBeenCalledOnce();
+    expect(undo.run).toHaveBeenCalledTimes(2);
+
+    const isFolded = () => shell.areas.isFolded("contents");
+    const before = isFolded();
+    await press("b", { ctrlKey: true });
+    await press("b", { ctrlKey: true, repeat: true });
+    expect(isFolded()).toBe(!before);
+  });
+
   it("does nothing while its command cannot run, and is the browser's when it has none", async () => {
     const { asked } = await showWindow();
     expect(await press("s", { ctrlKey: true })).toBe(false);

@@ -184,6 +184,7 @@ function standingCommands(editor: TerrainEditor): Command[] {
       menu: "edit.4",
       name: t("command.overlap"),
       keys: ["O"],
+      once: true,
       run: things.switchOverlap,
     },
     {
@@ -327,6 +328,7 @@ function sightCommands({
       menu: "view.7",
       name: t("command.limitCamera"),
       keys: [],
+      once: true,
       run: () => {
         sight.limited = !sight.limited;
       },
@@ -336,6 +338,7 @@ function sightCommands({
       menu: "view.7",
       name: t("command.lockCamera"),
       keys: [],
+      once: true,
       run: () => {
         sight.locked = !sight.locked;
       },
@@ -345,6 +348,7 @@ function sightCommands({
       menu: "view.7",
       name: t("command.letterbox"),
       keys: [],
+      once: true,
       run: () => {
         sight.letterbox = !sight.letterbox;
       },
@@ -359,6 +363,7 @@ function layerCommands(editor: TerrainEditor): Command[] {
     menu: "view.5",
     name,
     keys,
+    once: true,
     run,
   });
   const shows = (id: string, name: string, next: (now: Layers) => Layers) =>

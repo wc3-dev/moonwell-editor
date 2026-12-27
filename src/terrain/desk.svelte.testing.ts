@@ -150,6 +150,7 @@ export async function openTerrain(given: Given = {}) {
     shows: () => true,
     unfold: () => {},
     showObject: (kind, id) => shown.push([kind, id]),
+    showSound: null,
     usedBy: null,
     mapBeside: null,
     importer: null,

@@ -2,6 +2,8 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { part } from "../bridge/index.ts";
+import { settings } from "../settings/index.ts";
 import { FakeAudio, showSounds, soundOf } from "./testing.ts";
 
 afterEach(() => {
@@ -104,6 +106,106 @@ describe("the map's sounds", () => {
     expect(asked("set")).toEqual([{ numbers: [2, 1], volume: 127 }]);
   });
 
+  it("have a value set when one that was chosen with them was deleted", async () => {
+    const { asked, command } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Bell"));
+    await command("deleteObject").run();
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Bell" })).toBeNull());
+    await fireEvent.click(await sound("Horn"), { ctrlKey: true });
+    await type(number("Volume"), "50");
+    await waitFor(() => expect(asked("set")).toEqual([{ numbers: [1], volume: 50 }]));
+  });
+
+  it("have a value set when an undo took one of them away", async () => {
+    const { asked } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Horn"));
+    await fireEvent.click(await sound("Bell"), { ctrlKey: true });
+    // As an undo of adding it does.
+    await part("sounds").remove({ numbers: [2] });
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Bell" })).toBeNull());
+    await type(number("Volume"), "50");
+    await waitFor(() => expect(asked("set")).toEqual([{ numbers: [1], volume: 50 }]));
+  });
+
+  it("have the keys go to their list after a right click on one that is chosen", async () => {
+    showSounds([horn]);
+    const row = await sound("Horn");
+    await fireEvent.click(row);
+    // The press of a mouse button gives the row the focus in a browser.
+    row.focus();
+    await fireEvent.contextMenu(row);
+    await fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(contents()));
+  });
+
+  it("stay where they are scrolled to when a value is set, until one gets another name", async () => {
+    const many = Array.from({ length: 80 }, (_, at) => soundOf(at + 1, `Yes${at + 1}`));
+    const { asked, command } = showSounds(many);
+    await fireEvent.click(await sound("Yes1"));
+    contents().scrollTop = 1200;
+    await type(number("Volume"), "50");
+    // The page reads the sounds again after the edit.
+    await waitFor(() => expect(asked("list").length).toBe(2));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(contents().scrollTop).toBe(1200);
+
+    await command("rename").run();
+    flushSync();
+    expect(contents().scrollTop).toBeLessThan(50);
+  });
+
+  it("are chosen from the first to the last that are clicked with Shift", async () => {
+    const { command } = showSounds([horn, bell, soundOf(4, "Drum")]);
+    await fireEvent.click(await sound("Bell"), { shiftKey: true });
+    await fireEvent.click(await sound("Horn"), { shiftKey: true });
+    expect(chosen(contents())).toEqual(["Bell", "Drum", "Horn"]);
+
+    // Also from where the one clicked last is gone.
+    await fireEvent.click(await sound("Bell"));
+    await command("deleteObject").run();
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Bell" })).toBeNull());
+    await fireEvent.click(await sound("Drum"), { shiftKey: true });
+    await fireEvent.click(await sound("Horn"), { shiftKey: true });
+    expect(chosen(contents())).toEqual(["Drum", "Horn"]);
+  });
+
+  it("have their file shown on a stage that was filtered, and leave the filter when it finds that", async () => {
+    showSounds([horn, bell]);
+    await fileRow(/Hint/);
+    const filter = screen.getByRole<HTMLInputElement>("textbox", { name: "Filter the files" });
+    await fireEvent.input(filter, { target: { value: "gruntyes" } });
+    await waitFor(() => expect(screen.queryByRole("treeitem", { name: /Hint/ })).toBeNull());
+    await fireEvent.click(await sound("Bell"));
+    await fileRow("tone.wav");
+    await fireEvent.input(filter, { target: { value: "horn" } });
+    await fireEvent.click(await sound("Horn"));
+    await fileRow(/Horn\.flac/);
+    expect(filter.value).toBe("horn");
+  });
+
+  it("are places to go back to for as long as the map has them", async () => {
+    const { visited, command } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Bell"));
+    await command("deleteObject").run();
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Bell" })).toBeNull());
+    await fireEvent.click(await sound("Horn"));
+    expect(visited.map(({ name }) => name())).toEqual(["Bell", "Horn"]);
+    expect(visited.map(({ there }) => there?.())).toEqual([false, true]);
+  });
+
+  it("are gone to from another page, also when the filter does not find them", async () => {
+    const { showSound, visited } = showSounds([horn, bell]);
+    const filter = screen.getByRole("textbox", { name: "Filter the map's sounds" });
+    await fireEvent.input(filter, { target: { value: "horn" } });
+    await showSound(2);
+    await sound("Bell");
+    expect(chosen(contents())).toEqual(["Bell"]);
+    expect(visited.map(({ name }) => name())).toEqual(["Bell"]);
+    await showSound(9);
+    expect(chosen(contents())).toEqual(["Bell"]);
+  });
+
   it("have only a name and a file when they are music", async () => {
     showSounds([war]);
     await fireEvent.click(await sound("War"));
@@ -142,6 +244,20 @@ describe("deleting", () => {
     await fireEvent.click(dialog.getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(screen.queryByRole("option", { name: "Horn" })).toBeNull());
     expect(asked("remove")).toEqual([{ numbers: [1] }]);
+  });
+
+  it("asks nothing when the settings have it ask nothing", async () => {
+    settings.confirm = false;
+    try {
+      const users = [{ id: 1, name: "Melee Initialization", inText: false }];
+      const { asked, command } = showSounds([horn], { gg_snd_Horn: { users, emptied: [] } });
+      await fireEvent.click(await sound("Horn"));
+      await command("deleteObject").run();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(asked("remove")).toEqual([{ numbers: [1] }]);
+    } finally {
+      settings.confirm = true;
+    }
   });
 
   it("leaves the sounds of a map that is opened meanwhile alone", async () => {
@@ -232,6 +348,76 @@ describe("the files", () => {
     ]);
   });
 
+  it("are not chosen any more once they are gone, or have another name", async () => {
+    const page = showSounds([horn]);
+    page.chosen.push("war3mapImported\\voice.mp3");
+    await fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(chosen(files())).toEqual(["voice.mp3"]));
+    page.unimport("war3mapImported\\voice.mp3");
+    await waitFor(() => expect(screen.queryByRole("treeitem", { name: "voice.mp3" })).toBeNull());
+    values().getByText("Select a sound of the map, or a file to make one of.");
+    expect(page.command("useAsSound").ready?.()).toBe(false);
+    expect(page.command("playSound").ready?.()).toBe(false);
+    await fireEvent.click(await fileRow("tone.wav"), { ctrlKey: true });
+    await page.command("useAsSound").run();
+    expect(page.asked("add")).toEqual([{ paths: ["war3mapImported/tone.wav"], music: false }]);
+
+    await fireEvent.click(await fileRow("tone.wav"));
+    page.moveFile("war3mapImported\\tone.wav", "war3mapImported\\horn.wav");
+    await fileRow("horn.wav");
+    expect(page.command("useAsMusic").ready?.()).toBe(false);
+  });
+
+  it("have the name that the map has for them, once, whatever language they are for", async () => {
+    const page = showSounds([]);
+    const inFolder = (folder: string, name: string) => `${folder}.w3mod\\war3mapImported\\${name}`;
+    page.chosen.push(
+      inFolder("_DE", "tone.wav"),
+      inFolder("_Locales\\deDE", "Hello.wav"),
+      inFolder("_HD", "hello.wav"),
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Import" }));
+    await waitFor(() => expect(chosen(files()).length).toBe(2));
+    await page.command("useAsSound").run();
+    expect(page.asked("add")).toEqual([
+      { paths: ["war3mapImported/tone.wav", "war3mapImported/hello.wav"], music: false },
+    ]);
+  });
+
+  it("are chosen from the first to the last that are clicked with Shift", async () => {
+    showSounds([horn]);
+    await fireEvent.click(await fileRow(/Hint\.flac/), { shiftKey: true });
+    await fireEvent.click(await fileRow(/GruntYes1/), { shiftKey: true });
+    expect(chosen(files()).length).toBe(3);
+  });
+
+  it("have the keys go to their tree after a right click on one that is chosen", async () => {
+    showSounds([]);
+    const row = await fileRow(/Hint/);
+    await fireEvent.click(row);
+    row.focus();
+    await fireEvent.contextMenu(row);
+    await fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(files()));
+  });
+
+  it("become sounds without taking the user from what they chose meanwhile", async () => {
+    const page = showSounds([horn]);
+    await fireEvent.click(await fileRow(/Hint/));
+    const using = page.command("useAsSound").run();
+    await fireEvent.click(await sound("Horn"));
+    await using;
+    await sound("Hint");
+    expect(chosen(contents())).toEqual(["Horn"]);
+
+    page.chosen.push("war3mapImported\\voice.mp3");
+    const importing = page.command("importFiles").run();
+    await fireEvent.click(await sound("Hint"));
+    await importing;
+    expect(chosen(contents())).toEqual(["Hint"]);
+    expect(chosen(files())).toEqual([]);
+  });
+
   it("leave the keys of back and forward to the window", async () => {
     showSounds([]);
     await fileRow(/Hint\.flac/);
@@ -298,6 +484,57 @@ describe("playing", () => {
     await command("playSound").run();
     expect(audio.playing).toBe(false);
     await values().findByRole("button", { name: "Play" });
+  });
+
+  it("goes by a value that was set while its file was on the way", async () => {
+    const { command, core } = showSounds([horn]);
+    let arrive = () => {};
+    const file = new Promise<void>((done) => {
+      arrive = done;
+    });
+    vi.mocked(core.read).mockImplementation(async (_, use) => {
+      await file;
+      return use(new Uint8Array([1]));
+    });
+    await fireEvent.click(await sound("Horn"));
+    const starts = command("playSound").run();
+    await type(number("Volume"), "127");
+    await waitFor(() => expect(number("Volume").value).toBe("127"));
+    await new Promise((done) => setTimeout(done, 50));
+    arrive();
+    await starts;
+    expect(FakeAudio.last.volume).toBe(1);
+  });
+
+  it("starts the bar of the next sound at none", async () => {
+    const { command } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Horn"));
+    await command("playSound").run();
+    const first = FakeAudio.last;
+    first.currentTime = 3;
+    first.ontimeupdate?.();
+    await fireEvent.click(await sound("Bell"));
+    await command("playSound").run();
+    // The browser tells once more where one is that was paused.
+    first.ontimeupdate?.();
+    await waitFor(() => values().getByRole("button", { name: "Stop" }));
+    expect(document.querySelector<HTMLElement>("span.bg-accent")?.style.width).toBe("0%");
+  });
+
+  it("stops with a sound that an undo takes away, and when the map is read again", async () => {
+    const { command, open } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Horn"));
+    await command("playSound").run();
+    // As an undo of adding it does.
+    await part("sounds").remove({ numbers: [1] });
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Horn" })).toBeNull());
+    await waitFor(() => expect(FakeAudio.last.playing).toBe(false));
+
+    await fireEvent.click(await sound("Bell"));
+    await command("playSound").run();
+    expect(FakeAudio.last.playing).toBe(true);
+    open("A", true);
+    await waitFor(() => expect(FakeAudio.last.playing).toBe(false));
   });
 
   it("is of one at a time, and of a file as it is", async () => {

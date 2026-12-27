@@ -73,6 +73,7 @@ export function commandsOf(editor: ObjectEditor): Command[] {
       menu: "view.3",
       name: t("command.fieldIds"),
       keys: [],
+      once: true,
       run: () => {
         panel.showIds = !panel.showIds;
       },
@@ -90,6 +91,7 @@ export function commandsOf(editor: ObjectEditor): Command[] {
       menu: "view.3",
       name: t("command.changedOnly"),
       keys: [],
+      once: true,
       run: () => {
         panel.changedOnly = !panel.changedOnly;
       },

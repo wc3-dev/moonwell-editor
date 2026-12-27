@@ -142,10 +142,11 @@ export class FilesEditor {
 
   /** Goes to what names a file, where a page shows that; null when none does. */
   wayTo({ user, kind, id }: FileUse): (() => void) | null {
-    const { showObject, usedBy } = this.#shell;
+    const { showObject, showSound, usedBy } = this.#shell;
     if (user === "object" && kind && id && showObject) return () => showObject(kind, id);
     if ((user === "trigger" || user === "variable") && id && usedBy)
       return () => usedBy.show(Number(id));
+    if (user === "sound" && id && showSound) return () => showSound(Number(id));
     const page = pages[user];
     return page ? () => this.#shell.show(page) : null;
   }

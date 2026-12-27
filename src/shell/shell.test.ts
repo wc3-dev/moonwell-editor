@@ -354,6 +354,15 @@ describe("a page", () => {
     expect(showObject).toHaveBeenCalledWith("unit", "hfoo");
   });
 
+  it("goes to a sound on the page that has them, if there is one", async () => {
+    expect((await on(terrain)).showSound).toBeNull();
+    const showSound = vi.fn();
+    const shell = await on(terrain, { ...objects, showSound });
+    shell.showSound?.(3);
+    expect(shell.page?.name).toBe("Object Editor");
+    expect(showSound).toHaveBeenCalledWith(3);
+  });
+
   it("goes to a trigger that uses something on the map, on the page that has them", async () => {
     expect((await on(terrain)).usedBy).toBeNull();
     const usedBy = { find: vi.fn(async () => ({ users: [], emptied: [] })), show: vi.fn() };

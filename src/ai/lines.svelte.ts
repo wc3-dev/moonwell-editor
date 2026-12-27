@@ -1,5 +1,6 @@
 import { part } from "../bridge/index.ts";
 import { sendTyped } from "../controls/index.ts";
+import { settings } from "../settings/index.ts";
 import type { AiEditor } from "./editor.svelte.ts";
 import { type LineRow, rowsOf, textsOf } from "./rows.ts";
 import { followed, nothingSelected, type Selected } from "./selection.ts";
@@ -132,7 +133,7 @@ export class Lines {
     });
   }
 
-  /** Takes the lines selected away. Conditions that lines have are asked about first. */
+  /** Takes the lines selected away. Conditions that lines have are asked about first, unless the settings have it ask nothing. */
   readonly remove = (sure = false): Promise<void> => this.#inTurn(() => this.#remove(sure));
 
   async #remove(sure: boolean): Promise<void> {
@@ -140,7 +141,7 @@ export class Lines {
     const indexes = [...this.chosen];
     const [first] = indexes;
     if (!place || first === undefined) return;
-    here.deleting = !sure && this.usesOfChosen > 0;
+    here.deleting = !sure && settings.confirm && this.usesOfChosen > 0;
     if (here.deleting) return;
     if (await this.#change((id) => messages.remove({ id, place, indexes }))) {
       const next = Math.min(first, this.rows.length - 1);
