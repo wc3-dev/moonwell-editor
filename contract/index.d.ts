@@ -239,7 +239,7 @@ export type Bridge = {
       addVariable: { args: AddVariableArgs; answer: number };
       cards: { args: CategoryArgs; answer: CardView[] };
       catalog: { args: Record<string, never>; answer: CatalogView };
-      changeFunction: { args: ChangeFunctionArgs; answer: null };
+      changeFunction: { args: ChangeFunctionArgs; answer: string };
       choices: { args: FunctionArgs; answer: ParameterChoices };
       copyFunction: { args: FunctionArgs; answer: null };
       delete: { args: ItemArgs; answer: null };
@@ -250,7 +250,7 @@ export type Bridge = {
       fillFunction: { args: FillFunctionArgs; answer: null };
       meanings: { args: MeaningsArgs; answer: Meaning[] };
       move: { args: MoveItemArgs; answer: null };
-      moveFunction: { args: MoveFunctionArgs; answer: string };
+      moveFunction: { args: MoveFunctionArgs; answer: null };
       pasteFunction: { args: PasteFunctionArgs; answer: string };
       rename: { args: RenameItemArgs; answer: null };
       setCode: { args: SetCodeArgs; answer: null };
@@ -1764,15 +1764,15 @@ export type FunctionPlace = {
   parent?: string | null;
   /** The block's number; not looked at for the trigger's own list. */
   branch?: number;
-  /** Its place among those of its kind there; null for the last. */
-  index?: number | null;
+  /** The path of the function there that it goes before; null for the last. */
+  before?: string | null;
 };
 
 /** A function in a trigger. */
 export type FunctionView = {
   /** Its number, which it keeps as long as the map is open: through edits, moves and undo. One that is changed for another is new. */
   id: number;
-  /** Where it is in the trigger now, for the messages about it. */
+  /** What the messages about it call it, by its number: it is the same wherever edits and undo put the function. */
   path: string;
   /** Its name in the game's list. */
   name: string;
@@ -2349,7 +2349,7 @@ export type MoveFunctionArgs = {
   path: string;
   /** The id of the trigger it goes to, which can be the same. */
   target: number;
-  /** Where it goes there, counted without itself. */
+  /** Where it goes there. */
   place: FunctionPlace;
 };
 
@@ -2609,7 +2609,7 @@ export type ParameterKind = "preset" | "variable" | "function" | "value" | "none
 
 /** A parameter of a function. */
 export type ParameterView = {
-  /** Where it is in the trigger, for the messages about it. */
+  /** What the messages about it call it: the path of the function it is in, and its way in that. */
   path: string;
   /** What the sentence calls it (Time); empty for an array's index. */
   name: string;

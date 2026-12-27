@@ -116,7 +116,7 @@ public sealed class ShorthandTests
     {
         var path = _trial.AddFunction(_id, FunctionKind.Action, "DoNothing");
         var kill = Read(FunctionKind.Action, "kill triggering")[0];
-        _trial.Edit(edits => edits.ChangeFunction(_id, path, kill.Name, kill.Values, kill.Test));
+        path = _trial.Edit(edits => edits.ChangeFunction(_id, path, kill.Name, kill.Values, kill.Test));
         Assert.Equal("Kill Triggering unit", Shown(_trial.View(_id).Actions[^1]));
 
         var hero = Read(FunctionKind.Action, "if triggering hero")[0];

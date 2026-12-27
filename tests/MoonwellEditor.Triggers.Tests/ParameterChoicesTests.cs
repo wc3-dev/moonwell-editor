@@ -81,15 +81,14 @@ public sealed class ParameterChoicesTests
         var run = trial.AddFunction(id, FunctionKind.Action, "ConditionalTriggerExecute");
         var every = trial.AddFunction(id, FunctionKind.Event, "TriggerRegisterTimerEventPeriodic");
         var wait = trial.AddFunction(id, FunctionKind.Action, "TriggerSleepAction");
-        Assert.Equal(("0", "0", "2"), (run, every, wait));
 
         Assert.Equal(
             [
                 new Choice("gg_trg_Melee_Initialization", "Melee Initialization <gen>"),
                 new Choice("gg_trg_Untitled_Trigger_001", "Untitled Trigger 001 <gen>"),
             ],
-            trial.Choices(id, "1/p0").Variables);
-        var (inEvent, inAction) = (trial.Choices(id, "0/p0").Functions, trial.Choices(id, "2/p0").Functions);
+            trial.Choices(id, run + "/p0").Variables);
+        var (inEvent, inAction) = (trial.Choices(id, every + "/p0").Functions, trial.Choices(id, wait + "/p0").Functions);
         Assert.NotEmpty(inEvent);
         Assert.True(inEvent.Count < inAction.Count);
         Assert.Subset(inAction.ToHashSet(), inEvent.ToHashSet());

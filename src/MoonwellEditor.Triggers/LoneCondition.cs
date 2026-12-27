@@ -67,7 +67,7 @@ public static class LoneCondition
     /// <param name="catalog">The functions it can use.</param>
     /// <param name="names">How the map's objects are called.</param>
     public static FunctionView View(TriggerFunction condition, TriggerCatalog catalog, IMapNames names) =>
-        new ViewMaker(catalog, new TriggerState(), names).Function(condition, "0");
+        new ViewMaker(catalog, new TriggerState(), names).Function(condition);
 
     /// <summary>What a parameter can be set to.</summary>
     /// <param name="condition">The condition.</param>

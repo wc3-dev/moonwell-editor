@@ -52,7 +52,7 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
     /// <summary>A trigger, a script or a comment.</summary>
     public TriggerView Trigger(TriggerDefinition trigger)
     {
-        var functions = trigger.Functions.Select((function, index) => Function(function, $"{index}")).ToList();
+        var functions = trigger.Functions.Select(function => Function(function)).ToList();
         return new TriggerView(
             trigger.Id,
             Kinds.Of(trigger),
@@ -246,9 +246,10 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
 
     /// <summary>A function.</summary>
     /// <param name="function">The function.</param>
-    /// <param name="path">Where it is.</param>
-    public FunctionView Function(TriggerFunction function, string path)
+    /// <param name="path">The path of the parameter that it is in; null for one of a trigger's own, or in a block.</param>
+    public FunctionView Function(TriggerFunction function, string? path = null)
     {
+        path ??= function.Path();
         var kind = Kinds.Of(function.Type);
         var known = catalog.Function(kind, function.Name)
             ?? throw new InvalidDataException($"The game has no trigger function {function.Name}.");
@@ -276,9 +277,9 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
                 catalog.Label(block.Title),
                 block.Kind,
                 [
-                    .. function.ChildFunctions.Index()
-                        .Where(child => child.Item.Branch == block.Branch)
-                        .Select(child => Function(child.Item, $"{path}/c{child.Index}")),
+                    .. function.ChildFunctions
+                        .Where(child => child.Branch == block.Branch)
+                        .Select(child => Function(child)),
                 ]))]);
     }
 

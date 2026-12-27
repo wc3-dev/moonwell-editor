@@ -20,7 +20,7 @@ internal static class AtHand
             return [];
         }
 
-        var steps = path.Split('/');
+        var steps = Found.AtPlaces(trigger, path).Split('/');
         var own = steps.TakeWhile((step, at) => at == 0 || step[0] == 'c').Count();
         var names = InParameters(catalog, trigger, steps, own)
             .Concat(Around(trigger, string.Join('/', steps[..own]), found.Index));
@@ -39,8 +39,9 @@ internal static class AtHand
         var type = Kinds.Of(kind);
         var list = parent?.ChildFunctions ?? trigger.Functions;
         var beside = list.Where(each => parent == null ? each.Type == type : each.Branch == place.Branch).ToList();
-        var before = beside.Take(place.Index ?? beside.Count).Reverse().SelectMany(Left);
-        return Known(catalog, trigger, parent == null ? before : before.Concat(In(trigger, place.Parent!)));
+        var next = place.Before == null ? null : Found.In(trigger, place.Before).Function;
+        var before = beside.TakeWhile(each => each != next).Reverse().SelectMany(Left);
+        return Known(catalog, trigger, parent == null ? before : before.Concat(In(trigger, Found.AtPlaces(trigger, place.Parent!))));
     }
 
     // A condition such as "Units in region matching ..." goes over the units it is asked for, and "... and do Action" too.

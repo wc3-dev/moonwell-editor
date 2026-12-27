@@ -122,15 +122,66 @@ public sealed class FunctionEditTests
     {
         var trial = new Trial();
         var id = trial.Add(TriggerItemKind.Trigger);
-        trial.AddFunction(id, Action, "DoNothing");
-        trial.AddFunction(id, Action, "ReturnAction");
-        trial.AddFunction(id, Event, "MapInitializationEvent");
-        Assert.Equal("1", trial.AddFunction(id, Action, "CommentString", new FunctionPlace(Index: 0)));
+        var first = trial.AddFunction(id, Action, "DoNothing");
+        var last = trial.AddFunction(id, Action, "ReturnAction");
+        var @event = trial.AddFunction(id, Event, "MapInitializationEvent");
+        trial.AddFunction(id, Action, "CommentString", new FunctionPlace(Before: first));
 
-        Assert.Equal("2", trial.Edit(edits => edits.MoveFunction(id, "3", id, new FunctionPlace(Index: 1))));
+        trial.Edit(edits => edits.MoveFunction(id, last, id, new FunctionPlace(Before: first)));
 
         Assert.Equal(["CommentString", "ReturnAction", "DoNothing"], trial.Actions(id));
         Assert.Single(trial.View(id).Events);
+        Assert.Equal(
+            TriggersError.NotThere, trial.Refused(edits => edits.MoveFunction(id, last, id, new FunctionPlace(Before: @event))));
+    }
+
+    // The page shows an edit only once it is made, and the next one can be sent before that.
+    [InstallFact]
+    public void A_function_is_found_by_its_path_whatever_was_edited_since()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        trial.AddFunction(id, Action, "ReturnAction");
+        var loop = trial.AddFunction(id, Action, "ForLoopAMultiple");
+        trial.AddFunction(id, Action, "DoNothing", new FunctionPlace(loop));
+        trial.AddFunction(id, Action, "TriggerSleepAction", new FunctionPlace(loop));
+        var before = trial.Triggers.State;
+        var (first, inside) = (trial.View(id).Actions[0], trial.View(id).Actions[1].Blocks[0].Functions);
+
+        trial.Edit(edits => edits.DeleteFunction(id, inside[0].Path));
+        trial.Set(id, Trial.Parameters(inside[1])[0].Path, ParameterKind.Value, "9");
+        trial.Edit(edits => edits.DeleteFunction(id, first.Path));
+
+        Assert.Equal("Wait 9.00 seconds", Trial.Sentence(Assert.Single(Assert.Single(trial.View(id).Actions).Blocks[0].Functions)));
+
+        // One that has gone takes no other with it, and nothing goes before it.
+        Assert.All<Action<TriggerEdits>>(
+            [
+                edits => edits.DeleteFunction(id, first.Path),
+                edits => edits.EnableFunction(id, inside[0].Path, false),
+                edits => edits.MoveFunction(id, loop, id, new FunctionPlace(Before: first.Path)),
+                edits => edits.AddFunction(id, new FunctionPlace(loop, 0, first.Path), Action, "DoNothing"),
+            ],
+            make => Assert.Equal(TriggersError.NotThere, trial.Refused(make)));
+
+        trial.Triggers.State = before;
+        trial.Edit(edits => edits.DeleteFunction(id, inside[1].Path));
+        Assert.Equal(["ReturnAction", "ForLoopAMultiple"], trial.Actions(id));
+        Assert.Equal("DoNothing", Assert.Single(trial.View(id).Actions[1].Blocks[0].Functions).Name);
+    }
+
+    [InstallFact]
+    public void A_function_that_goes_before_itself_stays()
+    {
+        var trial = new Trial();
+        var id = trial.Add(TriggerItemKind.Trigger);
+        var first = trial.AddFunction(id, Action, "DoNothing");
+        trial.AddFunction(id, Action, "ReturnAction");
+        var before = trial.Triggers.State;
+
+        trial.Edit(edits => edits.MoveFunction(id, first, id, new FunctionPlace(Before: first)));
+
+        Assert.Same(before, trial.Triggers.State);
     }
 
     [InstallFact]
@@ -142,16 +193,13 @@ public sealed class FunctionEditTests
         var parent = trial.AddFunction(id, Action, "IfThenElseMultiple");
         trial.AddFunction(id, Action, "ReturnAction", new FunctionPlace(parent, 2));
 
-        // The function goes before what it moves into, whose path is then another one.
-        var moved = trial.Edit(edits => edits.MoveFunction(id, first, id, new FunctionPlace(parent, 1)));
+        trial.Edit(edits => edits.MoveFunction(id, first, id, new FunctionPlace(parent, 1)));
 
-        Assert.Equal("0/c0", moved);
         var blocks = Assert.Single(trial.View(id).Actions).Blocks;
         Assert.Equal(["DoNothing", "ReturnAction"], blocks.Skip(1).Select(block => Assert.Single(block.Functions).Name));
 
-        moved = trial.Edit(edits => edits.MoveFunction(id, moved, id, new FunctionPlace()));
+        trial.Edit(edits => edits.MoveFunction(id, first, id, new FunctionPlace()));
 
-        Assert.Equal("1", moved);
         Assert.Equal(["IfThenElseMultiple", "DoNothing"], trial.Actions(id));
         Assert.Null(trial.Written(id).Functions[1].Branch);
     }
@@ -217,9 +265,9 @@ public sealed class FunctionEditTests
         var from = trial.Add(TriggerItemKind.Trigger);
         var to = trial.Add(TriggerItemKind.Trigger);
         var wait = trial.AddFunction(from, Action, "TriggerSleepAction");
-        trial.AddFunction(to, Action, "DoNothing");
+        var other = trial.AddFunction(to, Action, "DoNothing");
 
-        trial.Edit(edits => edits.MoveFunction(from, wait, to, new FunctionPlace(Index: 0)));
+        trial.Edit(edits => edits.MoveFunction(from, wait, to, new FunctionPlace(Before: other)));
 
         Assert.Empty(trial.Actions(from));
         Assert.Equal(["TriggerSleepAction", "DoNothing"], trial.Actions(to));
@@ -251,7 +299,7 @@ public sealed class FunctionEditTests
         var parent = trial.AddFunction(id, Action, "IfThenElseMultiple");
         var child = trial.AddFunction(id, Action, "DoNothing", new FunctionPlace(parent, 2));
 
-        trial.Edit(edits => edits.ChangeFunction(id, child, "TriggerSleepAction"));
+        child = trial.Edit(edits => edits.ChangeFunction(id, child, "TriggerSleepAction"));
         trial.Edit(edits => edits.EnableFunction(id, child, false));
 
         var function = Assert.Single(trial.View(id).Actions[0].Blocks[2].Functions);
