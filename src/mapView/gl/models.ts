@@ -26,7 +26,15 @@ import type { Casting } from "./castPass.ts";
 import { cliffNormals, hardEdged } from "./cliffNormals.ts";
 import { CopySheet, type Room } from "./copies.ts";
 import { radiiOf } from "./culling.ts";
-import { type Blending, blendingOf, dressed, isMoving, pickedOf, reachOf } from "./dressed.ts";
+import {
+  type Blending,
+  blendingOf,
+  dressed,
+  isMoving,
+  pickedOf,
+  type Reach,
+  reachOf,
+} from "./dressed.ts";
 import type { Land } from "./land.ts";
 import type { Lighting } from "./lighting.ts";
 import type { ModelKit } from "./modelKit.ts";
@@ -59,8 +67,8 @@ type Loaded = {
   picked: readonly (Drawn | DrawnEmitter)[];
   /** Whether it is another from moment to moment. */
   moves: boolean;
-  /** How far the model reaches from its place. */
-  reach: number;
+  /** How far the model and its particles reach from its place. */
+  reach: Reach;
   /** What its copies are, and how far each of them reaches. */
   sheet: CopySheet;
   radii: Float32Array;
@@ -288,8 +296,9 @@ export class ModelLayer {
   }
 
   // How far a batch's copies reach. A cliff stands on the ground's relief, which its copy's place leaves out.
-  private radiiOf({ instances, count, cliff }: Batch, reach: number): Float32Array {
-    return radiiOf(instances, count, reach + (cliff ? this.land.reach : 0));
+  private radiiOf({ instances, count, cliff }: Batch, reach: Reach): Float32Array {
+    const { model, particles } = reach;
+    return radiiOf(instances, count, model + (cliff ? this.land.reach : 0), particles);
   }
 
   private forget(batch: Batch): void {

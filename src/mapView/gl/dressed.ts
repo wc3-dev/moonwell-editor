@@ -67,10 +67,15 @@ export function isMoving({ animation, loop }: StoredModel["model"], drawn: Dress
   );
 }
 
-/** How far a model reaches from its place, its particles too. */
-export function reachOf({ geosets, emitters, animation }: StoredModel["model"]): number {
+/** How far a model reaches from its place, and its particles. */
+export type Reach = { model: number; particles: number };
+
+export function reachOf({ geosets, emitters, animation }: StoredModel["model"]): Reach {
   const positions = geosets.map((geoset) => geoset.positions);
-  return Math.max(modelReach(positions, animation), ...emitters.map(({ reach }) => reach));
+  return {
+    model: modelReach(positions, animation),
+    particles: Math.max(0, ...emitters.map(({ reach }) => reach)),
+  };
 }
 
 function geosetOf(
