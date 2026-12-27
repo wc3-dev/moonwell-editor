@@ -142,6 +142,9 @@ describe("readModel", () => {
     ] as [string, number[]][]) {
       expect(whole(more).GlobalSequences).toEqual([500]);
     }
+    // Other nodes may hang on a ribbon, so one that can be read stays.
+    const [trail] = whole(["RIBB", [...le(ribbon.length + 4), ...ribbon]]).Nodes;
+    expect(trail?.Flags).toBe(0x4000);
   });
 
   it("throws for what is no model", () => {

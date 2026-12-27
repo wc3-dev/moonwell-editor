@@ -69,10 +69,15 @@ export type ParsedModel = {
 };
 
 /**
- * The chunks the view has no use for. war3-model cannot read some of them in some files: the cameras of LSwm's windmill and IOt0's
- * throne, a ribbon whose colour has keys, the pose of the bones and the file for the face in a file from before version 900.
+ * Whether the view has no use for a chunk that war3-model cannot read in some files: cameras (LSwm's windmill, IOt0's throne), and
+ * the pose of the bones, the file for the face and Reforged's effects in a file from before version 900. Nor for ribbons, but other
+ * nodes hang on those of some models (the spirit of vengeance), so only those go whose colour has keys.
  */
-const unused = ["CAMS", "RIBB", "BPOS", "FAFX"];
+function isUnused(tag: string, chunk: Uint8Array, version: number): boolean {
+  if (tag === "CORN") return version < 900;
+  if (tag === "RIBB") return new TextDecoder("latin1").decode(chunk).includes("KRCO");
+  return ["CAMS", "BPOS", "FAFX"].includes(tag);
+}
 
 /**
  * An MDX file without the chunks that the view has no use for. No chunk is said to be longer than what is left of the file:
@@ -90,8 +95,7 @@ function trimmed(bytes: Uint8Array): ArrayBuffer {
     const size = Math.min(from.getUint32(at + 4, true), bytes.length - at - 8);
     const tag = String.fromCharCode(...bytes.subarray(at, at + 4));
     if (tag === "VERS" && size >= 4) version = from.getUint32(at + 8, true);
-    // An effect of Reforged in a file from before it, which war3-model refuses too.
-    if (!unused.includes(tag) && !(tag === "CORN" && version < 900)) {
+    if (!isUnused(tag, bytes.subarray(at + 8, at + 8 + size), version)) {
       out.set(bytes.subarray(at, at + 8 + size), length);
       to.setUint32(length + 4, size, true);
       length += 8 + size;
