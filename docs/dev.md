@@ -236,6 +236,7 @@ A map in Definitive Edition has a thousand megabytes of textures, and the user i
   them reaches it before `map.open`, and that waits until it is read.
 - **A texture comes in two parts.** With `side`, `/assets/file` leaves out the images of a DDS that are longer (`ShortDds`). The
   header stays as it was, so the page knows by the length what is missing. It shows what is there, and asks for the whole later.
+  The first image that is there has sides of whole blocks, or no graphics card would take it.
 - **Only what is asked for is unpacked** (`PackedFiles`). The game's storage has its files in pieces of 256 KB, each packed by
   itself. Where a file is, `Moonwell.GameData` knows but does not tell, so `PackedFiles` reads its private fields. A version of
   that package with other fields would only make the editor slow, as Moonwell then reads each file whole: a test fails on it.
@@ -348,7 +349,8 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
 - **Another part brings its files in through `ImportsPart`:** `Put`, `Move` and `Remove` take the edit that is being made, so one undo
   takes back both. It does not touch the list itself.
 - **`ReadImport` gives a file as it is now,** saved or not, on any thread. `GameAssets` reads the map's files that way, so an icon
-  shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`.
+  shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`. A picture of the map is found by a path with another
+  picture's extension too, as the game finds it.
 - **A path is refused when the game or Windows could not have it** (`ImportPath`), and so is one of the map's own names. World Editor
   takes `war3map.w3i` without a word.
 - A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes

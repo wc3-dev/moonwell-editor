@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Moonwell.GameData;
 
 namespace MoonwellEditor.Files.Game;
@@ -10,8 +9,8 @@ namespace MoonwellEditor.Files.Game;
 /// </summary>
 public sealed class GameAssets : IDisposable, IGameFiles
 {
-    // The icons decoded lately; the tree asks for the same few hundred again and again.
-    private const int IconsKept = 4000;
+    // The kinds of picture that a map can have in the place of each other.
+    private static readonly string[] Pictures = [".blp", ".dds", ".tga"];
 
     private readonly Func<IMapImports?> _map;
     private readonly TaskCompletionSource _first = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -28,7 +27,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
 
     // By mode and path as asked. Another map or install gets a new one, so an icon still being read for the old one is not
     // kept for it.
-    private volatile ConcurrentDictionary<string, byte[]?> _icons = NoIcons();
+    private volatile KeptIcons _icons = new();
 
     /// <summary>The assets, of no install yet.</summary>
     /// <param name="map">Gives the open map's files; it may be called on any thread.</param>
@@ -71,7 +70,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
             _lists.Clear();
         }
 
-        _icons = NoIcons();
+        _icons = new KeptIcons();
         _first.TrySetResult();
     }
 
@@ -82,7 +81,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
     public event Action<IReadOnlyList<string>>? FilesChanged;
 
     /// <summary>Forgets the icons read, for a map that was opened or read again.</summary>
-    public void MapChanged() => _icons = NoIcons();
+    public void MapChanged() => _icons = new KeptIcons();
 
     /// <summary>Says that files of the open map came, went or have something else in them.</summary>
     public void MapFilesChanged(IReadOnlyList<string> paths)
@@ -93,12 +92,12 @@ public sealed class GameAssets : IDisposable, IGameFiles
 
     /// <inheritdoc/>
     public byte[]? File(string path, GraphicsMode mode = GraphicsMode.De, string? tileset = null) =>
-        FromMap(path, mode) ?? Game.File(path, mode, tileset);
+        FromMap(path, mode).Bytes ?? Game.File(path, mode, tileset);
 
     /// <summary>
     /// The map's file of exactly that path; null when it has none. The one that a graphics mode shows in its place is another.
     /// </summary>
-    public byte[]? OfMap(string path) => FromMap([path]);
+    public byte[]? OfMap(string path) => FromMap([path]).Bytes;
 
     /// <summary>
     /// The same as <see cref="File"/>, but of a DDS only its header and those of its images that are no longer than
@@ -106,7 +105,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
     /// </summary>
     public byte[]? Short(string path, GraphicsMode mode, string? tileset, int side)
     {
-        if (FromMap(path, mode) is { } own)
+        if (FromMap(path, mode).Bytes is { } own)
         {
             return ShortDds.Of(own, side);
         }
@@ -116,13 +115,10 @@ public sealed class GameAssets : IDisposable, IGameFiles
 
     /// <inheritdoc/>
     public bool Has(string path, GraphicsMode mode, string? tileset = null) =>
-        FromMap(path, mode) != null || Game.Has(path, mode, tileset);
-
-    // The same, or a file only other modes have: the data gives the Priest an icon there, which a list shows in any mode.
-    private byte[]? FileOfAny(string path, GraphicsMode mode) => FromMap(path, mode) ?? _opened?.Files.Read(path, mode.Key());
+        FromMap(path, mode).Bytes != null || Game.Has(path, mode, tileset);
 
     /// <inheritdoc/>
-    public bool IsMaps(string path) => Enum.GetValues<GraphicsMode>().Any(mode => FromMap(path, mode) != null);
+    public bool IsMaps(string path) => Enum.GetValues<GraphicsMode>().Any(mode => FromMap(path, mode).Bytes != null);
 
     /// <inheritdoc/>
     public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode)
@@ -187,30 +183,32 @@ public sealed class GameAssets : IDisposable, IGameFiles
 
     /// <summary>An icon (any texture) as PNG, in a graphics mode; null when there is none or it cannot be decoded.</summary>
     public byte[]? Icon(string path, GraphicsMode mode = GraphicsMode.De) =>
-        IconOf(mode.Key() + "|" + path, () => FileOfAny(path, mode));
+        IconOf(mode.Key() + "|" + path, () =>
+        {
+            // Of the game's, also a file only other modes have: the data gives the Priest an icon there, which a list shows in any mode.
+            var (own, isSure) = FromMap(PicturesOf(path), mode);
+            return (own ?? _opened?.Files.Read(path, mode.Key()), isSure);
+        });
 
     /// <summary>The same of the map's file of exactly that path.</summary>
-    public byte[]? IconOfMap(string path) => IconOf("map|" + path, () => OfMap(path));
+    public byte[]? IconOfMap(string path) => IconOf("map|" + path, () => FromMap([path]));
 
-    private byte[]? IconOf(string key, Func<byte[]?> read)
+    private byte[]? IconOf(string key, Func<(byte[]? Bytes, bool IsSure)> read)
     {
         var icons = _icons;
-        if (icons.TryGetValue(key, out var known))
+        if (icons.TryGet(key, out var known))
         {
             return known;
         }
 
-        var image = read() is { } bytes ? Textures.Decode(bytes) : null;
+        var (bytes, isSure) = read();
+        var image = bytes == null ? null : Textures.Decode(bytes);
         var png = image == null ? null : Textures.Png(image);
-        if (_opened != null || png != null)
-        {
-            // A miss before the install is open is asked again later.
-            if (icons.Count >= IconsKept)
-            {
-                icons.Clear();
-            }
 
-            icons[key] = png;
+        // A miss before the install is open is asked again later, and so is what a file stood in for that another program held.
+        if (isSure && (_opened != null || png != null))
+        {
+            icons.Keep(key, png);
         }
 
         return png;
@@ -240,9 +238,10 @@ public sealed class GameAssets : IDisposable, IGameFiles
     // front, so that is asked for too, under the name the game's aliases give the plain one (Cliff0 is Cliff0Legacy).
     private static string? Stored(GameFiles files, string path, GraphicsMode mode, string? tileset)
     {
-        // Moonwell follows an alias only from the very name asked for, and the game's aliases of models end in .mdx.
+        // Moonwell follows an alias only from the very name asked for, and the game's aliases of models end in .mdx. Object data
+        // names one .mdl, or without an extension.
         var plain = files.Find(path, mode.Key(), strict: true)
-            ?? (Path.GetExtension(path).Equals(".mdl", StringComparison.OrdinalIgnoreCase)
+            ?? (Path.GetExtension(path).ToLowerInvariant() is ".mdl" or ""
                 ? files.Find(Path.ChangeExtension(path, ".mdx"), mode.Key(), strict: true)
                 : null);
         if (string.IsNullOrEmpty(tileset))
@@ -262,16 +261,20 @@ public sealed class GameAssets : IDisposable, IGameFiles
     private static bool IsClassics(string stored) =>
         !stored.Contains(":_DE.w3mod:", StringComparison.OrdinalIgnoreCase) && !stored.Contains(":_HD.w3mod:", StringComparison.OrdinalIgnoreCase);
 
-    private static ConcurrentDictionary<string, byte[]?> NoIcons() => new(StringComparer.OrdinalIgnoreCase);
-
     // The names a file of that path can have in the map. Object data names a model .mdl, or a unit's without an extension
-    // (units\human\Footman\Footman), and the map keeps an imported one as .mdx, as the game keeps its own.
+    // (units\human\Footman\Footman), and the map keeps an imported one as .mdx, as the game keeps its own. A picture can be of
+    // another kind than its name says.
     private static string[] NamesOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         "" => [path, .. NamesOf(path + ".mdl")],
         ".mdl" => [path, Path.ChangeExtension(path, ".mdx")],
+        ".blp" or ".dds" or ".tga" or ".tif" => PicturesOf(path),
         _ => [path],
     };
+
+    // The same for a picture, which a path without an extension can name too.
+    private static string[] PicturesOf(string path) =>
+        [.. Pictures.Select(extension => Path.ChangeExtension(path, extension)).Prepend(path).Distinct(StringComparer.OrdinalIgnoreCase)];
 
     // Where the map keeps the files it has for one graphics mode alone. Those go before the ones for all.
     private static string? FolderOf(GraphicsMode mode) => mode switch
@@ -282,19 +285,30 @@ public sealed class GameAssets : IDisposable, IGameFiles
     };
 
     // The map's own file of that path, with either slash (imports are named war3mapImported\x.blp and the like).
-    private byte[]? FromMap(string path, GraphicsMode mode)
-    {
-        var names = NamesOf(path);
-        return FromMap(FolderOf(mode) is { } folder ? names.Select(name => folder + name).Concat(names) : names);
-    }
+    private (byte[]? Bytes, bool IsSure) FromMap(string path, GraphicsMode mode) => FromMap(NamesOf(path), mode);
 
-    // The first of those paths that the map has a file at.
-    private byte[]? FromMap(IEnumerable<string> paths)
+    private (byte[]? Bytes, bool IsSure) FromMap(string[] names, GraphicsMode mode) =>
+        FromMap(FolderOf(mode) is { } folder ? names.Select(name => folder + name).Concat(names) : names);
+
+    // The first of those paths that the map has a file at. It is not sure where one before it could not be read: that may only be
+    // held by another program for now.
+    private (byte[]? Bytes, bool IsSure) FromMap(IEnumerable<string> paths)
     {
-        // An import there but not readable (a protected map's bogus entry) is as good as none: the game's is next.
-        return _map() is { } map
-            ? paths.Select(path => MissingFiles.OrNull(() => map.ReadImport(path))).FirstOrDefault(bytes => bytes != null)
-            : null;
+        var isSure = true;
+        if (_map() is { } map)
+        {
+            foreach (var path in paths)
+            {
+                // An import there but not readable (a protected map's bogus entry) is as good as none: the next is taken, or the game's.
+                isSure &= MissingFiles.TryRead(() => map.ReadImport(path), out var bytes);
+                if (bytes != null)
+                {
+                    return (bytes, isSure);
+                }
+            }
+        }
+
+        return (null, isSure);
     }
 
     // An install that is open: its files, and what unpacks them.

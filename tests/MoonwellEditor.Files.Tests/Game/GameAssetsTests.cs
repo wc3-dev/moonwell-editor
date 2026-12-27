@@ -78,6 +78,80 @@ public class GameAssetsTests
         }
     }
 
+    [Theory]
+    [InlineData("Ship.dds", "Ship.blp")]
+    [InlineData("Ship.tga", "Ship.blp")]
+    [InlineData("Ship.blp", "Ship.dds")]
+    [InlineData("Ship.dds", "Ship.tif")]
+    [InlineData(@"_HD.w3mod\Ship.dds", "Ship.blp")]
+    public void A_picture_of_the_map_is_found_by_the_name_of_another_kind(string file, string asked)
+    {
+        using var map = TempMap.Of(null);
+        Directory.CreateDirectory(Path.Combine(map.Map, "_HD.w3mod"));
+        File.WriteAllBytes(Path.Combine(map.Map, file), [1, 2, 3]);
+        using var assets = new GameAssets(() => MapFolder.Open(map.Map));
+
+        Assert.Equal([1, 2, 3], assets.File(asked, GraphicsMode.Hd));
+        Assert.Equal([1, 2, 3], assets.Short(asked, GraphicsMode.Hd, null, 256));
+        Assert.True(assets.IsMaps(asked));
+        Assert.Null(assets.OfMap(asked));
+    }
+
+    // A unit's model without an extension is no picture of the same name.
+    [Fact]
+    public void A_picture_is_not_taken_for_a_model()
+    {
+        using var map = TempMap.Of(null);
+        File.WriteAllBytes(Path.Combine(map.Map, "Ship.tga"), OnePixel);
+        using var assets = new GameAssets(() => MapFolder.Open(map.Map));
+
+        Assert.Null(assets.File("Ship"));
+        Assert.Null(assets.File("Ship.mdl"));
+        Assert.NotNull(assets.Icon("Ship"));
+    }
+
+    [InstallFact]
+    public void An_icon_that_another_program_had_open_is_read_later()
+    {
+        var map = new HeldImport("BTNShip.tga");
+        using var assets = new GameAssets(() => map);
+        assets.Use(Moonwell.GameData.GameFiles.Open(Moonwell.GameData.GameInstall.Find()!));
+
+        Assert.Null(assets.Icon("BTNShip.tga"));
+        Assert.Null(assets.IconOfMap("BTNShip.tga"));
+        map.Held = null;
+
+        Assert.NotNull(assets.Icon("BTNShip.tga"));
+        Assert.NotNull(assets.IconOfMap("BTNShip.tga"));
+    }
+
+    [Fact]
+    public void Another_file_of_the_map_stands_in_for_one_that_is_held()
+    {
+        using var assets = new GameAssets(() => new HeldImport(@"_HD.w3mod\BTNShip.tga"));
+
+        Assert.All(Enum.GetValues<GraphicsMode>(), mode => Assert.Equal(OnePixel, assets.File("BTNShip.tga", mode)));
+    }
+
+    // The files page asks for whole textures.
+    [Fact]
+    public void Icons_are_kept_by_the_room_they_take()
+    {
+        var icons = new KeptIcons(10_000);
+        icons.Keep("a", new byte[6_000]);
+        icons.Keep("none", null);
+        Assert.True(icons.TryGet("A", out var kept));
+        Assert.Equal(6_000, kept!.Length);
+        Assert.True(icons.TryGet("none", out var none));
+        Assert.Null(none);
+
+        icons.Keep("b", new byte[6_000]);
+        icons.Keep("large", new byte[10_001]);
+
+        Assert.False(icons.TryGet("a", out _));
+        Assert.False(icons.TryGet("large", out _));
+    }
+
     // The page of the map's files shows each of them, also one that a graphics mode has another in the place of.
     [Fact]
     public void A_file_of_the_map_is_found_by_its_own_path_whatever_the_mode_has_in_its_place()
@@ -130,6 +204,20 @@ public class GameAssetsTests
     [InstallTheory]
     [InlineData(@"units\undead\HeroLichCIN\HeroLichCIN.mdl")]
     [InlineData(@"units\undead\HeroLichCIN\HeroLichCIN.mdx")]
+    [InlineData(@"units\undead\HeroLichCIN\HeroLichCIN")]
     public void A_model_is_found_by_the_name_the_game_has_moved_it_from(string path) =>
         Assert.NotNull(TestGame.Files.File(path, GraphicsMode.Sd));
+
+    // A TGA.
+    private static readonly byte[] OnePixel = [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 8, 1, 2, 3, 255];
+
+    // A map with an icon for all modes, and one for Reforged when that is the one that another program has open.
+    private sealed class HeldImport(string held) : IMapImports
+    {
+        public string? Held { get; set; } = held;
+
+        public byte[]? ReadImport(string path) => path == Held ? throw new IOException("Another program has the file open.")
+            : path == "BTNShip.tga" ? OnePixel
+            : null;
+    }
 }

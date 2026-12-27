@@ -96,7 +96,7 @@ public static class FilePaths
         return extension switch
         {
             ".mdl" or ".mdx" => key[..^extension.Length] + Model,
-            ".blp" or ".dds" or ".tga" => key[..^extension.Length] + Picture,
+            ".blp" or ".dds" or ".tga" or ".tif" => key[..^extension.Length] + Picture,
             "" when kind != null => key + (kind == AssetKind.Model ? Model : Picture),
             _ => key,
         };
