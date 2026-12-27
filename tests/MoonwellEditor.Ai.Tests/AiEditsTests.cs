@@ -91,9 +91,24 @@ public sealed class AiEditsTests
     [Fact]
     public void A_hero_with_many_skills_learns_its_ultimate()
     {
-        var ai = AiEdits.Hero(_human with { Heroes = ["", "", ""] }, 0, "Hpal", ["A001", "A002", "A003", "A004", "AUlt"]);
+        var ai = AiEdits.Hero(_human with { Heroes = ["", "", ""] }, 0, "Hpal", new(["A001", "A002", "A003", "A004"], ["AUlt"]));
 
         Assert.Equal(["A001", "A002", "A003", "A001", "A002", "AUlt", "A003"], ai.Skills[AiEdits.SkillsAt(0, 0)].Take(7));
+    }
+
+    [Theory]
+    [InlineData("A,B,C", "", "A,B,C,A,B,C,A,B,C,A")]
+    [InlineData("A,B", "", "A,B,A,B,A,B,A,B,A,B")]
+    [InlineData("A,B", "U,V", "A,B,A,B,A,V,B,A,B,A")]
+    [InlineData("", "U", "U,U,U,U,U,U,U,U,U,U")]
+    [InlineData("", "", ",,,,,,,,,")]
+    public void A_hero_without_an_ultimate_or_with_two_learns_them_when_it_can(string normal, string ultimates, string learns)
+    {
+        var ai = AiEdits.Hero(_human, 0, "Hblm", new(Codes(normal), Codes(ultimates)));
+
+        Assert.Equal(learns.Split(','), ai.Skills[0].Select(code => code.TrimStart('0')));
+
+        static string[] Codes(string names) => [.. names.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(name => name.PadLeft(4, '0'))];
     }
 
     [Theory]
@@ -147,21 +162,21 @@ public sealed class AiEditsTests
     [Fact]
     public void A_new_hero_learns_its_skills_in_turn_and_its_ultimate_at_the_sixth_level()
     {
-        var ai = AiEdits.Hero(_human, 1, "Hblm", ["AHfs", "AHbn", "AHdr", "AHpx"]);
+        var ai = AiEdits.Hero(_human, 1, "Hblm", new(["AHfs", "AHbn", "AHdr"], ["AHpx"]));
 
         Assert.Equal(["Hpal", "Hblm", "Hmkg"], ai.Heroes);
         Assert.Equal(
             ["AHfs", "AHbn", "AHdr", "AHfs", "AHbn", "AHpx", "AHdr", "AHfs", "AHbn", "AHdr"], ai.Skills[AiEdits.SkillsAt(1, 2)]);
 
         // World Editor gives a new AI's heroes the same.
-        var paladin = AiEdits.Hero(AiEdits.Hero(_human, 0, "", []), 0, "Hpal", ["AHhb", "AHds", "AHad", "AHre"]);
+        var paladin = AiEdits.Hero(AiEdits.Hero(_human, 0, "", HeroAbilities.None), 0, "Hpal", new(["AHhb", "AHds", "AHad"], ["AHre"]));
         Assert.Equal(_human.Skills[0], paladin.Skills[0]);
     }
 
     [Fact]
     public void A_hero_that_is_there_already_changes_places()
     {
-        var ai = AiEdits.Hero(_human, 0, "Hmkg", []);
+        var ai = AiEdits.Hero(_human, 0, "Hmkg", HeroAbilities.None);
 
         Assert.Equal(["Hmkg", "Hamg", "Hpal"], ai.Heroes);
         Assert.Equal(_human.Skills[AiEdits.SkillsAt(2, 1)], ai.Skills[AiEdits.SkillsAt(0, 1)]);

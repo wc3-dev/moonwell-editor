@@ -28,7 +28,7 @@ internal sealed class AiViewMaker(AiData ai, TriggerCatalog catalog, ObjectsPart
             condition.Id, condition.Name, Asks(condition.Function), Whens().Count(when => when.Condition == condition.Id)))],
         [.. ai.Heroes.Select((hero, index) => new AiHeroView(
             hero,
-            Abilities(objects, hero),
+            HeroAbilities.Of(objects, hero).All,
             [.. Enumerable.Range(0, AiData.HeroCount).Select(place => ai.Skills[AiEdits.SkillsAt(index, place)])]))],
         [.. AiData.Orders.Zip(ai.Chances, (order, chance) => new AiOrderView(order, chance))],
         [.. ai.Builds.Zip(AiCounts.Of(ai), (build, count) => new AiBuildView(
@@ -59,17 +59,6 @@ internal sealed class AiViewMaker(AiData ai, TriggerCatalog catalog, ObjectsPart
     public ParameterChoices Choices(AiPlace place, int index, string path) =>
         LoneCondition.Choices(AiEdits.Asked(ai, place, index), path, catalog, _names);
 
-    /// <summary>What a hero can learn, its ultimate last; nothing when there is no such unit.</summary>
-    public static IReadOnlyList<string> Abilities(ObjectsPart objects, string hero)
-    {
-        const int UltimateLevel = 6;
-        var abilities = Value(ObjectKind.Unit, hero, "uhab").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return [.. abilities.OrderBy(ability => int.TryParse(Value(ObjectKind.Ability, ability, "arlv"), out var level) && level >= UltimateLevel)];
-
-        string Value(ObjectKind kind, string id, string field) =>
-            objects.Find(kind, id)?.Fields.FirstOrDefault(each => each.Id == field)?.Value ?? "";
-    }
-
     private IEnumerable<AiWhen> Whens() =>
     [
         .. ai.Builds.Select(line => line.When),
@@ -91,7 +80,7 @@ internal sealed class AiViewMaker(AiData ai, TriggerCatalog catalog, ObjectsPart
     {
         public IReadOnlyList<MapThing> Things => [];
 
-        public IReadOnlyDictionary<string, string> Known { get; } = AiObjectNames.Of(ai);
+        public IReadOnlyDictionary<string, string> Known { get; } = AiObjectNames.Of(ai, objects.StandardNameOf);
 
         public string? ObjectName(ObjectKind kind, string id) => objects.NameOf(kind, id) ?? Known.GetValueOrDefault(id);
 

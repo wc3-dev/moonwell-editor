@@ -114,6 +114,38 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     }
 
     /// <summary>
+    /// Whether the map has an imported file at a path, which can be moved, replaced or removed. One that came into the map's folder since
+    /// that was looked through is among them from now on.
+    /// </summary>
+    public bool Finds(string path)
+    {
+        var name = ImportPath.Normal(path);
+        return Files.ContainsKey(name) || (!ImportPath.IsOwn(name) && IsFoundOnDisk(name));
+    }
+
+    /// <summary>Why no file can be put at a path, be it in place of one that is there, for the user; null when one can.</summary>
+    public string? ProblemAt(string path)
+    {
+        var name = ImportPath.Normal(path);
+        return Files.TryGetValue(name, out var there)
+            ? map.Store.WriteProblem(there.Path)
+            : ImportPath.ProblemOf(name) ?? map.Store.WriteProblem(name);
+    }
+
+    /// <summary>
+    /// An imported file as it is now, for an edit that is made of what is in it; null when the map has none. One that is on disk is held
+    /// from then on: a save is refused once it is another one there (<see cref="OpenMap.Read"/>).
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public byte[]? ReadToEdit(string path)
+    {
+        var name = ImportPath.Normal(path);
+        return Files.TryGetValue(name, out var file) ? file.Content.InMapAt is { } there ? map.Read(there) : file.Content.Read()
+            : Current.Knows(name) ? null
+            : map.Read(name);
+    }
+
+    /// <summary>
     /// The imported files with an extension (<c>.wai</c>), by their paths, in order. Each has something that is another one once the
     /// file has something else in it, for what is kept of it.
     /// </summary>

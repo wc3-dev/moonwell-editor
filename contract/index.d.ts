@@ -863,7 +863,7 @@ export type AiHeroArgs = {
 export type AiHeroView = {
   /** Its type; empty for none. */
   code: string;
-  /** The abilities it can learn, for the page to choose from; the last is its ultimate. */
+  /** The abilities it can learn, for the page to choose from; its ultimate comes last. */
   abilities: string[];
   /** What it learns at each level when it is the first hero trained, the second and the third. */
   skills: string[][];
@@ -959,7 +959,7 @@ export type AiScriptView = {
   path: string;
   /** Whether it is the one made of the AI. */
   state: AiScriptState;
-  /** Why none can be made of the AI as it is now; null when one can. */
+  /** Why the AI as it is now can have none; null when it can. */
   problem: string | null;
 };
 
@@ -1475,7 +1475,7 @@ export type CloseShellArgs = {
   id: number;
 };
 
-/** What `ai.copy` and `ai.exportScript` take. The first saves an AI as it is now in another file, opens that and gives its id; the other gives the path of the script it wrote. Both give null when the user picks no file. */
+/** What `ai.copy` and `ai.exportScript` take. The first saves an AI as it is now in another file, opens that and gives its id; the other gives the path of the script it wrote. One for the map's own folder goes into the map, as an edit, and has its path there. Both give null when the user picks no file. */
 export type CopyAiArgs = {
   /** The AI. */
   id: string;

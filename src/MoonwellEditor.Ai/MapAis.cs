@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
@@ -9,7 +10,7 @@ namespace MoonwellEditor.Ai;
 
 /// <summary>
 /// The AIs in the open map: each is an imported <c>.wai</c>, and beside it is the script made from it, which a trigger starts. The
-/// script follows every edit, but for one that somebody has written otherwise.
+/// script follows every edit, but for one that somebody has written otherwise, or that nobody knows where it is from.
 /// </summary>
 /// <param name="map">The open map.</param>
 /// <param name="functions">The functions an AI's conditions can have.</param>
@@ -21,15 +22,24 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
     private IReadOnlyDictionary<string, MapAi> _all = new Dictionary<string, MapAi>();
     private int? _version;
 
+    // The scripts that were made of an AI while the map is open, by what they say (KeyOf). Any other beside an AI that none can be made
+    // of may be somebody's own.
+    private readonly HashSet<string> _made = [];
+
     /// <summary>All of them, by their paths.</summary>
     public IReadOnlyDictionary<string, MapAi> All
     {
         get
         {
-            if (_version != map.ImportsVersion)
+            var missed = _all.Values.Where(ai => ai.Missed).ToList();
+            if (_version != map.ImportsVersion || missed.Count > 0)
             {
                 _all = ReadAll();
                 _version = map.ImportsVersion;
+                if (missed.Exists(ai => _all.GetValueOrDefault(ai.Path)?.Missed != true))
+                {
+                    map.Found(map.Part<AiPart>());
+                }
             }
 
             return _all;
@@ -46,48 +56,102 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
     /// <param name="ai">The AI.</param>
     /// <param name="make">Makes the AI as it is afterwards.</param>
     /// <exception cref="RefusedException">
-    /// <see cref="AiError.AiUnreadable"/>, <see cref="ImportsError.ListFile"/>, or what <paramref name="make"/> refuses.
+    /// <see cref="AiError.AiUnreadable"/>, <see cref="MapError.ChangedOnDisk"/>, <see cref="ImportsError.ListFile"/>, or what
+    /// <paramref name="make"/> refuses.
     /// </exception>
     public void Edit(IMapPart part, MapAi ai, Func<AiData, AiData> make)
     {
         var before = ai.Need();
         var after = make(before);
-        var bytes = AiFile.Write(after);
-        if (bytes.AsSpan().SequenceEqual(AiFile.Write(before)))
+        var (was, bytes) = (AiFile.Write(before), AiFile.Write(after));
+        if (bytes.AsSpan().SequenceEqual(was))
         {
             return;
         }
 
-        var follows = ScriptOf(ai).State != AiScriptState.Other;
+        // The edit is made of what was read, which another program may have changed since. One that did not is held from now on.
+        if ((MissingFiles.TryRead(() => Imports.ReadImport(ai.Path), out var now) && !now.AsSpan().SequenceEqual(was))
+            || !Imports.ReadToEdit(ai.Path).AsSpan().SequenceEqual(was))
+        {
+            throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("ai.changedOnDisk", ("name", ai.Path)));
+        }
+
+        var follows = Follows(ai);
         map.Do(part, edit =>
         {
             Imports.Put(edit, ai.Path, bytes, replace: true);
-            if (follows && Made(after).Script is { } script)
+            if (follows && MadeFor(ai.Path, after).Script is { } script)
             {
-                Imports.Put(edit, ScriptPath(ai.Path), script, replace: true);
+                // Whether it follows was decided by the one that is there now.
+                Imports.ReadToEdit(ScriptPath(ai.Path));
+                PutScript(edit, ai.Path, script);
             }
         });
+    }
+
+    /// <summary>
+    /// Gives the path in the map of an AI in its folder. One that came there since the map was opened is among the map's from now on. One
+    /// that the user took out, and that is there until a save, is put in again, as an edit.
+    /// </summary>
+    /// <param name="part">The part that makes the edit.</param>
+    /// <param name="path">Its path in the map.</param>
+    /// <param name="file">Its full path.</param>
+    /// <exception cref="RefusedException">
+    /// <see cref="AiError.AiUnreadable"/>, <see cref="MapError.OutsideFile"/>, or what <see cref="Add"/> refuses.
+    /// </exception>
+    public string Open(IMapPart part, string path, string file)
+    {
+        // The map's list can have named it before it was there.
+        _version = null;
+        return Imports.Finds(path) && All.GetValueOrDefault(ImportPath.Normal(path)) is { } there
+            ? there.Path
+            : Add(part, AiPart.Read(OutsideFiles.ReadNow(file), functions.Need()), path, replace: false);
     }
 
     /// <summary>Puts an AI into the map, with its script when one can be made, and gives its path.</summary>
     /// <param name="part">The part that makes the edit.</param>
     /// <param name="ai">The AI.</param>
     /// <param name="path">Its path in the map; <c>.wai</c> is added to one without.</param>
-    /// <param name="replace">Whether it may take the place of files that are there.</param>
+    /// <param name="replace">
+    /// Whether it may take the place of files that are there, the script among them: that goes also when none can be made of this AI.
+    /// </param>
     /// <exception cref="RefusedException">
     /// <see cref="ImportsError.PathTaken"/>, <see cref="ImportsError.BadPath"/> or <see cref="ImportsError.ListFile"/>.
     /// </exception>
     public string Add(IMapPart part, AiData ai, string path, bool replace)
     {
-        var there = "";
-        map.Do(part, edit =>
+        var to = WithExtension(path);
+        if (!replace && Imports.Finds(ScriptPath(to)))
         {
-            there = Imports.Put(edit, WithExtension(path), AiFile.Write(ai), replace);
-            if (Made(ai).Script is { } script)
-            {
-                Imports.Put(edit, ScriptPath(there), script, replace);
-            }
-        });
+            throw new RefusedException(ImportsError.PathTaken, Texts.Get("imports.taken", ("path", ScriptPath(to))));
+        }
+
+        return Put(part, ai, to, replace, withScript: true);
+    }
+
+    /// <summary>
+    /// Puts an AI into the map in place of the one that is there, if any, and gives its path. The script does as in an edit: one that is
+    /// not the editor's stays.
+    /// </summary>
+    /// <param name="part">The part that makes the edit.</param>
+    /// <param name="ai">The AI.</param>
+    /// <param name="path">Its path in the map; <c>.wai</c> is added to one without.</param>
+    /// <exception cref="RefusedException"><see cref="ImportsError.BadPath"/> or <see cref="ImportsError.ListFile"/>.</exception>
+    public string Save(IMapPart part, AiData ai, string path)
+    {
+        var to = WithExtension(path);
+        var withScript = Imports.Finds(to) && All.GetValueOrDefault(ImportPath.Normal(to)) is { } there
+            ? Follows(there)
+            : !Imports.Finds(ScriptPath(to));
+        return Put(part, ai, to, replace: true, withScript);
+    }
+
+    /// <summary>Puts a file into the map that is only made from an AI, in place of one that is there, and gives its path.</summary>
+    /// <exception cref="RefusedException"><see cref="ImportsError.BadPath"/> or <see cref="ImportsError.ListFile"/>.</exception>
+    public string Put(IMapPart part, string path, byte[] bytes)
+    {
+        var there = "";
+        map.Do(part, edit => there = Put(edit, path, bytes));
         return there;
     }
 
@@ -117,39 +181,68 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
     public void WriteScript(IMapPart part, MapAi ai)
     {
         var script = AiPart.ScriptOf(ai.Need(), functions);
-        map.Do(part, edit => Imports.Put(edit, ScriptPath(ai.Path), script, replace: true));
+        map.Do(part, edit => PutScript(edit, ai.Path, script));
     }
 
     /// <summary>What there is to say of the script of one.</summary>
     /// <exception cref="RefusedException"><see cref="AiError.AiUnreadable"/>.</exception>
     public AiScriptView ScriptOf(MapAi ai)
     {
-        var path = ScriptPath(ai.Path);
-        var there = Imports.ReadImport(path);
-        var (made, problem) = Made(ai.Need());
-        var state = there == null ? AiScriptState.None
-            : made == null ? AiScriptState.Old
-            : IsSame(made, there) ? AiScriptState.Made
-            : AiScriptState.Other;
-        return new AiScriptView(path, state, problem);
+        var (_, problem) = MadeFor(ai.Path, ai.Need());
+        return new AiScriptView(ScriptPath(ai.Path), StateOf(ai), problem);
     }
+
+    /// <summary>
+    /// The map takes the place of another one in the editor, which was the same: the scripts that were made in that are the editor's here.
+    /// </summary>
+    public void TakeOver(MapAis from) => _made.UnionWith(from._made);
 
     private static string ScriptPath(string path) => Path.ChangeExtension(path, Script);
 
     private static string WithExtension(string path) =>
         path.TrimEnd().EndsWith(AiFile.Extension, StringComparison.OrdinalIgnoreCase) ? path : path.TrimEnd() + AiFile.Extension;
 
-    // World Editor of old wrote a date and a number of its own into the comments.
-    private static bool IsSame(byte[] one, byte[] other)
+    // The same for scripts that do the same. World Editor of old wrote a date and a number of its own into the comments.
+    private static string KeyOf(byte[] script)
     {
-        return Lines(one).SequenceEqual(Lines(other));
-
-        static IEnumerable<string> Lines(byte[] script) => Encoding.Latin1.GetString(script).Split('\n')
+        var lines = Encoding.Latin1.GetString(script).Split('\n')
             .Select(line => line.TrimEnd('\r')).Where(line => !line.StartsWith("//", StringComparison.Ordinal));
+        return Convert.ToHexString(SHA256.HashData(Encoding.Latin1.GetBytes(string.Join('\n', lines))));
     }
 
     private IReadOnlyList<string> FilesOf(MapAi ai) =>
-        ScriptPath(ai.Path) is var script && Imports.Has(script) ? [ai.Path, script] : [ai.Path];
+        ScriptPath(ai.Path) is var script && Imports.Finds(script) ? [ai.Path, script] : [ai.Path];
+
+    // Whether another script takes the place of the one that is there, or of none.
+    private bool Follows(MapAi ai) => StateOf(ai) != AiScriptState.Other;
+
+    private AiScriptState StateOf(MapAi ai)
+    {
+        // Of one that cannot be read nobody knows whose it is.
+        if (!MissingFiles.TryRead(() => Imports.ReadImport(ScriptPath(ai.Path)), out var there))
+        {
+            return AiScriptState.Other;
+        }
+
+        if (there == null)
+        {
+            return AiScriptState.None;
+        }
+
+        var key = KeyOf(there);
+        if (ai.Now == null || Made(ai.Now).Script is not { } script)
+        {
+            return _made.Contains(key) ? AiScriptState.Old : AiScriptState.Other;
+        }
+
+        if (key != KeyOf(script))
+        {
+            return AiScriptState.Other;
+        }
+
+        _made.Add(key);
+        return AiScriptState.Made;
+    }
 
     // The script, or why there is none.
     private (byte[]? Script, string? Problem) Made(AiData ai)
@@ -164,19 +257,69 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
         }
     }
 
+    // The same of one beside an AI: a map from elsewhere can have the AI at a path that no new file can have.
+    private (byte[]? Script, string? Problem) MadeFor(string path, AiData ai)
+    {
+        var made = Made(ai);
+        return made.Script != null && Imports.ProblemAt(ScriptPath(path)) is { } problem ? (null, problem) : made;
+    }
+
+    private string Put(IMapPart part, AiData ai, string path, bool replace, bool withScript)
+    {
+        var there = "";
+        map.Do(part, edit =>
+        {
+            there = replace ? Put(edit, path, AiFile.Write(ai)) : Imports.Put(edit, path, AiFile.Write(ai));
+            if (withScript && MadeFor(there, ai).Script is { } script)
+            {
+                PutScript(edit, there, script);
+            }
+            else if (withScript && Imports.Finds(ScriptPath(there)))
+            {
+                // It is another AI's.
+                Imports.Remove(edit, [ScriptPath(there)]);
+            }
+        });
+        return there;
+    }
+
+    private string Put(Edit edit, string path, byte[] bytes)
+    {
+        // One that came into the folder since it was looked through gives way too.
+        Imports.Finds(path);
+        return Imports.Put(edit, path, bytes, replace: true);
+    }
+
+    private void PutScript(Edit edit, string path, byte[] script)
+    {
+        Put(edit, ScriptPath(path), script);
+        _made.Add(KeyOf(script));
+    }
+
     // What has not changed since is not read again.
     private Dictionary<string, MapAi> ReadAll()
     {
         var all = new Dictionary<string, MapAi>(StringComparer.OrdinalIgnoreCase);
         foreach (var (path, content) in Imports.With(AiFile.Extension))
         {
-            if (_all.GetValueOrDefault(path) is { } known && known.Content == content)
+            if (_all.GetValueOrDefault(path) is { Missed: false } known && known.Content == content)
             {
-                all[path] = known;
+                // It can have another path, be it only by its capital letters.
+                all[path] = known with { Path = path };
+                continue;
             }
-            else if (Imports.ReadImport(path) is { } bytes)
+
+            try
             {
-                all[path] = Read(path, content, bytes);
+                if (Imports.ReadImport(path) is { } bytes)
+                {
+                    all[path] = Read(path, content, bytes);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or MapArchiveException)
+            {
+                // Another program can have it just now. What is damaged in an archive stays so.
+                all[path] = new MapAi(path, content, null, exception.Message) { Missed = exception is not MapArchiveException };
             }
         }
 
@@ -203,6 +346,9 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
 /// <param name="Unreadable">Why it cannot be read, for the user.</param>
 internal sealed record MapAi(string Path, object Content, AiData? Now, string? Unreadable)
 {
+    /// <summary>Whether it could not be read when it was last asked for, and may be the next time.</summary>
+    public bool Missed { get; init; }
+
     /// <summary>The AI.</summary>
     /// <exception cref="RefusedException"><see cref="AiError.AiUnreadable"/>.</exception>
     public AiData Need() => Now ?? throw new RefusedException(AiError.AiUnreadable, Unreadable!);

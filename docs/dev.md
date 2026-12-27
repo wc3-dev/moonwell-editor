@@ -163,7 +163,8 @@ Whoever can do without a file that cannot be read asks by `MissingFiles.OrNull`,
 save replaces a damaged file of an archive and takes it away, without its bytes (`SaveFiles.IsDamaged`); only the backup has it then.
 
 A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`). They are written before the map's own, each through a
-temporary file, and refuse the save as well when they changed on disk.
+temporary file, and refuse the save as well when they changed on disk. What such a file has on disk is held only once something could be made
+of it (`OutsideFiles.ReadAgain`). A map that is read again or saved as another one keeps them open (`IMapPart.KeepOpen`).
 
 A folder's save that fails part way leaves some files written, and the user may undo what is in them. So a part compares what it
 puts with the disk (`SaveFiles.Before`), never only with what it saved last. While `OpenMap.PartlySaved` says that one failed,
@@ -612,10 +613,13 @@ game runs.
 - `AiFile` reads and writes a `.wai`. `AiData` is all that it holds, and what the editor does not edit stays in it, so a file that is
   read and written is the same to the last byte.
 - `AiEdits` has every edit, from one `AiData` to the next. `AiPart` holds the AIs with the open map. Those in files the map's save
-  writes too. To open or to close a file is no edit, but to close one without its changes is, so undo brings them back.
-- `MapAis` has those in the map. Each is an imported file, so `ImportsPart` holds it, and an edit puts another in its place. Beside it is
+  writes too. To open or to close a file is no edit, but to close one without its changes is, so undo brings them back. What is in the
+  folder of the map is never one of those: it goes into the map, a script that is exported there too.
+- `MapAis` has those in the map. Each is an imported file, so `ImportsPart` holds it, and an edit puts another in its place. An edit is made
+  of what was read, so it is refused once the file is another one on disk (`ImportsPart.ReadToEdit`). Beside the AI is
   its script, which follows every edit in the same step. A script that is not the one made of its AI is somebody's own: edits leave it
-  until the user has it made anew (`AiScriptState`).
+  until the user has it made anew (`AiScriptState`). While none can be made of the AI, only a script that was made since the map was
+  opened is known to be the editor's.
 - **Nothing starts an AI by itself,** as in World Editor. A trigger does, with the path of its script, and the trigger editor offers those
   of the map (`ParameterChoices.Files`).
 - **A condition is a function as in a map's triggers** (`LoneCondition`). It takes the functions of the game's `AIEditorData.txt` and

@@ -13,9 +13,10 @@ internal sealed class AiLines
     /// <summary>Adds a line, or several.</summary>
     public void Add(string lines)
     {
-        foreach (var line in lines.AsSpan().EnumerateLines())
+        // A name can have other signs in it that .NET takes for the end of a line, and the game does not.
+        foreach (var line in lines.Split('\n'))
         {
-            _text.Append(line).Append("\r\n");
+            _text.Append(line.EndsWith('\r') ? line[..^1] : line).Append("\r\n");
         }
     }
 
