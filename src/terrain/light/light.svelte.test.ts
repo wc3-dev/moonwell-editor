@@ -4,8 +4,8 @@ import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LightQuality, LightsView, LightView } from "../../bridge/index.ts";
 import { answered, refused } from "../../bridge/testing.ts";
+import { commandsOf } from "../commands.ts";
 import { areas, type Desk, type Given, openTerrain, showAreas } from "../desk.svelte.testing.ts";
-import { commandsOf } from "../index.ts";
 
 let desk: Desk;
 beforeEach(() => {

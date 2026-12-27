@@ -24,6 +24,10 @@ export type Line = { key: string; depth: number } & (
   | { what: "table"; table: TableMark; name: string }
 );
 
+type Numbered = { number: number; name: string };
+
+const lineOf = (kind: string, number: number) => ({ key: `${kind} ${number}`, depth: 1 });
+
 const kinds: readonly ThingKind[] = ["startLocation", "unit", "item", "destructable", "doodad"];
 
 /** All that the map has to pick from: the placed things by their kind and type, the regions and cameras, and the tables. */
@@ -44,68 +48,72 @@ export class MapContents {
   /** Anew only when things came, went or changed type. */
   readonly groups: Groups = $derived.by(() => groupsOf(this.#editor.drawn.roster.values()));
 
+  readonly #sought = $derived(this.filter.trim().toLowerCase());
+
   readonly lines: readonly Line[] = $derived.by(() => {
     const { scene } = this.#editor.drawn;
-    const sought = this.filter.trim().toLowerCase();
-    const found = (...names: string[]) =>
-      sought === "" || names.some((name) => name.toLowerCase().includes(sought));
-    const lines: Line[] = [];
-
-    const add = (of: Heading, count: number, under: () => Line[]) => {
-      // One of a table is there to make the first with.
-      const always = sought === "" && (of === "itemTable" || of === "randomGroup");
-      if (count === 0 && !always) return;
-      // What is sought for shows, whatever is closed.
-      const open = sought !== "" || !this.#closed.has(of);
-      lines.push({ key: of, depth: 0, what: "heading", of, count, open });
-      if (open) lines.push(...under());
-    };
-
-    for (const kind of kinds) {
-      const types = (this.groups.get(kind) ?? []).filter(({ name, typeId }) =>
-        found(name, typeId, thingLooks[kind].name),
-      );
-      const count = types.reduce((sum, { numbers }) => sum + numbers.length, 0);
-      add(kind, count, () =>
-        // There is only one type of start location.
-        kind === "startLocation"
-          ? types.flatMap(({ numbers }) => numbers.map((number) => thingLine(number, 1)))
-          : types.flatMap((type) => this.#typeLines(type)),
-      );
-    }
-    for (const [kind, marks] of [
-      ["region", scene?.regions ?? []],
-      ["camera", scene?.cameras ?? []],
-    ] as const) {
-      const shown = marks.filter(({ name }) => found(name));
-      add(kind, shown.length, () =>
-        shown.map(({ number, name }) => ({
-          key: `${kind} ${number}`,
-          depth: 1,
-          what: "mark",
-          mark: { kind, number },
-          name,
-        })),
-      );
-    }
     const { now } = this.#editor.tables;
-    for (const [kind, tables] of [
-      ["itemTable", now?.items ?? []],
-      ["randomGroup", now?.groups ?? []],
-    ] as const) {
-      const shown = tables.filter(({ name }) => found(name));
-      add(kind, shown.length, () =>
-        shown.map(({ number, name }) => ({
-          key: `${kind} ${number}`,
-          depth: 1,
-          what: "table",
-          table: { kind, number },
-          name: name || `${number + 1}`,
-        })),
-      );
-    }
-    return lines;
+    return [
+      ...kinds.flatMap((kind) => this.#thingLines(kind)),
+      ...this.#markLines("region", scene?.regions ?? []),
+      ...this.#markLines("camera", scene?.cameras ?? []),
+      ...this.#tableLines("itemTable", now?.items ?? []),
+      ...this.#tableLines("randomGroup", now?.groups ?? []),
+    ];
   });
+
+  #finds(...names: string[]): boolean {
+    return names.some((name) => name.toLowerCase().includes(this.#sought));
+  }
+
+  // A heading with the lines under it, while it is open; nothing where there is nothing to count.
+  #under(of: Heading, count: number, lines: () => Line[]): Line[] {
+    const seeks = this.#sought !== "";
+    // One of a table is there to make the first with.
+    const always = !seeks && (of === "itemTable" || of === "randomGroup");
+    if (count === 0 && !always) return [];
+    // What is sought for shows, whatever is closed.
+    const open = seeks || !this.#closed.has(of);
+    const heading: Line = { key: of, depth: 0, what: "heading", of, count, open };
+    return open ? [heading, ...lines()] : [heading];
+  }
+
+  #thingLines(kind: ThingKind): Line[] {
+    const types = (this.groups.get(kind) ?? []).filter(({ name, typeId }) =>
+      this.#finds(name, typeId, thingLooks[kind].name),
+    );
+    const count = types.reduce((sum, { numbers }) => sum + numbers.length, 0);
+    return this.#under(kind, count, () =>
+      // There is only one type of start location.
+      kind === "startLocation"
+        ? types.flatMap(({ numbers }) => numbers.map((number) => thingLine(number, 1)))
+        : types.flatMap((type) => this.#typeLines(type)),
+    );
+  }
+
+  #markLines(kind: Mark["kind"], marks: readonly Numbered[]): Line[] {
+    const shown = marks.filter(({ name }) => this.#finds(name));
+    return this.#under(kind, shown.length, () =>
+      shown.map(({ number, name }) => ({
+        ...lineOf(kind, number),
+        what: "mark",
+        mark: { kind, number },
+        name,
+      })),
+    );
+  }
+
+  #tableLines(kind: TableKind, tables: readonly Numbered[]): Line[] {
+    const shown = tables.filter(({ name }) => this.#finds(name));
+    return this.#under(kind, shown.length, () =>
+      shown.map(({ number, name }) => ({
+        ...lineOf(kind, number),
+        what: "table",
+        table: { kind, number },
+        name: name || `${number + 1}`,
+      })),
+    );
+  }
 
   #typeLines({ kind, typeId, name, numbers }: TypeGroup): Line[] {
     const key = `${kind} ${typeId}`;

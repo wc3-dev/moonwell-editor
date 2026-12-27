@@ -1,5 +1,4 @@
 import {
-  errorText,
   FromMap,
   isRefusal,
   type LampView,
@@ -12,7 +11,7 @@ import {
   type SetLightPointArgs,
   type StockLight,
 } from "../../bridge/index.ts";
-import { type Shell, sendTyped, t } from "../../controls/index.ts";
+import { type Shell, sayWhy, sendTyped, t } from "../../controls/index.ts";
 import { Queue } from "../hands/queue.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { hourBetween } from "./values.ts";
@@ -43,7 +42,7 @@ let trails = 0;
  */
 export class LightTool {
   readonly #editor: Pick<TerrainEditor, "drawn" | "edit" | "mode" | "send" | "showHour">;
-  readonly #say: Shell["say"];
+  readonly #shell: Pick<Shell, "say">;
   readonly #lights;
   readonly #stock;
   #kind = $state.raw<LightKind>("terrain");
@@ -59,7 +58,7 @@ export class LightTool {
     shell: Pick<Shell, "map" | "say">,
   ) {
     this.#editor = editor;
-    this.#say = shell.say;
+    this.#shell = shell;
     // A light that is not the map's own is its tileset's, which another comes with a whole new scene.
     const version = () => `${shell.map?.state.parts.light?.version} ${editor.drawn.scenes}`;
     this.#lights = new FromMap(shell, version, messages.lights);
@@ -163,7 +162,7 @@ export class LightTool {
     this.#withFile("export", path, async () => {
       const { mode } = this.#editor;
       const to = await messages.export({ kind: this.kind, mode, path: path ?? null });
-      if (to !== null) this.#say(t("terrain.light.exported", { path: to }));
+      if (to !== null) this.#shell.say(t("terrain.light.exported", { path: to }));
     });
 
   /** Makes a point at an hour, with the value the line has there. */
@@ -286,7 +285,7 @@ export class LightTool {
       this.asks = null;
     } catch (error) {
       if (path === undefined && isRefusal(error, "noDialogs")) this.asks = what;
-      else this.#say(errorText(error), { warn: true });
+      else sayWhy(this.#shell, error);
     }
   }
 

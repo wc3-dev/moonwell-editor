@@ -6,7 +6,7 @@ import {
   regionAt,
   regionParts,
 } from "../../mapView/index.ts";
-import { type Box, regionsInBox, toggled } from "../choosing.ts";
+import { type Box, rectBetween, regionsInBox, toggled } from "../choosing.ts";
 import { circle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
 import { Boxing } from "./boxing.svelte.ts";
@@ -236,15 +236,8 @@ const drawn = { number: -1, color: 0xffffff };
 /** A region with other edges, whichever of two across from each other is the first. */
 const shapeOf = (
   { number, color }: Pick<RegionShape, "number" | "color">,
-  [x0, y0, x1, y1]: Edges,
-): RegionShape => ({
-  number,
-  color,
-  left: Math.min(x0, x1),
-  bottom: Math.min(y0, y1),
-  right: Math.max(x0, x1),
-  top: Math.max(y0, y1),
-});
+  edges: Edges,
+): RegionShape => ({ number, color, ...rectBetween(...edges) });
 
 /** An edge of a region, kept at least a cell to one side of the edge across from it when both would be one. */
 const apart = (across: number, edge: number, side: number): number =>

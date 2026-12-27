@@ -4,7 +4,14 @@
  * mouse. The left button is the tool's in hand (mouse.svelte.ts); another one and the keys move the view
  * (mapView/steering.ts), but for the arrows, which move the things chosen when there are any.
  */
-import { dialogOpen, Menu, type MenuItem, RightPress, type Shell, t } from "../controls/index.ts";
+import {
+  dialogOpen,
+  type OpenMenu,
+  PopMenu,
+  RightPress,
+  type Shell,
+  t,
+} from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { settings } from "../settings/index.ts";
 import Dialogs from "./dialogs/Dialogs.svelte";
@@ -31,7 +38,7 @@ const cursor = $derived.by(() => {
   return part ? "move" : editor.cursor;
 });
 
-let menu = $state.raw<{ items: MenuItem[]; at: { x: number; y: number } } | null>(null);
+let menu = $state.raw<OpenMenu | null>(null);
 
 // Only a touchpad's drags are with the right button.
 const right = new RightPress();
@@ -143,9 +150,5 @@ const room = $state({ width: 0, height: 0 });
   {/if}
 </div>
 
-{#if menu}
-  {#key menu}
-    <Menu label={t("terrain.group.select")} items={menu.items} at={menu.at} onclose={() => (menu = null)} />
-  {/key}
-{/if}
+<PopMenu label={t("terrain.group.select")} bind:menu />
 <Dialogs {editor} {lists} />

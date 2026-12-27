@@ -147,77 +147,105 @@ export class DrawnMap {
     this.#asking = null;
   }
 
+  // Has the view show what is wanted, one step after the other. Each says whether to go on: another map may be wanted by the
+  // time an answer is there.
   async #take(wanted: Wanted): Promise<void> {
-    const { map, mode, hour } = wanted;
-    const { info, state } = map;
-    const view = this.#view;
-    // Another map may be open by the time an answer is there.
-    const late = () => this.#wanted?.map.info !== info || this.#wanted.mode !== mode;
-    const lightsAt = (at: number) => messages.lights({ mode, hour: at });
-    const show = async (scene: Scene) => {
-      const files = { number: scene.ground };
-      const [ground, things, lights] = await Promise.all([
-        bytes("terrain", "ground", files),
-        bytes("terrain", "things", files),
-        hour === noon ? null : lightsAt(hour),
-      ]);
-      if (late()) return false;
-      view.show(info.path, scene, ground, readThings(things), info !== this.#read, lights);
-      this.#read = info;
-      this.graphics = view.graphics;
-      this.scenes++;
-      this.#cast++;
-      return true;
-    };
+    const taken = this.#isTaken(wanted) ? this.#taken : await this.#takeWhole(wanted);
+    if (!taken) return;
+    if (!(await this.#takeEdits(wanted, taken))) return;
+    if (!(await this.#takeObjects(wanted, taken))) return;
+    if (!(await this.#takeLight(wanted, taken))) return;
+    await this.#takePathing(wanted, taken);
+  }
 
-    let taken = this.#taken;
-    if (!taken || !this.#isTaken(wanted)) {
-      view.prepare(mode);
-      const scene = await messages.scene({ mode });
-      if (!(await show(scene))) return;
-      const files = wanted.files.length;
-      taken = { info, mode, number: scene.number, ...versions(state), hour, pathing: false, files };
-      this.#taken = taken;
-      this.ready = true;
-      this.#changes++;
-    }
+  #isLate({ map, mode }: Wanted): boolean {
+    return this.#wanted?.map.info !== map.info || this.#wanted.mode !== mode;
+  }
 
-    const now = versions(state);
-    if (taken.terrain !== now.terrain) {
-      const changes = await messages.changes({ since: taken.number, mode });
-      if (changes.scene) {
-        if (!(await show(changes.scene))) return;
-        Object.assign(taken, { light: now.light, hour, pathing: false });
-      } else if (late()) return;
-      else if (changes.number !== taken.number) {
-        const others = isAnotherCast(view.things, changes);
-        view.change(changes);
-        if (others) this.#cast++;
-      }
-      Object.assign(taken, { number: changes.number, terrain: now.terrain });
-      this.#changes++;
+  // The whole map; null when it came too late.
+  async #takeWhole(wanted: Wanted): Promise<Taken | null> {
+    const { map, mode, hour, files } = wanted;
+    this.#view.prepare(mode);
+    const scene = await messages.scene({ mode });
+    if (!(await this.#showScene(wanted, scene))) return null;
+    const drawn = { info: map.info, mode, hour, pathing: false, files: files.length };
+    this.#taken = { ...drawn, number: scene.number, ...versions(map.state) };
+    this.ready = true;
+    this.#changes++;
+    return this.#taken;
+  }
+
+  async #showScene(wanted: Wanted, scene: Scene): Promise<boolean> {
+    const { mode, hour } = wanted;
+    const { info } = wanted.map;
+    const files = { number: scene.ground };
+    const [ground, things, lights] = await Promise.all([
+      bytes("terrain", "ground", files),
+      bytes("terrain", "things", files),
+      hour === noon ? null : messages.lights({ mode, hour }),
+    ]);
+    if (this.#isLate(wanted)) return false;
+    this.#view.show(info.path, scene, ground, readThings(things), info !== this.#read, lights);
+    this.#read = info;
+    this.graphics = this.#view.graphics;
+    this.scenes++;
+    this.#cast++;
+    return true;
+  }
+
+  // What edits changed of the terrain and of what stands on it.
+  async #takeEdits(wanted: Wanted, taken: Taken): Promise<boolean> {
+    const now = versions(wanted.map.state);
+    if (taken.terrain === now.terrain) return true;
+    const changes = await messages.changes({ since: taken.number, mode: wanted.mode });
+    if (changes.scene) {
+      if (!(await this.#showScene(wanted, changes.scene))) return false;
+      Object.assign(taken, { light: now.light, hour: wanted.hour, pathing: false });
+    } else if (this.#isLate(wanted)) return false;
+    else if (changes.number !== taken.number) {
+      const others = isAnotherCast(this.#view.things, changes);
+      this.#view.change(changes);
+      if (others) this.#cast++;
     }
-    if (taken.objects !== now.objects) {
-      const things = await messages.things({ mode });
-      if (late()) return;
-      view.setThings(keepSame([...view.things.values()], thingsOf(things)));
-      taken.objects = now.objects;
-      this.#changes++;
-      this.#cast++;
-    }
-    if (taken.light !== now.light || taken.hour !== hour) {
-      const known = taken.light === now.light ? view.scene?.lights : undefined;
-      const [day, lights] = await Promise.all([known ?? lightsAt(noon), lightsAt(hour)]);
-      if (late()) return;
-      view.light(day, lights);
-      Object.assign(taken, { light: now.light, hour });
-    }
-    if (wanted.pathing && !taken.pathing) {
-      const pathing = await bytes("terrain", "pathing", {});
-      if (late()) return;
-      view.setPathing(pathing);
-      taken.pathing = true;
-    }
+    Object.assign(taken, { number: changes.number, terrain: now.terrain });
+    this.#changes++;
+    return true;
+  }
+
+  // How things look by their types, which edits of the objects change.
+  async #takeObjects(wanted: Wanted, taken: Taken): Promise<boolean> {
+    const { objects } = versions(wanted.map.state);
+    if (taken.objects === objects) return true;
+    const things = await messages.things({ mode: wanted.mode });
+    if (this.#isLate(wanted)) return false;
+    this.#view.setThings(keepSame([...this.#view.things.values()], thingsOf(things)));
+    taken.objects = objects;
+    this.#changes++;
+    this.#cast++;
+    return true;
+  }
+
+  async #takeLight(wanted: Wanted, taken: Taken): Promise<boolean> {
+    const { mode, hour } = wanted;
+    const { light } = versions(wanted.map.state);
+    if (taken.light === light && taken.hour === hour) return true;
+    const known = taken.light === light ? this.#view.scene?.lights : undefined;
+    const [day, lights] = await Promise.all([
+      known ?? messages.lights({ mode, hour: noon }),
+      messages.lights({ mode, hour }),
+    ]);
+    if (this.#isLate(wanted)) return false;
+    this.#view.light(day, lights);
+    Object.assign(taken, { light, hour });
+    return true;
+  }
+
+  async #takePathing(wanted: Wanted, taken: Taken): Promise<void> {
+    if (!wanted.pathing || taken.pathing) return;
+    const pathing = await bytes("terrain", "pathing", {});
+    if (this.#isLate(wanted)) return;
+    this.#view.setPathing(pathing);
+    taken.pathing = true;
   }
 }
 

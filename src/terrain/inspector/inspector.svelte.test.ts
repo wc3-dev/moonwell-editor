@@ -152,7 +152,7 @@ describe("asking for the values", () => {
 
   it("does so for a region too", async () => {
     await show({}, [], { regions: [regionMark()] });
-    desk.editor.pickMark({ kind: "region", number: 1 });
+    desk.editor.picks.mark({ kind: "region", number: 1 });
     desk.editor.editValues();
     flushSync();
     expect(document.activeElement).toBe(box("Name"));
@@ -166,7 +166,7 @@ describe("the values of several regions", () => {
       regions: [regionMark(), regionMark({ number: 2, color: 0x102030, weather: "RAhr" })],
       answers: { "terrain.weathers": () => answered([rain]) },
     });
-    desk.editor.pickRegions([1, 2]);
+    desk.editor.picks.regions([1, 2]);
     flushSync();
     expect(inspector().getByText("2 regions")).toBeTruthy();
     expect(inspector().queryByRole("textbox", { name: "Name" })).toBeNull();

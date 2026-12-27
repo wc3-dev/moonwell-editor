@@ -49,7 +49,7 @@ describe("the minimap of a map that is saved", () => {
     await open(old(true));
     const picture = draws();
     const caughtUp = vi.spyOn(desk.editor.drawn, "caughtUp");
-    await desk.editor.freshenMinimap();
+    await desk.editor.gameMinimap.freshen();
     expect(kept()).toEqual([{ pixels: "AQID" }]);
     expect(caughtUp.mock.invocationCallOrder[0]).toBeLessThan(
       picture.mock.invocationCallOrder[0] ?? 0,
@@ -60,18 +60,18 @@ describe("the minimap of a map that is saved", () => {
   it("stays when the map is as it was saved, and when nothing can be drawn", async () => {
     await open(old(false));
     const picture = draws();
-    await desk.editor.freshenMinimap();
+    await desk.editor.gameMinimap.freshen();
     expect(picture).not.toHaveBeenCalled();
     desk.stop();
     await open(old(true));
     // jsdom has no WebGL.
-    await desk.editor.freshenMinimap();
+    await desk.editor.gameMinimap.freshen();
     expect(kept()).toEqual([]);
   });
 
   it("is the save's to complain of when the core refuses", async () => {
     await open({ answers: { "terrain.minimapIsOld": () => refused("terrainFile", "No.") } });
-    await expect(desk.editor.freshenMinimap()).resolves.toBeUndefined();
+    await expect(desk.editor.gameMinimap.freshen()).resolves.toBeUndefined();
     expect(desk.said).toEqual([]);
   });
 });
@@ -208,7 +208,7 @@ describe("what is chosen", () => {
     editor.chosen.choose([2]);
     flushSync();
     expect(circles.mock.calls).toEqual([[[2], false]]);
-    editor.pickMark({ kind: "region", number: 1 });
+    editor.picks.mark({ kind: "region", number: 1 });
     flushSync();
     expect(marks).toHaveBeenLastCalledWith([{ kind: "region", number: 1 }]);
   });
@@ -220,28 +220,28 @@ describe("what is picked in a list", () => {
     const { chosen, tools } = editor;
     editor.layers = { ...kindsSwitched(editor.layers, "item"), cameras: false };
     editor.use("cliffs");
-    editor.pickThings([2]);
+    editor.picks.things([2]);
     expect([tools.group, chosen.numbers, editor.layers.kinds.has("item")]).toEqual([
       "select",
       [2],
       true,
     ]);
-    editor.pickMark({ kind: "camera", number: 1 });
+    editor.picks.mark({ kind: "camera", number: 1 });
     expect([tools.group, chosen.numbers, chosen.camera?.number]).toEqual(["cameras", [], 1]);
     expect(editor.layers.cameras).toBe(true);
     // Things are placed and chosen with the same tools.
     editor.use("place");
-    editor.pickThings([1]);
+    editor.picks.things([1]);
     expect([tools.group, chosen.numbers]).toEqual(["place", [1]]);
   });
 
   it("is what another page asked for, when it is of that kind", async () => {
     const { editor } = await open({ things: [footman(), footman({ number: 2, kind: "item" })] });
     const asked = editor.pointing.ask("unit");
-    editor.pickThings([2]);
-    editor.pickMark({ kind: "region", number: 1 });
+    editor.picks.things([2]);
+    editor.picks.mark({ kind: "region", number: 1 });
     expect(editor.pointing.what).toBe("unit");
-    editor.pickThings([1]);
+    editor.picks.things([1]);
     expect(await asked).toEqual({ script: "gg_unit_hfoo_0001" });
     expect(editor.chosen.numbers).toEqual([]);
   });
