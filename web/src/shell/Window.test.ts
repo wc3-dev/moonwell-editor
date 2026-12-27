@@ -313,8 +313,8 @@ describe("the menus", () => {
 
   it("have the maps opened last, but for the one that is open and those that are gone", async () => {
     const maps = [
-      { path: "C:\\Maps\\Arena", found: true },
-      { path: "C:\\Maps\\Gone", found: false },
+      { path: "C:\\Maps\\Arena", found: true, archive: false },
+      { path: "C:\\Maps\\Gone", found: false, archive: false },
     ];
     const { shell } = await showWindow({ "settings.recentMaps": () => answered(maps) });
     await waitFor(() => expect(shell.recent.maps).toHaveLength(2));

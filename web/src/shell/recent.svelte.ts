@@ -1,4 +1,4 @@
-import { part, type RecentMap } from "../bridge/index.ts";
+import { type MapInfo, part, type RecentMap } from "../bridge/index.ts";
 
 const messages = part("settings");
 
@@ -20,9 +20,10 @@ export class Recent {
   }
 
   /** A map was opened, which is the latest now. The core keeps that itself. */
-  opened(path: string | undefined): void {
-    if (path === undefined || !this.maps) return;
-    this.maps = [{ path, found: true }, ...this.maps.filter((map) => map.path !== path)];
+  opened(info: MapInfo | undefined): void {
+    if (!info || !this.maps) return;
+    const { path, archive } = info;
+    this.maps = [{ path, found: true, archive }, ...this.maps.filter((map) => map.path !== path)];
   }
 
   /** Takes one off. */

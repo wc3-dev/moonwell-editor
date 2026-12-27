@@ -132,7 +132,7 @@ describe("the contents", () => {
       ["Units", "3"],
       ["Items", "1"],
     ]);
-    const box = contents().getByRole("textbox", { name: "Filter the map's things" });
+    const box = contents().getByRole("textbox", { name: "Filter Objects…" });
     await fireEvent.input(box, { target: { value: "hkni" } });
     expect(rows()).toEqual([
       ["Units", "1"],

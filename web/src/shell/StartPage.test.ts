@@ -13,10 +13,9 @@ const chooseGame = "Choose the Warcraft III folder…";
 const noGame = { folder: null, loaded: false, error: null, version: 1, game: null };
 
 describe("the start page", () => {
-  it("names the editor and its version", async () => {
+  it("names the editor", async () => {
     await showWindow();
     expect(screen.getByRole("heading", { level: 1, name: "Moonwell Editor" })).toBeTruthy();
-    expect(screen.getByText("Moonwell Editor 1.2.3")).toBeTruthy();
   });
 
   it("opens a map folder or a map archive", async () => {
@@ -28,11 +27,11 @@ describe("the start page", () => {
 
   it("shows the keys of what it opens, the user's own too", async () => {
     await showWindow({}, { hotkeys: '{"newMap": ["F9"]}' });
-    const tiles = within(screen.getByRole("group", { name: "Start", hidden: true }));
+    const actions = within(screen.getByRole("group", { name: "Start", hidden: true }));
     expect(
-      tiles
+      actions
         .getAllByRole("button", { hidden: true })
-        .map((tile) => [tile.ariaLabel, tile.querySelector("kbd")?.textContent]),
+        .map((action) => [action.ariaLabel, action.querySelector("kbd")?.textContent]),
     ).toEqual([
       ["New Map…", "F9"],
       ["Open Map…", "Ctrl O"],
@@ -44,7 +43,8 @@ describe("the start page", () => {
     const { asked, core } = await showWindow({
       "gameData.state": () => answered(noGame),
       "gameData.choose": () => answered({ ...game, loaded: false, version: 2 }),
-      "settings.recentMaps": () => answered([{ path: "D:\\Maps\\Arena", found: true }]),
+      "settings.recentMaps": () =>
+        answered([{ path: "D:\\Maps\\Arena", found: true, archive: false }]),
     });
     await screen.findByText(/could not find the game/);
     expect(button("Open Folder…").disabled).toBe(true);
@@ -86,21 +86,31 @@ describe("the start page", () => {
 });
 
 describe("the recent maps", () => {
-  const arena = { path: "D:\\Maps\\Arena", found: true };
-  const troll = { path: "D:\\Maps\\Troll Valley.w3x", found: true };
-  const gone = { path: "D:\\Old\\Gone", found: false };
+  const arena = { path: "D:\\Maps\\Arena", found: true, archive: false };
+  const troll = { path: "D:\\Maps\\Troll Valley.w3x", found: true, archive: true };
+  const gone = { path: "D:\\Old\\Gone", found: false, archive: false };
   const recent = (maps: (typeof arena)[], more: Answers = {}) =>
     showWindow({ "settings.recentMaps": () => answered(maps), ...more });
 
   it("are listed by name with their folders, the latest first", async () => {
     await recent([arena, troll]);
-    const items = within(await screen.findByRole("list", { name: "Recent" })).getAllByRole(
+    const items = within(await screen.findByRole("list", { name: "Recent maps" })).getAllByRole(
       "listitem",
     );
     expect(
       items.map((item) => within(item).getAllByRole("button")[0]?.getAttribute("aria-label")),
     ).toEqual(["Arena", "Troll Valley.w3x"]);
     expect(items.every((item) => within(item).queryByText("D:\\Maps"))).toBe(true);
+  });
+
+  it("show whether each is an archive or a folder, whatever its name ends in", async () => {
+    const folder = { path: "D:\\Maps\\Folder.w3x", found: true, archive: false };
+    await recent([troll, folder, gone]);
+    await screen.findByRole("button", { name: "Folder.w3x" });
+    const icon = (name: string) => button(name).querySelector("svg")?.classList;
+    expect(icon("Troll Valley.w3x")).toContain("lucide-file-archive");
+    expect(icon("Folder.w3x")).toContain("lucide-folder");
+    expect(icon("Gone")).toContain("lucide-file-question-mark");
   });
 
   it("have a line that says where they will be while there are none", async () => {
@@ -122,7 +132,9 @@ describe("the recent maps", () => {
     const { asked } = await recent([arena, troll], {
       "settings.forgetMap": () => answered([troll]),
     });
-    await fireEvent.click(await screen.findByRole("button", { name: "Remove Arena from Recent" }));
+    await fireEvent.click(
+      await screen.findByRole("button", { name: "Remove Arena from the list" }),
+    );
     await waitFor(() => expect(screen.queryByRole("button", { name: "Arena" })).toBeNull());
     expect(asked("settings.forgetMap")).toEqual([{ path: arena.path }]);
     expect(button("Troll Valley.w3x")).toBeTruthy();

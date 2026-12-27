@@ -2708,6 +2708,8 @@ export type RecentMap = {
   path: string;
   /** Whether it is still there. */
   found: boolean;
+  /** True for an archive, false for a folder and for one that is gone. */
+  archive: boolean;
 };
 
 /** A region, as the view draws and picks it. */

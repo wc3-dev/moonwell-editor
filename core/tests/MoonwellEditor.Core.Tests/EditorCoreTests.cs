@@ -96,7 +96,10 @@ public sealed class EditorCoreTests
         Assert.Equal(copy, Text(saved.GetProperty("map"), "path"));
         Assert.False(page.Core.Dirty);
         Assert.Equal(before, File.ReadAllBytes(units));
-        Assert.Equal([copy, files.Map], (await page.Ask("settings.recentMaps")).EnumerateArray().Select(map => Text(map, "path")));
+        Assert.Equal(
+            [(copy, true), (files.Map, false)],
+            (await page.Ask("settings.recentMaps")).EnumerateArray()
+                .Select(map => (Text(map, "path"), map.GetProperty("archive").GetBoolean())));
         Assert.Equal("500", Text(Field(await page.Ask("objects.object", new { kind = "unit", id = "hfoo" }), "uhpm"), "value"));
 
         await page.Ask("objects.set", Life("600"));

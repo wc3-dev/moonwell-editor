@@ -14,7 +14,7 @@
   {"command":"map.current","args":{}},
   {"ok":true,"result":null},
   {"command":"settings.recentMaps","args":{}},
-  {"ok":true,"result":[{"path":"C:\\Maps\\Sample","found":true},{"path":"C:\\Maps\\Gone.w3x","found":false}]},
+  {"ok":true,"result":[{"path":"C:\\Maps\\Sample","found":true,"archive":false},{"path":"C:\\Maps\\Gone.w3x","found":false,"archive":false}]},
   {"command":"map.startup","args":{}},
   {"ok":true,"result":null},
   {"command":"play.state","args":{}},
