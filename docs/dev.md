@@ -229,10 +229,12 @@ dusk the day's map and the night's go over into each other, as in the game: `Mix
 map is always taken at noon: the minimap must not get dark with the hour.
 
 What has no model of its own has World Editor's, and the core says which: a start location its ring, a random type its question
-mark, and a type that is not there a checkered box. A thing that shows nothing here (most fires and smokes are only particles) has
-that box over it, see-through, to be seen and picked by (`helperOf` in `gl/batches.ts`). Around what is chosen lies the game's
-selection circle (`gl/chosenCircles.ts`), as large as the thing's type says, or as its model is where the type says nothing. HD's
-and Definitive Edition's are at least as large as Classic's then (`gl/classicReach.ts`): many of their trees are narrower.
+mark, and a type that is not there a checkered box. A thing that shows nothing here has that box over it, see-through, to be seen
+and picked by (`helperOf` in `gl/batches.ts`): one whose model is missing, cannot be read, or has neither a geoset nor particles
+that show, where Classic has nothing to show for it either. Most fires and smokes are only particles, and are picked by those.
+Around what is chosen lies the game's selection circle (`gl/chosenCircles.ts`), as large as the thing's type says, or as its model
+is where the type says nothing. HD's and Definitive Edition's are at least as large as Classic's then (`gl/classicReach.ts`): many
+of their trees are narrower.
 
 A region is painted on the ground, the cliffs and the water (`gl/regions.ts`): see-through in its colour, with a border half a cell
 wide and a stronger mark at each corner (`regionParts.ts`), which the mouse goes by too. A texture says which regions are in each

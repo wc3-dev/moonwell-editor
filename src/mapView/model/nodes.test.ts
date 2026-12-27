@@ -1,4 +1,4 @@
-import { vec3 } from "gl-matrix";
+import { quat, vec3 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
 import { facing, type ModelNode, motionOf, posesAt, withParents } from "./nodes.ts";
 import type { Moment, Track } from "./tracks.ts";
@@ -86,6 +86,44 @@ describe("posesAt", () => {
     const pose = posesAt([node(0, { Flags: 64 }), node(1, { Flags: 16 })], moment(0));
     expect(pose(0).facing).toBe(facing.roundZ);
     expect(pose(1).facing).toBe(facing.roundX);
+  });
+
+  it("hands down how a node is turned itself that faces the camera about one axis", () => {
+    const lying = [Math.SQRT1_2, 0, 0, Math.SQRT1_2];
+    const turnedBy = (Flags: number, more: Partial<ModelNode> = {}) => {
+      const nodes = [
+        node(0, { Rotation: still(quarter) }),
+        node(1, { Parent: 0, Flags, ...more }),
+        // What hangs on it has a turn of its own, which does not count.
+        node(2, { Parent: 1, Rotation: still(lying) }),
+      ];
+      const pose = posesAt(nodes, moment(0));
+      expect([...pose(2).turned]).toEqual([...pose(1).turned]);
+      return (...axis: [number, number, number]) =>
+        Array.from(
+          vec3.transformQuat(vec3.create(), axis, pose(2).turned),
+          (part) => Math.round(part) + 0,
+        );
+    };
+    for (const flag of [16, 32, 64]) {
+      const turned = turnedBy(flag);
+      expect([turned(1, 0, 0), turned(0, 1, 0), turned(0, 0, 1)]).toEqual([
+        [0, 1, 0],
+        [-1, 0, 0],
+        [0, 0, 1],
+      ]);
+    }
+    // A mirrored one: its x axis, which is to face the camera, is on the other side.
+    const mirrored = turnedBy(64, { Scaling: still([-1, 1, 1]) });
+    expect([mirrored(1, 0, 0), mirrored(0, 0, 1)]).toEqual([
+      [0, -1, 0],
+      [0, 0, 1],
+    ]);
+    expect(
+      quat.length(
+        posesAt([node(0, { Flags: 64, Scaling: still([0, 0, 0]) })], moment(0))(0).turned,
+      ),
+    ).toBeLessThanOrEqual(1);
   });
 
   it("ends when two nodes name each other as parents", () => {

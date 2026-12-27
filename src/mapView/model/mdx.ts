@@ -127,11 +127,13 @@ export function skinOf(
       weights[v * 4] = 255;
       continue;
     }
+    // Those that count first: whether a vertex turns to the camera goes by its first set.
+    let at = v * 4;
     for (let j = 0; j < 4; j++) {
       const weight = skin[v * 8 + 4 + j] ?? 0;
       if (weight === 0) continue;
-      bones[v * 4 + j] = sets.of((geoset.Groups[skin[v * 8 + j] ?? 0] ?? []).slice(0, 1));
-      weights[v * 4 + j] = weight;
+      bones[at] = sets.of((geoset.Groups[skin[v * 8 + j] ?? 0] ?? []).slice(0, 1));
+      weights[at++] = weight;
     }
   }
   return { bones, weights };
@@ -143,6 +145,13 @@ const wordsOf = (name: string): string[] =>
     .toLowerCase()
     .split(/[^a-z]+/)
     .filter((word) => word !== "");
+
+/** The sequence with a name, or else the first whose name has the same words; -1 for none. */
+export function sequenceNamed(names: readonly string[], name: string): number {
+  const own = names.findIndex((each) => each.toLowerCase() === name.toLowerCase());
+  const words = wordsOf(name).join(" ");
+  return own >= 0 ? own : names.findIndex((each) => wordsOf(each).join(" ") === words);
+}
 
 /**
  * The sequence a thing stands or dies in: of those with `verb` in their names, the one with most of the words `wanted` (an

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMDX } from "war3-model";
-import { BoneSets, readModel, sequenceFor, skinOf } from "./mdx.ts";
+import { BoneSets, readModel, sequenceFor, sequenceNamed, skinOf } from "./mdx.ts";
 
 /** An MDX file from the chunks given, each as its tag and its data bytes. */
 function mdx(...chunks: [string, number[]][]): Uint8Array<ArrayBuffer> {
@@ -147,12 +147,32 @@ describe("skinOf", () => {
     expect(Array.from(skin.weights)).toEqual([200, 55, 0, 0, 255, 0, 0, 0]);
   });
 
+  it("has the bones that count first, by the first of which a vertex turns to the camera", () => {
+    const sets = new BoneSets();
+    const Groups = [[7], [4], [5]];
+    const SkinWeights = new Uint8Array([0, 1, 0, 2, 0, 200, 0, 55, 0, 0, 0, 0, 255, 0, 0, 0]);
+    const skin = skinOf({ Vertices: vertices, VertexGroup: [0, 0], Groups, SkinWeights }, sets);
+    expect(sets.list).toEqual([[4], [5], [7]]);
+    expect(Array.from(skin.bones)).toEqual([0, 1, 0, 0, 2, 0, 0, 0]);
+    expect(Array.from(skin.weights)).toEqual([200, 55, 0, 0, 255, 0, 0, 0]);
+  });
+
   it("shares the sets between a model's geosets", () => {
     const sets = new BoneSets();
     const geoset = { Vertices: vertices, VertexGroup: [0, 0], Groups: [[1, 2]] };
     skinOf(geoset, sets);
     skinOf(geoset, sets);
     expect(sets.list).toHaveLength(1);
+  });
+});
+
+describe("sequenceNamed", () => {
+  it("finds the one with the name, or else the first with its words", () => {
+    const names = ["Stand - 1", "Stand - 2", "Birth", "Stand Work"];
+    expect(sequenceNamed(names, "stand - 2")).toBe(1);
+    expect(sequenceNamed(names, "Stand")).toBe(0);
+    expect(sequenceNamed(names, "Work Stand")).toBe(-1);
+    expect(sequenceNamed(names, "Death")).toBe(-1);
   });
 });
 

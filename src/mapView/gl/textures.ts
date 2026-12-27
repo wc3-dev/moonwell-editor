@@ -314,9 +314,15 @@ export function makeTexture(
 
 /** Whether a texture's file shows nothing anywhere: a DXT5 one whose smallest picture is see-through all over. */
 export function isClear(bytes: Uint8Array): boolean {
-  if (lettersAt(bytes, 0) !== "DDS " || lettersAt(bytes, 84) !== "DXT5") return false;
-  // The last sixteen texels' alphas: two ends and where between them each lies.
-  return bytes.subarray(-16, -8).every((part) => part === 0);
+  const info = ddsInfo(bytes);
+  const smallest = info?.images.at(-1);
+  if (info?.format !== "dxt5" || !smallest) return false;
+  // Each block's first half is its sixteen texels' alphas: two ends and where between them each lies.
+  const { offset, length } = smallest;
+  for (let block = offset; block < offset + length; block += 16) {
+    for (let at = block; at < block + 8; at++) if (bytes[at] !== 0) return false;
+  }
+  return true;
 }
 
 /** One whose largest images are yet to come has none smaller than this until then: each takes the card as long as a larger one. */

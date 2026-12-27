@@ -4,7 +4,6 @@
  */
 import type { mat3, mat4 } from "gl-matrix";
 import { groundRules } from "../../bridge/index.ts";
-import { isSparse } from "../model/animation.ts";
 import { facing } from "../model/nodes.ts";
 import type { Terrain } from "../terrain.ts";
 import { copyGlsl, copyUniforms, copyUnits, type Room, setCopies } from "./copies.ts";
@@ -93,7 +92,7 @@ uniform mat3 camera; // toward the eye, right and up
 uniform sampler2D poses;
 uniform sampler2D looks;
 uniform sampler2D relief;
-uniform ivec4 model; // the texels a bone has, none for bones that keep still; its frames; whether they are few; whether it is a cliff
+uniform ivec4 model; // the texels a bone has, none for bones that keep still; its frames; the rows from one to the next, none where it does not go evenly; whether it is a cliff
 uniform vec2 pace; // how many frames a second, and how strong it is drawn
 uniform float time;
 uniform ivec4 part; // where its geoset's and its layer's looks are, how it blends, and what it is
@@ -103,7 +102,7 @@ ${copyGlsl}
 bool is(int what) {
   return (part.w & what) != 0;
 }
-// The frame the copy is at, the next, and how far it is between them.
+// The rows the frame that the copy is at starts and ends by, and how far it is between them.
 int now;
 int next;
 float share;
@@ -116,14 +115,19 @@ mat4 bone(uint b) {
   int x = int(b) * model.x;
   return transpose(mat4(framed(poses, x), framed(poses, x + 1), framed(poses, x + 2), vec4(0.0, 0.0, 0.0, 1.0)));
 }
-// What turns a bone to the camera, one of nodes.ts's ways of facing it, as the copy's own axes have it.
-mat3 toCamera(mat3 pose, int way) {
+vec3 turnedBy(vec4 turn, vec3 v) {
+  return v + 2.0 * cross(turn.xyz, cross(turn.xyz, v) + turn.w * v);
+}
+// What turns a bone to the camera, one of nodes.ts's ways of facing it, as the copy's own axes have it: \`x\` is the last texel of
+// the bone, how the node that faces it about one axis is turned itself.
+mat3 toCamera(int x, int way) {
   mat3 own = mat3(copyMatrix);
   mat3 to = transpose(mat3(normalize(own[0]), normalize(own[1]), normalize(own[2]))) * camera;
   if (way == ${facing.full}) return to;
-  vec3 axis = normalize(way == ${facing.roundX} ? pose[0] : way == ${facing.roundY} ? pose[1] : pose[2]);
-  vec3 front = way == ${facing.roundX} ? pose[1] : pose[0];
-  vec3 ahead = normalize(front - dot(front, axis) * axis);
+  vec4 turn = normalize(framed(poses, x));
+  bvec3 round = equal(ivec3(way), ivec3(${facing.roundX}, ${facing.roundY}, ${facing.roundZ}));
+  vec3 axis = turnedBy(turn, vec3(round));
+  vec3 ahead = turnedBy(turn, round.x ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0));
   vec3 wanted = to[0] - dot(to[0], axis) * axis;
   if (dot(wanted, wanted) < 1e-6) return mat3(1.0);
   wanted = normalize(wanted);
@@ -135,8 +139,9 @@ vec4 posed(inout vec3 n, inout vec3 t) {
   // Each copy starts at its own point of the loop, by its number (a cliff's is only its copy's).
   float at = time * pace.x + (cliff ? 0.0 : fract(copyNumber * 0.618034)) * float(model.y);
   now = int(floor(at)) % model.y;
-  next = (now + 1) % model.y;
   share = model.z != 0 ? fract(at) : 0.0;
+  now *= max(model.z, 1);
+  next = now + 1;
   vec3 p = position;
   if (model.x > 0) {
     mat4 s = mat4(0.0);
@@ -152,9 +157,10 @@ vec4 posed(inout vec3 n, inout vec3 t) {
       p = (s * vec4(p, 1.0)).xyz;
       n = mat3(s) * n;
       t = mat3(s) * t;
-      vec4 about = model.x > 3 ? framed(poses, int(bones[0]) * model.x + 3) : vec4(0.0);
+      int own = int(bones[0]) * model.x;
+      vec4 about = model.x > 3 ? framed(poses, own + 3) : vec4(0.0);
       if (about.w > 0.5) {
-        mat3 turn = toCamera(mat3(s), int(about.w + 0.5));
+        mat3 turn = toCamera(own + 4, int(about.w + 0.5));
         p = about.xyz + turn * (p - about.xyz);
         n = turn * n;
         t = turn * t;
@@ -231,9 +237,8 @@ export function setPosedModel(
   const { model, poses, looks } = stored;
   const { animation } = model;
   setCopies(gl, uniforms, copies, room);
-  const { boneTexels, frames, rate } = animation;
-  const few = isSparse(animation) ? 1 : 0;
-  gl.uniform4i(uniforms.model, poses ? boneTexels : 0, frames, few, cliff ? 1 : 0);
+  const { boneTexels, frames, rate, stride } = animation;
+  gl.uniform4i(uniforms.model, poses ? boneTexels : 0, frames, stride, cliff ? 1 : 0);
   gl.uniform2f(uniforms.pace, rate, strength);
   bindTexture(gl, modelUnits.looks, looks);
   if (!poses) return;

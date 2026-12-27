@@ -12,6 +12,7 @@ import { footman } from "../testing.ts";
 import {
   type Batch,
   byModel,
+  classicBatch,
   cliffBatches,
   helperOf,
   instanceFloats,
@@ -76,6 +77,21 @@ describe("cliffBatches", () => {
     expect(east[0]).toBeCloseTo(-768, 5);
     expect(east[1]).toBeCloseTo(-129, 5);
   });
+});
+
+it("draws the cliffs of all types that have one texture", () => {
+  const cliff = (column: number, cliffType: number): CliffPiece => ({
+    ...{ column, row: 0, model: "CliffsAABB0.mdx", cliffType, baseZ: 0 },
+    ...{ across: 1, up: 1 },
+  });
+  const cliffs = [cliff(1, 0), cliff(2, 0), cliff(5, 1), cliff(7, 2)];
+  // The core has no texture for a type that the game's table does not list.
+  const batches = cliffBatches({ left: 0, bottom: 0, cliffs, cliffTextures: ["", "", "Dirt.blp"] });
+  expect(new Set(batches.map(({ key }) => key)).size).toBe(batches.length);
+  expect(batches.map(({ pieces }) => pieces.map((piece) => piece?.column))).toEqual([
+    [1, 2, 5],
+    [7],
+  ]);
 });
 
 describe("batches after an edit", () => {
@@ -286,6 +302,19 @@ describe("a model by itself", () => {
     expect(Array.from(at(single.instances, 0, [1, 2, 3]))).toEqual([1, 2, 3]);
     expect(Array.from(single.instances.subarray(16))).toEqual([1, 1, 1, 0, 0.5, 1, 0]);
     expect(linkedBatch(single, { path: "Doors.mdl", matrix: mat4.create() }).pose).toEqual([]);
+  });
+});
+
+describe("classicBatch", () => {
+  it("has the animation with the same name, as its number is the other file's", () => {
+    const picked = singleBatch("Rune.mdl", null, 2, [1, 0, 0], "Birth");
+    expect(classicBatch(picked)).toMatchObject({ classic: true, pose: { name: "Birth" } });
+    expect(classicBatch(singleBatch("Rune.mdl", null, 2, [1, 0, 0])).pose).toEqual([]);
+    const [dead] = thingBatches([footman({ dead: true })]);
+    expect(dead && classicBatch(dead).pose).toBe("death");
+    // What it brings along stands beside it.
+    const link = { path: "Doors.mdl", matrix: mat4.create() };
+    expect(linkedBatch(classicBatch(picked), link).pose).toEqual([]);
   });
 });
 

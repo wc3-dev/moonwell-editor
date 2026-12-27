@@ -170,6 +170,15 @@ describe("a model's view", () => {
     expect(drawer().given).toHaveLength(3);
   });
 
+  it("says the name of the animation, by which another file's is found", async () => {
+    await view.show(shown);
+    view.play(0);
+    expect(drawer().given.map(({ pose, animation }) => [pose, animation])).toEqual([
+      [1, "Stand"],
+      [0, "Attack"],
+    ]);
+  });
+
   it("stops turning when the user turns, zooms or lifts it, until it is asked to again", async () => {
     await view.show(shown);
     const { view: before } = await picture();

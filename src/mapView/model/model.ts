@@ -34,6 +34,7 @@ import {
   type ParsedSequence,
   readModel,
   sequenceFor,
+  sequenceNamed,
   skinOf,
 } from "./mdx.ts";
 import { motionOf, posesAt, withParents } from "./nodes.ts";
@@ -89,9 +90,10 @@ export type MapModel = {
 
 /**
  * What a thing does while a view shows it: lie dead, keep still as its Stand starts, or stand, in the animation with most of
- * these words; or go through one of its model's animations, by its number, over and over.
+ * these words; or go through one of its model's animations, by its number, over and over, or by its name where that is one of
+ * another file's, and stand where this one has none of that name.
  */
-export type Pose = "death" | "still" | readonly string[] | number;
+export type Pose = "death" | "still" | readonly string[] | number | { name: string };
 
 /** Below this a geoset or a layer is not seen, and above the other it is not see-through. */
 const seen = 0.01;
@@ -121,6 +123,10 @@ export function pageAt(layer: MapLayer, loop: Loop, time: number): LayerTexture 
   return layer.pages?.get(number) ?? layer.texture;
 }
 
+/** Whether a layer shows another texture as its model's loop goes on. */
+export const turnsPages = ({ pages, source }: MapLayer, loop: Loop): boolean =>
+  pages !== null && changes(source.TextureID, momentIn(loop, 0));
+
 // Whether all of a model's geosets show nothing at a moment.
 function isUnseen(model: ParsedModel, moment: Moment): boolean {
   return model.Geosets.every((geoset, index) => {
@@ -138,6 +144,10 @@ function playedIn(model: ParsedModel, pose: Pose): Played {
   if (typeof pose === "number")
     return { sequence: model.Sequences[pose], dead: false, chosen: true };
   const names = model.Sequences.map((sequence) => sequence.Name);
+  if (typeof pose === "object" && "name" in pose) {
+    const named = model.Sequences[sequenceNamed(names, pose.name)];
+    return named ? { sequence: named, dead: false, chosen: true } : playedIn(model, []);
+  }
   const death = pose === "death" ? sequenceFor(names, "death") : -1;
   const words = typeof pose === "string" ? [] : pose;
   const sequence = model.Sequences[death >= 0 ? death : sequenceFor(names, "stand", words)];

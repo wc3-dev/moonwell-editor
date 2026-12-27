@@ -1,9 +1,9 @@
 /**
  * How a model's nodes (its bones, helpers and emitters) stand at a moment: each moved, turned and scaled about its pivot by
  * its own tracks, then as its parent is. A billboarded node faces the camera, so of it and what hangs on it the pose holds how
- * they stand before they are turned to the camera, and the point they are turned about.
+ * they stand before they are turned to the camera, the point they are turned about, and by which axis.
  */
-import { mat4, quat, vec3 } from "gl-matrix";
+import { mat3, mat4, quat, vec3 } from "gl-matrix";
 import { changes, globalOf, type Moment, type Track, valueAt } from "./tracks.ts";
 
 /** A node as war3-model parses it. */
@@ -26,8 +26,11 @@ const flags = { apartTurn: 2, apartScale: 4, faces: 8, roundX: 16, roundY: 32, r
  */
 export const facing = { none: 0, full: 1, roundX: 2, roundY: 3, roundZ: 4 };
 
-/** A node's pose: what moves its points, and the point it turns to the camera about, and how. */
-export type Pose = { matrix: mat4; about: vec3; facing: number };
+/**
+ * A node's pose: what moves its points, and the point it turns to the camera about, and how. `turned` is how the node that
+ * faces the camera about one of its axes is turned itself, which what hangs on it goes by too.
+ */
+export type Pose = { matrix: mat4; about: vec3; facing: number; turned: quat };
 
 type Posed = Pose & { turn: quat; scale: vec3 };
 
@@ -54,6 +57,7 @@ export function posesAt(nodes: Nodes, moment: Moment): (id: number) => Pose {
       matrix: mat4.create(),
       about: vec3.create(),
       facing: facing.none,
+      turned: quat.create(),
       turn: quat.create(),
       scale: vec3.fromValues(1, 1, 1),
     };
@@ -90,13 +94,38 @@ export function posesAt(nodes: Nodes, moment: Moment): (id: number) => Pose {
         mat4.multiply(made.matrix, at, made.matrix);
         quat.copy(made.turn, turn);
       }
+      if (made.facing !== facing.full) made.turned = turnedIn(made.matrix, made.facing);
     } else if (parent && parent.facing !== facing.none) {
       made.facing = parent.facing;
       vec3.copy(made.about, parent.about);
+      quat.copy(made.turned, parent.turned);
     }
     return made;
   };
   return poseOf;
+}
+
+// How a node that turns about one of its axes is turned by its matrix: that axis as it is there, and the one that is to face the
+// camera, x or for x itself y, as near to there as it can be.
+function turnedIn(matrix: mat4, way: number): quat {
+  const column = (at: number) =>
+    vec3.fromValues(matrix[at * 4] ?? 0, matrix[at * 4 + 1] ?? 0, matrix[at * 4 + 2] ?? 0);
+  const round = way === facing.roundX ? 0 : way === facing.roundY ? 1 : 2;
+  const axis = vec3.normalize(vec3.create(), column(round));
+  const side = vec3.cross(vec3.create(), axis, column(round === 0 ? 1 : 0));
+  vec3.normalize(side, side);
+  const front = vec3.cross(vec3.create(), side, axis);
+  // The third axis is where those two have it, also in a mirrored node.
+  const [x, y, z] = [
+    [axis, front, side],
+    [front, axis, vec3.negate(vec3.create(), side)],
+    [front, side, axis],
+  ][round] as [vec3, vec3, vec3];
+  const turn = quat.fromMat3(
+    quat.create(),
+    mat3.fromValues(...three(x, 0), ...three(y, 0), ...three(z, 0)),
+  );
+  return quat.normalize(turn, turn);
 }
 
 const three = (v: ArrayLike<number> | null | undefined, none: number): [number, number, number] =>
