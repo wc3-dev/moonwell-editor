@@ -1282,6 +1282,7 @@
   "terrain.prop.slotEmpty": "Empty",
   "terrain.prop.strength": "Strength",
   "terrain.prop.waygate": "Waygate to",
+  "terrain.prop.waygateGone": "A region that is gone",
   "terrain.prop.waygateNone": "Nowhere",
   "terrain.prop.x": "X",
   "terrain.prop.y": "Y",

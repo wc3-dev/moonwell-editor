@@ -45,9 +45,9 @@ export function propertiesOf(given: Partial<ThingProperties> = {}): ThingPropert
   };
 }
 
+/** Not the gold, the colour and the region: those are for mines, waygates and the like. */
 const ofUnits: readonly ThingValue[] = [
-  ...(["owner", "color", "health", "mana", "gold", "acquisition"] as const),
-  ...(["waygate", "items", "abilities", "drops"] as const),
+  ...(["owner", "health", "mana", "acquisition", "items", "abilities", "drops"] as const),
 ];
 const ofDoodads: readonly ThingValue[] = ["z", "scaleX", "scaleY", "scaleZ", "fixedHeight"];
 

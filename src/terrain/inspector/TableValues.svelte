@@ -38,7 +38,7 @@ const title = $derived(table ? t("terrain.table") : t("terrain.group"));
       onset={(sets) => tables.setTable({ sets })}
     />
   {:else if group}
-    <GroupLines {lists} {group} onset={tables.setGroup} />
+    <GroupLines {lists} {group} onset={tables.setGroup} onremove={tables.removePosition} />
   {/if}
   <div><TextButton onclick={tables.remove}>{t("terrain.remove")}</TextButton></div>
 </Section>

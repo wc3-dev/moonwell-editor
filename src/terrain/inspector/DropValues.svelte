@@ -3,6 +3,7 @@
 import { Rows, Section, SelectRow, t } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
 import type { Offers } from "../offers.svelte.ts";
+import { tableName } from "../parts/chances.ts";
 import DropSets from "../parts/DropSets.svelte";
 import type { ChosenValues, Dropping } from "./chosenValues.svelte.ts";
 import Differ from "./Differ.svelte";
@@ -15,7 +16,8 @@ let { values, offers, lists }: Props = $props();
 const { now } = $derived(values);
 const options = $derived<{ of: Dropping; name: string }[]>([
   { of: "none", name: t("terrain.nothing") },
-  ...(offers.tables.get({})?.items.map(({ number, name }) => ({ of: number, name })) ?? []),
+  ...(offers.tables.get({})?.items.map((table) => ({ of: table.number, name: tableName(table) })) ??
+    []),
   { of: "own", name: t("terrain.prop.ownDrops") },
 ]);
 </script>
@@ -26,7 +28,8 @@ const options = $derived<{ of: Dropping; name: string }[]>([
     <SelectRow
       label={t("terrain.type")}
       {options}
-      value={values.dropping}
+      value={values.isOpen("drops") ? null : values.dropping}
+      missing={values.isOpen("drops") ? t("terrain.prop.several") : undefined}
       onpick={(what) => values.drop(what)}
     />
     <Refused {values} of={["drops"]} />

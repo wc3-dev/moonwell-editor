@@ -6,7 +6,7 @@ import type { GroupPosition, RandomGroup } from "../../bridge/index.ts";
 import { IconButton, NumberInput, Section, Select, TextButton, t } from "../../controls/index.ts";
 import type { Listed, ObjectLists } from "../../lists/index.ts";
 import { positionNames } from "../looks.ts";
-import { holding, newLine, withAt, withoutPosition, withPosition } from "../parts/chances.ts";
+import { holding, newLine, withAt, withPosition } from "../parts/chances.ts";
 import PercentLeft from "../parts/PercentLeft.svelte";
 import TypePick from "../parts/TypePick.svelte";
 import { randomCreeps, randomItems } from "../types.ts";
@@ -15,9 +15,11 @@ type Props = {
   lists: ObjectLists;
   group: RandomGroup;
   onset: (change: Partial<RandomGroup>) => unknown;
+  /** Takes one of the positions out, by its place. */
+  onremove: (position: number) => unknown;
 };
 
-let { lists, group, onset }: Props = $props();
+let { lists, group, onset, onremove }: Props = $props();
 
 const { positions, lines } = $derived(group);
 
@@ -45,7 +47,7 @@ const others: Record<GroupPosition, readonly Listed[]> = {
           icon={X}
           size={13}
           disabled={positions.length === 1}
-          onclick={() => onset(withoutPosition(group, at))}
+          onclick={() => onremove(at)}
         />
       </div>
     {/each}

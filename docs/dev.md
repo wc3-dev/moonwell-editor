@@ -388,7 +388,8 @@ thing (`Kit` is what they share):
   it was hidden (`TerrainEditor.showKinds`), as when something of it is placed or pasted. While another page has the user point at something, that page gets it.
 - **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before a save.
 - **The map's item tables and random groups** (`Tables`) are in the contents too, where new ones are made, and their values in the
-  inspector. They are on no place of the map, so they are only chosen while nothing on it is.
+  inspector. They are on no place of the map, so they are only chosen while nothing on it is. The page sends all of them with each
+  change. Only a position that is taken out of a group goes by a message of its own: things name one by its place.
 - **The map's lights** are the Light tool's (`light/`). What it works on is no place of the map but an hour, so its lines are on the
   shelf, and the mouse does nothing on the map. The point chosen is in the inspector, and the map shows at its hour
   (`LightTool`). A drag of a point, and a colour while it is picked, show on the map at once and are one undo: the page sends the
@@ -418,9 +419,12 @@ thing (`Kit` is what they share):
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
   and **the dialogs** (`dialogs/`) are for what changes the whole map. All are made of the rows in `controls/` and `parts/`.
 - **The values of the things chosen** (`ChosenValues`) are for all of them at once. The core says which values they have and in
-  which they differ (`terrain.properties`), as it would take a message for each otherwise. A change is sent at once, is one undo,
-  and shows before the core has answered, so that two quick ones do not undo each other. What is half made, such as an ability
-  with no type yet, waits until it is whole. What the core refuses says why at the value.
+  which they differ (`terrain.properties`), as it would take a message for each otherwise. It names only values that count in the
+  game, such as the gold of a unit that is a mine, so a row shows by `values.has` and asks for no type. A change is sent at once, is
+  one undo, and shows before the core has answered, so that two quick ones do not undo each other. What is half made, such as an
+  ability with no type yet, waits until it is whole, here and in the map's tables. It lies over what the map has, so it goes as soon
+  as the map has another value than it was made from, as after an undo. What the core refuses says why at the value, or in the status
+  bar when that is off the page by then.
 - **A dialog keeps what the user changed and nothing else**, and shows the map's own values for the rest. It sends all of it in
   one message, so it is one undo, and stays open with what is wrong when the core refuses it.
 

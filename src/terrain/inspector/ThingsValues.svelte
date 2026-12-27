@@ -20,7 +20,7 @@ const { now } = $derived(values);
 {#if values.problem}<p class="m-0 text-warning" role="alert">{values.problem}</p>{/if}
 {#if now}
   <div class="flex flex-col gap-3" {@attach firstValue(editor)}>
-    <StandingValues {editor} {lists} {values} things={chosen.things} />
+    <StandingValues {editor} {values} things={chosen.things} />
     {#if now.random && values.oneType}
       <RandomValues
         {values}

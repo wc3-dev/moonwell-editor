@@ -2,10 +2,15 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MapTables, SharedProperties, ThingProperties } from "../../bridge/index.ts";
+import type {
+  MapTables,
+  RandomPick,
+  SharedProperties,
+  ThingProperties,
+} from "../../bridge/index.ts";
 import { answered, refused } from "../../bridge/testing.ts";
 import { entryOf } from "../../lists/testing.ts";
-import { footman, regionMark } from "../../mapView/testing.ts";
+import { footman, limitsOf, regionMark } from "../../mapView/testing.ts";
 import { areas, type Desk, type Given, openTerrain, showAreas } from "../desk.svelte.testing.ts";
 import { sharedOf } from "./testing.ts";
 
@@ -19,6 +24,32 @@ afterEach(() => {
 const inspector = () => areas.inspector();
 const box = (name: string) => inspector().getByRole<HTMLInputElement>("textbox", { name });
 const press = (name: string) => fireEvent.click(inspector().getByRole("button", { name }));
+
+const list = (name: string) => inspector().getByRole("combobox", { name });
+/** Picks one of a list. */
+async function pick(name: string, option: string): Promise<void> {
+  await fireEvent.keyDown(list(name), { key: "Enter" });
+  await fireEvent.pointerUp(await screen.findByRole("option", { name: option }));
+  await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+}
+/** What a list offers. */
+async function optionsOf(name: string): Promise<(string | undefined)[]> {
+  await fireEvent.keyDown(list(name), { key: "Enter" });
+  const names = (await screen.findAllByRole("option")).map((each) => each.textContent?.trim());
+  await fireEvent.keyDown(document.activeElement ?? list(name), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+  return names;
+}
+const differ = "Not all of them have these. What you change here, they all get.";
+/** Any of a level. */
+const anyOf = (level: number): RandomPick => ({
+  from: "any",
+  level,
+  class: 8,
+  group: 0,
+  position: 0,
+  list: [],
+});
 
 /** Shows the page with some things chosen, of which the core says these values. */
 async function show(
@@ -112,11 +143,202 @@ describe("the values of the things chosen", () => {
     expect(inspector().queryByRole("textbox", { name: "Gold" })).toBeNull();
   });
 
-  it("have a mine's gold, also that of a type made from it", async () => {
-    const objects = { unit: [entryOf("n000", "Rich Mine", { baseId: "ngol" })] };
+  it("have the gold, the colour and the region only of a unit for which the core names them", async () => {
+    await show({ typeId: "ugol", gold: 9000 }, [1], { shared: { has: ["health", "gold"] } });
+    expect(box("Gold").value).toBe("9000");
+    cleanup();
+    desk.stop();
+    // Made from a gold mine, but without its ability.
+    const objects = { unit: [entryOf("n000", "Old Mine", { baseId: "ngol" })] };
     const things = [footman({ typeId: "n000" })];
-    await show({ typeId: "n000", gold: 9000 }, [1], { objects, things });
-    await waitFor(() => expect(box("Gold").value).toBe("9000"));
+    await show({ typeId: "n000" }, [1], { objects, things });
+    box("Life %");
+    expect(inspector().queryByRole("textbox", { name: "Gold" })).toBeNull();
+    expect(inspector().queryByRole("combobox", { name: "Team colour" })).toBeNull();
+    expect(inspector().queryByRole("combobox", { name: "Waygate to" })).toBeNull();
+  });
+
+  it("move what keeps to the grid to its next place with the arrows beside X, and others by less", async () => {
+    const house = { typeId: "hhou", x: 256, y: 0 };
+    const limits = limitsOf({ cellsX: 4, cellsY: 4 });
+    await show(house, [1], { things: [footman({ ...house, limits })] });
+    await fireEvent.keyDown(box("X"), { key: "ArrowDown" });
+    await waitFor(() => expect(desk.sent).toHaveLength(1));
+    expect(desk.sent).toEqual([["setProperties", { numbers: [1], values: { x: 192 } }]]);
+    cleanup();
+    desk.stop();
+    await show({ x: 256 }, [1], { things: [footman({ x: 256 })] });
+    await fireEvent.keyDown(box("X"), { key: "ArrowDown" });
+    await waitFor(() => expect(desk.sent).toHaveLength(1));
+    expect(desk.sent).toEqual([["setProperties", { numbers: [1], values: { x: 224 } }]]);
+  });
+
+  it("give all of them what the first drops, when that is picked from the list", async () => {
+    const table = { number: 1, name: "Boss", sets: [] };
+    await show({ dropTable: 1 }, [1, 2], {
+      shared: { differ: ["drops"] },
+      answers: { "terrain.tables": () => answered({ items: [table], groups: [] }) },
+    });
+    inspector().getByText(differ);
+    expect(list("Type").textContent).toContain("several");
+    await pick("Type", "Boss");
+    const values = { dropTable: 1, drops: [] };
+    await waitFor(() =>
+      expect(desk.sent).toEqual([["setProperties", { numbers: [1, 2], values }]]),
+    );
+  });
+
+  it("give all of them the sets that the first has, when its own are picked", async () => {
+    const drops = [{ items: [{ id: "ratf", percent: 100 }] }];
+    await show({ drops }, [1, 2], { shared: { differ: ["drops"] } });
+    await pick("Type", "Its own sets");
+    const values = { dropTable: -1, drops };
+    await waitFor(() =>
+      expect(desk.sent).toEqual([["setProperties", { numbers: [1, 2], values }]]),
+    );
+  });
+
+  it("give all of them what the first is picked from", async () => {
+    const random = anyOf(5);
+    for (const [name, option] of [
+      ["From", "Any of a level"],
+      ["Level", "5"],
+    ] as const) {
+      await show({ typeId: "uDNR", random }, [1, 2], {
+        shared: { has: ["random"], differ: ["random"] },
+      });
+      expect(list(name).textContent).toContain("several");
+      await pick(name, option);
+      const sent = { numbers: [1, 2], values: { random } };
+      await waitFor(() => expect(desk.sent).toEqual([["setProperties", sent]]));
+      cleanup();
+      desk.stop();
+    }
+  });
+
+  it("have a random item picked from a position that holds items, and offer no other", async () => {
+    const groupOf = (number: number, ...positions: ("unit" | "item")[]) => ({
+      number,
+      name: `Camp ${number}`,
+      positions,
+      lines: [],
+    });
+    const groups = [groupOf(0, "unit"), groupOf(1, "unit", "item", "item")];
+    const random = anyOf(3);
+    let now = random;
+    const has = ["random" as const];
+    await show({}, [1], {
+      answers: {
+        "terrain.tables": () => answered({ items: [], groups }),
+        "terrain.properties": () =>
+          answered(sharedOf({ kind: "item", typeId: "iDNR", random: now }, { has })),
+        "terrain.setProperties": ({ values }: { values: { random: RandomPick } }) => {
+          now = values.random;
+          void desk.changed({});
+          return answered();
+        },
+      },
+    });
+    await pick("From", "A random group");
+    const picked = { ...random, from: "group", group: 1, position: 1 };
+    await waitFor(() => expect(desk.sent).toHaveLength(1));
+    expect(desk.sent).toEqual([["setProperties", { numbers: [1], values: { random: picked } }]]);
+    await waitFor(() => list("Position"));
+    expect(await optionsOf("Position")).toEqual(["2 · Items", "3 · Items"]);
+    expect(await optionsOf("Group")).toEqual(["Camp 1"]);
+  });
+
+  it("offer a random unit no group that has only items", async () => {
+    const group = { number: 0, name: "Shop", positions: ["item" as const], lines: [] };
+    await show({ typeId: "uDNR", random: anyOf(3) }, [1], {
+      shared: { has: ["random"] },
+      answers: { "terrain.tables": () => answered({ items: [], groups: [group] }) },
+    });
+    expect(await optionsOf("From")).toEqual(["Any of a level", "A list of its own"]);
+  });
+
+  it("do not ask for a type again when a redo brings its line back", async () => {
+    let drops = [{ items: [{ id: "ratf", percent: 100 }] }];
+    await show({}, [1], {
+      objects: { item: [entryOf("ratf", "Claws of Attack")] },
+      answers: {
+        "terrain.properties": () => answered(sharedOf({ drops }, { has: ["drops"] })),
+        "terrain.setProperties": ({ values }: { values: Partial<ThingProperties> }) => {
+          drops = values.drops as typeof drops;
+          void desk.changed({});
+          return answered();
+        },
+      },
+    });
+    const before = drops;
+    const search = () => screen.queryByPlaceholderText(/^Search items/);
+    const lines = () => inspector().getAllByRole("textbox", { name: "Chance in percent" });
+    await press("Add a type");
+    const typed = await screen.findByPlaceholderText(/^Search items/);
+    await fireEvent.input(typed, { target: { value: "claws" } });
+    await waitFor(() =>
+      expect(document.querySelector("[role=option]")?.getAttribute("aria-selected")).toBe("true"),
+    );
+    await fireEvent.keyDown(typed, { key: "Enter" });
+    await waitFor(() => expect(drops[0]?.items).toHaveLength(2));
+    await waitFor(() => expect(search()).toBeNull());
+    const after = drops;
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    drops = before; // Ctrl+Z
+    await desk.changed({});
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    drops = after; // Ctrl+Y
+    await desk.changed({});
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(search()).toBeNull();
+  });
+
+  it("say that they differ also while a line waits for its type", async () => {
+    const abilities = [{ id: "AHbz", autocast: false, level: 3 }];
+    await show({ typeId: "Hpal", abilities }, [1, 2], { shared: { differ: ["abilities"] } });
+    inspector().getByText(differ);
+    await press("Add an ability");
+    flushSync();
+    expect(desk.sent).toEqual([]);
+    inspector().getByText(differ);
+  });
+
+  it("say of one alone what it has, not that there are several", async () => {
+    await show({ waygate: 7, variation: 7, variations: 3 }, [1], {
+      regions: [],
+      shared: { has: ["health", "waygate", "variation"] },
+    });
+    expect(list("Variation").textContent).toContain("8");
+    expect(list("Waygate to").textContent).toContain("A region that is gone");
+  });
+
+  it.each([
+    ["Player", "Red"],
+    ["Team colour", "Red"],
+    ["Acquisition", "Camp"],
+    ["Waygate to", "Nowhere"],
+    ["Variation", "2"],
+  ])("say why the core refuses another: %s", async (name, option) => {
+    await show({ owner: 1, waygate: 0, variations: 4 }, [1], {
+      shared: { has: ["owner", "color", "health", "waygate", "variation"] },
+      answers: {
+        "terrain.players": () => answered([{ number: 0, name: "Red" }]),
+        "terrain.setProperties": () => refused("terrainFile", "The units cannot be written."),
+      },
+    });
+    await waitFor(() => expect(desk.editor.offers.players).toHaveLength(1));
+    await pick(name, option);
+    await waitFor(() => inspector().getByText("The units cannot be written."));
+  });
+
+  it("are no number that the map has no room for", async () => {
+    await show({ mana: 5 });
+    await fireEvent.input(box("Mana"), { target: { value: "3000000000" } });
+    await fireEvent.keyDown(box("Mana"), { key: "Enter" });
+    await waitFor(() => expect(desk.sent).toHaveLength(1));
+    const values = { mana: 2147483647 };
+    expect(desk.sent).toEqual([["setProperties", { numbers: [1], values }]]);
   });
 
   it("give a start location only to a player who has none", async () => {
@@ -276,6 +498,33 @@ describe("the map's tables", () => {
     const sets = [{ items: [{ ...claws, percent: 60 }] }];
     await waitFor(() => expect(sent()).toEqual([{ items: [{ ...boss, sets }], groups: [] }]));
     expect(chances()).toHaveLength(2);
+  });
+
+  it("lose a position by its place, so that what is picked from the others goes on", async () => {
+    const lines = [{ percent: 100, ids: ["hfoo", "Hpal"] }];
+    const group = { number: 3, name: "Camp", positions: ["unit" as const, "unit" as const], lines };
+    await open({ items: [], groups: [group] });
+    await fireEvent.click(contents().getByRole("treeitem", { name: "Camp" }));
+    const [first] = inspector().getAllByRole("button", { name: "Take out" });
+    await fireEvent.click(first as HTMLElement);
+    expect(desk.sent).toEqual([["removePosition", { group: 3, position: 0 }]]);
+    // It shows so before the core has answered, and the next change starts from it.
+    expect(desk.editor.tables.randomGroup?.lines[0]?.ids).toEqual(["Hpal"]);
+  });
+
+  it("have a name in every list", async () => {
+    await open({ items: [boss], groups: [] });
+    await fireEvent.click(contents().getByRole("treeitem", { name: "Boss" }));
+    await type("Name", "");
+    await waitFor(() => expect(desk.editor.offers.tables.get({})?.items[0]?.name).toBe(""));
+    contents().getByRole("treeitem", { name: "5" });
+    desk.editor.contents.filter = "5";
+    flushSync();
+    contents().getByRole("treeitem", { name: "5" });
+    desk.editor.chosen.choose([1]);
+    flushSync();
+    await waitFor(() => list("Type"));
+    expect(await optionsOf("Type")).toEqual(["Nothing", "5", "Its own sets"]);
   });
 
   it("say why one was refused at that one alone, and nothing of it in another map", async () => {
