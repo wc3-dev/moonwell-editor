@@ -60,3 +60,13 @@ it("a code that is no colour picks none", async () => {
   await fireEvent.click(add);
   expect(onpick).not.toHaveBeenCalled();
 });
+
+it("leaves the arrows with Alt or Ctrl to the page, as those of back and forward", async () => {
+  for (const held of [{ altKey: true }, { ctrlKey: true }]) {
+    expect(await fireEvent.keyDown(slider(/^Hue/), { key: "ArrowLeft", ...held })).toBe(true);
+    expect(await fireEvent.keyDown(slider(/^Saturation/), { key: "ArrowLeft", ...held })).toBe(
+      true,
+    );
+  }
+  expect(code().value).toBe("#ff0000");
+});

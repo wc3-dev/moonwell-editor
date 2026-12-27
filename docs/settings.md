@@ -132,7 +132,8 @@ modifiers are `Ctrl`, `Alt` and `Shift`, and they come in that order, before the
 not `Ctrl+s`). Any other key is named as the browser names it: `F1` to `F12`, `Delete`, `Enter`, `Space`,
 `ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, or the character itself (`1`, `` ` ``, `Ö`). The digits of the number
 pad are keys of their own, `Numpad0` to `Numpad9`. A digit, `[` and `]` also match the key that has their place on an
-American keyboard, when no command has the character it writes: `[` is the `Å` of a Swedish one. A key written another way
+American keyboard, when no command has the character it writes: `[` is the `Å` of a Swedish one. So does a letter on a
+keyboard that writes others, such as a Russian or a Greek one: `Ctrl+S` is the key that writes `ы` there. A key written another way
 never matches. The easiest way to get one right is to set it in the Hotkeys tab and look at the file.
 
 When two commands have the same key, the one earlier in the table below runs, and the Hotkeys tab shows the clash. Commands

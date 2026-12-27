@@ -226,6 +226,18 @@ describe("the hotkeys", () => {
     ]);
   });
 
+  it("say so when a key is another command's by its place on the keyboard", async () => {
+    const [weaker, hide] = [command("brushWeaker", "Shift+["), command("hideThings", "H")];
+    const { dialog } = await open("Hotkeys", {}, {}, [
+      aSubject("showTerrain", "Terrain Editor", weaker, hide),
+    ]);
+    await fireEvent.click(keysOf(dialog, "Does hideThings"));
+    // Shift and [ on an American keyboard.
+    await press("{", { code: "BracketLeft", shiftKey: true });
+    expect(keysOf(dialog, "Does hideThings").textContent?.trim()).toBe("Shift [");
+    dialog.getByText("also Does brushWeaker");
+  });
+
   it("stay as they are at Esc, which leaves the dialog open, or when the window loses the focus", async () => {
     const { dialog, element } = await open("Hotkeys");
     await fireEvent.click(keysOf(dialog, "Undo"));

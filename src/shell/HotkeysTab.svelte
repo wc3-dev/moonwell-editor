@@ -6,7 +6,7 @@
 import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
 import { type Command, t } from "../controls/index.ts";
 import { hasOwnKeys, hotkeyProblems, keysOf, resetKeys, setKeys } from "./hotkeys.ts";
-import { keyOf, shownKey } from "./keys.ts";
+import { keysOfPress, shownKey } from "./keys.ts";
 import { ofHotkeys } from "./problems.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
@@ -29,9 +29,10 @@ function listen(event: KeyboardEvent): void {
   if (!awaiting) return;
   event.preventDefault();
   event.stopPropagation();
-  const key = keyOf(event);
+  // By its place on the keyboard where it has one, as the commands' own keys are.
+  const key = keysOfPress(event).at(-1);
   // The Enter that clicked the button repeats while it is held.
-  if (key === null || event.repeat) return;
+  if (key === undefined || event.repeat) return;
   if (key !== "Escape") setKeys(awaiting, [key]);
   awaiting = null;
 }
