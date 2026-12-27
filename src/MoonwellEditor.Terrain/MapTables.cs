@@ -65,6 +65,14 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
         [.. Items.Where(table => other.Items.Any(each => Same(each, table)))],
         [.. Groups.Where(group => other.Groups.Any(each => Same(each, group)))]);
 
+    /// <summary>
+    /// Those that are still the ones that the same map had before, by number and name: once one is gone, its number can be given to
+    /// another.
+    /// </summary>
+    internal MapTables NamedAs(MapTables before) => new(
+        [.. Items.Where(table => before.Items.Any(each => (each.Number, each.Name) == (table.Number, table.Name)))],
+        [.. Groups.Where(group => before.Groups.Any(each => (each.Number, each.Name) == (group.Number, group.Name)))]);
+
     /// <summary>Whether a thing drops from an item table, or is picked from a random group, that is not there.</summary>
     internal bool Lacks(WidgetData thing) => LacksDrops(thing) || LacksPick(thing);
 

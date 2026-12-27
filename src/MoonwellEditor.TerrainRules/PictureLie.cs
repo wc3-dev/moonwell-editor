@@ -20,10 +20,22 @@ public readonly record struct PictureLie(int Left, int Bottom, int Across, int U
     public static PictureLie Of(int width, int height, float x, float y, float facing)
     {
         const float Cell = 32f;
-        var turns = ((((int)MathF.Round(facing / (MathF.PI / 2)) + 1) % 4) + 4) % 4;
+        var turns = (QuartersOf(facing) + 1) % 4;
         var (across, up) = turns % 2 == 0 ? (width, height) : (height, width);
         return new PictureLie(
             (int)MathF.Round((x / Cell) - (across / 2f)), (int)MathF.Round((y / Cell) - (up / 2f)), across, up, turns);
+    }
+
+    /// <summary>
+    /// How many quarters from east a facing counts as, from 0 to 3, for what turns by whole quarters only: the nearest, and halfway
+    /// between two the next one counter-clockwise. All that lays a pathing picture on the map or draws what has one goes by this.
+    /// </summary>
+    /// <param name="facing">The facing, in radians.</param>
+    public static int QuartersOf(float facing)
+    {
+        // 315 degrees in radians are just below the half.
+        var quarters = (int)MathF.Floor(MathF.Round(facing / (MathF.PI / 2), 3) + 0.5f) % 4;
+        return quarters < 0 ? quarters + 4 : quarters;
     }
 
     /// <summary>The pixel that lies on a cell of it: its column, and its row from the picture's bottom.</summary>

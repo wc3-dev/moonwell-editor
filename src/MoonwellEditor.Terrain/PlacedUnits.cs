@@ -18,6 +18,7 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
     // How far a unit's selection circle is across at a selection scale of 1 (UI\MiscData.txt, [SelectionCircle] ScaleFactor).
     private const float CircleScale = 72f;
 
+    private readonly ThingTypes _types = new(looks);
     private readonly Lazy<UnitShadow?> _itemShadow = new(() => ThingShadows.OfItems(looks.Game));
 
     /// <summary>One of them, and the shadow a building casts on the ground in Classic, null for none.</summary>
@@ -80,13 +81,8 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
         var model = look?.Model("umdl");
         var random = EditorModels.OfRandom(id);
         var scale = look?.Number("usca", 1f) ?? random?.Scale ?? 1f;
-        var (x, y) = (placed.Position.X, placed.Position.Y);
-        CastShadow? shadow = null;
-        if (looks.FootprintOf(type, "upat") is { } texture)
-        {
-            (x, y) = (PlacedThings.OnGrid(x, texture.Width), PlacedThings.OnGrid(y, texture.Height));
-            shadow = ThingShadows.CastBy(look, "ushb", x, y);
-        }
+        var (x, y, _) = _types.StandOf(placed);
+        var shadow = looks.FootprintOf(type, "upat") == null ? null : ThingShadows.CastBy(look, "ushb", x, y);
 
         // What hovers, floats or flies does so over the water where there is some, and what both walks and swims, as a naga,
         // where only ships go, however deep it is there (seen in 3.0.1).
@@ -115,10 +111,11 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
             Shadow: look == null || model == null ? null : ThingShadows.Under(look),
             Roll: roll,
             Pitch: pitch,
-            Animation: AnimationOf(id, type, look, swims: moves == "amph" && water != null),
+            Animation: AnimationOf(placed, type, look, swims: moves == "amph" && water != null),
             Under: look == null ? null : looks.UnderOf(look),
             Circle: (look?.Number("ussc", 0f) ?? random?.Circle ?? 0f) * CircleScale,
-            Body: BodyOf(id, type));
+            Body: BodyOf(id, type),
+            Limits: _types.LimitsOf(placed));
         return (thing, shadow);
     }
 
@@ -135,22 +132,13 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
     private static string NoModel(TypeLook? look, bool isRandom) =>
         look == null && isRandom ? EditorModels.Random : ThingRules.UnknownModel;
 
-    // The room a unit takes up: a building's texture, else its circle, which one that cannot be run into has at 0. Those for a unit
-    // and a building picked by chance are World Editor's (UI\WorldEditData.txt, RandomUnitCollisionRadius and
-    // RandomBuildingPathingTexture).
-    private Body? BodyOf(string id, TypeLook? type)
-    {
-        if (type == null)
-        {
-            return id == ThingRules.RandomUnit ? new Body(32)
-                : id == ThingRules.RandomBuilding ? looks.FootprintAt(@"PathTextures\12x12Simple.tga")?.Body
-                : null;
-        }
-
-        return type.Text("ubdg") == "1" && looks.FootprintOf(type, "upat") is { } texture ? texture.Body
-            : type.Number("ucol", 0f) is > 0f and var radius ? new Body(radius, type.Text("umvt") == "fly")
-            : null;
-    }
+    // The room a unit takes up: a building's texture, else its circle, which one that cannot be run into has at 0. That for a unit picked
+    // by chance is World Editor's (UI\WorldEditData.txt, RandomUnitCollisionRadius).
+    private Body? BodyOf(string id, TypeLook? type) =>
+        _types.FootprintOf(ThingKind.Unit, id) is { } texture ? texture.Body
+        : type == null ? (id == ThingRules.RandomUnit ? new Body(32) : null)
+        : type.Number("ucol", 0f) is > 0f and var radius ? new Body(radius, type.Text("umvt") == "fly")
+        : null;
 
     // The player whose colour a unit has: the one it is given on the map, else its type's own, as a tavern's and a mercenary
     // camp's (World Editor writes it into the script, seen in 3.0.1), else its owner.
@@ -161,17 +149,19 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
     }
 
     // The words of the animation a unit stands in: its type's own, and "alternate" for one that has the ability to root, as the
-    // ancients do in the ground, where they stand at first, and for one that is what an ability of its own turns another type
-    // into, as a burrowed crypt fiend or a druid as a bear. A hero's abilities do not count: it has yet to learn them (all seen
-    // in 3.0.1). "swim" is for one that swims.
-    private string AnimationOf(string id, TypeLook? type, TypeLook? look, bool swims)
+    // ancients do in the ground, where they stand unless they were placed uprooted, and for one that is what an ability of its own turns
+    // another type into, as a burrowed crypt fiend or a druid as a bear. A hero's abilities do not count: it has yet to learn them (all
+    // seen in 3.0.1). "swim" is for one that swims.
+    private string AnimationOf(UnitData placed, TypeLook? type, TypeLook? look, bool swims)
     {
+        var id = placed.TypeId.ToRawcode();
         var words = look?.Text("uani") is { Length: > 0 } own && own != "_" ? own.Replace(',', ' ').Trim().ToLowerInvariant() : "";
         var turned = type?.Text("uabi")?.Split(',', StringSplitOptions.TrimEntries).Any(Turns) == true;
         return $"{words}{(turned ? " alternate" : "")}{(swims ? " swim" : "")}".TrimStart();
 
         bool Turns(string ability) => looks.Objects.BaseOf(ObjectKind.Ability, ability) is "Aro1" or "Aro2"
-            || looks.Find(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id;
+            ? !UnitOwner.IsUprooted(placed)
+            : looks.Find(ObjectKind.Ability, ability)?.Text("Emeu", 1) == id;
     }
 
     // Whether ships float at a point and nothing walks, as the map's pathing has it.

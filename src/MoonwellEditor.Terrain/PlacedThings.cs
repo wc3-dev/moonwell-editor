@@ -46,12 +46,13 @@ internal sealed class PlacedThings(TypeLooks looks, TerrainGrid? grid, byte[]? c
     /// <summary>
     /// Along one axis, where the game puts a doodad whose pathing texture is <paramref name="cells"/> across, or such a
     /// destructable with the state's first flag: the nearest place of the 64 grid, or between two of them when half the cells is
-    /// odd (measured in 3.0.1).
+    /// odd (measured in 3.0.1). In the middle between two of these it is the greater one, or the lesser when <paramref name="down"/>.
     /// </summary>
-    internal static float Nearest(float at, int cells)
+    internal static float Nearest(float at, int cells, bool down = false)
     {
         var off = cells / 2 % 2 == 1 ? 32f : 0f;
-        return (64f * MathF.Floor(((at - off) / 64f) + 0.5f)) + off;
+        var places = (at - off) / 64f;
+        return (64f * (down ? MathF.Ceiling(places - 0.5f) : MathF.Floor(places + 0.5f))) + off;
     }
 
     /// <summary>The name of a type that stands for one picked by chance when the game starts; null for any other.</summary>

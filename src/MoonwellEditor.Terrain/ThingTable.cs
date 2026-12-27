@@ -107,6 +107,7 @@ public sealed record ThingTable(
 /// <param name="Animation">The words its animations have in their names beside <c>stand</c>.</param>
 /// <param name="Under">The picture it lays on the ground under it; null for none.</param>
 /// <param name="Body">The room it takes up; null for none.</param>
+/// <param name="Limits">What its type keeps it to; null when that is nothing.</param>
 public sealed record ThingLook(
     ThingKind Kind,
     string TypeId,
@@ -121,7 +122,8 @@ public sealed record ThingLook(
     bool Dead,
     string Animation,
     GroundPicture? Under,
-    Body? Body)
+    Body? Body,
+    TypeLimits? Limits)
 {
     internal static ThingLook Of(PlacedThing thing) => new(
         thing.Kind,
@@ -137,5 +139,6 @@ public sealed record ThingLook(
         thing.Dead,
         thing.Animation,
         thing.Under,
-        thing.Body);
+        thing.Body,
+        thing.Limits);
 }

@@ -1,7 +1,277 @@
+using System.Numerics;
+using MoonwellEditor.Bridge;
+using MoonwellEditor.TerrainRules;
+using War3Net.Build.Common;
+using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
+using War3Net.Build.Info;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
+using MapInfo = War3Net.Build.Info.MapInfo;
+
 namespace MoonwellEditor.Terrain.Tests;
 
 public sealed class PlacedThingsTests
 {
+    private static readonly PasteParts OnlyThings = new(false, false, false, false, true);
+
+    [Theory]
+    [InlineData(45f)]
+    [InlineData(225f)]
+    public void A_doodad_blocks_the_ground_that_it_is_drawn_on(float facing)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "8x2");
+
+        var wall = Place(made, ThingKind.Doodad, "ZPlp", 3000, 3000, facing);
+
+        Assert.Equal(Covered(made, wall), Blocked(made));
+    }
+
+    [Theory]
+    [InlineData(45f)]
+    [InlineData(225f)]
+    public void A_doodad_goes_as_far_as_it_is_dragged(float facing)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "8x6");
+        var granary = Place(made, ThingKind.Doodad, "ZPlp", 3000, 3000, facing);
+        var (x, y) = PlaceOf(made, granary);
+
+        made.Terrain.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(granary, x + 64, y)])));
+
+        Assert.Equal((x + 64, y), PlaceOf(made, granary));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(44, 0)]
+    [InlineData(45, 1)]
+    [InlineData(225, 3)]
+    [InlineData(315, 0)]
+    [InlineData(-45, 0)]
+    [InlineData(-46, 3)]
+    public void Halfway_between_two_quarters_the_next_one_counts(float degrees, int quarters) =>
+        Assert.Equal(quarters, PictureLie.QuartersOf(degrees * ThingEdits.Degree));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_doodad_that_is_turned_blocks_the_ground_that_it_is_drawn_on(bool typed)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "8x6");
+        var granary = Place(made, ThingKind.Doodad, "ZPlp", 3000, 3000);
+        Assert.Equal(Covered(made, granary), Blocked(made));
+
+        made.Terrain.Do(edit =>
+        {
+            if (typed)
+            {
+                Properties.Set(edit, new SetPropertiesArgs([granary], new ThingValues(Facing: 0)));
+            }
+            else
+            {
+                ThingEdits.Turn(edit, new TurnArgs([granary], 90, Together: false));
+            }
+        });
+
+        Assert.Equal(Covered(made, granary), Blocked(made));
+    }
+
+    [Theory]
+    [InlineData(ThingKind.Destructable, "LTlt", 2048, 2240)] // two trees
+    [InlineData(ThingKind.Doodad, "ZPlp", 2048)] // a doodad of 8 by 6 cells
+    public void Four_quarter_turns_bring_things_back(ThingKind kind, string type, params int[] places)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "8x6");
+        var numbers = places.Select(x => Place(made, kind, type, x, 2048)).ToList();
+        var before = numbers.Select(number => PlaceOf(made, number)).ToList();
+
+        for (var turn = 0; turn < 4; turn++)
+        {
+            made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.Left)));
+        }
+
+        Assert.Equal(before, numbers.Select(number => PlaceOf(made, number)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_turn_there_and_back_with_the_ring_leaves_things_where_they_were(bool together)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "8x6");
+        int[] numbers = [Place(made, ThingKind.Doodad, "ZPlp", 2048, 2048), Place(made, ThingKind.Destructable, "LTlt", 2560, 2048)];
+        var before = numbers.Select(number => PlaceOf(made, number)).ToList();
+
+        made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs(numbers, 90, together)));
+        Assert.NotEqual(before, numbers.Select(number => PlaceOf(made, number)));
+        made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs(numbers, -90, together)));
+
+        Assert.Equal(before, numbers.Select(number => PlaceOf(made, number)));
+    }
+
+    [Fact]
+    public void Things_turned_at_the_edge_of_the_map_keep_their_places_to_each_other()
+    {
+        using var made = SmallGame.Map();
+        int[] numbers =
+            [Place(made, ThingKind.Destructable, "LTlt", 64, 64), Place(made, ThingKind.Destructable, "LTlt", 1024, 64), Place(made, ThingKind.Unit, "hfoo", 500, 100)];
+
+        made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.Left)));
+
+        var places = numbers.Select(number => PlaceOf(made, number)).ToList();
+        Assert.Equal((0, 960), (places[1].X - places[0].X, places[1].Y - places[0].Y));
+        Assert.Equal((-36, 436), (places[2].X - places[0].X, places[2].Y - places[0].Y));
+    }
+
+    [Theory]
+    [InlineData(45, 45)]
+    [InlineData(60, 60)]
+    [InlineData(100, 0)]
+    public void A_tree_leans_the_way_it_is_tilted_though_it_always_faces_south(float east, float north)
+    {
+        using var made = SmallGame.Map();
+        var tree = Place(made, ThingKind.Destructable, "LTlt", 1024, 1024);
+
+        made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([tree], east, false, TurnAxis.East)));
+        made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([tree], north, false, TurnAxis.North)));
+
+        var asked = Matrix4x4.CreateRotationX(east * MathF.PI / 180) * Matrix4x4.CreateRotationY(north * MathF.PI / 180);
+        AssertTop(Vector3.Transform(Vector3.UnitZ, asked), Drawn(made, tree));
+    }
+
+    [Theory]
+    [InlineData(TurnAxis.East, Arrangement.MirrorY)]
+    [InlineData(TurnAxis.East, Arrangement.Left)]
+    [InlineData(TurnAxis.North, Arrangement.MirrorY)]
+    public void A_tree_that_leans_is_mirrored_and_turned_with_the_way_it_leans(TurnAxis about, Arrangement how)
+    {
+        using var made = SmallGame.Map();
+        var tree = Place(made, ThingKind.Destructable, "LTlt", 1024, 1024);
+        made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([tree], 30, false, about)));
+        var before = TopOf(Drawn(made, tree));
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([tree])).Arranged(how);
+
+        made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs([tree], how)));
+        var pasted = made.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(2048, 2048, OnlyThings)))[0];
+
+        var after = how == Arrangement.MirrorY ? before with { Y = -before.Y } : new Vector3(-before.Y, before.X, before.Z);
+        AssertTop(after, Drawn(made, tree));
+        AssertTop(after, Drawn(made, pasted));
+    }
+
+    [Fact]
+    public void A_tilted_doodad_pasted_into_an_older_map_is_shown_as_it_will_be_saved()
+    {
+        using var newer = SmallGame.Map();
+        using var older = SmallGame.Map();
+        older.Put(new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true)); // the layout from before 2.0.4
+        var doodad = Place(newer, ThingKind.Doodad, "ZPlp", 1024, 1024);
+        newer.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([doodad], 30, Together: false, TurnAxis.East)));
+        var clip = TerrainClip.Of(newer.Terrain.State, new CopyThingsArgs([doodad]));
+
+        var pasted = older.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(1024, 1024, OnlyThings)))[0];
+
+        var shown = Drawn(older, pasted).Pitch;
+        older.Map.Save();
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(older.Folder, MapDoodads.FileName)));
+        Assert.Equal(reader.ReadMapDoodads().Doodads[^1].Pitch, shown);
+    }
+
+    [Fact]
+    public void A_doodad_that_is_made_smaller_gets_smaller()
+    {
+        using var made = SmallGame.Map();
+        var lilypad = Place(made, ThingKind.Doodad, "ZPlp", 1024, 1024);
+        made.Terrain.Do(edit => ThingEdits.Resize(edit, new ResizeArgs([lilypad], 4, 4, 4)));
+        var large = Drawn(made, lilypad).ScaleX;
+
+        made.Terrain.Do(edit => ThingEdits.Resize(edit, new ResizeArgs([lilypad], 0.5f, 0.5f, 0.5f)));
+
+        Assert.True(Drawn(made, lilypad).ScaleX < large, $"{Drawn(made, lilypad).ScaleX} after {large}");
+    }
+
+    [Fact]
+    public void A_scale_is_kept_within_what_the_type_allows()
+    {
+        using var made = SmallGame.Map();
+        var lilypad = made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Doodad, "ZPlp", 0, [new PlaceSpot(1024, 1024, ScaleX: 3, ScaleY: 1, ScaleZ: 0.5f)])))[0];
+        Assert.Equal(new Vector3(1.2f, 1, 0.8f), made.Terrain.State.Need(lilypad).Scale);
+
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([lilypad], new ThingValues(ScaleY: 5))));
+
+        Assert.Equal(new Vector3(1.2f, 1.2f, 0.8f), made.Terrain.State.Need(lilypad).Scale);
+        Assert.Equal(new TypeLimits(0, 0, Turning.Freely, new ScaleLimits(0.8f, 1.2f, 1)), Drawn(made, lilypad).Limits);
+    }
+
+    [Fact]
+    public void A_copy_goes_as_far_from_its_original_as_was_asked()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Tree(4470, 2870));
+        var (x, y) = PlaceOf(made, 1);
+
+        var copy = made.Terrain.Do(edit => ThingEdits.Duplicate(edit, new DuplicateArgs([1], X: 0, Y: 512)))[0];
+
+        Assert.Equal((x, y + 512), PlaceOf(made, copy));
+    }
+
+    [Fact]
+    public void A_place_that_is_typed_for_one_axis_leaves_the_other_alone()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Tree(4470, 2870));
+        var (_, y) = PlaceOf(made, 1);
+
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([1], new ThingValues(X: 4480))));
+
+        Assert.Equal((4480, y), PlaceOf(made, 1));
+    }
+
+    [Fact]
+    public void Trees_beside_the_grid_keep_their_places_to_each_other_in_a_copy_and_a_mirror()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Tree(4430, 2816), Tree(4600, 2816)); // they stand at 4416 and 4544
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([1, 2]));
+
+        var pasted = made.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(1024, 1024, OnlyThings)));
+        made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs([1, 2], Arrangement.MirrorX)));
+
+        Assert.Equal(128, PlaceOf(made, pasted[1]).X - PlaceOf(made, pasted[0]).X);
+        Assert.Equal([4544, 4416], new[] { 1, 2 }.Select(number => PlaceOf(made, number).X));
+    }
+
+    [Fact]
+    public void A_copy_shows_a_height_that_counts_for_nothing_as_the_grounds()
+    {
+        using var made = SmallGame.Map();
+        var tree = Tree(1024, 1024);
+        tree.Position = tree.Position with { Z = -128 };
+        made.Put(tree);
+
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([1]));
+
+        Assert.Equal(0, made.Terrain.Clip(clip, GraphicsMode.Sd).Things.Single().Z);
+    }
+
+    [Fact]
+    public void A_start_location_that_is_not_copied_does_not_move_the_middle()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Unit("hfoo", 2048), Unit("sloc", 1536));
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([1, 2]));
+
+        var footman = Assert.Single(made.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(3072, 3072, OnlyThings))));
+
+        Assert.Equal(3072, made.Terrain.State.Need(footman).Position.X);
+    }
+
     [Fact]
     public void The_name_of_a_unit_that_is_gone_is_not_given_to_another()
     {
@@ -24,11 +294,256 @@ public sealed class PlacedThingsTests
         Assert.Equal("gg_unit_hfoo_0001", Drawn(made, Place(made, ThingKind.Unit, "hfoo", 1024, 1024)).Ref);
     }
 
+    [Fact]
+    public void A_waygate_that_is_pasted_leads_to_no_other_region_than_it_did()
+    {
+        using var made = SmallGame.Map();
+        made.Put(new MapRegions(MapRegionsFormatVersion.v5) { Regions = { Named("Start", 0), Named("Exit", 1) } });
+        var gate = Unit("hfoo", 1024);
+        gate.WaygateDestinationRegionId = 1;
+        made.Put(gate);
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([1]));
+        made.Terrain.Do(edit => MarkEdits.Remove(edit, new MarksArgs([2], []))); // Exit
+        made.Terrain.Do(edit => MarkEdits.Set(
+            edit, new SetRegionArgs(Left: 3000, Bottom: 3000, Right: 3200, Top: 3200, Name: "Ambush")));
+
+        var pasted = made.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(2048, 2048, OnlyThings)))[0];
+
+        Assert.Equal(-1, ((UnitData)made.Terrain.State.Need(pasted)).WaygateDestinationRegionId);
+
+        static Region Named(string name, int number) =>
+            new() { Name = name, Left = 512, Bottom = 512, Right = 640, Top = 640, CreationNumber = number, AmbientSound = "" };
+    }
+
+    [Fact]
+    public void A_creep_that_is_pasted_drops_what_its_table_held_once_another_has_the_number()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Info());
+        made.Put(Unit("hfoo", 1024));
+        SetTable("High", "ratf");
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([1], new ThingValues(DropTable: 1))));
+        Assert.Equal(1, made.Terrain.State.Need(1).MapItemTableId);
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([1]));
+        SetTable("Quest", "ratc");
+
+        var pasted = made.Terrain.State.Need(made.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(2048, 2048, OnlyThings)))[0]);
+
+        Assert.Equal(-1, pasted.MapItemTableId);
+        Assert.Equal("ratf", Assert.Single(Assert.Single(pasted.ItemTableSets).Items).ItemId.ToRawcode());
+
+        void SetTable(string name, string item) => made.Terrain.Do(edit =>
+            MapTables.Set(edit, new MapTables([new ItemTable(1, name, [new DropSet([new Chance(item, 100)])])], [])));
+    }
+
+    [Fact]
+    public void A_paste_that_puts_nothing_down_says_so()
+    {
+        using var made = SmallGame.Map();
+        MakeFarm(made);
+        var farm = Place(made, ThingKind.Unit, "Hpal", 1024, 1024);
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([farm], new CornerArea(7, 7, 9, 9)));
+
+        var refused = Assert.Throws<RefusedException>(() =>
+            made.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(1024, 1024, OnlyThings))));
+
+        Assert.Equal(TerrainError.Taken, refused.Code);
+    }
+
+    [Fact]
+    public void Things_of_an_older_map_are_in_no_group()
+    {
+        using var older = SmallGame.Map();
+        using var newer = SmallGame.Map();
+        var wood = new MapDoodads(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true); // the layout from before 2.0.4
+        wood.Doodads.Add(Tree(1024, 1024));
+        older.Put(wood);
+        newer.Put(new MapDoodads(MapWidgetsFormatVersion.v13, MapWidgetsSubVersion.v11, true));
+        var clip = TerrainClip.Of(older.Terrain.State, new CopyThingsArgs([1]));
+
+        var pasted = newer.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(1024, 1024, OnlyThings)))[0];
+
+        var tree = (DoodadData)newer.Terrain.State.Need(pasted);
+        Assert.Equal((uint.MaxValue, -1), (tree.GroupId, tree.Unk1));
+    }
+
+    [Theory]
+    [InlineData(20f, 20f, 20f)]
+    [InlineData(0.05f, 0.05f, 0.05f)]
+    [InlineData(-1f, 1f, 1f)]
+    public void A_scale_that_the_editor_does_not_give_stays_when_something_else_is_set(float x, float y, float z)
+    {
+        using var made = SmallGame.Map();
+        var tree = Tree(1024, 1024);
+        tree.Scale = new Vector3(x, y, z);
+        made.Put(tree);
+
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([1], new ThingValues(Life: 50))));
+
+        Assert.Equal(new Vector3(x, y, z), made.Terrain.State.Need(1).Scale);
+    }
+
+    [Fact]
+    public void Something_mirrored_by_its_scale_is_made_larger_and_stays_mirrored()
+    {
+        using var made = SmallGame.Map();
+        var tree = Tree(1024, 1024);
+        tree.Scale = new Vector3(-1, 20, 1);
+        made.Put(tree);
+
+        made.Terrain.Do(edit => ThingEdits.Resize(edit, new ResizeArgs([1], 2, 2, 1)));
+
+        Assert.Equal(new Vector3(-2, 20, 1), made.Terrain.State.Need(1).Scale);
+    }
+
+    [Fact]
+    public void Things_moved_together_do_not_come_to_stand_in_each_other()
+    {
+        using var made = SmallGame.Map();
+        MakeFarm(made);
+        var farm = Place(made, ThingKind.Unit, "Hpal", 3072, 3072);
+        var footman = Place(made, ThingKind.Unit, "hfoo", 3168, 3072); // right beside it
+        Assert.Equal([footman], Under());
+
+        made.Terrain.Do(edit => ThingEdits.Move(
+            edit, new MoveArgs([new ThingSpot(farm, 3112, 3072), new ThingSpot(footman, 3208, 3072)])));
+
+        Assert.Equal([footman], Under());
+
+        // What stands where the Footman does: he himself, and what he stands in.
+        IEnumerable<int> Under()
+        {
+            var thing = made.Terrain.State.Need(footman);
+            return new Crowding(made.Terrain.State, [ThingEdits.PlaceOf(thing)]).Under(thing);
+        }
+    }
+
+    [Fact]
+    public void Things_moved_together_go_as_far_as_the_one_on_the_grid()
+    {
+        using var made = SmallGame.Map();
+        MakeFarm(made);
+        int[] numbers = [Place(made, ThingKind.Unit, "Hpal", 3072, 3072), Place(made, ThingKind.Unit, "hfoo", 3168, 3080)];
+
+        made.Terrain.Do(edit => ThingEdits.Move(
+            edit, new MoveArgs([new ThingSpot(numbers[0], 3112, 3062), new ThingSpot(numbers[1], 3208, 3070)])));
+        var copies = made.Terrain.Do(edit => ThingEdits.Duplicate(edit, new DuplicateArgs(numbers, X: 300)));
+
+        Assert.Equal([(3136, 3072), (3232, 3080)], numbers.Select(number => PlaceOf(made, number)));
+        Assert.Equal([(3456, 3072), (3552, 3080)], copies.Select(number => PlaceOf(made, number)));
+    }
+
+    [Fact]
+    public void Trees_in_a_row_are_not_turned_into_each_other()
+    {
+        using var made = SmallGame.Map();
+        var trees = new[] { 2048, 2176, 2304 }.Select(x => Place(made, ThingKind.Destructable, "LTlt", x, 2048)).ToList();
+
+        Assert.Equal(TerrainError.Taken, Assert.Throws<RefusedException>(() => Turn(false)).Code);
+        Turn(true);
+
+        void Turn(bool overlap) => made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs(trees, 45, Together: true, Overlap: overlap)));
+    }
+
+    [Fact]
+    public void A_unit_that_is_no_building_is_drawn_where_it_stands()
+    {
+        using var made = SmallGame.Map();
+        made.Objects.Set(ObjectKind.Unit, "Hpal", [new NewValue("upat", 0, @"PathTextures\4x4Default.tga")]); // it is no building
+
+        var tower = Place(made, ThingKind.Unit, "Hpal", 2100, 2100);
+
+        var file = made.Terrain.State.Need(tower).Position;
+        Assert.Equal((file.X, file.Y), PlaceOf(made, tower));
+    }
+
+    [Fact]
+    public void A_random_building_goes_to_the_grid()
+    {
+        using var made = SmallGame.Map();
+
+        var building = Place(made, ThingKind.Unit, "bDNR", 2100, 2100);
+
+        Assert.Equal(12, Drawn(made, building).Body!.Across); // it has the room of World Editor's texture
+        Assert.Equal((2112f, 2112f), PlaceOf(made, building)); // where a building of 12 by 12 cells goes
+    }
+
+    [Fact]
+    public void An_ancient_that_is_uprooted_is_not_shown_rooted()
+    {
+        using var made = SmallGame.Map();
+        var (rooted, uprooted) = (Unit("Hpal", 1024), Unit("Hpal", 2048));
+        uprooted.OwnerId = 0x10000; // player 1's, placed uprooted
+        made.Put(rooted, uprooted);
+
+        made.Objects.Set(ObjectKind.Unit, "Hpal", [new NewValue("uabi", 0, "Aro1")]); // it can root now, as an ancient
+
+        Assert.NotEqual(Drawn(made, 1).Animation, Drawn(made, 2).Animation);
+    }
+
+    // Gives the doodad of the small export a pathing texture of some cells.
+    private static void SetTexture(MadeMap made, string size) =>
+        made.Objects.Set(ObjectKind.Doodad, "ZPlp", [new NewValue("dptx", 0, $@"PathTextures\{size}Default.tga")]);
+
+    // Makes the Paladin a building of 4 by 4 cells, as a Farm is.
+    private static void MakeFarm(MadeMap made) => made.Objects.Set(
+        ObjectKind.Unit, "Hpal", [new NewValue("ubdg", 0, "1"), new NewValue("upat", 0, @"PathTextures\4x4Default.tga")]);
+
     // Places a thing, whatever stands there, and gives its number.
     private static int Place(MadeMap made, ThingKind kind, string type, float x, float y, float facing = 270) =>
         made.Terrain.Do(edit => ThingEdits.Place(
             edit, new PlaceArgs(kind, type, 0, [new PlaceSpot(x, y, facing, Variation: 0)], Overlap: true)))[0];
 
-    // A thing as the map draws it.
+    // A thing as the map draws it, and where.
     private static PlacedThing Drawn(MadeMap made, int number) => made.Things().Single(thing => thing.Number == number);
+
+    private static (float X, float Y) PlaceOf(MadeMap made, int number) => (Drawn(made, number).X, Drawn(made, number).Y);
+
+    // The box of the ground that a thing covers as it is drawn. Its texture's width lies along x, but not at 0 and 180 degrees.
+    private static (float Left, float Bottom, float Right, float Top) Covered(MadeMap made, int number)
+    {
+        var thing = Drawn(made, number);
+        var (across, up) = MathF.Abs(MathF.Cos(thing.Facing)) > 0.5f
+            ? (thing.Body!.Up, thing.Body.Across)
+            : (thing.Body!.Across, thing.Body.Up);
+        return (thing.X - (across * 16), thing.Y - (up * 16), thing.X + (across * 16), thing.Y + (up * 16));
+    }
+
+    // The box of the cells where nothing walks in the map's pathing.
+    private static (float Left, float Bottom, float Right, float Top) Blocked(MadeMap made)
+    {
+        var cells = made.Terrain.State.Ground!.Cells!;
+        var at = Enumerable.Range(0, cells.Length).Where(cell => (cells[cell] & 2) != 0)
+            .Select(cell => (X: cell % 256 * 32f, Y: cell / 256 * 32f)).ToList();
+        return (at.Min(cell => cell.X), at.Min(cell => cell.Y), at.Max(cell => cell.X) + 32, at.Max(cell => cell.Y) + 32);
+    }
+
+    // A map's info, with so many tiles on each side that are not played on.
+    private static MapInfo Info(int unplayed = 0) => new(MapInfoFormatVersion.v31)
+    {
+        GameVersion = new Version(1, 32, 0, 0),
+        CameraBounds = new Quadrilateral(0, 0, 0, 0),
+        CameraBoundsComplements = new RectangleMargins(unplayed, unplayed, unplayed, unplayed),
+    };
+
+    // A tree and a unit of a map's file.
+    private static DoodadData Tree(float x, float y) => new()
+    {
+        TypeId = "LTlt".FromRawcode(), SkinId = "LTlt".FromRawcode(), Position = new Vector3(x, y, 0), Scale = Vector3.One,
+        State = DoodadState.Normal, Life = 100, MapItemTableId = -1, CreationNumber = 1,
+    };
+
+    private static UnitData Unit(string type, float x) => new()
+    {
+        TypeId = type.FromRawcode(), SkinId = type.FromRawcode(), Position = new Vector3(x, 2048, 0), Scale = Vector3.One, HeroLevel = 1,
+        MapItemTableId = -1, WaygateDestinationRegionId = -1, CustomPlayerColorId = -1, RandomData = new RandomUnitAny(),
+    };
+
+    // Where the top of a thing points: to the east, to the north and up.
+    private static Vector3 TopOf(PlacedThing thing) => Vector3.Transform(
+        Vector3.UnitZ,
+        Matrix4x4.CreateRotationX(thing.Roll) * Matrix4x4.CreateRotationY(thing.Pitch) * Matrix4x4.CreateRotationZ(thing.Facing));
+
+    private static void AssertTop(Vector3 expected, PlacedThing thing) =>
+        Assert.True(Vector3.Distance(expected, TopOf(thing)) < 1e-3f, $"{TopOf(thing)}, not {expected}");
 }

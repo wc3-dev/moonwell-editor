@@ -379,7 +379,7 @@ public sealed class TerrainPart : IMapPart
     internal TilesetView TilesetOf(GraphicsMode chosen) => WholeGround.TilesetOf(State, Shown(chosen));
 
     /// <summary>What was copied, as it would look on this map in the graphics mode chosen.</summary>
-    internal ClipView Clip(TerrainClip clip, GraphicsMode chosen) => clip.Shown(State.LooksIn(Shown(chosen)));
+    internal ClipView Clip(TerrainClip clip, GraphicsMode chosen) => clip.Shown(State, Shown(chosen));
 
     /// <summary>
     /// The names of the map's sounds, one of which a region can play; none when their file cannot be read. Music is not among
