@@ -130,6 +130,19 @@ public sealed class PlacedThingsTests
         Assert.Equal(before, numbers.Select(number => PlaceOf(made, number)));
     }
 
+    [Theory]
+    [InlineData(1024.001f, false, 1056)]
+    [InlineData(1023.999f, false, 1056)]
+    [InlineData(1024.001f, true, 992)]
+    public void In_the_middle_between_two_places_a_thing_goes_the_way_that_is_asked_for(float x, bool down, float expected)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "2x2");
+        var doodad = new DoodadData { TypeId = "ZPlp".FromRawcode() };
+
+        Assert.Equal(expected, made.Terrain.State.Placing.Snapped(doodad, new Vector2(x, 1000), down).X);
+    }
+
     [Fact]
     public void Things_turned_at_the_edge_of_the_map_keep_their_places_to_each_other()
     {

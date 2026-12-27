@@ -189,7 +189,10 @@ internal sealed class ThingTypes(TypeLooks looks)
     public Vector2 Snapped(WidgetData thing, Vector2 at, bool down = false)
     {
         var (across, up) = LieOf(thing);
-        return across == 0 || up == 0 ? at : new Vector2(PlacedThings.Nearest(at.X, across, down), PlacedThings.Nearest(at.Y, up, down));
+        return across == 0 || up == 0 ? at : new Vector2(Near(at.X, across), Near(at.Y, up));
+
+        // What was turned to the middle between two places can be beside it by the digits that it has.
+        float Near(float point, int cells) => PlacedThings.Nearest(MathF.Round(point, 1), cells, down);
     }
 
     // Whether the game makes a thing like a doodad: it does so with a destructable that has the state's first flag, as those outside the

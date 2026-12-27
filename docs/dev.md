@@ -297,8 +297,8 @@ overlap. What stands in something already can be moved on. Numbers typed as a pl
 
 A thing can name an item table, a random group or, as a waygate, a region. The edit that removes one of those takes it from the
 things too, so none names what is not there: the script would not take such a thing. What was copied before names neither what
-is gone when it is pasted, nor another that has its number by then. In another map their numbers mean something else. What is pasted there names only what is the very same in both maps, as in two versions of one. Any other waygate leads
-nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
+is gone when it is pasted, nor another that has its number by then. In another map their numbers mean something else. What is pasted
+there names only what is the very same in both maps, as in two versions of one. Any other waygate leads nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
 one whose type it does not have is pasted as it is.
 
 Only units and destructables drop items. An earlier version gave some to a doodad too when it was selected with a tree, and
