@@ -95,12 +95,17 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         }
 
         var number = args.Upload ?? ++_lastUpload;
-        if (!_uploads.TryGetValue(number, out var parts))
+        if (args.Upload == null)
         {
-            _uploads[number] = parts = [];
+            _uploads[number] = [];
+        }
+        else if (!_uploads.ContainsKey(number))
+        {
+            // The pieces before it went with another map. What is left is not the file.
+            throw new RefusedException(ImportsError.Disk, Texts.Get("imports.notWhole"));
         }
 
-        parts.Add(Part.Keep(args.Bytes));
+        _uploads[number].Add(Part.Keep(args.Bytes));
         return number;
     }
 
