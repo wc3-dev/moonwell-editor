@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MoonwellEditor.Ai;
 
 /// <summary>The functions for what the workers do: build and harvest.</summary>
@@ -85,6 +87,7 @@ internal sealed partial class AiScript
 
     private static string CountOf(string worker) => worker.Length == 0 ? "0" : $"GetUnitCountDone({TypeOf(worker)})";
 
-    // A town of a mine in use goes by the one the first of them is at.
-    private static string Town(int town) => town <= AiTowns.FirstMine ? $"mine + {AiTowns.FirstMine - town}" : $"{town}";
+    // A town of a mine in use goes by the one the first of them is at. The game knows one sign for a number below zero, whatever the
+    // user's language has.
+    private static string Town(int town) => town <= AiTowns.FirstMine ? $"mine + {AiTowns.FirstMine - town}" : town.ToString(CultureInfo.InvariantCulture);
 }
