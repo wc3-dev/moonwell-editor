@@ -158,18 +158,25 @@ describe("decodedImage", () => {
 });
 
 describe("isClear", () => {
-  const dds = (kind: string, ...last: number[]) => {
-    const bytes = new Uint8Array(128 + 32);
-    bytes.set(new TextEncoder().encode("DDS "), 0);
-    bytes.set(new TextEncoder().encode(kind), 84);
-    bytes.set(last, bytes.length - 16);
+  /** 8 by 8 with so many images, of which these blocks cover, by where they are in the file. */
+  const sheet = (kind: string, images: number, ...covering: number[]) => {
+    const blocks = images > 1 ? 5 : 4;
+    const bytes = dds(8, 8, kind, images).slice(0, 128 + blocks * 16);
+    for (const block of covering) bytes.set([255, 255], 128 + block * 16);
     return bytes;
   };
 
   it("knows a texture that is see-through all over by its smallest picture", () => {
-    expect(isClear(dds("DXT5"))).toBe(true);
-    expect(isClear(dds("DXT5", 3, 0))).toBe(false);
-    expect(isClear(dds("DXT1"))).toBe(false);
+    expect(isClear(sheet("DXT5", 2))).toBe(true);
+    expect(isClear(sheet("DXT5", 2, 4))).toBe(false);
+    expect(isClear(sheet("DXT1", 2))).toBe(false);
     expect(isClear(new Uint8Array(4))).toBe(false);
+  });
+
+  it("tells a texture without smaller images by all of it", () => {
+    expect(isClear(sheet("DXT5", 1))).toBe(true);
+    for (const block of [0, 1, 2, 3]) expect(isClear(sheet("DXT5", 1, block))).toBe(false);
+    // One that ends before its blocks do.
+    expect(isClear(sheet("DXT5", 1).slice(0, 150))).toBe(false);
   });
 });

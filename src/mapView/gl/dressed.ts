@@ -3,7 +3,7 @@
 import type { MapEmitter } from "../model/emitters.ts";
 import { mapPaths, texturePaths } from "../model/files.ts";
 import { blends, type LayerTexture, teamColorId, teamGlowId } from "../model/layers.ts";
-import type { MapGeoset, MapLayer } from "../model/model.ts";
+import { type MapGeoset, type MapLayer, turnsPages } from "../model/model.ts";
 import type { Batch } from "./batches.ts";
 import { modelReach } from "./culling.ts";
 import type { ModelKit } from "./modelKit.ts";
@@ -28,7 +28,9 @@ export async function dressed(kit: ModelKit, stored: StoredModel, batch: Batch):
     Promise.all(emitters.map(({ texture }) => image(kit, texture, batch, false))),
   ]);
   return {
-    geosets: geosets.flatMap((geoset, index) => geosetOf(stored, geoset, index, layers[index])),
+    geosets: geosets.flatMap((geoset, index) =>
+      geosetOf(kit, stored, geoset, index, layers[index]),
+    ),
     emitters: emitters.flatMap((emitter, index) =>
       emitterOf(stored, emitter, index, pictures[index]),
     ),
@@ -49,11 +51,20 @@ export function blendingOf({ geosets, emitters }: Dressed): Blending[] {
   ];
 }
 
-/** Whether anything of it shows: it gives off particles, or has a layer that does not blend a clear texture. */
-export function showsAnything({ store }: ModelKit, { geosets, emitters }: Dressed): boolean {
-  const layers = geosets.flatMap((geoset) => geoset.layers);
-  const seen = layers.some(({ layer, texture }) => !layer.blend || !store.isClear(texture));
-  return seen || emitters.length > 0;
+/** What of it says where it is, for picking: the geosets that show, or its particles where none does. */
+export function pickedOf({ geosets, emitters }: Dressed): readonly (Drawn | DrawnEmitter)[] {
+  const seen = geosets.filter(({ body }) => body);
+  return seen.length > 0 ? seen : emitters;
+}
+
+/** Whether what is drawn of a model is another from moment to moment: it moves, gives off particles, or has textures that follow one another. */
+export function isMoving({ animation, loop }: StoredModel["model"], drawn: Dressed): boolean {
+  const layers = drawn.geosets.flatMap((geoset) => geoset.layers);
+  return (
+    animation.frames > 1 ||
+    drawn.emitters.length > 0 ||
+    layers.some(({ layer }) => turnsPages(layer, loop))
+  );
 }
 
 /** How far a model reaches from its place, its particles too. */
@@ -63,6 +74,7 @@ export function reachOf({ geosets, emitters, animation }: StoredModel["model"]):
 }
 
 function geosetOf(
+  { store }: ModelKit,
   stored: StoredModel,
   geoset: MapGeoset,
   index: number,
@@ -71,7 +83,11 @@ function geosetOf(
   const buffers = stored.buffers[index];
   if (!buffers) return [];
   const { positions, normals } = geoset;
-  const body = layers.find(({ layer }) => layer.blend <= blends.blend) ?? layers[0];
+  // One that does not blend a texture that is clear all over.
+  const shows = ({ layer, texture, pages }: DrawnLayer) =>
+    !layer.blend || [texture, ...(pages?.values() ?? [])].some((each) => !store.isClear(each));
+  const seen = layers.filter(shows);
+  const body = seen.find(({ layer }) => layer.blend <= blends.blend) ?? seen[0];
   return [{ ...buffers, geoset, layers, body, positions, normals, joined: null }];
 }
 

@@ -38,7 +38,7 @@ export type DrawnLayer = {
 export type Drawn = GeosetBuffers & {
   geoset: MapGeoset;
   layers: DrawnLayer[];
-  /** Its layer that says where it is, for picking: one that covers or mixes with what is behind it, if it has any. */
+  /** Its layer that says where it is, for picking: of those that show anything one that covers or mixes with what is behind it, if it has any. */
   body: DrawnLayer | undefined;
   /** What cliffNormals.ts reads of it. */
   positions: Float32Array;

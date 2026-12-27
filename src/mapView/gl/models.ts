@@ -26,7 +26,7 @@ import type { Casting } from "./castPass.ts";
 import { cliffNormals, hardEdged } from "./cliffNormals.ts";
 import { CopySheet, type Room } from "./copies.ts";
 import { radiiOf } from "./culling.ts";
-import { type Blending, blendingOf, dressed, reachOf, showsAnything } from "./dressed.ts";
+import { type Blending, blendingOf, dressed, isMoving, pickedOf, reachOf } from "./dressed.ts";
 import type { Land } from "./land.ts";
 import type { Lighting } from "./lighting.ts";
 import type { ModelKit } from "./modelKit.ts";
@@ -46,6 +46,8 @@ type Loaded = {
   from: From;
   /** Its place among what comes of the one given. */
   place: number;
+  /** Where its model stands in the one that brings it along; null for one by itself. */
+  link: mat4 | null;
   batch: Batch;
   stored: StoredModel;
   geosets: Drawn[];
@@ -53,6 +55,10 @@ type Loaded = {
   /** Those of the geosets that are solid, and what blends of both. */
   solid: Drawn[];
   blending: Blending[];
+  /** What says where its things are, for picking; nothing where nothing of it shows. */
+  picked: readonly (Drawn | DrawnEmitter)[];
+  /** Whether it is another from moment to moment. */
+  moves: boolean;
   /** How far the model reaches from its place. */
   reach: number;
   /** What its copies are, and how far each of them reaches. */
@@ -78,7 +84,7 @@ type Seen = { loaded: Loaded; room: Room };
 /**
  * What to draw of the models: what is solid, all of its layers; only its first layers, which hide what is behind them; what
  * blends, with the particles, which goes over the rest; or all of them in the colours of their things' numbers, for picking,
- * particles only of what is nothing else.
+ * particles only of what shows nothing else.
  */
 export type Part = "solid" | "shape" | "blended" | "numbers";
 
@@ -93,12 +99,9 @@ const standingOf = ({ loaded, room }: Seen, picking = false): Standing => {
 };
 
 // What a pass draws of a batch for a part, what blends in its order.
-function partsOf(
-  { geosets, emitters, solid, turns }: Loaded,
-  part: Part,
-): readonly (Drawn | DrawnEmitter)[] {
+function partsOf({ solid, picked, turns }: Loaded, part: Part): readonly (Drawn | DrawnEmitter)[] {
   if (part === "blended") return turns.order.map(({ drawn }) => drawn);
-  if (part === "numbers") return geosets.length > 0 ? geosets : emitters;
+  if (part === "numbers") return picked;
   return solid;
 }
 
@@ -121,8 +124,8 @@ const nothing: Put = { shows: false, links: [], effects: false };
 /** What draws the parts of a frame's batches, in whatever order: each program is begun, and told of a batch, only when it is another. */
 class Hand {
   private readonly begun = { geosets: false, particles: false };
-  /** What the program in use goes by: a batch for its geosets, its model for its particles. */
-  private used: Loaded | StoredModel | null = null;
+  /** The batch the program in use was made ready for, and whether that is the particles'. */
+  private used: { loaded: Loaded | null; particles: boolean } = { loaded: null, particles: false };
 
   constructor(
     private readonly kit: ModelKit,
@@ -134,8 +137,7 @@ class Hand {
     const { geosets } = this.kit;
     if (!begun.geosets) geosets.begin(frame);
     begun.geosets = true;
-    if (this.used !== seen.loaded) geosets.use(standingOf(seen, frame.picking));
-    this.used = seen.loaded;
+    if (this.turnTo(seen, false)) geosets.use(standingOf(seen, frame.picking));
     const whole = part === "numbers" || (part !== "blended" && drawn.geoset.solid);
     geosets.draw(drawn, layersOf(drawn, part), whole);
   }
@@ -143,15 +145,22 @@ class Hand {
   drawParticles(seen: Seen, drawn: DrawnEmitter): void {
     const { frame, begun } = this;
     const { particles } = this.kit;
-    const { stored } = seen.loaded;
     if (!begun.particles) particles.begin(frame);
     begun.particles = true;
-    if (this.used !== stored) {
+    if (this.turnTo(seen, true)) {
       frame.faces(false);
       particles.use(standingOf(seen, frame.picking));
     }
-    this.used = stored;
     particles.draw(drawn, seen.room.count);
+  }
+
+  // Goes on to a batch's geosets or particles. False where it was at them already.
+  private turnTo({ loaded }: Seen, particles: boolean): boolean {
+    const { used } = this;
+    if (used.loaded === loaded && used.particles === particles) return false;
+    used.loaded = loaded;
+    used.particles = particles;
+    return true;
   }
 }
 
@@ -202,14 +211,20 @@ export class ModelLayer {
   groundReachOf(key: string): number | null {
     const loaded = this.given.get(key)?.loaded ?? [];
     return loaded.length > 0
-      ? Math.max(...loaded.map(({ stored }) => groundReach(stored.model)))
+      ? Math.max(...loaded.map(({ stored, link }) => groundReach(stored.model, link)))
       : null;
   }
 
-  /** The middle of the body of a batch's model, by the batch's key; null for none, and until it has loaded. */
+  /**
+   * The middle of the body of a batch's model, or of the first that it brings along where it has none itself, by the batch's key;
+   * null for none, and until it has loaded.
+   */
   middleOf(key: string): Point | null {
-    const [own] = this.given.get(key)?.loaded ?? [];
-    return own ? bodyMiddle(own.stored.model) : null;
+    for (const { stored, link } of this.given.get(key)?.loaded ?? []) {
+      const middle = bodyMiddle(stored.model, link);
+      if (middle) return middle;
+    }
+    return null;
   }
 
   /**
@@ -312,12 +327,9 @@ export class ModelLayer {
     });
   }
 
-  /** Whether any loaded model of the batches `shown` plays an animation or gives off particles, so the view must be drawn again each frame. */
+  /** Whether any loaded model of the batches `shown` is another from moment to moment, so the view must be drawn again each frame. */
   moves(shown: (batch: Batch) => boolean): boolean {
-    return this.loaded.some(
-      ({ batch, stored, emitters }) =>
-        shown(batch) && (stored.model.animation.frames > 1 || emitters.length > 0),
-    );
+    return this.loaded.some(({ batch, moves }) => moves && shown(batch));
   }
 
   /** Loads the models of the batches not loaded yet, those nearest `near` first. */
@@ -360,7 +372,8 @@ export class ModelLayer {
     const picking = parts.includes("numbers");
     const frame = { ...this.frame(viewProjection), light, picking, faces };
     const seen = this.see(this.eye, viewProjection, shown);
-    for (const each of seen) this.order(each, light.eye);
+    // What is picked needs no order, and may be given no eye.
+    if (!picking) for (const each of seen) this.order(each, light.eye);
     const hand = new Hand(kit, frame);
     for (const part of parts) {
       for (const each of seen) {
@@ -437,7 +450,7 @@ export class ModelLayer {
     const own = await this.put(given, from, place);
     const brought = await Promise.all(
       own.links.map((link, index) =>
-        this.put(given, (batch) => linkedBatch(from(batch), link), place + 1 + index),
+        this.put(given, (batch) => linkedBatch(from(batch), link), place + 1 + index, link.matrix),
       ),
     );
     if (!this.has(given) || [own, ...brought].some((each) => each.shows)) return;
@@ -451,7 +464,12 @@ export class ModelLayer {
   }
 
   // Loads a batch's model and what it draws of it, for the copies it has by then. A batch that has gone meanwhile is dropped.
-  private async put(given: Given, from: From, place: number): Promise<Put> {
+  private async put(
+    given: Given,
+    from: From,
+    place: number,
+    link: mat4 | null = null,
+  ): Promise<Put> {
     const { kit } = this;
     const asked = from(given.batch);
     const stored = await kit.store.model(asked.model, asked.pose, asked.classic);
@@ -462,15 +480,19 @@ export class ModelLayer {
     if (!this.has(given)) return nothing;
     const batch = from(given.batch);
     const blending = blendingOf(drawn);
+    const picked = pickedOf(drawn);
     const reach = reachOf(stored.model);
     this.unlit = around(this.unlit, cornersOf(batch.pieces));
     given.loaded.push({
       from,
       place,
+      link,
       stored,
       ...drawn,
       solid: drawn.geosets.filter(({ geoset }) => geoset.solid),
       blending,
+      picked,
+      moves: isMoving(stored.model, drawn),
       reach,
       sheet: new CopySheet(this.gl, batch),
       ...this.standing({ reach, blending }, batch),
@@ -479,6 +501,6 @@ export class ModelLayer {
     given.loaded.sort((a, b) => a.place - b.place);
     this.list();
     this.changed();
-    return { shows: showsAnything(kit, drawn), links, effects };
+    return { shows: picked.length > 0, links, effects };
   }
 }

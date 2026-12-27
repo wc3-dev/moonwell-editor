@@ -391,6 +391,9 @@ export class MapRenderer {
     const { gl } = this;
     const matrix = viewProjection(view, width, height);
     const { terrain, units } = this.lights.now;
+    // The last picture may have been another view's, as the minimap's is.
+    for (const layer of [this.terrainModels, this.things, this.helpers])
+      layer.camera = towardCamera(view);
     this.pick.begin(width, height);
     // The ground and cliffs only hide what is behind them.
     if (this.shown.layers.terrain) {
