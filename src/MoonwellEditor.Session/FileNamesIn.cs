@@ -43,20 +43,59 @@ public static class FileNamesIn
                 from--;
             }
 
-            var name = Encoding.Latin1.GetString(bytes[from..end]).Replace(@"\\", @"\", StringComparison.Ordinal);
+            var name = NameIn(bytes[from..end]);
             names.Add(name.Trim());
+            if (BetweenQuotes(bytes, at, end) is var start and >= 0 && start < from)
+            {
+                names.Add(NameIn(bytes[start..end]).Trim());
+            }
 
             // Lua can have a text between these too, which a name can have in it.
             foreach (var mark in new[] { "'", "[[" })
             {
-                if (name.LastIndexOf(mark, StringComparison.Ordinal) is >= 0 and var start)
+                if (name.LastIndexOf(mark, StringComparison.Ordinal) is >= 0 and var before)
                 {
-                    names.Add(name[(start + mark.Length)..].Trim());
+                    names.Add(name[(before + mark.Length)..].Trim());
                 }
             }
         }
 
         return names;
+    }
+
+    /// <summary>Whether a whole text can be a file's path: one with a folder, or with an extension that the game knows.</summary>
+    public static bool IsPath(string text) =>
+        text.AsSpan().ContainsAny('/', '\\') || Extensions.Contains(Path.GetExtension(text).TrimStart('.'));
+
+    private static string NameIn(ReadOnlySpan<byte> bytes) =>
+        Encoding.Latin1.GetString(bytes).Replace(@"\\", @"\", StringComparison.Ordinal);
+
+    // Where a name starts that is a whole text of a script. It can have a comma or an equals sign, which end any other. -1 when the quote
+    // behind the name has none before it.
+    private static int BetweenQuotes(ReadOnlySpan<byte> bytes, int dot, int end)
+    {
+        var quote = end == bytes.Length ? '\0' : (char)bytes[end];
+        if (quote is not ('"' or '\'' or ']'))
+        {
+            return -1;
+        }
+
+        var opens = (byte)(quote == ']' ? '[' : quote);
+        for (var at = dot; at > 0 && dot - at < Longest; at--)
+        {
+            var letter = bytes[at - 1];
+            if (letter == opens)
+            {
+                return at;
+            }
+
+            if (!IsOfName(letter) && letter is not ((byte)',' or (byte)'='))
+            {
+                break;
+            }
+        }
+
+        return -1;
     }
 
     private static bool IsOfName(byte letter) => letter is >= (byte)' ' and <= (byte)'~' && !"<>:\"|?*=,".Contains((char)letter);

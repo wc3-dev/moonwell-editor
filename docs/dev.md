@@ -337,6 +337,9 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
   `war3mapSkin.txt`, `war3mapMisc.txt` and `war3mapExtra.txt`, which no part edits. `FileUse.Follows` says so.
 - **Several files can have one path** in the object data, such as one for each graphics mode. The data only follow once none has it
   any more (`ImportsPart.Move`).
+- **What the script names is told too, but for what others say of themselves:** the triggers, and the map's sounds and lights, as they
+  were saved. A protected map has triggers in its script alone. A save writes the script, so `IMapPart.FileUsesVersion` is another
+  number after it.
 - **`FileUses` never holds a file** (`OpenMap.Read` does): only looking at what is used must not have a save refused.
 - **The page is told which files changed** (`assets.changed`), before `map.changed`: icons and models that it has are wrong then.
 

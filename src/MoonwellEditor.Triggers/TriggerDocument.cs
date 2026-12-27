@@ -282,18 +282,19 @@ public sealed class TriggerDocument
     /// The texts in the triggers: those typed in as values, what variables start with, and the user's own code. A file's path can be
     /// one, or be in one.
     /// </summary>
-    public IEnumerable<TriggerText> AllTexts() =>
+    /// <param name="state">The triggers as they were at a time.</param>
+    public static IEnumerable<TriggerText> TextsIn(TriggerState state) =>
     [
-        .. from trigger in State.Live.OfType<TriggerDefinition>()
+        .. from trigger in state.Live.OfType<TriggerDefinition>()
            from parameter in trigger.Functions.SelectMany(Functions.AllParameters)
            where parameter.Type == TriggerFunctionParameterType.String
            select new TriggerText(TriggerTextOf.Value, trigger.Id, trigger.Name, parameter.Value),
-        .. from variable in State.Variables
+        .. from variable in state.Variables
            where variable.IsInitialized
            select new TriggerText(TriggerTextOf.Variable, variable.Id, variable.Name, variable.InitialValue),
-        .. from trigger in State.WithCode
-           select new TriggerText(TriggerTextOf.Code, trigger.Id, trigger.Name, State.CodeOf(trigger.Id)),
-        new TriggerText(TriggerTextOf.Header, null, "", HeaderCode),
+        .. from trigger in state.WithCode
+           select new TriggerText(TriggerTextOf.Code, trigger.Id, trigger.Name, state.CodeOf(trigger.Id)),
+        new TriggerText(TriggerTextOf.Header, null, "", ScriptText.Shown(state.HeaderCode)),
     ];
 
     private TriggerDefinition TriggerOf(int id) =>

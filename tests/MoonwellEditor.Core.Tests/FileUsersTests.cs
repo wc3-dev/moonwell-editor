@@ -216,6 +216,58 @@ public sealed class FileUsersTests
         Assert.Empty(await Uses(map, @"Textures\Hull.blp"));
     }
 
+    // As in a protected map. World Editor's own lines for sounds and lights are told by those, which are in files of their own.
+    [Theory]
+    [InlineData(@"war3mapImported\Fire.mdx", "\n")]
+    [InlineData(@"war3mapImported\Dark.mdx", "\n")]
+    [InlineData(@"war3mapImported\Horn.wav", "\n")]
+    [InlineData(@"war3mapImported\Fire.mdx", " ")]
+    public async Task What_a_script_without_trigger_files_uses_is_told(string path, string between)
+    {
+        using var map = await ScriptedMap.Open();
+        var script = string.Join(
+            between,
+            "function InitSounds()", @"gg_snd_Horn = CreateSound(""war3mapImported\\Horn.wav"", false, false, false, 0, 0, """")", "end",
+            "function Night()", @"SetDayNightModels(""war3mapImported\\Dark.mdx"", ""war3mapImported\\Dark.mdx"")", "end",
+            "function Fire()", @"AddSpecialEffect(""war3mapImported\\Fire.mdx"", 0, 0)", "end");
+        map.OnDisk.Write([("war3map.lua", Encoding.UTF8.GetBytes(script)), ("war3map.wtg", null), ("war3map.wct", null)]);
+        await map.Reopen();
+        await Import(map, (path, "x"));
+
+        Assert.Equal(["file war3map.lua"], await Uses(map, path));
+    }
+
+    // The script names other files after a save, though no trigger was edited since. That of a texture with a name is in the script alone.
+    [InstallFact]
+    public async Task What_the_script_named_before_a_save_is_told_no_more_after_it()
+    {
+        const string Mask = @"ReplaceableTextures\CameraMasks\White_mask.blp";
+        const string Fire = @"war3mapImported\Fire.mdx";
+        using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        using var page = new Page(Page.OfInstall);
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await Import(page, (Mask, "x"), (Fire, "x"));
+        var trigger = (await page.Ask("triggers.add", new { kind = "trigger", parent = 0 })).GetInt32();
+        await page.Ask("triggers.addFunction", new { trigger, place = new { }, kind = "action", name = "CinematicFadeBJ" });
+        await page.Ask("triggers.setParameter", new { trigger, path = "0/p2", kind = "preset", value = "CineFilterTextureWhite" });
+        var variable = (await page.Ask("triggers.addVariable", new
+        {
+            parent = 0, variable = new { name = "Fire", type = "string", isArray = false, size = 0, initial = Fire },
+        })).GetInt32();
+        await page.Ask("map.save");
+        Assert.Equal(["file war3map.lua"], await Uses(page, Mask));
+        Assert.Equal(["variable Fire"], await Uses(page, Fire));
+
+        await page.Ask("triggers.delete", new { id = trigger });
+        await page.Ask("triggers.delete", new { id = variable });
+        Assert.Equal(["file war3map.lua"], await Uses(page, Mask));
+        await page.Ask("map.save");
+
+        Assert.Empty(await Uses(page, Mask));
+        Assert.Empty(await Uses(page, Fire));
+    }
+
     [InstallFact]
     public async Task Triggers_follow_in_their_values_and_not_in_what_the_user_wrote()
     {
