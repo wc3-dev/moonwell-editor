@@ -1166,7 +1166,7 @@
   "terrain.light.export.do": "Export",
   "terrain.light.export.title": "Export the light",
   "terrain.light.exported": "The light is in {path}.",
-  "terrain.light.firstStays": "The first point of the day stays.",
+  "terrain.light.firstStays": "The point at midnight stays.",
   "terrain.light.height": "Height °",
   "terrain.light.hold": "The same all day",
   "terrain.light.hold.about": "Takes the other points away, and has this value all day.",

@@ -344,6 +344,10 @@ thing (`Kit` is what they share):
   (`LightTool`). A drag of a point, and a colour while it is picked, show on the map at once and are one undo: the page sends the
   latest of what came meanwhile, and shows the point where the mouse has it until the core's answer does. The tileset's light can
   be looked at, but not changed until the map has its own.
+  The core has a point by its place in the list, which another edit can give to the next one. So the tool counts its own edits, and
+  after any other change to the light, as by an undo, it finds the point chosen by its hour again, or chooses none, and ends the drag
+  or the picking of a colour (`LightTool.follow`). What it does after an answer it does only while the user has not chosen another
+  point or hour since.
 - **A tool is always in hand:** Select when no other is. It chooses things, and Select Area a piece of the map with its ground and
   all that stands on it.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.

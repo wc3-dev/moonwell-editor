@@ -43,6 +43,13 @@ describe("where a lamp stands", () => {
 });
 
 describe("a value over the day", () => {
+  it("lets a first point that is later than midnight go to another hour", () => {
+    const points = [
+      { hour: 4, value: [1] },
+      { hour: 18, value: [0] },
+    ];
+    expect(hourBetween(points, 0, 2)).toBe(2);
+  });
   const points = [
     { hour: 0, value: [1] },
     { hour: 6, value: [3] },

@@ -22,6 +22,7 @@ import {
   readClock,
   type Stand,
   standOf,
+  staysAt,
 } from "../light/values.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { firstValue } from "./firstValue.ts";
@@ -34,7 +35,7 @@ const { mark, timeline, value } = $derived(chosen);
 const { name, sort } = $derived(qualities[mark.quality]);
 /** Whether the value is the same all day, and has no hour. */
 const alone = $derived(timeline.points.length === 1);
-const isFirst = $derived(mark.point === 0);
+const stays = $derived(staysAt(timeline.points, mark.point));
 const hex = $derived(hexOfColor(value));
 const stand = $derived(standOf(value));
 
@@ -55,10 +56,12 @@ function stopColoring(): void {
   coloring = null;
 }
 
-// It is the colour of this point, and ends with it: nothing else says so when the point or the page goes.
+// It is the colour of this point, and ends with it: nothing else says so when the point or the page goes. It ends too when something
+// else changes the light, such as an undo.
 const at = $derived(`${mark.quality} ${mark.point}`);
 $effect(() => {
   void at;
+  void light.others;
   return stopColoring;
 });
 
@@ -74,7 +77,7 @@ function show(color: string): void {
   <div {@attach firstValue(editor)}>
     <Rows>
       {#key at}
-        {#if isFirst}
+        {#if stays}
           <Row label={t("terrain.hour")}>
             <span class="text-faint">{alone ? t("terrain.light.allDay") : clock(chosen.hour)}</span>
           </Row>
@@ -130,8 +133,8 @@ function show(color: string): void {
     {#if !alone}
       <TextButton title={t("terrain.light.hold.about")} onclick={light.hold}>{t("terrain.light.hold")}</TextButton>
       <TextButton
-        disabled={isFirst}
-        title={isFirst ? t("terrain.light.firstStays") : undefined}
+        disabled={stays}
+        title={stays ? t("terrain.light.firstStays") : undefined}
         onclick={light.remove}>{t("terrain.remove")}</TextButton
       >
     {/if}

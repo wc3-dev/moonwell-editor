@@ -36,7 +36,8 @@ function onkeydown(event: KeyboardEvent): void {
 }
 </script>
 
-<div class="relative flex min-h-full flex-col pr-3">
+<!-- In a small window the shelf scrolls, as the hours need room to be told apart. -->
+<div class="relative flex min-h-full min-w-[400px] flex-col pr-3">
   <div class="flex h-4 shrink-0">
     <span class="w-[148px] shrink-0"></span>
     <div
