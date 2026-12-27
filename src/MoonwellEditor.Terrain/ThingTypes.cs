@@ -18,7 +18,7 @@ internal sealed class ThingTypes(TypeLooks looks)
 {
     private static readonly TypeLimits Free = new(0, 0, Turning.Freely, null);
 
-    // By the type; for a doodad or destructable the skin too, and whether it has the state's first flag; for others what they are.
+    // By the type and the skin; for a doodad or destructable whether it has the state's first flag too, for others what they are.
     private readonly Dictionary<(int Type, int Skin, bool Marked, ThingKind? Kind), Keeping> _kept = [];
 
     /// <summary>What a placed thing is. One of a type that neither the map nor the game has counts as a doodad.</summary>
@@ -106,8 +106,15 @@ internal sealed class ThingTypes(TypeLooks looks)
     public (int Across, int Up) CellsOf(ThingKind kind, string id) =>
         FootprintOf(kind, id) is { } footprint ? (footprint.Width, footprint.Height) : (0, 0);
 
-    /// <summary>What its type keeps a thing to; null when it stands anywhere, any way and as large as its file says.</summary>
-    public TypeLimits? LimitsOf(WidgetData thing) => KeepingOf(thing).Limits is var limits && limits == Free ? null : limits;
+    /// <summary>
+    /// What its type keeps a thing to; null when it stands upright on the ground anywhere, any way and as large as its file says.
+    /// </summary>
+    public TypeLimits? LimitsOf(WidgetData thing)
+    {
+        var limits = KeepingOf(thing).Limits;
+        limits = thing.IsFixed() && limits.Floats != Floating.Never ? limits with { Floats = Floating.Never } : limits;
+        return limits == Free ? null : limits;
+    }
 
     /// <summary>How a doodad or destructable turns, by its type.</summary>
     public Turning TurningOf(DoodadData thing) => KeepingOf(thing).Limits.Turns;
@@ -209,7 +216,7 @@ internal sealed class ThingTypes(TypeLooks looks)
     {
         var doodad = thing as DoodadData;
         var key = doodad == null
-            ? (thing.TypeId, 0, false, KindOf(thing))
+            ? (thing.TypeId, thing.SkinId, false, KindOf(thing))
             : (thing.TypeId, doodad.SkinId, doodad.State.HasFlag(DoodadState.NonSolidVisible), (ThingKind?)null);
         if (_kept.TryGetValue(key, out var keeping))
         {
@@ -219,9 +226,45 @@ internal sealed class ThingTypes(TypeLooks looks)
         var footprint = FootprintOf(KindOf(thing), thing.TypeId.ToRawcode());
         var facing = doodad == null ? null : looks.FixedFacingOf(doodad);
         var turns = facing != null ? Turning.Never : doodad != null && footprint is { Even: false } ? Turning.Quarters : Turning.Freely;
-        var limits = new TypeLimits(footprint?.Width ?? 0, footprint?.Height ?? 0, turns, doodad == null ? null : ScalesOf(doodad));
+        var limits = new TypeLimits(
+            footprint?.Width ?? 0, footprint?.Height ?? 0, turns, doodad == null ? null : ScalesOf(doodad), FloatingOf(thing), FootingOf(thing));
         return _kept[key] = new Keeping(limits, facing);
     }
+
+    // What hovers, floats or flies does so over the water where there is some, and what both walks and swims, as a naga, where only ships
+    // go, however deep it is there (seen in 3.0.1).
+    private Floating FloatingOf(WidgetData thing) => KindOf(thing) switch
+    {
+        ThingKind.Unit => looks.Find(ObjectKind.Unit, thing.TypeId.ToRawcode())?.Text("umvt") switch
+        {
+            "hover" or "float" or "fly" => Floating.Always,
+            "amph" => Floating.WhereShipsGo,
+            _ => Floating.Never,
+        },
+        ThingKind.Doodad when SkinOf(thing, ObjectKind.Doodad)?.Number("dflt", 0f) == 1f => Floating.Always,
+        _ => Floating.Never,
+    };
+
+    // A unit leans with the ground around it, but no further than its type does (seen in 3.0.1). One that samples the ground at four points,
+    // as buildings do, stands on the highest of them (measured in 3.0.1).
+    private Footing? FootingOf(WidgetData thing)
+    {
+        const float Points = 4f;
+        if (KindOf(thing) != ThingKind.Unit || SkinOf(thing, ObjectKind.Unit) is not { } look)
+        {
+            return null;
+        }
+
+        var highest = look.Number("uept", 0f) >= Points;
+        var (pitch, roll) = (MathF.Max(look.Number("umxp", 0f), 0f), MathF.Max(look.Number("umxr", 0f), 0f));
+        return highest || pitch > 0 || roll > 0
+            ? new Footing(look.Number("uerd", 0f), highest, pitch * ThingEdits.Degree, roll * ThingEdits.Degree)
+            : null;
+    }
+
+    // What a thing looks like: its skin, which can be another type, else its type.
+    private TypeLook? SkinOf(WidgetData thing, ObjectKind kind) =>
+        (thing.SkinId == 0 ? null : looks.Find(kind, thing.SkinId.ToRawcode())) ?? looks.Find(kind, thing.TypeId.ToRawcode());
 
     // What the game makes of a doodad's scale, or of that of a destructable which it makes like one: the file's kept between the type's least
     // and most, times its default scale in the mode. Null for any other destructable, whose scale is the file's (measured in 3.0.1).
@@ -233,7 +276,7 @@ internal sealed class ThingTypes(TypeLooks looks)
         }
 
         var kind = KindOf(thing).ObjectKind();
-        var look = (thing.SkinId == 0 ? null : looks.Find(kind, thing.SkinId.ToRawcode())) ?? looks.Find(kind, thing.TypeId.ToRawcode());
+        var look = SkinOf(thing, kind);
         var prefix = kind == ObjectKind.Destructable ? "b" : "d";
         return new ScaleLimits(
             look?.Number(prefix + "mis", 0f) ?? 0f,

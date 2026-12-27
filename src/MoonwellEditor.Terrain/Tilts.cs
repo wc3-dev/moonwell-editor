@@ -42,18 +42,20 @@ internal static class Tilts
 
     /// <summary>
     /// Turns or mirrors a thing where it stands, with the way it leans. One whose type keeps it from facing the new way leans the way that
-    /// is asked for all the same.
+    /// is asked for all the same. One that never turns keeps the facing its file has, so that an edit which does nothing leaves nothing.
     /// </summary>
     public static void Follow(WidgetData thing, ThingTypes types, ThingTurn turn)
     {
+        var rotation = thing is DoodadData still && types.TurningOf(still) == Turning.Never ? thing.Rotation : turn.Of(thing.Rotation);
         if (thing is not DoodadData doodad || !Leans(doodad))
         {
-            thing.Rotation = turn.Of(thing.Rotation);
+            thing.Rotation = rotation;
             return;
         }
 
         var top = turn.Of(TopOf(types.Faced(doodad), doodad.Pitch, doodad.Roll));
         Turn(doodad, turn);
+        doodad.Rotation = rotation;
         Point(doodad, types.Faced(doodad), top);
     }
 

@@ -207,6 +207,32 @@ public static class GroundTools
     }
 
     /// <summary>
+    /// Gives the dry corners around some that have water now the height of that. Water is drawn as far as the first dry corners, at the
+    /// height each of them has for it, and World Editor's maps have the water's there (93 of 100 such corners round water that is not
+    /// level 2's, in the install's 466).
+    /// </summary>
+    /// <param name="terrain">The terrain.</param>
+    /// <param name="wet">The numbers of the corners with water; dry ones among them count for nothing.</param>
+    /// <param name="stays">Whether a corner keeps the height that it has.</param>
+    /// <param name="change">Gives each corner to change, as in <see cref="Use"/>.</param>
+    public static void LevelShore(MapEnvironment terrain, IEnumerable<int> wet, Func<int, bool> stays, Func<int, TerrainTile> change)
+    {
+        var (columns, corners) = ((int)terrain.Width + 1, terrain.TerrainTiles);
+        foreach (var index in wet.Where(index => corners[index].IsWater).ToList())
+        {
+            var surface = corners[index].WaterHeight;
+            foreach (var (column, row) in Within(terrain, index % columns, index / columns, 1))
+            {
+                var around = (row * columns) + column;
+                if (!corners[around].IsWater && corners[around].WaterHeight != surface && !stays(around))
+                {
+                    change(around).WaterHeight = surface;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// How many columns and rows a point of the map is from its bottom left corner. Far off the map it is as far as no brush reaches it
     /// from: a larger number would not count up.
     /// </summary>
