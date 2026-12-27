@@ -297,6 +297,41 @@ public sealed class VariableEditTests
         Assert.Contains("    set udg_Turned = bj_PI", document.Code(new MapInfo(MapInfoFormatVersion.v31), out _)!.InitGlobals);
     }
 
+    [Fact]
+    public void What_it_starts_with_is_typed_as_the_text_of_the_strings_file_and_not_at_all_for_a_named_value()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            string=0,1,1,String
+            real=0,1,1,Real
+            [TriggerParams]
+            RealPi=0,real,bj_PI,Pi
+            """));
+
+        VariableView Starting(string type, string initial) => document.Variable(
+            document.Edit(edits => edits.AddVariable(new VariableInput($"V{document.Tree.Count}", type, false, 1, initial), 0)), new OneText());
+
+        var text = Starting("string", "TRIGSTR_001");
+        Assert.Equal(("TRIGSTR_001", "Player 1", "Player 1"), (text.Initial, text.InitialText, text.Typed));
+        var named = Starting("real", "RealPi");
+        Assert.Equal(("RealPi", "Pi", ""), (named.Initial, named.InitialText, named.Typed));
+
+        // The card shows a number with two decimals, and its box all of it.
+        var number = Starting("real", "1.125");
+        Assert.Equal("1.125", number.Typed);
+        Assert.NotEqual("1.125", number.InitialText);
+    }
+
+    private sealed class OneText : IMapNames
+    {
+        public IReadOnlyList<MapThing> Things => [];
+
+        public string? ObjectName(ObjectKind kind, string id) => null;
+
+        public string Text(string text) => text == "TRIGSTR_001" ? "Player 1" : text;
+    }
+
     // The editor gives no variable such a name, but a map from another one can have it.
     [Theory]
     [InlineData("gg_rct_Arena")]

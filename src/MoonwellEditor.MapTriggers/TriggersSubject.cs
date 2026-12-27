@@ -55,9 +55,9 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
         Command.Do<FunctionArgs>("deleteFunction", args => Triggers.Edit(edits => edits.DeleteFunction(args.Trigger, args.Path))),
         Command.Do<SetParameterArgs>(
             "setParameter", args => Triggers.Edit(edits => edits.SetParameter(
-                args.Trigger, args.Path, new GivenValue(args.Kind, args.Value, args.Inside)))),
+                args.Trigger, args.Path, new GivenValue(args.Kind, args.Value, args.Inside), args.Holder))),
         Command.Do<SetPointArgs>(
-            "setPoint", args => Triggers.Edit(edits => edits.SetPoint(args.Trigger, args.Path, args.X, args.Y))),
+            "setPoint", args => Triggers.Edit(edits => edits.SetPoint(args.Trigger, args.Path, args.X, args.Y, args.Holder))),
 
         Command.Do<SetPlacesArgs>("setPlaces", args => Triggers.Edit(edits => edits.SetPlaces(args.Places))),
         Command.Do<SetFoldedArgs>("setFolded", args => Triggers.Edit(edits =>
@@ -190,15 +190,20 @@ public sealed record MoveFunctionArgs(int Trigger, string Path, int Target, Func
 /// <param name="Kind">What it holds now.</param>
 /// <param name="Value">The key of a named value, the name of a variable or function, or what was typed.</param>
 /// <param name="Inside">What the parameters of a function hold, each null for what the game fills in; or the index of an array.</param>
+/// <param name="Holder">
+/// The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for
+/// whichever is there.
+/// </param>
 public sealed record SetParameterArgs(
-    int Trigger, string Path, ParameterKind Kind, string Value, IReadOnlyList<GivenValue?>? Inside = null);
+    int Trigger, string Path, ParameterKind Kind, string Value, IReadOnlyList<GivenValue?>? Inside = null, int? Holder = null);
 
 /// <summary>A point of the ground for a parameter that holds one.</summary>
 /// <param name="Trigger">The trigger's id.</param>
 /// <param name="Path">The parameter.</param>
 /// <param name="X">How far east the point is, in the game's coordinates.</param>
 /// <param name="Y">How far north.</param>
-public sealed record SetPointArgs(int Trigger, string Path, double X, double Y);
+/// <param name="Holder">The number of the function whose parameter it is, as in <see cref="SetParameterArgs"/>.</param>
+public sealed record SetPointArgs(int Trigger, string Path, double X, double Y, int? Holder = null);
 
 /// <summary>Where cards were put.</summary>
 /// <param name="Places">The cards.</param>

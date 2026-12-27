@@ -308,6 +308,7 @@
   "trigger.badInitial": "\"{value}\" is not a value of type {type}.",
   "trigger.badName": "A name is one line of text, and not empty.",
   "trigger.badVariableName": "\"{name}\" is not a variable name: start with a letter, then letters, digits and underscores, not starting with gg_ or ending in an underscore.",
+  "trigger.emptyText": "<Empty String>",
   "trigger.inCode": "custom text",
   "trigger.intoItself": "It cannot go inside itself.",
   "trigger.itemCount": "their file has {count} as the number of items of one type",

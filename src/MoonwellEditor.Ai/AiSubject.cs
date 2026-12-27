@@ -66,7 +66,7 @@ public sealed class AiSubject(MapSubject map, GameFunctions functions, IDialogs?
         Edit<AiWhenArgs>("setWhen", (ai, args) => AiEdits.When(ai, args.Place, args.Index, args.Condition)),
         Edit<AiFunctionArgs>("setFunction", (ai, args) => AiEdits.Ask(ai, args.Place, args.Index, _ => Asking(args.Name))),
         Edit<SetAiParameterArgs>("setParameter", (ai, args) => AiEdits.Ask(ai, args.Place, args.Index, _ =>
-            LoneCondition.With(AiEdits.Asked(ai, args.Place, args.Index), args.Path, args.Kind, args.Value, functions.Need()))),
+            LoneCondition.With(AiEdits.Asked(ai, args.Place, args.Index), args.Path, args.Kind, args.Value, functions.Need(), args.Holder))),
         Edit<AiLinesArgs>("remove", (ai, args) => AiEdits.Remove(ai, args.Place, args.Indexes)),
         Edit<AiLinesArgs>("duplicate", (ai, args) => AiEdits.Copy(ai, args.Place, args.Indexes)),
         Edit<MoveAiLinesArgs>("move", (ai, args) => AiEdits.Move(ai, args.Place, args.Indexes, args.To)),
@@ -297,7 +297,12 @@ public sealed record AiParameterArgs(string Id, AiPlace Place, int Index, string
 /// <param name="Path">Where the parameter is in it.</param>
 /// <param name="Kind">What it holds now.</param>
 /// <param name="Value">The key of a named value, the name of a function, or what was typed.</param>
-public sealed record SetAiParameterArgs(string Id, AiPlace Place, int Index, string Path, ParameterKind Kind, string Value) : AiArgs(Id);
+/// <param name="Holder">
+/// The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for
+/// whichever is there.
+/// </param>
+public sealed record SetAiParameterArgs(
+    string Id, AiPlace Place, int Index, string Path, ParameterKind Kind, string Value, int? Holder = null) : AiArgs(Id);
 
 /// <summary>
 /// What <c>ai.remove</c> and <c>ai.duplicate</c> take. The waves of a group go with it. Copies come after the last of the lines.

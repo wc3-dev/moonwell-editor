@@ -145,7 +145,7 @@ public sealed class TreeEditTests
         Assert.Equal([comment, script, variable, inner], cards.Skip(1).Select(card => card.Id));
         Assert.Equal([true, true, true, false, false], cards.Select(card => card.Trigger != null));
         Assert.Equal(
-            new VariableView(variable, "Owner", "player", "Player", false, 1, "Player00", "Player 1 (Red)"),
+            new VariableView(variable, "Owner", "player", "Player", false, 1, "Player00", "Player 1 (Red)", ""),
             cards[3].Variable);
         Assert.Equal([0, 0, 0, 0, 1], cards.Select(card => card.Count));
     }

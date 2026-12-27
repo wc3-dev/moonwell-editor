@@ -114,8 +114,9 @@ public sealed record ParameterView(
 /// <param name="Size">An array's size.</param>
 /// <param name="Initial">What it starts with, as the map's file has it; empty for what its type starts with.</param>
 /// <param name="InitialText">That as shown.</param>
+/// <param name="Typed">A typed one as its box starts: a text of the strings file as that text. Else empty.</param>
 public sealed record VariableView(
-    int Id, string Name, string Type, string TypeTitle, bool IsArray, int Size, string Initial, string InitialText);
+    int Id, string Name, string Type, string TypeTitle, bool IsArray, int Size, string Initial, string InitialText, string Typed);
 
 /// <summary>What a parameter can be set to.</summary>
 /// <param name="Type">The name of its type.</param>

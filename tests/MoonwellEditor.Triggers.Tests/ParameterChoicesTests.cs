@@ -36,6 +36,39 @@ public sealed class ParameterChoicesTests
         Assert.Equal([new Choice("Place", "Place"), new Choice("gg_rct_Spawn_Point", "Spawn Point <gen>")], region.Variables);
     }
 
+    // A map from elsewhere can have both, and in the script they are one.
+    [Fact]
+    public void Two_regions_with_one_name_in_the_script_are_one_choice()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of("""
+            [TriggerTypes]
+            rect=0,1,1,X
+            location=0,1,1,X
+            [TriggerActions]
+            Show=0,rect,location
+            [TriggerCalls]
+            GetRectCenter=0,1,location,rect
+            _GetRectCenter_Parameters="Center of ",~Region
+            """));
+        var trigger = document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "Show"));
+
+        Assert.Equal(
+            [new Choice("gg_rct_Spawn_Point", "Spawn Point <gen>")],
+            document.Choices(trigger, "0/p0", new TwoRegions()).Variables);
+        Assert.Equal(["Center of Spawn Point <gen>"], document.Choices(trigger, "0/p1", new TwoRegions()).Ready.Select(ready => ready.Text));
+    }
+
+    private sealed class TwoRegions : IMapNames
+    {
+        public IReadOnlyList<MapThing> Things =>
+            [new("rect", "gg_rct_Spawn_Point", "Spawn Point"), new("rect", "gg_rct_Spawn_Point", "Spawn_Point")];
+
+        public string? ObjectName(ObjectKind kind, string id) => null;
+
+        public string Text(string text) => text;
+    }
+
     [InstallFact]
     public void The_script_of_an_AI_is_one_of_the_map_by_its_path()
     {

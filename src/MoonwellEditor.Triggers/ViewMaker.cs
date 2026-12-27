@@ -1,4 +1,5 @@
 using System.Globalization;
+using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Script;
 
@@ -107,8 +108,13 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
             number);
     }
 
-    /// <summary>The map's variables, and the things on it, that a parameter of a type takes.</summary>
-    public IReadOnlyList<Choice> VariablesFor(string type) =>
+    /// <summary>
+    /// The map's variables, and the things on it, that a parameter of a type takes. Of things that share a name in the script, which
+    /// cannot tell them apart, it is the first.
+    /// </summary>
+    public IReadOnlyList<Choice> VariablesFor(string type) => [.. AllFor(type).DistinctBy(choice => choice.Value)];
+
+    private IEnumerable<Choice> AllFor(string type) =>
     [
         .. state.Variables
             .Where(variable => ParameterTypes.TakesVariable(catalog, type, variable.Type, variable.IsArray))
@@ -139,7 +145,7 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
         var maker = new FunctionMaker(catalog, state);
         return values.Of(type, hands)
             .Concat(
-                from thing in names.Things
+                from thing in names.Things.DistinctBy(thing => thing.ScriptName)
                 where thing.Type == "rect"
                 from way in Made(thing.ScriptName, thing.Type).Index()
                 select (way.Item, ReadyFrom.Region, way.Index > 0))
@@ -227,6 +233,7 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
         }
 
         var initial = variable.IsInitialized ? variable.InitialValue : "";
+        var named = Named(variable.Type, initial);
         return new VariableView(
             id,
             variable.Name,
@@ -235,7 +242,8 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
             variable.IsArray,
             variable.ArraySize,
             initial,
-            Named(variable.Type, initial) ?? Literal(variable.Type, initial));
+            named ?? Literal(variable.Type, initial),
+            named == null ? names.Text(initial) : "");
     }
 
     private string TitleOf(string type) => catalog.Type(type)?.Title ?? type;
@@ -328,7 +336,9 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
             ParameterKind.Preset => Named(type, parameter.Value) ?? catalog.Preset(parameter.Value)?.Title ?? parameter.Value,
             ParameterKind.Variable => (MapNames.Shown(parameter.Value, state, names) ?? parameter.Value) + (index == null ? "" : $"[{index}]"),
             ParameterKind.Function => $"({sentence})",
-            ParameterKind.Value => Literal(type, parameter.Value),
+            ParameterKind.Value => Literal(type, parameter.Value) is var text && string.IsNullOrWhiteSpace(text)
+                ? Texts.Get("trigger.emptyText")
+                : text,
             _ => name,
         };
 

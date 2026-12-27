@@ -47,7 +47,7 @@ internal sealed class FunctionMaker(TriggerCatalog catalog, TriggerState state)
 
         foreach (var (index, value) in values.Index())
         {
-            if (value != null)
+            if (value != null && !Holds(function.Parameters[index], value))
             {
                 var before = state.TypeOf(function.Parameters[index].Value);
                 var type = ParameterTypes.Of(catalog, state, function, index);
@@ -56,6 +56,19 @@ internal sealed class FunctionMaker(TriggerCatalog catalog, TriggerState state)
             }
         }
     }
+
+    /// <summary>
+    /// Whether a parameter holds what is given already, with nothing said of what is in it: then that stays, and is not the game's own
+    /// again.
+    /// </summary>
+    public static bool Holds(TriggerFunctionParameter parameter, GivenValue given) =>
+        given.Inside is null or { Count: 0 } && given.Kind switch
+        {
+            // The file leaves out the name of a condition.
+            ParameterKind.Function => parameter.Function?.Name == given.Value,
+            ParameterKind.Variable => parameter.Type == TriggerFunctionParameterType.Variable && parameter.Value == given.Value,
+            _ => false,
+        };
 
     /// <summary>The value Set Variable gives is of the variable's type: it holds nothing once that is another one.</summary>
     public void ForgetValue(TriggerFunction function, int index, string? before)

@@ -539,6 +539,10 @@ everything goes by the ids.
   also when edits came between, such as those that waited for a save, and is refused when that function has gone. A place is named
   the same way, by the function whose block it is in and the one it is before (`FunctionPlace`). What the page keeps of a function,
   such as a block that is closed, it keeps by the number too. A function that is changed for another one is new.
+  The way to a parameter in a function that is itself in a parameter (`#12/p0/p1`) does not say which function that is, so what sets
+  one says its number too (`Holder`), and is refused when another has taken its place.
+- **What is set to what it is already stays as it is**, with all that is in it (`FunctionMaker.Holds`): the function or variable of a
+  parameter, and a function that is changed for itself. The page's lists start on what is there, so that Enter changes nothing.
 - **What is pasted fits the triggers as they are then.** The copy of a function keeps the state it was made from, so `Paste` can
   tell what has become of the variables and triggers it names. A parameter holds nothing when its own is gone or of another type,
   as in the map's triggers. What was renamed since has its new name: a state knows what was (`TriggerState.Renamed`).

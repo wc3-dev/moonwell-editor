@@ -74,16 +74,25 @@ public sealed partial class TriggerEdits
 
     /// <summary>
     /// Puts another function of its kind in the place of one, with the game's own values but for those that are given. What was in it
-    /// goes, as the other may have no such blocks.
+    /// goes, as the other may have no such blocks. The same function stays with all that is in it, and gets what is given.
     /// </summary>
-    /// <returns>Its path: it is a new function.</returns>
+    /// <returns>Its path: another function is a new one.</returns>
     public string ChangeFunction(
         int trigger, string path, string name, IReadOnlyList<GivenValue?>? values = null, GivenFunction? test = null)
     {
         var found = FunctionAt(trigger, path);
-        var function = Maker.Function(Kinds.Of(found.Function.Type), name, values ?? []);
-        function.Branch = found.Function.Branch;
-        found.List[found.Index] = function;
+        var function = found.Function;
+        if (function.Name == name)
+        {
+            Maker.Fill(function, values ?? [], function.Type == TriggerFunctionType.Event);
+        }
+        else
+        {
+            function = Maker.Function(Kinds.Of(found.Function.Type), name, values ?? []);
+            function.Branch = found.Function.Branch;
+            found.List[found.Index] = function;
+        }
+
         if (test != null)
         {
             AddFunction(trigger, new FunctionPlace(function.Path()), FunctionKind.Condition, test.Name, test.Values);
@@ -128,13 +137,27 @@ public sealed partial class TriggerEdits
     public void SetParameter(int trigger, string path, ParameterKind kind, string value) =>
         SetParameter(trigger, path, new GivenValue(kind, value, null));
 
-    /// <summary>Sets what a parameter holds, with what is in it.</summary>
-    public void SetParameter(int trigger, string path, GivenValue value)
+    /// <summary>
+    /// Sets what a parameter holds, with what is in it. The function or variable that it holds already stays with what is in that.
+    /// </summary>
+    /// <param name="trigger">The trigger's id.</param>
+    /// <param name="path">The parameter.</param>
+    /// <param name="value">What it is to hold.</param>
+    /// <param name="holder">
+    /// The number of the function whose parameter it is: in another one, which took that one's place since, the path names another
+    /// parameter. Null for whichever is there.
+    /// </param>
+    public void SetParameter(int trigger, string path, GivenValue value, int? holder = null)
     {
         var found = Found.In(OwnTrigger(trigger), path);
-        if (found.Parameter is not { } parameter)
+        if (found.Parameter is not { } parameter || (holder != null && found.Holder != null && found.Holder.Id() != holder))
         {
             throw Found.Missing();
+        }
+
+        if (FunctionMaker.Holds(parameter, value))
+        {
+            return;
         }
 
         var index = found.Holder?.Parameters.IndexOf(parameter);
@@ -162,9 +185,9 @@ public sealed partial class TriggerEdits
     }
 
     /// <summary>Sets a parameter to a point of the ground, by the function that makes one of its coordinates.</summary>
-    public void SetPoint(int trigger, string path, double x, double y)
+    public void SetPoint(int trigger, string path, double x, double y, int? holder = null)
     {
-        SetParameter(trigger, path, ParameterKind.Function, "Location");
+        SetParameter(trigger, path, new GivenValue(ParameterKind.Function, "Location", null), holder);
         SetParameter(trigger, $"{path}/p0", ParameterKind.Value, x.ToString("0.0", CultureInfo.InvariantCulture));
         SetParameter(trigger, $"{path}/p1", ParameterKind.Value, y.ToString("0.0", CultureInfo.InvariantCulture));
     }

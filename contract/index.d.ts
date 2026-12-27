@@ -3140,6 +3140,8 @@ export type SetAiParameterArgs = {
   kind: ParameterKind;
   /** The key of a named value, the name of a function, or what was typed. */
   value: string;
+  /** The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for whichever is there. */
+  holder?: number | null;
   /** The AI. */
   id: string;
 };
@@ -3278,6 +3280,8 @@ export type SetParameterArgs = {
   value: string;
   /** What the parameters of a function hold, each null for what the game fills in; or the index of an array. */
   inside?: (GivenValue | null)[] | null;
+  /** The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for whichever is there. */
+  holder?: number | null;
 };
 
 /** Where cards were put. */
@@ -3296,6 +3300,8 @@ export type SetPointArgs = {
   x: number;
   /** How far north. */
   y: number;
+  /** The number of the function whose parameter it is, as in SetParameterArgs. */
+  holder?: number | null;
 };
 
 /** New properties for placed things. */
@@ -4178,6 +4184,8 @@ export type VariableView = {
   initial: string;
   /** That as shown. */
   initialText: string;
+  /** A typed one as its box starts: a text of the strings file as that text. Else empty. */
+  typed: string;
 };
 
 /** How the map is to be shown. */
