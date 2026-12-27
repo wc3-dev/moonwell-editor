@@ -67,10 +67,13 @@ public sealed class TriggerDocument
         }
 
         var state = files.State() with { Places = CardLayout.Read(read(CardLayout.FileName)) };
-        var scripts = state.WithCode.Count();
+
+        // The file with the texts has one for each of them, though it is empty for a trigger made of functions. Without that file those
+        // are whole, and what the others had is in the map's script alone: a save would take it from there.
+        var scripts = customText != null ? state.WithCode.Count()
+            : state.WithCode.Count(trigger => Kinds.Of(trigger) is TriggerItemKind.Custom or TriggerItemKind.Script);
         var problem = files.OldFormat ? Texts.Get("trigger.oldFormat")
-            : customText != null && files.Scripts != scripts
-                ? Texts.Get("trigger.unpaired", ("triggers", scripts), ("texts", files.Scripts))
+            : files.Scripts != scripts ? Texts.Get("trigger.unpaired", ("triggers", scripts), ("texts", files.Scripts))
             : !IsExact() ? Texts.Get("trigger.notExact")
             : writeProblem;
         return new TriggerDocument(catalog, files, state, problem);
@@ -257,7 +260,7 @@ public sealed class TriggerDocument
     }
 
     /// <summary>
-    /// The file with the cards' places, and the list of imports with it in. None when the map's says the same. What that says of
+    /// The file with the cards' places, and the list of imports with it in. Neither when the map's says the same. What that says of
     /// another script than the map's counts for nothing, and stays in it until there is something else to write.
     /// </summary>
     /// <param name="now">Gives a file as the map has it now.</param>
@@ -265,14 +268,21 @@ public sealed class TriggerDocument
     /// <param name="kept">The triggers the script has; null when it has these.</param>
     public IEnumerable<(string Name, byte[] Bytes)> LayoutFor(Func<string, byte[]?> now, KeptTriggers? was, KeptTriggers? kept)
     {
-        var file = CardLayout.Write(State.Places, kept);
-        if (Problem != null || file.AsSpan().SequenceEqual(CardLayout.Write(CardLayout.Read(now(CardLayout.FileName)), was)))
+        if (Problem != null)
         {
             yield break;
         }
 
-        yield return (CardLayout.FileName, file);
-        if (CardLayout.ImportsWith(now(ImportedFiles.MapFileName)) is { } imports)
+        var before = now(CardLayout.FileName);
+        var file = CardLayout.Write(State.Places, kept);
+        var changed = !file.AsSpan().SequenceEqual(CardLayout.Write(CardLayout.Read(before), was));
+        if (changed)
+        {
+            yield return (CardLayout.FileName, file);
+        }
+
+        // Also when only the list lacks the file, as after a save that could write the one and not the other.
+        if ((changed || before != null) && CardLayout.ImportsWith(now(ImportedFiles.MapFileName)) is { } imports)
         {
             yield return (ImportedFiles.MapFileName, imports);
         }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using MoonwellEditor.Files;
 using War3Net.Build.Extensions;
 using War3Net.Build.Script;
 
@@ -191,5 +192,20 @@ public sealed class TriggerDocumentTests
 
         Assert.Null(document.Problem);
         Assert.Empty(document.State.Places);
+    }
+
+    // A trigger made of functions is whole without that file. Of the others the map's script alone has the code then.
+    [Theory]
+    [InlineData(TriggerItemKind.Trigger, false)]
+    [InlineData(TriggerItemKind.Script, true)]
+    public void Without_the_file_with_the_texts_those_that_need_one_are_read_only(TriggerItemKind kind, bool readOnly)
+    {
+        var catalog = MadeCatalog.Of("[TriggerCategories]");
+        var made = TriggerDocument.Read(_ => null, catalog);
+        made.Edit(edits => edits.Add(kind, 0));
+
+        var document = Read(made.FilesFor(_ => null).ToDictionary()[MapTriggers.FileName], catalog: catalog);
+
+        Assert.Equal(readOnly ? Texts.Get("trigger.unpaired", ("triggers", 1), ("texts", 0)) : null, document.Problem);
     }
 }
