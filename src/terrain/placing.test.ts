@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlacedThing, PlaceType } from "../bridge/index.ts";
-import { crowded, ghostOf, type Standing, seeded, snapped, spotAt, spotsUnder } from "./placing.ts";
+import { crowded, ghostOf, type Standing, seeded, spotAt, spotsUnder } from "./placing.ts";
 
 const tree: PlaceType = {
   name: "Tree",
@@ -26,23 +26,6 @@ const standing: Standing = {
   variation: null,
 };
 const middle = [0, 0] as const;
-
-describe("the grid", () => {
-  it("puts an even texture on its lines and an odd one between them, as the core does", () => {
-    expect(snapped([70, 100], [4, 4], 0)).toEqual([64, 128]);
-    expect(snapped([70, 100], [2, 2], 0)).toEqual([96, 96]);
-    expect(snapped([-10, -70], [2, 2], 0)).toEqual([-32, -96]);
-  });
-
-  it("has it turned at 0 and 180 degrees", () => {
-    expect(snapped([70, 100], [2, 4], 90)).toEqual([96, 128]);
-    expect(snapped([70, 100], [2, 4], 180)).toEqual([64, 96]);
-  });
-
-  it("leaves a type without a texture where it is put", () => {
-    expect(snapped([70.5, 100], [0, 0], 0)).toEqual([70.5, 100]);
-  });
-});
 
 describe("how a new thing stands", () => {
   it("is the facing its type has, else the one set or one by chance", () => {

@@ -313,11 +313,13 @@ thing (`Kit` is what they share):
   `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them
   over the map. A drag of a thing itself does the same through `change.ts`: ghosts show where the things are going, the button's
   release sends one edit, and the ghosts stay until the view has it. With Shift copies go, and the things stay (`terrain.duplicate`,
-  which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike; the core
-  keeps things on the map by the same rule.
+  which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike, and by whole
+  steps of the grid once one of them keeps to it; the core moves things by the same rules. What a type keeps its things to comes with
+  each of them (`PlacedThing.limits`), and `limits.ts` has what follows from it: which way one faces, where on the grid it stands and
+  how large it is.
 - **Things do not stand in each other** (`room.ts`, the core's rule once more). What is dragged stays where it last had room, and
-  what is about to be placed or pasted is red where it has none. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as
-  soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
+  what is about to be placed or pasted is red where it has none. Things that are turned together can come to stand in each other
+  too. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
   moves it, and the pointer says which. An edge goes to the grid of the core's as it is dragged; a whole region keeps its size, also
   one that another program put beside that grid. With Shift or Ctrl a drag draws a box, which chooses the regions whose edges it

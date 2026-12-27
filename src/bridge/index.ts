@@ -152,6 +152,7 @@ export type {
   TriggerUses,
   TriggerView,
   TurnAxis,
+  TypeLimits,
   VariableInput,
   VariableType,
   VariableView,

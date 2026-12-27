@@ -2,9 +2,10 @@ import { mat4 } from "gl-matrix";
 import { type PlacedThing, part, type TurnAxis, thingRules } from "../bridge/index.ts";
 import { mostGhosts, type Point } from "./hands/hand.ts";
 import type { Kit } from "./kit.ts";
-import { snapped } from "./placing.ts";
+import { type Cells, cellsOf, faced, keepsToGrid, resized, snapped } from "./limits.ts";
 
 const messages = part("terrain");
+const { grid } = thingRules;
 
 /** What the scale of a thing along each of its own axes is multiplied by. */
 export type Sizing = readonly [x: number, y: number, z: number];
@@ -21,7 +22,10 @@ export type Change = {
   size?: Sizing;
   /** The axis they turn about: up without it, else they tilt. */
   about?: TurnAxis;
-  /** The steps that `by` is in, if it is in any, so that what stands on the grid keeps its place among the rest. */
+  /**
+   * The steps that `by` is in. Without it they go by those of the grid when one of them keeps to that, so that all keep their
+   * places to each other.
+   */
   step?: number;
   /** Whether copies of them do so, and they stay as they are. */
   copies?: boolean;
@@ -38,19 +42,79 @@ export function around(points: readonly { x: number; y: number }[]) {
   return { left: least(xs), bottom: least(ys), right: most(xs), top: most(ys) };
 }
 
+/**
+ * The box that things turn about the middle of, as the core has it (`ThingEdits.SquaresOf`): around all the squares of the grid that
+ * they cover, or that they are in. When none of them keeps to the grid it is the one around where they are.
+ */
+function boxOf(things: readonly PlacedThing[]) {
+  if (!things.some(keepsToGrid)) return around(things);
+  // A place on a line of the grid can lie just beside it by the digits that it has.
+  const lines = (at: number, half: number) => Math.round(((at + half) / grid) * 1000) / 1000;
+  const corners = things.flatMap((thing) => {
+    const { x, y } = thing;
+    const [halfX, halfY] = squares(cellsOf(thing)).map((each) => (each * grid) / 2) as [
+      number,
+      number,
+    ];
+    return [
+      { x: Math.floor(lines(x, -halfX)) * grid, y: Math.floor(lines(y, -halfY)) * grid },
+      { x: Math.ceil(lines(x, halfX)) * grid, y: Math.ceil(lines(y, halfY)) * grid },
+    ];
+  });
+  return around(corners);
+}
+
+/** How many squares of the grid a pathing texture has each way. */
+const squares = ([across, up]: Cells): Cells => [Math.floor(across / 2), Math.floor(up / 2)];
+
 /** Where things turn about together, as the core has it. */
 export function middleOf(things: readonly PlacedThing[]): Point {
-  const { left, bottom, right, top } = around(things);
+  const { left, bottom, right, top } = boxOf(things);
   return [(left + right) / 2, (bottom + top) / 2];
+}
+
+/** A turn that differs from a quarter by less than this, in radians, is one, as in the core (ThingTurn.cs). */
+const exact = (0.01 * Math.PI) / 180;
+
+/** The sine and the cosine of a turn, which are whole for a quarter and a half turn. */
+function sinCos(turn: number): [sin: number, cos: number] {
+  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  if (Math.abs(cos) < exact) return [Math.sign(sin), 0];
+  return Math.abs(sin) < exact ? [0, Math.sign(cos)] : [sin, cos];
+}
+
+/**
+ * How far to the right and up a box of so many squares goes in a quarter turn, as its middle would come to lie between two places of
+ * the grid: up when it comes to stand upright, and down when it comes to lie (`ThingEdits.HalfStep`).
+ */
+function halfStep([across, up]: Cells): number {
+  if ((across - up) % 2 === 0) return 0;
+  return across > up ? grid / 2 : -grid / 2;
+}
+
+/** How far things go to the right and up once they have turned about their middle, or one where it stands. */
+function stepOf(things: readonly PlacedThing[], turn: number): number {
+  const [first] = things;
+  if (first && things.length === 1) {
+    const [before, after] = [cellsOf(first), cellsOf(tilted(first, "up", turn))];
+    return before[0] === after[0] && before[1] === after[1] ? 0 : halfStep(squares(before));
+  }
+  if (sinCos(turn)[1] !== 0 || !things.some(keepsToGrid)) return 0;
+  const { left, bottom, right, top } = boxOf(things);
+  return halfStep([(right - left) / grid, (top - bottom) / grid]);
 }
 
 /** Where each of some things is once they have turned about their middle. */
 function turned(things: readonly PlacedThing[], turn: number) {
   const [middleX, middleY] = middleOf(things);
-  const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+  const [sin, cos] = sinCos(turn);
+  const step = stepOf(things, turn);
   return (thing: PlacedThing) => {
     const [right, ahead] = [thing.x - middleX, thing.y - middleY];
-    return { x: middleX + right * cos - ahead * sin, y: middleY + right * sin + ahead * cos };
+    return {
+      x: middleX + right * cos - ahead * sin + step,
+      y: middleY + right * sin + ahead * cos + step,
+    };
   };
 }
 
@@ -59,15 +123,17 @@ function turned(things: readonly PlacedThing[], turn: number) {
  * so that they keep their places to each other; what is off the map already goes no further off it.
  */
 function kept({ chosen, view }: Pick<Kit, "chosen" | "view">, change: Change): Change {
-  const { by, step } = change;
+  const { by } = change;
   const turn = tilts(change) ? 0 : change.turn;
   const { edges } = view;
   if (!edges || chosen.things.length === 0) return change;
+  const step = change.step ?? (chosen.things.some(keepsToGrid) ? grid : 0);
   const now = around(chosen.things);
   const then = turn === 0 ? now : around(chosen.things.map(turned(chosen.things, turn)));
   const within = (far: number, least: number, most: number) => {
-    const may = Math.max(least, Math.min(most, far));
-    return step ? Math.trunc(may / step) * step : may;
+    if (step === 0) return Math.max(least, Math.min(most, far));
+    const [low, high] = [Math.ceil(least / step), Math.floor(most / step)];
+    return Math.max(low, Math.min(high, Math.floor(far / step + 0.5))) * step + 0;
   };
   const [left, right] = [Math.min(edges.left, now.left), Math.max(edges.right, now.right)];
   const [bottom, top] = [Math.min(edges.bottom, now.bottom), Math.max(edges.top, now.top)];
@@ -82,9 +148,11 @@ function kept({ chosen, view }: Pick<Kit, "chosen" | "view">, change: Change): C
 
 /** Where the middle of the things chosen is after a change. */
 export function middleAfter(kit: Pick<Kit, "chosen" | "view">, change: Change): Point {
-  const [x, y] = middleOf(kit.chosen.things);
+  const { things } = kit.chosen;
+  const [x, y] = middleOf(things);
+  const step = tilts(change) || change.turn === 0 ? 0 : stepOf(things, change.turn);
   const { by } = kept(kit, change);
-  return [x + by[0], y + by[1]];
+  return [x + by[0] + step, y + by[1] + step];
 }
 
 const isNone = ({ by, turn, rise = 0, size = [1, 1, 1] }: Change): boolean =>
@@ -111,10 +179,21 @@ export function axesOf(thing: PlacedThing): readonly [Way, Way, Way] {
   return [at(0), at(4), at(8)];
 }
 
+/** Turns a matrix about an axis of the map. */
+const turns = { up: mat4.fromZRotation, east: mat4.fromXRotation, north: mat4.fromYRotation };
+
 /** A thing turned about an axis of the map where it stands, as the core has it (Tilts.cs). */
 export function tilted(thing: PlacedThing, about: TurnAxis, by: number): PlacedThing {
-  const turn = about === "east" ? mat4.fromXRotation : mat4.fromYRotation;
-  const matrix = standing(turn(mat4.create(), by), thing);
+  const matrix = standing(turns[about](mat4.create(), by), thing);
+  // One whose type keeps it from facing a way has the one that was asked for in the file.
+  const asked = (thing.fileFacing ?? thing.facing) + by;
+  if (thing.limits && thing.limits.turns !== "freely") {
+    const facing = about === "up" ? faced(thing, asked) : thing.facing;
+    const leans = thing.pitch !== 0 || thing.roll !== 0 || about !== "up";
+    const now = { ...thing, facing };
+    return leans ? pointed(now, [matrix[8] ?? 0, matrix[9] ?? 0, matrix[10] ?? 1]) : now;
+  }
+  if (about === "up") return { ...thing, facing: asked };
   // Where its own axes point now.
   const [aheadX = 1, aheadY = 0, aheadZ = 0, , asideX = 0, asideY = 1, asideZ = 0, , , , over = 1] =
     matrix;
@@ -124,17 +203,37 @@ export function tilted(thing: PlacedThing, about: TurnAxis, by: number): PlacedT
   const straight = level < 1e-4;
   const facing = straight ? Math.atan2(-asideX, asideY) : Math.atan2(aheadY, aheadX);
   const roll = straight ? 0 : Math.atan2(asideZ, over);
-  // One whose type has a facing of its own keeps it.
-  return { ...thing, pitch, roll, facing: thing.fileFacing === null ? facing : thing.facing };
+  return { ...thing, pitch, roll, facing };
 }
 
-/** A thing of another size, within what the core lets a scale be. */
-function sized(thing: PlacedThing, [x, y, z]: Sizing): PlacedThing {
-  const { leastScale, mostScale } = thingRules;
-  const to = (now: number, times: number) => Math.max(leastScale, Math.min(now * times, mostScale));
-  const { scaleX, scaleY, scaleZ } = thing;
-  return { ...thing, scaleX: to(scaleX, x), scaleY: to(scaleY, y), scaleZ: to(scaleZ, z) };
+/** An angle from -π to π. */
+const within = (angle: number) => angle - 2 * Math.PI * Math.round(angle / (2 * Math.PI));
+
+/**
+ * A thing whose top points some way while it faces as it does. Of the two leans that do so it has the one nearer to how it leant
+ * (`Tilts.Point`).
+ */
+function pointed(thing: PlacedThing, [topX, topY, topZ]: Way): PlacedThing {
+  const [, , [nowX, nowY, nowZ]] = axesOf(thing);
+  if (Math.hypot(nowX - topX, nowY - topY, nowZ - topZ) < 1e-4) return thing;
+  const [sin, cos] = [Math.sin(thing.facing), Math.cos(thing.facing)];
+  const [ahead, aside] = [topX * cos + topY * sin, topY * cos - topX * sin];
+  const roll = Math.asin(Math.max(-1, Math.min(-aside, 1)));
+  const pitch = Math.hypot(ahead, topZ) < 1e-4 ? thing.pitch : Math.atan2(ahead, topZ);
+  const one = { pitch, roll };
+  const other = { pitch: within(pitch + Math.PI), roll: within(Math.PI - roll) };
+  const from = (lean: typeof one) =>
+    Math.abs(within(lean.pitch - thing.pitch)) + Math.abs(within(lean.roll - thing.roll));
+  return { ...thing, ...(from(one) <= from(other) ? one : other) };
 }
+
+/** A thing of another size, within what its type and the core let a scale be. */
+const sized = (thing: PlacedThing, [x, y, z]: Sizing): PlacedThing => ({
+  ...thing,
+  scaleX: resized(thing, thing.scaleX, x),
+  scaleY: resized(thing, thing.scaleY, y),
+  scaleZ: resized(thing, thing.scaleZ, z),
+});
 
 const isNoStart = ({ kind }: PlacedThing) => kind !== "startLocation";
 const isDoodad = ({ kind }: PlacedThing) => kind === "doodad" || kind === "destructable";
@@ -159,14 +258,14 @@ function both(
     return { now, after };
   }
   const place = turned(chosen.things, turn);
+  const down = stepOf(chosen.things, turn) > 0;
   const now = going.slice(0, mostGhosts);
   const after = now.map((thing) => {
     const at = place(thing);
-    const facing = thing.facing + turn;
-    const { across = 0, up = 0 } = thing.body ?? {};
-    const [x, y] = snapped([at.x + by[0], at.y + by[1]], [across, up], degrees(facing));
+    const standing = turn === 0 ? thing : tilted(thing, "up", turn);
+    const [x, y] = snapped([at.x + by[0], at.y + by[1]], cellsOf(standing), down);
     const over = thing.z - view.groundAt(thing.x, thing.y);
-    return { ...thing, x, y, z: view.groundAt(x, y) + over, facing };
+    return { ...standing, x, y, z: view.groundAt(x, y) + over };
   });
   return { now, after };
 }
