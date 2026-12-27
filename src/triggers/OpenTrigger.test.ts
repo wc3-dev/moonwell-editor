@@ -6,9 +6,7 @@ import { answered } from "../bridge/testing.ts";
 import type { Place } from "../controls/index.ts";
 import { sendTyped } from "../controls/index.ts";
 import { itemOf } from "../scripts/testing.ts";
-import { History } from "../shell/history.svelte.ts";
 import {
-  aMoment,
   blockOf,
   cardNamed,
   cardOf,
@@ -167,40 +165,41 @@ describe("a trigger has the whole stage", () => {
 });
 
 describe("a place that has gone", () => {
-  /** The page with its places in the history, the next trigger opened from its category, and what goes back. */
+  /** The next trigger opened from its category, what deletes it, and the places visited, each with whether it is there. */
   async function showNext() {
-    const history = new History();
     const { map } = await showThem();
-    map.shell.visit = (place) => history.visit({ place, subject: undefined });
+    const visit = vi.spyOn(map.shell, "visit");
     await fireEvent.click(await rowOf("Setup"));
     await fireEvent.dblClick(await rowOf("Next"));
     await opened("Next");
-    const back = async () => {
-      await history.move(-1)?.place.show();
-      await aMoment();
-    };
     const deleted = async () => {
       map.change({ items });
       await waitFor(() => expect(screen.queryByRole("treeitem", { name: "Next" })).toBeNull());
     };
-    return { history, back, deleted };
+    const visited = () => visit.mock.calls.map(([place]) => [place.name(), place.there?.()]);
+    return { visited, deleted };
   }
-  const isSelected = async (name: string) =>
-    expect((await rowOf(name)).getAttribute("aria-selected")).toBe("true");
 
-  it("is passed by back", async () => {
-    const { back, deleted } = await showNext();
+  it("says so, for back to pass it", async () => {
+    const { visited, deleted } = await showNext();
     await fireEvent.click(await rowOf("Other"));
     await deleted();
-    await back();
-    await isSelected("Setup");
+    expect(visited().slice(-3)).toEqual([
+      ["Setup", true],
+      ["Next", false],
+      ["Other", true],
+    ]);
   });
 
-  it("is left for what was around it, which back does not go to again", async () => {
-    const { history, deleted } = await showNext();
+  it("is left for what was around it, which is a place too", async () => {
+    const { visited, deleted } = await showNext();
     await deleted();
-    await isSelected("Setup");
-    expect([history.behind, history.ahead]).toEqual([[], []]);
+    expect((await rowOf("Setup")).getAttribute("aria-selected")).toBe("true");
+    expect(visited().slice(-3)).toEqual([
+      ["Setup", true],
+      ["Next", false],
+      ["Setup", true],
+    ]);
   });
 });
 

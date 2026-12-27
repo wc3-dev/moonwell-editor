@@ -6,7 +6,6 @@ import { answered, refused } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { itemOf } from "../scripts/testing.ts";
-import { leftKeys } from "../shell/keys.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import {
   aMoment,
@@ -595,7 +594,9 @@ describe("the map's own script", () => {
 
   it("leaves the window's keys to the window, though its editor has a use for some", async () => {
     await showTriggers();
-    expect(leftKeys(await screen.findByRole("textbox", { name: "Script" }))).toBe("");
+    const box = await screen.findByRole("textbox", { name: "Script" });
+    // Without names, as the window then keeps all that it keeps from any text box.
+    expect(box.closest("[data-leaves-keys]")?.getAttribute("data-leaves-keys")).toBe("");
   });
 
   it("opens in the Script Editor", async () => {
