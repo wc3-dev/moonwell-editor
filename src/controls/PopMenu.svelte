@@ -7,6 +7,7 @@ export type OpenMenu = { items: MenuItem[]; at: MenuPlace };
 
 <script lang="ts">
 /** The menu that a right click opens where it was; null while there is none. One opened over another starts anew. */
+import { onDestroy } from "svelte";
 import Menu from "./Menu.svelte";
 
 type Props = {
@@ -16,6 +17,11 @@ type Props = {
 };
 
 let { label, menu = $bindable() }: Props = $props();
+
+// It goes with its page, also where that keeps the menu for longer than it shows.
+onDestroy(() => {
+  menu = null;
+});
 </script>
 
 {#if menu}
