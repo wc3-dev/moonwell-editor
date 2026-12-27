@@ -17,22 +17,21 @@ public sealed partial class ObjectsPart
         var users = new List<ObjectUser>();
         foreach (var each in ObjectRules.Kinds)
         {
-            var data = _game.Kind(each);
             var resolver = ResolverOf(each);
             // A custom object hides the standard one that has its id.
             var ofMap = _kinds[each].Customs().Concat(_kinds[each].Originals()).DistinctBy(found => found.Id).ToList();
             var ids = ofMap.Select(found => found.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var (user, fields) in _standardUsers.Value.Of(each, kind, id))
             {
-                if (!ids.Contains(user) && data.Object(user) is { } standard && Exists(standard))
+                if (!ids.Contains(user) && StandardOf(each, user) is { } standard && Exists(standard))
                 {
-                    users.Add(new ObjectUser(each, user, resolver.Name(standard, null, user), fields));
+                    users.Add(new ObjectUser(each, user, resolver.Name(standard, null, user), resolver.Suffix(standard, null), fields));
                 }
             }
 
             foreach (var found in ofMap)
             {
-                var standard = data.Object(found.BaseId);
+                var standard = StandardOf(each, found.BaseId);
                 if (!found.Custom && standard != null && !Exists(standard))
                 {
                     continue;
@@ -45,7 +44,8 @@ public sealed partial class ObjectsPart
                     .ToList();
                 if (fields.Count > 0)
                 {
-                    users.Add(new ObjectUser(each, found.Id, resolver.Name(standard, found, found.Id), fields));
+                    users.Add(new ObjectUser(
+                        each, found.Id, resolver.Name(standard, found, found.Id), resolver.Suffix(standard, found), fields));
                 }
             }
         }
@@ -117,5 +117,6 @@ public sealed partial class ObjectsPart
 /// <param name="Kind">Its kind.</param>
 /// <param name="Id">Its id.</param>
 /// <param name="Name">Its name, as the tree shows it.</param>
+/// <param name="Suffix">World Editor's suffix, by which those of one name are told apart; empty for none.</param>
 /// <param name="Fields">The labels of the fields that name the other object, once each, in the order of the fields.</param>
-public sealed record ObjectUser(ObjectKind Kind, string Id, string Name, IReadOnlyList<string> Fields);
+public sealed record ObjectUser(ObjectKind Kind, string Id, string Name, string Suffix, IReadOnlyList<string> Fields);

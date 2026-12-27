@@ -108,6 +108,54 @@ public sealed class LevelsTests
     public void An_object_that_has_more_shows_the_first_and_can_be_mended(ObjectKind kind, string id, string count) =>
         MoreCanBeMended(TestGame.Export, kind, id, count);
 
+    [Fact]
+    public void A_level_past_the_tables_has_the_values_of_the_last_one()
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        map.Set(ObjectKind.Ability, "AHtb", "alev", 0, "10");
+
+        Assert.Equal(["325", "325", "325"], new[] { 6, 7, 10 }.Select(level => Value("Htb1", level)));
+        Assert.Equal(["BPSE", "BPSE"], new[] { 4, 10 }.Select(level => Value("abuf", level)));
+
+        // The tooltips end at the levels that they name.
+        Assert.Equal("", Value("aub1", 10));
+
+        // To type that value changes nothing, and another one is written, be it nothing or 0.
+        map.Set(ObjectKind.Ability, "AHtb", "Htb1", 8, "325");
+        Assert.False(map.Field(ObjectKind.Ability, "AHtb", "Htb1", 8).Changed);
+        map.Set(ObjectKind.Ability, "AHtb", "abuf", 8, "");
+        map.Set(ObjectKind.Ability, "AHtb", "Htb1", 8, "0");
+        Assert.True(map.Field(ObjectKind.Ability, "AHtb", "abuf", 8).Changed);
+        Assert.Equal(("0", true), (Value("Htb1", 8), map.Field(ObjectKind.Ability, "AHtb", "Htb1", 8).Changed));
+
+        string Value(string field, int level) => map.Field(ObjectKind.Ability, "AHtb", field, level).Value;
+    }
+
+    // It counts bytes, as the time depends on the machine.
+    [Fact]
+    public void A_look_at_an_ability_does_not_grow_with_the_square_of_its_levels()
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        var id = map.Objects.Create(ObjectKind.Ability, "AHtb");
+        var ability = map.FileOf(ObjectKind.Ability, false)!.Custom.Single(each => each.Id == id);
+        ability.Set("alev", 0, 0, new FieldValue.Int(1000));
+        foreach (var field in new[] { "Htb1", "acdn", "adur", "ahdu", "aran" })
+        {
+            for (var level = 1; level <= 1000; level++)
+            {
+                ability.Set(field, level, field == "Htb1" ? 1 : 0, new FieldValue.Unreal(level));
+            }
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var shown = map.Object(ObjectKind.Ability, id);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+        Assert.Equal("1000", shown.Field("Htb1", 1000).Value);
+    }
+
     [InstallFact]
     public void A_doodads_variations_are_its_levels()
     {

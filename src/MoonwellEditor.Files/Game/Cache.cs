@@ -16,7 +16,7 @@ internal static class Cache
 {
     // Raised whenever what is cached changes (these records, or what Moonwell's reader makes), so an older cache is
     // built again.
-    private const int Format = 1;
+    private const int Format = 2;
 
     // How many files stay of an install, those used last: of 8 MB each, and every build of the code leaves another.
     private const int Kept = 8;

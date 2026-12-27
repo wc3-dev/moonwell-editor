@@ -431,6 +431,8 @@ export declare const objectRules: {
   readonly mostLevels: number;
   /** The kinds of the objects that a list or a reference holds. */
   readonly listKinds: Partial<Record<ListOf, Kind[]>>;
+  /** The kinds that share their ids: a map has its placed doodads and destructables in one list, with nothing but the id to tell which of the two one is. */
+  readonly sharedIds: readonly Kind[];
   /** The ids a new object can have, as a regular expression that means the same in C# and JavaScript: four characters from `!` to `~`, none of them a comma, as the game splits a list of objects at it (mdlsvensson, 2026-10-29). */
   readonly id: string;
 };
@@ -2511,6 +2513,8 @@ export type ObjectUser = {
   id: string;
   /** Its name, as the tree shows it. */
   name: string;
+  /** World Editor's suffix, by which those of one name are told apart; empty for none. */
+  suffix: string;
   /** The labels of the fields that name the other object, once each, in the order of the fields. */
   fields: string[];
 };

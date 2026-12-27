@@ -136,9 +136,9 @@ public sealed partial class ObjectsPart
 
     // Whether a value is the standard one in every graphics mode.
     private bool IsStandard(FieldTarget target, FieldValue value) =>
-        !target.Standard.Modes.ContainsKey(Resolver.Key(target.Field, target.Level))
-        && FieldValues.IsStandard(
-            _game, target.Field, value, ResolverOf(target.Kind).StandardValue(target.Field, target.Level, target.Standard));
+        ResolverOf(target.Kind) is var resolver
+        && resolver.Modes(target.Field, target.Level, target.Standard) == null
+        && FieldValues.IsStandard(_game, target.Field, value, resolver.StandardValue(target.Field, target.Level, target.Standard));
 
     // The object and field an edit is about, checked: the object exists, the field applies to it at that level, of as many as
     // the edit can set values of, and the object can be edited.

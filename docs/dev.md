@@ -181,9 +181,19 @@ takes several values of an object as one edit, and `null` for a standard one. It
 levels leave the values of the others in the file, which show again once the object has as many.
 
 An object can be given `ObjectRules.MostLevels` levels or variations. Of one that has more in its file, only so many are shown.
+Past the last level that the game's data has, a value is the one the game goes on with there (`StandardObjects.ValueAt`).
+
+The balance data that the map goes by (`war3map.w3i`) choose the standard values, and texts too: the game has some texts and icons
+for one set of data alone, also by graphics mode (`SetTexts`). `StandardObject.ModesIn` gives a set's values by mode.
+
+What is known of a field goes by its id or by the game's own tables, never by its label, which is in the language of the install.
+
+An object file that the map does not have is written only when it says something, or has a new object in it. So a value that is
+put back to the standard one leaves such a map as it was.
 
 A new object is in the main and in the skin file, as World Editor writes it, and gets World Editor's next free id unless the
 user typed one. An id is taken by any object of its kind, also by standard ones that no tree shows, so only the core can say.
+Doodads and destructables share their ids (`ObjectRules.SharedIds`): `war3map.doo` has both in one list, with nothing but the id.
 
 `objects.usedBy` names every object that lists this one in its own view, at any level. The whole view of each takes long, so
 `Resolver.Lists` reads only the fields that can list objects. A test compares the two for every object of the game.
@@ -599,6 +609,7 @@ One project per module, under `tests/`, plus `MoonwellEditor.TestSupport` with w
 
 - `[InstallFact]` marks a test that reads the installed game. It is reported as skipped where there is none.
 - `Grids` makes small terrains, `InstallMaps` opens Blizzard's own maps, and `TestGame.Files` has the game's files.
+- `ExportCopy` is a copy of that export whose files a test can change.
 - `TempMap` copies a map from `tests/fixtures`, so a test can change it. The `we-*` maps were saved by World Editor itself. Each
   folder's `SOURCE.md` says where it came from.
 - `TestGame.Export` is a small export of the game's data with a few objects of each kind, for tests that run anywhere.
