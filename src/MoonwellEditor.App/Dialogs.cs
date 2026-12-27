@@ -10,30 +10,21 @@ internal sealed class Dialogs(Form window) : IDialogs
 {
     private int _open;
 
+    // How many were opened so far.
+    private int _shown;
+
     /// <summary>
     /// Closes the dialog that is open, as if the user had cancelled it. The core waits for its answer, and does nothing else that
     /// touches the map before that. For the window's thread.
     /// </summary>
-    public void Cancel()
+    public async void Cancel()
     {
-        // The dialog's own handle is not to be had. It has the class of all of Windows' dialogs.
-        const string dialogs = "#32770";
-        const uint close = 0x0010; // WM_CLOSE
-        if (_open == 0)
+        // One that asks whether to replace a file takes nothing before that question is closed.
+        for (var shown = _shown; _open != 0 && shown == _shown;)
         {
-            return;
+            Close();
+            await Task.Delay(100);
         }
-
-        EnumThreadWindows(GetCurrentThreadId(), (found, _) =>
-        {
-            var name = new char[16];
-            if (IsWindowVisible(found) && IsWindowEnabled(found) && new string(name, 0, GetClassName(found, name, name.Length)) == dialogs)
-            {
-                PostMessage(found, close, 0, 0);
-            }
-
-            return true;
-        }, 0);
     }
 
     public string? AskFolder(string text) => window.Invoke(() =>
@@ -113,6 +104,7 @@ internal sealed class Dialogs(Form window) : IDialogs
     private bool Show(CommonDialog dialog)
     {
         _open++;
+        _shown++;
         try
         {
             return dialog.ShowDialog(window) == DialogResult.OK;
@@ -121,6 +113,37 @@ internal sealed class Dialogs(Form window) : IDialogs
         {
             _open--;
         }
+    }
+
+    // Closes the dialog that is in front of the others.
+    private static void Close()
+    {
+        const uint close = 0x0010; // WM_CLOSE
+        const uint press = 0x0466; // TDM_CLICK_BUTTON
+        const int no = 7; // IDNO
+        const uint owner = 4; // GW_OWNER
+        EnumThreadWindows(GetCurrentThreadId(), (found, _) =>
+        {
+            if (IsWindowVisible(found) && IsWindowEnabled(found) && IsDialog(found))
+            {
+                if (IsDialog(GetWindow(found, owner)))
+                {
+                    // A question of a dialog's, whose Yes and No cannot be closed.
+                    PostMessage(found, press, no, 0);
+                }
+
+                PostMessage(found, close, 0, 0);
+            }
+
+            return true;
+        }, 0);
+    }
+
+    // A dialog's own handle is not to be had. It has the class of all of Windows' dialogs.
+    private static bool IsDialog(nint window)
+    {
+        var name = new char[16];
+        return new string(name, 0, GetClassName(window, name, name.Length)) == "#32770";
     }
 
     // All the kinds at once: the user need not know which one it is.
@@ -137,6 +160,9 @@ internal sealed class Dialogs(Form window) : IDialogs
 
     [DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern nint GetWindow(nint window, uint which);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassName(nint window, char[] name, int most);
