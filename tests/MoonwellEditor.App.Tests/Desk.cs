@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
+using MoonwellEditor.Files;
 
 namespace MoonwellEditor.App.Tests;
 
@@ -51,7 +52,7 @@ internal sealed class Desk : IDisposable
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            using var context = new WindowsFormsSynchronizationContext();
+            var context = new WindowsFormsSynchronizationContext();
             SynchronizationContext.SetSynchronizationContext(context);
             context.Post(async _ =>
             {
@@ -66,6 +67,8 @@ internal sealed class Desk : IDisposable
                     done.SetException(exception);
                 }
 
+                // What still waits, such as a delay of the window's, comes back to nobody. It would end the whole run otherwise.
+                context.Dispose();
                 Application.ExitThread();
             }, null);
             Application.Run();
@@ -75,7 +78,7 @@ internal sealed class Desk : IDisposable
         };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
-        await done.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(180));
     }
 
     /// <summary>
@@ -116,12 +119,13 @@ internal sealed class Desk : IDisposable
     /// <summary>Waits until a script gives true in the page.</summary>
     public static Task Until(PageView page, string script) => Until(async () => await Run(page, script) == "true", script);
 
-    public static async Task Until(Func<Task<bool>> test, string what)
+    /// <param name="seconds">How long that may take at most.</param>
+    public static async Task Until(Func<Task<bool>> test, string what, int seconds = 20)
     {
         var clock = Stopwatch.StartNew();
         while (!await test())
         {
-            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"Waited in vain: {what}");
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(seconds), $"Waited in vain: {what}");
             await Task.Delay(20);
         }
     }
@@ -136,6 +140,17 @@ internal sealed class Desk : IDisposable
             File.Copy(file, Path.Combine(map, Path.GetFileName(file)));
         }
 
+        return map;
+    }
+
+    /// <summary>A copy of a map with a script, whose placed units cannot be read.</summary>
+    public string CopyOfMapWithoutUnits()
+    {
+        const string archive = "ObjectEditorTest.w3x";
+        const string units = "war3mapUnits.doo";
+        var map = Path.Combine(_folder, archive);
+        File.Copy(Path.Combine(FixtureOf(archive), archive), map);
+        MapStore.Open(map).Write([(units, MapStore.Open(map).Read(units)![..^3])]);
         return map;
     }
 

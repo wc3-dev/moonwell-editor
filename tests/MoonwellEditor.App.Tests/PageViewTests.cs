@@ -9,6 +9,10 @@ namespace MoonwellEditor.App.Tests;
 /// <summary>The page in a real WebView2, without the core.</summary>
 public sealed class PageViewTests
 {
+    // How many seconds the next page may take after the browser was killed. While the computer is busy, Windows needs up to 40 s to
+    // end its process, and WebView2 says so only then (measured 2026-12-27).
+    private const int BrowserEnds = 90;
+
     [WindowFact]
     public Task Texts_go_there_and_back_in_order() => Desk.Test(async desk =>
     {
@@ -114,7 +118,7 @@ public sealed class PageViewTests
 
         late.SetResult(new PageFile("", [1, 2, 3]));
 
-        await window.Loaded();
+        await window.Loaded(BrowserEnds);
         await Desk.Run(window.Page, "send('here')");
         await Desk.Until(() => Task.FromResult(window.Received.Contains("here")), "a text of the new page");
         Assert.Null(window.Failure);
@@ -153,6 +157,29 @@ public sealed class PageViewTests
         late.SetResult(new PageFile("", [1]));
         await Task.Delay(300);
         Assert.Equal(3, tried);
+    });
+
+    // As when Windows is short of memory for longer, which .NET has an exception of its own for.
+    [WindowFact]
+    public Task Files_are_tried_for_as_long_as_the_page_is_there() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        var browser = window.Page.Browser!;
+        var tried = 0;
+        var files = new SharedFiles(
+            browser,
+            size => ++tried <= 50 ? throw new OutOfMemoryException() : browser.Environment.CreateSharedBuffer(size),
+            _ => Task.FromResult<PageFile?>(new PageFile("", [1, 2, 3])),
+            pause: 1);
+        await Desk.Run(window.Page, """
+            window.got = [];
+            chrome.webview.addEventListener("sharedbufferreceived", (event) => got.push(...event.additionalData.map(([number]) => number)));
+            """);
+
+        files.Ask("""{ "files": [[1, "one"]] }""");
+
+        await Desk.Until(window.Page, "got.join() === '1'");
+        files.Stop();
     });
 
     [WindowFact]
@@ -358,7 +385,7 @@ public sealed class PageViewTests
         window.Page.ShowPage();
         window.Page.BackColor = Color.FromArgb(0xe1, 0xe1, 0xe1);
         window.Page.ZoomTo(1.25);
-        await window.Loaded();
+        await window.Loaded(BrowserEnds);
         Assert.True(Desk.IsCovered(window.Page));
         Assert.Equal("#e1e1e1", await PixelOf(window.Page));
         Assert.Equal(1.25 * window.DeviceDpi / 96, await PixelRatioOf(window.Page), 3);
@@ -428,8 +455,11 @@ public sealed class PageViewTests
         }
 
         /// <summary>Waits for the page; another one than the page that had <c>window.before</c> set.</summary>
-        public Task Loaded() => Desk.Until(
-            Page, "typeof heard === 'object' && !window.before && document.readyState === 'complete'");
+        public Task Loaded(int seconds = 20)
+        {
+            const string there = "typeof heard === 'object' && !window.before && document.readyState === 'complete'";
+            return Desk.Until(async () => await Desk.Run(Page, there) == "true", there, seconds);
+        }
 
         /// <summary>Ends the page's process.</summary>
         public void Crash() => _ = Page.Browser!.CallDevToolsProtocolMethodAsync("Page.crash", "{}");

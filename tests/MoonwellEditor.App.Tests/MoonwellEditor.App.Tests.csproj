@@ -17,7 +17,7 @@
 
   <!-- A small map and a little of the game's data, from the core's tests. -->
   <ItemGroup>
-    <None Include="$(Core)tests/fixtures/we-heavy/**;$(Core)tests/fixtures/mini-export/**" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(Core)tests/fixtures/we-heavy/**;$(Core)tests/fixtures/we-heavy-archive/*.w3x;$(Core)tests/fixtures/mini-export/**" LinkBase="fixtures" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

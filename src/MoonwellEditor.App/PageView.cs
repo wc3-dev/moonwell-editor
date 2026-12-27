@@ -90,6 +90,13 @@ internal sealed class PageView : Control
     /// <summary>The WebView2 that shows the page, for the tests; null before <see cref="Start"/> and while it is made again.</summary>
     internal CoreWebView2? Browser => _web?.CoreWebView2;
 
+    /// <summary>
+    /// Whether the browser could not do what it was asked: its process ended, or Windows is short of memory, which .NET has an
+    /// exception of its own for.
+    /// </summary>
+    internal static bool IsOfBrowser(Exception exception) =>
+        exception is COMException or InvalidOperationException or OutOfMemoryException;
+
     /// <summary>Loads the page. It gives up without a word when the page is dropped or loaded again meanwhile.</summary>
     /// <exception cref="FileNotFoundException">The page is not there.</exception>
     /// <exception cref="WebView2RuntimeNotFoundException">The computer has no WebView2.</exception>
@@ -363,7 +370,7 @@ internal sealed class PageView : Control
         {
             await _web.CoreWebView2.ExecuteScriptAsync("0");
         }
-        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        catch (Exception exception) when (IsOfBrowser(exception))
         {
             // It ended.
         }
@@ -411,7 +418,7 @@ internal sealed class PageView : Control
         {
             action();
         }
-        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        catch (Exception exception) when (IsOfBrowser(exception))
         {
         }
     }
