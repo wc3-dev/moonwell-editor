@@ -1,9 +1,9 @@
 /**
  * Finding what is under the mouse. Placed things are drawn a second time into a hidden picture, each in a colour that is
- * its number (0 for nothing), so the colour under the mouse names it whatever its shape; regions and cameras are found
- * flat on the map.
+ * its number (0 for nothing), so the colour under the mouse names it whatever its shape; regions are found flat on the map,
+ * and cameras by where their crosses are on the view (`MapView.cameraUnder`).
  */
-import type { CameraMark, RegionMark } from "../bridge/index.ts";
+import type { RegionMark } from "../bridge/index.ts";
 
 /** A number from 1 to 2^24 - 1 as the colour the pick pass draws it in, red, green, blue and alpha bytes. */
 export function numberToColor(n: number): [number, number, number, number] {
@@ -25,25 +25,6 @@ export function regionAt(regions: readonly RegionMark[], x: number, y: number): 
     if (size < area) {
       best = region;
       area = size;
-    }
-  }
-  return best;
-}
-
-/** The camera whose target is nearest the point, within `radius`; null for none. */
-export function cameraAt(
-  cameras: readonly CameraMark[],
-  x: number,
-  y: number,
-  radius: number,
-): CameraMark | null {
-  let best: CameraMark | null = null;
-  let nearest = radius;
-  for (const camera of cameras) {
-    const distance = Math.hypot(camera.x - x, camera.y - y);
-    if (distance <= nearest) {
-      best = camera;
-      nearest = distance;
     }
   }
   return best;

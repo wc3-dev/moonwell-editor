@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CameraMark } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
 import { areaOutline } from "./choosing.ts";
@@ -289,6 +290,66 @@ describe("what is chosen", () => {
     expect(editor.named?.text).toBe("2 things chosen");
     editor.look();
     expect(view.camera.x).toBe(0);
+  });
+
+  /** Leaves the page for another, and comes back. Gives what leaves it again. */
+  const away = () => {
+    desk.stop();
+    const stop = $effect.root(() => desk.editor.follow());
+    flushSync();
+    return stop;
+  };
+
+  it("is seen from where the view was once the user is back from another page", async () => {
+    await open();
+    const { view } = desk.editor;
+    view.fly({ ...view.camera, z: 800, distance: 1000, pitch: 0 });
+    const before = view.eye;
+    const stop = away();
+    const now = view.eye;
+    stop();
+    expect(now).toEqual(before);
+  });
+
+  it("is looked through still, with the view locked, once the user is back from another page", async () => {
+    await open({ cameras: [cameraMark({ distance: 1200 })] });
+    const { chosen, lookThrough, sight, view } = desk.editor;
+    sight.locked = true;
+    flushSync();
+    chosen.mark = { kind: "camera", number: 1 };
+    lookThrough();
+    const stop = away();
+    const [{ distance }, looks] = [view.camera, desk.editor.looksThrough];
+    stop();
+    expect([distance, looks]).toEqual([1200, true]);
+  });
+
+  it("has no bars any more once the camera looked through is another, or gone", async () => {
+    const camera = cameraMark({ x: 128, y: 64 });
+    const { editor } = await open({ cameras: [camera] });
+    editor.chosen.mark = { kind: "camera", number: 1 };
+    editor.lookThrough();
+    const looksAt = async (...cameras: CameraMark[]) => {
+      await desk.changed({ cameras });
+      return editor.looksThrough;
+    };
+    // Its name is nothing that shows.
+    expect(await looksAt({ ...camera, name: "Outro" })).toBe(true);
+    for (const change of [{ x: 640 }, { z: 200 }, { distance: 3000 }, { angleOfAttack: 310 }]) {
+      expect(await looksAt({ ...camera, ...change })).toBe(false);
+    }
+    // An undo brings it back.
+    expect(await looksAt(camera)).toBe(true);
+    expect(await looksAt()).toBe(false);
+  });
+
+  it("has no bars any more once the view has gone straight up", async () => {
+    const { editor } = await open({ cameras: [cameraMark({ z: 900, angleOfAttack: 350 })] });
+    editor.chosen.mark = { kind: "camera", number: 1 };
+    editor.lookThrough();
+    expect(editor.looksThrough).toBe(true);
+    editor.view.fly({ ...editor.view.camera, z: editor.view.camera.z + 100 });
+    expect(editor.looksThrough).toBe(false);
   });
 
   it("is circled or marked, and not what is under the mouse", async () => {

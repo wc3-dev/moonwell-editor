@@ -75,8 +75,9 @@ afterEach(() => {
 const mouse = (type: string, init: MouseEventInit) =>
   canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
 function drag(init: MouseEventInit): View {
-  mouse("pointerdown", { button: 1, clientX: 100, clientY: 100, ...init });
-  mouse("pointermove", { clientX: 140, clientY: 80, buttons: 2 });
+  const { button = 1 } = init;
+  mouse("pointerdown", { button, clientX: 100, clientY: 100, ...init });
+  mouse("pointermove", { clientX: 140, clientY: 80, buttons: button === 1 ? 4 : 1 });
   mouse("pointerup", {});
   return camera;
 }
@@ -119,6 +120,26 @@ describe("the middle button", () => {
     const after = drag({});
     mouse("pointermove", { clientX: 500, clientY: 500 });
     expect(camera).toBe(after);
+  });
+
+  it("ends a drag of the view once its button is up, whoever was told", () => {
+    // The canvas was out of the page when the button was let go, or the right one was pressed before that.
+    for (const buttons of [0, 2]) {
+      for (const init of [{ button: 1 }, { button: 0, altKey: true }]) {
+        mouse("pointerdown", { clientX: 100, clientY: 100, ...init });
+        mouse("pointermove", { clientX: 140, clientY: 80, buttons });
+        mouse("pointermove", { clientX: 180, clientY: 80, buttons: 5 });
+        expect(camera).toBe(start);
+      }
+    }
+  });
+
+  it("goes over the ground while the camera is locked, also from a look at a point in the air", () => {
+    [aloft, locked] = [true, true];
+    drag({});
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    press("ArrowRight");
+    expect(how).toEqual(["move", "move", "move"]);
   });
 
   it("keeps what follows the mouse still meanwhile", () => {
@@ -261,6 +282,28 @@ describe("the right button", () => {
     window.removeEventListener("keydown", hears);
   });
 
+  it("keeps a key that is held longer than the button from the commands, until it is let go", () => {
+    const got: string[] = [];
+    const hears = ({ key }: KeyboardEvent) => got.push(key);
+    window.addEventListener("keydown", hears);
+    down();
+    press("w", { code: "KeyW" });
+    press("Delete");
+    mouse("pointerup", {});
+    // The keyboard goes on repeating a key that is held.
+    expect(press("w", { code: "KeyW", repeat: true })).toBe(true);
+    expect(press("Delete", { repeat: true })).toBe(true);
+    const { y } = camera;
+    expect([got, y]).toEqual([[], start.y]);
+    press("w", { code: "KeyW" }, "keyup");
+    press("w", { code: "KeyW" });
+    // The window was not told that it was let go.
+    press("Delete");
+    press("Delete", { repeat: true });
+    window.removeEventListener("keydown", hears);
+    expect(got).toEqual(["w", "Delete", "Delete"]);
+  });
+
   it("has the wheel set how fast it flies", () => {
     down();
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
@@ -293,8 +336,18 @@ describe("the wheel", () => {
   it("zooms, a notch at a time", () => {
     turn({ deltaY: -100 });
     expect(camera.distance).toBeCloseTo(880);
-    turn({ deltaY: 3 });
+    turn({ deltaY: 100 });
     expect(camera.distance).toBeCloseTo(1000);
+    // At another scale of the page, and by a setting of Windows, a notch is another way.
+    canvas.dispatchEvent(
+      Object.assign(new WheelEvent("wheel", { deltaY: -200 }), { wheelDeltaY: 120 }),
+    );
+    expect(camera.distance).toBeCloseTo(880);
+  });
+
+  it("zooms no further when a notch is told in parts", () => {
+    for (let part = 0; part < 8; part++) turn({ deltaY: -12.5 });
+    expect(camera.distance).toBeCloseTo(880);
   });
 
   it("goes on through a point in the air", () => {

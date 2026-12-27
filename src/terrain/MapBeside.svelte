@@ -27,12 +27,11 @@ const none: ReadonlySet<number> = new Set();
 const { drawn, offers, view } = untrack(() => editor);
 untrack(() => editor).followMap();
 
-const before = view.camera;
-const map = view.map;
+const goBack = view.remember();
 onDestroy(() => {
   cancelAnimationFrame(frame);
   beside.over(null);
-  if (view.map === map) view.move(before);
+  goBack();
 });
 
 let found = $state.raw<Found | null>(null);

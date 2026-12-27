@@ -42,14 +42,17 @@ export class MarkActions {
   /** Makes a camera that sees what the view does. */
   readonly newCamera = async (): Promise<void> => {
     const { chosen, send, showMarks, view } = this.#kit;
-    const number = await send(() => messages.setCamera({ number: null, ...aimOf(view.camera) }));
+    const number = await send(() => messages.setCamera({ number: null, ...aimOf(view) }));
     if (number === undefined) return;
     showMarks("camera");
     chosen.mark = { kind: "camera", number };
   };
 
   /** Has the camera chosen see what the view does. */
-  readonly aim = (): Promise<boolean> => this.setCamera(aimOf(this.#kit.view.camera));
+  readonly aim = (): Promise<boolean> => {
+    const { chosen, view } = this.#kit;
+    return this.setCamera(aimOf(view, chosen.camera?.farZ));
+  };
 
   /** Moves the regions or the camera so far, all as one edit. Ends once the view has it. */
   async move([x, y]: Point): Promise<void> {

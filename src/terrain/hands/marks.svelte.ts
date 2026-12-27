@@ -7,7 +7,6 @@ import {
   toolRules,
 } from "../../bridge/index.ts";
 import {
-  cameraAt,
   type Mark,
   type Outline,
   type RegionShape,
@@ -16,11 +15,12 @@ import {
 } from "../../mapView/index.ts";
 import { around } from "../change.ts";
 import { type Box, rectBetween, regionsInBox, toggled } from "../choosing.ts";
+import { gripOnLevel } from "../gizmo.ts";
 import { circle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
 import { Boxing } from "./boxing.svelte.ts";
 import { keptOn, pastEdge } from "./edge.ts";
-import { type Drag, type Hand, isDragged, type Point, type Press, type Spot } from "./hand.ts";
+import { type Drag, type Hand, isDragged, type Point, type Press } from "./hand.ts";
 
 const messages = part("terrain");
 const { regionGrid } = toolRules;
@@ -32,9 +32,6 @@ const sides = ["left", "bottom", "right", "top"] as const;
 /** The side of a region that is taken hold of each way: -1 the left or bottom one, 1 the right or top one, 0 neither. */
 type Grip = readonly [across: number, up: number];
 type Held = { region: RegionMark; grip: Grip };
-
-/** How far a camera is dragged at least, in the map's units. */
-const leastMove = 16;
 
 /** The nearest line of the grid regions lie on. */
 const onGrid = (value: number): number => Math.round(value / regionGrid) * regionGrid;
@@ -56,8 +53,8 @@ const resizes = ["ew-resize", "nesw-resize", "ns-resize", "nwse-resize"] as cons
  *
  * The Select tools choose and move them too (`at`, `carry`), a region by its border, as there is room for other things in it.
  *
- * Regions lie on what shows, also on water, and cameras look at the ground under it: each is found and dragged by where the mouse is
- * on that (`Spot`).
+ * Regions lie on what shows, also on water, and cameras look at the ground under it, or at a point over that. A region is found by
+ * where the mouse is on the map, and a camera by where its cross is on the view.
  */
 export class MarksHand implements Hand {
   readonly #kit: Kit;
@@ -77,12 +74,6 @@ export class MarksHand implements Hand {
     return view.layers.regions ? (drawn.scene?.regions ?? []) : [];
   }
 
-  /** The cameras that show. */
-  get #cameras(): readonly CameraMark[] {
-    const { drawn, view } = this.#kit;
-    return view.layers.cameras ? (drawn.scene?.cameras ?? []) : [];
-  }
-
   /** The pointer says what a drag of the region under the mouse does. */
   get cursor(): string {
     const { mouse, tools, view } = this.#kit;
@@ -99,19 +90,21 @@ export class MarksHand implements Hand {
     const { chosen, drawn, tools } = this.#kit;
     if (!drawn.scene) return null;
     if (tools.group === "regions") return this.#pressRegions(at);
-    const camera = this.#cameraAt(ground);
-    if (ground) chosen.mark = camera && { kind: "camera", number: camera.number };
-    return camera && ground && this.#moveCamera(camera, ground, at);
+    const camera = this.#cameraAt(at);
+    if (camera || ground) chosen.mark = camera && { kind: "camera", number: camera.number };
+    return camera && this.#dragCamera(camera, at);
   }
 
   /**
    * What a click at a point chooses with the tool in hand: with one that selects the cross of a camera, or the border of a region;
    * null for none.
    */
-  at({ ground, surface }: Spot): Mark | null {
+  at(at: Press | null): Mark | null {
+    if (!at) return null;
     const { group, selects } = this.#kit.tools;
-    const camera = selects || group === "cameras" ? this.#cameraAt(ground) : null;
+    const camera = selects || group === "cameras" ? this.#cameraAt(at) : null;
     if (camera) return { kind: "camera", number: camera.number };
+    const { surface } = at;
     if (!surface) return null;
     const region = selects
       ? this.#borderAt(surface)
@@ -120,9 +113,9 @@ export class MarksHand implements Hand {
   }
 
   /** The camera whose cross is at a point. The Cameras tools take it from further away, as they choose nothing else. */
-  #cameraAt(ground: Point | null): CameraMark | null {
-    const reach = this.#kit.tools.selects ? this.#reach(48, 10) : this.#reach(96, 12);
-    return ground && cameraAt(this.#cameras, ...ground, reach);
+  #cameraAt(at: Press): CameraMark | null {
+    const { tools, view } = this.#kit;
+    return view.cameraUnder(at, tools.selects ? { units: 48, pixels: 10 } : undefined);
   }
 
   /** The region whose border is at a point. */
@@ -140,14 +133,23 @@ export class MarksHand implements Hand {
   }
 
   /**
-   * A drag that moves the regions or the camera chosen; null with none.
-   * @param from Where the mouse, or what stands for it, is on the map.
+   * A drag that moves the regions or the camera chosen with the mouse; null with none.
    * @param clicked What it does when the mouse has not gone some way on the page.
    */
-  carry({ ground, surface }: Spot, start: Press, clicked?: () => void): Drag | null {
+  carry(at: Press, clicked?: () => void): Drag | null {
     const { camera, regions } = this.#kit.chosen;
-    if (camera) return ground && this.#moveCamera(camera, ground, start);
-    return surface && regions.length > 0 ? this.#moveRegions(surface, start, clicked) : null;
+    if (camera) return this.#dragCamera(camera, at);
+    return at.surface && regions.length > 0 ? this.#moveRegions(at.surface, at, clicked) : null;
+  }
+
+  /**
+   * The same, by a point of the map that stands for the mouse, which what moves it gives as the ground and what shows there.
+   * @param from Where that point is first.
+   */
+  guide(from: Point, start: Press): Drag | null {
+    const { camera, regions } = this.#kit.chosen;
+    if (camera) return this.#moveCamera(camera, from, start, ({ ground }) => ground);
+    return regions.length > 0 ? this.#moveRegions(from, start) : null;
   }
 
   #pressRegions(at: Press): Drag | null {
@@ -320,16 +322,32 @@ export class MarksHand implements Hand {
     });
   }
 
-  #moveCamera({ number }: CameraMark, from: Point, start: Press): Drag {
-    const { edit, inTurn } = this.#kit;
+  /** A drag of a camera's cross: over the ground, or on the level of one that is over it. */
+  #dragCamera(camera: CameraMark, start: Press): Drag | null {
+    const { view } = this.#kit;
+    const cross = view.crossOf(camera);
+    const where = (at: Press): Point | null => {
+      if (camera.z === 0) return at.ground;
+      const by = gripOnLevel(view.ray(at), cross);
+      return by && keptOn(this.#map, [cross[0] + by[0], cross[1] + by[1]]);
+    };
+    const from = where(start);
+    return from && this.#moveCamera(camera, from, start, where);
+  }
+
+  /** A drag that moves the camera chosen by as much as the point goes that `where` gives. */
+  #moveCamera(
+    { x, y }: CameraMark,
+    from: Point,
+    start: Press,
+    where: (at: Press) => Point | null,
+  ): Drag {
+    const moved = (to: Point): Point => [x + to[0] - from[0], y + to[1] - from[1]];
     return follow(start, from, {
-      where: ({ ground }) => ground,
-      outline: (to) => [circle(to, 64)],
-      middle: (to) => to,
-      done: async ([x, y]) => {
-        if (Math.hypot(x - from[0], y - from[1]) < leastMove) return;
-        await inTurn(() => edit(() => messages.setCamera({ number, x, y })));
-      },
+      where,
+      outline: (to) => [circle(moved(to), 64)],
+      middle: moved,
+      done: (to) => this.#kit.marks.move([to[0] - from[0], to[1] - from[1]]),
     });
   }
 }

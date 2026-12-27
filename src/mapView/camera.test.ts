@@ -160,7 +160,7 @@ describe("Blender's keys and mouse", () => {
   });
 
   it("Home frames a rectangle: its middle, from far enough to see it all", () => {
-    const all = framed(view, { left: -1000, bottom: -500, right: 3000, top: 1500 });
+    const all = framed(view, { left: -1000, bottom: -500, right: 3000, top: 1500 }, 1);
     expect([all.x, all.y]).toEqual([1000, 500]);
     // A 4000-wide area under a 60-degree field of view needs the camera at least 3464 away.
     expect(all.distance).toBeGreaterThan(3464);
@@ -172,7 +172,7 @@ describe("Blender's keys and mouse", () => {
     const side = 480 * 128;
     const game: View = { ...view, yaw: 0, pitch: (56 * Math.PI) / 180 };
     const half = side / 2;
-    const all = framed(game, { left: -half, bottom: -half, right: half, top: half });
+    const all = framed(game, { left: -half, bottom: -half, right: half, top: half }, 800 / 600);
     const matrix = viewProjection(all, 800, 600);
     const clip = vec4.transformMat4(vec4.create(), [0, half, 0, 1], matrix);
     expect((clip[2] ?? 0) / (clip[3] ?? 1)).toBeLessThan(1);
