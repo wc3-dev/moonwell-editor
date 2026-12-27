@@ -93,7 +93,7 @@ internal sealed class AiViewMaker(AiData ai, TriggerCatalog catalog, ObjectsPart
 
         public IReadOnlyDictionary<string, string> Known { get; } = AiObjectNames.Of(ai);
 
-        public string? ObjectName(ObjectKind kind, string id) => objects.Find(kind, id)?.Name ?? Known.GetValueOrDefault(id);
+        public string? ObjectName(ObjectKind kind, string id) => objects.NameOf(kind, id) ?? Known.GetValueOrDefault(id);
 
         public string Text(string text) => text;
     }

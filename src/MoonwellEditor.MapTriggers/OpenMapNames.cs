@@ -34,7 +34,7 @@ internal sealed class OpenMapNames(OpenMap map) : IMapNames
     {
         if (!_objects.TryGetValue((kind, id), out var name))
         {
-            _objects[(kind, id)] = name = map.Part<ObjectsPart>().Find(kind, id)?.Name;
+            _objects[(kind, id)] = name = map.Part<ObjectsPart>().NameOf(kind, id);
         }
 
         return name;

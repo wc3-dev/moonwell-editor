@@ -423,6 +423,10 @@ public sealed class AiPartTests : IDisposable
             LoneCondition.With(asked!, "0/p0/p0", ParameterKind.Value, "hhou", InstallAis.Catalog)));
         Assert.Equal("(Supply provided by Farm)", part.View(File1).Conditions[0].Asks!.Sentence[0].Text);
         Assert.Equal(ObjectKind.Unit, part.Choices(File1, new AiPlace(AiList.Conditions), 0, "0/p0/p0").Object);
+
+        // World Editor's suffix tells those of one name apart.
+        map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hhou", [new NewValue("unsf", 0, "(Old)")]);
+        Assert.Equal("(Supply provided by Farm (Old))", part.View(File1).Conditions[0].Asks!.Sentence[0].Text);
     }
 
     public void Dispose() => _files.Dispose();
