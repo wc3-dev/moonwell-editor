@@ -105,8 +105,15 @@ describe("the recent maps", () => {
   const arena = { path: "D:\\Maps\\Arena", found: true, archive: false };
   const troll = { path: "D:\\Maps\\Troll Valley.w3x", found: true, archive: true };
   const gone = { path: "D:\\Old\\Gone", found: false, archive: false };
-  const recent = (maps: (typeof arena)[], more: Answers = {}) =>
-    showWindow({ "settings.recentMaps": () => answered(maps), ...more });
+  const recent = (maps: (typeof arena)[], more: Answers = {}) => {
+    let left = maps;
+    const forgets = ({ path }: { path: string }) => {
+      left = left.filter((map) => map.path !== path);
+      return answered();
+    };
+    const known = () => answered(left);
+    return showWindow({ "settings.recentMaps": known, "settings.forgetMap": forgets, ...more });
+  };
 
   it("are listed by name with their folders, the latest first", async () => {
     await recent([arena, troll]);
@@ -145,9 +152,7 @@ describe("the recent maps", () => {
   });
 
   it("go when the user takes them off", async () => {
-    const { asked } = await recent([arena, troll], {
-      "settings.forgetMap": () => answered([troll]),
-    });
+    const { asked } = await recent([arena, troll]);
     await fireEvent.click(
       await screen.findByRole("button", { name: "Remove Arena from the list" }),
     );
@@ -189,7 +194,7 @@ describe("the recent maps", () => {
 
   describe("with one that is gone", () => {
     async function click() {
-      const window = await recent([gone, arena], { "settings.forgetMap": () => answered([arena]) });
+      const window = await recent([gone, arena]);
       const entry = await screen.findByRole("button", { name: "Gone" });
       expect(entry.title).toBe("D:\\Old\\Gone is not there any more.");
       await fireEvent.click(entry);

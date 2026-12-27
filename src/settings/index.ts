@@ -10,7 +10,7 @@ export { currentCodeTheme, putOnCode } from "./codeThemes/current.ts";
 export { folderProblem, showFolder } from "./folder.ts";
 export { hotkeyIds, hotkeysFile } from "./hotkeys.ts";
 export type { Problem } from "./jsonc.ts";
-export { remember, remembered } from "./memory.svelte.ts";
+export { type ListChange, remember, remembered, rememberInList } from "./memory.svelte.ts";
 export { cameraControls, graphicsModes, settings, settingsProblems } from "./settings.svelte.ts";
 export { startSettings } from "./start.ts";
 export type { Theme } from "./themes/format.ts";

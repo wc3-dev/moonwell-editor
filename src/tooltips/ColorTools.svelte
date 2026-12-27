@@ -6,7 +6,7 @@
 import Eraser from "@lucide/svelte/icons/eraser";
 import Plus from "@lucide/svelte/icons/plus";
 import { ColorPicker, Menu, type MenuPlace, Popover, t } from "../controls/index.ts";
-import { keepColors, mostColors, ownColors } from "./ownColors.ts";
+import { changeColors, mostColors, ownColors } from "./ownColors.ts";
 
 /** Gives what is selected a colour, or none. */
 let { oncolor }: { oncolor: (color: string | null) => void } = $props();
@@ -32,7 +32,7 @@ let menu = $state.raw<{ at: number; button: HTMLElement; place: MenuPlace } | nu
 
 function pick(color: string): void {
   const at = picking?.at ?? null;
-  keepColors(at === null ? [...own, color] : own.with(at, color));
+  changeColors({ remove: at === null ? undefined : own[at], add: color });
   if (at === null) oncolor(color);
   picking = null;
 }
@@ -121,7 +121,7 @@ const keepFocus = (event: PointerEvent) => event.preventDefault();
     at={place}
     items={[
       { name: t("tooltipColor.change"), run: () => (picking = { at, button }) },
-      { name: t("tooltipColor.remove"), danger: true, run: () => keepColors(own.toSpliced(at, 1)) },
+      { name: t("tooltipColor.remove"), danger: true, run: () => changeColors({ remove: own[at] }) },
     ]}
     onclose={() => (menu = null)}
   />
