@@ -228,10 +228,13 @@ export class TerrainEditor implements Kit {
     try {
       return await edit();
     } catch (error) {
-      sayWhy(this.#shell, error);
+      this.sayWhy(error);
       return undefined;
     }
   };
+
+  /** Shows in the status bar why the core refused something. */
+  readonly sayWhy = (error: unknown): void => sayWhy(this.#shell, error);
 
   readonly inTurn = <Done>(edit: (held: Held) => Promise<Done>): Promise<Done | undefined> => {
     const held = this.chosen.hold();
@@ -479,6 +482,7 @@ export class TerrainEditor implements Kit {
     const { chosen, mouse, view } = this;
     this.followMap();
     this.light.follow();
+    this.tables.follow();
     $effect(() => {
       view.layers = { ...this.layers, gridColor: this.sight.gridColor };
     });

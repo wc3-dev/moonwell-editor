@@ -32,6 +32,18 @@ export function pickedSets(sets: readonly DropSet[], had: readonly DropSet[]): D
 export const same = (one: unknown, other: unknown): boolean =>
   JSON.stringify(one) === JSON.stringify(other);
 
+/** The sets that the map keeps: one with nothing in it is none. */
+export const keptSets = (sets: readonly DropSet[]): DropSet[] =>
+  sets.filter(({ items }) => items.length > 0);
+
+/** What an item table or a random group is called in a list: one without a name by its number. */
+export const tableName = ({ name, number }: { name: string; number: number }): string =>
+  name || `${number + 1}`;
+
+/** The positions of a random group that a thing can be picked from: an item from those for items, and others from the rest. */
+export const positionsFor = ({ positions }: Pick<RandomGroup, "positions">, isItem: boolean) =>
+  positions.flatMap((held, at) => ((held === "item") === isItem ? [{ at, held }] : []));
+
 /** A random group with one position and one line, which holds nothing yet. */
 export const newGroup = (number: number, name: string): RandomGroup => ({
   number,

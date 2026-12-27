@@ -7,7 +7,7 @@ import {
   type RandomGroup,
 } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
-import { newGroup, pickedSets, same, withAt } from "./parts/chances.ts";
+import { keptSets, newGroup, pickedSets, same, withAt, withoutPosition } from "./parts/chances.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 
 const messages = part("terrain");
@@ -25,8 +25,8 @@ export class Tables {
   readonly #editor: Pick<TerrainEditor, "chosen" | "drawn" | "edit" | "offers">;
   /** What was sent, until the core's answer has it: the next change starts from it. */
   #sent = $state.raw<MapTables | null>(null);
-  /** The sets of the table chosen, with an item whose type is not picked yet. */
-  #waits = $state.raw<{ number: number; sets: DropSet[] } | null>(null);
+  /** The sets of a table with an item whose type is not picked yet, and those of the map's that they were made from. */
+  #waits = $state.raw<{ number: number; sets: DropSet[]; from: DropSet[] } | null>(null);
   /** Why the core refused the last change, and of which of them. */
   #refused = $state.raw<{ of: TableMark | null; why: string } | null>(null);
   /** Goes up with each map: what comes of the one before is not for the next. */
@@ -41,12 +41,19 @@ export class Tables {
     () => this.#sent ?? this.#editor.offers.tables.get({}),
   );
 
+  /** What waits, as long as the map has what it was made from: another value there, such as an undo's, takes its place. */
+  readonly #waiting = $derived.by(() => {
+    const waits = this.#waits;
+    const table = this.now?.items.find(({ number }) => number === waits?.number);
+    return waits && table && same(keptSets(table.sets), keptSets(waits.from)) ? waits : null;
+  });
+
   /** The item table chosen; null for none. */
   readonly itemTable: ItemTable | null = $derived.by(() => {
     const number = this.#chosen("itemTable");
     const table = this.now?.items.find((each) => each.number === number);
     if (!table) return null;
-    return this.#waits?.number === number ? { ...table, sets: this.#waits.sets } : table;
+    return this.#waiting?.number === number ? { ...table, sets: this.#waiting.sets } : table;
   });
 
   /** The random group chosen; null for none. */
@@ -62,6 +69,13 @@ export class Tables {
     const isIts = refused?.of?.kind === table?.kind && refused?.of?.number === table?.number;
     return refused && isIts ? refused.why : "";
   });
+
+  /** Lets go of what waits once the map has other values, while the page that calls it shows. It does not come back with a redo. */
+  follow(): void {
+    $effect(() => {
+      if (this.now && !this.#waiting) this.#waits = null;
+    });
+  }
 
   /** Lets go of what is of the map that was open. */
   forget(): void {
@@ -118,14 +132,17 @@ export class Tables {
     const had = items[at]?.sets ?? [];
     const sets = pickedSets(change.sets, had);
     const isWhole = same(sets, change.sets);
-    this.#waits = isWhole ? null : { number, sets: change.sets };
+    const before = this.#waiting;
+    this.#waits = isWhole ? null : { number, sets: change.sets, from: sets };
     if (!isWhole && same(sets, had)) return Promise.resolve(true);
-    return this.#send({ ...this.now, items: withAt(items, at, { ...change, sets }) });
+    return this.#send({ ...this.now, items: withAt(items, at, { ...change, sets }) }, { before });
   };
 
   /** Shows sets with an item whose type is not picked yet, and sends them once it is. */
   readonly wait = (sets: DropSet[]): void => {
-    if (this.itemTable) this.#waits = { number: this.itemTable.number, sets };
+    const number = this.itemTable?.number;
+    const table = this.now?.items.find((each) => each.number === number);
+    if (table) this.#waits = { number: table.number, sets, from: table.sets };
   };
 
   /** Changes the random group chosen. */
@@ -136,19 +153,45 @@ export class Tables {
     return this.#send({ ...this.now, groups: withAt(groups, at, change) });
   };
 
-  async #send(tables: MapTables): Promise<boolean> {
+  /**
+   * Takes a position out of the random group chosen. The core has to know which: what is picked from a later one goes on so, and all
+   * things name one by its place.
+   */
+  readonly removePosition = (position: number): Promise<boolean> => {
+    if (!this.now || !this.randomGroup) return Promise.resolve(false);
+    const { groups } = this.now;
+    const { number } = this.randomGroup;
+    const without = groups.map((group) =>
+      group.number === number ? { ...group, ...withoutPosition(group, position) } : group,
+    );
+    const ask = () => messages.removePosition({ group: number, position });
+    return this.#send({ ...this.now, groups: without }, { ask });
+  };
+
+  /**
+   * Shows tables that another change makes, and has the core take that.
+   * @param before What waited before the change, which does so again when the core refuses it.
+   */
+  async #send(
+    tables: MapTables,
+    { before = this.#waits, ask = () => messages.setTables(tables) } = {},
+  ): Promise<boolean> {
     const { chosen, drawn, offers } = this.#editor;
+    const waits = this.#waits;
     const { table } = chosen;
     const map = this.#map;
     this.#sent = tables;
     this.#refused = null;
     try {
-      await messages.setTables(tables);
+      await ask();
       await drawn.caughtUp();
       await offers.tables.caughtUp({});
       return true;
     } catch (error) {
-      if (map === this.#map) this.#refused = { of: table, why: errorText(error) };
+      if (map === this.#map) {
+        this.#refused = { of: table, why: errorText(error) };
+        if (this.#waits === waits) this.#waits = before;
+      }
       return false;
     } finally {
       if (this.#sent === tables) this.#sent = null;

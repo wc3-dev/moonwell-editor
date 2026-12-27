@@ -41,8 +41,11 @@ function add(): void {
         {others}
         value={id}
         none={t("terrain.nothing")}
-        asks={at === added}
-        onpick={(id) => onset(withAt(chances, at, { id }))}
+        asks={at === added && id === ""}
+        onpick={(id) => {
+          added = -1;
+          onset(withAt(chances, at, { id }));
+        }}
       />
       <NumberInput
         label={t("terrain.chance")}

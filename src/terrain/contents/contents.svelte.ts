@@ -1,6 +1,7 @@
 import type { ThingKind } from "../../bridge/index.ts";
 import type { Mark } from "../../mapView/index.ts";
 import { thingLooks } from "../looks.ts";
+import { tableName } from "../parts/chances.ts";
 import type { TableKind, TableMark } from "../tables.svelte.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { type Groups, groupsOf, type TypeGroup } from "./groups.ts";
@@ -104,13 +105,13 @@ export class MapContents {
   }
 
   #tableLines(kind: TableKind, tables: readonly Numbered[]): Line[] {
-    const shown = tables.filter(({ name }) => this.#finds(name));
+    const shown = tables.filter((table) => this.#finds(tableName(table)));
     return this.#under(kind, shown.length, () =>
-      shown.map(({ number, name }) => ({
-        ...lineOf(kind, number),
+      shown.map((table) => ({
+        ...lineOf(kind, table.number),
         what: "table",
-        table: { kind, number },
-        name: name || `${number + 1}`,
+        table: { kind, number: table.number },
+        name: tableName(table),
       })),
     );
   }
