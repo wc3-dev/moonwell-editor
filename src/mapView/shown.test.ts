@@ -121,7 +121,7 @@ describe("takeOver", () => {
     const raised = takeOver(shown, await terrain.changes({ since: 0, mode: "de" }));
     expect(groundAt(shown.terrain, 0, 0)).toBe(before + 64);
     expect(raised.ground).toMatchObject({
-      area: { left: 7, bottom: 5, right: 9, top: 7 },
+      area: { left: 6, bottom: 4, right: 10, top: 8 },
       tiles: false,
     });
     expect(raised.things).toBe(true);

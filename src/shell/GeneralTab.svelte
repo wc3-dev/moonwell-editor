@@ -12,6 +12,7 @@ let { shell }: { shell: EditorShell } = $props();
 
 const scales = settingsRules.scales.map((percent) => ({ of: percent, name: `${percent}%` }));
 const switches = [
+  { of: "worldEditorCircle", text: t("settings.worldEditorCircle") },
   { of: "showHidden", text: t("settings.showHidden") },
   { of: "confirm", text: t("settings.confirm") },
   { of: "alphaNotice", text: t("settings.alphaNotice") },

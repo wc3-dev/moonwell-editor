@@ -35,7 +35,7 @@ export class BrushHand implements Hand {
   get outlines() {
     const { drawn, mouse, tools } = this.#kit;
     if (!drawn.scene || !mouse.ground || !tools.tool) return [];
-    return [brushOutline(tools, tools.tool, mouse.ground, drawn.scene)];
+    return [brushOutline(tools.brush, tools.tool, mouse.ground, drawn.scene)];
   }
 
   press(at: Press): Drag | null {

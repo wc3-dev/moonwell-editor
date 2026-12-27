@@ -36,17 +36,10 @@ import TrianglesUpDown from "@lucide/svelte/icons/triangles-centerline-dashed-ho
 import TrianglesLeftRight from "@lucide/svelte/icons/triangles-centerline-dashed-vertical";
 import Video from "@lucide/svelte/icons/video";
 import WavesArrowDown from "@lucide/svelte/icons/waves-arrow-down";
-import type {
-  Arrangement,
-  BrushShape,
-  GroundTool,
-  GroupPosition,
-  Kind,
-  ThingKind,
-} from "../bridge/index.ts";
+import type { Arrangement, GroundTool, GroupPosition, Kind, ThingKind } from "../bridge/index.ts";
 import { type Icon, t } from "../controls/index.ts";
 import { kindLooks } from "../lists/index.ts";
-import { type BrushGroup, groundTools, groupTools } from "./groundTools.ts";
+import { type BrushGroup, groundTools, groupTools, type OfferedShape } from "./groundTools.ts";
 import type { ToolGroup } from "./tools.svelte.ts";
 
 export type Look = {
@@ -119,7 +112,7 @@ export const offeredTools = (
     return { of, ...look, hint: hints.join("\n") };
   });
 
-export const shapeLooks: Record<BrushShape, Look> = {
+export const shapeLooks: Record<OfferedShape, Look> = {
   circle: { name: t("terrain.shape.circle"), icon: Circle },
   square: { name: t("terrain.shape.square"), icon: Square },
 };

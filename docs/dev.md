@@ -298,6 +298,8 @@ thing (`Kit` is what they share):
 - **A brush tool stands for its opposite too** (`groundTools.ts`), so Raise is Lower with Ctrl, or with the switch on the shelf for
   who does not hold it (mdlsvensson, 2026-12-27). With Shift any tool for the ground's height smooths. What a stroke does is settled
   as the button goes down; the core knows only the tools themselves.
+- **There are two round brushes for the ground:** a true circle, and by a setting World Editor's (`Tools.brush`; mdlsvensson,
+  2026-12-27). The core has each by its name (`BrushShape`) and says which corners it covers; `brushOutline` draws the same.
 - **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
   Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between

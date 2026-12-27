@@ -105,6 +105,11 @@
       "default": "mouse",
       "description": "Which button moves the camera over the map: mouse is the middle one, touchpad the right one. A drag with it pans, and with Ctrl it rotates."
     },
+    "terrain.worldEditorCircle": {
+      "type": "boolean",
+      "default": false,
+      "description": "Have the round brush for the ground, cliffs and water cover what World Editor's does, which has steps for an edge. When false, it is a true circle."
+    },
     "objects.teamColor": {
       "enum": [
         "red",

@@ -47,9 +47,19 @@ describe("what a brush covers", () => {
     expect(brushOutline({ shape: "circle", size: 8 }, "ramp", at, map)).toEqual(tile);
   });
 
-  it("goes around the corners a round brush covers, as the core counts them", () => {
+  it("is a true circle for a round brush, as wide as the square one", () => {
+    for (const size of [1, 2, 8]) {
+      const outline = brushOutline({ shape: "circle", size }, "raise", at, map);
+      expect(outline.length).toBeGreaterThanOrEqual(32);
+      for (const [x, y] of outline) {
+        expect(Math.hypot(x - 128, y - 256)).toBeCloseTo((size - 0.5) * 128);
+      }
+    }
+  });
+
+  it("goes around the corners World Editor's round brush covers, as the core counts them", () => {
     const areaOf = (size: number) => {
-      const outline = brushOutline({ shape: "circle", size }, "raise", [0, 0], map);
+      const outline = brushOutline({ shape: "worldEditorCircle", size }, "raise", [0, 0], map);
       const twice = outline.reduce((sum, [x, y], index) => {
         const [nextX, nextY] = outline[(index + 1) % outline.length] ?? [x, y];
         return sum + x * nextY - nextX * y;

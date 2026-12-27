@@ -832,6 +832,7 @@
   "settings.teamColor": "Default team colour",
   "settings.theme": "Theme",
   "settings.title": "Preferences",
+  "settings.worldEditorCircle": "Round terrain brush as World Editor's, with steps for an edge (off is a true circle)",
   "sounds.cannotPlay": "{path} cannot be played.",
   "sounds.changed": "Sounds",
   "sounds.channel": "Channel",
