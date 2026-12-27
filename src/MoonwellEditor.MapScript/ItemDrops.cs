@@ -125,12 +125,12 @@ internal static class ItemDrops
 
     /// <summary>
     /// Writes the choice of a random unit's, building's or item's type into <paramref name="variable"/>; <paramref name="any"/>
-    /// gives the one of any type.
+    /// gives the one of any type. A thing without a choice, as one that got its type from another, is any of all.
     /// </summary>
     public static void Choose(
         IndentedTextWriter writer, PlacedFiles files, string variable, RandomUnitData? random, Func<RandomUnitAny, string> any)
     {
-        switch (random)
+        switch (random ?? new RandomUnitAny { Level = -1 })
         {
             case RandomUnitAny all:
                 writer.WriteSet(variable, any(all));

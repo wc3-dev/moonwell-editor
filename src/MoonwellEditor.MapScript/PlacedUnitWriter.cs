@@ -162,7 +162,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
     {
         var type = unit.TypeId.ToRawcode();
         var color = unit.CustomPlayerColorId != -1 && files.Field(type, "utcc") == "1" ? unit.CustomPlayerColorId
-            : int.TryParse(files.Field(type, "utco"), out var standard) ? standard : -1;
+            : int.TryParse(files.Field(type, "utco"), CultureInfo.InvariantCulture, out var standard) ? standard : -1;
         if (color != -1)
         {
             writer.WriteCall("SetUnitColor", name, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));

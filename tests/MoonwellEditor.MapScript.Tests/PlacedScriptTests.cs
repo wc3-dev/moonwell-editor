@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
@@ -973,6 +974,53 @@ public sealed class PlacedScriptTests
                 Texts.Get("script.triggersKept", ("reason", Texts.Get("script.notMade", ("name", "gg_dest_LTlt_0001")))),
             ],
             change.Notes);
+    }
+
+    [Theory]
+    [InlineData("uDNR", false, "unitID = ChooseRandomCreep(-1)")]
+    [InlineData("bDNR", false, "unitID = ChooseRandomNPBuilding()")]
+    [InlineData("iDNR", true, "itemID = ChooseRandomItem")]
+    public void One_picked_by_chance_that_has_no_choice_is_any(string type, bool item, string choice)
+    {
+        var one = SmallMap.NewUnit(type, 1, item: item);
+        one.OwnerId = 24;
+        one.RandomData = null;
+
+        var change = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.Units(_ => { }), SmallMap.Units(all => all.Add(one)));
+
+        Assert.Contains(choice, change.Text!);
+    }
+
+    [Fact]
+    public void Two_destructables_with_one_number_share_one_variable()
+    {
+        var both = SmallMap.Doodads(all => all.AddRange([SmallMap.NewDestructable("LTlt", 1), SmallMap.NewDestructable("LTlt", 1)]));
+
+        var change = SmallMap.Save(SmallMap.Script, MapDoodads.FileName, SmallMap.Doodads(_ => { }), both, SmallMap.Code("gg_dest_LTlt_0001"));
+
+        Assert.Single(change.Text!.Split('\n'), line => line.Trim() == "gg_dest_LTlt_0001 = nil");
+    }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("he-IL")]
+    [InlineData("ar-SA")]
+    [InlineData("fa-IR")]
+    public void An_items_colour_is_read_the_same_in_every_region(string region)
+    {
+        static byte[] Things(params UnitData[] more) => SmallMap.Units(units => units.AddRange([SmallMap.NewUnit("ratf", 1, item: true), .. more]));
+        string[] fields = ["ratf itco -1"];
+        var script = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), Things(), fields: fields).Text!;
+        var was = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo(region);
+            Assert.Empty(SmallMap.Save(script, MapUnits.FileName, Things(), Things(SmallMap.NewUnit("hfoo", 2)), fields: fields).Notes);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = was;
+        }
     }
 
     // Whether a map sorts its items into classes, a checkbox of World Editor's map options.

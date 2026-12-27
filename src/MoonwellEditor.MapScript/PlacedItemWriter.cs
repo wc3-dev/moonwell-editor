@@ -1,3 +1,4 @@
+using System.Globalization;
 using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 using War3Net.CodeAnalysis;
@@ -81,7 +82,7 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
             // As a unit's (above), but 0 where the map's tables have no colour for items, as The Frozen Throne's.
             var id = item.TypeId.ToRawcode();
             var color = item.CustomPlayerColorId != -1 && files.Field(id, "itcc") == "1" ? item.CustomPlayerColorId
-                : int.TryParse(files.Field(id, "itco"), out var standard) ? standard : 0;
+                : int.TryParse(files.Field(id, "itco"), CultureInfo.InvariantCulture, out var standard) ? standard : 0;
             if (color != -1)
             {
                 writer.WriteCall(files.ColorsItem, name!, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
