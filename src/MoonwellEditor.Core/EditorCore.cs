@@ -55,6 +55,7 @@ public sealed class EditorCore : IDisposable
         _map.Opened += Remember;
         _map.Opened += () => _ = DrawAhead(_map.Need());
         _map.Changed += Follow;
+        _game.Replaced += () => _ = _runner!.Do(_map.ReadForGame);
         _terrain = new TerrainSubject(_map);
         _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
@@ -216,7 +217,7 @@ public sealed class EditorCore : IDisposable
         static string Plain(string? path) => Path.TrimEndingDirectorySeparator(path ?? "");
         if (_host is { GameExport: null, GameFolder: null }
             && (folder ?? GameInstall.Find()) is { } target
-            && !Plain(target).Equals(Plain(_game.State.Folder), StringComparison.OrdinalIgnoreCase))
+            && !Plain(target).Equals(Plain(_game.State.Next ?? _game.State.Folder), StringComparison.OrdinalIgnoreCase))
         {
             _game.Load(target);
         }

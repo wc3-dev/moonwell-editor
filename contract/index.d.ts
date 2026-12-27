@@ -41,7 +41,7 @@ export type Bridge = {
     files: Record<never, never>;
     errors: never;
   };
-  /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. */
+  /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. While another folder loads, the data in use stays, and for good when that folder has none. */
   gameData: {
     commands: {
       choices: { args: Record<string, never>; answer: Record<string, ChoiceList> };
@@ -86,6 +86,7 @@ export type Bridge = {
     tells: Record<never, never>;
     events: {
       changed: MapState;
+      otherGame: OtherGame;
     };
     files: Record<never, never>;
     errors: MapError | DialogError | GameDataError;
@@ -1795,7 +1796,9 @@ export type GameDataState = {
   folder: string | null;
   /** True once it is there for what needs it. */
   loaded: boolean;
-  /** Why it could not be loaded; null when it was, or while it loads. */
+  /** Another folder that was asked for while the data of Folder is there, which stays in use until that one has loaded. Null for none, and once it has. */
+  next: string | null;
+  /** Why the folder asked for last could not be loaded; null when it was, or while it loads. */
   error: string | null;
   /** Goes up with every change, so the page can drop a state older than the one it has. */
   version: number;
@@ -2546,6 +2549,12 @@ export type OpenArgs = {
   path: string;
   /** True to drop the open map's unsaved edits. */
   discard?: boolean;
+};
+
+/** The data of another game is in use, which the open map is to be read again for. */
+export type OtherGame = {
+  /** The map, once it was read again; null when it was not, as it has unsaved edits or cannot be read. It still has the data of the game before then. */
+  map: CurrentMap | null;
 };
 
 /** Units to give to a player. */

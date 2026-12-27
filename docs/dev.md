@@ -126,6 +126,10 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   out or replaced (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
 
+**When another Warcraft III folder is chosen,** the data in use stays until that one has loaded, and for good when it has none
+(`GameDataState.Next`). A map's parts keep the data they were made with. So the open map is then read again (`MapSubject.ReadForGame`), unless
+it has edits that are not saved: the page asks the user about those (`map.otherGame`).
+
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
 open, so a page reads its part again when the version is another one than it has.
 

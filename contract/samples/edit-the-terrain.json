@@ -1,6 +1,6 @@
 [
-  {"event":"gameData.changed","payload":{"folder":"C:\\Warcraft III","loaded":false,"error":null,"version":1,"game":null}},
-  {"event":"gameData.changed","payload":{"folder":"C:\\Warcraft III","loaded":true,"error":null,"version":2,"game":null}},
+  {"event":"gameData.changed","payload":{"folder":"C:\\Warcraft III","loaded":false,"next":null,"error":null,"version":1,"game":null}},
+  {"event":"gameData.changed","payload":{"folder":"C:\\Warcraft III","loaded":true,"next":null,"error":null,"version":2,"game":null}},
   {"command":"settings.files","args":{}},
   {"ok":true,"result":{"folder":"C:\\Users\\name\\.moonwell","settings":null,"hotkeys":null,"state":null,"themes":[],"unreadable":[]}},
   {"command":"terminal.closeAll","args":{}},
@@ -10,7 +10,7 @@
   {"command":"window.about","args":{}},
   {"ok":true,"result":{"version":"0.1.0","dotNet":"10.0.1","browser":"143.0.3650.80"}},
   {"command":"gameData.state","args":{}},
-  {"ok":true,"result":{"folder":"C:\\Warcraft III","loaded":true,"error":null,"version":2,"game":null}},
+  {"ok":true,"result":{"folder":"C:\\Warcraft III","loaded":true,"next":null,"error":null,"version":2,"game":null}},
   {"command":"map.current","args":{}},
   {"ok":true,"result":null},
   {"command":"settings.recentMaps","args":{}},
