@@ -72,3 +72,38 @@ export function anyGl(): { gl: WebGL2RenderingContext; bound: unknown[]; deleted
   ) as WebGL2RenderingContext;
   return { gl, bound, deleted };
 }
+
+/** What a shader has besides its own functions, for `glslFunction`: numbers only. */
+const builtIn = {
+  ...{ abs: Math.abs, floor: Math.floor, max: Math.max, min: Math.min, sign: Math.sign },
+  fract: (x: number) => x - Math.floor(x),
+  mod: (x: number, y: number) => x - y * Math.floor(x / y),
+  float: Number,
+  int: Math.trunc,
+};
+
+/**
+ * A function of a shader as one of the page's, to be tried without a graphics card. It and those it calls, which `others` names, may
+ * take, make and give numbers alone: no vectors.
+ */
+export function glslFunction(
+  source: string,
+  name: string,
+  others: readonly string[] = [],
+): (...values: (number | boolean)[]) => number | boolean {
+  const kinds = "(?:float|int|bool)";
+  const written = (each: string): string => {
+    const found = new RegExp(`\\n${kinds} ${each}\\(([^)]*)\\) \\{\\n(.*?)\\n\\}`, "s").exec(
+      source,
+    );
+    if (!found) throw new Error(`The shader has no function ${each}.`);
+    const [, parameters = "", body = ""] = found;
+    const bare = (text: string, by: string) =>
+      text.replaceAll(new RegExp(`\\b${kinds} (?=\\w)`, "g"), by);
+    return `function ${each}(${bare(parameters, "")}) {${bare(body, "let ")}}`;
+  };
+  const all = [...others, name].map(written).join("\n");
+  return new Function(...Object.keys(builtIn), `${all}\nreturn ${name};`)(
+    ...Object.values(builtIn),
+  );
+}

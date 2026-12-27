@@ -7,7 +7,7 @@
 import type { mat3, mat4 } from "gl-matrix";
 import type { MapEmitter } from "../model/emitters.ts";
 import { blends, teamColorId, teamGlowId } from "../model/layers.ts";
-import { blendAs, blendFogGlsl, glaringGlsl } from "./blending.ts";
+import { blendAs, blendFogGlsl, glaringGlsl, shownGlsl } from "./blending.ts";
 import { copyGlsl, copyUniforms, copyUnits, setCopies } from "./copies.ts";
 import {
   type Lighting,
@@ -47,7 +47,7 @@ export function particleCorners({ births, head, tail }: MapEmitter): {
   return { corners: Float32Array.from(corners), indices: Uint16Array.from(indices) };
 }
 
-const vertex = `#version 300 es
+export const particleVertex = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -57,6 +57,7 @@ uniform mat3 camera; // toward the eye, right and up
 uniform sampler2D looks;
 uniform int look;
 uniform int frames;
+uniform int stride; // the rows from a frame to the next, none for one a frame that stands until then (posed.ts)
 uniform float rate;
 uniform float time;
 uniform vec2 rounds; // how many have gone by, and how long one is
@@ -101,18 +102,38 @@ vec4 lookAt(int texel, float frame) {
   int rows = textureSize(looks, 0).y;
   if (rows == 1) return texelFetch(looks, ivec2(look + texel, 0), 0);
   frame = mod(frame, float(frames));
-  int row = min(int(frame), rows - 1);
+  int row = min(int(frame), frames - 1) * max(stride, 1);
   return mix(texelFetch(looks, ivec2(look + texel, row), 0),
     texelFetch(looks, ivec2(look + texel, (row + 1) % rows), 0), fract(frame));
 }
 mat4 standing(float frame) {
   return transpose(mat4(lookAt(0, frame), lookAt(1, frame), lookAt(2, frame), vec4(0.0, 0.0, 0.0, 1.0)));
 }
+// How long after the clock a copy's loop starts, by its number, as its model's does (posed.ts). One in which nothing else moves has a
+// single frame, and goes round with the emitter.
+float aheadOf(float number, int frames, float rate, float round) {
+  return fract(number * 0.618034) * (frames > 1 ? float(frames) / rate : round);
+}
+// The picture a particle shows a part of the way through a stretch of its life: from the first to the last, whichever is later, so
+// many times over.
+float pageAt(float part, float first, float last, float times) {
+  float many = abs(last - first) + 1.0;
+  return first + sign(last - first) * mod(floor(part * many * max(times, 1.0)), many);
+}
+// How much nearer an effect's particle counts as being than it is: as much as it says, by how large its thing is, so that it shines
+// over that, or down to just over the ground that the thing stands on, for one so high over it that the camera looks down on so
+// steeply.
+float nearerBy(bool beneath, float over, float scale, float height, float steep) {
+  return beneath ? (2.0 - height) / max(steep, 0.1) : over * scale;
+}
+// The depth of a place by its z and w: right before the camera for one that lies behind it.
+float depthOf(float z, float w) {
+  return w > 0.0 ? max(z / w, -1.0) : -1.0;
+}
 void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   takeCopy();
-  // Each copy starts at its own point of the loop, as its model does (posed.ts).
-  float ahead = fract(copyNumber * 0.618034) * float(frames) / rate;
+  float ahead = aheadOf(copyNumber, frames, rate, rounds.y);
   uint own = mixed(uint(copyNumber + 0.5) * 64u + emitter);
   state = own;
   float gone = rounds.x + (apart ? random() : ahead / rounds.y);
@@ -164,7 +185,8 @@ void main() {
   float part = young ? past / middle : (past - middle) / max(1.0 - middle, 0.001);
   vColor = young ? mix(colors[0], colors[1], part) : mix(colors[1], colors[2], part);
   // A larger copy gives them off over more ground and faster, but no larger ones, but for an effect (seen in 3.0.1 on fires).
-  float grown = length(whole[0].xyz) / (effect ? 1.0 : max(length(copyMatrix[0].xyz), 0.001));
+  float scale = length(copyMatrix[0].xyz);
+  float grown = length(whole[0].xyz) / (effect ? 1.0 : max(scale, 0.001));
   float size = (young ? mix(sizes.x, sizes.y, part) : mix(sizes.y, sizes.z, part)) * grown;
 
   vec2 corner = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1) * 2.0 - 1.0;
@@ -182,20 +204,17 @@ void main() {
   }
 
   vec3 run = pages[(trail ? 2 : 0) + (young ? 0 : 1)];
-  float many = run.y - run.x + 1.0;
-  float page = run.x + mod(floor(part * many * max(run.z, 1.0)), many);
-  page = clamp(page, 0.0, grid.x * grid.y - 1.0);
+  float page = clamp(pageAt(part, run.x, run.y, run.z), 0.0, grid.x * grid.y - 1.0);
   vUv = (vec2(mod(page, grid.x), floor(page / grid.x)) + vec2(corner.x, -corner.y) * 0.5 + 0.5) / grid;
   if (!pbr && !unshaded && !unlit) vColor.rgb = vertexLit(vColor.rgb, vec3(0.0, 0.0, 1.0));
   vTeam = copyTeam;
   vWorld = at;
   vNumber = copyNumber;
   gl_Position = viewProjection * vec4(at, 1.0);
-  // What shines over a thing, or from behind it, has the depth of another place in the same line: one that much nearer, or the
-  // one just over the ground it stands on.
-  float nearer = beneath ? (copyMatrix[3].z + 2.0 - at.z) / max(camera[0].z, 0.1) : over;
+  // What shines over a thing, or from behind it, has the depth of another place in the same line.
+  float nearer = nearerBy(beneath, over, scale, at.z - copyMatrix[3].z, camera[0].z);
   vec4 counts = viewProjection * vec4(at + camera[0] * nearer, 1.0);
-  gl_Position.z = counts.z / counts.w * gl_Position.w;
+  gl_Position.z = depthOf(counts.z, counts.w) * gl_Position.w;
 }`;
 
 const fragment = `#version 300 es
@@ -218,6 +237,7 @@ out vec4 color;
 ${litGlsl}
 ${blendFogGlsl}
 ${glaringGlsl}
+${shownGlsl}
 void main() {
   vec4 texel = paint == ${paints.team} ? vec4(1.0) : texture(picture, vUv);
   if (paint == ${paints.glow}) texel.rgb = vec3(most(texel.rgb));
@@ -225,7 +245,8 @@ void main() {
   if (blend == ${blends.key} && texel.a < 0.75) discard;
   float alpha = texel.a * vColor.a * strength;
   if (picking) {
-    if (alpha * (blend == ${blends.add} ? most(texel.rgb * vColor.rgb) : 1.0) < 0.1) discard;
+    vec3 rgb = texel.rgb * vColor.rgb;
+    if (alpha * shown(blend, leastOf(rgb), most(rgb)) < 0.1) discard;
     uint number = uint(vNumber + 0.5);
     color = vec4(float(number & 255u), float((number >> 8) & 255u), float((number >> 16) & 255u), 255.0) / 255.0;
     return;
@@ -241,7 +262,7 @@ void main() {
   color = vec4(onCanvas(pbr ? srgbOf(rgb) : rgb), blend == ${blends.key} ? 1.0 : alpha);
 }`;
 
-const sources = shaders(vertex, fragment);
+const sources = shaders(particleVertex, fragment);
 
 /** An emitter on the card: its corners, and its picture. */
 export type DrawnEmitter = {
@@ -280,6 +301,7 @@ const particleUniforms = [
   "camera",
   "look",
   "frames",
+  "stride",
   "rate",
   "time",
   "rounds",
@@ -340,12 +362,13 @@ export class ParticlePass {
   use({ stored, copies, room, strength }: Standing): void {
     const { gl, uniforms } = this;
     const { looks, model } = stored;
-    const { frames, rate } = model.animation;
+    const { frames, rate, stride } = model.animation;
     gl.useProgram(this.program);
     gl.depthMask(this.picking);
     gl.disable(gl.CULL_FACE);
     if (this.picking) gl.disable(gl.BLEND);
     gl.uniform1i(uniforms.frames, frames);
+    gl.uniform1i(uniforms.stride, stride);
     gl.uniform1f(uniforms.strength, strength);
     gl.uniform1f(uniforms.rate, rate);
     // Whole loops do not matter, and a small number stays exact.

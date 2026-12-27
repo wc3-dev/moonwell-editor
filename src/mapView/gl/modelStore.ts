@@ -134,7 +134,7 @@ export class ModelStore {
 
   private stored(model: MapModel): StoredModel {
     const { gl } = this;
-    const { bones, boneTexels, poses, poseFrames, looks, values, frames } = model.animation;
+    const { bones, boneTexels, poses, poseFrames, looks, values } = model.animation;
     return {
       model,
       buffers: model.geosets.map((geoset) => this.geoset(geoset)),
@@ -148,7 +148,7 @@ export class ModelStore {
         return { vao, count: indices.length, births };
       }),
       poses: bones > 0 ? this.rows(bones * boneTexels, poseFrames, poses) : null,
-      looks: this.rows(looks, Math.min(frames, values.length / Math.max(looks * 4, 1)), values),
+      looks: this.rows(looks, values.length / Math.max(looks * 4, 1), values),
     };
   }
 
