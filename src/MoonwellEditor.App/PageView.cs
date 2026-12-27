@@ -203,64 +203,76 @@ internal sealed class PageView : Control
 
     private void SetUp(CoreWebView2 core, CoreWebView2Environment environment)
     {
-        // The page draws the window's title bar (see BareWindow).
-        core.Settings.IsNonClientRegionSupportEnabled = true;
-        // The page is never zoomed by a wheel, a key or a pinch: its size is a setting (mdlsvensson, 2026-10-27).
-        core.Settings.IsZoomControlEnabled = false;
-        core.Settings.IsPinchZoomEnabled = false;
-#if !DEBUG
-        // It is no web page to reload or to go back from: that would drop what is typed.
-        core.Settings.AreBrowserAcceleratorKeysEnabled = false;
-#endif
+        SetRules(core.Settings);
+        KeepWithin(core);
+        Hear(core, new SharedFiles(core, environment, address => _find(new Uri(new Uri(FilesAddress), address))));
+        var web = _web;
+        core.NavigationCompleted += (_, e) => OnLoaded(web, e.IsSuccess);
+        core.DocumentTitleChanged += (_, _) => Titled?.Invoke(core.DocumentTitle);
+        core.AddWebResourceRequestedFilter(FilesAddress + "*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, e) => Serve(environment, e);
+        core.ProcessFailed += (_, e) => OnProcessFailed(e.ProcessFailedKind);
         if (_source.Server == null)
         {
             core.SetVirtualHostNameToFolderMapping(
                 new Uri(PageAddress).Host, _source.Folder, CoreWebView2HostResourceAccessKind.Allow);
         }
+    }
 
-        var files = new SharedFiles(core, environment, address => _find(new Uri(new Uri(FilesAddress), address)));
+    private static void SetRules(CoreWebView2Settings settings)
+    {
+        // The page draws the window's title bar (see BareWindow).
+        settings.IsNonClientRegionSupportEnabled = true;
+        // The page is never zoomed by a wheel, a key or a pinch: its size is a setting (mdlsvensson, 2026-10-27).
+        settings.IsZoomControlEnabled = false;
+        settings.IsPinchZoomEnabled = false;
+#if !DEBUG
+        // It is no web page to reload or to go back from: that would drop what is typed.
+        settings.AreBrowserAcceleratorKeysEnabled = false;
+#endif
+    }
 
-        // Only the window's own pages use the bridge, and the window never leaves them.
-        core.WebMessageReceived += (_, e) =>
-        {
-            if (!_origins.Contains(e.Source))
-            {
-                return;
-            }
-
-            // A text is for the core. Anything else asks for files.
-            if (e.WebMessageAsJson is ['"', ..])
-            {
-                Received?.Invoke(e.TryGetWebMessageAsString());
-            }
-            else
-            {
-                files.Ask(e.WebMessageAsJson);
-            }
-        };
+    // The window never leaves its own pages.
+    private void KeepWithin(CoreWebView2 core)
+    {
         core.NavigationStarting += (_, e) =>
         {
             e.Cancel = !_origins.Contains(e.Uri);
             Loaded &= e.Cancel;
         };
         core.NewWindowRequested += (_, e) => e.Handled = true;
-        var web = _web;
-        core.NavigationCompleted += async (_, e) =>
-        {
-            // One that was cancelled completes too, and leaves the page as it was.
-            Loaded |= e.IsSuccess;
-            await Task.Delay(Patience);
+    }
 
-            // The page may have ended since: the cover is over the next one then.
-            if (web == _web)
-            {
-                ShowPage();
-            }
-        };
-        core.DocumentTitleChanged += (_, _) => Titled?.Invoke(core.DocumentTitle);
-        core.AddWebResourceRequestedFilter(FilesAddress + "*", CoreWebView2WebResourceContext.All);
-        core.WebResourceRequested += (_, e) => Serve(environment, e);
-        core.ProcessFailed += (_, e) => OnProcessFailed(e.ProcessFailedKind);
+    // Only the window's own pages use the bridge.
+    private void Hear(CoreWebView2 core, SharedFiles files) => core.WebMessageReceived += (_, e) =>
+    {
+        if (!_origins.Contains(e.Source))
+        {
+            return;
+        }
+
+        // A text is for the core. Anything else asks for files.
+        if (e.WebMessageAsJson is ['"', ..])
+        {
+            Received?.Invoke(e.TryGetWebMessageAsString());
+        }
+        else
+        {
+            files.Ask(e.WebMessageAsJson);
+        }
+    };
+
+    // The page has arrived, or could not. A navigation that was cancelled completes too, and leaves the page as it was.
+    private async void OnLoaded(WebView2? web, bool arrived)
+    {
+        Loaded |= arrived;
+        await Task.Delay(Patience);
+
+        // The page may have ended since: the cover is over the next one then.
+        if (web == _web)
+        {
+            ShowPage();
+        }
     }
 
     // Answers a request for a file of the core's, once the core has it.

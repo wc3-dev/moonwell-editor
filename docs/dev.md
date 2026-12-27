@@ -10,7 +10,7 @@
 | `SharedFiles.cs` | Gives the page many of the core's files at once, in memory that both share |
 | `PageSource.cs`, `PageOrigins.cs` | Where the page is, and which addresses are its own |
 | `Dialogs.cs` | The system's dialogs, for the core |
-| `ConsoleProcess.cs` | A console of Windows with a program in it, for the terminal's shells |
+| `ConsoleProcess.cs` | A console of Windows with a program in it, for the terminal's shells; `ConsoleProcess.Windows.cs` has the calls to Windows |
 
 The window passes on every text between the page and the core and reads none of them. So a new message needs no change here.
 What the page asks of the window itself, such as to be maximized, it asks the core, which has the window as an `IWindow`.
