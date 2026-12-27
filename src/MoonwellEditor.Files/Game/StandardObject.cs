@@ -31,8 +31,9 @@ namespace MoonwellEditor.Files.Game;
 /// </param>
 /// <param name="Sets">
 /// For each balance set the object exists in (<c>melee_v0</c>, <c>custom_v0</c>, <c>custom_v1</c>), the keys whose
-/// value differs from <paramref name="Values"/> under it, as Moonwell's reader gives them (the empty string for a key
-/// the set has no value for); null or a missing set for none.
+/// value differs from <paramref name="Values"/> under it (the empty string for a key the set has no value for): what Moonwell's
+/// reader gives, and the texts that the game's files have for the set (<see cref="SetTexts"/>), which there also are for a melee
+/// map of The Frozen Throne (<c>melee_v1</c>). Null or a missing set for none.
 /// </param>
 /// <param name="MissingFrom">
 /// The balance sets the object does not exist under, and <c>base</c> when the base tables lack it; null for none.
@@ -57,6 +58,10 @@ namespace MoonwellEditor.Files.Game;
 /// which lists <c>ACac</c>, for <c>AIcq</c>), the first of these where more have the same column; empty for an ability
 /// with none. May be empty for other kinds; null when not given.
 /// </param>
+/// <param name="SetModes">
+/// For each balance set in which other values differ between the graphics modes than <paramref name="Modes"/> says, all those that do
+/// there; null or a missing set where <paramref name="Modes"/> holds for it too.
+/// </param>
 public sealed record StandardObject(
     string Id,
     string Name,
@@ -77,4 +82,15 @@ public sealed record StandardObject(
     string Sort = "",
     int Row = 0,
     string Version = "",
-    IReadOnlyList<string>? Own = null);
+    IReadOnlyList<string>? Own = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<GraphicsMode, string>>>? SetModes = null)
+{
+    /// <summary>
+    /// The set of <see cref="Sets"/> for a melee map with the data of The Frozen Throne. The game has no tables for it, only texts.
+    /// </summary>
+    public const string MeleeFrozenThrone = "melee_v1";
+
+    /// <summary>The values that differ between the graphics modes under a balance set; null for the base tables.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<GraphicsMode, string>> ModesIn(string? set) =>
+        set == null ? Modes : SetModes?.GetValueOrDefault(set) ?? Modes;
+}

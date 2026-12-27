@@ -480,6 +480,101 @@ public sealed class EditTests
         Assert.False(session.Tree(ObjectKind.Unit).Single(entry => entry.Id == "hfoo").Changed);
     }
 
+    [Theory]
+    [InlineData(ObjectKind.Unit, "hfoo", "umpm", 0, "100")]
+    [InlineData(ObjectKind.Unit, "hfoo", "umpr", 0, "1.5")]
+    [InlineData(ObjectKind.Ability, "AHhb", "aare", 1, "200")]
+    public void A_number_set_back_to_0_where_the_data_has_none_changes_nothing(ObjectKind kind, string id, string field, int level, string other)
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        Assert.Equal("", map.Field(kind, id, field, level).Base);
+
+        map.Set(kind, id, field, level, other);
+        Assert.True(map.Dirty);
+        map.Set(kind, id, field, level, "0");
+
+        Assert.False(map.Field(kind, id, field, level).Changed);
+        Assert.False(map.Dirty);
+    }
+
+    // The page writes flags as World Editor's list spells and sorts them, the game's data as air,ground,debris,enemy,neutral,organic.
+    [Fact]
+    public void Flags_ticked_off_and_on_again_change_nothing()
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+
+        map.Set(ObjectKind.Ability, "AHtb", "atar", 1, "enemies,ground,debris,neutral,organic");
+        Assert.True(map.Field(ObjectKind.Ability, "AHtb", "atar", 1).Changed);
+        map.Set(ObjectKind.Ability, "AHtb", "atar", 1, "air,enemies,ground,debris,neutral,organic");
+
+        Assert.False(map.Field(ObjectKind.Ability, "AHtb", "atar", 1).Changed);
+        Assert.False(map.Dirty);
+    }
+
+    [Theory]
+    [InlineData("air,enemies", "enemy, Air", true)]
+    [InlineData("air", "air,other", false)]
+    [InlineData("air,other", "other,air", true)]
+    [InlineData("", "air", false)]
+    [InlineData("", "", true)]
+    public void Flags_are_the_same_in_any_order_and_spelling(string value, string standard, bool same)
+    {
+        var field = TestGame.Export.Kind(ObjectKind.Ability).Field("atar")!;
+        Assert.Equal(same, FieldValues.IsStandard(TestGame.Export, field, new FieldValue.Text(value), standard));
+    }
+
+    [Fact]
+    public void A_choice_picked_again_that_the_data_spells_otherwise_changes_nothing()
+    {
+        using var export = new ExportCopy();
+        export.Change("ui/uniteditordata.txt", text => text.Replace(
+            "02=STR,WESTRING_UE_ATTRIBUTETYPE_STR", "02=STR,WESTRING_UE_ATTRIBUTETYPE_STR\r\n02_Alt=strong", StringComparison.Ordinal));
+        export.Change("units/unitbalance.slk", text => text.Replace("\"STR\"", "\"strong\"", StringComparison.Ordinal));
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, export.Data);
+        Assert.Equal("strong", map.Field(ObjectKind.Unit, "Hpal", "upra").Value);
+
+        map.Set(ObjectKind.Unit, "Hpal", "upra", 0, "INT");
+        Assert.True(map.Dirty);
+        map.Set(ObjectKind.Unit, "Hpal", "upra", 0, "STR");
+
+        Assert.False(map.Dirty);
+    }
+
+    // In a map from before the game had skin files.
+    [Theory]
+    [InlineData("umdl", @"units\x.mdl", null)]
+    [InlineData("unam", "Soldier", "Guard")]
+    public void A_field_put_back_in_a_map_without_skin_files_leaves_nothing_unsaved(string field, string other, string? before)
+    {
+        using var files = TempMap.Of(null);
+        var units = ObjectFile.Empty(ObjectKind.Unit);
+        var unit = units.AddCustom("hfoo", "h000");
+        unit.Set("uhpm", 0, 0, new FieldValue.Int(500));
+        unit.Set("unam", 0, 0, new FieldValue.Text("Guard"));
+        File.WriteAllBytes(Path.Combine(files.Folder, "war3map.w3u"), units.ToBytes());
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        var skins = Path.Combine(files.Folder, "war3mapSkin.w3u");
+
+        map.Set(ObjectKind.Unit, "h000", field, 0, other);
+        Assert.True(map.Dirty);
+        map.Set(ObjectKind.Unit, "h000", field, 0, before);
+
+        Assert.False(map.Dirty);
+
+        // Nor does a save for something else make a skin file that says nothing.
+        map.Set(ObjectKind.Unit, "h000", "uhpm", 0, "600");
+        map.Save();
+        Assert.Equal(before != null, File.Exists(skins));
+
+        // A new object is in both files, as World Editor has it.
+        map.Objects.Create(ObjectKind.Unit, "hfoo");
+        map.Save();
+        Assert.True(File.Exists(skins));
+    }
+
     [InstallFact]
     public void Read_only_kind_refuses()
     {

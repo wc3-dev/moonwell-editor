@@ -19,7 +19,8 @@ public sealed partial class ObjectsPart : IMapPart
     private readonly bool _unreadable;
 
     // The tables the map's game data option reads: the balance set its values come from (null for the base tables) and the
-    // one that decides which standard objects exist.
+    // one that decides which standard objects exist. A melee map of The Frozen Throne, the one with those two different, has the
+    // values of the base tables, but some texts of its own.
     private readonly string? _valueSet;
     private readonly string _objectSet;
 
@@ -38,7 +39,12 @@ public sealed partial class ObjectsPart : IMapPart
     {
         _map = map;
         _game = game;
-        _valueSet = map.Options is { Values: not "base" } options ? options.Values : null;
+        _valueSet = map.Options switch
+        {
+            { Values: "base", Objects: not "base" } => StandardObject.MeleeFrozenThrone,
+            { Values: not "base" } options => options.Values,
+            _ => null,
+        };
         _objectSet = map.Options?.Objects ?? "base";
         var problems = new List<string>();
         foreach (var kind in Enum.GetValues<ObjectKind>())
@@ -81,7 +87,7 @@ public sealed partial class ObjectsPart : IMapPart
 
     /// <summary>
     /// Puts each kind's files. A read-only kind's are never written: what is in memory may not be what they hold. A file with
-    /// no records is written only over one the map has.
+    /// no records, or only with empty ones of objects that the map had before, is written only over one the map has.
     /// </summary>
     public void Write(SaveFiles save)
     {
@@ -96,7 +102,7 @@ public sealed partial class ObjectsPart : IMapPart
             {
                 var name = KindFiles.NameOf(kind, skin);
                 var file = files.File(skin) ?? ObjectFile.Empty(kind);
-                if (file.Original.Count + file.Custom.Count > 0 || save.Before(name) != null)
+                if (file.Original.Count > 0 || file.Custom.Any(entry => IsNews(kind, entry)) || save.Before(name) != null)
                 {
                     save.Put(name, file.ToBytes());
                 }
@@ -118,7 +124,7 @@ public sealed partial class ObjectsPart : IMapPart
         var customs = files.Customs()
             .Select(custom =>
             {
-                var standard = data.Object(custom.BaseId);
+                var standard = StandardOf(kind, custom.BaseId);
                 var filed = Folders.AsFiled(
                     kind,
                     custom.Id,
@@ -144,7 +150,7 @@ public sealed partial class ObjectsPart : IMapPart
         }
 
         var originals = files.Originals().ToDictionary(original => original.Id, StringComparer.Ordinal);
-        foreach (var standard in Folders.Sorted(kind, data.Objects.Where(each => Exists(each) && !customs.ContainsKey(each.Id))))
+        foreach (var standard in Folders.Sorted(kind, data.Objects.Where(each => Exists(each) && !customs.ContainsKey(each.Id)).Select(resolver.InSet)))
         {
             var changes = originals.GetValueOrDefault(standard.Id);
             tree.Add(new TreeEntry(
@@ -171,7 +177,8 @@ public sealed partial class ObjectsPart : IMapPart
 
     /// <summary>An object as <see cref="Object"/> gives it; null when the kind has no such object.</summary>
     public ObjectView? Find(ObjectKind kind, string id) => Seek(kind, id) is var (found, standard)
-        ? ResolverOf(kind).View(id, standard, found, _kinds[kind].ReadOnly(found))
+        ? ResolverOf(kind).View(
+            id, standard, found, _kinds[kind].ReadOnly(found), found is { Custom: true } ? _kinds[kind].OriginalOf(found.BaseId) : null)
         : null;
 
     /// <summary>
@@ -201,6 +208,14 @@ public sealed partial class ObjectsPart : IMapPart
     // World Editor does not list an object the option's tables leave out (the High Elf Archmage under Reign of Chaos).
     private bool Exists(StandardObject standard) => standard.MissingFrom?.Contains(_objectSet) != true;
 
+    // Whether a file that the map does not have is needed for a custom object's record in it: one that says something, or that of a
+    // new object, which World Editor has in both files.
+    private bool IsNews(ObjectKind kind, ObjectEntry custom) => custom.Mods.Count > 0 || !_saved.ContainsKey(CustomKey(kind, custom.Id));
+
+    // A standard object as the map's balance set names it.
+    private StandardObject? StandardOf(ObjectKind kind, string id) =>
+        _game.Kind(kind).Object(id) is { } standard ? ResolverOf(kind).InSet(standard) : null;
+
     private Resolver ResolverOf(ObjectKind kind) => new(kind, _game, _map.Strings, _valueSet);
 
     // The map's records of an object and its standard object: a custom object's base, which is null when the game has no
@@ -212,7 +227,7 @@ public sealed partial class ObjectsPart : IMapPart
     {
         var data = _game.Kind(kind);
         var found = _kinds[kind].Find(id);
-        var standard = data.Object(found is { Custom: true } ? found.BaseId : id);
+        var standard = StandardOf(kind, found is { Custom: true } ? found.BaseId : id);
         return standard != null || found is { Custom: true }
             ? (found, standard == null ? null : data.ByOwnId(standard, id))
             : null;

@@ -182,9 +182,19 @@ takes several values of an object as one edit, and `null` for a standard one. It
 levels leave the values of the others in the file, which show again once the object has as many.
 
 An object can be given `ObjectRules.MostLevels` levels or variations. Of one that has more in its file, only so many are shown.
+Past the last level that the game's data has, a value is the one the game goes on with there (`StandardObjects.ValueAt`).
+
+The balance data that the map goes by (`war3map.w3i`) choose the standard values, and texts too: the game has some texts and icons
+for one set of data alone, also by graphics mode (`SetTexts`). `StandardObject.ModesIn` gives a set's values by mode.
+
+What is known of a field goes by its id or by the game's own tables, never by its label, which is in the language of the install.
+
+An object file that the map does not have is written only when it says something, or has a new object in it. So a value that is
+put back to the standard one leaves such a map as it was.
 
 A new object is in the main and in the skin file, as World Editor writes it, and gets World Editor's next free id unless the
 user typed one. An id is taken by any object of its kind, also by standard ones that no tree shows, so only the core can say.
+Doodads and destructables share their ids (`ObjectRules.SharedIds`): `war3map.doo` has both in one list, with nothing but the id.
 
 `objects.usedBy` names every object that lists this one in its own view, at any level. The whole view of each takes long, so
 `Resolver.Lists` reads only the fields that can list objects. A test compares the two for every object of the game.
@@ -227,6 +237,7 @@ A map in Definitive Edition has a thousand megabytes of textures, and the user i
   them reaches it before `map.open`, and that waits until it is read.
 - **A texture comes in two parts.** With `side`, `/assets/file` leaves out the images of a DDS that are longer (`ShortDds`). The
   header stays as it was, so the page knows by the length what is missing. It shows what is there, and asks for the whole later.
+  The first image that is there has sides of whole blocks, or no graphics card would take it.
 - **Only what is asked for is unpacked** (`PackedFiles`). The game's storage has its files in pieces of 256 KB, each packed by
   itself. Where a file is, `Moonwell.GameData` knows but does not tell, so `PackedFiles` reads its private fields. A version of
   that package with other fields would only make the editor slow, as Moonwell then reads each file whole: a test fails on it.
@@ -339,7 +350,8 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
 - **Another part brings its files in through `ImportsPart`:** `Put`, `Move` and `Remove` take the edit that is being made, so one undo
   takes back both. It does not touch the list itself.
 - **`ReadImport` gives a file as it is now,** saved or not, on any thread. `GameAssets` reads the map's files that way, so an icon
-  shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`.
+  shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`. A picture of the map is found by a path with another
+  picture's extension too, as the game finds it.
 - **A path is refused when the game or Windows could not have it** (`ImportPath`), and so is one of the map's own names. World Editor
   takes `war3map.w3i` without a word.
 - A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes
@@ -359,6 +371,8 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
   use of the one it is made from, and a portrait as one of its model; not for what still has an old path (`FileUsers.OfPath`).
 - **A sound's path stands for one file,** the first that the map has of `FilePaths.OfSound`: that of the very path, then `.wav`, `.mp3`,
   `.ogg` and `.flac`. It follows only that one, and none while the map has the very file for a language or a graphics mode.
+- **A model with variations** is a file for each, with its number before the extension, and the object's field names none of them
+  (`ModelVariations`). The field follows when all of them moved alike, and is told otherwise.
 - **What follows a moved file** is the object data, the lights, the loading screens, the sounds, and the values and variables of
   triggers. All of it is one step to undo.
 - **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; and
@@ -450,6 +464,8 @@ itself, and finds itself in a script.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
+- **An object's id can have any sign.** One with a `'` or a `\` is a number in the script (`RawCodes`), and the name of a placed
+  thing has a `_` for each sign of its type's id (`TriggerNames.Type`).
 - A unit or an item that is gone leaves the script even while a trigger names it, and the save says so. Once it is back on the map,
   as after an undo, its variable is set again: a save that does not write the triggers goes by what the script's code uses.
 - **A destructable the script makes is marked in `war3map.doo`** (`ScriptMade`), or the game would make it too. The save sets
@@ -612,6 +628,7 @@ One project per module, under `tests/`, plus `MoonwellEditor.TestSupport` with w
 
 - `[InstallFact]` marks a test that reads the installed game. It is reported as skipped where there is none.
 - `Grids` makes small terrains, `InstallMaps` opens Blizzard's own maps, and `TestGame.Files` has the game's files.
+- `ExportCopy` is a copy of that export whose files a test can change.
 - `TempMap` copies a map from `tests/fixtures`, so a test can change it. The `we-*` maps were saved by World Editor itself. Each
   folder's `SOURCE.md` says where it came from.
 - `TestGame.Export` is a small export of the game's data with a few objects of each kind, for tests that run anywhere.

@@ -15,8 +15,12 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
 {
     private const string KeyPrefix = "WESTRING_";
 
+    // The metadata type of an ability's tooltips, the only fields of each level that no table has: they end at the levels they name.
+    private const string Tooltip = "string";
+
     private readonly KindData _data = game.Kind(kind);
     private readonly IReadOnlyList<FieldInfo> _lists = [.. game.Kind(kind).Fields.Where(field => field.ListOf != null)];
+    private readonly Dictionary<string, int> _lastLevels = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The field that holds World Editor's suffix (<c>(Evil)</c>); null for doodads, which have none.
@@ -55,10 +59,12 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
 
     /// <summary>
     /// The object's view. <paramref name="standard"/> is the standard object (a custom object's base), null only for a
-    /// custom object based on an id the game does not have, which then shows no fields.
+    /// custom object based on an id the game does not have, which then shows no fields. <paramref name="ofBase"/> has the map's changes
+    /// to a custom object's base, which can have another name.
     /// </summary>
-    public ObjectView View(string id, StandardObject? standard, MapObject? map, string? readOnly)
+    public ObjectView View(string id, StandardObject? standard, MapObject? map, string? readOnly, MapObject? ofBase = null)
     {
+        map = map?.Indexed();
         var own = standard == null ? null : _data.ByOwnId(standard, id);
         var baseId = map is { Custom: true } ? map.BaseId : null;
         var name = Name(own, map, id);
@@ -69,7 +75,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
             id,
             baseId,
             name,
-            [.. Chain(id, name, baseId, own)],
+            [.. Chain(id, name, baseId, own, ofBase)],
             levels,
             readOnly,
             fields);
@@ -93,6 +99,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
             return [];
         }
 
+        map = map?.Indexed();
         var own = _data.ByOwnId(standard, id);
         var levels = Levels(own, map);
         return from field in _lists
@@ -115,7 +122,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     private static IEnumerable<int> LevelsOf(FieldInfo field, int levels) => field.PerLevel ? Enumerable.Range(1, levels) : [0];
 
     // What an object is, from its kind to itself.
-    private IEnumerable<ChainLink> Chain(string id, string name, string? baseId, StandardObject? standard)
+    private IEnumerable<ChainLink> Chain(string id, string name, string? baseId, StandardObject? standard, MapObject? ofBase)
     {
         yield return new ChainLink(KindName(kind), "");
         if (kind == ObjectKind.Unit && standard is { Hero: true })
@@ -129,7 +136,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
 
         if (baseId != null)
         {
-            yield return new ChainLink(standard is { Name.Length: > 0 } ? standard.Name : baseId, baseId);
+            yield return new ChainLink(Name(standard, ofBase, baseId), baseId);
         }
 
         yield return new ChainLink(name, id);
@@ -152,6 +159,32 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
         }
 
         return standard is { Name.Length: > 0 } ? standard.Name : fallback;
+    }
+
+    /// <summary>
+    /// A standard object with the name and the suffix that it has in the map's balance set, for the few that have others there: the
+    /// Fel Orc Grunt is the Fel Grunt under Reign of Chaos.
+    /// </summary>
+    public StandardObject InSet(StandardObject standard)
+    {
+        if (valueSet == null || standard.Sets?.GetValueOrDefault(valueSet) is not { Count: > 0 } set)
+        {
+            return standard;
+        }
+
+        string? Own(IEnumerable<string?> ids)
+        {
+            var fields = ids.Select(id => id == null ? null : _data.Field(id)).OfType<FieldInfo>().Select(field => (Field: field, Level: field.PerLevel ? 1 : 0)).ToList();
+            return fields.Any(each => set.ContainsKey(Key(each.Field, each.Level)))
+                ? fields.Select(each => StandardValue(each.Field, each.Level, standard)).FirstOrDefault(value => value.Length > 0) ?? ""
+                : null;
+        }
+
+        // A campaign hero goes by its proper name.
+        var name = standard is { Campaign: true, Hero: true } ? null : Own(ObjectRules.NameFields[kind]);
+        var suffix = Own([SuffixField(kind)]);
+        return name == null && suffix == null ? standard
+            : standard with { Name = name ?? standard.Name, Suffix = suffix ?? standard.Suffix };
     }
 
     /// <summary>
@@ -193,16 +226,16 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
 
         return standard == null
             ? ("", null)
-            : (StandardValue(field, level, standard), standard.Modes.GetValueOrDefault(Key(field, level)));
+            : (StandardValue(field, level, standard), Modes(field, level, standard));
     }
 
-    /// <summary>The object's suffix: the map's when it sets one, else the standard object's.</summary>
+    /// <summary>The object's suffix: the map's when it sets one, be it to none, else the standard object's.</summary>
     public string Suffix(StandardObject? standard, MapObject? map)
     {
         var id = SuffixField(kind);
         var field = id == null ? null : _data.Field(id);
-        var value = field == null ? null : MapValue(field, 0, map);
-        return !string.IsNullOrEmpty(value) ? value : standard?.Suffix ?? "";
+        var value = field == null ? null : MapValue(field, field.PerLevel ? 1 : 0, map);
+        return value ?? standard?.Suffix ?? "";
     }
 
     /// <summary>
@@ -221,6 +254,14 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
         return LevelsIn(MapValue(field, 0, map) ?? (standard == null ? "" : StandardValue(field, 0, standard)));
     }
 
+    /// <summary>How many variations a doodad or a destructable has, as its field says; 1 for any other object.</summary>
+    internal int Variations(StandardObject? standard, MapObject? map)
+    {
+        var field = ModelVariations.FieldsOf(kind) is { } fields ? _data.Field(fields.Count) : null;
+        var text = field == null ? null : MapValue(field, 0, map) ?? (standard == null ? "" : StandardValue(field, 0, standard));
+        return text == null ? 1 : Math.Max(LevelsIn(text), 1);
+    }
+
     /// <summary>The number of levels that a level count's text gives an object, as <see cref="Levels"/> counts them.</summary>
     internal static int LevelsIn(string text) => Math.Min(CountIn(text), ObjectRules.MostLevels);
 
@@ -229,7 +270,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     {
         var standardValue = StandardValue(field, level, standard);
         var mapValue = MapValue(field, level, map);
-        var modes = standard.Modes.GetValueOrDefault(Key(field, level))?.ToDictionary(
+        var modes = Modes(field, level, standard)?.ToDictionary(
             each => each.Key, each => new ModeValue(each.Value, game.FileNames.Shown(field.Meta, each.Value)));
         var standardNames = game.FileNames.Shown(field.Meta, standardValue);
         return new FieldView(
@@ -371,38 +412,60 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
             return null;
         }
 
-        var first = field.Skin ? map.Skin : map.Main;
-        var second = field.Skin ? map.Main : map.Skin;
-        var mod = first?.Find(field.Id, level) ?? second?.Find(field.Id, level);
+        var mod = map.Find(field.Skin, field.Id, level) ?? map.Find(!field.Skin, field.Id, level);
         return mod == null ? null : Show(mod.Value);
     }
 
     /// <summary>
+    /// The standard value of a field at a level in each graphics mode, under the map's balance set; null when it is the same in all.
+    /// </summary>
+    internal IReadOnlyDictionary<GraphicsMode, string>? Modes(FieldInfo field, int level, StandardObject standard) =>
+        standard.ModesIn(valueSet).GetValueOrDefault(Key(field, level));
+
+    /// <summary>
     /// The standard value of a field at a level, shown as text; empty when the object has none. A real number is
-    /// written as a map's is, and a name the data leaves as a <c>WESTRING_</c> key shows the object's name.
+    /// written as a map's is, and a name or a suffix that the data leaves as a <c>WESTRING_</c> key is shown as the tree does.
     /// </summary>
     internal string StandardValue(FieldInfo field, int level, StandardObject standard)
     {
-        // The map's balance set's value where it has its own (World Editor shows the values the map's data set
-        // reads; mdlsvensson, 2026-10-27), else the base tables'.
-        var key = Key(field, level);
-        var text = valueSet != null
-                   && standard.Sets?.GetValueOrDefault(valueSet) is { } set
-                   && set.TryGetValue(key, out var own)
-            ? own
-            : standard.Values.GetValueOrDefault(key, "");
+        var text = Standard(standard, Key(field, level)) ?? "";
+        if (text.Length == 0 && level > 0 && kind == ObjectKind.Ability && field.Meta != Tooltip)
+        {
+            // The game takes an ability's values past the last level of its tables from that one.
+            text = Moonwell.GameData.StandardObjects.ValueAt(
+                key => Standard(standard, key) is { Length: > 0 } value ? value : null, field.Id, Math.Min(level, LastLevel(standard))) ?? "";
+        }
+
         if (field.Store is FieldStore.Real or FieldStore.Unreal
             && float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
         {
             return Real(number);
         }
 
-        if (text.StartsWith(KeyPrefix, StringComparison.Ordinal) && ObjectRules.NameFields[kind].Contains(field.Id))
+        if (text.StartsWith(KeyPrefix, StringComparison.Ordinal))
         {
-            return standard.Name;
+            return ObjectRules.NameFields[kind].Contains(field.Id) ? standard.Name : field.Id == SuffixField(kind) ? standard.Suffix : text;
         }
 
         return text;
+    }
+
+    // The map's balance set's value where it has its own (World Editor shows the values the map's data set reads; mdlsvensson,
+    // 2026-10-27), else the base tables'. Null when neither has one.
+    private string? Standard(StandardObject standard, string key) =>
+        (valueSet == null ? null : standard.Sets?.GetValueOrDefault(valueSet)?.GetValueOrDefault(key)) ?? standard.Values.GetValueOrDefault(key);
+
+    // The last level that an object's standard values have anything for.
+    private int LastLevel(StandardObject standard)
+    {
+        if (!_lastLevels.TryGetValue(standard.Id, out var last))
+        {
+            var sets = valueSet == null ? null : standard.Sets?.GetValueOrDefault(valueSet);
+            _lastLevels[standard.Id] = last = standard.Values.Keys.Concat(sets?.Keys ?? [])
+                .Max(key => key.IndexOf(':') is > 0 and var colon ? int.Parse(key.AsSpan(colon + 1), CultureInfo.InvariantCulture) : 0);
+        }
+
+        return last;
     }
 
     /// <summary>

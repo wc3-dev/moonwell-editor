@@ -96,7 +96,7 @@ public static class FilePaths
         return extension switch
         {
             ".mdl" or ".mdx" => key[..^extension.Length] + Model,
-            ".blp" or ".dds" or ".tga" => key[..^extension.Length] + Picture,
+            ".blp" or ".dds" or ".tga" or ".tif" => key[..^extension.Length] + Picture,
             "" when kind != null => key + (kind == AssetKind.Model ? Model : Picture),
             _ => key,
         };
@@ -141,6 +141,8 @@ public sealed class FileChanges(
     private readonly FilePaths<(string Before, string Now)> _moved =
         new(moved.Select(move => KeyValuePair.Create(move.Key, (move.Key, move.Value))), isThere);
 
+    private readonly Func<string, bool> _isThere = isThere ?? (_ => false);
+
     private readonly FilePaths<bool> _gone = new(gone.Select(path => KeyValuePair.Create(path, true)), isThere);
     private readonly FilePaths<bool> _other = new(other.Select(path => KeyValuePair.Create(path, true)), isThere);
 
@@ -152,6 +154,9 @@ public sealed class FileChanges(
     /// <param name="kind">What it names, where that is known.</param>
     public string? Renamed(string text, AssetKind? kind = null) =>
         _moved.TryFind(text, kind, out var file) && FilePaths.Like(text, file.Before, file.Now) is var now && now != text ? now : null;
+
+    /// <summary>Whether the map had the file that a path names before the edit, and has it still.</summary>
+    public bool IsThere(string path) => _isThere(path);
 
     /// <summary>Whether the map does not have the file any more that a path names.</summary>
     public bool IsGone(string path) => _gone.TryFind(path, null, out _);

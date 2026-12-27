@@ -56,7 +56,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
         }
         else
         {
-            Make(unit, name, JassLiteral.FourCC(unit.TypeId), files.Skins || skin != unit.TypeId ? JassLiteral.FourCC(skin) : null);
+            Make(unit, name, RawCodes.Of(unit.TypeId), files.Skins || skin != unit.TypeId ? RawCodes.Of(skin) : null);
         }
 
         if (UnitOwner.IsUprooted(unit))
@@ -121,7 +121,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
 
         foreach (var item in unit.InventoryData)
         {
-            writer.WriteCall("UnitAddItemToSlotById", name, JassLiteral.FourCC(item.ItemId), JassLiteral.Int(item.Slot));
+            writer.WriteCall("UnitAddItemToSlotById", name, RawCodes.Of(item.ItemId), JassLiteral.Int(item.Slot));
         }
 
         if (ItemDrops.Any(unit))
@@ -188,7 +188,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
         {
             for (var i = 0; i < ability.HeroAbilityLevel; i++)
             {
-                writer.WriteCall("SelectHeroSkill", name, JassLiteral.FourCC(ability.AbilityId));
+                writer.WriteCall("SelectHeroSkill", name, RawCodes.Of(ability.AbilityId));
             }
 
             // One the hero has not learnt takes no order.

@@ -152,6 +152,22 @@ public sealed class MakingTests
         }
     }
 
+    // A placed one of either kind is in the same list of the map, with its id alone.
+    [Fact]
+    public void Doodads_and_destructables_share_their_ids()
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        map.Objects.Create(ObjectKind.Doodad, "ZPlp", "D001");
+
+        Assert.Equal(ObjectsError.IdTaken, Refused(ObjectKind.Destructable, "LTlt", "D001"));
+        Assert.Equal(ObjectsError.IdTaken, Refused(ObjectKind.Doodad, "ZPlp", "LTlt"));
+        Assert.Equal("D001", map.Objects.Create(ObjectKind.Unit, "hfoo", "D001"));
+
+        Enum Refused(ObjectKind kind, string from, string id) =>
+            Assert.Throws<RefusedException>(() => map.Objects.Create(kind, from, id)).Code;
+    }
+
     [Fact]
     public void The_page_checks_an_id_as_the_core_does()
     {

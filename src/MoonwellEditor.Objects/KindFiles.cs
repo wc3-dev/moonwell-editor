@@ -53,8 +53,14 @@ internal sealed class KindFiles(ObjectKind kind, ObjectFile? main, ObjectFile? s
             return new MapObject(id, (inMain ?? inSkin)!.BaseId, true, inMain, inSkin);
         }
 
-        inMain = main?.Original.FirstOrDefault(entry => entry.BaseId == id);
-        inSkin = skin?.Original.FirstOrDefault(entry => entry.BaseId == id);
+        return OriginalOf(id);
+    }
+
+    /// <summary>The map's changes to the standard object with this id, also where a custom object has the id too; null for none.</summary>
+    public MapObject? OriginalOf(string id)
+    {
+        var inMain = main?.Original.FirstOrDefault(entry => entry.BaseId == id);
+        var inSkin = skin?.Original.FirstOrDefault(entry => entry.BaseId == id);
         return inMain != null || inSkin != null ? new MapObject(id, id, false, inMain, inSkin) : null;
     }
 
@@ -125,6 +131,30 @@ internal sealed record MapObject(string Id, string BaseId, bool Custom, ObjectEn
     /// <summary>True when either entry has a modification.</summary>
     public bool HasMods => (Main?.Mods.Count ?? 0) + (Skin?.Mods.Count ?? 0) > 0;
 
+    private Dictionary<(bool OfSkin, string Field, int Level), FieldMod>? Mods { get; init; }
+
     /// <summary>The entry in the main or the skin file, or null.</summary>
     public ObjectEntry? Entry(bool ofSkin) => ofSkin ? Skin : Main;
+
+    /// <summary>The modification of a field at a level in the main or the skin file, the first of several; null when there is none.</summary>
+    public FieldMod? Find(bool ofSkin, string field, int level) =>
+        Mods == null ? Entry(ofSkin)?.Find(field, level) : Mods.GetValueOrDefault((ofSkin, field, level));
+
+    /// <summary>
+    /// The same with its modifications put in order as they are now, for whoever looks up many of them: an entry goes through all it
+    /// has for each. It is not for one that is edited.
+    /// </summary>
+    public MapObject Indexed()
+    {
+        var mods = new Dictionary<(bool OfSkin, string Field, int Level), FieldMod>();
+        foreach (var ofSkin in new[] { false, true })
+        {
+            foreach (var mod in Entry(ofSkin)?.Mods ?? [])
+            {
+                mods.TryAdd((ofSkin, mod.Field, mod.Level), mod);
+            }
+        }
+
+        return this with { Mods = mods };
+    }
 }

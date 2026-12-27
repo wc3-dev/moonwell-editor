@@ -5,18 +5,22 @@ namespace MoonwellEditor.MapScript;
 
 /// <summary>
 /// The names World Editor's script gives what a map has, as triggers use them: <c>gg_unit_hfoo_0001</c> (the type and the
-/// creation number), <c>gg_rct_Spawn_Point</c> (the region's name).
+/// creation number), <c>gg_rct_Spawn_Point</c> (the region's name). A type's id can have any sign, a name only letters, digits and
+/// <c>_</c>.
 /// </summary>
 public static partial class TriggerNames
 {
     /// <summary>A placed unit's name.</summary>
-    public static string Unit(string typeId, int creationNumber) => $"gg_unit_{typeId}_{creationNumber:D4}";
+    public static string Unit(string typeId, int creationNumber) => $"gg_unit_{Type(typeId)}_{creationNumber:D4}";
 
     /// <summary>A placed item's name.</summary>
-    public static string Item(string typeId, int creationNumber) => $"gg_item_{typeId}_{creationNumber:D4}";
+    public static string Item(string typeId, int creationNumber) => $"gg_item_{Type(typeId)}_{creationNumber:D4}";
 
     /// <summary>A placed destructable's name.</summary>
-    public static string Destructable(string typeId, int creationNumber) => $"gg_dest_{typeId}_{creationNumber:D4}";
+    public static string Destructable(string typeId, int creationNumber) => $"gg_dest_{Type(typeId)}_{creationNumber:D4}";
+
+    /// <summary>The id of a type as the name of a placed one has it: with a <c>_</c> for each sign.</summary>
+    public static string Type(string id) => Sign().Replace(id, "_");
 
     /// <summary>A region's name.</summary>
     public static string Region(string name) => "gg_rct_" + Identifier(name);
@@ -47,6 +51,9 @@ public static partial class TriggerNames
 
     /// <summary>The names of placed units, items and destructables in a text.</summary>
     public static IEnumerable<string> PlacedIn(string text) => Placed().Matches(text).Select(match => match.Value);
+
+    [GeneratedRegex("[^A-Za-z0-9_]")]
+    private static partial Regex Sign();
 
     [GeneratedRegex("[^A-Za-z0-9_]+")]
     private static partial Regex Other();

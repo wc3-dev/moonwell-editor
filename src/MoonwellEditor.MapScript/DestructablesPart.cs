@@ -135,7 +135,7 @@ internal sealed class DestructablesPart : PlacedPart
         var native = (skinned ? "BlzCreate" : "Create") + (each.Life == 0 ? "Dead" : "") + "Destructable" + (raised ? "Z" : "")
             + (skinned ? "WithSkin" : "") + (turned ? "PitchRoll" : "") + (colored ? "Color" : "");
 
-        List<string> args = [JassLiteral.FourCC(each.TypeId), JassLiteral.Real(each.Position.X), JassLiteral.Real(each.Position.Y)];
+        List<string> args = [RawCodes.Of(each.TypeId), JassLiteral.Real(each.Position.X), JassLiteral.Real(each.Position.Y)];
         if (raised)
         {
             args.Add(JassLiteral.Real(each.Position.Z));
@@ -152,7 +152,7 @@ internal sealed class DestructablesPart : PlacedPart
         args.Add(JassLiteral.Int(each.Variation));
         if (skinned)
         {
-            args.Add(JassLiteral.FourCC(skin));
+            args.Add(RawCodes.Of(skin));
         }
 
         if (colored)

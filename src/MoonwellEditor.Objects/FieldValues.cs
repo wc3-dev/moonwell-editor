@@ -65,13 +65,14 @@ internal static class FieldValues
     }
 
     /// <summary>
-    /// Whether a value is the standard one (shown as text): numbers are compared as numbers, and a single choice ignoring
-    /// letter case (the game's data spells some standard values unlike World Editor's list: a doodad's occlusion is "no
-    /// occlusion" there and "No occlusion" in the list). A yes/no field the data has no value for is No in the game.
+    /// Whether a value is the standard one (shown as text): numbers are compared as numbers, and values of a list as the list spells
+    /// them (the game's data spells some unlike World Editor's list: a doodad's occlusion is "no occlusion" there and "No occlusion"
+    /// in the list, a target "enemy" and "enemies"). Several of a list are the same in any order. A number the data has no value for
+    /// is 0 in the game, and a yes/no field No.
     /// </summary>
     public static bool IsStandard(GameData game, FieldInfo field, FieldValue value, string standard)
     {
-        if (field.Type == FieldType.Bool && standard.Length == 0)
+        if (value is not FieldValue.Text && standard.Length == 0)
         {
             standard = "0";
         }
@@ -82,19 +83,35 @@ internal static class FieldValues
                 && other == number.Value,
             FieldValue.Real real => SameReal(real.Value, standard),
             FieldValue.Unreal unreal => SameReal(unreal.Value, standard),
-            FieldValue.Text text => string.Equals(
-                text.Value,
-                standard,
-                SingleChoice(game, field) != null ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal),
+            FieldValue.Text text => ListOf(game, field) switch
+            {
+                null => text.Value == standard,
+                { Flags: true } list => Flags(list, text.Value).SetEquals(Flags(list, standard)),
+                { } list => Spelled(list, text.Value) == Spelled(list, standard),
+            },
             _ => false,
         };
     }
 
+    // The list that a field's values are from.
+    private static ChoiceList? ListOf(GameData game, FieldInfo field) =>
+        field is { Type: FieldType.Choice, Choice: { } type } ? game.Choices.GetValueOrDefault(type) : null;
+
     // A field's list when it holds one value of it, not several (flags).
-    private static ChoiceList? SingleChoice(GameData game, FieldInfo field) =>
-        field is { Type: FieldType.Choice, Choice: { } type } && game.Choices.GetValueOrDefault(type) is { Flags: false } list
-            ? list
-            : null;
+    private static ChoiceList? SingleChoice(GameData game, FieldInfo field) => ListOf(game, field) is { Flags: false } list ? list : null;
+
+    private static HashSet<string> Flags(ChoiceList list, string value) =>
+        [.. value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(flag => Spelled(list, flag))];
+
+    // A value as its list spells it; one that is not in the list as it is.
+    private static string Spelled(ChoiceList list, string value) => EntryOf(list, value)?.Value ?? value;
+
+    // The value of a list that a text stands for: by the list's spelling, else by another one that the game's data uses.
+    private static ChoiceEntry? EntryOf(ChoiceList list, string value)
+    {
+        bool Same(string spelling) => string.Equals(spelling, value, StringComparison.OrdinalIgnoreCase);
+        return list.Entries.FirstOrDefault(entry => Same(entry.Value)) ?? list.Entries.FirstOrDefault(entry => entry.Alternates.Any(Same));
+    }
 
     // The list's spelling of a value; for a list stored as a whole number, the number as the list writes it.
     private static string AsListed(FieldInfo field, ChoiceList list, string value)
@@ -102,10 +119,7 @@ internal static class FieldValues
         var text = list.Store == FieldStore.Int && Whole(value) is { } number
             ? number.ToString(CultureInfo.InvariantCulture)
             : value;
-        bool Same(string spelling) => string.Equals(spelling, text, StringComparison.OrdinalIgnoreCase);
-        var entry = list.Entries.FirstOrDefault(entry => Same(entry.Value))
-            ?? list.Entries.FirstOrDefault(entry => entry.Alternates.Any(Same));
-        if (entry != null)
+        if (EntryOf(list, text) is { } entry)
         {
             return entry.Value;
         }

@@ -63,7 +63,7 @@ internal sealed partial class ThingsPut(Script script, PlacedFiles files)
             return false;
         }
 
-        var type = placed.Thing.TypeId.ToRawcode();
+        var type = script.Lua ? RawCodes.OfLua(placed.Thing.TypeId) : RawCodes.Of(placed.Thing.TypeId);
         var isUnit = UnitsPart.KindOf(name) == UnitsPart.UnitKind;
         foreach (var (section, at) in script.Parts().Where(part => part.Section == (isUnit ? Section.Units : Section.Items)))
         {
@@ -145,6 +145,6 @@ internal sealed partial class ThingsPut(Script script, PlacedFiles files)
         $"{like[..^like.TrimStart().Length]}{(script.Lua ? "" : "set ")}{name} = {value}";
 
     // A native that makes a unit or an item, with its type and place, in a line without spaces.
-    [GeneratedRegex(@"\((?:p,)?(?:FourCC\(""|')(?<id>.{4})(?:""\)|'),(?<x>-?\d+(?:\.\d+)?),(?<y>-?\d+(?:\.\d+)?)")]
+    [GeneratedRegex(@"\((?:p,)?(?<id>FourCC\(""(?:[^""\\]|\\.)+""\)|'.{4}'|(?:\$|0x)[0-9A-F]{8}),(?<x>-?\d+(?:\.\d+)?),(?<y>-?\d+(?:\.\d+)?)")]
     private static partial Regex Made();
 }

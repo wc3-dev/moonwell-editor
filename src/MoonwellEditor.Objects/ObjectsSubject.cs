@@ -75,6 +75,12 @@ public static class ObjectRules
         };
 
     /// <summary>
+    /// The kinds that share their ids: a map has its placed doodads and destructables in one list, with nothing but the id to tell
+    /// which of the two one is.
+    /// </summary>
+    public static IReadOnlyList<ObjectKind> SharedIds { get; } = [ObjectKind.Doodad, ObjectKind.Destructable];
+
+    /// <summary>
     /// The ids a new object can have, as a regular expression that means the same in C# and JavaScript: four characters from
     /// <c>!</c> to <c>~</c>, none of them a comma, as the game splits a list of objects at it (mdlsvensson, 2026-10-29).
     /// </summary>

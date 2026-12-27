@@ -59,7 +59,7 @@ internal static class Builder
     /// <param name="source">The install's folder.</param>
     public static GameData Build(GameTables tables, string source)
     {
-        var listed = Choices.All(tables, null);
+        var listed = Listed(tables);
         var fieldsOf = new Dictionary<Kind, IReadOnlyList<Field>>();
         var objectsOf = new Dictionary<Kind, IReadOnlyList<MoonwellObject>>();
         foreach (var kind in Enum.GetValues<Kind>())
@@ -106,6 +106,52 @@ internal static class Builder
         return new GameData(source, tables.Build?.Version, kinds, lists);
     }
 
+    /// <summary>
+    /// The lists World Editor offers for the types of the fields. Moonwell (<c>Choices.All</c>) names each value by the letters A to Z
+    /// of its label, and cannot name those of a game in another alphabet. The editor needs no names, so the values get their labels
+    /// here, and made-up ones there.
+    /// </summary>
+    private static Dictionary<string, ChoiceType> Listed(GameTables tables)
+    {
+        var listed = new Dictionary<string, ChoiceType>(StringComparer.Ordinal);
+        foreach (var kind in Enum.GetValues<Kind>())
+        {
+            var types = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var row in tables.Meta(kind))
+            {
+                types[row.Id] = Cell(row, "type");
+            }
+
+            foreach (var field in Fields.Of(tables, kind, null, listed))
+            {
+                var type = types[field.Id];
+                if (listed.ContainsKey(type) || tables.Choices(type) is not { } entries)
+                {
+                    continue;
+                }
+
+                var made = Choices.Make(
+                    type, field.Store, [.. entries.Select((entry, place) => entry with { Label = $"Value{place}" })], label => label);
+                listed[type] = made with
+                {
+                    Members = [.. made.Members.Zip(entries, (member, entry) => member with { Label = ChoiceLabel(tables, entry.Label) })],
+                };
+            }
+        }
+
+        return listed;
+    }
+
+    // World Editor's text for a value of a list: one can name another key (that of AGI is WESTRING_AGILITY), and has a mark for the
+    // key that chooses it, some after the text without it ("Air, &Air").
+    private static string ChoiceLabel(GameTables tables, string key)
+    {
+        var text = tables.Label(tables.Label(key));
+        var comma = text.IndexOf(", ", StringComparison.Ordinal);
+        var plain = comma > 0 && text.IndexOf('&', comma) > 0 ? text[..comma] : text.Replace("&", "", StringComparison.Ordinal);
+        return plain.StartsWith(KeyPrefix, StringComparison.Ordinal) ? "" : plain;
+    }
+
     private static KindData KindDataOf(
         GameTables tables,
         Kind kind,
@@ -131,13 +177,15 @@ internal static class Builder
             places.TryAdd(baseTable[place].Id, place);
         }
 
+        var texts = new SetTexts([.. fields.Where(field => Cell(meta[field.Id], "slk") == "Profile")]);
         var setRows = new Dictionary<string, Dictionary<string, ObjectRows>>(StringComparer.Ordinal);
         var result = new List<StandardObject>(objects.Count);
         for (var index = 0; index < objects.Count; index++)
         {
             var obj = objects[index];
             var rows = PrimaryRows(tables, kind, obj, baseRows, setRows);
-            var standard = Object(tables, kind, obj, rows, infoOf, unitUi.GetValueOrDefault(obj.Id));
+            var standard = WithSetTexts(
+                Object(tables, kind, obj, rows, infoOf, unitUi.GetValueOrDefault(obj.Id)), obj, kind, infoOf, texts, rows, levelField);
             result.Add(standard with { Row = places.TryGetValue(obj.Id, out var place) ? place : baseTable.Count + index });
         }
 
@@ -178,7 +226,7 @@ internal static class Builder
             ForBuilding: field.ForBuilding,
             Min: field.Rules.Min,
             Max: field.Rules.Max,
-            MaxLength: field.Rules.MaxLength ?? TextSize(Cell(meta, "maxVal"), label),
+            MaxLength: field.Rules.MaxLength ?? TextSize(meta),
             MaxEntries: field.Rules.MaxEntries,
             Required: field.Rules.Required,
             NoNegative: field.Rules.NoNegative,
@@ -253,6 +301,72 @@ internal static class Builder
             Version: Clean(Read(rows, "version")) ?? "",
             Own: obj.Own);
         return standard with { Modes = Modes(obj, standard, kind, infos) };
+    }
+
+    /// <summary>
+    /// The object with what each set says otherwise than the base tables: the values of its own tables, the texts that the common
+    /// files have for it (<see cref="SetTexts"/>), and which of its values differ between the graphics modes.
+    /// </summary>
+    private static StandardObject WithSetTexts(
+        StandardObject standard,
+        MoonwellObject obj,
+        Kind kind,
+        Dictionary<string, FieldInfo> infos,
+        SetTexts texts,
+        ObjectRows rows,
+        string? levelField)
+    {
+        var sets = obj.Sets.ToDictionary(set => set.Key, set => new Dictionary<string, string>(set.Value, StringComparer.Ordinal));
+        var ofTexts = texts.Of(rows, KindData.Levels(levelField, standard));
+        if (ofTexts.ContainsKey(StandardObject.MeleeFrozenThrone))
+        {
+            sets[StandardObject.MeleeFrozenThrone] = [];
+        }
+
+        var setModes = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<GraphicsMode, string>>>(StringComparer.Ordinal);
+        foreach (var (set, values) in sets)
+        {
+            // Moonwell says which values of a set differ by mode, but not how: they are the base tables' then. One that the set has
+            // for itself is the same in every mode.
+            var listed = obj.SetModes.GetValueOrDefault(set);
+            var modes = standard.Modes
+                .Where(mode => listed?.Contains(mode.Key) != false && !values.ContainsKey(mode.Key))
+                .ToDictionary(StringComparer.Ordinal);
+            foreach (var (key, byMode) in ofTexts.GetValueOrDefault(set) ?? [])
+            {
+                if (!KindData.Applies(kind, infos[key.Split(':')[0]], standard))
+                {
+                    continue;
+                }
+
+                var value = byMode[GraphicsMode.De];
+                if (value == standard.Values.GetValueOrDefault(key, ""))
+                {
+                    values.Remove(key);
+                }
+                else
+                {
+                    values[key] = value;
+                }
+
+                modes.Remove(key);
+                if (byMode.Values.Distinct().Count() > 1)
+                {
+                    modes[key] = byMode;
+                }
+            }
+
+            if (modes.Count != standard.Modes.Count || modes.Any(mode => standard.Modes.GetValueOrDefault(mode.Key) != mode.Value))
+            {
+                setModes[set] = modes;
+            }
+        }
+
+        return standard with
+        {
+            Sets = sets.ToDictionary(set => set.Key, IReadOnlyDictionary<string, string> (set) => set.Value, StringComparer.Ordinal),
+            SetModes = setModes,
+        };
     }
 
     // World Editor shows a campaign hero by its proper name (Haah, the High Elf Archmage, as Kelen the Seeker).
@@ -438,10 +552,12 @@ internal static class Builder
     /// The most characters World Editor's box takes for a tooltip, whose metadata names a text size: 2048 for a tooltip
     /// (<c>TTDesc</c>: Basic, Revive, Awaken, Normal, Turn Off, Learn), 8191 for an extended one (<c>TTUber</c>)
     /// (measured there, 2026-10-29). Null for any other field: other texts of <c>TTDesc</c> (a model file, a description) and a
-    /// name's <c>TTName</c> were not measured.
+    /// name's <c>TTName</c> were not measured. A tooltip is told by its column (<c>Tip</c>, <c>Revivetip</c>), as its label is in the
+    /// language of the game.
     /// </summary>
-    private static int? TextSize(string maxVal, string label) =>
-        !label.StartsWith("Tooltip", StringComparison.Ordinal) ? null : maxVal switch
+    private static int? TextSize(MetaRow meta) =>
+        Cell(meta, "type") != "string" || !Cell(meta, "field").EndsWith("tip", StringComparison.OrdinalIgnoreCase) ? null
+        : Cell(meta, "maxVal") switch
         {
             "TTDesc" => 2048,
             "TTUber" => 8191,
