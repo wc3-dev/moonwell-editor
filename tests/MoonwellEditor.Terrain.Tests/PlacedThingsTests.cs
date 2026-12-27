@@ -80,6 +80,22 @@ public sealed class PlacedThingsTests
     }
 
     [Theory]
+    [InlineData(100, 4)]
+    [InlineData(0, 8)]
+    public void A_bridge_without_life_lies_in_the_pathing_with_the_texture_of_a_broken_one(byte life, int cells)
+    {
+        using var made = SmallGame.Map();
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [
+            new NewValue("bwal", 0, "1"),
+            new NewValue("bptx", 0, @"PathTextures\4x4Default.tga"),
+            new NewValue("bptd", 0, @"PathTextures\8x8Default.tga")]);
+        var bridge = Tree(1024, 1024);
+        bridge.Life = life;
+
+        Assert.Equal(cells, new PlacedStamps(made.Terrain.State.LooksIn(GraphicsMode.Sd)).Of(bridge)!.Picture.Width);
+    }
+
+    [Theory]
     [InlineData(ThingKind.Destructable, "LTlt", 2048, 2240)] // two trees
     [InlineData(ThingKind.Doodad, "ZPlp", 2048)] // a doodad of 8 by 6 cells
     public void Four_quarter_turns_bring_things_back(ThingKind kind, string type, params int[] places)
