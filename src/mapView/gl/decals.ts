@@ -286,6 +286,8 @@ export class DecalLayer {
     // Over the ground, whose triangles these are.
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -1);
+    // The water has no underside for them to lie on.
+    if (this.water) gl.enable(gl.CULL_FACE);
     for (const { picture, vao, count } of this.laid) {
       const textures = this.loaded.get(picture);
       if (!textures?.picture) continue;
@@ -297,6 +299,7 @@ export class DecalLayer {
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, count);
     }
+    gl.disable(gl.CULL_FACE);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.depthMask(true);
     gl.disable(gl.BLEND);

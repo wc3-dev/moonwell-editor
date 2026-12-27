@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { WaterLook } from "../../bridge/index.ts";
 import { wholeOf } from "../terrain.ts";
 import { glslFunction } from "./testing.ts";
-import { surfaceOf, waterFragment, waterFramePaths } from "./water.ts";
+import {
+  farFirst,
+  surfaceOf,
+  tilesOf,
+  waterBlocks,
+  waterFragment,
+  waterFramePaths,
+} from "./water.ts";
 
 const look: WaterLook = {
   texture: "ReplaceableTextures\\Water\\Water",
@@ -33,6 +40,37 @@ describe("surfaceOf", () => {
     terrain.water.fill(7);
     surfaceOf(terrain, { left: 1, bottom: 1, right: 2, top: 1 }, corners);
     expect(Array.from(corners)).toEqual([10, 1, 20, 0, 0, 0, 40, 1, 7, 0, 7, 0]);
+  });
+});
+
+describe("waterBlocks", () => {
+  /** A map of `across` by `up` tiles, its bottom left corner at 0, with water on some of its tiles. */
+  const lake = (across: number, up: number, isWet: (column: number) => boolean) => ({
+    columns: across + 1,
+    left: 0,
+    bottom: 0,
+    tiles: Uint8Array.from({ length: across * up }, (_, tile) => (isWet(tile % across) ? 9 : 1)),
+  });
+
+  it("has the tiles drawn by blocks of 4 by 4, row by row or from the farthest from the eye", () => {
+    // Six tiles by five: two blocks across, the right one cut off, and two up.
+    const blocks = waterBlocks(lake(6, 5, () => true));
+    const first = [0, 1, 2, 3, 6, 7, 8, 9, 12, 13, 14, 15, 18, 19, 20, 21];
+    const right = [4, 5, 10, 11, 16, 17, 22, 23];
+    const above = [24, 25, 26, 27];
+    const last = [28, 29];
+    const from = (x: number, y: number) => Array.from(tilesOf(farFirst(blocks, x, y)));
+    expect(Array.from(tilesOf(blocks))).toEqual([...first, ...right, ...above, ...last]);
+    expect(from(0, -500)).toEqual([...last, ...above, ...right, ...first]);
+    expect(from(2000, 1200)).toEqual([...first, ...above, ...right, ...last]);
+  });
+
+  it("leaves out the dry tiles and the blocks without a wet one", () => {
+    const blocks = waterBlocks(lake(12, 1, (column) => column === 1 || column > 9));
+    expect(blocks).toEqual([
+      { x: 256, y: 256, tiles: [1] },
+      { x: 1280, y: 256, tiles: [10, 11] },
+    ]);
   });
 });
 

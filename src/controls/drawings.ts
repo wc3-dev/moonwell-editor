@@ -1,9 +1,13 @@
 /** World Editor's small pictures, drawn anew in the theme's colours. The files in `drawings/` have the names of the game's. */
 import type { Kind } from "../bridge/index.ts";
 import Drawing from "./Drawing.svelte";
+import camera from "./drawings/Actions-Camera.svg?raw";
 import destructable from "./drawings/Actions-Destructibles.svg?raw";
 import item from "./drawings/Actions-Item.svg?raw";
+import playerGroup from "./drawings/Actions-PlayerGroup.svg?raw";
 import scripts from "./drawings/Actions-Quest.svg?raw";
+import region from "./drawings/Actions-Region.svg?raw";
+import area from "./drawings/Actions-UnitSelection.svg?raw";
 import campaign from "./drawings/Editor-Campaign.svg?raw";
 import triggers from "./drawings/Editor-Script.svg?raw";
 import terrain from "./drawings/Editor-Terrain.svg?raw";
@@ -34,9 +38,9 @@ const drawings = new Map(Object.entries(files).map(([path, svg]) => [nameOf(path
 export const drawingOf = (path: string): string | undefined => drawings.get(nameOf(path));
 
 const drawn =
-  (svg: string): Icon =>
+  (svg: string, plain = true): Icon =>
   (internals, { size }) =>
-    Drawing(internals, { svg, size, plain: true });
+    Drawing(internals, { svg, size, plain });
 
 /** World Editor's icon of each of its editors, in the colour of the text beside it. That of the scripts is its quests'. */
 export const editorIcons = {
@@ -61,4 +65,12 @@ export const kindIcons: Record<Kind, Icon> = {
   ability: drawn(ability),
   buff: drawn(buff),
   upgrade: drawn(upgrade),
+};
+
+/** Its icons of categories of functions that stand for something else on the map's page too: a start location has the players'. */
+export const mapIcons = {
+  area: drawn(area),
+  region: drawn(region),
+  camera: drawn(camera),
+  startLocation: drawn(playerGroup, false),
 };

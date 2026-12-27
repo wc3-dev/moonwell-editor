@@ -105,6 +105,11 @@
       "default": "mouse",
       "description": "What moves the camera over the map besides the right button, which looks around and flies with W, A, S and D: mouse is the middle button, which pans, and the wheel, which zooms; touchpad is two fingers, which pan, and zoom as they spread."
     },
+    "terrain.worldEditorCircle": {
+      "type": "boolean",
+      "default": false,
+      "description": "Have the round brush for the ground, cliffs and water cover what World Editor's does, with steps for an edge. When false it is a true circle."
+    },
     "objects.teamColor": {
       "enum": [
         "red",

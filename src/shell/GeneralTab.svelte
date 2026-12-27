@@ -18,6 +18,7 @@ const scales = settingsRules.scales.map((percent) => ({ of: percent, name: `${pe
 const chosen = <Name extends keyof typeof settings>(name: Name) =>
   standsIn(name) ? null : settings[name];
 const switches = [
+  { of: "worldEditorCircle", text: t("settings.worldEditorCircle") },
   { of: "showHidden", text: t("settings.showHidden") },
   { of: "confirm", text: t("settings.confirm") },
   { of: "alphaNotice", text: t("settings.alphaNotice") },

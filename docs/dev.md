@@ -345,6 +345,8 @@ thing (`Kit` is what they share):
 - **A brush tool stands for its opposite too** (`groundTools.ts`), so Raise is Lower with Ctrl, or with the switch on the shelf for
   who does not hold it (mdlsvensson, 2026-12-27). With Shift any tool for the ground's height smooths. What a stroke does is settled
   as the button goes down; the core knows only the tools themselves.
+- **There are two round brushes for the ground:** a true circle, and by a setting World Editor's (`Tools.brush`; mdlsvensson,
+  2026-12-27). The core has each by its name (`BrushShape`) and says which corners it covers; `brushOutline` draws the same.
 - **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
   Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between
@@ -605,7 +607,8 @@ The first level and the last are always drawn too, as Tab goes from one row's la
 ## Icons
 
 The page's icons are Lucide's, but for the pictures that those who come from World Editor know: its editors, its kinds of object
-and its categories of functions. Those are drawn anew. `controls/drawings/` has each as an SVG with the name of the game's file,
+and its categories of functions. Those are drawn anew, and stand for the tools and things of the map's page too where one fits
+(`mapIcons`). `controls/drawings/` has each as an SVG with the name of the game's file,
 and `Drawing.svelte` shows one. A buff has a drawing of its own, as World Editor has the ability's for it.
 
 - **A drawing is 16 units wide, as it shows in 16 pixels.** What it is of is solid, and a thin line is as thick as Lucide's and

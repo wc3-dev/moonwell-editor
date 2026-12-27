@@ -36,7 +36,7 @@ export class BrushHand implements Hand {
 
   get outlines() {
     const { tools } = this.#kit;
-    return tools.tool ? this.#around(tools, tools.tool) : [];
+    return tools.tool ? this.#around(tools.brush, tools.tool) : [];
   }
 
   /** What a brush covers where the mouse is. */

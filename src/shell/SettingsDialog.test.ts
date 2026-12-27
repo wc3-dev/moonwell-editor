@@ -50,6 +50,7 @@ describe("the general settings", () => {
       "Hold the right button to look around and fly with W, A, S and D. Slide two fingers to pan, and spread them to zoom.",
     );
     await fireEvent.click(dialog.getByRole("radio", { name: "120%" }));
+    await fireEvent.click(dialog.getByRole("checkbox", { name: /^Round terrain brush/ }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /^Ask before reloading/ }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /^Show the alpha notice/ }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /hidden objects/ }));
@@ -57,6 +58,7 @@ describe("the general settings", () => {
     expect(written("settings.json").at(-1)).toEqual({
       "game.graphicsMode": "sd",
       "terrain.cameraControls": "touchpad",
+      "terrain.worldEditorCircle": true,
       "appearance.uiScale": 120,
       "editor.confirm": false,
       "objects.showHidden": true,
