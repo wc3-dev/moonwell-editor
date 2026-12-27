@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { groundRules } from "../../bridge/index.ts";
+import { allLayers } from "../layers.ts";
 import { readTerrain } from "../terrain.ts";
 import { terrainBytes } from "../testing.ts";
 import { Corners } from "./flat.ts";
@@ -26,7 +27,7 @@ describe("addLoop", () => {
     const corners = new Corners();
     addLoop(
       corners,
-      terrain,
+      { terrain, layers: allLayers },
       [
         [0, 0],
         [512, 0],

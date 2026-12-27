@@ -10,7 +10,15 @@ import { rectangle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
 import { cellsOf, isOn, snapped, stoodAt } from "../limits.ts";
 import { marked } from "../room.ts";
-import { type Drag, type Hand, type Held, mostGhosts, type Point, type Press } from "./hand.ts";
+import {
+  type Drag,
+  type Hand,
+  type Held,
+  mostGhosts,
+  type Point,
+  type Press,
+  type Spot,
+} from "./hand.ts";
 
 const messages = part("terrain");
 
@@ -37,8 +45,9 @@ export class PasteHand implements Hand {
   /** What is pasted, and where its middle goes; null when it does not show. */
   get #placed(): { clip: ClipView; at: Point } | null {
     const { clip, drawn, mouse } = this.#kit;
-    if (!clip.pasted || !mouse.ground || !drawn.scene) return null;
-    return { clip: clip.pasted, at: middleOf(clip.pasted, mouse.ground, drawn.scene) };
+    const at = clip.pasted && pointFor(clip.pasted, mouse);
+    if (!clip.pasted || !at || !drawn.scene) return null;
+    return { clip: clip.pasted, at: middleOf(clip.pasted, at, drawn.scene) };
   }
 
   get ghosts(): PlacedThing[] {
@@ -62,9 +71,10 @@ export class PasteHand implements Hand {
     return [rectangle(sidesOf(placed.at, columns, rows))];
   }
 
-  press({ ground, shiftKey }: Press): Drag | null {
+  press(at: Press): Drag | null {
     const { pasted } = this.#kit.clip;
-    if (ground && pasted) void this.#paste(pasted, ground, shiftKey);
+    const point = pasted && pointFor(pasted, at);
+    if (point) void this.#paste(pasted, point, at.shiftKey);
     return null;
   }
 
@@ -82,6 +92,10 @@ export class PasteHand implements Hand {
     });
   }
 }
+
+/** Where the mouse has a copy: one with ground goes by its outline, which lies on the water, and things alone stand on the ground. */
+const pointFor = ({ columns }: ClipView, { ground, surface }: Spot): Point | null =>
+  columns > 0 ? surface : ground;
 
 /** Where the middle of a copy goes for the mouse at a point, as the core has it: with ground, the nearest that fits the corners. */
 export function middleOf({ columns, rows }: ClipView, [x, y]: Point, map: Corners): Point {

@@ -14,7 +14,7 @@ import {
   t,
 } from "../../controls/index.ts";
 import { iconAddress } from "../../lists/index.ts";
-import { addable, added, moved, type TypeList, takenOff, typesOf } from "./tilesetPlan.ts";
+import { addable, added, moved, type TypeList, takenOff, typesOf, usesIn } from "./tilesetPlan.ts";
 
 type Props = {
   view: TilesetView;
@@ -30,7 +30,7 @@ let { view, plan, list, most, onset }: Props = $props();
 const isTiles = $derived(list === "tiles");
 const types = $derived(typesOf(view, list));
 const ids = $derived(plan[list]);
-const corners = $derived(new Map(view[list].map((use) => [use.id, use.corners])));
+const corners = $derived(usesIn(view, list));
 const add = $derived(isTiles ? t("terrain.tileset.addTile") : t("terrain.tileset.addCliff"));
 </script>
 

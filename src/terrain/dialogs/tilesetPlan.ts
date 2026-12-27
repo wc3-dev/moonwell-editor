@@ -8,12 +8,19 @@ export type TypeList = "tiles" | "cliffs";
 /** Where a plan keeps what the ground gets for a type that is taken off a list. */
 const replacements = { tiles: "replaceTiles", cliffs: "replaceCliffs" } as const;
 
-/** The plan that changes nothing. */
-export function planOf({ tileset, tiles, cliffs }: TilesetView): TilesetPlan {
+/** The types in one of the map's lists, by their ids, each with how many corners have it. A map can list one twice. */
+export function usesIn(view: Pick<TilesetView, TypeList>, list: TypeList): Map<string, number> {
+  const uses = new Map<string, number>();
+  for (const { id, corners } of view[list]) uses.set(id, (uses.get(id) ?? 0) + corners);
+  return uses;
+}
+
+/** The plan that changes nothing, but that it lists each type once, as the core will. */
+export function planOf(view: TilesetView): TilesetPlan {
   return {
-    tileset,
-    tiles: tiles.map(({ id }) => id),
-    cliffs: cliffs.map(({ id }) => id),
+    tileset: view.tileset,
+    tiles: [...usesIn(view, "tiles").keys()],
+    cliffs: [...usesIn(view, "cliffs").keys()],
     replaceTiles: {},
     replaceCliffs: {},
   };
@@ -69,9 +76,9 @@ export function replaced(plan: TilesetPlan, list: TypeList, id: string, by: stri
 
 /** What the ground gets for the types taken off that some of it has. */
 export function replacementsIn(plan: TilesetPlan, list: TypeList, view: TilesetView) {
-  const used = view[list].filter(({ corners }) => corners > 0).map(({ id }) => id);
+  const uses = usesIn(view, list);
   return Object.entries(plan[replacements[list]])
-    .filter(([from]) => used.includes(from) && !plan[list].includes(from))
+    .filter(([from]) => uses.get(from) && !plan[list].includes(from))
     .map(([from, to]) => ({ from, to }));
 }
 

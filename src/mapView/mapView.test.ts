@@ -229,6 +229,13 @@ describe("the camera", () => {
       expect([view.aloft, view.camera.pitch > 0.5]).toEqual([false, true]);
     });
 
+    it("is in the air when it looks at what is in front of the map", () => {
+      view.show("A", flat(), ground, []);
+      view.limited = false;
+      view.fly({ x: 256, y: -700, z: 0, distance: 424, yaw: 0, pitch: Math.PI / 4 });
+      expect(view.aloft).toBe(true);
+    });
+
     it("stays over the ground, and within reach of the map", () => {
       view.show(
         "A",
@@ -569,6 +576,28 @@ describe("what is under the mouse", () => {
     expect(place(x, y, z)?.map((each) => Math.round(each))).toEqual([140, 80]);
     // Behind the camera, which looks north from the south.
     expect(place(256, -9000, 0)).toBeNull();
+  });
+
+  it.each([0, 38.4, 166.4])("is a region where its border shows on water %d deep", (deep) => {
+    const harbour = regionMark({ left: 128, bottom: 128, right: 384, top: 384 });
+    const bed = terrainBytes(
+      5,
+      5,
+      () => -deep,
+      () => 0,
+    );
+    view.show("A", flat({ regions: [harbour] }), bed, []);
+    Object.defineProperties(view.canvas, {
+      clientWidth: { value: 300 },
+      clientHeight: { value: 150 },
+    });
+    // The middle of its upper border, as it is painted on the water.
+    const [clientX = 0, clientY = 0] = view.onCanvas()(256, 376, 0) ?? [];
+    expect(view.under({ clientX, clientY })?.region).toBe(harbour);
+    // Without the water it is painted on the bed.
+    view.layers = { ...allLayers, water: false };
+    const [x = 0, y = 0] = view.onCanvas()(256, 376, -deep) ?? [];
+    expect(view.under({ clientX: x, clientY: y })?.region).toBe(harbour);
   });
 
   it("is no region or camera that does not show", () => {

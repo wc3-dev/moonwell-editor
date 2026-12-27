@@ -27,9 +27,12 @@ const cuts = $derived(
   bounds !== null && Math.min(bounds.addLeft, bounds.addRight, bounds.addBottom, bounds.addTop) < 0,
 );
 
-/** What the width is to the height when that was locked: the map's own to begin with. Null while it is not. */
-// svelte-ignore state_referenced_locally
-let ratio = $state(size && size.across / size.up);
+/** What the width was to the height when the user locked that; null once they unlocked it, and undefined until they do either. */
+let locked = $state<number | null>();
+/** What the width stays to the height: the map's own to begin with. Null for anything. */
+const ratio = $derived(
+  locked === undefined && scene ? (scene.columns - 1) / (scene.rows - 1) : (locked ?? null),
+);
 
 const margins = [
   { name: t("terrain.edge.left"), side: "left" },
@@ -49,6 +52,7 @@ async function apply(): Promise<void> {
 <EditDialog
   title={t("terrain.bounds.title")}
   {asking}
+  problem={drawn.ready ? "" : drawn.problem}
   action={{ name: t("terrain.apply"), ready: bounds !== null, run: apply }}
   large
   {onclose}
@@ -83,7 +87,7 @@ async function apply(): Promise<void> {
               pressed={ratio !== null}
               size={15}
               class="rounded-ui p-1.5"
-              onclick={() => (ratio = ratio === null ? size.across / size.up : null)}
+              onclick={() => (locked = ratio === null ? size.across / size.up : null)}
             />
           </div>
         </Section>
@@ -107,7 +111,9 @@ async function apply(): Promise<void> {
         <p class="mt-auto mb-0 text-faint">{t("terrain.bounds.hint", steps)}</p>
       </div>
     </div>
-  {:else}
+  {:else if drawn.ready}
     <p class="m-0">{t("terrain.bounds.none")}</p>
+  {:else if !drawn.problem}
+    <p class="m-0">{t("terrain.loading")}</p>
   {/if}
 </EditDialog>

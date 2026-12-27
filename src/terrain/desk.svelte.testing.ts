@@ -157,6 +157,7 @@ export async function openTerrain(given: Given = {}) {
   const { view } = editor;
   const under = { number: 0 };
   view.groundUnder = ({ clientX, clientY }) => [clientX, clientY, 0];
+  view.surfaceUnder = (at) => view.groundUnder(at);
   view.under = ({ clientX, clientY }) => ({
     thing: view.things.get(under.number) ?? null,
     camera: null,

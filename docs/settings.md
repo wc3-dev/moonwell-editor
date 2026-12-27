@@ -163,8 +163,8 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `Shift` and the wheel, with a brush     | Makes the brush larger or smaller                                                  |
 | `Ctrl` and the wheel, with a brush      | Makes the brush stronger or weaker; not on a touchpad                              |
 | `Ctrl` and a click, with Place          | Takes the type of the thing there, to place more of it                             |
-| `Ctrl` and the wheel, with Place        | Turns what the next click places by 15 degrees                                     |
-| `Ctrl` and the wheel, while pasting     | Turns what is pasted by a quarter                                                  |
+| `Ctrl` and the wheel, with Place        | Turns what the next click places by 15 degrees; not on a touchpad                  |
+| `Ctrl` and the wheel, while pasting     | Turns what is pasted by a quarter; not on a touchpad                               |
 | `Shift` and a click, while pasting      | Puts it down, and goes on pasting                                                  |
 | Double click                            | Goes to the values of what is chosen                                               |
 | Arrows                                  | Move what is chosen by half a tile, else pan                                       |

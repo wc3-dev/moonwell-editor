@@ -190,6 +190,60 @@ describe("the contents", () => {
     expect(rows()[1]).toEqual(["Knight", "2"]);
   });
 
+  const six = [1, 2, 3, 4, 5, 6].map((number) => footman({ number, x: number * 10 }));
+
+  it("stay where they are when a heading is folded, and go to what is chosen on the map", async () => {
+    desk = await openTerrain({ things: [...six, footman({ number: 7, ...knight })] });
+    showAreas(desk);
+    flushSync();
+    const tree = contents().getByRole("tree");
+    // Three lines show.
+    Object.defineProperty(tree, "clientHeight", { value: 66 });
+    const choose = (number: number) => {
+      desk.editor.chosen.choose([number]);
+      flushSync();
+    };
+    choose(1);
+    tree.scrollTop = 110;
+    await fireEvent.click(row(/^Regions/));
+    flushSync();
+    expect(tree.scrollTop).toBe(110);
+    // An edit of what is chosen changes nothing of that.
+    await desk.changed({ things: [footman({ number: 1, x: 640 })] });
+    expect(tree.scrollTop).toBe(110);
+    choose(7);
+    expect(tree.scrollTop).toBeLessThan(110);
+  });
+
+  it("go on with Shift from the line that was clicked last", async () => {
+    desk = await openTerrain({ things: six });
+    showAreas(desk);
+    const { chosen, contents: list } = desk.editor;
+    const type = list.lines.find(({ key }) => key === "unit hfoo");
+    if (type) list.toggle(type);
+    flushSync();
+    // Under "Units" and "Footman".
+    const line = (at: number) => contents().getAllByRole("treeitem")[at + 1] as Element;
+    await fireEvent.click(line(1));
+    await fireEvent.click(line(4), { ctrlKey: true });
+    await fireEvent.click(line(4), { ctrlKey: true });
+    await fireEvent.click(line(6), { shiftKey: true });
+    expect(chosen.numbers).toEqual([4, 5, 6]);
+  });
+
+  it("have every heading open while they are filtered, and as it was after that", async () => {
+    const { contents: list } = await open();
+    const isOpen = () => row(/^Units/).getAttribute("aria-expanded");
+    list.filter = "foot";
+    flushSync();
+    await fireEvent.click(row(/^Units/));
+    flushSync();
+    expect(isOpen()).toBe("true");
+    list.filter = "";
+    flushSync();
+    expect(isOpen()).toBe("true");
+  });
+
   it("have the menu of the things on the map", async () => {
     const editor = await open();
     await fireEvent.contextMenu(row(/^Knight/));

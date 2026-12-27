@@ -129,10 +129,11 @@ export class MapContents {
     this.asked = of;
   }
 
-  /** Opens or closes a heading or a type. */
+  /** Opens or closes a heading or a type. All headings are open while something is sought for. */
   toggle(line: Line): void {
-    if (line.what === "heading") this.#closed = switched(this.#closed, line.of);
-    else if (line.what === "type") this.#open = switched(this.#open, line.key);
+    if (line.what === "heading") {
+      if (this.#sought === "") this.#closed = switched(this.#closed, line.of);
+    } else if (line.what === "type") this.#open = switched(this.#open, line.key);
   }
 
   /** The line that stands for a thing on the map: its own, or while that is closed its type's or its kind's; -1 for none. */

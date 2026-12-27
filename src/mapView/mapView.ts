@@ -522,12 +522,14 @@ export class MapView {
     const [px, py] = this.#pixel(at);
     const number = this.#renderer.pickAt(this.#camera, canvas.width, canvas.height, px, py);
     const ground = this.groundUnder(at);
-    const [x, y] = ground ?? [];
-    const on = x !== undefined && y !== undefined;
+    const surface = this.surfaceUnder(at);
     return {
       thing: things.get(number) ?? null,
-      camera: on && layers.cameras ? cameraAt(scene.cameras, x, y, cameraReach) : null,
-      region: on && layers.regions ? regionAt(scene.regions, x, y) : null,
+      camera:
+        ground && layers.cameras
+          ? cameraAt(scene.cameras, ground[0], ground[1], cameraReach)
+          : null,
+      region: surface && layers.regions ? regionAt(scene.regions, surface[0], surface[1]) : null,
       ground,
     };
   }
@@ -537,6 +539,14 @@ export class MapView {
     if (!this.#shown) return null;
     const { origin, direction } = this.ray(at);
     return groundPoint(this.#shown.terrain, origin, direction);
+  }
+
+  /** The same of what shows: the ground, or the water over it where that shows. */
+  surfaceUnder(at: At): [x: number, y: number, z: number] | null {
+    const shown = this.#shown;
+    if (!shown) return null;
+    const { origin, direction } = this.ray(at);
+    return groundPoint(shown.terrain, origin, direction, (x, y) => heightAt(shown, x, y));
   }
 
   /** The line of sight through a point of the page. */

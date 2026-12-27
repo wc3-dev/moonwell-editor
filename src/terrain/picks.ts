@@ -28,8 +28,9 @@ export class Picks {
   }
 
   regions(numbers: readonly number[]): void {
-    const { chosen } = this.#editor;
+    const { chosen, clip } = this.#editor;
     const [number] = numbers;
+    clip.stop();
     if (number === undefined) chosen.mark = null;
     else this.mark({ kind: "region", number });
     if (numbers.length > 1) chosen.chooseRegions(numbers);
@@ -37,10 +38,11 @@ export class Picks {
 
   /** A region or a camera. */
   mark(mark: Mark): void {
-    const { chosen, layers, tools } = this.#editor;
+    const { chosen, clip, showMarks, tools } = this.#editor;
     const group = mark.kind === "region" ? "regions" : "cameras";
     if (tools.group !== group && !tools.selects) this.#editor.use(group);
-    if (!layers[group]) this.#editor.layers = { ...layers, [group]: true };
+    clip.stop();
+    showMarks(mark.kind);
     chosen.mark = mark;
   }
 

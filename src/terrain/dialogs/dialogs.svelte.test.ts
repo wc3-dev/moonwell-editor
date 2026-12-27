@@ -290,3 +290,63 @@ describe("the whole ground", () => {
     await waitFor(() => expect(move().disabled).toBe(false));
   });
 });
+
+describe("a map that lists a tile twice", () => {
+  const twice = { ...tileset, tiles: [...tileset.tiles, { id: "Ldrt", corners: 2 }] };
+  const answers = { "terrain.tileset": () => answered(twice) };
+
+  it("has it once in Modify Tileset, with the corners of both", async () => {
+    await open("tileset", { answers });
+    await screen.findByText("Dirt Cliff");
+    const [first, ...others] = screen.getAllByRole("listitem").map((each) => each.textContent);
+    expect(first?.trim().replace(/\s+/g, " ")).toBe("Dirt 7");
+    expect(others).toHaveLength(3);
+  });
+
+  it("has it once in Find and Replace", async () => {
+    await open("findReplace", { answers });
+    await screen.findByText("Dirt · 7 corners");
+  });
+});
+
+describe("the map's size, while the map is read", () => {
+  it("is not said to be unknown, and has its ratio locked then", async () => {
+    desk = await openTerrain({ scene: { bounds } });
+    desk.openAnother();
+    desk.editor.dialog = "bounds";
+    render(Dialogs, { editor: desk.editor, lists: desk.lists });
+    await screen.findByRole("dialog");
+    expect(screen.queryByText(/has no info file/)).toBeNull();
+    screen.getByText("Drawing the map…");
+    const lock = await screen.findByRole("button", { name: "Keep the ratio of width to height" });
+    expect(lock.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("is said to be unknown once the map is there without it", async () => {
+    await open("bounds");
+    screen.getByText(/has no info file/);
+  });
+});
+
+describe("a dialog that is closed while its edit runs", () => {
+  it.each(["heights", "bounds"] as const)("leaves %s alone that is open by then", async (next) => {
+    await open("bounds", { scene: { bounds } });
+    await type("Width", "64");
+    await fireEvent.blur(box("Width"));
+    // The map takes its time to be drawn.
+    let drawn = () => {};
+    vi.spyOn(desk.editor.drawn, "caughtUp").mockReturnValue(
+      new Promise((done) => {
+        drawn = done;
+      }),
+    );
+    await press("Apply");
+    await press("Cancel");
+    flushSync();
+    desk.editor.dialog = next;
+    flushSync();
+    drawn();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(desk.editor.dialog).toBe(next);
+  });
+});
