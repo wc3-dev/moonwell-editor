@@ -37,11 +37,12 @@ import { ModelKit } from "./modelKit.ts";
 import { type Files, loadModel } from "./modelStore.ts";
 import { ModelLayer, type Part } from "./models.ts";
 import { Occlusion } from "./occlusion.ts";
-import { gridSpacing, type Overlay, PathingTexture, pathingMask } from "./overlay.ts";
+import { gridSpacing, type Overlay, PathingTexture, paints, pathingMask } from "./overlay.ts";
+import { OverlayPass } from "./overlayPass.ts";
 import { PickPass } from "./pickPass.ts";
 import { pictureOf, pictureView } from "./picture.ts";
 import { paintOf, RegionTextures } from "./regions.ts";
-import { ShadowMap, shadowReach, sunView } from "./shadows.ts";
+import { ShadowMap, shadowMiddle, shadowReach, sunView } from "./shadows.ts";
 import { Target } from "./target.ts";
 import { WaterLayer } from "./water.ts";
 
@@ -118,6 +119,8 @@ export class MapRenderer {
   private readonly occlusion: Occlusion | null;
   /** The fog over what is solid; null in Classic, where each surface has it in its own shader. */
   private readonly fogPass: FogPass | null;
+  /** What paints the regions, the pathing and the grid over the ground and the cliffs then; null in Classic, where they do. */
+  private readonly overlayPass: OverlayPass | null;
   /** What the layers above wait for. */
   private readonly textures: LayerTextures;
   private stopped = false;
@@ -151,6 +154,7 @@ export class MapRenderer {
     this.target = new Target(gl, pbr);
     this.occlusion = pbr ? new Occlusion(gl) : null;
     this.fogPass = pbr ? new FogPass(gl) : null;
+    this.overlayPass = pbr ? new OverlayPass(gl) : null;
     this.mirrored = pbr ? mirroredTable(gl) : null;
     this.lights = new Lights(
       gl,
@@ -161,7 +165,7 @@ export class MapRenderer {
     );
 
     this.ground = new GroundLayer(gl, land, scene.textures, pbr);
-    this.water = new WaterLayer(gl, land, scene.water);
+    this.water = new WaterLayer(gl, land, scene.water, pbr);
     this.marks = new MarksLayer(gl);
     const classic = (path: string, pose: Pose) => loadModel(asks, path, pose, "sd", true);
     this.circles = new ChosenCircles(
@@ -316,20 +320,29 @@ export class MapRenderer {
     const { surface, onUnits } = this.lightsFor({ fog: this.pbr ? null : fog, eye: from, shadow });
 
     target.begin(width, height, around);
-    if (layers.terrain) this.drawTerrain(matrix, surface);
+    const { overlay } = surface;
+    const paint = this.pbr && layers.terrain && overlay && paints(overlay) ? overlay : null;
+    if (paint) target.paintable(true);
+    if (layers.terrain)
+      this.drawTerrain(matrix, this.pbr ? { ...surface, overlay: null } : surface);
+    if (paint) target.paintable(false);
     things.draw(matrix, onUnits, ["solid"], this.shows, target.faces);
+    if (paint) target.paintable(null);
     target.faces(false);
-    const behind = this.pbr && (layers.lighting || fog || this.wet) ? target : null;
+    const behind = this.pbr && (layers.lighting || fog || this.wet || paint) ? target : null;
     behind?.copyShape();
     if (behind && layers.lighting) this.occlusion?.draw(matrix, behind);
-    this.marks.draw(matrix, layers);
-    if (this.wet) behind?.copyColor();
+    if (this.wet || paint) behind?.copyColor();
     if (behind && fog) this.fogPass?.draw(matrix, behind, fog);
+    if (behind && paint) this.overlayPass?.draw(matrix, behind, fog, paint);
+    // What the editor draws is over the fog.
+    this.marks.draw(matrix, layers);
     if (layers.water) this.drawWater(matrix, { ...surface, fog, wireframe: false }, behind);
     this.circles.draw(matrix);
     things.draw(matrix, { ...onUnits, fog: onBlended(fog) }, ["blended"], this.shows);
-    this.drawFaint([helpers], strengths.helpers, matrix, onUnits, this.shows);
-    this.drawFaint([ghosts, ghostHelpers], strengths.ghosts, matrix, onUnits);
+    const faint = { ...onUnits, fog };
+    this.drawFaint([helpers], strengths.helpers, matrix, faint, this.shows);
+    this.drawFaint([ghosts, ghostHelpers], strengths.ghosts, matrix, faint);
     target.show();
     this.rest();
   }
@@ -416,8 +429,9 @@ export class MapRenderer {
    * The whole map from straight above, `size` by `size` pixels, north up and letterboxed in black: ground, cliffs,
    * water, doodads and destructables, whatever the layers show or the user hides, but nothing that World Editor alone would. It is noon on it,
    * whatever hour the view shows. It draws what has loaded so far, and casts no shadows.
+   * Null when the graphics card is lost meanwhile.
    */
-  async picture(size: number): Promise<ImageData> {
+  async picture(size: number): Promise<ImageData | null> {
     const { gl } = this;
     const view = pictureView(edgesOf(this.shown.terrain), size);
     this.things.camera = fromAbove;
@@ -444,7 +458,8 @@ export class MapRenderer {
     const pixels = target.pixels();
     target.dispose();
     this.rest();
-    return pictureOf(await pixels, size);
+    const drawn = await pixels;
+    return drawn && pictureOf(drawn, size);
   }
 
   /**
@@ -479,6 +494,7 @@ export class MapRenderer {
       this.target,
       this.occlusion,
       this.fogPass,
+      this.overlayPass,
       this.ground,
       this.water,
       this.terrainModels,
@@ -596,15 +612,15 @@ export class MapRenderer {
     return { texture: this.noShadow.texture, matrix: mat4.create(), on: false };
   }
 
-  // The sun's view of the ground, cliffs and models around the camera's target, into the shadow map, which the frame's
+  // The sun's view of the ground, cliffs and models around what the camera looks at, into the shadow map, which the frame's
   // lights then read.
   private drawShadows(view: View): Shadow {
     const { layers } = this.shown;
     const map = this.shadowMap;
     if (!map || !layers.shadows || !layers.lighting) return this.noSun();
-    const target: [number, number, number] = [view.x, view.y, view.z];
     // All shadows fall by the units' light, the ground's own too, which Reforged turns another way (seen in 3.0.1).
-    const matrix = sunView(target, this.lights.now.units.toward, shadowReach(view.distance));
+    const { toward } = this.lights.now.units;
+    const matrix = sunView(shadowMiddle(view), toward, shadowReach(view));
     map.begin();
     if (layers.terrain) {
       this.ground.cast(matrix);

@@ -85,7 +85,7 @@ describe("what is shown before it is placed", () => {
 
   it("is as large as the core draws it, within what its type allows", () => {
     const scales = (least: number, most: number, own = 1) =>
-      typeOf({ scales: { least, most, own } }, { scaleX: Math.max(least, 1) * own });
+      typeOf({ scales: { least, most, own, classic: own } }, { scaleX: Math.max(least, 1) * own });
     const set = { scaling: "set", scale: 3 } as const;
     // A fence that has one size, a lily pad, one drawn at half its size, and a tree, whose scale is its file's.
     const fence = { ...scales(1.2, 1.2), leastScale: 1.2, mostScale: 1.2 };

@@ -1,8 +1,9 @@
 /**
- * The grid, the regions and the pathing over the surfaces: the ground's, the cliffs' and the water's shaders paint them by where
- * each pixel is on the map, so they follow the ground through every edit with nothing to build, however large the map
- * is. Painting every surface the same, with the same strength, comes out as one sheet laid over the blended picture:
- * through the ground's texture passes and the water over it alike.
+ * The grid, the regions and the pathing over the surfaces: shaders paint them by where each pixel is on the map, so they follow
+ * the ground through every edit with nothing to build, however large the map is. In Classic each surface's own does.
+ * Painting every one the same, with the same strength, comes out as one sheet laid over the blended picture: through the
+ * ground's texture passes and the water over it alike. In HD and Definitive Edition the water covers what is behind it, and
+ * the fog comes after what is solid, so only the water paints them itself, and a pass does over the rest (overlayPass.ts).
  */
 import { groundRules, pathingRules } from "../../bridge/index.ts";
 import type { GridSize, PathingView } from "../layers.ts";
@@ -95,8 +96,13 @@ export class PathingTexture {
   }
 }
 
+/** Whether it paints anything at all. */
+export const paints = ({ grid, mask, regions }: Overlay): boolean =>
+  grid > 0 || regions !== null || mask.some((bits) => bits !== 0);
+
 /**
- * `vec3 overlaid(vec3 rgb, vec3 world)`. The grid's lines are a pixel wide, a tile's and the large grid's stronger; lines that
+ * `vec3 overlaid(vec3 rgb, vec3 world)`: a colour with all that is painted over it where it is on the map; `overlaidAlong` the same
+ * for one whose place goes so far from a pixel to the one on its right, and to the one above it. The grid's lines are a pixel wide, a tile's and the large grid's stronger; lines that
  * would stand closer than a few pixels fade out, and a cliff's upright faces take none (they would fill with one).
  */
 export const overlayGlsl = `
@@ -118,24 +124,27 @@ uvec4 cellAt(usampler2D cells, vec2 at) {
   return texelFetch(cells, clamp(cell, ivec2(0), textureSize(cells, 0) - 1), 0);
 }
 ${regionsGlsl}
-vec3 overlaid(vec3 rgb, vec3 world) {
+vec3 overlaidAlong(vec3 rgb, vec3 world, vec3 right, vec3 up) {
   vec2 at = world.xy - overlayOrigin;
-  if (regionsShown) rgb = withRegions(rgb, cellAt(regionCells, at), at);
+  if (regionsShown) rgb = withRegions(rgb, cellAt(regionCells, at), at, right.xy, up.xy);
   if (pathingBits != uvec3(0u)) {
     vec3 paint = vec3(notEqual(uvec3(cellAt(pathing, at).r) & pathingBits, uvec3(0u)));
     if (paint != vec3(0.0)) rgb = mix(rgb, paint, 0.5);
   }
   if (gridEvery > 0.0) {
-    vec2 pixel = max(fwidth(at), vec2(1e-4));
+    vec2 pixel = max(abs(right.xy) + abs(up.xy), vec2(1e-4));
     const float tile = ${tileSize}.0;
     const float large = ${large}.0;
     float line = gridLine(at, pixel, gridEvery) * (gridEvery < tile ? 0.3 : gridEvery < large ? 0.45 : 0.75);
     if (gridEvery < tile) line = max(line, gridLine(at, pixel, tile) * 0.55);
     if (gridEvery < large) line = max(line, gridLine(at, pixel, large) * 0.75);
-    vec3 face = cross(dFdx(world), dFdy(world));
+    vec3 face = cross(right, up);
     if (abs(face.z) > 0.25 * length(face)) rgb = mix(rgb, gridColor, line);
   }
   return rgb;
+}
+vec3 overlaid(vec3 rgb, vec3 world) {
+  return overlaidAlong(rgb, world, dFdx(world), dFdy(world));
 }`;
 
 /** Sets `overlayGlsl`'s uniforms on the program in use; null paints nothing. */

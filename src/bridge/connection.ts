@@ -29,6 +29,34 @@ export function toApp(webview: WebView): Connection {
   };
 }
 
+/** How many files a browser is asked for at once: it refuses more after some thousands that wait, as a map can have. */
+const most = 64;
+
+/**
+ * Has no more than `most` of what it is given run at once; of what waits, what is for first comes first, and what is for later once
+ * nothing else does.
+ */
+function inTurns(): <T>(run: () => Promise<T>, turn: When["turn"]) => Promise<T> {
+  const waiting: Record<"first" | "next" | "later", (() => void)[]> = {
+    first: [],
+    next: [],
+    later: [],
+  };
+  let running = 0;
+  return async (run, turn = undefined) => {
+    if (running < most) running++;
+    // It takes the place of the one that is done.
+    else await new Promise<void>((go) => waiting[turn ?? "next"].push(go));
+    try {
+      return await run();
+    } finally {
+      const next = waiting.first.shift() ?? waiting.next.shift() ?? waiting.later.shift();
+      if (next) next();
+      else running--;
+    }
+  };
+}
+
 /** The way from a browser to the core's development host, which listens at `host` (`localhost:5174`). */
 export function toDevelopmentHost(host: string): Connection {
   const socket = new WebSocket(`ws://${host}/bridge`);
@@ -37,13 +65,15 @@ export function toDevelopmentHost(host: string): Connection {
     for (const text of early.splice(0)) socket.send(text);
   });
   const files = `http://${host}`;
+  const inTurn = inTurns();
   return {
     files,
-    read: async (address, use, { signal, turn } = {}) => {
-      const priority = turn === "later" ? "low" : "auto";
-      const response = await fetch(files + address, { signal: signal ?? null, priority });
-      return response.ok ? use(new Uint8Array(await response.arrayBuffer())) : null;
-    },
+    read: (address, use, { signal, turn } = {}) =>
+      inTurn(async () => {
+        const priority = turn === "later" ? "low" : "auto";
+        const response = await fetch(files + address, { signal: signal ?? null, priority });
+        return response.ok ? use(new Uint8Array(await response.arrayBuffer())) : null;
+      }, turn),
     send: (text) => {
       if (socket.readyState === WebSocket.CONNECTING) early.push(text);
       else socket.send(text);

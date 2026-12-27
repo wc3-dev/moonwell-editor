@@ -1,4 +1,4 @@
-import { fitToScreen } from "./canvasSize.ts";
+import { fitToScreen, watchSize } from "./canvasSize.ts";
 import { singleBatch } from "./gl/batches.ts";
 import { teamColor } from "./gl/color.ts";
 import { GlHost } from "./gl/host.ts";
@@ -99,13 +99,11 @@ export class ModelView {
 
   /** Shows the view in an element of the page, which it fills, until the function it gives is called; then it is done for. */
   readonly attach = (holder: HTMLElement): (() => void) => {
-    const sized = new ResizeObserver(() => this.#fit());
     holder.prepend(this.canvas);
-    // Its size in the screen's pixels: on a screen of another scale nothing else is another.
-    sized.observe(this.canvas, { box: "device-pixel-content-box" });
+    const unwatch = watchSize(this.canvas, (size) => this.#fit(size));
     this.#fit();
     return () => {
-      sized.disconnect();
+      unwatch();
       this.#close();
     };
   };
@@ -288,8 +286,8 @@ export class ModelView {
     );
   }
 
-  #fit(): void {
-    if (!fitToScreen(this.canvas)) return;
+  #fit(size?: ResizeObserverSize): void {
+    if (!fitToScreen(this.canvas, size)) return;
     // At once: another size has emptied the canvas.
     this.#draw(performance.now());
   }

@@ -225,6 +225,36 @@ export function surfaceAt(terrain: Terrain, x: number, y: number): number {
   return level === undefined || Number.isNaN(level) ? ground : Math.max(ground, level);
 }
 
+/** How high what is drawn at a corner is: the ground, or with `water` that over it. One off the map is as the nearest on it. */
+export function drawnCorner(terrain: Terrain, column: number, row: number, water = true): number {
+  const { columns, rows, ground } = terrain;
+  if (columns === 0 || rows === 0) return 0;
+  const near = (at: number, count: number) => Math.min(Math.max(at, 0), count - 1);
+  const corner = near(row, rows) * columns + near(column, columns);
+  const height = ground[corner] ?? 0;
+  const level = water ? terrain.water[corner] : undefined;
+  return level === undefined || Number.isNaN(level) ? height : Math.max(height, level);
+}
+
+/**
+ * How high what is drawn is at a point: the ground is two flat triangles a tile, split from its lower right corner to its upper
+ * left, which `groundAt`, by which things stand, can lie under. With water it is never lower than the ground or the water.
+ */
+export function drawnAt(terrain: Terrain, x: number, y: number, water = true): number {
+  const [u, v] = [(x - terrain.left) / tileSize, (y - terrain.bottom) / tileSize];
+  const [column, row] = [Math.floor(u), Math.floor(v)];
+  const [across, up] = [u - column, v - row];
+  const at = (right: number, above: number) =>
+    drawnCorner(terrain, column + right, row + above, water);
+  const [lowerRight, upperLeft] = [at(1, 0), at(0, 1)];
+  if (across + up <= 1) {
+    const corner = at(0, 0);
+    return corner + across * (lowerRight - corner) + up * (upperLeft - corner);
+  }
+  const corner = at(1, 1);
+  return corner + (1 - across) * (upperLeft - corner) + (1 - up) * (lowerRight - corner);
+}
+
 /** The map's edges: its outermost corners. */
 export function edgesOf({ left, bottom, columns, rows }: Terrain): MapRect {
   const side = (corners: number) => Math.max(corners - 1, 0) * tileSize;

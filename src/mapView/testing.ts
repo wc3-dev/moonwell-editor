@@ -128,12 +128,17 @@ export function cameraMark(change: Partial<CameraMark> = {}): CameraMark {
 export function fakeScreen(): (scale: number) => void {
   const told: (() => void)[] = [];
   class Observer {
-    readonly #tell: () => void;
-    constructor(tell: () => void) {
+    readonly #tell: (entries: object[]) => void;
+    constructor(tell: (entries: object[]) => void) {
       this.#tell = tell;
     }
-    observe(_: Element, { box }: ResizeObserverOptions = {}): void {
-      if (box === "device-pixel-content-box") told.push(this.#tell);
+    observe({ clientWidth, clientHeight }: Element, { box }: ResizeObserverOptions = {}): void {
+      if (box !== "device-pixel-content-box") return;
+      told.push(() => {
+        const inScreen = (length: number) => Math.round(length * devicePixelRatio);
+        const size = { inlineSize: inScreen(clientWidth), blockSize: inScreen(clientHeight) };
+        this.#tell([{ devicePixelContentBoxSize: [size] }]);
+      });
     }
     unobserve(): void {}
     disconnect(): void {}

@@ -178,7 +178,8 @@ void main() {
   gl_Position = viewProjection * vec4(world, 1.0);
 }`;
 
-const fragment = `#version 300 es
+/** Its fragment shader. */
+export const waterFragment = `#version 300 es
 precision highp float;
 in vec2 uv;
 in vec4 tint;
@@ -212,7 +213,11 @@ vec3 waves() {
   n = normalize(mix(vec3(0.0, 0.0, 1.0), normalize(n), strong));
   return normalize(vec3(n.y, n.x, n.z)); // the texture's right is the north, its bottom the west
 }
-vec3 deepWater() {
+// The water's own colour: the map's, or its texture's, which the table's deepest colour, as it is, keeps from being brighter.
+vec3 ownWater(vec3 body) {
+  return ownColor.a > 0.5 ? body : min(body, deepMax.rgb);
+}
+vec3 deepWater(vec3 body) {
   vec3 n = waves();
   vec3 v = normalize(eye - world);
   vec2 at = gl_FragCoord.xy / vec2(textureSize(behindColor, 0));
@@ -224,16 +229,13 @@ vec3 deepWater() {
   vec3 behind = behindAt(at + aside);
   float bentThrough = past(at + aside, world);
 
-  bool own = ownColor.a > 0.5;
-  vec3 body = own ? ownColor.rgb : textureLod(frame, vec2(0.0), 16.0).rgb;
   float sun = max(dot(n, lightToward), 0.0) * sunlit(world);
   vec3 light = lightOn(n, sun) * body + mirrorOn(vec3(0.0), 0.1675, n, v, sun);
   // Outside the playable area what it mirrors goes dark, its own colour by as much again, and what lies behind it stays as dark
   // as it was (measured in 3.0.1).
   vec3 left = waterOutside(vec3(1.0), world);
-  light = keepsColor ? vec3(0.0) : min(light, own ? vec3(1.0) : linearOf(tint.rgb)) * left * left;
-  // The table's deepest colour, as it is, keeps the texture's from being brighter.
-  vec3 full = light * (own ? body : min(body, deepMax.rgb));
+  light = keepsColor ? vec3(0.0) : min(light, ownColor.a > 0.5 ? vec3(1.0) : linearOf(tint.rgb)) * left * left;
+  vec3 full = light * ownWater(body);
 
   float edge = smoothstep(0.0, 1.0, clamp(through / depths.y, 0.0, 1.0) / max(finish.x, 1e-4));
   vec2 deep = clamp(bentThrough * 0.55 / depths.yx, 0.0, 1.0);
@@ -253,17 +255,22 @@ vec3 deepWater() {
   }
   return rgb + body * opacity.w * edge * left;
 }
+// How much of its light Classic's water has, by its corners: all of it where the dark outside is not to show.
+float cornerLight(float seen, float dark) {
+  return 1.0 + (seen - 1.0) * dark;
+}
 void main() {
   if (pbr) {
-    vec3 rgb = unlit ? linearOf(tint.rgb) : deepWater();
+    vec3 body = ownColor.a > 0.5 ? ownColor.rgb : textureLod(frame, vec2(0.0), 16.0).rgb;
+    vec3 rgb = unlit ? ownWater(body) : deepWater(body);
     color = vec4(onCanvas(overlaid(shownPlain(rgb, world), world)), unlit ? tint.a : 1.0);
     return;
   }
   vec4 flow = texture(frame, uv, -0.5) * tint;
-  color = vec4(overlaid(mix(flow.rgb * seen, fogColor, fogHere(world)), world), flow.a);
+  color = vec4(overlaid(mix(flow.rgb * cornerLight(seen, darkShown.y), fogColor, fogHere(world)), world), flow.a);
 }`;
 
-const sources = shaders(vertex, fragment);
+const sources = shaders(vertex, waterFragment);
 
 /** The uniforms of its program. */
 const waterUniforms = [
@@ -303,6 +310,7 @@ export class WaterLayer {
     private readonly gl: WebGL2RenderingContext,
     private readonly land: Land,
     private readonly look: WaterLook,
+    private readonly pbr: boolean,
   ) {
     this.program = program(gl, sources);
     this.uniforms = uniformsOf(gl, this.program, waterUniforms);
@@ -332,8 +340,8 @@ export class WaterLayer {
   }
 
   /** The water texture's frames the view fetches (see waterFramePaths). */
-  framePaths(pbr: boolean): string[] {
-    return waterFramePaths(this.look, this.count > 0, pbr);
+  get framePaths(): string[] {
+    return waterFramePaths(this.look, this.count > 0, this.pbr);
   }
 
   setFrame(index: number, frame: WebGLTexture): void {
@@ -347,9 +355,9 @@ export class WaterLayer {
     return this.count > 0;
   }
 
-  /** Whether the water changes from frame to frame (there is water, and it plays frames or ripples). */
+  /** Whether the water changes from frame to frame: there is some, and it plays its frames, or in HD and Definitive Edition has ripples. */
   get moving(): boolean {
-    return this.count > 0 && this.frames.length > 1;
+    return this.count > 0 && (this.pbr || this.frames.length > 1);
   }
 
   // The frame to show now: the one the clock is at, else the nearest loaded before it, else white.

@@ -22,7 +22,7 @@ import {
   type View,
   viewProjection,
 } from "./camera.ts";
-import { fitToScreen } from "./canvasSize.ts";
+import { fitToScreen, watchSize } from "./canvasSize.ts";
 import { GlHost } from "./gl/host.ts";
 import { readPathing } from "./gl/overlay.ts";
 import { startPrograms } from "./gl/program.ts";
@@ -161,15 +161,13 @@ export class MapView {
    * loaded meanwhile, so a page that comes back shows the map at once.
    */
   readonly attach = (holder: HTMLElement): (() => void) => {
-    const sized = new ResizeObserver(() => this.#fit());
     holder.append(this.canvas);
-    // Its size in the screen's pixels: on a screen of another scale nothing else is another.
-    sized.observe(this.canvas, { box: "device-pixel-content-box" });
+    const unwatch = watchSize(this.canvas, (size) => this.#fit(size));
     this.#attached = true;
     this.#fit();
     this.#redraw();
     return () => {
-      sized.disconnect();
+      unwatch();
       this.#attached = false;
       cancelAnimationFrame(this.#frame);
       this.#frame = 0;
@@ -655,8 +653,8 @@ export class MapView {
     this.#renderer?.update(part);
   }
 
-  #fit(): void {
-    if (!fitToScreen(this.canvas)) return;
+  #fit(size?: ResizeObserverSize): void {
+    if (!fitToScreen(this.canvas, size)) return;
     this.#host.moved();
     // At once: another size has emptied the canvas.
     this.#draw(performance.now());

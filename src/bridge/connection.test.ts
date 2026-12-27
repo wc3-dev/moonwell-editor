@@ -45,6 +45,35 @@ describe("the way to the development host", () => {
     ]);
   });
 
+  it("asks for so many files at once as a browser takes, those for first before the rest, and goes on after one that fails", async () => {
+    const asked: string[] = [];
+    const answers: ((failed: boolean) => void)[] = [];
+    vi.stubGlobal("fetch", (address: string) => {
+      asked.push(address.replace("http://localhost:5174/", ""));
+      return new Promise((resolve, reject) => {
+        answers.push((failed) => (failed ? reject(new Error("no")) : resolve(new Response())));
+      });
+    });
+    const connection = toDevelopmentHost("localhost:5174");
+    const all = Array.from({ length: 3000 }, (_, at) => connection.read(`/${at}`, () => at));
+    const last = (["later", undefined, "first"] as const).map((turn) =>
+      connection.read(`/${turn}`, () => 1, { turn }),
+    );
+    expect(asked.length).toBeLessThan(200);
+
+    const settled = Promise.allSettled([...all, ...last]);
+    answers.shift()?.(true);
+    await vi.waitFor(() => expect(asked.at(-1)).toBe("first"));
+    while (answers.length > 0) {
+      for (const answer of answers.splice(0)) answer(false);
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+
+    const given = await settled;
+    expect(given.filter(({ status }) => status === "rejected")).toHaveLength(1);
+    expect([asked.length, asked.at(-1)]).toEqual([3003, "later"]);
+  });
+
   let socket: FakeSocket;
 
   class FakeSocket extends EventTarget {

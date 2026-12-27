@@ -9,7 +9,7 @@
  */
 import type { mat4 } from "gl-matrix";
 import type { SceneLight } from "../../bridge/index.ts";
-import { canvasGlsl } from "./canvas.ts";
+import { canvasGlsl, srgbGlsl } from "./canvas.ts";
 import { type Dark, darkGlsl, darkUniforms, setDarkUniforms } from "./dark.ts";
 import { type FogAt, fogGlsl, fogUniforms, setFogUniforms } from "./fog.ts";
 import { type Overlay, overlayGlsl, overlayUniforms, setOverlayUniforms } from "./overlay.ts";
@@ -173,6 +173,7 @@ uniform mat4 shadowMatrix;
 uniform bool shadowed;
 uniform bool unlit;
 ${canvasGlsl}
+${srgbGlsl}
 ${darkGlsl}
 ${fogGlsl}
 ${overlayGlsl}
@@ -191,10 +192,6 @@ float sunlit(vec3 world) {
 // The game's own short way from sRGB to linear, for the colours it does not take from a texture.
 vec3 linearOf(vec3 c) {
   return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
-}
-vec3 srgbOf(vec3 c) {
-  c = clamp(c, 0.0, 1.0);
-  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 float most(vec3 c) {
   return max(c.r, max(c.g, c.b));

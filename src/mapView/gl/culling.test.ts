@@ -46,6 +46,22 @@ describe("seen", () => {
   });
 });
 
+describe("radiiOf", () => {
+  it("counts particles as large on a small copy as on any other", () => {
+    const radii = (scale: number, emitted: number) => {
+      const instances = copies([[0, 0, 0]]);
+      instances.set(mat4.fromScaling(mat4.create(), [scale, scale, scale]));
+      return [...radiiOf(instances, 1, 100, emitted)];
+    };
+    expect([radii(0.25, 0), radii(0.25, 60), radii(0.25, 10), radii(2, 60)]).toEqual([
+      [25],
+      [60],
+      [25],
+      [200],
+    ]);
+  });
+});
+
 describe("modelReach", () => {
   const positions = [new Float32Array([100, 0, 0, 0, 50, 0])];
 

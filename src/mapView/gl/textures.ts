@@ -5,7 +5,7 @@
  * so is a BLP (war3-model's decoder). dds-parser decodes only those four, so an uncompressed or DX10 DDS is not drawn.
  */
 import { type DdsFormat, decodeDds } from "dds-parser";
-import { decodeBLP, getBLPImageData } from "war3-model";
+import { blp, decodeBLP, getBLPImageData } from "war3-model";
 
 /** The textures that were dropped. The card says of none that it is gone without waiting for all it has been given to do. */
 const dropped = new WeakSet<WebGLTexture>();
@@ -40,6 +40,9 @@ const formats: Record<string, DdsFormat> = {
   ATI2: "ati2",
 };
 
+/** How many images a texture has at most: not even the largest has more, so a file that says so is damaged, as the core has it. */
+const mostImages = 32;
+
 /** The DDS header of `bytes`; null when they are not a DDS file of a compression that is read. */
 export function ddsInfo(bytes: Uint8Array): DdsInfo | null {
   if (bytes.length < 128 || lettersAt(bytes, 0) !== "DDS ") return null;
@@ -49,6 +52,7 @@ export function ddsInfo(bytes: Uint8Array): DdsInfo | null {
   const [height, width] = [view.getUint32(12, true), view.getUint32(16, true)];
   const mipmapped = (view.getUint32(8, true) & 0x20000) !== 0;
   const count = mipmapped ? Math.max(view.getUint32(28, true), 1) : 1;
+  if (count > mostImages) return null;
   const images = imagesOf({ width, height }, blockBytesOf(format), count);
   const { offset, length } = images.at(-1) as DdsInfo["images"][number];
   // The core leaves out the largest, and the others move up (`side` of its files): the file is as much shorter.
@@ -249,13 +253,34 @@ export function decodedImage(
       return { width: top.width, height: top.height, data: pixels };
     }
     if (lettersAt(bytes, 0).startsWith("BLP")) {
-      const top = getBLPImageData(decodeBLP(bytes.slice().buffer), 0);
-      return { width: top.width, height: top.height, data: new Uint8Array(top.data.buffer) };
+      const file = decodeBLP(bytes.slice().buffer);
+      const { width, height, data } = getBLPImageData(file, 0);
+      const pixels = new Uint8Array(data.buffer);
+      putAlphas(file, pixels);
+      return { width, height, data: pixels };
     }
   } catch {
     return null;
   }
   return null;
+}
+
+// Puts right the alphas that war3-model reads another way than the core. A JPEG's fourth channel means nothing where the header
+// says that there is no alpha. Of a palette's alphas of 1 or 4 bits, the first pixel's is in the lowest bits of a byte.
+function putAlphas({ content, alphaBits, mipmaps, data }: blp.BLPImage, pixels: Uint8Array): void {
+  const count = pixels.length / 4;
+  if (content === blp.BLPContent.JPEG) {
+    if (alphaBits === 0) for (let at = 0; at < count; at++) pixels[at * 4 + 3] = 255;
+    return;
+  }
+  if (alphaBits !== 1 && alphaBits !== 4) return;
+  // They follow the numbers of the pixels' colours, a byte each.
+  const alphas = new Uint8Array(data, (mipmaps[0]?.offset ?? 0) + count);
+  const most = (1 << alphaBits) - 1;
+  for (let at = 0; at < count; at++) {
+    const bit = at * alphaBits;
+    pixels[at * 4 + 3] = ((((alphas[bit >> 3] ?? 0) >> (bit & 7)) & most) * 255) / most;
+  }
 }
 
 // Mipmapped, clamped at a piece's edges, and as sharp as the card allows when the ground is seen at a slant.
