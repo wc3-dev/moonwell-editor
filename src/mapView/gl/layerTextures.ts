@@ -88,7 +88,7 @@ export class LayerTextures {
 
   async ofCircles(circles: CircleLayer): Promise<void> {
     for (const [index, path] of circles.files.entries()) {
-      const make: Make = (bytes) => makeTexture(this.gl, bytes);
+      const make: Make = (bytes, texture) => makeTexture(this.gl, bytes, undefined, false, texture);
       await this.give((picture) => circles.take(index, picture), path, make);
     }
   }
