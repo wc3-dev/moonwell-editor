@@ -7,7 +7,7 @@ import type {
   VariableInput,
 } from "../bridge/index.ts";
 import type { OpenMenu } from "../controls/index.ts";
-import type { View } from "./layout.ts";
+import type { KeptColumns, View } from "./layout.ts";
 import type { Zone } from "./tree.ts";
 
 /** The kinds of function that a trigger has lists of. */
@@ -88,8 +88,10 @@ export class VariableChanges {
 
 /** What the page keeps of one map while it is open. It has no `$derived`, which would end with the page that read it first. */
 export class Here {
-  /** The item selected and the category it is in, which stays when the item goes; null until one is. */
-  selected = $state.raw<{ id: number; category: number | null } | null>(null);
+  /** The item selected; null until one is. Of a category whether its own grid shows, and not the one that it is a card on. */
+  selected = $state.raw<{ id: number; entered: boolean } | null>(null);
+  /** The categories that it was in at last, the nearest first, for when it goes. */
+  around: readonly number[] = [];
   /** Where the user is. The one selection shows strong there and faint on the other side. */
   zone = $state.raw<Zone>("tree");
   /** Whether the trigger selected has the whole stage. */
@@ -100,6 +102,8 @@ export class Here {
   toggled = $state<Record<number, boolean>>({});
   /** The triggers whose comment has a box though there is none yet. */
   commenting = $state<Record<number, boolean>>({});
+  /** The trigger whose comment the user asked for, until its box has the cursor. */
+  asksComment = $state.raw<number | null>(null);
   /** The blocks of functions the user closed, each by the function's id and its own number: `12 1`. */
   closed = $state<Record<string, boolean>>({});
   readonly variables = new VariableChanges();
@@ -122,12 +126,12 @@ export class Here {
   renaming = $state.raw<{ id: number; zone: Zone } | null>(null);
   /** The kind of the function copied last, which the core keeps with the map. */
   copied = $state.raw<{ map: MapInfo; kind: FunctionKind } | null>(null);
-  /** Cards that were moved or folded, until the core's answer has them so. */
+  /** Cards that were moved or folded, until the core's answer has them so. While the triggers are read only that never comes. */
   moved = $state.raw<Map<number, CardPlace> | null>(null);
   /** A card the grid is to bring into view. */
   flyTo = $state.raw<number | null>(null);
   /** What is to be brought into view: a function, by its id, or the line that is written. */
   reveals = $state.raw<number | "writing" | null>(null);
   /** How the grid of each category was left. */
-  readonly views = new Map<number, { view: View; columns: number }>();
+  readonly views = new Map<number, { view: View; columns: number; kept: KeptColumns }>();
 }

@@ -212,14 +212,16 @@ export async function pickFromMenu(name: string | RegExp): Promise<void> {
 /** A moment, for what is not to happen. */
 export const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-/** An event of a drag at a height of an element that is `height` tall. */
+/** An event of a drag at a height of an element that is `height` tall, as is the one it stands in. */
 export async function drag(
   element: Element,
   type: "dragstart" | "dragover" | "drop",
   clientY = 0,
   height = 40,
 ): Promise<void> {
-  element.getBoundingClientRect = () => new DOMRect(0, 0, 200, height);
+  for (const each of [element, element.parentElement as Element]) {
+    each.getBoundingClientRect = () => new DOMRect(0, 0, 200, height);
+  }
   await fireEvent(element, new MouseEvent(type, { bubbles: true, cancelable: true, clientY }));
 }
 

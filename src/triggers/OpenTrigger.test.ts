@@ -6,7 +6,9 @@ import { answered } from "../bridge/testing.ts";
 import type { Place } from "../controls/index.ts";
 import { sendTyped } from "../controls/index.ts";
 import { itemOf } from "../scripts/testing.ts";
+import { History } from "../shell/history.svelte.ts";
 import {
+  aMoment,
   blockOf,
   cardNamed,
   cardOf,
@@ -164,6 +166,44 @@ describe("a trigger has the whole stage", () => {
   });
 });
 
+describe("a place that has gone", () => {
+  /** The page with its places in the history, the next trigger opened from its category, and what goes back. */
+  async function showNext() {
+    const history = new History();
+    const { map } = await showThem();
+    map.shell.visit = (place) => history.visit({ place, subject: undefined });
+    await fireEvent.click(await rowOf("Setup"));
+    await fireEvent.dblClick(await rowOf("Next"));
+    await opened("Next");
+    const back = async () => {
+      await history.move(-1)?.place.show();
+      await aMoment();
+    };
+    const deleted = async () => {
+      map.change({ items });
+      await waitFor(() => expect(screen.queryByRole("treeitem", { name: "Next" })).toBeNull());
+    };
+    return { history, back, deleted };
+  }
+  const isSelected = async (name: string) =>
+    expect((await rowOf(name)).getAttribute("aria-selected")).toBe("true");
+
+  it("is passed by back", async () => {
+    const { back, deleted } = await showNext();
+    await fireEvent.click(await rowOf("Other"));
+    await deleted();
+    await back();
+    await isSelected("Setup");
+  });
+
+  it("is left for what was around it, which back does not go to again", async () => {
+    const { history, deleted } = await showNext();
+    await deleted();
+    await isSelected("Setup");
+    expect([history.behind, history.ahead]).toEqual([[], []]);
+  });
+});
+
 describe("the trigger opened", () => {
   it("has switches, and a comment that is sent for it though another is selected", async () => {
     const { map } = await showOpened();
@@ -280,7 +320,7 @@ describe("the keys in the trigger opened", () => {
     await press("k");
     expect((await box()).value).toBe("k");
     // It may change the line, or be a new one after it.
-    const place = { parent: null, branch: 0, index: 1 };
+    const place = { parent: null, branch: 0, before: "1" };
     await waitFor(() =>
       expect(map.asked("meanings").at(-1)).toMatchObject({ line: "k", changes: "0", place }),
     );
@@ -291,7 +331,7 @@ describe("the keys in the trigger opened", () => {
     await goTo(1);
     await press("ArrowUp", { altKey: true });
     await press("ArrowDown", { altKey: true });
-    const place = { parent: null, branch: 0, index: 1 };
+    const place = { parent: null, branch: 0 };
     await waitFor(() =>
       expect(map.asked("moveFunction")).toEqual([{ trigger: 2, path: "0", target: 2, place }]),
     );

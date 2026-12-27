@@ -14,7 +14,7 @@ import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionLine from "./FunctionLine.svelte";
 import FunctionList from "./FunctionList.svelte";
-import { spotOf } from "./functions.ts";
+import { placeBeside, spotOf } from "./functions.ts";
 import { isLetter, linesOf } from "./lines.ts";
 import { functionIcons, listNames } from "./looks.ts";
 import { addsName, itemMenu, listMenu } from "./menus.ts";
@@ -109,8 +109,7 @@ function move(line: FunctionView, by: number): boolean {
   const spot = spotOf(trigger, line.path);
   const index = (spot?.index ?? 0) + by;
   if (!spot || index < 0 || index >= spot.list.length) return true;
-  const { parent, branch } = spot;
-  void functions.move(id, line.path, id, { parent, branch, index });
+  void functions.move(id, line.path, id, placeBeside({ ...spot, index }, by > 0));
   return true;
 }
 </script>

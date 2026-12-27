@@ -23,10 +23,12 @@ import type { TriggerEditor } from "./editor.svelte.ts";
 import {
   type Box,
   columnsFor,
+  columnsToKeep,
   farZoom,
   fitted,
   focused,
   grid,
+  type KeptColumns,
   laidOut,
   maxZoom,
   minZoom,
@@ -57,19 +59,22 @@ let height = $state(0);
 let view = $state.raw<View>(left?.view ?? { x: grid, y: grid, zoom: 1 });
 let nodes = $state.raw<Node<{ card: CardView }>[]>([]);
 const heights = new SvelteMap<number, number>();
-// The columns are counted at first and when a card comes or goes, so a card that grows does not reshape the grid.
+// The columns are counted at first and when a card comes or goes, and each card stays in its own, so a card that grows does not
+// reshape the grid.
 let columns = $state(left?.columns ?? 1);
+let kept = $state.raw<KeptColumns>(left?.kept ?? new Map());
 let counted = left ? untrack(() => cards.length) : null;
 
-const boxes = $derived(
-  laidOut(
-    cards.map(({ id, place }) => ({ id, place, height: heights.get(id) ?? 120 })),
-    columns,
-  ),
+const sizes = $derived(
+  cards.map(({ id, place }) => ({ id, place, height: heights.get(id) ?? 120 })),
 );
+const boxes = $derived(laidOut(sizes, columns, kept));
 const ready = $derived(width > 0 && cards.every(({ id }) => heights.has(id)));
 
-onDestroy(() => views.set(id, { view, columns }));
+// One that went before its cards were measured never had a view.
+onDestroy(() => {
+  if (counted !== null) views.set(id, { view, columns, kept });
+});
 
 setCardGrid({
   get editor() {
@@ -122,6 +127,8 @@ $effect(() => {
 $effect(() => {
   if (!ready) return;
   const count = cards.length;
+  const isNew = cards.some(({ id, place }) => !place && !kept.has(id));
+  if (count === counted && !isNew) return;
   untrack(() => {
     const now = () =>
       columnsFor(
@@ -133,9 +140,14 @@ $effect(() => {
       look(fitted(boxes, width, height, openZoom), false);
     } else if (count !== counted) {
       // A category filled from empty is not to stay one long column.
-      columns = Math.max(columns, now());
+      const more = now();
+      if (more > columns) {
+        columns = more;
+        kept = new Map();
+      }
     }
     counted = count;
+    kept = columnsToKeep(sizes, boxes, kept);
   });
 });
 

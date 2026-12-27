@@ -40,9 +40,11 @@ export class ItemActions {
     if (await this.#editor.edit(adding)) this.#editor.select(await adding, true);
   };
 
-  /** Lets go of what is kept here of an item that was deleted: the core gives its id to a new one. */
+  /** Lets go of what is kept here of an item whose making was undone: the core gives its id to a new one. */
   readonly #anew = (id: number): number => {
-    const { toggled, commenting, views } = this.#editor.here;
+    const { here } = this.#editor;
+    const { toggled, commenting, views } = here;
+    if (here.selected?.id === id) here.full = false;
     delete toggled[id];
     delete commenting[id];
     views.delete(id);
@@ -59,10 +61,11 @@ export class ItemActions {
     return { name: name(), type: "integer", isArray: false, size: 1, initial: "" };
   }
 
-  /** Has the name of an item typed, where the user is. The tree shows it then, whatever was closed or filtered out. */
+  /** Has the name of an item typed, where the user is. The tree shows it then, whatever was folded away, closed or filtered out. */
   startRename(item: TreeItem): void {
     const { here } = this.#editor;
     if (here.zone === "tree") {
+      this.#editor.unfoldContents();
       this.#editor.select(item.id);
       if (!this.#editor.rows.some((row) => row.item.id === item.id)) here.filter = "";
     }
