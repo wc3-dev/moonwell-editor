@@ -226,6 +226,7 @@ public sealed class PlacedThingsTests
         Assert.Equal(before, Drawn(made, item));
         Assert.Equal(before.Facing, Drawn(made, pasted).Facing);
         Assert.Equal(Turning.Never, before.Limits?.Turns);
+        Assert.Equal(270, made.Terrain.PlaceType(new PlaceTypeArgs(GraphicsMode.Sd, ThingKind.Item, "ratf", 0)).FixedFacing);
     }
 
     [Fact]
