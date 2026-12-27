@@ -98,8 +98,19 @@ internal sealed class PlacedFiles
     /// </summary>
     public SoundLengths SoundLengths { get; init; } = SoundLengths.None;
 
-    /// <summary>The user's own code, text by text; none when its file cannot be read.</summary>
-    public IReadOnlyList<string> UserCode
+    /// <summary>
+    /// The user's own code as the script has it, text by text: scripts and triggers that are text, and what custom script actions have
+    /// after their first line, which alone gets an indent. None of a file that cannot be read.
+    /// </summary>
+    public IReadOnlyList<string> UserCode => [.. OwnTexts, .. InActions];
+
+    // The game's list of functions says what is in the triggers' file, and that is not to be had here. But each text in it ends with a
+    // zero, and one of several lines that is no custom script has nothing in it like World Editor's parts.
+    private IEnumerable<string> InActions => _sources.Read(MapTriggers.FileName) is { } bytes
+        ? Encoding.UTF8.GetString(bytes).Split('\0').Where(text => text.Contains('\n')).Select(text => text[(text.IndexOf('\n') + 1)..])
+        : [];
+
+    private IReadOnlyList<string> OwnTexts
     {
         get
         {

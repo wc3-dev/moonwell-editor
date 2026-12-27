@@ -146,7 +146,7 @@ public sealed record CloseShellArgs(int Id);
 /// <param name="Text">The text, with its colour codes.</param>
 public sealed record TerminalOutput(int Id, string Text);
 
-/// <summary>A shell that has ended, after all it printed.</summary>
+/// <summary>A shell that has ended, after all it printed. It can come before the answer that the shell has started.</summary>
 /// <param name="Id">The shell.</param>
 /// <param name="Code">Its exit code.</param>
 public sealed record TerminalExit(int Id, int Code);

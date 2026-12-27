@@ -35,9 +35,12 @@ public interface IWindow
     /// <summary>Takes the colours of the page's theme.</summary>
     void SetColors(WindowColors colors);
 
-    /// <summary>Waits for the page to say whether it closes, however long the user takes to answer it.</summary>
-    void Hold();
+    /// <summary>
+    /// Waits for the page to say whether it closes, however long the user takes to answer it. False when the page took too long, and
+    /// the window has decided itself.
+    /// </summary>
+    bool Hold();
 
-    /// <summary>Closes it, once the core has done all it was asked.</summary>
+    /// <summary>Closes it, once the core has done all it was asked. Not when the window has decided itself.</summary>
     void CloseNow();
 }

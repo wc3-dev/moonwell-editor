@@ -36,7 +36,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
     /// <summary>Begins a save.</summary>
     /// <param name="kept">The triggers the script has kept by what the map's files say, which counts for the first save.</param>
     public void Begin(KeptTriggers? kept) =>
-        _behind ??= new Behind(new Dictionary<string, FilesBefore>(), kept == null ? null : new TriggersBefore(kept, null));
+        _behind ??= new Behind(new Dictionary<string, FilesBefore>(), kept == null ? null : new TriggersBefore(kept, new Dictionary<string, byte[]?>()));
 
     /// <summary>Puts the script a save makes: its parts whose files the save changed, and those that are behind.</summary>
     /// <param name="save">The save, with what the map's other parts put.</param>
@@ -51,7 +51,7 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
         // before it, as if none had failed: so it takes back what was undone since, and leaves alone what nobody edited.
         var failed = _attempts.FindLast(attempt => FileBytes.Same(attempt.Script, save.Before(attempt.Name)));
         byte[]? Before(string name) =>
-            name == MapCustomTextTriggers.FileName && behind.Triggers?.Texts is { } texts ? texts
+            behind.Triggers?.Files.GetValueOrDefault(name) is { } made ? made
             : failed != null && failed.Before.TryGetValue(name, out var bytes) ? bytes
             : save.Before(name);
 
@@ -124,7 +124,9 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
         var behind = _behind!;
         var had = behind.Triggers ?? (triggers == null
             ? null
-            : new TriggersBefore(triggers.Kept(saved!, script.Info), before(MapCustomTextTriggers.FileName)));
+            : new TriggersBefore(
+                triggers.Kept(saved!, script.Info),
+                new[] { War3Net.Build.Script.MapTriggers.FileName, MapCustomTextTriggers.FileName }.ToDictionary(name => name, before)));
         string? problem = null;
         var code = triggers?.Code(script.Info, out problem, had?.Known);
 
@@ -185,8 +187,8 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
     // made from.
     private sealed record Attempt(string Name, byte[] Script, FilesBefore Before);
 
-    // The triggers a script has, with the file of their texts, which is not known any more once the map was opened again.
-    private sealed record TriggersBefore(KeptTriggers Known, byte[]? Texts);
+    // The triggers a script has, with their files, which are not known any more once the map was opened again.
+    private sealed record TriggersBefore(KeptTriggers Known, FilesBefore Files);
 
     // What of a script is behind the map's files: parts, by what a note calls them, each with the files it was made from, and the
     // triggers it has; null when it has the map's.

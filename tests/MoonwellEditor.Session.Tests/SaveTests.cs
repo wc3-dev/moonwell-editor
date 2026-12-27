@@ -318,4 +318,40 @@ public sealed class SaveTests
         Assert.Equal("old", File.ReadAllText(files.File("a")));
         Assert.True(map.Dirty());
     }
+
+    // As an AI's: it is saved then, and the page shows how much is not.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_outside_the_map_that_was_written_is_told_when_the_map_was_not(bool saveAs)
+    {
+        using var files = TextMap.Folder("a");
+        var outside = Path.Combine(files.Root, "outside.txt");
+        File.WriteAllText(outside, "old");
+        File.WriteAllText(files.Folder + ".backup", "a file where the backups go");
+        var map = new OpenMap(MapStore.Open(files.Map), map => [new TextPart(map, "a", save => save.PutOutside(outside, "new"u8.ToArray())), map.Strings]);
+        map.Outside.Read(outside);
+        map.Text("a").Set("new");
+        var told = 0;
+        map.Changed += () => told++;
+
+        void Fail() => Assert.Equal(MapError.MapFile, TextMap.Refused(() =>
+        {
+            if (saveAs)
+            {
+                map.SaveAs(new MapPlace(files.File("Copy"), Folder: true));
+            }
+            else
+            {
+                map.Save();
+            }
+        }));
+
+        Fail();
+        Assert.Equal(("new", 1), (File.ReadAllText(outside), told));
+
+        // It is saved already now.
+        Fail();
+        Assert.Equal(1, told);
+    }
 }

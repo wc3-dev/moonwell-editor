@@ -169,7 +169,8 @@ public sealed record SharedProperties(
     private static bool CanDrop(ThingProperties thing) => thing.Kind is ThingKind.Unit or ThingKind.Destructable;
 
     // Two lists are the same when what they hold is, so what is compared is their text.
-    private static string DropsOf(ThingProperties thing) => $"{thing.DropTable}\n{Text(thing.Drops.Select(set => Text(set.Items)))}";
+    private static string DropsOf(ThingProperties thing) =>
+        $"{thing.DropTable}\n{Text(thing.Drops.Select(set => $"{set.Items.Count}\n{Text(set.Items)}"))}";
 
     private static string RandomOf(ThingProperties thing) =>
         $"{thing.Kind} {thing.Random! with { List = [] }}\n{Text(thing.Random.List)}";

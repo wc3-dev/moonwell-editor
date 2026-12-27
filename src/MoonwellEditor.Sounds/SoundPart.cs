@@ -216,16 +216,21 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     // The name of the file, with a number behind it when it is taken.
     private static string FreeName(HashSet<string> names, string path)
     {
-        var plain = TriggerNames.Sound(Path.GetFileNameWithoutExtension(path));
-        plain = plain.Length == TriggerNames.SoundPrefix.Length ? TriggerNames.Sound("Sound") : plain;
-        plain = plain[..Math.Min(plain.Length, SoundRules.MostName)].TrimEnd('_');
-        var name = plain;
+        var plain = TriggerNames.Sound(Path.GetFileNameWithoutExtension(path))[TriggerNames.SoundPrefix.Length..];
+        var name = With("");
         for (var number = 1; !names.Add(name); number++)
         {
-            name = $"{plain}{number:D2}";
+            name = With($"{number:D2}");
         }
 
         return name;
+
+        // A long one is cut, so that the number has room. One that is only underscores up to there is none.
+        string With(string number)
+        {
+            var cut = plain[..Math.Min(plain.Length, SoundRules.MostName - number.Length)].TrimEnd('_');
+            return TriggerNames.SoundPrefix + (cut.Length > 0 ? cut : "Sound") + number;
+        }
     }
 
     private OwnSound NewOf(string path, string name, bool music) =>

@@ -117,8 +117,9 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         {
             if (!bytes.AsSpan().SequenceEqual(Read(there)))
             {
+                RefuseLocalized(there.Path);
                 Change(edit, [new Import(there.Path, New(bytes))]);
-                map.FilesChanged(edit, new FileChanges(NoMoves, [], [NameOf(there.Path)]));
+                map.FilesChanged(edit, new FileChanges(NoMoves, [], [NameOf(there.Path)], Has));
             }
 
             return there.Path;
@@ -163,7 +164,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
                 .DistinctBy(move => move.Before.Name, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(move => move.Before.Name, move => move.Now, StringComparer.OrdinalIgnoreCase),
             [],
-            []));
+            [],
+            Has));
     }
 
     /// <summary>Takes imported files out of the map, as a step of an edit.</summary>
@@ -177,7 +179,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         Change(edit, [], files);
         var stay = NamesIn(Files);
         map.FilesChanged(
-            edit, new FileChanges(NoMoves, [.. files.Select(NameOf).Where(name => !stay.Contains(FilePaths.Key(name, null)))], []));
+            edit, new FileChanges(NoMoves, [.. files.Select(NameOf).Where(name => !stay.Contains(FilePaths.Key(name, null)))], [], Has));
     }
 
     /// <summary>
@@ -187,10 +189,11 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     public IEnumerable<FileUse> FileUses()
     {
         var files = Files.Values.Where(file => NamesFiles(file.Path)).ToList();
+        var sizes = OnDisk(map.Store.Sizes);
         foreach (var some in files.Where(file => file.Content.Names == null).Chunk(AtOnce))
         {
-            // An archive is opened once for all of them.
-            var inMap = OnDisk(() => map.Store.ReadAll([.. some.Select(file => file.Content.InMapAt).OfType<string>()]));
+            // An archive is opened once for all of them. The list can name what the map does not have, by names that no file can have.
+            var inMap = OnDisk(() => map.Store.ReadAll([.. some.Select(file => file.Content.InMapAt).OfType<string>().Where(sizes.ContainsKey)]));
             foreach (var file in some)
             {
                 file.Content.Names = FileNamesIn.Bytes(
@@ -336,12 +339,23 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
     private Content New(byte[] bytes) => OnDisk(() => Content.New(map.Store, _spool, bytes));
 
+    // An archive can have a file for one language only, beside which a save would put another one.
+    private void RefuseLocalized(string path)
+    {
+        if (map.Store.WriteProblem(path) is { } problem)
+        {
+            throw new RefusedException(ImportsError.BadPath, problem);
+        }
+    }
+
     private void RefusePath(string path, ImmutableDictionary<string, Import> files)
     {
         if (ImportPath.ProblemOf(path) is { } problem)
         {
             throw new RefusedException(ImportsError.BadPath, problem);
         }
+
+        RefuseLocalized(path);
 
         // A folder on disk cannot have the name of a file beside it.
         var inFile = Enumerable.Range(0, path.Length).Any(i => path[i] == '\\' && files.ContainsKey(path[..i]));

@@ -33,7 +33,7 @@ public sealed class PlaySubject : Subject
     /// <param name="map">The open map.</param>
     /// <param name="install">Gives the Warcraft III folder; null for none.</param>
     /// <param name="warcraft">The game.</param>
-    /// <param name="folder">The folder for the copy. Its path has to be short.</param>
+    /// <param name="folder">The folder for the copy, which is the editor's own: maps in it go. Its path has to be short.</param>
     public PlaySubject(MapSubject map, Func<string?> install, IWarcraft warcraft, string folder)
         : base("play")
     {
@@ -94,9 +94,15 @@ public sealed class PlaySubject : Subject
         }
 
         var path = Path.Combine(_folder, NameOf(map.Store.Path, LongestPath - _folder.Length - 1));
+        if (path.Length > LongestPath)
+        {
+            throw new RefusedException(PlayError.NoCopy, Texts.Get("play.longFolder", ("folder", _folder)));
+        }
+
         try
         {
             Directory.CreateDirectory(_folder);
+            ForgetOthers(path);
             MapCopy.Archive(map.Store, copy.Files, path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
@@ -113,15 +119,39 @@ public sealed class PlaySubject : Subject
                 // keep it as the player's own.
                 var game = _warcraft.Start(program, $"-launch -nowfpause -loadfile \"{path}\"", code => Ended(number, code));
                 _running = (number, game);
+
+                // Told before the lock is open again, or the end of one that ends at once would be told first.
+                _changed.Send(new PlayState(true, null));
             }
             catch (Win32Exception e)
             {
+                TryDelete(path);
                 throw new RefusedException(PlayError.NotStarted, Texts.Get("play.notStarted", ("error", e.Message)), e);
             }
         }
 
-        _changed.Send(new PlayState(true, null));
         return new PlayStarted(copy.Note);
+    }
+
+    // The copies of the maps played before. The last one stays when its game ends: the games saved in it need it.
+    private void ForgetOthers(string path)
+    {
+        foreach (var other in Directory.EnumerateFiles(_folder, "*.w3x").Where(other => !other.Equals(path, StringComparison.OrdinalIgnoreCase)))
+        {
+            TryDelete(other);
+        }
+    }
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // It goes another time.
+        }
     }
 
     private void Stop()

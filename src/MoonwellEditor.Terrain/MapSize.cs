@@ -159,12 +159,18 @@ internal static class MapSize
             const int Across = Pathing.CellsAcross;
             var moved = new byte[Quarters(width, height)];
             var (left, right) = (Math.Max(args.AddLeft, 0), Math.Min(width, oldWidth + args.AddLeft));
+            if (right <= left)
+            {
+                // What is left is all new.
+                return moved;
+            }
+
             for (var y = Math.Max(args.AddBottom, 0) * Across; y < Math.Min(height, oldHeight + args.AddBottom) * Across; y++)
             {
                 Array.Copy(
                     quarters, ((y - (args.AddBottom * Across)) * oldWidth * Across) + ((left - args.AddLeft) * Across),
                     moved, (y * width * Across) + (left * Across),
-                    Math.Max(right - left, 0) * Across);
+                    (right - left) * Across);
             }
 
             return moved;
@@ -176,9 +182,9 @@ internal static class MapSize
     private static void KeepInside(TerrainEdit edit, MapEnvironment terrain, RectangleMargins margins)
     {
         var least = new Vector2(terrain.Left, terrain.Bottom)
-            + (new Vector2(margins.Left + CameraInX, margins.Bottom + CameraInX) * GroundRules.TileSize);
+            + (new Vector2(margins.Left + CameraInX, margins.Bottom + CameraInY) * GroundRules.TileSize);
         var most = new Vector2(terrain.Right, terrain.Top)
-            - (new Vector2(margins.Right + CameraInX, margins.Top + CameraInX) * GroundRules.TileSize);
+            - (new Vector2(margins.Right + CameraInX, margins.Top + CameraInY) * GroundRules.TileSize);
         foreach (var (number, thing) in edit.State.Things.All.ToList())
         {
             var at = new Vector2(thing.Position.X, thing.Position.Y);

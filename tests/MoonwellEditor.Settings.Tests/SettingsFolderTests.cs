@@ -610,6 +610,47 @@ public sealed class SettingsFolderTests : IDisposable
         }
     }
 
+    // One that is told of slowly holds up the next, or the older text would be the last one heard.
+    [Fact]
+    public async Task What_is_saved_later_is_heard_later_and_nothing_after_the_end()
+    {
+        var settings = Open();
+        settings.Watch();
+        var heard = new System.Collections.Concurrent.ConcurrentQueue<string?>();
+        using var first = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        settings.Changed += change =>
+        {
+            if (!first.IsSet)
+            {
+                first.Set();
+                go.Wait(Patience);
+            }
+
+            heard.Enqueue(change.Text);
+        };
+
+        Put("settings.json", "1");
+        Assert.True(first.Wait(Patience));
+        Put("settings.json", "2");
+        await Task.Delay(500);
+        Assert.Empty(heard);
+        var ends = Task.Run(async () =>
+        {
+            await Task.Delay(300);
+            settings.Dispose();
+            return heard.Count;
+        });
+        await Task.Delay(500);
+        Assert.False(ends.IsCompleted);
+        go.Set();
+
+        var count = await ends.WaitAsync(Patience);
+        await Task.Delay(500);
+        Assert.Equal(count, heard.Count);
+        Assert.Equal("1", heard.First());
+    }
+
     [Theory]
     [InlineData("""{ "game.folder": "C:\\B" }""", @"C:\B")]
     [InlineData("""{ "appearance.theme": "nord" }""", null)]

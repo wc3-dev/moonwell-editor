@@ -1,5 +1,6 @@
 using Moonwell.MapFiles;
 using War3Net.Build.Extensions;
+using War3Net.Build.Import;
 
 namespace MoonwellEditor.Light.Tests;
 
@@ -149,6 +150,32 @@ public sealed class LightPartTests : IDisposable
         // Turned off before a save, there is nothing left of one.
         map.Undo();
         Assert.Equal(OwnLights.None, light.Models);
+    }
+
+    [Theory]
+    [InlineData(@"war3mapImported\shared.mdl")]
+    [InlineData("war3mapImported/shared.mdl")]
+    public void A_model_in_a_folder_stays_in_the_list_of_imports(string path)
+    {
+        const string Shared = @"war3mapImported\shared.mdl";
+        Directory.CreateDirectory(Path.Combine(_files.Folder, "war3mapImported"));
+        Put(Shared, Fixtures.Bytes("we-lights/classic.mdl"));
+        var file = LightFile.Read(Saved(LightFile.FileName));
+        file.TerrainModelPath = path;
+        Put(LightFile.FileName, file.ToBytes());
+        Put(ImportList.FileName, ImportList.With(Saved(ImportList.FileName), Shared, ImportedFileFlags.UNK1 | ImportedFileFlags.UNK2)!);
+        var (map, light) = Open();
+        Assert.Empty(light.Shown(GraphicsMode.De).Terrain.Problem);
+
+        light.Turn(LightKind.Units, false, GraphicsMode.De);
+        map.Save();
+        Assert.Contains(Shared, Imports());
+
+        light.Use(LightKind.Terrain, Fixtures.Bytes($"we-lights/{Terrain}"));
+        map.Save();
+
+        Assert.Contains(Shared, Imports());
+        Assert.Equal(Fixtures.Bytes("we-lights/classic.mdl"), Saved(Shared));
     }
 
     [Fact]

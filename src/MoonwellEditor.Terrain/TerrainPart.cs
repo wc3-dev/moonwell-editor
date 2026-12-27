@@ -33,6 +33,9 @@ public sealed class TerrainPart : IMapPart
     private readonly Dictionary<GraphicsMode, ((int Objects, int Imports, int Strings, int Light) Of, Drawing Drawing)> _drawings = [];
     private bool _held;
 
+    // The minimap that was made for a save, and the one the map has without it.
+    private (MinimapFiles Made, MinimapFiles? Before)? _kept;
+
     /// <summary>The terrain of a map, not read yet.</summary>
     public TerrainPart(OpenMap map, IGameFiles game)
     {
@@ -44,7 +47,13 @@ public sealed class TerrainPart : IMapPart
             var objects = map.Part<ObjectsPart>();
             // Versions only go up, over all the parts.
             return new TerrainState(
-                _files.Value, game, objects, () => Math.Max(map.VersionOf(objects), map.ImportsVersion), ReadOnly, Sounds);
+                _files.Value,
+                game,
+                objects,
+                () => Math.Max(Math.Max(map.VersionOf(objects), map.VersionOf(map.Strings)), map.ImportsVersion),
+                () => map.ImportsVersion,
+                ReadOnly,
+                Sounds);
         });
         _outputs = new Lazy<TerrainOutputs>(() => new TerrainOutputs(_files.Value, _state.Value));
         Strokes = new Strokes(this);
@@ -80,7 +89,8 @@ public sealed class TerrainPart : IMapPart
         if (_held)
         {
             // The page makes the picture, but where the marks are takes no page.
-            if (State is { Minimap: { } minimap, Ground: not null } && ReadOnly(MapUnits.FileName) == null && _outputs.Value.MinimapIsOld())
+            if (State is { Minimap: { } minimap, Ground: not null } && ReadOnly(MapUnits.FileName) == null
+                && ReadOnly(MapPreviewIcons.FileName) == null && _outputs.Value.MinimapIsOld())
             {
                 Keep(Minimap.Marked(State, minimap));
             }
@@ -95,6 +105,7 @@ public sealed class TerrainPart : IMapPart
         if (_held)
         {
             _outputs.Value.Saved();
+            _kept = null;
         }
     }
 
@@ -189,17 +200,25 @@ public sealed class TerrainPart : IMapPart
 
     /// <summary>
     /// Whether a save is to have a new picture for the minimap first, as each of World Editor's has: the ground or what is placed on
-    /// it is not as on disk. Not when the map's author imported a picture for it.
+    /// it is not as on disk. Not when the map's author imported a picture for it, or when one of its files cannot be written.
     /// </summary>
     internal bool MinimapIsOld() => _held && _outputs.Value.MinimapIsOld()
+        && ReadOnly(TerrainFiles.MinimapName) == null && ReadOnly(MapPreviewIcons.FileName) == null
         && !ImportList.Paths(_map.Read(ImportList.FileName)).Contains(TerrainFiles.MinimapName, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Gives the map a picture for its minimap that the next save writes. It is no edit: undo has nothing to take back.</summary>
+    /// <summary>
+    /// Gives the map a picture for its minimap that the next save writes. It is no edit: undo has nothing to take back. When that save
+    /// does not come, the picture goes once the map is as on disk again, and none is kept while it is.
+    /// </summary>
     /// <exception cref="RefusedException">As in <see cref="Do"/>, and what <see cref="Minimap.Of"/> refuses.</exception>
     internal void KeepMinimap(SetMinimapArgs args)
     {
         Hold();
-        Keep(Minimap.Of(State, args));
+        var made = Minimap.Of(State, args);
+        if (_outputs.Value.MinimapIsOld())
+        {
+            Keep(made);
+        }
     }
 
     /// <summary>What the tools for the ground offer, where the map is shown in the graphics mode chosen.</summary>
@@ -409,15 +428,31 @@ public sealed class TerrainPart : IMapPart
     {
         if (minimap != State.Minimap)
         {
-            _outputs.Value.Changed(new TerrainStep(0) { Minimap = new(State.Minimap, minimap) });
-            State.Minimap = minimap;
+            _kept = (minimap, IsKept ? _kept!.Value.Before : State.Minimap);
+            Show(minimap);
         }
+    }
+
+    // Whether the minimap is one that was made for a save, and no edit.
+    private bool IsKept => _kept is { } kept && ReferenceEquals(kept.Made, State.Minimap);
+
+    private void Show(MinimapFiles? minimap)
+    {
+        _outputs.Value.Changed(new TerrainStep(0) { Minimap = new(State.Minimap, minimap) });
+        State.Minimap = minimap;
     }
 
     private void Put(TerrainStep step, bool after)
     {
         State.Put(step, after);
         Note(step);
+
+        // The save it was made for did not come, and a later one makes no other: the map's own is right again.
+        if (IsKept && !_outputs.Value.MinimapIsOld())
+        {
+            Show(_kept!.Value.Before);
+            _kept = null;
+        }
     }
 
     private void Note(TerrainStep step)

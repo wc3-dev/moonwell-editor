@@ -26,7 +26,7 @@ export type Bridge = {
       close: { args: Record<string, never>; answer: null };
       closeNow: { args: Record<string, never>; answer: null };
       colors: { args: WindowColors; answer: null };
-      hold: { args: Record<string, never>; answer: null };
+      hold: { args: Record<string, never>; answer: boolean };
       maximize: { args: Record<string, never>; answer: null };
       minimize: { args: Record<string, never>; answer: null };
       painted: { args: Record<string, never>; answer: null };
@@ -1633,6 +1633,8 @@ export type FileArgs = {
   tileset?: string | null;
   /** Leaves out the images of a DDS that are longer than this either way, so that the rest is there soon: its header stays as it is. */
   side?: number | null;
+  /** Whether it is the map's file of exactly that path, and all of it, whatever the graphics mode shows in its place. */
+  exact?: boolean;
 };
 
 /** One place in the open map that names a file. */
@@ -1867,6 +1869,8 @@ export type IconArgs = {
   path: string;
   /** The graphics mode it is shown in. */
   mode?: GraphicsMode;
+  /** Whether it is the map's file of exactly that path, whatever the graphics mode shows in its place. */
+  exact?: boolean;
 };
 
 /** What an imported file is, by its extension. */
@@ -3398,7 +3402,7 @@ export type StrokeArgs = {
 /** Why no shell started. */
 export type TerminalError = "noShell" | "shellFailed";
 
-/** A shell that has ended, after all it printed. */
+/** A shell that has ended, after all it printed. It can come before the answer that the shell has started. */
 export type TerminalExit = {
   /** The shell. */
   id: number;
@@ -3950,7 +3954,7 @@ export type UsesArgs = {
 
 /** What a variable is. */
 export type VariableInput = {
-  /** Its name: a letter, then letters, digits and `_`, which is not the last. */
+  /** Its name: a letter, then letters, digits and `_`, which is not the last. It does not start with `gg_`, as the names of the things on the map do. */
   name: string;
   /** Its type's key. */
   type: string;

@@ -16,7 +16,7 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
 {
     private FileUsers? _users;
     private readonly Dictionary<int, List<Kept>> _uploads = [];
-    private OpenMap? _uploadsOf;
+    private readonly WeakReference<OpenMap?> _uploadsOf = new(null);
     private int _lastUpload;
 
     /// <inheritdoc/>
@@ -80,9 +80,9 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
     // What the page has of a file it was given: a browser does not say where the file is. It waits outside the memory.
     private int Upload(UploadArgs args)
     {
-        if (_uploadsOf != map.Need())
+        if (!IsOfUploads(map.Need()))
         {
-            _uploadsOf = map.Need();
+            _uploadsOf.SetTarget(map.Need());
             _uploads.Clear();
         }
 
@@ -101,27 +101,38 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
     {
         var added = new List<string>();
         var left = new List<LeftImport>();
-        Edit((part, edit) =>
+        try
         {
-            foreach (var file in args.Files)
+            Edit((part, edit) =>
             {
-                try
+                foreach (var file in args.Files)
                 {
-                    added.Add(part.Put(edit, file.Path, BytesOf(part, file), args.Replace));
+                    try
+                    {
+                        added.Add(part.Put(edit, file.Path, BytesOf(part, file), args.Replace));
+                    }
+                    catch (RefusedException refused) when (refused.Code is ImportsError.BadPath or ImportsError.PathTaken or ImportsError.Disk)
+                    {
+                        left.Add(new LeftImport(file.Path, refused.Code is ImportsError.PathTaken, refused.Message));
+                    }
                 }
-                catch (RefusedException refused) when (refused.Code is ImportsError.BadPath or ImportsError.PathTaken or ImportsError.Disk)
-                {
-                    left.Add(new LeftImport(file.Path, refused.Code is ImportsError.PathTaken, refused.Message));
-                }
-            }
-        });
-        args.Files.Select(file => file.Upload).OfType<int>().ToList().ForEach(number => _uploads.Remove(number));
+            });
+        }
+        finally
+        {
+            // The page gives a file anew when it asks again.
+            args.Files.Select(file => file.Upload).OfType<int>().ToList().ForEach(number => _uploads.Remove(number));
+        }
+
         return new AddedImports(added, left);
     }
 
+    // The map is not kept from going when another one is opened.
+    private bool IsOfUploads(OpenMap one) => _uploadsOf.TryGetTarget(out var of) && of == one;
+
     private byte[] BytesOf(ImportsPart part, NewImport file) =>
         file.Source is { } source ? DiskFiles.Read(source)
-        : file.Upload is { } number && _uploadsOf == map.Need() && _uploads.TryGetValue(number, out var parts)
+        : file.Upload is { } number && IsOfUploads(map.Need()) && _uploads.TryGetValue(number, out var parts)
             ? parts.Count == 1 ? part.Read(parts[0]) : [.. parts.SelectMany(part.Read)]
         : throw new RefusedException(ImportsError.Disk, Texts.Get("imports.notOnDisk", ("path", file.Path)));
 

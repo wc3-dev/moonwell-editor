@@ -49,6 +49,13 @@ internal static class FieldValues
                         ObjectsError.NotNumber, Texts.Get("error.notNumber", ("field", field.Label), ("value", value)));
                 }
 
+                // An upgrade's effect can take whole numbers where the file has room for any.
+                if (field.Type == FieldType.Int && real != MathF.Truncate(real))
+                {
+                    throw new RefusedException(
+                        ObjectsError.NotNumber, Texts.Get("error.notWhole", ("field", field.Label), ("value", value)));
+                }
+
                 return field.Store == FieldStore.Real ? new FieldValue.Real(real) : new FieldValue.Unreal(real);
             default:
                 return CanHold(value)

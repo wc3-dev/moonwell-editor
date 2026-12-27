@@ -38,6 +38,34 @@ public sealed class CrowdingTests : IDisposable
         Assert.Equal([0, 1], numbers.Select(number => _map.Terrain.State.Need(number).CreationNumber));
     }
 
+    // A unit's pathing texture never turns, and a building goes to the grid by it as it is.
+    [InstallTheory]
+    [InlineData(0f)]
+    [InlineData(90f)]
+    [InlineData(180f)]
+    public void A_building_takes_the_same_room_whichever_way_it_faces(float facing)
+    {
+        var looks = _map.Terrain.State.LooksIn(GraphicsMode.Sd);
+        var type = TestGame.Install.Kind(ObjectKind.Unit).Objects.Select(type => type.Id).First(id =>
+            looks.Find(ObjectKind.Unit, id) is { } look && look.Text("ubdg") == "1" && looks.FootprintOf(look, "upat")?.Body is { } body
+            && body.Cells != string.Concat(body.Cells.Reverse()));
+        IReadOnlyList<int> Under(float turned)
+        {
+            var building = _map.Terrain.Do(edit => ThingEdits.Place(
+                edit, new PlaceArgs(ThingKind.Unit, type, 0, [new PlaceSpot(2048, 2048, turned, Variation: 0)], Overlap: true)))[0];
+            var at = PlaceOf(building);
+            var free = (
+                from up in Enumerable.Range(-20, 40)
+                from across in Enumerable.Range(-20, 40)
+                where Place(ThingKind.Unit, Footman, at.X + (across * 32) + 16, at.Y + (up * 32) + 16) is [var footman] && _map.Map.Undo()
+                select (up * 100) + across).ToList();
+            Assert.True(_map.Map.Undo());
+            return free;
+        }
+
+        Assert.Equal(Under(270), Under(facing));
+    }
+
     [InstallFact]
     public void Things_are_placed_in_others_when_that_is_asked_for()
     {

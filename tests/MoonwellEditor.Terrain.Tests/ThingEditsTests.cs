@@ -128,6 +128,88 @@ public sealed class ThingEditsTests
     }
 
     [InstallFact]
+    public void What_floats_is_lifted_from_the_water()
+    {
+        using var made = new MadeMap();
+        var terrain = Grids.Flat(33, 33);
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            (corner.IsWater, corner.WaterHeight) = (true, 1);
+        }
+
+        made.Put(terrain);
+        var looks = made.Terrain.State.LooksIn(GraphicsMode.Sd);
+        var floats = TestGame.Install.Kind(ObjectKind.Doodad).Objects.Select(type => type.Id)
+            .First(id => looks.Find(ObjectKind.Doodad, id)?.Number("dflt", 0f) == 1f);
+        IReadOnlyList<int> Place() => made.Terrain.Do(edit =>
+            ThingEdits.Place(edit, new PlaceArgs(ThingKind.Doodad, floats, 0, [new PlaceSpot(1024, 1024, Variation: 0)], Overlap: true)));
+        float Z(int number) => made.Things().Single(thing => thing.Number == number).Z;
+        var (lifted, held) = (Place()[0], Place()[0]);
+        var surface = Z(lifted);
+        Assert.True(surface > 0);
+
+        made.Terrain.Do(edit => ThingEdits.Lift(edit, new LiftArgs([lifted], 16)));
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([held], new ThingValues(FixedHeight: true))));
+
+        Assert.Equal((surface + 16, surface), (Z(lifted), Z(held)));
+        made.Terrain.Do(edit => ThingEdits.Lift(edit, new LiftArgs([lifted], 16)));
+        Assert.Equal(surface + 32, Z(lifted));
+    }
+
+    // YT16 faces 0 whatever its file says, and its pathing texture is not the same each way (seen in the game).
+    [InstallFact]
+    public void A_type_with_a_facing_of_its_own_lies_so_in_the_pathing_and_on_the_grid()
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(33, 33));
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 128, Height = 128, Cells = [.. new PathingType[128 * 128]] });
+        int Place(float facing) => made.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(
+            ThingKind.Destructable, "YT16", 0, [new PlaceSpot(2048, 2048, facing, Variation: 0)], Overlap: true)))[0];
+        var (straight, turned) = (Place(0), Place(270));
+        var state = made.Terrain.State;
+        var stamps = new PlacedStamps(state.LooksIn(GraphicsMode.Sd));
+
+        Assert.Equal(state.Need(straight).Position, state.Need(turned).Position);
+        Assert.Equal(stamps.Of(state.Need(straight)), stamps.Of(state.Need(turned)));
+
+        // What becomes such a type takes its facing, as in World Editor.
+        made.Terrain.Do(edit => ThingEdits.Replace(edit, new ReplaceThingsArgs(ThingKind.Destructable, "YT16", "LT06", false, false, [turned])));
+        Assert.Equal(90, MathF.Round(made.Terrain.Properties(turned).Facing));
+    }
+
+    [InstallFact]
+    public void A_type_that_is_no_id_is_not_replaced()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+
+        foreach (var from in new[] { "", "hfo", "hfooo" })
+        {
+            Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => map.Do(edit =>
+                ThingEdits.Replace(edit, new ReplaceThingsArgs(ThingKind.Unit, from, "hfoo", false, false)))).Code);
+        }
+
+        Assert.Equal(0, map.Do(edit => ThingEdits.Replace(edit, new ReplaceThingsArgs(ThingKind.Unit, "zzzz", "hfoo", false, false))));
+    }
+
+    [InstallFact]
+    public void Items_that_drop_together_are_not_those_of_which_one_drops()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var (both, either) = (map.Place(ThingKind.Unit, "hkni", x, y), map.Place(ThingKind.Unit, "hkni", x + 128, y, overlap: true));
+        void Drop(int number, params DropSet[] sets) =>
+            map.Do(edit => Properties.Set(edit, new SetPropertiesArgs([number], new ThingValues(Drops: sets))));
+        var (one, other) = (new Chance("ratf", 50), new Chance("rat6", 50));
+
+        Drop(both, new DropSet([one]), new DropSet([other]));
+        Drop(either, new DropSet([one, other]));
+        Assert.Contains(ThingValue.Drops, map.Terrain.Shared([both, either]).Differ);
+
+        Drop(both, new DropSet([one, other]));
+        Assert.DoesNotContain(ThingValue.Drops, map.Terrain.Shared([both, either]).Differ);
+    }
+
+    [InstallFact]
     public void A_doodad_blocks_its_cells_until_it_is_moved_away()
     {
         using var map = new EditedMap(InstallMaps.LostTemple);

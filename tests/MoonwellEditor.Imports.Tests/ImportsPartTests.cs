@@ -1,3 +1,7 @@
+using War3Net.Build.Extensions;
+using War3Net.Build.Import;
+using War3Net.IO.Mpq;
+
 namespace MoonwellEditor.Imports.Tests;
 
 public sealed class ImportsPartTests : IDisposable
@@ -197,6 +201,56 @@ public sealed class ImportsPartTests : IDisposable
 
         (string, ImportMode, bool, string, ImportKind) PartsOf(string path) =>
             files[path] is var file ? (file.Name, file.Mode, file.Teen, file.Locale, file.Kind) : default;
+    }
+
+    [Theory]
+    [InlineData(@"\war3mapImported\BTNSword.blp")]
+    [InlineData(@" war3mapImported/BTNSword.blp ")]
+    public void A_path_that_the_list_has_otherwise_is_the_same_file(string listed)
+    {
+        Write(Sword, [1]);
+        Write(ImportList.FileName, ListOf(listed, @"\war3mapImported\Gone.mdx"));
+        var (map, imports) = Open();
+
+        Assert.Equal([Sword, @"war3mapImported\Gone.mdx"], Paths(imports));
+        Assert.Empty(imports.FileUses());
+
+        map.Do(imports, edit => imports.Remove(edit, [Sword]));
+        map.Save();
+        Assert.Equal([@"war3mapImported\Gone.mdx"], Listed());
+    }
+
+    [Fact]
+    public void A_path_in_the_list_that_no_file_can_have_is_only_not_there()
+    {
+        Write(ImportList.FileName, ListOf(@"war3mapImported\\Gone.mdx"));
+        var (_, imports) = Open();
+
+        Assert.Empty(imports.FileUses());
+    }
+
+    [Fact]
+    public void A_file_for_one_language_of_the_archive_is_not_replaced()
+    {
+        _files.Dispose();
+        _files = TempMap.OfArchive();
+        var german = (MpqLocale)0x407;
+        var archive = Path.Combine(_files.Folder, "german.w3x");
+        var builder = new MpqArchiveBuilder();
+        builder.AddFile(MpqFile.New(new MemoryStream([1]), Sword, german));
+        builder.AddFile(MpqFile.New(new MemoryStream(ListOf(Sword)), ImportList.FileName));
+        using (var file = File.Create(archive))
+        {
+            builder.SaveTo(file, new MpqArchiveCreateOptions());
+        }
+
+        var (map, imports) = Open(MapStore.Open(archive));
+
+        Assert.Equal(ImportsError.BadPath, Refused(() => map.Do(imports, edit => imports.Put(edit, Sword, [2], replace: true))));
+        map.Do(imports, edit => imports.Remove(edit, [Sword]));
+        Assert.Equal(ImportsError.BadPath, Refused(() => Put(map, imports, Sword, [2])));
+        Put(map, imports, Shield, [3]);
+        Assert.Equal(ImportsError.BadPath, Refused(() => Move(map, imports, (Shield, Sword))));
     }
 
     [Fact]
@@ -406,6 +460,23 @@ public sealed class ImportsPartTests : IDisposable
     private byte[]? OnDisk(string path) => MapStore.Open(_files.Map).Read(path);
 
     private IReadOnlyList<string> Listed() => ImportList.Paths(OnDisk(ImportList.FileName));
+
+    // As a tool other than World Editor may write it.
+    private static byte[] ListOf(params string[] paths)
+    {
+        var files = new ImportedFiles(ImportedFilesFormatVersion.v1);
+        files.Files.AddRange(paths.Select(path => new War3Net.Build.Import.ImportedFile
+        {
+            Flags = ImportedFileFlags.UNK1 | ImportedFileFlags.UNK2, FullPath = path,
+        }));
+        using var stream = new MemoryStream();
+        using (var writer = new BinaryWriter(stream))
+        {
+            writer.Write(files);
+        }
+
+        return stream.ToArray();
+    }
 
     private void Write(string path, byte[] bytes)
     {

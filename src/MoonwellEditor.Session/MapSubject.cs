@@ -72,9 +72,7 @@ public sealed class MapSubject(
     {
         RefuseUnsaved(discard, () => Texts.Get("error.unsavedOpen"));
         _ahead?.Done.Wait();
-        return Use(_ahead is { Map: { } map } ahead && ahead.Path == path && ahead.Stamp == StampOf(map.Store)
-            ? map
-            : Read(StoreAt(path)));
+        return Use(_ahead is { Map: { } map } ahead && ahead.Path == path && IsAsRead(ahead, map) ? map : Read(StoreAt(path)));
     }
 
     /// <summary>
@@ -194,17 +192,32 @@ public sealed class MapSubject(
     // An archive has one for all its files. In a folder this is the one that World Editor always writes.
     private static string StampOf(IMapStore store) => store.Stamp("war3map.w3i");
 
+    // One whose stamp cannot be had is read again, which says why.
+    private static bool IsAsRead(Ahead ahead, OpenMap map)
+    {
+        try
+        {
+            return ahead.Stamp == StampOf(map.Store);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     // The new map is made before the old one is dropped, so one that cannot be read leaves the old one open.
     private OpenMap Read(IMapStore store) => new(store, parts, () => ++_version);
 
     private MapInfo Use(OpenMap map)
     {
+        // It reads the disk too.
+        var info = InfoOf(map);
         map.Changed += () => Tell(map);
         Volatile.Write(ref _map, map);
         Volatile.Write(ref _ahead, null);
         Opened?.Invoke();
         Tell(map);
-        return InfoOf(map);
+        return info;
     }
 
     private void Tell(OpenMap map)

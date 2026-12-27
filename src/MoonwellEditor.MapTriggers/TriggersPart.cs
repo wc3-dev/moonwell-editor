@@ -116,7 +116,8 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     /// <summary>Which triggers use things that are on the map, and in which it would be missed.</summary>
     /// <param name="names">The names in the script.</param>
     internal TriggerUses Uses(IReadOnlySet<string> names) => DocumentIf(() => IsNamed(names, TriggerDocument.SourceFiles)) is { } document
-        ? new TriggerUses(document.Users(names), document.Emptied(edits => edits.Forget(names)))
+        // Triggers that are read only stay as they are.
+        ? new TriggerUses(document.Users(names), document.Problem != null ? [] : document.Emptied(edits => edits.Forget(names)))
         : new TriggerUses([], []);
 
     /// <summary>
@@ -138,8 +139,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
             Join(edit, IsMoved, edits => edits.FollowFiles(path => files.Renamed(path)));
         }
 
+        // Each text in the file ends with a zero, and what follows is a whole one, which can name a file without its extension.
         bool IsMoved() => map.Store.Read(War3Net.Build.Script.MapTriggers.FileName) is { } bytes
-            && FileNamesIn.Bytes(bytes).Any(name => files.Renamed(name) != null);
+            && Encoding.UTF8.GetString(bytes).Split('\0').Distinct(StringComparer.Ordinal).Any(text => files.Renamed(text) != null);
     }
 
     /// <inheritdoc/>
@@ -206,7 +208,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
 
     private static IEnumerable<FileUse> UsesIn(IEnumerable<TriggerText> texts) =>
         from text in texts
-        from file in FileNamesIn.Text(text.Text)
+        from file in FileNamesIn.Text(text.Text).Concat(IsBare(text) ? [text.Text] : [])
         select new FileUse(
             text.Of switch { TriggerTextOf.Variable => FileUser.Variable, TriggerTextOf.Header => FileUser.Script, _ => FileUser.Trigger },
             file,
@@ -216,6 +218,10 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         {
             Follows = file == text.Text,
         };
+
+    // A value can name a file without its extension.
+    private static bool IsBare(TriggerText text) => text.Of is TriggerTextOf.Value or TriggerTextOf.Variable
+        && text.Text.AsSpan().ContainsAny('/', '\\') && !Path.HasExtension(text.Text);
 
     private IEnumerable<FileUse> UsesInScript()
     {

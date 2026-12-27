@@ -62,7 +62,7 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
 
         foreach (var light in Now.All.Where(light => light is { On: true, Model: not null }))
         {
-            save.Put(light.Path, light.Model!);
+            save.Put(ImportList.Normal(light.Path), light.Model!);
         }
 
         var file = save.Before(LightFile.FileName);
@@ -77,8 +77,9 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
             return;
         }
 
-        var on = Now.All.Where(light => light.On).Select(light => light.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        foreach (var path in _saved.All.Where(light => light.On && !on.Contains(light.Path)).Select(light => light.Path))
+        // A model in a folder can be there for something else, so it stays in the list as it stays in the map.
+        var on = Now.All.Where(light => light.On).Select(light => ImportList.Normal(light.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in _saved.All.Where(light => light.On && IsInRoot(light.Path) && !on.Contains(light.Path)).Select(light => light.Path))
         {
             Put(ImportList.Without(save.Read(ImportList.FileName), path));
         }
@@ -142,7 +143,7 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
             !light.On ? light
             : files.Renamed(light.Path) is { } path ? light with { Path = path }
             : files.IsGone(light.Path) ? light with { On = false }
-            : files.IsOther(light.Path) ? light with { Model = map.Now(light.Path) }
+            : files.IsOther(light.Path) ? light with { Model = map.ReadImport(light.Path) }
             : light;
     }
 
@@ -347,5 +348,6 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         return _saved;
     }
 
-    private byte[]? MapFile(string name) => map.Store.Read(name) ?? map.Store.ReadImport(name);
+    // The path of a model can have either slash.
+    private byte[]? MapFile(string name) => map.Store.ReadImport(name);
 }

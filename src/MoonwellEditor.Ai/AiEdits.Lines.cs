@@ -84,18 +84,19 @@ internal static partial class AiEdits
 
     /// <summary>
     /// Takes lines out of a list. The waves of a group go with it, and one that the AI waits for before it attacks is then no more than
-    /// its first hero. A line whose condition goes counts always.
+    /// its first hero. No more waves come again than are left. A line whose condition goes counts always.
     /// </summary>
     public static AiData Remove(AiData ai, AiPlace place, IReadOnlyCollection<int> indexes)
     {
         var after = InList(ai, place, new Without(indexes));
         return place.List switch
         {
-            AiList.Groups => after with
+            AiList.Groups => Repeating(after with
             {
                 Waves = after.Waves.RemoveAll(wave => IsGone(wave.Group)),
                 MinimumForces = IsGone(after.MinimumForces) ? AiCodes.FirstHeroOnly : after.MinimumForces,
-            },
+            }),
+            AiList.Waves => Repeating(after),
             AiList.Conditions => after with
             {
                 Builds = [.. after.Builds.Select(line => line with { When = Kept(line.When) })],
@@ -109,6 +110,8 @@ internal static partial class AiEdits
             },
             _ => after,
         };
+
+        static AiData Repeating(AiData ai) => ai with { RepeatedWaves = Math.Min(ai.RepeatedWaves, ai.Waves.Count) };
 
         // A file can have waves of a group that it never had: those stay.
         bool IsGone(int group) => ai.Groups.Exists(each => each.Id == group) && !after.Groups.Exists(each => each.Id == group);
@@ -139,7 +142,8 @@ internal static partial class AiEdits
             return after;
         }
 
-        for (var index = indexes.Max() + 1; index <= indexes.Max() + indexes.Count; index++)
+        var first = indexes.Max() + 1;
+        for (var index = first; index < first + indexes.Distinct().Count(); index++)
         {
             after = place.List == AiList.Groups
                 ? after with { Groups = Put(after.Groups, index, false, group => group! with { Id = NextGroup(after) }) }

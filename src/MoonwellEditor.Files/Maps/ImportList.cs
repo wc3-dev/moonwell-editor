@@ -18,10 +18,13 @@ public static class ImportList
     // What World Editor's list says of a file it has just imported: 21, and 29 from its next save on.
     private const ImportedFileFlags Imported = ImportedFileFlags.UNK1 | ImportedFileFlags.UNK4 | ImportedFileFlags.UNK16;
 
+    /// <summary>A path as the map has it: with backslashes, and none in front.</summary>
+    public static string Normal(string path) => path.Trim().Replace('/', '\\').TrimStart('\\');
+
     /// <summary>Whether a map's list can be read, and written back as it was. A map can have none.</summary>
     public static bool IsKnown(byte[]? list) => list == null || Read(list) != null;
 
-    /// <summary>The paths of the files in a list, with backslashes; none when it cannot be read.</summary>
+    /// <summary>The paths of the files in a list, as the map has them (<see cref="Normal"/>); none when it cannot be read.</summary>
     public static IReadOnlyList<string> Paths(byte[]? list) =>
         list == null || Read(list) is not { } files ? [] : [.. files.Files.Select(PathOf)];
 
@@ -66,7 +69,7 @@ public static class ImportList
     // 260 maps; one that has the folder all the same is as it says.)
     private static string PathOf(ImportedFile file)
     {
-        var path = file.FullPath.Replace('/', '\\');
+        var path = Normal(file.FullPath);
         const ImportedFileFlags typed = ImportedFileFlags.UNK1 | ImportedFileFlags.UNK2;
         var usual = (file.Flags & typed) == 0 || file.Flags == (ImportedFileFlags.UNK1 | ImportedFileFlags.UNK4);
         return usual && !path.StartsWith(Folder, StringComparison.OrdinalIgnoreCase) ? Folder + path : path;

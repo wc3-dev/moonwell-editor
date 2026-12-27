@@ -76,6 +76,8 @@ public sealed class ImportsTests : IDisposable
         Assert.Null(await map.Page.Core.File("/assets/file", "?path=text.txt"));
         Assert.Equal([7], (await map.Page.Core.File("/assets/file", "?path=ui/hd.txt&mode=hd"))!.Bytes);
         Assert.Null(await map.Page.Core.File("/assets/file", "?path=ui/hd.txt&mode=sd"));
+        Assert.Null(await map.Page.Core.File("/assets/file", "?path=ui/hd.txt&mode=hd&exact=true"));
+        Assert.Equal([7], (await map.Page.Core.File("/assets/file", "?path=_HD.w3mod/ui/hd.txt&exact=true"))!.Bytes);
         Assert.Equal(["text.txt", @"ui\hd.txt", @"ui\text.txt"], Told().Order(StringComparer.Ordinal));
         var file = (await map.Page.Ask("imports.list")).GetProperty("files").EnumerateArray().Last();
         Assert.Equal(("hd", "deDE", @"ui\text.txt", "text", 1), (

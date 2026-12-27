@@ -43,7 +43,7 @@ public sealed class WindowSubject : Subject
         Command.Do<ScaleArgs>("scale", SetScale),
         Command.Do<WindowColors>("colors", SetColors),
         Command.Do("close", () => _window?.Close()),
-        Command.Do("hold", () => _window?.Hold()),
+        Command.Of("hold", () => _window?.Hold() ?? true),
         Command.Do("closeNow", () => _window?.CloseNow()),
     ];
 

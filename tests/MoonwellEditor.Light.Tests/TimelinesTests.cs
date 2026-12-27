@@ -43,6 +43,21 @@ public sealed class TimelinesTests
         Near(before, Line(model, color));
     }
 
+    [Theory]
+    [InlineData(LightInterpolation.Hermite)]
+    [InlineData(LightInterpolation.Bezier)]
+    public void A_turn_without_tangents_does_not_pull_at_the_line(LightInterpolation interpolation)
+    {
+        var turn = new[] { 0.6f, 0, 0, 0.8f };
+
+        // World Editor gives a point that it makes tangents of nothing. The one beside it can have some.
+        LightKey With(int time) => new(time, turn, turn, turn);
+        LightKey Without(int time) => new(time, turn, new float[4], new float[4]);
+
+        Near([turn], [LightDay.At(new LightTrack(interpolation, null, [With(0), Without(100)]), 50, true)]);
+        Near([turn], [LightDay.At(new LightTrack(interpolation, null, [Without(0), With(100)]), 50, true)]);
+    }
+
     [Fact]
     public void A_point_with_another_value_has_straight_lines_to_it_also_in_a_light_with_tangents()
     {

@@ -224,21 +224,26 @@ internal static class ThingEdits
     /// <summary>Turns things a quarter or mirrors them, about their middle.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>.</exception>
     public static void Arrange(TerrainEdit edit, ArrangeArgs args) => InRoom(edit, args.Numbers, false, () => AboutMiddle(
-        edit, args.Numbers, away => Arrangements.Of(away, args.How), facing => Arrangements.Of(facing, args.How)));
+        edit, args.Numbers, away => Arrangements.Of(away, args.How), facing => Arrangements.Of(facing, args.How), args.How.Mirrors()));
 
     /// <summary>Gives doodads and destructables another size.</summary>
     public static void Resize(TerrainEdit edit, ResizeArgs args) =>
         Each(edit, args.Numbers.Where(number => edit.Thing(number) is DoodadData), thing => thing.Scale = Sized(thing.Scale * args.Times));
 
-    /// <summary>Moves doodads and destructables up or down, and fixes their height there.</summary>
+    /// <summary>Moves doodads and destructables up or down from where they are drawn, and fixes their height there.</summary>
     public static void Lift(TerrainEdit edit, LiftArgs args) => Each(edit, args.Numbers, thing =>
     {
         if (thing is DoodadData doodad)
         {
-            doodad.Position += new Vector3(0, 0, args.By);
+            doodad.Position = doodad.Position with { Z = HeightOf(edit, doodad) + args.By };
             doodad.State |= DoodadState.WithZ;
         }
     });
+
+    /// <summary>How high a doodad or destructable is drawn, which floats on the water if its height is not fixed and its type does.</summary>
+    public static float HeightOf(TerrainEdit edit, DoodadData doodad) => doodad.IsFixed()
+        ? doodad.Position.Z
+        : new PlacedThings(edit.State.LooksIn(GraphicsMode.Sd), edit.State.Grid, null).Of(0, doodad).Z;
 
     /// <summary>Puts doodads and destructables back on the ground.</summary>
     public static void Settle(TerrainEdit edit, SettleArgs args) =>
@@ -297,8 +302,9 @@ internal static class ThingEdits
     {
         var types = edit.State.Placing;
         types.Need(args.Kind, args.To);
-        if (args.Swap || args.From == ThingRules.StartLocation)
+        if (args.Swap || args.From == ThingRules.StartLocation || args.From.Length != args.To.Length)
         {
+            // A map can have things of a type that is no more, but not of one that is no id.
             types.Need(args.Kind, args.From);
         }
 
@@ -389,7 +395,7 @@ internal static class ThingEdits
     // Puts things elsewhere about their middle, facing another way. At the map's edge they all move back alike, so that they
     // keep their places to each other.
     private static void AboutMiddle(
-        TerrainEdit edit, IReadOnlyList<int> numbers, Func<Vector2, Vector2> away, Func<float, float> facing)
+        TerrainEdit edit, IReadOnlyList<int> numbers, Func<Vector2, Vector2> away, Func<float, float> facing, bool mirrors = false)
     {
         var things = numbers.Select(edit.Thing).ToList();
         var middle = MiddleOf(things);
@@ -406,6 +412,11 @@ internal static class ThingEdits
         Each(edit, numbers, thing =>
         {
             thing.Rotation = facing(thing.Rotation);
+            if (mirrors)
+            {
+                Tilts.Mirror(thing);
+            }
+
             thing.Position = Stood(edit, thing, After(thing) + back);
         });
     }

@@ -8,6 +8,8 @@ namespace MoonwellEditor.Triggers;
 /// <summary>What a function of a trigger has in it, what it is told apart by, and copies of it.</summary>
 internal static class Functions
 {
+    private const string CustomScript = "CustomScriptCode";
+
     // The numbers are never given twice while the editor runs, so not to the functions of a file that is read again either.
     private static readonly ConditionalWeakTable<TriggerFunction, StrongBox<int>> Ids = [];
     private static int _lastId;
@@ -53,7 +55,11 @@ internal static class Functions
         FirstOf("TriggerRegisterVariableEvent", functions);
 
     /// <summary>The user's own code in custom script actions, each action's text; not that of a disabled one.</summary>
-    public static IEnumerable<string> OwnCode(IEnumerable<TriggerFunction> functions) => FirstOf("CustomScriptCode", functions);
+    public static IEnumerable<string> OwnCode(IEnumerable<TriggerFunction> functions) => FirstOf(CustomScript, functions);
+
+    /// <summary>The same, also that of what is switched off.</summary>
+    public static IEnumerable<string> AllCode(IEnumerable<TriggerFunction> functions) => functions
+        .SelectMany(AllFunctions).Where(function => function.Name == CustomScript).Select(function => function.Parameters[0].Value);
 
     /// <summary>A parameter that holds nothing yet.</summary>
     public static TriggerFunctionParameter Nothing() => new() { Type = TriggerFunctionParameterType.Undefined, Value = "" };

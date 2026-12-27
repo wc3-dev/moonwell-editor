@@ -127,12 +127,15 @@ public static class LightDay
     private static float[] Turned(LightKey from, LightKey to, float part)
     {
         var turn = Quaternion.Slerp(TurnOf(from.Value), TurnOf(to.Value), part);
-        if (from.OutTan is { } leaves && to.InTan is { } comes && (leaves.Any(each => each != 0) || comes.Any(each => each != 0)))
+        if (from.OutTan is { } leaves && to.InTan is { } comes && (IsSome(leaves) || IsSome(comes)))
         {
-            turn = Quaternion.Slerp(turn, Quaternion.Slerp(TurnOf(leaves), TurnOf(comes), part), 2 * part * (1 - part));
+            var pull = Quaternion.Slerp(TurnOf(IsSome(leaves) ? leaves : from.Value), TurnOf(IsSome(comes) ? comes : to.Value), part);
+            turn = Quaternion.Slerp(turn, pull, 2 * part * (1 - part));
         }
 
         return [turn.X, turn.Y, turn.Z, turn.W];
+
+        static bool IsSome(float[] tangent) => tangent.Any(each => each != 0);
     }
 
     private static Quaternion TurnOf(float[] value)

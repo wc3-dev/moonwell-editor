@@ -219,6 +219,7 @@ internal sealed class TerrainEdit
 
     private void Finish()
     {
+        DropSameCorners();
         DropSame(_state.Things, _step.Things);
         DropSame(_state.Regions, _step.Regions);
         DropSame(_state.Cameras, _step.Cameras);
@@ -236,6 +237,15 @@ internal sealed class TerrainEdit
         Repath();
         Start();
         Expand();
+    }
+
+    private void DropSameCorners()
+    {
+        foreach (var (index, swap) in _step.Corners.Where(each => TerrainStep.Same(each.Value.Before, each.Value.After)).ToList())
+        {
+            _step.Corners.Remove(index);
+            _state.Ground!.Terrain.TerrainTiles[index] = swap.Before;
+        }
     }
 
     // What was put back as it was did not change.
@@ -292,11 +302,15 @@ internal sealed class TerrainEdit
 
         var before = _step.Ground?.Before.Terrain ?? after;
         var (grounds, wereGrounds) = (_state.Grounds(after), _state.Grounds(before));
+
+        // Another tileset can have other water: Outland's is an abyss.
+        var flows = _step.Ground != null && _state.WaterOf(before) != _state.WaterOf(after);
         var changed = _step.Ground == null ? _step.Corners.Keys : Enumerable.Range(0, after.TerrainTiles.Count);
         return changed.Where(index =>
         {
             var was = _step.Corners.TryGetValue(index, out var swap) ? swap.Before : before.TerrainTiles[index];
-            return WalkOf(was, wereGrounds) != WalkOf(after.TerrainTiles[index], grounds);
+            var now = after.TerrainTiles[index];
+            return (flows && (was.IsWater || now.IsWater)) || WalkOf(was, wereGrounds) != WalkOf(now, grounds);
         });
 
         static (float, int, bool, bool, float, bool, bool, byte?) WalkOf(TerrainTile corner, IReadOnlyList<byte> grounds) => (

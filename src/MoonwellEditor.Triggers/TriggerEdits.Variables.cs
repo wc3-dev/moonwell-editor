@@ -6,7 +6,10 @@ using War3Net.Build.Script;
 namespace MoonwellEditor.Triggers;
 
 /// <summary>What a variable is.</summary>
-/// <param name="Name">Its name: a letter, then letters, digits and <c>_</c>, which is not the last.</param>
+/// <param name="Name">
+/// Its name: a letter, then letters, digits and <c>_</c>, which is not the last. It does not start with <c>gg_</c>, as the names of the
+/// things on the map do.
+/// </param>
 /// <param name="Type">Its type's key.</param>
 /// <param name="IsArray">Whether it is an array.</param>
 /// <param name="Size">An array's size; not looked at for any other.</param>
@@ -59,12 +62,14 @@ public sealed partial class TriggerEdits
 
     private VariableDefinition Filled(VariableDefinition variable, VariableInput input)
     {
+        // A value is stored by its type.
+        var same = variable.InitialValue == input.Initial && variable.Type == input.Type;
         variable.Name = input.Name;
         variable.Type = input.Type;
         variable.IsArray = input.IsArray;
         variable.ArraySize = input.IsArray ? Math.Max(input.Size, 1) : 1;
         variable.IsInitialized = input.Initial.Length > 0;
-        if (variable.InitialValue != input.Initial)
+        if (!same)
         {
             variable.InitialValue = ParameterTypes.Stored(_catalog, input.Type, ScriptText.Text(input.Initial, variable.InitialValue ?? ""));
         }
@@ -106,7 +111,8 @@ public sealed partial class TriggerEdits
 
     private void Check(VariableInput input, string? before)
     {
-        if (!VariableName().IsMatch(input.Name))
+        // The triggers name the things on the map by names that start so, and cannot tell one of them from a variable.
+        if (!VariableName().IsMatch(input.Name) || (MapNames.IsThing(input.Name) && input.Name != before))
         {
             throw new RefusedException(
                 TriggersError.BadName, Texts.Get("trigger.badVariableName", ("name", input.Name)));

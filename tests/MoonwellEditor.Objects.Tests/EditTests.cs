@@ -78,6 +78,58 @@ public sealed class EditTests
         Assert.Null(fresh.FileOf(ObjectKind.Unit, true));
     }
 
+    // A map from before the skin files has everything in the one file, and there it would hide what the skin file has.
+    [InstallFact]
+    public void Set_takes_the_same_field_out_of_the_other_file()
+    {
+        using var map = TempMap.Of(null);
+        var units = ObjectFile.Empty(ObjectKind.Unit);
+        units.AddOriginal("hfoo").Set("unam", 0, 0, new FieldValue.Text("Old"));
+        var custom = units.AddCustom("hfoo", "h001");
+        custom.Set("uhpm", 0, 0, new FieldValue.Int(500));
+        custom.Set("unam", 0, 0, new FieldValue.Text("Older"));
+        File.WriteAllBytes(Path.Combine(map.Folder, "war3map.w3u"), units.ToBytes());
+        var session = OpenedMap.Open(map.Map);
+
+        foreach (var id in new[] { "hfoo", "h001" })
+        {
+            session.Set(ObjectKind.Unit, id, "unam", 0, "Captain");
+            Assert.Equal("Captain", session.Field(ObjectKind.Unit, id, "unam").Value);
+        }
+
+        var main = session.FileOf(ObjectKind.Unit, false)!;
+        Assert.Empty(main.Original);
+        Assert.Equal(["uhpm"], main.Custom.Single().Mods.Select(mod => mod.Field));
+
+        Assert.True(session.Undo());
+        Assert.True(session.Undo());
+        Assert.Equal(units.ToBytes(), session.FileOf(ObjectKind.Unit, false)!.ToBytes());
+        Assert.Null(session.FileOf(ObjectKind.Unit, true));
+    }
+
+    // Effect 1 of Rhme takes whole numbers, and that of Rugf any.
+    [InstallFact]
+    public void An_upgrades_effect_says_what_its_values_can_be()
+    {
+        using var map = TempMap.Of("we-3.0");
+        var session = OpenedMap.Open(map.Map);
+
+        Assert.Equal(ObjectsError.NotNumber, Refused(() => session.Set(ObjectKind.Upgrade, "Rhme", "gba1", 0, "1.5")));
+        session.Set(ObjectKind.Upgrade, "Rugf", "gba1", 0, "1.5");
+        Assert.Equal("1.5", session.Field(ObjectKind.Upgrade, "Rugf", "gba1").Value);
+
+        // Attacks to enable is a list, and an effect set along with its value counts already.
+        Assert.Equal(ObjectsError.BadValue, Refused(() => session.SetAll(ObjectKind.Upgrade, "Rhme", new("gba1", 0, "77"), new("gef1", 0, "renw"))));
+        session.SetAll(ObjectKind.Upgrade, "Rhme", new("gba1", 0, "2"), new("gef1", 0, "renw"));
+        Assert.Equal(("2", FieldType.Choice), (session.Field(ObjectKind.Upgrade, "Rhme", "gba1").Value, session.Field(ObjectKind.Upgrade, "Rhme", "gba1").Type));
+        Assert.Equal(ObjectsError.BadValue, Refused(() => session.Set(ObjectKind.Upgrade, "Rhme", "gba1", 0, "77")));
+
+        // Without that effect the value is as it was typed for any.
+        session.Set(ObjectKind.Upgrade, "Rhme", "gef1", 0, null);
+        session.Set(ObjectKind.Upgrade, "Rhme", "gba1", 0, null);
+        Assert.False(session.Field(ObjectKind.Upgrade, "Rhme", "gba1").Changed);
+    }
+
     [InstallFact]
     public void Float_equal_to_base_removes_record()
     {

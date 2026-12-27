@@ -105,6 +105,47 @@ public sealed class AiPartTests : IDisposable
     }
 
     [Fact]
+    public void Undo_leaves_a_file_alone_that_was_opened_again_as_another_one()
+    {
+        Put(File1);
+        var id = _part.Open(File1);
+        _part.Edit(id, ai => AiEdits.Name(ai, "Changed"));
+        _part.Close(id, discard: true);
+        var other = AiFile.Write(NewAi.Of(AiRace.Orc, NoFunctions.Catalog));
+        File.WriteAllBytes(File1, other);
+        _part.Open(File1);
+
+        _map.Undo();
+        Assert.Equal(AiRace.Orc, Assert.Single(_part.List).Race);
+        _map.Undo();
+        _map.Save();
+
+        Assert.Equal(other, File.ReadAllBytes(File1));
+    }
+
+    [Fact]
+    public void A_copy_into_the_folder_of_the_map_is_an_edit_of_the_map()
+    {
+        var there = _part.Create(NewAi.Of(AiRace.Human, NoFunctions.Catalog));
+        _map.Save();
+        var path = Path.Combine(_files.Map, there);
+        var before = File.ReadAllBytes(path);
+
+        // One that is there gives way as an edit does, and a new one is in the map's list.
+        Assert.Equal(there, _part.Make(path, NewAi.Of(AiRace.Orc, NoFunctions.Catalog)));
+        Assert.Equal(before, File.ReadAllBytes(path));
+        Assert.Equal(AiRace.Orc, _part.View(there).Entry.Race);
+        Assert.Equal(@"ais\Copy.wai", _part.Make(Path.Combine(_files.Map, "ais", "Copy.wai"), NewAi.Of(AiRace.Undead, NoFunctions.Catalog)));
+        Assert.All(_part.List, ai => Assert.True(ai.InMap));
+
+        _map.Save();
+        Assert.Contains(@"ais\Copy.wai", ImportList.Paths(File.ReadAllBytes(Path.Combine(_files.Map, ImportList.FileName))));
+        _map.Undo();
+        _map.Undo();
+        Assert.Equal(AiRace.Human, _part.View(there).Entry.Race);
+    }
+
+    [Fact]
     public void A_file_that_is_gone_is_written_again()
     {
         Put(File1);

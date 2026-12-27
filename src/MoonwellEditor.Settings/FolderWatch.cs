@@ -14,6 +14,9 @@ internal sealed class FolderWatch(Action<string> settled) : IDisposable
     private static readonly TimeSpan Quiet = TimeSpan.FromMilliseconds(150);
 
     private readonly Lock _lock = new();
+
+    // Held while a file is told of, so that what is read of one later is also told later.
+    private readonly Lock _telling = new();
     private readonly List<FileSystemWatcher> _watchers = [];
 
     // The latest event each file was heard with, so only the last one of a burst is acted on.
@@ -55,7 +58,7 @@ internal sealed class FolderWatch(Action<string> settled) : IDisposable
         }
     }
 
-    /// <summary>Stops watching.</summary>
+    /// <summary>Stops watching. Nothing is told once it returns.</summary>
     public void Dispose()
     {
         FileSystemWatcher[] watchers;
@@ -71,6 +74,11 @@ internal sealed class FolderWatch(Action<string> settled) : IDisposable
         foreach (var watcher in watchers)
         {
             watcher.Dispose();
+        }
+
+        lock (_telling)
+        {
+            // What was being told has been.
         }
     }
 
@@ -129,16 +137,19 @@ internal sealed class FolderWatch(Action<string> settled) : IDisposable
     // Runs once the quiet is over, but only for the last event of a burst.
     private void Settle(string file, long heard)
     {
-        lock (_lock)
+        lock (_telling)
         {
-            if (_disposed || !_pending.TryGetValue(file, out var latest) || latest != heard)
+            lock (_lock)
             {
-                return;
+                if (_disposed || !_pending.TryGetValue(file, out var latest) || latest != heard)
+                {
+                    return;
+                }
+
+                _pending.Remove(file);
             }
 
-            _pending.Remove(file);
+            settled(file);
         }
-
-        settled(file);
     }
 }

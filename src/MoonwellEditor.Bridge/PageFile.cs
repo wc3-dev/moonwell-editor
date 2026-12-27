@@ -21,6 +21,7 @@ public sealed class FileAddress
     private static readonly JsonSerializerOptions Query = new(BridgeJson.Arguments)
     {
         NumberHandling = JsonNumberHandling.AllowReadingFromString,
+        Converters = { new YesOrNo() },
     };
 
     private readonly Func<object, Task<PageFile?>> _find;
@@ -74,5 +75,14 @@ public sealed class FileAddress
         }
 
         return json;
+    }
+
+    // "true" or "false".
+    private sealed class YesOrNo : JsonConverter<bool>
+    {
+        public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            bool.TryParse(reader.GetString(), out var yes) ? yes : throw new JsonException();
+
+        public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) => writer.WriteBooleanValue(value);
     }
 }

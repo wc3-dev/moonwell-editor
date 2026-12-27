@@ -96,12 +96,17 @@ internal sealed class ThingTypes(TypeLooks looks)
     }
 
     /// <summary>
-    /// The way a doodad or destructable faces that is asked to face a way, in radians: a quarter turn, where its type's pathing
-    /// texture is another when it is turned.
+    /// The way a doodad or destructable faces that is asked to face a way, in radians: its type's own where it has one, and a quarter
+    /// turn where its type's pathing texture is another when it is turned.
     /// </summary>
     public float Faced(DoodadData thing)
     {
         const float Quarter = MathF.PI / 2f;
+        if (looks.FixedFacingOf(thing) is { } own)
+        {
+            return own;
+        }
+
         var kind = KindOf(thing);
         var texture = looks.FootprintOf(
             looks.Find(kind.ObjectKind(), thing.TypeId.ToRawcode()), kind == ThingKind.Destructable ? "bptx" : "dptx");
@@ -111,7 +116,8 @@ internal sealed class ThingTypes(TypeLooks looks)
     /// <summary>Where a thing goes that is asked to a point, by its type and the way it faces.</summary>
     public Vector2 Snapped(WidgetData thing, Vector2 at)
     {
-        var (x, y) = Snapped(KindOf(thing), thing.TypeId.ToRawcode(), at.X, at.Y, thing.Rotation);
+        var facing = (thing is DoodadData doodad ? looks.FixedFacingOf(doodad) : null) ?? thing.Rotation;
+        var (x, y) = Snapped(KindOf(thing), thing.TypeId.ToRawcode(), at.X, at.Y, facing);
         return new Vector2(x, y);
     }
 
@@ -133,8 +139,8 @@ internal sealed class ThingTypes(TypeLooks looks)
             return (x, y);
         }
 
-        // The texture lies turned a quarter at 0 and 180 degrees.
-        if ((int)MathF.Round(facing / (MathF.PI / 2f)) % 2 == 0)
+        // The texture lies turned a quarter at 0 and 180 degrees, but for a building's, which never turns.
+        if (kind != ThingKind.Unit && (int)MathF.Round(facing / (MathF.PI / 2f)) % 2 == 0)
         {
             (across, up) = (up, across);
         }

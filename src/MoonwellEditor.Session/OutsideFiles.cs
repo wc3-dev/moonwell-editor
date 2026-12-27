@@ -11,6 +11,9 @@ public sealed class OutsideFiles
 {
     private readonly Dictionary<string, byte[]> _held = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>How many times a file was written.</summary>
+    internal int Writes { get; private set; }
+
     /// <summary>A file's bytes as they were when it was read, or last saved.</summary>
     /// <param name="path">Its full path.</param>
     /// <exception cref="RefusedException"><see cref="MapError.OutsideFile"/>: it is not there or cannot be read.</exception>
@@ -52,6 +55,7 @@ public sealed class OutsideFiles
         {
             OnDisk(path, () => Replace(path, bytes));
             _held[path] = bytes;
+            Writes++;
         }
 
         return [.. changed.Select(file => file.Key)];

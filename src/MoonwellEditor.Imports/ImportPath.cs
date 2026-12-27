@@ -57,8 +57,8 @@ public sealed partial record ImportPath(ImportMode Mode, bool Teen, string Local
         + (Locale.Length > 0 ? $@"_Locales\{Locale}.w3mod\" : "")
         + Name;
 
-    /// <summary>A path as the map has it: with backslashes, and none in front.</summary>
-    public static string Normal(string path) => path.Trim().Replace('/', '\\').TrimStart('\\');
+    /// <inheritdoc cref="ImportList.Normal"/>
+    public static string Normal(string path) => ImportList.Normal(path);
 
     /// <summary>
     /// Whether a file is one of the map's own, which its editors write. <c>war3mapPreview.tga</c> is not: it is there only when the
@@ -86,9 +86,7 @@ public sealed partial record ImportPath(ImportMode Mode, bool Teen, string Local
     /// <summary>
     /// Whether a path is below a folder that a file is written to, and can be a file's in Windows. A map from elsewhere can hold any.
     /// </summary>
-    public static bool IsSafe(string path) => path.Split('\\').All(part =>
-        part.Length > 0 && part[0] != '.' && part[^1] is not ('.' or ' ') && !Device().IsMatch(part)
-        && part.IndexOfAny(Path.GetInvalidFileNameChars()) < 0);
+    public static bool IsSafe(string path) => MapFolder.CanHold(path);
 
     [GeneratedRegex(@"^_Locales\\([a-z]{2}[a-z]{2})\.w3mod\\", RegexOptions.IgnoreCase)]
     private static partial Regex Language();
@@ -97,7 +95,4 @@ public sealed partial record ImportPath(ImportMode Mode, bool Teen, string Local
         @"^(war3map(skin|units|misc|extra|map|path)?\.[^\\]+|war3campaign\.[^\\]+|conversation\.json|scripts\\war3map\.(j|lua)|\((listfile|attributes|signature)\))$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Own();
-
-    [GeneratedRegex(@"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", RegexOptions.IgnoreCase)]
-    private static partial Regex Device();
 }

@@ -116,6 +116,11 @@ internal sealed class TerrainClip
             var at = Arrangements.Of(new Vector2(thing.Position.X, thing.Position.Y), how);
             copy.Position = new Vector3(at, thing.Position.Z);
             copy.Rotation = Arrangements.Of(thing.Rotation, how);
+            if (how.Mirrors())
+            {
+                Tilts.Mirror(copy);
+            }
+
             return copy;
         })], _from);
     }

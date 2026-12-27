@@ -188,14 +188,15 @@ public sealed class OpenMap
         var save = ToSave();
 
         // Before the map's own: when one fails, the map is as it was, and the next save finds those that were written saved.
-        var outside = Outside.Write(save.Outside);
-
+        var writes = Outside.Writes;
+        IReadOnlyList<string> outside;
         SaveReport report;
         try
         {
+            outside = Outside.Write(save.Outside);
             report = _files.Write(save.Changes);
         }
-        catch when (_files.PartlySaved)
+        catch when (_files.PartlySaved || Outside.Writes > writes)
         {
             Tell([]);
             throw;
@@ -237,14 +238,24 @@ public sealed class OpenMap
     {
         _files.RefuseChanged();
         var save = ToSave();
-        Outside.Write(save.Outside);
+        var writes = Outside.Writes;
         try
         {
+            Outside.Write(save.Outside);
             MapCopy.Write(Store, [.. save.Changes.Select(change => (change.Name, change.Bytes))], place);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
         {
             throw new RefusedException(MapError.MapFile, e.Message, e);
+        }
+        finally
+        {
+            // Those are saved, whatever became of the map.
+            if (Outside.Writes > writes)
+            {
+                _counted.Clear();
+                Tell([]);
+            }
         }
 
         return NoteOf(save.Notes);

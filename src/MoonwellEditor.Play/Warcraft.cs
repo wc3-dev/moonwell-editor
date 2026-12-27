@@ -54,8 +54,21 @@ public sealed class Warcraft : IWarcraft
             },
             EnableRaisingEvents = true,
         };
-        process.Exited += (_, _) => ended(process.ExitCode);
-        process.Start();
+        process.Exited += (_, _) =>
+        {
+            ended(process.ExitCode);
+            process.Dispose();
+        };
+        try
+        {
+            process.Start();
+        }
+        catch
+        {
+            process.Dispose();
+            throw;
+        }
+
         return new Game(process);
     }
 
@@ -73,7 +86,14 @@ public sealed class Warcraft : IWarcraft
                 // It has ended already, or one of the browsers has.
             }
 
-            process.WaitForExit(TimeSpan.FromSeconds(10));
+            try
+            {
+                process.WaitForExit(TimeSpan.FromSeconds(10));
+            }
+            catch (InvalidOperationException)
+            {
+                // It has ended, and nothing is held of it any more.
+            }
         }
     }
 }

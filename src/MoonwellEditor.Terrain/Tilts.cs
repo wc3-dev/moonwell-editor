@@ -33,6 +33,15 @@ internal static class Tilts
         });
     }
 
+    /// <summary>Has a thing that is mirrored lean over its other side. How far it leans forward or back goes with its facing.</summary>
+    public static void Mirror(WidgetData thing)
+    {
+        if (thing is DoodadData doodad)
+        {
+            doodad.Roll = -doodad.Roll;
+        }
+    }
+
     /// <summary>The three angles of a thing once it is turned about the line to the east or to the north, in radians.</summary>
     public static (float Facing, float Pitch, float Roll) Tilted(float facing, float pitch, float roll, TurnAxis about, float by)
     {

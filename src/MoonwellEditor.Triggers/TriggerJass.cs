@@ -376,6 +376,7 @@ internal sealed class TriggerJass
         };
     }
 
-    private static string VariableName(string name) =>
-        name.StartsWith("gg_", StringComparison.Ordinal) ? name : "udg_" + name;
+    // A variable of the user's can be called like a thing on the map in a map from another editor.
+    private string VariableName(string name) =>
+        MapNames.IsThing(name) && _state.VariableOf(name) == null ? name : "udg_" + name;
 }

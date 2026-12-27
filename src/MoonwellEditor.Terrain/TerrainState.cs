@@ -20,6 +20,7 @@ internal sealed class TerrainState
     private readonly IGameFiles _game;
     private readonly ObjectsPart _objects;
     private readonly Func<int> _looksVersion;
+    private readonly Func<int> _importsVersion;
     private readonly Func<string, string?> _readOnly;
     private readonly Func<IReadOnlyList<string>> _sounds;
     private readonly Dictionary<GraphicsMode, CliffModels> _cliffModels = [];
@@ -27,6 +28,7 @@ internal sealed class TerrainState
     private readonly Dictionary<GraphicsMode, TerrainTextures> _textures = [];
     private readonly Dictionary<GraphicsMode, TypeLooks> _looks = [];
     private int _looksOf;
+    private int _texturesOf;
     private TerrainGrid? _grid;
     private MapWater? _water;
 
@@ -34,7 +36,10 @@ internal sealed class TerrainState
     /// <param name="files">The files.</param>
     /// <param name="game">The game's files.</param>
     /// <param name="objects">The map's objects.</param>
-    /// <param name="looksVersion">A number that is another one once the objects or the files that they name have changed.</param>
+    /// <param name="looksVersion">
+    /// A number that is another one once the objects, the strings that they are named by or the files that they name have changed.
+    /// </param>
+    /// <param name="importsVersion">A number that is another one once the map's own files for the game have changed.</param>
     /// <param name="readOnly">Says why a file cannot be written, by its name; null when it can.</param>
     /// <param name="sounds">Gives the names of the sounds that a region can play.</param>
     public TerrainState(
@@ -42,6 +47,7 @@ internal sealed class TerrainState
         IGameFiles game,
         ObjectsPart objects,
         Func<int> looksVersion,
+        Func<int> importsVersion,
         Func<string, string?> readOnly,
         Func<IReadOnlyList<string>> sounds)
     {
@@ -49,6 +55,7 @@ internal sealed class TerrainState
         _game = game;
         _objects = objects;
         _looksVersion = looksVersion;
+        _importsVersion = importsVersion;
         _readOnly = readOnly;
         _sounds = sounds;
         Types = new GameTypes(game);
@@ -108,7 +115,10 @@ internal sealed class TerrainState
     public TerrainGrid? Grid => Ground == null ? null : _grid ??= TerrainGrid.From(Ground.Terrain, MapWater.Height, Info);
 
     /// <summary>Where the water is.</summary>
-    public MapWater MapWater => _water ??= Water.On(NeedGround().Terrain, _game);
+    public MapWater MapWater => _water ??= WaterOf(NeedGround().Terrain);
+
+    /// <summary>Where the water is on a terrain, by its tileset.</summary>
+    public MapWater WaterOf(MapEnvironment terrain) => Water.On(terrain, _game);
 
     /// <summary>The ground, for what cannot be done without one.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.NoTerrain"/>.</exception>
@@ -164,6 +174,13 @@ internal sealed class TerrainState
     /// <summary>The ground's textures in a graphics mode.</summary>
     public TerrainTextures TexturesIn(GraphicsMode mode)
     {
+        // The map can have a texture of its own in the place of one of the game's.
+        if (_texturesOf != _importsVersion())
+        {
+            _textures.Clear();
+            _texturesOf = _importsVersion();
+        }
+
         if (!_textures.TryGetValue(mode, out var textures))
         {
             textures = _textures[mode] = TerrainTextures.Read(NeedGround().Terrain, _game, mode);

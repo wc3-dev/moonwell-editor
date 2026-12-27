@@ -72,7 +72,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
             [.. Chain(id, name, baseId, own)],
             levels,
             readOnly,
-            kind == ObjectKind.Upgrade ? WithEffects(fields) : fields);
+            fields);
     }
 
     /// <summary>
@@ -101,12 +101,15 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
                select (field.Label, field.ListOf!.Value, MapValue(field, level, map) ?? StandardValue(field, level, own));
     }
 
-    // The fields an object has, each at each of its levels.
+    // The fields an object has, each at each of its levels. One that an upgrade's effect does not use shows when the map changes it.
     private IEnumerable<FieldView> Fields(StandardObject standard, MapObject? map, int levels) =>
         from field in _data.Fields
         where _data.Applies(field, standard)
+        let used = OfEffect(field, number => Effect(number, standard, map))
         from level in LevelsOf(field, levels)
-        select Field(field, level, standard, map);
+        let view = Field(used ?? field, level, standard, map)
+        where used != null || view.Changed
+        select view;
 
     // The levels a field has a value for: 0 for the one value of a field that is the same at every level.
     private static IEnumerable<int> LevelsOf(FieldInfo field, int levels) => field.PerLevel ? Enumerable.Range(1, levels) : [0];
@@ -253,56 +256,43 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     }
 
     /// <summary>
-    /// An upgrade's effect fields as World Editor shows them: Effect N's Base, Mod and Code take the label and type of
-    /// the effect Effect N names (<c>Effect 1 - Attack Dice Bonus - Base</c>, a whole number), and those the effect
-    /// does not use are left out, unless the map changes them. Any other field is kept as it is.
+    /// A field as World Editor shows it for an upgrade's effects: Effect N's Base, Mod and Code take the label and type of the effect
+    /// that Effect N names (<c>Effect 1 - Attack Dice Bonus - Base</c>, a whole number). Null for one that the effect does not use.
+    /// Any other field is as it is.
     /// </summary>
-    private List<FieldView> WithEffects(List<FieldView> fields)
+    /// <param name="field">The field.</param>
+    /// <param name="effect">Gives the effect of a number.</param>
+    internal FieldInfo? OfEffect(FieldInfo field, Func<string, string> effect)
     {
-        if (_data.Effects.Count == 0)
+        var (number, dataType) = _data.Effects.Count == 0 ? (null, "")
+            : EffectNumber(field.Id, "gba") is { } baseNumber ? (baseNumber, "Base")
+            : EffectNumber(field.Id, "gmo") is { } modNumber ? (modNumber, "Mod")
+            : EffectNumber(field.Id, "gco") is { } codeNumber ? (codeNumber, "Code")
+            : (null, "");
+        if (number == null)
         {
-            return fields;
+            return field;
         }
 
-        var effects = fields.Where(field => EffectNumber(field.Id, "gef") != null)
-            .ToDictionary(field => EffectNumber(field.Id, "gef")!, field => field.Value, StringComparer.Ordinal);
-        var result = new List<FieldView>(fields.Count);
-        foreach (var field in fields)
-        {
-            var (number, dataType) = EffectNumber(field.Id, "gba") is { } baseNumber ? (baseNumber, "Base")
-                : EffectNumber(field.Id, "gmo") is { } modNumber ? (modNumber, "Mod")
-                : EffectNumber(field.Id, "gco") is { } codeNumber ? (codeNumber, "Code")
-                : (null, "");
-            if (number == null)
-            {
-                result.Add(field);
-                continue;
-            }
-
-            var used = _data.Effects.GetValueOrDefault(effects.GetValueOrDefault(number, ""))
-                ?.FirstOrDefault(each => each.DataType == dataType);
-            if (used == null)
-            {
-                if (field.Changed)
-                {
-                    result.Add(field);
-                }
-
-                continue;
-            }
-
-            result.Add(field with
+        return _data.Effects.GetValueOrDefault(effect(number))?.FirstOrDefault(each => each.DataType == dataType) is { } used
+            ? field with
             {
                 Label = Texts.Get("field.effect", ("number", number), ("label", used.Label)),
                 Type = used.Type,
                 Choice = used.Choice,
                 ListOf = used.ListOf,
                 Meta = CamelCaseEnums.NameOf(used.Type),
-            });
-        }
-
-        return result;
+            }
+            : null;
     }
+
+    /// <summary>The field that names an upgrade's effect of a number.</summary>
+    internal static string EffectField(string number) => "gef" + number;
+
+    /// <summary>An upgrade's effect of a number (<c>ratd</c>); empty for none.</summary>
+    internal string Effect(string number, StandardObject standard, MapObject? map) => _data.Field(EffectField(number)) is { } field
+        ? MapValue(field, 0, map) ?? StandardValue(field, 0, standard)
+        : "";
 
     /// <summary>The effect number of an upgrade field <c>prefix</c>N (<c>gba1</c> is 1); null for any other field.</summary>
     private static string? EffectNumber(string id, string prefix) =>

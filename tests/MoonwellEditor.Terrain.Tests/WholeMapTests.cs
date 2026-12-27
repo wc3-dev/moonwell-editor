@@ -5,6 +5,7 @@ using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Common.Extensions;
+using War3Net.IO.Mpq;
 using Xunit.Abstractions;
 
 namespace MoonwellEditor.Terrain.Tests;
@@ -148,6 +149,59 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.False(map.Map.State().CanUndo);
         Assert.Equal(z, Z());
         Assert.False(map.Dirty);
+    }
+
+    [InstallFact]
+    public void The_pathing_follows_water_that_cannot_go_up_as_far_as_the_ground()
+    {
+        using var map = new MadeMap();
+        var terrain = Grids.Flat(5, 5);
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            // 1 is 128: the water of one half is shallow at the highest that it can be, and that of the other lower.
+            (corner.CliffLevel, corner.Height, corner.IsWater) = (12, 0, true);
+            corner.WaterHeight = 11;
+        }
+
+        for (var row = 0; row < 5; row++)
+        {
+            (terrain.At(4, row).WaterHeight, terrain.At(4, row).Height) = (14, 3);
+        }
+
+        map.Put(terrain);
+        map.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 16, Height = 16, Cells = [.. Enumerable.Repeat((PathingType)0x11, 256)] });
+        byte[] Cells() => map.Terrain.State.Ground!.Cells!;
+
+        Assert.Equal(3, map.Terrain.Do(edit => WholeGround.MoveCliffs(edit, new MoveCliffsArgs(3))));
+
+        // Only round the corners whose water stayed behind: what is kept of the others is what was there.
+        Assert.Equal(0x11, Cells()[0]);
+        Assert.NotEqual(0x11, Cells()[15]);
+        Assert.True(map.Map.Undo());
+        Assert.All(Cells(), cell => Assert.Equal(0x11, cell));
+    }
+
+    [InstallFact]
+    public void Water_becomes_Outlands_abyss_with_the_tileset()
+    {
+        using var map = new MadeMap();
+        var terrain = Grids.Flat(5, 5);
+        (terrain.Tileset, terrain.IsCustomTileset) = (Tileset.LordaeronSummer, false);
+        terrain.TerrainTypes.AddRange(Tilesets.Tiles(Tileset.LordaeronSummer).Select(id => (TerrainType)id.FromRawcode()));
+        terrain.CliffTypes.AddRange(Tilesets.Cliffs(Tileset.LordaeronSummer).Select(id => (CliffType)id.FromRawcode()));
+        foreach (var corner in terrain.TerrainTiles)
+        {
+            (corner.IsWater, corner.WaterHeight) = (true, 6);
+        }
+
+        map.Put(terrain);
+        map.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 16, Height = 16, Cells = [.. Enumerable.Repeat((PathingType)0x08, 256)] });
+
+        map.Terrain.Do(edit => WholeGround.SetTileset(edit, WholeGround.Converted(map.Terrain.State, "O")));
+
+        Assert.All(map.Terrain.State.Ground!.Cells!, cell => Assert.Equal(0xCA, cell));
+        Assert.True(map.Map.Undo());
+        Assert.All(map.Terrain.State.Ground!.Cells!, cell => Assert.Equal(0x08, cell));
     }
 
     [InstallFact]
@@ -300,6 +354,55 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.True(map.Map.Undo());
         Assert.NotEqual(height, map.Corner(80, 80).Height);
         Assert.True(map.Terrain.MinimapIsOld());
+    }
+
+    [InstallFact]
+    public void A_picture_for_a_save_that_did_not_come_is_not_left_once_the_map_is_as_on_disk()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var pixels = new byte[ToolRules.MinimapSize * ToolRules.MinimapSize * 4];
+        var own = map.State.Minimap;
+
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Circle, 3, 1), map.At(80, 80));
+        map.Terrain.KeepMinimap(new SetMinimapArgs(pixels));
+        Array.Fill(pixels, (byte)7);
+        map.Terrain.KeepMinimap(new SetMinimapArgs(pixels));
+        Assert.NotEqual(own, map.State.Minimap);
+        Assert.True(map.Map.Undo());
+
+        Assert.Equal(own, map.State.Minimap);
+        Assert.False(map.Dirty);
+
+        // And one that comes too late, when nothing is edited any more, is not kept.
+        map.Terrain.KeepMinimap(new SetMinimapArgs(pixels));
+        Assert.False(map.Dirty);
+        Assert.Empty(map.Map.Save().Written);
+    }
+
+    [InstallFact]
+    public void Marks_that_cannot_be_written_are_left_as_they_are()
+    {
+        using var source = TempMap.OfInstall(InstallMaps.LostTemple);
+        var before = MapStore.Open(source.Map);
+        var names = before.Sizes().Keys.Where(name => name.StartsWith("war3map", StringComparison.OrdinalIgnoreCase)).ToList();
+        var path = Path.Combine(source.Folder, "german.w3x");
+        using (var file = File.Create(path))
+        {
+            var files = names.Select(name => MpqFile.New(
+                new MemoryStream(before.Read(name)!), name, name == "war3map.mmp" ? (MpqLocale)0x407 : MpqLocale.Neutral));
+            MpqArchive.Create(file, files, new MpqArchiveCreateOptions(), leaveOpen: true).Dispose();
+        }
+
+        var map = MadeMap.Open(MapStore.Open(path), TestGame.Install, TestGame.Files);
+        var terrain = map.Part<TerrainPart>();
+        var (number, start) = terrain.State.Things.All.First(thing => thing.Value.IsStart());
+        terrain.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(number, start.Position.X + 512, start.Position.Y)])));
+
+        Assert.False(terrain.MinimapIsOld());
+        var written = map.Save().Written;
+
+        Assert.Contains("war3mapUnits.doo", written);
+        Assert.DoesNotContain("war3map.mmp", written);
     }
 
     [InstallFact]

@@ -192,7 +192,7 @@ public sealed partial class JassToLua(ScriptTypes types)
     private static string Literal(JassSyntaxToken token) => token.SyntaxKind switch
     {
         JassSyntaxKind.NullKeyword => "nil",
-        JassSyntaxKind.FourCCLiteralToken => $"FourCC(\"{token.Text[1..^1]}\")",
+        JassSyntaxKind.FourCCLiteralToken => $"FourCC({JassLiteral.String(token.Text[1..^1])})",
         JassSyntaxKind.HexadecimalLiteralToken when token.Text.StartsWith('$') => "0x" + token.Text[1..],
 
         // A number that starts with a zero is octal in JASS, and not in Lua.

@@ -205,7 +205,7 @@ public sealed class SettingsFolder : IDisposable
             name => name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? $"{ThemesFolder}/{name}" : null),
     ]);
 
-    /// <summary>Stops watching.</summary>
+    /// <summary>Stops watching. Neither event is raised once it returns.</summary>
     public void Dispose() => _watch.Dispose();
 
     private static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);

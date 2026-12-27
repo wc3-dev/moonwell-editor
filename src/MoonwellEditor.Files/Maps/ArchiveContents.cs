@@ -8,7 +8,10 @@ namespace MoonwellEditor.Files;
 /// <param name="Sizes">The sizes of the files that have a name, by that (letter case ignored).</param>
 /// <param name="Unnamed">How many files it has with no known name.</param>
 /// <param name="Files">The files read, by name (letter case ignored); null for one the archive does not have.</param>
-/// <param name="Problems">Why a known file may not be written, by name (letter case ignored).</param>
+/// <param name="Localized">
+/// The locales other than the neutral one that files are under, by the hash of their names. A save writes a file under the neutral locale,
+/// so it would add a second copy beside that one.
+/// </param>
 /// <param name="Hashed">The name hashes of the archive's entries: a file with none is not looked for.</param>
 internal sealed record ArchiveContents(
     string Stamp,
@@ -16,9 +19,15 @@ internal sealed record ArchiveContents(
     IReadOnlyDictionary<string, long> Sizes,
     int Unnamed,
     Dictionary<string, byte[]?> Files,
-    Dictionary<string, string> Problems,
+    Dictionary<ulong, string> Localized,
     HashSet<ulong> Hashed)
 {
+    /// <summary>Why a file may not be written; null when it may.</summary>
+    public string? ProblemOf(string name) =>
+        Localized.Count > 0 && Localized.TryGetValue(MpqHash.GetHashedFileName(name), out var locales)
+            ? Texts.Get("archive.locale", ("name", name), ("locales", locales))
+            : null;
+
     /// <summary>Reads the archive at <paramref name="path"/>, and the bytes of the files named.</summary>
     /// <exception cref="MapArchiveException">It cannot be read, or several of its names share one file's data.</exception>
     public static ArchiveContents Load(string path, IReadOnlyCollection<string> names)
@@ -38,7 +47,7 @@ internal sealed record ArchiveContents(
 
             var (sizes, unnamed) = SizesIn(archive.Mpq);
             var hashed = archive.Mpq.EnumerateHashes().Select(hash => hash.Name).ToHashSet();
-            return new ArchiveContents(stamp, archive.ReadPreArchive(), sizes, unnamed, files, Localized(archive.Mpq), hashed);
+            return new ArchiveContents(stamp, archive.ReadPreArchive(), sizes, unnamed, files, LocalizedIn(archive.Mpq), hashed);
         }
         catch (Exception e) when (e is not MapArchiveException)
         {
@@ -92,27 +101,8 @@ internal sealed record ArchiveContents(
         return (sizes, unnamed);
     }
 
-    // The known files the archive holds under a locale other than the neutral one, each with why it may not be
-    // written: a save writes a file under the neutral locale, so it would add a second copy beside that one.
-    private static Dictionary<string, string> Localized(MpqArchive archive)
-    {
-        var problems = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var name in MapArchive.KnownNames)
-        {
-            var hashed = MpqHash.GetHashedFileName(name);
-            var locales = archive.EnumerateHashes()
-                .Where(hash => hash.Name == hashed && hash.Locale != MpqLocale.Neutral)
-                .Where(hash => hash.BlockIndex < archive.Count)
-                .Select(hash => $"0x{(uint)hash.Locale:X4}")
-                .ToList();
-            if (locales.Count > 0)
-            {
-                problems[name] = Texts.Get(
-                    "archive.locale",
-                    ("name", name), ("locales", string.Join(Texts.Get("archive.and"), locales)));
-            }
-        }
-
-        return problems;
-    }
+    private static Dictionary<ulong, string> LocalizedIn(MpqArchive archive) => archive.EnumerateHashes()
+        .Where(hash => hash.Locale != MpqLocale.Neutral && hash.BlockIndex < archive.Count)
+        .GroupBy(hash => hash.Name, hash => $"0x{(uint)hash.Locale:X4}")
+        .ToDictionary(file => file.Key, file => string.Join(Texts.Get("archive.and"), file));
 }

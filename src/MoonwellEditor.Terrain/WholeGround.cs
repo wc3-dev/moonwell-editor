@@ -218,21 +218,28 @@ internal static class WholeGround
     /// </summary>
     public static int MoveCliffs(TerrainEdit edit, MoveCliffsArgs args)
     {
-        var corners = edit.State.NeedGround().Terrain.TerrainTiles;
+        var ground = edit.State.NeedGround();
+        var corners = ground.Terrain.TerrainTiles;
         var by = Math.Clamp(
             args.By, -corners.Min(corner => corner.CliffLevel), GroundTools.HighestLevel - corners.Max(corner => corner.CliffLevel));
         if (by != 0)
         {
-            // Every slope and every depth stays, and the pathing with them.
+            // Every slope and every depth stays, and the pathing with them, but where the water cannot go as far as the ground.
             edit.KeepsPathing = true;
-            Each(edit, null, _ => true, corner =>
-            {
-                corner.CliffLevel += by;
-                corner.WaterHeight = GroundTools.Bounded(corner.WaterHeight + (by * LevelHeight));
-            });
+            var held = Enumerable.Range(0, corners.Count).Where(index =>
+                corners[index].IsWater && Moved(corners[index]) != corners[index].WaterHeight + (by * LevelHeight));
+            edit.Repath(
+                from index in held
+                let corner = (Column: index % ground.Columns, Row: index / ground.Columns)
+                from row in new[] { corner.Row - 1, corner.Row }
+                from column in new[] { corner.Column - 1, corner.Column }
+                select (column, row));
+            Each(edit, null, _ => true, corner => (corner.CliffLevel, corner.WaterHeight) = (corner.CliffLevel + by, Moved(corner)));
         }
 
         return by;
+
+        float Moved(TerrainTile corner) => GroundTools.Bounded(corner.WaterHeight + (by * LevelHeight));
     }
 
     /// <summary>Gives the ground a height above its cliff levels, and gives how many corners changed.</summary>

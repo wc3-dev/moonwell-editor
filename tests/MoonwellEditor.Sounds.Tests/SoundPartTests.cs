@@ -39,6 +39,25 @@ public sealed class SoundPartTests : IDisposable
         Assert.Empty(map.Save().Written);
     }
 
+    [Fact]
+    public void A_file_with_a_long_name_gives_a_name_that_a_sound_can_have()
+    {
+        var lines = new string('_', 90) + "a";
+        var (long1, long2) = (new string('b', 120), new string('b', 121));
+        foreach (var name in new[] { lines, long1, long2 })
+        {
+            Put($"{name}.wav", SoundBytes.Wav(10));
+        }
+
+        var (_, sounds) = Open(null);
+        sounds.Add([$"{lines}.wav", $"{long1}.wav", $"{long2}.wav"], music: false);
+
+        var most = SoundRules.MostName;
+        Assert.Equal(
+            ["gg_snd_Sound", "gg_snd_" + new string('b', most), "gg_snd_" + new string('b', most - 2) + "01"],
+            sounds.Shown().Sounds.Select(sound => sound.ScriptName));
+    }
+
     [InstallFact]
     public void Sounds_that_are_added_are_those_World_Editor_adds()
     {

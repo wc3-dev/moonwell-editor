@@ -24,6 +24,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
     private readonly Lock _install = new();
     private readonly Dictionary<(string Folder, string Extension, GraphicsMode Mode), IReadOnlyList<string>> _lists = [];
     private GameTables? _tables;
+    private bool _disposed;
 
     // By mode and path as asked. Another map or install gets a new one, so an icon still being read for the old one is not
     // kept for it.
@@ -45,11 +46,17 @@ public sealed class GameAssets : IDisposable, IGameFiles
     /// </summary>
     public Task Loading => _first.Task;
 
-    /// <summary>Takes the files of an install that is open already, in place of any before.</summary>
+    /// <summary>Takes the files of an install that is open already, in place of any before. After the end they are closed at once.</summary>
     public void Use(GameFiles files)
     {
         lock (_install)
         {
+            if (_disposed)
+            {
+                files.Dispose();
+                return;
+            }
+
             if (_opened?.Files != files)
             {
                 if (_opened is { } before)
@@ -89,7 +96,13 @@ public sealed class GameAssets : IDisposable, IGameFiles
         FromMap(path, mode) ?? Game.File(path, mode, tileset);
 
     /// <summary>
-    /// The same, but of a DDS only its header and those of its images that are no longer than <paramref name="side"/> either way.
+    /// The map's file of exactly that path; null when it has none. The one that a graphics mode shows in its place is another.
+    /// </summary>
+    public byte[]? OfMap(string path) => FromMap([path]);
+
+    /// <summary>
+    /// The same as <see cref="File"/>, but of a DDS only its header and those of its images that are no longer than
+    /// <paramref name="side"/> either way.
     /// </summary>
     public byte[]? Short(string path, GraphicsMode mode, string? tileset, int side)
     {
@@ -173,16 +186,21 @@ public sealed class GameAssets : IDisposable, IGameFiles
     }
 
     /// <summary>An icon (any texture) as PNG, in a graphics mode; null when there is none or it cannot be decoded.</summary>
-    public byte[]? Icon(string path, GraphicsMode mode = GraphicsMode.De)
+    public byte[]? Icon(string path, GraphicsMode mode = GraphicsMode.De) =>
+        IconOf(mode.Key() + "|" + path, () => FileOfAny(path, mode));
+
+    /// <summary>The same of the map's file of exactly that path.</summary>
+    public byte[]? IconOfMap(string path) => IconOf("map|" + path, () => OfMap(path));
+
+    private byte[]? IconOf(string key, Func<byte[]?> read)
     {
         var icons = _icons;
-        var key = mode.Key() + "|" + path;
         if (icons.TryGetValue(key, out var known))
         {
             return known;
         }
 
-        var image = FileOfAny(path, mode) is { } bytes ? Textures.Decode(bytes) : null;
+        var image = read() is { } bytes ? Textures.Decode(bytes) : null;
         var png = image == null ? null : Textures.Png(image);
         if (_opened != null || png != null)
         {
@@ -201,11 +219,19 @@ public sealed class GameAssets : IDisposable, IGameFiles
     /// <inheritdoc />
     public void Dispose()
     {
-        _tables?.Dispose();
-        foreach (var opened in _opened is { } last ? _retired.Append(last) : _retired)
+        lock (_install)
         {
-            opened.Packed.Dispose();
-            opened.Files.Dispose();
+            _disposed = true;
+            _tables?.Dispose();
+            _tables = null;
+            foreach (var opened in _opened is { } last ? _retired.Append(last) : _retired)
+            {
+                opened.Packed.Dispose();
+                opened.Files.Dispose();
+            }
+
+            _retired.Clear();
+            _opened = null;
         }
     }
 
@@ -258,6 +284,13 @@ public sealed class GameAssets : IDisposable, IGameFiles
     // The map's own file of that path, with either slash (imports are named war3mapImported\x.blp and the like).
     private byte[]? FromMap(string path, GraphicsMode mode)
     {
+        var names = NamesOf(path);
+        return FromMap(FolderOf(mode) is { } folder ? names.Select(name => folder + name).Concat(names) : names);
+    }
+
+    // The first of those paths that the map has a file at.
+    private byte[]? FromMap(IEnumerable<string> paths)
+    {
         if (_map() is not { } map)
         {
             return null;
@@ -265,9 +298,7 @@ public sealed class GameAssets : IDisposable, IGameFiles
 
         try
         {
-            var names = NamesOf(path);
-            return (FolderOf(mode) is { } folder ? names.Select(name => folder + name).Concat(names) : names)
-                .Select(map.ReadImport).FirstOrDefault(bytes => bytes != null);
+            return paths.Select(map.ReadImport).FirstOrDefault(bytes => bytes != null);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
             or MapArchiveException)

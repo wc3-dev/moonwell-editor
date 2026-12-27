@@ -78,7 +78,7 @@ public sealed class MapArchive : IMapStore
     /// <inheritdoc />
     public byte[]? ReadImport(string path)
     {
-        var name = path.Trim().Replace('/', '\\').TrimStart('\\');
+        var name = ImportList.Normal(path);
         return name.Length == 0 ? null : Read(name);
     }
 
@@ -103,11 +103,11 @@ public sealed class MapArchive : IMapStore
     public IReadOnlyDictionary<string, long> Sizes() => Now.Sizes;
 
     /// <summary>
-    /// Why the object or strings file <paramref name="name"/> may not be written, or null when it may: the archive
+    /// Why the file <paramref name="name"/> may not be written, or null when it may: the archive
     /// holds it under a locale other than the neutral one (a save, which writes the neutral one, would add a second
     /// copy beside it). As read with the files (see <see cref="Read"/>).
     /// </summary>
-    public string? WriteProblem(string name) => _contents.Problems.GetValueOrDefault(name);
+    public string? WriteProblem(string name) => _contents.ProblemOf(name);
 
     /// <summary>
     /// The archive file's own stamp, the same for every file in it (see <see cref="MapFolder.StampOf"/>): a save writes

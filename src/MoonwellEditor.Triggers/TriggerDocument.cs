@@ -143,14 +143,17 @@ public sealed class TriggerDocument
     public IReadOnlyList<TriggerUser> Users(IReadOnlySet<string> names)
     {
         var inText = new Regex($@"(?<!\w)(?:{string.Join('|', names.Select(Regex.Escape))})(?!\w)", RegexOptions.CultureInvariant);
+        var inFunctions =
+            from trigger in State.Live.OfType<TriggerDefinition>()
+            let inCode = names.Count > 0 && Functions.AllCode(trigger.Functions).Any(code => inText.IsMatch(code))
+            where inCode || trigger.Functions.SelectMany(Functions.AllParameters)
+                .Any(parameter => parameter.Type == TriggerFunctionParameterType.Variable && names.Contains(parameter.Value))
+            select new TriggerUser(trigger.Id, trigger.Name, inCode);
+        var inTexts = State.WithCode.Where(trigger => names.Count > 0 && inText.IsMatch(State.CodeOf(trigger.Id)))
+            .Select(trigger => new TriggerUser(trigger.Id, trigger.Name, InText: true));
         return
         [
-            .. State.Live.OfType<TriggerDefinition>()
-                .Where(trigger => trigger.Functions.SelectMany(Functions.AllParameters)
-                    .Any(parameter => parameter.Type == TriggerFunctionParameterType.Variable && names.Contains(parameter.Value)))
-                .Select(trigger => new TriggerUser(trigger.Id, trigger.Name, InText: false)),
-            .. State.WithCode.Where(trigger => names.Count > 0 && inText.IsMatch(State.CodeOf(trigger.Id)))
-                .Select(trigger => new TriggerUser(trigger.Id, trigger.Name, InText: true)),
+            .. inFunctions.Concat(inTexts).DistinctBy(user => user.Id),
             .. State.Root is { } root && names.Count > 0 && inText.IsMatch(ScriptText.Shown(State.HeaderCode))
                 ? [new TriggerUser(root.Id, root.Name, InText: true)]
                 : Array.Empty<TriggerUser>(),

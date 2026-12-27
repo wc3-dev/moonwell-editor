@@ -51,12 +51,12 @@ public static class PlacedScript
     ];
 
     /// <summary>
-    /// The map's files the parts are made from, and the one with the user's own code, which is told from the parts by it.
+    /// The map's files the parts are made from, and those with the user's own code, which is told from the parts by them.
     /// </summary>
     public static IReadOnlyList<string> SourceFiles { get; } =
     [
         MapUnits.FileName, MapDoodads.FileName, MapRegions.FileName, MapCameras.FileName, MapSounds.FileName, MapInfo.FileName, MapEnvironment.FileName,
-        LightFile.FileName, MapCustomTextTriggers.FileName, .. ObjectFiles,
+        LightFile.FileName, MapCustomTextTriggers.FileName, MapTriggers.FileName, .. ObjectFiles,
     ];
 
     /// <summary>

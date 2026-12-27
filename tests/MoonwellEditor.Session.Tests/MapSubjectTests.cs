@@ -95,6 +95,32 @@ public sealed class MapSubjectTests
         Assert.Equal("old", subject.Need().Text("a").Text);
     }
 
+    // What the page is told of a map comes from its info file, which another program can hold by then.
+    [Fact]
+    public void A_map_that_cannot_be_told_of_is_not_opened()
+    {
+        using var files = TextMap.Folder("a");
+        using var other = TextMap.Folder("a");
+        File.Copy(Fixtures.PathOf("map-info/war3map.w3i"), other.File("war3map.w3i"));
+        FileStream? held = null;
+        var subject = new MapSubject(map =>
+        {
+            held = map.Store.Path == other.Folder ? new FileStream(other.File("war3map.w3i"), FileMode.Open, FileAccess.Read, FileShare.None) : null;
+            return [new TextPart(map, "a"), map.Strings];
+        });
+        subject.Open(files.Map, false);
+        subject.Need().Text("a").Set("new");
+        var told = 0;
+        subject.Opened += () => told++;
+        subject.Changed += _ => told++;
+
+        Assert.Equal(MapError.MapFile, TextMap.Refused(() => subject.Open(other.Map, true)));
+        held!.Dispose();
+
+        Assert.Equal(0, told);
+        Assert.Equal("new", subject.Need().Text("a").Text);
+    }
+
     [Fact]
     public void A_version_never_comes_back_whatever_map_is_open()
     {

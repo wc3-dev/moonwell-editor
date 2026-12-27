@@ -181,8 +181,9 @@ internal static class Properties
         doodad.Variation = values.Variation is { } variation ? Math.Clamp(variation, 0, variations - 1) : doodad.Variation;
         doodad.Life = (byte)Math.Clamp(values.Life ?? doodad.Life, 0, byte.MaxValue);
         var stays = values.FixedHeight ?? (values.Z != null || doodad.IsFixed());
+        var height = values.Z ?? ThingEdits.HeightOf(edit, doodad);
         doodad.State = stays ? doodad.State | DoodadState.WithZ : doodad.State & ~DoodadState.WithZ;
-        if (values.Z is { } height && stays)
+        if (stays)
         {
             doodad.Position = doodad.Position with { Z = height };
         }
