@@ -65,7 +65,8 @@ const nowText = $derived(
 );
 
 function hold(event: PointerEvent, point: number): void {
-  if (event.button !== 0) return;
+  // The row under a point that cannot be changed shows its hour.
+  if (!own || event.button !== 0) return;
   // The row has nothing to do with it.
   event.stopPropagation();
   light.choose({ quality: timeline.quality, point });
@@ -80,7 +81,7 @@ function hold(event: PointerEvent, point: number): void {
 function move(event: PointerEvent): void {
   if (!press) return;
   const [right, up] = [event.clientX - press.x, press.y - event.clientY];
-  // The first point of the day stays at midnight.
+  // A point at midnight stays there.
   const across = press.across || (press.hour > 0 && Math.abs(right) >= leastDrag);
   const lifts = press.up || (sort === "number" && Math.abs(up) >= leastDrag);
   if (!across && !lifts) return;
@@ -184,7 +185,10 @@ function onkeydown(event: KeyboardEvent, point: number): void {
           onpointerup={end}
           onpointercancel={end}
           onlostpointercapture={end}
-          onclick={() => light.choose({ quality: timeline.quality, point })}
+          onclick={({ detail }) => {
+            // The mouse's press has chosen it already, and may have dragged it since.
+            if (detail === 0) light.choose({ quality: timeline.quality, point });
+          }}
           ondblclick={(event) => event.stopPropagation()}
           onkeydown={(event) => onkeydown(event, point)}
         ></button>

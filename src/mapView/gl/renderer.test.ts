@@ -89,3 +89,20 @@ it.each([
     expect(await frames()).toEqual(wanted);
   },
 );
+
+it("says that the map looks another way from above once its light at noon is another", async () => {
+  const changed = vi.fn();
+  const shown = dry("sd");
+  const asks = { read: async () => null, redraw: () => {}, changed };
+  const renderer = new MapRenderer(anyGl().gl, shown, asks, [0, 0]);
+  await vi.waitFor(() => expect(renderer.loading).toBe(false));
+  changed.mockClear();
+  // As `MapView.light` does it once an edit has changed the map's light.
+  const dim = { ...light, color: [0.1, 0.1, 0.1] };
+  const lights = { ...shown.scene.lights, terrain: dim, units: dim } as Scene["lights"];
+  shown.scene = { ...shown.scene, lights };
+  shown.lights = lights;
+  renderer.update("lights");
+  await new Promise((done) => setTimeout(done, 20));
+  expect(changed).toHaveBeenCalled();
+});

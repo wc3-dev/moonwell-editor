@@ -122,6 +122,8 @@ export class MapRenderer {
   private readonly textures: LayerTextures;
   private stopped = false;
   private loaded = false;
+  /** The lights at noon that it had last; "" before the first. */
+  private noon = "";
 
   /** @param near Where the camera starts: the models nearest it load first. */
   constructor(
@@ -642,8 +644,12 @@ export class MapRenderer {
   }
 
   // Takes over the lights at the hour that shows, and at noon, with their environment maps.
-  private light(): Promise<void> {
+  private async light(): Promise<void> {
     const { scene, lights } = this.shown;
-    return this.lights.set(scene.lights, lights ?? scene.lights, () => this.asks.redraw());
+    const [before, noon] = [this.noon, JSON.stringify(scene.lights)];
+    this.noon = noon;
+    await this.lights.set(scene.lights, lights ?? scene.lights, () => this.asks.redraw());
+    // The picture from above has the light at noon, whatever hour shows.
+    if (before && before !== noon && !this.stopped) this.asks.changed();
   }
 }

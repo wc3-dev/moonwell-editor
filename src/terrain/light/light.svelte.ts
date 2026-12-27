@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import {
   FromMap,
   isRefusal,
@@ -14,7 +15,7 @@ import {
 import { type Shell, sayWhy, sendTyped, t } from "../../controls/index.ts";
 import { Queue } from "../hands/queue.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
-import { hourBetween } from "./values.ts";
+import { againAt, hourBetween, isHour } from "./values.ts";
 
 const messages = part("light");
 
@@ -34,29 +35,40 @@ export type PointDrag = {
   end(): Promise<void>;
 };
 
-let trails = 0;
+/** The core takes what comes with one number for one drag, a page's that was loaded again too, so they start at the time. */
+let trails = Date.now();
+
+/** What of the page the tool works with. */
+type Editor = Pick<TerrainEditor, "drawn" | "edit" | "mode" | "send" | "showHour" | "sight">;
 
 /**
  * The map's lights, as the Light tool shows and changes them: the one for the ground or the one for all that stands on it, each the map's
  * own or the tileset's, which can only be looked at. The map shows at the hour of what is worked on.
  */
 export class LightTool {
-  readonly #editor: Pick<TerrainEditor, "drawn" | "edit" | "mode" | "send" | "showHour">;
+  readonly #editor: Editor;
   readonly #shell: Pick<Shell, "say">;
   readonly #lights;
   readonly #stock;
   #kind = $state.raw<LightKind>("terrain");
   #lamp = $state(0);
   #mark = $state.raw<LightMark | null>(null);
+  /** Another number each time the user chooses something else: what they did before that has no say any more. */
+  #choice = 0;
+  /** The lamps that the point chosen is one of, and the hours of all points of its value as the tool's own edits have them. */
+  #known: readonly LampView[] = [];
+  #hours: number[] = [];
+  /** How many of the tool's own edits have yet to show. */
+  #steps = 0;
+  /** Goes up when something else than the drag of a point has changed the light. The drag is over then. */
+  #others = $state(0);
+  #drag = $state.raw<{ sent(): Promise<void> } | null>(null);
   /** Where a point is dragged to, until the core's answer has it there. */
   #held = $state.raw<(LightMark & LightPoint & { kind: LightKind; lamp: number }) | null>(null);
   /** What the user is to say the path of a file for, as the core has no window to ask in; null for nothing. */
   asks = $state.raw<"import" | "export" | null>(null);
 
-  constructor(
-    editor: Pick<TerrainEditor, "drawn" | "edit" | "mode" | "send" | "showHour">,
-    shell: Pick<Shell, "map" | "say">,
-  ) {
+  constructor(editor: Editor, shell: Pick<Shell, "map" | "say">) {
     this.#editor = editor;
     this.#shell = shell;
     // A light that is not the map's own is its tileset's, which another comes with a whole new scene.
@@ -126,14 +138,30 @@ export class LightTool {
 
   /** Whether a drag has the point chosen. */
   get isHeld(): boolean {
-    return this.#held !== null;
+    return this.#drag !== null;
+  }
+
+  /** Another number once something else than a drag has changed the light: what is picked for a point starts anew. */
+  get others(): number {
+    return this.#others;
   }
 
   /** Chooses a point, and shows the map at its hour. */
   choose(mark: LightMark | null): void {
-    sendTyped();
-    this.#mark = mark;
+    this.#choose(mark);
     this.#showChosen();
+  }
+
+  /** Has the point chosen stay the same one whatever changes the light, such as an undo, while the component that calls it shows. */
+  follow(): void {
+    $effect(() => {
+      // The lights are not asked for before the tool shows them.
+      if (!this.#mark) return;
+      void this.lamps;
+      untrack(() => {
+        if (this.#steps === 0) this.#keepUp(false);
+      });
+    });
   }
 
   /** Turns the map's own light on or off. */
@@ -167,25 +195,30 @@ export class LightTool {
 
   /** Makes a point at an hour, with the value the line has there. */
   async add(quality: LightQuality, hour: number): Promise<void> {
-    const point = await this.#editor.send(() =>
-      messages.addPoint({ ...this.#place(quality), hour }),
+    const [choice, shown] = [this.#choice, this.#editor.sight.hour];
+    const place = this.#place(quality);
+    const point = await this.#step(() =>
+      this.#editor.send(() => messages.addPoint({ ...place, hour })),
     );
-    if (point === undefined) return;
-    await this.#caughtUp();
-    this.choose({ quality, point });
+    if (point === undefined || this.#choice !== choice) return;
+    this.#choose({ quality, point });
+    this.#showChosen(shown);
   }
 
   /** Changes the point chosen. Gives whether the core took it. */
   readonly set = async (change: PointChange): Promise<boolean> => {
     const { chosen } = this;
     if (!chosen) return false;
+    this.#dropDrag();
     const { quality, point } = chosen.mark;
     const fitted = this.#fitted(chosen, change);
-    const taken = await this.#editor.edit(() =>
-      messages.setPoint({ ...this.#place(quality), point, ...fitted }),
+    const [choice, place] = [this.#choice, this.#place(quality)];
+    if (typeof fitted.hour === "number") this.#hours[point] = fitted.hour;
+    const taken = await this.#step(() =>
+      this.#editor.edit(() => messages.setPoint({ ...place, point, ...fitted })),
     );
-    await this.#caughtUp();
-    if (taken) this.#showChosen();
+    // What is typed is sent by a press elsewhere, which can be on another hour.
+    if (taken && this.#choice === choice) this.#showChosen(chosen.hour);
     return taken;
   };
 
@@ -196,41 +229,59 @@ export class LightTool {
   drag(): PointDrag | null {
     const { chosen } = this;
     if (!chosen) return null;
+    this.#dropDrag();
     const { mark, hour, value } = chosen;
     const place = { ...this.#place(mark.quality), point: mark.point, trail: ++trails };
-    const queue = new Queue<PointChange>((changes) =>
-      this.#editor.send(() => messages.setPoint(Object.assign({ ...place }, ...changes))),
-    );
+    const queue = new Queue<PointChange>((changes) => {
+      const sent = this.#editor.send(() =>
+        messages.setPoint(Object.assign({ ...place }, ...changes)),
+      );
+      void this.#step(() => sent);
+      return sent;
+    });
     let held = { ...mark, kind: this.kind, lamp: this.lamp, hour, value };
     this.#held = held;
+    const drag = { sent: () => queue.done() };
+    this.#drag = drag;
     return {
       move: (change) => {
+        // The point can be another one by now, or gone.
+        if (this.#drag !== drag) return;
         const fitted = this.#fitted(chosen, change);
         held = { ...held, hour: fitted.hour ?? held.hour, value: fitted.value ?? held.value };
         this.#held = held;
+        this.#hours[mark.point] = held.hour;
         this.#showChosen();
         queue.add(fitted);
       },
       end: async () => {
         await queue.done();
         await this.#caughtUp();
-        // Another drag may have begun meanwhile.
-        if (this.#held !== held) return;
+        if (this.#drag !== drag) return;
+        this.#drag = null;
         this.#held = null;
-        this.#showChosen();
+        this.#showChosen(held.hour);
       },
     };
   }
 
-  /** Takes the point chosen away. The first of the day stays. */
+  /** Takes the point chosen away. The one at midnight stays. */
   readonly remove = async (): Promise<void> => {
     const { chosen } = this;
     if (!chosen) return;
-    const { quality, point } = chosen.mark;
-    const taken = await this.#editor.edit(() =>
-      messages.removePoint({ ...this.#place(quality), point }),
+    const { mark } = chosen;
+    const place = this.#place(mark.quality);
+    const drag = this.#drag;
+    this.#dropDrag();
+    // Nothing is chosen from now on: in its place is another point before the answer is there.
+    this.#choose(null);
+    const choice = this.#choice;
+    // What was dragged has its place too.
+    if (drag) await drag.sent();
+    const taken = await this.#step(() =>
+      this.#editor.edit(() => messages.removePoint({ ...place, point: mark.point })),
     );
-    if (taken) this.choose(null);
+    if (!taken && this.#choice === choice) this.#choose(mark);
   };
 
   /** Has the value be the same all day: that of the point chosen. */
@@ -239,17 +290,18 @@ export class LightTool {
     if (!chosen) return;
     const { quality } = chosen.mark;
     const { hour } = chosen;
-    if (!(await this.#editor.edit(() => messages.holdValue({ ...this.#place(quality), hour })))) {
-      return;
-    }
-    await this.#caughtUp();
-    this.choose({ quality, point: 0 });
+    const [choice, place] = [this.#choice, this.#place(quality)];
+    const taken = await this.#step(() =>
+      this.#editor.edit(() => messages.holdValue({ ...place, hour })),
+    );
+    if (taken && this.#choice === choice) this.#choose({ quality, point: 0 });
   };
 
   /** Lets go of what is of the map that was open. */
   forget(): void {
+    this.#choice++;
     this.#mark = null;
-    this.#held = null;
+    this.#dropDrag();
     this.asks = null;
   }
 
@@ -264,15 +316,79 @@ export class LightTool {
     return { ...change, hour: hourBetween(timeline.points, mark.point, hour) };
   }
 
-  /** Shows the map at the hour of the point chosen. A value that is the same all day has none. */
-  #showChosen(): void {
+  #choose(mark: LightMark | null): void {
+    sendTyped();
+    this.#choice++;
+    this.#mark = mark;
+    this.#known = this.lamps;
+    this.#hours = this.#hoursNow();
+  }
+
+  /**
+   * Shows the map at the hour of the point chosen. A value that is the same all day has none.
+   * @param shown The hour that the map showed at before; when the user has it show at another since, that one stays.
+   */
+  #showChosen(shown?: number): void {
     const { chosen } = this;
+    if (shown !== undefined && !isHour(this.#editor.sight.hour, shown)) return;
     if (chosen && chosen.timeline.points.length > 1) this.#editor.showHour(chosen.hour);
   }
 
   async #change(edit: () => Promise<unknown>): Promise<void> {
     // Another light has other points.
-    if (await this.#editor.edit(edit)) this.choose(null);
+    if (await this.#step(() => this.#editor.edit(edit))) this.choose(null);
+  }
+
+  /** Makes an edit of the tool's own, and ends once it shows. */
+  async #step<Answer>(edit: () => Promise<Answer>): Promise<Answer> {
+    this.#steps++;
+    try {
+      const answer = await edit();
+      await this.#caughtUp();
+      return answer;
+    } finally {
+      this.#steps--;
+      if (this.#steps === 0) this.#keepUp(true);
+    }
+  }
+
+  /**
+   * Has the point chosen be the same one in the light as it is now, or none when it is gone, and ends a drag of it. After edits of the
+   * tool's own it is that already.
+   */
+  #keepUp(own: boolean): void {
+    const { lamps } = this;
+    const mark = this.#mark;
+    const now = this.#hoursNow();
+    const isOwn = own && mark !== null && isHour(now[mark.point], this.#hours[mark.point], 0.02);
+    if (lamps === this.#known || isOwn) {
+      this.#known = lamps;
+      // While one is dragged the page can be ahead.
+      if (!this.#drag || isOwn) this.#hours = now;
+      return;
+    }
+    this.#known = lamps;
+    this.#dropDrag();
+    if (!mark) return;
+    const was = this.#hours[mark.point];
+    const point = againAt(this.#hours, mark.point, now);
+    this.#hours = now;
+    this.#mark = point === null ? null : { ...mark, point };
+    this.#showChosen(was);
+  }
+
+  /** The hours of the points of the value that has the point chosen, as the core has them. */
+  #hoursNow(): number[] {
+    const quality = this.#mark?.quality;
+    if (!this.view?.own) return [];
+    const timeline = this.lamps[this.lamp]?.values.find((each) => each.quality === quality);
+    return timeline?.points.map(({ hour }) => hour) ?? [];
+  }
+
+  #dropDrag(): void {
+    if (this.#drag) this.#others++;
+    this.#drag = null;
+    this.#held = null;
   }
 
   async #withFile(

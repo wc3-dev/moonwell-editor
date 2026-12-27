@@ -397,6 +397,7 @@ export class TerrainEditor implements Kit {
   follow(): void {
     const { chosen, mouse, view } = this;
     this.followMap();
+    this.light.follow();
     $effect(() => {
       view.layers = { ...this.layers, gridColor: this.sight.gridColor };
     });
