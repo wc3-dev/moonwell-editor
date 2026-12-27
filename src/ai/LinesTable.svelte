@@ -16,7 +16,7 @@ type Props = { editor: AiEditor; list: AiList; title: string };
 let { editor, list, title }: Props = $props();
 
 const { here, place } = $derived(editor);
-const { chosen: lines, rows } = $derived(editor.lines);
+const { chosen: lines, rows, selected } = $derived(editor.lines);
 const [first, ...others] = $derived(columns[list]);
 const grid = $derived(`40px ${columns[list].map(({ width }) => width).join(" ")}`);
 
@@ -47,14 +47,17 @@ function rightClick(event: MouseEvent, line: number): void {
 function menuByKey(event: MouseEvent): void {
   if (event.button === 2 || event.target !== box) return;
   event.preventDefault();
-  const row = box?.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-  if (row) openMenu(row.left + 48, row.bottom);
+  const row = box?.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!row) return;
+  reveal(row);
+  const { left, bottom } = row.getBoundingClientRect();
+  openMenu(left + 48, bottom);
 }
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.target !== box) return;
   const last = rows.length - 1;
-  const from = lines.length === 0 ? -1 : event.shiftKey ? end : here.at;
+  const from = lines.length === 0 ? -1 : event.shiftKey ? end : selected.at;
   const to = {
     ArrowDown: from + 1,
     ArrowUp: from < 0 ? last : from - 1,
@@ -73,7 +76,7 @@ function onkeydown(event: KeyboardEvent): void {
 }
 
 /** The end of what is selected that Shift and an arrow moves. */
-const end = $derived(lines[0] === here.at ? (lines.at(-1) ?? 0) : (lines[0] ?? 0));
+const end = $derived(lines[0] === selected.at ? (lines.at(-1) ?? 0) : (lines[0] ?? 0));
 
 function dragStart(event: DragEvent, line: number): void {
   if (!lines.includes(line)) editor.lines.pick(line);
@@ -83,18 +86,29 @@ function dragStart(event: DragEvent, line: number): void {
 }
 
 function dragOver(event: DragEvent, line: number): void {
-  if (!dragged) return;
-  event.preventDefault();
   const { top, height } = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  drop = event.clientY - top < height / 2 ? line : line + 1;
+  dragTo(event, event.clientY - top < height / 2 ? line : line + 1);
 }
 
+function dragTo(event: DragEvent, place: number): void {
+  if (!dragged) return;
+  event.preventDefault();
+  drop = place;
+}
+
+function dragLeave(event: DragEvent): void {
+  if (!box?.contains(event.relatedTarget as Node | null)) drop = null;
+}
+
+/** The mouse button gave the row the focus, and no click comes to hand it on. */
 function dragEnd(): void {
   dragged = false;
   drop = null;
+  focus();
 }
 
 function dropped(event: DragEvent): void {
+  if (!dragged) return;
   event.preventDefault();
   const to = drop;
   dragEnd();
@@ -106,8 +120,6 @@ function dropLine(line: number): string {
   const after = drop === rows.length && line === rows.length - 1;
   return after ? "shadow-[inset_0_-2px_0_var(--accent-normal)]" : "";
 }
-
-const lead = $derived(lines.length === 1 ? lines[0] : here.at);
 
 function reveal(row: HTMLElement): void {
   row.scrollIntoView?.({ block: "nearest" });
@@ -123,25 +135,32 @@ function reveal(row: HTMLElement): void {
   bind:this={box}
   {onkeydown}
   oncontextmenu={menuByKey}
+  ondragover={(event) => {
+    // The room under the last line is the place at the end.
+    if (event.target === box) dragTo(event, rows.length);
+  }}
+  ondragleave={dragLeave}
+  ondrop={dropped}
 >
   <div
     class="sticky top-0 z-10 grid items-center gap-x-3 border-b border-line-faint bg-panel px-3 py-1 text-small text-muted"
     style:grid-template-columns={grid}
     aria-hidden="true"
+    ondragover={(event) => dragTo(event, 0)}
   >
     <span class="text-right">#</span>
     {#each columns[list] as { name } (name)}<span class="truncate">{name}</span>{/each}
   </div>
   {#each rows as { look, cells }, line (line)}
-    {@const selected = lines.includes(line)}
+    {@const isSelected = lines.includes(line)}
     <!-- svelte-ignore a11y_click_events_have_key_events (the list has the keys) -->
     <div
-      class="grid h-[24px] items-center gap-x-3 px-3 {selected
+      class="grid h-[24px] items-center gap-x-3 px-3 {isSelected
         ? 'bg-selection text-normal [&_*]:text-inherit'
         : 'text-soft hover:bg-hover'} {dropLine(line)}"
       style:grid-template-columns={grid}
       role="option"
-      aria-selected={selected}
+      aria-selected={isSelected}
       tabindex="-1"
       draggable={place !== null}
       onclick={(event) => click(event, line)}
@@ -149,9 +168,8 @@ function reveal(row: HTMLElement): void {
       oncontextmenu={(event) => rightClick(event, line)}
       ondragstart={(event) => dragStart(event, line)}
       ondragover={(event) => dragOver(event, line)}
-      ondrop={dropped}
       ondragend={dragEnd}
-      {@attach line === lead && selected && reveal}
+      {@attach line === selected.lead && isSelected && reveal}
     >
       <span class="text-right font-mono text-mono text-faint">{line + 1}</span>
       <span class="flex min-w-0 items-center gap-1.5" title={first ? `${first.name}: ${look.name}` : look.name}>

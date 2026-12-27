@@ -43,7 +43,7 @@ let choosing = $state(false);
     onclick={() => (choosing = !choosing)}
   />
   {@render button(t("ai.open"), "openAi", FolderOpen, files.open)}
-  {@render button(t("ai.add.map"), "addAi", MapPlus, () => files.addToMap(), !files.canAdd)}
+  {@render button(t("ai.add.map"), "addAi", MapPlus, () => files.addToMap(), !files.isBeside)}
   {@render button(t("ai.copy"), "copyAi", SaveAll, files.copy, ai === null)}
   {@render button(t("ai.export"), "exportAi", FileCode, files.exportScript, ai === null)}
 </div>

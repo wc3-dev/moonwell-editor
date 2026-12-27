@@ -35,6 +35,13 @@ it("keeps the numbers there are when another way is picked, and gives that way",
   }
 });
 
+it("makes no range that goes over what the core takes", () => {
+  const { mostUnits, allUnits } = aiRules;
+  const range = { min: mostUnits - 1, max: mostUnits };
+  expect(quantityFrom({ min: mostUnits, max: mostUnits }, "range")).toEqual(range);
+  expect(quantityFrom({ min: allUnits, max: mostUnits }, "range")).toEqual(range);
+});
+
 it("has a name for every town, and no two the same", () => {
   expect([-1, 0, 3, -3, -4].map(townName)).toEqual([
     "Any Town",

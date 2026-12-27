@@ -11,6 +11,7 @@ import Split from "@lucide/svelte/icons/split";
 import Swords from "@lucide/svelte/icons/swords";
 import Users from "@lucide/svelte/icons/users";
 import {
+  type AiGroupView,
   type AiList,
   type AiTargetKind,
   type AiTargetLine,
@@ -163,6 +164,17 @@ export class Names {
   group(id: number): string {
     return this.#ai.groups.find((group) => group.id === id)?.name ?? t("ai.noGroup");
   }
+}
+
+/**
+ * What tells the lines of a list apart, as a text for each: what the core has of the line itself, and not what follows from the others.
+ * For the units, those of the group that is opened.
+ */
+export function textsOf(ai: AiView, list: AiList, group: AiGroupView | null): string[] {
+  if (list === "groups" || list === "conditions") return ai[list].map(({ id }) => `${id}`);
+  if (list === "waves") return ai.waves.map(({ line }) => JSON.stringify(line));
+  const lines = list === "units" ? (group?.units ?? []) : ai[list];
+  return lines.map(({ line, when }) => JSON.stringify([line, when]));
 }
 
 /** The lines of a list. For the units of a group, that is the one of the number. */

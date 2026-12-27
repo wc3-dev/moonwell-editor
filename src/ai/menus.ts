@@ -17,11 +17,19 @@ export function aiMenu(editor: AiEditor, entry: AiEntryView): MenuItem[] {
         "line",
         {
           name: t("ai.removeDo"),
+          note: editor.keyOf("removeAi"),
           danger: true,
           run: () => editor.files.removeFromMap(entry),
         },
       ]
-    : ["line", { name: t("ai.close"), run: () => editor.files.close(entry) }];
+    : [
+        "line",
+        {
+          name: t("ai.close"),
+          note: editor.keyOf("closeAi"),
+          run: () => editor.files.close(entry),
+        },
+      ];
   const add: MenuItem[] = entry.inMap
     ? []
     : [
