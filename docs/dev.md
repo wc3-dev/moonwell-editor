@@ -349,6 +349,9 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
   `war3mapSkin.txt`, `war3mapMisc.txt` and `war3mapExtra.txt`, which no part edits. `FileUse.Follows` says so.
 - **Several files can have one path** in the object data, such as one for each graphics mode. The data only follow once none has it
   any more (`ImportsPart.Move`).
+- **What the script names is told too, but for what others say of themselves:** the triggers, and the map's sounds and lights, as they
+  were saved. A protected map has triggers in its script alone. A save writes the script, so `IMapPart.FileUsesVersion` is another
+  number after it.
 - **`FileUses` never holds a file** (`OpenMap.Read` does): only looking at what is used must not have a save refused.
 - **The page is told which files changed** (`assets.changed`), before `map.changed`: icons and models that it has are wrong then.
 
@@ -417,6 +420,8 @@ itself, and finds itself in a script.
   banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
 - The custom script items come right after `InitGlobals`, the parts that make things after them, then the map's own script, and
   the triggers right behind it. A map with no trigger on has no part for them.
+- **The `native` lines of the user's own JASS come right behind the globals, one of each name** (`JassNatives`), as World Editor's
+  JassHelper has them: the game takes them only before the first function, and none twice.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
@@ -433,8 +438,10 @@ it with what World Editor wrote for them. Its versions differ in some natives, s
 The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
 because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
 trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why. The trigger files are
-saved all the same. Two more kinds of code stay out:
+saved all the same. Three more kinds of code stay out:
 
+- The user's own JASS when the game cannot read it, or only JassHelper can (`TriggerScript.Check`): the map would not start. vJass is
+  told by its own words, and all else is parsed, with the line in the note.
 - Code that names a region, a camera or a sound the script does not have (`TriggerCode.Needed`), as when that part stayed behind
   before the map was opened: the game would not start the map.
 - Code of a protected map, which has its triggers in the script alone and would lose them. It is told by the names: most of the
@@ -448,7 +455,8 @@ they were before that save, and the next one starts from those, as if none had f
 
 `TriggerDocument` is what a map's trigger files hold: `war3map.wtg` (the tree, the variables, the functions), `war3map.wct` (the
 scripts) and `war3map.triggerlayout.json` (where the cards are, the editor's own). It is read whole and written whole. Files that
-War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31.
+War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31. So are
+all of a map's when one of them is text and `war3map.wct` is missing: the script alone has that text then.
 
 - **An edit makes another `TriggerState`.** Neither a state nor anything in it ever changes, so undo puts the one before back.
   `TriggerEdits` copies a trigger before it changes something in it, and `Edit` keeps the state when nothing differs.
@@ -470,8 +478,9 @@ War3Net would not write back to the same bytes are shown and never edited, and s
   and puts the reading first that leaves the least unsaid and the fewest words over. It makes no edit: the page shows what it means,
   and sends the one that the user takes with its values (`GivenValue`), so that all of it is one step to undo.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
-  object. An order is a number there, so the name of one becomes the function `Order(name)`, as World Editor has it. A text can
-  have several lines (`ParameterTypes.HasLines`), with World Editor's line ends in the file.
+  object. A whole number can be an id between single quotes, as that of a skin is. An order is a number there, so the name of one
+  becomes the function `Order(name)`, as World Editor has it. A text can have several lines (`ParameterTypes.HasLines`), with World
+  Editor's line ends in the file.
 - **What an edit would empty is told before it is made** (`TriggerDocument.Emptied`). A variable or trigger that goes, or a variable
   of another type, leaves the parameters that named it without a value, and one such holds all the triggers back from the script. So
   the page asks for the triggers it would be in, and then asks the user.
@@ -479,6 +488,8 @@ War3Net would not write back to the same bytes are shown and never edited, and s
 - **A parameter goes on naming what is renamed**, a thing on the map too, also in what is switched off. The user's own code stays
   as it is, but for a trigger's own name in its text. Triggers that cannot be edited stay too, and the save says what the script
   still uses. To rename a thing on the map reads the triggers only when their file has the old name.
+- **What is deleted stays in the file as a number** (`ItemIds.Deleted`): `war3map.wtg` counts all the items there ever were, and lists
+  those that are gone. No new item gets such a number.
 
 `TriggersPart` has the document of the open map, read when the page first asks for something of it, and `TriggersSubject` its
 messages. Each edit is one step to undo.
@@ -515,6 +526,7 @@ a text does not, and a note says so after the save.
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the
 character, but one, where World Editor wrote a helper nothing uses. So do the campaign maps, but for the few that the test names.
+A trigger that is text may have no `InitTrig_` function: in JASS nothing calls it then, as when JassHelper made the script.
 To compare more Lua maps, put some that World Editor saved in a folder and name it in `MOONWELL_LUA_MAPS`.
 
 ## The AIs

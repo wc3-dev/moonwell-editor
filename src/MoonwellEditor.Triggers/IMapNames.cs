@@ -6,7 +6,7 @@ public interface IMapNames
     /// <summary>What is on the map and has a name of the user's: its regions, cameras and sounds.</summary>
     IReadOnlyList<MapThing> Things { get; }
 
-    /// <summary>The name of an object; null when the kind has no such object.</summary>
+    /// <summary>The name of an object, with World Editor's suffix; null when the kind has no such object.</summary>
     string? ObjectName(ObjectKind kind, string id);
 
     /// <summary>A text as the map shows it: a <c>TRIGSTR_n</c> as its strings file has it, any other as it is.</summary>

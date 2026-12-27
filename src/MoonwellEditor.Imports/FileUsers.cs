@@ -11,7 +11,7 @@ internal sealed partial class FileUsers(OpenMap map)
     private const string Portrait = "_portrait";
     private const string Disabled = "dis";
 
-    private readonly Dictionary<IMapPart, ((int Part, int Strings) Version, ILookup<string, FileUse> Uses)> _uses = [];
+    private readonly Dictionary<IMapPart, ((int Part, int Strings, int Uses) Version, ILookup<string, FileUse> Uses)> _uses = [];
 
     /// <summary>The map.</summary>
     public OpenMap Map => map;
@@ -45,7 +45,7 @@ internal sealed partial class FileUsers(OpenMap map)
 
     private ILookup<string, FileUse> UsesIn(IMapPart part)
     {
-        var version = (map.VersionOf(part), map.VersionOf(map.Strings));
+        var version = (map.VersionOf(part), map.VersionOf(map.Strings), part.FileUsesVersion);
         if (!_uses.TryGetValue(part, out var known) || known.Version != version)
         {
             var uses = from use in part.FileUses()

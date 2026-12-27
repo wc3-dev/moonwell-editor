@@ -279,6 +279,97 @@ public sealed class TriggerSaveTests
         Assert.Equal(Unspaced(script), Unspaced(map.Script));
     }
 
+    // Where World Editor's JassHelper puts it (2026-12-27): the game takes a native only before the first function, and once.
+    [InstallFact]
+    public void A_native_in_the_users_own_code_goes_right_behind_the_globals()
+    {
+        const string Rule = "//***************************************************************************";
+        const string Banner = $"{Rule}\n//*\n//*  Regions\n//*\n{Rule}\n\n";
+        const string Mine = "function Mine takes nothing returns nothing\nendfunction";
+        using var map = EditedMap.Of(WarChasers);
+        var header = map.Triggers.Tree.HeaderCode;
+        var script = map.Script;
+
+        map.Triggers.Edit(edits =>
+        {
+            edits.SetHeader(null, $"{Banner}{Mine}\nnative UnitAlive takes unit id returns boolean");
+            edits.SetCode(edits.Add(TriggerItemKind.Script, 0), "native UnitAlive takes unit u returns boolean");
+        });
+        Assert.Equal("", map.Save());
+        Assert.Contains("\nendglobals\nnative UnitAlive takes unit u returns boolean\n\nfunction ", map.Script);
+        Assert.Equal(1, Regex.Count(map.Script, "native "));
+
+        // The user's code is still known as theirs.
+        map.Regions(regions => regions[0].Left -= 32);
+        Assert.Equal("", map.Save());
+        map.Regions(regions => regions[0].Left += 32);
+        AddTrigger(map);
+        Assert.Equal("", map.Save());
+        Assert.Equal(1, Regex.Count(map.Script, "function Mine "));
+        Assert.Equal(1, Regex.Count(map.Script, "native "));
+
+        map.Triggers.Edit(edits =>
+        {
+            edits.SetHeader(null, header);
+            foreach (var item in map.Triggers.Tree.Items.Where(item => item.Name is "Untitled Script 001" or Made))
+            {
+                edits.Delete(item.Id);
+            }
+        });
+        Assert.Equal("", map.Save());
+        Assert.Equal(Unspaced(script), Unspaced(map.Script));
+    }
+
+    // A script item without the file with its text looks as if it had none.
+    [Fact]
+    public void Code_that_only_the_script_has_stays_there()
+    {
+        using var map = EditedMap.Small();
+        map.Triggers.Edit(edits => edits.SetCode(edits.Add(TriggerItemKind.Script, 0), "function Mine()\nreturn 1\nend"));
+        Assert.Equal("", map.Save());
+        File.Delete(Path.Combine(map.Location, "war3map.wct"));
+        map.Reopen();
+
+        Assert.Throws<RefusedException>(() => map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0)));
+        map.Regions(regions => regions.Add(new Region { Name = "New one", Left = -64f, Bottom = -32f, Right = 64f, Top = 32f, AmbientSound = "" }));
+        map.Save();
+
+        Assert.Contains("function Mine()", map.Script);
+    }
+
+    // World Editor's save drops a file that is not in the list.
+    [Fact]
+    public void The_file_with_the_cards_comes_into_the_imports_after_a_save_that_failed_at_those()
+    {
+        using var map = EditedMap.Small();
+        var id = AddTrigger(map);
+        map.Triggers.Edit(edits => edits.SetPlaces([new CardMove(id, 40, 20)]));
+
+        // A folder of this name keeps the list from being written, as another program that has it open does.
+        var inTheWay = Directory.CreateDirectory(Path.Combine(map.Location, Imports + ".writing"));
+        Assert.Throws<RefusedException>(map.Map.Save);
+        inTheWay.Delete();
+        Assert.NotNull(map.OnDisk(Layout));
+        Assert.DoesNotContain(Layout, ImportsOf(map));
+
+        map.Save();
+
+        Assert.Contains(Layout, ImportsOf(map));
+    }
+
+    // World Editor's suffix tells those of one name apart.
+    [Fact]
+    public void An_object_is_named_with_its_suffix()
+    {
+        using var map = EditedMap.Small();
+        Assert.Equal("Footman", map.Triggers.Names.ObjectName(ObjectKind.Unit, "hfoo"));
+
+        map.Map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hfoo", [new NewValue("unsf", 0, "(Evil)")]);
+
+        Assert.Equal("Footman (Evil)", map.Triggers.Names.ObjectName(ObjectKind.Unit, "hfoo"));
+        Assert.Null(map.Triggers.Names.ObjectName(ObjectKind.Unit, "none"));
+    }
+
     // As World Editor 3.0.1 has it (2026-12-24): the part for triggers is only there when one of them is on.
     [InstallTheory]
     [InlineData(InstallMaps.LostTemple)]

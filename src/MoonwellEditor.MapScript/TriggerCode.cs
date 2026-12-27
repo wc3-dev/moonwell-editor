@@ -46,6 +46,12 @@ public sealed record TriggerCode(
     /// </summary>
     public bool BeforeUnwritten { get; init; }
 
+    /// <summary>
+    /// The lines of the user's own JASS that declare natives, which are in none of the others: they come right behind the globals
+    /// (<see cref="JassNatives"/>).
+    /// </summary>
+    public IReadOnlyList<string> Natives { get; init; } = [];
+
     /// <summary>The regions, cameras and sounds the triggers' functions name: the code cannot do without those either.</summary>
     public IReadOnlySet<string> Needed { get; init; } = new HashSet<string>();
 
@@ -67,7 +73,7 @@ public sealed record TriggerCode(
     /// <summary>A hash of all that it puts in a script: the same for triggers that make the same.</summary>
     public string Hash() => ScriptFile.HashOf(Encoding.UTF8.GetBytes(string.Join('\0', new IEnumerable<string>[]
     {
-        Variables, TriggerVariables, InitGlobals, Header, Scripts.SelectMany(item => item.Lines.Prepend(item.Name)), Functions, Watched,
+        Variables, TriggerVariables, InitGlobals, [.. Natives, .. Header], Scripts.SelectMany(item => item.Lines.Prepend(item.Name)), Functions, Watched,
         Named.Order(StringComparer.Ordinal),
     }.Select(lines => string.Join('\n', lines)))));
 

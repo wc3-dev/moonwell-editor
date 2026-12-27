@@ -96,9 +96,9 @@ public sealed partial class TriggerEdits
 
         ScriptText.Check(name);
 
-        // "A B" and "A_B" are the same in the script.
-        if (Kinds.Of(item) != TriggerItemKind.Comment && State.Live.Any(other => other.Id != id
-            && other.GetType() == item.GetType()
+        // "A B" and "A_B" are the same in the script. It does not have the categories, and World Editor's maps have some of one name.
+        if (item is TriggerDefinition && Kinds.Of(item) != TriggerItemKind.Comment && State.Live.OfType<TriggerDefinition>().Any(other =>
+            other.Id != id
             && Kinds.Of(other) != TriggerItemKind.Comment
             && SameInScript(other.Name, name)))
         {
@@ -129,10 +129,10 @@ public sealed partial class TriggerEdits
     }
 
     /// <summary>
-    /// Has the parameters that name things on the map hold nothing, also in what is switched off, and in what was copied when it is
-    /// pasted. The user's own code stays as it is.
+    /// Has the parameters that name such things hold nothing, also in what is switched off, and in what was copied when it is pasted.
+    /// The user's own code stays as it is.
     /// </summary>
-    /// <param name="names">The names of what is gone.</param>
+    /// <param name="names">The names of what is gone, as parameters have them.</param>
     public void Forget(IReadOnlySet<string> names)
     {
         ChangeUses(names.Contains, Clear);
@@ -181,26 +181,29 @@ public sealed partial class TriggerEdits
         }
 
         var gone = WithInside(id);
+        var ids = gone.Select(item => item.Id).ToHashSet();
         _items.RemoveAll(gone.Contains);
-        foreach (var item in gone)
-        {
-            State = State with { Code = State.Code.Remove(item.Id), Places = State.Places.Remove(item.Id) };
-            switch (item)
-            {
-                case TriggerVariableDefinition:
-                    _variables.RemoveAll(variable => variable.Id == item.Id);
-                    ClearUses(item.Name);
-                    break;
-                case TriggerDefinition { Type: TriggerItemType.Gui, IsComment: false }:
-                    ClearUses(TriggerNames.Trigger(item.Name));
-                    break;
-            }
-        }
-
+        _items.AddRange(gone.Select(ItemIds.Deleted));
+        _variables.RemoveAll(variable => ids.Contains(variable.Id));
+        State = State with { Code = State.Code.RemoveRange(ids), Places = State.Places.RemoveRange(ids) };
         CountAnew();
+
+        // All at once, as it goes through every trigger there is.
+        var names = gone.Select(item => item switch
+        {
+            TriggerVariableDefinition => item.Name,
+            TriggerDefinition { Type: TriggerItemType.Gui, IsComment: false } => TriggerNames.Trigger(item.Name),
+            _ => null,
+        }).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        if (names.Count > 0)
+        {
+            Forget(names);
+        }
     }
 
-    /// <summary>Moves an item, with what is in it.</summary>
+    /// <summary>
+    /// Moves an item, with what is in it. In another category its card has no place yet: the one it had is on the grid of the first.
+    /// </summary>
     /// <param name="id">Its id.</param>
     /// <param name="parent">The category it goes to.</param>
     /// <param name="index">Its place among what is right in that, once it is taken out; one past the last for the end.</param>
@@ -215,6 +218,11 @@ public sealed partial class TriggerEdits
         parent = item is TriggerCategoryDefinition ? CategoryOf(parent) : NamedCategoryOf(parent);
         var moved = WithInside(id);
         _items.RemoveAll(moved.Contains);
+        if (item.ParentId != parent)
+        {
+            State = State with { Places = State.Places.Remove(id) };
+        }
+
         item.ParentId = parent;
         Insert(moved, parent, index);
         if (item is TriggerVariableDefinition)

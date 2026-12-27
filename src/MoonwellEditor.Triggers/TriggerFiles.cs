@@ -194,6 +194,8 @@ internal sealed class FileReader(Stream file) : BinaryReader(file)
 /// <summary>The ids of the tree's items: the item's type in the highest byte, then a number of its own.</summary>
 internal static class ItemIds
 {
+    private const int Number = 0xFFFFFF;
+
     /// <summary>The id of an item.</summary>
     public static int Of(TriggerItemType type, int number) => ((int)Enum.Parse<TriggerItemTypeId>(type.ToString()) << 24) | number;
 
@@ -203,8 +205,18 @@ internal static class ItemIds
     /// </summary>
     public static int Free(TriggerItemType type, IEnumerable<TriggerItem> items)
     {
-        const int Number = 0xFFFFFF;
         var used = items.Where(item => item.Type == type).Select(item => item.Id & Number).ToHashSet();
         return Of(type, Enumerable.Range(0, Number).First(number => !used.Contains(number)));
+    }
+
+    /// <summary>
+    /// What a file has for an item that was deleted. In World Editor's files the numbers of the items there are and of those deleted
+    /// leave none out (500 maps, 2026-12-27).
+    /// </summary>
+    public static TriggerItem Deleted(TriggerItem item)
+    {
+        // War3Net makes one only from a file.
+        using var reader = new BinaryReader(new MemoryStream(BitConverter.GetBytes(item.Id & Number)));
+        return reader.ReadDeletedTriggerItem(item.Type, null!, MapTriggersFormatVersion.v7, MapTriggersSubVersion.v4);
     }
 }

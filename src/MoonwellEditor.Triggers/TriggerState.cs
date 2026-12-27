@@ -66,6 +66,12 @@ public sealed record TriggerState
     /// <summary>The variable of a name; null when there is none.</summary>
     internal VariableDefinition? VariableOf(string name) => Variables.FirstOrDefault(variable => variable.Name == name);
 
+    /// <summary>
+    /// Whether a parameter's name is that of a thing on the map or of a trigger. In a map from another editor a variable of the user's
+    /// can be called like one.
+    /// </summary>
+    internal bool IsThing(string name) => MapNames.IsThing(name) && VariableOf(name) == null;
+
     /// <summary>What something is called here that another state, before or after this one, has by a name.</summary>
     internal string NameHere(string name, TriggerState from)
     {

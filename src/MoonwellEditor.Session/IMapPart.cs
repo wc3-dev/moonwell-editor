@@ -58,6 +58,9 @@ public interface IMapPart
     /// </summary>
     IEnumerable<FileUse> FileUses() => [];
 
+    /// <summary>Another number whenever <see cref="FileUses"/> can give others though nothing in it was edited, as after a save.</summary>
+    int FileUsesVersion => 0;
+
     /// <summary>
     /// Follows, in an edit of another part, files of the map that got other paths, went, or have something else in them. A part that
     /// cannot be edited leaves its data as they are, and refuses nothing.

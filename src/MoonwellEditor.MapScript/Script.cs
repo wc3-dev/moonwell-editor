@@ -40,9 +40,8 @@ internal sealed partial class Script
     /// like one of World Editor's.
     /// </param>
     public Script(string text, bool lua, IEnumerable<string> own)
-        : this(new LineEnds(text, out var lines), lua, lines, [.. own.SelectMany(each =>
+        : this(new LineEnds(text, out var lines), lua, lines, [.. own.SelectMany(each => InScript(LineEnds.LinesOf(each), lua)).SelectMany(code =>
         {
-            var code = LineEnds.LinesOf(each);
             var from = Math.Max(code.FindIndex(line => line.Length > 0), 0);
             var trimmed = code.GetRange(from, code.FindLastIndex(line => line.Length > 0) + 1 - from);
             return Enumerable.Range(0, trimmed.Count).Where(at => SectionOf(trimmed[at], lua) != null).Select(at => (trimmed, at));
@@ -185,6 +184,10 @@ internal sealed partial class Script
 
     private bool IsOwn(int line) => _own.Any(own =>
         own.Text[own.At] == Lines[line] && line >= own.At && Lines.Skip(line - own.At).Take(own.Text.Count).SequenceEqual(own.Text));
+
+    // The ways a script can have a text of the user's: as it is typed, and in JASS with its natives where the game wants them.
+    private static IEnumerable<List<string>> InScript(List<string> code, bool lua) =>
+        !lua && code.Exists(line => JassNatives.NameIn(line) != null) ? [code, [.. JassNatives.Without(code)]] : [code];
 
     // The first line of World Editor's function of a name; -1 when the script has none.
     private int StartOf(string function)

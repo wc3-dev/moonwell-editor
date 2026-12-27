@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Info;
 using War3Net.Build.Script;
+using War3Net.CodeAnalysis.Jass;
 
 namespace MoonwellEditor.Triggers;
 
@@ -54,17 +56,30 @@ internal sealed partial class TriggerScript
         var items = state.Live.OfType<TriggerDefinition>().Where(item => item.IsEnabled).ToList();
         var header = ScriptText.Shown(state.HeaderCode);
 
+        var on = script._triggers.FindAll(IsWritten);
+
         // JassHelper turns vJass into JASS when World Editor saves, and only what it makes is in the script.
-        if (!script._lua && items.Select(item => state.CodeOf(item.Id)).Prepend(header).Any(VJass().IsMatch))
+        var actions = on.SelectMany(trigger => Functions.OwnCode(trigger.Functions));
+        if (!script._lua && items.Select(item => state.CodeOf(item.Id)).Prepend(header).Concat(actions).Any(VJass().IsMatch))
         {
             throw new InvalidDataException(Texts.Get("trigger.vJass"));
         }
 
         // A script that was emptied can have its end alone in the file, and is then written as an empty line.
-        var own = items.Where(item => item.Type == TriggerItemType.Script && state.Code.GetValueOrDefault(item.Id, "").Length > 0);
-        var on = script._triggers.FindAll(IsWritten);
+        var own = items.FindAll(item => item.Type == TriggerItemType.Script && state.Code.GetValueOrDefault(item.Id, "").Length > 0);
+        if (!script._lua)
+        {
+            Check(Texts.Get("trigger.mapScript"), header);
+            own.ForEach(item => Check(item.Name, state.CodeOf(item.Id)));
+        }
+
+        // All that the user wrote, in the script's order.
+        var ownLines = own.Select(item => state.CodeOf(item.Id)).Append(header)
+            .Concat(on.Where(trigger => trigger.IsCustomTextTrigger).Select(trigger => state.CodeOf(trigger.Id)))
+            .SelectMany(ScriptText.Lines)
+            .ToList();
         var atStart = on.FindAll(RunsAtStart);
-        var used = Functions.NamesUsed(on.SelectMany(trigger => trigger.Functions)).ToList();
+        var used = Functions.NamesUsed(on.SelectMany(trigger => trigger.Functions)).Distinct(StringComparer.Ordinal).Where(state.IsThing).ToList();
         var watched = state.Variables.ToLookup(variable => script._watched.Contains(NameOf(variable)));
         return new TriggerCode(
             [.. watched[false].Select(script.Declaration)],
@@ -75,21 +90,21 @@ internal sealed partial class TriggerScript
                     .Select(name => script.Global("trigger", name, "null")),
             ],
             script.InitGlobals(),
-            header.Length == 0 ? [] : ScriptText.Lines(header),
-            [.. own.Select(item => new ScriptItem(item.Name, ScriptText.Lines(state.CodeOf(item.Id))))],
+            header.Length == 0 ? [] : script.OwnLines(header),
+            [.. own.Select(item => new ScriptItem(item.Name, script.OwnLines(state.CodeOf(item.Id))))],
             [
                 .. on.SelectMany(script.Trigger),
-                .. script.Starter("InitCustomTriggers", on.Select(trigger =>
-                    TriggerJass.Call("InitTrig_" + TriggerNames.Identifier(trigger.Name)))),
-                .. script.Starter("RunInitializationTriggers", atStart.Select(trigger =>
+                .. on.Count == 0 ? [] : script.Starter("InitCustomTriggers", script.Starters(on, ownLines).Select(name => TriggerJass.Call(name))),
+                .. atStart.Count == 0 ? [] : script.Starter("RunInitializationTriggers", atStart.Select(trigger =>
                     TriggerJass.Call("ConditionalTriggerExecute", TriggerNames.Trigger(trigger.Name)))),
             ],
             on.Count > 0,
             atStart.Count > 0,
             Things(used),
             Things(script._triggers.SelectMany(trigger => trigger.Functions).SelectMany(function => function.AllParameters())
-                .Select(parameter => parameter.Value).Concat(InTexts(script._triggers))))
+                .Select(parameter => parameter.Value).Distinct(StringComparer.Ordinal).Where(state.IsThing).Concat(InTexts(script._triggers))))
         {
+            Natives = script._lua ? [] : JassNatives.In(ownLines),
             Needed = used.Where(name => MapNames.TypeOf(name) is "rect" or "camerasetup" or "sound").ToHashSet(StringComparer.Ordinal),
             Watched = [.. watched[true].Select(script.Declaration)],
             InTexts = InTexts(on),
@@ -106,8 +121,16 @@ internal sealed partial class TriggerScript
         .Where(name => MapNames.TypeOf(name) is "unit" or "item" or "destructable")
         .ToHashSet(StringComparer.Ordinal);
 
-    [GeneratedRegex(@"^\s*(?:library|library_once|scope|struct|module|interface|globals)\b|^\s*//!", RegexOptions.Multiline)]
+    // Without a space or a tab after it, //! starts a comment as any other.
+    [GeneratedRegex(@"^\s*(?:library|library_once|scope|struct|module|interface|globals)\b|^\s*//![ \t]", RegexOptions.Multiline)]
     private static partial Regex VJass();
+
+    [GeneratedRegex(@"^\s*(?:constant\s+)?function\s+(InitTrig_\w+)", RegexOptions.Multiline)]
+    private static partial Regex StartsTrigger();
+
+    // Where War3Net's parser stopped.
+    [GeneratedRegex(@"at line (\d+)")]
+    private static partial Regex AtLine();
 
     private static string NameOf(VariableDefinition variable) => "udg_" + variable.Name;
 
@@ -138,16 +161,66 @@ internal sealed partial class TriggerScript
         ? new JassToLua(_types) { Watched = _watched }.Lines(jass)
         : [.. jass.Select(line => line.Replace(JassToLua.UserCode, "", StringComparison.Ordinal))];
 
-    // A function that starts triggers; nothing when there are none to start.
-    private List<string> Starter(string name, IEnumerable<string> calls) => calls.ToList() is { Count: > 0 } body
-        ? Written([Rule, $"function {name} takes nothing returns nothing", .. TriggerJass.Indented(body), "endfunction", ""])
-        : [];
+    // A function that starts triggers.
+    private List<string> Starter(string name, IEnumerable<string> calls) =>
+        Written([Rule, $"function {name} takes nothing returns nothing", .. TriggerJass.Indented(calls), "endfunction", ""]);
 
-    private List<string> Trigger(TriggerDefinition trigger)
+    // The functions that make the triggers. One that is text may have none, as one with functions for others alone. JASS does not compile
+    // with a call of a function that is not there: World Editor's JassHelper takes such a call out.
+    private IEnumerable<string> Starters(IEnumerable<TriggerDefinition> triggers, IReadOnlyList<string> own)
+    {
+        var there = StartsTrigger().Matches(ScriptCode.Of(own, _lua)).Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        return
+            from trigger in triggers
+            let name = "InitTrig_" + TriggerNames.Identifier(trigger.Name)
+            where _lua || !trigger.IsCustomTextTrigger || there.Contains(name)
+            select name;
+    }
+
+    // The user's own code as its place in the script has it.
+    private IReadOnlyList<string> OwnLines(string code) =>
+        _lua ? ScriptText.Lines(code) : JassNatives.Without(ScriptText.Lines(code));
+
+    // Refuses code of the user's that the game cannot read, as its whole script would not run then.
+    private static void Check(string name, string code)
+    {
+        if (Unread(ScriptText.Lines(code)) is var (line, text))
+        {
+            throw NotWritten(name, Texts.Get("trigger.notJass", ("line", line), ("code", text)));
+        }
+    }
+
+    // The first line, by its number from 1, where some JASS stops being any; null when all of it is.
+    private static (int Number, string Text)? Unread(IReadOnlyList<string> lines)
     {
         try
         {
-            return Written(
+            JassSyntaxFactory.ParseCompilationUnit(string.Join('\n', lines));
+            return null;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            var line = AtLine().Match(exception.Message) is { Success: true } match
+                ? Math.Clamp(int.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture), 1, lines.Count)
+                : 1;
+            return (line, lines[line - 1].Trim());
+        }
+    }
+
+    private static InvalidDataException NotWritten(string name, string reason, Exception? why = null) =>
+        new(Texts.Get("trigger.notWritten", ("trigger", name), ("reason", reason)), why);
+
+    private List<string> Trigger(TriggerDefinition trigger)
+    {
+        if (!_lua && trigger.IsCustomTextTrigger)
+        {
+            Check(trigger.Name, _state.CodeOf(trigger.Id));
+        }
+
+        List<string> written;
+        try
+        {
+            written = Written(
             [
                 .. Comment(trigger),
                 .. trigger.IsCustomTextTrigger ? OwnCode(trigger) : TriggerJass.Of(_catalog, _state, _types, trigger),
@@ -155,16 +228,20 @@ internal sealed partial class TriggerScript
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            throw new InvalidDataException(
-                Texts.Get("trigger.notWritten", ("trigger", trigger.Name), ("reason", exception.Message)), exception);
+            throw NotWritten(trigger.Name, exception.Message, exception);
         }
+
+        // What several actions have together can be right where each alone is not, such as an if and its endif.
+        return !_lua && Functions.OwnCode(trigger.Functions).Any() && Unread(written) is var (_, text)
+            ? throw NotWritten(trigger.Name, Texts.Get("trigger.actionNotJass", ("code", text)))
+            : written;
     }
 
     // In Lua, World Editor puts an empty function before a trigger's own code, for when the code has none that starts it.
     private IEnumerable<string> OwnCode(TriggerDefinition trigger)
     {
         string[] stub = _lua ? [$"function InitTrig_{TriggerNames.Identifier(trigger.Name)}()", "end", ""] : [];
-        return stub.Concat(ScriptText.Lines(_state.CodeOf(trigger.Id))).Select(line => JassToLua.UserCode + line);
+        return stub.Concat(OwnLines(_state.CodeOf(trigger.Id))).Select(line => JassToLua.UserCode + line);
     }
 
     private string Declaration(VariableDefinition variable)

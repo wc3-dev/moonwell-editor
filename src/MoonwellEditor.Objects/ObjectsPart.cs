@@ -173,6 +173,21 @@ public sealed partial class ObjectsPart : IMapPart
         ? ResolverOf(kind).View(id, standard, found, _kinds[kind].ReadOnly(found))
         : null;
 
+    /// <summary>
+    /// An object's name with World Editor's suffix, by which those of one name are told apart: Arthas (Evil). Null when the kind has no
+    /// such object.
+    /// </summary>
+    public string? NameOf(ObjectKind kind, string id)
+    {
+        if (Seek(kind, id) is not var (found, standard))
+        {
+            return null;
+        }
+
+        var resolver = ResolverOf(kind);
+        return $"{resolver.Name(standard, found, id)} {resolver.Suffix(standard, found)}".TrimEnd();
+    }
+
     /// <summary>The standard object that a custom object of the map is based on; <paramref name="id"/> itself for any other.</summary>
     public string BaseOf(ObjectKind kind, string id) => _kinds[kind].Find(id) is { Custom: true } found ? found.BaseId : id;
 
