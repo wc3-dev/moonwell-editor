@@ -24,6 +24,8 @@ function viewOf(camera: typeof above): MapView {
     moved: () => {},
     changed: () => {},
     touchpad: () => false,
+    flySpeed: () => 1000,
+    setFlySpeed: () => {},
   });
   const { canvas } = view;
   Object.assign(canvas, { width: 800, height: 600 });

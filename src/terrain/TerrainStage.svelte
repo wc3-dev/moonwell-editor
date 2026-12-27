@@ -1,19 +1,12 @@
 <script lang="ts">
 /**
  * The stage of the terrain page: the map in its view, and over it the minimap and the name of what is chosen or under the
- * mouse. The left button is the tool's in hand (mouse.svelte.ts); another one and the keys move the view
- * (mapView/steering.ts), but for the arrows, which move the things chosen when there are any.
+ * mouse. The left button is the tool's in hand (mouse.svelte.ts); the others and the keys move the view (mapView/steering.ts), but
+ * for the arrows, which move the things chosen when there are any. As the right button flies the camera, the menu is on it with
+ * Ctrl (mdlsvensson, 2026-12-27).
  */
-import {
-  dialogOpen,
-  type OpenMenu,
-  PopMenu,
-  RightPress,
-  type Shell,
-  t,
-} from "../controls/index.ts";
+import { dialogOpen, type OpenMenu, PopMenu, type Shell, t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
-import { settings } from "../settings/index.ts";
 import Dialogs from "./dialogs/Dialogs.svelte";
 import Gizmo from "./Gizmo.svelte";
 import { isRing } from "./gizmo.ts";
@@ -40,15 +33,17 @@ const cursor = $derived.by(() => {
 
 let menu = $state.raw<OpenMenu | null>(null);
 
-// Only a touchpad's drags are with the right button.
-const right = new RightPress();
+/** Whether the right button went down with Ctrl, which may be let go before it. */
+let asksMenu = false;
 
-function onpointerdowncapture(event: PointerEvent): void {
-  if (settings.cameraControls === "touchpad") right.onpointerdown(event);
+function onpointerdowncapture({ button, ctrlKey }: PointerEvent): void {
+  if (button === 2) asksMenu = ctrlKey;
 }
 
 function oncontextmenu(event: MouseEvent): void {
   event.preventDefault();
+  // The keyboard's own key for a menu has no button.
+  if (event.button === 2 && !asksMenu) return;
   const items = menuOf(editor, shell, lists);
   menu = items && { items, at: { x: event.clientX, y: event.clientY } };
 }
@@ -110,7 +105,6 @@ const room = $state({ width: 0, height: 0 });
     onpointercancel={mouse.drop}
     onlostpointercapture={mouse.drop}
     {onpointerdowncapture}
-    oncontextmenucapture={right.oncontextmenu}
     {onkeydowncapture}
     {ondblclick}
     {oncontextmenu}

@@ -191,6 +191,8 @@ describe("the keys on the map", () => {
         "lightLayer",
         "fogLayer",
         "boundsLayer",
+        "frameChosen",
+        "frameMap",
         "gizmo",
         "snapCamera",
         "lockCamera",
@@ -271,26 +273,38 @@ describe("the keys on the map", () => {
 });
 
 describe("the right button", () => {
-  const press = async (to: number) => {
-    const at = (clientX: number) => ({ button: 2, clientX, clientY: 0 });
+  const press = async (ctrlKey: boolean) => {
+    const at = { button: 2, clientX: 0, clientY: 0 };
     const canvas = map().firstElementChild as Element;
-    await fireEvent(canvas, new MouseEvent("pointerdown", { bubbles: true, ...at(0) }));
-    await fireEvent(canvas, new MouseEvent("pointerup", { bubbles: true, ...at(to) }));
-    await fireEvent.contextMenu(canvas, at(to));
+    await fireEvent(canvas, new MouseEvent("pointerdown", { bubbles: true, ctrlKey, ...at }));
+    await fireEvent(canvas, new MouseEvent("pointerup", { bubbles: true, ...at }));
+    await fireEvent.contextMenu(canvas, at);
     return screen.queryByRole("menu") !== null;
   };
 
-  it("opens the menu of a click, and of a drag only while the middle one moves the view", async () => {
+  it("opens the menu with Ctrl only, also when that is let go first", async () => {
     const editor = await open();
     editor.use("select");
-    expect(await press(80)).toBe(true);
+    expect(await press(false)).toBe(false);
+    expect(await press(true)).toBe(true);
     await fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    useFolder({ settings: '{"terrain.cameraControls": "touchpad"}' });
-    const { camera } = editor.view;
-    expect(await press(80)).toBe(false);
-    expect(await press(2)).toBe(true);
-    expect(editor.view.camera).toBe(camera);
+    expect(await press(false)).toBe(false);
+    // The keyboard's key for a menu.
+    await fireEvent.contextMenu(map().firstElementChild as Element, { button: 0 });
+    expect(screen.queryByRole("menu")).not.toBeNull();
+  });
+
+  it("sets how fast the camera flies with the wheel, which is remembered", async () => {
+    useFolder({});
+    const editor = await open();
+    const canvas = map().firstElementChild as HTMLElement;
+    const at = { button: 2, buttons: 2, bubbles: true };
+    await fireEvent(canvas, new MouseEvent("pointerdown", at));
+    await fireEvent.wheel(canvas, { deltaY: -100 });
+    await fireEvent(canvas, new MouseEvent("pointerup", at));
+    expect([editor.sight.flySpeed, remembered("flySpeed")]).toEqual([2400, 2400]);
+    expect(desk.said).toEqual(["The camera flies at 120%"]);
   });
 });
 

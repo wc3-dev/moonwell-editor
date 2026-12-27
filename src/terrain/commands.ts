@@ -301,9 +301,17 @@ function brushCommands({ tools }: TerrainEditor): Command[] {
 
 /** How the user looks at the map. The keys are World Editor's, but for the gizmo's: that has none. */
 function sightCommands(editor: TerrainEditor): Command[] {
-  const { chosen, lookAlong, sight, view } = editor;
+  const { chosen, look, lookAlong, sight, view } = editor;
   const hasThings = () => chosen.numbers.length > 0;
   return [
+    { id: "frameChosen", menu: "view.6", name: t("command.frameChosen"), keys: ["F"], run: look },
+    {
+      id: "frameMap",
+      menu: "view.6",
+      name: t("command.frameMap"),
+      keys: ["Home"],
+      run: () => view.frameMap(),
+    },
     {
       id: "gizmo",
       menu: "view.7",
@@ -369,22 +377,22 @@ function sightCommands(editor: TerrainEditor): Command[] {
 function layerCommands(editor: TerrainEditor): Command[] {
   const layer = (
     id: string,
-    key: string,
+    key: string | null,
     name: string,
     next: (now: Layers) => Layers,
   ): Command => ({
     id,
     menu: "view.5",
     name,
-    keys: [key],
+    keys: key ? [key] : [],
     boxHasIt: true,
     run: () => {
       editor.layers = next(editor.layers);
     },
   });
-  const shows = (id: string, key: string, name: string, next: (now: Layers) => Layers) =>
+  const shows = (id: string, key: string | null, name: string, next: (now: Layers) => Layers) =>
     layer(id, key, t("command.layer", { layer: name }), next);
-  const one = (id: string, key: string, name: string, of: Switch) =>
+  const one = (id: string, key: string | null, name: string, of: Switch) =>
     shows(id, key, name, (now) => switched(now, of));
   return [
     layer("nextGrid", "G", t("command.nextGrid"), nextGrid),
@@ -403,7 +411,7 @@ function layerCommands(editor: TerrainEditor): Command[] {
     one("waterLayer", "W", t("command.layer.water"), "water"),
     one("shadowLayer", "S", t("command.layer.shadows"), "shadows"),
     one("lightLayer", "L", t("command.layer.lighting"), "lighting"),
-    one("fogLayer", "F", t("command.layer.fog"), "fog"),
+    one("fogLayer", null, t("command.layer.fog"), "fog"),
     one("boundsLayer", "B", t("command.layer.bounds"), "bounds"),
   ];
 }

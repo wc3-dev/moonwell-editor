@@ -74,6 +74,8 @@ beforeEach(() => {
     moved: () => moves++,
     changed: () => {},
     touchpad: () => false,
+    flySpeed: () => 1000,
+    setFlySpeed: () => {},
   });
   view.canvas.getContext = (() => gl) as never;
 });
@@ -183,6 +185,56 @@ describe("the camera", () => {
       [200, 256],
       [distance, yaw, pitch],
     ]);
+  });
+
+  describe("that flies", () => {
+    const level = { x: 256, y: 256, z: 100, distance: 1000, yaw: 0, pitch: 0 };
+
+    it("looks at the ground in the middle of the view from then on", () => {
+      view.show("A", flat(), ground, []);
+      // 200 over the ground, and down by an eighth of a turn.
+      view.fly({ ...level, y: 200, z: 100, distance: 100 * Math.SQRT2, pitch: Math.PI / 4 });
+      expect(view.aloft).toBe(false);
+      expect([view.camera.x, view.camera.y, view.camera.z, view.camera.distance]).toEqual(
+        [256, 300, 0, 200 * Math.SQRT2].map((each) => expect.closeTo(each, 0)),
+      );
+    });
+
+    it("looks at a point in the air where there is no ground, and goes from there", () => {
+      view.show("A", flat(), ground, []);
+      view.fly(level);
+      expect([view.aloft, view.camera]).toEqual([
+        true,
+        { ...level, y: expect.closeTo(256), z: expect.closeTo(100) },
+      ]);
+      // What it is moved over it looks down on again.
+      view.frame({ left: 64, bottom: 32, right: 64, top: 32 });
+      expect([view.aloft, view.camera.pitch > 0.5]).toEqual([false, true]);
+    });
+
+    it("stays over the ground, and within reach of the map", () => {
+      view.show(
+        "A",
+        flat(),
+        terrainBytes(5, 5, () => 300),
+        [],
+      );
+      view.fly({ ...level, z: -5000 });
+      expect(view.eye[2]).toBeCloseTo(364, 0);
+      view.fly({ ...level, x: 90_000 });
+      expect(view.eye[0]).toBeCloseTo(512 + 2048, 0);
+    });
+  });
+
+  it("turns round the middle of what is chosen", () => {
+    view.show("A", flat(), ground, [
+      footman({ number: 1, x: 100, y: 0 }),
+      footman({ number: 2, x: 300, y: 80 }),
+    ]);
+    vi.spyOn(view, "middleOf").mockImplementation(({ x, y }) => [x, y, 50]);
+    expect(view.pivot).toBeNull();
+    view.choose([1, 2]);
+    expect(view.pivot).toEqual([200, 40, 50]);
   });
 
   it("sees a thing that lies further out from further away", () => {
@@ -400,7 +452,14 @@ describe("in a page", () => {
 
   it("reads files as the scene has them, or Classic's, and none any more once it is gone", async () => {
     const read = vi.fn(async () => null);
-    view = new MapView({ read, moved: () => {}, changed: () => {}, touchpad: () => false });
+    view = new MapView({
+      read,
+      moved: () => {},
+      changed: () => {},
+      touchpad: () => false,
+      flySpeed: () => 1000,
+      setFlySpeed: () => {},
+    });
     view.canvas.getContext = (() => gl) as never;
     view.show("A", flat(), ground, []);
     const use = () => 1;
@@ -508,6 +567,8 @@ describe("what is under the mouse", () => {
       moved: () => {},
       changed: () => {},
       touchpad: () => false,
+      flySpeed: () => 1000,
+      setFlySpeed: () => {},
     });
     view.canvas.getContext = () => null;
     show();

@@ -60,7 +60,7 @@ and VS Code suggestions and checks for every key below; keep it.
 | `appearance.uiScale`     | The size of the whole interface, in percent.                                                                                              | `80`, `100`, `120`                                                                                                                                                                                                                                                                                                           | `100`                                                           |
 | `game.folder`            | The folder Warcraft III is installed in (the one with `.build.info`).                                                                     | A path, or `null`.                                                                                                                                                                                                                                                                                                           | `null`: the install the editor finds                            |
 | `game.graphicsMode`      | Which graphics the icons and models are shown in.                                                                                         | `"sd"` (Classic), `"hd"` (Reforged), `"de"` (Definitive Edition)                                                                                                                                                                                                                                                             | `"de"`                                                          |
-| `terrain.cameraControls` | Which button moves the camera over the map: a drag with it pans, and with Ctrl it rotates.                                                | `"mouse"` (the middle button), `"touchpad"` (the right button)                                                                                                                                                                                                                                                               | `"mouse"`                                                       |
+| `terrain.cameraControls` | What moves the camera over the map besides the right button, which looks around and flies with W, A, S and D.                             | `"mouse"` (the middle button pans, the wheel zooms), `"touchpad"` (two fingers pan, and zoom as they spread)                                                                                                                                                                                                                 | `"mouse"`                                                       |
 | `objects.teamColor`      | The team colour models are shown in.                                                                                                      | A player colour's name, in player order: `"red"`, `"blue"`, `"teal"`, `"purple"`, `"yellow"`, `"orange"`, `"green"`, `"pink"`, `"gray"`, `"lightBlue"`, `"darkGreen"`, `"brown"`, `"maroon"`, `"navy"`, `"turquoise"`, `"violet"`, `"wheat"`, `"peach"`, `"mint"`, `"lavender"`, `"coal"`, `"snow"`, `"emerald"`, `"peanut"` | `"red"`                                                         |
 | `objects.showHidden`     | List the objects World Editor does not show.                                                                                              | `true`, `false`                                                                                                                                                                                                                                                                                                              | `false`                                                         |
 | `editor.confirm`         | Ask before reloading the map, deleting an object or dropping unsaved changes. When `false` nothing is asked and unsaved changes are lost. | `true`, `false`                                                                                                                                                                                                                                                                                                              | `true`                                                          |
@@ -133,6 +133,25 @@ never matches. The easiest way to get one right is to set it in the Hotkeys tab 
 When two commands have the same key, the one earlier in the table below runs, and the Hotkeys tab shows the clash. Commands
 of two different pages can share a key, as one page shows at a time.
 
+### The mouse and the keys of the map
+
+These are not in `hotkeys.json`. The right button needs the pointer over the map, and the keys need the map to have the focus.
+
+| On the map                              | What it does                                                                       |
+| --------------------------------------- | ---------------------------------------------------------------------------------- |
+| Right button held                       | Looks around from where the camera is                                              |
+| Right button held, with `W` `A` `S` `D` | Flies ahead, left, back and right; with `E` up, with `Q` down, with `Shift` faster |
+| Right button held, with the wheel       | Sets how fast it flies                                                             |
+| `Ctrl` and a right click                | Opens the menu                                                                     |
+| Middle button dragged                   | Pans                                                                               |
+| `Alt` and the left button dragged       | Turns the view round what is chosen, else round what it looks at                   |
+| Wheel                                   | Zooms                                                                              |
+| Two fingers, on a touchpad              | Pan, and zoom as they spread                                                       |
+| Arrows                                  | Move what is chosen by half a tile, else pan                                       |
+| Number pad `1` `3` `7`                  | Look from the front, the right and the top; with `Ctrl` from the other side        |
+| Number pad `2` `4` `6` `8`              | Turn the view by 15 degrees; with `Ctrl` they pan                                  |
+| Number pad `9`, `+`, `-`, `.`           | Turn to the other side, zoom in, zoom out, look at what is chosen                  |
+
 ### The commands
 
 | Id                 | What it does                                                                     | Keys out of the box      |
@@ -188,7 +207,7 @@ of two different pages can share a key, as one page shows at a time.
 | `waterLayer`       | Show or hide the water                                                           | `W`                      |
 | `shadowLayer`      | Show or hide the shadows                                                         | `S`                      |
 | `lightLayer`       | Show or hide the lighting                                                        | `L`                      |
-| `fogLayer`         | Show or hide the fog                                                             | `F`                      |
+| `fogLayer`         | Show or hide the fog                                                             | none                     |
 | `boundsLayer`      | Show or hide the playable area and camera bounds                                 | `B`                      |
 | `mapBounds`        | Map Size                                                                         | none                     |
 | `mapTileset`       | Modify Tileset                                                                   | none                     |
@@ -199,6 +218,8 @@ of two different pages can share a key, as one page shows at a time.
 | `makeMinimap`      | Update Minimap                                                                   | none                     |
 | `play`             | Play the map as it is now in Warcraft III                                        | `Ctrl+F9`                |
 | `stopGame`         | Close the game that Play started                                                 | none                     |
+| `frameChosen`      | Look at what is chosen on the map, else at what is under the mouse               | `F`                      |
+| `frameMap`         | See the whole map                                                                | `Home`                   |
 | `gizmo`            | Show or hide the gizmo on what is chosen on the map                              | `Shift+G`                |
 | `nextChosen`       | Look at the next of the things chosen on the map                                 | `` ` ``, `Ö`             |
 | `previousChosen`   | Look at the one before of the things chosen on the map                           | `Shift+~`, `Shift+Ö`     |

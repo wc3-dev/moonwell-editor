@@ -318,10 +318,14 @@ thing (`Kit` is what they share):
 - **A tool is always in hand:** Select when no other is. It chooses things, and Select Area a piece of the map with its ground and
   all that stands on it.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.
-- **The camera is the view's own** (`mapView/steering.ts`). The middle button moves it, or with the setting for a touchpad the
-  right one, whose drag then opens no menu (`controls/rightPress.ts`). Whatever moves it goes through
-  `MapView.move`: it looks no further than a bit outside the map's camera bounds, and has the game camera's distance and angles
-  while it is locked to them (`MapView.ways`).
+- **The camera is the view's own** (`mapView/steering.ts`), and moves as in the editors of today's engines (mdlsvensson,
+  2026-12-27). While the right button is held it looks around and flies, and has every key; so the menu of a right click takes Ctrl
+  on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
+- **The camera looks at a point of the ground,** by which it pans, zooms and turns. What moves it goes through `MapView.move`: it
+  looks no further than a bit outside the map's camera bounds, and has the game camera's distance and angles while it is locked to
+  them (`MapView.ways`). A flight goes through `MapView.fly`, which keeps the eye over the ground and finds the point anew from
+  where the eye is. Where the middle of the view has no ground near by, as when it looks at the horizon, that is a point in the
+  air (`MapView.aloft`), and the camera keeps its height until it looks at the ground again.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
   and **the dialogs** (`dialogs/`) are for what changes the whole map. All are made of the rows in `controls/` and `parts/`.
 - **The values of the things chosen** (`ChosenValues`) are for all of them at once. The core says which values they have and in

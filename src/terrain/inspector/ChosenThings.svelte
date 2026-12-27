@@ -4,6 +4,8 @@ import Boxes from "@lucide/svelte/icons/boxes";
 import Copy from "@lucide/svelte/icons/copy";
 import Locate from "@lucide/svelte/icons/locate";
 import Scissors from "@lucide/svelte/icons/scissors";
+import Similar from "@lucide/svelte/icons/square-dashed-mouse-pointer";
+import Stamp from "@lucide/svelte/icons/stamp";
 import Trash from "@lucide/svelte/icons/trash";
 import { IconButton, Section, type Shell, type Tool, Toolbar, t } from "../../controls/index.ts";
 import { iconPath, type ObjectLists, Picture } from "../../lists/index.ts";
@@ -43,6 +45,12 @@ const tools = $derived<Tool[]>([
   { name: t("menu.copy"), icon: Copy, run: actions.copy },
   "line",
   { name: t("terrain.lookAt"), icon: Locate, run: editor.look },
+  ...(type
+    ? [
+        { name: t("terrain.chooseLike"), icon: Similar, run: () => actions.chooseLike(type) },
+        { name: t("terrain.placeMore"), icon: Stamp, run: () => actions.placeMore(type) },
+      ]
+    : []),
   { name: t("terrain.remove"), icon: Trash, run: actions.remove },
 ]);
 </script>

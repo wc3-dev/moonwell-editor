@@ -123,10 +123,18 @@ export function panned(view: View, right: number, ahead: number): View {
   return { ...view, x: view.x + right * cos + ahead * sin, y: view.y - right * sin + ahead * cos };
 }
 
+/** What the distance becomes with each step nearer. */
+const nearer = 0.88;
+
 /** The view nearer by `steps` (a wheel's notch is one), or further for fewer than none. */
 export function zoomed(view: View, steps: number): View {
-  const distance = Math.max(view.distance * 0.88 ** steps, closest);
+  const distance = Math.max(view.distance * nearer ** steps, Math.min(closest, view.distance));
   return { ...view, distance: Math.min(distance, Math.max(furthest, view.distance)) };
+}
+
+/** The same for a view that looks at no ground, which goes on past the point it looks at. */
+export function advanced(view: View, steps: number): View {
+  return flown(view, { right: 0, ahead: view.distance * (1 - nearer ** steps), up: 0 });
 }
 
 /** The view turned by `yaw` and tilted by `pitch`, in radians. */
@@ -138,9 +146,59 @@ export function turned(view: View, yaw: number, pitch: number): View {
   };
 }
 
-/** The view after a drag of `dx`, `dy` pixels that turns it, as Blender orbits: right turns it, down tilts it toward the top. */
-export function orbited(view: View, dx: number, dy: number): View {
-  return turned(view, -dx * 0.005, dy * 0.005);
+/** How low an orbit takes the camera, which is no lower than where it is already: it stays over the ground. */
+const lowest = 0.03;
+
+/**
+ * The view after a drag of `dx`, `dy` pixels that turns it round a point, or what it looks at without one, as Blender orbits:
+ * right turns it, down tilts it toward the top. The point stays where it is on the screen.
+ */
+export function orbited(
+  view: View,
+  dx: number,
+  dy: number,
+  round?: readonly [x: number, y: number, z: number],
+): View {
+  const to = turned(view, -dx * 0.005, dy * 0.005);
+  to.pitch = Math.max(to.pitch, Math.min(view.pitch, lowest));
+  if (!round) return to;
+  // Where the eye is from that point, by the camera's own axes.
+  const from = vec3.subtract(vec3.create(), eye(view), round);
+  vec3.transformMat3(from, from, mat3.transpose(mat3.create(), towardCamera(view)));
+  vec3.transformMat3(from, from, towardCamera(to));
+  return seenFrom(vec3.add(from, from, round), to);
+}
+
+/** A view with another place for its eye. */
+function seenFrom(at: vec3, view: View): View {
+  const { forward } = axes(view);
+  const [x, y, z] = parts(vec3.scaleAndAdd(vec3.create(), at, forward, view.distance));
+  return { ...view, x, y, z };
+}
+
+/** The view after the mouse has gone `dx`, `dy` pixels while the user looks around: the eye stays, and the view goes with the mouse. */
+export function looked(view: View, dx: number, dy: number): View {
+  return seenFrom(eye(view), turned(view, dx * 0.003, dy * 0.003));
+}
+
+/** How far to go: to the camera's right, the way it looks, and straight up. */
+export type Way = { right: number; ahead: number; up: number };
+
+/** The view with the camera moved, its angles kept. */
+export function flown(view: View, { right, ahead, up }: Way): View {
+  const { forward } = axes(view);
+  const { yaw } = view;
+  return {
+    ...view,
+    x: view.x + right * Math.cos(yaw) + ahead * forward[0],
+    y: view.y - right * Math.sin(yaw) + ahead * forward[1],
+    z: view.z + up + ahead * forward[2],
+  };
+}
+
+/** The view that looks at a point that is in the middle of it, from where it is. */
+export function anchored(view: View, [x, y, z]: readonly [number, number, number]): View {
+  return { ...view, x, y, z, distance: vec3.distance(eye(view), [x, y, z]) };
 }
 
 /** Blender's numpad step: 15 degrees an orbit. */
@@ -179,9 +237,17 @@ export function numpadView(view: View, code: string, ctrl: boolean): View | null
   }
 }
 
-/** The points of the ground at the corners of a view of `width` by `height` pixels, from the top left round. */
-export function groundSeen(view: View, width: number, height: number): [number, number][] {
-  const { x, y, z, distance } = view;
+/**
+ * The points of the ground at the corners of a view of `width` by `height` pixels, from the top left round.
+ * @param z How high the ground is: that of what it looks at, if that is on the ground.
+ */
+export function groundSeen(
+  view: View,
+  width: number,
+  height: number,
+  z = view.z,
+): [number, number][] {
+  const { x, y, distance } = view;
   const reach = distance * 4;
   const corners = [
     [0, 0],
@@ -207,6 +273,21 @@ export function keptIn(view: View, { left, bottom, right, top }: MapRect): View 
   const kept = (at: number, least: number, most: number) =>
     Math.min(Math.max(at, least - outside), most + outside);
   return { ...view, x: kept(view.x, left, right), y: kept(view.y, bottom, top) };
+}
+
+/** The same for the camera itself while it flies: more, as it looks at the edge of the map from outside. */
+const flightRoom = 2048;
+
+/**
+ * The view with its eye no further outside some bounds than it may fly, or than it was before.
+ * @param before The view it came from.
+ */
+export function eyeKeptIn(view: View, before: View, { left, bottom, right, top }: MapRect): View {
+  const [at, was] = [parts(eye(view)), parts(eye(before))];
+  const kept = (at: number, was: number, least: number, most: number) =>
+    Math.min(Math.max(at, Math.min(least - flightRoom, was)), Math.max(most + flightRoom, was));
+  const [x, y] = [kept(at[0], was[0], left, right), kept(at[1], was[1], bottom, top)];
+  return { ...view, x: view.x + x - at[0], y: view.y + y - at[1] };
 }
 
 /** The view looking at the middle of a rectangle from far enough to see all of it, its angles kept (Blender's Home). */

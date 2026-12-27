@@ -6,6 +6,12 @@ import { noon } from "./drawnMap.svelte.ts";
 const colorIn = (kept: unknown): number | null =>
   Number.isInteger(kept) && Number(kept) >= 0 && Number(kept) <= 0xffffff ? Number(kept) : null;
 
+/** How fast the camera flies until the user sets it otherwise, in the map's units a second: over a small map in some seconds. */
+export const usualSpeed = 2000;
+
+const speedIn = (kept: unknown): number =>
+  typeof kept === "number" && kept > 0 && Number.isFinite(kept) ? kept : usualSpeed;
+
 /** How the user looks at the map, whatever map is open: how the camera may move, and what lies over the view. */
 export class Sight {
   /** How the camera may move. */
@@ -16,6 +22,7 @@ export class Sight {
   hour = $state(noon);
   #gizmo = $state(remembered("showsGizmo") === true);
   #gridColor = $state(colorIn(remembered("gridColor")) ?? allLayers.gridColor);
+  #flySpeed = $state(speedIn(remembered("flySpeed")));
 
   /**
    * Whether the gizmo is on what is chosen. Off until the user shows it, and remembered (mdlsvensson, 2026-12-25). The game's
@@ -38,6 +45,16 @@ export class Sight {
   set gridColor(color: number) {
     this.#gridColor = color;
     remember("gridColor", color);
+  }
+
+  /** How fast the camera flies, in the map's units a second: remembered. */
+  get flySpeed(): number {
+    return this.#flySpeed;
+  }
+
+  set flySpeed(speed: number) {
+    this.#flySpeed = speed;
+    remember("flySpeed", speed);
   }
 
   readonly switchLimit = (): void => {

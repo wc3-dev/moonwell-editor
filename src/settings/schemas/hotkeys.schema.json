@@ -422,7 +422,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F"],
+      "default": [],
       "description": "Show or hide the fog"
     },
     "boundsLayer": {
@@ -504,6 +504,22 @@
       },
       "default": [],
       "description": "Close the game that Play started"
+    },
+    "frameChosen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F"],
+      "description": "Look at what is chosen on the map, else at what is under the mouse"
+    },
+    "frameMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Home"],
+      "description": "See the whole map"
     },
     "gizmo": {
       "type": "array",

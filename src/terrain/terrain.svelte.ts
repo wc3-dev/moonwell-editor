@@ -33,7 +33,7 @@ import { Offers } from "./offers.svelte.ts";
 import { Picks } from "./picks.ts";
 import { Pointing } from "./pointing.svelte.ts";
 import { Room } from "./room.ts";
-import { Sight } from "./sight.svelte.ts";
+import { Sight, usualSpeed } from "./sight.svelte.ts";
 import { type TableKind, Tables } from "./tables.svelte.ts";
 import { ThingActions } from "./thingActions.ts";
 import { type ToolGroup, Tools } from "./tools.svelte.ts";
@@ -104,6 +104,11 @@ export class TerrainEditor implements Kit {
         this.pictures++;
       },
       touchpad: () => settings.cameraControls === "touchpad",
+      flySpeed: () => this.sight.flySpeed,
+      setFlySpeed: (speed) => {
+        this.sight.flySpeed = speed;
+        shell.say(t("terrain.flySpeed", { percent: Math.round((speed / usualSpeed) * 100) }));
+      },
     });
     // A map most often opens as the program starts, and the core has yet to read it.
     this.view.prepare(settings.graphicsMode);
