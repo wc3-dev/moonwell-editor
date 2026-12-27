@@ -49,7 +49,11 @@ const close = $derived(editor.questions.close);
       ? t("imports.remove.title", { name: fileOf(files[0]?.path ?? "") })
       : tCount("imports.removeSeveral", files.length)}
     action={t("imports.remove")}
-    onconfirm={() => editor.remove(files)}
+    onconfirm={() => {
+      // The question takes its files with it.
+      void editor.remove(files);
+      close();
+    }}
     oncancel={close}
   >
     <p class="m-0">{uses.length > 0 ? tCount("imports.remove.used", uses.length) : t("imports.remove.unused")}</p>

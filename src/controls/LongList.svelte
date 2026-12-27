@@ -16,6 +16,8 @@ type Props = {
   /** How high a row is, in pixels. Each has to be exactly that. */
   rowHeight: number;
   row: Snippet<[Item]>;
+  /** Told how far it is scrolled sideways, for headings over it. */
+  onsideways?: (left: number) => void;
 } & Pick<HTMLAttributes<HTMLDivElement>, "class" | "onkeydown" | "oncontextmenu">;
 
 let {
@@ -25,6 +27,7 @@ let {
   keyOf,
   rowHeight,
   row,
+  onsideways,
   class: more = "min-h-0 flex-1",
   ...rest
 }: Props = $props();
@@ -52,6 +55,15 @@ export function show(at: number): void {
   }
 }
 
+export function scrollSideways(left: number): void {
+  if (scroller) scroller.scrollLeft = left;
+}
+
+function onscroll(): void {
+  scrollTop = scroller?.scrollTop ?? 0;
+  onsideways?.(scroller?.scrollLeft ?? 0);
+}
+
 /** Where a row's menu opens for the key that asks for one: under the start of it, once it is in view. */
 export function menuPlaceOf(at: number): { x: number; y: number } {
   show(at);
@@ -69,7 +81,7 @@ export function menuPlaceOf(at: number): { x: number; y: number } {
   tabindex="0"
   bind:this={scroller}
   bind:clientHeight={height}
-  onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}
+  {onscroll}
   {...rest}
 >
   <div class="relative" style:height="{items.length * rowHeight}px">

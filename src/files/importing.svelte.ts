@@ -5,11 +5,13 @@ import {
   inSystemDialog,
   isRefusal,
   type LeftImport,
+  type MapInfo,
   part,
 } from "../bridge/index.ts";
 import { type Shell, sayWhy, t, tCount } from "../controls/index.ts";
 import { dropped, type Found } from "./dropped.ts";
 import type { FilesTable } from "./filesTable.svelte.ts";
+import type { Moving } from "./moving.svelte.ts";
 import type { Questions } from "./questions.svelte.ts";
 import { fileOf } from "./table.ts";
 
@@ -24,22 +26,29 @@ export class Importing {
   readonly #shell: Shell;
   readonly #table: FilesTable;
   readonly #questions: Questions;
+  readonly #moving: Moving;
 
-  constructor(shell: Shell, table: FilesTable, questions: Questions) {
+  constructor(shell: Shell, table: FilesTable, questions: Questions, moving: Moving) {
     this.#shell = shell;
     this.#table = table;
     this.#questions = questions;
+    this.#moving = moving;
   }
 
-  /** The folder that files go to which are imported now. */
-  get #into(): string {
-    return this.#table.folder || defaultFolder;
+  readonly files = (): Promise<void> => this.#here(false);
+  readonly folder = (): Promise<void> => this.#here(true);
+
+  /** Imports files or a folder into the folder open. */
+  async #here(folder: boolean): Promise<void> {
+    const { moment } = this.#table;
+    const into = this.#table.folder || defaultFolder;
+    await this.#show(await this.#choosing({ folder, into }), moment);
   }
 
-  readonly files = async (): Promise<void> =>
-    this.#table.goTo(await this.#choosing({ folder: false, into: this.#into }));
-  readonly folder = async (): Promise<void> =>
-    this.#table.goTo(await this.#choosing({ folder: true, into: this.#into }));
+  /** Goes to what came in, unless the user has gone on since a `moment`, or is about to type a name. */
+  async #show(added: readonly string[], since: string): Promise<void> {
+    if (!this.#moving.renaming) await this.#table.goTo(added, since);
+  }
 
   /** Imports files of some kinds for another page, which does not show the folder open here. */
   readonly bringFor = async (extensions: readonly string[]): Promise<string[]> => [
@@ -48,6 +57,7 @@ export class Importing {
 
   /** Has the user choose what comes in, and gives the paths that it got. */
   #choosing(what: Wanted): Promise<readonly string[]> {
+    const info = this.#shell.map?.info;
     return this.#questions.withPath(
       {
         title: what.folder ? t("imports.importFolder.title") : t("imports.importFiles.title"),
@@ -58,6 +68,7 @@ export class Importing {
         const found = await this.#look(what, path);
         return this.#bring(
           found.map(({ path, source }) => ({ path, read: async () => ({ source }) })),
+          info,
         );
       },
       [],
@@ -83,32 +94,59 @@ export class Importing {
     return found ?? [];
   }
 
-  /** Takes what was dropped on the page into a folder. */
-  async drop(data: DataTransfer, folder = this.#into): Promise<void> {
+  /** Takes what was dropped on the page into a folder; "" for the usual one. */
+  async drop(data: DataTransfer, folder = this.#table.folder): Promise<void> {
+    const info = this.#shell.map?.info;
+    const { moment } = this.#table;
     try {
-      const found = await dropped(data, folder);
+      const found = await dropped(data, folder || defaultFolder);
       if (found.length === 0) this.#shell.say(t("imports.nothingFound"));
-      await this.#table.goTo(await this.#bring(found));
+      await this.#show(await this.#bring(found, info), moment);
     } catch (error) {
       sayWhy(this.#shell, error);
     }
   }
 
-  /** Imports files, and gives the paths of those that the map has now. */
-  async #bring(found: readonly Found[]): Promise<readonly string[]> {
+  /**
+   * Whether the open map is still the one that files were given for. Once it is saved as another one or read again too, the core has
+   * nothing any more of what the page sent it.
+   */
+  async #isStill(info: MapInfo | undefined): Promise<boolean> {
+    // The core answers this after a map that is on its way.
+    while (this.#shell.opening) await part("map").current();
+    return this.#shell.map?.info === info;
+  }
+
+  #sayEnded(): void {
+    this.#shell.say(t("imports.ended"), { warn: true });
+  }
+
+  /**
+   * Imports files, and gives the paths of those that the map has now. It ends, and says so, once that map is not open any more.
+   * @param info The map that they were given for.
+   */
+  async #bring(found: readonly Found[], info: MapInfo | undefined): Promise<readonly string[]> {
     if (found.length === 0) return [];
     await this.#table.caughtUp();
     const there = new Set(this.#table.files?.map(({ path }) => path.toLowerCase()));
     const isThere = ({ path }: Found) => there.has(path.toLowerCase());
     const taken = found.filter(isThere).map(({ path }) => path);
     const replace = taken.length > 0 ? await this.#questions.askTaken(taken) : false;
+    if (!(await this.#isStill(info))) {
+      this.#sayEnded();
+      return [];
+    }
     if (replace === null) return [];
     const wanted = replace ? found : found.filter((file) => !isThere(file));
     if (wanted.length === 0) return [];
     const left: LeftImport[] = [];
     let added: readonly string[] = [];
     try {
-      const files = await this.#read(wanted, left);
+      const files = await this.#read(wanted, left, info);
+      if (!files) {
+        this.#sayEnded();
+        return [];
+      }
       this.busy = tCount("imports.importing", files.length);
       const done = await messages.add({ files, replace });
       left.push(...done.left);
@@ -125,8 +163,8 @@ export class Importing {
     return added;
   }
 
-  /** Reads files one after the other. Those that cannot be read come to `left`. */
-  async #read(wanted: readonly Found[], left: LeftImport[]) {
+  /** Reads files one after the other. Those that cannot be read come to `left`. Null once their map is not open any more. */
+  async #read(wanted: readonly Found[], left: LeftImport[], info: MapInfo | undefined) {
     const files = [];
     for (const [at, { path, read }] of wanted.entries()) {
       this.busy = t("imports.reading", { at: at + 1, count: wanted.length });
@@ -136,6 +174,7 @@ export class Importing {
         if (isRefusal(error, "noMap")) throw error;
         left.push({ path, taken: false, reason: errorText(error) });
       }
+      if (!(await this.#isStill(info))) return null;
     }
     return files;
   }
@@ -151,6 +190,7 @@ export class Importing {
     this.#replace(path.replaceAll("/", "\\"), extensions);
 
   #replace(path: string, extensions?: readonly string[]): Promise<boolean> {
+    const info = this.#shell.map?.info;
     return this.#questions.withPath(
       {
         title: t("imports.replace.title", { name: fileOf(path) }),
@@ -164,6 +204,10 @@ export class Importing {
         if (!extensions && now?.toLowerCase() !== other?.toLowerCase()) {
           const types = { now: now ?? "", other: other ?? "" };
           this.#shell.say(t("imports.otherType", types), { warn: true });
+          return false;
+        }
+        if (!(await this.#isStill(info))) {
+          this.#sayEnded();
           return false;
         }
         const { source } = chosen;

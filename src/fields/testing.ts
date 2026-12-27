@@ -137,6 +137,7 @@ export class FakePage implements FieldsHost {
       hasKey: () => false,
       visit: () => {},
       show: () => {},
+      shows: () => true,
       unfold: () => {},
       showObject: null,
       usedBy: null,

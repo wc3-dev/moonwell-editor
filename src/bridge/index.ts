@@ -194,7 +194,7 @@ export { type Connection, toApp, toDevelopmentHost } from "./connection.ts";
 export { FromMap } from "./fromMap.svelte.ts";
 export { type Reading, readGameFile } from "./gameFiles.ts";
 export { keepSame } from "./keepSame.ts";
-export { changedFiles, filesChanged, mapRead, readings } from "./readings.svelte.ts";
+export { changedFiles, filesChanged, mapRead, readings, readingsOf } from "./readings.svelte.ts";
 export type { Use } from "./sharedFiles.ts";
 export { inSystemDialog, systemDialogOpen } from "./systemDialog.svelte.ts";
 export { readThings, thingsOf } from "./thingTable.ts";
