@@ -13,6 +13,7 @@ import {
   replaced,
   replacementsIn,
   takenOff,
+  usesIn,
 } from "./tilesetPlan.ts";
 
 const modesOf = (id: string): GraphicsMode[] => (id === "Fdrt" ? ["hd", "de"] : ["sd", "hd", "de"]);
@@ -57,6 +58,18 @@ describe("the plan for a tileset", () => {
       replaceTiles: {},
       replaceCliffs: {},
     } satisfies TilesetPlan);
+  });
+
+  it("lists a type once that the map lists twice, with the corners of both", () => {
+    const twice = { ...view, tiles: [...view.tiles, { id: "Lrok", corners: 2 }] };
+    expect(planOf(twice)).toEqual(plan);
+    expect([...usesIn(twice, "tiles")]).toEqual([
+      ["Ldrt", 5],
+      ["Lgrs", 3],
+      ["Lrok", 2],
+    ]);
+    const without = takenOff(plan, "tiles", "Lrok");
+    expect(replacementsIn(without, "tiles", twice)).toEqual([{ from: "Lrok", to: "Ldrt" }]);
   });
 
   it("moves a type in its list, not past its ends", () => {
