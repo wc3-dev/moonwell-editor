@@ -491,9 +491,11 @@ all of a map's when one of them is text and `war3map.wct` is missing: the script
 
 - **An edit makes another `TriggerState`.** Neither a state nor anything in it ever changes, so undo puts the one before back.
   `TriggerEdits` copies a trigger before it changes something in it, and `Edit` keeps the state when nothing differs.
-- **A function is found by its path**, such as `3/c1/p2` (`Found`): the fourth function of the trigger, the second in its
-  blocks, the third parameter of that. A path is right until the next edit, so an edit that moves something gives the new one.
-  What the page keeps of a function, such as a block that is closed, it keeps by the function's number, which stays.
+- **A function is found by its path**, which begins with its number: `#12`, and `#12/p2` is the third parameter of that (`Found`). The
+  number stays through edits, moves and undo, and no other function gets it. So a message does to the function what the user chose,
+  also when edits came between, such as those that waited for a save, and is refused when that function has gone. A place is named
+  the same way, by the function whose block it is in and the one it is before (`FunctionPlace`). What the page keeps of a function,
+  such as a block that is closed, it keeps by the number too. A function that is changed for another one is new.
 - **What is pasted fits the triggers as they are then.** The copy of a function keeps the state it was made from, so `Paste` can
   tell what has become of the variables and triggers it names. A parameter holds nothing when its own is gone or of another type,
   as in the map's triggers. What was renamed since has its new name: a state knows what was (`TriggerState.Renamed`).

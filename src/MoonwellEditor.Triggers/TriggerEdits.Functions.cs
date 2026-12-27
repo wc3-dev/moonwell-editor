@@ -8,8 +8,8 @@ namespace MoonwellEditor.Triggers;
 /// <summary>Where a function goes in a trigger.</summary>
 /// <param name="Parent">The path of the function whose block it goes in; null for the trigger's own list.</param>
 /// <param name="Branch">The block's number; not looked at for the trigger's own list.</param>
-/// <param name="Index">Its place among those of its kind there; null for the last.</param>
-public sealed record FunctionPlace(string? Parent = null, int Branch = 0, int? Index = null);
+/// <param name="Before">The path of the function there that it goes before; null for the last.</param>
+public sealed record FunctionPlace(string? Parent = null, int Branch = 0, string? Before = null);
 
 /// <summary>The edits of what a trigger does.</summary>
 public sealed partial class TriggerEdits
@@ -76,7 +76,8 @@ public sealed partial class TriggerEdits
     /// Puts another function of its kind in the place of one, with the game's own values but for those that are given. What was in it
     /// goes, as the other may have no such blocks.
     /// </summary>
-    public void ChangeFunction(
+    /// <returns>Its path: it is a new function.</returns>
+    public string ChangeFunction(
         int trigger, string path, string name, IReadOnlyList<GivenValue?>? values = null, GivenFunction? test = null)
     {
         var found = FunctionAt(trigger, path);
@@ -85,8 +86,10 @@ public sealed partial class TriggerEdits
         found.List[found.Index] = function;
         if (test != null)
         {
-            AddFunction(trigger, new FunctionPlace(path), FunctionKind.Condition, test.Name, test.Values);
+            AddFunction(trigger, new FunctionPlace(function.Path()), FunctionKind.Condition, test.Name, test.Values);
         }
+
+        return function.Path();
     }
 
     /// <summary>Deletes a function.</summary>
@@ -100,23 +103,25 @@ public sealed partial class TriggerEdits
     public void EnableFunction(int trigger, string path, bool enabled) =>
         FunctionAt(trigger, path).Function.IsEnabled = enabled;
 
-    /// <summary>Moves a function to a place of the same or another trigger, which is counted once it is taken out.</summary>
-    /// <returns>Its path there.</returns>
-    public string MoveFunction(int trigger, string path, int target, FunctionPlace place)
+    /// <summary>Moves a function to a place of the same or another trigger. Before itself it stays where it is.</summary>
+    public void MoveFunction(int trigger, string path, int target, FunctionPlace place)
     {
         var found = FunctionAt(trigger, path);
-        if (trigger == target && (place.Parent == path || place.Parent?.StartsWith(path + "/", StringComparison.Ordinal) == true))
+        var function = found.Function;
+        var goal = OwnTrigger(target);
+        if (place.Parent != null && function.AllFunctions().Contains(Found.In(goal, place.Parent).Function))
         {
             throw new RefusedException(TriggersError.BadPlace, Texts.Get("trigger.intoItself"));
         }
 
-        // The path of the place is one from before the function is taken out, so its list is found first.
-        var goal = OwnTrigger(target);
-        var function = found.Function;
+        // Its place is found while the function is still there, as that can be the one it goes before.
         var list = ListAt(goal, place, function);
-        found.List.RemoveAt(found.Index);
-        Put(list, place, function);
-        return PathOf(goal.Functions, function) ?? throw Found.Missing();
+        var next = NextAt(goal, list, place, function);
+        if (next != function)
+        {
+            found.List.RemoveAt(found.Index);
+            Put(list, place, next, function);
+        }
     }
 
     /// <summary>Sets what a parameter holds.</summary>
@@ -164,44 +169,39 @@ public sealed partial class TriggerEdits
         SetParameter(trigger, $"{path}/p1", ParameterKind.Value, y.ToString("0.0", CultureInfo.InvariantCulture));
     }
 
-    private static string? PathOf(List<TriggerFunction> list, TriggerFunction function, string before = "")
-    {
-        for (var i = 0; i < list.Count; i++)
-        {
-            if (ReferenceEquals(list[i], function))
-            {
-                return $"{before}{i}";
-            }
+    // Whether a function of the list that a place is in is one of those there: of its kind, or in its block.
+    private static bool IsBeside(TriggerFunction each, FunctionPlace place, TriggerFunction function) =>
+        place.Parent == null ? each.Type == function.Type : each.Branch == place.Branch;
 
-            if (PathOf(list[i].ChildFunctions, function, $"{before}{i}/c") is { } path)
-            {
-                return path;
-            }
-        }
+    // The function that a place is before; null for none. It can have gone, or be somewhere else by now.
+    private static TriggerFunction? NextAt(
+        TriggerDefinition trigger, List<TriggerFunction> list, FunctionPlace place, TriggerFunction function) =>
+        place.Before == null ? null
+        : Found.In(trigger, place.Before) is { Parameter: null } next && next.List == list && IsBeside(next.Function, place, function)
+            ? next.Function
+        : throw Found.Missing();
 
-        return null;
-    }
-
-    // The place is one among those of the same kind or block. The first of a kind goes before what World Editor lists after it,
-    // though a file may have the kinds in any order.
-    private static void Put(List<TriggerFunction> list, FunctionPlace place, TriggerFunction function)
+    // Without one to go before it goes last. The first of a kind goes before what World Editor lists after it, though a file may have
+    // the kinds in any order.
+    private static void Put(List<TriggerFunction> list, FunctionPlace place, TriggerFunction? next, TriggerFunction function)
     {
         var top = place.Parent == null;
         function.Branch = top ? null : place.Branch;
-        var group = list.Where(each => top ? each.Type == function.Type : each.Branch == place.Branch).ToList();
-        var next = list.FindIndex(each => top ? each.Type > function.Type : each.Branch > place.Branch);
+        var last = list.FindLastIndex(each => IsBeside(each, place, function));
+        var after = list.FindIndex(each => top ? each.Type > function.Type : each.Branch > place.Branch);
         list.Insert(
-            place.Index is { } index && Math.Max(index, 0) is var at && at < group.Count ? list.IndexOf(group[at])
-                : group.Count > 0 ? list.IndexOf(group[^1]) + 1
-                : next < 0 ? list.Count
-                : next,
+            next != null ? list.IndexOf(next)
+                : last >= 0 ? last + 1
+                : after < 0 ? list.Count
+                : after,
             function);
     }
 
     private static string Put(TriggerDefinition trigger, FunctionPlace place, TriggerFunction function)
     {
-        Put(ListAt(trigger, place, function), place, function);
-        return PathOf(trigger.Functions, function) ?? throw Found.Missing();
+        var list = ListAt(trigger, place, function);
+        Put(list, place, NextAt(trigger, list, place, function), function);
+        return function.Path();
     }
 
     // The list a place is in. A block takes the functions of its kind only: an If's conditions, or its actions.

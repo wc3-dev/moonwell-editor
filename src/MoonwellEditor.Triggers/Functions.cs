@@ -17,6 +17,9 @@ internal static class Functions
     /// <summary>The number of a function, which the copies an edit changes have too, and no other function.</summary>
     public static int Id(this TriggerFunction function) => IdOf(function).Value;
 
+    /// <summary>Its path, by its number: that stays right wherever edits and undo put it.</summary>
+    public static string Path(this TriggerFunction function) => $"#{function.Id()}";
+
     /// <summary>A copy that shares nothing with it, and is another function.</summary>
     public static TriggerFunction Copy(this TriggerFunction function) => Copy(function, same: false);
 
@@ -142,9 +145,10 @@ internal sealed record Block(int Branch, FunctionKind Kind, string Title)
 }
 
 /// <summary>
-/// A function or a parameter of a trigger, found by its path. A path is steps with a / between them: a number is a function of
-/// the trigger, <c>cN</c> one in the blocks of the function before it, <c>pN</c> a parameter of that function or of the one in
-/// the parameter before it, and <c>i</c> the index of the array in the parameter before it.
+/// A function or a parameter of a trigger, found by its path. A path is steps with a / between them: <c>#N</c> is the function with
+/// that number (<see cref="Functions.Path"/>), in the trigger's own list or in a block, <c>N</c> the one at that place of the trigger's
+/// own list, <c>cN</c> one in the blocks of the function before it, <c>pN</c> a parameter of that function or of the one in the
+/// parameter before it, and <c>i</c> the index of the array in the parameter before it.
 /// </summary>
 /// <param name="List">The list the function is in.</param>
 /// <param name="Index">Its place in it.</param>
@@ -161,7 +165,9 @@ internal sealed record Found(
     public static Found In(TriggerDefinition trigger, string path)
     {
         var steps = path.Split('/');
-        var found = new Found(trigger.Functions, Number(trigger.Functions, steps[0]), null, null);
+        var found = steps[0] is ['#', .. var id]
+            ? WithId(trigger.Functions, id) ?? throw Missing()
+            : new Found(trigger.Functions, Number(trigger.Functions, steps[0]), null, null);
         foreach (var step in steps.Skip(1))
         {
             // What the last step came to: a function, that in a parameter, or none.
@@ -182,6 +188,28 @@ internal sealed record Found(
 
     /// <summary>What is thrown for something the triggers do not have.</summary>
     public static RefusedException Missing() => new(TriggersError.NotThere, Texts.Get("trigger.notThere"));
+
+    /// <summary>A path with the places of its functions in place of the number of one: <c>3/c0/p1</c> for <c>#12/p1</c>.</summary>
+    /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
+    public static string AtPlaces(TriggerDefinition trigger, string path)
+    {
+        var steps = path.Split('/');
+        return steps[0].StartsWith('#')
+            ? string.Join('/', steps.Skip(1).Prepend(PlaceOf(trigger.Functions, In(trigger, steps[0]).Function) ?? throw Missing()))
+            : path;
+    }
+
+    private static string? PlaceOf(List<TriggerFunction> list, TriggerFunction function, string before = "") =>
+        list.IndexOf(function) is >= 0 and var at ? $"{before}{at}"
+        : list.Select((each, index) => PlaceOf(each.ChildFunctions, function, $"{before}{index}/c")).FirstOrDefault(path => path != null);
+
+    private static Found? WithId(List<TriggerFunction> list, string id)
+    {
+        var index = int.TryParse(id, out var number) ? list.FindIndex(each => each.Id() == number) : -1;
+        return index >= 0
+            ? new Found(list, index, null, null)
+            : list.Select(each => WithId(each.ChildFunctions, id)).FirstOrDefault(found => found != null);
+    }
 
     private static int Number<T>(List<T> list, string step) =>
         int.TryParse(step, out var number) && number >= 0 && number < list.Count ? number : throw Missing();

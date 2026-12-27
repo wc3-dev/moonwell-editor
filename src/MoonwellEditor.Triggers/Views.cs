@@ -55,7 +55,7 @@ public sealed record TriggerView(
 /// <param name="Id">
 /// Its number, which it keeps as long as the map is open: through edits, moves and undo. One that is changed for another is new.
 /// </param>
-/// <param name="Path">Where it is in the trigger now, for the messages about it.</param>
+/// <param name="Path">What the messages about it call it, by its number: it is the same wherever edits and undo put the function.</param>
 /// <param name="Name">Its name in the game's list.</param>
 /// <param name="Kind">What it is.</param>
 /// <param name="Title">Its name in World Editor's lists.</param>
@@ -87,7 +87,7 @@ public sealed record BlockView(int Branch, string Title, FunctionKind Kind, IRea
 public sealed record TextPart(string Text, ParameterView? Parameter = null);
 
 /// <summary>A parameter of a function.</summary>
-/// <param name="Path">Where it is in the trigger, for the messages about it.</param>
+/// <param name="Path">What the messages about it call it: the path of the function it is in, and its way in that.</param>
 /// <param name="Name">What the sentence calls it (Time); empty for an array's index.</param>
 /// <param name="Kind">What it holds.</param>
 /// <param name="Value">What the map's file has: a named value's key, a variable's or function's name, or what was typed.</param>

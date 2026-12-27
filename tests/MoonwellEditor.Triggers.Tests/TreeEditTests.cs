@@ -332,15 +332,13 @@ public sealed class TreeEditTests
     }
 
     [Fact]
-    public void A_place_below_0_counts_as_the_first_also_where_nothing_is_yet()
+    public void An_item_s_place_below_0_counts_as_the_first()
     {
         var document = TriggerDocument.Read(_ => null, MadeCatalog.Of("[TriggerActions]\nDoNothing=0,nothing\n"));
         var (category, trigger) = document.Edit(edits => (edits.Add(TriggerItemKind.Category, 0), edits.Add(TriggerItemKind.Trigger, 0)));
 
         document.Edit(edits => edits.Move(trigger, category, -1));
-        var function = document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(Index: -1), FunctionKind.Action, "DoNothing"));
 
-        Assert.Equal("0", function);
         Assert.Equal(category, document.Tree.Single(item => item.Id == trigger).Parent);
     }
 
