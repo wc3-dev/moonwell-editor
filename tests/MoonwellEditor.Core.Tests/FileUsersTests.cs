@@ -195,6 +195,34 @@ public sealed class FileUsersTests
         Assert.Equal("gg_snd_Human1 = \"war3mapImported/Theme.ogg\"", line.Trim());
     }
 
+    [Theory]
+    [InlineData("PREM")]
+    [InlineData("ATCH")]
+    public async Task A_number_before_a_path_is_no_part_of_it(string chunk)
+    {
+        // What an emitter gives off comes right behind its latitude, and what is on an attachment point behind its last key frame.
+        var behind = chunk == "PREM" ? "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\u0034B" : "";
+        var node = new string('\0', 92) + (chunk == "ATCH" ? "\0\0\u0034B" : "");
+        var thing = Size(node.Length + 4) + node + behind + "war3mapImported\\Spark.mdl".PadRight(260, '\0') + new string('\0', 8);
+        var things = Size(thing.Length + 4) + thing;
+        var model = "MDLXVERS" + Size(4) + Size(800) + chunk + Size(2 * things.Length) + things + things;
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Fountain.mdx", model), (@"war3mapImported\Spark.mdx", "model"));
+
+        Assert.Equal(["file Fountain.mdx"], await Uses(map, @"war3mapImported\Spark.mdx"));
+
+        static string Size(int size) => Encoding.Latin1.GetString(BitConverter.GetBytes(size));
+    }
+
+    [Fact]
+    public async Task An_effect_of_Reforged_is_named_by_its_model()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Lamp.mdx", "\0\0\0\0war3mapImported/Glow.pkfx\0"), (@"war3mapImported\Glow.pkfx", "effect"));
+
+        Assert.Equal(["file Lamp.mdx"], await Uses(map, @"war3mapImported\Glow.pkfx"));
+    }
+
     [Fact]
     public async Task A_text_that_is_a_word_does_not_follow_a_file_of_that_name()
     {
