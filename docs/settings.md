@@ -237,6 +237,8 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `frameMap`         | See the whole map                                                                | `Home`                   |
 | `snapCamera`       | Look as the game's camera does, or through the map's camera that is chosen       | `0`, `Numpad0`           |
 | `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | none                     |
+| `lockCamera`       | Keep the view at the game camera's distance and angles, or not                   | none                     |
+| `letterbox`        | Show or hide the bars of the game's cinematics over the map                      | none                     |
 | `contentsPanel`    | Show or hide Contents                                                            | `Ctrl+B`                 |
 | `shelfPanel`       | Show or hide the Shelf                                                           | `Ctrl+J`                 |
 | `inspectorPanel`   | Show or hide the Inspector                                                       | `Ctrl+Alt+B`             |

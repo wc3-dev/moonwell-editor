@@ -316,8 +316,10 @@ thing (`Kit` is what they share):
   There are things chosen or marks, never both. The gizmo of Move has a region or camera go along its arrows (`Guided`).
 - **The selection circles** show what is chosen, and are faint under a gizmo.
 - **How the user looks at the map** is in `Sight`, whatever map is open: whether the camera stays by its bounds, how fast it flies, the
-  colour of the grid, and the hour it is lit at, which is noon whenever the editor starts. The bars of the game's cinematics have
-  no switch: they show while the view is the one through a camera of the map (`TerrainEditor.looksThrough`).
+  colour of the grid, and the hour it is lit at, which is noon whenever the editor starts. The bars of the game's cinematics show
+  by themselves while the view is the one through a camera of the map (`TerrainEditor.looksThrough`), and have a switch for every
+  other view. While the camera is locked at the game camera's distance and angles (`MapView.locked`), it only goes over the ground,
+  but for a look through a camera of the map (`MapView.look`), which lasts until the next move (mdlsvensson, 2026-12-27).
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when

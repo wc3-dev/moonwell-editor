@@ -330,6 +330,24 @@ function sightCommands({
         sight.limited = !sight.limited;
       },
     },
+    {
+      id: "lockCamera",
+      menu: "view.7",
+      name: t("command.lockCamera"),
+      keys: [],
+      run: () => {
+        sight.locked = !sight.locked;
+      },
+    },
+    {
+      id: "letterbox",
+      menu: "view.7",
+      name: t("command.letterbox"),
+      keys: [],
+      run: () => {
+        sight.letterbox = !sight.letterbox;
+      },
+    },
   ];
 }
 

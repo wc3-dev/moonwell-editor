@@ -180,6 +180,30 @@ describe("the camera", () => {
     ]);
   });
 
+  it("keeps the game's distance and angles while it is locked, but for one look", () => {
+    view.show("A", flat(), ground, []);
+    const { distance, yaw, pitch } = view.camera;
+    const looks = () => [view.camera.distance, view.camera.yaw, view.camera.pitch];
+    const elsewhere = { ...view.camera, x: 100, distance: 700, yaw: 1, pitch: 1 };
+    view.move(elsewhere);
+    view.locked = true;
+    expect(looks()).toEqual([distance, yaw, pitch]);
+    view.move({ ...elsewhere, x: 200 });
+    expect([at(), looks()]).toEqual([
+      [200, 256],
+      [distance, yaw, pitch],
+    ]);
+    view.look(elsewhere);
+    // An edit of the map leaves it.
+    view.show("A", flat(), ground, []);
+    expect([at(), looks()]).toEqual([
+      [100, 256],
+      [700, 1, 1],
+    ]);
+    view.move(view.camera);
+    expect(looks()).toEqual([distance, yaw, pitch]);
+  });
+
   describe("that flies", () => {
     const level = { x: 256, y: 256, z: 100, distance: 1000, yaw: 0, pitch: 0 };
 

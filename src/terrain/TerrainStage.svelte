@@ -23,7 +23,7 @@ let { editor, lists, shell }: Props = $props();
 // svelte-ignore state_referenced_locally
 editor.follow();
 
-const { gizmo, mouse, named, pointing } = $derived(editor);
+const { gizmo, mouse, named, pointing, sight } = $derived(editor);
 const box = $derived(mouse.drag?.box);
 const cursor = $derived.by(() => {
   const part = gizmo.held ?? gizmo.over;
@@ -117,7 +117,7 @@ const room = $state({ width: 0, height: 0 });
     {ondblclick}
     {oncontextmenu}
   ></div>
-  {#if editor.looksThrough}<Letterbox />{/if}
+  {#if sight.letterbox || editor.looksThrough}<Letterbox />{/if}
   {#if gizmo.shape}<Gizmo shape={gizmo.shape} held={gizmo.held} over={gizmo.over} />{/if}
   {#if box}
     <div

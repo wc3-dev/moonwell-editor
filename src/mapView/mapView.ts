@@ -137,6 +137,7 @@ export class MapView {
   /** Whether the camera looks at a point in the air: it has flown, and there is no ground near by in the middle of the view. */
   #aloft = false;
   #limited = true;
+  #locked = false;
   #map = "";
   #frame = 0;
   /** When the last frame was drawn, and whether the user waits for the next. */
@@ -216,7 +217,8 @@ export class MapView {
       this.#gl ??= new GlHost(this.canvas, this.#build);
       this.#gl.make();
     }
-    this.move(this.#camera);
+    if (kept) this.look(this.#camera);
+    else this.move(this.#camera);
   }
 
   /** Gets ready for a map in a graphics mode while the core has yet to say what there is of it. */
@@ -356,8 +358,16 @@ export class MapView {
     return this.#aloft;
   }
 
-  /** Moves the camera, as far as it may go. It looks at the ground, whatever height it is asked to look at. */
+  /**
+   * Moves the camera, as far as it may go, and while it is locked at the game camera's distance and angles. It looks at the
+   * ground, whatever height it is asked to look at.
+   */
   move(to: View): void {
+    this.look(this.#locked ? { ...to, ...game } : to);
+  }
+
+  /** The same for one look from elsewhere, such as through a camera of the map: a lock counts again with the next move. */
+  look(to: View): void {
     const terrain = this.#shown?.terrain;
     const kept = this.#kept(to);
     this.#aloft = false;
@@ -415,7 +425,17 @@ export class MapView {
    */
   set limited(limited: boolean) {
     this.#limited = limited;
-    this.move(this.#camera);
+    this.look(this.#camera);
+  }
+
+  /** Whether the camera stays at the game camera's distance and angles, and only goes over the ground. */
+  get locked(): boolean {
+    return this.#locked;
+  }
+
+  set locked(locked: boolean) {
+    this.#locked = locked;
+    if (locked) this.move(this.#camera);
   }
 
   /** Moves the camera over a rectangle of the map, far enough away to see all of it, but no nearer than it needs to be. */

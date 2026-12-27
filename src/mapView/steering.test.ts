@@ -8,6 +8,7 @@ let canvas: HTMLCanvasElement;
 let camera: View;
 let touchpad: boolean;
 let aloft: boolean;
+let locked: boolean;
 let pivot: Steered["pivot"];
 let flySpeed: number;
 /** How the camera was moved: over the ground, or whatever it looks at. */
@@ -22,6 +23,7 @@ beforeEach(() => {
   camera = start;
   touchpad = false;
   aloft = false;
+  locked = false;
   pivot = null;
   flySpeed = 1000;
   how = [];
@@ -43,6 +45,9 @@ beforeEach(() => {
     },
     get pivot() {
       return pivot;
+    },
+    get locked() {
+      return locked;
     },
     get flySpeed() {
       return flySpeed;
@@ -224,6 +229,22 @@ describe("the right button", () => {
     camera = { ...start, pitch: 0 };
     expect(far(["KeyD", "KeyE"])).toBeCloseTo(100, 1);
     expect(far(["KeyD", "KeyA"])).toBe(0);
+  });
+
+  it("only goes over the ground while the camera is locked, and nothing turns it", () => {
+    locked = true;
+    pivot = [400, 0, 0];
+    expect(drag({ button: 0, altKey: true })).toBe(start);
+    down();
+    move(140, 80);
+    press("e", { code: "KeyE" });
+    frame(100);
+    expect(camera).toEqual(start);
+    press("w", { code: "KeyW" });
+    frame(200);
+    // As fast as elsewhere: a tenth of a second at 1000 a second.
+    expect(camera).toEqual({ ...start, y: expect.closeTo(100) });
+    expect(how).not.toContain("fly");
   });
 
   it("has every key, so none is a command's, until it is let go", () => {

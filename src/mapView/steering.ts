@@ -27,6 +27,8 @@ export type Steered = {
   readonly pivot: readonly [x: number, y: number, z: number] | null;
   /** Whether it is moved as with a touchpad. */
   readonly touchpad: boolean;
+  /** Whether it keeps its distance and angles, and only goes over the ground. */
+  readonly locked: boolean;
   /** How fast it flies, in the map's units a second. */
   flySpeed: number;
   /** Has it look at the ground at a point. */
@@ -112,14 +114,14 @@ class Flight {
 
   /** The mouse moved: the user looks around. */
   look(event: MouseEvent): void {
-    const locked = document.pointerLockElement === this.#canvas;
+    const taken = document.pointerLockElement === this.#canvas;
     const { clientX: x, clientY: y } = event;
-    const [dx, dy] = locked ? [event.movementX, event.movementY] : [x - this.#at.x, y - this.#at.y];
+    const [dx, dy] = taken ? [event.movementX, event.movementY] : [x - this.#at.x, y - this.#at.y];
     this.#at = { x, y };
     this.#gone += Math.hypot(dx, dy);
-    if (this.#gone <= slip) return;
+    if (this.#gone <= slip || this.#steered.locked) return;
     // Without its pointer the mouse goes on past the edge of the screen. Not every browser lets it.
-    if (!locked && this.#gone - Math.hypot(dx, dy) <= slip) void this.#lock();
+    if (!taken && this.#gone - Math.hypot(dx, dy) <= slip) void this.#lock();
     this.#steered.fly(looked(this.#steered.camera, dx, dy));
   }
 
@@ -164,12 +166,14 @@ class Flight {
     }
     const passed = Math.min(Math.max(now - this.#last, 0), longestFrame) / 1000;
     this.#last = now;
-    const { camera, flySpeed } = this.#steered;
+    const { camera, flySpeed, locked } = this.#steered;
+    if (locked) way.up = 0;
     const far = Math.hypot(way.right, way.ahead, way.up);
     const by = far === 0 ? 0 : (flySpeed * (this.#hurries ? hurry : 1) * passed) / far;
     if (by > 0) {
       const { right, ahead, up } = way;
-      this.#steered.fly(flown(camera, { right: right * by, ahead: ahead * by, up: up * by }));
+      if (locked) this.#steered.move(panned(camera, right * by, ahead * by));
+      else this.#steered.fly(flown(camera, { right: right * by, ahead: ahead * by, up: up * by }));
     }
     this.#frame = requestAnimationFrame(this.#go);
   };
@@ -238,7 +242,7 @@ export function steer(canvas: HTMLCanvasElement, steered: Steered): void {
     const [dx, dy] = [event.clientX - drag.x, event.clientY - drag.y];
     drag = { ...drag, x: event.clientX, y: event.clientY };
     if (!drag.turns) pan(dx, dy);
-    else {
+    else if (!steered.locked) {
       const { camera, pivot } = steered;
       if (pivot) steered.fly(orbited(camera, dx, dy, pivot));
       else go(orbited(camera, dx, dy));

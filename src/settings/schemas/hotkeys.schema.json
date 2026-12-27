@@ -695,7 +695,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "No command has it any more. snapCamera gives the view that distance and those angles."
+      "description": "Keep the view at the game camera's distance and angles, or not"
     },
     "limitCamera": {
       "type": "array",
@@ -711,7 +711,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "No command has it any more. The bars show by themselves in the view through a camera of the map."
+      "description": "Show or hide the bars of the game's cinematics over the map"
     },
     "contentsPanel": {
       "type": "array",

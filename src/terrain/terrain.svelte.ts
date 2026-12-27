@@ -352,7 +352,7 @@ export class TerrainEditor implements Kit {
   readonly lookThrough = (): void => {
     const { camera } = this.chosen;
     if (!camera) return;
-    this.view.move(viewThrough(camera));
+    this.view.look(viewThrough(camera));
     this.#through = this.view.camera;
   };
 
@@ -407,6 +407,9 @@ export class TerrainEditor implements Kit {
     $effect(() => view.hide(this.hidden));
     $effect(() => {
       view.limited = this.sight.limited;
+    });
+    $effect(() => {
+      view.locked = this.sight.locked;
     });
     $effect(() => view.choose(chosen.numbers, this.gizmo.isThere));
     $effect(() => view.mark(chosen.marks));

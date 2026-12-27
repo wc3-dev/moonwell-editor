@@ -137,6 +137,31 @@ describe("how the user looks at the map", () => {
     expect(sight.limited).toBe(false);
   });
 
+  it("has the bars over every view, and stays at the game camera's angles but for a look through a camera", async () => {
+    const cameras = [cameraMark({ distance: 1200, rotation: 0 })];
+    const { chosen, view } = await open({ cameras });
+    const looks = () => {
+      flushSync();
+      const bars = document.querySelectorAll(".bg-black.inset-x-0").length;
+      return [view.camera.distance, view.camera.yaw, bars];
+    };
+    view.move({ ...view.camera, distance: 900, yaw: 1 });
+    void withId("letterbox")?.run();
+    expect(looks()).toEqual([900, 1, 2]);
+    void withId("letterbox")?.run();
+    void withId("lockCamera")?.run();
+    expect(looks()).toEqual([1650, 0, 0]);
+    chosen.mark = { kind: "camera", number: 1 };
+    run("0");
+    expect(looks()).toEqual([1200, expect.closeTo(Math.PI / 2), 2]);
+    view.move({ ...view.camera, x: 700 });
+    expect(looks()).toEqual([1650, 0, 0]);
+    void withId("lockCamera")?.run();
+    expect(looks()).toEqual([1650, 0, 0]);
+    view.move({ ...view.camera, distance: 900, yaw: 1 });
+    expect(looks()).toEqual([900, 1, 0]);
+  });
+
   it("looks as the game's camera, or through the one chosen between bars, until it moves on", async () => {
     const { chosen, view } = await open();
     const bars = () => {
@@ -205,6 +230,7 @@ describe("the keys on the map", () => {
       ...["nextGrid", "nextPathing", "doodadLayer", "unitLayer"],
       ...["regionLayer", "cameraLayer", "waterLayer", "shadowLayer", "lightLayer", "fogLayer"],
       ...["boundsLayer", "filterContents", "frameChosen", "frameMap", "snapCamera", "limitCamera"],
+      ...["lockCamera", "letterbox"],
     ]);
   });
 
