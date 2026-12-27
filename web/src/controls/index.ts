@@ -1,3 +1,4 @@
+export { calculate, pointed } from "./arithmetic.ts";
 export { default as Badge } from "./Badge.svelte";
 export { boxLook } from "./box.ts";
 export { default as CheckRow } from "./CheckRow.svelte";
@@ -28,6 +29,7 @@ export { default as PathDialog } from "./PathDialog.svelte";
 export { default as PlayerColors } from "./PlayerColors.svelte";
 export { default as PopMenu, type OpenMenu } from "./PopMenu.svelte";
 export { default as Popover } from "./Popover.svelte";
+export { passOn } from "./passOn.ts";
 export { playerColors, playerOf } from "./playerColors.ts";
 export { default as RenameInput } from "./RenameInput.svelte";
 export { default as Row } from "./Row.svelte";
@@ -46,15 +48,18 @@ export {
   type Gesture,
   type Icon,
   type Importer,
+  type MapBeside,
+  type MapGhost,
   type MapPick,
+  type MapSpot,
   type MenuName,
   menuNames,
   type Notice,
   nameWithKey,
   type OpenMap,
   type Page,
-  type Picked,
   type Place,
+  type Pointed,
   type Shell,
   type Subject,
   type UsedBy,

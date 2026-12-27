@@ -243,6 +243,7 @@ describe("a value of an ability the unit has", () => {
         "Blizzard: Cooldown",
       ]),
     );
+    expect(screen.getAllByRole("option")[1]?.textContent).toContain("Blizzard: Cooldown");
   });
 });
 

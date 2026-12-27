@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import {
   FromMap,
   part,
@@ -29,11 +30,12 @@ export class SoundEditor {
   readonly #list: FromMap<object, SoundsView>;
   readonly #uses: FromMap<{ names: string[] }, TriggerUses>;
 
-  readonly #path = $derived.by(() => this.#shell.map?.info.path);
+  readonly #map = $derived.by(() => this.#shell.map?.id);
+  readonly #info = $derived.by(() => this.#shell.map?.info);
 
   /** What the user has chosen and typed here. Another map starts anew. */
   readonly here: Here = $derived.by(() => {
-    void this.#path;
+    void this.#map;
     return new Here();
   });
 
@@ -82,6 +84,13 @@ export class SoundEditor {
       ["sounds", "triggers"],
       async ({ names }) => (await shell.usedBy?.find(names)) ?? { users: [], emptied: [] },
     );
+    // Read again, or saved as another one, the map has other numbers for its sounds.
+    $effect.root(() => {
+      $effect(() => {
+        void this.#info;
+        untrack(() => this.here.forgetNumbers());
+      });
+    });
   }
 
   /** Why the sounds cannot be shown or edited; "" when they can. */
@@ -129,6 +138,7 @@ export class SoundEditor {
 
   /** A sound is a place to go back to. */
   #visit(number: number): void {
+    const map = this.#shell.map?.info;
     let name = "";
     this.#shell.visit({
       key: `sounds:${number}`,
@@ -137,6 +147,8 @@ export class SoundEditor {
         return name;
       },
       note: "",
+      // Read again, or saved as another one, the map has other numbers.
+      there: () => this.#shell.map?.info === map,
       show: () => {
         this.#choose([number]);
         this.here.last = number;
@@ -168,12 +180,13 @@ export class SoundEditor {
   /** Makes a sound or music of each file chosen, and chooses the new ones. */
   readonly use = async (music: boolean): Promise<void> => {
     const { here, paths } = this;
+    const { map } = this.#shell;
     if (paths.length === 0 || !this.editable) return;
     const adding = messages.add({ paths, music });
     if (!(await this.#edit(adding))) return;
     const numbers = await adding;
-    // Another map may have been opened meanwhile, whose sounds have the same numbers.
-    if (here !== this.here) return;
+    // Another map may have been opened meanwhile, whose sounds have the same numbers, or this one read again.
+    if (map?.info !== this.#shell.map?.info) return;
     here.filter = "";
     this.#choose(numbers);
     here.last = numbers.at(-1) ?? null;
@@ -253,11 +266,12 @@ export class SoundEditor {
   /** Deletes the sounds chosen, and asks first when triggers use them. */
   readonly askDelete = async (): Promise<void> => {
     const { here, sounds } = this;
+    const { map } = this.#shell;
     if (sounds.length === 0 || !this.editable) return;
     try {
       const uses = await this.#shell.usedBy?.find(sounds.map(({ scriptName }) => scriptName));
-      // The numbers are of other sounds in another map.
-      if (here !== this.here) return;
+      // The numbers are of other sounds in another map, or in this one once it is read again.
+      if (map?.info !== this.#shell.map?.info) return;
       if (uses && uses.users.length > 0) here.deleting = { sounds, uses };
       else await this.delete(sounds);
     } catch (error) {

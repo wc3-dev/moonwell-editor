@@ -41,19 +41,15 @@ public static class ScriptMade
         IReadOnlySet<string> namedBefore,
         Func<string, bool> isDestructable)
     {
-        // Two of a type can have one number in a damaged map; either stands for both then.
-        var was = new Dictionary<string, DoodadData>(StringComparer.Ordinal);
-        foreach (var each in before?.Doodads ?? [])
-        {
-            was[NameOf(each)] = each;
-        }
-
+        var was = ByName(before);
         var changed = false;
         foreach (var each in now.Doodads)
         {
             var name = NameOf(each);
             var made = ItemDrops.Any(each) || named.Contains(name);
-            if (made != Is(each) && (made || !ForItself(name)) && isDestructable(each.TypeId.ToRawcode()))
+
+            // A type that is gone from the map is no destructable's either, so only a new mark goes by that.
+            if (made != Is(each) && (made ? isDestructable(each.TypeId.ToRawcode()) : !ForItself(name)))
             {
                 Set(each, made);
                 changed = true;
@@ -66,7 +62,46 @@ public static class ScriptMade
             was.TryGetValue(name, out var old) && Is(old) && !ItemDrops.Any(old) && !namedBefore.Contains(name);
     }
 
+    /// <summary>
+    /// Marks the destructables as they were in the file before, for a script that goes on making the ones it made. One that was not
+    /// there is the game's to make.
+    /// </summary>
+    /// <param name="now">The placed doodads and destructables as they are saved, with the marks they were edited with.</param>
+    /// <param name="before">The same as they were last saved; null for none.</param>
+    /// <returns>True when a mark changed.</returns>
+    internal static bool Keep(MapDoodads now, MapDoodads? before)
+    {
+        var was = ByName(before);
+        var there = (before?.Doodads ?? []).DistinctBy(each => (NameOf(each), each.Position)).ToDictionary(each => (NameOf(each), each.Position));
+        var changed = false;
+        foreach (var each in now.Doodads)
+        {
+            // Of several with one number, the one at its place is it.
+            var name = NameOf(each);
+            var made = (there.TryGetValue((name, each.Position), out var old) || was.TryGetValue(name, out old)) && Is(old);
+            if (made != Is(each))
+            {
+                Set(each, made);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
     /// <summary>A destructable's name in the script.</summary>
     internal static string NameOf(DoodadData destructable) =>
         TriggerNames.Destructable(destructable.TypeId.ToRawcode(), destructable.CreationNumber);
+
+    // Two of a type can have one number in a damaged map; either stands for both then.
+    private static Dictionary<string, DoodadData> ByName(MapDoodads? doodads)
+    {
+        var named = new Dictionary<string, DoodadData>(StringComparer.Ordinal);
+        foreach (var each in doodads?.Doodads ?? [])
+        {
+            named[NameOf(each)] = each;
+        }
+
+        return named;
+    }
 }

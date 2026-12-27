@@ -85,6 +85,16 @@ describe("the contents", () => {
     expect(editor.chosen.numbers).toEqual([3]);
   });
 
+  it("leave the keys of back and forward to the window", async () => {
+    await open();
+    await fireEvent.click(row(/^Footman/));
+    const tree = contents().getByRole("tree");
+    // True when nothing took the key.
+    expect(await fireEvent.keyDown(tree, { key: "ArrowRight", altKey: true })).toBe(true);
+    expect(rows()).toHaveLength(11);
+    expect(await fireEvent.keyDown(tree, { key: "ArrowRight" })).toBe(false);
+  });
+
   it("choose several regions with Ctrl, and those up to one with Shift, things too", async () => {
     const editor = await open(
       ["Gate", "Spawn", "Tower"].map((name, at) => regionMark({ number: at + 1, name })),
@@ -124,17 +134,6 @@ describe("the contents", () => {
     const filter = contents().getByRole<HTMLInputElement>("textbox");
     expect(document.activeElement).toBe(filter);
     expect([filter.selectionStart, filter.selectionEnd]).toEqual([0, 4]);
-  });
-
-  it("give another page the one clicked, with Ctrl or Shift too", async () => {
-    const editor = await open();
-    await fireEvent.click(row(/^Footman/));
-    for (const held of [{ ctrlKey: true }, { shiftKey: true }]) {
-      const asked = editor.pointing.ask("unit");
-      await fireEvent.click(row(/^Knight/), held);
-      expect(await asked).toEqual({ script: "gg_unit_hkni_0002" });
-      expect(editor.chosen.numbers).toEqual([1, 3]);
-    }
   });
 
   it("take the tools of a region from those that do not choose, and the view there with a double click", async () => {

@@ -93,17 +93,18 @@ public sealed class PlaySubject : Subject
             throw new RefusedException(PlayError.GameOpen, Texts.Get("play.gameOpen"));
         }
 
-        var path = Path.Combine(_folder, NameOf(map.Store.Path, LongestPath - _folder.Length - 1));
+        var path = PlaceFor(map.Store.Path);
         if (path.Length > LongestPath)
         {
             throw new RefusedException(PlayError.NoCopy, Texts.Get("play.longFolder", ("folder", _folder)));
         }
 
+        string note;
         try
         {
             Directory.CreateDirectory(_folder);
-            ForgetOthers(path);
-            MapCopy.Archive(map.Store, copy.Files, path);
+            ForgetOthers(path, map.Store.Path);
+            note = MapCopy.Archive(map.Store, copy.Files, path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
         {
@@ -130,13 +131,30 @@ public sealed class PlaySubject : Subject
             }
         }
 
-        return new PlayStarted(copy.Note);
+        return new PlayStarted(string.Join('\n', new[] { copy.Note, note }.Where(each => each.Length > 0)));
+    }
+
+    // The user can have opened a copy that was played before, to have back what was not saved. That one is their map now.
+    private string PlaceFor(string map)
+    {
+        var room = LongestPath - _folder.Length - 1;
+        var path = Path.Combine(_folder, NameOf(map, room));
+        return IsSame(path, map) ? Path.Combine(_folder, NameOf(Path.GetFileNameWithoutExtension(map) + " 2.w3x", room)) : path;
+    }
+
+    // The path of the computer's folder for temporary files can have short names in it, so two that differ can be of one file.
+    private static bool IsSame(string path, string other)
+    {
+        var (one, two) = (new FileInfo(path), new FileInfo(other));
+        return one.Name.Equals(two.Name, StringComparison.OrdinalIgnoreCase) && one.Exists && two.Exists
+            && (one.Length, one.LastWriteTimeUtc) == (two.Length, two.LastWriteTimeUtc);
     }
 
     // The copies of the maps played before. The last one stays when its game ends: the games saved in it need it.
-    private void ForgetOthers(string path)
+    private void ForgetOthers(string path, string map)
     {
-        foreach (var other in Directory.EnumerateFiles(_folder, "*.w3x").Where(other => !other.Equals(path, StringComparison.OrdinalIgnoreCase)))
+        foreach (var other in Directory.EnumerateFiles(_folder, "*.w3x")
+            .Where(other => !other.Equals(path, StringComparison.OrdinalIgnoreCase) && !IsSame(other, map)))
         {
             TryDelete(other);
         }

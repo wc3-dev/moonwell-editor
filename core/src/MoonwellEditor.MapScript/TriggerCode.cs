@@ -7,6 +7,15 @@ namespace MoonwellEditor.MapScript;
 /// <param name="Lines">Its code.</param>
 public sealed record ScriptItem(string Name, IReadOnlyList<string> Lines);
 
+/// <summary>What the user wrote of the triggers that a script has.</summary>
+/// <param name="Texts">The map's own script, the scripts, the triggers that are text, and the code in custom script actions.</param>
+/// <param name="Variables">The names of the variables, as the script has them (<c>udg_Kills</c>).</param>
+/// <param name="Whole">
+/// Whether that is all of it. When the script has older triggers than the map's files, from before the map was opened, only what the
+/// files have now is known.
+/// </param>
+public sealed record KnownCode(IReadOnlyList<string> Texts, IReadOnlySet<string> Variables, bool Whole = true);
+
 /// <summary>What a map's triggers put in its script, in the map's language.</summary>
 /// <param name="Variables">The user's variables, as the globals declare them.</param>
 /// <param name="TriggerVariables">The triggers' own variables, likewise.</param>
@@ -46,6 +55,15 @@ public sealed record TriggerCode(
     /// </summary>
     public bool BeforeUnwritten { get; init; }
 
+    /// <summary>What is known of the user's code in the script, which a save would take out of it; null for nothing to look for.</summary>
+    public KnownCode? Known { get; init; }
+
+    /// <summary>
+    /// The lines of the user's own JASS that declare natives, which are in none of the others: they come right behind the globals
+    /// (<see cref="JassNatives"/>).
+    /// </summary>
+    public IReadOnlyList<string> Natives { get; init; } = [];
+
     /// <summary>The regions, cameras and sounds the triggers' functions name: the code cannot do without those either.</summary>
     public IReadOnlySet<string> Needed { get; init; } = new HashSet<string>();
 
@@ -67,7 +85,7 @@ public sealed record TriggerCode(
     /// <summary>A hash of all that it puts in a script: the same for triggers that make the same.</summary>
     public string Hash() => ScriptFile.HashOf(Encoding.UTF8.GetBytes(string.Join('\0', new IEnumerable<string>[]
     {
-        Variables, TriggerVariables, InitGlobals, Header, Scripts.SelectMany(item => item.Lines.Prepend(item.Name)), Functions, Watched,
+        Variables, TriggerVariables, InitGlobals, [.. Natives, .. Header], Scripts.SelectMany(item => item.Lines.Prepend(item.Name)), Functions, Watched,
         Named.Order(StringComparer.Ordinal),
     }.Select(lines => string.Join('\n', lines)))));
 

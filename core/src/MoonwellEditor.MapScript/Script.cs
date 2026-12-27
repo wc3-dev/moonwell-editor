@@ -29,8 +29,11 @@ internal sealed partial class Script
 
     private readonly LineEnds _ends;
 
-    // The user's own texts that have a line like those World Editor's parts are told by, once for each, with where it is.
+    // What of the user's own has a line like those World Editor's parts are told by, once for each, with where it is.
     private readonly IReadOnlyList<(IReadOnlyList<string> Text, int At)> _own;
+
+    // Whether nothing tells a function of the user's from one of World Editor's.
+    private readonly bool _unclear;
 
     /// <summary>The script <paramref name="text"/>, in Lua or else in JASS.</summary>
     /// <param name="text">The script.</param>
@@ -39,21 +42,19 @@ internal sealed partial class Script
     /// The user's own code that is in it, text by text. World Editor writes that as it is, so it can have a function or a banner
     /// like one of World Editor's.
     /// </param>
-    public Script(string text, bool lua, IEnumerable<string> own)
-        : this(new LineEnds(text, out var lines), lua, lines, [.. own.SelectMany(each =>
-        {
-            var code = LineEnds.LinesOf(each);
-            var from = Math.Max(code.FindIndex(line => line.Length > 0), 0);
-            var trimmed = code.GetRange(from, code.FindLastIndex(line => line.Length > 0) + 1 - from);
-            return Enumerable.Range(0, trimmed.Count).Where(at => SectionOf(trimmed[at], lua) != null).Select(at => (trimmed, at));
-        })])
+    /// <param name="older">
+    /// Whether it can have other code of the user's too, which is not known any more: that is then told by how World Editor's parts are.
+    /// </param>
+    public Script(string text, bool lua, IEnumerable<string> own, bool older = false)
+        : this(new LineEnds(text, out var lines), lua, lines, OwnIn(lines, lua, own, older), older && lua && HasTwins(lines))
     {
     }
 
-    private Script(LineEnds ends, bool lua, List<string> lines, IReadOnlyList<(IReadOnlyList<string> Text, int At)> own)
+    private Script(LineEnds ends, bool lua, List<string> lines, IReadOnlyList<(IReadOnlyList<string> Text, int At)> own, bool unclear)
     {
         _ends = ends;
         _own = own;
+        _unclear = unclear;
         Lua = lua;
         Lines = lines;
     }
@@ -76,7 +77,7 @@ internal sealed partial class Script
     public int GlobalsEnd => Math.Max(Lua ? Lines.FindIndex(IsFunction) : Lines.IndexOf("endglobals"), 0);
 
     /// <summary>A copy, to change without changing this one.</summary>
-    public Script Copy() => new(_ends, Lua, [.. Lines], _own);
+    public Script Copy() => new(_ends, Lua, [.. Lines], _own, _unclear);
 
     /// <summary>The script's text, with the line ends it had.</summary>
     public override string ToString() => _ends.Join(Lines);
@@ -94,23 +95,22 @@ internal sealed partial class Script
     /// <summary>The line that ends the function that starts at a line; -1 when it does not end.</summary>
     public int EndOf(int function)
     {
-        if (!Lua)
+        if (Lua)
         {
-            return Lines.IndexOf("endfunction", function);
+            return LuaBlocks.EndOf(Lines, function);
         }
 
-        // World Editor's Lua has no indent, so the blocks are counted.
-        var depth = 0;
-        for (var i = function; i < Lines.Count; i++)
+        for (var i = function + 1; i < Lines.Count; i++)
         {
-            var line = Lines[i].Trim();
-            if (OpensBlock(line))
-            {
-                depth++;
-            }
-            else if (line == "end" && --depth == 0)
+            var line = WithoutComment(Lines[i]).Trim();
+            if (line == "endfunction")
             {
                 return i;
+            }
+
+            if (JassFunction().IsMatch(line))
+            {
+                break;
             }
         }
 
@@ -171,8 +171,17 @@ internal sealed partial class Script
         return true;
     }
 
+    /// <summary>The name of the function that a line starts, in either language; null for any other line.</summary>
+    public static string? FunctionIn(string line) => AnyFunction().Match(line) is { Success: true } match ? match.Groups[1].Value : null;
+
     [GeneratedRegex(@"^function (\w+)\(\)$")]
     private static partial Regex LuaFunction();
+
+    [GeneratedRegex(@"^\s*(?:constant\s+)?function\s")]
+    private static partial Regex JassFunction();
+
+    [GeneratedRegex(@"^\s*(?:constant\s+)?function\s+([\w.:]+)")]
+    private static partial Regex AnyFunction();
 
     // The part that a line like this one is World Editor's of: in JASS a banner's title, in Lua a function's first line.
     private static Section? SectionOf(string line, bool lua) =>
@@ -199,8 +208,13 @@ internal sealed partial class Script
         return at;
     }
 
-    private int CallIn(LineRange body, string name) =>
-        Lines.FindIndex(body.From, body.To - body.From, line => Content.Plain(line) == (Lua ? name + "()" : $"call{name}()"));
+    private int CallIn(LineRange body, string name) => Lines.FindIndex(body.From, body.To - body.From, line => Calls(line, name, Lua));
+
+    // Whether a line is a call of a function of World Editor's, whatever comment stands behind it.
+    private static bool Calls(string line, string name, bool lua) => line.Contains(name, StringComparison.Ordinal)
+        && Content.Plain(ScriptCode.Of([line], lua)) == (lua ? name + "()" : $"call{name}()");
+
+    private static string WithoutComment(string line) => line.Contains("//", StringComparison.Ordinal) ? ScriptCode.Of([line], lua: false) : line;
 
     // The line after a function's end and the blank line after that.
     private int After(int function)

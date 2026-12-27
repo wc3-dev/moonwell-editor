@@ -72,16 +72,8 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         }
     }
 
-    [Theory]
-    [InlineData(@"Doodads\Rock.mdl", 1, 0, @"Doodads\Rock.mdl")]
-    [InlineData(@"Doodads\Rock.Mdx", 1, 0, @"Doodads\Rock.Mdx")]
-    [InlineData(@"Doodads\Rock.mDl", 3, 2, @"Doodads\Rock2.mDl")]
-    [InlineData(@"Doodads\Rock", 3, 2, @"Doodads\Rock2.mdl")]
-    public void A_model_takes_its_variation_before_any_case_of_its_extension(string path, int count, int variation, string model) =>
-        Assert.Equal(model, TypeLook.VariationOf(path, count, variation));
-
     [Fact]
-    public void A_unit_keeps_its_owner_beside_the_colour_it_takes()
+    public void A_unit_whose_type_allows_no_other_colour_has_its_owners()
     {
         using var made = new MadeMap(TestGame.Export);
         var creep = Unit("hfoo");
@@ -91,8 +83,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         var thing = Assert.Single(Plain(made));
 
-        Assert.Equal(3, thing.Player);
-        Assert.Equal(24, thing.Owner);
+        Assert.Equal((24, 24), (thing.Player, thing.Owner));
     }
 
     [Fact]
@@ -349,6 +340,23 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal(placed, thing.Scale);
     }
 
+    // The page makes the selection circle of a doodad without a size of its own as large as in Classic.
+    [InstallTheory]
+    [InlineData("BOth", GraphicsMode.Sd, 0.95f)]
+    [InlineData("BOth", GraphicsMode.De, 1.35f)]
+    [InlineData("LOca", GraphicsMode.De, 1.2f)]
+    public void A_doodad_says_how_large_its_type_makes_it_in_Classic_too(string type, GraphicsMode mode, float own)
+    {
+        using var made = new MadeMap();
+        made.Put(Doodad(type));
+
+        var scales = Assert.Single(made.Things(mode)).Limits?.Scales;
+        var classic = Assert.Single(made.Things(GraphicsMode.Sd)).Limits?.Scales;
+
+        Assert.Equal(own, scales?.Own);
+        Assert.Equal(classic?.Own, scales?.Classic);
+    }
+
     // Seen in 3.0.1 on a gate whose type is 0.9 at the least and at the most.
     [InstallTheory]
     [InlineData(DoodadState.Normal, 0.7f)]
@@ -374,15 +382,14 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     public void A_standard_destructable_has_no_tint_that_the_map_gives_only_in_part(DoodadState state, int expected)
     {
         using var made = new MadeMap(fixture: "we-3.0");
+        var (tree, custom) = (Doodad("GTsh"), Doodad("B000"));
+        tree.State = custom.State = state;
+        made.Put(tree, custom);
         foreach (var type in new[] { "GTsh", "B000" })
         {
             made.Objects.Set(ObjectKind.Destructable, type, [new NewValue("bvcr", 0, "200")]);
             made.Objects.Set(ObjectKind.Destructable, type, [new NewValue("bvcb", 0, "150")]);
         }
-
-        var (tree, custom) = (Doodad("GTsh"), Doodad("B000"));
-        tree.State = custom.State = state;
-        made.Put(tree, custom);
 
         Assert.Equal([expected, 0xC8FF96], made.Things().Select(thing => thing.Tint));
 
@@ -606,6 +613,51 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal(swims ? "swim" : "", thing.Animation);
     }
 
+    // The page goes by these, so that a thing shows where it will stand before it is placed.
+    [InstallTheory]
+    [InlineData("hbot", Floating.Always)]
+    [InlineData("hgry", Floating.Always)]
+    [InlineData("nmyr", Floating.WhereShipsGo)]
+    [InlineData("hfoo", Floating.Never)]
+    [InlineData("AWlp", Floating.Always)]
+    [InlineData("LRrk", Floating.Never)]
+    public void A_thing_says_whether_it_stands_on_the_water(string type, Floating floats)
+    {
+        using var made = new MadeMap();
+        if (char.IsLower(type[0]))
+        {
+            made.Put(Unit(type));
+        }
+        else
+        {
+            var high = Doodad(type);
+            high.State |= DoodadState.WithZ;
+            made.Put(Doodad(type), high);
+        }
+
+        var things = made.Things();
+
+        Assert.Equal(floats, things[0].Limits?.Floats ?? Floating.Never);
+        Assert.All(things.Skip(1), high => Assert.Equal(Floating.Never, high.Limits?.Floats ?? Floating.Never)); // its file has its height
+    }
+
+    [InstallTheory]
+    [InlineData("hmtt", false, 45f, 45f)]
+    [InlineData("hfoo", false, 10f, 10f)]
+    [InlineData("htow", true, 0f, 0f)]
+    public void A_unit_says_how_it_stands_on_a_slope(string type, bool highest, float pitch, float roll)
+    {
+        using var made = new MadeMap();
+        made.Put(Unit(type));
+
+        var footing = Assert.Single(made.Things()).Limits!.Footing!;
+
+        Assert.Equal(Number(made, ObjectKind.Unit, type, "uerd"), footing.Reach);
+        Assert.Equal(
+            (highest, pitch, roll),
+            (footing.Highest, MathF.Round(footing.MostPitch * 180f / MathF.PI), MathF.Round(footing.MostRoll * 180f / MathF.PI)));
+    }
+
     // The ground climbs 64 in 128 to the east, 26.6 degrees. Seen in 3.0.1: a siege engine lies on a slope, a footman leans no
     // further than the 10 degrees of its type, and a town hall stands upright.
     [InstallTheory]
@@ -687,22 +739,34 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
     // World Editor writes it into the map's script, whoever owns the unit (seen on all 743 such units of the game's own maps).
     [InstallFact]
-    public void A_type_with_a_team_color_of_its_own_has_it_unless_the_unit_is_given_another()
+    public void A_type_with_a_team_color_of_its_own_has_it_unless_it_lets_the_unit_be_given_another()
     {
         using var made = new MadeMap();
-        var (tavern, camp, given, footman) = (Unit("ntav"), Unit("nmr3"), Unit("ntav"), Unit("hfoo"));
-        tavern.OwnerId = camp.OwnerId = given.OwnerId = footman.OwnerId = 27;
-        given.CustomPlayerColorId = 5;
-        made.Put(tavern, camp, given, footman);
+        var (tavern, camp, given, footman, gate) = (Unit("ntav"), Unit("nmr3"), Unit("ntav"), Unit("hfoo"), Unit("nwgt"));
+        tavern.OwnerId = camp.OwnerId = given.OwnerId = footman.OwnerId = gate.OwnerId = 27;
+        given.CustomPlayerColorId = gate.CustomPlayerColorId = 5;
+        made.Put(tavern, camp, given, footman, gate);
 
         var things = made.Things();
 
-        Assert.Equal([0, 1, 5, 27], things.Select(thing => thing.Player));
+        Assert.Equal([0, 1, 0, 27, 5], things.Select(thing => thing.Player));
+        Assert.Contains(ThingValue.Color, made.Terrain.Shared([things[4].Number]).Has);
+        Assert.DoesNotContain(ThingValue.Color, made.Terrain.Shared([things[2].Number, things[3].Number]).Has);
         Assert.All(things, thing => Assert.Equal(27, thing.Owner));
 
         made.Objects.Set(ObjectKind.Unit, "hfoo", [new NewValue("utco", 0, "3")]);
 
         Assert.Equal(3, made.Things()[3].Player);
+    }
+
+    // World Editor writes that into the script too.
+    [InstallFact]
+    public void An_item_has_its_types_team_colour_and_one_picked_by_chance_none()
+    {
+        using var made = new MadeMap();
+        made.Put(Item("ratf"), Item("iDNR"));
+
+        Assert.Equal([24, -1], made.Things().Select(thing => thing.Player));
     }
 
     // The picture's own row is in Splats\UberSplatData.slk; its Reforged versions are in the tilesets' files alone.

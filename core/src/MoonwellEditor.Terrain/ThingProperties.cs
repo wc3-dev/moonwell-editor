@@ -36,7 +36,7 @@ public enum PickFrom
 /// <summary>What a unit, building or item picked by chance turns into when the game starts.</summary>
 /// <param name="From">What it is picked from.</param>
 /// <param name="Level">Of any: the level; -1 for all.</param>
-/// <param name="Class">Of any, for an item: the number of its class; 8 for all. A placed one cannot have 6.</param>
+/// <param name="Class">Of any, for an item: the number of its class; 8 for all.</param>
 /// <param name="Group">Of a group: its number.</param>
 /// <param name="Position">Of a group: which of its positions, from 0.</param>
 /// <param name="List">Of a list: the types and their chances.</param>
@@ -63,14 +63,14 @@ public sealed record RandomPick(PickFrom From, int Level, int Class, int Group, 
 /// <param name="Owner">A unit's player, from 0; -1 for what belongs to nobody.</param>
 /// <param name="Health">A unit's life in percent; -1 for its type's.</param>
 /// <param name="Mana">A unit's mana; -1 for its type's.</param>
-/// <param name="Gold">A gold mine's gold.</param>
+/// <param name="Gold">The gold that a unit has if it is a gold mine.</param>
 /// <param name="Acquisition">How far a unit sees enemies to fight: -1 as its type, -2 as a camp, else a distance.</param>
 /// <param name="Level">A hero's level.</param>
 /// <param name="Strength">A hero's strength; 0 for its type's.</param>
 /// <param name="Agility">A hero's agility; 0 for its type's.</param>
 /// <param name="Intelligence">A hero's intelligence; 0 for its type's.</param>
-/// <param name="Color">The player whose colour a unit has; -1 for its owner's.</param>
-/// <param name="Waygate">The creation number of the region a waygate leads to; -1 for none.</param>
+/// <param name="Color">The player whose colour a unit is given, which counts for a type that allows it; -1 for its type's or its owner's.</param>
+/// <param name="Waygate">The creation number of the region that a unit leads to if it is a waygate; -1 for none.</param>
 /// <param name="Items">What a unit carries.</param>
 /// <param name="Abilities">The abilities a unit has another way than its type does.</param>
 /// <param name="DropTable">The number of the map's item table it drops from; -1 for its own <paramref name="Drops"/>.</param>
@@ -170,5 +170,5 @@ public sealed record ThingValues(
 
 /// <summary>New properties for placed things.</summary>
 /// <param name="Numbers">Their numbers.</param>
-/// <param name="Values">What to change. What a thing of a kind does not have is left out for it.</param>
+/// <param name="Values">What to change. What a thing does not have (<see cref="ThingValue"/>) is left out for it.</param>
 public sealed record SetPropertiesArgs(IReadOnlyList<int> Numbers, ThingValues Values);

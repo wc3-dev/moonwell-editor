@@ -62,6 +62,7 @@ public sealed class ThingTableTests
             table.Circle[at],
             table.Scale[at],
             table.FileFacing[at] == table.Facing[at] ? null : table.FileFacing[at],
-            look.Body);
+            look.Body,
+            look.Limits);
     }
 }

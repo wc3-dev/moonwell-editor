@@ -39,7 +39,19 @@ public sealed class MapFolderTests
             Assert.NotEqual(units, map.Stamp("war3map.w3u"));
             Assert.Equal("missing", map.Stamp("war3mapSkin.w3u"));
             Assert.Equal(strings, map.Stamp("war3map.wts"));
-            Assert.Throws<ArgumentException>(() => map.Read("..\\war3map.w3u"));
+
+            // A name that no file of a map can have is that of a file it has not, but nothing is written by one.
+            foreach (var bad in new[] { @"..\war3map.w3u", @"war3mapImported\\Gone.mdx", @"Textures\", "" })
+            {
+                Assert.Null(map.Read(bad));
+                Assert.Null(((IMapStore)map).ReadAll([bad])[bad]);
+                Assert.Equal("missing", map.Stamp(bad));
+                map.Write([(bad, null)]);
+                Assert.Throws<ArgumentException>(() => map.Write([("war3map.w3o", [1]), (bad, [1])]));
+            }
+
+            Assert.Null(map.Read("war3map.w3o"));
+            Assert.Equal(path, MapFolder.Open(path + Path.DirectorySeparatorChar).Path);
             Assert.Throws<DirectoryNotFoundException>(() => MapFolder.Open(Path.Combine(path, "missing")));
         }
         finally

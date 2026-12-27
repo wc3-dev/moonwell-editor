@@ -559,6 +559,20 @@ public sealed class SettingsFolderTests : IDisposable
         return heard.Task;
     }
 
+    // Waits until a file is told of with a text, or with none. One can be told of more than once.
+    private static Task Next(SettingsFolder settings, string file, string? text)
+    {
+        var heard = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        settings.Changed += change =>
+        {
+            if (change == new SettingsChange(file, text))
+            {
+                heard.TrySetResult();
+            }
+        };
+        return heard.Task;
+    }
+
     private static Task<string?> NextGameFolder(SettingsFolder settings)
     {
         var heard = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -608,6 +622,85 @@ public sealed class SettingsFolderTests : IDisposable
             Assert.Equal(["hotkeys.json", "settings.json"], changes.Select(change => change.File).Order());
             Assert.Equal("{ \"a\": 1 }", changes.Single(change => change.File == "settings.json").Text);
         }
+    }
+
+    [Fact]
+    public async Task A_save_that_another_program_holds_for_a_while_is_heard()
+    {
+        var path = Put("settings.json", "{}");
+        var settings = Open();
+        settings.Watch();
+        var changes = new System.Collections.Concurrent.BlockingCollection<SettingsChange>();
+        settings.Changed += changes.Add;
+
+        Put("settings.json", "{ }");
+        using (Hold(path))
+        {
+            Assert.True(changes.TryTake(out var held, Patience));
+            Assert.Equal(new SettingsChange("settings.json", null, Unreadable: true), held);
+            await Task.Delay(1500);
+            Assert.Empty(changes);   // said once
+        }
+
+        Assert.True(changes.TryTake(out var heard, Patience));
+        Assert.Equal(new SettingsChange("settings.json", "{ }"), heard);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_themes_folder_that_is_made_again_is_watched(bool moved)
+    {
+        Put("themes/one.json", "{}");
+        var settings = Open();
+        settings.Watch();
+        var gone = Next(settings, "themes/one.json", null);
+        var themes = Path.Combine(Folder, "themes");
+        if (moved)
+        {
+            Directory.Move(themes, themes + " of before");
+        }
+        else
+        {
+            Directory.Delete(themes, true);
+        }
+
+        await gone.WaitAsync(Patience);
+        var saved = Next(settings, "themes/two.json", "{}");
+
+        Put("themes/two.json", "{}");
+
+        await saved.WaitAsync(Patience);
+        var again = Next(settings, "themes/two.json", "{ }");
+        Put("themes/two.json", "{ }");
+        await again.WaitAsync(Patience);
+    }
+
+    // Windows lets nobody move it while its themes are watched.
+    [Fact]
+    public async Task A_folder_that_is_made_again_is_watched()
+    {
+        Put("settings.json", "{}");
+        Put("themes/one.json", "{}");
+        var settings = Open();
+        settings.Watch();
+        var gone = Next(settings, "settings.json", null);
+        var oneGone = Next(settings, "themes/one.json", null);
+        Directory.Delete(Folder, true);
+        await gone.WaitAsync(Patience);
+        await oneGone.WaitAsync(Patience);
+        Assert.False(Directory.Exists(Folder));   // whoever takes it away may want to put another there
+        var saved = Next(settings, "settings.json", "{ }");
+        var theme = Next(settings, "themes/two.json", "{}");
+
+        Put("settings.json", "{ }");
+        Put("themes/two.json", "{}");
+
+        await saved.WaitAsync(Patience);
+        await theme.WaitAsync(Patience);
+        var again = Next(settings, "settings.json", "{  }");
+        Put("settings.json", "{  }");
+        await again.WaitAsync(Patience);
     }
 
     // One that is told of slowly holds up the next, or the older text would be the last one heard.

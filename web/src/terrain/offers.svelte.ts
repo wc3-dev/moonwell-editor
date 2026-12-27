@@ -4,6 +4,7 @@ import {
   type PlacePlayer,
   type PlaceType,
   part,
+  type ThingKind,
   type WeatherKind,
 } from "../bridge/index.ts";
 import type { Shell } from "../controls/index.ts";
@@ -58,6 +59,11 @@ export class Offers {
   readonly placeType: PlaceType | null = $derived.by(() =>
     this.#placing.typeId ? this.#types.get(this.#placing) : null,
   );
+
+  /** How a type looks that is not the one to place; null until it is known. */
+  typeOf(kind: ThingKind, typeId: string, owner: number): PlaceType | null {
+    return this.#types.get({ mode: settings.graphicsMode, kind, typeId, owner });
+  }
 
   /** Why some of it could not be had; "" when all could. */
   readonly problem: string = $derived.by(

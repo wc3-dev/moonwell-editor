@@ -135,6 +135,27 @@ public sealed class TileLayersTests(ITestOutputHelper output)
         Assert.Equal([new TileLayer(0, 0), new TileLayer(4, 4)], layers); // blight is the last texture, 4
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Blight_over_one_of_four_textures_leaves_the_other_three(int blighted)
+    {
+        var terrain = Grids.Flat(2, 2);
+        for (var corner = 0; corner < 4; corner++)
+        {
+            terrain.TerrainTiles[corner].Texture = corner;
+        }
+
+        terrain.TerrainTiles[blighted].IsBlighted = true;
+
+        var layers = TileLayers.From(terrain, Textures(extended: false), Flat(terrain)).At(0, 0);
+
+        Assert.Equal(Enumerable.Range(0, 5).Where(each => each != blighted), layers.Select(layer => (int)layer.Texture));
+        Assert.Equal(0, layers[0].Piece); // the lowest is drawn whole
+    }
+
     [Fact]
     public void Blight_lies_over_a_cliffs_ground_tile()
     {

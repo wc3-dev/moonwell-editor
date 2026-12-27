@@ -19,8 +19,8 @@ public sealed class MapArchive : IMapStore
         .. MapStore.ObjectAndStringFiles,
         "war3map.w3i", "war3map.w3e", "war3map.wpm", "war3map.doo", "war3mapUnits.doo", "war3map.shd",
         "war3map.mmp", "war3map.w3l", "war3map.w3r", "war3map.w3c", "war3map.w3s", "war3map.wtg", "war3map.wct", "war3map.j",
-        "scripts\\war3map.j", "war3map.lua", "war3map.imp", "war3mapMap.blp", "war3mapMap.tga", "war3mapPreview.tga",
-        "war3mapPath.tga", "war3mapMisc.txt", "war3mapSkin.txt", "war3mapExtra.txt", "war3map.w3o",
+        "scripts\\war3map.j", "war3map.lua", "scripts\\war3map.lua", "war3map.imp", "war3mapMap.blp", "war3mapMap.tga",
+        "war3mapPreview.tga", "war3mapPath.tga", "war3mapMisc.txt", "war3mapSkin.txt", "war3mapExtra.txt", "war3map.w3o", "war3map.w3grp",
         "war3map.triggerlayout.json", "conversation.json", "(listfile)", "(attributes)", "(signature)",
     ];
 
@@ -91,13 +91,17 @@ public sealed class MapArchive : IMapStore
     {
         var contents = Now;
         return contents.Files.TryGetValue(name, out var bytes) ? bytes
-            : contents.Hashed.Contains(MpqHash.GetHashedFileName(name)) ? ArchiveContents.LoadFile(Path, name)
+            : MissingFiles.HashOf(name) is { } hash && contents.Hashed.Contains(hash) ? ArchiveContents.LoadFile(Path, name)
             : null;
     }
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, byte[]?> ReadAll(IReadOnlyCollection<string> names) =>
         names.Count == 0 ? new Dictionary<string, byte[]?>() : ArchiveContents.Load(Path, names).Files;
+
+    /// <inheritdoc />
+    public IReadOnlyDictionary<string, byte[]?> ReadReadable(IReadOnlyCollection<string> names) =>
+        names.Count == 0 ? new Dictionary<string, byte[]?>() : ArchiveContents.Load(Path, names, withoutDamaged: true).Files;
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, long> Sizes() => Now.Sizes;
@@ -108,6 +112,9 @@ public sealed class MapArchive : IMapStore
     /// copy beside it). As read with the files (see <see cref="Read"/>).
     /// </summary>
     public string? WriteProblem(string name) => _contents.ProblemOf(name);
+
+    /// <inheritdoc />
+    public string? RemoveProblem(string name) => _contents.HasSeveral(name) ? _contents.ProblemOf(name) : null;
 
     /// <summary>
     /// The archive file's own stamp, the same for every file in it (see <see cref="MapFolder.StampOf"/>): a save writes

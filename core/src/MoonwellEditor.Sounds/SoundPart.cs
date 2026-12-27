@@ -85,7 +85,8 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
         return Now
             .Where(sound => !string.IsNullOrEmpty(sound.Data.FilePath))
             .Select(sound => new FileUse(
-                FileUser.Sound, sound.Data.FilePath, sound.Name.Replace(TriggerNames.SoundPrefix, "", StringComparison.Ordinal))
+                FileUser.Sound, sound.Data.FilePath, sound.Name.Replace(TriggerNames.SoundPrefix, "", StringComparison.Ordinal),
+                Id: $"{sound.Number}")
             {
                 Follows = follows,
             });
@@ -109,7 +110,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
             return;
         }
 
-        Put(edit, Now.ConvertAll(sound => To(sound) is { } path ? sound.With(data => data.FilePath = path) : sound));
+        Put(edit, Now.ConvertAll(sound => To(sound) is { } path ? sound.At(path, game) : sound));
         edit.Touch(this);
 
         string? To(OwnSound sound) => sound.Data.FilePath is { } path ? files.Renamed(path) : null;
@@ -118,11 +119,14 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     /// <summary>The sounds as the page shows them.</summary>
     internal SoundsView Shown() => new([.. Now.Select(sound => SoundView.Of(sound, OfGame(sound)))], Problem);
 
+    // Those that the map has now.
+    private MapSoundFiles Files => new(map.ReadImport, map.ImportsWith);
+
     /// <summary>What a sound's file is, by its path in the map.</summary>
-    internal SoundFile FileOf(string path) => game.FileOf(path, map.ReadImport);
+    internal SoundFile FileOf(string path) => game.FileOf(path, Files);
 
     /// <summary>The path of the map's own file that the game plays for a path; null when that is the game's, or none.</summary>
-    internal string? OwnPathOf(string path) => GameSounds.InMap(path, map.ReadImport)?.Path;
+    internal string? OwnPathOf(string path) => Files.Find(path)?.Path;
 
     /// <summary>
     /// Adds sounds of the game's or of the map's own files, as World Editor does, and gives their numbers. A second one of the same
@@ -131,12 +135,13 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     internal IReadOnlyList<int> Add(IReadOnlyList<string> paths, bool music)
     {
         var made = new List<OwnSound>();
+        var files = Files;
         Do((_, sounds) =>
         {
             var names = sounds.Select(sound => sound.Name).ToHashSet(StringComparer.Ordinal);
             foreach (var path in paths)
             {
-                made.Add(NewOf(path, FreeName(names, path), music));
+                made.Add(NewOf(path, FreeName(names, path), music, files));
             }
 
             return sounds.AddRange(made);
@@ -233,9 +238,9 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
         }
     }
 
-    private OwnSound NewOf(string path, string name, bool music) =>
+    private OwnSound NewOf(string path, string name, bool music, MapSoundFiles files) =>
         game.Find(path) is { } sound ? OwnSound.OfGame(++_last, name, sound, game.Label(sound.Label), music)
-        : OwnPathOf(path) != null ? OwnSound.OfMap(++_last, name, path, music)
+        : files.Find(path) != null ? OwnSound.OfMap(++_last, name, path, music)
         : throw new RefusedException(SoundError.NoSoundFile, Texts.Get("sound.noFile", ("path", path)));
 
     private void Do(Func<Edit, ImmutableList<OwnSound>, ImmutableList<OwnSound>> make)

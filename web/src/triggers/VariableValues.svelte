@@ -1,6 +1,7 @@
 <script lang="ts">
 /** The variable selected: its name, its type, whether it is an array, and what it starts with. Each change is sent at once. */
-import type { CatalogView, VariableView } from "../bridge/index.ts";
+import { onDestroy, untrack } from "svelte";
+import type { CatalogView, VariableInput, VariableView } from "../bridge/index.ts";
 import {
   boxLook,
   CheckRow,
@@ -21,8 +22,12 @@ type Props = { editor: TriggerEditor; catalog: CatalogView; variable: VariableVi
 let { editor, catalog, variable }: Props = $props();
 
 const { lists } = $derived(editor);
-const { set, refused } = $derived(editor.variable);
-const { name, type, isArray, size, initial } = $derived(variable);
+const { refused } = $derived(editor.variable);
+const { name, type, isArray, size, initial, typed } = $derived(variable);
+// A box can send what is typed in it once another variable is selected.
+const { id } = untrack(() => variable);
+const set = (change: Partial<VariableInput>) => editor.variable.set(id, change);
+onDestroy(untrack(() => editor.variable.shows(id)));
 
 let objectButton: HTMLButtonElement | undefined = $state();
 let searching = $state(false);
@@ -33,28 +38,22 @@ const starts = $derived([
   { of: "", name: t("triggers.variable.default") },
   ...(chosen?.presets ?? []).map(({ value, text }) => ({ of: value, name: text })),
 ]);
+/** The name of the value that it starts with, when that has one; else "". */
+const start = $derived(starts.find(({ of }) => of === initial)?.name ?? "");
 const object = $derived(chosen?.object && initial ? lists.find(chosen.object, initial) : undefined);
 
 // The game's arrays end at 32767 (JASS_MAX_ARRAY_SIZE), and World Editor's script fills one up to its size.
 const mostSize = 32767;
-
-/** Puts the cursor in the name, once the user asks for the values. */
-function firstValue(rows: HTMLElement): void {
-  if (!editor.asksValue) return;
-  editor.asksValue = false;
-  const box = rows.querySelector("input");
-  box?.focus();
-  box?.select();
-}
 </script>
 
 <Section title={t("triggers.variable")}>
-  <div {@attach firstValue}>
+  <div>
     <Rows>
       <TextRow
         label={t("triggers.name")}
         value={name}
         onset={(typed) => set({ name: typed.trim() })}
+        dropped={() => editor.variable.dropped(id, "name")}
       />
       <SelectRow
         label={t("triggers.variable.type")}
@@ -94,7 +93,7 @@ function firstValue(rows: HTMLElement): void {
               onclick={() => (searching = !searching)}
             >
               {#if object}<Picture path={iconPath(object)} class="size-4" />{/if}
-              <span class="truncate">{object ? fullName(object) : initial || t("triggers.variable.default")}</span>
+              <span class="truncate">{object ? fullName(object) : start || initial}</span>
             </button>
             {#if initial}
               <TextButton onclick={() => set({ initial: "" })}>{t("triggers.variable.clear")}</TextButton>
@@ -113,16 +112,19 @@ function firstValue(rows: HTMLElement): void {
       {:else if chosen?.value}
         <TextRow
           label={t("triggers.variable.initial")}
-          value={initial}
-          placeholder={t("triggers.variable.default")}
+          value={typed}
+          placeholder={start}
           lines={chosen.lines}
           onset={(initial) => set({ initial })}
+          dropped={() => editor.variable.dropped(id, "initial")}
         />
-      {:else if starts.length > 1}
+      {/if}
+      {#if starts.length > 1}
         <SelectRow
-          label={t("triggers.variable.initial")}
+          label={t(chosen?.value ? "parameter.preset" : "triggers.variable.initial")}
           options={starts}
           value={initial}
+          missing=""
           onpick={(initial) => set({ initial })}
         />
       {/if}

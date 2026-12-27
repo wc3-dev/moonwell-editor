@@ -236,6 +236,16 @@ public sealed class NewMapTests : IDisposable
         Assert.Equal([At("Arena")], Directory.GetFileSystemEntries(_folder));
     }
 
+    [InstallFact]
+    public async Task A_new_map_is_called_a_map_whatever_the_user_typed()
+    {
+        using var page = await Started(new Answers(null, new MapPlace(Path.Combine(_folder, "Arena.txt"), Folder: false)));
+
+        var made = (await page.Ask("newMap.make", new { width = 32, height = 32, tileset = "L", tile = "Ldrt", cliffLevel = 2 })).GetString();
+
+        Assert.Equal(Path.Combine(_folder, "Arena.txt.w3x"), made);
+    }
+
     private static async Task<Page> Started(IDialogs? dialogs = null)
     {
         var page = new Page(Page.OfInstall with { Dialogs = dialogs });

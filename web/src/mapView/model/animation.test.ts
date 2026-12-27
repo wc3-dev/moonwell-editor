@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  isSparse,
   isStill,
   type Loop,
   loopLength,
@@ -96,11 +95,42 @@ describe("sampleAnimation", () => {
     const long = sampleAnimation(sampled);
     expect(long.frames).toBe(120);
     expect(long.rate).toBeCloseTo(6, 6); // 120 frames over 20 seconds
-    expect(sampled.moments.at(-1)?.at).toBeCloseTo(20000 - 1000 / 6, 3);
-    expect(isSparse(long)).toBe(true);
+    // The last frame's start, and its end after it, which is not the first one's start again.
+    expect(sampled.moments.at(-2)?.at).toBeCloseTo(20000 - 1000 / 6, 3);
+    expect(sampled.moments.at(-1)?.at).toBe(20000);
+    expect([long.stride, long.poseFrames, long.values.length]).toEqual([1, 121, 121 * 4]);
     const short = sampleAnimation(model(loop(0, 100)));
     expect(short.rate).toBe(sampleRate);
-    expect(isSparse(short)).toBe(false);
+    expect([short.stride, short.poseFrames]).toEqual([0, 3]);
+  });
+
+  it("keeps how each frame ends of a long loop in which something comes round", () => {
+    // Two rounds of a sequence of three seconds.
+    const long = sampleAnimation(model(loop(0, 3000, 6000)));
+    expect([long.frames, long.stride, long.poseFrames]).toEqual([120, 2, 240]);
+    const x = (row: number) => long.poses[(row * 2 + 1) * 4 * 4 + 3];
+    // Frame 59 goes to the end of the first round, and frame 60 starts the second.
+    expect([118, 119, 120, 121].map(x)).toEqual([2950, 3000, 0, 50]);
+    expect(x(239)).toBe(3000);
+  });
+
+  it("keeps how a node is turned that faces the camera about one axis, the same way from frame to frame", () => {
+    // Once and a half round about x, which its own upright axis goes along with.
+    const Keys = Array.from({ length: 7 }, (_, step) => {
+      const half = (step * Math.PI) / 4;
+      return { Frame: step * 1000, Vector: [Math.sin(half), 0, 0, Math.cos(half)] };
+    });
+    const nodes: ModelNode[] = [
+      { ObjectId: 0, Flags: 64, Rotation: { LineType: 1, Keys } },
+      { ObjectId: 1, Parent: 0 },
+    ];
+    const { boneTexels, poses, poseFrames } = sampleAnimation({ ...model(loop(0, 6000)), nodes });
+    expect([boneTexels, poseFrames]).toEqual([5, 121]);
+    const turn = (row: number) => poses.subarray((row * 2 + 1) * 20 + 16, (row * 2 + 1) * 20 + 20);
+    for (let row = 1; row < poseFrames; row++) {
+      const alike = turn(row).reduce((sum, part, at) => sum + part * (turn(row - 1)[at] ?? 0), 0);
+      expect(alike).toBeGreaterThan(0.99);
+    }
   });
 
   it("keeps one frame of a model that keeps still", () => {

@@ -44,6 +44,42 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Replace("Zzzz", to.Id, swap: false)).Code);
     }
 
+    [InstallTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_type_that_the_map_lists_twice_is_replaced_at_both_places(bool cliffs)
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        IReadOnlyList<TypeUse> Uses() => map.Terrain.TilesetOf(GraphicsMode.Sd) is var view && cliffs ? view.Cliffs : view.Tiles;
+        var (first, second) = (Uses()[0], Uses()[1]);
+        map.Do(edit =>
+        {
+            var ground = edit.State.NeedGround();
+            var terrain = Copies.Of(ground.Terrain);
+            if (cliffs)
+            {
+                terrain.CliffTypes.Add(terrain.CliffTypes[0]);
+            }
+            else
+            {
+                terrain.TerrainTypes.Add(terrain.TerrainTypes[0]);
+            }
+
+            edit.SetGround(ground with { Terrain = terrain });
+            var corner = edit.Corner(terrain.TerrainTiles.FindIndex(each => (cliffs ? each.CliffTexture : each.Texture) == 0));
+            (corner.Texture, corner.CliffTexture) = cliffs
+                ? (corner.Texture, terrain.CliffTypes.Count - 1)
+                : (terrain.TerrainTypes.Count - 1, corner.CliffTexture);
+        });
+        Assert.Equal(1, Uses()[^1].Corners);
+        int Replace(string from, string to) =>
+            map.Do(edit => WholeGround.Replace(edit, new ReplaceTilesArgs(from, to, cliffs, Swap: true)));
+
+        Assert.Equal(first.Corners + second.Corners, Replace(first.Id, second.Id));
+
+        Assert.Equal((second.Corners, first.Corners, 0), (Uses()[0].Corners, Uses()[1].Corners, Uses()[^1].Corners));
+    }
+
     [InstallFact]
     public void Another_tileset_takes_every_tile_and_cliff_along_and_the_maps_info_names_it()
     {
@@ -340,7 +376,7 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.DoesNotContain("war3mapMap.blp", written);
         var marks = map.Saved("war3map.mmp", reader => reader.ReadMapPreviewIcons()).Icons;
         Assert.Equal(Minimap.MarksOf(map.State).Select(mark => (mark.X, mark.Y)), marks.Select(mark => (mark.X, mark.Y)));
-        Assert.False(map.Terrain.MinimapIsOld());
+        Assert.True(map.Terrain.MinimapIsOld());
         Assert.False(map.Dirty);
 
         map.Stroke(GroundTool.Raise, new Brush(BrushShape.Circle, 3, 1), map.At(80, 80));
@@ -354,6 +390,26 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.True(map.Map.Undo());
         Assert.NotEqual(height, map.Corner(80, 80).Height);
         Assert.True(map.Terrain.MinimapIsOld());
+    }
+
+    [InstallFact]
+    public void A_picture_made_before_a_type_looked_another_way_is_old_after_the_save_too()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var pixels = new byte[ToolRules.MinimapSize * ToolRules.MinimapSize * 4];
+        var objects = map.Map.Part<ObjectsPart>();
+        var tree = map.State.Things.All.Values.Select(each => each.TypeId.ToRawcode())
+            .First(type => objects.NameOf(ObjectKind.Destructable, type) != null);
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Circle, 3, 1), map.At(80, 80));
+        map.Terrain.KeepMinimap(new SetMinimapArgs(pixels));
+
+        objects.Set(ObjectKind.Destructable, tree, [new NewValue("bvcr", 0, "20")]);
+        map.Map.Save();
+        Assert.True(map.Terrain.MinimapIsOld());
+
+        map.Terrain.KeepMinimap(new SetMinimapArgs(pixels));
+        map.Map.Save();
+        Assert.False(map.Terrain.MinimapIsOld());
     }
 
     [InstallFact]
@@ -442,5 +498,45 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.Equal(before.Items.Count, MapTables.Of(map.State.Info).Items.Count);
         var bad = table with { Sets = [new DropSet([new Chance("abc", 1)])] };
         Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Set(bad)).Code);
+    }
+
+    [Theory]
+    [InlineData("war3map.w3i")]
+    [InlineData("war3map.wpm")]
+    [InlineData("war3map.shd")]
+    public void A_map_grows_only_when_all_its_files_can_be_written(string german)
+    {
+        using var source = TempMap.Of("small-terrain");
+        var terrain = OpenedWith(german, source);
+
+        var refused = Assert.Throws<RefusedException>(
+            () => terrain.Do(edit => MapSize.Set(edit, new SetBoundsArgs(16, 20, 0, 0, 1, 1, 0, 0))));
+
+        Assert.Equal(TerrainError.TerrainFile, refused.Code);
+    }
+
+    [Theory]
+    [InlineData("war3map.w3i")]
+    [InlineData("war3map.w3e")]
+    public void A_map_with_a_file_that_is_read_only_still_shows(string german)
+    {
+        using var source = TempMap.Of("small-terrain");
+
+        Assert.Equal(17, OpenedWith(german, source).Drawn(GraphicsMode.Sd).Scene.Columns);
+    }
+
+    // The files of a map in an archive, one of them under the German locale.
+    private static TerrainPart OpenedWith(string german, TempMap source)
+    {
+        var before = MapStore.Open(source.Map);
+        var path = Path.Combine(source.Root, "german.w3x");
+        using (var file = File.Create(path))
+        {
+            var files = before.Sizes().Keys.Where(name => name.StartsWith("war3map", StringComparison.OrdinalIgnoreCase)).ToList()
+                .Select(name => MpqFile.New(new MemoryStream(before.Read(name)!), name, name == german ? (MpqLocale)0x407 : MpqLocale.Neutral));
+            MpqArchive.Create(file, files, new MpqArchiveCreateOptions(), leaveOpen: true).Dispose();
+        }
+
+        return MadeMap.Open(MapStore.Open(path), TestGame.Export, new NoGameFiles()).Part<TerrainPart>();
     }
 }

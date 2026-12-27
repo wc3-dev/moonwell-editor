@@ -23,3 +23,33 @@ it("has a choice picked again when the page did not take it over", async () => {
   expect(onpick.mock.calls).toEqual([["Lgrs"], ["Lgrs"]]);
   expect(screen.getByRole("combobox").textContent?.trim()).toBe("Add…");
 });
+
+it.each([true, false])("opens a list that has one value under two headings", async (snug) => {
+  // The core lists a shadow that buildings and destructables have under both.
+  const options = [
+    { value: "", label: "None" },
+    { value: "BuildingShadowSmall", label: "Scout Tower", group: "Buildings" },
+    { value: "BuildingShadowSmall", label: "Summer Tree Wall", group: "Destructibles" },
+    { value: "ShadowGate", label: "Gate", group: "Destructibles" },
+  ];
+  const onpick = vi.fn();
+  render(Select, { label: "Shadow", options, value: "BuildingShadowSmall", snug, onpick });
+  const button = screen.getByRole("combobox");
+  expect(button.textContent).toContain("Scout Tower");
+  await fireEvent.keyDown(button, { key: "Enter" });
+
+  // Both are the one that is chosen.
+  await screen.findByRole("option", { name: "None" });
+  expect(
+    screen
+      .getAllByRole("option")
+      .map((option) => [option.textContent?.trim(), option.getAttribute("aria-selected")]),
+  ).toEqual([
+    ["None", "false"],
+    ["Scout Tower", "true"],
+    ["Summer Tree Wall", "true"],
+    ["Gate", "false"],
+  ]);
+  await fireEvent.pointerUp(screen.getByRole("option", { name: "Gate" }));
+  expect(onpick.mock.calls).toEqual([["ShadowGate"]]);
+});

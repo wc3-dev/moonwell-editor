@@ -19,6 +19,7 @@ import {
   modelsFor,
   pathKey,
   searchPaths,
+  valueKey,
 } from "./files.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
 
@@ -45,7 +46,7 @@ const isIcon = $derived(kind === "icon");
 const values = $derived(
   (field.meta === "modelList" ? field.value.split(",") : [field.value]).map((path) => path.trim()),
 );
-const has = (path: string) => values.some((value) => pathKey(value) === pathKey(path));
+const has = (path: string) => values.some((value) => valueKey(value, kind) === pathKey(path));
 const order = $derived.by(() => {
   if (isIcon) return byList(panel.kindIcons);
   return panel.object ? modelsFor(panel.object.kind, field) : () => 0;
@@ -60,9 +61,12 @@ const groups = $derived(
     { name: t("files.ofGame"), found: searchPaths(paths?.game ?? [], text, most, order) },
   ].filter(({ found }) => found.length > 0),
 );
-const previewed = $derived(
-  pointed ?? (values[0] ? modelFile(values[0], field, panel.object?.fields ?? []) : ""),
-);
+const previewed = $derived.by(() => {
+  if (pointed !== null) return { path: pointed, instead: "" };
+  return values[0] ? modelFile(values[0], field, panel.object?.fields ?? []) : null;
+});
+/** The path of the model that shows. */
+let shown = $state("");
 
 $effect(() => {
   if (!open) return;
@@ -89,6 +93,7 @@ $effect(() => {
 
 function pick(path: string): void {
   open = false;
+  button?.focus();
   onpick([path, ...values.slice(1)].join(","));
 }
 </script>
@@ -105,6 +110,10 @@ function pick(path: string): void {
   icon={isIcon ? Image : Box}
   {open}
   bind:element={button}
+  onmousedown={(event) => {
+    // The box beside it keeps the cursor until this opens: without it the box gets narrow, and this moves from under the mouse.
+    if (!open) event.preventDefault();
+  }}
   onclick={() => (open = !open)}
 />
 
@@ -183,8 +192,8 @@ function pick(path: string): void {
           </div>
           <div class="w-[240px] shrink-0">
             {#if previewed}
-              <ModelPreview path={previewed} size={240} />
-              <p class="m-0 mt-1 truncate font-mono text-mono text-faint" title={previewed}>{previewed}</p>
+              <ModelPreview {...previewed} size={240} bind:shown />
+              <p class="m-0 mt-1 truncate font-mono text-mono text-faint" title={shown}>{shown}</p>
             {:else}
               <p
                 class="m-0 flex size-[240px] items-center justify-center rounded-ui border border-dashed border-line text-faint"

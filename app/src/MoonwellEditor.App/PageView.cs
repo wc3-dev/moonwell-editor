@@ -59,6 +59,9 @@ internal sealed class PageView : Control
     /// <summary>Raised with the page's title when it changes.</summary>
     public event Action<string>? Titled;
 
+    /// <summary>Raised with the address of a page on the web, <c>http</c> or <c>https</c>, when the user clicked a link to it.</summary>
+    public event Action<string>? Linked;
+
     /// <summary>
     /// Raised when the page has not answered the user for some time: it hangs, or is only busy. The task ends once it answers
     /// again, or is gone.
@@ -89,6 +92,13 @@ internal sealed class PageView : Control
 
     /// <summary>The WebView2 that shows the page, for the tests; null before <see cref="Start"/> and while it is made again.</summary>
     internal CoreWebView2? Browser => _web?.CoreWebView2;
+
+    /// <summary>
+    /// Whether the browser could not do what it was asked: its process ended, or Windows is short of memory, which .NET has an
+    /// exception of its own for.
+    /// </summary>
+    internal static bool IsOfBrowser(Exception exception) =>
+        exception is COMException or InvalidOperationException or OutOfMemoryException;
 
     /// <summary>Loads the page. It gives up without a word when the page is dropped or loaded again meanwhile.</summary>
     /// <exception cref="FileNotFoundException">The page is not there.</exception>
@@ -287,7 +297,17 @@ internal sealed class PageView : Control
             e.Cancel = !_origins.Contains(e.Uri);
             Loaded &= e.Cancel;
         };
-        core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            // What a program prints in the terminal can be a link to anything, and only a click may follow it.
+            if (e.IsUserInitiated
+                && Uri.TryCreate(e.Uri, UriKind.Absolute, out var address)
+                && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps))
+            {
+                Linked?.Invoke(address.AbsoluteUri);
+            }
+        };
     }
 
     // Only the window's own pages use the bridge.
@@ -363,7 +383,7 @@ internal sealed class PageView : Control
         {
             await _web.CoreWebView2.ExecuteScriptAsync("0");
         }
-        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        catch (Exception exception) when (IsOfBrowser(exception))
         {
             // It ended.
         }
@@ -411,7 +431,7 @@ internal sealed class PageView : Control
         {
             action();
         }
-        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        catch (Exception exception) when (IsOfBrowser(exception))
         {
         }
     }

@@ -27,8 +27,8 @@ export function searchPaths(
 }
 
 /**
- * The same for all the ways to write a path: in either letter case, with either slash, `.mdl` for `.mdx`, and `.dds` or `.tga` for
- * `.blp`, by which the game finds them too (FilePaths.cs).
+ * The same for all the ways to write a path: in either letter case, with either slash, `.mdl` for `.mdx`, and `.dds`, `.tga` or
+ * `.tif` for `.blp`, by which the game finds them too (FilePaths.cs).
  */
 export const pathKey = (path: string): string =>
   path
@@ -36,18 +36,33 @@ export const pathKey = (path: string): string =>
     .toLowerCase()
     .replaceAll("/", "\\")
     .replace(/\.mdx$/, ".mdl")
-    .replace(/\.(dds|tga)$/, ".blp");
+    .replace(/\.(dds|tga|tif)$/, ".blp");
+
+/** The same for a path that a field of some kind of file has: the game's data write most models without an extension. */
+export const valueKey = (path: string, kind: AssetKind): string => {
+  const key = pathKey(path);
+  return kind === "model" && key !== "" && !key.endsWith(".mdl") ? `${key}.mdl` : key;
+};
 
 /** The fields with the model of a doodad's and a destructable's variations, and those with how many there are. */
 const variations: Record<string, string> = { dfil: "dvar", bfil: "bvar" };
 
+/** The file of a model, and the one that shows where the graphics mode does not have that; "" for none. */
+export type ModelFile = { path: string; instead: string };
+
 /**
  * The file of a model that a field names. A kind with several variations has a file for each, with its number before the
- * extension, and the field names none of them: the first is given.
+ * extension, and the field names none of them: the first is given. Where the mode does not have it, all variations are the one
+ * without a number, as on the map (`TypeLooks.ModelOf` in the core).
  */
-export function modelFile(path: string, { id }: FieldView, fields: readonly FieldView[]): string {
+export function modelFile(
+  path: string,
+  { id }: FieldView,
+  fields: readonly FieldView[],
+): ModelFile {
   const count = fields.find((field) => field.id === variations[id]);
-  return Number(count?.value) > 1 ? path.replace(/(\.md[lx])?$/i, "0$1") : path;
+  if (!(Number(count?.value) > 1)) return { path, instead: "" };
+  return { path: path.replace(/(\.md[lx])?$/i, "0$1"), instead: path };
 }
 
 /** The button of a command, by its file's name as the game's are called. The game finds one that is off by the one that is on. */

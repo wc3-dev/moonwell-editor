@@ -1,4 +1,4 @@
-/** How the layers of models and their particles go over what is drawn already, and what the fog does to them. */
+/** How the layers of models and their particles go over what is drawn already, how much shows of them, and what the fog does to them. */
 import { blends } from "../model/layers.ts";
 
 /** Whether something covers what is behind it, where it is drawn at all. */
@@ -25,6 +25,22 @@ export function blendAs(gl: WebGL2RenderingContext, blend: number): void {
 export const glaringGlsl = `
 vec3 glaring(int blend, vec3 rgb, float alpha) {
   return blend == ${blends.add} || blend == ${blends.addAlpha} ? mix(rgb, srgbOf(rgb), alpha) : rgb;
+}`;
+
+/**
+ * `float shown(int blend, float least, float most)`: how much a colour changes what it goes over, by the least and the most of
+ * its red, green and blue: black does nothing where it is added, nor white where it multiplies. `float leastOf(vec3 rgb)` is
+ * that least; lighting.ts has the most.
+ */
+export const shownGlsl = `
+float leastOf(vec3 rgb) {
+  return min(min(rgb.r, rgb.g), rgb.b);
+}
+float shown(int blend, float least, float most) {
+  if (blend == ${blends.add} || blend == ${blends.addAlpha}) return most;
+  if (blend == ${blends.modulate}) return 1.0 - least;
+  if (blend == ${blends.modulate2x}) return 2.0 * max(abs(least - 0.5), abs(most - 0.5));
+  return 1.0;
 }`;
 
 /**

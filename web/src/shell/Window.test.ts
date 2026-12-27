@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
-import { Heading, typing, view } from "../controls/index.ts";
+import { Heading, NumberInput, typing, view } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
-import { aSubject, changed, command, press, showWindow, stateOf } from "./testing.ts";
+import type { EditorShell } from "./shell.svelte.ts";
+import { aSubject, changed, command, game, press, showWindow, stateOf } from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -247,7 +248,7 @@ describe("a key", () => {
 
 describe("saving, undo and redo", () => {
   it("say what they did in the status bar", async () => {
-    const saved = { written: ["war3map.w3u"], backup: "", note: "" };
+    const saved = { written: ["war3map.w3u"], removed: [], backup: "", note: "" };
     const { shell } = await showWindow({
       "map.save": () => answered(saved),
       "map.undo": () => answered(true),
@@ -262,14 +263,211 @@ describe("saving, undo and redo", () => {
     await waitFor(() => expect(status()).toBe("Nothing to redo"));
   });
 
-  it("leave undo to a box", async () => {
-    const { shell, asked } = await showWindow({ "map.undo": () => answered(true) });
+  describe("in a box", () => {
+    /** Two boxes over a map, and how often the map's undo ran. */
+    async function boxes() {
+      const { shell, asked } = await showWindow({ "map.undo": () => answered(true) });
+      await shell.session.open("A");
+      const [box, other] = ["textarea", "input"].map((tag) =>
+        document.body.appendChild(document.createElement(tag)),
+      ) as [HTMLTextAreaElement, HTMLInputElement];
+      const undo = () => press("z", { ctrlKey: true });
+      /** The user types, or the browser takes something back. */
+      const has = (value: string, inputType = "insertText", of: HTMLElement = box) => {
+        (of as HTMLInputElement).value = value;
+        return fireEvent(of, new InputEvent("input", { inputType, bubbles: true }));
+      };
+      const undone = () => asked("map.undo").length;
+      return { box, other, undo, has, undone };
+    }
+    afterEach(() => {
+      for (const box of document.querySelectorAll("body > textarea, body > input")) box.remove();
+    });
+
+    it("are the box's while typing is the last thing the user did", async () => {
+      const { box, undo, has, undone } = await boxes();
+      box.focus();
+      await has("Foot");
+      expect(await undo()).toBe(true);
+      await has("Fo", "historyUndo");
+      await fireEvent.pointerDown(box);
+      expect(await undo()).toBe(true);
+      expect(undone()).toBe(0);
+    });
+
+    it("are the map's once all that was typed there is taken back, or another box was typed in", async () => {
+      const { box, other, undo, has, undone } = await boxes();
+      box.focus();
+      await undo();
+      expect(undone()).toBe(1);
+      await has("F");
+      await has("", "historyUndo");
+      await undo();
+      expect(undone()).toBe(2);
+      await has("F");
+      other.focus();
+      await undo();
+      expect(undone()).toBe(3);
+    });
+
+    it("are the map's once the page wrote there, what was typed was sent, or a command ran", async () => {
+      const { box, undo, has, undone } = await boxes();
+      box.focus();
+      await has("F");
+      box.value = "Footman";
+      await undo();
+      expect(undone()).toBe(1);
+      await has("Footman 1");
+      await press("Enter");
+      await undo();
+      expect(undone()).toBe(2);
+      await has("Footman 2");
+      await press("Tab", { ctrlKey: true });
+      await undo();
+      expect(undone()).toBe(3);
+      await has("Footman 3");
+      await fireEvent.pointerDown(document.body);
+      await undo();
+      expect(undone()).toBe(4);
+    });
+
+    it.each(["ArrowUp", "*2", "2.50"])(
+      "undo %s in a number's box while the cursor is still in it",
+      async (how) => {
+        const { shell, asked } = await showWindow({ "map.undo": () => answered(true) });
+        await shell.session.open("A");
+        flushSync();
+        const onset = vi.fn();
+        render(NumberInput, { label: "Width", value: 5, onset });
+        const box = screen.getByRole("textbox", { name: "Width" });
+        box.focus();
+        if (how === "ArrowUp") await press(how);
+        else {
+          await fireEvent.input(box, { target: { value: how } });
+          await press("Enter");
+        }
+        await press("z", { ctrlKey: true });
+        await vi.waitFor(() => expect(asked("map.undo")).toHaveLength(1));
+        expect(onset).toHaveBeenCalledOnce();
+      },
+    );
+  });
+
+  it("undo the step of a number's arrow that was clicked just before", async () => {
+    const order: string[] = [];
+    const undo = () => {
+      order.push("undo");
+      return answered(true);
+    };
+    const { shell } = await showWindow({ "map.undo": undo });
     await shell.session.open("A");
-    const box = document.body.appendChild(document.createElement("textarea"));
-    box.focus();
+    flushSync();
+    render(NumberInput, { label: "Width", value: 5, onset: () => void order.push("step") });
+    await fireEvent.click(screen.getByRole("button", { name: "One more" }));
     await press("z", { ctrlKey: true });
-    box.remove();
-    expect(asked("map.undo")).toEqual([]);
+    await vi.waitFor(() => expect(order).toHaveLength(2));
+    expect(order).toEqual(["step", "undo"]);
+  });
+});
+
+describe("while another map opens", () => {
+  const saved = () => answered({ map: mapAt("A 2"), note: "" }, changed(stateOf(9)));
+  const ways = {
+    "map.open": (shell: EditorShell) => shell.session.open("B"),
+    "map.saveAs": (shell: EditorShell) => shell.session.saveAs("A 2"),
+    "map.reload": (shell: EditorShell) => shell.session.reloadAnyway(),
+  };
+  /** Ends once the core is asked, and before it answers. */
+  async function isOpening({ session }: EditorShell): Promise<void> {
+    for (let tries = 0; tries < 20 && !session.opening; tries++) await Promise.resolve();
+    expect(session.opening).toBe(true);
+  }
+
+  it.each(Object.entries(ways))("(%s) the page changes nothing in the map", async (_, begin) => {
+    const remove = command("deleteObject", "Delete");
+    const { core, shell } = await showWindow(
+      {
+        "map.undo": () => answered(true),
+        "map.saveAs": saved,
+        "map.reload": () => answered(mapAt("A"), changed(stateOf(9))),
+      },
+      undefined,
+      [aSubject("showTerrain", "Terrain Editor", remove)],
+    );
+    await shell.session.open("A");
+    const main = screen.getByRole("main");
+    const opening = begin(shell);
+    await isOpening(shell);
+    await press("Delete");
+    await press("z", { ctrlKey: true });
+    flushSync();
+    expect(main.inert || main.hasAttribute("inert")).toBe(true);
+    await opening;
+    flushSync();
+    expect(main.inert || main.hasAttribute("inert")).toBe(false);
+    expect(remove.run).not.toHaveBeenCalled();
+    expect(core.names).not.toContain("map.undo");
+    await press("Delete");
+    expect(remove.run).toHaveBeenCalledOnce();
+  });
+
+  it("what had the focus gets it back", async () => {
+    const { shell } = await showWindow({ "map.saveAs": saved });
+    await shell.session.open("A");
+    flushSync();
+    const box = screen.getByRole("main").appendChild(document.createElement("input"));
+    box.focus();
+    const saving = shell.session.saveAs("A 2");
+    await isOpening(shell);
+    flushSync();
+    // As a browser does with what is inert.
+    box.blur();
+    await saving;
+    flushSync();
+    expect(document.activeElement).toBe(box);
+  });
+});
+
+describe("closing the window while a save runs", () => {
+  const closing = { event: "window.closing", payload: null };
+  const moment = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  /** Map A with an edit, and Ctrl+S pressed. The save waits for `drawn`, as it does for the terrain page's picture. */
+  async function saving(settings: string) {
+    let dirty = true;
+    let drawn = () => {};
+    const terrain = {
+      ...aSubject("showTerrain", "Terrain Editor"),
+      beforeSave: () => new Promise<void>((resolve) => (drawn = resolve)),
+    };
+    const window = await showWindow(
+      {
+        ...inWindow,
+        "window.hold": () => answered(true),
+        "window.closeNow": () => answered(),
+        "map.current": () => answered({ map: mapAt("A"), state: stateOf(1, dirty) }),
+        "map.save": () => {
+          dirty = false;
+          return answered({ written: ["war3map.w3e"], removed: [], backup: "", note: "" });
+        },
+      },
+      { settings },
+      [terrain],
+    );
+    await press("s", { ctrlKey: true });
+    return { ...window, drawn: () => drawn() };
+  }
+
+  it.each([true, false])("comes after it (with questions: %s)", async (confirm) => {
+    const { core, drawn } = await saving(
+      JSON.stringify({ "editor.alphaNotice": false, "editor.confirm": confirm }),
+    );
+    core.tell(closing);
+    await moment();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    drawn();
+    await waitFor(() => expect(core.names).toContain("window.closeNow"));
+    expect(core.names.indexOf("window.closeNow")).toBeGreaterThan(core.names.indexOf("map.save"));
   });
 });
 
@@ -745,6 +943,20 @@ describe("the status bar", () => {
     expect(screen.getByText("Game data Warcraft III · base tables")).toBeTruthy();
   });
 
+  it("names another folder only while that loads", async () => {
+    const { core } = await showWindow(open({}));
+    const tell = (more: object) => {
+      core.tell({ event: "gameData.changed", payload: { ...game, next: "D:\\War3", ...more } });
+      flushSync();
+    };
+    tell({ version: 3 });
+    screen.getByText("Loading the game data from War3…");
+    screen.getByText("Loading the game data…");
+    tell({ version: 4, error: "No game here." });
+    screen.getByText("Game data Warcraft III · base tables");
+    expect(screen.queryByText("Loading the game data…")).toBeNull();
+  });
+
   it("says what of the map is not saved", async () => {
     const [terrain, objects] = [
       aSubject("showTerrain", "Terrain Editor"),
@@ -767,7 +979,9 @@ describe("the status bar", () => {
 
   it("counts the map's problems and what a save warns of, and a click shows them in the console", async () => {
     let note = "The script was left as it was.\nThe triggers too.";
-    const saves = { "map.save": () => answered({ written: ["war3map.w3r"], backup: "", note }) };
+    const saves = {
+      "map.save": () => answered({ written: ["war3map.w3r"], removed: [], backup: "", note }),
+    };
     const showProblems = vi.fn();
     const console = {
       open: false,

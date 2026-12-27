@@ -66,7 +66,7 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
             return;
         }
 
-        var (type, skin) = (JassLiteral.FourCC(item.TypeId), JassLiteral.FourCC(item.SkinId == 0 ? item.TypeId : item.SkinId));
+        var (type, skin) = (RawCodes.Of(item.TypeId), RawCodes.Of(item.SkinId == 0 ? item.TypeId : item.SkinId));
         if (files.Skins || skin != type)
         {
             Make("BlzCreateItemWithSkin", type, x, y, skin);
@@ -76,16 +76,9 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
             Make("CreateItem", type, x, y);
         }
 
-        if (files.Editor3)
+        if (files.Editor3 && files.Rules.ColorOfItem(item) is not -1 and var color)
         {
-            // As a unit's (above), but 0 where the map's tables have no colour for items, as The Frozen Throne's.
-            var id = item.TypeId.ToRawcode();
-            var color = item.CustomPlayerColorId != -1 && files.Field(id, "itcc") == "1" ? item.CustomPlayerColorId
-                : int.TryParse(files.Field(id, "itco"), out var standard) ? standard : 0;
-            if (color != -1)
-            {
-                writer.WriteCall(files.ColorsItem, name!, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
-            }
+            writer.WriteCall(files.ColorsItem, name!, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
         }
     }
 }

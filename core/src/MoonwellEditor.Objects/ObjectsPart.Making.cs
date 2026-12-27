@@ -1,5 +1,6 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.Session;
 
 namespace MoonwellEditor.Objects;
 
@@ -63,7 +64,7 @@ public sealed partial class ObjectsPart
                     edit.Did(() => file.Remove(entry), () => file.Insert(index, entry));
                 }
             }
-        });
+        }, about: new EditedObject(kind, id));
     }
 
     /// <summary>
@@ -109,13 +110,16 @@ public sealed partial class ObjectsPart
                     entry.Set(mod.Field, mod.Level, mod.Pointer, Inline(mod.Value));
                 }
             }
-        });
+        }, about: new EditedObject(kind, id));
         return id;
     }
 
-    // The ids that are taken: those of the kind's standard objects, the ones World Editor does not list too, and of the map's.
+    // The ids that are taken: those of the kind's standard objects, the ones World Editor does not list too, and of the map's. Doodads
+    // and destructables share theirs (ObjectRules.SharedIds).
     private HashSet<string> IdsOf(ObjectKind kind) =>
-        new(_game.Kind(kind).Objects.Select(each => each.Id).Concat(_kinds[kind].Customs().Select(each => each.Id)), StringComparer.Ordinal);
+        (ObjectRules.SharedIds.Contains(kind) ? ObjectRules.SharedIds : [kind])
+        .SelectMany(each => _game.Kind(each).Objects.Select(standard => standard.Id).Concat(_kinds[each].Customs().Select(custom => custom.Id)))
+        .ToHashSet(StringComparer.Ordinal);
 
     private void RefuseReadOnly(ObjectKind kind, MapObject? found)
     {

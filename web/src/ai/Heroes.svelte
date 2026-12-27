@@ -19,7 +19,8 @@ const picks = $derived(heroPicks(editor.lists, editor.types));
 const places = Object.values(heroNames);
 
 const abilitiesOf = (hero: number) =>
-  (ai.heroes[hero]?.abilities ?? []).map((id) => ({
+  // The list of a map from elsewhere can have one twice.
+  [...new Set(ai.heroes[hero]?.abilities)].map((id) => ({
     value: id,
     label: names.of("ability", id).name,
   }));

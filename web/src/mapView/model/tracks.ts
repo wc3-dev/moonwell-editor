@@ -27,6 +27,8 @@ export type Moment = {
   /** The lengths of its global sequences, and how long they have run. */
   globals: readonly number[];
   time: number;
+  /** How much later than `time` it is, when nothing has come round since: what would have is at its end. */
+  step?: number;
 };
 
 /** war3-model's LineType. */
@@ -51,9 +53,13 @@ function placeOf(track: Track, moment: Moment): { at: number; from: number; to: 
     typeof track.GlobalSeqId === "number" ? moment.globals[track.GlobalSeqId] : undefined;
   if (length === undefined) return moment;
   return length > 0
-    ? { at: moment.time % length, from: 0, to: length }
+    ? { at: roundIn(length, moment.time, moment.step), from: 0, to: length }
     : { at: 0, from: 0, to: Number.POSITIVE_INFINITY };
 }
+
+/** How far into its round of `length` something is a `step` after a time: at most at its end. */
+export const roundIn = (length: number, time: number, step = 0): number =>
+  Math.min((time % length) + step, length);
 
 /** A track's value at a moment: a number, a vector or a turn as its keys have it; null when none of them are in its range. */
 export function valueAt(track: Track | null | undefined, moment: Moment): number[] | null {

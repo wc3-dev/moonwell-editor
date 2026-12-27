@@ -42,7 +42,7 @@ public sealed class AiSubject(MapSubject map, GameFunctions functions, IDialogs?
         Edit<AiRaceArgs>("setRace", (ai, args) => AiEdits.Race(ai, NewAi.Of(args.Race, functions.Need()))),
         Edit<AiRoleArgs>("setRole", (ai, args) => AiEdits.Role(ai, args.Role, args.Code)),
         Edit<AiHeroArgs>("setHero", (ai, args) =>
-            AiEdits.Hero(ai, args.Hero, args.Code, AiViewMaker.Abilities(map.Need().Part<ObjectsPart>(), args.Code))),
+            AiEdits.Hero(ai, args.Hero, args.Code, HeroAbilities.Of(map.Need().Part<ObjectsPart>(), args.Code))),
         Edit<AiChanceArgs>("setChance", (ai, args) => AiEdits.Chance(ai, args.Order, args.Chance)),
         Edit<AiSkillArgs>("setSkill", (ai, args) => AiEdits.Skill(ai, args.Hero, args.Place, args.Level, args.Code)),
         Edit<SameAiSkillsArgs>("sameSkills", (ai, args) => AiEdits.SameSkills(ai, args.Hero, args.Place, args.From)),
@@ -66,7 +66,7 @@ public sealed class AiSubject(MapSubject map, GameFunctions functions, IDialogs?
         Edit<AiWhenArgs>("setWhen", (ai, args) => AiEdits.When(ai, args.Place, args.Index, args.Condition)),
         Edit<AiFunctionArgs>("setFunction", (ai, args) => AiEdits.Ask(ai, args.Place, args.Index, _ => Asking(args.Name))),
         Edit<SetAiParameterArgs>("setParameter", (ai, args) => AiEdits.Ask(ai, args.Place, args.Index, _ =>
-            LoneCondition.With(AiEdits.Asked(ai, args.Place, args.Index), args.Path, args.Kind, args.Value, functions.Need()))),
+            LoneCondition.With(AiEdits.Asked(ai, args.Place, args.Index), args.Path, args.Kind, args.Value, functions.Need(), args.Holder))),
         Edit<AiLinesArgs>("remove", (ai, args) => AiEdits.Remove(ai, args.Place, args.Indexes)),
         Edit<AiLinesArgs>("duplicate", (ai, args) => AiEdits.Copy(ai, args.Place, args.Indexes)),
         Edit<MoveAiLinesArgs>("move", (ai, args) => AiEdits.Move(ai, args.Place, args.Indexes, args.To)),
@@ -103,7 +103,7 @@ public sealed class AiSubject(MapSubject map, GameFunctions functions, IDialogs?
     {
         var script = AiPart.ScriptOf(Part.Data(args.Id), functions);
         var path = args.Path ?? Window.AskNewFile(Texts.Get("choose.aiScript"), FileName(args.Id), [MapAis.Script]);
-        return path == null ? null : AiPart.WriteFile(path, script);
+        return path == null ? null : Part.Export(path, script);
     }
 }
 
@@ -140,7 +140,8 @@ public sealed record MoveAiArgs(string Id, string Path);
 
 /// <summary>
 /// What <c>ai.copy</c> and <c>ai.exportScript</c> take. The first saves an AI as it is now in another file, opens that and gives its id;
-/// the other gives the path of the script it wrote. Both give null when the user picks no file.
+/// the other gives the path of the script it wrote. One for the map's own folder goes into the map, as an edit, and has its path there.
+/// Both give null when the user picks no file.
 /// </summary>
 /// <param name="Id">The AI.</param>
 /// <param name="Path">The file it goes to; null to ask the user, where there is a window.</param>
@@ -296,7 +297,12 @@ public sealed record AiParameterArgs(string Id, AiPlace Place, int Index, string
 /// <param name="Path">Where the parameter is in it.</param>
 /// <param name="Kind">What it holds now.</param>
 /// <param name="Value">The key of a named value, the name of a function, or what was typed.</param>
-public sealed record SetAiParameterArgs(string Id, AiPlace Place, int Index, string Path, ParameterKind Kind, string Value) : AiArgs(Id);
+/// <param name="Holder">
+/// The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for
+/// whichever is there.
+/// </param>
+public sealed record SetAiParameterArgs(
+    string Id, AiPlace Place, int Index, string Path, ParameterKind Kind, string Value, int? Holder = null) : AiArgs(Id);
 
 /// <summary>
 /// What <c>ai.remove</c> and <c>ai.duplicate</c> take. The waves of a group go with it. Copies come after the last of the lines.

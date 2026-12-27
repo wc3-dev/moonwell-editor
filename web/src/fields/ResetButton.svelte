@@ -22,6 +22,7 @@ let { panel, item, standard, problem = $bindable(), class: more = "" }: Props = 
   class="shrink-0 px-1 text-changed hover:text-normal {more}"
   title={t("fields.resetTo", { value: standard || t("field.empty") })}
   aria-label={t("fields.resetItem", { field: nameOf(item) })}
+  data-reset
   onclick={async () => {
     problem = (await panel.reset(item)) ?? "";
   }}

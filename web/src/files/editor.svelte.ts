@@ -3,6 +3,7 @@ import {
   FromMap,
   type ImportedFile,
   type ImportUses,
+  inSystemDialog,
   part,
 } from "../bridge/index.ts";
 import { copyText, type Fact, type Shell, sayWhy, t, tCount, tried } from "../controls/index.ts";
@@ -66,7 +67,8 @@ export class FilesEditor {
       },
       async (to) => {
         const target = one ? { file: to } : { folder: to };
-        const done = await messages.export({ paths, ...target });
+        const exports = () => messages.export({ paths, ...target });
+        const done = await (to === null ? inSystemDialog(exports) : exports());
         if (!done) return;
         const { left, path } = done;
         const count = paths.length - left.length;

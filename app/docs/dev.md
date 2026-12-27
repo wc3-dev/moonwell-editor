@@ -27,7 +27,8 @@ So the page asks for those in a message to the window, `{"files": [[7, "/assets/
 some are found, `SharedFiles` puts them into memory that the page shares, and says where in it each is.
 
 The bridge can write files and start shells, so only the window's own pages may use it, and the window never leaves them: a link
-to anywhere else, or to a new window, does nothing.
+to anywhere else does nothing. A new window that the page asks for never opens either. When the user clicked for it and it is a page
+on the web (`http` or `https`), such as a link that a program printed in the terminal, it opens in the user's own browser.
 
 ## The title bar
 
@@ -48,7 +49,8 @@ is given, it shows a dark grey of its own for a moment where Windows is dark. So
 the page says that it has painted (`IWindow.ShowPage`), or after three seconds.
 
 The window takes its size once Windows has made it, as only then it has a screen: the size goes by that screen's scaling, and is
-never larger than the screen has room for.
+never larger than the screen has room for. On a screen with another scaling it is scaled in proportion, and its least size is worked
+out anew.
 
 ## Closing
 
@@ -57,10 +59,14 @@ It sends what is typed, asks the user about unsaved edits, and says when the win
 core has done all it was asked, so a save is never cut off.
 
 A page that says nothing for three seconds hangs or is broken, and before there is one nobody can be asked. The window then asks
-the user itself, if there are unsaved edits, and can save them, as the core has them. What the page says after that comes too
-late: `Hold` answers so, and `CloseNow` does nothing.
+the user itself, if there are unsaved edits, and can save them, as the core has them. It tells what such a save warns of. What the
+page says after that comes too late: `Hold` answers so, and `CloseNow` does nothing. Another close while the user is asked changes
+nothing.
 
-A dialog of the system's that is open is cancelled first (`Dialogs.Cancel`), as the core waits for its answer.
+A minimized window with unsaved edits comes up again first, as the question would be where nobody sees it.
+
+A dialog of the system's that is open is cancelled first (`Dialogs.Cancel`), as the core waits for its answer. One that asks
+whether to replace a file is closed with that question.
 
 It is the same whoever wants the window closed: the user, Windows as it shuts down, or another program.
 

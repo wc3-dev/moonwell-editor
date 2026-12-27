@@ -13,7 +13,7 @@ internal static partial class AiEdits
     /// <param name="hero">Which hero, by its place.</param>
     /// <param name="code">Its type; empty for none.</param>
     /// <param name="abilities">What such a hero can learn.</param>
-    public static AiData Hero(AiData ai, int hero, string code, IReadOnlyList<string> abilities)
+    public static AiData Hero(AiData ai, int hero, string code, HeroAbilities abilities)
     {
         Line(hero, AiData.HeroCount);
         if (ai.Heroes[hero] == code)
@@ -89,18 +89,19 @@ internal static partial class AiEdits
     /// <summary>The place in <see cref="AiData.Skills"/> of what a hero learns when it is trained first, second or third.</summary>
     public static int SkillsAt(int hero, int place) => (hero * AiData.HeroCount) + place;
 
-    // The first three normal skills in turn, and the ultimate, which is the last, at the first level it can be learned at.
-    private static ImmutableList<string> InTurn(IReadOnlyList<string> abilities)
+    // The first three normal skills in turn, and an ultimate at the first level it can be learned at. A hero with nothing but ultimates
+    // has those in turn.
+    private static ImmutableList<string> InTurn(HeroAbilities abilities)
     {
-        const int Ultimate = 5;
-        if (abilities.Count == 0)
+        var (normal, ultimates) = abilities.Normal.Count > 0 ? (abilities.Normal, abilities.Ultimates) : (abilities.Ultimates, []);
+        if (normal.Count == 0)
         {
             return [.. Enumerable.Repeat("", AiData.SkillCount)];
         }
 
-        var normal = abilities.Take(Math.Max(1, Math.Min(3, abilities.Count - 1))).ToList();
-        return [.. Enumerable.Range(0, AiData.SkillCount).Select(level => level == Ultimate && abilities.Count > normal.Count
-            ? abilities[^1]
-            : normal[(level > Ultimate ? level - 1 : level) % normal.Count])];
+        var skills = Enumerable.Range(0, AiData.SkillCount).Select(turn => normal[turn % Math.Min(3, normal.Count)]);
+        return ultimates.Count > 0
+            ? [.. skills.Take(HeroAbilities.UltimateLevel - 1), ultimates[^1], .. skills.Skip(HeroAbilities.UltimateLevel - 1).SkipLast(1)]
+            : [.. skills];
     }
 }

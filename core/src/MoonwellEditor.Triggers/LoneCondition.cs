@@ -57,17 +57,18 @@ public static class LoneCondition
     /// <param name="kind">What the parameter holds then.</param>
     /// <param name="value">The key of a named value, the name of a function, or what was typed.</param>
     /// <param name="catalog">The functions it can use.</param>
+    /// <param name="holder">The number of the function whose parameter it is; null for whichever is there.</param>
     /// <exception cref="RefusedException">A <see cref="TriggersError"/>.</exception>
     public static TriggerFunction With(
-        TriggerFunction condition, string path, ParameterKind kind, string value, TriggerCatalog catalog) =>
-        Edited(condition, catalog, edits => edits.SetParameter(Trigger, path, kind, value));
+        TriggerFunction condition, string path, ParameterKind kind, string value, TriggerCatalog catalog, int? holder = null) =>
+        Edited(condition, catalog, edits => edits.SetParameter(Trigger, path, new GivenValue(kind, value, null), holder));
 
     /// <summary>What the page shows of it.</summary>
     /// <param name="condition">The condition.</param>
     /// <param name="catalog">The functions it can use.</param>
     /// <param name="names">How the map's objects are called.</param>
     public static FunctionView View(TriggerFunction condition, TriggerCatalog catalog, IMapNames names) =>
-        new ViewMaker(catalog, new TriggerState(), names).Function(condition, "0");
+        new ViewMaker(catalog, new TriggerState(), names).Function(condition);
 
     /// <summary>What a parameter can be set to.</summary>
     /// <param name="condition">The condition.</param>

@@ -2,7 +2,7 @@
 import type { FieldView, ObjectView } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
-import { type Total, totalsOf } from "./dice.ts";
+import { rangeOf, rangeText, type Total, totalsOf } from "./dice.ts";
 
 /** What can be selected, copied and put back: a field at one level, or a total of dice. */
 export type Item = FieldView | Total;
@@ -17,8 +17,15 @@ export const fieldsOf = (item: Item): FieldView[] =>
 export const keyOf = (item: Item): string =>
   isTotal(item) ? `${item.base.id}:total` : `${item.id}:${item.level}`;
 
-/** The id it is a favourite by: a total's is its base's. */
+/** The id of the row it has: a total's is its base's. */
 export const idOf = (item: Item): string => (isTotal(item) ? item.base.id : item.id);
+
+/** The id it is a favourite by: one of a total's dice is a favourite with its total. */
+export const favouriteIdOf = (item: Item, fields: readonly FieldView[]): string => {
+  const id = idOf(item);
+  const total = totalsOf(fields).find((total) => fieldsOf(total).some((part) => part.id === id));
+  return total ? idOf(total) : id;
+};
 
 export const isChanged = (item: Item): boolean => fieldsOf(item).some((field) => field.changed);
 
@@ -129,6 +136,7 @@ export function holds(row: Row, text: string, says: (field: FieldView) => string
   const has = (text: string) => text.toLowerCase().includes(wanted);
   return (
     has(row.label) ||
+    row.items.some((item) => isTotal(item) && has(rangeText(rangeOf(item)))) ||
     row.items
       .flatMap(fieldsOf)
       .some((field) => has(field.label) || has(field.id) || has(field.value) || has(says(field)))
@@ -165,15 +173,18 @@ function fieldInMode(field: FieldView): FieldView {
 /** The places of a button on the command card, which are set together. */
 export type ButtonPlace = { x: FieldView; y: FieldView };
 
+/** The fields of a button's place: a unit's, an ability's three, an upgrade's. Their labels are in the game's language. */
+const buttonField = /^(ubp|abp|arp|aub|gbp)([xy])$/;
+
 /** The button that a field is the X or the Y of (`Button Position - Normal (X)`); null for any other. */
 export function buttonOf(field: FieldView, fields: FieldView[]): ButtonPlace | null {
-  const [, name, axis] = /^(Button Position.*)\((X|Y)\)$/.exec(field.label) ?? [];
+  const [, name, axis] = buttonField.exec(field.id) ?? [];
   if (!name) return null;
   const find = (axis: string) =>
-    fields.find(({ label, level }) => label === `${name}(${axis})` && level === field.level);
-  const other = find(axis === "X" ? "Y" : "X");
+    fields.find(({ id, level }) => id === name + axis && level === field.level);
+  const other = find(axis === "x" ? "y" : "x");
   if (!other) return null;
-  return axis === "X" ? { x: field, y: other } : { x: other, y: field };
+  return axis === "x" ? { x: field, y: other } : { x: other, y: field };
 }
 
 /** The extended tooltips, which have boxes of several lines (mdlsvensson, 2026-10-27). */

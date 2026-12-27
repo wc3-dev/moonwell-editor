@@ -29,14 +29,15 @@ function look(event: PointerEvent): void {
 
 function onkeydown(event: KeyboardEvent): void {
   const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
-  if (steps === undefined) return;
+  if (steps === undefined || event.altKey || event.ctrlKey) return;
   event.preventDefault();
   const step = event.shiftKey ? 1 : 0.25;
   editor.showHour(Math.min(Math.max(sight.hour + steps * step, 0), 24));
 }
 </script>
 
-<div class="relative flex min-h-full flex-col pr-3">
+<!-- In a small window the shelf scrolls, as the hours need room to be told apart. -->
+<div class="relative flex min-h-full min-w-[400px] flex-col pr-3">
   <div class="flex h-4 shrink-0">
     <span class="w-[148px] shrink-0"></span>
     <div

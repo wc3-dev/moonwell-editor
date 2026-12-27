@@ -48,6 +48,53 @@ public sealed class LevelsTests
         Assert.Equal("4", map.Field(ObjectKind.Ability, "AHhb", "acdn", 3).Value);
     }
 
+    [Fact]
+    public void A_reset_puts_back_the_levels_that_do_not_show()
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        map.Set(ObjectKind.Ability, "AHhb", "Hhb1", 3, "999");
+        map.Set(ObjectKind.Ability, "AHhb", "Hhb1", 1, "9");
+        map.Set(ObjectKind.Ability, "AHhb", "alev", 0, "2");
+        var before = map.Snapshot();
+
+        Assert.Equal(2, map.Objects.Reset(ObjectKind.Ability, "AHhb"));
+
+        Assert.Equal(3, map.Object(ObjectKind.Ability, "AHhb").Levels);
+        Assert.NotEqual("999", map.Field(ObjectKind.Ability, "AHhb", "Hhb1", 3).Value);
+        Assert.False(map.Dirty);
+
+        // As one edit.
+        Assert.True(map.Undo());
+        Assert.Equal(before, map.Snapshot());
+        Assert.True(map.Redo());
+        Assert.False(map.Dirty);
+        Assert.Equal(0, map.Objects.Reset(ObjectKind.Ability, "AHhb"));
+    }
+
+    [Theory]
+    [InlineData(ObjectKind.Ability, "AHhb", "alev", "acdn", "77")]
+    [InlineData(ObjectKind.Upgrade, "Rhme", "glvl", "gnam", "Swords")]
+    public void A_reset_puts_back_the_levels_above_the_standard_ones(
+        ObjectKind kind, string id, string count, string field, string value)
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        var custom = map.Objects.Create(kind, id);
+        foreach (var each in new[] { id, custom })
+        {
+            map.SetAll(kind, each, new(count, 0, "10"), new(field, 10, value));
+            map.Set(kind, each, count, 0, null);
+            Assert.DoesNotContain(map.Object(kind, each).Fields, shown => shown.Changed);
+
+            Assert.Equal(1, map.Objects.Reset(kind, each));
+            Assert.False(Assert.Single(map.Tree(kind), entry => entry.Id == each).Changed);
+        }
+
+        // It stays, as its base.
+        Assert.Equal(id, map.Object(kind, custom).BaseId);
+    }
+
     [Theory]
     [InlineData(ObjectKind.Ability, "AHhb", "alev")]
     [InlineData(ObjectKind.Upgrade, "Rhme", "glvl")]
@@ -60,6 +107,54 @@ public sealed class LevelsTests
     [InlineData(ObjectKind.Upgrade, "Rhme", "glvl")]
     public void An_object_that_has_more_shows_the_first_and_can_be_mended(ObjectKind kind, string id, string count) =>
         MoreCanBeMended(TestGame.Export, kind, id, count);
+
+    [Fact]
+    public void A_level_past_the_tables_has_the_values_of_the_last_one()
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        map.Set(ObjectKind.Ability, "AHtb", "alev", 0, "10");
+
+        Assert.Equal(["325", "325", "325"], new[] { 6, 7, 10 }.Select(level => Value("Htb1", level)));
+        Assert.Equal(["BPSE", "BPSE"], new[] { 4, 10 }.Select(level => Value("abuf", level)));
+
+        // The tooltips end at the levels that they name.
+        Assert.Equal("", Value("aub1", 10));
+
+        // To type that value changes nothing, and another one is written, be it nothing or 0.
+        map.Set(ObjectKind.Ability, "AHtb", "Htb1", 8, "325");
+        Assert.False(map.Field(ObjectKind.Ability, "AHtb", "Htb1", 8).Changed);
+        map.Set(ObjectKind.Ability, "AHtb", "abuf", 8, "");
+        map.Set(ObjectKind.Ability, "AHtb", "Htb1", 8, "0");
+        Assert.True(map.Field(ObjectKind.Ability, "AHtb", "abuf", 8).Changed);
+        Assert.Equal(("0", true), (Value("Htb1", 8), map.Field(ObjectKind.Ability, "AHtb", "Htb1", 8).Changed));
+
+        string Value(string field, int level) => map.Field(ObjectKind.Ability, "AHtb", field, level).Value;
+    }
+
+    // It counts bytes, as the time depends on the machine.
+    [Fact]
+    public void A_look_at_an_ability_does_not_grow_with_the_square_of_its_levels()
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        var id = map.Objects.Create(ObjectKind.Ability, "AHtb");
+        var ability = map.FileOf(ObjectKind.Ability, false)!.Custom.Single(each => each.Id == id);
+        ability.Set("alev", 0, 0, new FieldValue.Int(1000));
+        foreach (var field in new[] { "Htb1", "acdn", "adur", "ahdu", "aran" })
+        {
+            for (var level = 1; level <= 1000; level++)
+            {
+                ability.Set(field, level, field == "Htb1" ? 1 : 0, new FieldValue.Unreal(level));
+            }
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var shown = map.Object(ObjectKind.Ability, id);
+
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+        Assert.Equal("1000", shown.Field("Htb1", 1000).Value);
+    }
 
     [InstallFact]
     public void A_doodads_variations_are_its_levels()

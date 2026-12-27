@@ -1,9 +1,11 @@
+using System.Collections.Immutable;
 using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 
 namespace MoonwellEditor.Terrain;
@@ -50,11 +52,10 @@ internal sealed class TerrainClip
     // Row by row from the bottom left; none when only things were copied.
     private readonly ClipCorner[] _corners;
 
-    // Where each is from the copy's middle, and how high over the ground.
-    private readonly IReadOnlyList<WidgetData> _things;
+    private readonly IReadOnlyList<ClipThing> _things;
     private readonly Origin _from;
 
-    private TerrainClip(int columns, int rows, ClipCorner[] corners, IReadOnlyList<WidgetData> things, Origin from) =>
+    private TerrainClip(int columns, int rows, ClipCorner[] corners, IReadOnlyList<ClipThing> things, Origin from) =>
         (_columns, _rows, _corners, _things, _from) = (columns, rows, corners, things, from);
 
     /// <summary>Copies a piece of a map.</summary>
@@ -62,8 +63,10 @@ internal sealed class TerrainClip
     {
         var ground = state.NeedGround();
         var terrain = ground.Terrain;
-        var chosen = args.Numbers.Distinct().Select(state.Need).ToList();
-        var middle = ThingEdits.MiddleOf(chosen);
+        var types = state.Placing;
+        var chosen = args.Numbers.Distinct().Select(state.Need).Where(thing => !thing.IsStart())
+            .Select(thing => (Thing: thing, At: types.PlaceOf(thing))).ToList();
+        var middle = ThingEdits.MiddleOf(chosen.Select(each => each.At));
         var (columns, rows) = (0, 0);
         ClipCorner[] corners = [];
         if (args.Area != null)
@@ -83,12 +86,14 @@ internal sealed class TerrainClip
             ];
         }
 
-        return new TerrainClip(columns, rows, corners, [.. chosen.Where(thing => !thing.IsStart()).Select(thing =>
+        return new TerrainClip(columns, rows, corners, [.. chosen.Select(each =>
         {
-            var copy = Copies.Of(thing);
-            var over = thing.Position.Z - state.Grid!.GroundAt(thing.Position.X, thing.Position.Y);
-            copy.Position = new Vector3(thing.Position.X - middle.X, thing.Position.Y - middle.Y, over);
-            return copy;
+            var copy = Copies.Of(each.Thing);
+            var over = copy.IsFixed() ? copy.Position.Z - state.Grid!.GroundAt(copy.Position.X, copy.Position.Y) : 0;
+            copy.Position = new Vector3(each.At - middle, over);
+            return new ClipThing(copy, copy is DoodadData doodad && Tilts.Leans(doodad)
+                ? Tilts.TopOf(types.Faced(doodad), doodad.Pitch, doodad.Roll)
+                : null);
         })], new Origin(state));
     }
 
@@ -111,26 +116,30 @@ internal sealed class TerrainClip
             corners[(j * columns) + i] = _corners[at];
         }
 
-        return new TerrainClip(columns, rows, corners, [.. _things.Select(thing =>
+        var turn = ThingTurn.Of(how);
+        return new TerrainClip(columns, rows, corners, [.. _things.Select(each =>
         {
-            var copy = Copies.Of(thing);
-            var at = Arrangements.Of(new Vector2(thing.Position.X, thing.Position.Y), how);
-            copy.Position = new Vector3(at, thing.Position.Z);
-            copy.Rotation = Arrangements.Of(thing.Rotation, how);
-            if (how.Mirrors())
+            var copy = Copies.Of(each.Thing);
+            copy.Position = turn.Of(copy.Position);
+            if (copy is DoodadData doodad)
             {
-                Tilts.Mirror(copy);
+                Tilts.Turn(doodad, turn);
+            }
+            else if (copy is UnitData unit && !unit.IsItem())
+            {
+                copy.Rotation = turn.Of(copy.Rotation);
             }
 
-            return copy;
+            return new ClipThing(copy, each.Top is { } top ? turn.Of(top) : null);
         })], _from);
     }
 
-    /// <summary>What it looks like, by the types of the map it would be put in.</summary>
-    public ClipView Shown(TypeLooks looks)
+    /// <summary>What it looks like on the map it would be put in, in a graphics mode that map has.</summary>
+    public ClipView Shown(TerrainState state, GraphicsMode mode)
     {
-        var drawn = new PlacedThings(looks, null, null);
-        return new ClipView(_columns, _rows, [.. _things.Select((thing, at) =>
+        var looks = state.LooksIn(mode);
+        var (drawn, types) = (new PlacedThings(looks, null, null), new ThingTypes(looks));
+        return new ClipView(_columns, _rows, [.. _things.Select(each => each.In(state, types)).Select((thing, at) =>
             drawn.Of(at + 1, thing) with { X = thing.Position.X, Y = thing.Position.Y })]);
     }
 
@@ -138,7 +147,9 @@ internal sealed class TerrainClip
     /// Puts it down with its middle at a point, and gives the new things' numbers. What would be outside the map is left out, and so
     /// is a thing that would stand in one that is there, unless it may; those of the copy may stand in each other, as they did.
     /// </summary>
-    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>: that leaves nothing to put down.</exception>
+    /// <exception cref="RefusedException">
+    /// <see cref="TerrainError.Taken"/>: that leaves nothing to put down, and nothing of the ground was asked for or copied.
+    /// </exception>
     public IReadOnlyList<int> Paste(TerrainEdit edit, PasteArgs args)
     {
         var middle = new Vector2(args.X, args.Y);
@@ -153,7 +164,14 @@ internal sealed class TerrainClip
             PutCorners(edit, left, bottom, args.Parts);
         }
 
-        return args.Parts.Things ? PutThings(edit, middle, args.Overlap) : [];
+        if (!args.Parts.Things)
+        {
+            return [];
+        }
+
+        var (numbers, taken) = PutThings(edit, middle, args.Overlap);
+        var onlyThings = _corners.Length == 0 || args.Parts is { Tiles: false, Heights: false, Cliffs: false, Water: false };
+        return taken && numbers.Count == 0 && onlyThings ? throw ThingEdits.Taken() : numbers;
     }
 
     private void PutCorners(TerrainEdit edit, int left, int bottom, PasteParts parts)
@@ -170,7 +188,7 @@ internal sealed class TerrainClip
             : inside.Select(each => each.Corner.Tile).OfType<string>().Distinct().ToDictionary(id => id, edit.TileOf);
         var terrain = edit.State.NeedGround().Terrain;
         var cliffs = terrain.CliffTypes.Select(GameTypes.IdOf).ToList();
-        var moved = new Queue<int>();
+        var (moved, flooded) = (new Queue<int>(), new List<int>());
         foreach (var (copied, index) in inside)
         {
             var corner = edit.Corner(index);
@@ -193,27 +211,32 @@ internal sealed class TerrainClip
                 moved.Enqueue(index);
             }
 
-            if (parts.Water)
+            if (parts.Water && (corner.IsWater, corner.WaterHeight) != (from.IsWater, from.WaterHeight))
             {
                 (corner.IsWater, corner.WaterHeight) = (from.IsWater, from.WaterHeight);
+                flooded.Add(index);
             }
         }
 
         GroundTools.Follow(terrain, moved, edit.Corner);
+
+        // The dry corners in the piece came with heights of their own.
+        var pasted = inside.Select(each => each.Index).ToHashSet();
+        GroundTools.LevelShore(terrain, flooded, pasted.Contains, edit.Corner);
     }
 
-    private IReadOnlyList<int> PutThings(TerrainEdit edit, Vector2 middle, bool overlap)
+    // Gives the numbers of the new things, and whether one was left out as something else stands there.
+    private (IReadOnlyList<int> Numbers, bool Taken) PutThings(TerrainEdit edit, Vector2 middle, bool overlap)
     {
         var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
-        var (tables, regions) = _from.KeptIn(edit.State);
-        var (doodad, unit) = (edit.State.NextCreation(true), edit.State.NextCreation(false));
+        var (tables, positionOf, regions) = _from.KeptIn(edit.State);
         var numbers = new List<int>();
-        var there = overlap ? null : new Crowding(edit.State, [.. _things.Select(thing => middle + ThingEdits.PlaceOf(thing))]);
+        var there = overlap ? null : new Crowding(edit.State, [.. _things.Select(each => middle + ThingEdits.PlaceOf(each.Thing))]);
         var taken = false;
         foreach (var each in _things)
         {
-            var thing = Copies.Of(each);
+            var thing = each.In(edit.State, types);
             var at = types.Snapped(thing, middle + ThingEdits.PlaceOf(thing));
             if (!ground.Has(at))
             {
@@ -227,13 +250,12 @@ internal sealed class TerrainClip
                 continue;
             }
 
-            thing.CreationNumber = thing is DoodadData ? doodad++ : unit++;
-            thing.SkinId = edit.State.KeepsSkin(thing) ? thing.SkinId : thing.TypeId;
-            _from.Tables.Move(thing, tables);
+            thing.CreationNumber = edit.State.NextCreation(thing is DoodadData);
+            _from.Tables.Move(thing, tables, positionOf);
             Properties.Mark(thing);
             if (thing is UnitData copied)
             {
-                copied.WaygateDestinationRegionId = regions.Contains(copied.WaygateDestinationRegionId) ? copied.WaygateDestinationRegionId : -1;
+                copied.WaygateDestinationRegionId = regions.GetValueOrDefault(copied.WaygateDestinationRegionId, -1);
                 if (!ThingEdits.HasPlayer(edit.State, types.KindOf(copied), UnitOwner.Of(copied)))
                 {
                     UnitOwner.Give(copied, PlayerRules.NeutralPassive);
@@ -243,30 +265,96 @@ internal sealed class TerrainClip
             numbers.Add(edit.Add(thing));
         }
 
-        return taken && numbers.Count == 0 && _corners.Length == 0 ? throw ThingEdits.Taken() : numbers;
+        return (numbers, taken);
     }
 
     // One corner, whose lists are those of the map it is from: its tile and its cliff type go by their ids. Null for none.
     private readonly record struct ClipCorner(TerrainTile Corner, string? Tile, string? Cliff);
 
-    // The map it is from, whose tables and regions its things name by their numbers. In another map a number is something else.
+    // A thing, and the way its top points if it leans: a type can keep it from facing the way it was turned, and which type that is goes
+    // by the map it is put in. Its place is from the copy's middle, and over the ground if its height is fixed, else 0.
+    private sealed record ClipThing(WidgetData Thing, Vector3? Top)
+    {
+        // A copy of it as a map's file has room for it: without a skin of its own or a tilt it is shown, and saved, like others.
+        public WidgetData In(TerrainState state, ThingTypes types)
+        {
+            var thing = Copies.Of(Thing);
+            thing.SkinId = state.KeepsSkin(thing) ? thing.SkinId : thing.TypeId;
+            if (thing is DoodadData doodad && Top is { } top)
+            {
+                if (state.Tilts)
+                {
+                    Tilts.Point(doodad, types.Faced(doodad), top);
+                }
+                else
+                {
+                    (doodad.Pitch, doodad.Roll) = (0, 0);
+                }
+            }
+
+            return thing;
+        }
+    }
+
+    // The map it is from, whose tables and regions its things name by their numbers. In another map a number is something else, and in the
+    // same one it can be given again once what had it is gone.
     private sealed class Origin(TerrainState state)
     {
         // It does not keep a map that was closed.
         private readonly WeakReference<TerrainState> _state = new(state);
-        private readonly HashSet<(int, string, float, float, float, float)> _regions = [.. state.Regions.All.Values.Select(Of)];
+
+        // By the numbers that they keep as long as the map is open.
+        private readonly IReadOnlyList<(int Number, (int, string, float, float, float, float) Region)> _regions =
+            [.. state.Regions.All.Select(region => (region.Key, Of(region.Value)))];
+
+        private readonly ImmutableList<RemovePositionArgs> _gone = state.PositionsGone;
 
         public MapTables Tables { get; } = MapTables.Of(state.Info);
 
-        // What the things can go on naming in a map: all that is in the map they are from, and in another one, such as a later
-        // version of it, what is the very same there.
-        public (MapTables Tables, HashSet<int> Regions) KeptIn(TerrainState map)
+        // What the things can go on naming in a map: in the one they are from, what is still there, and in another one, such as a later
+        // version of it, what is the very same there. The regions are given by the numbers that waygates had for them, and the positions of
+        // random groups by the group and the place that they had.
+        public (MapTables Tables, Func<int, int, int?> PositionOf, IReadOnlyDictionary<int, int> Regions) KeptIn(TerrainState map)
         {
             var same = _state.TryGetTarget(out var from) && from == map;
+            var there = map.Regions.All.Values.Select(Of).ToHashSet();
+            var regions = new Dictionary<int, int>();
+            foreach (var (number, region) in _regions)
+            {
+                var led = region.Item1;
+                if (same ? map.Regions.Find(number) != null : there.Contains(region))
+                {
+                    regions.TryAdd(led, same ? map.Regions.Find(number)!.CreationNumber : led);
+                }
+            }
+
             var tables = MapTables.Of(map.Info);
-            return (
-                same ? tables : tables.SharedWith(Tables),
-                [.. map.Regions.All.Values.Where(region => same || _regions.Contains(Of(region))).Select(region => region.CreationNumber)]);
+            return same
+                ? (tables.NamedAs(Tables), (group, position) => PositionIn(map, group, position), regions)
+                : (tables.SharedWith(Tables), (_, position) => position, regions);
+        }
+
+        // Where a position of a random group is now in the map they are from; null when it was taken out since. An undo can have brought back
+        // those that were gone.
+        private int? PositionIn(TerrainState map, int group, int position)
+        {
+            var alike = _gone.Zip(map.PositionsGone).TakeWhile(gone => gone.First == gone.Second).Count();
+            foreach (var back in _gone.Skip(alike).Reverse().Where(back => back.Group == group && back.Position <= position))
+            {
+                position++;
+            }
+
+            foreach (var gone in map.PositionsGone.Skip(alike).Where(gone => gone.Group == group))
+            {
+                if (gone.Position == position)
+                {
+                    return null;
+                }
+
+                position -= gone.Position < position ? 1 : 0;
+            }
+
+            return position;
         }
 
         private static (int, string, float, float, float, float) Of(Region region) =>

@@ -1,4 +1,7 @@
+using System.Text;
 using System.Text.Json;
+using MoonwellEditor.Files;
+using War3Net.IO.Mpq;
 
 namespace MoonwellEditor.Core.Tests;
 
@@ -59,6 +62,28 @@ public sealed class ImportsTests : IDisposable
         Assert.Equal(1, left.GetArrayLength());
     }
 
+    [Theory]
+    [InlineData("map.open")]
+    [InlineData("map.saveAs")]
+    [InlineData("map.reload")]
+    public async Task A_file_whose_first_piece_went_with_another_map_is_not_imported(string goesBy)
+    {
+        using var map = await ScriptedMap.Open();
+        var upload = (await map.Page.Ask("imports.upload", new { bytes = Convert.ToBase64String([1, 2, 3]) })).GetInt32();
+        await (goesBy switch
+        {
+            "map.open" => map.Reopen(),
+            "map.saveAs" => map.Page.Ask(goesBy, new { path = InDisk("Other.w3x") }),
+            _ => map.Page.Ask(goesBy, new { discard = true }),
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => map.Page.Ask("imports.upload", new { bytes = Convert.ToBase64String([4]), upload }));
+
+        var done = await map.Page.Ask("imports.add", new { files = new[] { new { path = "song.mp3", upload } } });
+        Assert.Empty(done.GetProperty("added").EnumerateArray());
+    }
+
     [Fact]
     public async Task The_page_sees_an_imported_file_before_it_is_saved_and_none_that_is_gone()
     {
@@ -114,10 +139,211 @@ public sealed class ImportsTests : IDisposable
         Assert.Equal("disk", await map.Page.Refused("imports.choose", new { folder = false, into = "", paths = new[] { InDisk("nowhere") } }));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_model_that_cannot_be_read_does_not_hold_up_the_others(bool archive)
+    {
+        using var map = archive ? TempMap.OfArchive() : TempMap.Of("we-3.0");
+        MapStore.Open(map.Map).Write([("broken.mdx", [.. "a.txt\0"u8, .. new byte[5000]]), ("a.txt", [1])]);
+        if (archive)
+        {
+            Spoil(map.Map, "broken.mdx");
+        }
+
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+
+        // In a folder it is another program that has it.
+        using (archive ? null : new FileStream(Path.Combine(map.Map, "broken.mdx"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Empty(await Uses("a.txt"));
+            Assert.Empty((await page.Ask("imports.move", new { files = new[] { new { path = "a.txt", name = "b.txt" } } })).GetProperty("behind").EnumerateArray());
+            await page.Ask("map.undo");
+            Assert.Empty(await Uses("a.txt"));
+        }
+
+        // It is looked at again once it can be read.
+        Assert.Equal(archive ? 0 : 1, (await Uses("a.txt")).Count());
+
+        async Task<IEnumerable<JsonElement>> Uses(string path) =>
+            (await page.Ask("imports.uses", new { paths = new[] { path } }))[0].GetProperty("uses").EnumerateArray();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_that_cannot_be_read_can_be_taken_out_or_replaced(bool replace)
+    {
+        using var map = TempMap.OfArchive();
+        MapStore.Open(map.Map).Write([("broken.blp", new byte[5000])]);
+        Spoil(map.Map, "broken.blp");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+
+        if (replace)
+        {
+            var upload = (await page.Ask("imports.upload", new { bytes = Convert.ToBase64String([1]) })).GetInt32();
+            var done = await page.Ask("imports.add", new { files = new[] { new { path = "broken.blp", upload } }, replace });
+            Assert.Equal("[]", done.GetProperty("left").GetRawText());
+        }
+        else
+        {
+            await page.Ask("imports.remove", new { paths = new[] { "broken.blp" } });
+        }
+
+        await page.Ask("map.save");
+        Assert.Equal(replace ? [1] : null, MapStore.Open(map.Map).Read("broken.blp"));
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_read_keeps_its_path()
+    {
+        using var map = TempMap.OfArchive();
+        MapStore.Open(map.Map).Write([("broken.blp", new byte[5000]), ("a.txt", [1])]);
+        Spoil(map.Map, "broken.blp");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+        var stored = MapStore.Open(map.Map).Sizes()["broken.blp"];
+
+        Assert.Equal("disk", await page.Refused("imports.move", new { files = new[] { new { path = "a.txt", name = "b.txt" }, new { path = "broken.blp", name = "c.blp" } } }));
+
+        // A save carries it over as it is stored.
+        await page.Ask("imports.move", new { files = new[] { new { path = "a.txt", name = "b.txt" } } });
+        await page.Ask("map.save");
+        var saved = MapStore.Open(map.Map);
+        Assert.Equal([1], saved.Read("b.txt"));
+        Assert.Equal(stored, saved.Sizes()["broken.blp"]);
+        Assert.Throws<MapArchiveException>(() => saved.Read("broken.blp"));
+
+        // Once it is gone, an undo has only its place in the list.
+        await page.Ask("imports.add", new { files = new[] { new { path = "broken.blp", upload = (await page.Ask("imports.upload", new { bytes = "AQ==" })).GetInt32() } }, replace = true });
+        await page.Ask("map.save");
+        await page.Ask("map.undo");
+        await page.Ask("map.save");
+        Assert.Null(MapStore.Open(map.Map).Read("broken.blp"));
+    }
+
+    [Theory]
+    [InlineData("move")]
+    [InlineData("remove")]
+    [InlineData("folder")]
+    public async Task A_file_keeps_its_copy_for_a_language(string how)
+    {
+        const string name = @"war3mapImported\a.txt";
+        const MpqLocale german = (MpqLocale)0x407;
+        using var files = TempMap.Of(null);
+        var path = Path.Combine(files.Root, "Map.w3x");
+        using (var archive = new MemoryStream())
+        {
+            MpqArchive.Create(
+                archive,
+                [
+                    MpqFile.New(new MemoryStream("deutsch"u8.ToArray()), name, german),
+                    MpqFile.New(new MemoryStream("neutral"u8.ToArray()), name),
+                ],
+                new MpqArchiveCreateOptions(),
+                leaveOpen: true).Dispose();
+            File.WriteAllBytes(path, archive.ToArray());
+        }
+
+        if (how == "folder")
+        {
+            var folder = Path.Combine(files.Root, "Folder");
+            MapCopy.Write(MapStore.Open(path), [], new MapPlace(folder, Folder: true));
+            Assert.Equal("neutral", File.ReadAllText(Path.Combine(folder, "war3mapImported", "a.txt")));
+            return;
+        }
+
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path });
+        var refused = how == "move"
+            ? page.Refused("imports.move", new { files = new[] { new { path = name, name = @"war3mapImported\b.txt" } } })
+            : page.Refused("imports.remove", new { paths = new[] { name } });
+        Assert.Equal("badPath", await refused);
+        Assert.Equal("neutral", Encoding.UTF8.GetString((await page.Core.File("/assets/file", $"?path={name}"))!.Bytes));
+    }
+
+    [Theory]
+    [InlineData(@"war3mapImported\a.txt ")]
+    [InlineData(@"\a.txt")]
+    public async Task A_file_is_taken_out_by_the_name_that_it_has_in_the_archive(string name)
+    {
+        using var files = TempMap.OfArchive();
+        MapStore.Open(files.Map).Write([(name, [1, 2, 3])]);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        var file = Assert.Single((await page.Ask("imports.list")).GetProperty("files").EnumerateArray(), file => file.GetProperty("path").GetString()!.EndsWith("a.txt"));
+        Assert.Equal(3, file.GetProperty("size").GetInt32());
+        Assert.Equal([1, 2, 3], (await page.Core.File("/assets/file", $"?path={Uri.EscapeDataString(name)}"))!.Bytes);
+
+        await page.Ask("imports.remove", new { paths = new[] { name } });
+        await page.Ask("map.save");
+
+        Assert.DoesNotContain(name, MapStore.Open(files.Map).Sizes().Keys);
+    }
+
+    [Fact]
+    public async Task A_file_with_a_strange_name_gets_a_tidy_one()
+    {
+        const string name = @"war3mapImported\a.txt ";
+        using var files = TempMap.OfArchive();
+        MapStore.Open(files.Map).Write([(name, [1, 2, 3])]);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        // It is not touched while something else is saved.
+        await page.Ask("imports.add", new { files = new[] { new { path = "b.txt", upload = (await page.Ask("imports.upload", new { bytes = "AQ==" })).GetInt32() } } });
+        await page.Ask("map.save");
+        Assert.Equal([1, 2, 3], MapStore.Open(files.Map).Read(name));
+
+        await page.Ask("imports.move", new { files = new[] { new { path = name, name = "c.txt" } } });
+        await page.Ask("map.save");
+        Assert.Equal([1, 2, 3], MapStore.Open(files.Map).Read("c.txt"));
+        Assert.DoesNotContain(name, MapStore.Open(files.Map).Sizes().Keys);
+
+        await page.Ask("map.undo");
+        await page.Ask("map.save");
+        Assert.Equal([1, 2, 3], MapStore.Open(files.Map).Read(@"war3mapImported\a.txt"));
+        Assert.Null(MapStore.Open(files.Map).Read("c.txt"));
+    }
+
+    [Fact]
+    public async Task A_language_is_the_same_in_small_letters()
+    {
+        using var map = await ScriptedMap.Open();
+        var upload = (await map.Page.Ask("imports.upload", new { bytes = Convert.ToBase64String([1]) })).GetInt32();
+        await map.Page.Ask("imports.add", new { files = new[] { new { path = @"_locales\dede.w3mod\ui\text.txt", upload } } });
+
+        var file = (await map.Page.Ask("imports.list")).GetProperty("files").EnumerateArray()
+            .Single(file => file.GetProperty("name").GetString() == @"ui\text.txt");
+        Assert.Equal("deDE", file.GetProperty("locale").GetString());
+    }
+
     public void Dispose() => Directory.Delete(_disk, true);
 
     private static async Task<List<string>> Paths(ScriptedMap map) =>
         [.. (await map.Page.Ask("imports.list")).GetProperty("files").EnumerateArray().Select(file => file.GetProperty("path").GetString()!)];
+
+    // Turns a byte in the middle of a file as an archive has it stored, so that it cannot be unpacked.
+    private static void Spoil(string path, string name)
+    {
+        var bytes = File.ReadAllBytes(path);
+        using (var archive = MpqArchive.Open(new MemoryStream(File.ReadAllBytes(path)), loadListFile: true))
+        {
+            var block = archive.GetMpqEntries(name).First();
+            bytes[(int)(block.FilePosition + (block.CompressedSize / 2))] ^= 0xFF;
+        }
+
+        File.WriteAllBytes(path, bytes);
+    }
 
     private string InDisk(string path) => Path.Combine(_disk, path);
 

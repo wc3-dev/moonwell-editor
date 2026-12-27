@@ -18,6 +18,14 @@ public sealed class OpenMap
     private readonly Dictionary<IMapPart, (int Version, int Strings, int Changes)> _counted = [];
     private readonly Func<int> _nextVersion;
 
+    // The parts that found something on disk while an edit is made, which are told of once that is over.
+    private readonly HashSet<IMapPart> _found = [];
+    private bool _editing;
+
+    // Whether a save that failed wrote files outside the map before that: what the edits left of those is unsaved again once the
+    // edits are undone.
+    private bool _wroteOutside;
+
     /// <summary>Opens a map. Any of its files may be missing.</summary>
     /// <param name="store">The map.</param>
     /// <param name="parts">
@@ -63,6 +71,12 @@ public sealed class OpenMap
     /// <summary>What was wrong with the map's files, and a note when it is a Moonwell project's build output.</summary>
     public IReadOnlyList<string> Problems { get; }
 
+    /// <summary>
+    /// True after a save that failed part way, until one writes everything: the map on disk then has some of what that save wrote,
+    /// which the user may have undone since.
+    /// </summary>
+    public bool PartlySaved => _files.PartlySaved;
+
     /// <summary>The number a part has in <see cref="State"/>: another one after every change to it.</summary>
     public int VersionOf(IMapPart part) => _versions[part];
 
@@ -101,24 +115,36 @@ public sealed class OpenMap
     /// For what the user does as one edit but the page sends bit by bit, such as a brush's stroke: the same for each bit.
     /// They are undone together, unless something was done, undone or saved between them. Null for an edit of its own.
     /// </param>
-    public void Do(IMapPart part, Action<Edit> make, object? joins = null)
+    /// <param name="about">The object that it is about; null for any other edit.</param>
+    public void Do(IMapPart part, Action<Edit> make, object? joins = null, EditedObject? about = null)
     {
         var edit = new Edit(part, joins);
+        var others = Parts.Where(other => other != part).ToList();
+        _editing = true;
         try
         {
+            others.ForEach(other => other.Before(part, about));
             make(edit);
+            if (!edit.Empty)
+            {
+                others.ForEach(other => other.After(edit, part, about));
+            }
         }
         catch
         {
             edit.Undo();
+            _editing = false;
+            TellFound([]);
             throw;
         }
 
+        _editing = false;
         if (!edit.Empty)
         {
             _history.Add(edit);
-            Tell(edit.Parts);
         }
+
+        TellFound(edit.Empty ? [] : edit.Parts);
     }
 
     /// <summary>
@@ -164,6 +190,18 @@ public sealed class OpenMap
         }
     }
 
+    /// <summary>
+    /// Says that a part has found something else on disk than it showed, which is no edit: whoever shows it has to ask again.
+    /// </summary>
+    public void Found(IMapPart part)
+    {
+        _found.Add(part);
+        if (!_editing)
+        {
+            TellFound([]);
+        }
+    }
+
     /// <summary>Undoes the last edit; false when there is none.</summary>
     public bool Undo() => Walked(_history.Undo());
 
@@ -198,10 +236,12 @@ public sealed class OpenMap
         }
         catch when (_files.PartlySaved || Outside.Writes > writes)
         {
+            _wroteOutside |= Outside.Writes > writes;
             Tell([]);
             throw;
         }
 
+        _wroteOutside = false;
         _history.Saved();
         foreach (var part in Parts)
         {
@@ -223,7 +263,7 @@ public sealed class OpenMap
     public CopyFiles Copy()
     {
         _files.RefuseChanged();
-        var save = ToSave();
+        var save = ToSave(copies: true);
         return new CopyFiles([.. save.Changes.Select(change => (change.Name, change.Bytes))], NoteOf(save.Notes));
     }
 
@@ -237,12 +277,13 @@ public sealed class OpenMap
     public string SaveAs(MapPlace place)
     {
         _files.RefuseChanged();
-        var save = ToSave();
+        var save = ToSave(copies: true, packs: !Store.IsArchive && !place.Folder);
         var writes = Outside.Writes;
+        string note;
         try
         {
             Outside.Write(save.Outside);
-            MapCopy.Write(Store, [.. save.Changes.Select(change => (change.Name, change.Bytes))], place);
+            note = MapCopy.Write(Store, [.. save.Changes.Select(change => (change.Name, change.Bytes))], place);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
         {
@@ -253,28 +294,55 @@ public sealed class OpenMap
             // Those are saved, whatever became of the map.
             if (Outside.Writes > writes)
             {
+                _wroteOutside = true;
                 _counted.Clear();
                 Tell([]);
             }
         }
 
-        return NoteOf(save.Notes);
+        return NoteOf(save.Notes.Append(note));
+    }
+
+    /// <summary>
+    /// Has each part of this map, which <see cref="SaveAs"/> has just written, take over what that one's part knows and no file says.
+    /// </summary>
+    /// <param name="from">The map that was saved as this one.</param>
+    public void TakeOver(OpenMap from)
+    {
+        foreach (var (part, other) in Parts.Zip(from.Parts))
+        {
+            part.TakeOver(other);
+        }
+    }
+
+    /// <summary>
+    /// Has each part of this map, which is about to take the place of another in the editor, keep open what the user has open in that
+    /// one's part and no file of the map says.
+    /// </summary>
+    /// <param name="from">The map that was open: the same one before it was read again, or the one that was saved as this.</param>
+    public void KeepOpen(OpenMap from)
+    {
+        foreach (var (part, other) in Parts.Zip(from.Parts))
+        {
+            part.KeepOpen(other);
+        }
     }
 
     /// <summary>
     /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
     /// its edits stay unsaved.
     /// </summary>
-    public IReadOnlyList<(string Name, byte[]? Bytes)> Edited() => [.. ToSave().Changes.Select(change => (change.Name, change.Bytes))];
+    public IReadOnlyList<(string Name, byte[]? Bytes)> Edited() => [.. ToSave(copies: true).Changes.Select(change => (change.Name, change.Bytes))];
 
     /// <summary>
     /// Where the map stands. It has unsaved edits when edits were made since it was opened or last saved and they left
-    /// something changed: one made and then undone, or changed back, leaves nothing unsaved (mdlsvensson, 2026-10-27).
+    /// something changed: one made and then undone, or changed back, leaves nothing unsaved (mdlsvensson, 2026-10-27). One that is
+    /// undone after a save wrote it to a file outside the map, and nothing else, leaves that file unsaved.
     /// </summary>
     public MapState State()
     {
         var parts = Parts.ToDictionary(part => part.Name, part => new PartState(_versions[part], ChangesOf(part)));
-        var dirty = _files.PartlySaved || (_history.Dirty && parts.Values.Any(part => part.Changes > 0));
+        var dirty = _files.PartlySaved || ((_history.Dirty || _wroteOutside) && parts.Values.Any(part => part.Changes > 0));
         return new MapState(dirty, _history.CanUndo, _history.CanRedo, parts);
     }
 
@@ -282,9 +350,9 @@ public sealed class OpenMap
     private static string NoteOf(IEnumerable<string> notes) =>
         string.Join('\n', notes.Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" ")));
 
-    private SaveFiles ToSave()
+    private SaveFiles ToSave(bool copies = false, bool packs = false)
     {
-        var save = new SaveFiles(_files);
+        var save = new SaveFiles(_files) { Copies = copies, Packs = packs };
         foreach (var part in Parts)
         {
             part.Write(save);
@@ -313,6 +381,16 @@ public sealed class OpenMap
 
         Tell(edit.Parts);
         return true;
+    }
+
+    private void TellFound(IEnumerable<IMapPart> changed)
+    {
+        List<IMapPart> parts = [.. changed.Union(_found)];
+        _found.Clear();
+        if (parts.Count > 0)
+        {
+            Tell(parts);
+        }
     }
 
     private void Tell(IEnumerable<IMapPart> changed)

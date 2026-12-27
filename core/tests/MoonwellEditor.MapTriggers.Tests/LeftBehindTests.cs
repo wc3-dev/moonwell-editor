@@ -5,6 +5,7 @@ using MoonwellEditor.MapScript;
 using MoonwellEditor.Triggers;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
@@ -383,6 +384,102 @@ public sealed class LeftBehindTests
         Assert.Matches($@"KillUnit\(\s*{name}\s*\)", map.Script);
         Assert.Matches($@"(?m)^\s*(set )?{name} = \w*CreateUnit\w*\(", map.Script);
         Assert.Empty(map.Map.Save().Written);
+    }
+
+    [Fact]
+    public void What_a_script_that_is_not_utf8_lacks_is_told_by_every_save()
+    {
+        using var map = EditedMap.Small();
+        var script = Path.Combine(map.Location, "war3map.lua");
+        File.WriteAllBytes(script, [.. File.ReadAllBytes(script), .. "-- "u8, 0xE9, (byte)'\n']); // an é as Windows-1252 has it
+        map.Reopen();
+        map.Regions(regions => regions.Add(Region("Camp")));
+        Assert.NotEqual("", map.Save());
+
+        Assert.NotEqual("", map.Save());
+    }
+
+    // Somebody saves it anew then, as another editor.
+    [Fact]
+    public void What_a_script_that_was_not_utf8_lacks_gets_in_once_it_is()
+    {
+        using var map = EditedMap.Small();
+        var script = Path.Combine(map.Location, "war3map.lua");
+        var was = File.ReadAllBytes(script);
+        File.WriteAllBytes(script, [.. was, .. "-- "u8, 0xE9, (byte)'\n']);
+        map.Regions(regions => regions.Add(Region("Camp")));
+        map.Triggers.Edit(edits => edits.SetCode(edits.Add(TriggerItemKind.Script, 0), "function Mine()\nend"));
+        var note = Texts.Get("script.encoding", ("name", "war3map.lua"));
+        Assert.Equal(note, map.Save());
+        Assert.Equal(note, map.Save());
+
+        File.WriteAllBytes(script, was);
+
+        Assert.Equal("", map.Save());
+        Assert.Contains("gg_rct_Camp = Rect(", map.Script);
+        Assert.Contains("function Mine()", map.Script);
+        Assert.Equal("", map.Save());
+    }
+
+    // The game makes a tree that is not marked, and the script does not make this one.
+    [Fact]
+    public void A_tree_that_gets_items_is_not_marked_while_the_script_cannot_be_written()
+    {
+        using var map = EditedMap.Small();
+        File.AppendAllBytes(Path.Combine(map.Location, "war3map.lua"), [.. "-- "u8, 0xE9, (byte)'\n']);
+        var type = "LTlt".FromRawcode();
+        map.Doodads(doodads => doodads.Add(new DoodadData
+        {
+            TypeId = type, SkinId = type, Scale = Vector3.One, Life = 100, MapItemTableId = -1, State = DoodadState.NonSolidInvisible,
+            ItemTableSets = { new RandomItemSet { Items = { new RandomItemSetItem { ItemId = "ratf".FromRawcode(), Chance = 100 } } } },
+        }));
+
+        Assert.NotEqual("", map.Save());
+
+        using var reader = new BinaryReader(new MemoryStream(map.OnDisk(MapDoodads.FileName)!));
+        Assert.False(ScriptMade.Is(Assert.Single(reader.ReadMapDoodads().Doodads)));
+    }
+
+    [Fact]
+    public void An_item_that_is_first_named_while_the_units_wait_does_not_keep_them_out()
+    {
+        static UnitData Placed(string type, int number, RandomUnitData random, bool item = false) => new()
+        {
+            TypeId = type.FromRawcode(), SkinId = type.FromRawcode(), CreationNumber = number, Scale = Vector3.One, HP = -1, MP = -1,
+            TargetAcquisition = -1, HeroLevel = item ? 0 : 1, MapItemTableId = -1, CustomPlayerColorId = -1, WaygateDestinationRegionId = -1, RandomData = random,
+        };
+
+        using var map = EditedMap.Small();
+        map.Units(units => units.Add(Placed("ratf", 3, new RandomUnitAny { Level = 1 }, item: true)));
+        Assert.Equal("", map.Save());
+        map.Units(units => units.Add(Placed("uDNR", 4, new RandomUnitGlobalTable { TableId = 0, Column = 0 })));
+        map.Triggers.Edit(edits => edits.SetCode(edits.Add(TriggerItemKind.Script, 0), "function Mine()\nRemoveItem(gg_item_ratf_0003)\nend"));
+        Assert.NotEqual("", map.Save()); // the map does not have the group
+
+        map.Info(info => info.RandomUnitTables!.Add(new RandomUnitTable
+        {
+            Index = 0, Name = "Group", Types = { WidgetType.Unit }, UnitSets = { new RandomUnitSet { Chance = 100, UnitIds = ["hfoo".FromRawcode()] } },
+        }));
+
+        Assert.Equal("", map.Save());
+    }
+
+    [Fact]
+    public void A_map_whose_regions_are_in_its_script_alone_is_not_sent_to_World_Editor()
+    {
+        using var map = EditedMap.Small();
+        map.Regions(regions => regions.Add(Region("Camp")));
+        Assert.Equal("", map.Save());
+        var file = map.OnDisk(MapRegions.FileName)!;
+        File.Delete(Path.Combine(map.Location, MapRegions.FileName));
+        map.Reopen();
+
+        map.PutFile(MapRegions.FileName, file);
+        map.RenameRegion("Other");
+        var note = map.Save();
+
+        Assert.Contains("gg_rct_Camp = Rect(", map.Script);
+        Assert.DoesNotContain("World Editor once", note);
     }
 
     // Draws a region that code of the user's names, and renames it after a save; gives the code's item.

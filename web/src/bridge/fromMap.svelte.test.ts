@@ -2,8 +2,9 @@
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OpenMap } from "../controls/index.ts";
+import { connect, lastSent, part } from "./bridge.ts";
 import { FromMap } from "./fromMap.svelte.ts";
-import { mapAt } from "./testing.ts";
+import { answered, FakeCore, idOf, mapAt } from "./testing.ts";
 
 type Args = { id: string };
 
@@ -16,6 +17,7 @@ let texts: FromMap<Args, string>;
 let stop = () => {};
 
 const open = (name: string, version: number): OpenMap => ({
+  id: idOf(name),
   info: mapAt(name),
   state: at(version),
 });
@@ -32,7 +34,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 function changeTo(version: number): void {
-  if (map) map = { info: map.info, state: at(version) };
+  if (map) map = { ...map, state: at(version) };
 }
 
 beforeEach(() => {
@@ -195,6 +197,40 @@ describe("an answer from the map", () => {
     expect(shown.at(-1)).toBe("back");
   });
 
+  it("knows of what the page had sent before it was asked for, also when it is as it was", async () => {
+    connect(new FakeCore(() => answered()));
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    void part("map").undo();
+    const sent = lastSent();
+    let seen = true;
+    const end = $effect.root(() => {
+      $effect(() => {
+        seen = texts.isAfter({ id: "hfoo" }, sent);
+      });
+    });
+    changeTo(2);
+    await settle();
+    expect(seen).toBe(false);
+    answers[1]?.("one");
+    await settle();
+    expect(seen).toBe(true);
+    end();
+  });
+
+  it("that was let go of is not there until it is asked for anew", async () => {
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    texts.forget({ id: "hfoo" });
+    expect(texts.get({ id: "hfoo" })).toBeNull();
+    await settle();
+    answers[1]?.("two");
+    await settle();
+    expect(texts.get({ id: "hfoo" })).toBe("two");
+  });
+
   it("can be waited for until it is the one for the map as it is", async () => {
     await settle();
     answers[0]?.("one");
@@ -222,6 +258,22 @@ describe("an answer from the map", () => {
     expect(texts.get({ id: "hkni" })).toBeNull();
     expect(texts.problem({ id: "hkni" })).toBe("");
     expect(asked).not.toContain("hkni");
+  });
+
+  it("is kept when it was looked at again after many others", async () => {
+    const look = async (id: string) => {
+      texts.get({ id });
+      await Promise.resolve();
+      answers.at(-1)?.(id);
+      await settle();
+    };
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    for (let number = 1; number <= 31; number++) await look(`h${number}`);
+    texts.get({ id: "hfoo" });
+    await look("a1");
+    expect(shown).toEqual([null, "one"]);
   });
 
   it("is kept for the last ones looked at only", async () => {

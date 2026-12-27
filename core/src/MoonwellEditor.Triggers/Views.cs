@@ -55,7 +55,7 @@ public sealed record TriggerView(
 /// <param name="Id">
 /// Its number, which it keeps as long as the map is open: through edits, moves and undo. One that is changed for another is new.
 /// </param>
-/// <param name="Path">Where it is in the trigger now, for the messages about it.</param>
+/// <param name="Path">What the messages about it call it, by its number: it is the same wherever edits and undo put the function.</param>
 /// <param name="Name">Its name in the game's list.</param>
 /// <param name="Kind">What it is.</param>
 /// <param name="Title">Its name in World Editor's lists.</param>
@@ -87,7 +87,7 @@ public sealed record BlockView(int Branch, string Title, FunctionKind Kind, IRea
 public sealed record TextPart(string Text, ParameterView? Parameter = null);
 
 /// <summary>A parameter of a function.</summary>
-/// <param name="Path">Where it is in the trigger, for the messages about it.</param>
+/// <param name="Path">What the messages about it call it: the path of the function it is in, and its way in that.</param>
 /// <param name="Name">What the sentence calls it (Time); empty for an array's index.</param>
 /// <param name="Kind">What it holds.</param>
 /// <param name="Value">What the map's file has: a named value's key, a variable's or function's name, or what was typed.</param>
@@ -114,8 +114,9 @@ public sealed record ParameterView(
 /// <param name="Size">An array's size.</param>
 /// <param name="Initial">What it starts with, as the map's file has it; empty for what its type starts with.</param>
 /// <param name="InitialText">That as shown.</param>
+/// <param name="Typed">A typed one as its box starts: a text of the strings file as that text. Else empty.</param>
 public sealed record VariableView(
-    int Id, string Name, string Type, string TypeTitle, bool IsArray, int Size, string Initial, string InitialText);
+    int Id, string Name, string Type, string TypeTitle, bool IsArray, int Size, string Initial, string InitialText, string Typed);
 
 /// <summary>What a parameter can be set to.</summary>
 /// <param name="Type">The name of its type.</param>
@@ -126,17 +127,35 @@ public sealed record VariableView(
 /// <param name="Lines">Whether that value can have several lines.</param>
 /// <param name="Object">The kind of the object whose id that value is; null for any other value.</param>
 /// <param name="Files">The map's files whose path that value can be.</param>
-/// <param name="Pick">What a click on the map can give it; null for nothing.</param>
+/// <param name="Ready">The values made of what there is where it stands, the likeliest first.</param>
+/// <param name="Clicks">What each thing that is clicked on the map gives it.</param>
+/// <param name="Number">What there is to know of a number; null for any other value.</param>
 public sealed record ParameterChoices(
     string Type,
     IReadOnlyList<Choice> Presets,
     IReadOnlyList<Choice> Variables,
-    IReadOnlyList<Choice> Functions,
+    IReadOnlyList<FunctionChoice> Functions,
     bool Value,
     bool Lines,
     ObjectKind? Object,
     IReadOnlyList<string> Files,
-    MapPick? Pick);
+    IReadOnlyList<ReadyValue> Ready,
+    IReadOnlyList<MapClick> Clicks,
+    NumberRange? Number);
+
+/// <summary>A function that a parameter can be set to.</summary>
+/// <param name="Value">Its name in the map's file.</param>
+/// <param name="Text">Its title after its category's.</param>
+/// <param name="Reads">Its sentence, with the names of its parameters: <c>Owner of [Unit]</c>.</param>
+/// <param name="Empty">Whether it gives nothing here, as none of the trigger's events tells what it asks.</param>
+public sealed record FunctionChoice(string Value, string Text, string Reads, bool Empty);
+
+/// <summary>What there is to know of a number that a parameter holds.</summary>
+/// <param name="Whole">Whether it is a whole number.</param>
+/// <param name="Angle">Whether it is degrees round.</param>
+/// <param name="Least">The least it can be; null for no such.</param>
+/// <param name="Most">The most it can be; null for no such.</param>
+public sealed record NumberRange(bool Whole, bool Angle, double? Least, double? Most);
 
 /// <summary>One of the things a parameter can be set to.</summary>
 /// <param name="Value">What the map's file then has.</param>
@@ -179,8 +198,9 @@ public sealed record CatalogView(
 /// <param name="Title">Its title after its category's: Unit - Create Units Facing Angle.</param>
 /// <param name="Sentence">Its sentence.</param>
 /// <param name="Hint">World Editor's hint; empty for none.</param>
+/// <param name="Often">Its place among those of its kind that are used most, from 0; null for any other.</param>
 public sealed record FunctionEntry(
-    string Name, FunctionKind Kind, string Category, string Title, IReadOnlyList<SentencePart> Sentence, string Hint);
+    string Name, FunctionKind Kind, string Category, string Title, IReadOnlyList<SentencePart> Sentence, string Hint, int? Often = null);
 
 /// <summary>A type a variable can have.</summary>
 /// <param name="Key">Its key.</param>

@@ -56,13 +56,39 @@ describe("a colour of the user's own", () => {
     expect(remembered("tooltipColours")).toEqual(["#112233", "#445566"]);
   });
 
+  it("has the focus while it is picked with the keys, and + has it again after Esc", async () => {
+    show([]);
+    const add = button(/^Add a colour/);
+    add.focus();
+    await fireEvent.click(add);
+    const square = await screen.findByRole("slider", { name: "Saturation and brightness" });
+    await waitFor(() => expect(document.activeElement).toBe(square));
+    await fireEvent.keyDown(square, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("slider")).toBeNull());
+    expect(document.activeElement).toBe(add);
+  });
+
+  it("leaves the focus in the text whose words it is for, also at Esc", async () => {
+    show([]);
+    const text = document.body.appendChild(document.createElement("textarea"));
+    text.focus();
+    await fireEvent.click(button(/^Add a colour/));
+    await code();
+    expect(document.activeElement).toBe(text);
+    await fireEvent.keyDown(text, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("slider")).toBeNull());
+    expect(document.activeElement).toBe(text);
+    text.remove();
+  });
+
   it("is changed or removed from its menu", async () => {
     show(["#112233", "#778899"]);
     await choose("#112233", "Change colour…");
     const box = await code();
+    box.focus();
     await fireEvent.input(box, { target: { value: "#445566" } });
     await fireEvent.keyDown(box, { key: "Enter" });
-    await waitFor(() => expect(own("#445566")).toBeTruthy());
+    await waitFor(() => expect(document.activeElement).toBe(own("#445566")));
     expect(oncolor).not.toHaveBeenCalled();
     await choose("#778899", "Remove colour");
     await waitFor(() => expect(own("#778899")).toBeNull());

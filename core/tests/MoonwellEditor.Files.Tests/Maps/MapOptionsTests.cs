@@ -25,6 +25,41 @@ public sealed class MapOptionsTests
         Assert.Equal(new MapOptions(name, "Frozen Throne", values, "custom_v1"), MapOptions.Of(set, GameDataVersion.TFT, melee: true));
     }
 
+    [Theory]
+    [InlineData("map", MapInfoFormatVersion.v18, "Reign of Chaos")]
+    [InlineData("map", MapInfoFormatVersion.v25, "Frozen Throne")]
+    [InlineData("map", MapInfoFormatVersion.v28, "Frozen Throne")]
+    [InlineData("map", MapInfoFormatVersion.v31, "Forsaken Kingdom")]
+    [InlineData("Map.w3m", MapInfoFormatVersion.v18, "Reign of Chaos")]
+    [InlineData("Map.w3x", MapInfoFormatVersion.v28, "Frozen Throne")]
+    public void An_info_file_that_does_not_say_its_data_version_has_that_of_its_game(string name, MapInfoFormatVersion format, string version)
+    {
+        using var files = TempMap.Of(null);
+        MapInfo info;
+        using (var reader = new BinaryReader(new MemoryStream(Fixtures.Bytes("map-info/war3map.w3i"))))
+        {
+            info = reader.ReadMapInfo();
+        }
+
+        info.FormatVersion = format;
+        info.GameDataVersion = GameDataVersion.ForsakenKingdom;
+        using (var writer = new BinaryWriter(File.Create(Path.Combine(files.Folder, "war3map.w3i"))))
+        {
+            writer.Write(info);
+        }
+
+        var path = files.Map;
+        if (name != "map")
+        {
+            path = Path.Combine(files.Root, name);
+            MapCopy.Write(MapStore.Open(files.Map), [], new MapPlace(path, Folder: false));
+        }
+
+        var map = MapStore.Open(path);
+        Assert.Equal(version, MapOptions.Read(map)!.DataVersion);
+        Assert.Equal(version != "Reign of Chaos", MapOptions.Header(map)!.Value.Expansion);
+    }
+
     [Fact]
     public void Read_the_info_file_of_a_map_folder()
     {

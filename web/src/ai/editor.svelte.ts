@@ -30,35 +30,56 @@ export class AiEditor {
   readonly #entries: FromMap<object, AiEntryView[]>;
   readonly #views: FromMap<{ id: string }, AiView>;
   readonly #types: FromMap<{ race: AiRace }, AiTypes>;
-  #last: { here: Here; view: AiView | null } | null = null;
+  #last: { here: Here; view: AiView | null; number: number | null } | null = null;
 
-  readonly #path = $derived.by(() => this.#shell.map?.info.path);
+  readonly #map = $derived.by(() => this.#shell.map?.id);
 
   /** What the user has picked here. Another map starts anew. */
   readonly here: Here = $derived.by(() => {
-    void this.#path;
+    void this.#map;
     return new Here();
   });
 
   /** Every AI there is; null until they are there. */
-  readonly entries: AiEntryView[] | null = $derived.by(() => this.#entries.get({}));
+  readonly entries: AiEntryView[] | null = $derived.by(() => {
+    const entries = this.#entries.get({});
+    if (entries) this.here.numbers.follow(entries.map(({ id }) => id));
+    return entries;
+  });
 
-  /** The one that is picked, or the first; null for none. */
+  /** The one that is picked, or was before when that is gone, or the first; null for none. */
   readonly entry: AiEntryView | null = $derived.by(() => {
-    const { entries } = this;
-    return entries?.find(({ id }) => id === this.here.ai) ?? entries?.[0] ?? null;
+    const { entries, here } = this;
+    if (!entries) return null;
+    const picked = here.ais.findLast((ai) => this.#entryOf(ai) !== null) ?? here.numbers.first;
+    return this.#entryOf(picked);
+  });
+
+  /** The part of it that is picked. Of another one than was picked, as that is gone, it is the first. */
+  readonly section: Section = $derived.by(() => {
+    const { ais, section } = this.here;
+    const picked = ais.at(-1);
+    const isGone = this.entries !== null && picked !== undefined && !this.#entryOf(picked);
+    return isGone ? "general" : section;
   });
 
   /**
    * All that it has. Until that is there it is the one before, so the page does not blink; what is edited is that one until then,
    * as `change` has it.
    */
-  readonly ai: AiView | null = $derived.by(() => {
+  readonly ai: AiView | null = $derived.by(() => this.#view?.view ?? null);
+
+  /** The same with its number. */
+  readonly #view = $derived.by(() => {
     const { here } = this;
     const id = this.entry?.id;
-    const view = id === undefined ? null : this.#views.get({ id });
-    if (id === undefined || view || this.#views.problem({ id })) this.#last = { here, view };
-    return this.#last?.here === here ? this.#last.view : null;
+    // While the list is an older one, the AI may have another path since, and the core knows none at this one.
+    const isListed = id !== undefined && this.#entries.now({}) !== null;
+    const view = isListed ? this.#views.get({ id }) : null;
+    if (id === undefined || view || (isListed && this.#views.problem({ id }))) {
+      this.#last = { here, view, number: id === undefined ? null : here.numbers.of(id) };
+    }
+    return this.#last?.here === here ? this.#last : null;
   });
 
   /** What the types and conditions of the AI are called. */
@@ -71,15 +92,22 @@ export class AiEditor {
 
   /** The group that is opened; null while the list of them shows. */
   readonly group: AiGroupView | null = $derived.by(() => {
-    const { section, group } = this.here;
+    const { here, section } = this;
+    const { group } = here;
     return (section === "groups" && this.ai?.groups.find(({ id }) => id === group)) || null;
   });
 
   /** The list on the stage; null for a part that is none. */
   readonly list: AiList | null = $derived.by(() => {
-    const { section } = this.here;
+    const { section } = this;
     if (section === "general" || section === "heroes") return null;
     return this.group ? "units" : section;
+  });
+
+  /** What the stage shows: the AI, whatever its path is by now, the part of it, and the group that is opened. */
+  readonly spot: string = $derived.by(() => {
+    const { group, here, section, shown } = this;
+    return [shown && here.numbers.of(shown.id), section, group?.id].join(" ");
   });
 
   constructor(shell: Shell, lists: ObjectLists) {
@@ -102,12 +130,20 @@ export class AiEditor {
   /** Why there is nothing to show; "" when there is. */
   get problem(): string {
     const id = this.entry?.id;
-    return this.#entries.problem({}) || (id === undefined ? "" : this.#views.problem({ id }));
+    // The AI that was picked last shows until the core has answered.
+    if (id === undefined || this.ai) return this.#entries.problem({});
+    return this.#views.problem({ id });
   }
 
   /** The AI that shows, which is the one before while the one that is picked loads; null for none. */
   get shown(): AiEntryView | null {
-    return this.ai?.entry ?? this.entry;
+    if (!this.ai) return this.entry;
+    // It can have another path since.
+    return this.#entryOf(this.#view?.number ?? null) ?? this.ai.entry;
+  }
+
+  #entryOf(number: number | null): AiEntryView | null {
+    return this.entries?.find(({ id }) => this.here.numbers.of(id) === number) ?? null;
   }
 
   /** Whether the AI that shows can only be looked at; its entry says why. */
@@ -152,14 +188,19 @@ export class AiEditor {
   }
 
   /** Changes the AI that shows. */
-  change(make: (id: string) => Promise<unknown>): Promise<boolean> {
-    const { shown } = this;
-    return shown ? this.edit(make(shown.id)) : Promise.resolve(false);
+  async change(make: (id: string) => Promise<unknown>): Promise<boolean> {
+    let { shown } = this;
+    if (shown && this.files.moving) {
+      const number = this.here.numbers.of(shown.id);
+      await this.files.moving;
+      shown = this.#entryOf(number);
+    }
+    return shown !== null && this.edit(make(shown.id));
   }
 
   /** Something that says whether the page still shows what it does now, for what comes after an edit. */
   staying(): () => boolean {
-    const now = () => [this.here, this.shown?.id, this.here.section, this.here.group];
+    const now = () => [this.here, this.spot, this.here.section, this.here.group];
     const before = now();
     return () => now().every((each, at) => each === before[at]);
   }
@@ -173,30 +214,42 @@ export class AiEditor {
   // Going somewhere.
 
   /** Shows a part of an AI, or of the one that is picked. */
-  readonly show = (section: Section, group: number | null = null, ai?: string): void => {
-    const { here } = this;
+  readonly show = (section: Section, group: number | null = null, ai = this.entry?.id): void =>
+    this.#show(section, group, ai === undefined ? null : this.here.numbers.of(ai));
+
+  #show(section: Section, group: number | null, ai: number | null): void {
+    const { entry, here } = this;
     // What is typed is for the AI that shows still.
     sendTyped();
-    here.ai = ai ?? this.entry?.id ?? null;
+    const before = entry ? [here.numbers.of(entry.id)] : [];
+    const picked = ai === null ? before : [...before, ai];
+    here.ais = [...here.ais.filter((each) => !picked.includes(each)), ...new Set(picked)];
     here.section = section;
     here.group = group;
     here.finds = "";
     this.lines.select([]);
-    this.#visit();
-  };
+    if (ai !== null) this.#visit(section, group, ai);
+  }
 
-  #visit(): void {
-    const { section, group, ai } = this.here;
-    if (ai === null) return;
+  #visit(section: Section, group: number | null, ai: number): void {
+    let opened: string | undefined;
+    // The groups of the AI that shows are all that the page knows: of another one it is the name from before.
+    const nameOfGroup = () => {
+      const shows = this.shown === this.#entryOf(ai);
+      if (this.ai && shows) opened = this.ai.groups.find(({ id }) => id === group)?.name;
+      return opened;
+    };
+    nameOfGroup();
     this.#shell.visit({
       key: `ai:${ai}:${section}:${group ?? ""}`,
       name: () => {
-        const opened = this.ai?.groups.find(({ id }) => id === group)?.name;
-        const name = this.entries?.find(({ id }) => id === ai)?.name ?? fileOf(ai);
-        return `${name} · ${opened ?? sectionNames[section]}`;
+        const entry = this.#entryOf(ai);
+        const name = entry?.name || fileOf(entry?.id ?? "");
+        return `${name} · ${nameOfGroup() ?? sectionNames[section]}`;
       },
       note: "",
-      show: () => this.show(section, group, ai),
+      there: () => this.entries === null || this.#entryOf(ai) !== null,
+      show: () => this.#show(section, group, ai),
     });
   }
 

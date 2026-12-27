@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Globalization;
+using MoonwellEditor.Files;
 using War3Net.Build.Extensions;
 using War3Net.Build.Script;
 
@@ -191,5 +193,60 @@ public sealed class TriggerDocumentTests
 
         Assert.Null(document.Problem);
         Assert.Empty(document.State.Places);
+    }
+
+    // A trigger made of functions is whole without that file. Of the others the map's script alone has the code then.
+    [Theory]
+    [InlineData(TriggerItemKind.Trigger, false)]
+    [InlineData(TriggerItemKind.Script, true)]
+    public void Without_the_file_with_the_texts_those_that_need_one_are_read_only(TriggerItemKind kind, bool readOnly)
+    {
+        var catalog = MadeCatalog.Of("[TriggerCategories]");
+        var made = TriggerDocument.Read(_ => null, catalog);
+        made.Edit(edits => edits.Add(kind, 0));
+
+        var document = Read(made.FilesFor(_ => null).ToDictionary()[MapTriggers.FileName], catalog: catalog);
+
+        Assert.Equal(readOnly ? Texts.Get("trigger.unpaired", ("triggers", 1), ("texts", 0)) : null, document.Problem);
+    }
+
+    // As another program may have written it. World Editor gives each an id of its own.
+    [Fact]
+    public void Items_of_one_id_get_ids_of_their_own_and_stay_what_they_were()
+    {
+        var catalog = MadeCatalog.Of("[TriggerTypes]\ninteger=0,1,1,X\n");
+        var made = TriggerDocument.Read(_ => null, catalog);
+        made.Edit(edits =>
+        {
+            foreach (var name in new[] { "One", "Two" })
+            {
+                var category = edits.Add(TriggerItemKind.Category, 0);
+                edits.SetCode(edits.Add(TriggerItemKind.Script, category), $"// {name}");
+                edits.AddVariable(new VariableInput(name, "integer", false, 1, name.Length.ToString(CultureInfo.InvariantCulture)), category);
+                edits.Add(TriggerItemKind.Trigger, category);
+            }
+        });
+        var files = made.FilesFor(_ => null).ToDictionary();
+        using var reader = new BinaryReader(new MemoryStream(files[MapTriggers.FileName]));
+        var twins = reader.ReadMapTriggers(catalog.ForWar3Net);
+        foreach (var item in twins.TriggerItems)
+        {
+            // The second of each kind has the id of the first.
+            item.Id &= ~1;
+            item.ParentId &= ~1;
+        }
+
+        twins.Variables.ForEach(variable => (variable.Id, variable.ParentId) = (variable.Id & ~1, variable.ParentId & ~1));
+        files[MapTriggers.FileName] = Bytes(writer => writer.Write(twins));
+
+        var document = TriggerDocument.Read(files.GetValueOrDefault, catalog);
+
+        Assert.Null(document.Problem);
+        Assert.Equal(made.Tree, document.Tree);
+        Assert.Equal(made.Tree.Select(item => made.State.CodeOf(item.Id)), document.Tree.Select(item => document.State.CodeOf(item.Id)));
+        var variables = document.Tree.Where(item => item.Kind == TriggerItemKind.Variable);
+        Assert.Equal(["One", "Two"], variables.Select(item => document.Variable(item.Id, new NoNames()).Name));
+        document.Edit(edits => edits.Delete(variables.Last().Id));
+        Assert.Equal(made.Tree.Count - 1, document.Tree.Count);
     }
 }

@@ -16,7 +16,7 @@ import {
   type TreeEntry,
   type Use,
 } from "../bridge/index.ts";
-import { answered, FakeCore, mapAt, tableOf } from "../bridge/testing.ts";
+import { answered, FakeCore, idOf, mapAt, tableOf } from "../bridge/testing.ts";
 import type { OpenMap, Shell } from "../controls/index.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { cameraMark, footman, regionMark, terrainBytes } from "../mapView/testing.ts";
@@ -138,17 +138,19 @@ export async function openTerrain(given: Given = {}) {
     get map() {
       return open.map;
     },
+    opening: false,
     problems: [],
     warnings: [],
     facts: [{ name: "Name", value: "Sample" }],
     say: (text) => said.push(text),
     keyOf: () => "",
+    hasKey: () => false,
     visit: () => {},
     show: () => {},
     unfold: () => {},
-    pick: null,
     showObject: (kind, id) => shown.push([kind, id]),
     usedBy: null,
+    mapBeside: null,
     importer: null,
   };
   const editor = new TerrainEditor(shell);
@@ -245,7 +247,9 @@ class Opened {
   info = $state.raw<MapInfo>();
   state = $state.raw<MapState>();
   readonly map: OpenMap | null = $derived(
-    this.info && this.state ? { info: this.info, state: this.state } : null,
+    this.info && this.state
+      ? { id: idOf(this.info.path), info: this.info, state: this.state }
+      : null,
   );
 
   constructor(info: MapInfo, state: MapState) {

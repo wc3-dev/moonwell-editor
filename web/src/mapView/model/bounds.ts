@@ -1,5 +1,5 @@
 /** Where a model is and how far it reaches, for a camera that is to have all of it in view. */
-import { vec3 } from "gl-matrix";
+import { type mat4, vec3 } from "gl-matrix";
 import type { Animation } from "./animation.ts";
 import { blends, teamGlowId } from "./layers.ts";
 import type { Extents } from "./mdx.ts";
@@ -68,21 +68,26 @@ function middleOf({ min, max }: Box): Point {
 /**
  * How far a model reaches over the ground from its place, as its animation starts: Reforged's store many bodies much smaller than
  * they stand, and their bones make them larger. Its effects count only where it has no body.
+ * @param link Where it stands in the model that brings it along, whose place it is then; null for one by itself.
  */
-export function groundReach(model: Body): number {
-  const reach = reaches.get(model) ?? reachOf(model);
-  reaches.set(model, reach);
+export function groundReach(model: Body, link: mat4 | null = null): number {
+  // A link is of one model alone.
+  const reach = reaches.get(link ?? model) ?? reachOf(model, link);
+  reaches.set(link ?? model, reach);
   return reach;
 }
 
-const reaches = new WeakMap<Body, number>();
+const reaches = new WeakMap<Body | mat4, number>();
 
-function reachOf({ geosets, animation }: Body): number {
+function reachOf({ geosets, animation }: Body, link: mat4 | null): number {
   const bodies = geosets.filter(isBody);
+  const place = vec3.create();
   let reach = 0;
   for (const geoset of bodies.length > 0 ? bodies : geosets) {
-    eachPlace(geoset, animation, (x, y) => {
-      reach = Math.max(reach, Math.hypot(x, y));
+    eachPlace(geoset, animation, (...at) => {
+      vec3.set(place, ...at);
+      if (link) vec3.transformMat4(place, place, link);
+      reach = Math.max(reach, Math.hypot(place[0], place[1]));
     });
   }
   return reach;
@@ -94,14 +99,17 @@ const middles = new WeakMap<Body, Point | null>();
  * The middle of a model's body as its animation starts, by the mass of what is seen: each triangle counts by its size. So a long
  * weapon, a banner or a horn hardly moves it, as it does the middle of the box around them (mdlsvensson, 2026-12-25). Null for a
  * model without a body.
+ * @param link Where it stands in the model that brings it along, whose own space the middle is in then.
  */
-export function bodyMiddle(model: Body): Point | null {
+export function bodyMiddle(model: Body, link: mat4 | null = null): Point | null {
   let middle = middles.get(model);
   if (middle === undefined) {
     middle = massMiddle(model);
     middles.set(model, middle);
   }
-  return middle;
+  if (!middle || !link) return middle;
+  const [x = 0, y = 0, z = 0] = vec3.transformMat4(vec3.create(), middle, link);
+  return [x, y, z];
 }
 
 function massMiddle({ geosets, animation }: Body): Point | null {

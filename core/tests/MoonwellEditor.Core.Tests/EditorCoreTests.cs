@@ -179,7 +179,7 @@ public sealed class EditorCoreTests
 
         // The page has just sent an edit, which goes first.
         var edit = page.Ask("objects.set", Life("500"));
-        await page.Core.Save();
+        Assert.Equal("", await page.Core.Save());
         await edit;
         Assert.False(page.Core.Dirty);
         Assert.NotEqual(before, File.ReadAllBytes(units));
@@ -190,6 +190,20 @@ public sealed class EditorCoreTests
         var refused = await Assert.ThrowsAsync<RefusedException>(page.Core.Save);
         Assert.Equal("ChangedOnDisk", refused.Code.ToString());
         Assert.True(page.Core.Dirty);
+    }
+
+    [Fact]
+    public async Task The_program_hears_what_its_save_warns_of()
+    {
+        using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        const string units = "war3mapUnits.doo";
+        MapStore.Open(files.Map).Write([(units, MapStore.Open(files.Map).Read(units)![..^3])]);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 64, top = 64, name = "Drawn Here" });
+
+        Assert.StartsWith(Texts.Get("script.partFailed", ("part", Texts.Get("script.part.units")), ("reason", "")), await page.Core.Save());
     }
 
     [Fact]
@@ -482,13 +496,13 @@ public sealed class EditorCoreTests
         await page.Ask("triggers.setOptions", new { id, options = new { description = "Shows it." } });
         var path = (await page.Ask("triggers.addFunction", new { trigger = id, place = new { }, kind = "action", name = "ShowUnitShow" }))
             .GetString();
-        Assert.Equal("0", path);
-        var choices = await page.Ask("triggers.choices", new { trigger = id, path = "0/p0" });
+        Assert.StartsWith("#", path);
+        var choices = await page.Ask("triggers.choices", new { trigger = id, path = $"{path}/p0" });
         Assert.Contains(choices.GetProperty("functions").EnumerateArray(), each => Text(each, "value") == "GetTriggerUnit");
-        Assert.Equal("unit", Text(choices, "pick"));
-        await page.Ask("triggers.setParameter", new { trigger = id, path = "0/p0", kind = "function", value = "GetTriggerUnit" });
+        Assert.Equal("unit", Text(choices.GetProperty("clicks")[0], "what"));
+        await page.Ask("triggers.setParameter", new { trigger = id, path = $"{path}/p0", kind = "function", value = "GetTriggerUnit" });
         Assert.Equal("notThere", await page.Refused(
-            "triggers.setParameter", new { trigger = id, path = "0/p0", kind = "value", value = "3" }));
+            "triggers.setParameter", new { trigger = id, path = $"{path}/p0", kind = "value", value = "3" }));
 
         var states = page.Heard("map.changed");
         Assert.Equal(6, states.Count);

@@ -9,6 +9,12 @@ public sealed record Answer(string Name, string? Title);
 
 public sealed record Args(int Level, string? Parent, Mode Mode = Mode.HighDetail, string? Path = null);
 
+/// <summary>Lists with and without gaps.</summary>
+/// <param name="Full">One without.</param>
+/// <param name="Gaps">One with.</param>
+/// <param name="None">One that can be missing too.</param>
+public sealed record Lists(IReadOnlyList<Mode> Full, IReadOnlyList<Recursive?> Gaps, IReadOnlyList<Recursive?>? None);
+
 public sealed record Holder(
     IReadOnlyList<string> Names, IReadOnlyDictionary<string, int> ByName, IReadOnlyDictionary<Mode, double> ByMode, Mode? One);
 
@@ -88,6 +94,15 @@ public sealed class TypeScriptWriterTests
         Assert.Contains("export type ErrorCode = MessageError | Bridge[keyof Bridge][\"errors\"];\n", text);
         Assert.Contains("export type SampleError = \"notHome\";\n", text);
         Assert.Contains("export type MessageError = \"unknownMessage\" | \"badRequest\" | \"failed\";\n", text);
+    }
+
+    [Fact]
+    public void A_list_says_whether_it_can_have_null_in_it()
+    {
+        var text = Types(Answering<Lists>());
+        Assert.Contains("  full: Mode[];\n", text);
+        Assert.Contains("  gaps: (Recursive | null)[];\n", text);
+        Assert.Contains("  none: (Recursive | null)[] | null;\n", text);
     }
 
     [Fact]

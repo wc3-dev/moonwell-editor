@@ -66,6 +66,22 @@ it("tells a place that the user leaves it, also when they come to it again", () 
   expect(left).toEqual(["a", "b", "a"]);
 });
 
+it("passes a place that has gone, and takes the two visits around it for one", () => {
+  const gone = new Set(["b"]);
+  for (const key of ["a", "b", "a", "c", "b", "d"]) {
+    history.visit({ place: { ...place(key), there: () => !gone.has(key) }, subject: undefined });
+  }
+  expect(shown(history.behind)).toEqual([
+    ["c", -1],
+    ["a", -2],
+  ]);
+  expect(history.move(-1)?.place.key).toBe("c");
+  expect(shown(history.ahead)).toEqual([["d", 1]]);
+  expect(history.move(-1)?.place.key).toBe("a");
+  expect(history.move(-1)).toBeUndefined();
+  expect(history.move(2)?.place.key).toBe("d");
+});
+
 it("is empty after a clear", () => {
   visit("a", "b");
   history.clear();

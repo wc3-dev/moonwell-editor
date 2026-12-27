@@ -17,7 +17,7 @@ public sealed class FilePaths<T>
     /// <summary>What is known of the files, by their paths. Of two that a path can stand for, the first counts.</summary>
     /// <param name="files">The files.</param>
     /// <param name="isThere">
-    /// Whether the map has a file by a path. A sound's path stands for the very file first, and only without that one for another kind.
+    /// Whether the map has another file by a path. A sound's path stands for the first that there is of <see cref="FilePaths.OfSound"/>.
     /// </param>
     public FilePaths(IEnumerable<KeyValuePair<string, T>> files, Func<string, bool>? isThere = null)
     {
@@ -57,16 +57,21 @@ public sealed class FilePaths<T>
     private bool TryFindSound(string path, out T file)
     {
         file = default!;
-        if (!SoundFile.IsNamedSo(path) || _isThere(path))
+        if (!SoundFile.IsNamedSo(path))
         {
             return false;
         }
 
-        foreach (var extension in SoundFile.Extensions)
+        foreach (var each in FilePaths.OfSound(FilePaths.Key(path, null)))
         {
-            if (_files.TryGetValue(Path.ChangeExtension(FilePaths.Key(path, null), extension), out file!))
+            if (_files.TryGetValue(each, out file!))
             {
                 return true;
+            }
+
+            if (_isThere(each))
+            {
+                return false;
             }
         }
 
@@ -91,11 +96,18 @@ public static class FilePaths
         return extension switch
         {
             ".mdl" or ".mdx" => key[..^extension.Length] + Model,
-            ".blp" or ".dds" or ".tga" => key[..^extension.Length] + Picture,
+            ".blp" or ".dds" or ".tga" or ".tif" => key[..^extension.Length] + Picture,
             "" when kind != null => key + (kind == AssetKind.Model ? Model : Picture),
             _ => key,
         };
     }
+
+    /// <summary>
+    /// The paths that a sound's path stands for, the first one first: itself, then those of the kinds of sound, as the game takes them
+    /// (<see cref="MapSoundFiles.Find"/>).
+    /// </summary>
+    public static IEnumerable<string> OfSound(string path) =>
+        SoundFile.Extensions.Select(extension => Path.ChangeExtension(path, extension)).Prepend(path);
 
     /// <summary>
     /// A file's new path as a text that named it by its old one would have it: with the same slashes, and with no extension or
@@ -117,16 +129,26 @@ public static class FilePaths
 /// <param name="moved">The new paths of files, by those before.</param>
 /// <param name="gone">The paths of files that the map does not have any more.</param>
 /// <param name="other">The paths of files that have something else in them now.</param>
-/// <param name="isThere">Whether the map has a file by a path after the edit.</param>
+/// <param name="isThere">
+/// Whether the map has a file by a path before and after the edit, be it only for one graphics mode, teenagers or a language.
+/// </param>
+/// <param name="places">
+/// The paths where the map has another file now, a new one or none any more, each with the folder for its graphics mode, teenagers or
+/// language.
+/// </param>
 public sealed class FileChanges(
     IReadOnlyDictionary<string, string> moved,
     IReadOnlyCollection<string> gone,
     IReadOnlyCollection<string> other,
-    Func<string, bool>? isThere = null)
+    Func<string, bool>? isThere = null,
+    IReadOnlyCollection<string>? places = null)
 {
     private readonly FilePaths<(string Before, string Now)> _moved =
         new(moved.Select(move => KeyValuePair.Create(move.Key, (move.Key, move.Value))), isThere);
 
+    private readonly Func<string, bool> _isThere = isThere ?? (_ => false);
+
+    private readonly HashSet<string> _places = new(places ?? [], StringComparer.OrdinalIgnoreCase);
     private readonly FilePaths<bool> _gone = new(gone.Select(path => KeyValuePair.Create(path, true)), isThere);
     private readonly FilePaths<bool> _other = new(other.Select(path => KeyValuePair.Create(path, true)), isThere);
 
@@ -139,9 +161,23 @@ public sealed class FileChanges(
     public string? Renamed(string text, AssetKind? kind = null) =>
         _moved.TryFind(text, kind, out var file) && FilePaths.Like(text, file.Before, file.Now) is var now && now != text ? now : null;
 
+    /// <summary>Whether the map had the file that a path names before the edit, and has it still.</summary>
+    public bool IsThere(string path) => _isThere(path);
+
     /// <summary>Whether the map does not have the file any more that a path names.</summary>
     public bool IsGone(string path) => _gone.TryFind(path, null, out _);
 
     /// <summary>Whether there is something else in the file that a path names.</summary>
     public bool IsOther(string path) => _other.TryFind(path, null, out _);
+
+    /// <summary>Whether another file is at the very path now, a new one, or none any more.</summary>
+    public bool IsAt(string path) => _places.Contains(ImportList.Normal(path));
+
+    /// <summary>The same of any file that the game can take for a path, be it for one graphics mode, teenagers or a language.</summary>
+    public bool IsFor(string path)
+    {
+        var key = FilePaths.Key(path, null);
+        return _places.Select(place => FilePaths.Key(place, null))
+            .Any(place => place == key || place.EndsWith('\\' + key, StringComparison.Ordinal));
+    }
 }

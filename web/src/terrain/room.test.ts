@@ -108,7 +108,14 @@ describe("things that go elsewhere", () => {
     const pair = [tree(0, 0), tree(128, 0)];
     const moved = pair.map((each) => ({ ...each, x: each.x + 128 }));
     const room = new Room(pair);
-    expect(room.lets(pair, moved, new Set(pair.map(({ number }) => number)))).toBe(true);
+    const going = new Set(pair.map(({ number }) => number));
+    expect(room.lets(pair, moved, going)).toBe(true);
+    // But they do not come to stand in each other.
+    const closer = pair.map((each) => ({ ...each, x: each.x / 2 }));
+    expect([room.lets(pair, closer, going), room.lets(closer, closer, going)]).toEqual([
+      false,
+      true,
+    ]);
   });
 });
 

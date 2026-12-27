@@ -26,9 +26,11 @@ export class Draft {
 
   constructor(box: Box) {
     this.#box = box;
-    // Another value from elsewhere, such as an undo's, takes the place of what was typed.
+    // Another value from elsewhere, such as an undo's, takes the place of what was typed. The same one does not, whatever it is
+    // read from.
+    const value = $derived(box.value());
     $effect(() => {
-      box.value();
+      void value;
       untrack(() => {
         if (!this.#onItsWay) this.drop();
       });

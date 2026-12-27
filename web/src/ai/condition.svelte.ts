@@ -134,16 +134,31 @@ export class Condition {
     this.#asksFor = null;
   }
 
-  /** Gives why the core refused the value, or null. */
-  async setParameter(path: string, kind: ParameterKind, value: string): Promise<string | null> {
+  /**
+   * Gives why the core refused the value, or null. Once another parameter is open, the status bar says it.
+   * @param holder The id of the function that it is one of: another one can have taken that one's place since.
+   */
+  async setParameter(
+    path: string,
+    holder: number,
+    kind: ParameterKind,
+    value: string,
+  ): Promise<string | null> {
     const asked = this.#at(path);
     if (!asked) return null;
+    // It can be the one around the one that was opened, which an undo took away. With another function there it would be that again.
+    const own = this.asked?.asks?.path;
+    if (own !== undefined && this.parameter?.held.path === path)
+      this.#editor.here.parameter = path.slice(own.length + 1);
     try {
-      await messages.setParameter({ ...asked, kind, value });
+      await messages.setParameter({ ...asked, kind, value, holder });
       await this.#editor.caughtUp();
       return null;
     } catch (error) {
-      return errorText(error);
+      const why = errorText(error);
+      if (this.parameter?.held.path === path) return why;
+      this.#shell.say(why, { warn: true });
+      return null;
     }
   }
 

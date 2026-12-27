@@ -14,6 +14,7 @@ public sealed class MapSubject(
     Func<OpenMap, IReadOnlyList<IMapPart>> parts, IDialogs? dialogs = null, Func<string?>? startup = null) : Subject("map")
 {
     private readonly Event<MapState> _changed = new("changed");
+    private readonly Event<OtherGame> _otherGame = new("otherGame");
     private OpenMap? _map;
     private Func<string?>? _startup = startup;
 
@@ -51,7 +52,7 @@ public sealed class MapSubject(
     ];
 
     /// <inheritdoc/>
-    public override IReadOnlyList<Event> Events => [_changed];
+    public override IReadOnlyList<Event> Events => [_changed, _otherGame];
 
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Errors => [typeof(MapError), typeof(DialogError), typeof(GameDataError)];
@@ -113,7 +114,36 @@ public sealed class MapSubject(
     {
         var map = Need();
         RefuseUnsaved(discard, () => Texts.Get("error.unsavedReload"));
-        return Use(Read(map.Store));
+        return Use(ReadAnew(map));
+    }
+
+    /// <summary>
+    /// Reads the open map again for the data of another game, as it goes on with the data it was read with. One that has unsaved edits,
+    /// or that cannot be read, stays as it is until the page has it read again. The page is told which it is.
+    /// </summary>
+    public void ReadForGame()
+    {
+        // One that was read ahead has the data of the game before.
+        Volatile.Write(ref _ahead, null);
+        if (Current is not { } map)
+        {
+            return;
+        }
+
+        if (!map.State().Dirty)
+        {
+            try
+            {
+                Use(ReadAnew(map), read => _otherGame.Send(new OtherGame(read)));
+                return;
+            }
+            catch (RefusedException)
+            {
+                // As above.
+            }
+        }
+
+        _otherGame.Send(new OtherGame(null));
     }
 
     // The other map is read as any that is opened, so the undo history ends here. Null when the user did not say where it goes.
@@ -131,7 +161,10 @@ public sealed class MapSubject(
         }
 
         var note = map.SaveAs(place);
-        return new SavedAs(Use(Read(StoreAt(place.Path))), note);
+        var saved = Read(StoreAt(place.Path));
+        saved.TakeOver(map);
+        saved.KeepOpen(map);
+        return new SavedAs(Use(saved), note);
     }
 
     // Windows asks before a map is replaced, by the name the user gave it. Where the user types the path, none is.
@@ -208,7 +241,15 @@ public sealed class MapSubject(
     // The new map is made before the old one is dropped, so one that cannot be read leaves the old one open.
     private OpenMap Read(IMapStore store) => new(store, parts, () => ++_version);
 
-    private MapInfo Use(OpenMap map)
+    private OpenMap ReadAnew(OpenMap map)
+    {
+        var read = Read(map.Store);
+        read.KeepOpen(map);
+        return read;
+    }
+
+    // What is to be told of it goes before where it stands: a page takes both at once.
+    private MapInfo Use(OpenMap map, Action<CurrentMap>? tell = null)
     {
         // It reads the disk too.
         var info = InfoOf(map);
@@ -216,6 +257,7 @@ public sealed class MapSubject(
         Volatile.Write(ref _map, map);
         Volatile.Write(ref _ahead, null);
         Opened?.Invoke();
+        tell?.Invoke(new CurrentMap(info, map.State()));
         Tell(map);
         return info;
     }
@@ -318,6 +360,13 @@ public sealed record ReloadArgs(bool Discard = false);
 /// <param name="Problems">What was wrong with its files.</param>
 public sealed record MapInfo(
     string Name, string Path, bool Archive, string? Title, bool? Expansion, MapOptions? Options, IReadOnlyList<string> Problems);
+
+/// <summary>The data of another game is in use, which the open map is to be read again for.</summary>
+/// <param name="Map">
+/// The map, once it was read again; null when it was not, as it has unsaved edits or cannot be read. It still has the data of the game
+/// before then.
+/// </param>
+public sealed record OtherGame(CurrentMap? Map);
 
 /// <summary>The open map and where it stands, for a page that was loaded again.</summary>
 /// <param name="Map">The open map, as <c>map.open</c> gave it.</param>

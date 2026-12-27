@@ -36,7 +36,9 @@ The modules of the pages are laid out alike, as far as each has these parts:
 - **`index.ts`** puts the `Subject` together and nothing else.
 - **`editor.svelte.ts`** has the page without its markup. What it does is in parts of one thing each, which are made with the
   editor and stand in a property of it: `editor.items`, `editor.functions`.
-- **`here.svelte.ts`** has what the page keeps of the map that is open, such as what is chosen. Another map gets a new one.
+- **`here.svelte.ts`** has what the page keeps of the map that is open, such as what is chosen. Another map gets a new one. It
+  goes by the map's number (`OpenMap.id`), which stays when the map is read again or saved as another one. What goes by numbers that
+  the core counts anew then, such as those of placed things and of sounds, is let go when `OpenMap.info` is another object.
 - **`commands.ts`** lists the commands, and **`menus.ts`** what a right click offers.
 
 What two pages need is in `controls`: the question whether to go on (`Confirm`), the box for a path where the core has no window
@@ -61,16 +63,26 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **What the mouse does on a stage** is in the list of hotkeys too (`Subject.gestures`).
 - **The menus are made of the commands** (`Command.menu`). A test fails on a command that is in none, but for those that only set
   the tool in hand. What changes the whole map counts on every page (`Subject.everywhere`).
+- **While another map opens** (`Shell.opening`), the core does what it is asked with that one, though the old one shows still. So the
+  areas and the pages' dialogs take no key and no click then, and no command of a page can run (`EditorShell.canRun`). What was typed
+  goes before.
+- **A dialog of the system's** takes a moment to come, and the core does nothing else to the map before it is closed. A message that
+  opens one is sent in `inSystemDialog`, so that no second one waits behind it.
+- **Undo is a box's own** only while typing there is the last thing the user did (`boxHasIt: "typed"`, `shell/lastTyped.ts`): the
+  browser has one list of what was typed for the whole page, and loses what the page writes into a box.
 - **What there is to say of the map** as a whole, such as its size, is in `Shell.facts`: what its files say, and what the subjects
   know (`Subject.facts`). The terrain page shows it while nothing is chosen.
-- **What one subject needs of another** it asks the shell for. `Shell.pick` has the user point at something on the map, and
+- **What one subject needs of another** it asks the shell for. `Shell.mapBeside` is the map, to show beside the page's own
+  work: the page says what can be clicked there and what stands out, and gets what the user points at (`MapBeside`).
   `Shell.showObject` goes to an object. `Shell.usedBy` finds the triggers that use something on the map by its name in the
   script, and goes to one (`UsedByTriggers.svelte` shows them). `Shell.importer` brings the user's files into the map, or puts
   one in the place of another, while the page stays: what there is to ask shows over it (`Subject.dialogs`). A subject that can
   do it says so in its `Subject`; the types stand with the controls, so neither imports the other.
 - **A place** is something the user looks at, such as an object. The subject hands it to `Shell.visit`, and back and forward go
   there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`). A kind of
-  object with none picked in it is a place too.
+  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not.
+- **What the user opened, closed or scrolled on a page** is kept in its editor, where it is to stay: the page's own parts go as soon as
+  another page shows or their area is folded.
 - **A page that has nothing to show** says why (`Page.empty`), and its button in the top bar is off.
 - **A page's icon in the top bar is World Editor's for that editor, drawn anew** (`editorIcons`), in the colour of the button's
   text. The editors that are not there yet have theirs too.
@@ -79,14 +91,18 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **What a save warns of stays** (`Session.warnings`), such as that the map's script is not up to date: whole in the console, and
   as a number in the status bar until a save has nothing to warn of. A map that is saved to be left stays open then, or
   nobody would read it. A message (`say`) is gone after a moment, so nothing that the user has to act on goes there.
+- **A key with Alt or Ctrl** is no key of a list or a tree: Alt and Left go back. Bits UI's radio groups take the arrows whatever is
+  held, so those have `passOn`.
 - **What takes every key it gets**, such as an editor of code, has `data-leaves-keys` around it. The window keeps the keys of the
   commands named there, or those that it keeps from any text box when none is.
 - **A dialog and a menu** give the focus back where it was when they close. A key that is held as one opens or closes is one press:
   it does nothing more in what has the focus then (`controls/dialogs.ts`).
+- **A panel under a button** (`Popover`) takes the focus from the button and gives it back. It leaves it in a text or a box that has it,
+  such as the text that a colour is picked for.
 - **The console** (`Console`) has the shelf's place while it is open, on every page and while no map is open. It stays on the page
   while it is hidden, as shells run in it, and has its setting among the general ones.
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).
-  When the user closes it, the page has to answer at once, and says when it may close. In a browser there is no window.
+  When the user closes it, the page has to answer at once, and says when it may close: after a save that runs, if that went well. In a browser there is no window.
 
 ## The areas
 
@@ -122,11 +138,14 @@ its place:
   only one.
 - **No area opens, closes or changes size by itself.** The user folds them and drags their edges, and `Areas` keeps that for each
   page in `state.json`.
+- **The Triggers page has no shelf and no inspector** (mdlsvensson, 2026-12-27): a trigger is a text, and what is in it is written
+  and changed where it stands (see "The trigger page"). The map beside it comes only while the user points at something for an open
+  value, over the stage, so that nothing under it moves.
 - **The shelf follows the tool in hand,** never the other way round.
 - **There is one selection.** Contents, stage and inspector show the same.
 - **Esc goes one step back,** and what the next click would make goes first (mdlsvensson, 2026-12-26): it stops a paste or a drag,
   then lets go of the type to place, then takes the Select tool, then lets go of what is selected. On the Triggers page it first
-  lets go of the place that the shelf's next function was asked for, then goes from the trigger opened back to the grid.
+  closes the value that is open or the line that is written, then goes from the trigger opened back to the grid.
 
 ## Settings
 
@@ -210,10 +229,12 @@ dusk the day's map and the night's go over into each other, as in the game: `Mix
 map is always taken at noon: the minimap must not get dark with the hour.
 
 What has no model of its own has World Editor's, and the core says which: a start location its ring, a random type its question
-mark, and a type that is not there a checkered box. A thing that shows nothing here (most fires and smokes are only particles) has
-that box over it, see-through, to be seen and picked by (`helperOf` in `gl/batches.ts`). Around what is chosen lies the game's
-selection circle (`gl/chosenCircles.ts`), as large as the thing's type says, or as its model is where the type says nothing. HD's
-and Definitive Edition's are at least as large as Classic's then (`gl/classicReach.ts`): many of their trees are narrower.
+mark, and a type that is not there a checkered box. A thing that shows nothing here has that box over it, see-through, to be seen
+and picked by (`helperOf` in `gl/batches.ts`): one whose model is missing, cannot be read, or has neither a geoset nor particles
+that show, where Classic has nothing to show for it either. Most fires and smokes are only particles, and are picked by those.
+Around what is chosen lies the game's selection circle (`gl/chosenCircles.ts`), as large as the thing's type says, or as its model
+is where the type says nothing. HD's and Definitive Edition's are at least as large as Classic's then (`gl/classicReach.ts`): many
+of their trees are narrower.
 
 A region is painted on the ground, the cliffs and the water (`gl/regions.ts`): see-through in its colour, with a border half a cell
 wide and a stronger mark at each corner (`regionParts.ts`), which the mouse goes by too. A texture says which regions are in each
@@ -305,14 +326,17 @@ thing (`Kit` is what they share):
   `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them
   over the map. A drag of a thing itself does the same through `change.ts`: ghosts show where the things are going, the button's
   release sends one edit, and the ghosts stay until the view has it. With Shift copies go, and the things stay (`terrain.duplicate`,
-  which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike; the core
-  keeps things on the map by the same rule.
+  which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike, and by whole
+  steps of the grid once one of them keeps to it; the core moves things by the same rules. What a type keeps its things to comes with
+  each of them (`PlacedThing.limits`), and `limits.ts` has what follows from it: which way one faces, where on the grid it stands and
+  how large it is.
 - **Things do not stand in each other** (`room.ts`, the core's rule once more). What is dragged stays where it last had room, and
-  what is about to be placed or pasted is red where it has none. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as
-  soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
+  what is about to be placed or pasted is red where it has none. Things that are turned together can come to stand in each other
+  too. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
-  moves it, and the pointer says which. Edges go to the grid of the core's as they are dragged. With Shift or Ctrl a drag draws a
-  box, which chooses the regions whose edges it touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
+  moves it, and the pointer says which. An edge goes to the grid of the core's as it is dragged; a whole region keeps its size, also
+  one that another program put beside that grid. With Shift or Ctrl a drag draws a box, which chooses the regions whose edges it
+  touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
 - **Select chooses regions and cameras too** (mdlsvensson, 2026-12-27), a region by its border alone, as other things stand in it.
   There are things chosen or marks, never both. The gizmo of Move has a region or camera go along its arrows (`Guided`).
 - **The selection circles** show what is chosen, and are faint under a gizmo.
@@ -333,9 +357,15 @@ thing (`Kit` is what they share):
   (`LightTool`). A drag of a point, and a colour while it is picked, show on the map at once and are one undo: the page sends the
   latest of what came meanwhile, and shows the point where the mouse has it until the core's answer does. The tileset's light can
   be looked at, but not changed until the map has its own.
+  The core has a point by its place in the list, which another edit can give to the next one. So the tool counts its own edits, and
+  after any other change to the light, as by an undo, it finds the point chosen by its hour again, or chooses none, and ends the drag
+  or the picking of a colour (`LightTool.follow`). What it does after an answer it does only while the user has not chosen another
+  point or hour since.
 - **A tool is always in hand:** Select when no other is. It chooses things, and Select Area a piece of the map with its ground and
   all that stands on it.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.
+- **The map shows beside another page too** (`MapBeside.svelte`), in the same view, as there is one of them. It has no tools there. The
+  view goes to what the other page is about, and is back where it was when the map's own page shows again.
 - **The camera is the view's own** (`mapView/steering.ts`), and moves as in the editors of today's engines (mdlsvensson,
   2026-12-27). While the right button is held it looks around and flies, and has every key; so the menu of a right click takes Ctrl
   on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
@@ -379,28 +409,47 @@ its own.
   faint on the other side, and the keys act there.
 - **What the page keeps of a map** (the selection, the filter, which blocks are closed, how each grid was left) is in `here`, and
   starts anew with another map. Nothing of it is in the map but where the cards stand and which are folded, in
-  `war3map.triggerlayout.json`. The core gives the id of an item that was deleted to a new one, which starts with nothing of the
-  other's.
+  `war3map.triggerlayout.json`. The core gives the id of an item whose making was undone to a new one, which starts with nothing
+  of the other's.
+- **A category has a grid of its own and can be a card on another's.** A press on its card selects it and leaves the grid; a click in the
+  tree or a double click goes into it (`Here.selected.entered`).
+- **What was selected can go,** with a delete or an undo. The nearest category that it was in at last is selected then (`Here.around`).
+- **A function is named by the path that the core gave it,** in every message: it begins with the function's number, so it is right
+  whatever was edited since the page was drawn. Where one goes is named by the function that it is before (`placeBeside`). A value is
+  sent with the id of the function that it is one of (`holder`), as the way to it does not say which that is.
+- **What goes into a closed block opens it,** and those around it (`FunctionActions`): a line that is written, one that is pasted, and
+  one that is dragged.
 - **The grid is Svelte Flow**, which pans, zooms and drags. `layout.ts` says where the cards go: one that was never moved stands
-  in a column. Moving one card keeps the places of all, so nothing else jumps.
+  in a column, and stays in it when another grows. Moving one card keeps the places of all, so nothing else jumps.
 - **A trigger that is opened has the whole stage** (`OpenTrigger.svelte`; mdlsvensson, 2026-12-26), by a double click on its row or
   its card: its events, conditions and actions as lines below each other, as those who come from World Editor know them. Another
   trigger that is selected then takes its place, and anything else brings the grid back. A line and a card on the grid are made
-  of the same parts (`Sentence.svelte`, `BlockTitle.svelte`), and the shelf, the inspector and a drag work alike on both.
+  of the same parts (`Sentence.svelte`, `FunctionList.svelte`, `BlockTitle.svelte`), and values, new lines and a drag work alike on
+  both. Its lines have keys of their own (`OpenTrigger.svelte`), so that a trigger can be written without the mouse.
 - **What the stage shows is a place** for back and forward: a grid, a trigger that is opened, or the map's own script.
-- **The shelf has the game's functions** (`TriggersShelf.svelte`), of one kind or all three, and `TriggerEditor.goal` is where the
-  one picked goes: last in the trigger selected, in the list of its kind, or where the user asked for it. That names a function by its id, as its path changes when another comes
-  before it.
+- **A value is changed in its sentence** (`Value.svelte`; mdlsvensson, 2026-12-27). A click turns its word into a box
+  (`ValueBox.svelte`) with a panel under it: a quick control for some types, and a list of all that it can be. `offers.ts` says what
+  is in the list and what the typed text finds. `TriggerEditor.parameter` is the one that is open with those around it. When an undo
+  takes the function away that it was one of, it is the one around it. While values are filled in one after the other,
+  `Here.filling` says which are passed and where it ends. A text can be empty on purpose, and is offered so: one that holds nothing
+  keeps the triggers out of the script.
+- **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. The core reads what is typed and
+  says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it.
+- **The core says what is ready for a value** (`ParameterChoices.ready`): what the events tell, what the actions before made, and what
+  a loop goes over, made into the type that is asked for. A function that none of the events tells anything for is marked `empty`. It
+  is offered last and not hidden, as another trigger can run this one.
+- **The map beside the triggers** (`TriggerMap`) shows what the line in hand names and what it would make (`spots.ts`). What a click
+  gives a value is the core's answer too (`ParameterChoices.clicks`), with an empty place in it for what is clicked.
 - **The icon of a category of functions is World Editor's picture drawn anew** (`CategoryIcon.svelte`), or the picture itself for
   one that is not drawn.
-- **The inspector has one parameter**, or the variable selected (`TriggersInspector.svelte`). `TriggerEditor.parameter` is the one
-  that is open with those around it. When an undo takes the function away that it was one of, it is the one around it.
+- **A variable's values are in a panel under its card** (`VariableButton.svelte`). What it starts with is in its box as text (`typed`)
+  and goes back as the file has it (`initial`) with every other change.
 - **A change that would hold the map's script back is asked about** first (`controls/Emptied.svelte`): a delete, and a variable's other type.
   The core says which triggers it would leave without a value (`emptiedByDelete`, `emptiedBySetVariable`).
-- **A function that is dragged**, from a card or from the shelf, goes to the innermost place that takes its kind
-  (`drag.svelte.ts`).
+- **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`). The room between two functions
+  is theirs, half of it each, so none is let go between them.
 - **A script on a card is in CodeMirror** (`ScriptBox.svelte`), not in Monaco, which puts a click in the wrong place when CSS
-  scales it. JASS has a parser of the page's own there (`jass.ts`).
+  scales it. JASS has a parser of the page's own there (`jass.ts`). Its own undo starts anew when another text comes from the map.
 
 ## The files' page
 
@@ -435,6 +484,13 @@ condition that shows in `Condition`.
   can have. `Condition.asked` is the one that shows. A click on a word opens its parameter, and Esc goes back out of it.
 - **A new AI is in the map,** and so is what is added to it from a file. "General" says what the script of one is, and what starts it.
 - **The list of AIs is asked for again** when a file is opened or closed too, which is no change of the map (`AiFiles.opened`).
+- **An AI has a number of the page's own** (`AiNumbers`), as its path, which is its id for the core, changes with an edit, an undo or a move
+  on the Files page. When one path is gone from the list and one is new, that is the same AI. What the page keeps goes by the number:
+  which AI is open, and the places for back and forward. When the one that is open goes, the one before it shows, with its first part.
+- **What is selected is of one list of one AI** (`Selected.spot`), and goes along with its lines when an undo or a redo moves them
+  (`selection.ts`). Lines have no ids: they are told apart by what is in them.
+- **One thing at a time is done to the lines** (`Lines.#inTurn`), as their places are right only once the last edit shows. A line that is
+  added waits for the one before it. A move does not wait, it is left out: so a key held down goes on when the last step shows.
 
 ## The script editor
 
@@ -446,8 +502,11 @@ first one opens, as Monaco is most of the page's size.
 - **All the packages `@codingame/monaco-vscode-…` have one version**, the one that `monaco-languageclient` asks for, and
   `vscode` is another name for one of them. Move them together.
 - **A document is a file** in VS Code's file system, which is in memory. A model made in another way is disposed by VS Code.
-- **What was sent shows until the map has it** (`ScriptEditor.text`). The map's own text is an older one until then, and to put
-  that in the document would move the caret and take the letters typed since.
+  VS Code keeps the undo of one that is closed for the next one at its path, so another map's scripts are in another folder.
+- **What was sent shows until the map has it** (`ScriptEditor.newest`), here and on the script's card alike, as both send through
+  `ScriptEditor.send`. The map's own text is an older one until then, and to put that in the document would move the caret and take
+  the letters typed since. An answer has the new text when it was asked for after that was sent (`FromMap.isAfter`).
+- **Enter takes no word that is offered** (`acceptSuggestionOnEnter`): a line of JASS or Lua mostly ends in one. Tab does.
 
 ## The console
 
@@ -464,15 +523,20 @@ terminal. A shell is run by the core, and has a screen, which is xterm.js's and 
 
 ## What is typed
 
-A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). A save, opening
+A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). A save, an undo, opening
 another map, going to another page, a press on the map and choosing another thing call `sendTyped` first, so nothing typed is
 lost, or goes to what is chosen next. The arrows beside a number leave the focus where it is, so a `NumberBox` that they changed
 sends once anything else is pressed. An editor of code registers itself with `typedText`, which also sends when it is left, and
 the box of a new name in a tree with `renameBox` (`RenameInput`). What a box sends has to reach the core at once, with nothing
 awaited before it: the save is sent right after.
 
+A value that is refused stays in its box, with the reason under it. An object's field can be off the page by then, or go with the
+refused value in it, as when another object is picked: the status bar says the reason then (`fields/refusals.svelte.ts`). So it does
+for a value of a trigger, a variable or an AI's condition.
+
 A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
 the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.
+The first level and the last are always drawn too, as Tab goes from one row's last to the next one's first.
 
 ## Icons
 

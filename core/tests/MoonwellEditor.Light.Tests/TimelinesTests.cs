@@ -59,6 +59,26 @@ public sealed class TimelinesTests
     }
 
     [Fact]
+    public void A_curved_way_of_the_sun_stays_the_same_when_a_point_is_added()
+    {
+        var model = LightDay.Read(Fixtures.Bytes("we-lights/classic.mdl"))!;
+        var turn = model.Lights[0].Rotation;
+
+        // East, north, west, south and back, with the tangents that make the way smooth.
+        float[][] ways = [[0, 0.6247f, 0, 0.7809f], [-0.2873f, 0, 0, 0.9578f], [0, -0.6247f, 0, 0.7809f], [0.2873f, 0, 0, 0.9578f]];
+        float[][] tangents = [[0, 0.8425f, 0, 0.5387f], [-0.4024f, 0, 0, 0.9155f], [0, -0.8425f, 0, 0.5387f], [0.4024f, 0, 0, 0.9155f]];
+        turn.SetTrack(new LightTrack(LightInterpolation.Hermite, null,
+            [.. Enumerable.Range(0, 5).Select(at => new LightKey(333 + (at * 15000), ways[at % 4], tangents[at % 4], tangents[at % 4]))]));
+        double[] Heights() =>
+            [.. Quarters.Select(hour => Math.Asin(DayLights.TowardOf(LightDay.At(turn, LightDay.TimeAt(model, hour))!)[2]) * 180 / Math.PI)];
+        var before = Heights();
+
+        Timelines.Add(model, turn, 3, [0, 0, 0, 1]);
+
+        Assert.All(before.Zip(Heights()), pair => Assert.Equal(pair.First, pair.Second, 0.5));
+    }
+
+    [Fact]
     public void A_point_with_another_value_has_straight_lines_to_it_also_in_a_light_with_tangents()
     {
         var (model, color) = Color("we-lights/classic.mdl");

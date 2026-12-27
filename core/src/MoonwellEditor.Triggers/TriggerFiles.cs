@@ -57,6 +57,10 @@ internal sealed class TriggerFiles
         {
             Number();
         }
+        else
+        {
+            NumberTwins();
+        }
 
         var state = new TriggerState
         {
@@ -76,13 +80,13 @@ internal sealed class TriggerFiles
     }
 
     /// <summary><c>war3map.wtg</c> for a state.</summary>
-    public byte[] Triggers(TriggerState state) => Bytes(writer => writer.Write(new MapTriggers(_triggers.FormatVersion, _triggers.SubVersion)
-    {
-        GameVersion = _triggers.GameVersion,
-        Variables = [.. state.Variables],
-        TriggerItems = [.. state.Items],
-        TriggerItemCounts = new Dictionary<TriggerItemType, int>(state.Counts),
-    }));
+    public byte[] Triggers(TriggerState state) => Triggers(state.Variables, state.Items, state.Counts);
+
+    /// <summary>
+    /// <c>war3map.wtg</c> for what was read. Only before <see cref="State"/> is asked for, which gives items other ids where a file needs
+    /// that.
+    /// </summary>
+    public byte[] Triggers() => Triggers(_triggers.Variables, _triggers.TriggerItems, _triggers.TriggerItemCounts);
 
     /// <summary><c>war3map.wct</c> for a state.</summary>
     public byte[] CustomText(TriggerState state) =>
@@ -108,6 +112,16 @@ internal sealed class TriggerFiles
                 TriggerItems = [each.Item],
             }));
     }
+
+    private byte[] Triggers(
+        IEnumerable<VariableDefinition> variables, IEnumerable<TriggerItem> items, IReadOnlyDictionary<TriggerItemType, int> counts) =>
+        Bytes(writer => writer.Write(new MapTriggers(_triggers.FormatVersion, _triggers.SubVersion)
+        {
+            GameVersion = _triggers.GameVersion,
+            Variables = [.. variables],
+            TriggerItems = [.. items],
+            TriggerItemCounts = new Dictionary<TriggerItemType, int>(counts),
+        }));
 
     private static MapCustomTextTriggers NewCustomText() =>
         new(MapCustomTextTriggersFormatVersion.v1, MapCustomTextTriggersSubVersion.v4)
@@ -137,6 +151,40 @@ internal sealed class TriggerFiles
         }
 
         _triggers.TriggerItems.Insert(0, NewRoot());
+    }
+
+    // Everything goes by the ids, so an item whose id another one before it has gets a free one. World Editor never writes such a file.
+    // It is in the tree's order, so what is in a category comes after it, and is in the nearest one before it that has the id.
+    private void NumberTwins()
+    {
+        var items = _triggers.TriggerItems;
+        var ids = new HashSet<int>();
+        var categories = new Dictionary<int, int>();
+        var variables = _triggers.Variables.ToList();
+        foreach (var item in items.Where(item => item is not DeletedTriggerItem))
+        {
+            var (id, parent) = (item.Id, item.ParentId);
+            var variable = item is TriggerVariableDefinition ? variables.Find(each => each.Id == id && each.Name == item.Name) : null;
+            item.ParentId = categories.GetValueOrDefault(parent, parent);
+            if (!ids.Add(id))
+            {
+                item.Id = ItemIds.Free(item.Type, items);
+                ids.Add(item.Id);
+            }
+
+            if (item is TriggerCategoryDefinition)
+            {
+                categories[id] = item.Id;
+            }
+            else if (variable != null)
+            {
+                variables.Remove(variable);
+                if ((item.Id, item.ParentId) != (id, parent))
+                {
+                    (variable.Id, variable.ParentId) = (item.Id, item.ParentId);
+                }
+            }
+        }
     }
 
     // The file has how many items of each type there ever were, and War3Net makes one for each that is not in it: a damaged number
@@ -194,6 +242,8 @@ internal sealed class FileReader(Stream file) : BinaryReader(file)
 /// <summary>The ids of the tree's items: the item's type in the highest byte, then a number of its own.</summary>
 internal static class ItemIds
 {
+    private const int Number = 0xFFFFFF;
+
     /// <summary>The id of an item.</summary>
     public static int Of(TriggerItemType type, int number) => ((int)Enum.Parse<TriggerItemTypeId>(type.ToString()) << 24) | number;
 
@@ -203,8 +253,18 @@ internal static class ItemIds
     /// </summary>
     public static int Free(TriggerItemType type, IEnumerable<TriggerItem> items)
     {
-        const int Number = 0xFFFFFF;
         var used = items.Where(item => item.Type == type).Select(item => item.Id & Number).ToHashSet();
         return Of(type, Enumerable.Range(0, Number).First(number => !used.Contains(number)));
+    }
+
+    /// <summary>
+    /// What a file has for an item that was deleted. In World Editor's files the numbers of the items there are and of those deleted
+    /// leave none out (500 maps, 2026-12-27).
+    /// </summary>
+    public static TriggerItem Deleted(TriggerItem item)
+    {
+        // War3Net makes one only from a file.
+        using var reader = new BinaryReader(new MemoryStream(BitConverter.GetBytes(item.Id & Number)));
+        return reader.ReadDeletedTriggerItem(item.Type, null!, MapTriggersFormatVersion.v7, MapTriggersSubVersion.v4);
     }
 }

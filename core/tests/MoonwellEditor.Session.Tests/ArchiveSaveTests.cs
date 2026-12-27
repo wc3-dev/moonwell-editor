@@ -44,6 +44,29 @@ public sealed class ArchiveSaveTests
     }
 
     [Fact]
+    public void A_refused_save_of_a_read_only_map_leaves_no_backup()
+    {
+        using var files = TempMap.OfArchive();
+        var map = TextMap.Open(files, Units);
+        map.Text(Units).Set("one");
+        File.SetAttributes(files.Map, FileAttributes.ReadOnly);
+        try
+        {
+            Assert.Equal(MapError.MapFile, TextMap.Refused(() => map.Save()));
+
+            Assert.Empty(Directory.GetDirectories(files.Map + ".backup"));
+        }
+        finally
+        {
+            // Or the folder of the test could not be deleted.
+            foreach (var file in Directory.GetFiles(files.Root, "*", SearchOption.AllDirectories))
+            {
+                File.SetAttributes(file, FileAttributes.Normal);
+            }
+        }
+    }
+
+    [Fact]
     public void An_archive_with_the_same_files_is_not_changed_on_disk()
     {
         using var files = TempMap.OfArchive();

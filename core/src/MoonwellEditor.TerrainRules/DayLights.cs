@@ -70,6 +70,9 @@ public static class DayLights
     /// <summary>The hour World Editor shows a map at, which its data calls Noon.</summary>
     public const float Noon = 12;
 
+    /// <summary>World Editor's data, which name the lights.</summary>
+    public const string DataFile = "UI/WorldEditData.txt";
+
     // From when to when the game has day: its units sleep and see less far outside it.
     private const float Dawn = 6;
     private const float Dusk = 18;
@@ -135,6 +138,10 @@ public static class DayLights
     /// <summary>The model of a tileset's light in a graphics mode; null without its files.</summary>
     public static byte[]? Stock(string tileset, LightKind kind, IGameFiles files, GraphicsMode mode) =>
         Stock(DataIn(files, mode), tileset, kind, files, mode);
+
+    /// <summary>The path of that model; null when the data name none.</summary>
+    public static string? StockPath(string tileset, LightKind kind, IGameFiles files, GraphicsMode mode) =>
+        Entry(DataIn(files, mode), SectionOf(kind), tileset);
 
     /// <summary>
     /// The game's different lights, each a pair for the terrain and the units: its name, which the game's files give it, and the
@@ -209,7 +216,7 @@ public static class DayLights
     private static string SectionOf(LightKind kind) => kind == LightKind.Terrain ? "TerrainLights" : "UnitLights";
 
     private static string DataIn(IGameFiles files, GraphicsMode mode) =>
-        files.File("UI/WorldEditData.txt", mode) is { } data ? Encoding.UTF8.GetString(data) : "";
+        files.File(DataFile, mode) is { } data ? Encoding.UTF8.GetString(data) : "";
 
     private static string? Entry(string data, string section, string key) => GameText.Entry(data, section, key)?.Trim('"');
 

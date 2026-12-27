@@ -38,7 +38,15 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
     /// <inheritdoc/>
     public override IReadOnlyList<Type> Rules => [typeof(ImportRules)];
 
-    private ImportsPart Part => map.Need().Part<ImportsPart>();
+    private ImportsPart Part
+    {
+        get
+        {
+            var part = map.Need().Part<ImportsPart>();
+            part.ReadAgain();
+            return part;
+        }
+    }
 
     private FileUsers Users => _users?.Map == map.Need() ? _users : _users = new FileUsers(map.Need());
 
@@ -87,12 +95,17 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         }
 
         var number = args.Upload ?? ++_lastUpload;
-        if (!_uploads.TryGetValue(number, out var parts))
+        if (args.Upload == null)
         {
-            _uploads[number] = parts = [];
+            _uploads[number] = [];
+        }
+        else if (!_uploads.ContainsKey(number))
+        {
+            // The pieces before it went with another map. What is left is not the file.
+            throw new RefusedException(ImportsError.Disk, Texts.Get("imports.notWhole"));
         }
 
-        parts.Add(Part.Keep(args.Bytes));
+        _uploads[number].Add(Part.Keep(args.Bytes));
         return number;
     }
 
@@ -160,11 +173,11 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         Edit((part, edit) => part.Move(edit, paths));
 
         // Another file can have the name still.
-        var names = Part.Files.Keys.Select(path => FilePaths.Key(ImportPath.Of(path).Name, null)).ToHashSet(StringComparer.Ordinal);
+        var names = ImportsPart.NamesIn(Part.Files);
         var left = paths.Keys.Select(path => ImportPath.Of(ImportPath.Normal(path)).Name)
             .Where(name => !names.Contains(FilePaths.Key(name, null)))
             .Distinct(StringComparer.OrdinalIgnoreCase);
-        return new MovedImports([.. paths.Values], [.. left.SelectMany(Users.Of)]);
+        return new MovedImports([.. paths.Values], [.. left.SelectMany(Users.OfPath)]);
     }
 
     // Null when the user did not say where to.
@@ -174,7 +187,7 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         var files = args.Paths.Select(part.Need).ToList();
         if (files is [var only] && args.Folder == null)
         {
-            var bytes = ImportsPart.Read(only) ?? throw new RefusedException(ImportsError.NoFile, Texts.Get("imports.noFile", ("path", only.Path)));
+            var bytes = part.Read(only) ?? throw new RefusedException(ImportsError.NoFile, Texts.Get("imports.noFile", ("path", only.Path)));
             var name = only.Path[(only.Path.LastIndexOf('\\') + 1)..];
             if ((args.File ?? Window.AskNewFile(
                 Texts.Get("choose.export"), Path.GetFileNameWithoutExtension(name), [Path.GetExtension(name)])) is not { } file)
@@ -194,7 +207,7 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         var left = new List<LeftImport>();
         foreach (var file in files)
         {
-            var problem = ImportsPart.Read(file) is { } bytes
+            var problem = part.Read(file) is { } bytes
                 ? DiskFiles.Write(folder, file.Path, bytes)
                 : Texts.Get("imports.noFile", ("path", file.Path));
             if (problem != null)
@@ -363,7 +376,10 @@ public sealed record ImportedFile(string Path, string Name, ImportMode Mode, boo
     internal static ImportedFile Of(Import file, long? size)
     {
         var place = ImportPath.Of(file.Path);
-        return new ImportedFile(file.Path, place.Name, place.Mode, place.Teen, place.Locale, KindOf(file.Path), size);
+
+        // A path can have it in other letters.
+        var locale = ImportRules.Locales.FirstOrDefault(each => each.Equals(place.Locale, StringComparison.OrdinalIgnoreCase)) ?? place.Locale;
+        return new ImportedFile(file.Path, place.Name, place.Mode, place.Teen, locale, KindOf(file.Path), size);
     }
 
     internal static ImportKind KindOf(string path) => System.IO.Path.GetExtension(path).ToLowerInvariant() switch

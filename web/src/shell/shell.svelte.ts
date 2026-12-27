@@ -20,7 +20,7 @@ import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
 import { History } from "./history.svelte.ts";
 import { keysOf } from "./hotkeys.ts";
-import { shownKey } from "./keys.ts";
+import { keysOfPress, shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
 import { isSamePath, Recent } from "./recent.svelte.ts";
@@ -34,7 +34,9 @@ export type Shown = "settings" | "hotkeys" | "about" | "alpha" | "palette" | "ne
  * messages in the status bar. The subjects plug into it (`Subject`), and it knows none of them by name.
  */
 export class EditorShell implements Shell {
-  readonly game = new GameData();
+  readonly game = new GameData((folder, error) =>
+    this.say(t("notice.gameFailed", { folder, error }), { warn: true }),
+  );
   readonly history = new History();
   readonly session: Session;
   readonly frame: Frame;
@@ -51,6 +53,7 @@ export class EditorShell implements Shell {
   problem = $state("");
   /** The commands that count on every page. */
   readonly commands: Command[];
+  readonly #ofPages: ReadonlySet<Command>;
   // The map the program was started with comes before any the user picks.
   #started = $state(false);
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,8 +65,8 @@ export class EditorShell implements Shell {
   constructor(subjects: (shell: Shell) => Subject[], console?: (shell: Shell) => Console) {
     this.session = new Session(
       this.say,
-      () => {
-        this.history.clear();
+      (another) => {
+        if (another) this.history.clear();
         this.recent.opened(this.map?.info);
       },
       () => Promise.all(this.subjects.map(({ beforeSave }) => beforeSave?.())),
@@ -72,6 +75,9 @@ export class EditorShell implements Shell {
     this.subjects = subjects(this);
     this.current = this.subjects[0];
     this.console = console?.(this) ?? null;
+    this.#ofPages = new Set(
+      this.subjects.flatMap(({ commands, everywhere = [] }) => [...commands, ...everywhere]),
+    );
     this.commands = [
       ...ownCommands(this),
       ...this.subjects.flatMap(({ everywhere }) => everywhere ?? []),
@@ -101,6 +107,10 @@ export class EditorShell implements Shell {
 
   get map() {
     return this.session.map;
+  }
+
+  get opening(): boolean {
+    return this.session.opening;
   }
 
   /** The page that shows; null while no map is open, or the game's data is not there to show it with. */
@@ -187,19 +197,8 @@ export class EditorShell implements Shell {
     this.areas.unfold(area);
   };
 
-  get pick(): Shell["pick"] {
-    const asked = this.subjects.find((subject) => subject.pick);
-    if (!asked) return null;
-    return async (what) => {
-      const asking = this.current;
-      this.#go(asked);
-      try {
-        return (await asked.pick?.(what)) ?? null;
-      } finally {
-        // The user may have gone to another page instead.
-        if (this.current === asked) this.#go(asking);
-      }
-    };
+  get mapBeside(): Shell["mapBeside"] {
+    return this.subjects.find((subject) => subject.mapBeside)?.mapBeside ?? null;
   }
 
   get showObject(): Shell["showObject"] {
@@ -267,11 +266,12 @@ export class EditorShell implements Shell {
   /** What a menu has on the page that shows, by its groups. */
   menuOf(menu: MenuName): MenuItem[] {
     const groups = new Map<number, MenuItem[]>();
-    for (const { id, menu: place, name, ready, run } of this.#here) {
+    for (const command of this.#here) {
+      const { id, menu: place, name, run } = command;
       const [of, group] = place?.split(".") ?? [];
       if (of !== menu) continue;
       const items = groups.get(Number(group)) ?? [];
-      items.push({ name, note: this.keyOf(id), off: ready?.() === false, run });
+      items.push({ name, note: this.keyOf(id), off: !this.canRun(command), run });
       groups.set(Number(group), items);
     }
     if (menu === "file") groups.set(3, this.#recentMaps());
@@ -298,10 +298,23 @@ export class EditorShell implements Shell {
     return inOrder(this.#here).find((command) => keysOf(command).includes(key));
   }
 
+  hasKey(press: KeyboardEvent): boolean {
+    return keysOfPress(press).some((key) => {
+      const command = this.commandOf(key);
+      return command !== undefined && this.canRun(command);
+    });
+  }
+
+  /** Whether a command has something to do now. Those of the pages have nothing while another map opens. */
+  canRun(command: Command): boolean {
+    if (this.opening && this.#ofPages.has(command)) return false;
+    return command.ready?.() ?? true;
+  }
+
   /** What the command palette offers: everything that can run now. */
   offers(): Command[] {
     return inOrder(this.#here).filter(
-      ({ id, ready }) => id !== "commandPalette" && (ready?.() ?? true),
+      (command) => command.id !== "commandPalette" && this.canRun(command),
     );
   }
 

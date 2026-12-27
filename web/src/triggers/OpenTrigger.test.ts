@@ -5,22 +5,25 @@ import type { CardView } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
 import type { Place } from "../controls/index.ts";
 import { sendTyped } from "../controls/index.ts";
-import { showPage } from "../controls/testing.ts";
 import { itemOf } from "../scripts/testing.ts";
 import {
   blockOf,
   cardNamed,
   cardOf,
+  catalogOf,
   drag,
+  entryOf,
   functionOf,
   items,
   parameterOf,
   pickFromMenu,
   rowOf,
   showCards,
+  showPanels,
   spell,
 } from "./testing.ts";
 
+showPanels();
 const scrolled = vi.fn();
 
 beforeEach(() => {
@@ -48,6 +51,7 @@ const next = cardOf(8, "Next", { actions: [functionOf("0", "Do Nothing")] });
 /** The page on the grid with two triggers and a script, the first of them selected in the tree. */
 async function showThem(cards: CardView[] = [start, next, spell]) {
   const page = await showCards({
+    catalog: () => answered(catalogOf(entryOf("KillUnit", { often: 0 }))),
     cards: ({ category }: { category: number }) => answered(category === 1 ? cards : []),
   });
   page.map.tree = {
@@ -114,27 +118,15 @@ describe("a trigger has the whole stage", () => {
     await opened("Start");
   });
 
-  it("until Esc, which first lets go of the place asked for on the shelf", async () => {
+  it("until Esc, which first lets go of the line that is written", async () => {
     await showOpened();
     await fireEvent.click(list("Conditions").getByRole("button", { name: "New Condition" }));
-    await fireEvent.keyDown(window, { key: "Escape" });
+    await fireEvent.keyDown(await screen.findByRole("combobox"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("combobox")).toBeNull());
     expect(grid()).toBeNull();
     await fireEvent.keyDown(window, { key: "Escape" });
     expect(grid()).not.toBeNull();
     expect((await rowOf("Start")).getAttribute("aria-selected")).toBe("true");
-  });
-
-  it("until Esc too where the shelf is folded away", async () => {
-    const { subject } = await showOpened();
-    await fireEvent.click(list("Conditions").getByRole("button", { name: "New Condition" }));
-    cleanup();
-    const { shelf: _, ...folded } = subject.page;
-    showPage(folded);
-    await opened("Start");
-    await fireEvent.keyDown(window, { key: "Escape" });
-    expect(grid()).toBeNull();
-    await fireEvent.keyDown(window, { key: "Escape" });
-    expect(grid()).not.toBeNull();
   });
 
   it("and another one that is selected gets it, but for anything else the grid is back", async () => {
@@ -172,6 +164,45 @@ describe("a trigger has the whole stage", () => {
   });
 });
 
+describe("a place that has gone", () => {
+  /** The next trigger opened from its category, what deletes it, and the places visited, each with whether it is there. */
+  async function showNext() {
+    const { map } = await showThem();
+    const visit = vi.spyOn(map.shell, "visit");
+    await fireEvent.click(await rowOf("Setup"));
+    await fireEvent.dblClick(await rowOf("Next"));
+    await opened("Next");
+    const deleted = async () => {
+      map.change({ items });
+      await waitFor(() => expect(screen.queryByRole("treeitem", { name: "Next" })).toBeNull());
+    };
+    const visited = () => visit.mock.calls.map(([place]) => [place.name(), place.there?.()]);
+    return { visited, deleted };
+  }
+
+  it("says so, for back to pass it", async () => {
+    const { visited, deleted } = await showNext();
+    await fireEvent.click(await rowOf("Other"));
+    await deleted();
+    expect(visited().slice(-3)).toEqual([
+      ["Setup", true],
+      ["Next", false],
+      ["Other", true],
+    ]);
+  });
+
+  it("is left for what was around it, which is a place too", async () => {
+    const { visited, deleted } = await showNext();
+    await deleted();
+    expect((await rowOf("Setup")).getAttribute("aria-selected")).toBe("true");
+    expect(visited().slice(-3)).toEqual([
+      ["Setup", true],
+      ["Next", false],
+      ["Setup", true],
+    ]);
+  });
+});
+
 describe("the trigger opened", () => {
   it("has switches, and a comment that is sent for it though another is selected", async () => {
     const { map } = await showOpened();
@@ -197,20 +228,18 @@ describe("the trigger opened", () => {
     await waitFor(() => expect(map.asked("rename")).toEqual([{ id: 2, name: "Begin" }]));
   });
 
-  it("opens a value in the inspector", async () => {
+  it("opens a value in its line", async () => {
     await showOpened();
-    const word = list("Actions").getByRole("button", { name: "Unit" });
-    await fireEvent.click(word);
-    expect(word.getAttribute("aria-pressed")).toBe("true");
+    await fireEvent.click(list("Actions").getByRole("button", { name: "Unit" }));
+    await list("Actions").findByRole("combobox", { name: "Unit" });
     expect(grid()).toBeNull();
   });
 
-  it("asks on the shelf for another function after a double click on a line", async () => {
+  it("asks for another function in place of a line that is double clicked", async () => {
     await showOpened();
-    await fireEvent.dblClick(list("Actions").getByRole("button", { name: "Unit" }));
-    expect(screen.queryByText(/^In place of/)).toBeNull();
     await fireEvent.dblClick(list("Actions").getByText("Create Unit", { exact: false }));
-    await screen.findByText("In place of Start › Create Unit");
+    await list("Actions").findByRole("combobox", { name: "Change function" });
+    expect(list("Actions").queryByRole("group", { name: "Create Unit" })).toBeNull();
   });
 
   it("closes a block, as it is on the card then", async () => {
@@ -252,9 +281,60 @@ describe("the trigger opened", () => {
     await fireEvent.dblClick(await rowOf("Start"));
     await opened("Start");
     scrolled.mockClear();
-    await fireEvent.dblClick(await screen.findByRole("option", { name: /Kill Unit/ }));
-    await waitFor(() => expect(scrolled).toHaveBeenCalled());
-    const line = scrolled.mock.contexts.at(-1) as HTMLElement;
-    expect(line.getAttribute("aria-label")).toBe("Kill Unit");
+    await fireEvent.click(
+      list("Actions").getAllByRole("button", { name: "New Action" }).at(-1) as Element,
+    );
+    await fireEvent.click(await screen.findByRole("option", { name: "KillUnit" }));
+    const names = () =>
+      scrolled.mock.contexts.map((each) => (each as Element).getAttribute("aria-label"));
+    await waitFor(() => expect(names()).toContain("Kill Unit"));
+  });
+});
+
+describe("the keys in the trigger opened", () => {
+  const lines = () => screen.getByRole("group", { name: "Lines" });
+  const press = (key: string, more = {}) => fireEvent.keyDown(lines(), { key, ...more });
+  const box = () => screen.findByRole<HTMLInputElement>("combobox");
+  /** Goes down to a line, by its place. */
+  const goTo = async (at: number) => {
+    for (let index = 0; index <= at; index++) await press("ArrowDown");
+  };
+
+  it("go along its lines, and Tab into the values of one, or of the next that has some", async () => {
+    await showOpened();
+    await goTo(0);
+    await press("Tab");
+    expect((await box()).getAttribute("aria-label")).toBe("Unit");
+    await fireEvent.keyDown(await box(), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(lines()));
+  });
+
+  it("begin a line under one with Enter, or with what is typed, which is in it", async () => {
+    const { map } = await showOpened();
+    await goTo(1);
+    await press("Enter");
+    expect((await box()).value).toBe("");
+    await fireEvent.keyDown(await box(), { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(lines()));
+    await press("k");
+    expect((await box()).value).toBe("k");
+    // It may change the line, or be a new one after it.
+    const place = { parent: null, branch: 0, before: "1" };
+    await waitFor(() =>
+      expect(map.asked("meanings").at(-1)).toMatchObject({ line: "k", changes: "0", place }),
+    );
+  });
+
+  it("move a line with Alt within its list, and delete it", async () => {
+    const { map } = await showOpened();
+    await goTo(1);
+    await press("ArrowUp", { altKey: true });
+    await press("ArrowDown", { altKey: true });
+    const place = { parent: null, branch: 0 };
+    await waitFor(() =>
+      expect(map.asked("moveFunction")).toEqual([{ trigger: 2, path: "0", target: 2, place }]),
+    );
+    await press("Delete");
+    await waitFor(() => expect(map.asked("deleteFunction")).toEqual([{ trigger: 2, path: "0" }]));
   });
 });

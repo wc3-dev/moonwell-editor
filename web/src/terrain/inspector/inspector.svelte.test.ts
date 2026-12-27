@@ -171,9 +171,16 @@ describe("the values of several regions", () => {
     expect(inspector().getByText("2 regions")).toBeTruthy();
     expect(inspector().queryByRole("textbox", { name: "Name" })).toBeNull();
     expect(inspector().getByText("Different ones")).toBeTruthy();
+    const color = inspector().getByRole("button", { name: "Colour" });
+    color.focus();
     await press("Colour");
-    await fireEvent.click(await screen.findByRole("button", { name: "Set" }));
+    const set = await screen.findByRole("button", { name: "Set" });
+    await waitFor(() =>
+      expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true),
+    );
+    await fireEvent.click(set);
     await waitFor(() => expect(desk.sent).toHaveLength(1));
+    expect(document.activeElement).toBe(color);
     expect(desk.sent[0]).toEqual(["setRegions", { numbers: [1, 2], color: 0x8080ff }]);
   });
 });

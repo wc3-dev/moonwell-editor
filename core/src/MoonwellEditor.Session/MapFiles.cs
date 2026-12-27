@@ -41,17 +41,25 @@ internal sealed class MapFiles(IMapStore store)
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
     public FileRead Now(string name) => _held.GetValueOrDefault(name) ?? FromDisk(name);
 
-    /// <summary>Several files at once (see <see cref="Now"/>), by their names.</summary>
-    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: one cannot be read.</exception>
+    /// <summary>
+    /// Several files at once (see <see cref="Now"/>), by their names. A damaged one of an archive is among them without its bytes
+    /// (<see cref="FileRead.Damaged"/>). One of a folder that cannot be read, as another program has it, is not.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: the map cannot be read.</exception>
     public IReadOnlyDictionary<string, FileRead> NowAll(IReadOnlyCollection<string> names) => OnDisk(() =>
     {
         var stamps = names.ToDictionary(name => name, store.Stamp, StringComparer.OrdinalIgnoreCase);
-        var read = store.ReadAll(names);
-        return stamps.ToDictionary(
+        var read = store.ReadReadable(names);
+        return stamps.Where(file => store.IsArchive || read.ContainsKey(file.Key) || _held.ContainsKey(file.Key)).ToDictionary(
             file => file.Key,
-            file => _held.GetValueOrDefault(file.Key) ?? new FileRead(read[file.Key], file.Value),
+            file => _held.GetValueOrDefault(file.Key)
+                ?? new FileRead(read.GetValueOrDefault(file.Key), file.Value) { Damaged = !read.ContainsKey(file.Key) },
             StringComparer.OrdinalIgnoreCase);
     });
+
+    /// <summary>The names of the files that the map has on disk now.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public IEnumerable<string> Names() => OnDisk(store.Sizes).Keys;
 
     /// <summary>
     /// Refuses a save when a file held changed on disk since it was read or last saved. One written again with the same bytes,
@@ -180,7 +188,13 @@ internal sealed class MapFiles(IMapStore store)
         // Every file of an archive has the archive's stamp, and RefuseChanged found it to be the held files'.
         var stamp = _held.Values.FirstOrDefault()?.Stamp ?? changes[0].Before.Stamp;
         var map = store.Path;
-        var backup = Backups.Make(map, folder => File.Copy(map, Path.Combine(folder, Path.GetFileName(map) + ".bak")));
+        var backup = Backups.Make(map, folder =>
+        {
+            // A copy is read-only when the map is, and could not be deleted then.
+            var copy = Path.Combine(folder, Path.GetFileName(map) + ".bak");
+            File.Copy(map, copy);
+            File.SetAttributes(copy, FileAttributes.Normal);
+        });
         var note = "";
         try
         {
@@ -264,7 +278,11 @@ internal sealed class MapFiles(IMapStore store)
 /// <summary>A map's file as it was read.</summary>
 /// <param name="Bytes">Its bytes; null when the map had none.</param>
 /// <param name="Stamp">Its <see cref="IMapStore.Stamp"/> before it was read.</param>
-internal sealed record FileRead(byte[]? Bytes, string Stamp);
+internal sealed record FileRead(byte[]? Bytes, string Stamp)
+{
+    /// <summary>Whether it is in the archive and cannot be unpacked. A save can still replace it or take it away.</summary>
+    public bool Damaged { get; init; }
+}
 
 /// <summary>A file a save writes or takes away.</summary>
 /// <param name="Name">Its name.</param>

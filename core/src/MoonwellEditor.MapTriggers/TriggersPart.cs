@@ -8,6 +8,7 @@ using MoonwellEditor.Files.Sounds;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Session;
 using MoonwellEditor.Triggers;
+using War3Net.Build.Audio;
 using War3Net.Build.Extensions;
 using War3Net.Build.Import;
 using War3Net.Build.Info;
@@ -28,10 +29,14 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     // The file whose names say whether a map's triggers have a name at all.
     private static readonly string[] InTriggers = [War3Net.Build.Script.MapTriggers.FileName];
 
+    // The files with the map's sounds and lights.
+    private static readonly string[] OfOthers = [MapSounds.FileName, "war3map.w3l"];
+
     private readonly SavedScript _script = new(map, game, sounds);
 
     private TriggerDocument? _document;
     private TriggerState? _saved;
+    private int _saves;
 
     /// <inheritdoc/>
     public string Name => "triggers";
@@ -121,15 +126,24 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         : new TriggerUses([], []);
 
     /// <summary>
-    /// What of the triggers names a file: values, and the texts the user wrote, which do not follow it. Of a map whose triggers are
-    /// not to be had, as a protected one or a Moonwell project's, what its script names.
+    /// What of the triggers names a file: values, and the texts the user wrote, which do not follow it. Then what else the map's script
+    /// names: that of a protected map has triggers which are in no other file.
     /// </summary>
     /// <inheritdoc/>
     public IEnumerable<FileUse> FileUses()
     {
-        var texts = AnyDocument() is { Problem: null } document ? document.AllTexts() : [];
-        return texts.Any(text => text.Id != null) ? UsesIn(texts) : UsesInScript();
+        if (AnyDocument() is not { Problem: null } document)
+        {
+            return UsesInScript([]);
+        }
+
+        var saved = _script.KeepsOthers ? [] : UsesIn(TriggerDocument.TextsIn(_document == null ? document.State : _saved!));
+        return UsesIn(TriggerDocument.TextsIn(document.State)).Concat(UsesInScript(saved.Select(use => use.File)));
     }
+
+    /// <summary>A save writes the script, which names other files then.</summary>
+    /// <inheritdoc/>
+    public int FileUsesVersion => _saves;
 
     /// <inheritdoc/>
     public void FollowFiles(Edit edit, FileChanges files)
@@ -177,6 +191,16 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     {
         _script.Saved();
         _saved = _document?.State;
+        _saves++;
+    }
+
+    /// <inheritdoc/>
+    public void TakeOver(IMapPart from)
+    {
+        if (from is TriggersPart triggers)
+        {
+            _script.TakeOver(triggers._script);
+        }
     }
 
     private static T Make<T>(Edit edit, TriggerDocument document, Func<TriggerEdits, T> make)
@@ -208,7 +232,8 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
 
     private static IEnumerable<FileUse> UsesIn(IEnumerable<TriggerText> texts) =>
         from text in texts
-        from file in FileNamesIn.Text(text.Text).Concat(IsBare(text) ? [text.Text] : [])
+        from file in (IsPath(text) ? [text.Text] : Array.Empty<string>()).Concat(FileNamesIn.Text(text.Text))
+            .DistinctBy(file => FilePaths.Key(file, null))
         select new FileUse(
             text.Of switch { TriggerTextOf.Variable => FileUser.Variable, TriggerTextOf.Header => FileUser.Script, _ => FileUser.Trigger },
             file,
@@ -219,22 +244,22 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
             Follows = file == text.Text,
         };
 
-    // A value can name a file without its extension.
-    private static bool IsBare(TriggerText text) => text.Of is TriggerTextOf.Value or TriggerTextOf.Variable
-        && text.Text.AsSpan().ContainsAny('/', '\\') && !Path.HasExtension(text.Text);
+    // A value can be a path as a whole: it can have signs in it that end a name in other texts, and lack its extension.
+    private static bool IsPath(TriggerText text) =>
+        text.Of is TriggerTextOf.Value or TriggerTextOf.Variable && FileNamesIn.IsPath(text.Text);
 
-    private IEnumerable<FileUse> UsesInScript()
+    // What the script on disk names, but for what it has from the triggers, or from the map's sounds and lights as they were saved: those
+    // say so themselves, and a save writes them into it.
+    private IEnumerable<FileUse> UsesInScript(IEnumerable<string> ofTriggers)
     {
+        var told = OfOthers.SelectMany(name => FileNamesIn.Bytes(map.Store.Read(name))).Concat(ofTriggers)
+            .Select(file => FilePaths.Key(file, null))
+            .ToHashSet(StringComparer.Ordinal);
         return from name in ScriptFile.Names
                where map.Store.IsArchive || !name.Contains('\\')
-               let script = map.Store.Read(name)
-               where script != null
-               from file in FileNamesIn.Text(string.Join('\n', Encoding.Latin1.GetString(script).Split('\n').Where(IsNotOfOthers)))
+               from file in FileNamesIn.Bytes(map.Store.Read(name))
+               where !told.Contains(FilePaths.Key(file, null))
                select new FileUse(FileUser.File, file, name) { Follows = false };
-
-        // The map's sounds and lights say themselves what they name, and a save writes these lines for them.
-        static bool IsNotOfOthers(string line) =>
-            !line.Contains("SetDayNightModels(", StringComparison.Ordinal) && !line.Contains("gg_snd_", StringComparison.Ordinal);
     }
 
     // The triggers, when they were read already or are needed: to read them takes a while in a large map. Null when not, and when

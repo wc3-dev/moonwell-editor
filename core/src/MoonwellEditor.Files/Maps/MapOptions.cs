@@ -16,27 +16,37 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
 {
     private const string InfoFile = "war3map.w3i";
 
-    /// <summary>The map's option from its <c>war3map.w3i</c>; null when the map has none or it cannot be read.</summary>
-    public static MapOptions? Read(IMapStore store) =>
-        Info(store) is { } info ? Of(info.GameDataSet, info.GameDataVersion, info.MapFlags.HasFlag(MapFlags.MeleeMap)) : null;
+    // The first format of the info file that has the data version.
+    private const MapInfoFormatVersion WithDataVersion = MapInfoFormatVersion.v31;
 
     /// <summary>
-    /// The map's name as its info file writes it (a <c>TRIGSTR_n</c> for most maps) and whether it is an expansion
-    /// (Frozen Throne) map: an archive by its extension (<c>.w3x</c>, <c>.w3m</c>), a folder by its info file's format
-    /// (Reign of Chaos maps have a format below 25). Null when the info file is missing or cannot be read.
+    /// The map's option from its <c>war3map.w3i</c>; null when the map has none or it cannot be read. One from before patch 1.32 does
+    /// not say its data version: that is Frozen Throne for an expansion map, and Reign of Chaos for any other.
     /// </summary>
-    public static (string Name, bool Expansion)? Header(IMapStore store)
+    public static MapOptions? Read(IMapStore store)
     {
         if (Info(store) is not { } info)
         {
             return null;
         }
 
-        var expansion = store.IsArchive
-            ? !string.Equals(System.IO.Path.GetExtension(store.Path), ".w3m", StringComparison.OrdinalIgnoreCase)
-            : (int)info.FormatVersion >= 25;
-        return (info.MapName ?? "", expansion);
+        var version = info.FormatVersion >= WithDataVersion ? info.GameDataVersion
+            : IsExpansion(store, info) ? GameDataVersion.TFT
+            : GameDataVersion.RoC;
+        return Of(info.GameDataSet, version, info.MapFlags.HasFlag(MapFlags.MeleeMap));
     }
+
+    /// <summary>
+    /// The map's name as its info file writes it (a <c>TRIGSTR_n</c> for most maps) and whether it is an expansion
+    /// (Frozen Throne) map: an archive by its extension (<c>.w3x</c>, <c>.w3m</c>), a folder by its info file's format
+    /// (Reign of Chaos maps have a format below 25). Null when the info file is missing or cannot be read.
+    /// </summary>
+    public static (string Name, bool Expansion)? Header(IMapStore store) =>
+        Info(store) is { } info ? (info.MapName ?? "", IsExpansion(store, info)) : null;
+
+    private static bool IsExpansion(IMapStore store, MapInfo info) => store.IsArchive
+        ? !string.Equals(System.IO.Path.GetExtension(store.Path), ".w3m", StringComparison.OrdinalIgnoreCase)
+        : info.FormatVersion >= MapInfoFormatVersion.v25;
 
     private static MapInfo? Info(IMapStore store)
     {

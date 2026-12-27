@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace MoonwellEditor.Ai.Tests;
 
 /// <summary>The script of an AI, compared with what World Editor exports for it.</summary>
@@ -56,6 +58,44 @@ public sealed class AiScriptTests
         var script = AiScript.Of(NewAi.Of(AiRace.Orc, InstallAis.Catalog) with { Name = QuotedName }, InstallAis.Catalog);
 
         Assert.Contains("call SetPlayerName( ai_player, \"a \\\"b\\\" 100% c\\\\d\" )", script, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("-")]
+    [InlineData("\u2212")]
+    [InlineData("\u200E-")]
+    public void It_is_the_same_whatever_the_language_writes_before_a_negative_number(string sign)
+    {
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("en-US") { NumberFormat = { NegativeSign = sign } };
+
+            var script = AiScript.Of(NewAi.Of(AiRace.Human, NoFunctions.Catalog), NoFunctions.Catalog);
+
+            Assert.Contains("call SetBuildAll( BUILD_UNIT, 1, 'htow', -1 )", script, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Theory]
+    [InlineData('\f')]
+    [InlineData('\u0085')]
+    [InlineData('\u2028')]
+    [InlineData('\u2029')]
+    public void A_name_stays_on_its_line(char odd)
+    {
+        var ai = NewAi.Of(AiRace.Human, NoFunctions.Catalog);
+        var name = $"Rush{odd}early";
+
+        var script = AiScript.Of(AiEdits.GroupName(AiEdits.Name(ai, name), 0, name), NoFunctions.Catalog);
+
+        Assert.Contains($"// {name}\r\n", script, StringComparison.Ordinal);
+        Assert.Contains($"call SetPlayerName( ai_player, \"{name}\" )\r\n", script, StringComparison.Ordinal);
+        Assert.Contains($"// Attack Group #1: {name}\r\n", script, StringComparison.Ordinal);
     }
 
     // The World Editor of those days wrote when it made the script, and one line was added by hand.

@@ -19,7 +19,8 @@ public sealed record FunctionCategory(string Key, string Title, string Icon, boo
 /// <param name="Base">The type of the script it is made of (<c>integer</c>); null when it is one itself.</param>
 /// <param name="AsBase">Whether a parameter of it takes what gives its base type too, as World Editor's String does.</param>
 /// <param name="Default">What a variable of it starts with in the script when the map gives no value; null for nothing.</param>
-internal sealed record CatalogType(string Key, string Title, bool Variable, string? Base, bool AsBase, string? Default)
+/// <param name="OfFiles">Whether its values are the paths of files, which can be the map's own beside those that have a name.</param>
+internal sealed record CatalogType(string Key, string Title, bool Variable, string? Base, bool AsBase, string? Default, bool OfFiles)
 {
     /// <summary>Its type in the script.</summary>
     public string Script => Base ?? Key;
@@ -45,6 +46,7 @@ internal sealed record CatalogPreset(string Key, string Type, string Title, stri
 /// <param name="ScriptName">Its name in the script.</param>
 /// <param name="Hint">World Editor's hint; empty for none.</param>
 /// <param name="Offered">Whether the user can choose it; a file can have it all the same.</param>
+/// <param name="Limits">The least and the most that each argument can be; null for no such. There may be fewer than arguments.</param>
 internal sealed record CatalogFunction(
     string Name,
     FunctionKind Kind,
@@ -57,8 +59,12 @@ internal sealed record CatalogFunction(
     bool InEvents,
     string ScriptName,
     string Hint,
-    bool Offered)
+    bool Offered,
+    IReadOnlyList<(double? Least, double? Most)> Limits)
 {
     /// <summary>Its name in a list of all categories, as World Editor writes it: Unit - Create Units Facing Angle.</summary>
     public string FullTitle => Category is { Shown: true } ? $"{Category.Title} - {Title}" : Title;
+
+    /// <summary>Its sentence, with the names of its arguments: Owner of [Unit].</summary>
+    public string Reads => string.Concat(Sentence.Select(part => part.Argument == null ? part.Text : $"[{part.Text}]"));
 }

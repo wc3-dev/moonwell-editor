@@ -16,6 +16,7 @@ let { panel }: { panel: FieldPanel } = $props();
 
 let button = $state<HTMLButtonElement>();
 let open = $state(false);
+let list = $state<HTMLElement>();
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.key !== "Escape" || !panel.filter) return;
@@ -61,14 +62,24 @@ const categories = $derived(
     <span class="max-[1040px]:hidden">{categories}</span>
     <ChevronDown size={12} class="text-faint" />
   </button>
-  {#if panel.narrowed}
-    <IconButton name={t("fields.clearFilters")} icon={X} onclick={panel.clearFilters} />
-  {/if}
+  <!-- It always has its room, so that the buttons before it stay under the mouse. -->
+  <IconButton
+    name={t("fields.clearFilters")}
+    icon={X}
+    class="rounded-ui p-[3px] {panel.narrowed ? '' : 'invisible'}"
+    onclick={panel.clearFilters}
+  />
 </div>
 
 {#if open && button}
-  <Popover label={t("fields.categories")} anchor={button} dropdown onclose={() => (open = false)}>
-    <div class="flex min-w-40 flex-col">
+  <Popover
+    label={t("fields.categories")}
+    anchor={button}
+    dropdown
+    first={() => list?.querySelector("button")}
+    onclose={() => (open = false)}
+  >
+    <div class="flex min-w-40 flex-col" bind:this={list}>
       {#each panel.everyCategory as { key, name } (key)}
         {@const hidden = panel.isHidden(key)}
         <button

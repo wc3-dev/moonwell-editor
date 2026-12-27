@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.Web.WebView2.Core;
@@ -13,7 +12,12 @@ namespace MoonwellEditor.App;
 /// <param name="core">The page's browser.</param>
 /// <param name="share">Makes memory of a size that the page can share.</param>
 /// <param name="find">Finds a file by its address; null when there is none.</param>
-internal sealed class SharedFiles(CoreWebView2 core, Func<ulong, CoreWebView2SharedBuffer> share, Func<string, Task<PageFile?>> find)
+/// <param name="pause">
+/// How long after files are tried again that could not go over, as when Windows is short of memory, in milliseconds. It gets
+/// longer with each try. The page waits for them for as long as it is there.
+/// </param>
+internal sealed class SharedFiles(
+    CoreWebView2 core, Func<ulong, CoreWebView2SharedBuffer> share, Func<string, Task<PageFile?>> find, int pause = 500)
 {
     // How much goes over at once. Less keeps the page waiting for the first, more keeps it busy for too long with them all.
     private const long Most = 24 << 20;
@@ -21,9 +25,8 @@ internal sealed class SharedFiles(CoreWebView2 core, Func<ulong, CoreWebView2Sha
     // Where one file ends and the next begins: the page reads numbers of four bytes from some.
     private const int Even = 16;
 
-    // How often files are tried again that could not go over, as when Windows is short of memory, and how long after.
-    private const int Tries = 20;
-    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(500);
+    // How many times as long as the first pause the longest is.
+    private const int LongestPause = 8;
 
     private readonly Channel<Found> _found = Channel.CreateUnbounded<Found>(new UnboundedChannelOptions { SingleReader = true });
     private bool _gives;
@@ -88,14 +91,15 @@ internal sealed class SharedFiles(CoreWebView2 core, Func<ulong, CoreWebView2Sha
                 size += Room(next);
             }
 
-            for (var left = Tries; left > 0 && !_stopped && !await Gave(files, size); left--)
+            for (var longer = 1; !_stopped && !await Gave(files, size); longer = Math.Min(longer * 2, LongestPause))
             {
-                await Task.Delay(Pause);
+                await Task.Delay(longer * pause);
             }
         }
     }
 
-    // False when it did not work. The browser may have ended, and its files with it: the next page has another, and asks anew.
+    // False when it did not work. The browser may have ended, and its files with it: the next page has another, and asks anew. This is
+    // stopped then.
     private async Task<bool> Gave(List<Found> files, long size)
     {
         try
@@ -110,7 +114,7 @@ internal sealed class SharedFiles(CoreWebView2 core, Func<ulong, CoreWebView2Sha
 
             return true;
         }
-        catch (Exception exception) when (exception is COMException or InvalidOperationException)
+        catch (Exception exception) when (PageView.IsOfBrowser(exception))
         {
             return false;
         }

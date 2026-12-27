@@ -2,7 +2,12 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LightQuality, LightsView, LightView } from "../../bridge/index.ts";
+import {
+  type LightQuality,
+  type LightsView,
+  type LightView,
+  systemDialogOpen,
+} from "../../bridge/index.ts";
 import { answered, refused } from "../../bridge/testing.ts";
 import { commandsOf } from "../commands.ts";
 import { areas, type Desk, type Given, openTerrain, showAreas } from "../desk.svelte.testing.ts";
@@ -160,6 +165,20 @@ describe("the Light tool", () => {
     editor.letGo();
     expect(editor.tools.group).toBe("select");
   });
+});
+
+it("the hours, the points and the lights leave the keys of back and forward to the window", async () => {
+  const editor = await open();
+  const { hour } = editor.sight;
+  const back = { key: "ArrowLeft", altKey: true };
+  // True when nothing took the key.
+  expect(await fireEvent.keyDown(screen.getByRole("slider", { name: "Hour" }), back)).toBe(true);
+  expect(await fireEvent.keyDown(point("Colour at 18:00"), back)).toBe(true);
+  const ofTerrain = areas.shelf().getByRole("radio", { checked: true });
+  expect(await fireEvent.keyDown(ofTerrain, back)).toBe(true);
+  expect(ofTerrain.ariaChecked).toBe("true");
+  expect(editor.sight.hour).toBe(hour);
+  expect(sent()).toEqual([]);
 });
 
 describe("a point dragged", () => {
@@ -328,12 +347,181 @@ describe("the point chosen", () => {
   });
 });
 
+describe("what else happens to the light", () => {
+  /** The core tells of an undo, and the page has the light as it is then. */
+  const undone = async () => {
+    desk.relit();
+    await desk.editor.drawn.caughtUp();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    flushSync();
+  };
+  it("keeps the point chosen when an undo brings back one before it", async () => {
+    const editor = await open();
+    await fireEvent.click(point("Colour at 18:00"));
+    lights.terrain.lamps[0]?.values[0]?.points.splice(1, 0, { hour: 6, value: [0, 1, 0] });
+    await undone();
+    expect(editor.light.chosen?.hour).toBe(18);
+  });
+  it("has no point chosen once an undo takes it away", async () => {
+    const editor = await open();
+    await fireEvent.click(point("Colour at 18:00"));
+    lights.terrain.lamps[0]?.values[0]?.points.splice(1, 1);
+    await undone();
+    expect(editor.light.chosen).toBeNull();
+  });
+  it("follows a point that an undo moves back, with the map at its hour", async () => {
+    const editor = await open();
+    await fireEvent.click(point("Colour at 18:00"));
+    lights.terrain.lamps[0]?.values[0]?.points.splice(1, 1, { hour: 16, value: [1, 0, 0] });
+    await undone();
+    expect([editor.light.chosen?.hour, editor.sight.hour]).toEqual([16, 16]);
+  });
+  it("leaves the hour that a line is pressed at, when a value was typed before", async () => {
+    const editor = await open();
+    await fireEvent.click(point("Strength at 12:00"));
+    const strength = areas.inspector().getByRole("textbox", { name: "Strength" });
+    await fireEvent.input(strength, { target: { value: "0.7" } });
+    // The press takes the focus from the box, which sends what is typed.
+    await fireEvent.pointerDown(line("Colour"), { button: 0, clientX: 60 });
+    await fireEvent.blur(strength);
+    expect([editor.sight.hour, sent().length]).toEqual([6, 1]);
+    await editor.drawn.caughtUp();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(editor.sight.hour).toBe(6);
+  });
+  it("does not choose a new point once another tool is in hand", async () => {
+    const editor = await open();
+    await fireEvent.dblClick(line("Colour"), { clientX: 60 });
+    editor.use("select");
+    await editor.drawn.caughtUp();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(editor.light.chosen).toBeNull();
+  });
+  it("takes one point away when Delete comes twice", async () => {
+    const editor = await open();
+    await fireEvent.click(point("Colour at 18:00"));
+    run("Delete");
+    run("Delete");
+    await waitFor(() => expect(editor.light.chosen).toBeNull());
+    expect(sent()).toHaveLength(1);
+  });
+  it("has the point chosen again when it cannot be taken away", async () => {
+    const editor = await open({ "light.removePoint": () => refused("firstPoint", "It stays.") });
+    await fireEvent.click(point("Colour at 00:00"));
+    run("Delete");
+    await waitFor(() => expect(desk.said).toEqual(["It stays."]));
+    await waitFor(() => expect(editor.light.chosen?.mark).toEqual({ quality: "color", point: 0 }));
+  });
+  it("lets go of a point that is taken away while it is dragged", async () => {
+    await open();
+    const held = point("Colour at 18:00");
+    await fireEvent.pointerDown(held, { button: 0, pointerId: 1, clientX: 180, clientY: 50 });
+    await fireEvent.pointerMove(held, { clientX: 170, clientY: 50 });
+    run("Delete");
+    await waitFor(() => expect(desk.editor.light.chosen).toBeNull());
+    const before = sent().length;
+    await fireEvent.pointerMove(held, { clientX: 160, clientY: 50 });
+    expect(sent().slice(before)).toEqual([]);
+  });
+  it("lets go of a point that an undo moves while it is dragged", async () => {
+    const editor = await open();
+    const held = point("Colour at 18:00");
+    await fireEvent.pointerDown(held, { button: 0, pointerId: 1, clientX: 180, clientY: 50 });
+    await fireEvent.pointerMove(held, { clientX: 170, clientY: 50 });
+    await undone();
+    lights.terrain.lamps[0]?.values[0]?.points.splice(1, 1);
+    await undone();
+    const before = sent().length;
+    await fireEvent.pointerMove(held, { clientX: 160, clientY: 50 });
+    expect([sent().slice(before), editor.light.isHeld]).toEqual([[], false]);
+  });
+  it("shows the colour that an undo gives back while one is picked", async () => {
+    const editor = await open();
+    const points = lights.terrain.lamps[0]?.values[0]?.points ?? [];
+    const relit = async () => {
+      desk.relit();
+      await editor.drawn.caughtUp();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    };
+    await fireEvent.click(point("Colour at 18:00"));
+    await fireEvent.click(areas.inspector().getByRole("button", { name: "Colour" }));
+    const code = await screen.findByRole("textbox", { name: "The colour's code" });
+    await fireEvent.input(code, { target: { value: "#00ff00" } });
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    points[1] = { hour: 18, value: [0, 1, 0] };
+    await relit();
+    points[1] = { hour: 18, value: [1, 0, 0] };
+    await relit();
+    expect(editor.light.chosen?.value).toEqual([1, 0, 0]);
+  });
+  it("ends the picking of a colour when its point is dragged", async () => {
+    await open();
+    await fireEvent.click(point("Colour at 18:00"));
+    await fireEvent.click(areas.inspector().getByRole("button", { name: "Colour" }));
+    const code = await screen.findByRole("textbox", { name: "The colour's code" });
+    await fireEvent.input(code, { target: { value: "#00ff00" } });
+    const held = point("Colour at 18:00");
+    await fireEvent.pointerDown(held, { button: 0, pointerId: 1, clientX: 180, clientY: 50 });
+    await fireEvent.pointerMove(held, { clientX: 170, clientY: 50 });
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "The colour's code" })).toBeNull(),
+    );
+    expect(desk.editor.light.chosen?.hour).toBe(17);
+  });
+  it("gives the focus to the colour's picker, and back to its button after", async () => {
+    await open();
+    await fireEvent.click(point("Colour at 18:00"));
+    const button = areas.inspector().getByRole("button", { name: "Colour" });
+    button.focus();
+    await fireEvent.click(button);
+    const code = await screen.findByRole("textbox", { name: "The colour's code" });
+    const panel = screen.getByRole("dialog", { name: "Colour" });
+    await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true));
+    await fireEvent.keyDown(code, { key: "Escape" });
+    await waitFor(() => expect(document.activeElement).toBe(button));
+    expect(screen.queryByRole("dialog", { name: "Colour" })).toBeNull();
+  });
+  it("shows the hour of a point of the tileset's light that is pressed", async () => {
+    const editor = await open();
+    await fireEvent.click(areas.shelf().getByRole("radio", { name: "Units" }));
+    await fireEvent.pointerDown(point("Colour at 18:00"), { button: 0, clientX: 180 });
+    expect(editor.sight.hour).toBe(18);
+  });
+  it("gives its drags numbers that no page before had, as strokes and placed things have", async () => {
+    const { light } = await open();
+    light.choose({ quality: "intensity", point: 0 });
+    const drag = light.drag();
+    drag?.move({ value: [0.9] });
+    await drag?.end();
+    const [, args] = sent().find(([name]) => name === "setPoint") as [string, { trail: number }];
+    expect(args.trail).toBeGreaterThan(Date.now() - 60_000);
+  });
+  it("lets a first point that is later than midnight be moved and taken away", async () => {
+    await open();
+    lights.terrain.lamps[0]?.values[0]?.points.splice(0, 1);
+    await undone();
+    await fireEvent.click(point("Colour at 18:00"));
+    const inspector = areas.inspector();
+    expect(inspector.getByRole("textbox", { name: "Hour" })).toBeTruthy();
+    expect(inspector.getByRole<HTMLButtonElement>("button", { name: "Delete" }).disabled).toBe(
+      false,
+    );
+  });
+  it("has room for its hours in a small window", async () => {
+    await open();
+    const hours = areas.shelf().getByRole("slider", { name: "Hour" });
+    // The shelf scrolls when it is narrower. The names beside the hours have 148 pixels of it.
+    expect(hours.closest(".min-w-\\[400px\\]")).not.toBeNull();
+  });
+});
+
 describe("a light from elsewhere", () => {
   it("is one of the game's, the other one's, or a file's", async () => {
     await open({ "light.export": () => answered("C:\\Lights\\Red.mdl") });
     const shelf = areas.shelf();
     await fireEvent.click(shelf.getByRole("button", { name: "Copy to units" }));
     await fireEvent.click(shelf.getByRole("button", { name: "Import…" }));
+    await waitFor(() => expect(systemDialogOpen()).toBe(false));
     await fireEvent.click(shelf.getByRole("button", { name: "Export…" }));
     await waitFor(() => expect(desk.said).toEqual(["The light is in C:\\Lights\\Red.mdl."]));
     void desk.editor.light.start("C");

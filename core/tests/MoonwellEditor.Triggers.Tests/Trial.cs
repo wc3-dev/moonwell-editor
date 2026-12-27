@@ -48,6 +48,11 @@ internal sealed class Trial : IMapNames
 
     public IReadOnlyList<string> AiScripts { get; init; } = [];
 
+    /// <summary>The units that a line can name.</summary>
+    public IReadOnlyList<Choice> Units { get; init; } = [];
+
+    public IReadOnlyList<Choice> Objects(ObjectKind kind) => kind == ObjectKind.Unit ? Units : [];
+
     public IReadOnlyList<string> Files(string extension) => extension == ".ai" ? AiScripts : [];
 
     public string? ObjectName(ObjectKind kind, string id) => (kind, id) == (ObjectKind.Unit, "hfoo") ? "Footman" : null;

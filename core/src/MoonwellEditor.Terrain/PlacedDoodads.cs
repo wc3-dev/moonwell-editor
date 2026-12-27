@@ -13,7 +13,8 @@ namespace MoonwellEditor.Terrain;
 internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
 {
     private const int White = 0xFFFFFF;
-    private const float Quarter = MathF.PI / 2f;
+
+    private readonly ThingTypes _types = new(looks);
 
     /// <summary>One of them, and the shadow it casts on the ground in Classic, null for none.</summary>
     public (PlacedThing Thing, CastShadow? Shadow) Of(int number, DoodadData placed)
@@ -26,12 +27,11 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
         var look = looks.Find(kind, skin) ?? type;
         var prefix = destructable ? "b" : "d";
 
-        // A destructable with the state's first flag, as those outside the playable area have, the game makes like a doodad.
         var plain = !destructable || placed.State.HasFlag(DoodadState.NonSolidVisible);
         var dead = destructable && placed.Life == 0;
-        var (x, y, facing) = PlaceOf(placed, looks.FootprintOf(type, prefix + "ptx"), looks.FixedFacingOf(placed), plain);
-        var scale = ScaleOf(look, prefix, plain);
-        var (scaleX, scaleY) = (scale(placed.Scale.X), scale(placed.Scale.Y));
+        var (x, y, facing) = _types.StandOf(placed);
+        var limits = _types.LimitsOf(placed);
+        var (scaleX, scaleY) = (Drawn(placed.Scale.X), Drawn(placed.Scale.Y));
         var thing = new PlacedThing(
             Number: number,
             Kind: destructable ? ThingKind.Destructable : ThingKind.Doodad,
@@ -40,11 +40,11 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
             Ref: destructable ? TriggerNames.Destructable(id, placed.CreationNumber) : null,
             X: x,
             Y: y,
-            Z: HeightOf(placed, x, y, floats: !destructable && look?.Number("dflt", 0f) == 1f),
+            Z: HeightOf(placed, x, y, floats: limits?.Floats == Floating.Always),
             Facing: facing,
             ScaleX: scaleX,
             ScaleY: scaleY,
-            ScaleZ: scale(placed.Scale.Z),
+            ScaleZ: Drawn(placed.Scale.Z),
             Model: looks.ModelOf(look, prefix, placed.Variation) ?? ThingRules.UnknownModel,
             Texture: destructable ? TextureOf(look, x, y) : null,
             Player: (int)(look?.Number(prefix + "tco", -1f) ?? -1f),
@@ -59,29 +59,11 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
             Circle: (look?.Number(prefix + "sel", 0f) ?? 0f) * MathF.Max(scaleX, scaleY),
             Scale: placed.Scale.X,
             FileFacing: facing == placed.Rotation ? null : placed.Rotation,
-            Body: destructable ? BodyOf(type, dead) : looks.FootprintOf(type, "dptx")?.Body);
+            Body: destructable ? BodyOf(type, dead) : looks.FootprintOf(type, "dptx")?.Body,
+            Limits: limits);
         return (thing, destructable && !dead ? ThingShadows.CastBy(look, "bshd", x, y) : null);
-    }
 
-    // Where the game puts one, and which way it faces: both go by its pathing texture, and without one are the file's.
-    private static (float X, float Y, float Facing) PlaceOf(DoodadData placed, Footprint? texture, float? fixedFacing, bool plain)
-    {
-        var (x, y) = (placed.Position.X, placed.Position.Y);
-        if (texture == null)
-        {
-            return (x, y, placed.Rotation);
-        }
-
-        // The game turns the texture by quarters only, and what it cannot turn without a change with it.
-        var facing = fixedFacing
-            ?? (texture.Even ? placed.Rotation : MathF.Floor((placed.Rotation / Quarter) + 0.5f) % 4 * Quarter);
-
-        // The texture's width lies along x, except at a facing nearer 0 or 180.
-        var swapped = MathF.Abs(MathF.Cos(facing)) > MathF.Abs(MathF.Sin(facing));
-        var (across, up) = swapped ? (texture.Height, texture.Width) : (texture.Width, texture.Height);
-        return plain
-            ? (PlacedThings.Nearest(x, across), PlacedThings.Nearest(y, up), facing)
-            : (PlacedThings.OnGrid(x, across), PlacedThings.OnGrid(y, up), facing);
+        float Drawn(float scale) => limits?.Scales is { } scales ? scales.Counted(scale) * scales.Own : scale;
     }
 
     // The file's height counts only with the state's flag for it (seen in 3.0.1).
@@ -89,21 +71,6 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
         grid == null || placed.State.HasFlag(DoodadState.WithZ)
             ? placed.Position.Z
             : (floats ? grid.WaterAt(x, y) : null) ?? grid.GroundAt(x, y);
-
-    // A doodad's scale is the file's kept between the type's least and most, times its default scale in the mode, and a
-    // destructable's the file's (measured in 3.0.1).
-    private static Func<float, float> ScaleOf(TypeLook? look, string prefix, bool plain)
-    {
-        if (!plain)
-        {
-            return scale => scale;
-        }
-
-        var size = look?.Number(prefix + "des", 1f) ?? 1f;
-        var least = look?.Number(prefix + "mis", 0f) ?? 0f;
-        var most = look?.Number(prefix + "mas", float.MaxValue) ?? float.MaxValue;
-        return scale => MathF.Max(MathF.Min(scale, most), least) * size;
-    }
 
     // A destructable's tint, its type's. Of a standard type the game takes one that the map changes in part for none, except for
     // those made like doodads and those that the script makes, which have neither of the state's first two flags: World Editor

@@ -1,4 +1,4 @@
-namespace MoonwellEditor.Imports.Tests;
+namespace MoonwellEditor.Files.Tests;
 
 public sealed class ImportPathTests
 {

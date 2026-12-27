@@ -66,14 +66,13 @@ public sealed class TiltsTests
         Assert.Equal(0, ((DoodadData)made.Terrain.State.Need(doodad)).Pitch);
     }
 
-    [InstallTheory]
+    [Theory]
     [InlineData(Arrangement.MirrorX)]
     [InlineData(Arrangement.MirrorY)]
     public void Something_that_leans_is_mirrored_with_the_way_it_leans(Arrangement how)
     {
-        using var made = new MadeMap();
-        made.Put(Grids.Flat(33, 33));
-        var doodad = Doodad();
+        using var made = SmallGame.Map();
+        var doodad = Doodad("ZPlp"); // it faces any way
         (doodad.Rotation, doodad.Pitch, doodad.Roll) = (0.7f, 0.3f, -0.4f);
         made.Put(doodad);
         var number = Assert.Single(made.Terrain.State.Things.All).Key;
@@ -112,10 +111,10 @@ public sealed class TiltsTests
         Assert.False(made.Terrain.Drawn(GraphicsMode.Sd).Scene.Tilts);
     }
 
-    private static DoodadData Doodad() => new()
+    private static DoodadData Doodad(string type = "LTlt") => new()
     {
-        TypeId = "LTlt".FromRawcode(),
-        SkinId = "LTlt".FromRawcode(),
+        TypeId = type.FromRawcode(),
+        SkinId = type.FromRawcode(),
         Position = new Vector3(1024, 1024, 0),
         Scale = Vector3.One,
         State = DoodadState.Normal,

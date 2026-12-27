@@ -223,10 +223,11 @@ export class ModelView {
     if (!this.#loaded || !this.#drawing) return;
     const { shown, file } = this.#loaded;
     const texture = filledIn(file, shown.texture);
-    const { playing } = this.#state;
+    const { playing, animations } = this.#state;
     this.#began = performance.now();
+    const team = teamColor(this.#player);
     void this.#drawing.give(
-      singleBatch(shown.path, texture, poseOf(playing), teamColor(this.#player)),
+      singleBatch(shown.path, texture, poseOf(playing), team, animations[playing]),
     );
     this.#redraw();
   }

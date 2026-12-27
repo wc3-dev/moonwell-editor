@@ -124,10 +124,12 @@ describe("the editor", () => {
     await fireEvent.click(button("Cancel"));
     expect(life().value).toBe("500");
 
-    // In a box the keys are the box's own.
+    // In a box the keys are the box's own while something is typed there.
+    await fireEvent.input(life(), { target: { value: "5000" } });
     await ctrl("z", life());
     expect(core.names).not.toContain("map.undo");
-    await ctrl("z");
+    await press("Escape", life());
+    await ctrl("z", life());
     await waitFor(() => expect(life().value).toBe(before));
     expect(status()).toBe("Undone");
     await ctrl("z");

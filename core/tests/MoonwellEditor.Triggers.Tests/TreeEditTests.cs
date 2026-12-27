@@ -145,7 +145,7 @@ public sealed class TreeEditTests
         Assert.Equal([comment, script, variable, inner], cards.Skip(1).Select(card => card.Id));
         Assert.Equal([true, true, true, false, false], cards.Select(card => card.Trigger != null));
         Assert.Equal(
-            new VariableView(variable, "Owner", "player", "Player", false, 1, "Player00", "Player 1 (Red)"),
+            new VariableView(variable, "Owner", "player", "Player", false, 1, "Player00", "Player 1 (Red)", ""),
             cards[3].Variable);
         Assert.Equal([0, 0, 0, 0, 1], cards.Select(card => card.Count));
     }
@@ -332,15 +332,13 @@ public sealed class TreeEditTests
     }
 
     [Fact]
-    public void A_place_below_0_counts_as_the_first_also_where_nothing_is_yet()
+    public void An_item_s_place_below_0_counts_as_the_first()
     {
         var document = TriggerDocument.Read(_ => null, MadeCatalog.Of("[TriggerActions]\nDoNothing=0,nothing\n"));
         var (category, trigger) = document.Edit(edits => (edits.Add(TriggerItemKind.Category, 0), edits.Add(TriggerItemKind.Trigger, 0)));
 
         document.Edit(edits => edits.Move(trigger, category, -1));
-        var function = document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(Index: -1), FunctionKind.Action, "DoNothing"));
 
-        Assert.Equal("0", function);
         Assert.Equal(category, document.Tree.Single(item => item.Id == trigger).Parent);
     }
 
@@ -370,5 +368,95 @@ public sealed class TreeEditTests
                 edits => edits.AddFunction(comment, new FunctionPlace(), FunctionKind.Action, "DoNothing"),
             ],
             make => Assert.Equal(TriggersError.NotThere, trial.Refused(make)));
+    }
+
+    // A place is one on the grid of its category.
+    [Fact]
+    public void A_card_leaves_its_place_behind_when_it_goes_to_another_category()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of("[TriggerActions]"));
+        var root = document.Tree[0].Id;
+        var (one, other) = document.Edit(edits => (edits.Add(TriggerItemKind.Category, root), edits.Add(TriggerItemKind.Category, root)));
+        var (id, second) = document.Edit(edits => (edits.Add(TriggerItemKind.Trigger, one), edits.Add(TriggerItemKind.Trigger, one)));
+        document.Edit(edits => edits.SetPlaces([new CardMove(id, 0, 0), new CardMove(second, 60, 180)]));
+
+        document.Edit(edits => edits.Move(id, one, 1));
+        Assert.Equal(new CardPlace(0, 0, false), PlaceIn(one, id));
+
+        document.Edit(edits => edits.Move(id, other, 0));
+        Assert.Null(PlaceIn(other, id));
+
+        // The grid of a category goes along with it.
+        document.Edit(edits => edits.Move(one, other, 0));
+        Assert.Equal(new CardPlace(60, 180, false), PlaceIn(one, second));
+
+        CardPlace? PlaceIn(int category, int card) => document.Cards(category, new NoNames()).Single(each => each.Id == card).Place;
+    }
+
+    // To clear the uses of each by itself takes seconds in a map with many triggers.
+    [Fact]
+    public void The_uses_of_all_in_a_category_are_cleared_at_once()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            AnyGlobal=0,0,0,X
+            Null=0,0,0,X
+            integer=0,1,1,X
+            trigger=0,1,1,X
+            [TriggerActions]
+            SetVariable=0,AnyGlobal,Null
+            TriggerExecute=0,trigger
+            """));
+        var stays = document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        var category = document.Edit(edits => edits.Add(TriggerItemKind.Category, document.Tree[0].Id));
+        document.Edit(edits =>
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                edits.AddVariable(new VariableInput($"Count{i}", "integer", false, 1, ""), category);
+                edits.Rename(edits.Add(TriggerItemKind.Trigger, category), $"Goes {i}");
+                edits.SetParameter(
+                    stays, edits.AddFunction(stays, new FunctionPlace(), FunctionKind.Action, "SetVariable") + "/p0", ParameterKind.Variable, $"Count{i}");
+                edits.SetParameter(
+                    stays, edits.AddFunction(stays, new FunctionPlace(), FunctionKind.Action, "TriggerExecute") + "/p0", ParameterKind.Variable, $"gg_trg_Goes_{i}");
+            }
+        });
+        var before = document.State.Renamed.Count;
+
+        document.Edit(edits => edits.Delete(category));
+
+        Assert.All(document.State.Live.OfType<TriggerDefinition>().Single().Functions, function => Assert.Equal("", function.Parameters[0].Value));
+        Assert.Equal(6, Assert.Single(document.State.Renamed.Skip(before)).Count);
+        Assert.Empty(document.State.Variables);
+    }
+
+    // World Editor's file has a number for every item there ever was, and lists those that are gone.
+    [Fact]
+    public void A_deleted_item_is_listed_and_still_counted()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of("[TriggerActions]"));
+        var category = document.Edit(edits => edits.Add(TriggerItemKind.Category, 0));
+        var ids = Enumerable.Range(0, 3).Select(_ => document.Edit(edits => edits.Add(TriggerItemKind.Trigger, category))).ToList();
+
+        document.Edit(edits => edits.Delete(ids[1]));
+        document = TriggerDocument.Read(document.FilesFor(_ => null).ToDictionary().GetValueOrDefault, MadeCatalog.Of("[TriggerActions]"));
+
+        Assert.Null(document.Problem);
+        Assert.Equal((TriggerItemType.Gui, 1), document.State.Items.OfType<DeletedTriggerItem>().Select(item => (item.Type, item.Id)).Single());
+        Assert.Equal(3, document.State.Counts[TriggerItemType.Gui]);
+        Assert.Equal(ids[2] + 1, document.Edit(edits => edits.Add(TriggerItemKind.Trigger, category)));
+    }
+
+    // As in the campaigns' maps.
+    [Fact]
+    public void Two_categories_can_have_the_same_name()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of("[TriggerActions]"));
+        var other = document.Edit(edits => (edits.Add(TriggerItemKind.Category, 0), edits.Add(TriggerItemKind.Category, 0)).Item2);
+
+        document.Edit(edits => edits.Rename(other, document.Tree[1].Name));
+
+        Assert.Equal(document.Tree[1].Name, document.Tree[2].Name);
     }
 }

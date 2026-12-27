@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { connect, mapRead } from "../bridge/index.ts";
@@ -123,6 +123,22 @@ describe("a model's preview", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("shows the other model where the mode has none at the path, and says when it has neither", async () => {
+    render(ModelPreview, { path: "Rock0.mdx", instead: "Rock.mdx", size: 240 });
+    await tick();
+    await tell({ status: "notFound" });
+    expect(View.last.shown.map(({ path }) => path)).toEqual(["Rock0.mdx", "Rock.mdx"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(View.last.canvas.getAttribute("aria-label")).toContain("Rock.mdx");
+    await tell({ status: "notFound" });
+    expect(screen.getByRole("alert").textContent?.trim()).toBe("No model at that path");
+    expect(View.last.shown).toHaveLength(2);
+    // Another mode may have the first.
+    settings.graphicsMode = "sd";
+    await tick();
+    expect(View.last.shown.at(-1)).toMatchObject({ path: "Rock0.mdx", mode: "sd" });
+  });
+
   it("can be turned and put down again once the user has moved it", async () => {
     show();
     await tell({});
@@ -142,9 +158,13 @@ describe("a model's preview", () => {
     show({ choices: true });
     await tell({});
     expect(View.last.player).toBe(2);
+    button("Team colour")?.focus();
     await fireEvent.click(button("Team colour") as Element);
-    await fireEvent.click(await screen.findByRole("radio", { name: "Player 2: Blue" }));
+    const blue = await screen.findByRole("radio", { name: "Player 2: Blue" });
+    await waitFor(() => expect(document.activeElement?.role).toBe("radio"));
+    await fireEvent.click(blue);
     expect(View.last.player).toBe(1);
+    await waitFor(() => expect(document.activeElement).toBe(button("Team colour")));
     settings.teamColor = "purple";
     await tick();
     expect(View.last.player).toBe(3);

@@ -23,9 +23,11 @@ vi.mock("../mapView/index.ts", () => ({
 
 const open = vi.fn();
 let users: { found: ObjectUser[] | null; problem: string };
+let sections = $state<ObjectEditor["sections"]>();
 const editor = () =>
   ({
     open,
+    sections,
     usersOf: () => users,
     lists: {
       findIn: (_: unknown, id: string) =>
@@ -52,6 +54,7 @@ beforeEach(() => {
   shown.length = 0;
   open.mockClear();
   users = { found: null, problem: "" };
+  sections = { model: true, tooltip: true, uses: false, users: false };
   // The page lays nothing out here, so the panel is given a width.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(280);
 });
@@ -90,11 +93,16 @@ it("says that it looks for what uses the object, then what does, or why it canno
   await fireEvent.click(section("Used by").getByRole("button", { name: /^Used by/ }));
   expect(section("Used by").getByText("Looking…")).toBeTruthy();
   users = {
-    found: [{ kind: "unit", id: "hbar", name: "", fields: ["Units Trained"] }],
+    found: [
+      { kind: "unit", id: "hbar", name: "", suffix: "", fields: ["Units Trained"] },
+      { kind: "unit", id: "h001", name: "Guard", suffix: "(Elite)", fields: ["Abilities"] },
+    ],
     problem: "",
   };
   await rerender({ editor: editor() });
   expect(section("Used by").getByTitle("Units · Units Trained").textContent).toContain("hbar");
+  // Two of one name are told apart by their suffix.
+  expect(section("Used by").getByText("Guard (Elite)")).toBeTruthy();
   users = { found: null, problem: "The map is damaged." };
   await rerender({ editor: editor() });
   expect(section("Used by").getByText("The map is damaged.")).toBeTruthy();

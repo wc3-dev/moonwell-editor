@@ -83,6 +83,94 @@ public sealed class SettingsAndWindowTests
     }
 
     [Fact]
+    public async Task A_folder_without_the_game_takes_nothing_from_the_open_map()
+    {
+        using var files = TempMap.Of("we-3.0");
+        using var wrong = TempMap.Of(null);
+        using var page = new Page(Page.OfExport with { Dialogs = new Answers(wrong.Folder) });
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        var good = await GameFolder(page);
+
+        // It says at once which folder loads, and goes on with the data that it has.
+        var asked = await page.Ask("gameData.choose");
+        Assert.Equal((good, wrong.Folder), (asked.GetProperty("folder").GetString(), asked.GetProperty("next").GetString()));
+        await Until(() => HasFailed(page));
+
+        var state = await page.Ask("gameData.state");
+        Assert.True(state.GetProperty("loaded").GetBoolean());
+        Assert.Equal((good, wrong.Folder), (state.GetProperty("folder").GetString(), state.GetProperty("next").GetString()));
+        await page.Ask("gameData.choices");
+        Assert.Empty(page.Heard("map.otherGame"));
+        var copy = Path.Combine(files.Root, "Copy");
+        Assert.Equal(copy, (await page.Ask("map.saveAs", new { path = copy })).GetProperty("map").GetProperty("path").GetString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_open_map_is_read_again_for_the_game_that_was_chosen(bool dirty)
+    {
+        // In the other game the Footman has another name.
+        using var other = TempMap.Of(null);
+        var from = Fixtures.PathOf("mini-export/war3.w3mod");
+        foreach (var file in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var to = Path.Combine(other.Folder, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(file, to);
+        }
+
+        var names = Path.Combine(other.Folder, "_locales/enus.w3mod/units/humanunitstrings.txt");
+        File.WriteAllText(names, File.ReadAllText(names).Replace("Name=Footman", "Name=Recruit"));
+        using var files = TempMap.Of("we-3.0");
+        using var page = new Page(Page.OfExport with { Dialogs = new Answers(other.Folder) });
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        if (dirty)
+        {
+            await page.Ask("objects.set", new { kind = "unit", id = "hfoo", values = new[] { new { field = "uhpm", level = 0, value = "9" } } });
+        }
+
+        await page.Ask("gameData.choose");
+        List<JsonElement> heard = [];
+        await Until(() => Task.FromResult((heard = page.Heard("map.otherGame")).Count > 0));
+        Assert.Equal(other.Folder, await GameFolder(page));
+
+        // One with edits goes on as it was until the page has it read again.
+        var told = Assert.Single(heard).GetProperty("map");
+        Assert.Equal(dirty ? "Footman" : "Recruit", await Footman());
+        if (dirty)
+        {
+            Assert.Equal(JsonValueKind.Null, told.ValueKind);
+            Assert.True((await page.Ask("map.current")).GetProperty("state").GetProperty("dirty").GetBoolean());
+            await page.Ask("map.save");
+            await page.Ask("map.reload");
+            Assert.Equal("Recruit", await Footman());
+        }
+        else
+        {
+            Assert.Equal((await page.Ask("map.current")).GetRawText(), told.GetRawText());
+        }
+
+        async Task<string?> Footman() =>
+            (await page.Ask("objects.object", new { kind = "unit", id = "hfoo" })).GetProperty("name").GetString();
+    }
+
+    [Fact]
+    public async Task A_folder_with_a_slash_at_its_end_is_the_same_recent_map()
+    {
+        using var files = TempMap.Of("we-3.0");
+        using var page = new Page();
+        await page.Core.Start();
+
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("map.open", new { path = files.Map + Path.DirectorySeparatorChar });
+
+        Assert.Equal([files.Map], await RecentMaps(page));
+    }
+
+    [Fact]
     public async Task A_game_folder_the_program_gave_comes_before_the_settings()
     {
         using var given = TempMap.Of(null);

@@ -22,19 +22,51 @@ public sealed class ParameterChoicesTests
         var kind = trial.Choices(id, path + "/p1");
         Assert.Equal("Unit-Type", kind.Type);
         Assert.Equal([new Choice("Kind", "Kind")], kind.Variables);
-        Assert.Contains(new Choice("GetUnitTypeId", "Unit-Type Of Unit"), kind.Functions);
-        Assert.Contains(new Choice("GetTrainedUnitType", "Event Response - Trained Unit-Type"), kind.Functions);
-        Assert.Equal((true, ObjectKind.Unit, null), (kind.Value, kind.Object, kind.Pick));
+        Assert.Contains(new FunctionChoice("GetUnitTypeId", "Unit-Type Of Unit", "Unit-type of [Unit]", false), kind.Functions);
+        Assert.Contains(
+            new FunctionChoice("GetTrainedUnitType", "Event Response - Trained Unit-Type", "Trained unit-type", false), kind.Functions);
+        Assert.Equal((true, ObjectKind.Unit), (kind.Value, kind.Object));
 
         var player = trial.Choices(id, path + "/p2");
         Assert.Contains(new Choice("Player00", "Player 1 (Red)"), player.Presets);
         Assert.False(player.Value);
 
         // The place is the centre of a region.
-        Assert.Equal(MapPick.Point, trial.Choices(id, path + "/p3").Pick);
         var region = trial.Choices(id, path + "/p3/p0");
         Assert.Equal([new Choice("Place", "Place"), new Choice("gg_rct_Spawn_Point", "Spawn Point <gen>")], region.Variables);
-        Assert.Equal(MapPick.Region, region.Pick);
+    }
+
+    // A map from elsewhere can have both, and in the script they are one.
+    [Fact]
+    public void Two_regions_with_one_name_in_the_script_are_one_choice()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of("""
+            [TriggerTypes]
+            rect=0,1,1,X
+            location=0,1,1,X
+            [TriggerActions]
+            Show=0,rect,location
+            [TriggerCalls]
+            GetRectCenter=0,1,location,rect
+            _GetRectCenter_Parameters="Center of ",~Region
+            """));
+        var trigger = document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "Show"));
+
+        Assert.Equal(
+            [new Choice("gg_rct_Spawn_Point", "Spawn Point <gen>")],
+            document.Choices(trigger, "0/p0", new TwoRegions()).Variables);
+        Assert.Equal(["Center of Spawn Point <gen>"], document.Choices(trigger, "0/p1", new TwoRegions()).Ready.Select(ready => ready.Text));
+    }
+
+    private sealed class TwoRegions : IMapNames
+    {
+        public IReadOnlyList<MapThing> Things =>
+            [new("rect", "gg_rct_Spawn_Point", "Spawn Point"), new("rect", "gg_rct_Spawn_Point", "Spawn_Point")];
+
+        public string? ObjectName(ObjectKind kind, string id) => null;
+
+        public string Text(string text) => text;
     }
 
     [InstallFact]
@@ -82,15 +114,14 @@ public sealed class ParameterChoicesTests
         var run = trial.AddFunction(id, FunctionKind.Action, "ConditionalTriggerExecute");
         var every = trial.AddFunction(id, FunctionKind.Event, "TriggerRegisterTimerEventPeriodic");
         var wait = trial.AddFunction(id, FunctionKind.Action, "TriggerSleepAction");
-        Assert.Equal(("0", "0", "2"), (run, every, wait));
 
         Assert.Equal(
             [
                 new Choice("gg_trg_Melee_Initialization", "Melee Initialization <gen>"),
                 new Choice("gg_trg_Untitled_Trigger_001", "Untitled Trigger 001 <gen>"),
             ],
-            trial.Choices(id, "1/p0").Variables);
-        var (inEvent, inAction) = (trial.Choices(id, "0/p0").Functions, trial.Choices(id, "2/p0").Functions);
+            trial.Choices(id, run + "/p0").Variables);
+        var (inEvent, inAction) = (trial.Choices(id, every + "/p0").Functions, trial.Choices(id, wait + "/p0").Functions);
         Assert.NotEmpty(inEvent);
         Assert.True(inEvent.Count < inAction.Count);
         Assert.Subset(inAction.ToHashSet(), inEvent.ToHashSet());
@@ -209,7 +240,7 @@ public sealed class ParameterChoicesTests
         });
 
         Assert.True(parameters > 40_000);
-        Assert.Equal(["Fog Style: Value 0", @"Music Theme: Value war3mapImported\EasterIntro.mp3"], wrong.Distinct().Order());
+        Assert.Equal(["Fog Style: Value 0"], wrong.Distinct().Order());
     }
 
     private static bool IsOffered(ParameterView parameter, ParameterChoices choices) => parameter.Kind switch
@@ -233,4 +264,31 @@ public sealed class ParameterChoicesTests
         .. parameter.Function == null ? [] : AllIn([parameter.Function]),
         .. parameter.Index == null ? [] : AllIn(parameter.Index),
     ];
+
+    // The game's list marks the types that stand for files.
+    [Theory]
+    [InlineData("cinefiltertexture", "Image", @"war3mapImported\Mask.blp")]
+    [InlineData("musictheme", "Sound", @"war3mapImported\Theme.mp3")]
+    [InlineData("skymodelstring", "Model", @"war3mapImported\Sky.mdx")]
+    public void A_type_of_files_takes_the_path_of_one(string type, string import, string path)
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            $"""
+            [TriggerTypes]
+            {type}=0,0,0,File,string,{import}
+            [TriggerParams]
+            Named=0,{type},`Game\\Own.blp`,The game's own
+            [TriggerActions]
+            Use=0,{type}
+            _Use_Parameters="Use ",~File
+            _Use_Defaults=Named
+            """));
+        var trigger = document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "Use"));
+        Assert.True(document.Choices(trigger, "0/p0", new NoNames()).Value);
+
+        document.Edit(edits => edits.SetParameter(trigger, "0/p0", ParameterKind.Value, path));
+
+        Assert.Equal(path, document.Trigger(trigger, new NoNames()).Actions[0].Sentence[1].Parameter!.Value);
+    }
 }

@@ -19,6 +19,8 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
         Command.Of<ItemArgs, VariableView>("variable", args => Triggers.Document.Variable(args.Id, Triggers.Names)),
         Command.Of<FunctionArgs, ParameterChoices>(
             "choices", args => Triggers.Document.Choices(args.Trigger, args.Path, Triggers.Names)),
+        Command.Of<MeaningsArgs, IReadOnlyList<Meaning>>("meanings", args => Triggers.Document.Meanings(
+            args.Trigger, args.Place, args.Kind, args.Line, args.Changes, args.Pointed ?? [], Triggers.Names)),
         Command.Of<ItemArgs, IReadOnlyList<string>>(
             "emptiedByDelete", args => Triggers.Document.Emptied(edits => edits.Delete(args.Id))),
         Command.Of<SetVariableArgs, IReadOnlyList<string>>(
@@ -37,21 +39,25 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
         Command.Do<SetVariableArgs>("setVariable", args => Triggers.Edit(edits => edits.SetVariable(args.Id, args.Variable))),
 
         Command.Of<AddFunctionArgs, string>(
-            "addFunction", args => Triggers.Edit(edits => edits.AddFunction(args.Trigger, args.Place, args.Kind, args.Name))),
+            "addFunction", args => Triggers.Edit(edits => edits.AddFunction(
+                args.Trigger, args.Place, args.Kind, args.Name, args.Values, args.Test))),
+        Command.Do<FillFunctionArgs>("fillFunction", args => Triggers.Edit(edits => edits.Fill(args.Trigger, args.Path, args.Values))),
         Command.Do<FunctionArgs>("copyFunction", args => Triggers.Document.Copy(args.Trigger, args.Path)),
         Command.Of<PasteFunctionArgs, string>(
             "pasteFunction", args => Triggers.Edit(edits => edits.Paste(args.Trigger, args.Place))),
-        Command.Do<ChangeFunctionArgs>(
-            "changeFunction", args => Triggers.Edit(edits => edits.ChangeFunction(args.Trigger, args.Path, args.Name))),
+        Command.Of<ChangeFunctionArgs, string>(
+            "changeFunction", args => Triggers.Edit(edits => edits.ChangeFunction(
+                args.Trigger, args.Path, args.Name, args.Values, args.Test))),
         Command.Do<EnableFunctionArgs>(
             "enableFunction", args => Triggers.Edit(edits => edits.EnableFunction(args.Trigger, args.Path, args.Enabled))),
-        Command.Of<MoveFunctionArgs, string>(
+        Command.Do<MoveFunctionArgs>(
             "moveFunction", args => Triggers.Edit(edits => edits.MoveFunction(args.Trigger, args.Path, args.Target, args.Place))),
         Command.Do<FunctionArgs>("deleteFunction", args => Triggers.Edit(edits => edits.DeleteFunction(args.Trigger, args.Path))),
         Command.Do<SetParameterArgs>(
-            "setParameter", args => Triggers.Edit(edits => edits.SetParameter(args.Trigger, args.Path, args.Kind, args.Value))),
+            "setParameter", args => Triggers.Edit(edits => edits.SetParameter(
+                args.Trigger, args.Path, new GivenValue(args.Kind, args.Value, args.Inside), args.Holder))),
         Command.Do<SetPointArgs>(
-            "setPoint", args => Triggers.Edit(edits => edits.SetPoint(args.Trigger, args.Path, args.X, args.Y))),
+            "setPoint", args => Triggers.Edit(edits => edits.SetPoint(args.Trigger, args.Path, args.X, args.Y, args.Holder))),
 
         Command.Do<SetPlacesArgs>("setPlaces", args => Triggers.Edit(edits => edits.SetPlaces(args.Places))),
         Command.Do<SetFoldedArgs>("setFolded", args => Triggers.Edit(edits =>
@@ -125,12 +131,31 @@ public sealed record SetVariableArgs(int Id, VariableInput Variable);
 /// <param name="Path">Where it is in the trigger.</param>
 public sealed record FunctionArgs(int Trigger, string Path);
 
+/// <summary>A line that the user types for a trigger.</summary>
+/// <param name="Trigger">The trigger's id.</param>
+/// <param name="Place">Where a new function goes.</param>
+/// <param name="Kind">What it is; null for an event, a condition or an action, which goes last in the trigger's list of its kind.</param>
+/// <param name="Line">The line.</param>
+/// <param name="Changes">The function that the line changes; null for a new one.</param>
+/// <param name="Pointed">Things on the map that the line names, by their names in the script.</param>
+public sealed record MeaningsArgs(
+    int Trigger, FunctionPlace Place, FunctionKind? Kind, string Line, string? Changes = null, IReadOnlyList<Choice>? Pointed = null);
+
+/// <summary>What some parameters of a function hold now.</summary>
+/// <param name="Trigger">The trigger's id.</param>
+/// <param name="Path">The function.</param>
+/// <param name="Values">What its parameters hold, in their order; null for one that stays as it is.</param>
+public sealed record FillFunctionArgs(int Trigger, string Path, IReadOnlyList<GivenValue?> Values);
+
 /// <summary>A new function, with what the game fills in for it.</summary>
 /// <param name="Trigger">The trigger's id.</param>
 /// <param name="Place">Where it goes.</param>
 /// <param name="Kind">What it is.</param>
 /// <param name="Name">Its name.</param>
-public sealed record AddFunctionArgs(int Trigger, FunctionPlace Place, FunctionKind Kind, string Name);
+/// <param name="Values">What its parameters hold, in their order; null for one that the game fills in.</param>
+/// <param name="Test">The first condition of an If.</param>
+public sealed record AddFunctionArgs(
+    int Trigger, FunctionPlace Place, FunctionKind Kind, string Name, IReadOnlyList<GivenValue?>? Values = null, GivenFunction? Test = null);
 
 /// <summary>A place for the function that was copied.</summary>
 /// <param name="Trigger">The trigger's id.</param>
@@ -141,7 +166,10 @@ public sealed record PasteFunctionArgs(int Trigger, FunctionPlace Place);
 /// <param name="Trigger">The trigger's id.</param>
 /// <param name="Path">The old one.</param>
 /// <param name="Name">The new one's name.</param>
-public sealed record ChangeFunctionArgs(int Trigger, string Path, string Name);
+/// <param name="Values">What its parameters hold, in their order; null for one that the game fills in.</param>
+/// <param name="Test">The first condition of an If.</param>
+public sealed record ChangeFunctionArgs(
+    int Trigger, string Path, string Name, IReadOnlyList<GivenValue?>? Values = null, GivenFunction? Test = null);
 
 /// <summary>Whether a function counts.</summary>
 /// <param name="Trigger">The trigger's id.</param>
@@ -153,7 +181,7 @@ public sealed record EnableFunctionArgs(int Trigger, string Path, bool Enabled);
 /// <param name="Trigger">The id of the trigger it is in.</param>
 /// <param name="Path">The function.</param>
 /// <param name="Target">The id of the trigger it goes to, which can be the same.</param>
-/// <param name="Place">Where it goes there, counted without itself.</param>
+/// <param name="Place">Where it goes there.</param>
 public sealed record MoveFunctionArgs(int Trigger, string Path, int Target, FunctionPlace Place);
 
 /// <summary>A parameter's new value.</summary>
@@ -161,14 +189,21 @@ public sealed record MoveFunctionArgs(int Trigger, string Path, int Target, Func
 /// <param name="Path">The parameter.</param>
 /// <param name="Kind">What it holds now.</param>
 /// <param name="Value">The key of a named value, the name of a variable or function, or what was typed.</param>
-public sealed record SetParameterArgs(int Trigger, string Path, ParameterKind Kind, string Value);
+/// <param name="Inside">What the parameters of a function hold, each null for what the game fills in; or the index of an array.</param>
+/// <param name="Holder">
+/// The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for
+/// whichever is there.
+/// </param>
+public sealed record SetParameterArgs(
+    int Trigger, string Path, ParameterKind Kind, string Value, IReadOnlyList<GivenValue?>? Inside = null, int? Holder = null);
 
 /// <summary>A point of the ground for a parameter that holds one.</summary>
 /// <param name="Trigger">The trigger's id.</param>
 /// <param name="Path">The parameter.</param>
 /// <param name="X">How far east the point is, in the game's coordinates.</param>
 /// <param name="Y">How far north.</param>
-public sealed record SetPointArgs(int Trigger, string Path, double X, double Y);
+/// <param name="Holder">The number of the function whose parameter it is, as in <see cref="SetParameterArgs"/>.</param>
+public sealed record SetPointArgs(int Trigger, string Path, double X, double Y, int? Holder = null);
 
 /// <summary>Where cards were put.</summary>
 /// <param name="Places">The cards.</param>

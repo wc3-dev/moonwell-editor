@@ -16,12 +16,18 @@ public static class LightDay
     private const int UsualStart = 333;
     private const int UsualLength = 60_000;
 
-    /// <summary>Reads a light's model, MDL or MDX, also one in the MDX layout from before Reforged; null when it is none.</summary>
+    /// <summary>
+    /// Reads a light's model, MDL or MDX, also one in the MDX layout from before Reforged; null when it is none, or when a value of its
+    /// lights is not what it should be.
+    /// </summary>
     public static LightModel? Read(byte[] file)
     {
         try
         {
-            return LightModel.Read(OldLights.Renewed(file));
+            // The model reads its values only when they are asked for, and throws then.
+            var model = LightModel.Read(OldLights.Renewed(file));
+            _ = DayOf(model);
+            return model.Lights.All(IsWhole) ? model : null;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -51,12 +57,26 @@ public static class LightDay
     public static bool Changes(LightValue value) => value.Track is { GlobalSeqId: null, Keys.Count: > 1 };
 
     /// <summary>
+    /// The keys of a value in the order of their times; null for one without. World Editor can write them in another order
+    /// (<c>tests/fixtures/we-lights</c>).
+    /// </summary>
+    public static LightTrack? TrackOf(LightValue value)
+    {
+        if (value.Track is not { } track || track.Keys.Zip(track.Keys.Skip(1)).All(pair => pair.First.Time <= pair.Second.Time))
+        {
+            return value.Track;
+        }
+
+        return new LightTrack(track.Interpolation, track.GlobalSeqId, [.. track.Keys.OrderBy(key => key.Time)]);
+    }
+
+    /// <summary>
     /// A value at a time, as the model has its numbers: a colour blue, green and red, a direction as a turn. Null when the light does
     /// not have the value.
     /// </summary>
     public static float[]? At(LightValue value, float time)
     {
-        if (value.Track is not { } track)
+        if (TrackOf(value) is not { } track)
         {
             return value.Static;
         }
@@ -65,7 +85,7 @@ public static class LightDay
     }
 
     /// <summary>What keys come to at a time: outside them the first or the last one's.</summary>
-    /// <param name="track">The keys.</param>
+    /// <param name="track">The keys, in the order of their times.</param>
     /// <param name="time">The time.</param>
     /// <param name="turn">Whether they are turns, between which the game goes round.</param>
     public static float[] At(LightTrack track, float time, bool turn = false)
@@ -100,6 +120,25 @@ public static class LightDay
             LightInterpolation.Bezier => Mixed(from, to, BezierParts(part)),
             _ => [.. from.Value.Select((value, index) => value + ((to.Value[index] - value) * part))],
         };
+    }
+
+    private static bool IsWhole(ModelLight light)
+    {
+        _ = light.Type;
+        LightValue[] values = [light.Color, light.Intensity, light.AmbColor, light.AmbIntensity, light.ShadowIntensity, light.Rotation];
+        return values.All(value => value.Data switch
+        {
+            null => true,
+            { Track: { } track } => track.Keys.Count > 0 && track.Keys.All(key => IsKey(value, track, key)),
+            { Static: var all } => IsNumbers(value, all),
+        });
+
+        static bool IsKey(LightValue value, LightTrack track, LightKey key) => IsNumbers(value, key.Value)
+            && (track.Interpolation is not (LightInterpolation.Hermite or LightInterpolation.Bezier)
+                || (IsNumbers(value, key.InTan) && IsNumbers(value, key.OutTan)));
+
+        static bool IsNumbers(LightValue value, float[]? numbers) =>
+            numbers?.Length == value.Components && numbers.All(float.IsFinite);
     }
 
     private static (int Start, int Length) DayOf(LightModel model) =>

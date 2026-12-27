@@ -65,10 +65,11 @@ internal static partial class AiEdits
     }
 
     // A type is kept by its four letters, which the script has between quotes.
-    private static string Code(string code) =>
-        code.Length == 4 && code.All(letter => letter is > ' ' and <= '~' and not ('\'' or '"' or '\\'))
-        ? code
-        : throw Bad(Texts.Get("ai.badCode", ("code", code)));
+    private static string Code(string code) => IsCode(code) ? code : throw Bad(Texts.Get("ai.badCode", ("code", code)));
+
+    /// <summary>Whether an AI can have a type.</summary>
+    internal static bool IsCode(string code) =>
+        code.Length == 4 && code.All(letter => letter is > ' ' and <= '~' and not ('\'' or '"' or '\\'));
 
     // Half of a letter of two parts is none that a file can have.
     private static string OneLine(string name) => name.AsSpan().ContainsAny('\r', '\n', '\0') || string.Concat(name.EnumerateRunes()) != name

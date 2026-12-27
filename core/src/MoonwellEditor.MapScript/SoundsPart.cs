@@ -29,8 +29,12 @@ internal sealed class SoundsPart : PlacedPart
 
     protected override string Kind => "gg_snd_";
 
-    /// <summary>Another file at the same path plays for another time.</summary>
-    public override bool IsMadeFrom(IReadOnlySet<string> changed) => base.IsMadeFrom(changed) || changed.Any(SoundFile.IsNamedSo);
+    /// <summary>
+    /// Another file at the same path plays for another time. The files that a save has changed are the script's sources and those of
+    /// sounds, whatever these are called.
+    /// </summary>
+    public override bool IsMadeFrom(IReadOnlySet<string> changed) =>
+        base.IsMadeFrom(changed) || changed.Any(name => !PlacedScript.SourceFiles.Contains(name));
 
     public override Content Write(PlacedFiles files, IReadOnlySet<string> names)
     {

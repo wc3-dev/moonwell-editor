@@ -1,4 +1,6 @@
+using System.Text;
 using MoonwellEditor.Bridge;
+using War3Net.Build.Info;
 using War3Net.Build.Script;
 
 namespace MoonwellEditor.Triggers.Tests;
@@ -274,5 +276,107 @@ public sealed class VariableEditTests
         var written = trial.Written();
         Assert.Equal(category, written.Variables.Single().ParentId);
         Assert.Equal(category, written.TriggerItems.OfType<TriggerVariableDefinition>().Single().ParentId);
+    }
+
+    [Fact]
+    public void A_real_can_start_with_a_named_value()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            real=0,1,1,Real
+            [TriggerParams]
+            RealPi=0,real,bj_PI,Pi
+            """));
+
+        var id = document.Edit(edits => edits.AddVariable(new VariableInput("Turned", "real", false, 1, "RealPi"), 0));
+        Assert.Contains("    set udg_Turned = bj_PI", document.Code(new MapInfo(MapInfoFormatVersion.v31), out _)!.InitGlobals);
+
+        document.Edit(edits => edits.SetVariable(id, new VariableInput("Turned", "real", false, 1, "3")));
+        document.Edit(edits => edits.SetVariable(id, new VariableInput("Turned", "real", false, 1, "RealPi")));
+        Assert.Contains("    set udg_Turned = bj_PI", document.Code(new MapInfo(MapInfoFormatVersion.v31), out _)!.InitGlobals);
+    }
+
+    [Fact]
+    public void What_it_starts_with_is_typed_as_the_text_of_the_strings_file_and_not_at_all_for_a_named_value()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            string=0,1,1,String
+            real=0,1,1,Real
+            [TriggerParams]
+            RealPi=0,real,bj_PI,Pi
+            """));
+
+        VariableView Starting(string type, string initial) => document.Variable(
+            document.Edit(edits => edits.AddVariable(new VariableInput($"V{document.Tree.Count}", type, false, 1, initial), 0)), new OneText());
+
+        var text = Starting("string", "TRIGSTR_001");
+        Assert.Equal(("TRIGSTR_001", "Player 1", "Player 1"), (text.Initial, text.InitialText, text.Typed));
+        var named = Starting("real", "RealPi");
+        Assert.Equal(("RealPi", "Pi", ""), (named.Initial, named.InitialText, named.Typed));
+
+        // The card shows a number with two decimals, and its box all of it.
+        var number = Starting("real", "1.125");
+        Assert.Equal("1.125", number.Typed);
+        Assert.NotEqual("1.125", number.InitialText);
+    }
+
+    private sealed class OneText : IMapNames
+    {
+        public IReadOnlyList<MapThing> Things => [];
+
+        public string? ObjectName(ObjectKind kind, string id) => null;
+
+        public string Text(string text) => text == "TRIGSTR_001" ? "Player 1" : text;
+    }
+
+    // The editor gives no variable such a name, but a map from another one can have it.
+    [Theory]
+    [InlineData("gg_rct_Arena")]
+    [InlineData("gg_unit_hfoo_0001")]
+    public void A_variable_called_like_a_thing_on_the_map_needs_none(string name)
+    {
+        var catalog = MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            integer=0,1,1,Integer
+            [TriggerActions]
+            SetVariable=0,AnyGlobal,Null
+            """);
+        var made = TriggerDocument.Read(_ => null, catalog);
+        var other = "zz" + name[2..];
+        made.Edit(edits =>
+        {
+            edits.AddVariable(new VariableInput(other, "integer", false, 1, ""), 0);
+            var trigger = edits.Add(TriggerItemKind.Trigger, 0);
+            edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "SetVariable");
+            edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, other);
+            edits.SetParameter(trigger, "0/p1", ParameterKind.Value, "5");
+        });
+        var files = made.FilesFor(_ => null).ToDictionary(
+            file => file.Name, file => Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(file.Bytes).Replace(other, name, StringComparison.Ordinal)));
+
+        var code = TriggerDocument.Read(files.GetValueOrDefault, catalog).Code(new MapInfo(MapInfoFormatVersion.v31), out _)!;
+
+        Assert.Contains($"    set udg_{name} = 5", code.Functions);
+        Assert.Empty(code.Needed);
+        Assert.Empty(code.Placed);
+        Assert.Empty(code.Named);
+    }
+
+    // The map has some called like _PLANESTATE_BUILDING.
+    [InstallFact]
+    public void A_variable_keeps_the_name_that_the_map_has_for_it()
+    {
+        var store = InstallMaps.Open("Maps/FrozenThrone/Scenario/(6)BomberCommand.w3x");
+        var document = TriggerDocument.Read(store.Read, InstallCatalog.Catalog);
+        var variable = document.State.Variables.First(variable => variable.Name.StartsWith('_'));
+
+        document.Edit(edits => edits.SetVariable(variable.Id, new VariableInput(variable.Name, "integer", false, 1, "7")));
+
+        Assert.Equal((variable.Name, "7"), document.State.Variables.Where(each => each.Id == variable.Id).Select(each => (each.Name, each.InitialValue)).Single());
+        Assert.Throws<RefusedException>(() => document.Edit(edits => edits.SetVariable(variable.Id, Real("_Other"))));
     }
 }

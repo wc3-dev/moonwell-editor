@@ -26,3 +26,15 @@ it("the filter of the types is emptied by Esc, which keeps the tool then", async
   await fireEvent.keyDown(box, { key: "Escape" });
   expect(tool()).toBe("select");
 });
+
+it("the grid of what can be placed leaves the keys of back and forward to the window", async () => {
+  const objects = { unit: [entryOf("hfoo", "Footman"), entryOf("hkni", "Knight")] };
+  desk = await openTerrain({ objects });
+  showAreas(desk);
+  desk.editor.use("place");
+  flushSync();
+  const grid = areas.shelf().getByRole("listbox");
+  // True when nothing took the key.
+  expect(await fireEvent.keyDown(grid, { key: "ArrowRight", altKey: true })).toBe(true);
+  expect(await fireEvent.keyDown(grid, { key: "ArrowRight" })).toBe(false);
+});

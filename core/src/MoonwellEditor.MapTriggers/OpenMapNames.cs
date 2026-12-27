@@ -34,7 +34,7 @@ internal sealed class OpenMapNames(OpenMap map) : IMapNames
     {
         if (!_objects.TryGetValue((kind, id), out var name))
         {
-            _objects[(kind, id)] = name = map.Part<ObjectsPart>().Find(kind, id)?.Name;
+            _objects[(kind, id)] = name = map.Part<ObjectsPart>().NameOf(kind, id);
         }
 
         return name;
@@ -45,6 +45,10 @@ internal sealed class OpenMapNames(OpenMap map) : IMapNames
 
     /// <inheritdoc/>
     public IReadOnlyList<string> Files(string extension) => map.ImportsWith(extension);
+
+    /// <inheritdoc/>
+    public IReadOnlyList<Choice> Objects(ObjectKind kind) =>
+        [.. map.Part<ObjectsPart>().Tree(kind).Where(entry => !entry.Hidden).Select(entry => new Choice(entry.Id, $"{entry.Name} {entry.Suffix}"))];
 
     // A file that cannot be read has nothing to offer; what names something in it still shows.
     private List<MapThing> In(string file, Func<BinaryReader, IEnumerable<MapThing>> read) =>

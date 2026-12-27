@@ -12,9 +12,6 @@ namespace MoonwellEditor.MapScript;
 /// <summary>The lines that make units, in the body of an owner's function.</summary>
 internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles files, IReadOnlySet<string> names)
 {
-    // The ability of a haunted gold mine.
-    private const string HauntedMine = "Abgm";
-
     /// <summary>Makes an owner's units, by their creation numbers.</summary>
     public void All(string player, IEnumerable<(UnitData Unit, int Place)> units)
     {
@@ -50,13 +47,13 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
 
         // A haunted gold mine has a native of its own, which makes it with its mine.
         var skin = unit.SkinId == 0 ? unit.TypeId : unit.SkinId;
-        if (Has(unit, HauntedMine))
+        if (files.Rules.IsHaunted(unit))
         {
             writer.WriteSet(name, JassExpression.InvokeSpaced("CreateBlightedGoldmine", ["p", .. Place(unit)]));
         }
         else
         {
-            Make(unit, name, JassLiteral.FourCC(unit.TypeId), files.Skins || skin != unit.TypeId ? JassLiteral.FourCC(skin) : null);
+            Make(unit, name, RawCodes.Of(unit.TypeId), files.Skins || skin != unit.TypeId ? RawCodes.Of(skin) : null);
         }
 
         if (UnitOwner.IsUprooted(unit))
@@ -92,17 +89,12 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
     private static string[] Place(UnitData unit) =>
         [JassLiteral.Real(unit.Position.X), JassLiteral.Real(unit.Position.Y), Degrees(unit.Rotation)];
 
-    // Whether a unit's type has one of some abilities, or a custom one based on it.
-    private bool Has(UnitData unit, params string[] abilities) => (files.Field(unit.TypeId.ToRawcode(), "uabi") ?? "").Split(',')
-        .Any(each => abilities.Contains(files.BaseOf(each) ?? each));
-
     // What is set on a unit once it is made.
     private void Set(UnitData unit, int place, string name)
     {
         SetLifeAndMana(unit, name);
 
-        // A gold mine, as it is, entangled or haunted.
-        if (Has(unit, "Agld", "Aegm", HauntedMine))
+        if (files.Rules.HasGold(unit))
         {
             writer.WriteCall("SetResourceAmount", name, JassLiteral.Int(unit.GoldAmount));
         }
@@ -121,7 +113,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
 
         foreach (var item in unit.InventoryData)
         {
-            writer.WriteCall("UnitAddItemToSlotById", name, JassLiteral.FourCC(item.ItemId), JassLiteral.Int(item.Slot));
+            writer.WriteCall("UnitAddItemToSlotById", name, RawCodes.Of(item.ItemId), JassLiteral.Int(item.Slot));
         }
 
         if (ItemDrops.Any(unit))
@@ -148,7 +140,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
     // Units from old maps have a region without being waygates. In a damaged map two regions can have one number.
     private void SetWaygate(UnitData unit, string name)
     {
-        if (unit.WaygateDestinationRegionId != -1 && Has(unit, "Awrp")
+        if (unit.WaygateDestinationRegionId != -1 && files.Rules.IsWaygate(unit)
             && files.Regions.FirstOrDefault(region => region.CreationNumber == unit.WaygateDestinationRegionId) is { } to)
         {
             var region = TriggerNames.Region(to.Name);
@@ -157,13 +149,9 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
         }
     }
 
-    // A unit's own colour counts only for a type that allows one (a waygate); else its type's colour (a Mercenary Camp's) is set.
     private void SetColor(UnitData unit, string name)
     {
-        var type = unit.TypeId.ToRawcode();
-        var color = unit.CustomPlayerColorId != -1 && files.Field(type, "utcc") == "1" ? unit.CustomPlayerColorId
-            : int.TryParse(files.Field(type, "utco"), out var standard) ? standard : -1;
-        if (color != -1)
+        if (files.Rules.ColorOf(unit) is not -1 and var color)
         {
             writer.WriteCall("SetUnitColor", name, JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(color)));
         }
@@ -188,7 +176,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
         {
             for (var i = 0; i < ability.HeroAbilityLevel; i++)
             {
-                writer.WriteCall("SelectHeroSkill", name, JassLiteral.FourCC(ability.AbilityId));
+                writer.WriteCall("SelectHeroSkill", name, RawCodes.Of(ability.AbilityId));
             }
 
             // One the hero has not learnt takes no order.

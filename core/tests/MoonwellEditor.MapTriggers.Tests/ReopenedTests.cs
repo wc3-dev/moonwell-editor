@@ -166,6 +166,87 @@ public sealed class ReopenedTests
         Assert.Equal(new CardPlace(40, 80, false), map.Triggers.Document.Cards(Category(map), map.Triggers.Names).Single(card => card.Id == trigger).Place);
     }
 
+    [Fact]
+    public void A_region_that_only_a_comment_names_leaves_the_script()
+    {
+        using var map = WithTrigger(out _);
+        AddRegion(map, "Old");
+        map.Triggers.Edit(edits => edits.SetHeader(null, "-- RemoveRect(gg_rct_Old)"));
+        Assert.Equal("", map.Save());
+
+        map.Regions(regions => regions.RemoveAll(region => region.Name == "Old"));
+        AddRegion(map, "New");
+
+        Assert.Equal("", map.Save());
+        Assert.Contains("gg_rct_New = Rect(", map.Script);
+    }
+
+    [Fact]
+    public void A_region_that_a_function_in_one_line_uses_stays_in_the_script()
+    {
+        using var map = WithTrigger(out _);
+        AddRegion(map, "Old");
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function Spawn() return gg_rct_Old end"));
+        Assert.Equal("", map.Save());
+
+        map.Regions(regions => regions.RemoveAll(region => region.Name == "Old"));
+
+        Assert.NotEqual("", map.Save());
+        Assert.Contains("gg_rct_Old = Rect(", map.Script);
+    }
+
+    [Fact]
+    public void Code_that_uses_a_region_by_its_old_name_is_told_with_every_save()
+    {
+        using var map = WithTrigger(out _);
+        AddRegion(map, "Old");
+        Assert.Equal("", map.Save());
+        foreach (var name in new[] { "Old", "New" })
+        {
+            map.Triggers.Edit(edits => edits.SetCode(edits.Add(TriggerItemKind.Script, 0), $"function Use{name}()\nRemoveRect(gg_rct_{name})\nend"));
+        }
+
+        map.Regions(regions => regions[^1].Name = "New");
+        map.Save();
+
+        Assert.Contains("gg_rct_Old", map.Save());
+    }
+
+    [Theory]
+    [InlineData("InitBlizzard()", "InitBlizzard()\ndo\nprint(1)\nend")]
+    [InlineData("gg_rct_Two = Rect(", "if DEBUG then -- only while testing\nprint(1)\nend\ngg_rct_Two = Rect(")]
+    public void A_block_that_was_written_by_hand_does_not_end_its_function(string line, string changed)
+    {
+        using var map = WithTrigger(out var trigger);
+        AddRegion(map, "One");
+        AddRegion(map, "Two");
+        Assert.Equal("", map.Save());
+        map.Rewrite(script => script.ReplaceLineEndings("\n").Replace("\n" + line, "\n" + changed, StringComparison.Ordinal));
+
+        map.Triggers.Edit(edits => edits.Rename(trigger, "Other"));
+        map.Save();
+
+        Assert.Contains("gg_rct_Two = Rect(", map.Script);
+        Assert.Equal(2, map.Script.Split("\nInitCustomTriggers()\n").Length); // called once
+    }
+
+    [Fact]
+    public void Own_code_that_changed_while_the_triggers_were_kept_out_is_in_the_script_once()
+    {
+        using var map = WithTrigger(out var trigger);
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function InitSounds()\nprint(1)\nend"));
+        Assert.Equal("", map.Save());
+        KillUnit(map, trigger, null);
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function InitSounds()\nprint(2)\nend"));
+        map.Save();
+        map.Reopen();
+
+        map.Triggers.Edit(edits => edits.DeleteFunction(trigger, "1"));
+
+        Assert.Equal("", map.Save());
+        Assert.DoesNotContain("print(1)", map.Script);
+    }
+
     // The small map with a trigger "Old" in its files and in its script, opened anew.
     private static EditedMap WithTrigger(out int trigger)
     {

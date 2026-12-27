@@ -91,6 +91,15 @@ export function mapAt(path: string, more: Partial<MapInfo> = {}): MapInfo {
   return { name: path, path, archive: false, ...unknown, ...more };
 }
 
+const ids = new Map<string, number>();
+
+/** The number of the map at a path, for a test in which each path is another map to the user, and the same one is read again. */
+export function idOf(path: string): number {
+  const id = ids.get(path) ?? ids.size + 1;
+  ids.set(path, id);
+  return id;
+}
+
 /** Some things as `terrain.things` answers them, each with a look of its own. */
 export function tableOf(things: readonly PlacedThing[]): ThingTable {
   const column = <K extends keyof PlacedThing>(name: K) => things.map((thing) => thing[name]);
@@ -170,6 +179,10 @@ function recorded(sample: unknown): FakeCore {
   let at = -1;
   const core = new FakeCore((wanted) => {
     if (kept.includes(wanted.command)) return answered();
+    // The page asks for these whenever it shows them, as a map can go while it runs.
+    if (wanted.command === "settings.recentMaps") {
+      return exchanges.find(({ command }) => command === wanted.command)?.answer;
+    }
     const next = exchanges.findIndex((exchange, index) => index > at && changes(exchange));
     const found = exchanges.findIndex(
       ({ command, args }, index) => index > at && isDeepStrictEqual({ command, args }, wanted),

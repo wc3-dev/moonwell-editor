@@ -37,6 +37,7 @@ const enter = () => {
       active={editor.zone === "tree"}
       renaming={actions.renaming}
       bind:filter={editor.filter}
+      bind:toggled={editor.toggled}
       onpick={(id) => editor.open(editor.kind, id)}
       onmenu={openMenu}
       onrename={(id, name) => actions.renamed(editor.kind, id, name)}

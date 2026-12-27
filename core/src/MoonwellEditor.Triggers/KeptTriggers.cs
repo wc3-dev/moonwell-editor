@@ -17,6 +17,11 @@ namespace MoonwellEditor.Triggers;
 public sealed record KeptTriggers(IReadOnlySet<string> Names, string? Code, string Script = "")
 {
     /// <summary>
+    /// The user's own code in them. The file does not have it, so it is not known any more once the map was opened again: null then.
+    /// </summary>
+    public KnownCode? Own { get; init; }
+
+    /// <summary>
     /// What a map's files say of its script. Null for nothing, and when they speak of another one: World Editor has made the
     /// script since then.
     /// </summary>

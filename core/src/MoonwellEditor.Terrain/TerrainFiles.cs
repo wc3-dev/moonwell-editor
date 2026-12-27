@@ -26,7 +26,9 @@ namespace MoonwellEditor.Terrain;
 /// The shadows World Editor bakes for Classic, <c>war3map.shd</c>, as they are: a byte a quarter tile, 255 in shadow.
 /// </param>
 /// <param name="Bytes">Every file's bytes, by its name; null for one the map does not have.</param>
-/// <param name="Unreadable">The files that could not be read, by their names, each with a text that says why.</param>
+/// <param name="Unreadable">
+/// The files that could not be read, by their names, each with a text that says why. A pathing file for a map of another size is one.
+/// </param>
 internal sealed record TerrainFiles(
     MapEnvironment? Terrain,
     MapDoodads? Doodads,
@@ -51,6 +53,9 @@ internal sealed record TerrainFiles(
         MapEnvironment.FileName, MapPathingMap.FileName, MapInfo.FileName, ShadowsName, MinimapName, MapPreviewIcons.FileName,
         MapDoodads.FileName, MapUnits.FileName, MapRegions.FileName, MapCameras.FileName,
     ];
+
+    // Why the files asked for so far cannot be written, by their names.
+    private readonly Dictionary<string, string?> _lossy = [];
 
     /// <summary>Whether what is placed has a skin in the map's files, as it has since 1.32.</summary>
     public bool Skins => HaveSkins(Doodads, Units, Info);
@@ -84,6 +89,24 @@ internal sealed record TerrainFiles(
         return filed;
     }
 
+    /// <summary>
+    /// Why a file that was read cannot be written: War3Net would not give it back as it was, such as a name in it that is no UTF-8.
+    /// Null for one that it would, as all of World Editor's. It takes a while on a large map, so it is asked for only when the file
+    /// is first edited.
+    /// </summary>
+    public string? Lossy(string name)
+    {
+        if (!_lossy.TryGetValue(name, out var why))
+        {
+            why = Bytes.GetValueOrDefault(name) is { } bytes && Rewritten(name, bytes) is { } now && !FileBytes.Same(bytes, now)
+                ? Texts.Get("terrain.notExact", ("name", name))
+                : null;
+            _lossy[name] = why;
+        }
+
+        return why;
+    }
+
     /// <summary>Reads the files of a map.</summary>
     public static TerrainFiles Read(IMapStore store)
     {
@@ -96,6 +119,14 @@ internal sealed record TerrainFiles(
         }
 
         var info = Parse(MapInfo.FileName, reader => reader.ReadMapInfo());
+        var terrain = Parse(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
+        var pathing = Parse(MapPathingMap.FileName, reader => reader.ReadMapPathingMap());
+        if (terrain != null && pathing != null && !Fits(pathing, terrain))
+        {
+            unreadable[MapPathingMap.FileName] = Texts.Get("terrain.pathingSize", ("name", MapPathingMap.FileName));
+            pathing = null;
+        }
+
         var doodads = Parse(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         var units = Parse(MapUnits.FileName, reader => reader.ReadMapUnits());
         var skins = HaveSkins(doodads, units, info);
@@ -109,15 +140,31 @@ internal sealed record TerrainFiles(
             units.UseNewFormat = HasSkins(units.FormatVersion, skins);
         }
 
+        // An older layout has no room for these, and War3Net then gives 0. In a newer map, where a copy can go, that says something else.
+        if (doodads?.FormatVersion < MapWidgetsFormatVersion.v12)
+        {
+            doodads.Doodads.ForEach(doodad => doodad.GroupId = ThingEdits.NoGroup);
+        }
+
+        if (doodads?.FormatVersion < MapWidgetsFormatVersion.v13)
+        {
+            doodads.Doodads.ForEach(doodad => doodad.Unk1 = ThingEdits.NoUnk1);
+        }
+
+        if (units?.FormatVersion < MapWidgetsFormatVersion.v12)
+        {
+            units.Units.ForEach(unit => unit.GroupId = ThingEdits.NoGroup);
+        }
+
         Renumber(units, info);
         return new TerrainFiles(
-            Parse(MapEnvironment.FileName, reader => reader.ReadMapEnvironment()),
+            terrain,
             doodads,
             units,
             Parse(MapRegions.FileName, reader => reader.ReadMapRegions()),
             Parse(MapCameras.FileName, reader => CamerasFile.Read(reader, info)),
             info,
-            Parse(MapPathingMap.FileName, reader => reader.ReadMapPathingMap()),
+            pathing,
             bytes[ShadowsName],
             bytes,
             unreadable);
@@ -144,6 +191,33 @@ internal sealed record TerrainFiles(
             }
         }
     }
+
+    // A file read and written again; null for one that is kept as its bytes, or that cannot be read.
+    private byte[]? Rewritten(string name, byte[] bytes)
+    {
+        if (Unreadable.ContainsKey(name))
+        {
+            return null;
+        }
+
+        using var reader = new BinaryReader(new MemoryStream(bytes));
+        return name switch
+        {
+            MapEnvironment.FileName => TerrainOutputs.Bytes(writer => writer.Write(reader.ReadMapEnvironment())),
+            MapPathingMap.FileName => TerrainOutputs.Bytes(writer => writer.Write(reader.ReadMapPathingMap())),
+            MapInfo.FileName => TerrainOutputs.Bytes(writer => writer.Write(reader.ReadMapInfo())),
+            MapDoodads.FileName => TerrainOutputs.Bytes(writer => writer.Write(reader.ReadMapDoodads())),
+            MapUnits.FileName => TerrainOutputs.Bytes(writer => writer.Write(reader.ReadMapUnits())),
+            MapRegions.FileName => TerrainOutputs.Bytes(writer => writer.Write(reader.ReadMapRegions())),
+            MapCameras.FileName => TerrainOutputs.Bytes(writer => writer.Write(CamerasFile.Read(reader, Info))),
+            _ => null,
+        };
+    }
+
+    // Whether a pathing file is one for a terrain.
+    private static bool Fits(MapPathingMap pathing, MapEnvironment terrain) =>
+        pathing.Width == terrain.Width * TerrainRules.Pathing.CellsAcross && pathing.Height == terrain.Height * TerrainRules.Pathing.CellsAcross
+        && pathing.Cells.Count == pathing.Width * pathing.Height;
 
     // Gives the neutral players' units the numbers of PlayerRules.
     private static void Renumber(MapUnits? units, MapInfo? info)

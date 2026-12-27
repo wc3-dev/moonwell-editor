@@ -16,9 +16,33 @@ public sealed class SaveFiles
 
     /// <summary>
     /// The files that differ from the map's, in the order they are written. Those that go come last: what a folder's save that
-    /// fails part way has not written yet can be made from them.
+    /// fails part way has not written yet can be made from them. Only one that stands where the next file has to be goes before that.
     /// </summary>
-    internal IReadOnlyList<FileChange> Changes => [.. _order.Select(name => _changes[name]).OrderBy(change => change.Bytes == null)];
+    internal IReadOnlyList<FileChange> Changes
+    {
+        get
+        {
+            var changes = _order.Select(name => _changes[name]).ToList();
+            var gone = changes.Where(change => change.Bytes == null).ToList();
+            var ordered = new List<FileChange>();
+            foreach (var change in changes.Where(change => change.Bytes != null))
+            {
+                var before = gone.Where(other => IsBelow(change.Name, other.Name) || IsBelow(other.Name, change.Name)).ToList();
+                ordered.AddRange([.. before, change]);
+                gone.RemoveAll(before.Contains);
+            }
+
+            return [.. ordered, .. gone];
+        }
+    }
+
+    /// <summary>
+    /// Whether the map is a folder and goes into an archive, from which World Editor's save drops what its list of imports does not have.
+    /// </summary>
+    public bool Packs { get; init; }
+
+    /// <summary>Whether it is written elsewhere, for a copy of the map: the map stays as it is, whatever becomes of the copy.</summary>
+    public bool Copies { get; init; }
 
     /// <summary>The files outside the map, by their paths.</summary>
     internal IReadOnlyDictionary<string, byte[]> Outside => _outside;
@@ -31,11 +55,18 @@ public sealed class SaveFiles
     /// </summary>
     public byte[]? Before(string name) => BeforeOf(name).Bytes;
 
+    /// <summary>Whether the map has a file, but one that is damaged: there are no bytes of it before the save.</summary>
+    public bool IsDamaged(string name) => BeforeOf(name).Damaged;
+
     /// <summary>A file as the save leaves it so far: as a part put it, else as it was before. Null for none.</summary>
     public byte[]? Read(string name) => _changes.TryGetValue(name, out var change) ? change.Bytes : Before(name);
 
     /// <summary>The names of the files that the parts have put so far, other than the map's.</summary>
     public IReadOnlyList<string> Written => _order;
+
+    /// <summary>The names of the files that the map has on disk now.</summary>
+    /// <exception cref="Bridge.RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public IEnumerable<string> NamesOnDisk() => _files.Names();
 
     /// <summary>Whether a part put a file other than the map's.</summary>
     public bool Changed(string name) => _changes.ContainsKey(name);
@@ -43,7 +74,10 @@ public sealed class SaveFiles
     /// <summary>Puts a file into the save; one equal to the map's is not written.</summary>
     public void Put(string name, byte[] bytes) => Change(name, bytes);
 
-    /// <summary>Has the save take a file from the map: an imported one only, which the user took out or moved.</summary>
+    /// <summary>
+    /// Has the save take a file from the map: an imported one only, which the user took out or moved, or a light's model that an earlier
+    /// save brought and an undo took back.
+    /// </summary>
     public void Remove(string name) => Change(name, null);
 
     /// <summary>Reads files that the save is about to ask for, all at once: an archive is opened for each otherwise.</summary>
@@ -76,10 +110,14 @@ public sealed class SaveFiles
     /// <summary>Tells the user something about a save that works.</summary>
     public void Note(string text) => _notes.Add(text);
 
+    // On disk a folder cannot have the name of a file.
+    private static bool IsBelow(string name, string folder) =>
+        name.Length > folder.Length && name[folder.Length] == '\\' && name.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
+
     private void Change(string name, byte[]? bytes)
     {
         var before = BeforeOf(name);
-        if (FileBytes.Same(before.Bytes, bytes))
+        if (!before.Damaged && FileBytes.Same(before.Bytes, bytes))
         {
             _changes.Remove(name);
             _order.Remove(name);

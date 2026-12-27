@@ -34,7 +34,7 @@ async function open(core = new ImportsCore(hello, shield, sword, note)): Promise
     if (map) map = { ...map, state };
   });
   const info = await part("map").open({ path: "C:\\Maps\\Sample", discard: false });
-  map = { info, state };
+  map = { id: 1, info, state };
   const shell = {
     get map() {
       return map;
@@ -384,6 +384,15 @@ describe("a folder", () => {
       },
     };
   };
+
+  it("leaves the keys of back and forward to the window", async () => {
+    const tree = screen.getByRole("tree", { name: "Folders" });
+    await fireEvent.click(folder(/war3mapImported/));
+    // True when nothing took the key.
+    expect(await fireEvent.keyDown(tree, { key: "ArrowLeft", altKey: true })).toBe(true);
+    folder(/Notes/);
+    expect(await fireEvent.keyDown(tree, { key: "ArrowLeft" })).toBe(false);
+  });
 
   it("takes the files dragged to it", async () => {
     await fireEvent.click(row(sword));

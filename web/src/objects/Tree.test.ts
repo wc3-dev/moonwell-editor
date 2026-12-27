@@ -58,6 +58,14 @@ function show(
 const tree = () => screen.getByRole("tree");
 const shown = () => screen.queryAllByRole("treeitem").map((item) => item.textContent);
 const group = (name: RegExp) => screen.getByRole("button", { name });
+const filterBox = () => screen.getByLabelText("Filter the tree") as HTMLInputElement;
+/** Has the tree draw what it scrolled to, and says which object is selected of those that show. */
+async function selected(): Promise<string> {
+  await tick();
+  await fireEvent.scroll(tree());
+  const row = screen.queryByRole("treeitem", { selected: true });
+  return /\S+$/.exec(row?.textContent?.trim() ?? "")?.[0] ?? "not in sight";
+}
 
 describe("the tree", () => {
   it("draws only the rows in view, of thousands", async () => {
@@ -91,6 +99,52 @@ describe("the tree", () => {
     await change({ selected: "u900", entries: [...entries] });
     await tick();
     expect(shown()).toHaveLength(0);
+  });
+
+  it("shows the object picked in the filtered tree once the filter is cleared", async () => {
+    const { change } = show();
+    await fireEvent.input(filterBox(), { target: { value: "u900" } });
+    await change({ selected: "u900", filter: "u900" });
+    expect(await selected()).toBe("u900");
+    await fireEvent.keyDown(filterBox(), { key: "Escape" });
+    expect(await selected()).toBe("u900");
+  });
+
+  it("shows the object that was opened while the filter hid it", async () => {
+    const { change } = show();
+    await fireEvent.input(filterBox(), { target: { value: "ogru" } });
+    await change({ selected: "u900", filter: "ogru" });
+    expect(await selected()).toBe("not in sight");
+    await fireEvent.keyDown(filterBox(), { key: "Escape" });
+    expect(await selected()).toBe("u900");
+  });
+
+  it("shows the object picked when its kind shows again after one with nothing picked", async () => {
+    const { change } = show();
+    await change({ selected: "u900" });
+    await tick();
+    // A browser takes the scroll of a list that has become short back to 0.
+    await change({ entries: [entry("ratc", "Permanent")], selected: null });
+    tree().scrollTop = 0;
+    await fireEvent.scroll(tree());
+    await change({ selected: "u900" });
+    expect(await selected()).toBe("u900");
+  });
+
+  it("shows the object picked in the folder that an edit puts it in", async () => {
+    const { change } = show();
+    await change({ selected: "ogru" });
+    expect(await selected()).toBe("ogru");
+    await change({ selected: "ogru", entries: [...many, entry("ogru", "Undead")] });
+    expect(await selected()).toBe("ogru");
+  });
+
+  it("leaves a group as it is that is clicked while the tree is filtered", async () => {
+    show();
+    await fireEvent.input(filterBox(), { target: { value: "ogru" } });
+    await fireEvent.click(group(/^Standard/));
+    await fireEvent.keyDown(filterBox(), { key: "Escape" });
+    expect(group(/^Standard/).ariaExpanded).toBe("true");
   });
 
   it("goes to the next object with the arrow keys, which it keeps the focus for", async () => {
@@ -162,6 +216,27 @@ describe("the tree", () => {
     await fireEvent.keyDown(box(), { key: "Escape" });
     expect(renamed.at(-1)).toEqual(["ogru", null]);
     expect(document.activeElement).toBe(tree());
+  });
+
+  it("has the box of a new name in sight, also of an object that the filter hides", async () => {
+    const { change } = show();
+    const box = () => screen.queryByLabelText("New name for u900");
+    await change({ selected: "u900" });
+    await tick();
+    tree().scrollTop = 0;
+    await fireEvent.scroll(tree());
+    await fireEvent.click(group(/^Human/));
+    await change({ selected: "u900", renaming: "u900" });
+    await tick();
+    await fireEvent.scroll(tree());
+    expect(document.activeElement).toBe(box());
+
+    await change({ selected: "u900", renaming: null });
+    await fireEvent.input(filterBox(), { target: { value: "ogru" } });
+    await change({ selected: "u900", renaming: "u900", filter: "ogru" });
+    await tick();
+    await fireEvent.scroll(tree());
+    expect([filterBox().value, document.activeElement]).toEqual(["", box()]);
   });
 
   it("takes the name when its row goes, though Svelte draws then", async () => {

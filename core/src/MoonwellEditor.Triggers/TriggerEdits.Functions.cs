@@ -8,16 +8,38 @@ namespace MoonwellEditor.Triggers;
 /// <summary>Where a function goes in a trigger.</summary>
 /// <param name="Parent">The path of the function whose block it goes in; null for the trigger's own list.</param>
 /// <param name="Branch">The block's number; not looked at for the trigger's own list.</param>
-/// <param name="Index">Its place among those of its kind there; null for the last.</param>
-public sealed record FunctionPlace(string? Parent = null, int Branch = 0, int? Index = null);
+/// <param name="Before">The path of the function there that it goes before; null for the last.</param>
+public sealed record FunctionPlace(string? Parent = null, int Branch = 0, string? Before = null);
 
 /// <summary>The edits of what a trigger does.</summary>
 public sealed partial class TriggerEdits
 {
-    /// <summary>Adds a function with the game's own values.</summary>
+    private FunctionMaker Maker => new(_catalog, State);
+
+    /// <summary>Adds a function with the game's own values, but for those that are given.</summary>
+    /// <param name="trigger">The trigger's id.</param>
+    /// <param name="place">Where it goes.</param>
+    /// <param name="kind">What it is.</param>
+    /// <param name="name">Its name.</param>
+    /// <param name="values">What its parameters hold, in their order; null for one that has the game's own value.</param>
+    /// <param name="test">The first condition of an If; null for none.</param>
     /// <returns>Its path.</returns>
-    public string AddFunction(int trigger, FunctionPlace place, FunctionKind kind, string name) =>
-        Put(OwnTrigger(trigger), place, New(kind, name));
+    public string AddFunction(
+        int trigger,
+        FunctionPlace place,
+        FunctionKind kind,
+        string name,
+        IReadOnlyList<GivenValue?>? values = null,
+        GivenFunction? test = null)
+    {
+        var path = Put(OwnTrigger(trigger), place, Maker.Function(kind, name, values ?? []));
+        if (test != null)
+        {
+            AddFunction(trigger, new FunctionPlace(path), FunctionKind.Condition, test.Name, test.Values);
+        }
+
+        return path;
+    }
 
     /// <summary>
     /// Adds what <see cref="TriggerDocument.Copy"/> kept. Its parameters fit the variables and triggers as they are now: one that
@@ -51,15 +73,32 @@ public sealed partial class TriggerEdits
     }
 
     /// <summary>
-    /// Puts another function of its kind in the place of one, with the game's own values. What was in it goes, as the other may
-    /// have no such blocks.
+    /// Puts another function of its kind in the place of one, with the game's own values but for those that are given. What was in it
+    /// goes, as the other may have no such blocks. The same function stays with all that is in it, and gets what is given.
     /// </summary>
-    public void ChangeFunction(int trigger, string path, string name)
+    /// <returns>Its path: another function is a new one.</returns>
+    public string ChangeFunction(
+        int trigger, string path, string name, IReadOnlyList<GivenValue?>? values = null, GivenFunction? test = null)
     {
         var found = FunctionAt(trigger, path);
-        var function = New(Kinds.Of(found.Function.Type), name);
-        function.Branch = found.Function.Branch;
-        found.List[found.Index] = function;
+        var function = found.Function;
+        if (function.Name == name)
+        {
+            Maker.Fill(function, values ?? [], function.Type == TriggerFunctionType.Event);
+        }
+        else
+        {
+            function = Maker.Function(Kinds.Of(found.Function.Type), name, values ?? []);
+            function.Branch = found.Function.Branch;
+            found.List[found.Index] = function;
+        }
+
+        if (test != null)
+        {
+            AddFunction(trigger, new FunctionPlace(function.Path()), FunctionKind.Condition, test.Name, test.Values);
+        }
+
+        return function.Path();
     }
 
     /// <summary>Deletes a function.</summary>
@@ -73,97 +112,119 @@ public sealed partial class TriggerEdits
     public void EnableFunction(int trigger, string path, bool enabled) =>
         FunctionAt(trigger, path).Function.IsEnabled = enabled;
 
-    /// <summary>Moves a function to a place of the same or another trigger, which is counted once it is taken out.</summary>
-    /// <returns>Its path there.</returns>
-    public string MoveFunction(int trigger, string path, int target, FunctionPlace place)
+    /// <summary>Moves a function to a place of the same or another trigger. Before itself it stays where it is.</summary>
+    public void MoveFunction(int trigger, string path, int target, FunctionPlace place)
     {
         var found = FunctionAt(trigger, path);
-        if (trigger == target && (place.Parent == path || place.Parent?.StartsWith(path + "/", StringComparison.Ordinal) == true))
+        var function = found.Function;
+        var goal = OwnTrigger(target);
+        if (place.Parent != null && function.AllFunctions().Contains(Found.In(goal, place.Parent).Function))
         {
             throw new RefusedException(TriggersError.BadPlace, Texts.Get("trigger.intoItself"));
         }
 
-        // The path of the place is one from before the function is taken out, so its list is found first.
-        var goal = OwnTrigger(target);
-        var function = found.Function;
+        // Its place is found while the function is still there, as that can be the one it goes before.
         var list = ListAt(goal, place, function);
-        found.List.RemoveAt(found.Index);
-        Put(list, place, function);
-        return PathOf(goal.Functions, function) ?? throw Found.Missing();
+        var next = NextAt(goal, list, place, function);
+        if (next != function)
+        {
+            found.List.RemoveAt(found.Index);
+            Put(list, place, next, function);
+        }
     }
 
     /// <summary>Sets what a parameter holds.</summary>
-    public void SetParameter(int trigger, string path, ParameterKind kind, string value)
+    public void SetParameter(int trigger, string path, ParameterKind kind, string value) =>
+        SetParameter(trigger, path, new GivenValue(kind, value, null));
+
+    /// <summary>
+    /// Sets what a parameter holds, with what is in it. The function or variable that it holds already stays with what is in that.
+    /// </summary>
+    /// <param name="trigger">The trigger's id.</param>
+    /// <param name="path">The parameter.</param>
+    /// <param name="value">What it is to hold.</param>
+    /// <param name="holder">
+    /// The number of the function whose parameter it is: in another one, which took that one's place since, the path names another
+    /// parameter. Null for whichever is there.
+    /// </param>
+    public void SetParameter(int trigger, string path, GivenValue value, int? holder = null)
     {
         var found = Found.In(OwnTrigger(trigger), path);
-        if (found.Parameter is not { } parameter)
+        if (found.Parameter is not { } parameter || (holder != null && found.Holder != null && found.Holder.Id() != holder))
         {
             throw Found.Missing();
+        }
+
+        if (FunctionMaker.Holds(parameter, value))
+        {
+            return;
         }
 
         var index = found.Holder?.Parameters.IndexOf(parameter);
         var type = index is { } argument ? ParameterTypes.Of(_catalog, State, found.Holder!, argument) : ParameterTypes.Index;
         var before = State.TypeOf(parameter.Value);
-        value = kind == ParameterKind.Value ? ScriptText.Text(value, parameter.Value) : value;
-        var made = Made(type, kind, value, found.Function.Type == TriggerFunctionType.Event);
+        var made = Maker.Parameter(type, value, found.Function.Type == TriggerFunctionType.Event, parameter.Value);
         parameter.Type = made.Type;
         parameter.Value = made.Value;
         parameter.Function = made.Function;
         parameter.ArrayIndexer = made.ArrayIndexer;
-
-        // The value Set Variable gives is of the variable's type.
-        if (found.Holder is { Name: "SetVariable" } set && index == 0 && State.TypeOf(value) != before)
+        if (index is { } at)
         {
-            set.Parameters[1] = Functions.Nothing();
+            Maker.ForgetValue(found.Holder!, at, before);
         }
     }
 
-    /// <summary>Sets a parameter to a point of the ground, by the function that makes one of its coordinates.</summary>
-    public void SetPoint(int trigger, string path, double x, double y)
+    /// <summary>Sets what some parameters of a function hold, as one edit.</summary>
+    /// <param name="trigger">The trigger's id.</param>
+    /// <param name="path">The function.</param>
+    /// <param name="values">What its parameters hold, in their order; null for one that stays as it is.</param>
+    public void Fill(int trigger, string path, IReadOnlyList<GivenValue?> values)
     {
-        SetParameter(trigger, path, ParameterKind.Function, "Location");
+        var function = FunctionAt(trigger, path).Function;
+        Maker.Fill(function, values, function.Type == TriggerFunctionType.Event);
+    }
+
+    /// <summary>Sets a parameter to a point of the ground, by the function that makes one of its coordinates.</summary>
+    public void SetPoint(int trigger, string path, double x, double y, int? holder = null)
+    {
+        SetParameter(trigger, path, new GivenValue(ParameterKind.Function, "Location", null), holder);
         SetParameter(trigger, $"{path}/p0", ParameterKind.Value, x.ToString("0.0", CultureInfo.InvariantCulture));
         SetParameter(trigger, $"{path}/p1", ParameterKind.Value, y.ToString("0.0", CultureInfo.InvariantCulture));
     }
 
-    private static string? PathOf(List<TriggerFunction> list, TriggerFunction function, string before = "")
-    {
-        for (var i = 0; i < list.Count; i++)
-        {
-            if (ReferenceEquals(list[i], function))
-            {
-                return $"{before}{i}";
-            }
+    // Whether a function of the list that a place is in is one of those there: of its kind, or in its block.
+    private static bool IsBeside(TriggerFunction each, FunctionPlace place, TriggerFunction function) =>
+        place.Parent == null ? each.Type == function.Type : each.Branch == place.Branch;
 
-            if (PathOf(list[i].ChildFunctions, function, $"{before}{i}/c") is { } path)
-            {
-                return path;
-            }
-        }
+    // The function that a place is before; null for none. It can have gone, or be somewhere else by now.
+    private static TriggerFunction? NextAt(
+        TriggerDefinition trigger, List<TriggerFunction> list, FunctionPlace place, TriggerFunction function) =>
+        place.Before == null ? null
+        : Found.In(trigger, place.Before) is { Parameter: null } next && next.List == list && IsBeside(next.Function, place, function)
+            ? next.Function
+        : throw Found.Missing();
 
-        return null;
-    }
-
-    // The place is one among those of the same kind or block. The first of a kind goes before what World Editor lists after it,
-    // though a file may have the kinds in any order.
-    private static void Put(List<TriggerFunction> list, FunctionPlace place, TriggerFunction function)
+    // Without one to go before it goes last. The first of a kind goes before what World Editor lists after it, though a file may have
+    // the kinds in any order.
+    private static void Put(List<TriggerFunction> list, FunctionPlace place, TriggerFunction? next, TriggerFunction function)
     {
         var top = place.Parent == null;
         function.Branch = top ? null : place.Branch;
-        var group = list.Where(each => top ? each.Type == function.Type : each.Branch == place.Branch).ToList();
-        var next = list.FindIndex(each => top ? each.Type > function.Type : each.Branch > place.Branch);
+        var last = list.FindLastIndex(each => IsBeside(each, place, function));
+        var after = list.FindIndex(each => top ? each.Type > function.Type : each.Branch > place.Branch);
         list.Insert(
-            place.Index is { } index && Math.Max(index, 0) is var at && at < group.Count ? list.IndexOf(group[at])
-                : group.Count > 0 ? list.IndexOf(group[^1]) + 1
-                : next < 0 ? list.Count
-                : next,
+            next != null ? list.IndexOf(next)
+                : last >= 0 ? last + 1
+                : after < 0 ? list.Count
+                : after,
             function);
     }
 
     private static string Put(TriggerDefinition trigger, FunctionPlace place, TriggerFunction function)
     {
-        Put(ListAt(trigger, place, function), place, function);
-        return PathOf(trigger.Functions, function) ?? throw Found.Missing();
+        var list = ListAt(trigger, place, function);
+        Put(list, place, NextAt(trigger, list, place, function), function);
+        return function.Path();
     }
 
     // The list a place is in. A block takes the functions of its kind only: an If's conditions, or its actions.
@@ -185,86 +246,4 @@ public sealed partial class TriggerEdits
 
     private Found FunctionAt(int trigger, string path) =>
         Found.In(OwnTrigger(trigger), path) is { Parameter: null } found ? found : throw Found.Missing();
-
-    // A new function: its parameters hold what the game's file says.
-    private TriggerFunction New(FunctionKind kind, string name)
-    {
-        var known = _catalog.Function(kind, name) ?? throw Found.Missing();
-        var function = new TriggerFunction { Type = Kinds.Of(kind), Name = name, IsEnabled = true };
-        function.Parameters.AddRange(known.Arguments.Select((type, index) =>
-            Default(type, known.Defaults.ElementAtOrDefault(index) ?? "")));
-        return function;
-    }
-
-    // What the game's file says a parameter of a new function holds. In a few places that does not fit, and is left out.
-    private TriggerFunctionParameter Default(string type, string value)
-    {
-        var kind = ParameterTypes.KindFor(type);
-        if (_catalog.Function(kind, value) is { } function)
-        {
-            // In place of one that is not offered, World Editor has the first value of the type.
-            return !function.Offered ? Functions.Typed(_catalog.Named(type).FirstOrDefault()?.Value ?? "0")
-                : ParameterTypes.Takes(_catalog, type, function, inEvent: false) ? Call(kind, value)
-                : Functions.Nothing();
-        }
-
-        return _catalog.Preset(value) != null
-                ? new TriggerFunctionParameter { Type = TriggerFunctionParameterType.Preset, Value = value }
-            : value.Length > 0 && (type == "boolean" || ParameterTypes.TakesValue(_catalog, type))
-                ? Functions.Typed(_catalog.Label(value))
-            : Functions.Nothing();
-    }
-
-    // World Editor leaves out the name of a condition or an event here.
-    private TriggerFunctionParameter Call(FunctionKind kind, string name) => new()
-    {
-        Type = TriggerFunctionParameterType.Function,
-        Value = kind is FunctionKind.Condition or FunctionKind.Event ? "" : name,
-        Function = New(kind, name),
-    };
-
-    // World Editor has no other way to name an order.
-    private TriggerFunctionParameter OrderOfName(string name)
-    {
-        var order = Call(FunctionKind.Call, ParameterTypes.OrderOfName);
-        order.Function!.Parameters[0] = Functions.Typed(name);
-        return order;
-    }
-
-    private static string NoValue(string type, string value) => type is "integer" or "real" or ParameterTypes.Order
-        ? Texts.Get("trigger.notNumber", ("value", value))
-        : Texts.Get("trigger.notId", ("value", value));
-
-    private TriggerFunctionParameter Made(string type, ParameterKind kind, string value, bool inEvent)
-    {
-        var array = kind == ParameterKind.Variable && _variables.Exists(variable => variable.Name == value && variable.IsArray);
-        switch (kind)
-        {
-            case ParameterKind.None:
-                return Functions.Nothing();
-            case ParameterKind.Preset when _catalog.Preset(value)?.Type == type:
-                return new TriggerFunctionParameter { Type = TriggerFunctionParameterType.Preset, Value = value };
-            case ParameterKind.Preset when _catalog.Named(type).Any(choice => choice.Value == value):
-                return Functions.Typed(value);
-            case ParameterKind.Function
-                when _catalog.Function(ParameterTypes.KindFor(type), value) is { } function
-                    && ParameterTypes.Takes(_catalog, type, function, inEvent):
-                return Call(function.Kind, value);
-            case ParameterKind.Variable
-                when MapNames.Takes(type, value)
-                    || (State.TypeOf(value) is { } variable && ParameterTypes.TakesVariable(_catalog, type, variable, array)):
-                return new TriggerFunctionParameter
-                {
-                    Type = TriggerFunctionParameterType.Variable,
-                    Value = value,
-                    ArrayIndexer = array ? Functions.Typed("0") : null,
-                };
-            case ParameterKind.Value when ParameterTypes.TakesValue(_catalog, type):
-                return ParameterTypes.IsValue(_catalog, type, value) ? Functions.Typed(ParameterTypes.Stored(_catalog, type, value))
-                    : type == ParameterTypes.Order && value.Length > 0 ? OrderOfName(value)
-                    : throw new RefusedException(TriggersError.BadTriggerValue, NoValue(type, value));
-            default:
-                throw Found.Missing();
-        }
-    }
 }

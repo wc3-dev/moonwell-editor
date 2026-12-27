@@ -1,6 +1,7 @@
 using System.Text;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Sounds;
+using MoonwellEditor.Session;
 using MoonwellEditor.Sounds;
 using MoonwellEditor.Triggers;
 
@@ -180,6 +181,71 @@ public sealed class SoundsSaveTests
         map.PutFile("testtone.wav", SoundBytes.Wav(2500));
         Assert.Equal("", map.Save());
         Assert.Contains("SetSoundDuration(gg_snd_testtone, 2500)", map.Script);
+    }
+
+    [Fact]
+    public void A_sounds_file_can_be_called_like_a_sound_in_the_script()
+    {
+        using var map = EditedMap.Small();
+        PutTone(map, "gg_snd_Horn.wav");
+        map.Sounds.Add(["gg_snd_Horn.wav"], music: false);
+
+        Assert.Equal("", map.Save());
+    }
+
+    [Fact]
+    public void Another_file_gives_a_sound_its_length_also_after_a_save_that_failed()
+    {
+        using var map = EditedMap.Small();
+        PutTone(map, "tone.wav");
+        map.Sounds.Add(["tone.wav"], music: false);
+        Assert.Equal("", map.Save());
+
+        map.PutFile("tone.wav", SoundBytes.Wav(2500));
+        map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Comment, 0));
+        var inTheWay = Directory.CreateDirectory(Path.Combine(map.Location, "war3map.wtg.writing"));
+        Assert.ThrowsAny<Exception>(map.Map.Save);
+        inTheWay.Delete();
+        Assert.Equal("", map.Save());
+
+        Assert.Contains("SetSoundDuration(gg_snd_tone, 2500)", map.Script);
+    }
+
+    [Fact]
+    public void Another_file_gives_a_sound_its_length_whatever_its_name()
+    {
+        using var map = EditedMap.Small();
+        PutTone(map, "tone.wav");
+        map.Sounds.Add(["tone.wav"], music: false);
+        map.PutFile("tone.bin", SoundBytes.Wav(1000));
+        map.Map.Do(map.Sounds, edit => map.Map.FilesChanged(
+            edit, new FileChanges(new Dictionary<string, string> { ["tone.wav"] = "tone.bin" }, [], [], _ => true)));
+        Assert.Equal("", map.Save());
+        Assert.Contains("CreateSound(\"tone.bin\"", map.Script);
+
+        map.PutFile("tone.bin", SoundBytes.Wav(2500));
+        Assert.Equal("", map.Save());
+
+        Assert.Contains("SetSoundDuration(gg_snd_tone, 2500)", map.Script);
+    }
+
+    [Fact]
+    public void Another_file_gives_a_sound_its_length_once_the_sounds_go_into_the_script()
+    {
+        using var map = EditedMap.Small();
+        PutTone(map, "tone.wav");
+        var sound = map.Sounds.Add(["tone.wav"], music: false)[0];
+        var code = map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Script, 0));
+        map.Triggers.Edit(edits => edits.SetCode(code, "function Mine()\nStartSound(gg_snd_tone)\nend"));
+        Assert.Equal("", map.Save());
+
+        map.Sounds.Rename(sound, "Horn");
+        map.PutFile("tone.wav", SoundBytes.Wav(2500));
+        Assert.NotEqual("", map.Save()); // the code still uses gg_snd_tone
+        map.Triggers.Edit(edits => edits.SetCode(code, "function Mine()\nStartSound(gg_snd_Horn)\nend"));
+        Assert.Equal("", map.Save());
+
+        Assert.Contains("SetSoundDuration(gg_snd_Horn, 2500)", map.Script);
     }
 
     // The small map with an imported sound and a trigger that plays it, saved.

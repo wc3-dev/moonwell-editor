@@ -18,8 +18,8 @@ let gone = $state.raw<RecentMap | null>(null);
 // svelte-ignore state_referenced_locally
 void shell.recent.load();
 
-function open(map: RecentMap): void {
-  if (map.found) void shell.session.open(map.path);
+async function open(map: RecentMap): Promise<void> {
+  if (map.found || (await shell.recent.isThere(map))) await shell.session.open(map.path);
   else gone = map;
 }
 
@@ -28,6 +28,9 @@ async function forget(map: RecentMap): Promise<void> {
   await tried(shell, () => shell.recent.forget(map));
 }
 </script>
+
+<!-- What was done elsewhere meanwhile, such as to connect a drive or to delete a map. -->
+<svelte:window onfocus={() => void shell.recent.load()} />
 
 {#if maps?.length === 0}
   <p class="m-0 px-2.5 py-1.5 text-muted">{t("start.noRecent")}</p>

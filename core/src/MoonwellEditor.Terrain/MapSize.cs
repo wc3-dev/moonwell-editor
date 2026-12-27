@@ -1,10 +1,12 @@
 using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Widget;
+using Point = System.Drawing.Point;
 
 namespace MoonwellEditor.Terrain;
 
@@ -21,13 +23,17 @@ public sealed record SetBoundsArgs(int AddLeft, int AddBottom, int AddRight, int
 
 /// <summary>
 /// The map's size and its playable area, as World Editor's dialog sets them. What stays on the map keeps its coordinates. A new
-/// corner is like the nearest old one. A thing or a region that ends up outside is taken off, but a start location moves inside.
+/// corner is like the nearest old one. A thing or a region that ends up outside is taken off, but a start location moves inside. What
+/// another program put beside the map stays there.
 /// </summary>
 internal static class MapSize
 {
     // The camera's target keeps so many tiles inside the playable area, as in every map of the install.
     private const int CameraInX = 4;
     private const int CameraInY = 2;
+
+    // A tile's corners, from its first one.
+    private static readonly (int X, int Y)[] Corners = [(0, 0), (1, 0), (0, 1), (1, 1)];
 
     /// <summary>Gives the map another size or playable area.</summary>
     public static void Set(TerrainEdit edit, SetBoundsArgs args)
@@ -36,6 +42,15 @@ internal static class MapSize
         var (oldWidth, oldHeight) = (old.Columns - 1, old.Rows - 1);
         var (width, height) = (oldWidth + args.AddLeft + args.AddRight, oldHeight + args.AddBottom + args.AddTop);
         Check(args, (oldWidth, oldHeight), (width, height));
+        var before = info.CameraBoundsComplements ?? new RectangleMargins(0, 0, 0, 0);
+        var after = new RectangleMargins(args.Left, args.Right, args.Bottom, args.Top);
+        var resizes = (args.AddLeft, args.AddBottom, args.AddRight, args.AddTop) != default;
+        if (!resizes && (before.Left, before.Right, before.Bottom, before.Top) == (after.Left, after.Right, after.Bottom, after.Top))
+        {
+            return;
+        }
+
+        NeedFiles(edit.State, args, resizes);
         if (Math.Min(Math.Min(args.AddLeft, args.AddRight), Math.Min(args.AddBottom, args.AddTop)) < 0)
         {
             // What could not be read cannot be taken off either: it would stay outside the map.
@@ -45,22 +60,35 @@ internal static class MapSize
             }
         }
 
-        var before = info.CameraBoundsComplements ?? new RectangleMargins(0, 0, 0, 0);
-        var after = new RectangleMargins(args.Left, args.Right, args.Bottom, args.Top);
+        // What the corners made of the ground before, some of which can go: a ramp without its upper ones is none.
+        var (grid, cliffs) = (edit.State.Grid!, edit.State.CliffsIn(GraphicsMode.Sd).Tiles);
         var ground = Resized(old, args, after, width, height);
         edit.SetGround(ground);
         var terrain = ground.Terrain;
         SetPlayable(edit, terrain, after);
-        KeepInside(edit, terrain, after);
+        MoveSpecialDoodads(edit, args, (oldWidth, oldHeight), (width, height));
+        var stays = edit.State.Things.All.Where(each => Stays(each.Value)).ToList();
+        KeepInside(edit, old, terrain, after);
+        var (gridNow, cliffsNow) = (edit.State.Grid!, edit.State.CliffsIn(GraphicsMode.Sd).Tiles);
+        foreach (var (number, thing) in stays)
+        {
+            var (x, y) = (thing.Position.X, thing.Position.Y);
+            edit.Rise(number, thing, gridNow.GroundAt(x, y) - grid.GroundAt(x, y));
+        }
 
-        // The tiles that are new, or that are played on now and were not, or the other way round.
+        // The tiles that are new, or that are played on now and were not, or the other way round, and those whose ground is another one.
         edit.Repath(
             from row in Enumerable.Range(0, height)
             from column in Enumerable.Range(0, width)
             let was = (Column: column - args.AddLeft, Row: row - args.AddBottom)
             where was.Column < 0 || was.Row < 0 || was.Column >= oldWidth || was.Row >= oldHeight
                 || Outside(before, was.Column, was.Row, oldWidth, oldHeight) != Outside(after, column, row, width, height)
+                || cliffs.Blocks(was.Column, was.Row) != cliffsNow.Blocks(column, row)
+                || Corners.Any(corner => grid.Ground(was.Column + corner.X, was.Row + corner.Y)
+                    != gridNow.Ground(column + corner.X, row + corner.Y))
             select (column, row));
+
+        bool Stays(WidgetData thing) => new Vector2(thing.Position.X, thing.Position.Y) is var at && old.Has(at) && ground.Has(at);
     }
 
     /// <summary>Has the map's info say what of a terrain is played on, and where its camera goes.</summary>
@@ -89,6 +117,45 @@ internal static class MapSize
     /// <summary>Whether a tile lies outside the playable area.</summary>
     public static bool Outside(RectangleMargins margins, int column, int row, int width, int height) =>
         column < margins.Left || row < margins.Bottom || column >= width - margins.Right || row >= height - margins.Top;
+
+    // Refuses what a save would write in part only: files that go by the map's size cannot stay as they are when it gets another one.
+    private static void NeedFiles(TerrainState state, SetBoundsArgs args, bool resizes)
+    {
+        state.NeedFile(MapPathingMap.FileName);
+        if (state.Ground?.Cells != null && state.PathingLacks is { Count: > 0 } lacks)
+        {
+            throw new RefusedException(
+                TerrainError.TerrainFile, Texts.Get("terrain.sizeStays", ("files", string.Join(", ", lacks))));
+        }
+
+        if (resizes)
+        {
+            state.NeedFile(TerrainFiles.ShadowsName);
+        }
+
+        if (args.AddLeft != 0 || args.AddBottom != 0)
+        {
+            state.NeedRead(MapDoodads.FileName);
+        }
+    }
+
+    // Their places go by the map's lower left corner. One that ends up outside is taken off as other doodads are.
+    private static void MoveSpecialDoodads(
+        TerrainEdit edit, SetBoundsArgs args, (int Width, int Height) old, (int Width, int Height) now)
+    {
+        var before = edit.State.SpecialDoodads;
+        var after = (
+            from doodad in before
+            let at = new Point(doodad.Position.X + args.AddLeft, doodad.Position.Y + args.AddBottom)
+            where IsOn(at, now) || !IsOn(doodad.Position, old)
+            select new SpecialDoodadData { TypeId = doodad.TypeId, Variation = doodad.Variation, Position = at }).ToList();
+        if (!before.Select(doodad => doodad.Position).SequenceEqual(after.Select(doodad => doodad.Position)))
+        {
+            edit.SetSpecialDoodads(after);
+        }
+
+        static bool IsOn(Point at, (int Width, int Height) map) => at.X >= 0 && at.Y >= 0 && at.X <= map.Width && at.Y <= map.Height;
+    }
 
     private static void Check(SetBoundsArgs args, (int Width, int Height) old, (int Width, int Height) now)
     {
@@ -179,7 +246,7 @@ internal static class MapSize
         static int Quarters(int width, int height) => width * height * Pathing.CellsAcross * Pathing.CellsAcross;
     }
 
-    private static void KeepInside(TerrainEdit edit, MapEnvironment terrain, RectangleMargins margins)
+    private static void KeepInside(TerrainEdit edit, Ground old, MapEnvironment terrain, RectangleMargins margins)
     {
         var least = new Vector2(terrain.Left, terrain.Bottom)
             + (new Vector2(margins.Left + CameraInX, margins.Bottom + CameraInY) * GroundRules.TileSize);
@@ -188,7 +255,7 @@ internal static class MapSize
         foreach (var (number, thing) in edit.State.Things.All.ToList())
         {
             var at = new Vector2(thing.Position.X, thing.Position.Y);
-            if (at.X >= terrain.Left && at.Y >= terrain.Bottom && at.X <= terrain.Right && at.Y <= terrain.Top)
+            if (!old.Has(at) || (at.X >= terrain.Left && at.Y >= terrain.Bottom && at.X <= terrain.Right && at.Y <= terrain.Top))
             {
                 continue;
             }
@@ -206,11 +273,13 @@ internal static class MapSize
 
         foreach (var (number, region) in edit.State.Regions.All.ToList())
         {
-            var beside = region.Right <= terrain.Left || region.Left >= terrain.Right;
-            if (beside || region.Top <= terrain.Bottom || region.Bottom >= terrain.Top)
+            if (IsBeside(region, terrain) && !IsBeside(region, old.Terrain))
             {
                 MarkEdits.RemoveRegion(edit, number);
             }
         }
     }
+
+    private static bool IsBeside(Region region, MapEnvironment terrain) => region.Right <= terrain.Left || region.Left >= terrain.Right
+        || region.Top <= terrain.Bottom || region.Bottom >= terrain.Top;
 }

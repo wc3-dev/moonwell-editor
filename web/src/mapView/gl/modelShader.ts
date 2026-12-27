@@ -15,7 +15,7 @@
  */
 import { groundRules } from "../../bridge/index.ts";
 import { blends } from "../model/layers.ts";
-import { blendFogGlsl, glaringGlsl } from "./blending.ts";
+import { blendFogGlsl, glaringGlsl, shownGlsl } from "./blending.ts";
 import { blockTiles } from "./dark.ts";
 import { lightingUniforms, litGlsl, steepenedGlsl, vertexLightGlsl } from "./lighting.ts";
 import { attributes, is, posedGlsl, posedUniforms } from "./posed.ts";
@@ -70,6 +70,12 @@ flat out float vNumber;
 ${posedGlsl}
 ${vertexLightGlsl}
 ${steepenedGlsl}
+// The depth of a corner as if it were nearer. One behind the camera keeps its own: the card goes evenly on to it from those before.
+float nearerDepth(float z, float w, float nearer) {
+  if (w <= 0.0) return z;
+  float by = min(w * w * nearer, ${nearerBy.most.toFixed(1)});
+  return (z - by) * w / (w - by);
+}
 void main() {
   bool cliff = model.w != 0;
   vec3 n = normal;
@@ -98,11 +104,7 @@ void main() {
   vNumber = copyNumber;
   gl_Position = viewProjection * world;
   float nearer = is(${is.faded}) ? ${nearerBy.blended} : cliff ? 0.0 : ${nearerBy.solid};
-  if (nearer > 0.0) {
-    float w = gl_Position.w;
-    float by = min(w * w * nearer, ${nearerBy.most.toFixed(1)});
-    gl_Position.z = (gl_Position.z - by) * w / max(w - by, 1.0);
-  }
+  if (nearer > 0.0) gl_Position.z = nearerDepth(gl_Position.z, gl_Position.w, nearer);
 }`;
 
 export const modelFragment = `#version 300 es
@@ -133,6 +135,14 @@ bool is(int what) {
 ${litGlsl}
 ${blendFogGlsl}
 ${glaringGlsl}
+${shownGlsl}
+// Whether the mouse finds a layer here, by its texture: how faint all of it is does not count. Only what is mixed in and what is
+// added have an alpha.
+bool found(int blend, float alpha, float least, float most) {
+  if (blend == ${blends.blend}) return alpha >= 0.5;
+  if (blend == ${blends.modulate} || blend == ${blends.modulate2x}) alpha = 1.0;
+  return alpha * shown(blend, least, most) >= 0.1;
+}
 // A linear colour drawn toward the team's, as far as \`much\` says, in hue as far as \`hue\` does.
 vec3 toward(vec3 rgb, vec3 team, float hue, float much) {
   float bright = most(rgb);
@@ -177,7 +187,7 @@ void main() {
   if (blend == ${blends.key} && texel.a < 0.75) discard;
   float alpha = texel.a * vLook.x;
   if (picking) {
-    if (blend > ${blends.key} && alpha < 0.5) discard;
+    if (blend > ${blends.key} && !found(blend, texel.a, leastOf(texel.rgb), most(texel.rgb))) discard;
     uint number = cliff ? 0u : uint(vNumber + 0.5); // a cliff cannot be picked
     color = vec4(float(number & 255u), float((number >> 8) & 255u), float((number >> 16) & 255u), 255.0) / 255.0;
     return;

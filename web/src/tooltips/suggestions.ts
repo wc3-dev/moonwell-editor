@@ -1,6 +1,6 @@
 /**
  * The values that a `/` lists in a text (mdlsvensson, 2026-10-29). The words after it narrow the list. A number at their end
- * picks the level, and a `.` or `%` how the number shows: `/dur2`, `/dataa%`.
+ * picks the level, and a `.` or `%` how the number shows: `/dur2`, `/dataa%`. The id of an object lists the values of that one.
  */
 import { codeOf, formsFor, type NumberForm, shownAs } from "./placeholders.ts";
 import { numberAt, type Source } from "./source.ts";
@@ -28,9 +28,12 @@ export function askedAfterSlash(before: string): string | null {
 
 /** The values that what was typed asks for, those of the first source first. A level it does not say is the one given. */
 export function suggest(sources: readonly Source[], asked: string, level: number): Suggestion[] {
-  const [, words = "", digits, form] = /^(.*?)(\d*)([%.]?)$/.exec(asked) ?? [];
+  // An id can end in digits, which are no level then.
+  const named = sources.find(({ ids: [id = ""] }) => isOf(id, asked));
+  const rest = named ? asked.slice(named.ids[0]?.length) : asked;
+  const [, words = "", digits, form] = /^(.*?)(\d*)([%.]?)$/.exec(rest) ?? [];
   const wanted = words.toLowerCase();
-  const all = sources.flatMap((source): Suggestion[] => {
+  const all = (named ? [named] : sources).flatMap((source): Suggestion[] => {
     const [id = ""] = source.ids;
     const at = Math.min(Math.max(1, Number(digits || level)), Math.max(1, source.levels));
     return source.values.flatMap(({ key, name, leveled }) => {
@@ -48,4 +51,10 @@ export function suggest(sources: readonly Source[], asked: string, level: number
     });
   });
   return all.slice(0, most);
+}
+
+/** Whether what was typed is an id, with nothing after it but a level and a form. */
+function isOf(id: string, asked: string): boolean {
+  const start = asked.slice(0, id.length).toLowerCase();
+  return id !== "" && start === id.toLowerCase() && /^\d*[%.]?$/.test(asked.slice(id.length));
 }

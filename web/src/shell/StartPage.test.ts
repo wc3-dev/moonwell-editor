@@ -2,15 +2,23 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import { answered, refused } from "../bridge/testing.ts";
+import { answered, mapAt, refused } from "../bridge/testing.ts";
 import { settings } from "../settings/index.ts";
-import { type Answers, game, showWindow } from "./testing.ts";
+import { Recent } from "./recent.svelte.ts";
+import { type Answers, aCore, game, showWindow } from "./testing.ts";
 
 afterEach(cleanup);
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const chooseGame = "Choose the Warcraft III folder…";
-const noGame = { folder: null, loaded: false, error: null, version: 1, game: null };
+const noGame = {
+  folder: null,
+  loaded: false,
+  next: null,
+  error: null,
+  version: 1,
+  game: null,
+};
 
 describe("the start page", () => {
   it("names the editor", async () => {
@@ -21,8 +29,16 @@ describe("the start page", () => {
   it("opens a map folder or a map archive", async () => {
     const { asked } = await showWindow({ "map.ask": () => answered(null) });
     await fireEvent.click(button("Open Folder…"));
+    await waitFor(() => expect(button("Open Map…").disabled).toBe(false));
     await fireEvent.click(button("Open Map…"));
     expect(asked("map.ask")).toEqual([{ archive: false }, { archive: true }]);
+  });
+
+  it("asks for a map once, however often the button is clicked before the dialog shows", async () => {
+    const { asked } = await showWindow({ "map.ask": () => answered(null) });
+    await fireEvent.click(button("Open Map…"));
+    await fireEvent.click(button("Open Map…"));
+    expect(asked("map.ask")).toHaveLength(1);
   });
 
   it("shows the keys of what it opens, the user's own too", async () => {
@@ -138,6 +154,37 @@ describe("the recent maps", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Arena" })).toBeNull());
     expect(asked("settings.forgetMap")).toEqual([{ path: arena.path }]);
     expect(button("Troll Valley.w3x")).toBeTruthy();
+  });
+
+  it("are asked for again when the window gets the focus, as a drive may have come or gone", async () => {
+    const { answers } = await recent([gone, arena]);
+    await screen.findByRole("button", { name: "Gone" });
+    answers["settings.recentMaps"] = () =>
+      answered([
+        { ...gone, found: true },
+        { ...arena, found: false },
+      ]);
+    await fireEvent.focus(window);
+    await waitFor(() => expect(button("Gone").title).toBe(gone.path));
+    expect(button("Arena").title).toBe("D:\\Maps\\Arena is not there any more.");
+  });
+
+  it("open one that was gone at the start and is there again", async () => {
+    const { answers, asked } = await recent([gone]);
+    const row = await screen.findByRole("button", { name: "Gone" });
+    answers["settings.recentMaps"] = () => answered([{ ...gone, found: true }]);
+    await fireEvent.click(row);
+    await waitFor(() => expect(asked("map.open")).toEqual([{ path: gone.path, discard: false }]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("have one that was opened before they were known", async () => {
+    aCore({ "settings.recentMaps": () => answered([arena]) });
+    const maps = new Recent();
+    const known = maps.load();
+    maps.opened(mapAt("C:\\New.w3x"));
+    await known;
+    expect(maps.maps?.map(({ path }) => path)).toEqual(["C:\\New.w3x", arena.path]);
   });
 
   describe("with one that is gone", () => {

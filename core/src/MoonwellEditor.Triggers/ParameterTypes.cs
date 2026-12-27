@@ -22,12 +22,9 @@ internal static class ParameterTypes
     private const string AnyVariable = "AnyGlobal";
     private const string OfVariable = "Null";
 
-    // Types that offer names and take a typed value too.
+    // Types that offer names and take a typed value too, beside those of files (CatalogType.OfFiles).
     private static readonly HashSet<string> NamedOrTyped =
-    [
-        "real", "unitcode", "heroskillcode", "skymodelstring", "dncmodelstring", "weathereffectcode", "timedlifebuffcode",
-        "musicfile",
-    ];
+        ["real", "unitcode", "heroskillcode", "weathereffectcode", "timedlifebuffcode", "musicfile"];
 
     /// <summary>The type of a function's parameter; empty when the game has no such.</summary>
     public static string Of(TriggerCatalog catalog, TriggerState state, TriggerFunction function, int index)
@@ -45,9 +42,13 @@ internal static class ParameterTypes
         _ => FunctionKind.Call,
     };
 
-    /// <summary>Whether a parameter takes a function. In an event's own the game allows fewer.</summary>
+    /// <summary>
+    /// Whether a parameter takes a function. In an event's own the game allows fewer. One with blocks can only be in a list: in a
+    /// parameter nothing can be put in them.
+    /// </summary>
     public static bool Takes(TriggerCatalog catalog, string type, CatalogFunction function, bool inEvent) =>
         function.Kind == KindFor(type)
+        && Block.Of(function.Name).Count == 0
         && (function.Kind != FunctionKind.Call
             || (Takes(catalog, type, function.Returns) && (function.InEvents || !inEvent)));
 
@@ -76,7 +77,7 @@ internal static class ParameterTypes
         // The game's file misspells a type in one place: it has no name for it then, and it is a number.
         return catalog.Type(type) is not { } known
             || (known.Script is "integer" or "real" or "string"
-                && (NamedOrTyped.Contains(type) || catalog.Named(type).Count == 0));
+                && (known.OfFiles || NamedOrTyped.Contains(type) || catalog.Named(type).Count == 0));
     }
 
     /// <summary>Whether a typed value can have several lines, as World Editor's box for it: a text the player reads.</summary>
@@ -89,11 +90,12 @@ internal static class ParameterTypes
 
     /// <summary>
     /// Whether a typed value is one of the type: a number, or for a type that only the script has as a number, such as those of
-    /// objects, an id too. A type whose values are texts takes any.
+    /// objects, an id too. A whole number can be an id as the script has it, as that of a skin is (<c>'hfoo'</c>). A type whose values
+    /// are texts takes any.
     /// </summary>
     public static bool IsValue(TriggerCatalog catalog, string type, string value) => InScript(catalog, type) switch
     {
-        "integer" => IsWhole(value) || (type is not ("integer" or Order) && IsId(value)),
+        "integer" => IsWhole(value) || (type == "integer" ? value is ['\'', .. var id, '\''] && IsId(id) : type != Order && IsId(value)),
         "real" => double.TryParse(
             value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var real)
             && double.IsFinite(real),
@@ -106,13 +108,16 @@ internal static class ParameterTypes
     /// <summary>Whether a value can be an id, as objects have: four characters that a script has between single quotes.</summary>
     public static bool IsId(string value) => value.Length == 4 && value.All(each => each is > ' ' and <= '~' and not ('\'' or '"' or '\\'));
 
+    /// <summary>Whether a value of a type is the id of an object. Four digits are one too, as no such type takes a number.</summary>
+    public static bool IsObject(string type, string value) => ObjectOf(type) != null && IsId(value);
+
     /// <summary>
     /// A typed value as World Editor stores it: a number without a plus or zeros it does not need, as JASS takes one that starts
     /// with a zero for octal, and a real with two decimals. More of them, which no map of World Editor's has, are kept.
     /// </summary>
     public static string Stored(TriggerCatalog catalog, string type, string value)
     {
-        if (value.Length == 0 || (type != "real" && (InScript(catalog, type) != "integer" || !IsWhole(value))))
+        if (value.Length == 0 || IsObject(type, value) || (type != "real" && (InScript(catalog, type) != "integer" || !IsWhole(value))))
         {
             return value;
         }
@@ -143,20 +148,8 @@ internal static class ParameterTypes
     /// <summary>The extension of the files a type's values are the paths of, where the map's are offered; null for any other type.</summary>
     public static string? FileOf(string type) => type == "aiscript" ? ".ai" : null;
 
-    /// <summary>What a click on the map can give a parameter; null for nothing.</summary>
-    public static MapPick? PickOf(string type) => type switch
-    {
-        "unit" => MapPick.Unit,
-        "item" => MapPick.Item,
-        "destructable" => MapPick.Destructable,
-        "rect" => MapPick.Region,
-        "camerasetup" => MapPick.Camera,
-        "location" => MapPick.Point,
-        _ => null,
-    };
-
-    // Whether a parameter of a type takes a value of another.
-    private static bool Takes(TriggerCatalog catalog, string type, string value) =>
+    /// <summary>Whether a parameter of a type takes a value of another.</summary>
+    public static bool Takes(TriggerCatalog catalog, string type, string value) =>
         value == type
         || (catalog.Type(type) is { AsBase: true } known && value == known.Base)
         || (type == "handle"

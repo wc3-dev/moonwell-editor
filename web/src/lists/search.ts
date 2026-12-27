@@ -4,7 +4,7 @@ import type { Kind, TreeEntry } from "../bridge/index.ts";
 export type Listed = { kind: Kind; entry: TreeEntry };
 
 /** An object's name with its suffix, as the tree shows them. */
-export function fullName({ name, suffix }: TreeEntry): string {
+export function fullName({ name, suffix }: Pick<TreeEntry, "name" | "suffix">): string {
   return suffix ? `${name} ${suffix}` : name;
 }
 

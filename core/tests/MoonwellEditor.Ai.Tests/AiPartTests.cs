@@ -2,6 +2,9 @@ using System.Text;
 using MoonwellEditor.Imports;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
+using War3Net.Build.Extensions;
+using War3Net.Build.Object;
+using War3Net.Common.Extensions;
 
 namespace MoonwellEditor.Ai.Tests;
 
@@ -9,6 +12,16 @@ namespace MoonwellEditor.Ai.Tests;
 public sealed class AiPartTests : IDisposable
 {
     private static readonly AiPlace Builds = new(AiList.Builds);
+
+    // As the game's own list has "And", whose sides are empty at first.
+    private static readonly TriggerCatalog AndFunctions = TriggerCatalog.ForAi(_ => """
+        [TriggerCategories]
+        [TriggerConditions]
+        GetBooleanAnd=0,boolcall,boolcall
+        _GetBooleanAnd_Defaults=_,_
+        _GetBooleanAnd_UseWithAI=1
+
+        """u8.ToArray());
 
     private readonly TempMap _files = TempMap.Of("we-3.0");
     private readonly OpenMap _map;
@@ -346,6 +359,446 @@ public sealed class AiPartTests : IDisposable
         Assert.Equal(AiError.AiUnreadable, Refused(() => _part.Edit(@"ais\broken.wai", ai => AiEdits.Name(ai, "x"))));
     }
 
+    [Fact]
+    public void A_file_that_cannot_be_read_when_it_is_opened_again_is_not_written_over()
+    {
+        Put(File1);
+        _part.Close(_part.Open(File1), discard: false);
+        File.WriteAllText(File1, "another file");
+        Assert.Equal(AiError.AiUnreadable, Refused(() => _part.Open(File1)));
+
+        Assert.Empty(_map.Save().Written);
+        Assert.Equal("another file", File.ReadAllText(File1));
+        Assert.Empty(_part.List);
+
+        // Once the other program is done with it, it is none of what a save looks at, and it can be opened.
+        var other = AiFile.Write(NewAi.Of(AiRace.Orc, NoFunctions.Catalog));
+        File.WriteAllBytes(File1, other);
+        Import("a.blp", [1]);
+        _map.Save();
+        Assert.Equal(AiRace.Orc, _part.View(_part.Open(File1)).Entry.Race);
+    }
+
+    [Fact]
+    public void A_file_that_is_open_is_read_again_when_it_is_opened_again()
+    {
+        Put(File1);
+        var id = _part.Open(File1);
+        File.WriteAllBytes(File1, AiFile.Write(NewAi.Of(AiRace.Orc, NoFunctions.Catalog)));
+
+        _part.Open(File1);
+        Assert.Equal(AiRace.Orc, Assert.Single(_part.List).Race);
+
+        // One with edits keeps them.
+        _part.Edit(id, ai => AiEdits.Name(ai, "Changed"));
+        Put(File1);
+        _part.Open(File1);
+        Assert.Equal(("Changed", AiRace.Orc), (Assert.Single(_part.List).Name, _part.List[0].Race));
+    }
+
+    [Fact]
+    public void A_file_whose_closing_is_undone_is_open_after_a_save()
+    {
+        Put(File1);
+        var id = _part.Open(File1);
+        _part.Edit(id, ai => AiEdits.Name(ai, "Changed"));
+        _part.Close(id, discard: true);
+        _map.Undo();
+        _map.Save();
+        Assert.Equal("Changed", Assert.Single(_part.List).Name);
+
+        // So is one that was closed after a save, once the edit before that is undone.
+        _part.Close(id, discard: false);
+        Assert.Empty(_part.List);
+        _map.Undo();
+        _map.Save();
+        Assert.Equal("Just another Warcraft III AI", Assert.Single(_part.List).Name);
+    }
+
+    [Fact]
+    public void Closing_a_file_without_its_changes_is_made_again_by_a_redo()
+    {
+        Put(File1);
+        var id = _part.Open(File1);
+        _part.Edit(id, ai => AiEdits.Name(ai, "Changed"));
+        _part.Close(id, discard: true);
+        _map.Undo();
+
+        _map.Redo();
+
+        Assert.Empty(_part.List);
+    }
+
+    [Fact]
+    public void An_edit_of_a_file_that_was_saved_without_the_map_is_unsaved_once_it_is_undone()
+    {
+        var before = Put(File1);
+        var id = _part.Open(File1);
+        _part.Edit(id, ai => AiEdits.Name(ai, "Changed"));
+        Import("a.blp", [1]);
+
+        // The map's own file cannot be written.
+        var inTheWay = Directory.CreateDirectory(Path.Combine(_files.Map, "a.blp.writing"));
+        Assert.Equal(MapError.MapFile, Refused(() => _map.Save()));
+        _map.Undo();
+        _map.Undo();
+
+        Assert.NotEqual(before, File.ReadAllBytes(File1));
+        Assert.Equal(1, _map.State().Parts["ai"].Changes);
+        Assert.True(_map.State().Dirty);
+
+        inTheWay.Delete();
+        _map.Save();
+        Assert.Equal(before, File.ReadAllBytes(File1));
+        Assert.False(_map.State().Dirty);
+    }
+
+    [Theory]
+    [InlineData("map.reload", "{}")]
+    [InlineData("map.saveAs", """{"path":"Copy"}""")]
+    public async Task A_file_stays_open_when_the_map_is_read_anew(string command, string args)
+    {
+        Put(File1);
+        var gone = Path.Combine(_files.Root, "gone.wai");
+        Put(gone);
+        var known = new GameFunctions(() => TestGame.Export, () => NoFunctions.Catalog);
+        var subject = new MapSubject(map => [new ObjectsPart(map, TestGame.Export), map.Strings, new ImportsPart(map), new AiPart(map, known)]);
+        subject.Open(_files.Map, false);
+        subject.Need().Part<AiPart>().Open(gone);
+        subject.Need().Part<AiPart>().Open(File1);
+        File.Delete(gone);
+        File.WriteAllBytes(File1, AiFile.Write(NewAi.Of(AiRace.Orc, NoFunctions.Catalog)));
+        using var runner = new MessageRunner([subject]);
+        var reply = new TaskCompletionSource<string>();
+        args = args.Replace("Copy", Path.Combine(_files.Root, "Copy").Replace(@"\", @"\\", StringComparison.Ordinal), StringComparison.Ordinal);
+
+        runner.Receive($$"""{"id":1,"command":"{{command}}","args":{{args}}}""", reply.SetResult);
+
+        Assert.Contains("\"ok\":true", await reply.Task, StringComparison.Ordinal);
+        Assert.Equal(new AiEntryView(File1, "Just another Warcraft III AI", AiRace.Orc, false, false, null), Assert.Single(subject.Need().Part<AiPart>().List));
+    }
+
+    [Fact]
+    public void An_AI_of_the_map_that_changed_on_disk_is_not_written_over()
+    {
+        var path = Path.Combine(_files.Map, "raid.wai");
+        Put(path);
+        Assert.Equal("Just another Warcraft III AI", Assert.Single(_part.List).Name);
+        var other = AiFile.Write(NewAi.Of(AiRace.Orc, NoFunctions.Catalog));
+
+        // Before an edit, that is refused.
+        File.WriteAllBytes(path, other);
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => _part.Edit("raid.wai", ai => AiEdits.Name(ai, "Changed"))));
+        Assert.False(_map.State().CanUndo);
+
+        // After one, the save is.
+        Put(path);
+        _part.Edit("raid.wai", ai => AiEdits.Name(ai, "Changed"));
+        File.WriteAllBytes(path, other);
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => _map.Save()));
+        Assert.Equal(other, File.ReadAllBytes(path));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_script_that_changed_on_disk_since_it_followed_its_AI_is_not_written_over(bool isThere)
+    {
+        var id = _part.Create(NewAi.Of(AiRace.Human, NoFunctions.Catalog));
+        var script = Path.Combine(_files.Map, _part.View(id).Script!.Path);
+        _map.Save();
+        if (!isThere)
+        {
+            _map.Do(_part, edit => _map.Part<ImportsPart>().Remove(edit, [_part.View(id).Script!.Path]));
+            _map.Save();
+        }
+
+        _part.Edit(id, ai => AiEdits.Name(ai, "Changed"));
+        File.WriteAllText(script, "// my own");
+
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => _map.Save()));
+        Assert.Equal("// my own", File.ReadAllText(script));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_AI_of_the_map_can_be_edited_again_after_each_save(bool archive)
+    {
+        using var files = archive ? TempMap.OfArchive() : TempMap.Of("we-3.0");
+        var map = Open(files.Map, TestGame.Export, () => NoFunctions.Catalog);
+        var part = map.Part<AiPart>();
+        var id = part.Create(NewAi.Of(AiRace.Human, NoFunctions.Catalog));
+        foreach (var name in new[] { "One", "Two", "Three" })
+        {
+            part.Edit(id, ai => AiEdits.Name(ai, name));
+            map.Save();
+        }
+
+        id = part.Move(id, "ais/Rush");
+        part.Edit(id, ai => AiEdits.Name(ai, "Four"));
+        map.Save();
+        part.Edit(id, ai => AiEdits.Name(ai, "Five"));
+        map.Undo();
+        map.Undo();
+        part.Edit(id, ai => AiEdits.Name(ai, "Six"));
+        map.Save();
+
+        Assert.Equal("Six", AiFile.Read(MapStore.Open(files.Map).ReadImport(@"ais\Rush.wai")!, NoFunctions.Catalog).Name);
+        Assert.Equal(AiScriptState.Made, part.View(id).Script!.State);
+    }
+
+    [Fact]
+    public void An_AI_that_came_into_the_folder_of_the_map_later_is_the_maps()
+    {
+        Assert.Empty(_part.List);
+        var path = Path.Combine(_files.Map, "raid.wai");
+        Put(path);
+
+        Assert.Equal("raid.wai", _part.Open(path));
+        Assert.True(Assert.Single(_part.List).InMap);
+        Assert.False(_map.State().CanUndo);
+
+        // One that was taken out, and is on disk until a save, comes back as an edit.
+        _part.Remove("raid.wai");
+        Assert.Equal("raid.wai", _part.Open(path));
+        _part.Edit("raid.wai", ai => AiEdits.Name(ai, "Changed"));
+        _map.Save();
+        _map.Save();
+        Assert.Equal("Changed", AiFile.Read(File.ReadAllBytes(path), NoFunctions.Catalog).Name);
+        Assert.Equal("raid.wai", Assert.Single(_part.List).Id);
+
+        File.WriteAllText(Path.Combine(_files.Map, "none.txt"), "no AI");
+        Assert.Equal(AiError.AiUnreadable, Refused(() => _part.Open(Path.Combine(_files.Map, "none.txt"))));
+    }
+
+    [Fact]
+    public void A_copy_into_the_folder_of_the_map_leaves_a_script_alone_that_is_there()
+    {
+        // Also one that came there since the files were looked through.
+        Assert.Empty(_part.List);
+        File.WriteAllText(Path.Combine(_files.Map, "raid.ai"), "// my own");
+        var path = Path.Combine(_files.Map, "raid.wai");
+
+        _part.Make(path, NewAi.Of(AiRace.Human, NoFunctions.Catalog));
+        Assert.Equal("// my own"u8.ToArray(), _map.ReadImport("raid.ai"));
+        Assert.Equal(AiScriptState.Other, _part.View("raid.wai").Script!.State);
+
+        // The editor's own goes with its AI.
+        _part.WriteScript("raid.wai");
+        _part.Make(path, NewAi.Of(AiRace.Orc, NoFunctions.Catalog));
+        Assert.Equal(AiScriptState.Made, _part.View("raid.wai").Script!.State);
+
+        // To add one to the map is refused until the page has asked about both.
+        Put(File1);
+        _map.Do(_part, edit => _map.Part<ImportsPart>().Remove(edit, ["raid.wai"]));
+        Assert.Equal(ImportsError.PathTaken, Refused(() => _part.AddToMap(_part.Open(File1), "raid.wai", replace: false)));
+    }
+
+    [Fact]
+    public void A_script_of_ones_own_outlives_a_condition_that_is_not_complete()
+    {
+        var map = Open(_files.Map, TestGame.Export, () => AndFunctions);
+        var part = map.Part<AiPart>();
+        var id = part.Create(NewAi.Of(AiRace.Human, AndFunctions));
+        var script = part.View(id).Script!.Path;
+        map.Do(part, edit => map.Part<ImportsPart>().Put(edit, script, "// my own\nx"u8.ToArray(), replace: true));
+
+        part.Edit(id, ai => AiEdits.NewConditionAt(ai, 0, LoneCondition.New("GetBooleanAnd", AndFunctions)));
+        Assert.Equal(AiScriptState.Other, part.View(id).Script!.State);
+        Assert.NotNull(part.View(id).Script!.Problem);
+        part.Edit(id, ai => AiEdits.Remove(ai, new AiPlace(AiList.Conditions), [0]));
+
+        Assert.Equal("// my own\nx"u8.ToArray(), map.ReadImport(script));
+        Assert.Equal(AiScriptState.Other, part.View(id).Script!.State);
+
+        // The editor's own waits, and follows again.
+        part.WriteScript(id);
+        part.Edit(id, ai => AiEdits.NewConditionAt(ai, 0, LoneCondition.New("GetBooleanAnd", AndFunctions)));
+        part.Edit(id, ai => AiEdits.Attack(ai, null, null, 77));
+        Assert.Equal(AiScriptState.Old, part.View(id).Script!.State);
+        part.Edit(id, ai => AiEdits.Remove(ai, new AiPlace(AiList.Conditions), [0]));
+        Assert.Equal(AiScriptState.Made, part.View(id).Script!.State);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_script_of_an_AI_that_another_one_replaces_goes_with_it(bool added)
+    {
+        var map = Open(_files.Map, TestGame.Export, () => AndFunctions);
+        var part = map.Part<AiPart>();
+        var there = part.Move(part.Create(NewAi.Of(AiRace.Orc, AndFunctions)), "one");
+        var ai = AiEdits.NewConditionAt(NewAi.Of(AiRace.Human, AndFunctions), 0, LoneCondition.New("GetBooleanAnd", AndFunctions));
+        File.WriteAllBytes(File1, AiFile.Write(ai));
+
+        // The page has asked about both, or Windows about the AI, whose script is the editor's.
+        _ = added ? part.AddToMap(part.Open(File1), there, replace: true) : part.Make(Path.Combine(_files.Map, there), ai);
+
+        var view = part.View(there);
+        Assert.Equal((AiRace.Human, AiScriptState.None), (view.Entry.Race, view.Script!.State));
+        Assert.NotNull(view.Script.Problem);
+        Assert.Null(map.ReadImport("one.ai"));
+
+        map.Undo();
+        Assert.Equal(AiScriptState.Made, part.View(there).Script!.State);
+    }
+
+    [Fact]
+    public void An_AI_can_get_a_path_that_differs_only_in_capital_letters()
+    {
+        var id = _part.Create(NewAi.Of(AiRace.Human, NoFunctions.Catalog));
+
+        var moved = _part.Move(id, @"war3mapImported\newai.wai");
+
+        Assert.Equal(@"war3mapImported\newai.wai", moved);
+        Assert.Equal(moved, Assert.Single(_part.List).Id);
+        _map.Undo();
+        Assert.Equal(id, Assert.Single(_part.List).Id);
+    }
+
+    [Fact]
+    public void A_script_that_is_exported_into_the_folder_of_the_map_is_in_the_map()
+    {
+        Import("raid.ai", [1]);
+        _map.Save();
+
+        Assert.Equal("raid.ai", _part.Export(Path.Combine(_files.Map, "raid.ai"), [2]));
+        Assert.Equal([2], _map.ReadImport("raid.ai"));
+        Assert.Equal([1], File.ReadAllBytes(Path.Combine(_files.Map, "raid.ai")));
+        _map.Undo();
+        Assert.Equal([1], _map.ReadImport("raid.ai"));
+
+        Assert.Equal(ImportsError.BadPath, Refused(() => _part.Export(Path.Combine(_files.Map, "war3map.j"), [2])));
+        var outside = Path.Combine(_files.Root, "raid.ai");
+        Assert.Equal(outside, _part.Export(outside, [2]));
+        Assert.Equal([2], File.ReadAllBytes(outside));
+    }
+
+    [Theory]
+    [InlineData("move")]
+    [InlineData("remove")]
+    [InlineData("edit")]
+    public void An_AI_and_its_script_are_one_although_that_came_from_elsewhere(string what)
+    {
+        Put(Path.Combine(_files.Map, "raid.wai"));
+        Assert.Single(_part.List);
+        File.WriteAllBytes(
+            Path.Combine(_files.Map, "raid.ai"),
+            Encoding.UTF8.GetBytes(AiScript.Of(NewAi.Of(AiRace.Human, NoFunctions.Catalog), NoFunctions.Catalog)));
+
+        switch (what)
+        {
+            case "move":
+                Assert.Equal("rush.wai", _part.Move("raid.wai", "rush"));
+                Assert.NotNull(_map.ReadImport("rush.ai"));
+                break;
+            case "remove":
+                _part.Remove("raid.wai");
+                Assert.Empty(_part.List);
+                break;
+            default:
+                _part.Edit("raid.wai", ai => AiEdits.Attack(ai, null, null, 77));
+                Assert.Equal(AiScriptState.Made, _part.View("raid.wai").Script!.State);
+                break;
+        }
+
+        _map.Save();
+        Assert.Equal(what == "edit", File.Exists(Path.Combine(_files.Map, "raid.ai")));
+    }
+
+    [Fact]
+    public void An_AI_with_a_path_that_no_new_file_can_have_can_be_edited()
+    {
+        Put(Path.Combine(_files.Map, "Überfall.wai"));
+        var id = Assert.Single(_part.List).Id;
+
+        _part.Edit(id, ai => AiEdits.Name(ai, "Changed"));
+
+        Assert.Equal("Changed", _part.List[0].Name);
+        var script = _part.View(id).Script!;
+        Assert.Equal(AiScriptState.None, script.State);
+        Assert.Contains("Ü", script.Problem, StringComparison.Ordinal);
+        Assert.Null(_map.ReadImport(script.Path));
+    }
+
+    [Fact]
+    public void An_AI_that_another_program_has_locked_does_not_hide_the_others()
+    {
+        var path = Path.Combine(_files.Map, "raid.wai");
+        Put(path);
+        Put(Path.Combine(_files.Map, "rush.wai"));
+        using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal([true, false], _part.List.Select(ai => ai.Problem != null));
+        }
+
+        // It is read once it can be, and the page is told.
+        var version = _map.State().Parts["ai"].Version;
+        Assert.All(_part.List, ai => Assert.Null(ai.Problem));
+        Assert.NotEqual(version, _map.State().Parts["ai"].Version);
+    }
+
+    [Fact]
+    public void An_AI_whose_script_another_program_has_locked_can_be_looked_at_and_edited()
+    {
+        Put(Path.Combine(_files.Map, "raid.wai"));
+        var script = Path.Combine(_files.Map, "raid.ai");
+        File.WriteAllText(script, "x");
+        using var locked = new FileStream(script, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        _part.Edit("raid.wai", ai => AiEdits.Name(ai, "Changed"));
+
+        Assert.Equal(("Changed", AiScriptState.Other), (_part.View("raid.wai").Entry.Name, _part.View("raid.wai").Script!.State));
+    }
+
+    [Theory]
+    [InlineData("AHhb,AHds,AHre,AHadX", "AHds,AHhb,AHre")]
+    [InlineData("_", "")]
+    [InlineData("AHhb,A'b\"", "AHhb")]
+    public void A_hero_learns_only_what_is_an_id(string list, string learns)
+    {
+        var objects = _map.Part<ObjectsPart>();
+        objects.Set(ObjectKind.Unit, "Hpal", [new NewValue("uhab", 0, list)]);
+        var id = _part.Create(NewAi.Of(AiRace.Orc, NoFunctions.Catalog));
+
+        _part.Edit(id, ai => AiEdits.Hero(ai, 0, "Hpal", HeroAbilities.Of(objects, "Hpal")));
+
+        Assert.Equal(learns, string.Join(',', _part.View(id).Heroes[0].Abilities.Order()));
+        Assert.Equal(learns, string.Join(',', _part.View(id).Heroes[0].Skills[0].Distinct().Order()));
+    }
+
+    [Fact]
+    public void A_custom_object_of_a_file_has_the_name_of_its_base_when_it_has_none_of_its_own()
+    {
+        // What the map calls the base is nothing to an object that is based on it.
+        _map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hfoo", [new NewValue("unam", 0, "Guard")]);
+        var units = new UnitObjectData(ObjectDataFormatVersion.v3);
+        units.NewUnits.Add(Unit("h001", "uhpm", ObjectDataType.Int, 900));
+        units.NewUnits.Add(Unit("h002", "unam", ObjectDataType.String, "Sentry"));
+        using var data = new MemoryStream();
+        using (var writer = new BinaryWriter(data))
+        {
+            writer.Write(new ObjectData(ObjectDataFormatVersion.v3) { UnitData = units });
+        }
+
+        File.WriteAllBytes(File1, AiFile.Write(NewAi.Of(AiRace.Human, NoFunctions.Catalog) with
+        {
+            Objects = new AiObjects("data.w3o", "", [.. data.ToArray()]),
+        }));
+
+        var names = _part.View(_part.Open(File1)).Names;
+
+        Assert.Equal(("Footman", "Sentry"), (names["h001"], names["h002"]));
+
+        static SimpleObjectModification Unit(string id, string field, ObjectDataType type, object value)
+        {
+            var unit = new SimpleObjectModification { OldId = "hfoo".FromRawcode(), NewId = id.FromRawcode() };
+            unit.Modifications.Add(new SimpleObjectDataModification { Id = field.FromRawcode(), Type = type, Value = value });
+            return unit;
+        }
+    }
+
     [InstallFact]
     public void The_AIs_of_a_map_are_listed_and_can_be_edited_and_copied()
     {
@@ -378,8 +831,8 @@ public sealed class AiPartTests : IDisposable
             var ai = NewAi.Of(race, NoFunctions.Catalog);
             foreach (var (place, hero) in ai.Heroes.Index())
             {
-                var none = AiEdits.Hero(ai, place, "", []);
-                Assert.Equal(AiFile.Write(ai), AiFile.Write(AiEdits.Hero(none, place, hero, AiViewMaker.Abilities(objects, hero))));
+                var none = AiEdits.Hero(ai, place, "", HeroAbilities.None);
+                Assert.Equal(AiFile.Write(ai), AiFile.Write(AiEdits.Hero(none, place, hero, HeroAbilities.Of(objects, hero))));
             }
         }
     }
@@ -423,6 +876,10 @@ public sealed class AiPartTests : IDisposable
             LoneCondition.With(asked!, "0/p0/p0", ParameterKind.Value, "hhou", InstallAis.Catalog)));
         Assert.Equal("(Supply provided by Farm)", part.View(File1).Conditions[0].Asks!.Sentence[0].Text);
         Assert.Equal(ObjectKind.Unit, part.Choices(File1, new AiPlace(AiList.Conditions), 0, "0/p0/p0").Object);
+
+        // World Editor's suffix tells those of one name apart.
+        map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hhou", [new NewValue("unsf", 0, "(Old)")]);
+        Assert.Equal("(Supply provided by Farm (Old))", part.View(File1).Conditions[0].Asks!.Sentence[0].Text);
     }
 
     public void Dispose() => _files.Dispose();

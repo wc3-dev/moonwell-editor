@@ -34,7 +34,7 @@ public enum FileUser
 /// <param name="Name">What names it, for the user: an object's or a trigger's name, or another file's path.</param>
 /// <param name="Field">Where in that, for the user; empty when there is no more to say.</param>
 /// <param name="Kind">An object's kind.</param>
-/// <param name="Id">An object's id, or the number of a trigger or a variable.</param>
+/// <param name="Id">An object's id, or the number of a trigger, a variable or a sound.</param>
 public sealed record FileUse(FileUser User, string File, string Name, string Field = "", ObjectKind? Kind = null, string? Id = null)
 {
     /// <summary>

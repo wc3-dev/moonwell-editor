@@ -72,6 +72,9 @@ and VS Code suggestions and checks for every key below; keep it.
 `game.folder` is written by the editor when you choose a folder in Preferences and the game data in it has loaded. You can
 also write it yourself: the editor loads that folder at once when it differs from the one in use.
 
+The game data in use stays until another folder's has loaded, and for good when that folder has none. An open map is then read
+again for the new data. When it has unsaved changes, the editor asks what happens to them first.
+
 ## When something is wrong
 
 The editor never stops starting over this file.
@@ -176,7 +179,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `saveAs`           | Save Map As                                                                      | `Ctrl+Shift+S`           |
 | `undo`             | Undo                                                                             | `Ctrl+Z`                 |
 | `redo`             | Redo                                                                             | `Ctrl+Y`, `Ctrl+Shift+Z` |
-| `newObject`        | New object based on this one                                                     | `Ctrl+Shift+N`           |
+| `newObject`        | New object based on the standard one                                             | `Ctrl+Shift+N`           |
 | `copyObject`       | Copy this custom object                                                          | `Ctrl+D`                 |
 | `copy`             | Copy what is selected                                                            | `Ctrl+C`                 |
 | `duplicateThings`  | Duplicate what is chosen on the map                                              | `Ctrl+D`                 |
@@ -255,11 +258,14 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `newAction`        | New action of the trigger selected                                               | none                     |
 | `enableTrigger`    | Enable or disable the trigger selected                                           | none                     |
 | `initiallyOn`      | Have the trigger selected be on when the game starts, or not                     | none                     |
+| `triggersMap`      | Show or hide the map beside the triggers                                         | `Ctrl+Shift+M`           |
 | `useAsSound`       | Make a sound of the file selected                                                | none                     |
 | `useAsMusic`       | Make music of the file selected                                                  | none                     |
 | `playSound`        | Play the sound selected, or stop it                                              | `Space`                  |
 | `openAi`           | Open an AI file                                                                  | none                     |
+| `closeAi`          | Close the AI file                                                                | none                     |
 | `addAi`            | Add the AI to the map                                                            | none                     |
+| `removeAi`         | Remove the AI from the map                                                       | none                     |
 | `copyAi`           | Save a copy of the AI                                                            | none                     |
 | `exportAi`         | Export the AI's script                                                           | none                     |
 | `filterContents`   | Filter Contents (Terrain, Triggers, Sounds)                                      | `Ctrl+F`                 |

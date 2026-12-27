@@ -54,6 +54,21 @@ public sealed class BareWindowTests
         return Task.CompletedTask;
     });
 
+    [Fact]
+    public Task It_comes_back_at_the_size_it_had() => Desk.Test(_ =>
+    {
+        using var window = Desk.Show(new Window());
+        var before = window.Bounds;
+        foreach (var state in new[] { FormWindowState.Minimized, FormWindowState.Maximized, FormWindowState.Minimized })
+        {
+            window.WindowState = state;
+            window.ComeBackTaller();
+            Assert.Equal(before, window.Bounds);
+        }
+
+        return Task.CompletedTask;
+    });
+
     [TaskbarFact]
     public Task Maximized_it_leaves_a_taskbar_that_hides_itself_the_edge_it_comes_up_at() => Desk.Test(_ =>
     {
@@ -78,10 +93,23 @@ public sealed class BareWindowTests
 
     private sealed class Window : BareWindow
     {
+        private bool _grows;
+
         public Window()
         {
             Opacity = 0;
             ClientSize = new Size(640, 400);
+        }
+
+        /// <summary>
+        /// Has the window come back, and get taller by a bar with that. WinForms makes it so before Windows 11, and this stands in
+        /// for it on a newer one.
+        /// </summary>
+        public void ComeBackTaller()
+        {
+            _grows = true;
+            WindowState = FormWindowState.Normal;
+            _grows = false;
         }
 
         protected override bool ShowWithoutActivation => true;
@@ -93,6 +121,16 @@ public sealed class BareWindowTests
                 var style = base.CreateParams;
                 style.ExStyle |= Desk.Aside;
                 return style;
+            }
+        }
+
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            base.OnSizeChanged(e);
+            if (_grows && WindowState == FormWindowState.Normal)
+            {
+                _grows = false;
+                Height += 31;
             }
         }
 

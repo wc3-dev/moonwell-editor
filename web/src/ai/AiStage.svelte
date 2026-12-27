@@ -1,6 +1,6 @@
 <script lang="ts">
 /** The stage of the AI editor: the part of the AI that is picked, as a form or as a list. */
-import { PopMenu, TextButton, t } from "../controls/index.ts";
+import { dialogOpen, PopMenu, TextButton, t } from "../controls/index.ts";
 import AddToMap from "./AddToMap.svelte";
 import ChangeRace from "./ChangeRace.svelte";
 import CloseFile from "./CloseFile.svelte";
@@ -14,9 +14,32 @@ import { raceNames, races, sectionNames } from "./texts.ts";
 
 let { editor }: { editor: AiEditor } = $props();
 
-const { ai, entries, entry, here, list, group } = $derived(editor);
-const title = $derived(group?.name ?? sectionNames[here.section]);
+const { ai, entries, entry, here, list, group, section, spot } = $derived(editor);
+const title = $derived(group?.name ?? sectionNames[section]);
+
+let stage: HTMLElement | undefined = $state();
+let hadKeys = false;
+
+const table = () => stage?.querySelector<HTMLElement>('[role="listbox"]');
+
+// Another list than the one that has the keys gets them from it, as when a group is opened with Enter.
+$effect.pre(() => {
+  void spot;
+  hadKeys = table()?.contains(document.activeElement) ?? false;
+});
+$effect(() => {
+  void spot;
+  if (hadKeys) table()?.focus({ preventScroll: true });
+});
+
+/** Esc works wherever the focus is, unless a box, a menu or a dialog has its own use for it. */
+function onescape(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || event.defaultPrevented || dialogOpen()) return;
+  if (editor.lines.letGo()) event.preventDefault();
+}
 </script>
+
+<svelte:window onkeydown={onescape} />
 
 {#if entries?.length === 0}
   <div class="flex flex-col items-start gap-2 rounded-ui bg-panel p-4">
@@ -36,6 +59,7 @@ const title = $derived(group?.name ?? sectionNames[here.section]);
   <section
     class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-ui bg-panel"
     aria-label={title}
+    bind:this={stage}
   >
     {#if ai.entry.problem}
       <div class="flex items-center gap-2 border-b border-line-faint px-3 py-1">
@@ -43,13 +67,13 @@ const title = $derived(group?.name ?? sectionNames[here.section]);
         <TextButton onclick={editor.files.copy}>{t("ai.copy")}</TextButton>
       </div>
     {/if}
-    {#key `${ai.entry.id} ${here.section} ${group?.id ?? ""}`}
+    {#key spot}
       {#if list}
         <LinesTable {editor} {list} {title} />
       {:else}
         <fieldset class="contents" disabled={editor.readOnly}>
           <div class="min-h-0 flex-1 overflow-auto px-3 py-2">
-            {#if here.section === "general"}<General {editor} {ai} />{:else}<Heroes {editor} {ai} />{/if}
+            {#if section === "general"}<General {editor} {ai} />{:else}<Heroes {editor} {ai} />{/if}
           </div>
         </fieldset>
       {/if}

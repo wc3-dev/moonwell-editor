@@ -17,6 +17,7 @@ export type Answers = Record<string, (args: never) => Answer>;
 export const game: GameDataState = {
   folder: "C:\\Warcraft III",
   loaded: true,
+  next: null,
   error: null,
   version: 2,
   game: "3.0.1.24371",

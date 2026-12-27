@@ -77,6 +77,35 @@ public class SoundFileTests
     }
 
     [Fact]
+    public void A_file_of_another_kind_is_no_mp3()
+    {
+        var random = new Random(1);
+        for (var i = 0; i < 100; i++)
+        {
+            // The head of an M4A file, and then what could be anything.
+            var file = new byte[66_000];
+            random.NextBytes(file);
+            "\0\0\0\u0020ftypM4A "u8.CopyTo(file);
+            Assert.Equal(SoundFile.None, SoundFile.Read(file));
+        }
+    }
+
+    [Fact]
+    public void An_mp3_can_have_something_before_its_first_frame()
+    {
+        // 128 kilobits and 44100 samples a second: 417 bytes a frame.
+        var file = new byte[100 + (3 * 417)];
+        for (var frame = 0; frame < 3; frame++)
+        {
+            new byte[] { 0xFF, 0xFB, 0x90, 0x00 }.CopyTo(file, 100 + (frame * 417));
+        }
+
+        Assert.Equal(SoundFormat.Mp3, SoundFile.Read(file).Format);
+        Assert.Equal(SoundFormat.Mp3, SoundFile.Read(file[..517]).Format);
+        Assert.Equal(SoundFile.None, SoundFile.Read([.. file[..517], .. new byte[417]]));
+    }
+
+    [Fact]
     public void What_is_no_sound_has_no_length()
     {
         Assert.Equal(SoundFile.None, SoundFile.Read(null));
@@ -99,6 +128,7 @@ public class SoundFileTests
     public void The_games_sounds_have_the_row_of_its_tables_they_are_played_by()
     {
         var sounds = new GameSounds(TestGame.Files);
+        var none = new MapSoundFiles(_ => null, _ => []);
 
         Assert.InRange(sounds.All.Count, 8000, 20000);
         Assert.Equal(sounds.All.Count, sounds.All.DistinctBy(sound => sound.Path.ToLowerInvariant()).Count());
@@ -112,8 +142,9 @@ public class SoundFileTests
         var march = sounds.Find("Sound/Music/mp3Music/AllianceBattleMarch.mp3")!;
         Assert.True(march is { Music: true, Label: "AllianceBattleMarch" });
 
-        Assert.Equal(4000, sounds.FileOf(rain.Path, _ => null).Milliseconds);
-        Assert.Equal(new SoundFile(SoundFormat.Wav, 100), sounds.FileOf(rain.Path, _ => SoundBytes.Wav(100)));
-        Assert.Equal(SoundFile.None, sounds.FileOf("Sound/NoSuch.wav", _ => null));
+        Assert.Equal(4000, sounds.FileOf(rain.Path, none).Milliseconds);
+        Assert.All(SoundFile.Extensions, kind => Assert.Equal(4000, sounds.FileOf(Path.ChangeExtension(rain.Path, kind), none).Milliseconds));
+        Assert.Equal(new SoundFile(SoundFormat.Wav, 100), sounds.FileOf(rain.Path, new MapSoundFiles(_ => SoundBytes.Wav(100), _ => [])));
+        Assert.Equal(SoundFile.None, sounds.FileOf("Sound/NoSuch.wav", none));
     }
 }

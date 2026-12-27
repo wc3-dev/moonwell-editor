@@ -26,7 +26,7 @@ import {
 import type { Listed } from "../lists/index.ts";
 import AskedValues from "./AskedValues.svelte";
 import type { AiEditor } from "./editor.svelte.ts";
-import { expansionPick, typePicks } from "./offers.ts";
+import { expansionPick, newTarget, typePicks } from "./offers.ts";
 import { asksText, type Names, resourceNames } from "./rows.ts";
 import TypeButton from "./TypeButton.svelte";
 import {
@@ -93,6 +93,10 @@ function setWhen(condition: number): void {
   const { place } = editor;
   if (place) void editor.change((id) => messages.setWhen({ id, place, index, condition }));
 }
+
+/** Gives a group or a condition another name. A blank one leaves it, as in the contents, and the box shows the name again. */
+const setName = (name: string, set: (id: string) => Promise<unknown>) =>
+  name.trim() ? editor.change(set) : Promise.resolve(true);
 
 function pickBuild(line: AiBuildLine, { kind, entry }: Listed): void {
   if (entry.id === expansionPick) void setBuild(line, { kind: "expansion", code: "" });
@@ -192,7 +196,7 @@ const asking = $derived([
         label={t("ai.kind")}
         options={kinds}
         value={line.kind}
-        onpick={(kind) => setTarget(line, { kind })}
+        onpick={(kind) => setTarget(line, newTarget(kind))}
       />
       {#if line.kind === "creepCamp"}
         <NumberRow
@@ -299,7 +303,7 @@ const asking = $derived([
       <TextRow
         label={t("ai.name")}
         value={own.name}
-        onset={(name) => editor.change((id) => messages.setGroupName({ id, index, name }))}
+        onset={(name) => setName(name, (id) => messages.setGroupName({ id, index, name }))}
       />
       <Row label={t("ai.column.units")}>
         <TextButton onclick={() => editor.openGroup(index)}>{t("ai.openGroup")}</TextButton>
@@ -308,7 +312,7 @@ const asking = $derived([
       <TextRow
         label={t("ai.name")}
         value={condition.name}
-        onset={(name) => editor.change((id) => messages.setConditionName({ id, index, name }))}
+        onset={(name) => setName(name, (id) => messages.setConditionName({ id, index, name }))}
         box={editor.condition.nameBox}
       />
     {/if}

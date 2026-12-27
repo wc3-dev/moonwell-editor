@@ -6,6 +6,7 @@
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { Snippet } from "svelte";
+import type { HTMLAttributes } from "svelte/elements";
 import { t } from "../controls/index.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
 import ResetButton from "./ResetButton.svelte";
@@ -27,9 +28,8 @@ type Props = {
   problem: string;
   /** What World Editor warns of. */
   warning?: string | null;
-  ondblclick?: (event: MouseEvent) => void;
   children: Snippet;
-};
+} & Pick<HTMLAttributes<HTMLElement>, "onmousedown" | "ondblclick">;
 
 let {
   panel,
@@ -41,8 +41,8 @@ let {
   onswitch,
   problem = $bindable(),
   warning = null,
-  ondblclick,
   children,
+  ...rest
 }: Props = $props();
 
 const changed = $derived(isChanged(item));
@@ -64,7 +64,7 @@ const select = () => panel.select(item);
   data-changed={(changed && !aside) || undefined}
   onfocusin={select}
   onpointerdown={select}
-  {ondblclick}
+  {...rest}
   oncontextmenu={(event) => {
     event.preventDefault();
     panel.showMenu(item, { x: event.clientX, y: event.clientY });

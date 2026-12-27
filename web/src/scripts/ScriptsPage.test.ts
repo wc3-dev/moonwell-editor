@@ -2,13 +2,14 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answered } from "../bridge/testing.ts";
 import { showPage } from "../controls/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { ScriptEditor } from "./editor.svelte.ts";
 import { scripts } from "./index.ts";
 import type { Script } from "./monaco/codeEditor.ts";
-import { FakeTriggers, itemOf } from "./testing.ts";
+import { FakeTriggers, itemOf, triggerOf } from "./testing.ts";
 
 const monaco = vi.hoisted(() => ({
   shown: [] as Script[],
@@ -110,6 +111,25 @@ describe("a script", () => {
     await waitFor(() => expect(last()).toMatchObject({ readOnly: true, language: "lua" }));
     screen.getByText("They are in an older format.");
     screen.getByText("Lua");
+  });
+
+  it("that is new never shows with the text of a deleted one that had its id", async () => {
+    editor.open(2);
+    showPage(scripts(editor).page);
+    await waitFor(() => expect(last()?.text).toBe("// Second"));
+    // Another one shows when it is deleted.
+    editor.open(1);
+    await waitFor(() => expect(last()?.text).toBe("// First"));
+    const others = map.tree.items.filter(({ id }) => id !== 2);
+    map.change({ items: others });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Second" })).toBeNull());
+    map.answers.trigger = ({ id }: { id: number }) =>
+      answered(triggerOf(id, { code: id === 2 ? "" : "// First" }));
+    map.change({ items: [...others, itemOf(2, 0, "script", "New")] });
+    monaco.shown.length = 0;
+    editor.open(2);
+    await waitFor(() => expect(last()).toMatchObject({ id: 2, text: "" }));
+    expect(monaco.shown.map(({ text }) => text)).not.toContain("// Second");
   });
 
   it("is drawn in the code theme the settings say", async () => {

@@ -1,11 +1,14 @@
 import { SvelteMap } from "svelte/reactivity";
 import type { Shell } from "../controls/index.ts";
-import { errorText } from "./bridge.ts";
+import { errorText, lastSent } from "./bridge.ts";
 import type { MapInfo } from "./index.ts";
 import { keepSame } from "./keepSame.ts";
 
-/** Which state of the map something was asked for: the versions of the parts it comes from. The last question has the highest number. */
-type Question = { map: MapInfo; version: string; number: number };
+/**
+ * Which state of the map something was asked for: the versions of the parts it comes from. The last question has the highest number.
+ * `after` is the message that the page sent last before it (`lastSent`).
+ */
+type Question = { map: MapInfo; version: string; number: number; after: number };
 /** An answer, and what it was asked for. */
 type Kept<Answer> = Question & { answer: Answer | null; problem: string };
 type Asked = Question & { done: Promise<void> };
@@ -26,7 +29,10 @@ export class FromMap<Args extends object, Answer> {
   /** The version of each: another one that comes with the same answer matters only to what reads this (`now`). */
   readonly #versions = new SvelteMap<string, string>();
   readonly #asked = new Map<string, Asked>();
+  /** When each was last looked at, as a number that goes up. A `$derived` that looks may change nothing that others follow. */
+  readonly #looked = new Map<string, number>();
   #count = 0;
+  #looks = 0;
 
   /**
    * @param from The parts of the map the answers come from, as `MapState.parts` names them; none for what stays the same
@@ -53,6 +59,19 @@ export class FromMap<Args extends object, Answer> {
     const kept = this.#find(args);
     const version = this.#versions.get(JSON.stringify(args));
     return kept && version === this.#open()?.version ? kept.answer : null;
+  }
+
+  /** Whether the answer was asked for after the page had sent a message, so that it knows of what that did. */
+  isAfter(args: Args, message: number): boolean {
+    const kept = this.#find(args);
+    // All that changes when a later answer is the same as the one before.
+    this.#versions.get(JSON.stringify(args));
+    return kept !== undefined && kept.after >= message;
+  }
+
+  /** Lets go of an answer: what it was about is gone, and something else will go by the same arguments. */
+  forget(args: Args): void {
+    this.#forget(JSON.stringify(args));
   }
 
   /** Why the core refused; "" when it did not. */
@@ -83,6 +102,7 @@ export class FromMap<Args extends object, Answer> {
     if (!open) return undefined;
     const { info, version } = open;
     const key = JSON.stringify(args);
+    this.#looked.set(key, ++this.#looks);
     const kept = this.#kept.get(key);
     const ofThisMap = kept?.map === info;
     if (!ofThisMap || kept.version !== version) this.#ask(key, args, info, version);
@@ -92,10 +112,13 @@ export class FromMap<Args extends object, Answer> {
   #ask(key: string, args: Args, map: MapInfo, version: string): void {
     const last = this.#asked.get(key);
     if (last?.map === map && last.version === version) return;
-    const question = { map, version, number: ++this.#count };
+    const question = { map, version, number: ++this.#count, after: 0 };
     // Asked a moment later: a `$derived` that reads an answer may not change anything while it does.
     const done = Promise.resolve()
-      .then(() => this.#read(args))
+      .then(() => {
+        question.after = lastSent();
+        return this.#read(args);
+      })
       .then(
         (answer) => this.#keep(key, { ...question, answer, problem: "" }),
         (error) => this.#keep(key, { ...question, answer: null, problem: errorText(error) }),
@@ -114,16 +137,24 @@ export class FromMap<Args extends object, Answer> {
         // What shows it has nothing to draw anew.
         old.version = kept.version;
         old.number = kept.number;
+        old.after = kept.after;
         return;
       }
     }
-    this.#kept.delete(key);
     this.#kept.set(key, kept);
-    for (const oldest of this.#kept.keys()) {
-      if (this.#kept.size <= most) break;
-      this.#kept.delete(oldest);
-      this.#versions.delete(oldest);
-      this.#asked.delete(oldest);
-    }
+    if (this.#kept.size > most) this.#forgetOldest();
+  }
+
+  /** Lets go of the answer that nobody has looked at for the longest time. */
+  #forgetOldest(): void {
+    const looked = (key: string) => this.#looked.get(key) ?? 0;
+    const oldest = [...this.#kept.keys()].reduce((one, other) =>
+      looked(other) < looked(one) ? other : one,
+    );
+    if (oldest !== undefined) this.#forget(oldest);
+  }
+
+  #forget(key: string): void {
+    for (const all of [this.#kept, this.#versions, this.#asked, this.#looked]) all.delete(key);
   }
 }

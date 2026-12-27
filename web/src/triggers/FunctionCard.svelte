@@ -10,6 +10,7 @@ import CategoryIcon from "./CategoryIcon.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionCard from "./FunctionCard.svelte";
 import FunctionFrame from "./FunctionFrame.svelte";
+import FunctionList from "./FunctionList.svelte";
 import { saysMore } from "./functions.ts";
 import { toneOf } from "./looks.ts";
 import Sentence from "./Sentence.svelte";
@@ -27,7 +28,13 @@ const { id } = $derived(trigger);
 const { title, enabled, blocks } = $derived(function_);
 </script>
 
-<FunctionFrame {trigger} function={function_} {editor} class="rounded-[7px] border border-black bg-deep">
+<FunctionFrame
+  {trigger}
+  function={function_}
+  {editor}
+  class="rounded-[7px] border border-black bg-deep"
+  apart="py-0.5"
+>
   <div
     class="flex items-center gap-1.5 rounded-t-[6px] px-2 py-[3px] font-medium text-white {toneOf(function_)}"
     class:line-through={!enabled}
@@ -49,11 +56,18 @@ const { title, enabled, blocks } = $derived(function_);
 
   {#each blocks as block (block.branch)}
     <BlockTitle trigger={id} function={function_} {block} {editor} />
-    {#if !editor.isClosed(function_, block) && block.functions.length > 0}
-      <div class="flex flex-col gap-1 px-1.5 pb-1.5">
-        {#each block.functions as inner (inner.id)}
-          <FunctionCard {trigger} function={inner} {editor} />
-        {/each}
+    {#if !editor.isClosed(function_, block)}
+      <div class="flex flex-col px-1.5 not-empty:-mt-0.5 not-empty:pb-1 [&>[data-write-line]]:my-0.5">
+        <FunctionList
+          {editor}
+          trigger={id}
+          kind={block.kind}
+          parent={function_}
+          branch={block.branch}
+          functions={block.functions}
+        >
+          {#snippet row(inner)}<FunctionCard {trigger} function={inner} {editor} />{/snippet}
+        </FunctionList>
       </div>
     {/if}
   {/each}

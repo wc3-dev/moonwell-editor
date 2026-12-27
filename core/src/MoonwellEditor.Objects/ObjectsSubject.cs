@@ -13,6 +13,7 @@ public sealed class ObjectsSubject(MapSubject map) : Subject("objects")
         Command.Of<KindArgs, IReadOnlyList<TreeEntry>>("tree", args => Objects.Tree(args.Kind)),
         Command.Of<ObjectArgs, ObjectView>("object", args => Objects.Object(args.Kind, args.Id)),
         Command.Do<SetArgs>("set", args => Objects.Set(args.Kind, args.Id, args.Values)),
+        Command.Of<ObjectArgs, int>("reset", args => Objects.Reset(args.Kind, args.Id)),
         Command.Of<CreateArgs, string>("create", args => Objects.Create(args.Kind, args.BaseId, args.Id)),
         Command.Of<CopyArgs, string>("copy", args => Objects.Copy(args.Kind, args.From, args.Id)),
         Command.Of<ObjectArgs, string>("nextId", args => Objects.NextId(args.Kind, args.Id)),
@@ -72,6 +73,12 @@ public static class ObjectRules
             [ListOf.Buff] = [ObjectKind.Buff],
             [ListOf.Object] = [ObjectKind.Unit, ObjectKind.Upgrade],
         };
+
+    /// <summary>
+    /// The kinds that share their ids: a map has its placed doodads and destructables in one list, with nothing but the id to tell
+    /// which of the two one is.
+    /// </summary>
+    public static IReadOnlyList<ObjectKind> SharedIds { get; } = [ObjectKind.Doodad, ObjectKind.Destructable];
 
     /// <summary>
     /// The ids a new object can have, as a regular expression that means the same in C# and JavaScript: four characters from

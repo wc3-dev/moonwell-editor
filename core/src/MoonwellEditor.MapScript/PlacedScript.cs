@@ -67,7 +67,7 @@ public static class PlacedScript
     /// <param name="script">The script; its line ends are kept.</param>
     /// <param name="before">What the script was made from.</param>
     /// <param name="after">The same as it is saved.</param>
-    /// <param name="changed">The names of the files the save writes.</param>
+    /// <param name="changed">The names of the files the save writes, and of the sounds' files that are other ones than the script's.</param>
     /// <param name="triggers">The triggers' code, when the save writes it again; null when the script's stays.</param>
     /// <param name="marks">Whether <c>war3map.doo</c> can be changed too.</param>
     /// <param name="behind">
@@ -82,6 +82,42 @@ public static class PlacedScript
         bool marks = true,
         IReadOnlyDictionary<string, ScriptSources>? behind = null) =>
         ScriptSave.Write(new ScriptJob(script, before, after, changed, triggers, marks, behind));
+
+    /// <summary>
+    /// The parts that a save changes, by what a note calls them. One that cannot write the script leaves all of them behind.
+    /// </summary>
+    /// <param name="changed">The names of the files the save writes.</param>
+    public static IReadOnlyList<string> PartsFrom(IReadOnlySet<string> changed) =>
+        [.. PlacedPart.All.Where(part => part.IsMadeFrom(changed)).Select(part => part.Title)];
+
+    /// <summary>
+    /// The map's <c>war3map.doo</c> for a script that stays as it was: with the marks from before, as that goes on making the
+    /// destructables it made. Null when it has them, or cannot be read.
+    /// </summary>
+    /// <param name="before">Gives a file of the map as it was before the save.</param>
+    /// <param name="after">The same as it is saved.</param>
+    public static byte[]? KeepMarks(Func<string, byte[]?> before, Func<string, byte[]?> after)
+    {
+        return Files(after).KeepMarks(Files(before));
+
+        static PlacedFiles Files(Func<string, byte[]?> read) => new(new ScriptSources(read, (_, _) => null, _ => false));
+    }
+
+    /// <summary>The names that the map's sounds have their files by; none when their list cannot be read.</summary>
+    /// <param name="read">Gives a file of the map; null when it has none.</param>
+    public static IReadOnlySet<string> SoundFiles(Func<string, byte[]?> read)
+    {
+        try
+        {
+            return new PlacedFiles(new ScriptSources(read, (_, _) => null, _ => false)).Sounds
+                .Select(sound => sound.FilePath.Replace('/', '\\')).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw.
+            return new HashSet<string>();
+        }
+    }
 
     /// <summary>
     /// For tests: a part written for the files although nothing changed. Whether the files or the script have anything of it,

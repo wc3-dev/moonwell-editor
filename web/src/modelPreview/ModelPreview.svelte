@@ -22,6 +22,10 @@ import { currentTheme, settings } from "../settings/index.ts";
 type Props = {
   /** The model's path, as object data has it. */
   path: string;
+  /** The path of the one to show where the mode has none at `path`; "" for none. */
+  instead?: string;
+  /** The path of the one of the two that shows. */
+  shown?: string;
   /** What the model's replaceable texture takes (a destructable's); without one it takes one of the game's. */
   texture?: string;
   /** How wide and high it is, in pixels. */
@@ -32,7 +36,15 @@ type Props = {
   choices?: boolean;
 };
 
-let { path, texture = "", size, exact = false, choices = false }: Props = $props();
+let {
+  path,
+  instead = "",
+  shown = $bindable(""),
+  texture = "",
+  size,
+  exact = false,
+  choices = false,
+}: Props = $props();
 
 let model = $state.raw<ModelState | null>(null);
 const view = new ModelView({
@@ -40,7 +52,8 @@ const view = new ModelView({
   read: (asked, mode, use, how) =>
     readGameFile(asked, { mode, tileset: null, exact: exact && asked === file }, use, how),
   changed: (state) => {
-    model = state;
+    if (state.status === "notFound" && instead && shown !== instead) load(instead);
+    else model = state;
   },
 });
 
@@ -49,13 +62,19 @@ const file = $derived(path);
 const mode = $derived(settings.graphicsMode);
 // The data has "_" where a model has no texture of its own.
 const own = $derived(["", "_"].includes(texture.trim()) ? null : texture);
+
+function load(asked: string): void {
+  shown = asked;
+  void view.show({ path: asked, mode, texture: own });
+}
+
 $effect(() => {
-  view.canvas.setAttribute("aria-label", t("model.name", { path: file }));
+  view.canvas.setAttribute("aria-label", t("model.name", { path: shown }));
 });
 $effect(() => {
   // Loaded anew too once the map is read again: its own files may be others.
   void readings();
-  void view.show({ path: file, mode, texture: own });
+  load(file);
 });
 // It stands on the theme's colour, and draws nothing by itself while it keeps still.
 $effect(() => {

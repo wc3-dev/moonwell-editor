@@ -6,22 +6,21 @@ import { addCommands, addsName, gridMenu, newItems } from "./menus.ts";
 /** The page's commands. */
 export function commandsOf(editor: TriggerEditor): Command[] {
   const { items } = editor;
-  const acts = () => items.acted !== null;
   return [
     {
       id: "rename",
       menu: "edit.3",
       name: t("command.rename"),
       keys: ["F2"],
-      ready: acts,
-      run: () => items.acted && items.startRename(items.acted),
+      ready: () => items.named !== null,
+      run: () => items.named && items.startRename(items.named),
     },
     {
       id: "deleteObject",
       menu: "edit.3",
       name: t("command.delete"),
       keys: ["Delete"],
-      ready: acts,
+      ready: () => items.acted !== null,
       boxHasIt: true,
       panelHasIt: true,
       run: () => items.acted && items.askDelete(items.acted),
@@ -35,6 +34,14 @@ export function commandsOf(editor: TriggerEditor): Command[] {
       name: t("command.filterContents"),
       keys: ["Ctrl+F"],
       run: editor.filterContents,
+    },
+    {
+      id: "triggersMap",
+      menu: "view.7",
+      name: t("command.triggersMap"),
+      keys: ["Ctrl+Shift+M"],
+      ready: () => editor.map.canShow,
+      run: editor.map.toggle,
     },
   ];
 }

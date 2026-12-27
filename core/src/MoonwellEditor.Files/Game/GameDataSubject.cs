@@ -4,7 +4,8 @@ using MoonwellEditor.Bridge;
 namespace MoonwellEditor.Files.Game;
 
 /// <summary>
-/// The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there.
+/// The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. While another
+/// folder loads, the data in use stays, and for good when that folder has none.
 /// </summary>
 /// <param name="load">Loads the data of a folder.</param>
 /// <param name="assets">Takes the files of each folder whose data was loaded.</param>
@@ -14,8 +15,11 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
 {
     private readonly Event<GameDataState> _changed = new("changed");
     private readonly Lock _lock = new();
-    private GameDataState _state = new(null, false, null, 0);
+    private GameDataState _state = new(null, false, null, null, 0);
     private GameData? _data;
+
+    /// <summary>Raised once the data of another folder has taken the place of the data in use, on the thread that loaded it.</summary>
+    public event Action? Replaced;
 
     /// <inheritdoc/>
     public override bool TouchesMap => false;
@@ -69,14 +73,15 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
     }
 
     /// <summary>
-    /// Starts loading the data of a folder. A newer load makes an older one that is still running count for nothing.
+    /// Starts loading the data of a folder. A newer load makes an older one that is still running count for nothing. The data in use
+    /// stays until this one is there.
     /// </summary>
     public void Load(string folder)
     {
         int started;
         lock (_lock)
         {
-            started = Tell(folder, null, null).Version;
+            started = Tell(folder, null).Version;
         }
 
         Loading = Task.Run(() =>
@@ -92,6 +97,7 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
                 error = exception.Message;
             }
 
+            bool replaced;
             lock (_lock)
             {
                 if (_state.Version != started)
@@ -109,15 +115,24 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
                     assets.UseNone();
                 }
 
-                Tell(folder, game?.Data, error);
+                replaced = _data != null && game != null;
+                _data = game?.Data ?? _data;
+                Tell(folder, error, game != null);
+            }
+
+            if (replaced)
+            {
+                Replaced?.Invoke();
             }
         });
     }
 
-    private GameDataState Tell(string folder, GameData? data, string? error)
+    // Says where the load of a folder stands: it runs, or it is over with the data there or an error.
+    private GameDataState Tell(string folder, string? error, bool loaded = false)
     {
-        _data = data;
-        _state = new GameDataState(folder, data != null, error, _state.Version + 1, data?.GameVersion);
+        _state = _data == null || loaded
+            ? new GameDataState(folder, loaded, null, error, _state.Version + 1, _data?.GameVersion)
+            : _state with { Next = folder, Error = error, Version = _state.Version + 1 };
         _changed.Send(_state);
         return _state;
     }
@@ -183,7 +198,11 @@ public enum GameDataError
 /// <summary>Where the game's data stands.</summary>
 /// <param name="Folder">The folder it is read from; null when none is chosen or found.</param>
 /// <param name="Loaded">True once it is there for what needs it.</param>
-/// <param name="Error">Why it could not be loaded; null when it was, or while it loads.</param>
+/// <param name="Next">
+/// Another folder that was asked for while the data of <paramref name="Folder"/> is there, which stays in use until that one has loaded.
+/// Null for none, and once it has.
+/// </param>
+/// <param name="Error">Why the folder asked for last could not be loaded; null when it was, or while it loads.</param>
 /// <param name="Version">Goes up with every change, so the page can drop a state older than the one it has.</param>
 /// <param name="Game">The game's version once loaded (<c>3.0.1.24371</c>); null before.</param>
-public sealed record GameDataState(string? Folder, bool Loaded, string? Error, int Version, string? Game = null);
+public sealed record GameDataState(string? Folder, bool Loaded, string? Next, string? Error, int Version, string? Game = null);

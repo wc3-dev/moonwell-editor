@@ -34,7 +34,7 @@ export function console(shell: Shell): Console {
         id: "play",
         name: t("command.play"),
         keys: ["F5"],
-        ready: () => shell.map !== null && !play.starting,
+        ready: () => shell.map !== null && !shell.opening && !play.starting,
         run: play.start,
       },
       {

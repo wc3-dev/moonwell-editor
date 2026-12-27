@@ -11,13 +11,17 @@ internal static class ShortDds
     /// <summary>How long a DDS's header is.</summary>
     public const int Header = 128;
 
+    // The side of a block.
+    private const int Block = 4;
+
     // As many as the largest texture there can be has.
     private const int MostImages = 16;
 
     /// <summary>
     /// The file's header as it is, by which the page knows what is left out, and after it the images that are no longer than
-    /// <paramref name="side"/> either way. The whole file when it has no larger ones, and when it is no DDS of blocks that the
-    /// page reads.
+    /// <paramref name="side"/> either way. A graphics card takes such a texture only when the sides of its largest image are whole
+    /// blocks of 4, so more images are kept until that is so. The whole file when it has no larger ones, and when it is no DDS of
+    /// blocks that the page reads.
     /// </summary>
     public static byte[] Of(byte[] file, int side) =>
         Kept(file.AsSpan(0, Math.Min(Header, file.Length)), file.Length, side) is var (from, end)
@@ -48,7 +52,13 @@ internal static class ShortDds
         {
             var (across, down) = (Math.Max(width >> level, 1), Math.Max(height >> level, 1));
             end += (across + 3L) / 4 * ((down + 3L) / 4) * block;
-            if (Math.Max(across, down) > side)
+            if (Math.Max(across, down) <= side)
+            {
+                continue;
+            }
+
+            // The next image can be the first one only when its sides are whole blocks.
+            if (Math.Max(width >> (level + 1), 1) % Block == 0 && Math.Max(height >> (level + 1), 1) % Block == 0)
             {
                 from = end;
             }

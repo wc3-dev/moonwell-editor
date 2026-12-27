@@ -13,6 +13,7 @@ internal class BareWindow : Form
 {
     private const int CalcSizeMessage = 0x0083; // WM_NCCALCSIZE
     private const int HitTestMessage = 0x0084; // WM_NCHITTEST
+    private const int MovedMessage = 0x0047; // WM_WINDOWPOSCHANGED
 
     // What a point of the window can be.
     private const int ClientArea = 1; // HTCLIENT
@@ -36,6 +37,9 @@ internal class BareWindow : Form
     private const int HiddenBarWidth = 2;
 
     private Color _border = Color.Black;
+
+    // Whether the window was minimized or maximized when Windows moved it last.
+    private bool _away;
 
     /// <summary>Gives the window's edge a colour. Windows 10 keeps its own.</summary>
     public void SetBorder(Color color)
@@ -72,7 +76,26 @@ internal class BareWindow : Form
             return;
         }
 
+        // Before Windows 11, WinForms gives a window that was minimized or maximized a size of its own as it comes back: one with
+        // room for the bar. Windows' own is right.
+        var right = Rectangle.Empty;
+        if (m.Msg == MovedMessage)
+        {
+            var away = IsIconic(Handle) || IsZoomed(Handle);
+            if (_away && !away && GetWindowRect(Handle, out var edges))
+            {
+                right = Rectangle.FromLTRB(edges.Left, edges.Top, edges.Right, edges.Bottom);
+            }
+
+            _away = away;
+        }
+
         base.WndProc(ref m);
+        if (!right.IsEmpty)
+        {
+            Bounds = right;
+        }
+
         if (m.Msg == HitTestMessage && m.Result is ClientArea or Bar && WindowState != FormWindowState.Maximized)
         {
             var point = PointToClient(new Point(unchecked((short)m.LParam), unchecked((short)(m.LParam >> 16))));
@@ -125,6 +148,12 @@ internal class BareWindow : Form
 
     [DllImport("user32.dll")]
     private static extern bool IsZoomed(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowRect(nint window, out Edges edges);
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(nint window);

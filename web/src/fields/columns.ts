@@ -18,7 +18,8 @@ export type Drawn = {
 };
 
 /**
- * What to draw of a table's columns.
+ * What to draw of a table's columns. The first and the last are always drawn: a Tab goes to them from what is before and after
+ * a row.
  *
  * @param widths How wide each is.
  * @param from Where the part of them in sight starts, from the left edge of the first.
@@ -38,10 +39,15 @@ export function columnsOf(
     return shows ? [at] : [];
   });
   const [first, last] = [(inSight[0] ?? 0) - beyond, (inSight.at(-1) ?? 0) + beyond];
+  const isDrawn = (at: number) =>
+    (at >= first && at <= last) ||
+    (kept !== null && Math.abs(at - kept) <= 1) ||
+    at === 0 ||
+    at === widths.length - 1;
   const columns: Drawn["columns"] = [];
   let skipped = 0;
   for (const [at, width] of widths.entries()) {
-    if ((at >= first && at <= last) || (kept !== null && Math.abs(at - kept) <= 1)) {
+    if (isDrawn(at)) {
       columns.push({ at, skipped });
       skipped = 0;
     } else skipped += width;

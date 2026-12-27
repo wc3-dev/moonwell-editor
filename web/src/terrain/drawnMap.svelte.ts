@@ -97,8 +97,8 @@ export class DrawnMap {
   /** Draws a map as it stands now, once the core has said what there is to draw; nothing for null. */
   show(wanted: Wanted | null): void {
     this.#wanted = wanted;
-    if (this.#view.map !== (wanted?.map.info.path ?? "")) {
-      // The map before is gone, but this one in another mode, or read again, shows until the new one is there.
+    if (this.#view.map !== (wanted ? String(wanted.map.id) : "")) {
+      // The map before is gone, but this one in another mode, read again or saved as another one shows until the new one is there.
       this.#view.clear();
       this.#changes++;
       this.#cast++;
@@ -177,7 +177,7 @@ export class DrawnMap {
 
   async #showScene(wanted: Wanted, scene: Scene): Promise<boolean> {
     const { mode, hour } = wanted;
-    const { info } = wanted.map;
+    const { id, info } = wanted.map;
     const files = { number: scene.ground };
     const [ground, things, lights] = await Promise.all([
       bytes("terrain", "ground", files),
@@ -185,7 +185,7 @@ export class DrawnMap {
       hour === noon ? null : messages.lights({ mode, hour }),
     ]);
     if (this.#isLate(wanted)) return false;
-    this.#view.show(info.path, scene, ground, readThings(things), info !== this.#read, lights);
+    this.#view.show(String(id), scene, ground, readThings(things), info !== this.#read, lights);
     this.#read = info;
     this.graphics = this.#view.graphics;
     this.scenes++;

@@ -21,6 +21,9 @@ internal sealed class TerrainEdit
     // How many tiles away a corner is felt: its own by the pathing, two by a ramp's side, which is two tiles long.
     private const int CliffReach = 2;
 
+    // And how far away the ground can move with it: in a ramp's bend a corner's height goes by the corners up to two away.
+    private const int BendReach = 3;
+
     // The most tiles a corner of a version 11 terrain file can name.
     private const int MostOldTiles = 16;
 
@@ -30,6 +33,7 @@ internal sealed class TerrainEdit
     private readonly TerrainState _state;
     private readonly TerrainGrid? _before;
     private readonly HashSet<(int Column, int Row)> _tiles = [];
+    private readonly List<PathingStamp> _stamps = [];
     private TerrainStep _step;
 
     private TerrainEdit(TerrainState state)
@@ -71,6 +75,9 @@ internal sealed class TerrainEdit
     /// <summary>Has the pathing of some tiles worked out again, by their columns and rows, besides those that changes need.</summary>
     public void Repath(IEnumerable<(int Column, int Row)> tiles) => _tiles.UnionWith(tiles);
 
+    /// <summary>Has the pathing under some pictures worked out again: those there were, and those there are in their place.</summary>
+    public void Repath(IEnumerable<PathingStamp> stamps) => _stamps.AddRange(stamps);
+
     /// <summary>
     /// Puts another ground in the place of the map's. A ground's corners are numbered by its size, so this comes before they are
     /// changed.
@@ -82,6 +89,7 @@ internal sealed class TerrainEdit
             throw new InvalidOperationException("The corners changed so far are those of the ground before.");
         }
 
+        _state.NeedFile(MapEnvironment.FileName);
         var before = _step.Ground?.Before ?? _state.NeedGround();
         _state.SetGround(ground);
         _step = new TerrainStep(ground.Columns) { Ground = new Swap<Ground>(before, ground), Info = _step.Info };
@@ -93,6 +101,7 @@ internal sealed class TerrainEdit
         var corners = _state.NeedGround().Terrain.TerrainTiles;
         if (!_step.Corners.TryGetValue(index, out var swap))
         {
+            _state.NeedFile(MapEnvironment.FileName);
             swap = new Swap<TerrainTile>(corners[index], Copies.Of(corners[index]));
             _step.Corners[index] = swap;
             corners[index] = swap.After;
@@ -203,6 +212,21 @@ internal sealed class TerrainEdit
         _state.HeightsChanged();
     }
 
+    /// <summary>Gives the map other doodads that belong to its cliffs. Another ground comes before that.</summary>
+    public void SetSpecialDoodads(IReadOnlyList<SpecialDoodadData> doodads)
+    {
+        _state.NeedFile(MapDoodads.FileName);
+        _step.SpecialDoodads = new(_step.SpecialDoodads?.Before ?? _state.SpecialDoodads, doodads);
+        _state.SpecialDoodads = doodads;
+    }
+
+    /// <summary>Notes that a position was taken out of a random group.</summary>
+    public void PositionGone(RemovePositionArgs position)
+    {
+        var before = _state.PositionsGone;
+        _step.PositionsGone = new(before, _state.PositionsGone = before.Add(position));
+    }
+
     /// <summary>Gives the map another picture and other marks for its minimap.</summary>
     public void SetMinimap(MinimapFiles minimap)
     {
@@ -228,12 +252,13 @@ internal sealed class TerrainEdit
             _state.CliffsChanged();
         }
 
-        // On a ground of another size the tool that made it has seen to the things.
-        if (_step.Corners.Count > 0 && SameSize)
+        // On a ground of another size or in another place the tool that made it has seen to the things.
+        if (_step.Corners.Count > 0 && SamePlace)
         {
             Rise();
         }
 
+        Bound();
         Repath();
         Start();
         Expand();
@@ -267,8 +292,7 @@ internal sealed class TerrainEdit
         var near = new HashSet<(int Column, int Row)>();
         foreach (var index in _step.Corners.Keys)
         {
-            // A ramp's corner beside a changed one can rise too, so two tiles round.
-            Around(near, index % ground.Columns, index / ground.Columns, CliffReach);
+            Around(near, index % ground.Columns, index / ground.Columns, BendReach);
         }
 
         var now = _state.Grid!;
@@ -280,22 +304,29 @@ internal sealed class TerrainEdit
                 continue;
             }
 
-            var by = now.GroundAt(x, y) - _before!.GroundAt(x, y);
-            if (MathF.Abs(by) > Risen)
-            {
-                var risen = Copies.Of(thing);
-                risen.Position = risen.Position with { Z = risen.Position.Z + by };
-                Set(number, risen);
-            }
+            Rise(number, thing, now.GroundAt(x, y) - _before!.GroundAt(x, y));
         }
     }
 
-    private bool SameSize => (_before?.Columns, _before?.Rows) == (_state.Ground?.Columns, _state.Ground?.Rows);
+    /// <summary>Moves a thing up as far as the ground under it rose, or down when that is below 0.</summary>
+    public void Rise(int number, WidgetData thing, float by)
+    {
+        if (!thing.IsFixed() && MathF.Abs(by) > Risen)
+        {
+            var risen = Copies.Of(thing);
+            risen.Position = risen.Position with { Z = risen.Position.Z + by };
+            Set(number, risen);
+        }
+    }
+
+    // Whether the corners are where they were, so that each has the number that it had.
+    private bool SamePlace => _state.Grid is var now && (_before?.Columns, _before?.Rows, _before?.Left, _before?.Bottom)
+        == (now?.Columns, now?.Rows, now?.Left, now?.Bottom);
 
     // The corners the pathing goes by that are other ones than before.
     private IEnumerable<int> Walked()
     {
-        if (KeepsPathing || !SameSize || _state.Ground is not { Terrain: var after })
+        if (KeepsPathing || !SamePlace || _state.Ground is not { Terrain: var after })
         {
             return [];
         }
@@ -319,30 +350,36 @@ internal sealed class TerrainEdit
     }
 
     // Works the pathing out again round the corners changed, and under the doodads and bridges changed, where they were and where
-    // they are. The other cells stay as they are, whoever made them so (mdlsvensson, 2026-11-07).
+    // they are. The other cells stay as they are, whoever made them so (mdlsvensson, 2026-11-07), and so do all of them while a file
+    // that they come from cannot be read.
     private void Repath()
     {
-        if (_state.Ground is not { Cells: { } cells } ground)
+        if (_state.Ground is not { Cells: { } cells } ground || _state.PathingLacks.Count > 0)
         {
             return;
         }
 
         var tiles = _tiles;
-        var reach = _step.ChangesCliffs ? CliffReach : 1;
+        var cliffs = _step.ChangesCliffs;
+        var bends = new HashSet<(int Column, int Row)>();
         foreach (var index in Walked())
         {
-            Around(tiles, index % ground.Columns, index / ground.Columns, reach);
+            Around(tiles, index % ground.Columns, index / ground.Columns, cliffs ? CliffReach : 1);
+            Around(bends, index % ground.Columns, index / ground.Columns, cliffs ? BendReach : 0);
         }
 
+        tiles.UnionWith(bends.Where(Moved));
         var stamps = new PlacedStamps(_state.LooksIn(GraphicsMode.Sd));
         foreach (var swap in _step.Things.Values)
         {
             var (was, now) = (stamps.Of(swap.Before), stamps.Of(swap.After));
-            foreach (var stamp in was == now ? [] : new[] { was, now }.OfType<PathingStamp>())
-            {
-                var (column, row) = ground.TileAt(stamp.X, stamp.Y);
-                Around(tiles, column, row, stamps.ReachOf(stamp));
-            }
+            _stamps.AddRange(was == now ? [] : new[] { was, now }.OfType<PathingStamp>());
+        }
+
+        foreach (var stamp in _stamps)
+        {
+            var (column, row) = ground.TileAt(stamp.X, stamp.Y);
+            Around(tiles, column, row, stamps.ReachOf(stamp));
         }
 
         tiles.RemoveWhere(tile => tile.Column < 0 || tile.Row < 0 || tile.Column >= ground.Columns - 1 || tile.Row >= ground.Rows - 1);
@@ -360,6 +397,52 @@ internal sealed class TerrainEdit
                 _step.Cells[index] = new Swap<byte>(cell, cells[index]);
             }
         }
+
+        // Only now is it known that the pathing changes. What is refused is taken back, these cells too.
+        if (_step.Cells.Count > 0)
+        {
+            _state.NeedFile(MapPathingMap.FileName);
+        }
+    }
+
+    // Whether the ground of a tile is higher or lower than before at one of its corners.
+    private bool Moved((int Column, int Row) tile)
+    {
+        var (before, now) = (_before!, _state.Grid!);
+        return tile.Column >= 0 && tile.Row >= 0 && tile.Column < now.Columns - 1 && tile.Row < now.Rows - 1
+            && Enumerable.Range(0, 4).Select(corner => (Column: tile.Column + (corner % 2), Row: tile.Row + (corner / 2)))
+                .Any(corner => before.Ground(corner.Column, corner.Row) != now.Ground(corner.Column, corner.Row));
+    }
+
+    // World Editor marks each doodad and destructable outside the playable area, and the game makes such a destructable like a doodad (all
+    // 1,739,000 of the install's maps, 3.0.1). So what is new or came there or from there gets or loses the mark, also when the area is
+    // another one now. The marks of what stays inside or outside are left as the map has them.
+    private void Bound()
+    {
+        var (area, before) = (PlayedOn(_state.Ground, _state.Info), PlayedOn(_step.Ground?.Before ?? _state.Ground, _step.Info?.Before ?? _state.Info));
+        var changed = area == before ? _step.Things.Keys.ToList() : [.. _state.Things.All.Keys];
+        foreach (var number in changed)
+        {
+            if (_state.Things.Find(number) is not DoodadData doodad || ScriptMade.Is(doodad))
+            {
+                continue;
+            }
+
+            var was = _step.Things.TryGetValue(number, out var swap) ? swap.Before : doodad;
+            var outside = Outside(area, doodad);
+            if ((was == null || Outside(before, was) != outside) && doodad.State.HasFlag(DoodadState.NonSolidVisible) != outside)
+            {
+                var marked = Copies.Of(doodad);
+                marked.State ^= DoodadState.NonSolidVisible;
+                Set(number, marked);
+            }
+        }
+
+        static PlayableArea? PlayedOn(Ground? ground, MapInfo? info) => ground == null || info == null ? null : PlayableArea.Of(ground.Terrain, info);
+
+        // One right on the edge is inside.
+        static bool Outside(PlayableArea? area, WidgetData thing) => area != null && (thing.Position.X < area.Left
+            || thing.Position.Y < area.Bottom || thing.Position.X > area.Right || thing.Position.Y > area.Top);
     }
 
     // The map's info holds each player's start location too, which the game's script takes.

@@ -1,5 +1,5 @@
 <script lang="ts">
-/** True or False as a word alone, which a click turns (mdlsvensson, 2026-10-29). */
+/** True or False as a word alone, which a click turns (mdlsvensson, 2026-10-29). The second of a double click does nothing. */
 import type { FieldView } from "../bridge/index.ts";
 import { type FieldValues, turned } from "./values.ts";
 
@@ -19,7 +19,7 @@ let { field, look, values, set }: Props = $props();
   aria-label={field.label}
   aria-pressed={field.value === "1"}
   data-field="{field.id}:{field.level}"
-  onclick={() => set(turned(field))}
+  onclick={({ detail }) => detail < 2 && set(turned(field))}
 >
   <!-- Both words are in it, so it is as wide for either. -->
   {#each ["1", "0"] as value (value)}

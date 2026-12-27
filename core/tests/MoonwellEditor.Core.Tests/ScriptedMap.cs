@@ -76,6 +76,10 @@ internal sealed class ScriptedMap : IDisposable
     public async Task<JsonElement> Properties(int number) =>
         (await Page.Ask("terrain.properties", new { numbers = new[] { number } })).GetProperty("shown");
 
+    /// <summary>The names of the values that a placed thing has.</summary>
+    public async Task<IReadOnlyList<string?>> Has(int number) =>
+        [.. (await Page.Ask("terrain.properties", new { numbers = new[] { number } })).GetProperty("has").EnumerateArray().Select(each => each.GetString())];
+
     /// <summary>Gives the map other item tables and random groups.</summary>
     public Task Tables(object[]? items = null, object[]? groups = null) =>
         Page.Ask("terrain.setTables", new { items = items ?? [], groups = groups ?? [] });

@@ -4,7 +4,7 @@ import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RichText from "./RichText.svelte";
 import type { Suggestion } from "./suggestions.ts";
-import { layOutText, paste, selectAll } from "./testing.ts";
+import { drop, layOutText, paste, select, selectAll } from "./testing.ts";
 import type { TextEditor } from "./textEditor.svelte.ts";
 
 const onchange = vi.fn<(markup: string) => void>();
@@ -69,6 +69,30 @@ describe("a text", () => {
     expect(last()).toBe("a b c");
   });
 
+  it("keeps the lines that a title has", async () => {
+    const { box } = show("Train Footman|n|cffffcc00Tier 1|r", { oneLine: true });
+    await selectAll(box);
+    editor?.color("#c3dbff");
+    expect(last()).toBe("|cffc3dbffTrain Footman|nTier 1|r");
+  });
+
+  it("takes the colour of the text around it for a paste, but where that has its own", async () => {
+    const { box } = show("|cffffcc00Deals 50 damage|r");
+    await select(box, 6, 8);
+    await paste(box, "one\n|cffff0000two|r");
+    expect(last()).toBe("|cffffcc00Deals one|n|cffff0000two|cffffcc00 damage|r");
+  });
+
+  it("takes a drop as the game's markup, and its lines", async () => {
+    const { box } = show("Hello");
+    await drop(box, "|cffff0000Red|r\nline ");
+    expect(last()).toBe("|cffff0000Red|r|nline Hello");
+    cleanup();
+    const title = show("Hello", { oneLine: true });
+    await drop(title.box, "a\nb ");
+    expect(last()).toBe("a b Hello");
+  });
+
   it("stays as it is at a paste without text, such as an image", async () => {
     const { box } = show("Hello world");
     await selectAll(box);
@@ -102,6 +126,14 @@ describe("a text", () => {
     expect(last()).toBe("123");
   });
 
+  it("can be undone, also when it was longer than its limit", async () => {
+    const { box } = show("12345678", { limit: 5 });
+    await selectAll(box);
+    await paste(box, "1");
+    await fireEvent.keyDown(box, { key: "z", ctrlKey: true });
+    expect(last()).toBe("12345678");
+  });
+
   it("is another once it is given one, and says again what its placeholders are", async () => {
     const { box, rerender } = show("Lasts <A000,Dur1>");
     names["<A000,Dur1>"] = "Duration";
@@ -130,6 +162,22 @@ describe("a value put in", () => {
     await selectAll(box);
     editor?.insert("<A000,Dur1>");
     expect(last()).toBe("<A000,Dur1>");
+  });
+
+  it("has the colour of the text around it, and so has what is typed after it", async () => {
+    const { box } = show("|cffffcc00Deals 50 damage|r");
+    await select(box, 6, 8);
+    editor?.insert("<A000,DataA1>");
+    await paste(box, " now");
+    expect(last()).toBe("|cffffcc00Deals <A000,DataA1> now damage|r");
+  });
+
+  it("lets an arrow key go past it, and the next key does not replace it", async () => {
+    const { box } = show("<A000,Dur1> seconds");
+    box.focus();
+    await fireEvent.keyDown(box, { key: "ArrowRight", keyCode: 39 });
+    await paste(box, "x");
+    expect(last()).toBe("<A000,Dur1>x seconds");
   });
 });
 
@@ -160,6 +208,37 @@ describe("a /", () => {
     await waitFor(() => expect(options()).toHaveLength(1));
     await fireEvent.pointerDown(screen.getByRole("option"));
     expect(last()).toBe("<A000,DataA1>");
+  });
+
+  it("puts a value in with the colour of the text that the / is in", async () => {
+    const { box } = show("|cffffcc00Deals 50 damage|r");
+    await select(box, 6, 8);
+    await paste(box, "/dam");
+    await waitFor(() => expect(options()).toHaveLength(1));
+    await key(box, "Enter");
+    expect(last()).toBe("|cffffcc00Deals <A000,DataA1> damage|r");
+  });
+
+  it("keeps the Tab that puts a value in for itself, as the dialog would take the cursor", async () => {
+    const { box } = show("");
+    await selectAll(box);
+    const outside = vi.fn();
+    document.body.addEventListener("keydown", outside);
+    await paste(box, "/");
+    await waitFor(() => expect(options()).toHaveLength(2));
+    await key(box, "Tab");
+    document.body.removeEventListener("keydown", outside);
+    expect(last()).toBe("<A000,Dur1>");
+    expect(outside).not.toHaveBeenCalled();
+  });
+
+  it("leaves the focus in the text when its list is pressed beside the values", async () => {
+    const { box } = show("");
+    await selectAll(box);
+    await paste(box, "/");
+    const panel = (await screen.findByRole("listbox")).parentElement as Element;
+    // False once something prevents what a browser does then, which is to take the focus.
+    expect(await fireEvent.mouseDown(panel)).toBe(false);
   });
 
   it("is a / once Esc has closed its list, which leaves the dialog open", async () => {

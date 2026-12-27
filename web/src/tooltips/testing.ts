@@ -19,6 +19,26 @@ export async function selectAll(box: HTMLElement): Promise<void> {
   await fireEvent.keyDown(box, { key: "a", ctrlKey: true });
 }
 
+/** Selects some characters of the first text in a box, as the mouse does. */
+export async function select(box: HTMLElement, from: number, to: number): Promise<void> {
+  box.focus();
+  const text = document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode();
+  if (text) getSelection()?.setBaseAndExtent(text, from, text, to);
+  document.dispatchEvent(new Event("selectionchange"));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+}
+
+/** Drops a text at the start of another. */
+export async function drop(box: HTMLElement, text: string): Promise<void> {
+  document.elementFromPoint = () => box.firstElementChild;
+  const at = { clientX: 0, clientY: 0 };
+  const event = Object.assign(new Event("drop", { bubbles: true, cancelable: true }), at);
+  const getData = (type: string) => (type === "text/plain" ? text : "");
+  const dataTransfer = { types: ["text/plain"], files: [], getData };
+  Object.defineProperty(event, "dataTransfer", { value: dataTransfer });
+  await fireEvent(box, event);
+}
+
 /** Pastes a text where the cursor is; "" is a clipboard without text. */
 export async function paste(box: HTMLElement, text: string): Promise<void> {
   const event = new Event("paste", { bubbles: true, cancelable: true });

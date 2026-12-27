@@ -1,5 +1,6 @@
-using MoonwellEditor.Files;
+using System.Security.Cryptography;
 using System.Text;
+using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Session;
 using War3Net.Build.Environment;
@@ -17,6 +18,8 @@ namespace MoonwellEditor.Terrain;
 /// <param name="state">The terrain.</param>
 internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
 {
+    private static readonly string[] Shown = [MapEnvironment.FileName, MapDoodads.FileName, MapUnits.FileName];
+
     private readonly Dictionary<string, byte[]?> _disk = new(files.Bytes);
 
     // The files an edit, an undo or a redo changed since the last save, with their bytes once those were asked for.
@@ -47,7 +50,8 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         Note(MapInfo.FileName, step.Info != null);
         Note(TerrainFiles.MinimapName, step.Minimap != null);
         Note(MapPreviewIcons.FileName, step.Minimap != null);
-        Note(MapDoodads.FileName, step.Things.Values.Any(thing => (thing.Before ?? thing.After) is DoodadData));
+        Note(MapDoodads.FileName, step.SpecialDoodads != null
+            || step.Things.Values.Any(thing => (thing.Before ?? thing.After) is DoodadData));
         Note(MapUnits.FileName, step.Things.Values.Any(thing => (thing.Before ?? thing.After) is UnitData));
         Note(MapRegions.FileName, step.Regions.Count > 0);
         Note(MapCameras.FileName, step.Cameras.Count > 0);
@@ -64,9 +68,22 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     /// <summary>Whether a file holds something else than on disk.</summary>
     public bool Differ() => Differing().Any();
 
-    /// <summary>Whether the minimap may show another map than a save writes: the ground or what is placed on it is not as on disk.</summary>
-    public bool MinimapIsOld() => Differing().Any(name =>
-        name is MapEnvironment.FileName or MapDoodads.FileName or MapUnits.FileName);
+    /// <summary>Whether the ground or what is placed on it, which the minimap shows, is not as on disk.</summary>
+    public bool ShownDiffer() => Differing().Any(Shown.Contains);
+
+    /// <summary>What tells two states of what the minimap shows apart.</summary>
+    public string ShownNow()
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        foreach (var name in Shown)
+        {
+            var bytes = Edited(name) ?? _disk[name] ?? [];
+            hash.AppendData(BitConverter.GetBytes(bytes.Length));
+            hash.AppendData(bytes);
+        }
+
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
 
     /// <summary>Puts the files that differ into a save.</summary>
     public void Write(SaveFiles save)
@@ -114,7 +131,12 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
             file => file.Doodads,
             state.Things.All.Values.OfType<DoodadData>(),
             name,
-            (writer, file) => writer.Write(Fitted(file))),
+            (writer, file) =>
+            {
+                file.SpecialDoodads.Clear();
+                file.SpecialDoodads.AddRange(state.SpecialDoodads);
+                writer.Write(Fitted(file));
+            }),
         MapUnits.FileName => Bytes(
             files.Units ?? new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins),
             file => file.Units,
@@ -126,7 +148,12 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
             file => file.Regions,
             state.Regions.All.Values,
             name,
-            (writer, file) => writer.Write(file)),
+            (writer, file) =>
+            {
+                // A protected map has a mark in the place of its regions, and War3Net writes only that again.
+                file.Protected &= file.Regions.Count == 0;
+                writer.Write(file);
+            }),
         MapCameras.FileName => Bytes(
             files.Cameras ?? new MapCameras(MapCamerasFormatVersion.v0, files.LocalAngles),
             file => file.Cameras,
@@ -147,22 +174,28 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         return list(now).Count == 0 && _disk[name] == null ? null : Bytes(writer => write(writer, now));
     }
 
-    // A file in Reign of Chaos' layout has no room for all that a thing can have: with such a thing it takes The Frozen Throne's.
-    private static MapDoodads Fitted(MapDoodads file)
+    // A file in Reign of Chaos' layout has no room for all that a thing can have: with such a thing it takes The Frozen Throne's. That
+    // one has skins where the map's other things have them, and the game crashes on one that has not.
+    private MapDoodads Fitted(MapDoodads file)
     {
         if (file.FormatVersion < MapWidgetsFormatVersion.v8 && file.Doodads.Any(doodad => doodad.Drops()))
         {
-            (file.FormatVersion, file.SubVersion) = (MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11);
+            (file.FormatVersion, file.SubVersion, file.UseNewFormat) =
+                (MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, files.Skins);
         }
 
         return file;
     }
 
-    private static MapUnits Fitted(MapUnits file)
+    private MapUnits Fitted(MapUnits file)
     {
         if (file.Units.Any(unit => unit.NeedsExpansion()))
         {
-            file.FormatVersion = file.FormatVersion < MapWidgetsFormatVersion.v8 ? MapWidgetsFormatVersion.v8 : file.FormatVersion;
+            if (file.FormatVersion < MapWidgetsFormatVersion.v8)
+            {
+                (file.FormatVersion, file.UseNewFormat) = (MapWidgetsFormatVersion.v8, files.Skins);
+            }
+
             file.SubVersion = MapWidgetsSubVersion.v11;
         }
 
@@ -199,7 +232,8 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         }
     }
 
-    private static byte[] Bytes(Action<BinaryWriter> write)
+    /// <summary>The bytes that something writes.</summary>
+    public static byte[] Bytes(Action<BinaryWriter> write)
     {
         using var stream = new MemoryStream();
         using (var writer = new BinaryWriter(stream, Encoding.UTF8, true))

@@ -3,6 +3,7 @@
  * (Crowding.cs), so that what is dragged or placed shows it before the core is asked.
  */
 import { type Body, type PlacedThing, pathingRules } from "../bridge/index.ts";
+import { quartersOf } from "./limits.ts";
 
 const { cellSize } = pathingRules;
 
@@ -11,6 +12,11 @@ export type Standing = Pick<PlacedThing, "kind" | "x" | "y" | "facing" | "body">
 
 /** The side of the squares things are kept in, so that only those near one are looked at. */
 const square = 512;
+
+/**
+ * Units that stand right beside each other come this near by the digits of their places alone, as when they are turned together.
+ */
+const touching = 0.05;
 
 /** How far a body reaches from where it stands. */
 const reachOf = ({ radius, across, up }: Body) =>
@@ -67,19 +73,34 @@ export class Room {
 
   /**
    * Whether things can go from where they are to where they would be: they come to stand in none that they did not stand in
-   * before, nor in themselves, as a copy of one would.
+   * before, be it another one of them, nor in themselves, as a copy of one would.
    * @param now Some things as they are, and `after` the same, or copies of them, as they would be.
-   * @param going The numbers of all that go along with them, which do not count.
+   * @param going The numbers of all that go along with them, which do not count where they are now.
    */
   lets(now: readonly PlacedThing[], after: readonly PlacedThing[], going: Under): boolean {
-    return after.every((thing, at) => {
+    const alone = after.every((thing, at) => {
       const was = now[at];
       const before = new Set(was ? this.under(was, going) : []);
       if (was) before.delete(was);
       for (const other of this.under(thing, going)) if (!before.has(other)) return false;
       return true;
     });
+    if (!alone || after.length < 2) return alone;
+    const before = pairsOf(now);
+    return [...pairsOf(after)].every((pair) => before.has(pair));
   }
+}
+
+/** Which of some things stand in each other, by their numbers. */
+function pairsOf(things: readonly PlacedThing[]): Set<string> {
+  const room = new Room(things);
+  return new Set(
+    things.flatMap((thing) =>
+      [...room.under(thing)]
+        .filter(({ number }) => number > thing.number)
+        .map(({ number }) => `${thing.number} ${number}`),
+    ),
+  );
 }
 
 const squareOf = (at: number) => Math.floor(at / square);
@@ -95,7 +116,7 @@ function meet(one: Standing, other: Standing): boolean {
   }
   if (otherBody.across > 0) return circleMeets(one, body, lieOf(other, otherBody));
   const apart = Math.hypot(one.x - other.x, one.y - other.y);
-  return body.air === otherBody.air && apart < body.radius + otherBody.radius;
+  return body.air === otherBody.air && apart < body.radius + otherBody.radius - touching;
 }
 
 /**
@@ -103,7 +124,7 @@ function meet(one: Standing, other: Standing): boolean {
  * map's cells begin at a multiple of theirs.
  */
 function lieOf({ kind, x, y, facing }: Standing, body: Body): Lie {
-  const turns = kind === "unit" ? 0 : (((Math.round(facing / (Math.PI / 2)) + 1) % 4) + 4) % 4;
+  const turns = kind === "unit" ? 0 : (quartersOf(facing) + 1) % 4;
   const [across, up] = turns % 2 === 0 ? [body.across, body.up] : [body.up, body.across];
   const left = Math.round(x / cellSize - across / 2);
   const bottom = Math.round(y / cellSize - up / 2);
@@ -143,9 +164,8 @@ function circleMeets({ x, y }: Standing, { air, radius }: Body, lie: Lie): boole
     at - Math.min(Math.max(at, cell * cellSize), (cell + 1) * cellSize);
   for (let row = first(y, lie.bottom); row < lie.top && row * cellSize < y + radius; row++) {
     for (let cell = first(x, lie.left); cell < lie.right && cell * cellSize < x + radius; cell++) {
-      if (lie.cellAt(cell, row) === "2" && Math.hypot(from(x, cell), from(y, row)) < radius) {
-        return true;
-      }
+      const apart = Math.hypot(from(x, cell), from(y, row));
+      if (lie.cellAt(cell, row) === "2" && apart < radius - touching) return true;
     }
   }
   return false;

@@ -167,6 +167,44 @@ public sealed class PlaySubjectTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_is_played_without_the_files_that_no_archive_can_have()
+    {
+        const string note = "Заметки.txt";
+        using var files = TempMap.Of("we-3.0");
+        File.WriteAllText(Path.Combine(files.Folder, note), "x");
+        _maps.Open(files.Map, false);
+
+        Assert.Contains(note, (await Start()).GetProperty("note").GetString());
+        Assert.Single(_warcraft.Started);
+    }
+
+    // As the user does to have back what was not saved.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_copy_that_was_opened_as_the_map_is_left_as_it_is(bool fails)
+    {
+        using var files = TempMap.OfArchive();
+        Directory.CreateDirectory(Copies);
+        var map = Path.Combine(Copies, "Sample.w3x");
+        File.Move(files.Map, map);
+        var before = File.ReadAllBytes(map);
+        _maps.Open(map, false);
+        Note.Set("new");
+        _warcraft.Fails = fails;
+
+        await Reply("play.start");
+
+        Assert.Equal(before, File.ReadAllBytes(map));
+        if (!fails)
+        {
+            var copy = Path.Combine(Copies, "Sample 2.w3x");
+            Assert.Contains(copy, Assert.Single(_warcraft.Started).Arguments);
+            Assert.Equal("new", Encoding.UTF8.GetString(MapArchive.Open(copy).Read(TextPart.File)!));
+        }
+    }
+
+    [Fact]
     public async Task A_copy_with_too_long_a_path_for_the_game_is_not_made()
     {
         var folder = Path.Combine(_root, new string('a', PlaySubject.LongestPath - _root.Length - "/".Length - "/Map.w3".Length));

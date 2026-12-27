@@ -85,10 +85,36 @@ export function valueAt(timeline: Pick<LightTimeline, "points" | "line">, hour: 
 /** How near two points come to each other: a minute. */
 const least = 1 / 60;
 
-/** Where a point can go that is moved to an hour: between those beside it. The first one stays at midnight. */
+/** Whether a point stays where it is: one at midnight does, as the day starts from it. */
+export const staysAt = (points: readonly LightPoint[], point: number): boolean =>
+  point === 0 && (points[0]?.hour ?? 0) <= 0;
+
+/** Where a point can go that is moved to an hour: between those beside it. One at midnight stays there. */
 export function hourBetween(points: readonly LightPoint[], point: number, hour: number): number {
+  if (staysAt(points, point)) return 0;
   const [before, after] = [points[point - 1], points[point + 1]];
-  if (!before) return points[point]?.hour ?? 0;
   const most = after ? after.hour - least : 24;
-  return Math.max(Math.min(hour, most), Math.min(before.hour + least, most));
+  return Math.max(Math.min(hour, most), Math.min(before ? before.hour + least : 0, most));
+}
+
+/** Whether two hours are the same, but for how the core rounds one. */
+export const isHour = (hour?: number, other?: number, off = 0.0005): boolean =>
+  hour !== undefined && other !== undefined && Math.abs(hour - other) <= off;
+
+/**
+ * Where a point of a value is after its points became others: at its hour, or at its place when it alone has another hour now. Null when
+ * it is gone.
+ */
+export function againAt(
+  before: readonly number[],
+  point: number,
+  now: readonly number[],
+): number | null {
+  const near = now.map((hour) => Math.abs(hour - (before[point] ?? Number.NaN)));
+  const at = near.indexOf(Math.min(...near));
+  if (at >= 0 && isHour(near[at], 0)) return at;
+  const others = before.length === now.length && point < now.length;
+  return others && now.every((hour, each) => each === point || isHour(hour, before[each]))
+    ? point
+    : null;
 }

@@ -23,10 +23,12 @@ import type { TriggerEditor } from "./editor.svelte.ts";
 import {
   type Box,
   columnsFor,
+  columnsToKeep,
   farZoom,
   fitted,
   focused,
   grid,
+  type KeptColumns,
   laidOut,
   maxZoom,
   minZoom,
@@ -57,19 +59,22 @@ let height = $state(0);
 let view = $state.raw<View>(left?.view ?? { x: grid, y: grid, zoom: 1 });
 let nodes = $state.raw<Node<{ card: CardView }>[]>([]);
 const heights = new SvelteMap<number, number>();
-// The columns are counted at first and when a card comes or goes, so a card that grows does not reshape the grid.
+// The columns are counted at first and when a card comes or goes, and each card stays in its own, so a card that grows does not
+// reshape the grid.
 let columns = $state(left?.columns ?? 1);
+let kept = $state.raw<KeptColumns>(left?.kept ?? new Map());
 let counted = left ? untrack(() => cards.length) : null;
 
-const boxes = $derived(
-  laidOut(
-    cards.map(({ id, place }) => ({ id, place, height: heights.get(id) ?? 120 })),
-    columns,
-  ),
+const sizes = $derived(
+  cards.map(({ id, place }) => ({ id, place, height: heights.get(id) ?? 120 })),
 );
+const boxes = $derived(laidOut(sizes, columns, kept));
 const ready = $derived(width > 0 && cards.every(({ id }) => heights.has(id)));
 
-onDestroy(() => views.set(id, { view, columns }));
+// One that went before its cards were measured never had a view.
+onDestroy(() => {
+  if (counted !== null) views.set(id, { view, columns, kept });
+});
 
 setCardGrid({
   get editor() {
@@ -122,6 +127,8 @@ $effect(() => {
 $effect(() => {
   if (!ready) return;
   const count = cards.length;
+  const isNew = cards.some(({ id, place }) => !place && !kept.has(id));
+  if (count === counted && !isNew) return;
   untrack(() => {
     const now = () =>
       columnsFor(
@@ -133,9 +140,14 @@ $effect(() => {
       look(fitted(boxes, width, height, openZoom), false);
     } else if (count !== counted) {
       // A category filled from empty is not to stay one long column.
-      columns = Math.max(columns, now());
+      const more = now();
+      if (more > columns) {
+        columns = more;
+        kept = new Map();
+      }
     }
     counted = count;
+    kept = columnsToKeep(sizes, boxes, kept);
   });
 });
 
@@ -147,20 +159,27 @@ $effect(() => {
   here.flyTo = null;
 });
 
-// What was put on a card shows there, which can be a long way down it.
+/** The room that the panel under a line that is written takes, in pixels. */
+const panelHeight = 400;
+
+// What was put on a card shows there, which can be a long way down it, and so does the line that is written.
 $effect(() => {
   const { reveals } = editor.here;
   if (reveals === null || !ready) return;
   editor.here.reveals = null;
   void tick().then(() => {
-    const card = element?.querySelector(`[data-function="${reveals}"]`)?.getBoundingClientRect();
+    const isLine = reveals === "writing";
+    const name = isLine ? "[data-write-line]" : `[data-function="${reveals}"]`;
+    const card = element?.querySelector(name)?.getBoundingClientRect();
     const all = element?.getBoundingClientRect();
     if (!card || !all) return;
     const by = grid * 2;
     const over = all.top + by - card.top;
-    const under = card.bottom + by - all.bottom;
-    if (over > 0) look({ ...view, y: view.y + over });
-    else if (under > 0) look({ ...view, y: view.y - Math.min(under, -over) });
+    const under = card.bottom + (isLine ? panelHeight : by) - all.bottom;
+    const [left, right] = [all.left + by - card.left, card.right + by - all.right];
+    const y = over > 0 ? over : under > 0 ? -Math.min(under, -over) : 0;
+    const x = left > 0 ? left : right > 0 ? -Math.min(right, -left) : 0;
+    if (x !== 0 || y !== 0) look({ ...view, x: view.x + x, y: view.y + y });
   });
 });
 

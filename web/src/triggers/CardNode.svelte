@@ -19,14 +19,12 @@ function onwheel(event: WheelEvent): void {
 }
 </script>
 
-<div style:width="{cardWidth}px" {onwheel}>
-  <Card {card} editor={grid.editor} onfold={(folded) => grid.fold(card.id, folded)} />
-  {#if grid.zoom < farZoom && !renaming}
-    <div
-      class="pointer-events-none absolute inset-x-0 top-0 line-clamp-2 rounded-[8px] bg-black/75 px-[0.3em] py-[0.15em] leading-[1.15] font-medium break-words text-white"
-      style:font-size="{Math.min(14 / grid.zoom, 56)}px"
-    >
-      {card.name}
-    </div>
-  {/if}
+<!-- Svelte Flow leaves the left button to a card only while cards can be dragged, but a script is to be selected all the same. -->
+<div class="nopan" style:width="{cardWidth}px" {onwheel}>
+  <Card
+    {card}
+    editor={grid.editor}
+    large={grid.zoom < farZoom && !renaming ? Math.min(14 / grid.zoom, 56) : null}
+    onfold={(folded) => grid.fold(card.id, folded)}
+  />
 </div>

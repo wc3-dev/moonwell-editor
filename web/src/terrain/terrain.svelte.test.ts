@@ -69,6 +69,22 @@ describe("the minimap of a map that is saved", () => {
     expect(kept()).toEqual([]);
   });
 
+  it("does not hold up a save for good when a file of the map never comes", async () => {
+    await open(old(true));
+    draws();
+    desk.core.read = () => new Promise(() => {});
+    void desk.changed({ scene: desk.editor.drawn.scene });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const goesOn = vi.fn();
+    void desk.editor.gameMinimap.freshen().then(goesOn);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(goesOn).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1100);
+    vi.useRealTimers();
+    expect(goesOn).toHaveBeenCalledOnce();
+    expect(kept()).toEqual([]);
+  });
+
   it("is made again when the map is edited while it is made", async () => {
     await open(old(true));
     const picture = draws();
@@ -309,17 +325,6 @@ describe("what is picked in a list", () => {
     editor.use("place");
     editor.picks.things([1]);
     expect([tools.group, chosen.numbers]).toEqual(["place", [1]]);
-  });
-
-  it("is what another page asked for, when it is of that kind", async () => {
-    const { editor } = await open({ things: [footman(), footman({ number: 2, kind: "item" })] });
-    const asked = editor.pointing.ask("unit");
-    editor.picks.things([2]);
-    editor.picks.mark({ kind: "region", number: 1 });
-    expect(editor.pointing.what).toBe("unit");
-    editor.picks.things([1]);
-    expect(await asked).toEqual({ script: "gg_unit_hfoo_0001" });
-    expect(editor.chosen.numbers).toEqual([]);
   });
 });
 

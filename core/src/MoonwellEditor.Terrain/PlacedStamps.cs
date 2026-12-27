@@ -6,7 +6,8 @@ namespace MoonwellEditor.Terrain;
 
 /// <summary>
 /// The pathing pictures of the map's doodads and walkable destructables (bridges), which World Editor bakes into the map's
-/// pathing; other destructables are the game's when it runs.
+/// pathing; other destructables are the game's when it runs. A bridge without life lies there with the texture of a broken one (all
+/// 353 of the install's maps whose pathing one of the two explains, 5 of them by that one alone, 3.0.1).
 /// </summary>
 internal sealed class PlacedStamps(TypeLooks looks)
 {
@@ -23,7 +24,7 @@ internal sealed class PlacedStamps(TypeLooks looks)
         var bridge = destructable?.Text("bwal") == "1";
         var footprint = destructable == null
             ? looks.FootprintOf(looks.Find(ObjectKind.Doodad, id), "dptx")
-            : bridge ? looks.FootprintOf(destructable, "bptx") : null;
+            : bridge ? looks.FootprintOf(destructable, doodad.Life == 0 ? "bptd" : "bptx") : null;
         return footprint == null
             ? null
             : new PathingStamp(thing.Position.X, thing.Position.Y, looks.FixedFacingOf(doodad) ?? thing.Rotation, footprint.Picture, bridge);

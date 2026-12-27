@@ -31,19 +31,20 @@ public sealed partial class JassToLua(ScriptTypes types)
     public List<string> Lines(IEnumerable<string> jass)
     {
         var lines = new List<string>();
+        var returned = false;
         foreach (var line in jass.Where(line => !line.TrimStart().StartsWith("//", StringComparison.Ordinal)))
         {
             var text = line.Trim();
 
-            // In Lua nothing can come after a return in its block.
-            if (lines.Count > 0 && lines[^1] == Return && text is not ("" or "else" or "endif" or "endloop" or "endfunction"))
+            // In Lua nothing can come after a return in its block. One of the user's own is as they want it.
+            if (returned && text is not ("" or "else" or "endif" or "endloop" or "endfunction"))
             {
                 lines[^1] = $"do {Return} end";
             }
 
-            lines.Add(text.StartsWith(UserCode, StringComparison.Ordinal)
-                ? line.Replace(UserCode, "", StringComparison.Ordinal)
-                : Line(text));
+            var own = text.StartsWith(UserCode, StringComparison.Ordinal);
+            lines.Add(own ? line.Replace(UserCode, "", StringComparison.Ordinal) : Line(text));
+            returned = !own && lines[^1] == Return;
         }
 
         return lines;

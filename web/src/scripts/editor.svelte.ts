@@ -2,6 +2,7 @@ import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import {
   FromMap,
+  lastSent,
   part,
   type TreeItem,
   type TriggerTree,
@@ -26,11 +27,14 @@ export class ScriptEditor {
   readonly #shell: Shell;
   readonly #trees: FromMap<object, TriggerTree>;
   readonly #triggers: FromMap<{ id: number }, TriggerView>;
-  // What the user opened, and the path of the map it is in: another map starts with none.
-  #opened = $state.raw<Opened & { map: string }>({ ...none, map: "" });
-  // What was typed in a script, by its id, from when it is sent until the page has it back: the map's text is an older one until
-  // then. What the core refused stays, as in any box.
-  readonly #sent = new SvelteMap<number, { code: string }>();
+  // What the user opened, and the number of the map it is in: another map starts with none.
+  #opened = $state.raw<Opened & { map: number }>({ ...none, map: 0 });
+  // What was typed last in each script, here or on its card, by its id: an answer of the core's that was asked for before it was sent
+  // has an older text. `map` is the number of the map it is in, and `message` that which it was sent by.
+  readonly #sent = new SvelteMap<
+    number,
+    { code: string; map: number | undefined; message: number }
+  >();
   // Monaco, started by the first script that shows: it is large, and most maps never ask for it. One that did not start is null
   // again, for the next script to try.
   #code: Promise<CodeEditor> | null = null;
@@ -44,8 +48,7 @@ export class ScriptEditor {
   );
 
   readonly #open: Opened = $derived.by(() => {
-    if (this.#opened.map !== this.#shell.map?.info.path || this.#opened.ids.length === 0)
-      return none;
+    if (this.#opened.map !== this.#shell.map?.id || this.#opened.ids.length === 0) return none;
     return this.tree ? stillThere(this.#opened, this.items) : this.#opened;
   });
 
@@ -63,15 +66,23 @@ export class ScriptEditor {
     return shown === null ? null : (this.items.get(shown) ?? null);
   });
 
+  /** The text of the map's own script; null until it is there. */
+  readonly mapScript: string | null = $derived.by(() => {
+    const { tree } = this;
+    const root = tree?.items.find(({ kind }) => kind === "root");
+    if (!tree || !root) return null;
+    return this.newest(root.id, tree.headerCode, (message) => this.#trees.isAfter({}, message));
+  });
+
   /** Its text as the map has it, or will have it; null until it is there. */
   readonly text: string | null = $derived.by(() => {
     const { shown } = this;
     if (!shown) return null;
-    const sent = this.#sent.get(shown.id);
-    if (sent) return sent.code;
-    if (shown.kind === "root") return this.tree?.headerCode ?? null;
-    const trigger = this.#triggers.get({ id: shown.id });
-    return trigger && (trigger.code ?? "");
+    if (shown.kind === "root") return this.mapScript;
+    const args = { id: shown.id };
+    const trigger = this.#triggers.get(args);
+    const code = trigger && (trigger.code ?? "");
+    return this.newest(shown.id, code, (message) => this.#triggers.isAfter(args, message));
   });
 
   constructor(shell: Shell) {
@@ -85,13 +96,14 @@ export class ScriptEditor {
   }
 
   /**
-   * Lets go of what is kept of the scripts opened that the map has no more: a new one gets the id of one that was deleted. One that
-   * an undo brings back is open again, as the map has it.
+   * Lets go of what is kept of the scripts opened that the map has no more: a new one gets the id of one whose making was undone. One
+   * that comes back is open again, as the map has it.
    */
   readonly #dropGone = (): void => {
     const { ids, map } = this.#opened;
-    if (ids.length === 0 || map !== this.#shell.map?.info.path || !this.tree) return;
-    const gone = ids.filter((id) => !this.items.has(id));
+    if (ids.length === 0 || map !== this.#shell.map?.id || !this.tree) return;
+    const there = stillThere(this.#opened, this.items).ids;
+    const gone = ids.filter((id) => !there.includes(id));
     untrack(() => {
       for (const id of gone) this.#drop(id);
     });
@@ -99,8 +111,15 @@ export class ScriptEditor {
 
   #drop(id: number): void {
     this.#sent.delete(id);
-    this.#withCode((code) => code.close(id));
+    this.#triggers.forget({ id });
+    this.#withCode((code) => code.close(id, true));
   }
+
+  /** Lets go of all that is kept by an id that the core has just given to a new item. */
+  readonly forget = (id: number): void => {
+    this.#drop(id);
+    this.#opened = { ...this.#opened, ...withClosed(this.#opened, id) };
+  };
 
   /** Has Monaco do something, if it was started. Why it did not start is said where it is to show. */
   #withCode(act: (code: CodeEditor) => unknown): void {
@@ -119,10 +138,10 @@ export class ScriptEditor {
 
   /** Opens a script, or goes to it when it is open, on this editor's page. */
   readonly open = (id: number): void => {
-    const map = this.#shell.map?.info.path ?? "";
+    const map = this.#shell.map?.id ?? 0;
     const { map: before } = this.#opened;
     // Another map has other scripts by the same ids.
-    if (before !== "" && before !== map) {
+    if (before !== 0 && before !== map) {
       this.#withCode((code) => code.closeAll());
       this.#sent.clear();
     }
@@ -149,24 +168,37 @@ export class ScriptEditor {
   async #start(): Promise<CodeEditor> {
     try {
       const { CodeEditor } = await import("./monaco/codeEditor.ts");
-      return await CodeEditor.start((id, text) => void this.#send(id, text));
+      return await CodeEditor.start((id, text) => {
+        // The scripts in Monaco are those of the map that they were opened in.
+        if (this.#opened.map === this.#shell.map?.id) void this.send(id, text);
+      });
     } catch (error) {
       this.#code = null;
       throw error;
     }
   }
 
-  async #send(id: number, code: string): Promise<void> {
+  /**
+   * The text of a script as the user left it, wherever it was typed: this editor and the script's card show the same.
+   * @param text What the map had when the core was last asked.
+   * @param isAfter Whether that was after a message of the page's (`FromMap.isAfter`).
+   */
+  newest(id: number, text: string, isAfter: (message: number) => boolean): string;
+  newest(id: number, text: string | null, isAfter: (message: number) => boolean): string | null;
+  newest(id: number, text: string | null, isAfter: (message: number) => boolean): string | null {
+    const sent = this.#sent.get(id);
+    const isNewer = sent && sent.map === this.#shell.map?.id && !isAfter(sent.message);
+    return isNewer ? sent.code : text;
+  }
+
+  /** Sends the text of a script that the user typed. What the core refuses shows until the triggers are others, and why is said. */
+  async send(id: number, code: string): Promise<void> {
     const isRoot = this.items.get(id)?.kind === "root";
     const sending = isRoot ? messages.setHeader({ code }) : messages.setCode({ id, code });
-    const sent = { code };
     // It is sent also while Svelte takes the page away, where a plain write would throw.
-    untrack(() => this.#sent.set(id, sent));
+    untrack(() => this.#sent.set(id, { code, map: this.#shell.map?.id, message: lastSent() }));
     try {
       await sending;
-      await (isRoot ? this.caughtUp() : this.#triggers.caughtUp({ id }));
-      // More may have been typed and sent meanwhile.
-      if (this.#sent.get(id) === sent) this.#sent.delete(id);
     } catch (error) {
       sayWhy(this.#shell, error);
     }

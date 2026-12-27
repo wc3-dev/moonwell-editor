@@ -60,6 +60,25 @@ public sealed class WaygateTests
         Assert.Equal(-1, await LeadsTo(map, await map.Paste()));
     }
 
+    // A unit of an old map can have a region without being a waygate: the file keeps it.
+    [Fact]
+    public async Task A_unit_that_is_no_waygate_leads_nowhere()
+    {
+        using var map = await ScriptedMap.Open();
+        await Region(map, "There", 0);
+        var footman = await map.Place("hfoo", y: 512);
+
+        await map.Set(footman, new { waygate = 0 });
+
+        Assert.Equal(-1, await LeadsTo(map, footman));
+        Assert.DoesNotContain("waygate", await map.Has(footman));
+        Assert.Equal("", await map.Save());
+        Assert.DoesNotContain("WaygateSetDestination", map.Script);
+
+        await MakeGate(map);
+        Assert.Contains("waygate", await map.Has(footman));
+    }
+
     // As this editor saved one until 2026-12-25.
     [Fact]
     public async Task A_new_region_does_not_get_the_number_of_a_region_that_a_waygate_still_names()
@@ -89,12 +108,14 @@ public sealed class WaygateTests
     // A footman that has the waygate ability, and leads to the map's first region.
     private static async Task<int> Gate(ScriptedMap map)
     {
-        await map.Page.Ask(
-            "objects.set", new { kind = "unit", id = "hfoo", values = new[] { new { field = "uabi", level = 0, value = "Awrp" } } });
+        await MakeGate(map);
         var gate = await map.Place("hfoo", y: 512);
         await map.Set(gate, new { waygate = 0 });
         return gate;
     }
+
+    private static Task MakeGate(ScriptedMap map) => map.Page.Ask(
+        "objects.set", new { kind = "unit", id = "hfoo", values = new[] { new { field = "uabi", level = 0, value = "Awrp" } } });
 
     private static async Task<int> LeadsTo(ScriptedMap map, int gate) => (await map.Properties(gate)).GetProperty("waygate").GetInt32();
 

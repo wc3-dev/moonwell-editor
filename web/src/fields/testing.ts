@@ -123,18 +123,24 @@ export class FakePage implements FieldsHost {
     );
     const parts = {};
     const shell: Shell = {
-      map: { info: mapAt("A"), state: { dirty: false, canUndo: false, canRedo: false, parts } },
+      map: {
+        id: 1,
+        info: mapAt("A"),
+        state: { dirty: false, canUndo: false, canRedo: false, parts },
+      },
+      opening: false,
       problems: [],
       warnings: [],
       facts: [],
       say: (text, { warn = false } = {}) => this.said.push({ text, warn }),
       keyOf: (command) => ({ copy: "Ctrl C", paste: "Ctrl V" })[command] ?? "",
+      hasKey: () => false,
       visit: () => {},
       show: () => {},
       unfold: () => {},
-      pick: null,
       showObject: null,
       usedBy: null,
+      mapBeside: null,
       importer: null,
     };
     const lists = {

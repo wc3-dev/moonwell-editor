@@ -73,7 +73,7 @@ public sealed class AiConditionsTests
         Assert.Equal("0 Equal to 0", Text(ai));
         var numbers = LoneCondition.Choices(Asked(ai), "0/p0", InstallAis.Catalog, Nameless.Names);
         Assert.Equal(27, numbers.Functions.Count);
-        Assert.Contains(new Choice("GetGold", "Resources - Current Gold Amount"), numbers.Functions);
+        Assert.Contains(numbers.Functions, function => (function.Value, function.Text) == ("GetGold", "Resources - Current Gold Amount"));
         Assert.DoesNotContain(numbers.Functions, function => function.Value == "CountUnitsInGroup");
         Assert.True(numbers is { Value: true, Presets: [], Variables: [] });
 

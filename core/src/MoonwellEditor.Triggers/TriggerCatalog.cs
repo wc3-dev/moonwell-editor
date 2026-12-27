@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Bridge;
@@ -54,7 +55,8 @@ public sealed partial class TriggerCatalog
             entry.Value(1, 7) == "1",
             entry.Value(4, 7) is { Length: > 0 } made ? made : null,
             entry.Key == AnyText || entry.Value(6, 7) == "1",
-            defaults.GetValueOrDefault(entry.Key)))];
+            defaults.GetValueOrDefault(entry.Key),
+            entry.Value(5, 7).Length > 0))];
         Presets = [.. file.Section("TriggerParams").Select(entry => new CatalogPreset(
             entry.Key, entry.Value(1, 4), Label(entry.Value(3, 4)), entry.Value(2, 4)))];
 
@@ -72,7 +74,8 @@ public sealed partial class TriggerCatalog
             each.Key == FunctionKind.Call && entry.Value(1, 4) != "0",
             entry.Field("ScriptName") is { Length: > 0 } name ? name.Trim() : entry.Key,
             hints.GetValueOrDefault(entry.Key + "Hint", ""),
-            !ai || entry.Field("UseWithAI") == "1" || ofAi.Contains(entry))))];
+            !ai || entry.Field("UseWithAI") == "1" || ofAi.Contains(entry),
+            Limits(entry.Field("Limits")))))];
 
         FunctionsByTitle = [.. Functions.OrderBy(function => function.FullTitle, StringComparer.InvariantCultureIgnoreCase)];
         _functions = Functions.ToDictionary(function => (function.Kind, function.Name));
@@ -140,6 +143,15 @@ public sealed partial class TriggerCatalog
     /// <summary>A text of the game's file as World Editor shows it: the key of one of its strings as that string.</summary>
     internal string Label(string text) => _texts.GetValueOrDefault(text) ?? GameText.Unquoted(text);
 
+    // The least and the most of each argument, one after the other: 1,_,0,100.
+    private static List<(double?, double?)> Limits(string text)
+    {
+        return [.. text.Split(',').Select(Number).Chunk(2).Select(pair => (pair[0], pair.ElementAtOrDefault(1)))];
+
+        static double? Number(string text) =>
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+    }
+
     private FunctionCategory Category(CatalogEntry entry)
     {
         var icon = entry.Value(1, 3);
@@ -169,7 +181,9 @@ public sealed partial class TriggerCatalog
 
         void AddText(string between, bool more)
         {
-            var pieces = between.Trim(',', '`').Split("\",\"");
+            // A comma alone between two arguments looks like the end of one text and the start of the next.
+            var trimmed = between.Trim(',', '`');
+            var pieces = trimmed == "\",\"" ? [","] : trimmed.Split("\",\"");
             for (var i = 0; i < pieces.Length; i++)
             {
                 var piece = GameText.Unquoted(pieces[i].TrimStart('"')).TrimEnd('"');

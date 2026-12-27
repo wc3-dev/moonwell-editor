@@ -112,7 +112,7 @@ public static class Water
     private static IReadOnlyDictionary<string, string> Row(MapEnvironment terrain, IGameFiles files, GraphicsMode mode)
     {
         var id = (char)terrain.Tileset + "Sha";
-        var own = mode == GraphicsMode.Sd || files.File(TablePath, mode) is not { } bytes ? null : Row(bytes, id);
+        var own = mode == GraphicsMode.Sd || files.Game.File(TablePath, mode) is not { } bytes ? null : Row(bytes, id);
         return own ?? (files.Table(TablePath) ?? []).FirstOrDefault(row => row.Id == id)?.Columns ?? new Dictionary<string, string>();
     }
 

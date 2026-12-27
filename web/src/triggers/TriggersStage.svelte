@@ -4,11 +4,13 @@
  * script. What is selected in the contents shows on its category's grid.
  */
 import { SvelteFlowProvider } from "@xyflow/svelte";
-import { dialogOpen, PopMenu, t } from "../controls/index.ts";
+import { untrack } from "svelte";
+import { PopMenu, t } from "../controls/index.ts";
 import ChangeVariable from "./ChangeVariable.svelte";
 import DeleteItem from "./DeleteItem.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import Grid from "./Grid.svelte";
+import MapPanel from "./MapPanel.svelte";
 import MapScript from "./MapScript.svelte";
 import OpenTrigger from "./OpenTrigger.svelte";
 
@@ -16,18 +18,13 @@ let { editor }: { editor: TriggerEditor } = $props();
 
 const { here, tree, catalog, opened, shown, variable } = $derived(editor);
 
-/**
- * Esc lets go of the place that a function was asked for, unless a box or a dialog has its own use for it. The shelf, which it was
- * asked on, can be folded away by then.
- */
-function onkeydown(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || event.defaultPrevented || !here.goal || dialogOpen()) return;
-  event.preventDefault();
-  here.goal = null;
-}
-</script>
+let stage: HTMLElement | undefined = $state();
 
-<svelte:window {onkeydown} />
+// Nobody went to what shows once the item selected has gone, and it is a place all the same.
+$effect(() => {
+  if (editor.hasFallenBack) untrack(() => editor.visit());
+});
+</script>
 
 {#if editor.problem}
   <div class="rounded-ui bg-panel p-4"><p class="m-0 text-warning">{editor.problem}</p></div>
@@ -43,16 +40,19 @@ function onkeydown(event: KeyboardEvent): void {
     {#if tree.problem}
       <p class="m-0 bg-panel px-3 py-1 text-warning">{tree.problem}</p>
     {/if}
-    <div class="min-h-0 flex-1">
-      {#if opened}
-        {#key opened.id}<OpenTrigger {editor} trigger={opened} />{/key}
-      {:else}
-        {#key shown.category}
-          <SvelteFlowProvider>
-            <Grid {editor} category={shown.category} cards={shown.cards} />
-          </SvelteFlowProvider>
-        {/key}
-      {/if}
+    <div class="relative flex min-h-0 flex-1" bind:this={stage}>
+      <div class="min-w-0 flex-1">
+        {#if opened}
+          {#key opened.id}<OpenTrigger {editor} trigger={opened} />{/key}
+        {:else}
+          {#key shown.category}
+            <SvelteFlowProvider>
+              <Grid {editor} category={shown.category} cards={shown.cards} />
+            </SvelteFlowProvider>
+          {/key}
+        {/if}
+      </div>
+      <MapPanel {editor} {stage} />
     </div>
   </section>
 {:else}

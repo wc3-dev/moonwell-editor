@@ -2,6 +2,7 @@
 /** The cell of a field at one level, in the table of the levels. */
 import type { FieldView } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
+import { doubleClick } from "./doubleClick.ts";
 import FieldValue from "./FieldValue.svelte";
 import type { FieldPanel } from "./panel.svelte.ts";
 import ResetButton from "./ResetButton.svelte";
@@ -17,12 +18,9 @@ const selected = $derived(editable && panel.isSelected(field));
 
 const select = () => panel.select(field);
 
-/** A double click turns a cell that is true or false, as it does a row (mdlsvensson, 2026-10-29). */
-async function turn({ target }: MouseEvent): Promise<void> {
-  if (!editable || field.type !== "bool" || !(target instanceof Element)) return;
-  if (target.closest("[aria-pressed]")) return;
+const turning = doubleClick(async () => {
   problem = (await panel.set([{ field, value: turned(field) }])) ?? "";
-}
+});
 
 const title = $derived(
   [
@@ -42,7 +40,7 @@ const title = $derived(
   title={title || undefined}
   onfocusin={select}
   onpointerdown={select}
-  ondblclick={turn}
+  {...editable && field.type === "bool" ? turning : {}}
   oncontextmenu={(event) => {
     event.preventDefault();
     panel.showMenu(field, { x: event.clientX, y: event.clientY });

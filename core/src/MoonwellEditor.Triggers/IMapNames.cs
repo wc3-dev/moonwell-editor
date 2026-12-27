@@ -6,7 +6,7 @@ public interface IMapNames
     /// <summary>What is on the map and has a name of the user's: its regions, cameras and sounds.</summary>
     IReadOnlyList<MapThing> Things { get; }
 
-    /// <summary>The name of an object; null when the kind has no such object.</summary>
+    /// <summary>The name of an object, with World Editor's suffix; null when the kind has no such object.</summary>
     string? ObjectName(ObjectKind kind, string id);
 
     /// <summary>A text as the map shows it: a <c>TRIGSTR_n</c> as its strings file has it, any other as it is.</summary>
@@ -14,6 +14,9 @@ public interface IMapNames
 
     /// <summary>The paths of the map's files with an extension, for a value that is one (<c>.ai</c>).</summary>
     IReadOnlyList<string> Files(string extension) => [];
+
+    /// <summary>The objects of a kind that the map can use, by their ids, each with its name.</summary>
+    IReadOnlyList<Choice> Objects(ObjectKind kind) => [];
 }
 
 /// <summary>A thing on the map that a trigger can name.</summary>
@@ -68,7 +71,7 @@ internal static class MapNames
         var name = scriptName[match.Prefix.Length..];
         if (match.Kind is { } kind && name.LastIndexOf('_') is > 0 and var end)
         {
-            return Shown($"{names.ObjectName(kind, name[..end]) ?? name[..end]} {name[(end + 1)..]}");
+            return Shown($"{NameOfType(kind, name[..end], names)} {name[(end + 1)..]}");
         }
 
         var thing = match.Type == "trigger"
@@ -77,6 +80,12 @@ internal static class MapNames
             : names.Things.FirstOrDefault(each => each.ScriptName == scriptName)?.Name;
         return Shown(thing ?? name.Replace('_', ' '));
     }
+
+    // A type's name by its id, which can have a sign where the name in the script has a _.
+    private static string NameOfType(ObjectKind kind, string id, IMapNames names) =>
+        names.ObjectName(kind, id)
+        ?? (id.Contains('_') ? names.Objects(kind).FirstOrDefault(each => MapScript.TriggerNames.Type(each.Value) == id)?.Text.TrimEnd() : null)
+        ?? id;
 
     private static (string Prefix, string Type, ObjectKind? Kind)? Match(string scriptName)
     {

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using MoonwellEditor.Files.Game;
 using FieldType = MoonwellEditor.Files.Game.FieldType;
 using Xunit.Abstractions;
@@ -42,6 +44,44 @@ public sealed class GameDataTests(ITestOutputHelper output)
         Assert.Equal(2048, abilities.Field("aut1")!.MaxLength);
         Assert.Equal(8191, abilities.Field("arut")!.MaxLength);
         Assert.Null(units.Field("ides")!.MaxLength);
+    }
+
+    // A game installed in Russian has no letter from A to Z in its labels.
+    [Fact]
+    public void The_data_is_the_same_with_labels_in_another_alphabet()
+    {
+        using var export = new ExportCopy();
+        var english = export.Data;
+        export.Change(
+            "_locales/enus.w3mod/ui/worldeditstrings.txt", text => Regex.Replace(text, "(?m)(?<==)(?!WESTRING).*$", label => Cyrillic(label.Value)));
+
+        var other = export.Data;
+
+        Assert.Equal(
+            english.Choices["attributeType"].Entries.Select(entry => (entry.Value, Cyrillic(entry.Label))),
+            other.Choices["attributeType"].Entries.Select(entry => (entry.Value, entry.Label)));
+        foreach (var kind in Enum.GetValues<ObjectKind>())
+        {
+            Assert.Equal(english.Kind(kind).LevelField, other.Kind(kind).LevelField);
+            Assert.Equal(english.Kind(kind).Fields.Select(Said), other.Kind(kind).Fields.Select(Said));
+            Assert.Equal(english.Kind(kind).Objects.Select(each => each.Values), other.Kind(kind).Objects.Select(each => each.Values));
+        }
+
+        // The limit of a tooltip is one of what is the same in every language.
+        static string Said(FieldInfo field) => JsonSerializer.Serialize(field with { Label = "" });
+
+        // Another letter for each, whatever it spells.
+        static string Cyrillic(string text) => Regex.Replace(text, "[A-Za-z]", letter => ((char)('а' + (letter.Value[0] % 32))).ToString());
+    }
+
+    [Fact]
+    public void A_list_has_world_editors_labels()
+    {
+        var data = TestGame.Export;
+
+        // It has "Air, &Air" and "Enem&y" for these, and a key for the attribute.
+        Assert.Equal(["Air", "Enemy"], data.Choices["targetList"].Entries.Where(entry => entry.Value is "air" or "enemies").Select(entry => entry.Label));
+        Assert.Equal("Strength", data.Choices["attributeType"].Entries.Single(entry => entry.Value == "STR").Label);
     }
 
     [InstallFact]

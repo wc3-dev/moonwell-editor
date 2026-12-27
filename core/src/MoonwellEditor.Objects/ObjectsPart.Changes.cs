@@ -4,40 +4,46 @@ namespace MoonwellEditor.Objects;
 public sealed partial class ObjectsPart
 {
     /// <summary>
-    /// Every object the map has records of, by kind and id, as one line of text: for each of its entries (main file first)
-    /// the file, a custom object's base, and its modifications sorted. Two equal lines mean equal records. A standard object
-    /// with no modifications is left out, as it differs from nothing.
+    /// Every object the map has records of, by kind and id, as one line of text: a custom object's base, and its modifications
+    /// sorted. Two equal lines mean equal objects: which of the two files has a modification makes no difference, nor does an
+    /// empty record in one of them. So an edit that was changed back in a map without skin files leaves nothing to save. A standard
+    /// object with no modifications is left out, as it differs from nothing.
     /// </summary>
     private Dictionary<string, string> Describe()
     {
-        var objects = new Dictionary<string, string>(StringComparer.Ordinal);
-        void Add(string key, string line) =>
-            objects[key] = objects.TryGetValue(key, out var before) ? before + " || " + line : line;
+        var objects = new Dictionary<string, (string From, List<FieldMod> Mods)>(StringComparer.Ordinal);
+        void Add(string key, string from, IReadOnlyList<FieldMod> mods)
+        {
+            if (!objects.TryGetValue(key, out var before))
+            {
+                objects[key] = before = (from, []);
+            }
+
+            before.Mods.AddRange(mods);
+        }
 
         foreach (var (kind, files) in _kinds)
         {
-            foreach (var skin in new[] { false, true })
+            foreach (var file in files.Files)
             {
-                var side = skin ? "skin" : "main";
-                foreach (var entry in files.File(skin)?.Custom ?? [])
+                foreach (var entry in file.Custom)
                 {
-                    Add($"{kind} custom {entry.Id}", $"{side} from {entry.BaseId}: {Describe(entry)}");
+                    Add(CustomKey(kind, entry.Id), $"from {entry.BaseId}: ", entry.Mods);
                 }
 
-                foreach (var entry in files.File(skin)?.Original ?? [])
+                foreach (var entry in file.Original.Where(entry => entry.Mods.Count > 0))
                 {
-                    if (entry.Mods.Count > 0)
-                    {
-                        Add($"{kind} standard {entry.BaseId}", $"{side}: {Describe(entry)}");
-                    }
+                    Add($"{kind} standard {entry.BaseId}", "", entry.Mods);
                 }
             }
         }
 
-        return objects;
+        return objects.ToDictionary(pair => pair.Key, pair => pair.Value.From + Describe(pair.Value.Mods), StringComparer.Ordinal);
     }
 
-    private string Describe(ObjectEntry entry) => string.Join(" | ", entry.Mods
+    private static string CustomKey(ObjectKind kind, string id) => $"{kind} custom {id}";
+
+    private string Describe(IEnumerable<FieldMod> mods) => string.Join(" | ", mods
         .Select(mod => $"{mod.Field} {mod.Level} {mod.Pointer} {Describe(mod.Value)}")
         .Order(StringComparer.Ordinal));
 

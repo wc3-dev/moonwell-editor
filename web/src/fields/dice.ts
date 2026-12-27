@@ -60,7 +60,8 @@ export function parseRange(text: string): Range | null {
 
 /**
  * The values that make a total roll a range, of the fields that have others: none when it rolls it already. It keeps its number
- * of dice where they can roll the range, and else takes the most that can.
+ * of dice where they can roll the range, and else takes the most that can. As each die gives at least 1, there are no more than
+ * leave the base at 0, World Editor's least.
  */
 export function valuesFor(total: Total, range: Range): { field: FieldView; value: string }[] {
   const now = rangeOf(total);
@@ -76,8 +77,13 @@ export function valuesFor(total: Total, range: Range): { field: FieldView; value
 function solved({ min, max }: Range, dice: number) {
   const kept = Math.max(1, dice);
   const spread = max - min;
-  if (spread === 0) return { base: min - kept, dice: kept, sides: 1 };
-  let count = Math.min(kept, spread);
+  if (spread === 0) {
+    return min < kept
+      ? { base: min, dice: 0, sides: 0 }
+      : { base: min - kept, dice: kept, sides: 1 };
+  }
+  // A range from 0 or less has a base below 0 with any dice.
+  let count = Math.min(kept, spread, min > 0 ? min : kept);
   while (spread % count !== 0) count--;
   return { base: min - count, dice: count, sides: spread / count + 1 };
 }

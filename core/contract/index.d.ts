@@ -6,8 +6,9 @@ export type Bridge = {
   settings: {
     commands: {
       files: { args: Record<string, never>; answer: SettingsFiles };
-      forgetMap: { args: ForgetMapArgs; answer: RecentMap[] };
+      forgetMap: { args: ForgetMapArgs; answer: null };
       keep: { args: KeepArgs; answer: null };
+      keepInList: { args: KeepInListArgs; answer: null };
       recentMaps: { args: Record<string, never>; answer: RecentMap[] };
       show: { args: ShowArgs; answer: null };
       write: { args: WriteArgs; answer: null };
@@ -41,7 +42,7 @@ export type Bridge = {
     files: Record<never, never>;
     errors: never;
   };
-  /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. */
+  /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. While another folder loads, the data in use stays, and for good when that folder has none. */
   gameData: {
     commands: {
       choices: { args: Record<string, never>; answer: Record<string, ChoiceList> };
@@ -86,6 +87,7 @@ export type Bridge = {
     tells: Record<never, never>;
     events: {
       changed: MapState;
+      otherGame: OtherGame;
     };
     files: Record<never, never>;
     errors: MapError | DialogError | GameDataError;
@@ -109,6 +111,7 @@ export type Bridge = {
       delete: { args: ObjectArgs; answer: null };
       nextId: { args: ObjectArgs; answer: string };
       object: { args: ObjectArgs; answer: ObjectView };
+      reset: { args: ObjectArgs; answer: number };
       set: { args: SetArgs; answer: null };
       tree: { args: KindArgs; answer: TreeEntry[] };
       usedBy: { args: ObjectArgs; answer: ObjectUser[] };
@@ -143,6 +146,7 @@ export type Bridge = {
       properties: { args: ThingsArgs; answer: SharedProperties };
       remove: { args: ThingsArgs; answer: null };
       removeMarks: { args: MarksArgs; answer: null };
+      removePosition: { args: RemovePositionArgs; answer: null };
       replaceThings: { args: ReplaceThingsArgs; answer: number };
       replaceTiles: { args: ReplaceTilesArgs; answer: number };
       resetHeights: { args: ResetHeightsArgs; answer: number };
@@ -237,7 +241,7 @@ export type Bridge = {
       addVariable: { args: AddVariableArgs; answer: number };
       cards: { args: CategoryArgs; answer: CardView[] };
       catalog: { args: Record<string, never>; answer: CatalogView };
-      changeFunction: { args: ChangeFunctionArgs; answer: null };
+      changeFunction: { args: ChangeFunctionArgs; answer: string };
       choices: { args: FunctionArgs; answer: ParameterChoices };
       copyFunction: { args: FunctionArgs; answer: null };
       delete: { args: ItemArgs; answer: null };
@@ -245,8 +249,10 @@ export type Bridge = {
       emptiedByDelete: { args: ItemArgs; answer: string[] };
       emptiedBySetVariable: { args: SetVariableArgs; answer: string[] };
       enableFunction: { args: EnableFunctionArgs; answer: null };
+      fillFunction: { args: FillFunctionArgs; answer: null };
+      meanings: { args: MeaningsArgs; answer: Meaning[] };
       move: { args: MoveItemArgs; answer: null };
-      moveFunction: { args: MoveFunctionArgs; answer: string };
+      moveFunction: { args: MoveFunctionArgs; answer: null };
       pasteFunction: { args: PasteFunctionArgs; answer: string };
       rename: { args: RenameItemArgs; answer: null };
       setCode: { args: SetCodeArgs; answer: null };
@@ -427,6 +433,8 @@ export declare const objectRules: {
   readonly mostLevels: number;
   /** The kinds of the objects that a list or a reference holds. */
   readonly listKinds: Partial<Record<ListOf, Kind[]>>;
+  /** The kinds that share their ids: a map has its placed doodads and destructables in one list, with nothing but the id to tell which of the two one is. */
+  readonly sharedIds: readonly Kind[];
   /** The ids a new object can have, as a regular expression that means the same in C# and JavaScript: four characters from `!` to `~`, none of them a comma, as the game splits a list of objects at it (mdlsvensson, 2026-10-29). */
   readonly id: string;
 };
@@ -623,6 +631,10 @@ export type AddFunctionArgs = {
   kind: FunctionKind;
   /** Its name. */
   name: string;
+  /** What its parameters hold, in their order; null for one that the game fills in. */
+  values?: (GivenValue | null)[] | null;
+  /** The first condition of an If. */
+  test?: GivenFunction | null;
 };
 
 /** What `imports.add` takes. All of it is one edit. */
@@ -853,7 +865,7 @@ export type AiHeroArgs = {
 export type AiHeroView = {
   /** Its type; empty for none. */
   code: string;
-  /** The abilities it can learn, for the page to choose from; the last is its ultimate. */
+  /** The abilities it can learn, for the page to choose from; its ultimate comes last. */
   abilities: string[];
   /** What it learns at each level when it is the first hero trained, the second and the third. */
   skills: string[][];
@@ -949,7 +961,7 @@ export type AiScriptView = {
   path: string;
   /** Whether it is the one made of the AI. */
   state: AiScriptState;
-  /** Why none can be made of the AI as it is now; null when one can. */
+  /** Why the AI as it is now can have none; null when it can. */
   problem: string | null;
 };
 
@@ -1207,7 +1219,7 @@ export type Brush = {
 };
 
 /** A brush's outline. */
-export type BrushShape = "circle" | "square";
+export type BrushShape = "circle" | "square" | "worldEditorCircle";
 
 /** A camera, as the view draws and picks it. */
 export type CameraMark = {
@@ -1323,6 +1335,10 @@ export type ChangeFunctionArgs = {
   path: string;
   /** The new one's name. */
   name: string;
+  /** What its parameters hold, in their order; null for one that the game fills in. */
+  values?: (GivenValue | null)[] | null;
+  /** The first condition of an If. */
+  test?: GivenFunction | null;
 };
 
 /** Files of the open map that came, went or have something else in them, as after an import: what the page made of them is not right any more. It is told before `map.changed`. */
@@ -1461,7 +1477,7 @@ export type CloseShellArgs = {
   id: number;
 };
 
-/** What `ai.copy` and `ai.exportScript` take. The first saves an AI as it is now in another file, opens that and gives its id; the other gives the path of the script it wrote. Both give null when the user picks no file. */
+/** What `ai.copy` and `ai.exportScript` take. The first saves an AI as it is now in another file, opens that and gives its id; the other gives the path of the script it wrote. One for the map's own folder goes into the map, as an edit, and has its path there. Both give null when the user picks no file. */
 export type CopyAiArgs = {
   /** The AI. */
   id: string;
@@ -1666,7 +1682,7 @@ export type FileUse = {
   field: string;
   /** An object's kind. */
   kind: Kind | null;
-  /** An object's id, or the number of a trigger or a variable. */
+  /** An object's id, or the number of a trigger, a variable or a sound. */
   id: string | null;
   /** Whether what names the file follows it to another path (IMapPart.FollowFiles). A text that the user wrote, and a file that no part edits, stay as they are. */
   follows: boolean;
@@ -1674,6 +1690,31 @@ export type FileUse = {
 
 /** What names a file by its path. */
 export type FileUser = "object" | "trigger" | "variable" | "script" | "sound" | "light" | "screen" | "file";
+
+/** What some parameters of a function hold now. */
+export type FillFunctionArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** The function. */
+  path: string;
+  /** What its parameters hold, in their order; null for one that stays as it is. */
+  values: (GivenValue | null)[];
+};
+
+/** Which things stand on the water over the ground. */
+export type Floating = "never" | "always" | "whereShipsGo";
+
+/** How a unit stands on ground that is not level. */
+export type Footing = {
+  /** How far from its middle the ground counts, to the east, west, north and south. */
+  reach: number;
+  /** Whether it stands on the highest of those four points and the middle, and not on the middle. */
+  highest: boolean;
+  /** How far it leans with the ground to the front and the back at the most, in radians. */
+  mostPitch: number;
+  /** The same to its sides. */
+  mostRoll: number;
+};
 
 /** What `settings.forgetMap` takes. */
 export type ForgetMapArgs = {
@@ -1701,6 +1742,18 @@ export type FunctionCategory = {
   shown: boolean;
 };
 
+/** A function that a parameter can be set to. */
+export type FunctionChoice = {
+  /** Its name in the map's file. */
+  value: string;
+  /** Its title after its category's. */
+  text: string;
+  /** Its sentence, with the names of its parameters: `Owner of [Unit]`. */
+  reads: string;
+  /** Whether it gives nothing here, as none of the trigger's events tells what it asks. */
+  empty: boolean;
+};
+
 /** A function a trigger can have. */
 export type FunctionEntry = {
   /** Its name. */
@@ -1715,6 +1768,8 @@ export type FunctionEntry = {
   sentence: SentencePart[];
   /** World Editor's hint; empty for none. */
   hint: string;
+  /** Its place among those of its kind that are used most, from 0; null for any other. */
+  often: number | null;
 };
 
 /** What a function of a trigger is. */
@@ -1726,15 +1781,15 @@ export type FunctionPlace = {
   parent?: string | null;
   /** The block's number; not looked at for the trigger's own list. */
   branch?: number;
-  /** Its place among those of its kind there; null for the last. */
-  index?: number | null;
+  /** The path of the function there that it goes before; null for the last. */
+  before?: string | null;
 };
 
 /** A function in a trigger. */
 export type FunctionView = {
   /** Its number, which it keeps as long as the map is open: through edits, moves and undo. One that is changed for another is new. */
   id: number;
-  /** Where it is in the trigger now, for the messages about it. */
+  /** What the messages about it call it, by its number: it is the same wherever edits and undo put the function. */
   path: string;
   /** Its name in the game's list. */
   name: string;
@@ -1761,7 +1816,9 @@ export type GameDataState = {
   folder: string | null;
   /** True once it is there for what needs it. */
   loaded: boolean;
-  /** Why it could not be loaded; null when it was, or while it loads. */
+  /** Another folder that was asked for while the data of Folder is there, which stays in use until that one has loaded. Null for none, and once it has. */
+  next: string | null;
+  /** Why the folder asked for last could not be loaded; null when it was, or while it loads. */
   error: string | null;
   /** Goes up with every change, so the page can drop a state older than the one it has. */
   version: number;
@@ -1777,6 +1834,24 @@ export type GameSound = {
   label: string;
   /** Whether it is music. */
   music: boolean;
+};
+
+/** A function with what its parameters are to hold. */
+export type GivenFunction = {
+  /** Its name. */
+  name: string;
+  /** What they hold, in their order; null for one that has the game's own value. */
+  values: (GivenValue | null)[];
+};
+
+/** What a parameter is to hold, with what is in it. */
+export type GivenValue = {
+  /** What it holds. */
+  kind: ParameterKind;
+  /** The key of a named value, the name of a variable or function, or what was typed. */
+  value: string;
+  /** What the parameters of a function hold, in their order, each null for the game's own value; or the index of an array. Null for all as the game has them. */
+  inside: (GivenValue | null)[] | null;
 };
 
 /** A graphics mode of the game, which has files and some values of its own. */
@@ -1971,6 +2046,20 @@ export type KeepArgs = {
   key: string;
   /** Its new value. */
   value: unknown;
+  /** The keys to a value within that one, which is the one to change then; null for none. What else is there stays as it is in the file, where another editor may have changed it. */
+  within?: string[] | null;
+};
+
+/** What `settings.keepInList` takes, to change one item of a list of texts and leave the others as the file has them. */
+export type KeepInListArgs = {
+  /** The key in `state.json`. */
+  key: string;
+  /** The keys to a list within that value; null when the value is the list. */
+  within?: string[] | null;
+  /** The text to take out; null for none. */
+  remove?: string | null;
+  /** The text to put in its place, or at the end when none is taken out, unless the list has it; null for none. */
+  add?: string | null;
 };
 
 export type Kind = "unit" | "item" | "destructable" | "doodad" | "ability" | "buff" | "upgrade";
@@ -2069,6 +2158,16 @@ export type MapBounds = {
   playable: MapRect;
   /** Where the camera's target keeps to. */
   camera: MapRect;
+};
+
+/** What a click on the map gives a parameter. */
+export type MapClick = {
+  /** What is clicked. */
+  what: MapPick;
+  /** The value, whose innermost one has an empty text: the thing's name in the script goes there, or for a typed value the id of its type. Null for a point of the ground (`setPoint`). */
+  value: GivenValue | null;
+  /** What it says, with `{name}` for what the thing is called. */
+  text: string;
 };
 
 /** Why a message about the open map is refused. */
@@ -2182,6 +2281,52 @@ export type MarksArgs = {
   cameras: number[];
 };
 
+/** What a line that the user types can mean: a new function, or other values for one that is there. */
+export type Meaning = {
+  /** What the function is. */
+  kind: FunctionKind;
+  /** Its name. */
+  name: string;
+  /** Its title. */
+  title: string;
+  /** Its category's key; empty for none. */
+  category: string;
+  /** Its sentence with those values; that of the condition when it is an If that asks one. */
+  sentence: MeaningPart[];
+  /** What its parameters hold, in their order; null for one that the line says nothing of. */
+  values: (GivenValue | null)[];
+  /** The first condition of an If; null for none. */
+  test: GivenFunction | null;
+  /** The words that mean nothing in it. */
+  unused: string[];
+  /** Whether it changes the function that is there; else it is a new one. */
+  changes: boolean;
+};
+
+/** A piece of what a line means. */
+export type MeaningPart = {
+  /** The text shown. */
+  text: string;
+  /** Whether the line says it; false for a value that it says nothing of, and null for the function's own words. */
+  said: boolean | null;
+};
+
+/** A line that the user types for a trigger. */
+export type MeaningsArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** Where a new function goes. */
+  place: FunctionPlace;
+  /** What it is; null for an event, a condition or an action, which goes last in the trigger's list of its kind. */
+  kind: FunctionKind | null;
+  /** The line. */
+  line: string;
+  /** The function that the line changes; null for a new one. */
+  changes?: string | null;
+  /** Things on the map that the line names, by their names in the script. */
+  pointed?: Choice[] | null;
+};
+
 /** What any message can fail with, whatever its subject. */
 export type MessageError = "unknownMessage" | "badRequest" | "failed";
 
@@ -2235,7 +2380,7 @@ export type MoveFunctionArgs = {
   path: string;
   /** The id of the trigger it goes to, which can be the same. */
   target: number;
-  /** Where it goes there, counted without itself. */
+  /** Where it goes there. */
   place: FunctionPlace;
 };
 
@@ -2371,6 +2516,18 @@ export type NewValue = {
 /** The water a new map is covered with. */
 export type NewWater = "none" | "shallow" | "deep";
 
+/** What there is to know of a number that a parameter holds. */
+export type NumberRange = {
+  /** Whether it is a whole number. */
+  whole: boolean;
+  /** Whether it is degrees round. */
+  angle: boolean;
+  /** The least it can be; null for no such. */
+  least: number | null;
+  /** The most it can be; null for no such. */
+  most: number | null;
+};
+
 /** An object. */
 export type ObjectArgs = {
   /** Its kind. */
@@ -2387,6 +2544,8 @@ export type ObjectUser = {
   id: string;
   /** Its name, as the tree shows it. */
   name: string;
+  /** World Editor's suffix, by which those of one name are told apart; empty for none. */
+  suffix: string;
   /** The labels of the fields that name the other object, once each, in the order of the fields. */
   fields: string[];
 };
@@ -2428,6 +2587,12 @@ export type OpenArgs = {
   discard?: boolean;
 };
 
+/** The data of another game is in use, which the open map is to be read again for. */
+export type OtherGame = {
+  /** The map, once it was read again; null when it was not, as it has unsaved edits or cannot be read. It still has the data of the game before then. */
+  map: CurrentMap | null;
+};
+
 /** Units to give to a player. */
 export type OwnArgs = {
   /** Their numbers. */
@@ -2453,7 +2618,7 @@ export type ParameterChoices = {
   /** The variables, and the things on the map. */
   variables: Choice[];
   /** The functions, by their titles. */
-  functions: Choice[];
+  functions: FunctionChoice[];
   /** Whether it takes a value that is typed in. */
   value: boolean;
   /** Whether that value can have several lines. */
@@ -2462,8 +2627,12 @@ export type ParameterChoices = {
   object: Kind | null;
   /** The map's files whose path that value can be. */
   files: string[];
-  /** What a click on the map can give it; null for nothing. */
-  pick: MapPick | null;
+  /** The values made of what there is where it stands, the likeliest first. */
+  ready: ReadyValue[];
+  /** What each thing that is clicked on the map gives it. */
+  clicks: MapClick[];
+  /** What there is to know of a number; null for any other value. */
+  number: NumberRange | null;
 };
 
 /** What a parameter holds. */
@@ -2471,7 +2640,7 @@ export type ParameterKind = "preset" | "variable" | "function" | "value" | "none
 
 /** A parameter of a function. */
 export type ParameterView = {
-  /** Where it is in the trigger, for the messages about it. */
+  /** What the messages about it call it: the path of the function it is in, and its way in that. */
   path: string;
   /** What the sentence calls it (Time); empty for an array's index. */
   name: string;
@@ -2678,6 +2847,8 @@ export type PlacedThing = {
   fileFacing: number | null;
   /** The room it takes up; null for a thing that others can stand in. */
   body: Body | null;
+  /** What its type keeps it to; null when it stands anywhere, any way and as large as its file says. */
+  limits: TypeLimits | null;
 };
 
 /** Why the map is not played. */
@@ -2715,7 +2886,7 @@ export type RandomPick = {
   from: PickFrom;
   /** Of any: the level; -1 for all. */
   level: number;
-  /** Of any, for an item: the number of its class; 8 for all. A placed one cannot have 6. */
+  /** Of any, for an item: the number of its class; 8 for all. */
   class: number;
   /** Of a group: its number. */
   group: number;
@@ -2725,11 +2896,26 @@ export type RandomPick = {
   list: Chance[];
 };
 
+/** Where a value that is ready to use comes from. */
+export type ReadyFrom = "event" | "action" | "loop" | "region" | "variable";
+
+/** A value made of what there is where it stands: `Owner of (Killing unit)`. */
+export type ReadyValue = {
+  /** The value. */
+  value: GivenValue;
+  /** What it says. */
+  text: string;
+  /** Where it comes from. */
+  from: ReadyFrom;
+  /** Whether it is seldom meant, so that it is to be asked for. */
+  rare: boolean;
+};
+
 /** A map that was opened lately. */
 export type RecentMap = {
   /** The map folder's or the archive file's path. */
   path: string;
-  /** Whether it is still there. */
+  /** Whether it is still there. One on a server that does not answer soon counts as gone. */
   found: boolean;
   /** True for an archive, false for a folder and for one that is gone. */
   archive: boolean;
@@ -2769,7 +2955,7 @@ export type ReloadArgs = {
 
 /** What `light.removePoint` takes. */
 export type RemoveLightPointArgs = {
-  /** Which of its points, by its place. The first one of the day stays. */
+  /** Which of its points, by its place. The one at midnight stays. */
   point: number;
   /** Which light. */
   kind: LightKind;
@@ -2777,6 +2963,14 @@ export type RemoveLightPointArgs = {
   lamp: number;
   /** Which of the lamp's values. */
   quality: LightQuality;
+};
+
+/** A position of a random group to take out of it. */
+export type RemovePositionArgs = {
+  /** The group's number. */
+  group: number;
+  /** Which of its positions, from 0. */
+  position: number;
 };
 
 /** An item's new name. */
@@ -2891,6 +3085,18 @@ export type ScaleArgs = {
   percent: number;
 };
 
+/** What the game makes of the scale that a map has for a doodad, the same along each axis. */
+export type ScaleLimits = {
+  /** The least of its type: a smaller one counts as this. */
+  least: number;
+  /** The most of its type. */
+  most: number;
+  /** The type's own scale in the graphics mode, which it is multiplied by then. */
+  own: number;
+  /** The same in Classic, which the page needs where it goes by how large the thing is there. */
+  classic: number;
+};
+
 /** What the map view draws in a graphics mode, but for the placed things and the ground's corners and tiles, which are files of their own. */
 export type Scene = {
   /** The mode it is drawn in: the one asked for, or another when the map does not have that. */
@@ -2987,6 +3193,8 @@ export type SetAiParameterArgs = {
   kind: ParameterKind;
   /** The key of a named value, the name of a function, or what was typed. */
   value: string;
+  /** The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for whichever is there. */
+  holder?: number | null;
   /** The AI. */
   id: string;
 };
@@ -3123,6 +3331,10 @@ export type SetParameterArgs = {
   kind: ParameterKind;
   /** The key of a named value, the name of a variable or function, or what was typed. */
   value: string;
+  /** What the parameters of a function hold, each null for what the game fills in; or the index of an array. */
+  inside?: (GivenValue | null)[] | null;
+  /** The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for whichever is there. */
+  holder?: number | null;
 };
 
 /** Where cards were put. */
@@ -3141,13 +3353,15 @@ export type SetPointArgs = {
   x: number;
   /** How far north. */
   y: number;
+  /** The number of the function whose parameter it is, as in SetParameterArgs. */
+  holder?: number | null;
 };
 
 /** New properties for placed things. */
 export type SetPropertiesArgs = {
   /** Their numbers. */
   numbers: number[];
-  /** What to change. What a thing of a kind does not have is left out for it. */
+  /** What to change. What a thing does not have (ThingValue) is left out for it. */
   values: ThingValues;
 };
 
@@ -3155,7 +3369,7 @@ export type SetPropertiesArgs = {
 export type SetRegionArgs = {
   /** The region's number; null for a new one, which needs all four edges. */
   number?: number | null;
-  /** Its left edge. All edges go to the grid regions lie on (`ToolRules.RegionGrid`). */
+  /** Its left edge. An edge that is another one than before goes to the grid regions lie on (`ToolRules.RegionGrid`). */
   left?: number | null;
   /** Its bottom edge. */
   bottom?: number | null;
@@ -3229,10 +3443,12 @@ export type SetVariableArgs = {
 
 /** A file that was saved or deleted, by the editor or another program. */
 export type SettingsChange = {
-  /** Its place in the folder: `settings.json`, `hotkeys.json` or `themes/name.json`. */
+  /** Its place in the folder: `settings.json`, `hotkeys.json` or `themes/name.json`. `state.json` is told of only when it could not be read at the start, once it can be. */
   file: string;
-  /** Its text now; null when it was deleted. */
+  /** Its text now; null when it was deleted or is unreadable. */
   text: string | null;
+  /** Whether it is there but another program holds it, so that it cannot be read. It is told of again once it can be. */
+  unreadable: boolean;
 };
 
 /** Why a message about the settings is refused. */
@@ -3553,6 +3769,8 @@ export type ThingLook = {
   under: GroundPicture | null;
   /** The room it takes up; null for none. */
   body: Body | null;
+  /** What its type keeps it to; null when that is nothing. */
+  limits: TypeLimits | null;
 };
 
 /** Everything World Editor's dialog for a placed thing shows. */
@@ -3597,7 +3815,7 @@ export type ThingProperties = {
   health: number;
   /** A unit's mana; -1 for its type's. */
   mana: number;
-  /** A gold mine's gold. */
+  /** The gold that a unit has if it is a gold mine. */
   gold: number;
   /** How far a unit sees enemies to fight: -1 as its type, -2 as a camp, else a distance. */
   acquisition: number;
@@ -3609,9 +3827,9 @@ export type ThingProperties = {
   agility: number;
   /** A hero's intelligence; 0 for its type's. */
   intelligence: number;
-  /** The player whose colour a unit has; -1 for its owner's. */
+  /** The player whose colour a unit is given, which counts for a type that allows it; -1 for its type's or its owner's. */
   color: number;
-  /** The creation number of the region a waygate leads to; -1 for none. */
+  /** The creation number of the region that a unit leads to if it is a waygate; -1 for none. */
   waygate: number;
   /** What a unit carries. */
   items: HeldItem[];
@@ -3671,7 +3889,7 @@ export type ThingTable = {
   fileFacing: number[];
 };
 
-/** A value of a placed thing that can be set (ThingValues). */
+/** A value of a placed thing that can be set (ThingValues). A thing has only those that count for it in the game. */
 export type ThingValue = "x" | "y" | "z" | "facing" | "scaleX" | "scaleY" | "scaleZ" | "variation" | "fixedHeight" | "life" | "owner" | "health" | "mana" | "gold" | "acquisition" | "level" | "strength" | "agility" | "intelligence" | "color" | "waygate" | "items" | "abilities" | "drops" | "random";
 
 /** What to change of placed things, as ThingProperties has it; what is null stays as each has it. */
@@ -3929,6 +4147,25 @@ export type TurnLightArgs = {
   mode: GraphicsMode;
 };
 
+/** How the things of a type turn. */
+export type Turning = "freely" | "quarters" | "never";
+
+/** What a thing's type keeps it to, whatever its file or the user says. The page shows by this how a thing will stand before the core has put it there. */
+export type TypeLimits = {
+  /** The cells along x of the pathing texture that it keeps to a grid by, as that lies unturned; 0 for one that stands anywhere. */
+  cellsX: number;
+  /** The same along y. */
+  cellsY: number;
+  /** How it turns. A building faces any way, but its texture always lies the same. */
+  turns: Turning;
+  /** What the game makes of its scale; null for one that is as large as its file says. */
+  scales: ScaleLimits | null;
+  /** Whether it stands on the water. One whose height the file fixes does not. */
+  floats: Floating;
+  /** How it stands on a slope; null for one that stands upright on the ground at its middle. */
+  footing: Footing | null;
+};
+
 /** A tile or cliff type the map lists. */
 export type TypeUse = {
   /** Its id. */
@@ -4023,6 +4260,8 @@ export type VariableView = {
   initial: string;
   /** That as shown. */
   initialText: string;
+  /** A typed one as its box starts: a text of the strings file as that text. Else empty. */
+  typed: string;
 };
 
 /** How the map is to be shown. */

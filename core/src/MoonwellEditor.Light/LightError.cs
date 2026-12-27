@@ -15,7 +15,7 @@ public enum LightError
     /// <summary>The light has no such value or point.</summary>
     NoPoint,
 
-    /// <summary>The first point of the day cannot be taken away, as the day starts from it.</summary>
+    /// <summary>The point at midnight cannot be taken away, as the day starts from it.</summary>
     FirstPoint,
 
     /// <summary>The file is no model with a light, or is not there.</summary>

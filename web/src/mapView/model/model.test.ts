@@ -255,6 +255,63 @@ describe("an animation asked for by its number", () => {
   });
 });
 
+describe("an animation asked for by another file's name for it", () => {
+  it("is this one's of that name, and its Stand where it has none", () => {
+    expect(mapModel(parsed(), { name: "Death" }).loop).toMatchObject({ from: 2000, hold: null });
+    expect(mapModel(parsed(), { name: "Birth" }).loop.from).toBe(0);
+  });
+});
+
+describe("a loop longer than four seconds", () => {
+  const Sequences = [{ Name: "Stand", Interval: [0, 10000] }];
+  /** How far along a texture has moved that does so by its width in a round of so long, as the card has it (gl/posed.ts). */
+  const flowing = (round: number, more: Partial<ParsedModel> = {}) => {
+    const Translation = { ...track([0, [0, 0, 0]], [round, [1, 0, 0]]) };
+    const { animation } = mapModel({
+      ...layered({ FilterMode: 0, TextureID: 0, TVertexAnimId: 0 }),
+      TextureAnims: [
+        { Translation: more.GlobalSequences ? { ...Translation, GlobalSeqId: 0 } : Translation },
+      ],
+      Sequences,
+      // Its body moves by its own sequence.
+      Nodes: [bone({ Translation: track([0, [0, 0, 0]], [5000, [9, 0, 0]], [10000, [0, 0, 0]]) })],
+      ...more,
+    });
+    const { frames, rate, stride, looks, values } = animation;
+    const of = (row: number) => values[(row * looks + 2) * 4 + 2] ?? Number.NaN;
+    return (seconds: number) => {
+      const at = seconds * rate;
+      const row = (Math.floor(at) % frames) * stride;
+      return of(row) * (1 - (at % 1)) + of(row + 1) * (at % 1);
+    };
+  };
+
+  it("does not run back to its start before it ends", () => {
+    const moved = flowing(10000);
+    for (const seconds of [0, 4.99, 9.9, 9.95, 9.99])
+      expect(moved(seconds)).toBeCloseTo(seconds / 10, 3);
+    expect(moved(10.01)).toBeCloseTo(0.001, 3);
+  });
+
+  it("nor where a global sequence comes round within it", () => {
+    const moved = flowing(2500, { GlobalSequences: [2500] });
+    for (const seconds of [2.4, 2.45, 2.49, 4.99, 9.99])
+      expect(moved(seconds)).toBeCloseTo((seconds % 2.5) / 2.5, 3);
+    // One that comes round between two frames waits at its end until the next.
+    const uneven = flowing(3300, {
+      GlobalSequences: [3300],
+      Sequences: [{ Name: "Stand", Interval: [0, 5000] }],
+    });
+    let before = 0;
+    for (let seconds = 0; seconds < 10; seconds += 0.01) {
+      const now = uneven(seconds);
+      // It goes on or starts anew.
+      expect(now > before - 1e-6 || now < 0.06).toBe(true);
+      before = now;
+    }
+  });
+});
+
 it("is none of a file that is not a model", () => {
   expect(modelOf(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toBeNull();
 });

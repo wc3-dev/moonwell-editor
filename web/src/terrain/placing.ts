@@ -10,6 +10,7 @@ import {
   type PlaceType,
   thingRules,
 } from "../bridge/index.ts";
+import { lying, snapped } from "./limits.ts";
 
 /** How a new doodad gets its size: the one set, or one by chance between its type's least and most. */
 export type Scaling = "set" | "all" | "width" | "height" | "each";
@@ -34,25 +35,6 @@ type Random = () => number;
 
 const { grid } = thingRules;
 
-/**
- * Where a thing with a pathing texture of `across` by `up` cells stands when it is put at a point, as the core has it: on
- * the lines of the grid, or between them along an axis with an odd number of its squares.
- */
-export function snapped(
-  [x, y]: readonly [number, number],
-  [across, up]: readonly [number, number],
-  facing: number,
-): [number, number] {
-  if (across === 0 || up === 0) return [x, y];
-  // A texture lies turned a quarter at 0 and 180 degrees.
-  const [wide, high] = Math.round(facing / 90) % 2 === 0 ? [up, across] : [across, up];
-  const near = (at: number, cells: number) =>
-    Math.floor(cells / 2) % 2 === 1
-      ? Math.floor(at / grid) * grid + grid / 2
-      : Math.round(at / grid) * grid;
-  return [near(x, wide), near(y, high)];
-}
-
 /** How a new thing of a type stands at a point. */
 export function spotAt(
   type: PlaceType,
@@ -75,7 +57,7 @@ export function spotAt(
   const [scaleX, scaleY, scaleZ] = scales[scaling];
   const last = Math.max(type.samples.length - 1, 0);
   const variation = Math.min(standing.variation ?? Math.floor(random() * (last + 1)), last);
-  const [x, y] = snapped(at, [type.cellsX, type.cellsY], facing);
+  const [x, y] = snapped(at, lying([type.cellsX, type.cellsY], (facing * Math.PI) / 180));
   return { x, y, facing, scaleX, scaleY, scaleZ, variation };
 }
 

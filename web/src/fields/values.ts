@@ -158,11 +158,13 @@ export function idsOf(value: string): string[] {
 }
 
 /**
- * The flags a value holds, as their list spells them; one that is not in the list as it is written. Those stored as a number
- * are the values of its bits: 6 holds 2 and 4 (mdlsvensson, 2026-10-28).
+ * The flags a value holds, each once, as their list spells them; one that is not in the list as it is written. Those stored
+ * as a number are the values of its bits: 6 holds 2 and 4 (mdlsvensson, 2026-10-28).
  */
 export function flagsOf(list: ChoiceList, value: string): string[] {
-  if (list.store !== "int") return idsOf(value).map((flag) => entryOf(list, flag)?.value ?? flag);
+  if (list.store !== "int") {
+    return [...new Set(idsOf(value).map((flag) => entryOf(list, flag)?.value ?? flag))];
+  }
   const number = Number.parseInt(value, 10);
   return Array.from({ length: 32 }, (_, bit) => (1 << bit) >>> 0)
     .filter((bit) => (number & bit) !== 0)

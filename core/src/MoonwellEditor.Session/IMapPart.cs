@@ -27,6 +27,24 @@ public interface IMapPart
     /// <summary>Everything was saved: what it holds now is what is on disk.</summary>
     void Saved();
 
+    /// <summary>
+    /// The map was just saved from another one, which is open no longer: takes over what this part of that one knows of what the save
+    /// wrote and the files do not say.
+    /// </summary>
+    /// <param name="from">The same part of the other map.</param>
+    void TakeOver(IMapPart from)
+    {
+    }
+
+    /// <summary>
+    /// The map takes the place of another one in the editor, as it was read again or saved as this one: keeps open what the user has
+    /// open there beside the map, such as files outside it, each as it is on disk now.
+    /// </summary>
+    /// <param name="from">The same part of the other map.</param>
+    void KeepOpen(IMapPart from)
+    {
+    }
+
     /// <summary>Whether the last save changed what the page shows of it, as other parts put files that it shows too.</summary>
     bool ChangedBySave => false;
 
@@ -58,6 +76,9 @@ public interface IMapPart
     /// </summary>
     IEnumerable<FileUse> FileUses() => [];
 
+    /// <summary>Another number whenever <see cref="FileUses"/> can give others though nothing in it was edited, as after a save.</summary>
+    int FileUsesVersion => 0;
+
     /// <summary>
     /// Follows, in an edit of another part, files of the map that got other paths, went, or have something else in them. A part that
     /// cannot be edited leaves its data as they are, and refuses nothing.
@@ -67,4 +88,26 @@ public interface IMapPart
     void FollowFiles(Edit edit, FileChanges files)
     {
     }
+
+    /// <summary>Is told that another part is about to make an edit, for what cannot be known any more after it.</summary>
+    /// <param name="part">The part that makes it.</param>
+    /// <param name="about">The object that it is about; null for any other edit.</param>
+    void Before(IMapPart part, EditedObject? about)
+    {
+    }
+
+    /// <summary>
+    /// Follows an edit of another part once that has changed all it is to change. It is told only of one that did, and refuses nothing.
+    /// </summary>
+    /// <param name="edit">The edit, which takes its steps.</param>
+    /// <param name="part">The part that made it.</param>
+    /// <param name="about">The object that it is about; null for any other edit.</param>
+    void After(Edit edit, IMapPart part, EditedObject? about)
+    {
+    }
 }
+
+/// <summary>The object that an edit of the object data makes, changes or deletes.</summary>
+/// <param name="Kind">Its kind.</param>
+/// <param name="Id">Its id.</param>
+public sealed record EditedObject(ObjectKind Kind, string Id);

@@ -36,13 +36,19 @@ describe("closing", () => {
 });
 
 describe("what the map still has", () => {
-  const items = (...ids: number[]) => new Map(ids.map((id) => [id, {} as TreeItem]));
+  const items = (...ids: number[]) =>
+    new Map(ids.map((id) => [id, { kind: "custom" } as TreeItem]));
 
   it("is without the scripts deleted", () => {
     expect(stillThere({ ids: [1, 2, 3], shown: 1 }, items(1, 3))).toEqual({
       ids: [1, 3],
       shown: 1,
     });
+  });
+
+  it("is without an ordinary trigger that has the id of a script", () => {
+    const there = items(1, 2).set(3, { kind: "trigger" } as TreeItem);
+    expect(stillThere({ ids: [1, 2, 3], shown: 3 }, there)).toEqual({ ids: [1, 2], shown: 2 });
   });
 
   it("shows the next one there is when the one shown is gone, else the one before", () => {

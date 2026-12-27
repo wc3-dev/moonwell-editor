@@ -44,7 +44,7 @@ import type {
   Kind,
   ThingKind,
 } from "../bridge/index.ts";
-import { type Icon, type MapPick, t } from "../controls/index.ts";
+import { type Icon, t } from "../controls/index.ts";
 import { kindLooks } from "../lists/index.ts";
 import { type BrushGroup, groundTools, groupTools } from "./groundTools.ts";
 import type { ToolGroup } from "./tools.svelte.ts";
@@ -150,16 +150,6 @@ export const positionNames: Record<GroupPosition, string> = {
   unit: t("terrain.position.unit"),
   building: t("terrain.position.building"),
   item: t("terrain.position.item"),
-};
-
-/** What the user can point at for another page, in a sentence. */
-export const pickNames: Record<MapPick, string> = {
-  unit: t("terrain.pick.unit"),
-  item: t("terrain.pick.item"),
-  destructable: t("terrain.pick.destructable"),
-  region: t("terrain.pick.region"),
-  camera: t("terrain.pick.camera"),
-  point: t("terrain.pick.point"),
 };
 
 /** Looks as the choices of a control. */

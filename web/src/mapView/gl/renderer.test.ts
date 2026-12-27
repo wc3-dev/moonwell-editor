@@ -1,9 +1,11 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { Scene } from "../../bridge/index.ts";
+import { towardCamera } from "../camera.ts";
 import { allLayers } from "../layers.ts";
 import type { Shown } from "../shown.ts";
 import { readTerrain, wholeOf } from "../terrain.ts";
 import { terrainBytes } from "../testing.ts";
+import type { ModelLayer } from "./models.ts";
 import { MapRenderer } from "./renderer.ts";
 import { anyGl } from "./testing.ts";
 
@@ -89,3 +91,31 @@ it.each([
     expect(await frames()).toEqual(wanted);
   },
 );
+
+it("says that the map looks another way from above once its light at noon is another", async () => {
+  const changed = vi.fn();
+  const shown = dry("sd");
+  const asks = { read: async () => null, redraw: () => {}, changed };
+  const renderer = new MapRenderer(anyGl().gl, shown, asks, [0, 0]);
+  await vi.waitFor(() => expect(renderer.loading).toBe(false));
+  changed.mockClear();
+  // As `MapView.light` does it once an edit has changed the map's light.
+  const dim = { ...light, color: [0.1, 0.1, 0.1] };
+  const lights = { ...shown.scene.lights, terrain: dim, units: dim } as Scene["lights"];
+  shown.scene = { ...shown.scene, lights };
+  shown.lights = lights;
+  renderer.update("lights");
+  await new Promise((done) => setTimeout(done, 20));
+  expect(changed).toHaveBeenCalled();
+});
+
+it("picks what faces the camera as the camera sees it, also after the minimap's picture", () => {
+  const asks = { read: async () => null, redraw: () => {}, changed: () => {} };
+  const renderer = new MapRenderer(anyGl().gl, dry("sd"), asks, [0, 0]);
+  const { things, helpers } = renderer as unknown as Record<"things" | "helpers", ModelLayer>;
+  const view = { x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: 1 };
+  renderer.draw(view, 100, 100);
+  renderer.picture(64).catch(() => {});
+  renderer.pickAt(view, 100, 100, 50, 50);
+  for (const { camera } of [things, helpers]) expect([...camera]).toEqual([...towardCamera(view)]);
+});

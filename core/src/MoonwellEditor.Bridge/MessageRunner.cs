@@ -9,7 +9,8 @@ namespace MoonwellEditor.Bridge;
 /// <c>{"event","payload"}</c>. It knows nothing of how the texts travel.
 /// <para>
 /// It keeps the order itself: the messages that touch the map run one at a time as they arrive, and each other subject's in
-/// a line of its own (see <see cref="Subject.TouchesMap"/>).
+/// a line of its own (see <see cref="Subject.TouchesMap"/>). Only a command that is made to run beside them is in none (see
+/// <see cref="Command.Beside{TAnswer}"/>).
 /// </para>
 /// </summary>
 public sealed class MessageRunner : IDisposable
@@ -83,14 +84,22 @@ public sealed class MessageRunner : IDisposable
             return;
         }
 
-        var taken = found.Line.Add(() =>
+        void Answer()
         {
             var answer = Run(found.Command, id, Get(request, "args") ?? default);
             if (!found.Command.Told)
             {
                 reply(answer);
             }
-        });
+        }
+
+        if (found.Command.RunsBeside)
+        {
+            _ = Task.Run(Answer);
+            return;
+        }
+
+        var taken = found.Line.Add(Answer);
         if (!taken && !found.Command.Told)
         {
             reply(Failed(id, MessageError.Failed, "The core takes no more messages."));
@@ -125,7 +134,7 @@ public sealed class MessageRunner : IDisposable
         return taken ? done.Task : Task.FromException(new ObjectDisposedException(nameof(MessageRunner)));
     }
 
-    /// <summary>Ends once everything received so far has run.</summary>
+    /// <summary>Ends once everything received so far has run, but for what runs beside the lines.</summary>
     public Task Idle() => Task.WhenAll(_lines.Select(line =>
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

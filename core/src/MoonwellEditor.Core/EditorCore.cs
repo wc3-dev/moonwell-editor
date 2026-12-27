@@ -55,6 +55,7 @@ public sealed class EditorCore : IDisposable
         _map.Opened += Remember;
         _map.Opened += () => _ = DrawAhead(_map.Need());
         _map.Changed += Follow;
+        _game.Replaced += () => _ = _runner!.Do(_map.ReadForGame);
         _terrain = new TerrainSubject(_map);
         _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
@@ -122,8 +123,14 @@ public sealed class EditorCore : IDisposable
     /// <summary>
     /// Saves the open map, with every edit received so far, for a program whose page cannot ask for it any more.
     /// </summary>
+    /// <returns>What the user should know about the save (see <see cref="SaveReport.Note"/>); empty for nothing.</returns>
     /// <exception cref="RefusedException">It was not saved, or not all of it; the message says why.</exception>
-    public Task Save() => _runner.Do(() => _map.Need().Save());
+    public async Task<string> Save()
+    {
+        var note = "";
+        await _runner.Do(() => note = _map.Need().Save().Note);
+        return note;
+    }
 
     /// <summary>Ends once everything received so far has run.</summary>
     public Task Idle() => _runner.Idle();
@@ -184,8 +191,7 @@ public sealed class EditorCore : IDisposable
         ?? (Enum.TryParse<GraphicsMode>(_settings.GraphicsMode, ignoreCase: true, out var chosen) ? chosen : GraphicsMode.De);
 
     // The map the program was started with, else the last one when the user wants that and it is still there.
-    private string? FirstMap() =>
-        _host.Map ?? (_settings.ReopenLastMap ? _settings.RecentMaps.Take(1).FirstOrDefault(Path.Exists) : null);
+    private string? FirstMap() => _host.Map ?? (_settings.ReopenLastMap ? _settings.LastMap : null);
 
     private void Follow(MapState state)
     {
@@ -216,7 +222,7 @@ public sealed class EditorCore : IDisposable
         static string Plain(string? path) => Path.TrimEndingDirectorySeparator(path ?? "");
         if (_host is { GameExport: null, GameFolder: null }
             && (folder ?? GameInstall.Find()) is { } target
-            && !Plain(target).Equals(Plain(_game.State.Folder), StringComparison.OrdinalIgnoreCase))
+            && !Plain(target).Equals(Plain(_game.State.Next ?? _game.State.Folder), StringComparison.OrdinalIgnoreCase))
         {
             _game.Load(target);
         }

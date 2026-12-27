@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
-import { afterEach, describe, expect, it } from "vitest";
-import { refused } from "../bridge/testing.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CardView } from "../bridge/index.ts";
+import { answered, refused } from "../bridge/testing.ts";
+import type { Place } from "../controls/index.ts";
+import { itemOf } from "../scripts/testing.ts";
 import {
   aMoment,
   at,
@@ -9,13 +12,16 @@ import {
   cardOf,
   emptyGrid,
   grid,
+  items,
   pickFromMenu,
   placed,
   placeOf,
   press,
   rowOf,
   send,
+  showCards,
   showGrid,
+  showTriggers,
   start,
   titleOf,
   viewOf,
@@ -52,6 +58,43 @@ describe("where the cards stand", () => {
     expect(placeOf("Spell")).toEqual([420, 80]);
   });
 
+  it("keeps the column of each card when another grows", async () => {
+    const names = ["First", "Second", "Third", "Fourth"];
+    const shown = names.map((name, at) => ({ ...cardOf(20 + at, name), place: null }));
+    const rows = shown.map(({ id, name }) => itemOf(id, 1, "trigger", name));
+    await showTriggers(
+      { cards: () => answered(shown) },
+      { items: [...items.slice(0, 2), ...rows] },
+    );
+    const heights: Record<string, number> = { First: 300, Second: 330, Third: 150, Fourth: 150 };
+    const heightOf = (card: Element) =>
+      heights[card.querySelector("[role=group]")?.getAttribute("aria-label") ?? ""] ?? 100;
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return heightOf(this);
+      },
+    });
+    // The grid measures its cards by one of these, which tells of all that it watches once more.
+    const reports: (() => void)[] = [];
+    const { ResizeObserver: Measures } = globalThis;
+    globalThis.ResizeObserver = class extends Measures {
+      override observe(target: Element): void {
+        super.observe(target);
+        reports.push(() => super.observe(target));
+      }
+    };
+    await fireEvent.click(await rowOf("Setup"));
+    await screen.findByRole("group", { name: "Fourth" });
+    const columns = () => names.map((name) => placeOf(name)[0]);
+    expect(columns()).toEqual([0, 380, 0, 380]);
+
+    heights.First = 390;
+    for (const report of reports) report();
+    await waitFor(() => expect(placeOf("Third")[1]).toBe(420));
+    expect(columns()).toEqual([0, 380, 0, 380]);
+  });
+
   it("is as before when the core refuses the drag", async () => {
     const { map } = await showGrid(placed, { setPlaces: () => refused("notThere", "Gone.") });
     await press(titleOf("Spell"), 0, [700, 70], [745, 106]);
@@ -76,6 +119,16 @@ describe("the view", () => {
     await press(emptyGrid(), 0, [600, 500], [650, 530]);
     expect(viewOf()).toEqual({ x: 280, y: 50, scale: 1 });
     await isSelected("Start");
+  });
+
+  it("stays for a drag over a script, also where nothing can be edited", async () => {
+    // CodeMirror asks where the mouse is in the text, and jsdom has no layout.
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    await showCards({ cards: () => answered(placed) }, { problem: "They are in an older format." });
+    await waitFor(() => expect(viewOf()).toEqual({ x: 230, y: 20, scale: 1 }));
+    const script = within(cardNamed("Spell")).getByRole("textbox", { name: "Script" });
+    await press(script, 0, [400, 100], [500, 130]);
+    expect(viewOf()).toEqual({ x: 230, y: 20, scale: 1 });
   });
 
   it("goes with the middle button, even on a card", async () => {
@@ -140,6 +193,56 @@ describe("the view", () => {
     await waitFor(() => expect(viewOf()).toEqual({ x: 280, y: 50, scale: 1 }));
   });
 
+  it("has its columns though a trigger was opened before the cards were measured", async () => {
+    const many = Array.from({ length: 12 }, (_, at): CardView => {
+      return { ...cardOf(20 + at, `Step ${at}`), place: null };
+    });
+    const rows = many.map(({ id, name }) => itemOf(id, 1, "trigger", name));
+    await showTriggers({ cards: () => answered(many) }, { items: [...items.slice(0, 2), ...rows] });
+    // The first click has the cards drawn, and nothing measures them yet.
+    const { ResizeObserver: measures } = globalThis;
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    const row = await rowOf("Step 0");
+    await fireEvent.click(row);
+    // Svelte Flow hides a card until it is measured.
+    await screen.findByLabelText("Step 0");
+    globalThis.ResizeObserver = measures;
+    await fireEvent.dblClick(row);
+    await screen.findByRole("heading", { name: "Step 0" });
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await screen.findByRole("application");
+    await aMoment();
+    expect(new Set(many.map(({ name }) => placeOf(name)[0])).size).toBe(2);
+  });
+
+  it("is as it was left when the user goes back to the trigger opened from it", async () => {
+    const far = at(cardOf(9, "Far"), 2000, 2000);
+    const { map } = await showCards(
+      { cards: () => answered([at(start, 0, 0), far]) },
+      { items: [...items, itemOf(9, 1, "trigger", "Far")] },
+    );
+    const left = { x: 255.5, y: 20, scale: 0.85 };
+    await waitFor(() => expect(viewOf()).toEqual(left));
+    const visit = vi.spyOn(map.shell, "visit");
+    await fireEvent.pointerDown(cardNamed("Start"));
+    await fireEvent.dblClick(cardNamed("Start"));
+    await screen.findByRole("heading", { name: "Start" });
+    const opened = visit.mock.calls.at(-1)?.[0] as Place;
+    await fireEvent.click(await rowOf("Far"));
+    await screen.findByRole("heading", { name: "Far" });
+    void opened.show();
+    await screen.findByRole("heading", { name: "Start" });
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await screen.findByRole("application");
+    // It would glide there.
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(viewOf()).toEqual(left);
+  });
+
   it("shows a card's name large from far out, but not while it is typed", async () => {
     const { command } = await showGrid();
     for (let notch = 0; notch < 10; notch++) await wheel(emptyGrid(), 100, [400, 300]);
@@ -149,6 +252,66 @@ describe("the view", () => {
     command("rename").run();
     await screen.findByRole("textbox", { name: "Name" });
     await waitFor(() => expect(viewOf().scale).toBe(0.85));
+  });
+});
+
+describe("a card's large name", () => {
+  it("is what the card is taken by, and lets nothing through to what is under it", async () => {
+    await showGrid();
+    for (let notch = 0; notch < 10; notch++) await wheel(emptyGrid(), 100, [400, 300]);
+    const name = within(cardNamed("Spell")).getAllByText("Spell").at(-1) as HTMLElement;
+    expect(name.style.fontSize).not.toBe("");
+    expect(name.className).not.toContain("pointer-events-none");
+    expect(name.closest("[data-grip]")).toBe(name);
+    await fireEvent.pointerDown(name);
+    await isSelected("Spell");
+    await fireEvent.dblClick(within(cardNamed("Start")).getAllByText("Start").at(-1) as Element);
+    await screen.findByRole("heading", { name: "Start" });
+  });
+});
+
+describe("a category's card", () => {
+  const inner = { ...at(cardOf(8, "Inner"), 380, 0), kind: "category" as const, trigger: null };
+  const showInner = () =>
+    showCards(
+      {
+        cards: ({ category }: { category: number }) =>
+          answered(category === 1 ? [at(start, 0, 0), { ...inner, count: 2 }] : []),
+      },
+      { items: [...items, itemOf(8, 1, "category", "Inner")] },
+    );
+
+  it("leaves the grid that it is on with a press, and is what the keys act on", async () => {
+    const { map, command } = await showInner();
+    await press(titleOf("Inner"), 0, [700, 30]);
+    await isSelected("Inner");
+    expect(map.asked("cards").at(-1)).toEqual({ category: 1 });
+    expect(command("deleteObject").ready?.()).toBe(true);
+    command("rename").run();
+    const box = await screen.findByRole("textbox", { name: "Name" });
+    expect(cardNamed("Inner").contains(box)).toBe(true);
+  });
+
+  it("leaves it with its menu too, and shows its own once it is opened", async () => {
+    const { map } = await showInner();
+    await fireEvent.contextMenu(titleOf("Inner"));
+    await screen.findByRole("menuitem", { name: /^Rename/ });
+    cardNamed("Start");
+    for (let times = 0; times < 2; times++) await press(titleOf("Inner"), 0, [700, 30]);
+    await send("dblClick", titleOf("Inner"), {});
+    await waitFor(() => expect(map.asked("cards").at(-1)).toEqual({ category: 8 }));
+  });
+
+  it("is selected again when back goes to the grid that it is on", async () => {
+    const { map } = await showInner();
+    const visit = vi.spyOn(map.shell, "visit");
+    await press(titleOf("Inner"), 0, [700, 30]);
+    const place = visit.mock.calls.at(-1)?.[0] as Place;
+    expect(place.name()).toBe("Setup");
+    void place.show();
+    await aMoment();
+    cardNamed("Inner");
+    await isSelected("Inner");
   });
 });
 

@@ -100,7 +100,7 @@ public sealed record SetLightPointArgs(
 /// <param name="Kind">Which light.</param>
 /// <param name="Lamp">Which of its lamps, by its place.</param>
 /// <param name="Quality">Which of the lamp's values.</param>
-/// <param name="Point">Which of its points, by its place. The first one of the day stays.</param>
+/// <param name="Point">Which of its points, by its place. The one at midnight stays.</param>
 public sealed record RemoveLightPointArgs(LightKind Kind, int Lamp, LightQuality Quality, int Point) : LightPlace(Kind, Lamp, Quality);
 
 /// <summary>What <c>light.holdValue</c> takes: a value that is the same all day from now on.</summary>

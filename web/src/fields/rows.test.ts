@@ -190,6 +190,14 @@ describe("a button's place on the command card", () => {
     expect(buttonOf(y, [x, y, off])).toEqual({ x, y });
   });
 
+  it("is found whatever the language of the game", () => {
+    for (const button of ["ubp", "abp", "arp", "aub", "gbp"]) {
+      const across = fieldOf({ id: `${button}x`, label: "Position du bouton (X)" });
+      const down = fieldOf({ id: `${button}y`, label: "Position du bouton (Y)" });
+      expect(buttonOf(down, [across, down])).toEqual({ x: across, y: down });
+    }
+  });
+
   it("is none for another field, or without the other half", () => {
     expect(buttonOf(life, [life, x, y])).toBeNull();
     expect(buttonOf(off, [x, y, off])).toBeNull();

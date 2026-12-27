@@ -6,6 +6,7 @@ import { MapView } from "../mapView/index.ts";
 import { DrawnMap, noon, type Wanted } from "./drawnMap.svelte.ts";
 
 const path = "C:\\Maps\\Sample";
+const id = 1;
 const messages = part("terrain");
 let core: FakeCore;
 let state: MapState;
@@ -33,7 +34,14 @@ beforeEach(async () => {
 
 /** Shows the map as it stands now, as a page does each time the core tells of a change. */
 const show = (more: Partial<Wanted> = {}) =>
-  drawn.show({ map: { info, state }, mode: "de", hour: noon, pathing: false, files: [], ...more });
+  drawn.show({
+    map: { id, info, state },
+    mode: "de",
+    hour: noon,
+    pathing: false,
+    files: [],
+    ...more,
+  });
 const asked = (command: string) => core.names.filter((name) => name === command).length;
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -51,7 +59,7 @@ describe("the map drawn", () => {
     show();
     expect(drawn.ready).toBe(false);
     await vi.waitFor(() => expect(drawn.ready).toBe(true));
-    expect(view.map).toBe(path);
+    expect(view.map).toBe(String(id));
     const things = drawn.things.size;
     expect(view.groundAt(0, 0)).toBe(0);
 
@@ -111,7 +119,7 @@ describe("the map drawn", () => {
     show();
     await vi.waitFor(() => expect(drawn.ready).toBe(true));
     show({ mode: "sd" });
-    expect([drawn.ready, view.map]).toEqual([false, path]);
+    expect([drawn.ready, view.map]).toEqual([false, String(id)]);
     drawn.show(null);
     expect(view.map).toBe("");
     await quiet();
@@ -153,9 +161,9 @@ describe("the map drawn", () => {
     expect(drawn.ready).toBe(false);
     await ready();
     expect(shows.mock.calls.map(([map, , , , again]) => [map, again])).toEqual([
-      [path, true],
-      [path, false],
-      [path, true],
+      [String(id), true],
+      [String(id), false],
+      [String(id), true],
     ]);
   });
 

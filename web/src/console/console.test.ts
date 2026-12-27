@@ -4,7 +4,7 @@ import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { connect } from "../bridge/index.ts";
-import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
+import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import type { OpenMap, Shell } from "../controls/index.ts";
 import { settings, themeWith } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
@@ -120,7 +120,8 @@ function show(answers: Answers = {}, folder: Parameters<typeof useFolder>[0] = {
   };
   /** Opens a map, or reads the one that is open again. */
   const openMap = (path: string) => {
-    map.set("open", { info: mapAt(path), state: { dirty: false } as OpenMap["state"] });
+    const state = { dirty: false } as OpenMap["state"];
+    map.set("open", { id: idOf(path), info: mapAt(path), state });
     flushSync();
   };
   const toggle = () => run("terminal");

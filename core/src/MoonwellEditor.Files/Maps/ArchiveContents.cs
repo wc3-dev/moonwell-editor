@@ -12,6 +12,7 @@ namespace MoonwellEditor.Files;
 /// The locales other than the neutral one that files are under, by the hash of their names. A save writes a file under the neutral locale,
 /// so it would add a second copy beside that one.
 /// </param>
+/// <param name="Several">The hashes of the names that more than one file has, each under another locale.</param>
 /// <param name="Hashed">The name hashes of the archive's entries: a file with none is not looked for.</param>
 internal sealed record ArchiveContents(
     string Stamp,
@@ -20,17 +21,24 @@ internal sealed record ArchiveContents(
     int Unnamed,
     Dictionary<string, byte[]?> Files,
     Dictionary<ulong, string> Localized,
+    HashSet<ulong> Several,
     HashSet<ulong> Hashed)
 {
     /// <summary>Why a file may not be written; null when it may.</summary>
     public string? ProblemOf(string name) =>
-        Localized.Count > 0 && Localized.TryGetValue(MpqHash.GetHashedFileName(name), out var locales)
+        Localized.Count > 0 && MissingFiles.HashOf(name) is { } hash && Localized.TryGetValue(hash, out var locales)
             ? Texts.Get("archive.locale", ("name", name), ("locales", locales))
             : null;
 
+    /// <summary>Whether the archive has more than one file by a name.</summary>
+    public bool HasSeveral(string name) => Several.Count > 0 && MissingFiles.HashOf(name) is { } hash && Several.Contains(hash);
+
     /// <summary>Reads the archive at <paramref name="path"/>, and the bytes of the files named.</summary>
+    /// <param name="path">The archive.</param>
+    /// <param name="names">The names of the files.</param>
+    /// <param name="withoutDamaged">Whether a file that cannot be unpacked is left out, in place of an error for all of them.</param>
     /// <exception cref="MapArchiveException">It cannot be read, or several of its names share one file's data.</exception>
-    public static ArchiveContents Load(string path, IReadOnlyCollection<string> names)
+    public static ArchiveContents Load(string path, IReadOnlyCollection<string> names, bool withoutDamaged = false)
     {
         // Taken first, so a change made while reading is seen later.
         var stamp = MapFolder.StampOf(path);
@@ -42,12 +50,20 @@ internal sealed record ArchiveContents(
             var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
             foreach (var name in names)
             {
-                files[name] = archive.ReadFile(name);
+                try
+                {
+                    files[name] = archive.ReadFile(name);
+                }
+                catch (InvalidDataException) when (withoutDamaged)
+                {
+                }
             }
 
             var (sizes, unnamed) = SizesIn(archive.Mpq);
-            var hashed = archive.Mpq.EnumerateHashes().Select(hash => hash.Name).ToHashSet();
-            return new ArchiveContents(stamp, archive.ReadPreArchive(), sizes, unnamed, files, LocalizedIn(archive.Mpq), hashed);
+            var hashes = archive.Mpq.EnumerateHashes().Select(hash => hash.Name).ToList();
+            var several = hashes.GroupBy(hash => hash).Where(name => name.Count() > 1).Select(name => name.Key).ToHashSet();
+            return new ArchiveContents(
+                stamp, archive.ReadPreArchive(), sizes, unnamed, files, LocalizedIn(archive.Mpq), several, [.. hashes]);
         }
         catch (Exception e) when (e is not MapArchiveException)
         {
@@ -81,18 +97,25 @@ internal sealed record ArchiveContents(
         }
     }
 
-    // The sizes of the files that have a name, and how many have none.
+    // The sizes of the files that have a name, and how many have none. Of several by one name it is the neutral locale's, which is read.
     private static (Dictionary<string, long> Sizes, int Unnamed) SizesIn(MpqArchive archive)
     {
         var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var unnamed = 0;
+
+        // Nothing finds a block that no entry of the hash table points at, and a save drops it: that is no file.
+        var found = archive.EnumerateHashes().Select(hash => hash.BlockIndex).ToHashSet();
+        var neutral = archive.EnumerateHashes().Where(hash => hash.Locale == MpqLocale.Neutral).Select(hash => hash.BlockIndex).ToHashSet();
         for (var i = 0; i < archive.Count; i++)
         {
             if (archive[i].FileName is { } name)
             {
-                sizes[name] = archive[i].FileSize;
+                if (neutral.Contains((uint)i) || !sizes.ContainsKey(name))
+                {
+                    sizes[name] = archive[i].FileSize;
+                }
             }
-            else if (archive[i].Flags.HasFlag(MpqFileFlags.Exists))
+            else if (archive[i].Flags.HasFlag(MpqFileFlags.Exists) && found.Contains((uint)i))
             {
                 unnamed++;
             }

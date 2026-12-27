@@ -14,7 +14,7 @@ public sealed record AiEntryView(string Id, string Name, AiRace Race, bool InMap
 /// <summary>The script of an AI in the map, which a trigger starts.</summary>
 /// <param name="Path">Its path in the map: that of the AI, but for the extension.</param>
 /// <param name="State">Whether it is the one made of the AI.</param>
-/// <param name="Problem">Why none can be made of the AI as it is now; null when one can.</param>
+/// <param name="Problem">Why the AI as it is now can have none; null when it can.</param>
 public sealed record AiScriptView(string Path, AiScriptState State, string? Problem);
 
 /// <summary>What the script of an AI is.</summary>
@@ -26,10 +26,10 @@ public enum AiScriptState
     /// <summary>The one made of the AI as it is now. It follows every edit.</summary>
     Made,
 
-    /// <summary>One from before, as none can be made of the AI as it is now.</summary>
+    /// <summary>One that was made of the AI before, as none can be made of it as it is now. It follows once one can.</summary>
     Old,
 
-    /// <summary>Another one than is made of the AI. Edits leave it as it is.</summary>
+    /// <summary>Another one than is made of the AI, or one that nobody knows where it is from. Edits leave it as it is.</summary>
     Other,
 }
 
@@ -92,7 +92,7 @@ public sealed record AiWhenView(int Condition, FunctionView? Asks);
 
 /// <summary>A hero.</summary>
 /// <param name="Code">Its type; empty for none.</param>
-/// <param name="Abilities">The abilities it can learn, for the page to choose from; the last is its ultimate.</param>
+/// <param name="Abilities">The abilities it can learn, for the page to choose from; its ultimate comes last.</param>
 /// <param name="Skills">
 /// What it learns at each level when it is the first hero trained, the second and the third.
 /// </param>

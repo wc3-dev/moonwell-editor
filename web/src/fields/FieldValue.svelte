@@ -11,6 +11,7 @@ import { boxLook } from "./looks.ts";
 import NumberBox from "./NumberBox.svelte";
 import ObjectsBox from "./ObjectsBox.svelte";
 import type { FieldPanel } from "./panel.svelte.ts";
+import { refusals } from "./refusals.svelte.ts";
 import Switch from "./Switch.svelte";
 import TextBox from "./TextBox.svelte";
 import { entryOf } from "./values.ts";
@@ -39,13 +40,15 @@ const look = $derived(
   }),
 );
 
+const refused = refusals(() => panel);
+
 /** Sends a value. True once the field has it. */
 async function set(value: string): Promise<boolean> {
-  problem = (await panel.set([{ field, value }])) ?? "";
+  problem = refused((await panel.set([{ field, value }])) ?? "");
   return problem === "";
 }
 const dropped = () => {
-  problem = "";
+  problem = refused("");
 };
 
 // Another value, such as an undo's, is not the one that was refused.

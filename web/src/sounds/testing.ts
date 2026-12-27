@@ -9,7 +9,7 @@ import {
   type SoundView,
   type TriggerUses,
 } from "../bridge/index.ts";
-import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
+import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import type { Command, OpenMap, Place, Shell } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { plainOf } from "./files.ts";
@@ -91,12 +91,16 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
   let version = 1;
   const imported = ["war3mapImported\\tone.wav", "war3mapImported\\note.txt"];
   const map = new SvelteMap<"open", OpenMap>();
-  const open = (path = "A") => {
+  const open = (path = "A", again = false) => {
     const part = { version, changes: 0 };
     const parts = { sounds: part, triggers: part, imports: part };
     const state = { dirty: false, canUndo: false, canRedo: false, parts };
     const info = map.get("open")?.info;
-    map.set("open", { info: info?.path === path ? info : mapAt(path), state });
+    map.set("open", {
+      id: idOf(path),
+      info: info?.path === path && !again ? info : mapAt(path),
+      state,
+    });
   };
   const change = (next: SoundView[]) => {
     list = next;
@@ -172,15 +176,16 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     get map() {
       return map.get("open") ?? null;
     },
+    opening: false,
     problems: [],
     warnings: [],
     facts: [],
     say: (text) => said.push(text),
     keyOf: (command) => ({ undo: "Ctrl Z" })[command] ?? "",
+    hasKey: () => false,
     visit: (place) => visited.push(place),
     show: () => {},
     unfold: () => {},
-    pick: null,
     showObject: null,
     usedBy: {
       find: async (names) => {
@@ -192,6 +197,7 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
       },
       show: (trigger) => shownTriggers.push(trigger),
     },
+    mapBeside: null,
     importer: {
       bring: async (extensions) => {
         brought.push(extensions);

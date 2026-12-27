@@ -1,5 +1,7 @@
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.TerrainRules;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
 
 namespace MoonwellEditor.Terrain;
 
@@ -59,6 +61,18 @@ public sealed record TerrainChanges(
                     changed.Add(each);
                 }
             }
+        }
+
+        // What walks and swims does the one or the other by the pathing that it stands on.
+        if (state.Ground is { Cells: not null } swum && steps.SelectMany(step => step.Cells.Keys).ToHashSet() is { Count: > 0 } cells)
+        {
+            var looks = state.LooksIn(mode);
+            changed.UnionWith(
+                from each in state.Things.All
+                where each.Value is UnitData && looks.Find(ObjectKind.Unit, each.Value.TypeId.ToRawcode())?.Text("umvt") == "amph"
+                let at = placed.Of(each.Key, each.Value)
+                where swum.CellAt(at.X, at.Y) is { } cell && cells.Contains(cell)
+                select each.Key);
         }
 
         var things = changed.Order().Select(each => (Number: each, Thing: state.Things.Find(each))).ToList();

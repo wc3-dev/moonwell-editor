@@ -34,6 +34,8 @@ export type Batch = {
   cliff: boolean;
   /** What the copies do: stand, in the animation with some words beside, or lie dead. */
   pose: Pose;
+  /** The name of the animation that the pose is the number of, by which another file's is found. */
+  animation?: string | undefined;
   /** Whether Classic's model is drawn whatever the mode (see models.ts). */
   classic: boolean;
   /** What the copies are, for the view's layers; null for the terrain's own, cliffs and shore. */
@@ -130,19 +132,19 @@ export function cliffBatches(
     write(floats, at, matrix, 0xffffff, shade, at);
   };
   const before = byKey(old);
-  // By type and then by model: a key for every piece would take longer than all the rest.
-  const types = new Map<number, Map<string, CliffPiece[]>>();
+  // By texture, which several types can have, and then by model: a key for every piece would take longer than all the rest.
+  const textures = new Map<string, Map<string, CliffPiece[]>>();
   for (const piece of scene.cliffs) {
-    const models = types.get(piece.cliffType) ?? new Map<string, CliffPiece[]>();
-    types.set(piece.cliffType, models);
+    const texture = scene.cliffTextures[piece.cliffType] ?? "";
+    const models = textures.get(texture) ?? new Map<string, CliffPiece[]>();
+    textures.set(texture, models);
     const group = models.get(piece.model);
     if (group) group.push(piece);
     else models.set(piece.model, [piece]);
   }
-  return [...types].flatMap(([type, models]) =>
+  return [...textures].flatMap(([texture, models]) =>
     [...models].map(([model, group]): Batch => {
-      const texture = scene.cliffTextures[type] ?? null;
-      const key = `cliff|${model}|${texture ?? ""}`;
+      const key = `cliff|${model}|${texture}`;
       const had = before.get(key);
       const pieces = settled(had?.pieces ?? [], group);
       if (had && sameList(had.pieces, pieces)) return had;
@@ -307,12 +309,16 @@ export function thingBatches(
   });
 }
 
-/** A model by itself, standing in the middle, in a team's colour: `texture` is what its replaceable texture takes. */
+/**
+ * A model by itself, standing in the middle, in a team's colour: `texture` is what its replaceable texture takes, and `animation`
+ * the name of the one that the pose is the number of.
+ */
 export function singleBatch(
   model: string,
   texture: string | null,
   pose: Pose,
   team: [number, number, number],
+  animation?: string,
 ): Batch {
   const instances = new Float32Array(instanceFloats);
   // The first number, with which the animation starts at its beginning.
@@ -323,6 +329,7 @@ export function singleBatch(
     texture,
     cliff: false,
     pose,
+    animation,
     classic: false,
     kind: null,
     instances,
@@ -344,13 +351,15 @@ export function linkedBatch(batch: Batch, { path, matrix }: ModelLink): Batch {
     mat4.multiply(own, own, matrix);
   }
   const { pose: own } = batch;
-  const pose = own === "death" ? "still" : typeof own === "number" ? [] : own;
+  const chosen = typeof own === "number" || (typeof own === "object" && "name" in own);
+  const pose = own === "death" ? "still" : chosen ? [] : own;
   return { ...batch, key: `${batch.key}|${path}`, model: path, pose, instances };
 }
 
-/** A batch as Classic draws it, whatever the mode. */
-export const classicBatch = (batch: Batch): Batch => ({
-  ...batch,
-  key: `${batch.key}|classic`,
-  classic: true,
-});
+/** A batch as Classic draws it, whatever the mode. An animation's number is another one's in Classic's file, but its name is not. */
+export function classicBatch(batch: Batch): Batch {
+  const { key, pose: own, animation } = batch;
+  const named = animation === undefined ? [] : { name: animation };
+  const pose = typeof own === "number" ? named : own;
+  return { ...batch, key: `${key}|classic`, pose, classic: true };
+}

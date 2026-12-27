@@ -15,11 +15,12 @@ public sealed partial class ObjectsPart : IMapPart
     private readonly GameData _game;
     private readonly Dictionary<ObjectKind, KindFiles> _kinds = [];
 
-    // True when the map has an object file War3Net cannot read, so what it refers to is not known.
-    private readonly bool _unreadable;
+    // The object files that War3Net cannot read, so what is in them is not known.
+    private readonly List<(ObjectKind Kind, string File)> _unreadable = [];
 
     // The tables the map's game data option reads: the balance set its values come from (null for the base tables) and the
-    // one that decides which standard objects exist.
+    // one that decides which standard objects exist. A melee map of The Frozen Throne, the one with those two different, has the
+    // values of the base tables, but some texts of its own.
     private readonly string? _valueSet;
     private readonly string _objectSet;
 
@@ -38,14 +39,19 @@ public sealed partial class ObjectsPart : IMapPart
     {
         _map = map;
         _game = game;
-        _valueSet = map.Options is { Values: not "base" } options ? options.Values : null;
+        _valueSet = map.Options switch
+        {
+            { Values: "base", Objects: not "base" } => StandardObject.MeleeFrozenThrone,
+            { Values: not "base" } options => options.Values,
+            _ => null,
+        };
         _objectSet = map.Options?.Objects ?? "base";
         var problems = new List<string>();
         foreach (var kind in Enum.GetValues<ObjectKind>())
         {
             var ofKind = new List<string>();
-            var main = ReadFile(kind, false, ofKind, read, ref _unreadable);
-            var skin = ReadFile(kind, true, ofKind, read, ref _unreadable);
+            var main = ReadFile(kind, false, ofKind, read);
+            var skin = ReadFile(kind, true, ofKind, read);
             problems.AddRange(ofKind);
             _kinds[kind] = new KindFiles(kind, main, skin, ofKind.Count == 0 ? null : string.Join(" ", ofKind));
         }
@@ -64,6 +70,9 @@ public sealed partial class ObjectsPart : IMapPart
     /// </summary>
     public IReadOnlyList<string> Problems { get; }
 
+    /// <summary>The names of a kind's files that cannot be read: what the map has changed in its objects is not known then.</summary>
+    public IEnumerable<string> Unreadable(ObjectKind kind) => _unreadable.Where(each => each.Kind == kind).Select(each => each.File);
+
     /// <summary>
     /// How many objects differ from the map as it was opened or last saved: a custom object that is new, deleted or has other
     /// modifications, and a standard object whose modifications are other. A <c>TRIGSTR_n</c> text counts by the text it
@@ -81,7 +90,7 @@ public sealed partial class ObjectsPart : IMapPart
 
     /// <summary>
     /// Puts each kind's files. A read-only kind's are never written: what is in memory may not be what they hold. A file with
-    /// no records is written only over one the map has.
+    /// no records, or only with empty ones of objects that the map had before, is written only over one the map has.
     /// </summary>
     public void Write(SaveFiles save)
     {
@@ -96,7 +105,7 @@ public sealed partial class ObjectsPart : IMapPart
             {
                 var name = KindFiles.NameOf(kind, skin);
                 var file = files.File(skin) ?? ObjectFile.Empty(kind);
-                if (file.Original.Count + file.Custom.Count > 0 || save.Before(name) != null)
+                if (file.Original.Count > 0 || file.Custom.Any(entry => IsNews(kind, entry)) || save.Before(name) != null)
                 {
                     save.Put(name, file.ToBytes());
                 }
@@ -106,7 +115,8 @@ public sealed partial class ObjectsPart : IMapPart
 
     /// <summary>
     /// The kind's tree: the map's custom objects first, under Custom in the folders World Editor files them in and in its
-    /// order (see <see cref="Folders.AsFiled"/>), then every standard object in World Editor's folder order.
+    /// order (see <see cref="Folders.AsFiled"/>), then every standard object in World Editor's folder order. One whose id a custom
+    /// object has too is left out, as <see cref="Object"/> gives the custom one for it.
     /// </summary>
     public IReadOnlyList<TreeEntry> Tree(ObjectKind kind)
     {
@@ -117,7 +127,7 @@ public sealed partial class ObjectsPart : IMapPart
         var customs = files.Customs()
             .Select(custom =>
             {
-                var standard = data.Object(custom.BaseId);
+                var standard = StandardOf(kind, custom.BaseId);
                 var filed = Folders.AsFiled(
                     kind,
                     custom.Id,
@@ -143,7 +153,7 @@ public sealed partial class ObjectsPart : IMapPart
         }
 
         var originals = files.Originals().ToDictionary(original => original.Id, StringComparer.Ordinal);
-        foreach (var standard in Folders.Sorted(kind, data.Objects.Where(Exists)))
+        foreach (var standard in Folders.Sorted(kind, data.Objects.Where(each => Exists(each) && !customs.ContainsKey(each.Id)).Select(resolver.InSet)))
         {
             var changes = originals.GetValueOrDefault(standard.Id);
             tree.Add(new TreeEntry(
@@ -170,8 +180,30 @@ public sealed partial class ObjectsPart : IMapPart
 
     /// <summary>An object as <see cref="Object"/> gives it; null when the kind has no such object.</summary>
     public ObjectView? Find(ObjectKind kind, string id) => Seek(kind, id) is var (found, standard)
-        ? ResolverOf(kind).View(id, standard, found, _kinds[kind].ReadOnly(found))
+        ? ResolverOf(kind).View(
+            id, standard, found, _kinds[kind].ReadOnly(found), found is { Custom: true } ? _kinds[kind].OriginalOf(found.BaseId) : null)
         : null;
+
+    /// <summary>
+    /// An object's name with World Editor's suffix, by which those of one name are told apart: Arthas (Evil). Null when the kind has no
+    /// such object.
+    /// </summary>
+    public string? NameOf(ObjectKind kind, string id)
+    {
+        if (Seek(kind, id) is not var (found, standard))
+        {
+            return null;
+        }
+
+        return NameOf(kind, id, standard, found);
+    }
+
+    /// <summary>
+    /// The same of a standard object as the game has it, whatever the map changes of it. An object that is based on it and has no name
+    /// of its own has this one.
+    /// </summary>
+    public string? StandardNameOf(ObjectKind kind, string id) =>
+        StandardOf(kind, id) is { } standard ? NameOf(kind, id, standard, null) : null;
 
     /// <summary>The standard object that a custom object of the map is based on; <paramref name="id"/> itself for any other.</summary>
     public string BaseOf(ObjectKind kind, string id) => _kinds[kind].Find(id) is { Custom: true } found ? found.BaseId : id;
@@ -185,7 +217,21 @@ public sealed partial class ObjectsPart : IMapPart
     // World Editor does not list an object the option's tables leave out (the High Elf Archmage under Reign of Chaos).
     private bool Exists(StandardObject standard) => standard.MissingFrom?.Contains(_objectSet) != true;
 
+    // Whether a file that the map does not have is needed for a custom object's record in it: one that says something, or that of a
+    // new object, which World Editor has in both files.
+    private bool IsNews(ObjectKind kind, ObjectEntry custom) => custom.Mods.Count > 0 || !_saved.ContainsKey(CustomKey(kind, custom.Id));
+
+    // A standard object as the map's balance set names it.
+    private StandardObject? StandardOf(ObjectKind kind, string id) =>
+        _game.Kind(kind).Object(id) is { } standard ? ResolverOf(kind).InSet(standard) : null;
+
     private Resolver ResolverOf(ObjectKind kind) => new(kind, _game, _map.Strings, _valueSet);
+
+    private string NameOf(ObjectKind kind, string id, StandardObject? standard, MapObject? changes)
+    {
+        var resolver = ResolverOf(kind);
+        return $"{resolver.Name(standard, changes, id)} {resolver.Suffix(standard, changes)}".TrimEnd();
+    }
 
     // The map's records of an object and its standard object: a custom object's base, which is null when the game has no
     // object of that id. Refused when the kind has no such object.
@@ -196,7 +242,7 @@ public sealed partial class ObjectsPart : IMapPart
     {
         var data = _game.Kind(kind);
         var found = _kinds[kind].Find(id);
-        var standard = data.Object(found is { Custom: true } ? found.BaseId : id);
+        var standard = StandardOf(kind, found is { Custom: true } ? found.BaseId : id);
         return standard != null || found is { Custom: true }
             ? (found, standard == null ? null : data.ByOwnId(standard, id))
             : null;
@@ -211,8 +257,7 @@ public sealed partial class ObjectsPart : IMapPart
         ObjectKind kind,
         bool skin,
         List<string> problems,
-        Func<ObjectKind, byte[], string, ObjectFile> read,
-        ref bool unreadable)
+        Func<ObjectKind, byte[], string, ObjectFile> read)
     {
         var name = KindFiles.NameOf(kind, skin);
         ObjectFile? file = null;
@@ -226,7 +271,10 @@ public sealed partial class ObjectsPart : IMapPart
             {
                 problems.Add(e.Message);
                 file = e.Parsed;
-                unreadable |= file == null;
+                if (file == null)
+                {
+                    _unreadable.Add((kind, name));
+                }
             }
         }
 

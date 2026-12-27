@@ -13,11 +13,11 @@ public sealed class GroundToolsTests
     [InlineData(BrushShape.Square, 2, 9)]
     [InlineData(BrushShape.Square, 3, 25)]
     [InlineData(BrushShape.Square, 5, 81)]
-    [InlineData(BrushShape.Circle, 1, 1)]
-    [InlineData(BrushShape.Circle, 2, 5)]
-    [InlineData(BrushShape.Circle, 3, 13)]
-    [InlineData(BrushShape.Circle, 5, 49)]
-    [InlineData(BrushShape.Circle, 8, 149)]
+    [InlineData(BrushShape.WorldEditorCircle, 1, 1)]
+    [InlineData(BrushShape.WorldEditorCircle, 2, 5)]
+    [InlineData(BrushShape.WorldEditorCircle, 3, 13)]
+    [InlineData(BrushShape.WorldEditorCircle, 5, 49)]
+    [InlineData(BrushShape.WorldEditorCircle, 8, 149)]
     public void A_brush_covers_World_Editors_corners(BrushShape shape, int size, int corners)
     {
         var terrain = Grids.Flat(21, 21);
@@ -27,6 +27,30 @@ public sealed class GroundToolsTests
         Assert.Equal(corners, covered.Count);
         var middle = covered.MaxBy(c => c.Weight);
         Assert.Equal((10, 10), (middle.Column, middle.Row));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 9)]
+    [InlineData(3, 21)]
+    [InlineData(5, 69)]
+    [InlineData(8, 177)]
+    public void A_round_brush_covers_a_true_circle_and_raises_all_of_it(int size, int corners)
+    {
+        var terrain = Grids.Flat(21, 21);
+        var brush = new Brush(BrushShape.Circle, size, 1);
+
+        var covered = GroundTools.Covered(terrain, 10 * 128f, 10 * 128f, brush).ToList();
+        Use(terrain, GroundTool.Raise, 10 * 128f, 10 * 128f, brush, Start);
+
+        Assert.Equal(corners, covered.Count);
+        Assert.All(covered, corner => Assert.True(float.Hypot(corner.Column - 10, corner.Row - 10) <= size - 0.5f));
+        Assert.Equal(corners, terrain.TerrainTiles.Count(corner => corner.Height > 0));
+
+        // The middle goes as high as with World Editor's brush of that size.
+        var other = Grids.Flat(21, 21);
+        Use(other, GroundTool.Raise, 10 * 128f, 10 * 128f, brush with { Shape = BrushShape.WorldEditorCircle }, Start);
+        Assert.Equal(Steps(other, 10, 10), Steps(terrain, 10, 10));
     }
 
     [Fact]
@@ -49,7 +73,7 @@ public sealed class GroundToolsTests
     [InlineData(GroundTool.Lower, 5, new[] { -128, -119, -91, -49, 0 })]
     public void A_raise_and_a_lower_go_as_far_as_World_Editors(GroundTool tool, int size, int[] heights)
     {
-        foreach (var shape in new[] { BrushShape.Circle, BrushShape.Square })
+        foreach (var shape in new[] { BrushShape.WorldEditorCircle, BrushShape.Square })
         {
             var terrain = Grids.Flat(21, 21);
 
@@ -64,7 +88,7 @@ public sealed class GroundToolsTests
     public void A_raise_rounds_each_time_and_goes_by_the_strength()
     {
         var terrain = Grids.Flat(7, 7);
-        var brush = new Brush(BrushShape.Circle, 3, 1);
+        var brush = new Brush(BrushShape.WorldEditorCircle, 3, 1);
 
         Use(terrain, GroundTool.Raise, 3 * 128f, 3 * 128f, brush, Start);
         Use(terrain, GroundTool.Raise, 3 * 128f, 3 * 128f, brush, Start);
@@ -82,9 +106,9 @@ public sealed class GroundToolsTests
     public void Smooth_and_roughen_change_a_hill_as_much_as_World_Editors(GroundTool tool, int size, int[] heights)
     {
         var terrain = Grids.Flat(13, 13);
-        Use(terrain, GroundTool.Raise, 6 * 128f, 6 * 128f, new Brush(BrushShape.Circle, 5, 1), Start);
+        Use(terrain, GroundTool.Raise, 6 * 128f, 6 * 128f, new Brush(BrushShape.WorldEditorCircle, 5, 1), Start);
 
-        Use(terrain, tool, 6 * 128f, 6 * 128f, new Brush(BrushShape.Circle, size, 1), Start);
+        Use(terrain, tool, 6 * 128f, 6 * 128f, new Brush(BrushShape.WorldEditorCircle, size, 1), Start);
 
         Assert.Equal(heights.Select(height => (float)height), heights.Select((_, right) => Steps(terrain, 6 + right, 6)));
     }
@@ -168,6 +192,73 @@ public sealed class GroundToolsTests
         Assert.Equal(166.4f, grid.Water(2, 2)!.Value - grid.Ground(2, 2), 2);
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void The_water_of_a_lake_is_level_as_far_as_its_shore(int level)
+    {
+        var terrain = Grids.Flat(13, 13);
+        terrain.TerrainTiles.ForEach(corner => corner.CliffLevel = level);
+
+        Use(terrain, GroundTool.ShallowWater, 6 * 128f, 6 * 128f, new Brush(BrushShape.Square, 3, 1), new StrokeStart(-1, 0, level, 0));
+
+        var grid = TerrainGrid.From(terrain, -89.6f);
+        Assert.Equal(grid.Surface(6, 6)!.Value, grid.Surface(3, 6)!.Value, 2); // the middle, and the dry corner beside the lake
+        Assert.Equal(0, terrain.At(2, 6).WaterHeight); // no water is drawn there
+    }
+
+    // A lake in land of level 3 beside a plateau of level 4, whose water stands against the cliff.
+    [Fact]
+    public void In_water_a_stroke_goes_by_the_land_that_the_water_was_made_in()
+    {
+        var terrain = Grids.Flat(13, 13);
+        foreach (var index in Enumerable.Range(0, 13 * 13))
+        {
+            terrain.TerrainTiles[index].CliffLevel = index % 13 > 6 ? 4 : 3;
+            terrain.TerrainTiles[index].Height = 0.25f;
+        }
+
+        Use(terrain, GroundTool.ShallowWater, 4 * 128f, 6 * 128f, new Brush(BrushShape.Square, 3, 1), new StrokeStart(-1, 0.25f, 3, 0));
+        terrain.At(6, 6).Height = -0.9f;
+
+        var start = GroundTools.StartAt(terrain, TerrainGrid.From(terrain, -89.6f), (6 * 13) + 6);
+
+        Assert.Equal((3, 1.25f), (start.Level, start.Water));
+        Assert.Null(GroundTools.StartAt(terrain, TerrainGrid.From(terrain, -89.6f), (6 * 13) + 7).Water);
+    }
+
+    [Fact]
+    public void In_a_map_of_water_alone_a_stroke_goes_by_the_waters_height()
+    {
+        // As a new map of level 3 with shallow water, and uneven ground.
+        var terrain = Grids.Flat(5, 5);
+        terrain.TerrainTiles.ForEach(corner => (corner.CliffLevel, corner.IsWater, corner.WaterHeight, corner.Height) = (3, true, 2, 0.1f));
+        terrain.At(2, 2).Height = -0.7f;
+
+        var start = GroundTools.StartAt(terrain, TerrainGrid.From(terrain, -89.6f), 12);
+
+        Assert.Equal((4, 2f), (start.Level, start.Water));
+    }
+
+    [Theory]
+    [InlineData(2, 0)] // flat ground, where no ramp can be
+    [InlineData(3, 3)] // the edge of a cliff
+    public void The_ramp_tool_paints_only_where_it_makes_a_ramp(int level, int corners)
+    {
+        var terrain = Grids.Flat(21, 21);
+        foreach (var index in Enumerable.Range(0, 21 * 21).Where(index => index / 21 > 10))
+        {
+            terrain.TerrainTiles[index].CliffLevel = level;
+        }
+
+        Use(terrain, GroundTool.Ramp, 10.4f * 128f, 10.4f * 128f, new Brush(BrushShape.Circle, 3, 1), Start with { Texture = 1 });
+
+        Assert.Equal(corners, terrain.TerrainTiles.Count(corner => corner.Texture == 1));
+        Assert.All(terrain.TerrainTiles, corner => Assert.Equal(corner.IsRamp, corner.Texture == 1));
+    }
+
     // Cliffs World Editor 3.0.1 had a click of its ramp tool on, 2026-12-26: a level a corner, then R where the ramp is. The mouse is
     // so many columns and rows from the lower left corner.
     [Theory]
@@ -195,7 +286,7 @@ public sealed class GroundToolsTests
         }
 
         // The brush's size and shape make no difference to it.
-        foreach (var brush in new Brush[] { new(BrushShape.Circle, 1, 1), new(BrushShape.Square, 3, 1), new(BrushShape.Circle, 8, 1) })
+        foreach (var brush in new Brush[] { new(BrushShape.WorldEditorCircle, 1, 1), new(BrushShape.Square, 3, 1), new(BrushShape.WorldEditorCircle, 8, 1) })
         {
             terrain.TerrainTiles.ForEach(corner => corner.IsRamp = false);
 
@@ -242,7 +333,7 @@ public sealed class GroundToolsTests
         }
 
         // By its inner corners, a little toward the cliff from each.
-        var brush = new Brush(BrushShape.Circle, 1, 1);
+        var brush = new Brush(BrushShape.WorldEditorCircle, 1, 1);
         foreach (var (cell, line) in new[] { (8, 13), (9, 12), (10, 11), (11, 10) })
         {
             Use(terrain, GroundTool.Ramp, (19 + cell - 0.2f) * 128f, (39 - line + 0.2f) * 128f, brush, Start);
@@ -286,7 +377,7 @@ public sealed class GroundToolsTests
     public void Blight_has_rough_dirt_under_it_and_here_and_there_two_corners_off()
     {
         var terrain = Grids.Flat(81, 81);
-        var brush = new Brush(BrushShape.Circle, 1, 1);
+        var brush = new Brush(BrushShape.WorldEditorCircle, 1, 1);
         for (var at = 0; at < 100; at++)
         {
             Use(terrain, GroundTool.Blight, (4 + (at % 10 * 8)) * 128f, (4 + (at / 10 * 8)) * 128f, brush, Start with { BlightTile = 1 });

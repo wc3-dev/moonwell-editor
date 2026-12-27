@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using War3Net.Build.Widget;
 
@@ -11,13 +12,20 @@ internal sealed record ScriptJob(
     IReadOnlySet<string> Changed,
     TriggerCode? Triggers,
     bool Marks,
-    IReadOnlyDictionary<string, ScriptSources>? Behind);
+    IReadOnlyDictionary<string, ScriptSources>? Behind)
+{
+    /// <summary>
+    /// The parts to leave as they are, with what the user hears of each: the save was tried with them, and one of them, or the triggers,
+    /// could not go in. So what stays behind stays together.
+    /// </summary>
+    public IReadOnlyDictionary<PlacedPart, string> Left { get; init; } = new Dictionary<PlacedPart, string>();
+}
 
 /// <summary>
 /// One save of a script: finds the parts that are other ones now, and puts them and the triggers' code into a copy of it. What cannot
 /// go in is left out, with a note for the user, and the rest is saved without it.
 /// </summary>
-internal sealed class ScriptSave
+internal sealed partial class ScriptSave
 {
     // How many names a note has.
     private const int Most = 3;
@@ -31,6 +39,9 @@ internal sealed class ScriptSave
     // The placed things that the script sets a variable for, and those that it is to have one for.
     private readonly HashSet<string> _set;
     private readonly HashSet<string> _wanted;
+
+    // Those that the script's code names and that came onto the map since the script was made, for a save that leaves the triggers.
+    private readonly List<string> _new = [];
 
     // Those that are in one of the two alone.
     private readonly List<string> _otherNames;
@@ -49,15 +60,24 @@ internal sealed class ScriptSave
         _was = new PlacedFiles(job.Before) { SoundLengths = lengths };
         _now = new PlacedFiles(job.After) { SoundLengths = lengthsNow };
 
-        // A thing that the triggers do not name any longer loses its variable. One that those in the script name has it set
-        // again once it is back on the map, as after an undo.
+        // A thing that the triggers do not name any longer loses its variable. One that those in the script name gets it once it is on
+        // the map, as after an undo, whether or not the script has declared it since.
         _set = old.SetThings();
-        _wanted = job.Triggers is { } triggers
-            ? [.. triggers.Placed, .. triggers.InTexts, .. TriggerNames.PlacedIn(triggers.Uses(old.Lua))]
-            : [.. _set, .. old.DeclaredThings().Intersect(old.UsedThings())];
+        if (job.Triggers is { } triggers)
+        {
+            _wanted = [.. triggers.Placed, .. triggers.InTexts, .. TriggerNames.PlacedIn(triggers.Uses(old.Lua))];
+        }
+        else
+        {
+            var used = old.UsedThings();
+            _new = [.. PlacedPart.All.SelectMany(part => NewOf(part, used.Where(part.Makes).ToList()))];
+            _wanted = [.. _set, .. old.DeclaredThings().Intersect(used), .. _new];
+        }
+
         _otherNames = [.. _wanted.Except(_set), .. _set.Except(_wanted)];
-        _doodads = job.Marks && (job.Triggers != null || job.Changed.Contains(MapDoodads.FileName))
-            ? _now.Mark(_was, _wanted, _set)
+        _doodads = !job.Marks ? null
+            : job.Left.Keys.Any(part => part is DestructablesPart) ? _now.KeepMarks(_was)
+            : job.Triggers != null || job.Changed.Contains(MapDoodads.FileName) ? _now.Mark(_was, _wanted, _set)
             : null;
     }
 
@@ -67,15 +87,18 @@ internal sealed class ScriptSave
         ScriptSave save;
         try
         {
-            var old = new Script(job.Script, new PlacedFiles(job.After).Lua, new PlacedFiles(job.Before).UserCode);
+            var before = new PlacedFiles(job.Before);
+            var old = new Script(job.Script, new PlacedFiles(job.After).Lua, before.UserCode, before.OlderCode);
             save = new ScriptSave(job, old, SoundLengths.In(old, []), SoundLengths.In(old, job.Changed));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            var left = PlacedPart.All.Where(part => part.IsMadeFrom(job.Changed)).Select(part => part.Title);
-            return new ScriptChange(null, [Texts.Get("script.failed", ("reason", exception.Message))])
+            return new ScriptChange(
+                null,
+                [Texts.Get("script.failed", ("reason", exception.Message))],
+                job.Marks ? new PlacedFiles(job.After).KeepMarks(new PlacedFiles(job.Before)) : null)
             {
-                Behind = [.. left.Union(job.Behind?.Keys ?? [])], TriggersBehind = job.Triggers != null,
+                Behind = [.. PlacedScript.PartsFrom(job.Changed).Union(job.Behind?.Keys ?? [])], TriggersBehind = job.Triggers != null,
             };
         }
 
@@ -86,48 +109,104 @@ internal sealed class ScriptSave
     {
         foreach (var part in PlacedPart.All)
         {
-            Compare(part);
+            if (_job.Left.TryGetValue(part, out var why))
+            {
+                _notes.Add(new Note(part, why));
+            }
+            else
+            {
+                Compare(part);
+            }
         }
 
         var script = Apply();
-        if (_doodads != null && _notes.Find(note => note.Part is DestructablesPart) is { } kept)
+
+        // The script makes the destructables it made, so those have to keep their marks.
+        if (_job.Changed.Contains(MapDoodads.FileName) || _doodads != null)
         {
-            return WithoutMarks(kept);
+            if (_notes.Find(note => note.Part is DestructablesPart && !_job.Left.ContainsKey(note.Part)) is { } kept)
+            {
+                return Write(_job with { Left = new Dictionary<PlacedPart, string>(_job.Left) { [kept.Part] = kept.Text } });
+            }
         }
 
-        if (_job.Triggers is { } triggers && new TriggersPut(script, triggers, _now, _wanted).Put() is { } reason)
+        IReadOnlyList<string> undeclared = [];
+        if (_job.Triggers is { } triggers)
         {
-            return WithoutTriggers(reason);
+            var put = new TriggersPut(script, triggers, _now, _wanted, [.. _notes.Select(note => note.Part)]);
+            if (Put(put) is { } reason)
+            {
+                return WithoutTriggers(reason);
+            }
+
+            undeclared = put.Undeclared;
+        }
+        else
+        {
+            // What the script does not make has a variable all the same, as JASS takes no name without.
+            var things = new ThingsPut(script, _now);
+            foreach (var name in things.Put(_new, _wanted).Except(script.DeclaredThings()))
+            {
+                things.Declare(name, _wanted);
+            }
         }
 
         return new ScriptChange(
             script.Lines.SequenceEqual(_old.Lines) ? null : script.ToString(),
-            [.. _notes.Select(note => note.Text), .. Lost(script), .. _job.Triggers?.Notes ?? []],
+            [
+                .. _notes.Select(note => note.Text),
+                .. Lost(script),
+                .. undeclared.Count == 0 ? [] : new[] { Texts.Get("script.namesMissing", ("names", Listed(undeclared))) },
+                .. _job.Triggers?.Notes ?? [],
+            ],
             _doodads)
         {
             Behind = [.. _notes.Select(note => note.Part.Title)],
         };
     }
 
-    // The script makes the destructables it made, so the marks stay on those.
-    private ScriptChange WithoutMarks(Note kept)
+    private static string? Put(TriggersPut triggers)
     {
-        var unmarked = Write(_job with { Marks = false });
-        return unmarked with
+        try
         {
-            Notes = [.. new[] { kept.Text }.Union(unmarked.Notes)],
-            Behind = [.. unmarked.Behind.Union([kept.Part.Title])],
-        };
+            return triggers.Put();
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // As a function that somebody changed so that it does not end.
+            return exception.Message;
+        }
     }
 
+    // The parts that were left out for the triggers' sake stay so: the script would lose what the code that waits still uses.
     private ScriptChange WithoutTriggers(string reason)
     {
-        var without = Write(_job with { Triggers = null });
+        var without = Write(_job with
+        {
+            Triggers = null,
+            Left = _notes.DistinctBy(note => note.Part).ToDictionary(note => note.Part, note => note.Text),
+        });
         return without with
         {
             Notes = [.. without.Notes, Texts.Get("script.triggersKept", ("reason", reason))],
             TriggersBehind = true,
         };
+    }
+
+    // The files that the script has a part from: older ones for one that is behind.
+    private PlacedFiles Made(PlacedPart part) =>
+        _job.Behind?.GetValueOrDefault(part.Title) is { } late ? new PlacedFiles(late) { SoundLengths = _lengths } : _was;
+
+    // Those of some things of a part that came onto the map since the script was made.
+    private IEnumerable<string> NewOf(PlacedPart part, IReadOnlyList<string> names)
+    {
+        if (names.Count == 0)
+        {
+            return [];
+        }
+
+        var (now, before) = (new ThingsPut(_old, _now), new ThingsPut(_old, Made(part)));
+        return names.Where(name => now.Has(name) == true && before.Has(name) == false);
     }
 
     // Writes a part as the files had it and as they have it now, and notes it as a change when those differ and the first is what the
@@ -144,7 +223,7 @@ internal sealed class ScriptSave
         try
         {
             var have = part.Cut(_old);
-            var made = part.Write(late == null ? _was : new PlacedFiles(late) { SoundLengths = _lengths }, part.NamesIn(_old, _set));
+            var made = part.Write(Made(part), part.NamesIn(_old, _set));
             var written = part.Write(_now, _wanted);
             if (have.Same(written) || (made.Same(written) && !part.AlwaysFollows(_job.Changed)))
             {
@@ -156,12 +235,14 @@ internal sealed class ScriptSave
             }
             else if (newFiles)
             {
-                _notes.Add(NotOurs(part));
+                _notes.Add(IsAlone(part, late ?? _job.Before, have, made)
+                    ? new Note(part, Texts.Get("script.partAlone", ("part", part.Title)))
+                    : NotOurs(part));
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            _notes.Add(new Note(part, Texts.Get("script.partFailed", ("part", part.Title), ("reason", exception.Message))));
+            _notes.Add(Failed(part, exception));
         }
     }
 
@@ -172,9 +253,10 @@ internal sealed class ScriptSave
         while (true)
         {
             var script = _old.Copy();
-            if (_changes.Find(change => !change.Part.Put(script, change.Written)) is { } cut)
+            if (_changes.Select(change => (Change: change, Why: CannotPut(change, script))).FirstOrDefault(each => each.Why != null) is
+                { Why: { } why } cut)
             {
-                LeaveOut(cut, NotOurs(cut.Part));
+                LeaveOut(cut.Change, why);
             }
             else if (Undeclared(script) is var (blamed, name, taken))
             {
@@ -185,6 +267,20 @@ internal sealed class ScriptSave
             {
                 return script;
             }
+        }
+    }
+
+    // Puts a change into a script; why not when it cannot go in.
+    private static Note? CannotPut(Change change, Script script)
+    {
+        try
+        {
+            return change.Part.Put(script, change.Written) ? null : NotOurs(change.Part);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // As a function that somebody changed so that it does not end.
+            return Failed(change.Part, exception);
         }
     }
 
@@ -225,16 +321,14 @@ internal sealed class ScriptSave
     private HashSet<string> UsedIn(Script script)
     {
         var again = _job.Triggers != null && script.TriggerPlaces() is var (items, code) ? new[] { items, code } : [];
-        var used = TakenNames.In(_job.Triggers?.Uses(script.Lua) ?? "").ToHashSet(StringComparer.Ordinal);
-        for (var i = script.GlobalsEnd; i < script.Lines.Count; i++)
-        {
-            if (!Script.IsFunction(script.Lines[i]) && !again.Any(range => i >= range.From && i < range.To))
-            {
-                used.UnionWith(TakenNames.In(script.Lines[i]));
-            }
-        }
+        var lines = Enumerable.Range(script.GlobalsEnd, script.Lines.Count - script.GlobalsEnd)
+            .Where(at => !again.Any(range => at >= range.From && at < range.To))
+            .Select(at => script.Lines[at]);
+        var used = ScriptCode.Of(lines, script.Lua).Split('\n').SelectMany(line => TakenNames.In(Uses(line)));
+        return used.Concat(TakenNames.In(_job.Triggers?.Uses(script.Lua) ?? "")).ToHashSet(StringComparer.Ordinal);
 
-        return used;
+        // A line that starts a function only names it, but in Lua the whole of one can stand there.
+        string Uses(string line) => Script.FunctionIn(line) == null ? line : script.Lua ? line[(line.IndexOf(')', StringComparison.Ordinal) + 1)..] : "";
     }
 
     // What the user hears of the units and items that a save took out of the script, when code in it still uses them: that then
@@ -244,11 +338,28 @@ internal sealed class ScriptSave
         var lost = _set.Intersect(_wanted).Except(script.SetThings()).Intersect(script.UsedThings()).Order(StringComparer.Ordinal).ToList();
         return lost.Count == 0 ? [] :
         [
-            Texts.Get("script.thingsLost", ("names", string.Join(", ", lost.Take(Most)) + (lost.Count > Most ? ", …" : ""))),
+            Texts.Get("script.thingsLost", ("names", Listed(lost))),
         ];
     }
 
+    /// <summary>Names for a note, the first ones of many.</summary>
+    public static string Listed(IReadOnlyList<string> names) => string.Join(", ", names.Take(Most)) + (names.Count > Most ? ", …" : "");
+
+    // Whether most of what a script makes is in none of the map's files, as an optimised map's: World Editor would take it out.
+    private static bool IsAlone(PlacedPart part, ScriptSources files, Content have, Content made)
+    {
+        return (have.Any && files.Read(part.Files[0]) == null) || Count(made) * 2 < Count(have);
+
+        static int Count(Content content) => content.All.Count(line => MakesThing().IsMatch(line));
+    }
+
+    [GeneratedRegex(@"\b(?:\w*Create\w*(?:Unit|Item|Destructable|Goldmine|Sound|CameraSetup)|Rect)\w*\s*\(")]
+    private static partial Regex MakesThing();
+
     private static Note NotOurs(PlacedPart part) => new(part, Texts.Get("script.partCut", ("part", part.Title)));
+
+    private static Note Failed(PlacedPart part, Exception why) =>
+        new(part, Texts.Get("script.partFailed", ("part", part.Title), ("reason", why.Message)));
 
     // A part to write: as the script has it, and as it is to be.
     private sealed record Change(PlacedPart Part, Content Made, Content Written);

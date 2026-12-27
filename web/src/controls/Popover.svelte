@@ -4,6 +4,9 @@
  * and not in what scrolls there, so nothing cuts it off. It goes above the element where there is no room below, follows it as
  * the page under it scrolls, and hides while the element is out of view. A click outside it or Esc closes it. The element
  * closes it itself.
+ *
+ * Opened from a button that has the focus it takes that, and gives it back when it closes. A text or a box beside it that has the
+ * focus keeps it, and with it what is selected.
  */
 import { Popover } from "bits-ui";
 import type { Snippet } from "svelte";
@@ -15,26 +18,66 @@ type Props = {
   anchor: HTMLElement;
   onclose: () => void;
   children: Snippet;
-  /** What in it gets the focus when it opens. */
+  /** What in it gets the focus when it opens, whatever has it then. Without this it is its first control, from its button alone. */
   first?: () => HTMLElement | null | undefined;
   /** As big as what is in it, up to the window: a picker of icons or models. */
   large?: boolean;
   /** The list of a `.dropdown` button, as one shape with it (`.dropdown-list` in base.css). */
   dropdown?: boolean;
+  /** Whether something else on the page belongs to it too: a click there does not close it. */
+  has?: (target: Element) => boolean;
 };
 
-let { label, anchor, onclose, children, first, large = false, dropdown = false }: Props = $props();
+let {
+  label,
+  anchor,
+  onclose,
+  children,
+  first,
+  large = false,
+  dropdown = false,
+  has,
+}: Props = $props();
+
+// One of the page itself is under a dialog that opens then; one of a dialog, or of another panel, is over that.
+const layer = $derived(anchor.closest("[role=dialog]") ? "z-40" : "z-20");
+
+let box = $state<HTMLElement | null>(null);
+/** Whether the focus was in it last. A browser takes the focus from what is removed, and says nothing of where it goes. */
+let within = false;
+/** The button that opened it; null for a box that it is under, which keeps the focus. */
+let button: HTMLButtonElement | null = null;
 
 /** Moves the focus into it. Before this, a dialog that it was opened from would take the focus back. */
 function moveFocus(event: Event): void {
   event.preventDefault();
-  first?.()?.focus();
+  button = anchor instanceof HTMLButtonElement ? anchor : null;
+  if (first) first()?.focus();
+  else if (button && document.activeElement === button) firstControl()?.focus();
+}
+
+function firstControl(): HTMLElement | undefined {
+  const all = box?.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]");
+  return [...(all ?? [])].find((each) => each.tabIndex >= 0 && !each.matches(":disabled"));
+}
+
+/** Whether something else on the page has the focus. */
+function isElsewhere(): boolean {
+  const { activeElement: at } = document;
+  return at !== null && at !== document.body && at !== button && !box?.contains(at);
+}
+
+function giveBack(event: Event): void {
+  event.preventDefault();
+  if (within && !isElsewhere()) button?.focus();
 }
 </script>
 
-<Popover.Root open onOpenChange={(open) => !open && onclose()}>
+<!-- It is there until its parent takes it away, which can keep it, as for a value that is refused. -->
+<Popover.Root bind:open={() => true, (open) => !open && onclose()}>
   <Popover.Portal>
     <Popover.Content
+      bind:ref={box}
       role="dialog"
       aria-label={label}
       customAnchor={anchor}
@@ -45,13 +88,19 @@ function moveFocus(event: Event): void {
       hideWhenDetached
       trapFocus={false}
       onOpenAutoFocus={moveFocus}
-      onCloseAutoFocus={(event) => event.preventDefault()}
-      onEscapeKeydown={() => anchor.focus()}
+      onCloseAutoFocus={giveBack}
+      onEscapeKeydown={() => !isElsewhere() && anchor.focus()}
+      onfocusin={() => (within = true)}
+      onfocusout={({ relatedTarget }) => {
+        if (relatedTarget instanceof Node && !box?.contains(relatedTarget)) within = false;
+      }}
       onInteractOutside={(event) => {
-        if (event.target instanceof Node && anchor.contains(event.target)) event.preventDefault();
+        const { target } = event;
+        const isOwn = target instanceof Node && anchor.contains(target);
+        if (isOwn || (target instanceof Element && has?.(target))) event.preventDefault();
       }}
       data-popup
-      class="z-40 w-max overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {dropdown
+      class="{layer} w-max overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {dropdown
         ? 'dropdown-list'
         : 'min-w-[200px]'} {large
         ? 'max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)]'

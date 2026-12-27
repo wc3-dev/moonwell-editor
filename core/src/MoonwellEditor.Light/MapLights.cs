@@ -9,13 +9,16 @@ namespace MoonwellEditor.Light;
 /// <param name="Model">
 /// Its model. One that was turned off keeps it, to be there when it is turned on again. Null for none, or when the map does not have it.
 /// </param>
-internal sealed record OwnLight(bool On, string Path, byte[]? Model)
+/// <param name="Before">
+/// What there was in place of one that was turned on and is the tileset's still; null for any other. Nothing is lost with such a one.
+/// </param>
+internal sealed record OwnLight(bool On, string Path, byte[]? Model, OwnLight? Before = null)
 {
     /// <summary>None so far.</summary>
     public static readonly OwnLight None = new(false, "", null);
 
-    /// <summary>Whether the map is the same with another one in its place. What one that is off had is no matter.</summary>
-    public bool IsSame(OwnLight other) => On == other.On && (!On || (Path == other.Path && SameModel(other)));
+    /// <summary>Whether the map is the same with another one in its place.</summary>
+    public bool IsSame(OwnLight other) => On == other.On && Path == other.Path && SameModel(other);
 
     /// <summary>Whether both have the same model.</summary>
     public bool SameModel(OwnLight other) => Model.AsSpan().SequenceEqual(other.Model);
@@ -53,7 +56,7 @@ internal sealed record MapLights(OwnLight Terrain, OwnLight Units)
     public MapLights With(LightKind kind, OwnLight light) =>
         kind == LightKind.Terrain ? this with { Terrain = light } : this with { Units = light };
 
-    /// <summary>The file that names them. A light that is off keeps the path it had there, as in World Editor.</summary>
+    /// <summary>The file that names them, also one that is off.</summary>
     /// <param name="file">The map's file as it is; null for none.</param>
     /// <param name="edited">Whether they are others than those the map had.</param>
     public byte[] FileFrom(byte[]? file, bool edited)
@@ -69,8 +72,8 @@ internal sealed record MapLights(OwnLight Terrain, OwnLight Units)
             made.UnitCustomLightValue = Units.On ? 1 : 0;
         }
 
-        made.TerrainModelPath = Terrain.On ? Terrain.Path : made.TerrainModelPath;
-        made.UnitModelPath = Units.On ? Units.Path : made.UnitModelPath;
+        made.TerrainModelPath = Terrain.Path;
+        made.UnitModelPath = Units.Path;
 
         // World Editor's Both edits the two as one, and copies the units' over the terrain's: it must not once they differ.
         if (edited && !(Terrain.On && Units.On && Terrain.SameModel(Units)))

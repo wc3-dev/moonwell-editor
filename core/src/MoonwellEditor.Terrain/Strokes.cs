@@ -27,9 +27,6 @@ public sealed record MapPoint(float X, float Y);
 /// <summary>The strokes of the tools for the ground on a map.</summary>
 internal sealed class Strokes(TerrainPart terrain)
 {
-    // The levels of World Editor's shallow water below the ground around it.
-    private const int WaterLevels = 2;
-
     private long? _stroke;
     private StrokeStart _start = new(-1, 0, 0, 0);
 
@@ -50,9 +47,8 @@ internal sealed class Strokes(TerrainPart terrain)
 
         if (_stroke != args.Stroke)
         {
-            var begun = ground.Terrain.TerrainTiles[ground.Nearest(args.Points[0].X, args.Points[0].Y)];
-            var level = begun.IsWater ? (int)MathF.Round(begun.WaterHeight - begun.Height) + WaterLevels : begun.CliffLevel;
-            (_stroke, _start, _last) = (args.Stroke, new StrokeStart(-1, begun.Height, level, 0), null);
+            var begun = ground.Nearest(args.Points[0].X, args.Points[0].Y);
+            (_stroke, _start, _last) = (args.Stroke, GroundTools.StartAt(ground.Terrain, terrain.State.Grid!, begun), null);
         }
 
         terrain.Do(

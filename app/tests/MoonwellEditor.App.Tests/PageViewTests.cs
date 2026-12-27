@@ -9,6 +9,10 @@ namespace MoonwellEditor.App.Tests;
 /// <summary>The page in a real WebView2, without the core.</summary>
 public sealed class PageViewTests
 {
+    // How many seconds the next page may take after the browser was killed. While the computer is busy, Windows needs up to 40 s to
+    // end its process, and WebView2 says so only then (measured 2026-12-27).
+    private const int BrowserEnds = 90;
+
     [WindowFact]
     public Task Texts_go_there_and_back_in_order() => Desk.Test(async desk =>
     {
@@ -114,7 +118,7 @@ public sealed class PageViewTests
 
         late.SetResult(new PageFile("", [1, 2, 3]));
 
-        await window.Loaded();
+        await window.Loaded(BrowserEnds);
         await Desk.Run(window.Page, "send('here')");
         await Desk.Until(() => Task.FromResult(window.Received.Contains("here")), "a text of the new page");
         Assert.Null(window.Failure);
@@ -153,6 +157,29 @@ public sealed class PageViewTests
         late.SetResult(new PageFile("", [1]));
         await Task.Delay(300);
         Assert.Equal(3, tried);
+    });
+
+    // As when Windows is short of memory for longer, which .NET has an exception of its own for.
+    [WindowFact]
+    public Task Files_are_tried_for_as_long_as_the_page_is_there() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        var browser = window.Page.Browser!;
+        var tried = 0;
+        var files = new SharedFiles(
+            browser,
+            size => ++tried <= 50 ? throw new OutOfMemoryException() : browser.Environment.CreateSharedBuffer(size),
+            _ => Task.FromResult<PageFile?>(new PageFile("", [1, 2, 3])),
+            pause: 1);
+        await Desk.Run(window.Page, """
+            window.got = [];
+            chrome.webview.addEventListener("sharedbufferreceived", (event) => got.push(...event.additionalData.map(([number]) => number)));
+            """);
+
+        files.Ask("""{ "files": [[1, "one"]] }""");
+
+        await Desk.Until(window.Page, "got.join() === '1'");
+        files.Stop();
     });
 
     [WindowFact]
@@ -208,6 +235,43 @@ public sealed class PageViewTests
         Assert.Equal(CoreWebView2WebErrorStatus.OperationCanceled, await stayed.Task.WaitAsync(TimeSpan.FromSeconds(20)));
         Assert.Equal("\"https://app.moonwelleditor/index.html\"", await Desk.Run(window.Page, "location.href"));
         Assert.True(window.Page.Loaded);
+    });
+
+    [WindowFact]
+    public Task A_link_to_a_page_on_the_web_is_told_of_when_the_user_clicked_it() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        var linked = new List<string>();
+        window.Page.Linked += linked.Add;
+        await Desk.Run(window.Page, """
+            window.clicks = 0;
+            window.address = "https://example.com/none";
+            document.addEventListener("click", () => { clicks++; window.open(address, "_blank", "noopener"); });
+            """);
+
+        var clicks = 0;
+        foreach (var address in new[] { "https://example.com/a b?c=\"d\"", "file:///C:/Windows/notepad.exe", "ms-settings:", "http://example.com" })
+        {
+            await Desk.Run(window.Page, $"address = {System.Text.Json.JsonSerializer.Serialize(address)}");
+            await window.Press();
+            await Desk.Until(window.Page, $"clicks === {++clicks}");
+        }
+
+        await Desk.Until(() => Task.FromResult(linked.Count >= 2), "the links");
+
+        // By itself, once no click is a few seconds old. The script that the test runs counts as one too.
+        await Desk.Run(window.Page, """
+            window.alone = false;
+            setInterval(() => {
+              if (alone || navigator.userActivation.isActive) return;
+              alone = true;
+              window.open("https://example.com/unasked");
+            }, 50);
+            """);
+        await Task.Delay(6500);
+        Assert.Equal("true", await Desk.Run(window.Page, "alone"));
+        await Task.Delay(200);
+        Assert.Equal(["https://example.com/a%20b?c=%22d%22", "http://example.com/"], linked);
     });
 
     [WindowFact]
@@ -358,7 +422,7 @@ public sealed class PageViewTests
         window.Page.ShowPage();
         window.Page.BackColor = Color.FromArgb(0xe1, 0xe1, 0xe1);
         window.Page.ZoomTo(1.25);
-        await window.Loaded();
+        await window.Loaded(BrowserEnds);
         Assert.True(Desk.IsCovered(window.Page));
         Assert.Equal("#e1e1e1", await PixelOf(window.Page));
         Assert.Equal(1.25 * window.DeviceDpi / 96, await PixelRatioOf(window.Page), 3);
@@ -428,8 +492,22 @@ public sealed class PageViewTests
         }
 
         /// <summary>Waits for the page; another one than the page that had <c>window.before</c> set.</summary>
-        public Task Loaded() => Desk.Until(
-            Page, "typeof heard === 'object' && !window.before && document.readyState === 'complete'");
+        public Task Loaded(int seconds = 20)
+        {
+            const string there = "typeof heard === 'object' && !window.before && document.readyState === 'complete'";
+            return Desk.Until(async () => await Desk.Run(Page, there) == "true", there, seconds);
+        }
+
+        /// <summary>Clicks on the page as the user does, which a script cannot.</summary>
+        public async Task Press()
+        {
+            foreach (var type in new[] { "mousePressed", "mouseReleased" })
+            {
+                await Page.Browser!.CallDevToolsProtocolMethodAsync(
+                    "Input.dispatchMouseEvent",
+                    $$"""{ "type": "{{type}}", "x": 20, "y": 20, "button": "left", "clickCount": 1 }""");
+            }
+        }
 
         /// <summary>Ends the page's process.</summary>
         public void Crash() => _ = Page.Browser!.CallDevToolsProtocolMethodAsync("Page.crash", "{}");

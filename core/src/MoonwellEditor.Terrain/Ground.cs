@@ -32,6 +32,16 @@ internal sealed record Ground(MapEnvironment Terrain, byte[]? Cells, byte[]? Sha
         return (row * Columns) + column;
     }
 
+    /// <summary>The number of the pathing's cell that a point is in; null off the map.</summary>
+    public int? CellAt(float x, float y)
+    {
+        var column = (int)MathF.Floor((x - Terrain.Left) / PathingRules.CellSize);
+        var row = (int)MathF.Floor((y - Terrain.Bottom) / PathingRules.CellSize);
+        return column >= 0 && column < CellsAcross && row >= 0 && row < Terrain.Height * TerrainRules.Pathing.CellsAcross
+            ? (row * CellsAcross) + column
+            : null;
+    }
+
     /// <summary>The column and row of the tile a point is in, which may be off the map.</summary>
     public (int Column, int Row) TileAt(float x, float y) => (
         (int)MathF.Floor((x - Terrain.Left) / GroundRules.TileSize), (int)MathF.Floor((y - Terrain.Bottom) / GroundRules.TileSize));

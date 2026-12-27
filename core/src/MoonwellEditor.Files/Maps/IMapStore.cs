@@ -3,7 +3,8 @@ namespace MoonwellEditor.Files;
 /// <summary>
 /// Where a map's files are kept: a folder of loose files (<see cref="MapFolder"/>) or an MPQ archive, a <c>.w3x</c>
 /// or <c>.w3m</c> (<see cref="MapArchive"/>). Files are named as the map names them, such as <c>war3map.w3u</c>, and those in
-/// a folder of the map's by their path with backslashes (<c>war3mapImported\BTNSword.blp</c>).
+/// a folder of the map's by their path with backslashes (<c>war3mapImported\BTNSword.blp</c>). A name that no file of such a map can
+/// have is that of a file it does not have (<see cref="MissingFiles"/>).
 /// </summary>
 public interface IMapStore : IMapImports
 {
@@ -21,6 +22,27 @@ public interface IMapStore : IMapImports
         names.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(name => name, Read, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The same as <see cref="ReadAll"/>, but without the files that cannot be read, as a damaged one of an archive: one such file
+    /// does not keep the others from being read.
+    /// </summary>
+    IReadOnlyDictionary<string, byte[]?> ReadReadable(IReadOnlyCollection<string> names)
+    {
+        var files = new Dictionary<string, byte[]?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            if (MissingFiles.TryRead(() => Read(name), out var bytes))
+            {
+                files[name] = bytes;
+            }
+        }
+
+        return files;
+    }
+
+    /// <summary>Whether the map has a file by a name (see <see cref="Sizes"/>).</summary>
+    bool Has(string name) => Sizes().ContainsKey(name);
+
+    /// <summary>
     /// The size of every file the map has, by its name. An archive's files with no known name are not in it, nor what starts
     /// with a dot in a folder: that is no file of the map's.
     /// </summary>
@@ -34,6 +56,12 @@ public interface IMapStore : IMapImports
     /// archive that holds it under another locale than the neutral one; a folder has no such reason).
     /// </summary>
     string? WriteProblem(string name);
+
+    /// <summary>
+    /// Why the map's file <paramref name="name"/> may not be taken from it, or null when it may: an archive can hold it more than once,
+    /// each for another language, and all of them would go. A folder has no such reason.
+    /// </summary>
+    string? RemoveProblem(string name) => null;
 
     /// <summary>
     /// Writes files; null bytes delete a file. With <paramref name="stamp"/>, the stamp

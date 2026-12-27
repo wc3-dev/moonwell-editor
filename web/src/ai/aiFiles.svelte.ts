@@ -3,6 +3,7 @@ import {
   type AiRace,
   FromMap,
   type ImportUses,
+  inSystemDialog,
   isRefusal,
   part,
 } from "../bridge/index.ts";
@@ -19,6 +20,7 @@ export class AiFiles {
   readonly #uses: FromMap<{ paths: string[] }, ImportUses[]>;
   /** Goes up as a file is opened or closed, which is no change of the map. */
   #opened = $state(0);
+  #moving: Promise<boolean> | null = null;
 
   constructor(editor: AiEditor, shell: Shell) {
     this.#editor = editor;
@@ -31,13 +33,13 @@ export class AiFiles {
     return this.#opened;
   }
 
-  readonly open = (): Promise<boolean> => this.#opens(messages.open({}));
+  readonly open = (): Promise<boolean> => this.#opens(inSystemDialog(() => messages.open({})));
 
   /** Makes a new AI in the map. */
   readonly create = (race: AiRace): Promise<boolean> => this.#opens(messages.create({ race }));
 
-  /** Whether the AI is in a file beside the map, which can be put into it. */
-  get canAdd(): boolean {
+  /** Whether the AI is in a file beside the map, which can be put into it or closed. */
+  get isBeside(): boolean {
     const { entry } = this.#editor;
     return entry !== null && !entry.inMap;
   }
@@ -50,15 +52,25 @@ export class AiFiles {
       await this.#opens(messages.addToMap({ id: entry.id, replace }), entry);
   };
 
-  /** Gives the AI another path in the map. What starts its script follows. */
+  /** Gives the AI another path in the map. What starts its script follows, and so does the page (`AiNumbers`). */
   readonly setPath = (path: string): Promise<boolean> => {
-    const id = this.#editor.shown?.id;
-    return id === undefined ? Promise.resolve(false) : this.#opens(messages.setPath({ id, path }));
+    const moving = this.#editor.change((id) => messages.setPath({ id, path }));
+    this.#moving = moving;
+    void moving.finally(() => {
+      if (this.#moving === moving) this.#moving = null;
+    });
+    return moving;
   };
+
+  /** Ends once the page has the new path of an AI that is getting one: until then the core may know it by that already. Null for none. */
+  get moving(): Promise<boolean> | null {
+    return this.#moving;
+  }
 
   /** Takes an AI from the map, with its script. One that something starts is asked about first. */
   readonly removeFromMap = async (entry: AiEntryView, sure = false): Promise<void> => {
     const { here } = this.#editor;
+    sendTyped();
     here.removing = null;
     if (!sure) {
       const starters = await this.#startersOf(entry.id);
@@ -76,7 +88,7 @@ export class AiFiles {
   readonly copy = async (): Promise<void> => {
     const { entry } = this.#editor;
     sendTyped();
-    if (entry) await this.#opens(messages.copy({ id: entry.id }));
+    if (entry) await this.#opens(inSystemDialog(() => messages.copy({ id: entry.id })));
   };
 
   /** Goes on with the AI that a message gives. True when there is one. */
@@ -91,7 +103,7 @@ export class AiFiles {
       this.#opened++;
       await this.#editor.haveEntries();
       // Another map may have been opened meanwhile.
-      if (here === this.#editor.here) this.#editor.show(here.section, null, id);
+      if (here === this.#editor.here) this.#editor.show(this.#editor.section, null, id);
       return true;
     } catch (error) {
       if (adding && isRefusal(error, "pathTaken")) here.adding = adding;
@@ -103,6 +115,8 @@ export class AiFiles {
   /** Closes a file. One with changes that are not saved is asked about first. */
   readonly close = async (entry: AiEntryView, discard = false): Promise<void> => {
     const { here } = this.#editor;
+    // Its changes are asked about, and what is typed is one.
+    sendTyped();
     here.closing = null;
     try {
       await messages.close({ id: entry.id, discard });
@@ -141,7 +155,7 @@ export class AiFiles {
     sendTyped();
     if (!entry) return;
     await tried(this.#shell, async () => {
-      const path = await messages.exportScript({ id: entry.id });
+      const path = await inSystemDialog(() => messages.exportScript({ id: entry.id }));
       if (path !== null) this.#shell.say(t("ai.exported", { path }));
     });
   };

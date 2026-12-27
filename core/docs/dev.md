@@ -52,6 +52,9 @@ A command runs on a background thread, never on the window's. The commands of th
 in the order they came; each other subject has a line of its own (`Subject.TouchesMap`). So the code of a subject needs no
 locks, and the page no queue.
 
+Only what looks at something that can take long to answer, such as a server that is off, is in no line (`Command.Beside`): nothing waits
+for it, nor does the window when it closes. It changes nothing, and any other command can run at the same time.
+
 ## The settings
 
 `SettingsFolder` is the user's `.moonwell` folder: `settings.json`, `hotkeys.json`, `state.json`, the user's `themes\` and the
@@ -61,9 +64,14 @@ locks, and the page no queue.
   and order stay, and what a setting means is written once, on the page. The core only looks up the few keys it needs before
   there is a page, or without one (`SettingsRules`).
 - **People and other editors change the files too.** Every change on disk is told (`settings.changed`), the page's own writes
-  included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it.
+  included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it. It is tried
+  again until it can be, and told then: no event comes when another program lets go of it.
+- **A folder that is deleted and made again is watched again** (`FolderWatch`), and all its files are told.
 - **`state.json` is the editor's own** (`EditorState`). The page keeps one value of it at a time (`settings.keep`). The core reads the file
-  again before each change, so two editors keep each other's values.
+  again before each change, so two editors keep each other's values. Of a value that has much in it the page sends only what
+  changed: the keys to it (`within`), or the item that comes into a list or goes (`settings.keepInList`).
+- **A recent map can be on a server that is off,** and Windows takes many seconds to say so. `MapFinder` looks for all of them at once,
+  and takes one that is not found within a second for gone.
 
 The folder's formats are public: keys are added, never renamed or taken away.
 
@@ -100,6 +108,7 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - **The copy is an archive in the computer's folder for temporary files.** The game shows its menu for a map that is a folder
   (3.0.1), and waits for ever with one whose path has more than 173 characters. A map with no picture for the minimap gets a
   black one, as the game ends without.
+- **It has the map's name,** and another one when the user has opened such a copy as their map, to have back what was not saved.
 - **It is started with no window mode.** The game would keep it as the player's own.
 - **One game at a time.** It keeps its map open, and two get in each other's way. So one that the editor started ends when the map
   is played again, and one that it did not start is left alone and the map not played.
@@ -121,9 +130,16 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   steps to that edit. So the triggers go on using a renamed region, and one undo takes back both.
 - `Forget` hears the same way of things that are gone (`OpenMap.Removed`), so that nothing is left that names one: a trigger's
   parameter holds nothing then, and a region has no sound.
+- `Before` and `After` hear of every edit of another part, and of which object when it is one of the object data. `After` adds its
+  steps to that edit. The terrain follows the types of what is placed so, as below.
 - `FileUses` gives every place in it that names a file by its path, and `FollowFiles` hears of the map's files that an edit moved, took
-  out or replaced (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
+  out, replaced or added (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
+- `TakeOver` hears after a "Save as" which part of the map before it goes on from, for what the files do not tell.
+
+**When another Warcraft III folder is chosen,** the data in use stays until that one has loaded, and for good when it has none
+(`GameDataState.Next`). A map's parts keep the data they were made with. So the open map is then read again (`MapSubject.ReadForGame`), unless
+it has edits that are not saved: the page asks the user about those (`map.otherGame`).
 
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
 open, so a page reads its part again when the version is another one than it has.
@@ -135,8 +151,9 @@ open, so a page reads its part again when the version is another one than it has
    matters: objects, then strings, then the imported files, then terrain, then the lights, which put theirs in the same list of
    imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
    (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
-3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved is deleted
-   (`SaveFiles.Remove`), after everything else is written.
+3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved, or a new light's model that
+   was undone, is deleted (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes
+   first, as a folder on disk cannot have the name of a file.
 4. Back up: the replaced and deleted files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
 5. Write. A folder's files go one by one, each through a temporary file. An archive is written whole, checked, then put in
@@ -144,13 +161,22 @@ open, so a page reads its part again when the version is another one than it has
 
 **A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
 folder, whichever it was. The copy is then opened in its place, so its undo history begins anew. The files of the map it was stay as
-they were. An archive with files of no known name can only be another archive: a folder has nothing to call them.
+they were. An archive with files of no known name can only be another archive: a folder has nothing to call them. A folder that becomes
+an archive goes without the files whose names no archive can have, and the note says which. All others are in its list of imports then
+(`SaveFiles.Packs`).
+
+**A file that cannot be read or named counts as one that is not there** (`MissingFiles`): a map's list of imports can name anything, and one
+such file never keeps the others from being shown, saved or packed. The stores answer so for a name that no file of theirs can have.
+Whoever can do without a file that cannot be read asks by `MissingFiles.OrNull`, or for many at once by `IMapStore.ReadReadable`. A
+save replaces a damaged file of an archive and takes it away, without its bytes (`SaveFiles.IsDamaged`); only the backup has it then.
 
 A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`). They are written before the map's own, each through a
-temporary file, and refuse the save as well when they changed on disk.
+temporary file, and refuse the save as well when they changed on disk. What such a file has on disk is held only once something could be made
+of it (`OutsideFiles.ReadAgain`). A map that is read again or saved as another one keeps them open (`IMapPart.KeepOpen`).
 
 A folder's save that fails part way leaves some files written, and the user may undo what is in them. So a part compares what it
-puts with the disk (`SaveFiles.Before`), never only with what it saved last.
+puts with the disk (`SaveFiles.Before`), never only with what it saved last. While `OpenMap.PartlySaved` says that one failed,
+`ImportsPart` goes over every path again that it changed in it, also over those that are as they were.
 
 [archives.md](archives.md) says what War3Net does with real archives, and what a save must do so that none loses anything.
 
@@ -163,11 +189,23 @@ A value goes to the skin file when the game keeps the field there. A value equal
 unless the standard one differs between graphics modes. A text kept as `TRIGSTR_n` changes that entry of `war3map.wts`, unless
 something else uses the entry too: another object, the map's info, its triggers, its interface texts or its script. `objects.set`
 takes several values of an object as one edit, and `null` for a standard one. It can add levels and give their values at once.
+`objects.reset` takes away all that the map changes of an object, also at levels that it no longer has: fewer
+levels leave the values of the others in the file, which show again once the object has as many.
 
 An object can be given `ObjectRules.MostLevels` levels or variations. Of one that has more in its file, only so many are shown.
+Past the last level that the game's data has, a value is the one the game goes on with there (`StandardObjects.ValueAt`).
+
+The balance data that the map goes by (`war3map.w3i`) choose the standard values, and texts too: the game has some texts and icons
+for one set of data alone, also by graphics mode (`SetTexts`). `StandardObject.ModesIn` gives a set's values by mode.
+
+What is known of a field goes by its id or by the game's own tables, never by its label, which is in the language of the install.
+
+An object file that the map does not have is written only when it says something, or has a new object in it. So a value that is
+put back to the standard one leaves such a map as it was.
 
 A new object is in the main and in the skin file, as World Editor writes it, and gets World Editor's next free id unless the
 user typed one. An id is taken by any object of its kind, also by standard ones that no tree shows, so only the core can say.
+Doodads and destructables share their ids (`ObjectRules.SharedIds`): `war3map.doo` has both in one list, with nothing but the id.
 
 `objects.usedBy` names every object that lists this one in its own view, at any level. The whole view of each takes long, so
 `Resolver.Lists` reads only the fields that can list objects. A test compares the two for every object of the game.
@@ -185,11 +223,15 @@ The page draws the map from three answers, in one of the game's graphics modes: 
 - `terrain.scene`: textures, cliff models, water, light, bounds, fog, regions, cameras.
 - `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out.
 - `/terrain/things`: every placed thing with its model (World Editor's for what has none, `EditorModels`), scale, tint and
-  selection circle, from the map's objects as they are now. So it depends on the versions of two parts, `terrain` and `objects`.
+  selection circle, from the map's objects as they are now. So it depends on the versions of three parts: `terrain`, `objects` and
+  `imports`, as models and pathing textures can be the map's own.
   What many things have alike is in it once (`ThingTable`). `terrain.things` answers the same, for when only the objects changed.
 
 The two files are asked for by the number the scene has; the last few are kept. `terrain.lights` has what lights the map at another
 hour of the day than the scene's, which is noon. It depends on the version of a part of its own, `light`.
+
+The scene and its ground go by `imports` too: another texture of the water is found at another path. In Classic the ground has the
+shadows of buildings and trees in it, so there it goes by `objects` as well.
 
 A map may not have the mode asked for: its options list those it has. `MapModes` then picks the one the game shows it in, and
 `scene.mode` says which that is. The things and the files that are asked for next go by that one.
@@ -210,6 +252,7 @@ A map in Definitive Edition has a thousand megabytes of textures, and the user i
   them reaches it before `map.open`, and that waits until it is read.
 - **A texture comes in two parts.** With `side`, `/assets/file` leaves out the images of a DDS that are longer (`ShortDds`). The
   header stays as it was, so the page knows by the length what is missing. It shows what is there, and asks for the whole later.
+  The first image that is there has sides of whole blocks, or no graphics card would take it.
 - **Only what is asked for is unpacked** (`PackedFiles`). The game's storage has its files in pieces of 256 KB, each packed by
   itself. Where a file is, `Moonwell.GameData` knows but does not tell, so `PackedFiles` reads its private fields. A version of
   that package with other fields would only make the editor slow, as Moonwell then reads each file whole: a test fails on it.
@@ -221,9 +264,19 @@ as it is now, with what the game makes of it (heights, cliffs, textures), worked
 changes.
 
 Nothing of the map is changed in place. `TerrainPart.Do` gives a `TerrainEdit`, which hands out copies to change and puts them in
-the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the
+the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the doodads and
+destructables that come to stand outside the playable area get the mark that World Editor gives them there, and lose it inside, the
 pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
 players start and whether the map needs the expansion now. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
+
+The pathing has the textures of the doodads and the bridges in it, so it follows their types too. An edit of the objects or of the
+imported files that gives a placed one another texture works the cells out again under both, in the same edit (`TerrainPart.After`).
+It comes from the ground, the doodads, their types and the playable area: while the file of one of the last three cannot be read,
+all cells stay as they are (`TerrainState.PathingLacks`), the scene says so, and the map keeps its size.
+
+A map of another size keeps its coordinates. What stays rises and sinks with its ground, as a ramp that is cut through is none, and
+what lay beside the map already stays there. The doodads that belong to the cliffs (`TerrainState.SpecialDoodads`) are in a list of
+their own in the file, by columns and rows from the map's corner, so they get new ones. Nothing else edits them.
 
 A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
 
@@ -233,17 +286,43 @@ type in it. `TerrainPart` tells the other parts, but not while another region ha
 Things stay on the map. What would be placed off it is left out, a thing that is moved stops at the edge, and things that are
 turned together all move back alike. One that is off the map already goes no further off it.
 
+What has a pathing texture stands on a grid of 64, whatever place its file has. `ThingTypes` says where, which way it faces and how
+large it is (`StandOf`, `LimitsOf`), and every edit starts from there, not from the file. The page has the same rules in
+`terrain/limits.ts` and `terrain/change.ts`, and is told by `TypeLimits` what they go by, also for how a thing stands on the
+water and on a slope. Three of them are this editor's own:
+
+- Halfway between two quarters the next one counter-clockwise counts, for what is drawn as for the pathing (`PictureLie.QuartersOf`).
+- Things that move together go as far as those on the grid can, so that they keep their places to each other.
+- Things turn about the middle of all the squares that they cover. When that would leave them between two places of the grid, they go
+  half a square up and to the right as their box comes to stand upright, and back as it comes to lie (`ThingEdits.HalfStep`): so four
+  quarter turns bring them back.
+
+A type can keep a thing from facing the way it is turned, and the game makes items without a facing: what never turns
+(`Turning.Never`) keeps what its file has. A tree still leans as asked for: `Tilts.Point` finds the angles for the way that
+its top is to point.
+
+A new thing gets a creation number that none had since the map was opened, and that no trigger and no script names
+(`TerrainState.NextCreation`): the name in the script is made of it, and would come to mean the new thing.
+
 Things take up room (`Body`), as in World Editor (mdlsvensson, 2026-12-25): a building, a doodad or a destructable the cells of its
 pathing texture, a unit its circle. `Crowding` finds what one would stand in. What would be placed or pasted there is left out, and
-to move or turn something into another is refused (`TerrainError.Taken`), unless the page says that they may overlap. What stands in
-something already can be moved on. Numbers typed as a place are taken as they are. The page has the same rule in `terrain/room.ts`,
-to show it before it asks: change both.
+to move or turn something into another is refused (`TerrainError.Taken`), also when both are turned, unless the page says that they may
+overlap. What stands in something already can be moved on. Numbers typed as a place are taken as they are. The page has the same rule in
+`terrain/room.ts`, to show it before it asks: change both.
 
 A thing can name an item table, a random group or, as a waygate, a region. The edit that removes one of those takes it from the
-things too, so none names what is not there: the script would not take such a thing. In another map their numbers mean something
-else. What is pasted there names only what is the very same in both maps, as in two versions of one. Any other waygate leads
-nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
+things too, so none names what is not there: the script would not take such a thing. What was copied before names neither what
+is gone when it is pasted, nor another that has its number by then. In another map their numbers mean something else. What is pasted
+there names only what is the very same in both maps, as in two versions of one. Any other waygate leads nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
 one whose type it does not have is pasted as it is.
+
+A thing has only the values that count for it in the game (`ThingTypes.ValuesOf`), and an edit of several leaves out for each what
+it does not have. For a unit or an item that goes by its type: which one is a gold mine or a waygate, and whose colour it has, is said
+in one place for the script, the map's picture and the page (`PlacedRules` in the map script). What a file has besides stays there.
+
+A thing names its position in a random group by the place that it has there. So a position is taken out by an edit of its own
+(`MapTables.RemovePosition`), which has the things that name a later one follow. What was copied before finds its own by the positions
+that went since (`TerrainState.PositionsGone`). An item is picked from a position for items, and a unit or a building from any other.
 
 Only units and destructables drop items. An earlier version gave some to a doodad too when it was selected with a tree, and
 marked it as the script's to make, which can only make destructables: it was missing in the game. `Properties.Mend` puts such
@@ -252,13 +331,28 @@ doodads right when the terrain is read, and the next save writes them, whatever 
 In a map from before World Editor 1.29 the neutral players have lower numbers. Only its file of units has those (`TerrainFiles`):
 the edits and the page know the ones of `PlayerRules`.
 
-A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. What needs all that
-such a file holds is refused too: the minimap's marks are made from the units, and a smaller map takes off what falls outside.
+A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. It still shows, if it
+can be read. One that War3Net would not write back as it was counts as one that cannot be written (`TerrainFiles.Lossy`), such as one
+with a name that is not UTF-8: that would be lost with the edit of another. It is looked at when the file is first edited. None of
+some 660 maps has one. A pathing file for a map of another size counts as one that cannot be read. What needs all that
+such a file holds is refused too: the minimap is made from the units, the doodads and the info, and a smaller map takes off what falls
+outside.
 So is what an older map's file has no room for, as a save would leave it out: a skin before 1.32, a camera's local angles before
-1.31, a doodad's tilt before 2.0.4, an item table or a random group in an info older than those. What is pasted there has its type's own skin.
+1.31, a doodad's tilt before 2.0.4, an item table or a random group in an info older than those. What is pasted there has its type's own
+skin, and stands upright.
 
 Until World Editor 3.0 the cameras' file does not say which of two layouts it has, so `CamerasFile` goes by the map's info. In the
 wrong one a camera can still be read, with the first letters of its name as angles.
+
+A protected map can have a mark in the place of its regions' number, or an info that ends before its tables, and War3Net writes both
+again so. The mark goes with the first region that is made. Tables are refused, as in a file without room for them.
+
+The minimap in the file goes with the ground, with what is placed on it, and with how both look: an edit of a placed type, of an
+imported model or picture or of the light makes it old too (`TerrainPart.MinimapIsOld`). The page then makes the picture before the
+save, and the save makes the marks. A save that has to go without one, as the page did not have all of the map yet, leaves the old one,
+and `MinimapIsOld` says so until a later save has another. A picture knows what it was made of, so that an undo or a redo does not
+leave one of another ground. An optimised or protected map has its units in the script alone: one whose units' file lacks a player's
+start location keeps the marks that it has, and only what is placed since adds others (`KeptMarks`).
 
 A name is one line of text (`MarkEdits.NeedOneLine`): the script has some of them in comments, and War3Net writes no NUL. A region
 plays only a sound that the map has.
@@ -285,11 +379,24 @@ can have either of its own. `LightDay` works out a lamp's value at an hour as th
 `war3map.imp` lists those that are on. The script names them too (`SurroundingsPart`), so it is written again when `war3map.w3l` is.
 
 - **A light goes on from the one that lit the map**, so to turn it on changes nothing on the screen. One that is turned off keeps
-  its model, and `war3map.w3l` its path, as in World Editor: on again, it is what it was.
+  its model, and `war3map.w3l` its path, as in World Editor: on again, it is what it was. So the model of one that is off is saved too.
+  Only one that is the tileset's still leaves nothing behind.
 - **An edit changes only what it is about.** The models are Moonwell's `LightModel`, which gives a file back byte for byte, but
   for the values that were set. A point that is moved keeps the lines beside it straight where they were, and one that is made
-  leaves the line where it was, also in a curve (`Timelines`).
-- **The first point of a value stays at midnight,** or the value would have none until the first one after it.
+  leaves the line where it was, also in a curve (`Timelines`). For a curved way of the sun no keys do that exactly: the new one meets
+  the old way at the points and at two hours between each two, and is far less than a degree off elsewhere.
+- **A point at midnight stays there,** or the value would have none until the first one after it.
+- **World Editor can write the points of a value in another order** than that of their hours. `LightDay.TrackOf` has them in order for
+  all that shows, changes and lights by them, and the file gets them so with the first edit of the value. What the game makes of such
+  a line was not looked at.
+- **A model with a value that cannot be read is no light** (`LightDay.Read`): it is not imported, and a map that has one is lit in the
+  usual way, with a note.
+- **Until a save only `LightPart` has the changes to a model,** which is an imported file as well. It hands them out by `IMapPart.Now`,
+  so that Files exports and replaces the light as it is. It hears of every file at the path of a light (`FileChanges.IsAt`), also of a
+  new one, and holds each model that it saves: a save is refused once another program has changed it. The model of a new light that is
+  undone after a save goes with the next one.
+- **A map can have a file at the path of the tileset's light,** which counts in place of the game's. An import of one is another version
+  of `light` (`LightPart.After`).
 - **The page has numbers for people** (`LightNumbers`): red, green and blue, where the model has blue first, and for the direction
   the lamp's place in the sky seen from above, where the model has a turn.
 - A light is written as `.mdl` in the map, as World Editor does, and read from `.mdl` or `.mdx`. An `.mdx` has no place for a sky in
@@ -303,24 +410,34 @@ The tests have files that World Editor made of the same map (`tests/fixtures/we-
 
 A map's files besides its own are those that World Editor lists in `war3map.imp` and shows in its Asset Manager. `ImportsPart` has
 them, by their paths. Files that lie in the map without being listed are among them, as World Editor takes them too when it opens a
-folder; its save drops them from an archive, so an edit lists them.
+folder; its save drops them from an archive, so an edit lists them, and so does saving a folder as an archive.
 
 - **Undo holds every file, and the memory none.** What is not in the map on disk is in the `Spool`, one file in the computer's folder
   for temporary ones, which Windows deletes when nothing uses it any more. That is a file that is not saved yet, and one that a save
   is about to take from the map while an undo can bring it back.
 - **`Content` is what tells two files apart.** One that was moved has the very same, so a save knows what to write and what to delete
   without comparing bytes.
+- **The folder is looked through only when the map is opened and after a save.** So before a path is given to a file, the disk is asked
+  for that one (`IMapStore.Has`): a file that came there meanwhile is one of the map's from then on, and the path is taken. A part that
+  finds something on disk without an edit tells the page by `OpenMap.Found`. So it does when the list, which another program had, can be
+  read again.
+- **A file keeps the name that the archive has it by** (`ImportsPart.State.Names`), when that is no tidy path, such as one with a space
+  behind it. The page and the list have the tidy one, which the file gets with the next edit of it.
+- **What cannot be written again is not moved:** a damaged file of an archive, which a save only carries over as it is stored, and one
+  that an archive has for several languages. The damaged one can be replaced and removed, the other one neither.
 - **A step has only the paths it changed,** never all of them: a save can bring files that no step knows, such as a new light's.
 - **Another part brings its files in through `ImportsPart`:** `Put`, `Move` and `Remove` take the edit that is being made, so one undo
   takes back both. It does not touch the list itself.
-- **`ReadImport` gives a file as it is now,** saved or not, on any thread. `GameAssets` reads the map's files that way, so an icon
-  shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`.
+- **`ReadImport` gives a file as it is now,** saved or not, on any thread, but for the changes to a light's model. `GameAssets` reads
+  the map's files that way, so an icon shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`. A picture of the map
+  is found by a path with another picture's extension too, as the game finds it.
 - **A path is refused when the game or Windows could not have it** (`ImportPath`), and so is one of the map's own names. World Editor
   takes `war3map.w3i` without a word.
 - A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes
   a path apart and puts it together again.
 - A browser does not say where a file that is dropped on the page is. So the page sends what is in it, piece by piece
-  (`imports.upload`), and then imports it by the number it got.
+  (`imports.upload`), and then imports it by the number it got. The pieces go with the map that was open, and one that comes
+  after that is refused: the rest of a file is no file.
 
 A path in a map from elsewhere can lead out of the folder that files are exported to. `ImportPath.IsSafe` sees to that.
 
@@ -330,13 +447,21 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
 `imports.uses` gives them for the page, and `imports.move` those that still have the old path (`behind`).
 
 - **A path has one key for all the ways to write it** (`FilePaths.Key`): in either letter case, with either slash, `.mdl` for `.mdx`,
-  and one picture's extension for another's. The icon for a button that is off counts as a use of the one it is made from.
+  and one picture's extension for another's. For the question what a file is needed for, the icon for a button that is off counts as a
+  use of the one it is made from, and a portrait as one of its model; not for what still has an old path (`FileUsers.OfPath`).
+- **A sound's path stands for one file,** the first that the map has of `FilePaths.OfSound`: that of the very path, then `.wav`, `.mp3`,
+  `.ogg` and `.flac`. It follows only that one, and none while the map has the very file for a language or a graphics mode.
+- **A model with variations** is a file for each, with its number before the extension, and the object's field names none of them
+  (`ModelVariations`). The field follows when all of them moved alike, and is told otherwise.
 - **What follows a moved file** is the object data, the lights, the loading screens, the sounds, and the values and variables of
   triggers. All of it is one step to undo.
 - **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; and
   `war3mapSkin.txt`, `war3mapMisc.txt` and `war3mapExtra.txt`, which no part edits. `FileUse.Follows` says so.
 - **Several files can have one path** in the object data, such as one for each graphics mode. The data only follow once none has it
   any more (`ImportsPart.Move`).
+- **What the script names is told too, but for what others say of themselves:** the triggers, and the map's sounds and lights, as they
+  were saved. A protected map has triggers in its script alone. A save writes the script, so `IMapPart.FileUsesVersion` is another
+  number after it.
 - **`FileUses` never holds a file** (`OpenMap.Read` does): only looking at what is used must not have a save refused.
 - **The page is told which files changed** (`assets.changed`), before `map.changed`: icons and models that it has are wrong then.
 
@@ -354,13 +479,18 @@ happens when the first sound is asked for, once for each game folder.
   World Editor has another rule for the texts of a dialogue than in JASS. `tests/fixtures/we-sounds` has a sound for each case, and
   the script World Editor wrote for them.
 - **The script says how long a sound plays** (`SoundFile` reads it from the headers of the four kinds of file). An MP3 has the
-  length that the game and World Editor work out from its first frame, which can be far from how long it plays. What the script
+  length that the game and World Editor work out from its first frame, which can be far from how long it plays. Some files have something
+  else before it, so a frame that is not at the beginning counts only when another one follows it. What the script
   says already stays while the file is the same, as other versions measured other lengths. A file that is not there gets World
   Editor's 4 seconds.
 - **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
   without its extension, and what a file is comes from its first bytes.
-- **A map's file comes before the game's of the same path,** and there the extension does not count either (`GameSounds.InMap`), as
+- **A map's file comes before the game's of the same path,** and there the extension does not count either (`MapSoundFiles`), as
   seen in the game (3.0.1). So any of the four kinds can take the place of a sound, under the name that it has.
+- **A sound names its file without the folder** that a file for one graphics mode, for teenagers or for a language is in. Of several
+  the editor plays and measures Definitive Edition's first, then the one for all, and then any other.
+- **Music of the game's is in the script by its row's name,** not by its path. So a piece that follows a map's file to another path is no
+  longer the game's (`OwnSound.At`).
 - **The triggers follow another name**, as with a region. `triggers.uses` tells which triggers and scripts name some things, by the
   names those have in the script, and which of them would miss a value without them. It knows nothing of sounds, so it works for
   regions and cameras too.
@@ -393,26 +523,36 @@ itself, and finds itself in a script.
 - **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
   changed by hand stays as it is, and the save says so. Spaces and blank lines do not count: World Editor's versions, and the
   JassHelper it can send a script through, each have their own.
+  When most of what the script makes is in no file of the map, as in a protected one, the note does not send the user to World
+  Editor: that would take it out.
 - The rest of the script stays byte for byte, each line with the end it has (`LineEnds`).
 - A name that something in the script still uses is never taken away: the part stays as it was then, and the save says which name
-  it is.
+  it is. Comments and texts do not count as code (`ScriptCode`).
 - **What stays behind the map's files is remembered** (`SavedScript`): each part, and the triggers, with what the script has
-  them from. So a later save can write it once it fits, and says again why it is left out until then. Of the triggers that is
+  them from. So a later save can write it once it fits, and says again why it is left out until then. That holds for a script that
+  cannot be read or written, for the file of a sound that was replaced, and for the map of a "Save as" too. Of the triggers it is
   still known after the map was opened again (`KeptTriggers`, below). Of a part it is not: one left behind then stays so until
   World Editor saves the map.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
   writes no banners, so a function that is not in the list counts as the map's own. The map's own code can have a function or a
-  banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
+  banner like one of World Editor's too: that is told by the code's text in `war3map.wct`. When the script has older code than that
+  file, it is told by how World Editor's own parts are (`Script.Own.cs`): what `main` calls in Lua, what is below a banner in JASS.
+- **A function that was changed by hand still ends where its language ends it**: `LuaBlocks` counts Lua's blocks, and in JASS a comment
+  can stand behind `endfunction`. One that does not end keeps what needs it out of the script, and the rest of the map is saved.
 - The custom script items come right after `InitGlobals`, the parts that make things after them, then the map's own script, and
   the triggers right behind it. A map with no trigger on has no part for them.
+- **The `native` lines of the user's own JASS come right behind the globals, one of each name** (`JassNatives`), as World Editor's
+  JassHelper has them: the game takes them only before the first function, and none twice. One that only the script has stays.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
+- **An object's id can have any sign.** One with a `'` or a `\` is a number in the script (`RawCodes`), and the name of a placed
+  thing has a `_` for each sign of its type's id (`TriggerNames.Type`).
 - A unit or an item that is gone leaves the script even while a trigger names it, and the save says so. Once it is back on the map,
   as after an undo, its variable is set again: a save that does not write the triggers goes by what the script's code uses.
 - **A destructable the script makes is marked in `war3map.doo`** (`ScriptMade`), or the game would make it too. The save sets
-  and clears the marks, after the terrain has put the file, and only when the script takes the change. So nothing else has to
-  mind them.
+  and clears the marks, after the terrain has put the file, and only when the script takes the change: when it goes on making what
+  it made, they stay as they were. So nothing else has to mind them.
 
 `InstallScriptsTests` writes every part of the install's 273 maps, and of the campaign maps, and compares
 it with what World Editor wrote for them. Its versions differ in some natives, such as an item's colour (`PlacedFiles`).
@@ -421,13 +561,21 @@ it with what World Editor wrote for them. Its versions differ in some natives, s
 The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
 because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
 trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why. The trigger files are
-saved all the same. Two more kinds of code stay out:
+saved all the same. More kinds of code stay out:
 
+- The user's own JASS when the game cannot read it, or only JassHelper can (`TriggerScript.Check`): the map would not start. vJass is
+  told by its own words, and all else is parsed, with the line in the note.
 - Code that names a region, a camera or a sound the script does not have (`TriggerCode.Needed`), as when that part stayed behind
-  before the map was opened: the game would not start the map.
+  before the map was opened: the game would not start the map. In JASS that goes for every variable the code uses and nothing
+  declares, such as one that was renamed (`TriggersPut.Undeclared`). Lua takes such a name for nothing, and Blizzard's own maps go by
+  that, so there the code goes in, and the save names those that it did not lack before.
 - Code of a protected map, which has its triggers in the script alone and would lose them. It is told by the names: most of the
   script's triggers are not in the trigger files from before. When those files could not be written either, the script is older
   than they are and the names may have changed since, so only the number of triggers counts.
+- Code that would take the place of what only the script has, as a function that was put there by hand (`Script.LostTo`). The user's texts
+  and variables from before tell what is theirs (`TriggerCode.Known`).
+- Code for a script whose `main` still calls what the old triggers had. JassHelper writes a call as the function's own lines, with
+  `// INLINED!!` behind them, and the save puts those calls back. What it made of a library cannot be told from other code.
 
 A folder's save that fails can leave the script ahead of its files. `SavedScript` keeps the script and what it was made from as
 they were before that save, and the next one starts from those, as if none had failed.
@@ -436,22 +584,40 @@ they were before that save, and the next one starts from those, as if none had f
 
 `TriggerDocument` is what a map's trigger files hold: `war3map.wtg` (the tree, the variables, the functions), `war3map.wct` (the
 scripts) and `war3map.triggerlayout.json` (where the cards are, the editor's own). It is read whole and written whole. Files that
-War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31.
+War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31. So are
+all of a map's when one of them is text and `war3map.wct` is missing: the script alone has that text then.
+Items of another program's file that share an id each get one of their own as it is read (`TriggerFiles.NumberTwins`), since
+everything goes by the ids.
 
 - **An edit makes another `TriggerState`.** Neither a state nor anything in it ever changes, so undo puts the one before back.
   `TriggerEdits` copies a trigger before it changes something in it, and `Edit` keeps the state when nothing differs.
-- **A function is found by its path**, such as `3/c1/p2` (`Found`): the fourth function of the trigger, the second in its
-  blocks, the third parameter of that. A path is right until the next edit, so an edit that moves something gives the new one.
-  What the page keeps of a function, such as a block that is closed, it keeps by the function's number, which stays.
+- **A function is found by its path**, which begins with its number: `#12`, and `#12/p2` is the third parameter of that (`Found`). The
+  number stays through edits, moves and undo, and no other function gets it. So a message does to the function what the user chose,
+  also when edits came between, such as those that waited for a save, and is refused when that function has gone. A place is named
+  the same way, by the function whose block it is in and the one it is before (`FunctionPlace`). What the page keeps of a function,
+  such as a block that is closed, it keeps by the number too. A function that is changed for another one is new.
+  The way to a parameter in a function that is itself in a parameter (`#12/p0/p1`) does not say which function that is, so what sets
+  one says its number too (`Holder`), and is refused when another has taken its place.
+- **What is set to what it is already stays as it is**, with all that is in it (`FunctionMaker.Holds`): the function or variable of a
+  parameter, and a function that is changed for itself. The page's lists start on what is there, so that Enter changes nothing.
 - **What is pasted fits the triggers as they are then.** The copy of a function keeps the state it was made from, so `Paste` can
   tell what has become of the variables and triggers it names. A parameter holds nothing when its own is gone or of another type,
   as in the map's triggers. What was renamed since has its new name: a state knows what was (`TriggerState.Renamed`).
 - **The core says what fits.** `ParameterTypes` holds what a parameter takes, by the game's types, and `Choices` lists it for one
   parameter: the page has no rules of its own. World Editor saved every value in the install's maps, so a test checks that each
   is offered.
+- **What there is where a parameter stands is ready for it** (`AtHand`, `ReadyValues`): what the events tell, what the actions before
+  it made, and what the loops around it go over, each made into the type that is asked for. The game's file does not say which event
+  tells what, only hints to read, so `EventValues` has it by the events' names. An event that is not there is not known: then nothing
+  is said to be empty. A test checks that each such value can be set.
+- **A line of a few words becomes a function** (`Shorthand`): `add 50 gold killing owner`. It tries the functions whose titles,
+  sentences and other names (`OftenUsed`) have some of the words, gives the rest of the words to their parameters by what each takes,
+  and puts the reading first that leaves the least unsaid and the fewest words over. It makes no edit: the page shows what it means,
+  and sends the one that the user takes with its values (`GivenValue`), so that all of it is one step to undo.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
-  object. An order is a number there, so the name of one becomes the function `Order(name)`, as World Editor has it. A text can
-  have several lines (`ParameterTypes.HasLines`), with World Editor's line ends in the file.
+  object. A whole number can be an id between single quotes, as that of a skin is. An order is a number there, so the name of one
+  becomes the function `Order(name)`, as World Editor has it. A text can have several lines (`ParameterTypes.HasLines`), with World
+  Editor's line ends in the file.
 - **What an edit would empty is told before it is made** (`TriggerDocument.Emptied`). A variable or trigger that goes, or a variable
   of another type, leaves the parameters that named it without a value, and one such holds all the triggers back from the script. So
   the page asks for the triggers it would be in, and then asks the user.
@@ -459,6 +625,8 @@ War3Net would not write back to the same bytes are shown and never edited, and s
 - **A parameter goes on naming what is renamed**, a thing on the map too, also in what is switched off. The user's own code stays
   as it is, but for a trigger's own name in its text. Triggers that cannot be edited stay too, and the save says what the script
   still uses. To rename a thing on the map reads the triggers only when their file has the old name.
+- **What is deleted stays in the file as a number** (`ItemIds.Deleted`): `war3map.wtg` counts all the items there ever were, and lists
+  those that are gone. No new item gets such a number.
 
 `TriggersPart` has the document of the open map, read when the page first asks for something of it, and `TriggersSubject` its
 messages. Each edit is one step to undo.
@@ -495,6 +663,7 @@ a text does not, and a note says so after the save.
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the
 character, but one, where World Editor wrote a helper nothing uses. So do the campaign maps, but for the few that the test names.
+A trigger that is text may have no `InitTrig_` function: in JASS nothing calls it then, as when JassHelper made the script.
 To compare more Lua maps, put some that World Editor saved in a folder and name it in `MOONWELL_LUA_MAPS`.
 
 ## The AIs
@@ -505,10 +674,13 @@ game runs.
 - `AiFile` reads and writes a `.wai`. `AiData` is all that it holds, and what the editor does not edit stays in it, so a file that is
   read and written is the same to the last byte.
 - `AiEdits` has every edit, from one `AiData` to the next. `AiPart` holds the AIs with the open map. Those in files the map's save
-  writes too. To open or to close a file is no edit, but to close one without its changes is, so undo brings them back.
-- `MapAis` has those in the map. Each is an imported file, so `ImportsPart` holds it, and an edit puts another in its place. Beside it is
+  writes too. To open or to close a file is no edit, but to close one without its changes is, so undo brings them back. What is in the
+  folder of the map is never one of those: it goes into the map, a script that is exported there too.
+- `MapAis` has those in the map. Each is an imported file, so `ImportsPart` holds it, and an edit puts another in its place. An edit is made
+  of what was read, so it is refused once the file is another one on disk (`ImportsPart.ReadToEdit`). Beside the AI is
   its script, which follows every edit in the same step. A script that is not the one made of its AI is somebody's own: edits leave it
-  until the user has it made anew (`AiScriptState`).
+  until the user has it made anew (`AiScriptState`). While none can be made of the AI, only a script that was made since the map was
+  opened is known to be the editor's.
 - **Nothing starts an AI by itself,** as in World Editor. A trigger does, with the path of its script, and the trigger editor offers those
   of the map (`ParameterChoices.Files`).
 - **A condition is a function as in a map's triggers** (`LoneCondition`). It takes the functions of the game's `AIEditorData.txt` and
@@ -549,6 +721,7 @@ One project per module, under `tests/`, plus `MoonwellEditor.TestSupport` with w
 
 - `[InstallFact]` marks a test that reads the installed game. It is reported as skipped where there is none.
 - `Grids` makes small terrains, `InstallMaps` opens Blizzard's own maps, and `TestGame.Files` has the game's files.
+- `ExportCopy` is a copy of that export whose files a test can change.
 - `TempMap` copies a map from `tests/fixtures`, so a test can change it. The `we-*` maps were saved by World Editor itself. Each
   folder's `SOURCE.md` says where it came from.
 - `TestGame.Export` is a small export of the game's data with a few objects of each kind, for tests that run anywhere.

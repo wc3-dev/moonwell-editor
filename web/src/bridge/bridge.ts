@@ -80,6 +80,10 @@ class Line {
     });
   }
 
+  get lastId(): number {
+    return this.#lastId;
+  }
+
   tell(command: string, args: unknown): void {
     if (!this.#lost) this.connection.send(JSON.stringify({ command, args }));
   }
@@ -138,6 +142,12 @@ function theLine(): Line {
   if (!line) throw new Error("The page has no connection yet: main.ts connects it first.");
   return line;
 }
+
+/**
+ * The number of the message sent last. The core does them in that order, so its answer to a later one knows of what an earlier one
+ * did.
+ */
+export const lastSent = (): number => line?.lastId ?? 0;
 
 /** Takes the connection the page is handed, before anything else is asked of the bridge. */
 export function connect(connection: Connection): void {

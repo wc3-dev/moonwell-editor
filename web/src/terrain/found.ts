@@ -9,13 +9,17 @@ type Ground = { what: "ground"; x: number; y: number; z: number };
 
 /**
  * What is meant where the mouse is: a placed thing, else a camera, a region, or the ground; null off the map.
- * @param wanted The only thing that counts, when the user is to point at one.
+ * @param wanted The only things that count, when the user is to point at one.
  */
-export function foundAt(under: Under | null, wanted: MapPick | null = null): Found | null {
+export function foundAt(
+  under: Under | null,
+  wanted: MapPick | readonly MapPick[] | null = null,
+): Found | null {
   if (!under) return null;
   const { thing, camera, region, ground } = under;
-  const counts = (what: MapPick) => wanted === null || wanted === what;
-  if (thing && (wanted === null || wanted === thing.kind)) {
+  const only: readonly string[] | null = typeof wanted === "string" ? [wanted] : wanted;
+  const counts = (what: string) => only === null || only.includes(what);
+  if (thing && counts(thing.kind)) {
     return { what: "thing", number: thing.number };
   }
   if (camera && counts("camera")) {

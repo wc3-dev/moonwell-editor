@@ -19,7 +19,13 @@ export class ItemActions {
     this.#editor = editor;
   }
 
-  /** What a rename or a delete acts on, where the user is; null for nothing. */
+  /** What a rename acts on, wherever the user is: what is selected, but never the map; null for nothing. */
+  get named(): TreeItem | null {
+    const { item, readOnly } = this.#editor;
+    return readOnly || item?.kind === "root" ? null : item;
+  }
+
+  /** What a delete acts on, where the user is; null for nothing. */
   get acted(): TreeItem | null {
     return this.#editor.readOnly
       ? null
@@ -40,12 +46,19 @@ export class ItemActions {
     if (await this.#editor.edit(adding)) this.#editor.select(await adding, true);
   };
 
-  /** Lets go of what is kept here of an item that was deleted: the core gives its id to a new one. */
+  /** Lets go of what is kept here of an item whose making was undone: the core gives its id to a new one. */
   readonly #anew = (id: number): number => {
-    const { toggled, commenting, views } = this.#editor.here;
+    const { here } = this.#editor;
+    const { toggled, commenting, views } = here;
+    if (here.selected?.id === id) {
+      // The new one is selected as any other, with nothing open of the old.
+      here.selected = null;
+      here.full = false;
+    }
     delete toggled[id];
     delete commenting[id];
     views.delete(id);
+    this.#editor.scripts.forget(id);
     return id;
   };
 
@@ -59,10 +72,15 @@ export class ItemActions {
     return { name: name(), type: "integer", isArray: false, size: 1, initial: "" };
   }
 
-  /** Has the name of an item typed, where the user is. The tree shows it then, whatever was closed or filtered out. */
+  /**
+   * Has the name of an item typed, where the user is, or in the tree for the category whose grid shows, as that has no card there. The
+   * tree shows it then, whatever was folded away, closed or filtered out.
+   */
   startRename(item: TreeItem): void {
     const { here } = this.#editor;
+    if (item.id === this.#editor.category) here.zone = "tree";
     if (here.zone === "tree") {
+      this.#editor.unfoldContents();
       this.#editor.select(item.id);
       if (!this.#editor.rows.some((row) => row.item.id === item.id)) here.filter = "";
     }
@@ -103,12 +121,8 @@ export class ItemActions {
     return this.#editor.edit(messages.setOptions({ id, options }));
   }
 
-  setCode(id: number, code: string): Promise<boolean> {
-    return this.#editor.edit(messages.setCode({ id, code }));
-  }
-
-  /** Changes the map's own script, or the comment on it. */
-  setHeader(change: { comment?: string; code?: string }): Promise<boolean> {
-    return this.#editor.edit(messages.setHeader(change));
+  /** Changes the comment on the map's own script. */
+  setComment(comment: string): Promise<boolean> {
+    return this.#editor.edit(messages.setHeader({ comment }));
   }
 }

@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameDataState } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
-import { type Command, type Picked, type Place, type Subject, typing } from "../controls/index.ts";
+import { type Command, type Place, type Subject, typing } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { EditorShell } from "./shell.svelte.ts";
@@ -18,6 +18,8 @@ import {
 } from "./testing.ts";
 
 const loading: GameDataState = { ...loaded, loaded: false, version: 1, game: null };
+/** Another folder is asked for while the data of the first is in use. */
+const next: GameDataState = { ...loaded, next: "D:\\War3", version: 3 };
 const map = mapAt("A");
 
 let core: FakeCore;
@@ -51,7 +53,7 @@ describe("the start", () => {
     answers["map.current"] = () => answered({ map, state: stateOf(3, true) });
     const shell = new EditorShell(() => []);
     await shell.start();
-    expect(shell.map).toEqual({ info: map, state: stateOf(3, true) });
+    expect(shell.map).toEqual({ id: 1, info: map, state: stateOf(3, true) });
     expect(core.names).not.toContain("map.startup");
   });
 
@@ -88,24 +90,24 @@ describe("the game's data", () => {
   });
 
   describe("of a folder the user chose", () => {
-    const other = { ...loading, folder: "D:\\War3", version: 3 };
     let shell: EditorShell;
 
     beforeEach(async () => {
       shell = new EditorShell(() => []);
       tellGame(loaded);
-      answers["gameData.choose"] = () => answered(other);
+      answers["gameData.choose"] = () => answered(next);
       await shell.game.choose();
     });
 
     it("is in the settings once it has loaded, and not before", () => {
       expect(settings.gameFolder).toBeNull();
-      tellGame({ ...other, loaded: true, version: 4 });
+      tellGame({ ...loaded, folder: "D:\\War3", version: 4 });
       expect(settings.gameFolder).toBe("D:\\War3");
     });
 
     it("is not in the settings when it could not be loaded, nor is a later one the core took", () => {
-      tellGame({ ...other, error: "No storage here", version: 4 });
+      tellGame({ ...next, error: "No storage here", version: 4 });
+      expect(settings.gameFolder).toBeNull();
       tellGame({ ...loaded, folder: "E:\\Elsewhere", version: 5 });
       expect(settings.gameFolder).toBeNull();
     });
@@ -113,15 +115,16 @@ describe("the game's data", () => {
 
   it("is in the settings too when it has loaded before the core answers", async () => {
     const shell = new EditorShell(() => []);
-    const other = { ...loading, folder: "D:\\Warcraft III", version: 5 };
+    tellGame(loaded);
+    const other = { ...loaded, folder: "D:\\Warcraft III", version: 6 };
     answers["gameData.choose"] = () => {
-      tellGame({ ...other, loaded: true, version: 6 });
-      return answered(other);
+      tellGame(other);
+      return answered({ ...next, next: other.folder, version: 5 });
     };
     await shell.game.choose();
     expect(settings.gameFolder).toBe("D:\\Warcraft III");
     // A later one that the user did not choose is not.
-    tellGame({ ...other, folder: "E:\\Other", loaded: true, version: 7 });
+    tellGame({ ...other, folder: "E:\\Other", version: 7 });
     expect(settings.gameFolder).toBe("D:\\Warcraft III");
   });
 
@@ -134,6 +137,35 @@ describe("the game's data", () => {
     expect(settings.gameFolder).toBeNull();
   });
 
+  it("stays out of the settings when the user chooses none while the data loads", async () => {
+    const shell = new EditorShell(() => []);
+    tellGame(loading);
+    answers["gameData.choose"] = () => {
+      // It has loaded while the dialog was open.
+      tellGame(loaded);
+      return answered(loaded);
+    };
+    await shell.game.choose();
+    expect(settings.gameFolder).toBeNull();
+  });
+
+  it("is in the settings when the user chooses the same one again after it failed", async () => {
+    const shell = new EditorShell(() => []);
+    tellGame({ ...loading, error: "No game here." });
+    answers["gameData.choose"] = () => answered({ ...loading, version: 4 });
+    await shell.game.choose();
+    tellGame({ ...loaded, version: 5 });
+    expect(settings.gameFolder).toBe(loaded.folder);
+  });
+
+  it("is asked for once, however often that is clicked before the dialog shows", async () => {
+    const shell = new EditorShell(() => []);
+    tellGame(loaded);
+    answers["gameData.choose"] = () => answered(loaded);
+    await Promise.all([shell.game.choose(), shell.game.choose(), shell.session.ask(true)]);
+    expect(core.names).toEqual(["gameData.choose"]);
+  });
+
   it("is needed to show the map with", async () => {
     const shell = new EditorShell(() => [aSubject("showTerrain", "Terrain Editor")]);
     await shell.start();
@@ -143,6 +175,23 @@ describe("the game's data", () => {
     expect(shell.page).toBeNull();
     tellGame({ ...loading, version: 4 });
     expect(shell.page?.name).toBe("Terrain Editor");
+  });
+
+  it("stays with the map and the pages while another folder loads, and when that fails", async () => {
+    const shell = new EditorShell(() => [aSubject("showTerrain", "Terrain Editor")]);
+    await shell.start();
+    await shell.session.open("A");
+
+    tellGame(next);
+    expect([shell.page?.name, shell.canOpen]).toEqual(["Terrain Editor", true]);
+    expect(shell.notice).toBeNull();
+    tellGame({ ...next, error: "No game here.", version: 4 });
+
+    expect([shell.page?.name, shell.canOpen]).toEqual(["Terrain Editor", true]);
+    expect(shell.notice).toEqual({
+      text: "D:\\War3 did not load, so the game data stays as it was: No game here.",
+      warn: true,
+    });
   });
 });
 
@@ -211,6 +260,13 @@ describe("the commands", () => {
     await shell.session.open("A");
     expect(shell.commandOf("Ctrl+,")).toBe(before);
     expect(shell.commandOf("Ctrl+S")?.id).toBe("save");
+  });
+
+  it("have their keys before what takes the others as something typed", async () => {
+    const press = (key: string) => new KeyboardEvent("keydown", { key });
+    expect(shell.hasKey(press("Delete"))).toBe(false);
+    await shell.session.open("A");
+    expect([shell.hasKey(press("Delete")), shell.hasKey(press("k"))]).toEqual([true, false]);
   });
 
   it("have the keys the user gives them", () => {
@@ -316,22 +372,6 @@ describe("a page", () => {
     expect(await shell.importer?.bring([".wav"])).toEqual(["a.wav"]);
     expect(shell.page?.name).toBe("Terrain Editor");
   });
-
-  it("has the user point at the map, and shows again once they did", async () => {
-    expect((await on(objects)).pick).toBeNull();
-    let point = (_: Picked | null) => {};
-    const pick = () =>
-      new Promise<Picked | null>((resolve) => {
-        point = resolve;
-      });
-    const shell = await on({ ...terrain, pick }, objects);
-    shell.show("showObjects");
-    const first = shell.pick?.("point");
-    expect(shell.page?.name).toBe("Terrain Editor");
-    point({ x: 1, y: 2 });
-    expect(await first).toEqual({ x: 1, y: 2 });
-    expect(shell.page?.name).toBe("Object Editor");
-  });
 });
 
 describe("back and forward", () => {
@@ -378,7 +418,7 @@ describe("what a subject asks of another page", () => {
   let shell: EditorShell;
 
   beforeEach(async () => {
-    delete terrain.pick;
+    delete terrain.mapBeside;
     shell = new EditorShell(() => [terrain, triggers]);
     await shell.start();
     await shell.session.open("A");
@@ -391,27 +431,12 @@ describe("what a subject asks of another page", () => {
     expect(shell.page).toBe(triggers.page);
   });
 
-  it("is something the user points at on the map, whose page shows meanwhile", async () => {
-    expect(shell.pick).toBeNull();
-    const picked = { script: "gg_unit_hfoo_0001" };
-    terrain.pick = vi.fn(async () => {
-      expect(shell.page).toBe(terrain.page);
-      return picked;
-    });
-    expect(await shell.pick?.("unit")).toBe(picked);
-    expect(terrain.pick).toHaveBeenCalledWith("unit");
+  it("is the map, to show beside its own work", () => {
+    expect(shell.mapBeside).toBeNull();
+    const beside = vi.fn();
+    terrain.mapBeside = beside;
+    expect(shell.mapBeside).toBe(beside);
     expect(shell.page).toBe(triggers.page);
-  });
-
-  it("leaves the user on the page they went to instead", async () => {
-    const objects = aSubject("showObjects", "Object Editor");
-    shell = new EditorShell(() => [triggers, terrain, objects]);
-    terrain.pick = async () => {
-      shell.current = objects;
-      return null;
-    };
-    expect(await shell.pick?.("unit")).toBeNull();
-    expect(shell.current).toBe(objects);
   });
 });
 
@@ -436,4 +461,42 @@ it("asks the core nothing of a window that is not there", async () => {
   await shell.start();
   expect(askedOf(core, "window.state")).toHaveLength(1);
   expect(shell.frame.state).toBeNull();
+});
+
+it("keeps the places visited when the map is saved as another one, but not when another is opened", async () => {
+  const shell = new EditorShell(() => [aSubject("showTerrain", "Terrain Editor")]);
+  await shell.start();
+  await shell.session.open("A");
+  const place = (key: string): Place => ({ key, name: () => key, note: key, show: vi.fn() });
+  shell.visit(place("a"));
+  shell.visit(place("b"));
+  answers["map.saveAs"] = () => answered({ map: mapAt("A 2"), note: "" }, changed(stateOf(9)));
+  await shell.session.saveAs();
+  expect(shell.command("back").ready?.()).toBe(true);
+  expect(shell.recent.maps ?? []).toEqual([]);
+  await shell.session.open("B");
+  expect(shell.command("back").ready?.()).toBe(false);
+});
+
+it("has no command of a page while another map opens, in the menus and the palette too", async () => {
+  const [edits, everywhere] = [command("deleteObject"), command("importFiles")];
+  const inMenu = { ...edits, menu: "edit.2" } as Command;
+  const subject = {
+    ...aSubject("showTerrain", "Terrain Editor", inMenu),
+    everywhere: [everywhere],
+  };
+  const shell = new EditorShell(() => [subject]);
+  await shell.start();
+  await shell.session.open("A");
+  const off = () => shell.menuOf("edit").map((item) => item !== "line" && item.off);
+  const offered = () => shell.offers().map(({ id }) => id);
+  expect(off()).toEqual([false, false, false, false]);
+  expect(offered()).toEqual(expect.arrayContaining([edits.id, everywhere.id, "undo"]));
+  const opening = shell.session.open("B");
+  expect(off()).toEqual([true, true, false, true]);
+  expect(offered()).not.toEqual(expect.arrayContaining([edits.id]));
+  expect(offered()).not.toEqual(expect.arrayContaining([everywhere.id]));
+  expect(offered()).toContain("settings");
+  await opening;
+  expect(offered()).toContain(edits.id);
 });

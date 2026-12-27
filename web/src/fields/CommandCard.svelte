@@ -16,6 +16,7 @@ let { place, onpick }: Props = $props();
 
 let button = $state<HTMLButtonElement>();
 let open = $state(false);
+let card = $state<HTMLElement>();
 
 const places = [0, 1, 2].flatMap((y) => [0, 1, 2, 3].map((x) => ({ x, y })));
 const [x, y] = $derived([Number(place.x.value), Number(place.y.value)]);
@@ -32,10 +33,15 @@ const name = $derived(place.x.label.replace(/\s*\(X\)$/, ""));
 />
 
 {#if open && button}
-  <Popover label={t("card.name")} anchor={button} onclose={() => (open = false)}>
+  <Popover
+    label={t("card.name")}
+    anchor={button}
+    first={() => card?.querySelector<HTMLElement>("[aria-pressed=true]") ?? card?.querySelector("button")}
+    onclose={() => (open = false)}
+  >
     <div class="p-1">
       <p class="m-0 mb-2 text-muted">{t("card.heading")}</p>
-      <div class="grid grid-cols-4 gap-1" role="group" aria-label={t("card.name")}>
+      <div class="grid grid-cols-4 gap-1" role="group" aria-label={t("card.name")} bind:this={card}>
         {#each places as at (`${at.x},${at.y}`)}
           {@const here = at.x === x && at.y === y}
           <button
@@ -47,6 +53,7 @@ const name = $derived(place.x.label.replace(/\s*\(X\)$/, ""));
             aria-pressed={here}
             onclick={() => {
               open = false;
+              button?.focus();
               onpick(at.x, at.y);
             }}
           >

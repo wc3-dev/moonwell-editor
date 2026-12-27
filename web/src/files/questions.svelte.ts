@@ -26,14 +26,14 @@ type PathQuestion = Pick<Extract<Question, { about: "path" }>, "title" | "action
 /** What the page asks the user or says, one thing at a time. */
 export class Questions {
   readonly #shell: Shell;
-  #open = $state.raw<{ map: string; of: Question } | null>(null);
+  #open = $state.raw<{ map: number; of: Question } | null>(null);
 
   constructor(shell: Shell) {
     this.#shell = shell;
   }
 
-  get #map(): string {
-    return this.#shell.map?.info.path ?? "";
+  get #map(): number {
+    return this.#shell.map?.id ?? 0;
   }
 
   /** What it asks or says now; null for nothing. Another map has none. */

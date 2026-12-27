@@ -1,0 +1,171 @@
+using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
+using War3Net.Build.Info;
+using War3Net.Build.Script;
+
+namespace MoonwellEditor.Triggers.Tests;
+
+/// <summary>
+/// The user's own JASS in a script that the game can read. What World Editor's JassHelper does with it was seen in the one of 3.0.1
+/// (2026-12-27).
+/// </summary>
+public sealed class OwnJassTests
+{
+    private const string List = """
+        [TriggerTypes]
+        scriptcode=0,0,0,Script,string
+        [TriggerActions]
+        CustomScriptCode=0,scriptcode
+        """;
+
+    private const string Function = "function Twice takes integer n returns integer\n    return n * 2\nendfunction";
+    private const string Native = "native UnitAlive takes unit id returns boolean";
+
+    private readonly TriggerDocument _document = TriggerDocument.Read(_ => null, MadeCatalog.Of(List));
+
+    // JassHelper takes the call out. World Editor writes it all the same, and JASS does not compile with it.
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(Function, false)]
+    [InlineData("// function InitTrig_Untitled_Trigger_001 takes nothing returns nothing", false)]
+    [InlineData("function InitTrig_Untitled_Trigger_0012 takes nothing returns nothing\nendfunction", false)]
+    [InlineData("function InitTrig_Untitled_Trigger_001 takes nothing returns nothing\nendfunction", true)]
+    public void A_trigger_that_is_text_is_started_only_when_its_function_for_that_is_there(string text, bool starts)
+    {
+        AddText(text);
+
+        var code = Code();
+
+        Assert.Equal(starts, code.Functions.Contains("    call InitTrig_Untitled_Trigger_001(  )"));
+        Assert.Contains("function InitCustomTriggers takes nothing returns nothing", code.Functions);
+        Assert.True(code.Starts);
+    }
+
+    [Fact]
+    public void Another_text_can_have_the_function_that_starts_a_trigger()
+    {
+        AddText("");
+        _document.Edit(edits => edits.SetHeader(null, "function InitTrig_Untitled_Trigger_001 takes nothing returns nothing\nendfunction"));
+
+        Assert.Contains("    call InitTrig_Untitled_Trigger_001(  )", Code().Functions);
+    }
+
+    // World Editor's Lua has an empty one for every trigger that is text.
+    [Fact]
+    public void In_lua_every_trigger_is_started()
+    {
+        AddText("");
+
+        Assert.Contains("InitTrig_Untitled_Trigger_001()", Code(ScriptLanguage.Lua).Functions);
+    }
+
+    [Theory]
+    [InlineData("/* Tools */", 1, "/* Tools */")]
+    [InlineData("function interface Done takes nothing returns nothing", 1, "function interface Done takes nothing returns nothing")]
+    [InlineData("// Tools\nhook KillUnit Killed", 2, "hook KillUnit Killed")]
+    [InlineData("type Path extends integer array [8]", 1, "type Path extends integer array [8]")]
+    [InlineData(Function + "\nfunction B takes nothing returns nothing\n    call Twice.execute(2)\nendfunction", 5, "call Twice.execute(2)")]
+    [InlineData("function A takes nothing returns nothing\n    if true then\nendfunction", 3, "endfunction")]
+    public void Own_code_that_the_game_cannot_read_keeps_the_triggers_out(string text, int line, string shown)
+    {
+        var why = Texts.Get("trigger.notJass", ("line", line), ("code", shown));
+        var before = _document.State;
+
+        _document.Edit(edits => edits.SetHeader(null, text));
+        Assert.Equal(Named(Texts.Get("trigger.mapScript"), why), Problem());
+        _document.State = before;
+
+        _document.Edit(edits => edits.SetCode(edits.Add(TriggerItemKind.Script, 0), text));
+        Assert.Equal(Named("Untitled Script 001", why), Problem());
+        _document.State = before;
+
+        AddText(text);
+        Assert.Equal(Named("Untitled Trigger 001", why), Problem());
+    }
+
+    [Fact]
+    public void Custom_script_actions_are_read_together()
+    {
+        var trigger = _document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        AddAction("if true then");
+        Assert.Equal(Named("Untitled Trigger 001", Texts.Get("trigger.actionNotJass", ("code", "endfunction"))), Problem());
+
+        AddAction("endif");
+        Assert.Contains("    endif", Code().Functions);
+
+        AddAction("/* once */ call DoNothing()");
+        Assert.Equal(
+            Named("Untitled Trigger 001", Texts.Get("trigger.actionNotJass", ("code", "/* once */ call DoNothing()"))), Problem());
+
+        void AddAction(string code) => _document.Edit(edits => edits.SetParameter(
+            trigger, edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "CustomScriptCode") + "/p0", ParameterKind.Value, code));
+    }
+
+    // JassHelper takes a //! without a space after it for a comment.
+    [Theory]
+    [InlineData("//!!! keep this last", false)]
+    [InlineData("//!\n", false)]
+    [InlineData("//!runtextmacro Foo()", false)]
+    [InlineData("//! runtextmacro Foo()", true)]
+    [InlineData("  //!\tnovjass", true)]
+    [InlineData("library Tools\nendlibrary", true)]
+    public void Only_a_line_for_JassHelper_counts_as_vjass(string text, bool vjass)
+    {
+        _document.Edit(edits => edits.SetHeader(null, text));
+
+        Assert.Equal(vjass ? Texts.Get("trigger.vJass") : null, Problem());
+    }
+
+    [Fact]
+    public void Natives_are_taken_out_of_the_users_code_each_once()
+    {
+        _document.Edit(edits =>
+        {
+            edits.SetCode(edits.Add(TriggerItemKind.Script, 0), $"{Function}\n{Native}");
+            edits.SetHeader(null, "native UnitAlive takes unit u returns boolean\n  constant native Other takes nothing returns integer // mine");
+        });
+        AddText($"{Native}\n// native text");
+
+        var code = Code();
+
+        Assert.Equal([Native, "constant native Other takes nothing returns integer // mine"], code.Natives);
+        Assert.Equal(Function.Split('\n'), Assert.Single(code.Scripts).Lines);
+        Assert.Empty(code.Header);
+        Assert.DoesNotContain(code.Functions, line => line.Contains("native ", StringComparison.Ordinal) && !line.StartsWith("//", StringComparison.Ordinal));
+        Assert.Contains("// native text", code.Functions);
+    }
+
+    [Fact]
+    public void A_name_native_in_lua_is_no_line_of_jass()
+    {
+        _document.Edit(edits => edits.SetHeader(null, "native = 1\nnative Foo()"));
+
+        var code = Code(ScriptLanguage.Lua);
+
+        Assert.Empty(code.Natives);
+        Assert.Equal(["native = 1", "native Foo()"], code.Header);
+    }
+
+    private static string Named(string name, string why) => Texts.Get("trigger.notWritten", ("trigger", name), ("reason", why));
+
+    // Adds a trigger that is text, as World Editor's "Convert to Custom Text" leaves it.
+    private void AddText(string text)
+    {
+        var id = _document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        _document.State.Items.OfType<TriggerDefinition>().Single(trigger => trigger.Id == id).IsCustomTextTrigger = true;
+        _document.Edit(edits => edits.SetCode(id, text));
+    }
+
+    private TriggerCode Code(ScriptLanguage language = ScriptLanguage.Jass)
+    {
+        var code = _document.Code(new MapInfo(MapInfoFormatVersion.v31) { ScriptLanguage = language }, out var problem);
+        Assert.Null(problem);
+        return code!;
+    }
+
+    private string? Problem()
+    {
+        _document.Code(new MapInfo(MapInfoFormatVersion.v31), out var problem);
+        return problem;
+    }
+}

@@ -3,7 +3,7 @@ import type { TreeItem, TriggerItemKind } from "../bridge/index.ts";
 import { itemOf } from "../scripts/testing.ts";
 import { actedOn, dropPlaceAt, treeDrop, treeRows } from "./tree.ts";
 
-describe("what a rename or a delete acts on", () => {
+describe("what a delete acts on", () => {
   const root = itemOf(0, null, "root", "Map");
   const category = itemOf(1, 0, "category", "Setup");
   const trigger = itemOf(2, 1, "trigger", "Start");
@@ -69,17 +69,17 @@ describe("dropping an item", () => {
     treeDrop(items, at(id), at(target), place, () => open);
 
   it("before or after another puts it there, counted with it taken out", () => {
-    expect(drop(2, "after", 3)).toEqual({ parent: 1, index: 1 });
-    expect(drop(3, "before", 2)).toEqual({ parent: 1, index: 0 });
+    expect(drop(2, "after", 3)).toMatchObject({ parent: 1, index: 1 });
+    expect(drop(3, "before", 2)).toMatchObject({ parent: 1, index: 0 });
   });
 
   it("into a category puts it at the end there", () => {
-    expect(drop(2, "inside", 6)).toEqual({ parent: 6, index: 1 });
+    expect(drop(2, "inside", 6)).toMatchObject({ parent: 6, index: 1 });
   });
 
   it("below an open category puts it first there", () => {
-    expect(drop(7, "after", 4, true)).toEqual({ parent: 4, index: 0 });
-    expect(drop(7, "after", 4)).toEqual({ parent: 1, index: 3 });
+    expect(drop(7, "after", 4, true)).toMatchObject({ parent: 4, index: 0 });
+    expect(drop(7, "after", 4)).toMatchObject({ parent: 1, index: 3 });
   });
 
   it("does nothing on itself or inside itself, nor for the map", () => {
@@ -90,9 +90,23 @@ describe("dropping an item", () => {
 
   it("puts nothing but categories right under the map", () => {
     expect(drop(2, "inside", 0)).toBeNull();
-    expect(drop(2, "before", 6)).toEqual({ parent: 6, index: 1 });
-    expect(drop(4, "before", 6)).toEqual({ parent: 0, index: 1 });
-    expect(drop(4, "inside", 0)).toEqual({ parent: 0, index: 2 });
+    expect(drop(2, "before", 6)).toMatchObject({ parent: 6, index: 1 });
+    expect(drop(4, "before", 6)).toMatchObject({ parent: 0, index: 1 });
+    expect(drop(4, "inside", 0)).toMatchObject({ parent: 0, index: 2 });
+  });
+
+  it("right below the map puts a category first", () => {
+    expect(drop(6, "after", 0, true)).toEqual({ parent: 0, index: 0, shows: "after" });
+  });
+
+  it("shows a line where it goes, or the category that it goes to the end of", () => {
+    const shown = (...args: Parameters<typeof drop>) => drop(...args)?.shows;
+    expect([shown(2, "after", 3), shown(2, "before", 3)]).toEqual(["after", "before"]);
+    // Right under the map, the end of a category is meant on either side of the line.
+    expect([shown(2, "before", 6), shown(2, "after", 6)]).toEqual(["inside", "inside"]);
+    expect(shown(2, "after", 6, true)).toBe("after");
+    // Nothing goes above the map.
+    expect(shown(4, "before", 0)).toBe("inside");
   });
 });
 

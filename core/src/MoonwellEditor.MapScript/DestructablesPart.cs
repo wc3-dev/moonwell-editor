@@ -37,8 +37,9 @@ internal sealed class DestructablesPart : PlacedPart
         var dropping = marked.FindAll(pair => ItemDrops.HasOwn(pair.Each));
         var content = new Content
         {
+            // In a damaged map several can have one number, and share the variable.
             Variables = ScriptLines.Variables(
-                files, "destructable", made.Select(pair => ScriptMade.NameOf(pair.Each)).Where(names.Contains)),
+                files, "destructable", made.Select(pair => ScriptMade.NameOf(pair.Each)).Where(names.Contains).Distinct(StringComparer.Ordinal)),
             Calls = made.Count > 0 ? Calls : [],
         };
         if (dropping.Count > 0)
@@ -58,12 +59,12 @@ internal sealed class DestructablesPart : PlacedPart
         return content;
     }
 
-    // Without the variables that nothing sets.
+    // Without the variables that nothing sets, and each once.
     public override Content Cut(Script script)
     {
         var content = base.Cut(script);
         var set = script.SetThings();
-        content.Variables = [.. content.Variables.Where(line => set.Contains(Script.NameIn(line)))];
+        content.Variables = [.. content.Variables.Where(line => set.Contains(Script.NameIn(line))).DistinctBy(Script.NameIn, StringComparer.Ordinal)];
         return content;
     }
 
@@ -134,7 +135,7 @@ internal sealed class DestructablesPart : PlacedPart
         var native = (skinned ? "BlzCreate" : "Create") + (each.Life == 0 ? "Dead" : "") + "Destructable" + (raised ? "Z" : "")
             + (skinned ? "WithSkin" : "") + (turned ? "PitchRoll" : "") + (colored ? "Color" : "");
 
-        List<string> args = [JassLiteral.FourCC(each.TypeId), JassLiteral.Real(each.Position.X), JassLiteral.Real(each.Position.Y)];
+        List<string> args = [RawCodes.Of(each.TypeId), JassLiteral.Real(each.Position.X), JassLiteral.Real(each.Position.Y)];
         if (raised)
         {
             args.Add(JassLiteral.Real(each.Position.Z));
@@ -151,7 +152,7 @@ internal sealed class DestructablesPart : PlacedPart
         args.Add(JassLiteral.Int(each.Variation));
         if (skinned)
         {
-            args.Add(JassLiteral.FourCC(skin));
+            args.Add(RawCodes.Of(skin));
         }
 
         if (colored)

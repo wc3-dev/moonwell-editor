@@ -102,6 +102,37 @@ public sealed class PasteTests
         Assert.Equal("set udg_Total = 5", Pasted("set udg_"));
     }
 
+    [Theory]
+    [InlineData("Count")]
+    [InlineData("Lives")]
+    public void One_that_was_deleted_is_not_taken_for_a_new_one_of_its_name(string name)
+    {
+        var variable = AddVariable("Count", "integer");
+        CopySet("Count");
+        _document.Edit(edits => edits.Delete(variable));
+        var other = AddVariable("Count", "integer");
+        _document.Edit(edits => edits.Rename(other, name));
+
+        Assert.Equal("a parameter has no value", Pasted("set udg_"));
+    }
+
+    // New triggers all get the same names.
+    [Fact]
+    public void A_trigger_that_was_deleted_is_not_taken_for_a_new_one_of_its_name()
+    {
+        var other = _document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        var name = TriggerNames.Trigger(_document.State.Live.Single(item => item.Id == other).Name);
+        var run = _document.Edit(edits => edits.AddFunction(_trigger, new FunctionPlace(), FunctionKind.Action, "TriggerExecute"));
+        Set(run + "/p0", ParameterKind.Variable, name);
+        _document.Copy(_trigger, run);
+
+        _document.Edit(edits => edits.Delete(other));
+        var again = _document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        Assert.Equal(name, TriggerNames.Trigger(_document.State.Live.Single(item => item.Id == again).Name));
+
+        Assert.Equal("a parameter has no value", Pasted("call TriggerExecute"));
+    }
+
     // An undo puts the state from before a rename back.
     [Fact]
     public void What_is_on_the_map_goes_by_the_name_it_has_now()
@@ -199,7 +230,8 @@ public sealed class PasteTests
         var waits = path;
         if (byAction)
         {
-            Set(path + "/p0", ParameterKind.Variable, TriggerNames.Trigger(_document.State.Live.Single(item => item.Id == _trigger).Name));
+            var other = _document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+            Set(path + "/p0", ParameterKind.Variable, TriggerNames.Trigger(_document.State.Live.Single(item => item.Id == other).Name));
             Set(path + "/p1", ParameterKind.Function, Event);
             waits = path + "/p1";
         }

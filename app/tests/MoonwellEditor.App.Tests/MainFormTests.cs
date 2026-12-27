@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -56,6 +57,22 @@ public sealed class MainFormTests
     });
 
     [WindowFact]
+    public Task A_link_opens_in_the_program_that_the_computer_has_for_it() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+
+        // A script that a test runs counts as a click.
+        await Desk.Run(window.Page, "window.open('https://example.com/a')");
+        await Desk.Until(() => Task.FromResult(window.User.Opened.Count > 0), "the link");
+        window.User.OnOpened = () => throw new System.ComponentModel.Win32Exception("No program.");
+        await Desk.Run(window.Page, "window.open('https://example.com/b')");
+        await Desk.Until(() => Task.FromResult(window.User.Heard.Count > 0), "the problem");
+
+        Assert.Equal(["https://example.com/a", "https://example.com/b"], window.User.Opened);
+        Assert.Equal(["No program."], window.User.Heard);
+    });
+
+    [WindowFact]
     public Task The_page_maximizes_and_minimizes_it() => Desk.Test(async desk =>
     {
         using var window = await Window.Open(desk);
@@ -101,6 +118,38 @@ public sealed class MainFormTests
         Assert.Equal(Room(window.LogicalToDeviceUnits(new Size(900, 600))), window.MinimumSize);
         Assert.Equal(Room(window.LogicalToDeviceUnits(new Size(1400, 0)) + new Size(frame, 0)).Width, window.Width);
         Assert.InRange(window.Height, window.MinimumSize.Height, room.Height);
+    });
+
+    // What Windows sends as the window comes to a screen with twice the scaling, and back.
+    [WindowFact]
+    public Task It_is_scaled_for_another_screen() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        var (dpi, least) = (window.DeviceDpi, window.MinimumSize);
+        var room = Screen.FromControl(window).WorkingArea.Size;
+        Size Room(Size size) => new(Math.Min(size.Width, room.Width), Math.Min(size.Height, room.Height));
+
+        void HasLeast(int width, int height)
+        {
+            var expected = Room(new Size(width * dpi / 96, height * dpi / 96));
+            Assert.Equal(expected.Width, window.MinimumSize.Width);
+            Assert.InRange(expected.Height - window.MinimumSize.Height, 0, 2); // WinForms takes a little off all of a screen
+        }
+
+        // 0 has Windows scale it in proportion.
+        Assert.Equal(0, window.Send(0x02E4, 2 * dpi, [window.Width, window.Height])); // WM_GETDPISCALEDSIZE
+
+        var before = window.Size;
+        window.ComeTo(2 * dpi, 2 * before.Width, 2 * before.Height);
+        HasLeast(1800, 1200);
+        Assert.Equal(Room(new Size(2 * before.Width, 2 * before.Height)), window.Size);
+
+        window.ComeTo(dpi, least.Width, least.Height);
+        Assert.Equal((least, least), (window.MinimumSize, window.Size));
+
+        window.WindowState = FormWindowState.Maximized;
+        window.ComeTo(2 * dpi, window.Width, window.Height);
+        HasLeast(1800, 1200);
     });
 
     [WindowFact]
@@ -243,6 +292,66 @@ public sealed class MainFormTests
     });
 
     [WindowFact]
+    public Task A_close_that_the_user_cancelled_stays_so_when_another_came_meanwhile() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk, patience: Hasty);
+        await window.OpenMap(desk.CopyOfMap());
+        await window.Edit();
+        await Desk.Run(window.Page, "atClose = []");
+        window.User.OnAsked = () =>
+        {
+            // As taskkill does while the question is open. The user takes longer to answer than the window waits for the page.
+            window.Close();
+            for (var clock = Stopwatch.StartNew(); clock.ElapsedMilliseconds < 3 * Hasty;)
+            {
+                Application.DoEvents();
+            }
+        };
+
+        window.Close();
+        await Desk.Until(() => Task.FromResult(window.User.Asked == 1), "the question");
+
+        await Desk.Run(window.Page, "ask(4, 'window.hold'); ask(5, 'window.closeNow')");
+        await Desk.Until(window.Page, "answer(4)?.result === false && answer(5) !== undefined");
+        await Task.Delay(Hasty);
+        Assert.False(window.IsDisposed);
+        Assert.Equal("1", await Desk.Run(window.Page, "told('window.closing').length"));
+        Assert.Equal(1, window.User.Asked);
+    });
+
+    [WindowFact]
+    public Task Minimized_it_comes_up_for_the_question_before_closing() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        await window.OpenMap(desk.CopyOfMap());
+        await window.Edit();
+        await Desk.Run(window.Page, "atClose = ['window.hold']"); // and asks the user
+        window.WindowState = FormWindowState.Maximized;
+        window.WindowState = FormWindowState.Minimized;
+
+        window.Close();
+        await Desk.Until(window.Page, "answer(1000)?.result === true");
+
+        Assert.Equal(FormWindowState.Maximized, window.WindowState);
+    });
+
+    [WindowFact]
+    public Task It_says_what_its_own_save_warns_of() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk, patience: Hasty);
+        await window.OpenMap(desk.CopyOfMapWithoutUnits());
+        await Desk.Run(window.Page, "ask(4, 'terrain.setRegion', { left: 0, bottom: 0, right: 64, top: 64, name: 'Drawn Here' })");
+        await Desk.Until(window.Page, "answer(4)?.ok");
+        await Desk.Run(window.Page, Hang);
+        window.User.Edits = UnsavedEdits.Save;
+
+        window.Close();
+        await window.Closed();
+
+        Assert.StartsWith("The map was saved, but ", Assert.Single(window.User.Heard));
+    });
+
+    [WindowFact]
     public Task It_saves_the_edits_itself_when_the_user_wants_that() => Desk.Test(async desk =>
     {
         using var window = await Window.Open(desk, patience: Hasty);
@@ -381,6 +490,9 @@ public sealed class MainFormTests
     [DllImport("user32.dll")]
     private static extern bool PostMessage(nint window, int message, nint w, nint l);
 
+    [DllImport("user32.dll")]
+    private static extern nint SendMessage(nint window, int message, nint w, nint l);
+
     /// <summary>
     /// The editor's window, which the test answers the questions of. Nobody sees it, even where it is on the screen because it is
     /// maximized.
@@ -402,6 +514,7 @@ public sealed class MainFormTests
                     SettingsFolder = desk.Settings,
                     Map = map,
                     GameExport = Path.Combine(Desk.FixtureOf("war3.w3mod"), "war3.w3mod"),
+                    OpenPath = user.Open,
                 },
                 desk.Source,
                 user,
@@ -462,6 +575,20 @@ public sealed class MainFormTests
             }
         }
 
+        /// <summary>What the window answers to a message with numbers.</summary>
+        public nint Send(int message, int what, int[] numbers)
+        {
+            var given = Marshal.AllocHGlobal(numbers.Length * sizeof(int));
+            Marshal.Copy(numbers, 0, given, numbers.Length);
+            var answer = SendMessage(Handle, message, what, given);
+            Marshal.FreeHGlobal(given);
+            return answer;
+        }
+
+        /// <summary>Has the window on a screen of another scaling, for which Windows suggests a size.</summary>
+        public void ComeTo(int dpi, int width, int height) =>
+            Send(0x02E0, dpi << 16 | dpi, [Left, Top, Left + width, Top + height]); // WM_DPICHANGED
+
         public new Task Closed() => Desk.Until(() => Task.FromResult(IsDisposed), "the close");
     }
 
@@ -474,6 +601,11 @@ public sealed class MainFormTests
         /// <summary>What the window told the user.</summary>
         public List<string> Heard { get; } = [];
 
+        /// <summary>What was to open in another program of the user's.</summary>
+        public List<string> Opened { get; } = [];
+
+        public Action OnOpened { get; set; } = () => { };
+
         public Action OnAsked { get; set; } = () => { };
 
         public UnsavedEdits Edits { get; set; } = UnsavedEdits.Keep;
@@ -481,6 +613,12 @@ public sealed class MainFormTests
         public Func<Task, bool> LoadAgain { get; set; } = _ => false;
 
         public Func<bool?> LoadGone { get; set; } = () => false;
+
+        public void Open(string path)
+        {
+            Opened.Add(path);
+            OnOpened();
+        }
 
         public UnsavedEdits AskUnsaved()
         {

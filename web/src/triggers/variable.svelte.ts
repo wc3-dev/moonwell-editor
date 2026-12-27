@@ -4,14 +4,20 @@ import type { AskedChange, SentChange, VariableChanges } from "./here.svelte.ts"
 
 const messages = part("triggers");
 
+type Editor = Pick<TriggerEditor, "cardOf" | "catalog" | "done" | "here" | "item" | "warn">;
+
 /**
  * The variable selected. Each change of it is sent at once, and shows before the core has answered. One that would hold the
  * map's script back waits for the user's word. What is kept of them goes with the map (`VariableChanges`).
  */
 export class ChosenVariable {
-  readonly #editor: Pick<TriggerEditor, "cardOf" | "done" | "here" | "item">;
+  readonly #editor: Editor;
+  /** The variable whose boxes show, which say why one was refused; null for none. */
+  #boxes: number | null = null;
+  /** Ends once all that was sent is answered. */
+  #sending: Promise<unknown> = Promise.resolve();
 
-  constructor(editor: Pick<TriggerEditor, "cardOf" | "done" | "here" | "item">) {
+  constructor(editor: Editor) {
     this.#editor = editor;
   }
 
@@ -23,13 +29,31 @@ export class ChosenVariable {
   readonly now: VariableView | null = $derived.by(() => {
     const { asked } = this.#changes;
     const held = this.#held(this.#editor.item?.id ?? -1);
-    return held && asked?.id === held.id ? { ...held, ...asked.change } : held;
+    return held && asked?.id === held.id ? this.#changed(held, asked.change) : held;
   });
 
   /** Why the core refused the last change of it; "" when it did not. */
   get refused(): string {
     const { refused } = this.#changes;
     return refused && refused.id === this.now?.id ? refused.why : "";
+  }
+
+  /** The boxes of a variable show. Gives what to call once they are gone, and with them what was refused: the status bar says why. */
+  shows(id: number): () => void {
+    this.#boxes = id;
+    return () => {
+      if (this.#boxes === id) this.#boxes = null;
+      const { refused } = this.#changes;
+      if (refused?.id !== id) return;
+      this.#changes.refused = null;
+      if (this.#held(id)) this.#editor.warn(refused.why);
+    };
+  }
+
+  /** What was refused is gone from its box. */
+  dropped(id: number, what: keyof VariableInput): void {
+    const { refused } = this.#changes;
+    if (refused?.id === id && what in refused.change) this.#changes.refused = null;
   }
 
   /** The change of it that waits for the user's word, with the triggers it would empty; null for none. */
@@ -40,11 +64,9 @@ export class ChosenVariable {
     return { name, toArray: change?.type === undefined, emptied };
   }
 
-  /** Changes it. Gives whether the core took it. */
-  readonly set = async (change: Partial<VariableInput>): Promise<boolean> => {
-    if (!this.now) return false;
+  /** Changes one, by its id: another can be selected by the time that its box sends. Gives whether the core took it. */
+  readonly set = async (id: number, change: Partial<VariableInput>): Promise<boolean> => {
     const changes = this.#changes;
-    const { id } = this.now;
     // What was picked before it shows already, so this one goes with it, or takes it back.
     const before = changes.asked?.id === id ? changes.asked.change : {};
     const asked: AskedChange = { id, change: { ...before, ...change }, emptied: null };
@@ -54,6 +76,8 @@ export class ChosenVariable {
       return this.#send(id, asked.change);
     }
     changes.asked = asked;
+    // One before it that is refused is not to be in the question, which would be refused for that.
+    await this.#sending;
     const emptied = await this.#emptied(asked);
     if (changes !== this.#changes || changes.asked !== asked) return false;
     if (emptied.length > 0) {
@@ -80,7 +104,18 @@ export class ChosenVariable {
     const variable = this.#editor.cardOf(id)?.variable;
     if (!variable) return null;
     const changes = sent.filter((each) => each.id === id).map(({ change }) => change);
-    return Object.assign({}, variable, ...changes);
+    return changes.reduce<VariableView>((held, change) => this.#changed(held, change), variable);
+  }
+
+  /** A variable with a change that the map does not have yet. */
+  #changed(variable: VariableView, change: Partial<VariableInput>): VariableView {
+    const { type } = variable;
+    const changed = { ...variable, ...change };
+    if (change.initial === undefined) return changed;
+    const types = this.#editor.catalog?.variableTypes ?? [];
+    const presets = types.find(({ key }) => key === (change.type ?? type))?.presets ?? [];
+    const isNamed = presets.some(({ value }) => value === change.initial);
+    return { ...changed, typed: isNamed ? "" : change.initial };
   }
 
   async #emptied({ id, change }: AskedChange): Promise<string[]> {
@@ -94,7 +129,13 @@ export class ChosenVariable {
     }
   }
 
-  async #send(id: number, change: Partial<VariableInput>): Promise<boolean> {
+  #send(id: number, change: Partial<VariableInput>): Promise<boolean> {
+    const sending = this.#sendNow(id, change);
+    this.#sending = Promise.all([this.#sending, sending]);
+    return sending;
+  }
+
+  async #sendNow(id: number, change: Partial<VariableInput>): Promise<boolean> {
     const changes = this.#changes;
     let held = this.#held(id);
     let before = changes.sent;
@@ -112,7 +153,10 @@ export class ChosenVariable {
     }
     sent.refused = why !== null;
     changes.sent = changes.sent.filter((each) => each !== sent);
-    if (why !== null) changes.refused = { id, why };
+    if (why !== null) {
+      if (this.#boxes === id && changes === this.#changes) changes.refused = { id, change, why };
+      else this.#editor.warn(why);
+    }
     return why === null;
   }
 

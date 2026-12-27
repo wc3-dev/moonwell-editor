@@ -9,8 +9,11 @@ import type {
   CardMove,
   CardView,
   CatalogView,
+  FunctionChoice,
   FunctionEntry,
   FunctionView,
+  Meaning,
+  ParameterChoices,
   TriggerTree,
   TriggerView,
 } from "../bridge/index.ts";
@@ -38,8 +41,54 @@ export function cardOf(id: number, name: string, more: Partial<TriggerView> = {}
 
 export function entryOf(name: string, more: Partial<FunctionEntry> = {}): FunctionEntry {
   const sentence = [{ text: name, argument: null }];
-  return { name, kind: "action", category: "TC_UNIT", title: name, sentence, hint: "", ...more };
+  const all = {
+    kind: "action",
+    category: "TC_UNIT",
+    title: name,
+    sentence,
+    hint: "",
+    often: null,
+  } as const;
+  return { name, ...all, ...more };
 }
+
+/** What a value can be: nothing at all, but for what the test gives. */
+export const choicesOf = (more: Partial<ParameterChoices> = {}): ParameterChoices => ({
+  type: "Unit",
+  presets: [],
+  variables: [],
+  functions: [],
+  value: false,
+  lines: false,
+  object: null,
+  files: [],
+  ready: [],
+  clicks: [],
+  number: null,
+  ...more,
+});
+
+/** A function that a value can be, as the core has it. */
+export const callOf = (
+  name: string,
+  text: string,
+  reads: string,
+  empty = false,
+): FunctionChoice => ({ value: name, text, reads, empty });
+
+/** What a few words can mean. */
+export const meaningOf = (name: string, more: Partial<Meaning> = {}): Meaning => ({
+  kind: "action",
+  name,
+  title: name,
+  category: "TC_UNIT",
+  sentence: [{ text: name, said: null }],
+  values: [],
+  test: null,
+  unused: [],
+  changes: false,
+  ...more,
+});
 
 export const catalogOf = (...functions: FunctionEntry[]): CatalogView => ({
   categories: [
@@ -117,6 +166,13 @@ export function fakeLayout(width = 340, height = 100): void {
   Element.prototype.setPointerCapture = () => {};
 }
 
+/** Has the panels show: one hides while what it is under is out of view, as everything is where nothing has a place. */
+export function showPanels(): void {
+  const style = document.createElement("style");
+  style.textContent = "[data-popup] { visibility: visible !important; }";
+  document.head.append(style);
+}
+
 /** The page over a core that answers what the test says, once its tree shows. */
 export async function showTriggers(answers: Answers = {}, tree: Partial<TriggerTree> = {}) {
   fakeLayout();
@@ -156,14 +212,16 @@ export async function pickFromMenu(name: string | RegExp): Promise<void> {
 /** A moment, for what is not to happen. */
 export const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-/** An event of a drag at a height of an element that is `height` tall. */
+/** An event of a drag at a height of an element that is `height` tall, as is the one it stands in. */
 export async function drag(
   element: Element,
   type: "dragstart" | "dragover" | "drop",
   clientY = 0,
   height = 40,
 ): Promise<void> {
-  element.getBoundingClientRect = () => new DOMRect(0, 0, 200, height);
+  for (const each of [element, element.parentElement as Element]) {
+    each.getBoundingClientRect = () => new DOMRect(0, 0, 200, height);
+  }
   await fireEvent(element, new MouseEvent(type, { bubbles: true, cancelable: true, clientY }));
 }
 

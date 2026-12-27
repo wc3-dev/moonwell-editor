@@ -652,6 +652,32 @@ public sealed partial class TriggerScriptTests
         Assert.Equal("\"Untitled Trigger 001\": the game has no value generic", problem);
     }
 
+    // The game's list has this value just so, with one backslash in the middle.
+    [Theory]
+    [InlineData(ScriptLanguage.Lua)]
+    [InlineData(ScriptLanguage.Jass)]
+    public void A_lone_backslash_in_a_named_text_is_written_as_two(ScriptLanguage language)
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            cinefiltertexture=0,0,0,Texture,string,Image
+            [TriggerParams]
+            CineFilterTextureLightGray=0,cinefiltertexture,`ReplaceableTextures\\CameraMasks\LightGray_Mask.blp`,Light Gray
+            [TriggerActions]
+            CinematicFade=0,cinefiltertexture
+            _CinematicFade_Defaults=CineFilterTextureLightGray
+            """,
+            "native CinematicFade takes string texture returns nothing"));
+        document.Edit(edits => edits.AddFunction(
+            edits.Add(TriggerItemKind.Trigger, 0), new FunctionPlace(), FunctionKind.Action, "CinematicFade"));
+
+        var code = document.Code(new MapInfo(MapInfoFormatVersion.v31) { ScriptLanguage = language }, out var problem);
+
+        Assert.Null(problem);
+        Assert.Contains(code!.Functions, line => line.Contains(@"""ReplaceableTextures\\CameraMasks\\LightGray_Mask.blp""", StringComparison.Ordinal));
+    }
+
     [GeneratedRegex(@"(?:native|function)\s+(\w+)\s+takes")]
     private static partial Regex Natives();
 

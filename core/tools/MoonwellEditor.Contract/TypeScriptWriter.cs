@@ -216,12 +216,22 @@ public sealed class TypeScriptWriter(IReadOnlyList<Subject> subjects, DocComment
                 ? property.IsGetNullable
                 : property.AssociatedParameter?.IsNullable ?? property.IsSetNullable;
             var reference = Reference(property.PropertyType, side, $"{type.Name}.{property.Name}");
+            if (reference.EndsWith("[]", StringComparison.Ordinal) && HoldsNull(property))
+            {
+                reference = $"({reference[..^2]} | null)[]";
+            }
+
             text.Append(Doc(docs.OfProperty(type, clrName), "  "))
                 .Append($"  {property.Name}{(optional ? "?" : "")}: {reference}{(nullable ? " | null" : "")};\n");
         }
 
         return text.Append("};\n").ToString();
     }
+
+    // Whether a list can have null in it.
+    private static bool HoldsNull(JsonPropertyInfo property) =>
+        property.AttributeProvider is PropertyInfo info
+        && new NullabilityInfoContext().Create(info).GenericTypeArguments is [{ ReadState: NullabilityState.Nullable }];
 
     private static string Union(Type type) => string.Join(
         " | ", Enum.GetValues(type).Cast<Enum>().Select(value => $"\"{CamelCaseEnums.NameOf(value)}\""));

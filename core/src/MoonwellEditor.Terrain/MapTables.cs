@@ -1,5 +1,6 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
 
@@ -36,6 +37,11 @@ public enum GroupPosition
 /// <param name="Lines">Its lines.</param>
 public sealed record RandomGroup(int Number, string Name, IReadOnlyList<GroupPosition> Positions, IReadOnlyList<GroupLine> Lines);
 
+/// <summary>A position of a random group to take out of it.</summary>
+/// <param name="Group">The group's number.</param>
+/// <param name="Position">Which of its positions, from 0.</param>
+public sealed record RemovePositionArgs(int Group, int Position);
+
 /// <summary>What the map has to pick from by chance, in <c>war3map.w3i</c>.</summary>
 /// <param name="Items">Its item tables.</param>
 /// <param name="Groups">Its random groups.</param>
@@ -55,14 +61,25 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
     /// <summary>Whether there is an item table with a number.</summary>
     internal bool Has(int table) => Items.Any(each => each.Number == table);
 
-    /// <summary>Whether there is a random group with a number, and it has a position.</summary>
-    internal bool Has(int group, int position) =>
-        Groups.Any(each => each.Number == group && position >= 0 && position < each.Positions.Count);
+    /// <summary>
+    /// Whether there is a random group with a number, and it has a position that a thing can be picked from: an item from one for items, and
+    /// a unit or a building from one for either.
+    /// </summary>
+    internal bool Has(int group, int position, WidgetData thing) =>
+        Groups.Any(each => each.Number == group && Has(each, position) && each.Positions[position] == GroupPosition.Item == IsItem(thing));
 
     /// <summary>Those that are the very same in another map: by number, name and what is in them.</summary>
     internal MapTables SharedWith(MapTables other) => new(
         [.. Items.Where(table => other.Items.Any(each => Same(each, table)))],
         [.. Groups.Where(group => other.Groups.Any(each => Same(each, group)))]);
+
+    /// <summary>
+    /// Those that are still the ones that the same map had before, by number and name: once one is gone, its number can be given to
+    /// another.
+    /// </summary>
+    internal MapTables NamedAs(MapTables before) => new(
+        [.. Items.Where(table => before.Items.Any(each => (each.Number, each.Name) == (table.Number, table.Name)))],
+        [.. Groups.Where(group => before.Groups.Any(each => (each.Number, each.Name) == (group.Number, group.Name)))]);
 
     /// <summary>Whether a thing drops from an item table, or is picked from a random group, that is not there.</summary>
     internal bool Lacks(WidgetData thing) => LacksDrops(thing) || LacksPick(thing);
@@ -71,7 +88,12 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
     /// Moves a thing from the map with these tables to one with others. What it had of a table that is not there it gets as
     /// drops or a list of its own.
     /// </summary>
-    internal void Move(WidgetData thing, MapTables others)
+    /// <param name="thing">The thing.</param>
+    /// <param name="others">The tables of the map it goes to.</param>
+    /// <param name="positionOf">
+    /// Where a position of a group is there, by the group's number and the position's place here; null when it is gone.
+    /// </param>
+    internal void Move(WidgetData thing, MapTables others, Func<int, int, int?> positionOf)
     {
         if (others.LacksDrops(thing) && !LacksDrops(thing))
         {
@@ -80,13 +102,15 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
             thing.MapItemTableId = -1;
         }
 
-        if (others.LacksPick(thing) && !LacksPick(thing) && thing is UnitData { RandomData: RandomUnitGlobalTable pick } unit)
+        if (!LacksPick(thing) && thing is UnitData { RandomData: RandomUnitGlobalTable pick } unit)
         {
             // A line with nothing at the position is a chance of nothing, as what is left of 100 is.
             var chances = Groups.First(group => group.Number == pick.TableId).Lines
                 .Select(line => new Chance(line.Ids.ElementAtOrDefault(pick.Column) ?? "", line.Percent))
                 .Where(chance => chance.Id != "");
-            unit.RandomData = Chances.DataOf(Chances.Of(pick) with { From = PickFrom.List, List = [.. chances] });
+            unit.RandomData = positionOf(pick.TableId, pick.Column) is { } position && others.Has(pick.TableId, position, thing)
+                ? new RandomUnitGlobalTable { TableId = pick.TableId, Column = position }
+                : Chances.DataOf(Chances.Of(pick) with { From = PickFrom.List, List = [.. chances] });
         }
 
         others.Fit(thing);
@@ -105,7 +129,7 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
 
         if (LacksPick(thing))
         {
-            ((UnitData)thing).RandomData = new RandomUnitAny { Level = -1, Class = ItemClass.Any };
+            ((UnitData)thing).RandomData = OfAll();
         }
     }
 
@@ -130,9 +154,60 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
             MarkEdits.NeedOneLine(name);
         }
 
+        if (tables.IsSame(Of(edit.State.Info)))
+        {
+            return;
+        }
+
         SetInfo(edit, tables);
         ThingEdits.Each(edit, edit.State.Things.All.Where(thing => tables.Lacks(thing.Value)).Select(thing => thing.Key), tables.Fit);
     }
+
+    /// <summary>
+    /// Takes a position out of a random group. What was picked from it is picked from all there is then, and what is picked from a later one
+    /// goes on so: those come one place forward.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.NoType"/>: there is none; else as in <see cref="Set"/>.</exception>
+    internal static void RemovePosition(TerrainEdit edit, RemovePositionArgs args)
+    {
+        var tables = Of(edit.State.Info);
+        if (!tables.Groups.Any(group => group.Number == args.Group && Has(group, args.Position)))
+        {
+            throw NoGroup(args.Group, args.Position);
+        }
+
+        var later = edit.State.Things.All.Where(thing =>
+            thing.Value is UnitData { RandomData: RandomUnitGlobalTable pick } && pick.TableId == args.Group && pick.Column >= args.Position);
+        ThingEdits.Each(edit, later.Select(thing => thing.Key), thing =>
+        {
+            if (thing is UnitData { RandomData: RandomUnitGlobalTable { Column: var at } } unit)
+            {
+                unit.RandomData = at == args.Position ? OfAll() : new RandomUnitGlobalTable { TableId = args.Group, Column = at - 1 };
+            }
+        });
+        Set(edit, tables with { Groups = [.. tables.Groups.Select(group => group.Number == args.Group ? Without(group, args.Position) : group)] });
+        edit.PositionGone(args);
+    }
+
+    /// <summary>What is thrown when the map has no such position in a random group.</summary>
+    internal static RefusedException NoGroup(int group, int position) =>
+        new(TerrainError.NoType, Texts.Get("terrain.noGroup", ("number", group), ("position", position)));
+
+    private static RandomGroup Without(RandomGroup group, int position) => group with
+    {
+        Positions = [.. group.Positions.Where((_, at) => at != position)],
+        Lines = [.. group.Lines.Select(line => line with { Ids = [.. line.Ids.Where((_, at) => at != position)] })],
+    };
+
+    private static bool Has(RandomGroup group, int position) => position >= 0 && position < group.Positions.Count;
+
+    private static bool IsItem(WidgetData thing) => thing is UnitData unit && unit.IsItem();
+
+    private static RandomUnitAny OfAll() => new() { Level = -1, Class = ItemClass.Any };
+
+    private bool IsSame(MapTables other) => (Items.Count, Groups.Count) == (other.Items.Count, other.Groups.Count)
+        && Items.Zip(other.Items).All(tables => Same(tables.First, tables.Second))
+        && Groups.Zip(other.Groups).All(groups => Same(groups.First, groups.Second));
 
     private IEnumerable<string> Names => Items.Select(table => table.Name).Concat(Groups.Select(group => group.Name));
 
@@ -147,7 +222,15 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
 
     private bool LacksDrops(WidgetData thing) => thing.MapItemTableId >= 0 && !Has(thing.MapItemTableId);
 
-    private bool LacksPick(WidgetData thing) => thing is UnitData { RandomData: RandomUnitGlobalTable pick } && !Has(pick.TableId, pick.Column);
+    private bool LacksPick(WidgetData thing) => thing is UnitData { RandomData: RandomUnitGlobalTable pick } && !Has(pick.TableId, pick.Column, thing);
+
+    // Whether the file of an info that has tables would have none: a protected map's ends before them, and War3Net writes it so again.
+    private static bool EndsBefore(MapInfo info)
+    {
+        using var reader = new BinaryReader(new MemoryStream(TerrainOutputs.Bytes(writer => writer.Write(info))));
+        var written = reader.ReadMapInfo();
+        return written.RandomItemTables!.Count + written.RandomUnitTables!.Count == 0;
+    }
 
     private static void SetInfo(TerrainEdit edit, MapTables tables) => edit.SetInfo(info =>
     {
@@ -177,6 +260,10 @@ public sealed record MapTables(IReadOnlyList<ItemTable> Items, IReadOnlyList<Ran
                 }),
             ],
         }));
+        if (tables.Items.Count + tables.Groups.Count > 0 && EndsBefore(info))
+        {
+            throw new RefusedException(TerrainError.TerrainFile, Texts.Get("terrain.noTables.cut"));
+        }
 
         void NeedRoom(int count, MapInfoFormatVersion since, string what)
         {

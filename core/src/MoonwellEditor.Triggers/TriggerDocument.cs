@@ -66,30 +66,33 @@ public sealed class TriggerDocument
                 catalog, none, none.State(), Texts.Get("trigger.unreadable", ("reason", exception.Message)));
         }
 
+        // Before the state gives an item another id, which a damaged file can need.
+        var isExact = files.OldFormat || IsExact(triggers, files.Triggers);
         var state = files.State() with { Places = CardLayout.Read(read(CardLayout.FileName)) };
-        var scripts = state.WithCode.Count();
+
+        // The file with the texts has one for each of them, though it is empty for a trigger made of functions. Without that file those
+        // are whole, and what the others had is in the map's script alone: a save would take it from there.
+        var scripts = customText != null ? state.WithCode.Count()
+            : state.WithCode.Count(trigger => Kinds.Of(trigger) is TriggerItemKind.Custom or TriggerItemKind.Script);
         var problem = files.OldFormat ? Texts.Get("trigger.oldFormat")
-            : customText != null && files.Scripts != scripts
-                ? Texts.Get("trigger.unpaired", ("triggers", scripts), ("texts", files.Scripts))
-            : !IsExact() ? Texts.Get("trigger.notExact")
+            : files.Scripts != scripts ? Texts.Get("trigger.unpaired", ("triggers", scripts), ("texts", files.Scripts))
+            : !isExact || !IsExact(customText, () => files.CustomText(state)) ? Texts.Get("trigger.notExact")
             : writeProblem;
         return new TriggerDocument(catalog, files, state, problem);
 
-        // Whether they are written back to the same bytes. War3Net does not write all that it reads, such as a text with a NUL in
+        // Whether a file is written back to the same bytes. War3Net does not write all that it reads, such as a text with a NUL in
         // it.
-        bool IsExact()
+        static bool IsExact(byte[]? file, Func<byte[]> written)
         {
             try
             {
-                return Same(triggers, files.Triggers(state)) && Same(customText, files.CustomText(state));
+                return file == null || file.AsSpan().SequenceEqual(written());
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 return false;
             }
         }
-
-        static bool Same(byte[]? file, byte[] written) => file == null || file.AsSpan().SequenceEqual(written);
     }
 
     /// <summary>Makes an edit, and gives its result. One that throws, or changes nothing, leaves the state as it was.</summary>
@@ -185,6 +188,21 @@ public sealed class TriggerDocument
     public ParameterChoices Choices(int trigger, string path, IMapNames names) =>
         new ViewMaker(_catalog, State, names).Choices(TriggerOf(trigger), path);
 
+    /// <summary>What a line that the user types for a trigger can mean, the likeliest first.</summary>
+    /// <param name="trigger">The trigger's id.</param>
+    /// <param name="place">Where a new function goes.</param>
+    /// <param name="kind">What it is; null for an event, a condition or an action, which goes last in the trigger's list of its kind.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="changes">The path of the function that the line changes; null for a new one.</param>
+    /// <param name="pointed">Things on the map that the line names, by their names in the script.</param>
+    /// <param name="names">What is on the map.</param>
+    /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
+    public IReadOnlyList<Meaning> Meanings(
+        int trigger, FunctionPlace place, FunctionKind? kind, string line, string? changes, IReadOnlyList<Choice> pointed, IMapNames names) =>
+        kind is { } one
+            ? new Shorthand(_catalog, State, names).Read(TriggerOf(trigger), place, one, line, changes, pointed)
+            : Shorthand.ReadAny(_catalog, State, names, TriggerOf(trigger), line, pointed);
+
     /// <summary>
     /// What the triggers put in the map's script; null when they cannot be written there, with why in
     /// <paramref name="problem"/>.
@@ -195,12 +213,32 @@ public sealed class TriggerDocument
     public TriggerCode? Code(MapInfo info, out string? problem, KeptTriggers? before = null) =>
         Code(State, info, out problem) is not { } code ? null
         : before == null ? code
-        : code with { Before = before.Names, BeforeUnwritten = before.Code == null };
+        : code with
+        {
+            Before = before.Names,
+            BeforeUnwritten = before.Code == null,
+
+            // What a map without triggers puts in a script is known without having them.
+            Known = before.Own
+                ?? (before.Code == Code(TriggerFiles.New().State(), info, out _)?.Hash() ? Own([]) : Own([_opened, State]) with { Whole = false }),
+        };
 
     /// <summary>What is known of the triggers in a script that was made from these as they were at a time.</summary>
     /// <param name="state">What they were then.</param>
-    /// <param name="info">The map's own info.</param>
-    public KeptTriggers Kept(TriggerState state, MapInfo info) => new(state.ScriptNames, Code(state, info, out _)?.Hash());
+    /// <param name="info">The map's own info; null when it cannot be read.</param>
+    public KeptTriggers Kept(TriggerState state, MapInfo? info) =>
+        new(state.ScriptNames, info == null ? null : Code(state, info, out _)?.Hash()) { Own = Own([state]) };
+
+    // What the user wrote of some states, also in what is switched off.
+    private static KnownCode Own(IReadOnlyList<TriggerState> states) => new(
+        [
+            .. from state in states
+               from text in state.WithCode.Select(trigger => state.CodeOf(trigger.Id)).Prepend(ScriptText.Shown(state.HeaderCode))
+                   .Concat(state.Live.OfType<TriggerDefinition>().SelectMany(trigger => Functions.AllCode(trigger.Functions)))
+               where text.Length > 0
+               select text,
+        ],
+        states.SelectMany(state => state.Variables).Select(TriggerScript.NameOf).ToHashSet(StringComparer.Ordinal));
 
     private TriggerCode? Code(TriggerState state, MapInfo info, out string? problem)
     {
@@ -242,7 +280,7 @@ public sealed class TriggerDocument
     }
 
     /// <summary>
-    /// The file with the cards' places, and the list of imports with it in. None when the map's says the same. What that says of
+    /// The file with the cards' places, and the list of imports with it in. Neither when the map's says the same. What that says of
     /// another script than the map's counts for nothing, and stays in it until there is something else to write.
     /// </summary>
     /// <param name="now">Gives a file as the map has it now.</param>
@@ -250,14 +288,21 @@ public sealed class TriggerDocument
     /// <param name="kept">The triggers the script has; null when it has these.</param>
     public IEnumerable<(string Name, byte[] Bytes)> LayoutFor(Func<string, byte[]?> now, KeptTriggers? was, KeptTriggers? kept)
     {
-        var file = CardLayout.Write(State.Places, kept);
-        if (Problem != null || file.AsSpan().SequenceEqual(CardLayout.Write(CardLayout.Read(now(CardLayout.FileName)), was)))
+        if (Problem != null)
         {
             yield break;
         }
 
-        yield return (CardLayout.FileName, file);
-        if (CardLayout.ImportsWith(now(ImportedFiles.MapFileName)) is { } imports)
+        var before = now(CardLayout.FileName);
+        var file = CardLayout.Write(State.Places, kept);
+        var changed = !file.AsSpan().SequenceEqual(CardLayout.Write(CardLayout.Read(before), was));
+        if (changed)
+        {
+            yield return (CardLayout.FileName, file);
+        }
+
+        // Also when only the list lacks the file, as after a save that could write the one and not the other.
+        if ((changed || before != null) && CardLayout.ImportsWith(now(ImportedFiles.MapFileName)) is { } imports)
         {
             yield return (ImportedFiles.MapFileName, imports);
         }
@@ -267,18 +312,19 @@ public sealed class TriggerDocument
     /// The texts in the triggers: those typed in as values, what variables start with, and the user's own code. A file's path can be
     /// one, or be in one.
     /// </summary>
-    public IEnumerable<TriggerText> AllTexts() =>
+    /// <param name="state">The triggers as they were at a time.</param>
+    public static IEnumerable<TriggerText> TextsIn(TriggerState state) =>
     [
-        .. from trigger in State.Live.OfType<TriggerDefinition>()
+        .. from trigger in state.Live.OfType<TriggerDefinition>()
            from parameter in trigger.Functions.SelectMany(Functions.AllParameters)
            where parameter.Type == TriggerFunctionParameterType.String
            select new TriggerText(TriggerTextOf.Value, trigger.Id, trigger.Name, parameter.Value),
-        .. from variable in State.Variables
+        .. from variable in state.Variables
            where variable.IsInitialized
            select new TriggerText(TriggerTextOf.Variable, variable.Id, variable.Name, variable.InitialValue),
-        .. from trigger in State.WithCode
-           select new TriggerText(TriggerTextOf.Code, trigger.Id, trigger.Name, State.CodeOf(trigger.Id)),
-        new TriggerText(TriggerTextOf.Header, null, "", HeaderCode),
+        .. from trigger in state.WithCode
+           select new TriggerText(TriggerTextOf.Code, trigger.Id, trigger.Name, state.CodeOf(trigger.Id)),
+        new TriggerText(TriggerTextOf.Header, null, "", ScriptText.Shown(state.HeaderCode)),
     ];
 
     private TriggerDefinition TriggerOf(int id) =>

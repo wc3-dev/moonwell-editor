@@ -120,10 +120,9 @@ function numbersTo(line: Line): number[] | null {
 
 /**
  * Chooses what a line stands for. With Ctrl it comes to what is chosen already, or goes from it. With Shift all come from the
- * line picked last to this one. Another page that has the user point at something gets this one alone.
+ * line picked last to this one.
  */
-function pick(line: Line, held: Held = {}): void {
-  const { ctrlKey, shiftKey }: Held = editor.pointing.what ? {} : held;
+function pick(line: Line, { ctrlKey, shiftKey }: Held = {}): void {
   list?.focus();
   const through = shiftKey ? numbersTo(line) : null;
   if (through) {
@@ -166,6 +165,7 @@ function openMenu(line: Line, at: MenuPlace): void {
 }
 
 function onkeydown(event: KeyboardEvent): void {
+  if (event.altKey || event.ctrlKey) return;
   const at = lines.findIndex(({ key }) => key === last);
   const line = lines[at];
   const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];

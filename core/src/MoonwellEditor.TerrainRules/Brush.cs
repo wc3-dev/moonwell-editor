@@ -62,7 +62,7 @@ public enum GroundTool
 
     /// <summary>
     /// Makes the corners shallow water: a cliff level down, under water standing as World Editor's does below the
-    /// ground where the stroke began (38.4 deep there).
+    /// ground where the stroke began (38.4 deep there), or as high as the water it began in.
     /// </summary>
     ShallowWater,
 
@@ -73,11 +73,14 @@ public enum GroundTool
 /// <summary>A brush's outline.</summary>
 public enum BrushShape
 {
-    /// <summary>A round brush.</summary>
+    /// <summary>A round brush, whose corners are those in a true circle.</summary>
     Circle,
 
     /// <summary>A square brush.</summary>
     Square,
+
+    /// <summary>World Editor's round brush, which has half a tile less all around, and a corner alone at each of its four ends.</summary>
+    WorldEditorCircle,
 }
 
 /// <summary>A ground brush.</summary>
@@ -90,10 +93,11 @@ public sealed record Brush(BrushShape Shape, int Size, float Strength);
 /// <param name="Texture">The tile the corners get: its number in the map's list; -1 to leave their tiles.</param>
 /// <param name="Plateau">The corner's height where the stroke began: what a plateau brings the corners to.</param>
 /// <param name="Level">
-/// The cliff level the stroke began on; in water, the land's: the water's height above the corner's, + 2.
+/// The cliff level the stroke began on; in water, that of the land around it (<see cref="GroundTools.StartAt"/>).
 /// </param>
 /// <param name="CliffType">The cliff type a cliff tool gives the corners: its number in the map's list.</param>
 /// <param name="KeepWater">Whether a cliff tool leaves the corners' water as it is; else it takes the water away.</param>
 /// <param name="BlightTile">The tile blight lays under and around itself: its number in the map's list; -1 for none.</param>
+/// <param name="Water">The height of the water the stroke began in, as its corner has it; null for one begun on land.</param>
 public sealed record StrokeStart(
-    int Texture, float Plateau, int Level, int CliffType, bool KeepWater = false, int BlightTile = -1);
+    int Texture, float Plateau, int Level, int CliffType, bool KeepWater = false, int BlightTile = -1, float? Water = null);

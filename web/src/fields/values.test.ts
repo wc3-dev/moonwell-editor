@@ -147,6 +147,7 @@ describe("the editor of a field", () => {
 describe("flags", () => {
   it("are read as their list spells them, and unknown ones as they are", () => {
     expect(flagsOf(targets, "Air, ENEMY,hostile")).toEqual(["air", "enemies", "hostile"]);
+    expect(flagsOf(targets, "own,invu,own,invulnerable")).toEqual(["own", "invulnerable"]);
     expect(flagsOf(targets, "")).toEqual([]);
   });
 
