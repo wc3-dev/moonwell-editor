@@ -16,6 +16,7 @@ import {
   leftKeys,
   typingIn,
 } from "./keys.ts";
+import { LastTyped } from "./lastTyped.ts";
 import NewMap from "./NewMap.svelte";
 import Palette from "./Palette.svelte";
 import Questions from "./Questions.svelte";
@@ -40,25 +41,36 @@ $effect(() => putOnCode(currentCodeTheme()));
 $effect(() => shell.frame.scale(settings.scale));
 $effect(() => void shell.frame.appear());
 
+const lastTyped = new LastTyped();
+
+/** Whether a command's keys are those of the box that has the cursor. */
+function isOfBox({ boxHasIt }: Command, target: EventTarget | null): boolean {
+  if (!boxHasIt || !typingIn(target)) return false;
+  return boxHasIt !== "typed" || lastTyped.isIn(target);
+}
+
 /** The command a key press stands for; undefined for none, and for a key of what has the focus. */
 function commandOf(event: KeyboardEvent): Command | undefined {
   const { target } = event;
   const key = keysOfPress(event).find((key) => shell.commandOf(key));
   const command = key && shell.commandOf(key);
   if (!command || isOwn(target, key)) return undefined;
-  if (command.boxHasIt && typingIn(target)) return undefined;
+  if (isOfBox(command, target)) return undefined;
   if (command.panelHasIt && inPopup(target)) return undefined;
   return key === "Ctrl+C" && hasTextToCopy(getSelection()) ? undefined : command;
 }
 
-function run(event: KeyboardEvent, { ready, run }: Command): void {
+function run(event: KeyboardEvent, command: Command): void {
   // The browser has its own use for some, such as saving the page.
   event.preventDefault();
-  if (ready?.() ?? true) void run();
+  lastTyped.forget();
+  if (shell.canRun(command)) void command.run();
 }
 
 /** What takes every key, such as a terminal, sees only those that are not the window's. */
 function onkeydowncapture(event: KeyboardEvent): void {
+  // It sends what was typed. In a text it starts a line, which is typed right after.
+  if (event.key === "Enter" && !event.isComposing) lastTyped.forget();
   const left = leftKeys(event.target);
   if (left === null || dialogOpen()) return;
   const command = commandOf(event);
@@ -92,6 +104,9 @@ function onmouseup(event: MouseEvent): void {
   {onkeydowncapture}
   {onkeydown}
   {onmouseup}
+  onfocusincapture={lastTyped.focused}
+  oninputcapture={lastTyped.typed}
+  onpointerdowncapture={lastTyped.pressed}
   onbeforeunload={sendTyped}
   oncontextmenu={(event) => {
     if (!isTextBox(event.target)) event.preventDefault();
@@ -115,7 +130,9 @@ function onmouseup(event: MouseEvent): void {
 {:else if shell.dialog === "newMap"}
   <NewMap {shell} />
 {/if}
-{#each shell.subjects as { page, dialogs } (page.id)}
-  {#if dialogs}<SubjectView view={dialogs} />{/if}
-{/each}
+<div class="contents" inert={shell.session.opening}>
+  {#each shell.subjects as { page, dialogs } (page.id)}
+    {#if dialogs}<SubjectView view={dialogs} />{/if}
+  {/each}
+</div>
 <Questions session={shell.session} />

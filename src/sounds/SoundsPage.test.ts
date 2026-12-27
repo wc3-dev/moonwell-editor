@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
+import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeAudio, showSounds, soundOf } from "./testing.ts";
 
@@ -121,6 +122,19 @@ describe("deleting", () => {
     open("B");
     await deleting;
     expect(asked("remove")).toEqual([]);
+  });
+
+  it("leaves them alone when the map is read again meanwhile, which counts them anew", async () => {
+    const { asked, command, open, visited } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Horn"));
+    expect(visited[0]?.there?.()).toBe(true);
+    const deleting = command("deleteObject").run();
+    open("A", true);
+    flushSync();
+    await deleting;
+    expect(asked("remove")).toEqual([]);
+    expect(chosen(contents())).toEqual([]);
+    expect(visited[0]?.there?.()).toBe(false);
   });
 
   it("asks nothing for one that nothing uses, and says how to get it back", async () => {

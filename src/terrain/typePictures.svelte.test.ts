@@ -22,6 +22,7 @@ beforeEach(() => {
 
 function open() {
   const map = {
+    id: 1,
     info: mapAt("C:\\Maps\\Sample"),
     state: { dirty: false, canUndo: false, canRedo: false, parts: {} },
   };

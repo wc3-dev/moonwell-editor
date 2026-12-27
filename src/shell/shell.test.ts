@@ -53,7 +53,7 @@ describe("the start", () => {
     answers["map.current"] = () => answered({ map, state: stateOf(3, true) });
     const shell = new EditorShell(() => []);
     await shell.start();
-    expect(shell.map).toEqual({ info: map, state: stateOf(3, true) });
+    expect(shell.map).toEqual({ id: 1, info: map, state: stateOf(3, true) });
     expect(core.names).not.toContain("map.startup");
   });
 
@@ -135,6 +135,35 @@ describe("the game's data", () => {
     await shell.game.choose();
     tellGame({ ...loaded, version: 3 });
     expect(settings.gameFolder).toBeNull();
+  });
+
+  it("stays out of the settings when the user chooses none while the data loads", async () => {
+    const shell = new EditorShell(() => []);
+    tellGame(loading);
+    answers["gameData.choose"] = () => {
+      // It has loaded while the dialog was open.
+      tellGame(loaded);
+      return answered(loaded);
+    };
+    await shell.game.choose();
+    expect(settings.gameFolder).toBeNull();
+  });
+
+  it("is in the settings when the user chooses the same one again after it failed", async () => {
+    const shell = new EditorShell(() => []);
+    tellGame({ ...loading, error: "No game here." });
+    answers["gameData.choose"] = () => answered({ ...loading, version: 4 });
+    await shell.game.choose();
+    tellGame({ ...loaded, version: 5 });
+    expect(settings.gameFolder).toBe(loaded.folder);
+  });
+
+  it("is asked for once, however often that is clicked before the dialog shows", async () => {
+    const shell = new EditorShell(() => []);
+    tellGame(loaded);
+    answers["gameData.choose"] = () => answered(loaded);
+    await Promise.all([shell.game.choose(), shell.game.choose(), shell.session.ask(true)]);
+    expect(core.names).toEqual(["gameData.choose"]);
   });
 
   it("is needed to show the map with", async () => {
@@ -432,4 +461,42 @@ it("asks the core nothing of a window that is not there", async () => {
   await shell.start();
   expect(askedOf(core, "window.state")).toHaveLength(1);
   expect(shell.frame.state).toBeNull();
+});
+
+it("keeps the places visited when the map is saved as another one, but not when another is opened", async () => {
+  const shell = new EditorShell(() => [aSubject("showTerrain", "Terrain Editor")]);
+  await shell.start();
+  await shell.session.open("A");
+  const place = (key: string): Place => ({ key, name: () => key, note: key, show: vi.fn() });
+  shell.visit(place("a"));
+  shell.visit(place("b"));
+  answers["map.saveAs"] = () => answered({ map: mapAt("A 2"), note: "" }, changed(stateOf(9)));
+  await shell.session.saveAs();
+  expect(shell.command("back").ready?.()).toBe(true);
+  expect(shell.recent.maps ?? []).toEqual([]);
+  await shell.session.open("B");
+  expect(shell.command("back").ready?.()).toBe(false);
+});
+
+it("has no command of a page while another map opens, in the menus and the palette too", async () => {
+  const [edits, everywhere] = [command("deleteObject"), command("importFiles")];
+  const inMenu = { ...edits, menu: "edit.2" } as Command;
+  const subject = {
+    ...aSubject("showTerrain", "Terrain Editor", inMenu),
+    everywhere: [everywhere],
+  };
+  const shell = new EditorShell(() => [subject]);
+  await shell.start();
+  await shell.session.open("A");
+  const off = () => shell.menuOf("edit").map((item) => item !== "line" && item.off);
+  const offered = () => shell.offers().map(({ id }) => id);
+  expect(off()).toEqual([false, false, false, false]);
+  expect(offered()).toEqual(expect.arrayContaining([edits.id, everywhere.id, "undo"]));
+  const opening = shell.session.open("B");
+  expect(off()).toEqual([true, true, false, true]);
+  expect(offered()).not.toEqual(expect.arrayContaining([edits.id]));
+  expect(offered()).not.toEqual(expect.arrayContaining([everywhere.id]));
+  expect(offered()).toContain("settings");
+  await opening;
+  expect(offered()).toContain(edits.id);
 });

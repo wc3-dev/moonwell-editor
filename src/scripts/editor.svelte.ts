@@ -26,8 +26,8 @@ export class ScriptEditor {
   readonly #shell: Shell;
   readonly #trees: FromMap<object, TriggerTree>;
   readonly #triggers: FromMap<{ id: number }, TriggerView>;
-  // What the user opened, and the path of the map it is in: another map starts with none.
-  #opened = $state.raw<Opened & { map: string }>({ ...none, map: "" });
+  // What the user opened, and the number of the map it is in: another map starts with none.
+  #opened = $state.raw<Opened & { map: number }>({ ...none, map: 0 });
   // What was typed in a script, by its id, from when it is sent until the page has it back: the map's text is an older one until
   // then. What the core refused stays, as in any box.
   readonly #sent = new SvelteMap<number, { code: string }>();
@@ -44,8 +44,7 @@ export class ScriptEditor {
   );
 
   readonly #open: Opened = $derived.by(() => {
-    if (this.#opened.map !== this.#shell.map?.info.path || this.#opened.ids.length === 0)
-      return none;
+    if (this.#opened.map !== this.#shell.map?.id || this.#opened.ids.length === 0) return none;
     return this.tree ? stillThere(this.#opened, this.items) : this.#opened;
   });
 
@@ -90,7 +89,7 @@ export class ScriptEditor {
    */
   readonly #dropGone = (): void => {
     const { ids, map } = this.#opened;
-    if (ids.length === 0 || map !== this.#shell.map?.info.path || !this.tree) return;
+    if (ids.length === 0 || map !== this.#shell.map?.id || !this.tree) return;
     const gone = ids.filter((id) => !this.items.has(id));
     untrack(() => {
       for (const id of gone) this.#drop(id);
@@ -119,10 +118,10 @@ export class ScriptEditor {
 
   /** Opens a script, or goes to it when it is open, on this editor's page. */
   readonly open = (id: number): void => {
-    const map = this.#shell.map?.info.path ?? "";
+    const map = this.#shell.map?.id ?? 0;
     const { map: before } = this.#opened;
     // Another map has other scripts by the same ids.
-    if (before !== "" && before !== map) {
+    if (before !== 0 && before !== map) {
       this.#withCode((code) => code.closeAll());
       this.#sent.clear();
     }

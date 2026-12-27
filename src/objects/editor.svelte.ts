@@ -36,14 +36,14 @@ export class ObjectEditor implements FieldsHost {
   readonly #shell: Shell;
   readonly #objects: FromMap<Asked, ObjectView>;
   readonly #users: FromMap<Asked, ObjectUser[]>;
-  // The object last picked of each kind, and the path of the map they are in: another map starts with none.
-  #picked = $state.raw<{ map: string; ids: Partial<Record<Kind, string>> }>({ map: "", ids: {} });
+  // The object last picked of each kind, and the number of the map they are in: another map starts with none.
+  #picked = $state.raw<{ map: number; ids: Partial<Record<Kind, string>> }>({ map: 0, ids: {} });
   #last: ObjectView | null = null;
   /** What each object that showed is based on, by its kind and id. */
   readonly #bases = new Map<string, string | null>();
 
   readonly #ids = $derived.by(() =>
-    this.#picked.map === this.#shell.map?.info.path ? this.#picked.ids : {},
+    this.#picked.map === this.#shell.map?.id ? this.#picked.ids : {},
   );
 
   /** The id of the object picked; null for none. */
@@ -129,14 +129,14 @@ export class ObjectEditor implements FieldsHost {
     sendTyped();
     this.kind = kind;
     const { [kind]: _, ...ids } = this.#ids;
-    this.#picked = { map: this.#shell.map?.info.path ?? "", ids };
+    this.#picked = { map: this.#shell.map?.id ?? 0, ids };
   }
 
   #show(kind: Kind, id: string): void {
     // What is typed is for the object that shows still.
     sendTyped();
     this.kind = kind;
-    this.#picked = { map: this.#shell.map?.info.path ?? "", ids: { ...this.#ids, [kind]: id } };
+    this.#picked = { map: this.#shell.map?.id ?? 0, ids: { ...this.#ids, [kind]: id } };
   }
 
   /** An object as a place to go back to, where its fields are scrolled as they were. */

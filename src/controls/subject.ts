@@ -196,8 +196,11 @@ export type Command = {
   keys: string[];
   /** Whether there is something for it to do now; always, without this. */
   ready?: () => boolean;
-  /** True for what a text box does by itself, such as undo: while the user types in one, its keys are the box's. */
-  boxHasIt?: boolean;
+  /**
+   * For what a text box does by itself: its keys are the box's while the cursor is in one. With `typed`, as for undo, only as long as
+   * typing in it is the last thing the user did.
+   */
+  boxHasIt?: boolean | "typed";
   /** True for what would go past an open menu or panel to the page under it, such as Delete: its keys are the panel's. */
   panelHasIt?: boolean;
   run: () => unknown;
@@ -207,6 +210,11 @@ export type Command = {
 export type Shell = {
   /** The open map; null with none. */
   readonly map: OpenMap | null;
+  /**
+   * Whether another map is on its way, or this one read again. The core does what it is asked from then on with that one, so nothing is
+   * to be sent for the map that shows still.
+   */
+  readonly opening: boolean;
   /** What was found wrong with the open map as it was read. */
   readonly problems: readonly string[];
   /** What the last save warned of. */
@@ -260,7 +268,13 @@ export type Notice = {
 
 /** The open map and where it stands. */
 export type OpenMap = {
-  /** What it is: another object once another map is open, or this one was read again. */
+  /**
+   * Another number for each map that is opened, by which a page keeps what the user has open and chosen. It stays when the map is read
+   * again or saved as another one, as to the user it is the same map. What goes by a number that the core counts anew then, such as a
+   * placed thing, goes by `info`.
+   */
+  readonly id: number;
+  /** What it is: another object once another map is open, or this one was read again, as it is when it is saved as another one too. */
   readonly info: MapInfo;
   readonly state: MapState;
 };

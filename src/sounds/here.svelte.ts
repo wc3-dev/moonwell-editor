@@ -25,4 +25,12 @@ export class Here {
   /** The number of the sound that is renamed in the contents; null for none. */
   renaming = $state.raw<number | null>(null);
   deleting = $state.raw<Deleting | null>(null);
+
+  /** Lets go of what goes by the number of a sound. */
+  forgetNumbers(): void {
+    this.numbers = [];
+    if (typeof this.last === "number") this.last = null;
+    this.renaming = null;
+    this.deleting = null;
+  }
 }

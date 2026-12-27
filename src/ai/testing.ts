@@ -11,7 +11,7 @@ import {
   type Kind,
   type ParameterChoices,
 } from "../bridge/index.ts";
-import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
+import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import type { OpenMap, Shell } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { functionOf, parameterOf } from "../functions/testing.ts";
@@ -191,6 +191,7 @@ export class FakeAis {
       get map() {
         return map.get("open") ?? null;
       },
+      opening: false,
       problems: [],
       warnings: [],
       facts: [],
@@ -219,7 +220,7 @@ export class FakeAis {
     const part = { version: this.#version, changes: 0 };
     const parts = { ai: part, imports: part, triggers: part, objects: { version: 1, changes: 0 } };
     const state = { dirty: false, canUndo: false, canRedo: false, parts };
-    this.#map.set("open", { info, state });
+    this.#map.set("open", { id: idOf(info.path), info, state });
   }
 
   /** Another map is open now, with the same AIs. */

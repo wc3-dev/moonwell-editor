@@ -41,7 +41,7 @@ function show(start: () => Answer = () => answered({ note: "" }), running = fals
     return found;
   };
   const open = () =>
-    map.set("open", { info: mapAt("Arena"), state: { dirty: true } as OpenMap["state"] });
+    map.set("open", { id: 1, info: mapAt("Arena"), state: { dirty: true } as OpenMap["state"] });
   const ends = (code: number | null) => {
     core.tell({ event: "play.changed", payload: { running: false, code } });
     flushSync();
@@ -115,6 +115,17 @@ describe("playing the map", () => {
       expect.stringContaining("ended with an error (1)"),
       "Warcraft III is open already.",
     ]);
+  });
+
+  it("names the folder of the game's reports as Windows does", async () => {
+    const { command, open, ends } = show();
+    open();
+    await command("play").run();
+    ends(1);
+    await fireEvent.click(tab() as HTMLElement);
+    expect(lines().at(-1)).toBe(
+      "The game ended with an error (1). Its reports are in Documents\\Warcraft III\\Errors.",
+    );
   });
 
   it("can close a game, also one that was started before the page was loaded again", async () => {

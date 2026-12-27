@@ -26,8 +26,8 @@ export class FilesTable {
   #place = $state("");
   readonly #list: FromMap<Record<string, never>, { files: ImportedFile[]; problem: string | null }>;
   #closed = $state.raw<ReadonlySet<string>>(new Set());
-  // The paths chosen, and the path of the map they are in: another map starts with none.
-  #picked = $state.raw<{ map: string; paths: readonly string[] }>({ map: "", paths: [] });
+  // The paths chosen, and the number of the map they are in: another map starts with none.
+  #picked = $state.raw<{ map: number; paths: readonly string[] }>({ map: 0, paths: [] });
   /** The one picked last without Shift, which Shift goes on from. */
   #last = $state("");
   /** The one picked last, which the arrows go on from. */
@@ -69,8 +69,8 @@ export class FilesTable {
     this.#list = new FromMap(shell, ["imports"], () => messages.list());
   }
 
-  get #map(): string {
-    return this.#shell.map?.info.path ?? "";
+  get #map(): number {
+    return this.#shell.map?.id ?? 0;
   }
 
   /** Waits until the page has the files as the map has them now. */

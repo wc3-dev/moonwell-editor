@@ -1,6 +1,7 @@
 import { untrack } from "svelte";
 import {
   FromMap,
+  inSystemDialog,
   isRefusal,
   type LampView,
   type LightKind,
@@ -181,7 +182,8 @@ export class LightTool {
   /** Has the map's own light be what a file has. Without a path the core asks the user for one. */
   readonly import = (path?: string): Promise<void> =>
     this.#withFile("import", path, async () => {
-      await messages.import({ kind: this.kind, path: path ?? null });
+      const imports = () => messages.import({ kind: this.kind, path: path ?? null });
+      await (path === undefined ? inSystemDialog(imports) : imports());
       this.choose(null);
     });
 
@@ -189,7 +191,8 @@ export class LightTool {
   readonly export = (path?: string): Promise<void> =>
     this.#withFile("export", path, async () => {
       const { mode } = this.#editor;
-      const to = await messages.export({ kind: this.kind, mode, path: path ?? null });
+      const exports = () => messages.export({ kind: this.kind, mode, path: path ?? null });
+      const to = await (path === undefined ? inSystemDialog(exports) : exports());
       if (to !== null) this.#shell.say(t("terrain.light.exported", { path: to }));
     });
 

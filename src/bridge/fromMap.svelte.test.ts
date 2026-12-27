@@ -3,7 +3,7 @@ import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OpenMap } from "../controls/index.ts";
 import { FromMap } from "./fromMap.svelte.ts";
-import { mapAt } from "./testing.ts";
+import { idOf, mapAt } from "./testing.ts";
 
 type Args = { id: string };
 
@@ -16,6 +16,7 @@ let texts: FromMap<Args, string>;
 let stop = () => {};
 
 const open = (name: string, version: number): OpenMap => ({
+  id: idOf(name),
   info: mapAt(name),
   state: at(version),
 });
@@ -32,7 +33,7 @@ async function settle(): Promise<void> {
   flushSync();
 }
 function changeTo(version: number): void {
-  if (map) map = { info: map.info, state: at(version) };
+  if (map) map = { ...map, state: at(version) };
 }
 
 beforeEach(() => {
@@ -222,6 +223,22 @@ describe("an answer from the map", () => {
     expect(texts.get({ id: "hkni" })).toBeNull();
     expect(texts.problem({ id: "hkni" })).toBe("");
     expect(asked).not.toContain("hkni");
+  });
+
+  it("is kept when it was looked at again after many others", async () => {
+    const look = async (id: string) => {
+      texts.get({ id });
+      await Promise.resolve();
+      answers.at(-1)?.(id);
+      await settle();
+    };
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    for (let number = 1; number <= 31; number++) await look(`h${number}`);
+    texts.get({ id: "hfoo" });
+    await look("a1");
+    expect(shown).toEqual([null, "one"]);
   });
 
   it("is kept for the last ones looked at only", async () => {

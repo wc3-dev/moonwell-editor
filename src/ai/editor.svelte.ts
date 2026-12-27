@@ -32,11 +32,11 @@ export class AiEditor {
   readonly #types: FromMap<{ race: AiRace }, AiTypes>;
   #last: { here: Here; view: AiView | null; number: number | null } | null = null;
 
-  readonly #path = $derived.by(() => this.#shell.map?.info.path);
+  readonly #map = $derived.by(() => this.#shell.map?.id);
 
   /** What the user has picked here. Another map starts anew. */
   readonly here: Here = $derived.by(() => {
-    void this.#path;
+    void this.#map;
     return new Here();
   });
 

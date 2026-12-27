@@ -10,7 +10,7 @@ import {
   objectRules,
   type TreeEntry,
 } from "../bridge/index.ts";
-import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
+import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import type { MenuItem, OpenMap, Place, Shell } from "../controls/index.ts";
 import { fieldOf, unitOf } from "../fields/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
@@ -131,7 +131,7 @@ class Objects {
 
 function openMap(path: string, version = 1, info = mapAt(path)): OpenMap {
   const parts = { objects: { version, changes: 0 } };
-  return { info, state: { dirty: false, canUndo: false, canRedo: false, parts } };
+  return { id: idOf(path), info, state: { dirty: false, canUndo: false, canRedo: false, parts } };
 }
 
 let core: Objects;
@@ -159,6 +159,7 @@ beforeEach(() => {
     get map() {
       return map;
     },
+    opening: false,
     problems: [],
     warnings: [],
     facts: [],
@@ -404,7 +405,7 @@ describe("copy and paste", () => {
     await editor.actions.paste();
     const { making } = editor.actions.dialog;
     expect(making).toEqual({
-      from: { kind: "unit", id: "hfoo", name: "Footman", map: "A" },
+      from: { kind: "unit", id: "hfoo", name: "Footman", map: idOf("A") },
       copies: true,
       id: "h002",
       problem: "",

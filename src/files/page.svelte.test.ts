@@ -34,7 +34,7 @@ async function open(core = new ImportsCore(hello, shield, sword, note)): Promise
     if (map) map = { ...map, state };
   });
   const info = await part("map").open({ path: "C:\\Maps\\Sample", discard: false });
-  map = { info, state };
+  map = { id: 1, info, state };
   const shell = {
     get map() {
       return map;
