@@ -62,6 +62,28 @@ public sealed class ImportsTests : IDisposable
         Assert.Equal(1, left.GetArrayLength());
     }
 
+    [Theory]
+    [InlineData("map.open")]
+    [InlineData("map.saveAs")]
+    [InlineData("map.reload")]
+    public async Task A_file_whose_first_piece_went_with_another_map_is_not_imported(string goesBy)
+    {
+        using var map = await ScriptedMap.Open();
+        var upload = (await map.Page.Ask("imports.upload", new { bytes = Convert.ToBase64String([1, 2, 3]) })).GetInt32();
+        await (goesBy switch
+        {
+            "map.open" => map.Reopen(),
+            "map.saveAs" => map.Page.Ask(goesBy, new { path = InDisk("Other.w3x") }),
+            _ => map.Page.Ask(goesBy, new { discard = true }),
+        });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => map.Page.Ask("imports.upload", new { bytes = Convert.ToBase64String([4]), upload }));
+
+        var done = await map.Page.Ask("imports.add", new { files = new[] { new { path = "song.mp3", upload } } });
+        Assert.Empty(done.GetProperty("added").EnumerateArray());
+    }
+
     [Fact]
     public async Task The_page_sees_an_imported_file_before_it_is_saved_and_none_that_is_gone()
     {

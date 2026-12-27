@@ -139,6 +139,7 @@
   "imports.long": "The path {path} is longer than the {most} characters that the game takes.",
   "imports.noFile": "The map has no file {path}.",
   "imports.notOnDisk": "There is no file {path}.",
+  "imports.notWhole": "The map was opened anew while the file was on its way, so only a part of it came.",
   "imports.own": "{path} is one of the map's own files, which the editor writes.",
   "imports.taken": "The map has a file at {path} already.",
   "imports.thereAlready": "{path} is there already, with something else in it.",
