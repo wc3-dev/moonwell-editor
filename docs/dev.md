@@ -192,7 +192,8 @@ message is there as soon as the core has written it. Only the `bridge` module im
   `readGameFile` is for the files of the map and the game. What the browser shows by itself, such as an icon, has an `address`.
 
 The connection is handed to the page: WebView2 in the app, a WebSocket to the core's development host in a browser
-(`VITE_CORE=localhost:6000` for another address than `localhost:5174`).
+(`VITE_CORE=localhost:6000` for another address than `localhost:5174`). A browser refuses to read a file once some thousands wait, so
+the page asks the development host for few at a time.
 
 ## The map view
 
@@ -234,7 +235,7 @@ and picked by (`helperOf` in `gl/batches.ts`): one whose model is missing, canno
 that show, where Classic has nothing to show for it either. Most fires and smokes are only particles, and are picked by those.
 Around what is chosen lies the game's selection circle (`gl/chosenCircles.ts`), as large as the thing's type says, or as its model
 is where the type says nothing. HD's and Definitive Edition's are at least as large as Classic's then (`gl/classicReach.ts`): many
-of their trees are narrower.
+of their trees are narrower. A type can have another scale in Classic, which the core tells with its limits.
 
 A region is painted on the ground, the cliffs and the water (`gl/regions.ts`): see-through in its colour, with a border half a cell
 wide and a stronger mark at each corner (`regionParts.ts`), which the mouse goes by too. A texture says which regions are in each

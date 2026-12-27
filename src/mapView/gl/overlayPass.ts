@@ -32,12 +32,36 @@ vec3 along(ivec2 at, vec4 here, ivec2 step) {
     || (at + step == min(at + step, last) && abs(after.w - here.w) < abs(before.w - here.w));
   return onward ? after.xyz - here.xyz : here.xyz - before.xyz;
 }
+// Of a pixel at a thing's edge, what is copied can be where the thing is. The ground behind it goes on from the pixel beside it that
+// is farthest away.
+ivec2 groundBeside(ivec2 at, vec4 here) {
+  ivec2 last = textureSize(behindDepth, 0) - 1;
+  ivec2 found = at;
+  float farthest = here.w * 1.004;
+  for (int side = 0; side < 4; side++) {
+    ivec2 way = side < 2 ? ivec2(side * 2 - 1, 0) : ivec2(0, side * 2 - 5);
+    ivec2 beside = at + way;
+    if (beside != clamp(beside, ivec2(0), last) || emptyAt(beside)) continue;
+    // How far away it would be here, if it goes on as it does there.
+    float there = 2.0 * placeAt(beside).w - placeAt(beside + way).w;
+    if (there <= farthest) continue;
+    farthest = there;
+    found = beside;
+  }
+  return found;
+}
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
   vec4 place = placeAt(at);
+  ivec2 ground = groundBeside(at, place);
+  if (ground != at) place = placeAt(ground);
+  vec3 right = along(ground, place, ivec2(1, 0));
+  vec3 up = along(ground, place, ivec2(0, 1));
+  vec2 back = vec2(at - ground);
+  place.xyz += right * back.x + up * back.y;
   vec3 light = mix(texelFetch(behindColor, at, 0).rgb, onCanvas(fogColor), fogOver(place.w, place.xyz));
   vec3 rgb = srgbOf(light);
-  vec3 painted = overlaidAlong(rgb, place.xyz, along(at, place, ivec2(1, 0)), along(at, place, ivec2(0, 1)));
+  vec3 painted = overlaidAlong(rgb, place.xyz, right, up);
   if (painted == rgb) discard;
   color = vec4(onCanvas(painted), 1.0);
 }`;
