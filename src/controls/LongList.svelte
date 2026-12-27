@@ -51,6 +51,13 @@ export function show(at: number): void {
     scroller.scrollTop = Math.max(0, top - scroller.clientHeight / 2);
   }
 }
+
+/** Where a row's menu opens for the key that asks for one: under the start of it, once it is in view. */
+export function menuPlaceOf(at: number): { x: number; y: number } {
+  show(at);
+  const { left = 0, top = 0 } = scroller?.getBoundingClientRect() ?? {};
+  return { x: left + 28, y: top + (at + 1) * rowHeight - (scroller?.scrollTop ?? 0) };
+}
 </script>
 
 <!-- Both roles are for what the arrow keys move through, so it takes the focus. -->

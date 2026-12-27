@@ -281,6 +281,20 @@ describe("a file chosen", () => {
     );
   });
 
+  it("gets only the name that was typed for it, also when the next file has one by then", async () => {
+    const box = () => screen.getByLabelText("Name");
+    await fireEvent.click(row(sword));
+    await fireEvent.input(box(), { target: { value: "One.blp" } });
+    await fireEvent.click(row(hello));
+    await fireEvent.input(box(), { target: { value: "Bye.mp3" } });
+    await fireEvent.keyDown(box(), { key: "Enter" });
+    await new Promise((done) => setTimeout(done, 200));
+    expect(imports.asked("imports.move")).toEqual([
+      { files: [{ path: sword, name: "war3mapImported\\One.blp" }] },
+      { files: [{ path: hello, name: "Sound\\Bye.mp3" }] },
+    ]);
+  });
+
   it("keeps the text that was refused, and says why", async () => {
     await fireEvent.click(row(sword));
     const box = screen.getByLabelText("Name");
@@ -392,6 +406,15 @@ describe("a folder", () => {
     expect(await fireEvent.keyDown(tree, { key: "ArrowLeft", altKey: true })).toBe(true);
     folder(/Notes/);
     expect(await fireEvent.keyDown(tree, { key: "ArrowLeft" })).toBe(false);
+  });
+
+  it("goes to its first and its last folder with Home and End", async () => {
+    const tree = screen.getByRole("tree", { name: "Folders" });
+    const folders = within(tree).getAllByRole("treeitem");
+    await fireEvent.keyDown(tree, { key: "End" });
+    expect(folders.at(-1)?.ariaSelected).toBe("true");
+    await fireEvent.keyDown(tree, { key: "Home" });
+    expect(folders[0]?.ariaSelected).toBe("true");
   });
 
   it("takes the files dragged to it", async () => {

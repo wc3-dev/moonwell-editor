@@ -27,7 +27,8 @@ let {
 <section aria-label={title} class="{framed ? 'rounded-ui border border-line px-2 py-1.5' : ''} {more}">
   {#if heading}
     <h2 class="m-0 mb-1.5 flex justify-between gap-2 text-small font-normal tracking-wider text-faint uppercase">
-      <span class="shrink-0">{title}</span><span class="truncate">{note}</span>
+      <!-- The user may have named it, so it can be long. -->
+      <span class="min-w-24 shrink-99 truncate" {title}>{title}</span><span class="truncate">{note}</span>
     </h2>
   {/if}
   {@render children()}

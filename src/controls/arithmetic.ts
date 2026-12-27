@@ -1,13 +1,13 @@
 /**
  * What a calculation typed into a number's box gives (mdlsvensson, 2026-10-29): `10*2+5`, `(3+4)/2`. One that starts with `*` or
  * `/` works on the value the field has, so `*2` doubles it; a `+` or `-` in front is a number's sign. `x` and `×` are times,
- * and a comma is a point. Null for any other text, a plain number among them.
+ * and a comma is what it is in a plain number (`pointed`). Null for any other text, a plain number among them.
  */
 export function calculate(text: string, current: number): number | null {
   const typed = text.trim();
   if (isNumber(typed) || !/[-+*/x×()]/.test(typed)) return null;
   const whole = /^[*/x×]/.test(typed) ? `${current}${typed}` : typed;
-  return new Calculation(whole.replace(/[x×]/g, "*").replaceAll(",", ".")).result();
+  return new Calculation(whole.replace(/[x×]/g, "*").replace(/[\d.,]+/g, pointed)).result();
 }
 
 /**

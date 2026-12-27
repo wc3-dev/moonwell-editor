@@ -36,3 +36,29 @@ it("what is typed can be sent again when the sending broke, and gives way to ano
   flushSync();
   expect(draft.text).toBeNull();
 });
+
+it("what is typed stays while two values before it are on their way, and each goes once", async () => {
+  const answers: (() => void)[] = [];
+  const sent: string[] = [];
+  send = (typed) =>
+    new Promise((done) => {
+      sent.push(typed);
+      answers.push(() => {
+        value = typed;
+        flushSync();
+        done(true);
+      });
+    });
+  draft.type("6");
+  const first = draft.send();
+  draft.type("7");
+  const second = draft.send();
+  answers[0]?.();
+  await first;
+  void draft.send();
+  expect(sent).toEqual(["6", "7"]);
+  draft.type("78");
+  answers[1]?.();
+  await second;
+  expect(draft.text).toBe("78");
+});

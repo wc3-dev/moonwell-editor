@@ -104,7 +104,7 @@ const locales = $derived(
       onclick={run}
     >
       <Icon size={14} />
-      <span class="max-[1040px]:hidden">{name}</span>
+      <span class="hidden @[480px]:inline">{name}</span>
     </button>
   {/each}
 </div>

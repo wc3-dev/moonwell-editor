@@ -66,3 +66,23 @@ it("takes a key that is held for one press", async () => {
   await fireEvent.keyDown(button, { key: "Enter" });
   expect(pressed).toBe(1);
 });
+
+it("leaves the rest of the page to the mouse while it is open", async () => {
+  await open(put("input"));
+  await new Promise((done) => setTimeout(done, 50));
+  expect(document.body.style.pointerEvents).not.toBe("none");
+});
+
+it("closes for a press of the right button beside it, and not for one on it", async () => {
+  const entry = await open(put("input"));
+  await fireEvent.pointerDown(entry, { button: 2 });
+  expect(screen.queryByRole("menu")).toBeTruthy();
+  await fireEvent.pointerDown(document.body, { button: 2 });
+  await closed();
+});
+
+it("keeps the focus when Tab is pressed", async () => {
+  await open(put("input"));
+  // False when the menu took the key, so that the browser does not move the focus.
+  expect(await fireEvent.keyDown(screen.getByRole("menu"), { key: "Tab" })).toBe(false);
+});

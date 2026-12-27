@@ -89,6 +89,12 @@ function openMenu(row: TreeRow, x: number, y: number): void {
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.target !== tree) return;
+  const end = { Home: rows[0], End: rows.at(-1) }[event.key];
+  if (end) {
+    event.preventDefault();
+    pick(end);
+    return;
+  }
   const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
   if (by === undefined) return;
   event.preventDefault();

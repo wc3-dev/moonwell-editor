@@ -57,7 +57,7 @@ const views = $derived<Tool[]>([
   </div>
 {/if}
 {#if object}
-  <div class="ml-auto flex min-w-0 max-w-[520px] flex-1 items-center gap-1">
+  <div class="ml-auto flex min-w-0 max-w-[520px] flex-[1_1_230px] items-center gap-1">
     <FilterBar {panel} />
     <Toolbar label={t("details.tools")} tools={views} class="shrink-0" />
   </div>

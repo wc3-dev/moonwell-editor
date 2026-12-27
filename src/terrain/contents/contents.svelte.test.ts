@@ -85,6 +85,15 @@ describe("the contents", () => {
     expect(editor.chosen.numbers).toEqual([3]);
   });
 
+  it("go to the first and the last that can be chosen with Home and End", async () => {
+    const editor = await open();
+    const tree = contents().getByRole("tree");
+    await fireEvent.keyDown(tree, { key: "End" });
+    expect([editor.chosen.camera?.name, editor.chosen.numbers]).toEqual(["Intro", []]);
+    await fireEvent.keyDown(tree, { key: "Home" });
+    expect([editor.chosen.camera, editor.chosen.numbers]).toEqual([null, [1, 3]]);
+  });
+
   it("leave the keys of back and forward to the window", async () => {
     await open();
     await fireEvent.click(row(/^Footman/));

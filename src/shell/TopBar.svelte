@@ -43,9 +43,22 @@ const titles: Record<MenuName, HTMLElement | undefined> = $state({
 });
 /** The menu that is open. */
 let open = $state.raw<MenuName | null>(null);
+/** The menu that opened under the mouse, in the place of another. The click that follows is for it to be open. */
+let hovered: MenuName | null = null;
 $effect(() => {
   if (open === "file") void shell.recent.load();
 });
+
+function clickMenu(name: MenuName): void {
+  open = open === name && hovered !== name ? null : name;
+  hovered = null;
+}
+
+function enterMenu(name: MenuName): void {
+  if (open === null || open === name) return;
+  open = name;
+  hovered = name;
+}
 
 /** The menu beside the open one, round the ends. */
 function goBeside(by: 1 | -1): void {
@@ -115,8 +128,8 @@ const button =
           aria-haspopup="menu"
           aria-expanded={open === name}
           bind:this={titles[name]}
-          onclick={() => (open = open === name ? null : name)}
-          onpointerenter={() => open && (open = name)}
+          onclick={() => clickMenu(name)}
+          onpointerenter={() => enterMenu(name)}
         >
           {names[name]}
         </button>
@@ -185,40 +198,48 @@ const button =
     {/if}
     {#if window}
       {@const maximizing = window.maximized ? t("topBar.restore") : t("topBar.maximize")}
-      <button
-        type="button"
-        class="{button} w-[42px] shrink-0"
-        tabindex="-1"
-        title={t("topBar.minimize")}
-        aria-label={t("topBar.minimize")}
-        onclick={shell.frame.minimize}
+      <!-- Over the veil of a dialog. A press on them leaves the focus where it is. -->
+      <div
+        class="pointer-events-auto relative z-45 flex shrink-0 self-stretch"
+        role="presentation"
+        data-window-buttons
+        onmousedown={(event) => event.preventDefault()}
       >
-        <Minus size={14} strokeWidth={1.5} />
-      </button>
-      <button
-        type="button"
-        class="{button} w-[42px] shrink-0"
-        tabindex="-1"
-        title={maximizing}
-        aria-label={maximizing}
-        onclick={shell.frame.maximize}
-      >
-        {#if window.maximized}
-          <Copy size={11} strokeWidth={1.5} class="-scale-x-100" />
-        {:else}
-          <Square size={11} strokeWidth={1.5} />
-        {/if}
-      </button>
-      <button
-        type="button"
-        class="{button} w-[42px] shrink-0"
-        tabindex="-1"
-        title={t("topBar.close")}
-        aria-label={t("topBar.close")}
-        onclick={shell.frame.close}
-      >
-        <X size={15} strokeWidth={1.5} />
-      </button>
+        <button
+          type="button"
+          class="{button} w-[42px] shrink-0"
+          tabindex="-1"
+          title={t("topBar.minimize")}
+          aria-label={t("topBar.minimize")}
+          onclick={shell.frame.minimize}
+        >
+          <Minus size={14} strokeWidth={1.5} />
+        </button>
+        <button
+          type="button"
+          class="{button} w-[42px] shrink-0"
+          tabindex="-1"
+          title={maximizing}
+          aria-label={maximizing}
+          onclick={shell.frame.maximize}
+        >
+          {#if window.maximized}
+            <Copy size={11} strokeWidth={1.5} class="-scale-x-100" />
+          {:else}
+            <Square size={11} strokeWidth={1.5} />
+          {/if}
+        </button>
+        <button
+          type="button"
+          class="{button} w-[42px] shrink-0"
+          tabindex="-1"
+          title={t("topBar.close")}
+          aria-label={t("topBar.close")}
+          onclick={shell.frame.close}
+        >
+          <X size={15} strokeWidth={1.5} />
+        </button>
+      </div>
     {/if}
   </div>
   <!-- The window's top edge, which resizes it, over the buttons too: it is last, so their regions do not cut it. -->

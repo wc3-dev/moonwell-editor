@@ -20,7 +20,8 @@ export class Draft {
   readonly #box: Box;
   // What was sent last, on its way or refused: leaving the box does not send it again.
   #sent: string | null = null;
-  #onItsWay = false;
+  /** How many of those sent are not answered yet. */
+  #onItsWay = 0;
   // Set while something is typed. It is registered as the user types, so a click right after finds it.
   #stopTyping: (() => void) | null = null;
 
@@ -32,7 +33,7 @@ export class Draft {
     $effect(() => {
       void value;
       untrack(() => {
-        if (!this.#onItsWay) this.drop();
+        if (this.#onItsWay === 0) this.drop();
       });
     });
     onDestroy(() => this.#stopTyping?.());
@@ -58,19 +59,20 @@ export class Draft {
       return;
     }
     this.#sent = typed;
-    this.#onItsWay = true;
+    this.#onItsWay++;
     let taken = false;
     try {
       taken = await this.#box.send(typed);
     } catch (error) {
       // Nobody knows whether it got there, so it can be sent again.
-      this.#sent = null;
+      if (this.#sent === typed) this.#sent = null;
       throw error;
     } finally {
-      this.#onItsWay = false;
+      this.#onItsWay--;
     }
     if (!taken) return;
-    this.#sent = null;
+    // Another one may have been sent meanwhile.
+    if (this.#sent === typed) this.#sent = null;
     // More may have been typed meanwhile.
     if (this.text === typed) this.#hold(null);
   };

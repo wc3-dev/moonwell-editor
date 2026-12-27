@@ -2,7 +2,8 @@
 /**
  * The whole page: the top bar, the areas of the page that shows or the start page, and the status bar.
  */
-import { type Command, dialogOpen, sendTyped, t } from "../controls/index.ts";
+import { flushSync } from "svelte";
+import { type Command, closeMenus, dialogOpen, sendTyped, t } from "../controls/index.ts";
 import { currentCodeTheme, currentTheme, putOnCode, settings } from "../settings/index.ts";
 import About from "./About.svelte";
 import AlphaNotice from "./AlphaNotice.svelte";
@@ -42,6 +43,8 @@ $effect(() => shell.frame.scale(settings.scale));
 $effect(() => void shell.frame.appear());
 
 const lastTyped = new LastTyped();
+/** What the mouse was pressed on last. */
+let pressed: EventTarget | null = null;
 
 /** Whether a command's keys are those of the box that has the cursor. */
 function isOfBox({ boxHasIt }: Command, target: EventTarget | null): boolean {
@@ -57,14 +60,19 @@ function commandOf(event: KeyboardEvent): Command | undefined {
   if (!command || isOwn(target, key)) return undefined;
   if (isOfBox(command, target)) return undefined;
   if (command.panelHasIt && inPopup(target)) return undefined;
-  return key === "Ctrl+C" && hasTextToCopy(getSelection()) ? undefined : command;
+  return key === "Ctrl+C" && hasTextToCopy(getSelection(), pressed) ? undefined : command;
 }
 
+/** Has a key do what a click on its command's button does: what is typed goes first, and a menu that is open closes. */
 function run(event: KeyboardEvent, command: Command): void {
   // The browser has its own use for some, such as saving the page.
   event.preventDefault();
   lastTyped.forget();
-  if (shell.canRun(command)) void command.run();
+  if (!shell.canRun(command)) return;
+  sendTyped();
+  // The focus is back where it was then, for what the command opens.
+  flushSync(closeMenus);
+  void command.run();
 }
 
 /** What takes every key, such as a terminal, sees only those that are not the window's. */
@@ -106,7 +114,10 @@ function onmouseup(event: MouseEvent): void {
   {onmouseup}
   onfocusincapture={lastTyped.focused}
   oninputcapture={lastTyped.typed}
-  onpointerdowncapture={lastTyped.pressed}
+  onpointerdowncapture={(event) => {
+    pressed = event.target;
+    lastTyped.pressed(event);
+  }}
   onbeforeunload={sendTyped}
   oncontextmenu={(event) => {
     if (!isTextBox(event.target)) event.preventDefault();

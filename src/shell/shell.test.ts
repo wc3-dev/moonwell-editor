@@ -403,6 +403,18 @@ describe("back and forward", () => {
     expect(shell.command("forward").ready?.()).toBe(false);
   });
 
+  it("go back to what was seen last from a page that has no places", () => {
+    shell.subjects.push(aSubject("showScripts", "Script Editor"));
+    shell.show("showScripts");
+    void shell.command("back").run();
+    expect(first.show).not.toHaveBeenCalled();
+    expect(second.show).toHaveBeenCalledOnce();
+    expect(shell.page?.name).toBe("Object Editor");
+    expect(shell.command("forward").ready?.()).toBe(false);
+    void shell.command("back").run();
+    expect(first.show).toHaveBeenCalledOnce();
+  });
+
   it("start anew in another map, and stay when it is read again", async () => {
     answers["map.reload"] = () => answered(map, changed(stateOf(9)));
     await shell.session.reloadAnyway();
@@ -410,6 +422,26 @@ describe("back and forward", () => {
     await shell.session.open("B");
     expect(shell.command("back").ready?.()).toBe(false);
   });
+});
+
+it("a page that has nothing to show any more is followed by the one beside it", async () => {
+  const names = ["Terrain", "Sounds", "Scripts", "Files", "Ai"];
+  const pages = names.map((name) => aSubject(`show${name}`, name));
+  let why = "";
+  const [, , scripts] = pages;
+  if (scripts) scripts.page.empty = () => why;
+  const shell = new EditorShell(() => pages);
+  await shell.start();
+  await shell.session.open("A");
+  const from = (id: string) => {
+    why = "";
+    shell.show("showScripts");
+    // The user closes the last script.
+    why = "No script is open";
+    void shell.command(id).run();
+    return shell.page?.name;
+  };
+  expect(["nextPage", "previousPage"].map(from)).toEqual(["Files", "Sounds"]);
 });
 
 describe("what a subject asks of another page", () => {

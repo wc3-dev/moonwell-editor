@@ -4,16 +4,8 @@
  * View menu (the terrain, water, light, fog, grid, pathing and minimap), the hour it is lit at, and the graphics mode.
  */
 import Eye from "@lucide/svelte/icons/eye";
-import { Popover } from "bits-ui";
 import type { ThingKind } from "../bridge/index.ts";
-import {
-  ColorPicker,
-  hexText,
-  numberOf,
-  Popover as PopoverUnder,
-  TextButton,
-  t,
-} from "../controls/index.ts";
+import { ColorPicker, hexText, numberOf, Popover, TextButton, t } from "../controls/index.ts";
 import { graphicsModes, settings } from "../settings/index.ts";
 import { noon } from "./drawnMap.svelte.ts";
 import { grids, kindsSwitched, pathings, type Switch, switched } from "./layers.ts";
@@ -46,8 +38,16 @@ const others: { layer: Switch; name: string }[] = [
 const layers = $derived(editor.layers);
 const { sight } = $derived(editor);
 const gridColor = $derived(hexText(sight.gridColor));
+let button = $state<HTMLButtonElement>();
+let open = $state(false);
 /** The button of the grid's colour, while its picker is open. */
 let coloring = $state.raw<HTMLElement | null>(null);
+
+function close(): void {
+  open = false;
+  // The picker goes with it, and its button is another one the next time.
+  coloring = null;
+}
 </script>
 
 {#snippet check(name: string, on: boolean, onchange: () => void)}
@@ -74,29 +74,22 @@ let coloring = $state.raw<HTMLElement | null>(null);
   </div>
 {/snippet}
 
-<Popover.Root
-  onOpenChange={(open) => {
-    // The picker goes with the menu, whose next button is another one.
-    if (!open) coloring = null;
-  }}
+<button
+  type="button"
+  class="flex h-[22px] shrink-0 items-center gap-1.5 rounded-ui px-2 text-soft hover:bg-hover hover:text-normal aria-expanded:bg-raised"
+  title={t("terrain.layers")}
+  aria-label={t("terrain.view")}
+  aria-haspopup="dialog"
+  aria-expanded={open}
+  bind:this={button}
+  onclick={() => (open ? close() : (open = true))}
 >
-  <Popover.Trigger
-    class="ml-auto flex h-[22px] shrink-0 items-center gap-1.5 rounded-ui px-2 text-soft hover:bg-hover hover:text-normal aria-expanded:bg-raised"
-    title={t("terrain.layers")}
-    aria-label={t("terrain.view")}
-  >
-    <Eye size={14} />
-    <span class="max-[860px]:hidden">{t("terrain.view")}</span>
-  </Popover.Trigger>
-  <Popover.Portal>
-    <Popover.Content
-      side="bottom"
-      align="end"
-      sideOffset={4}
-      collisionPadding={8}
-      class="z-40 w-max max-h-[calc(100vh-80px)] overflow-auto rounded-ui border border-line bg-panel px-2 py-1.5 text-soft outline-none"
-      aria-label={t("terrain.layers")}
-    >
+  <Eye size={14} />
+  <span class="hidden @[390px]:inline">{t("terrain.view")}</span>
+</button>
+{#if open && button}
+  <Popover label={t("terrain.layers")} anchor={button} align="end" large onclose={close}>
+    <div class="px-1.5 py-1">
       <div class="flex gap-3">
         <div class="flex flex-col">
           {#each kinds as { kind, name } (kind)}
@@ -166,7 +159,7 @@ let coloring = $state.raw<HTMLElement | null>(null);
         </p>
       {/if}
       {#if coloring}
-        <PopoverUnder label={t("terrain.gridColor")} anchor={coloring} onclose={() => (coloring = null)}>
+        <Popover label={t("terrain.gridColor")} anchor={coloring} onclose={() => (coloring = null)}>
           <ColorPicker
             color={gridColor}
             action={t("terrain.setColor")}
@@ -175,8 +168,8 @@ let coloring = $state.raw<HTMLElement | null>(null);
               sight.gridColor = numberOf(picked);
             }}
           />
-        </PopoverUnder>
+        </Popover>
       {/if}
-    </Popover.Content>
-  </Popover.Portal>
-</Popover.Root>
+    </div>
+  </Popover>
+{/if}

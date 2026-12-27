@@ -97,6 +97,32 @@ describe("the tree", () => {
     await isSelected("Setup");
   });
 
+  it("goes to its first and its last row with Home and End", async () => {
+    await showTriggers();
+    const tree = screen.getByRole("tree");
+    await rowOf("Setup");
+    const rows = screen.getAllByRole("treeitem");
+    await fireEvent.keyDown(tree, { key: "End" });
+    expect(rows.at(-1)?.ariaSelected).toBe("true");
+    await fireEvent.keyDown(tree, { key: "Home" });
+    expect(rows[0]?.ariaSelected).toBe("true");
+  });
+
+  it("opens the menu by the key where the row is in sight", async () => {
+    await showTriggers();
+    await fireEvent.click(await rowOf("Setup"));
+    const row = await rowOf("Setup");
+    const done: string[] = [];
+    row.scrollIntoView = () => done.push("scrolled to");
+    row.getBoundingClientRect = () => {
+      done.push("measured");
+      return new DOMRect();
+    };
+    await fireEvent.contextMenu(screen.getByRole("tree"));
+    await screen.findByRole("menu");
+    expect(done).toEqual(["scrolled to", "measured"]);
+  });
+
   it("goes to the category of what was selected when that is gone, else to the map's script", async () => {
     const { map } = await showCards();
     map.change({ items: items.filter(({ id }) => id !== 2) });

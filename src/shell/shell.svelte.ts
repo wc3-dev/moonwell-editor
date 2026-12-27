@@ -82,7 +82,7 @@ export class EditorShell implements Shell {
       ...ownCommands(this),
       ...this.subjects.flatMap(({ everywhere }) => everywhere ?? []),
       ...this.subjects.map(this.#showing),
-      ...foldCommands(this.areas),
+      ...foldCommands(this),
       ...(this.console?.commands ?? []),
     ];
     onLost(() => {
@@ -102,6 +102,7 @@ export class EditorShell implements Shell {
   /** Shows a subject's page, once what is typed on the one that shows is sent: its boxes go with it. */
   #go(subject: Subject | undefined): void {
     if (subject !== this.current) sendTyped();
+    this.history.shows(subject);
     this.current = subject;
   }
 
@@ -172,10 +173,15 @@ export class EditorShell implements Shell {
     this.#go(this.subjects.find((subject) => subject.page.id === page) ?? this.current);
   };
 
-  /** Shows the page after the one that shows, or the one before for -1, of those that have something to show. */
+  /**
+   * Shows the page after the one that shows, or the one before for -1, of those that have something to show. The one that shows may
+   * have nothing any more.
+   */
   showNext(by: 1 | -1): void {
-    const all = this.subjects.filter(({ page }) => !page.empty?.());
-    const at = all.findIndex(({ page }) => page === this.current?.page);
+    const all = this.subjects.filter(
+      (subject) => subject === this.current || !subject.page.empty?.(),
+    );
+    const at = this.current ? all.indexOf(this.current) : -1;
     this.#go(all[(at + by + all.length) % all.length] ?? this.current);
   }
 
@@ -190,6 +196,12 @@ export class EditorShell implements Shell {
       if (areas.every((area) => this.areas.isFolded(area))) return;
     }
     this.areas.foldAll(areas);
+  };
+
+  /** Folds an area away, or brings it back. The shelf comes in the place of the console that is over it. */
+  readonly toggle = (area: AreaName): void => {
+    if (area === "shelf" && this.console?.open) this.unfold(area);
+    else this.areas.toggle(area);
   };
 
   readonly unfold = (area: AreaName): void => {

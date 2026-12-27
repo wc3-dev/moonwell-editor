@@ -10,12 +10,14 @@
  */
 import { Popover } from "bits-ui";
 import type { Snippet } from "svelte";
+import { panelOpens, pressOpens } from "./dialogs.ts";
 
 type Props = {
   /** Its name for screen readers. */
   label: string;
   /** The element that opened it. */
   anchor: HTMLElement;
+  /** The user wants it closed, or a dialog opens that it would lie over. */
   onclose: () => void;
   children: Snippet;
   /** What in it gets the focus when it opens, whatever has it then. Without this it is its first control, from its button alone. */
@@ -24,6 +26,8 @@ type Props = {
   large?: boolean;
   /** The list of a `.dropdown` button, as one shape with it (`.dropdown-list` in base.css). */
   dropdown?: boolean;
+  /** Which of its edges is level with the element's. */
+  align?: "start" | "end";
   /** Whether something else on the page belongs to it too: a click there does not close it. */
   has?: (target: Element) => boolean;
 };
@@ -36,11 +40,15 @@ let {
   first,
   large = false,
   dropdown = false,
+  align = "start",
   has,
 }: Props = $props();
 
 // One of the page itself is under a dialog that opens then; one of a dialog, or of another panel, is over that.
-const layer = $derived(anchor.closest("[role=dialog]") ? "z-40" : "z-20");
+const isOver = $derived(anchor.closest("[role=dialog]") !== null);
+
+$effect(pressOpens);
+$effect(() => (isOver ? panelOpens(() => onclose()) : undefined));
 
 let box = $state<HTMLElement | null>(null);
 /** Whether the focus was in it last. A browser takes the focus from what is removed, and says nothing of where it goes. */
@@ -73,7 +81,8 @@ function giveBack(event: Event): void {
 }
 </script>
 
-<!-- It is there until its parent takes it away, which can keep it, as for a value that is refused. -->
+<!-- It is there until its parent takes it away, which can keep it, as for a value that is refused. It is no higher than there is room
+     for on its side of the element, but where that is little: then it goes to the other side, also once more comes into it. -->
 <Popover.Root bind:open={() => true, (open) => !open && onclose()}>
   <Popover.Portal>
     <Popover.Content
@@ -82,7 +91,7 @@ function giveBack(event: Event): void {
       aria-label={label}
       customAnchor={anchor}
       side="bottom"
-      align="start"
+      {align}
       sideOffset={dropdown ? 0 : 4}
       collisionPadding={8}
       hideWhenDetached
@@ -100,11 +109,11 @@ function giveBack(event: Event): void {
         if (isOwn || (target instanceof Element && has?.(target))) event.preventDefault();
       }}
       data-popup
-      class="{layer} w-max overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {dropdown
+      class="[--panel-room:max(200px,var(--bits-popover-content-available-height))] {isOver ? 'z-40' : 'z-20'} w-max overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {dropdown
         ? 'dropdown-list'
         : 'min-w-[200px]'} {large
-        ? 'max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)]'
-        : 'max-h-[320px] max-w-[360px]'}"
+        ? 'max-h-[var(--panel-room)] max-w-[calc(100vw-16px)]'
+        : 'max-h-[min(320px,var(--panel-room))] max-w-[360px]'}"
     >
       {@render children()}
     </Popover.Content>

@@ -168,10 +168,12 @@ function onkeydown(event: KeyboardEvent): void {
   if (event.altKey || event.ctrlKey) return;
   const at = lines.findIndex(({ key }) => key === last);
   const line = lines[at];
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+  // From before the first line and after the last one.
+  const end = { Home: -1, End: lines.length }[event.key];
+  const step = { ArrowUp: -1, ArrowDown: 1, Home: 1, End: -1 }[event.key];
   if (step !== undefined) {
     // The headings only stand between what can be chosen.
-    let next = at < 0 ? 0 : at + step;
+    let next = end === undefined && at < 0 ? 0 : (end ?? at) + step;
     while (lines[next]?.what === "heading") next += step;
     const beside = lines[next];
     if (beside) {

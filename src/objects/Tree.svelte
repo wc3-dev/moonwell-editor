@@ -109,22 +109,24 @@ async function reveal(entry: TreeEntry): Promise<void> {
 function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
   // Those in the box of a new name are not for the tree.
   if (event.target !== event.currentTarget) return;
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
   event.preventDefault();
-  const next = nextObject(lines, selected, event.key === "ArrowDown" ? 1 : -1);
-  if (next) onpick(next);
+  const next = {
+    ArrowDown: nextObject(lines, selected, 1),
+    ArrowUp: nextObject(lines, selected, -1),
+    Home: nextObject(lines, null, 1),
+    End: nextObject(lines.toReversed(), null, 1),
+  }[event.key];
+  if (next && next !== selected) onpick(next);
 }
 
 /** The key for a menu goes to the list, which has the focus, and opens the menu of the object selected at its row. */
 function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
-  const { currentTarget: tree } = event;
-  if (event.button === 2 || event.target !== tree || selected === null) return;
+  if (event.button === 2 || event.target !== event.currentTarget || selected === null) return;
   event.preventDefault();
-  const row = tree.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-  onmenu(
-    selected,
-    row ? { x: row.left + 28, y: row.bottom } : { x: event.clientX, y: event.clientY },
-  );
+  const at = lines.findIndex((line) => line.type === "entry" && line.entry.id === selected);
+  const { clientX: x, clientY: y } = event;
+  onmenu(selected, at < 0 || !list ? { x, y } : list.menuPlaceOf(at));
 }
 
 function clearOnEscape(event: KeyboardEvent): void {
