@@ -123,8 +123,14 @@ public sealed class EditorCore : IDisposable
     /// <summary>
     /// Saves the open map, with every edit received so far, for a program whose page cannot ask for it any more.
     /// </summary>
+    /// <returns>What the user should know about the save (see <see cref="SaveReport.Note"/>); empty for nothing.</returns>
     /// <exception cref="RefusedException">It was not saved, or not all of it; the message says why.</exception>
-    public Task Save() => _runner.Do(() => _map.Need().Save());
+    public async Task<string> Save()
+    {
+        var note = "";
+        await _runner.Do(() => note = _map.Need().Save().Note);
+        return note;
+    }
 
     /// <summary>Ends once everything received so far has run.</summary>
     public Task Idle() => _runner.Idle();
