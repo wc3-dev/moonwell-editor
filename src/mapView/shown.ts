@@ -41,6 +41,8 @@ export type Shown = {
   lights: SceneLights | null;
   /** The pathing's cells; null while they are not there. */
   pathing: PathingCells | null;
+  /** The numbers of the things that do not show, though they are on the map. */
+  hidden: ReadonlySet<number>;
   /** The numbers of the things with a selection circle around them. */
   chosen: readonly number[];
   /** Whether those circles are faint. */

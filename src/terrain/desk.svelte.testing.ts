@@ -201,6 +201,12 @@ export async function openTerrain(given: Given = {}) {
       flushSync();
     },
     release: (x: number, y: number) => mouse.up(event(x, y)),
+    /** Turns the wheel away from the user, or towards them below 0. Gives whether that was for the tool in hand. */
+    wheel: (notches: number, more: Partial<WheelEvent> = {}) => {
+      const turned = new WheelEvent("wheel", { deltaY: -100 * notches, cancelable: true, ...more });
+      mouse.wheel(turned);
+      return turned.defaultPrevented;
+    },
     /** Moves the mouse over a thing, or over none for 0, and waits until the page has seen what is there. */
     hover: async (number: number) => {
       under.number = number;

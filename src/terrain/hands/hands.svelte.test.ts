@@ -41,6 +41,34 @@ describe("the Select tools", () => {
     press(200, 0);
     release(201, 0);
     expect(editor.chosen.numbers).toEqual([2]);
+    // One that is chosen may be about to be copied, until the button is let go.
+    press(200, 0, { shiftKey: true });
+    expect(editor.chosen.numbers).toEqual([2]);
+    release(200, 0);
+    expect(editor.chosen.numbers).toEqual([]);
+  });
+
+  it("copy what is chosen with a drag with Shift, and choose the copies", async () => {
+    const { editor, move, press, release, under } = await open({
+      things: two,
+      answers: { "terrain.duplicate": () => answered([1]) },
+    });
+    editor.use("select");
+    under.number = 1;
+    const shown = ghosts();
+    for (const chosen of [[1, 2], []]) {
+      editor.chosen.choose(chosen);
+      press(0, 0, { shiftKey: true });
+      move(30, 40);
+      expect(shown.mock.calls.at(-1)?.[0][0]).toMatchObject({ x: 30, y: 40 });
+      release(30, 40);
+      await quiet();
+      expect(editor.chosen.numbers).toEqual([1]);
+    }
+    expect(desk.sent).toEqual([
+      ["duplicate", { numbers: [1, 2], x: 30, y: 40, z: 0 }],
+      ["duplicate", { numbers: [1], x: 30, y: 40, z: 0 }],
+    ]);
   });
 
   it("move all that are chosen with a drag of one, which shows where they go", async () => {
@@ -348,7 +376,7 @@ describe("the gizmo", () => {
     expect(editor.gizmo.isThere).toBe(false);
   });
 
-  it("leaves things where they last had room, but with Shift puts them into others", async () => {
+  it("leaves things where they last had room, but puts them into others when they may", async () => {
     const body = { radius: 32, air: false, across: 0, up: 0, cells: "" };
     const things = [footman({ body }), footman({ number: 2, x: 200, body })];
     const { editor, move, press, release, unit } = await choose(things, [1]);
@@ -359,13 +387,34 @@ describe("the gizmo", () => {
     expect(at()).toBeCloseTo(100);
     move(360 + 200 / unit, 300);
     expect(at()).toBeCloseTo(100);
-    const over = { clientX: 360 + 200 / unit, clientY: 300, ctrlKey: false, shiftKey: true };
-    editor.mouse.moved(over as PointerEvent);
-    flushSync();
+    editor.tools.overlap = true;
+    move(360 + 200 / unit, 300);
     expect(at()).toBeCloseTo(200);
     release(360 + 200 / unit, 300);
     expect(desk.sent).toEqual([
       ["move", { things: [{ number: 1, x: expect.closeTo(200), y: 0 }], overlap: true }],
+    ]);
+  });
+
+  it("copies what is chosen with Shift, beside it or over it", async () => {
+    const doodad = footman({ kind: "doodad" });
+    const { move, press, release, unit } = await choose([doodad], [1], "move", {
+      pitch: 0.5,
+      answers: { "terrain.duplicate": () => answered([1]) },
+    });
+    press(360, 300, { shiftKey: true });
+    move(360 + 100 / unit, 300);
+    release(360 + 100 / unit, 300);
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
+    await quiet();
+    press(266, 240, { shiftKey: true });
+    move(266, 200);
+    release(266, 200);
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
+    const none = expect.closeTo(0);
+    expect(desk.sent).toEqual([
+      ["duplicate", { numbers: [1], x: expect.closeTo(100, 0), y: none, z: 0 }],
+      ["duplicate", { numbers: [1], x: 0, y: 0, z: expect.any(Number) }],
     ]);
   });
 
@@ -534,8 +583,8 @@ describe("the Place tools", () => {
     expect(placed()).toEqual({ spots: [0, 64, 128, 272], overlap: false });
   });
 
-  it("show red what has no room, which a click does not put down, but one with Shift does", async () => {
-    const { move, press, release } = await place("unit", {
+  it("show red what has no room, which a click puts down only when it may stand in others", async () => {
+    const { editor, move, press, release } = await place("unit", {
       answers: roomy,
       things: [footman({ body })],
     });
@@ -546,7 +595,10 @@ describe("the Place tools", () => {
     release(20, 0);
     await quiet();
     expect(desk.sent).toEqual([]);
-    press(20, 0, { shiftKey: true });
+    editor.tools.overlap = true;
+    move(20, 0);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ x: 20, tint: 0xffffff }]);
+    press(20, 0);
     release(20, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
     expect(placed()).toEqual({ spots: [20], overlap: true });
@@ -566,6 +618,31 @@ describe("the Place tools", () => {
     release(0, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
     expect(args<{ spots: unknown[] }>()[0]?.spots).toHaveLength(9);
+  });
+
+  it("take the type of the thing under the mouse with Ctrl", async () => {
+    const things = [footman({ typeId: "ratf", kind: "item", owner: -1 })];
+    const { editor, press, under } = await place("doodad", { things });
+    press(0, 0, { ctrlKey: true });
+    expect(editor.tools.placing.typeId).toBe("hfoo");
+    under.number = 1;
+    press(0, 0, { ctrlKey: true });
+    expect(editor.tools.placing).toEqual({ kind: "item", typeId: "ratf", owner: 0 });
+    expect([editor.chosen.numbers, desk.sent]).toEqual([[], []]);
+  });
+
+  it("turn the next one with the wheel and Ctrl, which else moves the view", async () => {
+    const { editor, wheel } = await place("unit");
+    const { tools } = editor;
+    tools.standing = { ...tools.standing, facing: 350, randomFacing: true };
+    expect(wheel(1, { ctrlKey: true })).toBe(true);
+    expect(tools.standing).toMatchObject({ facing: 5, randomFacing: false });
+    wheel(-1, { ctrlKey: true });
+    expect(tools.standing.facing).toBe(350);
+    // The right button has the wheel for the camera.
+    expect([wheel(1), wheel(1, { ctrlKey: true, buttons: 2 })]).toEqual([false, false]);
+    tools.placeKind("item");
+    expect(wheel(1, { ctrlKey: true })).toBe(false);
   });
 
   it("put nothing off the map", async () => {
@@ -848,6 +925,18 @@ describe("a paste", () => {
       { x: 70, y: 20, parts: editor.tools.parts },
       { x: 70, y: 20, parts: editor.tools.parts },
     ]);
+  });
+
+  it("is turned by quarters with the wheel and Ctrl", async () => {
+    const { editor, wheel } = await open({ answers });
+    await editor.things.paste();
+    expect(wheel(1, { ctrlKey: true })).toBe(true);
+    await quiet();
+    wheel(-1, { ctrlKey: true });
+    await quiet();
+    const turns = desk.sent.filter(([name]) => name === "arrangeClip").map(([, turn]) => turn);
+    expect(turns).toEqual([{ how: "left" }, { how: "right" }]);
+    expect(editor.clip.pasting).toBe(true);
   });
 
   it("of ground with things on it leaves those chosen, which a cut takes and copies", async () => {

@@ -1,7 +1,7 @@
 <script lang="ts">
 /**
  * The stage of the terrain page: the map in its view, and over it the minimap and the name of what is chosen or under the
- * mouse. The left button is the tool's in hand (mouse.svelte.ts); the others and the keys move the view (mapView/steering.ts), but
+ * mouse. The left button is the tool's in hand, and so is the wheel with Ctrl or Shift (mouse.svelte.ts); the others and the keys move the view (mapView/steering.ts), but
  * for the arrows, which move the things chosen when there are any. As the right button flies the camera, the menu is on it with
  * Ctrl (mdlsvensson, 2026-12-27).
  */
@@ -102,6 +102,7 @@ const room = $state({ width: 0, height: 0 });
     onpointerdown={mouse.down}
     onpointermove={mouse.moved}
     onpointerup={mouse.up}
+    onwheelcapture={mouse.wheel}
     onpointerleave={mouse.left}
     onpointercancel={mouse.drop}
     onlostpointercapture={mouse.drop}

@@ -65,6 +65,14 @@
       "default": ["Ctrl+C"],
       "description": "Copy what is selected"
     },
+    "duplicateThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+D"],
+      "description": "Duplicate what is chosen on the map"
+    },
     "paste": {
       "type": "array",
       "items": {
@@ -136,6 +144,46 @@
       },
       "default": [],
       "description": "Mirror what is chosen or pasted up and down"
+    },
+    "overlap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["O"],
+      "description": "Let things stand in each other on the map, or not"
+    },
+    "dropToGround": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["End"],
+      "description": "Put the doodads and destructibles chosen on the ground"
+    },
+    "hideThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["H"],
+      "description": "Hide what is chosen on the map"
+    },
+    "hideOthers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+H"],
+      "description": "Hide all but what is chosen on the map"
+    },
+    "showHiddenThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+H"],
+      "description": "Show what was hidden on the map"
     },
     "selectThings": {
       "type": "array",

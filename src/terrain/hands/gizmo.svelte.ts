@@ -138,10 +138,11 @@ export class Gizmo {
         const turn = held?.turnTo(to, to.ctrlKey) ?? null;
         return turn === null ? null : { by: [0, 0], turn, about: part };
       };
-      return held && new Pull(this.#kit, part, pivot, follow, held.from);
+      return held && new Pull(this.#kit, { part, pivot, from: held.from }, follow);
     }
     const follow = this.#follows(part, pivot, at);
-    return follow && new Pull(this.#kit, part, pivot, follow);
+    const copies = at.shiftKey && !isHandle(part);
+    return follow && new Pull(this.#kit, { part, pivot, copies }, follow);
   }
 
   /** What a drag of an arrow, the square or a handle does, from where it is taken hold of; null where that cannot be told. */
@@ -174,6 +175,16 @@ export class Gizmo {
   }
 }
 
+/** What is held of the gizmo. */
+type Grip = {
+  part: GizmoPart;
+  pivot: Pivot;
+  /** The angle at which a ring is held, in radians. */
+  from?: number;
+  /** Whether copies of the things go with it, and they stay. */
+  copies?: boolean;
+};
+
 /** The height halfway between the lowest and the highest of the middles of some things. */
 function heightOf(view: Pick<MapView, "middleOf">, things: readonly PlacedThing[]): number {
   const heights = things.map((thing) => view.middleOf(thing)[2]);
@@ -182,8 +193,8 @@ function heightOf(view: Pick<MapView, "middleOf">, things: readonly PlacedThing[
 }
 
 /**
- * A part of the gizmo follows the mouse, and the things chosen with it. Where there is no room for them they stay as they last
- * had some, unless Shift is held.
+ * A part of the gizmo follows the mouse, and the things chosen or copies of them with it. Where there is no room for them they
+ * stay as they last had some.
  */
 class Pull implements Drag {
   readonly part: GizmoPart;
@@ -193,19 +204,20 @@ class Pull implements Drag {
   readonly #kit: Kit;
   readonly #follow: Follow;
   readonly #from: number;
+  readonly #copies: boolean;
 
-  /** @param from The angle at which a ring is held, in radians. */
-  constructor(kit: Kit, part: GizmoPart, pivot: Pivot, follow: Follow, from = 0) {
+  constructor(kit: Kit, { part, pivot, from = 0, copies = false }: Grip, follow: Follow) {
     this.#kit = kit;
     this.part = part;
     this.pivot = pivot;
     this.#follow = follow;
     this.#from = from;
+    this.#copies = copies;
   }
 
   move(to: Press): void {
     const follows = this.#follow(to);
-    const change = follows && { ...follows, overlap: to.shiftKey };
+    const change = follows && { ...follows, copies: this.#copies };
     if (change && fits(this.#kit, change)) this.#change = change;
   }
 

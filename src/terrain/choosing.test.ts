@@ -20,7 +20,7 @@ describe("a box on the view", () => {
   const onView = (x: number, y: number): [number, number] | null =>
     x < -900 ? null : [400 + x, 400 - y];
   const find = (...kinds: ThingKind[]) =>
-    thingsInBox(things, boxOf([450, 450], [350, 350]), new Set(kinds), onView);
+    thingsInBox(things, boxOf([450, 450], [350, 350]), ({ kind }) => kinds.includes(kind), onView);
 
   it("has the things whose feet are in it, whichever way it was drawn", () => {
     expect(find("unit", "doodad")).toEqual([1, 3]);

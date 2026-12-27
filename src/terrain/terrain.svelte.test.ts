@@ -153,6 +153,39 @@ describe("what is chosen", () => {
     expect(chosen.numbers).toEqual([1, 2]);
   });
 
+  it("is hidden until all is shown again, or another map opens", async () => {
+    const things = [footman(), footman({ number: 2 }), footman({ number: 3 })];
+    const { editor, openAnother } = await open({ things });
+    const { chosen, view } = editor;
+    const hides = vi.spyOn(view, "hide");
+    const hidden = () => {
+      flushSync();
+      return [...(hides.mock.calls.at(-1)?.[0] ?? [])];
+    };
+    chosen.choose([1]);
+    editor.things.hide();
+    expect([hidden(), chosen.numbers, desk.said]).toEqual([
+      [1],
+      [],
+      ["1 thing hidden. The View menu shows it again."],
+    ]);
+    editor.things.chooseAll();
+    expect(chosen.numbers).toEqual([2, 3]);
+    chosen.choose([2]);
+    editor.things.hideOthers();
+    expect(hidden()).toEqual([1, 3]);
+    // What is picked in the contents shows.
+    editor.picks.things([3]);
+    expect([hidden(), chosen.numbers]).toEqual([[1], [3]]);
+    chosen.choose([1, 3]);
+    editor.things.showHidden();
+    expect([hidden(), chosen.numbers]).toEqual([[], [1, 3]]);
+    editor.things.hide();
+    openAnother();
+    await vi.waitFor(() => expect(editor.drawn.ready).toBe(true));
+    expect(hidden()).toEqual([]);
+  });
+
   it("is let go when another map opens", async () => {
     const { editor, openAnother } = await open();
     const { chosen, tools } = editor;

@@ -37,6 +37,7 @@ const shownNow = (change: Partial<Shown> = {}): Shown => ({
   layers: allLayers,
   lights: null,
   pathing: null,
+  hidden: new Set(),
   chosen: [],
   faint: false,
   marked: [],

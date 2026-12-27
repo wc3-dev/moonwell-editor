@@ -151,7 +151,12 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | Two fingers, on a touchpad              | Pan, and zoom as they spread                                                       |
 | A click, or a box dragged               | Chooses; with `Ctrl` or `Shift` one more or one less                               |
 | A drag of what is chosen                | Moves it                                                                           |
+| `Shift` and a drag of what is chosen    | Moves a copy of it, also with the arrows of the gizmo                              |
 | `Ctrl` and a drag of a gizmo            | Moves by half a tile, lifts by 16, turns by 15 degrees, or sizes by tenths         |
+| `Ctrl` and a click, with Place          | Takes the type of the thing there, to place more of it                             |
+| `Ctrl` and the wheel, with Place        | Turns what the next click places by 15 degrees                                     |
+| `Ctrl` and the wheel, while pasting     | Turns what is pasted by a quarter                                                  |
+| `Shift` and a click, while pasting      | Puts it down, and goes on pasting                                                  |
 | Double click                            | Goes to the values of what is chosen                                               |
 | Arrows                                  | Move what is chosen by half a tile, else pan                                       |
 | Number pad `1` `3` `7`                  | Look from the front, the right and the top; with `Ctrl` from the other side        |
@@ -169,6 +174,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `newObject`        | New object based on this one                                                     | `Ctrl+Shift+N`           |
 | `copyObject`       | Copy this custom object                                                          | `Ctrl+Shift+D`           |
 | `copy`             | Copy what is selected                                                            | `Ctrl+C`                 |
+| `duplicateThings`  | Duplicate what is chosen on the map                                              | `Ctrl+D`                 |
 | `paste`            | Paste                                                                            | `Ctrl+V`                 |
 | `rename`           | Rename what is selected                                                          | `F2`                     |
 | `deleteObject`     | Delete what is selected                                                          | `Delete`                 |
@@ -176,6 +182,11 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `quarterRight`     | Turn what is chosen or pasted a quarter right, about its middle                  | none                     |
 | `mirrorLeftRight`  | Mirror what is chosen or pasted left and right                                   | none                     |
 | `mirrorUpDown`     | Mirror what is chosen or pasted up and down                                      | none                     |
+| `overlap`          | Let things stand in each other on the map, or not                                | `O`                      |
+| `dropToGround`     | Put the doodads and destructibles chosen on the ground                           | `End`                    |
+| `hideThings`       | Hide what is chosen on the map                                                   | `H`                      |
+| `hideOthers`       | Hide all but what is chosen on the map                                           | `Alt+H`                  |
+| `showHiddenThings` | Show what was hidden on the map                                                  | `Shift+H`                |
 | `selectThings`     | Choose things on the map (the Terrain Editor's Select tool)                      | `Q`                      |
 | `moveThings`       | Move what is chosen on the map (the Terrain Editor's Move tool)                  | `W`                      |
 | `rotateThings`     | Turn what is chosen on the map (the Terrain Editor's Rotate tool)                | `E`                      |

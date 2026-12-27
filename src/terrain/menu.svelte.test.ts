@@ -40,6 +40,8 @@ describe("the menu of a right click on the map", () => {
       "Cut",
       "Copy",
       "Paste",
+      "Duplicate",
+      "Hide",
       "Delete",
     ]);
     chosen.choose([1, 2]);
@@ -64,8 +66,8 @@ describe("the menu of a right click on the map", () => {
     desk = await openTerrain();
     desk.editor.use("select");
     const menu = await click(0);
-    expect(named(menu)).toEqual(["Cut", "Copy", "Paste", "Delete"]);
-    expect(named(menu, true)).toEqual(["Cut", "Copy", "Delete"]);
+    expect(named(menu)).toEqual(["Cut", "Copy", "Paste", "Duplicate", "Hide", "Delete"]);
+    expect(named(menu, true)).toEqual(["Cut", "Copy", "Duplicate", "Hide", "Delete"]);
   });
 
   it("is not there while something is pasted, which it puts away, nor with the other tools", async () => {

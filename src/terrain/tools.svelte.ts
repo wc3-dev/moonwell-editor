@@ -71,6 +71,11 @@ export class Tools {
   /** The brush that doodads are placed with, whose size is 1 for one of them. */
   spread = $state.raw<Pick<Brush, "shape" | "size">>({ shape: "circle", size: 1 });
 
+  /** Whether what is moved, turned, placed or pasted may come to stand in other things. */
+  overlap = $state(false);
+  /** The same as an edit says it, which without it means no. */
+  readonly overlaps: { overlap?: true } = $derived(this.overlap ? { overlap: true } : {});
+
   /** What of a copy is put down. */
   parts = $state.raw<PasteParts>({
     tiles: true,
@@ -175,6 +180,11 @@ export class Tools {
   placeAnother(placing: Placing): void {
     this.placing = placing;
     this.standing = { ...this.standing, variation: null };
+  }
+
+  /** Has a click place more of what a thing is. */
+  placeLike({ kind, typeId, owner }: Placing): void {
+    this.placeAnother({ kind, typeId, owner: Math.max(owner, 0) });
   }
 
   /** What a stroke with the tool in hand does, turned round when Shift is held; null with none in hand. */

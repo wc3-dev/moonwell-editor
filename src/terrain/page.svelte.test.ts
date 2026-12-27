@@ -174,7 +174,15 @@ describe("the keys on the map", () => {
     const { commands } = terrain(desk.shell, desk.lists);
     const ready = commands.filter(({ ready }) => ready?.() ?? true).map(({ id }) => id);
     expect(ready).toEqual([
-      ...["paste", "selectAll", "moveThings", "rotateThings", "scaleThings", "selectArea"],
+      ...[
+        "paste",
+        "selectAll",
+        "overlap",
+        "moveThings",
+        "rotateThings",
+        "scaleThings",
+        "selectArea",
+      ],
       ...["terrainTools", "groundTools", "cliffTools", "waterTools", "placeThings"],
       ...["regionTools", "cameraTools", "lightTools"],
       ...["nextGrid", "nextPathing", "navalPathing", "nextTerrain", "doodadLayer", "unitLayer"],

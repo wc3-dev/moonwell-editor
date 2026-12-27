@@ -23,8 +23,8 @@ export type Change = {
   about?: TurnAxis;
   /** The steps that `by` is in, if it is in any, so that what stands on the grid keeps its place among the rest. */
   step?: number;
-  /** Whether they may come to stand in others. */
-  overlap?: boolean;
+  /** Whether copies of them do so, and they stay as they are. */
+  copies?: boolean;
 };
 
 const degrees = (radians: number) => (radians * 180) / Math.PI;
@@ -136,6 +136,7 @@ function sized(thing: PlacedThing, [x, y, z]: Sizing): PlacedThing {
   return { ...thing, scaleX: to(scaleX, x), scaleY: to(scaleY, y), scaleZ: to(scaleZ, z) };
 }
 
+const isNoStart = ({ kind }: PlacedThing) => kind !== "startLocation";
 const isDoodad = ({ kind }: PlacedThing) => kind === "doodad" || kind === "destructable";
 
 /** Some of the things chosen as they are, the first when they are many, and as a change would have them. */
@@ -147,8 +148,10 @@ function both(
   const to = kept(kit, change);
   if (isNone(to)) return { now: [], after: [] };
   const { by, turn, about, rise, size } = to;
+  // A player has one start location.
+  const going = change.copies ? chosen.things.filter(isNoStart) : chosen.things;
   if ((about && tilts(change)) || rise || size) {
-    const now = chosen.things.filter(isDoodad).slice(0, mostGhosts);
+    const now = going.filter(isDoodad).slice(0, mostGhosts);
     const after = now.map((thing) => {
       if (size) return sized(thing, size);
       return rise ? { ...thing, z: thing.z + rise } : tilted(thing, about ?? "up", turn);
@@ -156,7 +159,7 @@ function both(
     return { now, after };
   }
   const place = turned(chosen.things, turn);
-  const now = chosen.things.slice(0, mostGhosts);
+  const now = going.slice(0, mostGhosts);
   const after = now.map((thing) => {
     const at = place(thing);
     const facing = thing.facing + turn;
@@ -173,40 +176,61 @@ export const ghostsOf = (kit: Pick<Kit, "chosen" | "view">, change: Change): Pla
   both(kit, change).after;
 
 /** Whether the things chosen can be changed so: there is room for them, or they may stand in others. */
-export function fits(kit: Pick<Kit, "chosen" | "room" | "view">, change: Change): boolean {
+export function fits(
+  kit: Pick<Kit, "chosen" | "room" | "tools" | "view">,
+  change: Change,
+): boolean {
   // What only rises or grows covers the ground it did.
-  if (change.overlap || change.rise || change.size) return true;
+  if (kit.tools.overlap || change.rise || change.size) return true;
   const { now, after } = both(kit, change);
-  return kit.room.lets(now, after, new Set(kit.chosen.numbers));
+  return kit.room.lets(now, after, new Set(change.copies ? [] : kit.chosen.numbers));
+}
+
+/** Puts copies of the things chosen some way from them, which are chosen then. Gives how many. */
+export async function duplicate(
+  { chosen, drawn, send, tools }: Pick<Kit, "chosen" | "drawn" | "send" | "tools">,
+  [x, y, z]: readonly [number, number, number],
+): Promise<number> {
+  const numbers = chosen.things.filter(isNoStart).map(({ number }) => number);
+  if (numbers.length === 0) return 0;
+  const copies = await send(() => messages.duplicate({ numbers, x, y, z, ...tools.overlaps }));
+  if (!copies) return 0;
+  chosen.choose(copies);
+  await drawn.caughtUp();
+  return copies.length;
 }
 
 /** Changes the things chosen, as one edit. Ends once the view has it. */
-export async function make(kit: Pick<Kit, "chosen" | "edit" | "view">, change: Change) {
+export async function make(
+  kit: Pick<Kit, "chosen" | "drawn" | "edit" | "send" | "tools" | "view">,
+  change: Change,
+) {
   const { chosen, edit } = kit;
   const to = kept(kit, change);
   const { by, turn, about, rise, size } = to;
   const tilt = tilts(change);
   const numbers = tilt || rise || size ? chosen.doodads : chosen.numbers;
   if (numbers.length === 0 || isNone(to)) return;
-  const overlap = change.overlap ? { overlap: true } : {};
-  if (size) {
+  const { overlaps } = kit.tools;
+  if (change.copies) await duplicate(kit, [...by, rise ?? 0]);
+  else if (size) {
     const [x, y, z] = size;
     await edit(() => messages.resize({ numbers, x, y, z }));
   } else if (rise) {
     await edit(() => messages.lift({ numbers, by: rise }));
   } else if (tilt) {
     await edit(() =>
-      messages.turn({ numbers, degrees: degrees(turn), together: false, about, ...overlap }),
+      messages.turn({ numbers, degrees: degrees(turn), together: false, about, ...overlaps }),
     );
   } else if (turn !== 0) {
     const together = numbers.length > 1;
-    await edit(() => messages.turn({ numbers, degrees: degrees(turn), together, ...overlap }));
+    await edit(() => messages.turn({ numbers, degrees: degrees(turn), together, ...overlaps }));
   } else {
     const things = chosen.things.map(({ number, x, y }) => ({
       number,
       x: x + by[0],
       y: y + by[1],
     }));
-    await edit(() => messages.move({ things, ...overlap }));
+    await edit(() => messages.move({ things, ...overlaps }));
   }
 }

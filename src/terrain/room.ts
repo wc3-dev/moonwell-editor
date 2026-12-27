@@ -67,14 +67,15 @@ export class Room {
 
   /**
    * Whether things can go from where they are to where they would be: they come to stand in none that they did not stand in
-   * before.
-   * @param now Some things as they are, and `after` the same as they would be.
+   * before, nor in themselves, as a copy of one would.
+   * @param now Some things as they are, and `after` the same, or copies of them, as they would be.
    * @param going The numbers of all that go along with them, which do not count.
    */
   lets(now: readonly PlacedThing[], after: readonly PlacedThing[], going: Under): boolean {
     return after.every((thing, at) => {
       const was = now[at];
       const before = new Set(was ? this.under(was, going) : []);
+      if (was) before.delete(was);
       for (const other of this.under(thing, going)) if (!before.has(other)) return false;
       return true;
     });
@@ -153,6 +154,9 @@ function circleMeets({ x, y }: Standing, { air, radius }: Body, lie: Lie): boole
 /** What tints a thing that has no room where it would stand. */
 const noRoom = 0xff3030;
 
-/** Things as they would stand on the map, those red that have no room there. */
-export const marked = (room: Room, ghosts: readonly PlacedThing[]): PlacedThing[] =>
-  ghosts.map((ghost) => (room.has(ghost) ? ghost : { ...ghost, tint: noRoom }));
+/**
+ * Things as they would stand on the map, those red that have no room there.
+ * @param room The room there is; null where they may stand in others.
+ */
+export const marked = (room: Room | null, ghosts: readonly PlacedThing[]): PlacedThing[] =>
+  ghosts.map((ghost) => (!room || room.has(ghost) ? ghost : { ...ghost, tint: noRoom }));

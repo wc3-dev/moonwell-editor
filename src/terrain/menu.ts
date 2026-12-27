@@ -71,7 +71,14 @@ export function menuOfThings(
     { name: t("menu.cut"), note: shell.keyOf("cutThings"), off: none, run: things.cut },
     { name: t("menu.copy"), note: shell.keyOf("copy"), off: none, run: things.copy },
     { name: t("menu.paste"), note: shell.keyOf("paste"), run: things.paste },
+    {
+      name: t("terrain.duplicate"),
+      note: shell.keyOf("duplicateThings"),
+      off: !things.canDuplicate,
+      run: things.duplicate,
+    },
     "line",
+    { name: t("terrain.hide"), note: shell.keyOf("hideThings"), off: none, run: things.hide },
     {
       name: t("terrain.remove"),
       note: shell.keyOf("deleteObject"),

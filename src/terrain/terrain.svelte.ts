@@ -1,5 +1,11 @@
 import { untrack } from "svelte";
-import { changedFiles, type GraphicsMode, type MapInfo, readGameFile } from "../bridge/index.ts";
+import {
+  changedFiles,
+  type GraphicsMode,
+  type MapInfo,
+  type PlacedThing,
+  readGameFile,
+} from "../bridge/index.ts";
 import { type Shell, sayWhy, t } from "../controls/index.ts";
 import { allLayers, type Layers, MapView } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
@@ -40,6 +46,7 @@ export type Note = { text: string; warn: boolean };
 export type TerrainDialog = "bounds" | "tileset" | "findReplace" | "heights";
 
 const none: never[] = [];
+const nothing: ReadonlySet<number> = new Set();
 
 /** The terrain page: the map in its view, the tools, what is chosen, and what of the map shows. */
 export class TerrainEditor implements Kit {
@@ -68,6 +75,8 @@ export class TerrainEditor implements Kit {
   readonly typePictures: TypePictures;
   /** What the view shows, whatever map is open. */
   layers = $state.raw<Layers>(allLayers);
+  /** The numbers of the things that the user has hidden, until they show them again or open another map. */
+  hidden = $state.raw(nothing);
   /** Whether the minimap shows. */
   minimap = $state(true);
   dialog = $state.raw<TerrainDialog | null>(null);
@@ -107,7 +116,7 @@ export class TerrainEditor implements Kit {
     this.drawn = new DrawnMap(this.view);
     this.tools = new Tools(() => this.offers.palette);
     this.offers = new Offers(shell, this.drawn, () => this.tools);
-    this.chosen = new Chosen(this.drawn, () => this.layers.kinds);
+    this.chosen = new Chosen(this.drawn, this.shows);
     this.mouse = new Mouse(
       this.view,
       () => this.#hand,
@@ -128,7 +137,7 @@ export class TerrainEditor implements Kit {
         (found) => found && this.pointing.take(found, this.drawn),
         () => this.pointing.what,
       ),
-      paste: new PasteHand(this),
+      paste: new PasteHand(this, (how) => void this.things.arrange(how)),
       selectArea: new GroundHand(this),
       select: things,
       move: things,
@@ -151,6 +160,9 @@ export class TerrainEditor implements Kit {
     if (this.clip.pasting) return this.#hands.paste;
     return this.#hands[this.tools.group];
   });
+
+  readonly shows = ({ kind, number }: PlacedThing): boolean =>
+    this.layers.kinds.has(kind) && !this.hidden.has(number);
 
   /** Sends an edit and gives the core's answer. A refusal is shown in the status bar, and then there is none. */
   readonly send = async <Answer>(edit: () => Promise<Answer>): Promise<Answer | undefined> => {
@@ -318,6 +330,7 @@ export class TerrainEditor implements Kit {
     $effect(() => {
       view.layers = { ...this.layers, gridColor: this.sight.gridColor };
     });
+    $effect(() => view.hide(this.hidden));
     $effect(() => {
       view.limited = this.sight.limited;
     });
@@ -336,6 +349,7 @@ export class TerrainEditor implements Kit {
   /** Lets go of all that is of the map that was open. */
   #forget(): void {
     this.chosen.clear();
+    this.hidden = nothing;
     this.clip.stop();
     this.tables.forget();
     this.tools.forgetMap();

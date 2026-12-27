@@ -71,6 +71,20 @@ export class Mouse {
   };
 
   /**
+   * The wheel turns, which moves the view but for what the tool in hand does with Ctrl or Shift held. Not on a touchpad, which
+   * tells two fingers that spread as Ctrl with the wheel. While the right or the middle button is held, all is the camera's.
+   */
+  readonly wheel = (event: WheelEvent): void => {
+    const { ctrlKey, shiftKey, deltaX, deltaY, buttons } = event;
+    if (ctrlKey === shiftKey || buttons & 6 || this.#view.touchpad) return;
+    // Some browsers turn it sideways with Shift.
+    const notches = -Math.sign(deltaY || deltaX);
+    if (notches === 0 || !this.#hand().wheel?.(notches, { ctrlKey, shiftKey })) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
+  /**
    * The button is let go. The browser says so once the last button is up, which is another one when two were down, so any
    * button ends a drag.
    */

@@ -27,5 +27,10 @@ export function gestures(): Gesture[] {
     { does: t("terrain.gesture.values"), how: t("terrain.gesture.values.how") },
     { does: t("terrain.gesture.move"), how: t("terrain.gesture.move.how") },
     { does: t("terrain.gesture.steps"), how: t("terrain.gesture.steps.how") },
+    { does: t("terrain.gesture.copy"), how: t("terrain.gesture.copy.how") },
+    { does: t("terrain.gesture.take"), how: t("terrain.gesture.take.how") },
+    { does: t("terrain.gesture.turnNext"), how: t("terrain.gesture.turnNext.how") },
+    { does: t("terrain.gesture.turnPasted"), how: t("terrain.gesture.turnPasted.how") },
+    { does: t("terrain.gesture.pasteMore"), how: t("terrain.gesture.pasteMore.how") },
   ];
 }

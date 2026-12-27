@@ -83,6 +83,7 @@ function thingCommands(editor: TerrainEditor, shell: Shell, lists: ObjectLists):
   return [
     ...clipCommands(editor),
     ...turnCommands(editor),
+    ...standingCommands(editor),
     ...typeCommands(editor, shell, lists),
     ...toolCommands(editor),
   ];
@@ -135,6 +136,15 @@ function clipCommands(editor: TerrainEditor): Command[] {
       run: things.cut,
     },
     {
+      id: "duplicateThings",
+      menu: "edit.3",
+      name: t("command.duplicateThings"),
+      keys: ["Ctrl+D"],
+      ready: () => things.canDuplicate,
+      panelHasIt: true,
+      run: things.duplicate,
+    },
+    {
       id: "selectAll",
       menu: "edit.3",
       name: t("command.selectAll"),
@@ -161,6 +171,46 @@ function turnCommands({ chosen, clip, things }: TerrainEditor): Command[] {
     turn("quarterRight", t("command.quarterRight"), "right"),
     turn("mirrorLeftRight", t("command.mirrorLeftRight"), "mirrorX"),
     turn("mirrorUpDown", t("command.mirrorUpDown"), "mirrorY"),
+  ];
+}
+
+/** Whether things stand in others and on the ground, and hiding them for a while. */
+function standingCommands(editor: TerrainEditor): Command[] {
+  const { chosen, things } = editor;
+  const hides = (id: string, name: string, key: string, run: () => void): Command => ({
+    id,
+    menu: "view.6",
+    name,
+    keys: [key],
+    ready: () => chosen.numbers.length > 0,
+    run,
+  });
+  return [
+    {
+      id: "overlap",
+      menu: "edit.4",
+      name: t("command.overlap"),
+      keys: ["O"],
+      run: things.switchOverlap,
+    },
+    {
+      id: "dropToGround",
+      menu: "edit.4",
+      name: t("command.dropToGround"),
+      keys: ["End"],
+      ready: () => chosen.doodads.length > 0,
+      run: things.drop,
+    },
+    hides("hideThings", t("command.hideThings"), "H", things.hide),
+    hides("hideOthers", t("command.hideOthers"), "Alt+H", things.hideOthers),
+    {
+      id: "showHiddenThings",
+      menu: "view.6",
+      name: t("command.showHiddenThings"),
+      keys: ["Shift+H"],
+      ready: () => editor.hidden.size > 0,
+      run: things.showHidden,
+    },
   ];
 }
 

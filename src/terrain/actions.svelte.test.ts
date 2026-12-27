@@ -60,6 +60,30 @@ describe("the things chosen", () => {
     ]);
   });
 
+  it("are duplicated where they are, but for start locations, and the copies are chosen", async () => {
+    const things = await choose([1, 2], {
+      things: [footman(), footman({ number: 2, kind: "startLocation" })],
+      answers: { "terrain.duplicate": () => answered([1]) },
+    });
+    const { chosen } = desk.editor;
+    chosen.choose([2]);
+    expect(things.canDuplicate).toBe(false);
+    await things.duplicate();
+    expect(await sent()).toEqual([]);
+    chosen.choose([1, 2]);
+    expect(things.canDuplicate).toBe(true);
+    await things.duplicate();
+    expect(await sent()).toEqual([["duplicate", { numbers: [1], x: 0, y: 0, z: 0 }]]);
+    expect(chosen.numbers).toEqual([1]);
+    expect(desk.said).toEqual(["1 thing duplicated. The copy is where the original is."]);
+  });
+
+  it("are put on the ground, the doodads and destructibles among them", async () => {
+    const things = await choose([1, 3]);
+    things.drop();
+    expect(await sent()).toEqual([["settle", { numbers: [3] }]]);
+  });
+
   it("are all that show, or all of one type", async () => {
     const things = await choose([]);
     const { editor } = desk;

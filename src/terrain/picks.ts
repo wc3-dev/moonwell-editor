@@ -4,7 +4,7 @@ import type { TerrainEditor } from "./terrain.svelte.ts";
 
 /**
  * What the user picks from the lists beside the map. It is chosen, with tools in hand that can work on it, and shows on the map
- * even where its kind was hidden. While another page has the user point at something, that page gets it.
+ * even where it or its kind was hidden. While another page has the user point at something, that page gets it.
  */
 export class Picks {
   readonly #editor: TerrainEditor;
@@ -14,7 +14,7 @@ export class Picks {
   }
 
   things(numbers: readonly number[]): void {
-    const { chosen, clip, drawn, layers, pointing, tools } = this.#editor;
+    const { chosen, clip, drawn, hidden, layers, pointing, tools } = this.#editor;
     const things = numbers.flatMap((number) => drawn.things.get(number) ?? []);
     const [first] = things;
     if (pointing.what) {
@@ -26,6 +26,10 @@ export class Picks {
     if (tools.group !== "place" && !tools.selects) this.#editor.use("select");
     clip.stop();
     chosen.area = null;
+    if (numbers.some((number) => hidden.has(number))) {
+      const picked = new Set(numbers);
+      this.#editor.hidden = new Set([...hidden].filter((number) => !picked.has(number)));
+    }
     if (things.some(({ kind }) => !layers.kinds.has(kind))) {
       const kinds = new Set([...layers.kinds, ...things.map(({ kind }) => kind)]);
       this.#editor.layers = { ...layers, kinds };

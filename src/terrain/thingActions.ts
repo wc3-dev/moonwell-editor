@@ -1,7 +1,7 @@
 import { type Arrangement, type PlacedThing, part } from "../bridge/index.ts";
-import { type Shell, t } from "../controls/index.ts";
+import { type Shell, t, tCount } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
-import { make } from "./change.ts";
+import { duplicate, make } from "./change.ts";
 import { thingsOn } from "./choosing.ts";
 import type { Kit } from "./kit.ts";
 
@@ -40,9 +40,9 @@ export class ThingActions {
     if (!tools.selects && !["selectArea", "place"].includes(tools.group)) use("select");
   }
 
-  /** Chooses all of the kinds that show; or the whole map's ground. */
+  /** Chooses all things that show; or the whole map's ground. */
   readonly chooseAll = (): void => {
-    const { chosen, drawn, view } = this.#kit;
+    const { chosen, drawn, shows } = this.#kit;
     if (this.#choosesGround) {
       const { columns = 1, rows = 1 } = drawn.scene ?? {};
       chosen.area = { left: 0, bottom: 0, right: columns - 1, top: rows - 1 };
@@ -50,8 +50,7 @@ export class ThingActions {
       return;
     }
     this.#takeSelect();
-    const { kinds } = view.layers;
-    this.#chooseWhere(({ kind }) => kinds.has(kind));
+    this.#chooseWhere(shows);
   };
 
   /** Chooses all things of a type. */
@@ -65,11 +64,33 @@ export class ThingActions {
   }
 
   /** Has the next click place more of what a thing is. */
-  placeMore({ kind, typeId, owner }: PlacedThing): void {
+  placeMore(thing: PlacedThing): void {
     const { tools, use } = this.#kit;
     use("place");
-    tools.placeAnother({ kind, typeId, owner: Math.max(owner, 0) });
+    tools.placeLike(thing);
   }
+
+  // Hiding.
+
+  /** Hides those chosen, until they are shown again. */
+  readonly hide = (): void => this.#hide(this.#kit.chosen.numbers);
+
+  /** Hides all but those chosen. */
+  readonly hideOthers = (): void => {
+    const { chosen, drawn } = this.#kit;
+    const kept = new Set(chosen.numbers);
+    this.#hide([...drawn.things.keys()].filter((number) => !kept.has(number)));
+  };
+
+  #hide(numbers: readonly number[]): void {
+    this.#kit.hidden = new Set([...this.#kit.hidden, ...numbers]);
+    this.#say(tCount("terrain.hidden", numbers.length));
+  }
+
+  /** Shows all that were hidden. Those that were chosen as they were are chosen again. */
+  readonly showHidden = (): void => {
+    this.#kit.hidden = new Set();
+  };
 
   // Changing those chosen.
 
@@ -78,11 +99,25 @@ export class ThingActions {
     if (numbers.length > 0) void this.#kit.send(() => edit(numbers));
   }
 
+  /** Whether what is moved may stand in others, from now on. */
+  readonly switchOverlap = (): void => {
+    const { tools } = this.#kit;
+    tools.overlap = !tools.overlap;
+    this.#say(tools.overlap ? t("terrain.overlap.on") : t("terrain.overlap.off"));
+  };
+
+  /** Puts the doodads and destructables on the ground, which they follow from then on. */
+  readonly drop = (): void => {
+    this.#edit(this.#kit.chosen.doodads, (numbers) => messages.settle({ numbers }));
+  };
+
   /** Turns or mirrors them about their middle; or what is being pasted. */
   async arrange(how: Arrangement): Promise<void> {
-    const { chosen, clip, send } = this.#kit;
+    const { chosen, clip, send, tools } = this.#kit;
     if (!clip.pasting) {
-      this.#edit(chosen.numbers, (numbers) => messages.arrange({ numbers, how }));
+      this.#edit(chosen.numbers, (numbers) =>
+        messages.arrange({ numbers, how, ...tools.overlaps }),
+      );
     } else if ((await clip.ask(() => send(() => messages.arrangeClip({ how })))) !== undefined) {
       await this.paste();
     }
@@ -118,6 +153,18 @@ export class ThingActions {
     const area = this.#choosesGround ? chosen.area : null;
     const numbers = area && scene ? thingsOn(things.values(), scene, area) : chosen.numbers;
     return (await send(() => messages.copy({ numbers, area }))) !== undefined;
+  };
+
+  /** Whether there is something chosen to have twice: a player has one start location. */
+  get canDuplicate(): boolean {
+    return this.#kit.chosen.things.some(({ kind }) => kind !== "startLocation");
+  }
+
+  /** Puts a copy of each right where it is, and chooses the copies. What was copied to be pasted stays. */
+  readonly duplicate = async (): Promise<void> => {
+    const count = await duplicate(this.#kit, [0, 0, 0]);
+    // They look like one.
+    if (count > 0) this.#say(tCount("terrain.duplicated", count));
   };
 
   /** Copies them and takes them off the map, but for start locations: those are in no copy, so a paste could not bring them back. */

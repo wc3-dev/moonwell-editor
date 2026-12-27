@@ -20,6 +20,7 @@ import SliderRow from "../parts/SliderRow.svelte";
 import type { Scaling, Standing } from "../placing.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { listingOf, matching, randomThings } from "../types.ts";
+import OverlapSwitch from "./OverlapSwitch.svelte";
 import ShelfParts from "./ShelfParts.svelte";
 import TypePicture from "./TypePicture.svelte";
 
@@ -153,6 +154,7 @@ function useKind(kind: ThingKind): void {
         </Rows>
       </Section>
     {/if}
+    <OverlapSwitch {tools} />
   {/snippet}
   {#snippet picks()}
     {#if objects}

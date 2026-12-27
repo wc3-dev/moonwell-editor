@@ -125,6 +125,7 @@ export class MapView {
   /** What there is besides a map as it is opened. */
   readonly #empty = {
     lights: null,
+    hidden: new Set<number>(),
     chosen: [],
     faint: false,
     marked: [],
@@ -248,6 +249,13 @@ export class MapView {
   setThings(things: readonly PlacedThing[]): void {
     if (!this.#shown) return;
     this.#shown.things = byNumber(things);
+    this.#take({ ground: null, cliffs: false, things: true, marks: false, pathing: false });
+  }
+
+  /** Has the things with these numbers not show, nor the mouse find them; all others do. */
+  hide(numbers: ReadonlySet<number>): void {
+    if (!this.#shown || (numbers.size === 0 && this.#shown.hidden.size === 0)) return;
+    this.#shown.hidden = numbers;
     this.#take({ ground: null, cliffs: false, things: true, marks: false, pathing: false });
   }
 

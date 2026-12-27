@@ -5,13 +5,15 @@ import type { Box } from "../choosing.ts";
 /** A point of the ground. */
 export type Point = readonly [x: number, y: number];
 
+/** Which keys are held with the mouse. */
+export type Held = { shiftKey: boolean; ctrlKey: boolean };
+
 /** Where the mouse is, and which keys are held with it. */
-export type Press = At & {
-  /** The ground there; null off the map. */
-  ground: Point | null;
-  shiftKey: boolean;
-  ctrlKey: boolean;
-};
+export type Press = At &
+  Held & {
+    /** The ground there; null off the map. */
+    ground: Point | null;
+  };
 
 /** What shows over the map while a tool is in hand, or something is dragged. */
 type Showing = {
@@ -30,6 +32,11 @@ type Showing = {
 export type Hand = Showing & {
   /** The button goes down. Gives what follows the mouse from then on, if anything does. */
   press(at: Press): Drag | null;
+  /**
+   * The wheel turns by some notches, forward above 0, with Ctrl or Shift held. Gives whether that is for the tool: else it
+   * moves the view.
+   */
+  wheel?(notches: number, held: Held): boolean;
 };
 
 /** What follows the mouse while the button is down. */

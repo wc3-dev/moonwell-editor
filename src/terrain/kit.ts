@@ -1,3 +1,4 @@
+import type { PlacedThing } from "../bridge/index.ts";
 import type { MapView } from "../mapView/index.ts";
 import type { Chosen } from "./chosen.svelte.ts";
 import type { Clip } from "./clip.svelte.ts";
@@ -18,6 +19,10 @@ export type Kit = {
   readonly gizmo: Pick<Gizmo, "press">;
   /** Where there is room on the map. */
   readonly room: Room;
+  /** The numbers of the things that the user has hidden. They are on the map all the same. */
+  hidden: ReadonlySet<number>;
+  /** Whether a thing shows: it is of a kind that does, and not hidden. */
+  shows(thing: PlacedThing): boolean;
   /** Goes up when the map looks another way from above, as when more of its models have loaded. */
   readonly pictures: number;
   /** The ground at the view's corners, another list each time the camera moves or the view gets another size. */

@@ -285,10 +285,12 @@ thing (`Kit` is what they share):
   what has changed since. It asks for one thing at a time, so edits that come faster than they are drawn are drawn together.
   `caughtUp` ends once the last one shows.
 - **What the user works with** knows nothing of the mouse: the tools and how each is set (`Tools`), what is chosen (`Chosen`),
-  what is being pasted (`Clip`), and what the map has to offer them (`Offers`). Things of a kind that is hidden are not chosen.
+  what is being pasted (`Clip`), and what the map has to offer them (`Offers`). What does not show is not chosen, nor found by the
+  mouse (`TerrainEditor.shows`): things of a kind that is hidden, and those the user has hidden by themselves. The latter are the
+  page's alone: the core knows nothing of them, they take up room as ever, and the game's minimap has them.
 - **A hand is what the left button does** (`hands/`): it paints, chooses and drags, places, draws regions, pastes. `Mouse` hands
   each press to the one in use, and what that gives back follows the mouse until the button is up. A new tool that drags is a
-  new hand.
+  new hand. The wheel with Ctrl or Shift is the hand's too, where it has a use for it; else it moves the view.
 - **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
   Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between
@@ -298,10 +300,11 @@ thing (`Kit` is what they share):
   lie along the thing's own axes, as its scales do; of several, the first one's.
   `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them
   over the map. A drag of a thing itself does the same through `change.ts`: ghosts show where the things are going, the button's
-  release sends one edit, and the ghosts stay until the view has it. They go no further than the map's edge, all alike; the core
+  release sends one edit, and the ghosts stay until the view has it. With Shift copies go, and the things stay (`terrain.duplicate`,
+  which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike; the core
   keeps things on the map by the same rule.
 - **Things do not stand in each other** (`room.ts`, the core's rule once more). What is dragged stays where it last had room, and
-  what is about to be placed or pasted is red where it has none. With Shift they may. A drag with a type in hand places another as
+  what is about to be placed or pasted is red where it has none. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as
   soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
   moves it, and the pointer says which. Edges go to the grid of the core's as they are dragged. With Shift or Ctrl a drag draws a
@@ -328,8 +331,8 @@ thing (`Kit` is what they share):
   2026-12-27). While the right button is held it looks around and flies, and has every key; so the menu of a right click takes Ctrl
   on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
 - **The camera looks at a point of the ground,** by which it pans, zooms and turns. What moves it goes through `MapView.move`: it
-  looks no further than a bit outside the map's camera bounds, unless the user lets it (`MapView.limited`). A flight goes through `MapView.fly`, which keeps the eye over the ground and finds the point anew from
-  where the eye is. Where the middle of the view has no ground near by, as when it looks at the horizon, that is a point in the
+  looks no further than a bit outside the map's camera bounds, unless the user lets it (`MapView.limited`). A flight goes through
+  `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has no ground near by, as when it looks at the horizon, that is a point in the
   air (`MapView.aloft`), and the camera keeps its height until it looks at the ground again.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
   and **the dialogs** (`dialogs/`) are for what changes the whole map. All are made of the rows in `controls/` and `parts/`.
