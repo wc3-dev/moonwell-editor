@@ -168,8 +168,10 @@ export function quantityFrom(
       return { min: least, max: least };
     case "atLeast":
       return { min: least, max: all };
-    case "range":
-      return { min: least, max: Math.max(most, least + 1) };
+    case "range": {
+      const from = Math.min(least, aiRules.mostUnits - 1);
+      return { min: from, max: Math.max(most, from + 1) };
+    }
     default:
       return { min: all, max: most };
   }

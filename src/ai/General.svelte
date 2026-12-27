@@ -26,7 +26,7 @@ const { script } = $derived(ai);
 const starters = $derived(editor.files.starters);
 
 function scriptText({ state, problem }: AiScriptView): string {
-  if (state === "other") return t("ai.scriptOther");
+  if (state === "other") return [t("ai.scriptOther"), problem].filter(Boolean).join(" ");
   if (state === "old") return t("ai.scriptOld", { problem: problem ?? "" });
   return problem ?? t("ai.scriptNone");
 }

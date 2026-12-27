@@ -306,6 +306,34 @@ describe("the inspector", () => {
     });
   });
 
+  it.each([
+    ["Attack Groups 2", "setGroupName"],
+    ["Conditions 2", "setConditionName"],
+  ])("keeps the name when the box for it is emptied: %s", async (name, message) => {
+    const { ais } = showAi();
+    await part(name);
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    await line(0);
+    const box = await screen.findByRole("textbox", { name: "Name" });
+    const before = (box as HTMLInputElement).value;
+    await fireEvent.input(box, { target: { value: " " } });
+    await fireEvent.keyDown(box, { key: "Enter" });
+    expect(ais.asked(message)).toEqual([]);
+    await waitFor(() => expect(box).toHaveProperty("value", before));
+  });
+
+  it("gives a target that becomes a creep camp the strength of a new one", async () => {
+    const { ais } = showAi();
+    const alliance = { kind: "alliance", from: 0, to: 0, flyers: false } as const;
+    ais.change({ targets: viewOf(file).targets.map((target) => ({ ...target, line: alliance })) });
+    await part("Targets 1");
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    await line(0);
+    await pick("Target", "Creep Camp");
+    const asNew = { kind: "creepCamp", from: 0, to: 9, flyers: false };
+    await waitFor(() => expect(ais.asked("setTarget")).toEqual([{ index: 0, line: asNew }]));
+  });
+
   it("asks for the numbers that a quantity has", async () => {
     const { ais } = showAi();
     await part("All Units 2");
@@ -461,6 +489,19 @@ describe("the AI itself", () => {
     );
   });
 
+  it("offers each ability of a hero once, also when the map has one twice", async () => {
+    const { ais } = showAi();
+    const heroes = viewOf(file).heroes.map((hero) => ({
+      ...hero,
+      abilities: [...hero.abilities, ...hero.abilities],
+    }));
+    ais.change({ heroes });
+    await part("Heroes");
+    const box = await screen.findByRole("combobox", { name: "Paladin, First Hero, level 1" });
+    await fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findAllByRole("option", { hidden: true })).toHaveLength(2);
+  });
+
   it("goes into the map, and asks before it replaces one there", async () => {
     const { ais, editor, ready } = showAi();
     await screen.findByRole("treeitem", { name: "General" });
@@ -533,6 +574,10 @@ describe("the AI itself", () => {
     ais.change({ script: { path, state: "other", problem: null } }, 1);
     await fireEvent.click(await screen.findByRole("button", { name: "Make Script" }));
     expect(ais.asked("writeScript")).toHaveLength(1);
+
+    ais.change({ script: { path, state: "other", problem: "A parameter has no value." } }, 1);
+    await screen.findByText(/edits leave it as it is\. A parameter has no value\./);
+    expect(screen.queryByRole("button", { name: "Make Script" })).toBeNull();
   });
 
   it("in the map can have another path, and keeps its own when that is refused", async () => {
