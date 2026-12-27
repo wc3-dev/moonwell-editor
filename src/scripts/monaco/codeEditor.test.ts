@@ -2,10 +2,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useFolder } from "../../settings/testing.ts";
 import { CodeEditor, type Script } from "./codeEditor.ts";
+import jass from "./jass.language-configuration.json";
 
 /** A text in Monaco's file system, which has all its lines end as the first does. */
 class Model {
   readonly edits: string[] = [];
+  /** Its text whenever a step of its undo ended. */
+  readonly steps: string[] = [];
   readonly #changed: (() => void)[] = [];
   #text = "";
   isGone = false;
@@ -17,6 +20,7 @@ class Model {
   }
   getValue = () => this.#text;
   getFullModelRange = () => null;
+  pushStackElement = () => this.steps.push(this.#text);
   onDidChangeContent = (changed: () => void) => this.#changed.push(changed);
   pushEditOperations = (_: unknown, [{ text }]: [{ text: string }]) => {
     this.edits.push(text);
@@ -32,20 +36,34 @@ const monaco = vi.hoisted(() => ({
   shown: [] as unknown[],
   opens: async () => {},
   reverts: async () => {},
+  /** What the editor is made with. */
+  options: {} as Record<string, unknown>,
+  /** What was done with the editor, and what the browser says of it. */
+  done: [] as string[],
+  left: { text: () => {}, all: () => {} },
 }));
 
 vi.mock("./setup.ts", () => ({ startMonaco: async () => {}, setMonacoTheme: async () => {} }));
 vi.mock("@codingame/monaco-vscode-editor-api", () => ({
   Uri: { file: (path: string) => ({ path }) },
   editor: {
-    create: () => ({
-      onDidBlurEditorText: () => {},
-      updateOptions: () => {},
-      setModel: (model: unknown) => monaco.shown.push(model),
-      saveViewState: () => null,
-      restoreViewState: () => {},
-      focus: () => {},
-    }),
+    create: (_: unknown, options: Record<string, unknown>) => {
+      monaco.options = options;
+      return {
+        onDidBlurEditorText: (left: () => void) => {
+          monaco.left.text = left;
+        },
+        onDidBlurEditorWidget: (left: () => void) => {
+          monaco.left.all = left;
+        },
+        updateOptions: () => {},
+        setModel: (model: unknown) => monaco.shown.push(model),
+        saveViewState: () => null,
+        restoreViewState: () => {},
+        layout: () => monaco.done.push("layout"),
+        focus: () => monaco.done.push("focus"),
+      };
+    },
   },
 }));
 vi.mock("@codingame/monaco-vscode-api/monaco", () => ({
@@ -69,6 +87,7 @@ vi.mock("@codingame/monaco-vscode-api/monaco", () => ({
 }));
 
 let code: CodeEditor;
+let sent: [id: number, text: string][] = [];
 const script = (id: number, text: string, more: Partial<Script> = {}): Script => ({
   id,
   text,
@@ -87,7 +106,8 @@ beforeEach(async () => {
     opens: async () => {},
     reverts: async () => {},
   });
-  code = await CodeEditor.start(() => {});
+  sent = [];
+  code = await CodeEditor.start((id, text) => void sent.push([id, text]));
 });
 
 describe("the documents of the scripts", () => {
@@ -123,9 +143,9 @@ describe("the documents of the scripts", () => {
     await expect(code.show(script(2, "// A"))).rejects.toThrow("No room.");
     monaco.opens = async () => {};
     await code.show(script(2, "// A"));
-    expect([...monaco.files.keys()]).toEqual(["/map/script-2.j"]);
+    expect([...monaco.files.keys()]).toEqual(["/map-1/script-2.j"]);
     await code.show(script(2, "-- A", { language: "lua" }));
-    await vi.waitFor(() => expect([...monaco.files.keys()]).toEqual(["/map/script-2.lua"]));
+    await vi.waitFor(() => expect([...monaco.files.keys()]).toEqual(["/map-1/script-2.lua"]));
     expect(last().getValue()).toBe("-- A");
   });
 
@@ -137,5 +157,66 @@ describe("the documents of the scripts", () => {
     expect(last().edits).toEqual([]);
     await code.show(script(2, "one\ntwo"));
     expect(last().edits).toEqual(["one\ntwo"]);
+  });
+
+  it("are other files for another map and for what follows a deleted script, as VS Code keeps their undo", async () => {
+    const paths: string[] = [];
+    const shows = async () => {
+      await code.show(script(2, "// A"));
+      paths.push(...monaco.files.keys());
+    };
+    await shows();
+    // One that the user closes and opens again is the same.
+    await code.close(2);
+    await shows();
+    expect(paths[1]).toBe(paths[0]);
+    await code.closeAll();
+    await shows();
+    await code.close(2, true);
+    await shows();
+    expect(new Set(paths).size).toBe(3);
+  });
+
+  it("have the map's text put in as a step of its own, which an undo takes back alone", async () => {
+    await code.show(script(2, "// A"));
+    expect(last().steps).toEqual([]);
+    await code.show(script(2, "// B"));
+    expect(last().steps).toEqual(["// A", "// B"]);
+  });
+});
+
+describe("the editor", () => {
+  it("measures itself in the page before the caret gets the focus, which the browser scrolls to", async () => {
+    await code.show(script(2, "// A"));
+    const detach = code.attach(document.createElement("div"));
+    detach();
+    monaco.done.length = 0;
+    code.attach(document.createElement("div"));
+    expect(monaco.done).toEqual(["layout", "focus"]);
+  });
+
+  it("sends what was typed when the text is left, and what was replaced when all of it is", async () => {
+    await code.show(script(2, "// A"));
+    last().pushEditOperations(null, [{ text: "// typed" }]);
+    monaco.left.text();
+    last().pushEditOperations(null, [{ text: "// replaced" }]);
+    monaco.left.all();
+    expect(sent).toEqual([
+      [2, "// typed"],
+      [2, "// replaced"],
+    ]);
+  });
+
+  it("starts a new line with Enter, whatever word it offers", () => {
+    expect(monaco.options.acceptSuggestionOnEnter).toBe("off");
+  });
+
+  it("offers no links, as the app opens none", () => {
+    expect(monaco.options.links).toBe(false);
+  });
+
+  it("has no headings in the minimap, where JASS folds by its functions and blocks", () => {
+    expect(new RegExp(jass.folding.markers.start).test("function Foo takes nothing")).toBe(true);
+    expect(monaco.options.minimap).toEqual({ showRegionSectionHeaders: false });
   });
 });

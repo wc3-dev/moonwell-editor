@@ -39,6 +39,9 @@ export class CodeEditor {
   #shown: Document | null = null;
   // The script asked for last: opening another takes a moment.
   #wanted = -1;
+  // The folder that the documents are in. VS Code keeps the undo of a document that is closed for the next one at its path that has
+  // the same text, so what is another script gets another folder.
+  #folder = 1;
   // True while the map's text goes in, which is not typing.
   #filling = false;
 
@@ -51,8 +54,16 @@ export class CodeEditor {
       fontSize: 13,
       fontLigatures: true,
       model: null,
+      // A line mostly ends in a word, which Enter would make one that the list under it has. Tab takes one.
+      acceptSuggestionOnEnter: "off",
+      // The app opens no other window.
+      links: false,
+      // The markers that JASS folds by are its functions and blocks: each would stand in the minimap as a heading.
+      minimap: { showRegionSectionHeaders: false },
     });
     this.#editor.onDidBlurEditorText(this.#sendTyped);
+    // Replacing changes the text while the box to find something in has the focus.
+    this.#editor.onDidBlurEditorWidget(this.#sendTyped);
   }
 
   /** @param send Sends the text of a script that the user typed in. */
@@ -70,6 +81,8 @@ export class CodeEditor {
   /** Puts it in an element. Returns the function that takes it out. */
   attach(element: HTMLElement): () => void {
     element.append(this.#element);
+    // It was measured while it was in no element. With that size the browser would scroll to the caret as it gets the focus.
+    this.#editor.layout();
     if (this.#shown) this.#editor.focus();
     return () => {
       this.#sendTyped();
@@ -117,8 +130,8 @@ export class CodeEditor {
   // A document is a file in VS Code's own file system, in memory, held by a reference: VS Code disposes one made any other
   // way, and a language server will want files.
   async #opened(id: number, text: string, language: MapLanguage): Promise<Document> {
+    const uri = monaco.Uri.file(`/map-${this.#folder}/script-${id}.${endings[language]}`);
     await this.#closing.get(id);
-    const uri = monaco.Uri.file(`/map/script-${id}.${endings[language]}`);
     const reference = await createModelReference(uri, text);
     const model = reference.object.textEditorModel;
     if (!model) throw new Error(`No document for ${uri.path}`);
@@ -132,16 +145,22 @@ export class CodeEditor {
     return { reference, model, typed, view: null };
   }
 
-  /** Puts the map's text in, after an edit elsewhere or an undo. The document's own undo can step over it. */
+  /** Puts the map's text in, after an edit elsewhere or an undo. It is a step of its own for the document's undo. */
   #fill(model: monaco.editor.ITextModel, text: string): void {
     if (sameEnds(model.getValue()) === sameEnds(text)) return;
     this.#filling = true;
+    model.pushStackElement();
     model.pushEditOperations([], [{ range: model.getFullModelRange(), text }], () => null);
+    model.pushStackElement();
     this.#filling = false;
   }
 
-  /** Closes a script, and sends what was typed in it. */
-  close(id: number): Promise<void> {
+  /**
+   * Closes a script, and sends what was typed in it.
+   * @param isGone Whether the map has it no more, so that the next one by its id is another.
+   */
+  close(id: number, isGone = false): Promise<void> {
+    if (isGone) this.#folder++;
     const opening = this.#documents.get(id);
     if (!opening) return this.#closing.get(id) ?? Promise.resolve();
     this.#documents.delete(id);
@@ -165,7 +184,9 @@ export class CodeEditor {
     script.reference.dispose();
   }
 
+  /** Closes all: another map is open. */
   async closeAll(): Promise<void> {
+    this.#folder++;
     await Promise.all([...this.#documents.keys()].map((id) => this.close(id)));
   }
 }
