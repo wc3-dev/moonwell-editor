@@ -36,7 +36,7 @@ public enum PickFrom
 /// <summary>What a unit, building or item picked by chance turns into when the game starts.</summary>
 /// <param name="From">What it is picked from.</param>
 /// <param name="Level">Of any: the level; -1 for all.</param>
-/// <param name="Class">Of any, for an item: the number of its class; 8 for all. A placed one cannot have 6.</param>
+/// <param name="Class">Of any, for an item: the number of its class; 8 for all.</param>
 /// <param name="Group">Of a group: its number.</param>
 /// <param name="Position">Of a group: which of its positions, from 0.</param>
 /// <param name="List">Of a list: the types and their chances.</param>

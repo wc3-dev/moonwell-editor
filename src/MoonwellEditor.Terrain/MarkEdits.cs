@@ -12,7 +12,7 @@ namespace MoonwellEditor.Terrain;
 
 /// <summary>A new region, or what to change of one; what is null stays as it is, or is as World Editor makes a new one.</summary>
 /// <param name="Number">The region's number; null for a new one, which needs all four edges.</param>
-/// <param name="Left">Its left edge. All edges go to the grid regions lie on (<c>ToolRules.RegionGrid</c>).</param>
+/// <param name="Left">Its left edge. An edge that is another one than before goes to the grid regions lie on (<c>ToolRules.RegionGrid</c>).</param>
 /// <param name="Bottom">Its bottom edge.</param>
 /// <param name="Right">Its right edge.</param>
 /// <param name="Top">Its top edge.</param>
@@ -107,12 +107,9 @@ internal static class MarkEdits
         var region = args.Number is { } number ? Copies.Of(all.Find(number) ?? throw NoMark(number)) : NewRegion(edit.State);
         Taken(all, args.Number, args.Name ?? region.Name, each => each.Name, TriggerNames.Region);
         region.Name = args.Name ?? region.Name;
-        if ((args.Left ?? args.Bottom ?? args.Right ?? args.Top) != null || args.Number == null)
-        {
-            var (left, right) = Edges(args.Left ?? region.Left, args.Right ?? region.Right);
-            var (bottom, top) = Edges(args.Bottom ?? region.Bottom, args.Top ?? region.Top);
-            (region.Left, region.Bottom, region.Right, region.Top) = (left, bottom, right, top);
-        }
+        var isNew = args.Number == null;
+        (region.Left, region.Right) = Edges(region.Left, region.Right, args.Left, args.Right, isNew);
+        (region.Bottom, region.Top) = Edges(region.Bottom, region.Top, args.Bottom, args.Top, isNew);
 
         region.Color = args.Color is { } color
             ? Color.FromArgb(255, (color >> 16) & 255, (color >> 8) & 255, color & 255)
@@ -125,20 +122,20 @@ internal static class MarkEdits
     /// <summary>Changes several regions, all or none of them.</summary>
     public static void Set(TerrainEdit edit, SetRegionsArgs args)
     {
-        // On the grid before they are added, so all of them go equally far.
+        // The distance alone goes to the grid, so all of them go equally far, and one that another program put beside the grid keeps its size.
         var (x, y) = (OnGrid(args.X), OnGrid(args.Y));
         var moves = x != 0 || y != 0;
         foreach (var number in args.Numbers.Distinct())
         {
-            var region = edit.State.Regions.Find(number) ?? throw NoMark(number);
-            var change = new SetRegionArgs(number, Color: args.Color, Weather: args.Weather, Sound: args.Sound);
-            Set(edit, !moves ? change : change with
+            var region = Copies.Of(edit.State.Regions.Find(number) ?? throw NoMark(number));
+            if (moves)
             {
-                Left = region.Left + x,
-                Bottom = region.Bottom + y,
-                Right = region.Right + x,
-                Top = region.Top + y,
-            });
+                (region.Left, region.Right) = (region.Left + x, region.Right + x);
+                (region.Bottom, region.Top) = (region.Bottom + y, region.Top + y);
+                edit.Set(number, region);
+            }
+
+            Set(edit, new SetRegionArgs(number, Color: args.Color, Weather: args.Weather, Sound: args.Sound));
         }
     }
 
@@ -283,14 +280,23 @@ internal static class MarkEdits
         DofScale = 0.01f,
     };
 
-    // The two edges on the grid, whichever is the first.
-    private static (float Low, float High) Edges(float one, float other)
+    // Two edges across from each other, with those that are given in the place of the ones there. What is another one goes to the grid;
+    // an edge that stays can lie beside it, as another program put it. They come in order, whichever was the first.
+    private static (float Low, float High) Edges(float lowNow, float highNow, float? lowGiven, float? highGiven, bool isNew)
     {
-        var (low, high) = (OnGrid(Math.Min(one, other)), OnGrid(Math.Max(one, other)));
+        var (one, other) = (Placed(lowNow, lowGiven), Placed(highNow, highGiven));
+        if (!isNew && (one, other) == (lowNow, highNow))
+        {
+            return (one, other);
+        }
+
+        var (low, high) = (Math.Min(one, other), Math.Max(one, other));
         return high - low >= ToolRules.RegionGrid
             ? (low, high)
             : throw new RefusedException(
                 TerrainError.BadSize, Texts.Get("terrain.regionTooSmall", ("least", ToolRules.RegionGrid)));
+
+        static float Placed(float now, float? given) => given is { } edge && edge != now ? OnGrid(edge) : now;
     }
 
     private static float OnGrid(float edge) => MathF.Round(edge / ToolRules.RegionGrid) * ToolRules.RegionGrid;

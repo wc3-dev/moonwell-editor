@@ -2848,7 +2848,7 @@ export type RandomPick = {
   from: PickFrom;
   /** Of any: the level; -1 for all. */
   level: number;
-  /** Of any, for an item: the number of its class; 8 for all. A placed one cannot have 6. */
+  /** Of any, for an item: the number of its class; 8 for all. */
   class: number;
   /** Of a group: its number. */
   group: number;
@@ -3305,7 +3305,7 @@ export type SetPropertiesArgs = {
 export type SetRegionArgs = {
   /** The region's number; null for a new one, which needs all four edges. */
   number?: number | null;
-  /** Its left edge. All edges go to the grid regions lie on (`ToolRules.RegionGrid`). */
+  /** Its left edge. An edge that is another one than before goes to the grid regions lie on (`ToolRules.RegionGrid`). */
   left?: number | null;
   /** Its bottom edge. */
   bottom?: number | null;
