@@ -3,7 +3,7 @@
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { TreeItem } from "../bridge/index.ts";
-import { RenameInput, t } from "../controls/index.ts";
+import { FilterBox, RenameInput, t } from "../controls/index.ts";
 import { nameOf } from "../scripts/index.ts";
 import { TreeDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -91,17 +91,7 @@ function lookOf(item: TreeItem): string {
   onfocusin={() => (here.zone = "tree")}
 >
   <div class="p-[3px]">
-    <input
-      class="w-full rounded-ui border border-transparent bg-field px-2 py-px text-normal outline-none focus:border-accent"
-      placeholder={t("triggers.filter")}
-      aria-label={t("triggers.filter")}
-      bind:value={here.filter}
-      onkeydown={(event) => {
-        if (event.key !== "Escape" || !here.filter) return;
-        event.stopPropagation();
-        here.filter = "";
-      }}
-    />
+    <FilterBox label={t("triggers.filter")} bind:text={here.filter} bind:asked={editor.asksFilter} />
   </div>
   <div
     class="min-h-0 flex-1 overflow-auto py-1 outline-none"

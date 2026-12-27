@@ -385,8 +385,8 @@ its own.
   trigger that is selected then takes its place, and anything else brings the grid back. A line and a card on the grid are made
   of the same parts (`Sentence.svelte`, `BlockTitle.svelte`), and the shelf, the inspector and a drag work alike on both.
 - **What the stage shows is a place** for back and forward: a grid, a trigger that is opened, or the map's own script.
-- **The shelf has the game's functions** (`TriggersShelf.svelte`), and `TriggerEditor.goal` is where the one picked goes: last in
-  the trigger selected, or where the user asked for it. That names a function by its id, as its path changes when another comes
+- **The shelf has the game's functions** (`TriggersShelf.svelte`), of one kind or all three, and `TriggerEditor.goal` is where the
+  one picked goes: last in the trigger selected, in the list of its kind, or where the user asked for it. That names a function by its id, as its path changes when another comes
   before it.
 - **The icon of a category of functions is World Editor's picture drawn anew** (`CategoryIcon.svelte`), or the picture itself for
   one that is not drawn.

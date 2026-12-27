@@ -10,7 +10,7 @@ type Props = {
   editor: TriggerEditor;
   trigger: number;
   kind: FunctionKind;
-  /** The block of a function that it adds to; without one, the trigger's own list, which has a key too. */
+  /** The block of a function that it adds to; without one, the trigger's own list, which has a command too. */
   place?: FunctionPlace;
 };
 

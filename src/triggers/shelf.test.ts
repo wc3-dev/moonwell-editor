@@ -184,6 +184,38 @@ describe("the functions on the shelf", () => {
     );
   });
 
+  it("are all three kinds at once by a key, each of which goes to the list of its own", async () => {
+    const { command, map } = await showCards(answers);
+    await command("addFunction").run();
+    const every = "Events, conditions and actions";
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(listed(every)).toEqual([
+      expect.stringMatching(/^Do Nothing\s*Action$/),
+      expect.stringMatching(/^Map - Start\s*Event$/),
+      expect.stringMatching(/^Unit - Create Units\s*Action$/),
+      expect.stringMatching(/^Unit - Kill\s*Action$/),
+    ]);
+    shelf().getByText("Goes last in Start › Actions");
+    await type("start");
+    shelf().getByText("Goes last in Start › Events");
+    await fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(map.asked("addFunction")).toHaveLength(1));
+    await type("kill");
+    await fireEvent.keyDown(box(), { key: "Enter" });
+    await waitFor(() => expect(map.asked("addFunction")).toHaveLength(2));
+    expect(map.asked("addFunction")).toEqual([
+      { trigger: 2, kind: "event", place: {}, name: "MapStart" },
+      { trigger: 2, kind: "action", place: {}, name: "KillUnit" },
+    ]);
+    await type("nobody");
+    shelf().getByText("Goes last in Start");
+    await fireEvent.click(button("Events"));
+    await type("");
+    expect(listed("Events")).toEqual(["Map - Start"]);
+    await fireEvent.click(button(every));
+    expect(listed(every)).toHaveLength(4);
+  });
+
   it("go nowhere while no trigger is selected, nor when the triggers cannot be edited", async () => {
     const { map } = await showCards(answers, { problem: "Its triggers are damaged." });
     expect(button("Add").disabled).toBe(true);

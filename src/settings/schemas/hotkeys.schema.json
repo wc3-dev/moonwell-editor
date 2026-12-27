@@ -54,7 +54,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+Shift+D"],
+      "default": ["Ctrl+D"],
       "description": "Copy this custom object"
     },
     "copy": {
@@ -745,12 +745,20 @@
       "default": ["F11"],
       "description": "Leave only the stage and its toolbar, or bring back what was beside it"
     },
+    "newItem": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+N"],
+      "description": "Open the menu of new triggers, categories, comments, scripts and variables"
+    },
     "newTrigger": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+T"],
+      "default": [],
       "description": "New trigger"
     },
     "newCategory": {
@@ -758,7 +766,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+G"],
+      "default": [],
       "description": "New category"
     },
     "newComment": {
@@ -766,7 +774,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+M"],
+      "default": [],
       "description": "New comment"
     },
     "newScript": {
@@ -774,7 +782,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+U"],
+      "default": [],
       "description": "New custom script"
     },
     "newVariable": {
@@ -782,15 +790,23 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+L"],
+      "default": [],
       "description": "New variable"
+    },
+    "addFunction": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+A"],
+      "description": "Find a new event, condition or action for the trigger selected"
     },
     "newEvent": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+E"],
+      "default": [],
       "description": "New event of the trigger selected"
     },
     "newCondition": {
@@ -798,7 +814,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+D"],
+      "default": [],
       "description": "New condition of the trigger selected"
     },
     "newAction": {
@@ -806,7 +822,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+R"],
+      "default": [],
       "description": "New action of the trigger selected"
     },
     "enableTrigger": {
@@ -814,7 +830,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+I"],
+      "default": [],
       "description": "Enable or disable the trigger selected"
     },
     "initiallyOn": {
@@ -822,7 +838,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+Shift+I"],
+      "default": [],
       "description": "Have the trigger selected be on when the game starts, or not"
     },
     "useAsSound": {
@@ -830,7 +846,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+U"],
+      "default": [],
       "description": "Make a sound of the file selected"
     },
     "useAsMusic": {
@@ -838,7 +854,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+M"],
+      "default": [],
       "description": "Make music of the file selected"
     },
     "playSound": {
@@ -881,6 +897,14 @@
       "default": [],
       "description": "Export the AI's script"
     },
+    "filterContents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+F"],
+      "description": "Filter Contents (Terrain, Triggers, Sounds)"
+    },
     "duplicateLine": {
       "type": "array",
       "items": {
@@ -918,7 +942,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+D"],
+      "default": [],
       "description": "Show field ids"
     },
     "resetField": {
@@ -926,7 +950,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+R"],
+      "default": [],
       "description": "Put the field selected back to the standard"
     },
     "importFiles": {

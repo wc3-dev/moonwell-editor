@@ -25,11 +25,16 @@ export type Deleting = {
 
 /** What the shelf shows: the functions of a kind that a category and the text typed find, and the one chosen. */
 class Offer {
-  kind = $state<ListKind>("action");
+  /** Null for events, conditions and actions together. */
+  kind = $state<ListKind | null>("action");
   category = $state("");
   text = $state("");
-  name = $state("");
+  /** The `functionKey` of the one chosen. */
+  chosen = $state("");
 }
+
+/** What a function goes by among those of every kind. */
+export const functionKey = (kind: FunctionKind, name: string): string => `${kind} ${name}`;
 
 /** A change of a variable that was picked and not sent yet. */
 export type AskedChange = {

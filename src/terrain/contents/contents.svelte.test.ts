@@ -116,6 +116,16 @@ describe("the contents", () => {
     expect(editor.chosen.numbers).toEqual([1, 3]);
   });
 
+  it("have the cursor in their filter once the user asks for that, with what is there to type over", async () => {
+    const editor = await open();
+    editor.contents.filter = "foot";
+    editor.filterContents();
+    flushSync();
+    const filter = contents().getByRole<HTMLInputElement>("textbox");
+    expect(document.activeElement).toBe(filter);
+    expect([filter.selectionStart, filter.selectionEnd]).toEqual([0, 4]);
+  });
+
   it("give another page the one clicked, with Ctrl or Shift too", async () => {
     const editor = await open();
     await fireEvent.click(row(/^Footman/));

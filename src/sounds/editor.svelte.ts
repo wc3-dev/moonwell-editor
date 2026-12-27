@@ -69,6 +69,9 @@ export class SoundEditor {
     () => new Set(this.all?.map(({ path }) => plainOf(path))),
   );
 
+  /** Whether the user asked for the filter of the contents, until it has the cursor. */
+  asksFilter = $state(false);
+
   constructor(shell: Shell) {
     this.#shell = shell;
     this.files = new SoundFiles(shell, this);
@@ -220,6 +223,12 @@ export class SoundEditor {
   readonly reset = async (): Promise<void> => {
     const numbers = this.sounds.filter(({ changed }) => changed).map(({ number }) => number);
     if (numbers.length > 0) await this.#edit(messages.reset({ numbers }));
+  };
+
+  /** Has the user type what the contents are filtered by, and brings them back when they are folded away. */
+  readonly filterContents = (): void => {
+    this.#shell.unfold("contents");
+    this.asksFilter = true;
   };
 
   /** Has the user type another name for the sound chosen, in the contents. */

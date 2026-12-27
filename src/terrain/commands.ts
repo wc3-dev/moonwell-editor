@@ -291,8 +291,21 @@ function brushCommands({ strengthen, tools }: TerrainEditor): Command[] {
 }
 
 /** How the user looks at the map. */
-function sightCommands({ look, sight, snapCamera, view }: TerrainEditor): Command[] {
+function sightCommands({
+  filterContents,
+  look,
+  sight,
+  snapCamera,
+  view,
+}: TerrainEditor): Command[] {
   return [
+    {
+      id: "filterContents",
+      menu: "view.3",
+      name: t("command.filterContents"),
+      keys: ["Ctrl+F"],
+      run: filterContents,
+    },
     { id: "frameChosen", menu: "view.6", name: t("command.frameChosen"), keys: ["F"], run: look },
     {
       id: "frameMap",

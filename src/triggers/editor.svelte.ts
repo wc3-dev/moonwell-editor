@@ -23,7 +23,7 @@ import { CardPlaces, withPlaces } from "./cardPlaces.ts";
 import { FunctionDrag } from "./drag.svelte.ts";
 import { blockPlace, FunctionActions } from "./functionActions.ts";
 import { functionWith } from "./functions.ts";
-import { Here } from "./here.svelte.ts";
+import { Here, type ListKind } from "./here.svelte.ts";
 import { ItemActions } from "./itemActions.ts";
 import { listNames } from "./looks.ts";
 import { type TreeRow, treeRows } from "./tree.ts";
@@ -34,8 +34,8 @@ const messages = part("triggers");
 /** Where the function picked on the shelf goes. */
 export type Goal = {
   trigger: number;
-  /** What the shelf calls the place, or the function that is changed. */
-  name: string;
+  /** What the shelf calls the place that a function of a kind goes to, or the function that is changed. */
+  name: (kind: ListKind | null) => string;
   place: FunctionPlace;
   /** The path of the function that it takes the place of; null for none. */
   changes: string | null;
@@ -60,6 +60,10 @@ export class TriggerEditor {
   asksFunction = $state(false);
   /** Whether the user asked for a value, until the inspector has the cursor in its box. */
   asksValue = $state(false);
+  /** Whether the user asked for the filter of the contents, until it has the cursor. */
+  asksFilter = $state(false);
+  /** The toolbar's buttons that make something new, under which their menu opens. */
+  makers = $state.raw<HTMLElement>();
   readonly #shell: Shell;
   readonly #scripts: ScriptEditor;
   readonly #catalogs: FromMap<object, CatalogView>;
@@ -132,17 +136,20 @@ export class TriggerEditor {
     const trigger = this.trigger && this.triggerOf(this.trigger.id);
     if (!trigger) return null;
     const { id, name } = trigger;
-    const { goal: asked, offer } = this.here;
-    const last = { trigger: id, place: {}, changes: null };
-    if (asked?.trigger !== id) return { ...last, name: crumbs(name, listNames[offer.kind]) };
+    const { goal: asked } = this.here;
+    const ownList = (kind: ListKind | null) => (kind ? crumbs(name, listNames[kind]) : name);
+    const last = { trigger: id, name: ownList, place: {}, changes: null };
+    if (asked?.trigger !== id) return last;
     const changed = functionWith(trigger, asked.changes ?? -1);
-    if (changed) return { ...last, name: crumbs(name, changed.title), changes: changed.path };
+    if (changed) {
+      return { ...last, name: () => crumbs(name, changed.title), changes: changed.path };
+    }
     const parent = functionWith(trigger, asked.parent ?? -1);
     const block = parent?.blocks.find(({ branch }) => branch === asked.branch);
-    if (!parent || !block) return { ...last, name: crumbs(name, listNames[offer.kind]) };
+    if (!parent || !block) return last;
     return {
       ...last,
-      name: crumbs(name, parent.title, block.title),
+      name: () => crumbs(name, parent.title, block.title),
       place: blockPlace(parent, block),
     };
   });
@@ -348,6 +355,12 @@ export class TriggerEditor {
     this.here.menu = { items, at: { x: event.clientX, y: event.clientY } };
   }
 
+  /** Opens the menu of what can be made under the toolbar's buttons for that. */
+  openMakers(items: MenuItem[]): void {
+    const { left = 0, bottom = 0 } = this.makers?.getBoundingClientRect() ?? {};
+    this.here.menu = { items, at: { x: left, y: bottom } };
+  }
+
   /** The trigger selected, which a new event, condition or action goes to; null for none that takes them. */
   get trigger(): TreeItem | null {
     return this.item?.kind === "trigger" && !this.readOnly ? this.item : null;
@@ -385,6 +398,12 @@ export class TriggerEditor {
     this.#shell.unfold("shelf");
     this.asksFunction = true;
   }
+
+  /** Has the user type what the contents are filtered by, and brings them back when they are folded away. */
+  readonly filterContents = (): void => {
+    this.#shell.unfold("contents");
+    this.asksFilter = true;
+  };
 
   /** Brings the inspector back when it is folded away, with the cursor in its first value. */
   askValue(): void {

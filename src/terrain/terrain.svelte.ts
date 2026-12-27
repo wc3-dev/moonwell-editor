@@ -68,6 +68,8 @@ export class TerrainEditor implements Kit {
   readonly sight = new Sight();
   /** What the map has to pick from. */
   readonly contents = new MapContents(this);
+  /** Whether the user asked for the filter of the contents, until it has the cursor. */
+  asksFilter = $state(false);
   readonly tables = new Tables(this);
   readonly picks = new Picks(this);
   readonly gameMinimap: GameMinimap;
@@ -309,6 +311,12 @@ export class TerrainEditor implements Kit {
     this.picks.table({ kind, number });
     this.editValues();
   }
+
+  /** Has the user type what the contents are filtered by, and brings them back when they are folded away. */
+  readonly filterContents = (): void => {
+    this.#shell.unfold("contents");
+    this.asksFilter = true;
+  };
 
   /** Shows where in the contents the item tables or random groups are. */
   showTables(kind: TableKind): void {

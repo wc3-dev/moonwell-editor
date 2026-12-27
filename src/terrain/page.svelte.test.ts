@@ -204,7 +204,7 @@ describe("the keys on the map", () => {
       ...["regionTools", "cameraTools", "lightTools"],
       ...["nextGrid", "nextPathing", "doodadLayer", "unitLayer"],
       ...["regionLayer", "cameraLayer", "waterLayer", "shadowLayer", "lightLayer", "fogLayer"],
-      ...["boundsLayer", "frameChosen", "frameMap", "snapCamera", "limitCamera"],
+      ...["boundsLayer", "filterContents", "frameChosen", "frameMap", "snapCamera", "limitCamera"],
     ]);
   });
 

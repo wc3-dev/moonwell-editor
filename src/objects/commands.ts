@@ -19,7 +19,7 @@ export function commandsOf(editor: ObjectEditor): Command[] {
       id: "copyObject",
       menu: "edit.2",
       name: t("command.copyObject"),
-      keys: ["Ctrl+Shift+D"],
+      keys: ["Ctrl+D"],
       ready: shows,
       run: actions.copyNow,
     },
@@ -72,7 +72,7 @@ export function commandsOf(editor: ObjectEditor): Command[] {
       id: "fieldIds",
       menu: "view.3",
       name: t("command.fieldIds"),
-      keys: ["Ctrl+D"],
+      keys: [],
       run: () => {
         panel.showIds = !panel.showIds;
       },
@@ -81,7 +81,7 @@ export function commandsOf(editor: ObjectEditor): Command[] {
       id: "resetField",
       menu: "edit.4",
       name: t("command.resetField"),
-      keys: ["Ctrl+R"],
+      keys: [],
       ready: () => panel.canReset,
       run: panel.resetSelected,
     },

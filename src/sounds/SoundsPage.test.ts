@@ -224,6 +224,13 @@ describe("the files", () => {
   });
 });
 
+it("the contents have the cursor in their filter once the user asks for that", async () => {
+  const { command } = showSounds([]);
+  command("filterContents").run();
+  const filter = screen.getByRole("textbox", { name: "Filter the map's sounds" });
+  await waitFor(() => expect(document.activeElement).toBe(filter));
+});
+
 describe("playing", () => {
   it("has the sound's own volume, pitch and looping, also as they change", async () => {
     const { command } = showSounds([horn]);

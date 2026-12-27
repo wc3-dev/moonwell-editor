@@ -64,7 +64,7 @@ function onkeydown(event: KeyboardEvent): void {
 
 <aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("sounds.contents")}>
   <div class="p-[3px]">
-    <FilterBox label={t("sounds.filter")} bind:text={here.filter} />
+    <FilterBox label={t("sounds.filter")} bind:text={here.filter} bind:asked={editor.asksFilter} />
   </div>
   {#if editor.problem}
     <p class="m-0 px-2.5 pb-1.5 text-warning">{editor.problem}</p>

@@ -177,7 +177,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `undo`             | Undo                                                                             | `Ctrl+Z`                 |
 | `redo`             | Redo                                                                             | `Ctrl+Y`, `Ctrl+Shift+Z` |
 | `newObject`        | New object based on this one                                                     | `Ctrl+Shift+N`           |
-| `copyObject`       | Copy this custom object                                                          | `Ctrl+Shift+D`           |
+| `copyObject`       | Copy this custom object                                                          | `Ctrl+D`                 |
 | `copy`             | Copy what is selected                                                            | `Ctrl+C`                 |
 | `duplicateThings`  | Duplicate what is chosen on the map                                              | `Ctrl+D`                 |
 | `paste`            | Paste                                                                            | `Ctrl+V`                 |
@@ -241,29 +241,32 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `shelfPanel`       | Show or hide the Shelf                                                           | `Ctrl+J`                 |
 | `inspectorPanel`   | Show or hide the Inspector                                                       | `Ctrl+Alt+B`             |
 | `stageOnly`        | Leave only the stage and its toolbar, or bring back what was beside it           | `F11`                    |
-| `newTrigger`       | New trigger                                                                      | `Ctrl+T`                 |
-| `newCategory`      | New category                                                                     | `Ctrl+G`                 |
-| `newComment`       | New comment                                                                      | `Ctrl+M`                 |
-| `newScript`        | New custom script                                                                | `Ctrl+U`                 |
-| `newVariable`      | New variable                                                                     | `Ctrl+L`                 |
-| `newEvent`         | New event of the trigger selected                                                | `Ctrl+E`                 |
-| `newCondition`     | New condition of the trigger selected                                            | `Ctrl+D`                 |
-| `newAction`        | New action of the trigger selected                                               | `Ctrl+R`                 |
-| `enableTrigger`    | Enable or disable the trigger selected                                           | `Ctrl+I`                 |
-| `initiallyOn`      | Have the trigger selected be on when the game starts, or not                     | `Ctrl+Shift+I`           |
-| `useAsSound`       | Make a sound of the file selected                                                | `Ctrl+U`                 |
-| `useAsMusic`       | Make music of the file selected                                                  | `Ctrl+M`                 |
+| `newItem`          | Open the menu of new triggers, categories, comments, scripts and variables       | `Ctrl+Shift+N`           |
+| `newTrigger`       | New trigger                                                                      | none                     |
+| `newCategory`      | New category                                                                     | none                     |
+| `newComment`       | New comment                                                                      | none                     |
+| `newScript`        | New custom script                                                                | none                     |
+| `newVariable`      | New variable                                                                     | none                     |
+| `addFunction`      | Find a new event, condition or action for the trigger selected                   | `Shift+A`                |
+| `newEvent`         | New event of the trigger selected                                                | none                     |
+| `newCondition`     | New condition of the trigger selected                                            | none                     |
+| `newAction`        | New action of the trigger selected                                               | none                     |
+| `enableTrigger`    | Enable or disable the trigger selected                                           | none                     |
+| `initiallyOn`      | Have the trigger selected be on when the game starts, or not                     | none                     |
+| `useAsSound`       | Make a sound of the file selected                                                | none                     |
+| `useAsMusic`       | Make music of the file selected                                                  | none                     |
 | `playSound`        | Play the sound selected, or stop it                                              | `Space`                  |
 | `openAi`           | Open an AI file                                                                  | none                     |
 | `addAi`            | Add the AI to the map                                                            | none                     |
 | `copyAi`           | Save a copy of the AI                                                            | none                     |
 | `exportAi`         | Export the AI's script                                                           | none                     |
+| `filterContents`   | Filter Contents (Terrain, Triggers, Sounds)                                      | `Ctrl+F`                 |
 | `duplicateLine`    | Duplicate the lines selected                                                     | `Ctrl+D`                 |
 | `lineUp`           | Move the lines selected up                                                       | `Alt+ArrowUp`            |
 | `lineDown`         | Move the lines selected down                                                     | `Alt+ArrowDown`          |
 | `filterFields`     | Filter the fields                                                                | `Ctrl+F`                 |
-| `fieldIds`         | Show field ids                                                                   | `Ctrl+D`                 |
-| `resetField`       | Put the field selected back to the standard                                      | `Ctrl+R`                 |
+| `fieldIds`         | Show field ids                                                                   | none                     |
+| `resetField`       | Put the field selected back to the standard                                      | none                     |
 | `importFiles`      | Import files                                                                     | `Ctrl+I`                 |
 | `importFolder`     | Import a folder                                                                  | `Ctrl+Shift+I`           |
 | `replaceFile`      | Replace the file                                                                 | none                     |

@@ -221,7 +221,7 @@ describe("the commands", () => {
       ...["terrainTools", "groundTools", "cliffTools", "waterTools", "placeThings"],
       ...["regionTools", "cameraTools", "lightTools", "brushSmaller", "brushLarger"],
       ...["brushWeaker", "brushStronger"],
-      ...["play", "stopGame"],
+      ...["play", "stopGame", "newItem"],
     ]);
   });
 

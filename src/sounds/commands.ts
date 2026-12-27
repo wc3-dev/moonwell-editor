@@ -10,19 +10,16 @@ export function commandsOf(editor: SoundEditor): Command[] {
       id: "useAsSound",
       menu: "edit.2",
       name: t("command.useAsSound"),
-      keys: ["Ctrl+U"],
+      keys: [],
       ready: canUse,
-      panelHasIt: true,
       run: () => editor.use(false),
     },
     {
-      // World Editor's key.
       id: "useAsMusic",
       menu: "edit.2",
       name: t("command.useAsMusic"),
-      keys: ["Ctrl+M"],
+      keys: [],
       ready: canUse,
-      panelHasIt: true,
       run: () => editor.use(true),
     },
     {
@@ -68,6 +65,13 @@ export function commandsOf(editor: SoundEditor): Command[] {
       boxHasIt: true,
       panelHasIt: true,
       run: editor.playing.play,
+    },
+    {
+      id: "filterContents",
+      menu: "view.3",
+      name: t("command.filterContents"),
+      keys: ["Ctrl+F"],
+      run: editor.filterContents,
     },
   ];
 }

@@ -17,7 +17,7 @@ function add(kind: FunctionKind): void {
 }
 </script>
 
-<div class="flex shrink-0 gap-0.5" role="group" aria-label={t("triggers.newItems")}>
+<div class="flex shrink-0 gap-0.5" role="group" aria-label={t("triggers.newItems")} bind:this={editor.makers}>
   {#each newItems as { kind, name, icon, command } (kind)}
     <IconButton
       {...look}

@@ -10,6 +10,8 @@ type Props = {
   text: string;
   /** The box itself, to put the cursor in. */
   box?: HTMLInputElement | undefined;
+  /** Whether the user asked for it, until it is there and has the cursor. */
+  asked?: boolean;
   class?: string;
 };
 
@@ -18,8 +20,16 @@ let {
   name = label,
   text = $bindable(),
   box = $bindable(),
+  asked = $bindable(false),
   class: look = "w-full px-2",
 }: Props = $props();
+
+$effect(() => {
+  if (!asked || !box) return;
+  asked = false;
+  box.focus();
+  box.select();
+});
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.key !== "Escape" || !text) return;
