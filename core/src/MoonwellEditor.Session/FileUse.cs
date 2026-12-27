@@ -1,5 +1,3 @@
-using MoonwellEditor.Files;
-
 namespace MoonwellEditor.Session;
 
 /// <summary>What names a file by its path.</summary>

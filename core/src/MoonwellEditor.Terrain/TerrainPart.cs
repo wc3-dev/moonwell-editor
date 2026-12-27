@@ -137,17 +137,11 @@ public sealed class TerrainPart : IMapPart
 
         try
         {
-            Hold();
-            if (TerrainEdit.Make(State, terrain => terrain.SetInfo(info =>
+            Join(edit, terrain => terrain.SetInfo(info =>
             {
                 info.LoadingScreenPath = Moved(info.LoadingScreenPath) ?? info.LoadingScreenPath;
                 info.PrologueScreenPath = Moved(info.PrologueScreenPath) ?? info.PrologueScreenPath;
-            })) is { } step)
-            {
-                Note(step);
-                edit.Did(() => Put(step, true), () => Put(step, false));
-                edit.Touch(this);
-            }
+            }));
         }
         catch (RefusedException)
         {
@@ -354,8 +348,14 @@ public sealed class TerrainPart : IMapPart
             return;
         }
 
+        Join(edit, terrain => MarkEdits.ChangeSounds(terrain, change));
+    }
+
+    // Makes an edit of the terrain a part of another part's.
+    private void Join(Edit edit, Action<TerrainEdit> make)
+    {
         Hold();
-        if (TerrainEdit.Make(State, terrain => MarkEdits.ChangeSounds(terrain, change)) is { } step)
+        if (TerrainEdit.Make(State, make) is { } step)
         {
             Note(step);
             edit.Did(() => Put(step, true), () => Put(step, false));

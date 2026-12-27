@@ -4,12 +4,19 @@
  */
 import { mat4 } from "gl-matrix";
 import type { Target } from "./target.ts";
+import { bindTexture, type UniformsIn } from "./uniforms.ts";
 
 /** The uniforms `depthGlsl` reads. */
-export const depthUniforms = ["behindDepth", "behindBack"];
+export const depthUniforms = ["behindDepth", "behindBack"] as const;
 
 /** The uniforms `behindGlsl` reads. */
-export const behindUniforms = [...depthUniforms, "behindColor", "lookRight", "lookUp", "lookAlong"];
+export const behindUniforms = [
+  ...depthUniforms,
+  "behindColor",
+  "lookRight",
+  "lookUp",
+  "lookAlong",
+] as const;
 
 /** The texture units the picture and its depth are bound to, in every program that reads them. */
 const units = { color: 4, depth: 5 };
@@ -127,35 +134,31 @@ export function looks(viewProjection: mat4): { right: number[]; up: number[]; al
   };
 }
 
-type Uniforms = Record<string, WebGLUniformLocation | null>;
-
 /** Sets `depthGlsl`'s uniforms on the program in use, for what this view-projection matrix drew into `target`. */
 export function setDepth(
   gl: WebGL2RenderingContext,
-  uniforms: Uniforms,
+  uniforms: UniformsIn<typeof depthUniforms>,
   target: Pick<Target, "depth">,
   viewProjection: mat4,
 ): void {
-  gl.uniform1i(uniforms.behindDepth ?? null, units.depth);
-  gl.activeTexture(gl.TEXTURE0 + units.depth);
-  gl.bindTexture(gl.TEXTURE_2D, target.depth);
+  gl.uniform1i(uniforms.behindDepth, units.depth);
+  bindTexture(gl, units.depth, target.depth);
   const back = mat4.invert(mat4.create(), viewProjection) ?? mat4.create();
-  gl.uniformMatrix4fv(uniforms.behindBack ?? null, false, back);
+  gl.uniformMatrix4fv(uniforms.behindBack, false, back);
 }
 
 /** Sets `behindGlsl`'s uniforms on the program in use. */
 export function setBehind(
   gl: WebGL2RenderingContext,
-  uniforms: Uniforms,
+  uniforms: UniformsIn<typeof behindUniforms>,
   target: Pick<Target, "depth" | "color">,
   viewProjection: mat4,
 ): void {
   setDepth(gl, uniforms, target, viewProjection);
-  gl.uniform1i(uniforms.behindColor ?? null, units.color);
-  gl.activeTexture(gl.TEXTURE0 + units.color);
-  gl.bindTexture(gl.TEXTURE_2D, target.color);
+  gl.uniform1i(uniforms.behindColor, units.color);
+  bindTexture(gl, units.color, target.color);
   const { right, up, along } = looks(viewProjection);
-  gl.uniform3fv(uniforms.lookRight ?? null, right);
-  gl.uniform3fv(uniforms.lookUp ?? null, up);
-  gl.uniform3fv(uniforms.lookAlong ?? null, along);
+  gl.uniform3fv(uniforms.lookRight, right);
+  gl.uniform3fv(uniforms.lookUp, up);
+  gl.uniform3fv(uniforms.lookAlong, along);
 }

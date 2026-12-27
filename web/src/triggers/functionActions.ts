@@ -8,8 +8,9 @@ import {
   part,
 } from "../bridge/index.ts";
 import { parametersOf } from "../functions/index.ts";
-import type { AskedGoal, ListKind, TriggerEditor } from "./editor.svelte.ts";
+import type { TriggerEditor } from "./editor.svelte.ts";
 import { functionWith, spotOf } from "./functions.ts";
+import type { AskedGoal, ListKind } from "./here.svelte.ts";
 
 const messages = part("triggers");
 

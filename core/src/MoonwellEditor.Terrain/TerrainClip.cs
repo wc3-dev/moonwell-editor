@@ -1,13 +1,10 @@
 using System.Numerics;
 using MoonwellEditor.Bridge;
-using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
-using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Widget;
-using War3Net.Common.Extensions;
 
 namespace MoonwellEditor.Terrain;
 

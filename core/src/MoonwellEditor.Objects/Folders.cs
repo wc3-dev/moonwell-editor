@@ -180,84 +180,42 @@ internal static class Folders
     public static List<StandardObject> Sorted(ObjectKind kind, IEnumerable<StandardObject> standards)
     {
         var levels = Order[kind];
-        var ranked = standards
-            .Select((standard, index) => (Standard: standard, Index: index, Path: Of(kind, standard)))
-            .ToList();
+        var filed = standards.Select(standard => (Standard: standard, Path: Of(kind, standard))).ToList();
 
         // A folder the order does not list keeps the place of the first object in it.
-        var firstSeen = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var each in ranked)
+        var firstIn = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (index, (_, path)) in filed.Index())
         {
-            for (var depth = 0; depth < each.Path.Count; depth++)
+            for (var depth = 0; depth < path.Count; depth++)
             {
-                firstSeen.TryAdd(Key(each.Path, depth), each.Index);
+                firstIn.TryAdd(Key(path, depth), index);
             }
         }
 
-        int Rank(IReadOnlyList<string> path, int depth)
+        // No kind has more than three levels of folders.
+        var byFolder = filed.OrderBy(each => Place(each.Path, 0)).ThenBy(each => Place(each.Path, 1)).ThenBy(each => Place(each.Path, 2));
+        var sorted = kind == ObjectKind.Unit
+            ? byFolder.ThenBy(each => each.Standard.Category.Length == 0)
+                .ThenBy(each => each.Standard.Category, StringComparer.Ordinal)
+                .ThenBy(each => each.Standard.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(each => each.Standard.Suffix, StringComparer.OrdinalIgnoreCase)
+            : byFolder.ThenBy(each => each.Standard.Sort, StringComparer.Ordinal)
+                .ThenBy(each => each.Standard.Name, StringComparer.Ordinal)
+                .ThenBy(each => each.Standard.Suffix, StringComparer.Ordinal);
+        return [.. sorted.Select(each => each.Standard)];
+
+        // The place of a path's folder at a level, among those in the same folder.
+        int Place(IReadOnlyList<string> path, int depth)
         {
+            if (depth >= path.Count)
+            {
+                return 0;
+            }
+
             var order = depth < levels.Length ? levels[depth] : [];
             var listed = Array.IndexOf(order, path[depth]);
-            return listed >= 0 ? listed : order.Length + firstSeen[Key(path, depth)];
+            return listed >= 0 ? listed : order.Length + firstIn[Key(path, depth)];
         }
-
-        ranked.Sort((a, b) =>
-        {
-            for (var depth = 0; depth < Math.Min(a.Path.Count, b.Path.Count); depth++)
-            {
-                var order = Rank(a.Path, depth).CompareTo(Rank(b.Path, depth));
-                if (order != 0)
-                {
-                    return order;
-                }
-            }
-
-            if (kind != ObjectKind.Unit && a.Path.SequenceEqual(b.Path))
-            {
-                var byName = string.CompareOrdinal(a.Standard.Sort, b.Standard.Sort);
-                if (byName == 0)
-                {
-                    byName = string.CompareOrdinal(a.Standard.Name, b.Standard.Name);
-                }
-
-                if (byName == 0)
-                {
-                    byName = string.CompareOrdinal(a.Standard.Suffix, b.Standard.Suffix);
-                }
-
-                if (byName != 0)
-                {
-                    return byName;
-                }
-            }
-
-            if (kind == ObjectKind.Unit && a.Path.SequenceEqual(b.Path))
-            {
-                var byClass = (a.Standard.Category.Length == 0).CompareTo(b.Standard.Category.Length == 0);
-                if (byClass == 0)
-                {
-                    byClass = string.CompareOrdinal(a.Standard.Category, b.Standard.Category);
-                }
-
-                if (byClass == 0)
-                {
-                    byClass = StringComparer.OrdinalIgnoreCase.Compare(a.Standard.Name, b.Standard.Name);
-                }
-
-                if (byClass == 0)
-                {
-                    byClass = StringComparer.OrdinalIgnoreCase.Compare(a.Standard.Suffix, b.Standard.Suffix);
-                }
-
-                if (byClass != 0)
-                {
-                    return byClass;
-                }
-            }
-
-            return a.Index.CompareTo(b.Index);
-        });
-        return ranked.Select(each => each.Standard).ToList();
     }
 
     private static string Key(IReadOnlyList<string> path, int depth) => string.Join("/", path.Take(depth + 1));

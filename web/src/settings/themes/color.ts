@@ -2,7 +2,8 @@
  * Colour maths for the themes: mixing, WCAG contrast and OKLCH lightness. Colours are hex strings; what comes back is
  * a solid `#rrggbb` in lower case.
  */
-type Rgba = { rgb: [number, number, number]; alpha: number };
+type Three = [number, number, number];
+type Rgba = { rgb: Three; alpha: number };
 
 /** A hex colour: `#rgb`, `#rrggbb` or `#rrggbbaa`. */
 export function isHexColor(text: string): boolean {
@@ -19,19 +20,19 @@ export function parsed(color: string): Rgba {
   };
 }
 
-export function written(rgb: [number, number, number]): string {
+export function written(rgb: Three): string {
   return `#${rgb.map((part) => Math.round(part).toString(16).padStart(2, "0")).join("")}`;
 }
 
+const between = (a: Three, b: Three, amount: number): Three => [
+  a[0] + (b[0] - a[0]) * amount,
+  a[1] + (b[1] - a[1]) * amount,
+  a[2] + (b[2] - a[2]) * amount,
+];
+
 /** `amount` of the way from one solid colour to the other, from 0 to 1. */
 export function mix(from: string, to: string, amount: number): string {
-  const a = parsed(from).rgb;
-  const b = parsed(to).rgb;
-  return written([
-    a[0] + (b[0] - a[0]) * amount,
-    a[1] + (b[1] - a[1]) * amount,
-    a[2] + (b[2] - a[2]) * amount,
-  ]);
+  return written(between(parsed(from).rgb, parsed(to).rgb, amount));
 }
 
 /** A colour that may be see-through as it shows on `under`, which is solid. */
@@ -52,7 +53,7 @@ function encoded(light: number): number {
 }
 
 export function luminance(color: string): number {
-  const [r, g, b] = parsed(color).rgb.map(linear) as [number, number, number];
+  const [r, g, b] = parsed(color).rgb.map(linear) as Three;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
@@ -75,7 +76,7 @@ export function readable(color: string, on: string, toward: string, ratio: numbe
 type Oklab = [l: number, a: number, b: number];
 
 function toOklab(color: string): Oklab {
-  const [r, g, b] = parsed(color).rgb.map(linear) as [number, number, number];
+  const [r, g, b] = parsed(color).rgb.map(linear) as Three;
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
@@ -86,7 +87,7 @@ function toOklab(color: string): Oklab {
   ];
 }
 
-function lightOf([lightness, a, b]: Oklab): [number, number, number] {
+function lightOf([lightness, a, b]: Oklab): Three {
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
@@ -112,18 +113,12 @@ function fromOklab([lightness, a, b]: Oklab): string {
     }
     kept = low;
   }
-  return written(lightOf([l, a * kept, b * kept]).map(encoded) as [number, number, number]);
+  return written(lightOf([l, a * kept, b * kept]).map(encoded) as Three);
 }
 
 /** `amount` of the way from one solid colour to the other, mixed as CSS's `color-mix(in oklab, ...)` does. */
 export function mixOklab(from: string, to: string, amount: number): string {
-  const a = toOklab(from);
-  const b = toOklab(to);
-  return fromOklab([
-    a[0] + (b[0] - a[0]) * amount,
-    a[1] + (b[1] - a[1]) * amount,
-    a[2] + (b[2] - a[2]) * amount,
-  ]);
+  return fromOklab(between(toOklab(from), toOklab(to), amount));
 }
 
 /** A colour's OKLCH lightness, from 0 to 1. */

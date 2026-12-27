@@ -8,6 +8,7 @@ import { canvasGlsl } from "./canvas.ts";
 import { type FogAt, fogGlsl, fogUniforms, setFogUniforms } from "./fog.ts";
 import { fullScreen, program, shaders } from "./program.ts";
 import type { Target } from "./target.ts";
+import { type UniformsIn, uniformsOf } from "./uniforms.ts";
 
 const fragment = `#version 300 es
 precision highp float;
@@ -26,17 +27,12 @@ const sources = shaders(fullScreen, fragment);
 
 export class FogPass {
   private readonly program: WebGLProgram;
-  private readonly uniforms: Record<string, WebGLUniformLocation | null>;
+  private readonly uniforms: UniformsIn<typeof depthUniforms | typeof fogUniforms>;
   private readonly nothing: WebGLVertexArrayObject;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.program = program(gl, sources);
-    this.uniforms = Object.fromEntries(
-      [...depthUniforms, ...fogUniforms].map((name) => [
-        name,
-        gl.getUniformLocation(this.program, name),
-      ]),
-    );
+    this.uniforms = uniformsOf(gl, this.program, [...depthUniforms, ...fogUniforms]);
     this.nothing = gl.createVertexArray();
   }
 

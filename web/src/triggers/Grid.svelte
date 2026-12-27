@@ -78,7 +78,7 @@ setCardGrid({
   get zoom() {
     return view.zoom;
   },
-  fold: (id, folded) => void editor.fold(id, folded, placesToSave(boxes)),
+  fold: (id, folded) => void editor.places.fold(id, folded, placesToSave(boxes)),
 });
 
 function look(next: View, glide = true): void {
@@ -230,7 +230,7 @@ function oncontextmenu(event: MouseEvent): void {
       const moved = { id: Number(targetNode.id), ...targetNode.position };
       const { x, y } = boxes.find(({ id }) => id === moved.id) ?? {};
       // A slip on the title bar goes back to where the card was.
-      if (moved.x !== x || moved.y !== y) void editor.movedCards(placesToSave(boxes, moved));
+      if (moved.x !== x || moved.y !== y) void editor.places.move(placesToSave(boxes, moved));
     }}
     onpaneclick={editor.letGo}
   >

@@ -18,7 +18,7 @@ type Props = {
 
 let { trigger, function: function_, block, editor }: Props = $props();
 
-const { drag, functions } = $derived(editor);
+const { drag } = $derived(editor);
 const { branch, kind, title } = $derived(block);
 const place = $derived(blockPlace(function_, block));
 const closed = $derived(editor.isClosed(function_, block));
@@ -40,7 +40,5 @@ const closed = $derived(editor.isClosed(function_, block));
     {#if closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
     {title}
   </button>
-  {#if !editor.readOnly}
-    <AddButton {kind} onclick={() => functions.askNew(trigger, kind, place)} />
-  {/if}
+  <AddButton {editor} {trigger} {kind} {place} />
 </div>

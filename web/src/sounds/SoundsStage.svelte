@@ -11,10 +11,12 @@ import { dialogOpen, LongList, Menu, type MenuPlace, t } from "../controls/index
 import DeleteSounds from "./DeleteSounds.svelte";
 import type { SoundEditor } from "./editor.svelte.ts";
 import { type FileRow, plainOf, type Row } from "./files.ts";
+import { filesMenu } from "./menus.ts";
 
 let { editor }: { editor: SoundEditor } = $props();
 
-const { here, rows, used } = $derived(editor);
+const { files, here, playing, used } = $derived(editor);
+const { rows } = $derived(files);
 const rowHeight = 22;
 /** The files of the sounds chosen in the contents. */
 const played = $derived(new Set(editor.sounds.map(({ path }) => plainOf(path))));
@@ -31,11 +33,11 @@ $effect(() => {
   at = here.shows;
   here.shows = "";
 });
-$effect(() => editor.follow());
+$effect(() => playing.follow());
 // It stops with the page, and with the map.
 $effect(() => {
   void here;
-  return editor.player.stop;
+  return playing.player.stop;
 });
 
 const isChosen = (row: Row) => !row.folder && here.paths.includes(row.path);
@@ -49,8 +51,8 @@ function lookOf(row: Row): string {
 function pick(row: Row, event?: MouseEvent): void {
   list?.focus();
   at = row.path;
-  if (row.folder) editor.toggle(row.path);
-  else editor.pickFile(row.path, event);
+  if (row.folder) files.toggle(row.path);
+  else files.pick(row.path, event);
 }
 
 function openMenu(row: FileRow, place: MenuPlace): void {
@@ -67,11 +69,11 @@ function onkeydown(event: KeyboardEvent): void {
     const next = rows[index < 0 ? 0 : index + step];
     if (next) {
       at = next.path;
-      if (!next.folder) editor.pickFile(next.path);
+      if (!next.folder) files.pick(next.path);
       list?.show(rows.indexOf(next));
     }
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    if (row?.folder && row.open !== (event.key === "ArrowRight")) editor.toggle(row.path);
+    if (row?.folder && row.open !== (event.key === "ArrowRight")) files.toggle(row.path);
   } else {
     return;
   }
@@ -89,8 +91,8 @@ function onescape(event: KeyboardEvent): void {
 <svelte:window onkeydown={onescape} />
 
 <section class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel pt-1" aria-label={t("sounds.files")}>
-  {#if editor.filesProblem}
-    <p class="mx-2 my-1 text-warning">{editor.filesProblem}</p>
+  {#if files.problem}
+    <p class="mx-2 my-1 text-warning">{files.problem}</p>
   {:else if !rows}
     <p class="mx-2 my-1 text-muted">{t("sounds.loading")}</p>
   {:else if rows.length === 0}
@@ -121,7 +123,7 @@ function onescape(event: KeyboardEvent): void {
         aria-expanded={row.folder ? row.open : undefined}
         tabindex="-1"
         onclick={(event) => pick(row, event)}
-        ondblclick={() => row.folder || editor.play()}
+        ondblclick={() => row.folder || playing.play()}
         oncontextmenu={(event) => {
           event.preventDefault();
           if (!row.folder) openMenu(row, { x: event.clientX, y: event.clientY });
@@ -146,7 +148,7 @@ function onescape(event: KeyboardEvent): void {
 
 {#if menu}
   {#key menu}
-    <Menu label={t("sounds.fileMenu")} items={editor.menuOfFiles()} at={menu} onclose={() => (menu = null)} />
+    <Menu label={t("sounds.fileMenu")} items={filesMenu(editor)} at={menu} onclose={() => (menu = null)} />
   {/key}
 {/if}
 {#if here.deleting}

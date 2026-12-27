@@ -19,30 +19,24 @@
 import { mat3, type mat4 } from "gl-matrix";
 import type { CornerArea } from "../../bridge/index.ts";
 import { bodyMiddle, groundReach, type Point } from "../model/bounds.ts";
-import { mapPaths, texturePaths } from "../model/files.ts";
-import { blends, type LayerTexture, teamColorId, teamGlowId } from "../model/layers.ts";
-import type { MapLayer, ModelLink } from "../model/model.ts";
+import { blends } from "../model/layers.ts";
+import type { ModelLink } from "../model/model.ts";
 import { type Batch, classicBatch, linkedBatch } from "./batches.ts";
 import type { Casting } from "./castPass.ts";
 import { cliffNormals, hardEdged } from "./cliffNormals.ts";
 import { CopySheet, type Room } from "./copies.ts";
-import { modelReach, radiiOf } from "./culling.ts";
+import { radiiOf } from "./culling.ts";
+import { type Blending, blendingOf, dressed, reachOf, showsAnything } from "./dressed.ts";
 import type { Land } from "./land.ts";
 import type { Lighting } from "./lighting.ts";
 import type { ModelKit } from "./modelKit.ts";
-import { bitsOf, type Drawn, type DrawnLayer, textureAt } from "./modelPass.ts";
+import { type Drawn, type DrawnLayer, type ModelFrame, textureAt } from "./modelPass.ts";
 import type { StoredModel } from "./modelStore.ts";
 import type { DrawnEmitter } from "./particles.ts";
 import type { Standing } from "./posed.ts";
 import { around, changedCorners, copiesNear, cornersOf, SeamlessNormals } from "./seams.ts";
 import { Sight } from "./sight.ts";
-import { inTurn, nearest, type Turn } from "./turns.ts";
-
-/** The picture of the glow in the team's colour, player 1's; every player's has its shape. */
-const glowPath = "ReplaceableTextures\\TeamGlow\\TeamGlow00.blp";
-
-/** A geoset or an emitter that blends, by what says when its turn comes. */
-type Blending = Turn & { drawn: Drawn | DrawnEmitter };
+import { inTurn, nearest } from "./turns.ts";
 
 /** How a batch on the card comes from the one its layer was given: it is that, or one its model brings along, or Classic's. */
 type From = (given: Batch) => Batch;
@@ -98,8 +92,6 @@ const standingOf = ({ loaded, room }: Seen, picking = false): Standing => {
   return { stored, copies: sheet.texture, room, cliff: batch.cliff, strength };
 };
 
-const turnOf = ({ priority, middle }: Turn, last = false): Turn => ({ priority, middle, last });
-
 // What a pass draws of a batch for a part, what blends in its order.
 function partsOf(
   { geosets, emitters, solid, turns }: Loaded,
@@ -125,6 +117,43 @@ function layersOf({ layers, body }: Drawn, part: Part): readonly (DrawnLayer | u
 /** What became of a batch put on the card: whether it shows anything, and what its model has besides. */
 type Put = { shows: boolean; links: ModelLink[]; effects: boolean };
 const nothing: Put = { shows: false, links: [], effects: false };
+
+/** What draws the parts of a frame's batches, in whatever order: each program is begun, and told of a batch, only when it is another. */
+class Hand {
+  private readonly begun = { geosets: false, particles: false };
+  /** What the program in use goes by: a batch for its geosets, its model for its particles. */
+  private used: Loaded | StoredModel | null = null;
+
+  constructor(
+    private readonly kit: ModelKit,
+    private readonly frame: ModelFrame,
+  ) {}
+
+  drawGeoset(seen: Seen, drawn: Drawn, part: Part): void {
+    const { frame, begun } = this;
+    const { geosets } = this.kit;
+    if (!begun.geosets) geosets.begin(frame);
+    begun.geosets = true;
+    if (this.used !== seen.loaded) geosets.use(standingOf(seen, frame.picking));
+    this.used = seen.loaded;
+    const whole = part === "numbers" || (part !== "blended" && drawn.geoset.solid);
+    geosets.draw(drawn, layersOf(drawn, part), whole);
+  }
+
+  drawParticles(seen: Seen, drawn: DrawnEmitter): void {
+    const { frame, begun } = this;
+    const { particles } = this.kit;
+    const { stored } = seen.loaded;
+    if (!begun.particles) particles.begin(frame);
+    begun.particles = true;
+    if (this.used !== stored) {
+      frame.faces(false);
+      particles.use(standingOf(seen, frame.picking));
+    }
+    this.used = stored;
+    particles.draw(drawn, seen.room.count);
+  }
+}
 
 export class ModelLayer {
   /** The batches it draws by their keys, in the order what blends of them goes over one another. */
@@ -324,7 +353,6 @@ export class ModelLayer {
     faces: (on: boolean) => void = () => {},
   ): void {
     const { gl, kit } = this;
-    const pass = kit.geosets;
     if (this.unlit && this.whole) {
       this.join(this.unlit);
       this.unlit = null;
@@ -333,31 +361,12 @@ export class ModelLayer {
     const frame = { ...this.frame(viewProjection), light, picking, faces };
     const seen = this.see(this.eye, viewProjection, shown);
     for (const each of seen) this.order(each, light.eye);
-    // What the program in hand goes by: a batch for its geosets, its model for its particles.
-    let used: Loaded | StoredModel | null = null;
-    const begun = { geosets: false, particles: false };
+    const hand = new Hand(kit, frame);
     for (const part of parts) {
       for (const each of seen) {
-        const { loaded } = each;
-        const { stored } = loaded;
-        for (const drawn of partsOf(loaded, part)) {
-          if ("emitter" in drawn) {
-            if (!begun.particles) kit.particles.begin(frame);
-            begun.particles = true;
-            if (used !== stored) {
-              faces(false);
-              kit.particles.use(standingOf(each, picking));
-            }
-            used = stored;
-            kit.particles.draw(drawn, each.room.count);
-          } else {
-            if (!begun.geosets) pass.begin(frame);
-            begun.geosets = true;
-            if (used !== loaded) pass.use(standingOf(each, picking));
-            used = loaded;
-            const whole = part === "numbers" || (part !== "blended" && drawn.geoset.solid);
-            pass.draw(drawn, layersOf(drawn, part), whole);
-          }
+        for (const drawn of partsOf(each.loaded, part)) {
+          if ("emitter" in drawn) hand.drawParticles(each, drawn);
+          else hand.drawGeoset(each, drawn, part);
         }
       }
     }
@@ -443,66 +452,24 @@ export class ModelLayer {
 
   // Loads a batch's model and what it draws of it, for the copies it has by then. A batch that has gone meanwhile is dropped.
   private async put(given: Given, from: From, place: number): Promise<Put> {
-    const { store } = this.kit;
+    const { kit } = this;
     const asked = from(given.batch);
-    const stored = await store.model(asked.model, asked.pose, asked.classic);
+    const stored = await kit.store.model(asked.model, asked.pose, asked.classic);
     if (!stored || !this.has(given)) return nothing;
-    const { geosets: shapes, links, emitters, effects } = stored.model;
-    if (shapes.length === 0 && emitters.length === 0) return { shows: false, links, effects };
-    const [layers, pictures] = await Promise.all([
-      Promise.all(
-        shapes.map(({ layers, tangents }) =>
-          Promise.all(layers.map((layer) => this.loadLayer(layer, asked, tangents !== null))),
-        ),
-      ),
-      Promise.all(emitters.map(({ texture }) => this.image(texture, asked, false))),
-    ]);
+    const { geosets, emitters, links, effects } = stored.model;
+    if (geosets.length === 0 && emitters.length === 0) return { shows: false, links, effects };
+    const drawn = await dressed(kit, stored, asked);
     if (!this.has(given)) return nothing;
-    const geosets = shapes.flatMap((geoset, index): Drawn[] => {
-      const buffers = stored.buffers[index];
-      const drawn = layers[index] ?? [];
-      if (!buffers) return [];
-      return [
-        {
-          ...buffers,
-          geoset,
-          layers: drawn,
-          body: drawn.find(({ layer }) => layer.blend <= blends.blend) ?? drawn[0],
-          positions: geoset.positions,
-          normals: geoset.normals,
-          joined: null,
-        },
-      ];
-    });
-    const giving = emitters.flatMap((emitter, index): DrawnEmitter[] => {
-      const buffers = stored.emitters[index];
-      const picture = pictures[index];
-      if (!buffers || !picture) return [];
-      return [{ ...buffers, emitter, index, picture }];
-    });
-    const positions = shapes.map((geoset) => geoset.positions);
-    const blending = [
-      ...geosets
-        .filter(({ geoset }) => !geoset.solid)
-        .map((drawn) => ({ ...turnOf(drawn.geoset), drawn })),
-      // An effect that shines over its thing does so over all of it.
-      ...giving.map((drawn) => {
-        return { ...turnOf(drawn.emitter, (drawn.emitter.effect?.over ?? 0) > 0), drawn };
-      }),
-    ];
-    const reach = Math.max(
-      modelReach(positions, stored.model.animation),
-      ...emitters.map((emitter) => emitter.reach),
-    );
     const batch = from(given.batch);
+    const blending = blendingOf(drawn);
+    const reach = reachOf(stored.model);
     this.unlit = around(this.unlit, cornersOf(batch.pieces));
     given.loaded.push({
       from,
       place,
       stored,
-      geosets,
-      emitters: giving,
-      solid: geosets.filter(({ geoset }) => geoset.solid),
+      ...drawn,
+      solid: drawn.geosets.filter(({ geoset }) => geoset.solid),
       blending,
       reach,
       sheet: new CopySheet(this.gl, batch),
@@ -512,39 +479,6 @@ export class ModelLayer {
     given.loaded.sort((a, b) => a.place - b.place);
     this.list();
     this.changed();
-    const seen = geosets.some((geoset) =>
-      geoset.layers.some(({ layer, texture }) => !layer.blend || !store.isClear(texture)),
-    );
-    return { shows: seen || giving.length > 0, links, effects };
-  }
-
-  // The picture a layer or an emitter names, or what stands in for it.
-  private async image(texture: LayerTexture, batch: Batch, hd: boolean): Promise<WebGLTexture> {
-    const { store, missing, pbr } = this.kit;
-    if (texture.name === teamColorId) return missing;
-    const paths = texture.name === teamGlowId ? [glowPath] : texturePaths(texture.name, batch, hd);
-    return (await store.texture(paths, texture, pbr)) ?? missing;
-  }
-
-  private async loadLayer(layer: MapLayer, batch: Batch, tangents: boolean): Promise<DrawnLayer> {
-    const { store, pbr } = this.kit;
-    const { hd } = layer;
-    const image = (texture: LayerTexture) => this.image(texture, batch, hd !== null);
-    const map = (texture: LayerTexture | null | undefined, paths: string[], srgb = false) =>
-      store.texture(paths, texture ?? layer.texture, srgb);
-    const glowing = typeof hd?.emissive?.name === "string" ? [hd.emissive.name] : [];
-    const [texture, orm, normalMap, emissive, ...pages] = await Promise.all([
-      image(layer.texture),
-      map(hd?.orm, mapPaths(layer, batch, "orm")),
-      // The normal map counts only with the tangents to turn it by.
-      map(hd?.normal, tangents ? mapPaths(layer, batch, "normal") : []),
-      map(hd?.emissive, glowing, pbr),
-      ...[...(layer.pages?.values() ?? [])].map(
-        async (page): Promise<[LayerTexture, WebGLTexture]> => [page, await image(page)],
-      ),
-    ]);
-    const maps = { orm, normalMap, emissive };
-    const shows = layer.pages ? new Map(pages) : null;
-    return { layer, texture, pages: shows, ...maps, bits: bitsOf(layer, maps, pbr) };
+    return { shows: showsAnything(kit, drawn), links, effects };
   }
 }

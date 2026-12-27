@@ -14,7 +14,8 @@ import type {
 } from "../controls/index.ts";
 import { nameWithKey, sendTyped, t } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
-import { Areas, areaNames } from "./areas.svelte.ts";
+import { Areas } from "./areas.svelte.ts";
+import { foldCommands, folds, ownCommands } from "./commands.ts";
 import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
 import { History } from "./history.svelte.ts";
@@ -27,13 +28,6 @@ import { Session } from "./session.svelte.ts";
 
 /** The shell's own dialogs. */
 export type Shown = "settings" | "about" | "alpha" | "palette" | "newMap";
-
-/** The commands that fold an area away and bring it back. They count where the page has that area. */
-const folds: Readonly<Record<string, AreaName>> = {
-  contentsPanel: "contents",
-  toolsPanel: "shelf",
-  inspectorPanel: "inspector",
-};
 
 /**
  * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
@@ -79,101 +73,15 @@ export class EditorShell implements Shell {
     this.current = this.subjects[0];
     this.console = console?.(this) ?? null;
     this.commands = [
-      ...this.#ownCommands(),
+      ...ownCommands(this),
       ...this.subjects.flatMap(({ everywhere }) => everywhere ?? []),
       ...this.subjects.map(this.#showing),
-      ...this.#foldCommands(),
+      ...foldCommands(this.areas),
       ...(this.console?.commands ?? []),
     ];
     onLost(() => {
       this.problem = t("error.lost");
     });
-  }
-
-  #ownCommands(): Command[] {
-    const { session, history } = this;
-    const mapOpen = () => session.map !== null;
-    const canOpen = () => this.canOpen;
-    const shows = (dialog: Shown) => () => {
-      this.dialog = dialog;
-    };
-    const command = (id: string, name: string, keys: string[], more: Partial<Command>) =>
-      ({ id, name, keys, ...more }) as Command;
-    return [
-      command("save", t("command.save"), ["Ctrl+S"], {
-        menu: "file.2",
-        ready: mapOpen,
-        run: session.save,
-      }),
-      command("saveAs", t("command.saveAs"), ["Ctrl+Shift+S"], {
-        menu: "file.2",
-        ready: mapOpen,
-        run: () => session.saveAs(),
-      }),
-      command("undo", t("command.undo"), ["Ctrl+Z"], {
-        menu: "edit.1",
-        ready: mapOpen,
-        boxHasIt: true,
-        run: session.undo,
-      }),
-      command("redo", t("command.redo"), ["Ctrl+Y", "Ctrl+Shift+Z"], {
-        menu: "edit.1",
-        ready: mapOpen,
-        boxHasIt: true,
-        run: session.redo,
-      }),
-      command("back", t("command.back"), ["Alt+ArrowLeft"], {
-        menu: "view.2",
-        ready: () => history.behind.length > 0,
-        run: () => this.walk(-1),
-      }),
-      command("forward", t("command.forward"), ["Alt+ArrowRight"], {
-        menu: "view.2",
-        ready: () => history.ahead.length > 0,
-        run: () => this.walk(1),
-      }),
-      command("settings", t("command.settings"), ["F10"], {
-        menu: "file.4",
-        run: shows("settings"),
-      }),
-      command("commandPalette", t("command.commandPalette"), ["Ctrl+Shift+P"], {
-        menu: "help.1",
-        panelHasIt: true,
-        run: shows("palette"),
-      }),
-      command("newMap", t("command.newMap"), ["Ctrl+N"], {
-        menu: "file.1",
-        ready: canOpen,
-        run: shows("newMap"),
-      }),
-      command("openArchive", t("command.openArchive"), ["Ctrl+O"], {
-        menu: "file.1",
-        ready: canOpen,
-        run: () => session.ask(true),
-      }),
-      command("openFolder", t("command.openFolder"), ["Ctrl+Shift+O"], {
-        menu: "file.1",
-        ready: canOpen,
-        run: () => session.ask(false),
-      }),
-      command("reload", t("command.reload"), [], {
-        menu: "file.2",
-        ready: mapOpen,
-        run: session.askReload,
-      }),
-      command("about", t("command.about"), [], { menu: "help.2", run: shows("about") }),
-    ];
-  }
-
-  #foldCommands(): Command[] {
-    return Object.entries(folds).map(([id, area]) => ({
-      id,
-      name: t("command.area", { area: areaNames[area] }),
-      // The letter World Editor has for its tool palette.
-      keys: area === "shelf" ? ["A"] : [],
-      menu: "view.8",
-      run: () => this.areas.toggle(area),
-    }));
   }
 
   #showing = (subject: Subject): Command => ({

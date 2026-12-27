@@ -6,6 +6,7 @@
  */
 import type { MapFog } from "../../bridge/index.ts";
 import { rgb } from "./color.ts";
+import type { UniformsIn } from "./uniforms.ts";
 
 /** The fog of one frame: the map's, and where the camera's eye is. */
 export type FogAt = MapFog & { eye: ArrayLike<number> };
@@ -33,7 +34,7 @@ export const fogUniforms = [
   "fogMost",
   "fogColor",
   "fogEye",
-];
+] as const;
 
 /**
  * `float fogOver(float far, vec3 world)`: how much of the fog's colour lies over a point `far` along the camera's look;
@@ -73,15 +74,15 @@ float fogHere(vec3 world) {
 /** Sets `fogGlsl`'s uniforms on the program in use; null for no fog. */
 export function setFogUniforms(
   gl: WebGL2RenderingContext,
-  uniforms: Record<string, WebGLUniformLocation | null>,
+  uniforms: UniformsIn<typeof fogUniforms>,
   fog: FogAt | null,
 ): void {
-  gl.uniform1i(uniforms.fogStyle ?? null, fog ? fog.style : -1);
+  gl.uniform1i(uniforms.fogStyle, fog ? fog.style : -1);
   if (!fog) return;
-  gl.uniform4f(uniforms.fogRange ?? null, fog.start, fog.end, fog.linearStart, fog.linearEnd);
-  gl.uniform2f(uniforms.fogHeights ?? null, fog.heightStart, fog.heightEnd);
-  gl.uniform1f(uniforms.fogDensity ?? null, fog.density);
-  gl.uniform1f(uniforms.fogMost ?? null, fog.most);
-  gl.uniform3fv(uniforms.fogColor ?? null, rgb(fog.color));
-  gl.uniform3f(uniforms.fogEye ?? null, fog.eye[0] ?? 0, fog.eye[1] ?? 0, fog.eye[2] ?? 0);
+  gl.uniform4f(uniforms.fogRange, fog.start, fog.end, fog.linearStart, fog.linearEnd);
+  gl.uniform2f(uniforms.fogHeights, fog.heightStart, fog.heightEnd);
+  gl.uniform1f(uniforms.fogDensity, fog.density);
+  gl.uniform1f(uniforms.fogMost, fog.most);
+  gl.uniform3fv(uniforms.fogColor, rgb(fog.color));
+  gl.uniform3f(uniforms.fogEye, fog.eye[0] ?? 0, fog.eye[1] ?? 0, fog.eye[2] ?? 0);
 }

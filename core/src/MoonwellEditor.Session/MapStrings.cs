@@ -63,7 +63,7 @@ public sealed class MapStrings : IMapPart
     }
 
     /// <summary>1 when the file differs from the map's, however many entries do; else 0.</summary>
-    public int Changes() => MapFiles.Same(Bytes(), _saved) ? 0 : 1;
+    public int Changes() => FileBytes.Same(Bytes(), _saved) ? 0 : 1;
 
     /// <inheritdoc/>
     public void Write(SaveFiles save)

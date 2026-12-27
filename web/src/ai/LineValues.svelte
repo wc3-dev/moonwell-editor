@@ -53,7 +53,7 @@ const inGroup = $derived(list === "units" ? ai.groups[group]?.units[index] : und
 const wave = $derived(list === "waves" ? ai.waves[index] : undefined);
 const own = $derived(list === "groups" ? ai.groups[index] : undefined);
 const condition = $derived(list === "conditions" ? ai.conditions[index] : undefined);
-const { asked, when } = $derived(editor);
+const { asked, when } = $derived(editor.condition);
 /** The condition with a name that the line has. */
 const named = $derived(when && ai.conditions.find(({ id }) => id === when.condition));
 
@@ -104,7 +104,7 @@ const whens = $derived([
 const nothing = { of: "", name: t("ai.asksNothing") };
 const asking = $derived([
   nothing,
-  ...editor.functions.map(({ name, title }) => ({ of: name, name: title })),
+  ...editor.condition.functions.map(({ name, title }) => ({ of: name, name: title })),
 ]);
 </script>
 
@@ -288,7 +288,7 @@ const asking = $derived([
         label={t("ai.name")}
         value={condition.name}
         onset={(name) => editor.change((id) => messages.setConditionName({ id, index, name }))}
-        box={editor.nameBox}
+        box={editor.condition.nameBox}
       />
     {/if}
     {#if when}
@@ -305,7 +305,7 @@ const asking = $derived([
         options={asking}
         value={asked.asks?.name ?? ""}
         missing={asked.asks?.title ?? ""}
-        onpick={editor.setFunction}
+        onpick={editor.condition.setFunction}
       />
     {/if}
   </Rows>

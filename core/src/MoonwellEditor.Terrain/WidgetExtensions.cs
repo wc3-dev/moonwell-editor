@@ -1,4 +1,3 @@
-using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 

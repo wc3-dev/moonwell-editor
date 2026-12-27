@@ -8,8 +8,9 @@ import { entryOf } from "../lists/testing.ts";
 import { fakeScreen, footman, regionMark } from "../mapView/testing.ts";
 import { remembered } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
+import { commandsOf } from "./commands.ts";
 import { areas, type Desk, type Given, openTerrain, showAreas } from "./desk.svelte.testing.ts";
-import { commandsOf, terrain } from "./index.ts";
+import { terrain } from "./index.ts";
 
 let desk: Desk;
 afterEach(() => {

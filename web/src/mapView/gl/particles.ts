@@ -18,6 +18,7 @@ import {
 } from "./lighting.ts";
 import { attributes, type Standing } from "./posed.ts";
 import { program, shaders } from "./program.ts";
+import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 
 /** How many rounds an emitter goes before its particles' numbers come again. */
 const mostTurns = 4096;
@@ -269,49 +270,52 @@ export type ParticleFrame = {
 
 const units = { picture: 0, births: 1, looks: 3, ...copyUnits };
 
+/** The uniforms of its program. */
+const particleUniforms = [
+  "picture",
+  "births",
+  "looks",
+  ...copyUniforms,
+  "viewProjection",
+  "camera",
+  "look",
+  "frames",
+  "rate",
+  "time",
+  "rounds",
+  "chance",
+  "apart",
+  "emitter",
+  "lies",
+  "line",
+  "follows",
+  "lifeMiddleTail",
+  "colors",
+  "sizes",
+  "pages",
+  "grid",
+  "effect",
+  "upright",
+  "over",
+  "beneath",
+  "blend",
+  "paint",
+  "unshaded",
+  "unfogged",
+  "picking",
+  "strength",
+  ...lightingUniforms,
+] as const;
+
 export class ParticlePass {
   private readonly program: WebGLProgram;
-  private readonly uniforms: Record<string, WebGLUniformLocation | null>;
+  private readonly uniforms: UniformsIn<typeof particleUniforms>;
   private time = 0;
   private picking = false;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.program = program(gl, sources);
-    this.uniforms = Object.fromEntries(
-      [
-        ...Object.keys(units),
-        ...copyUniforms,
-        "viewProjection",
-        "camera",
-        "look",
-        "frames",
-        "rate",
-        "time",
-        "rounds",
-        "chance",
-        "apart",
-        "emitter",
-        "lies",
-        "line",
-        "follows",
-        "lifeMiddleTail",
-        "colors",
-        "sizes",
-        "pages",
-        "grid",
-        "effect",
-        "upright",
-        "over",
-        "beneath",
-        "blend",
-        "paint",
-        "unshaded",
-        "unfogged",
-        "picking",
-        "strength",
-        ...lightingUniforms,
-      ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
-    );
+    this.uniforms = uniformsOf(gl, this.program, particleUniforms);
   }
 
   /** Makes ready to draw emitters in a frame. */
@@ -320,11 +324,13 @@ export class ParticlePass {
     this.time = time;
     this.picking = picking;
     gl.useProgram(this.program);
-    gl.uniformMatrix4fv(uniforms.viewProjection ?? null, false, viewProjection);
-    gl.uniformMatrix3fv(uniforms.camera ?? null, false, camera);
-    gl.uniform1i(uniforms.picking ?? null, picking ? 1 : 0);
+    gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
+    gl.uniformMatrix3fv(uniforms.camera, false, camera);
+    gl.uniform1i(uniforms.picking, picking ? 1 : 0);
     setLighting(gl, uniforms, light);
-    for (const [name, unit] of Object.entries(units)) gl.uniform1i(uniforms[name] ?? null, unit);
+    for (const name of ["picture", "births", "looks", "copies", "list"] as const) {
+      gl.uniform1i(uniforms[name], units[name]);
+    }
   }
 
   /**
@@ -339,13 +345,12 @@ export class ParticlePass {
     gl.depthMask(this.picking);
     gl.disable(gl.CULL_FACE);
     if (this.picking) gl.disable(gl.BLEND);
-    gl.uniform1i(uniforms.frames ?? null, frames);
-    gl.uniform1f(uniforms.strength ?? null, strength);
-    gl.uniform1f(uniforms.rate ?? null, rate);
+    gl.uniform1i(uniforms.frames, frames);
+    gl.uniform1f(uniforms.strength, strength);
+    gl.uniform1f(uniforms.rate, rate);
     // Whole loops do not matter, and a small number stays exact.
-    gl.uniform1f(uniforms.time ?? null, this.time % (frames / rate));
-    gl.activeTexture(gl.TEXTURE0 + units.looks);
-    gl.bindTexture(gl.TEXTURE_2D, looks);
+    gl.uniform1f(uniforms.time, this.time % (frames / rate));
+    bindTexture(gl, units.looks, looks);
     setCopies(gl, uniforms, copies, room);
   }
 
@@ -356,31 +361,29 @@ export class ParticlePass {
     const named = { [teamColorId]: paints.team, [teamGlowId]: paints.glow }[texture.name];
     const paint = effect?.team ? paints.glow : named;
     gl.bindVertexArray(vao);
-    gl.activeTexture(gl.TEXTURE0 + units.picture);
-    gl.bindTexture(gl.TEXTURE_2D, picture);
-    gl.activeTexture(gl.TEXTURE0 + units.births);
-    gl.bindTexture(gl.TEXTURE_2D, births);
-    gl.uniform1i(uniforms.look ?? null, emitter.look);
-    gl.uniform2f(uniforms.rounds ?? null, (this.time / round) % mostTurns, round);
-    gl.uniform1f(uniforms.chance ?? null, chance);
-    gl.uniform1i(uniforms.apart ?? null, apart ? 1 : 0);
-    gl.uniform1ui(uniforms.emitter ?? null, index);
-    gl.uniform1i(uniforms.lies ?? null, emitter.flat ? 1 : 0);
-    gl.uniform1i(uniforms.line ?? null, emitter.line ? 1 : 0);
-    gl.uniform1i(uniforms.follows ?? null, emitter.follows ? 1 : 0);
-    gl.uniform3f(uniforms.lifeMiddleTail ?? null, life, midlife, tailLength);
-    gl.uniform4fv(uniforms.colors ?? null, emitter.colors);
-    gl.uniform3fv(uniforms.sizes ?? null, emitter.sizes);
-    gl.uniform3fv(uniforms.pages ?? null, emitter.pages);
-    gl.uniform2fv(uniforms.grid ?? null, emitter.grid);
-    gl.uniform1i(uniforms.effect ?? null, effect ? 1 : 0);
-    gl.uniform1i(uniforms.upright ?? null, effect?.upright ? 1 : 0);
-    gl.uniform1f(uniforms.over ?? null, effect?.over ?? 0);
-    gl.uniform1i(uniforms.beneath ?? null, effect?.beneath ? 1 : 0);
-    gl.uniform1i(uniforms.blend ?? null, emitter.blend);
-    gl.uniform1i(uniforms.paint ?? null, paint ?? paints.texture);
-    gl.uniform1i(uniforms.unshaded ?? null, emitter.unshaded ? 1 : 0);
-    gl.uniform1i(uniforms.unfogged ?? null, emitter.unfogged ? 1 : 0);
+    bindTexture(gl, units.picture, picture);
+    bindTexture(gl, units.births, births);
+    gl.uniform1i(uniforms.look, emitter.look);
+    gl.uniform2f(uniforms.rounds, (this.time / round) % mostTurns, round);
+    gl.uniform1f(uniforms.chance, chance);
+    gl.uniform1i(uniforms.apart, apart ? 1 : 0);
+    gl.uniform1ui(uniforms.emitter, index);
+    gl.uniform1i(uniforms.lies, emitter.flat ? 1 : 0);
+    gl.uniform1i(uniforms.line, emitter.line ? 1 : 0);
+    gl.uniform1i(uniforms.follows, emitter.follows ? 1 : 0);
+    gl.uniform3f(uniforms.lifeMiddleTail, life, midlife, tailLength);
+    gl.uniform4fv(uniforms.colors, emitter.colors);
+    gl.uniform3fv(uniforms.sizes, emitter.sizes);
+    gl.uniform3fv(uniforms.pages, emitter.pages);
+    gl.uniform2fv(uniforms.grid, emitter.grid);
+    gl.uniform1i(uniforms.effect, effect ? 1 : 0);
+    gl.uniform1i(uniforms.upright, effect?.upright ? 1 : 0);
+    gl.uniform1f(uniforms.over, effect?.over ?? 0);
+    gl.uniform1i(uniforms.beneath, effect?.beneath ? 1 : 0);
+    gl.uniform1i(uniforms.blend, emitter.blend);
+    gl.uniform1i(uniforms.paint, paint ?? paints.texture);
+    gl.uniform1i(uniforms.unshaded, emitter.unshaded ? 1 : 0);
+    gl.uniform1i(uniforms.unfogged, emitter.unfogged ? 1 : 0);
     if (!this.picking) blendAs(gl, emitter.blend);
     gl.drawElementsInstanced(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0, copies);
   }

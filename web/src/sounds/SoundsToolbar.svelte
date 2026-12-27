@@ -7,8 +7,9 @@ import AudioLines from "@lucide/svelte/icons/audio-lines";
 import FileInput from "@lucide/svelte/icons/file-input";
 import Music from "@lucide/svelte/icons/music";
 import Replace from "@lucide/svelte/icons/replace";
-import { boxLook, nameWithKey, t } from "../controls/index.ts";
-import type { SoundEditor, Source } from "./editor.svelte.ts";
+import { FilterBox, nameWithKey, t } from "../controls/index.ts";
+import type { SoundEditor } from "./editor.svelte.ts";
+import type { Source } from "./here.svelte.ts";
 
 let { editor }: { editor: SoundEditor } = $props();
 
@@ -65,19 +66,7 @@ const sources: { of: Source; name: string }[] = [
   {/each}
 </div>
 <div class="ml-auto flex min-w-0 max-w-[520px] flex-1 items-center justify-end gap-1">
-  <input
-    class="h-[22px] min-w-0 flex-1 px-2 {boxLook()}"
-    placeholder={t("sounds.filterFiles")}
-    aria-label={t("sounds.filterFiles")}
-    spellcheck="false"
-    bind:value={here.fileFilter}
-    onkeydown={(event) => {
-      if (event.key !== "Escape" || !here.fileFilter) return;
-      event.preventDefault();
-      event.stopPropagation();
-      here.fileFilter = "";
-    }}
-  />
+  <FilterBox class="h-[22px] min-w-0 flex-1 px-2" label={t("sounds.filterFiles")} bind:text={here.fileFilter} />
   <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("sounds.source")}>
     {#each sources as { of, name } (of)}
       <button
@@ -86,7 +75,7 @@ const sources: { of: Source; name: string }[] = [
           ? 'bg-accent-background text-accent-text'
           : 'text-soft hover:bg-hover hover:text-normal'}"
         aria-pressed={of === here.source}
-        onclick={() => editor.showSource(of)}
+        onclick={() => editor.files.showSource(of)}
       >
         {name}
       </button>

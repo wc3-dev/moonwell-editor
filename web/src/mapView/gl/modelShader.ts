@@ -43,7 +43,7 @@ export const modelUniforms = [
   "rim",
   "picking",
   ...lightingUniforms,
-];
+] as const;
 
 export const modelVertex = `#version 300 es
 precision highp float;

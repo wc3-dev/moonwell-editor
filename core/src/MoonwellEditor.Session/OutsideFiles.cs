@@ -37,12 +37,12 @@ public sealed class OutsideFiles
     /// </exception>
     internal IReadOnlyList<string> Write(IReadOnlyDictionary<string, byte[]> files)
     {
-        var changed = files.Where(file => !MapFiles.Same(_held[file.Key], file.Value)).ToList();
+        var changed = files.Where(file => !FileBytes.Same(_held[file.Key], file.Value)).ToList();
         foreach (var (path, bytes) in changed)
         {
             // One that is gone is written again. One that has the new bytes already is no trouble.
             var now = OnDisk(path, () => File.Exists(path) ? File.ReadAllBytes(path) : null);
-            if (now != null && !MapFiles.Same(now, _held[path]) && !MapFiles.Same(now, bytes))
+            if (now != null && !FileBytes.Same(now, _held[path]) && !FileBytes.Same(now, bytes))
             {
                 throw new RefusedException(MapError.OutsideChanged, Texts.Get("save.outsideChanged", ("path", path)));
             }

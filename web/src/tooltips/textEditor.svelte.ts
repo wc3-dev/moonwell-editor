@@ -1,15 +1,14 @@
-import { Editor, Extension, Mark, Node } from "@tiptap/core";
-import Document from "@tiptap/extension-document";
+import { Editor } from "@tiptap/core";
 import HardBreak from "@tiptap/extension-hard-break";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions/undo-redo";
-import { Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Chip } from "./chips.ts";
 import { colorMark, documentOf, inlineOf, piecesIn, placeholderNode } from "./document.ts";
-import { cssColor, lineBreakOf, markupColor, markupOf, piecesOf } from "./markup.ts";
+import { lineBreakOf, markupColor, markupOf, piecesOf } from "./markup.ts";
 import { askedAfterSlash, inPlace, type Suggestion } from "./suggestions.ts";
+import { Color, lineKeys, longest, OneParagraph, placeholder, slashKeys } from "./textParts.ts";
 
 type Host = {
   /** Its name for screen readers. */
@@ -28,9 +27,6 @@ type Host = {
 
 /** The list a `/` opened: where the `/` and what follows it are in the text, what it lists, and which of it is chosen. */
 type List = { from: number; to: number; values: Suggestion[]; chosen: number; place: DOMRect };
-
-const inlineChip =
-  "mx-px inline-block cursor-default rounded-ui border border-current/40 bg-white/10 px-1 align-baseline text-[0.85em] leading-tight";
 
 /**
  * One text of a tooltip, edited as it looks (mdlsvensson, 2026-10-27), on TipTap (mdlsvensson, 2026-10-28): its colours, its
@@ -218,70 +214,6 @@ export class TextEditor {
 
   #extensions() {
     const { oneLine, limit } = this.#host;
-    const lengthOf = (document: { toJSON: () => unknown }) =>
-      this.#markupOf([document.toJSON() as object]).length;
-
-    const Color = Mark.create({
-      name: colorMark,
-      addAttributes: () => ({ color: { default: null } }),
-      parseHTML: () => [
-        { tag: "span[data-color]", getAttrs: ({ dataset }) => ({ color: dataset.color }) },
-      ],
-      renderHTML: ({ mark }) => {
-        const color = String(mark.attrs.color);
-        return ["span", { "data-color": color, style: `color: ${cssColor(color)}` }, 0];
-      },
-    });
-    const Placeholder = Node.create({
-      name: placeholderNode,
-      group: "inline",
-      inline: true,
-      atom: true,
-      addAttributes: () => ({ code: { default: "" } }),
-      parseHTML: () => [
-        { tag: "span[data-code]", getAttrs: ({ dataset }) => ({ code: dataset.code }) },
-      ],
-      renderHTML: ({ node }) => {
-        const code = String(node.attrs.code);
-        const { label, title } = this.#chipOf(code);
-        const chip = { "data-code": code, title, class: inlineChip, contenteditable: "false" };
-        return ["span", chip, label];
-      },
-      renderText: ({ node }) => String(node.attrs.code),
-    });
-    const Lines = Extension.create({
-      name: "lines",
-      priority: 1000,
-      addKeyboardShortcuts() {
-        const start = () => oneLine || this.editor.commands.setHardBreak();
-        return { Enter: start, "Shift-Enter": start, "Mod-Enter": start };
-      },
-    });
-    // World Editor's box takes no more either (mdlsvensson, 2026-10-29). A text that is too long already can be shortened.
-    const Limit = Extension.create({
-      name: "limit",
-      addProseMirrorPlugins: () => [
-        new Plugin({
-          filterTransaction: (transaction, { doc }) => {
-            if (!limit || !transaction.docChanged) return true;
-            const length = lengthOf(transaction.doc);
-            return length <= limit || length <= lengthOf(doc);
-          },
-        }),
-      ],
-    });
-    // It comes before the keys that start a line, so that Enter puts in the value chosen.
-    const Slash = Extension.create({
-      name: "slash",
-      priority: 1100,
-      addProseMirrorPlugins: () => [
-        new Plugin({
-          view: () => ({ update: (view) => this.#listAt(view) }),
-          props: { handleKeyDown: (_, event) => this.#keyInList(event) },
-        }),
-      ],
-    });
-    const OneParagraph = Document.extend({ content: "paragraph" });
     return [
       OneParagraph,
       Paragraph,
@@ -289,10 +221,13 @@ export class TextEditor {
       HardBreak,
       UndoRedo,
       Color,
-      Placeholder,
-      Lines,
-      Limit,
-      Slash,
+      placeholder((code) => this.#chipOf(code)),
+      lineKeys(oneLine),
+      longest(limit, (document) => this.#markupOf([document])),
+      slashKeys({
+        update: (view) => this.#listAt(view),
+        key: (event) => this.#keyInList(event),
+      }),
     ];
   }
 }

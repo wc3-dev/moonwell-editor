@@ -10,7 +10,17 @@ import type {
   TerrainChanges,
   Use,
 } from "../bridge/index.ts";
-import { eye, framed, keptIn, ray, unitsPerPixel, type View, viewProjection } from "./camera.ts";
+import {
+  eye,
+  framed,
+  groundSeen,
+  keptIn,
+  ray,
+  unitsPerPixel,
+  type View,
+  viewProjection,
+} from "./camera.ts";
+import { fitToScreen } from "./canvasSize.ts";
 import { GlHost } from "./gl/host.ts";
 import { readPathing } from "./gl/overlay.ts";
 import { startPrograms } from "./gl/program.ts";
@@ -456,23 +466,7 @@ export class MapView {
 
   /** The points of the ground at the view's corners, from the top left round. */
   get seen(): [number, number][] {
-    const { width, height } = this.canvas;
-    const { x, y, z, distance } = this.#camera;
-    const reach = distance * 4;
-    const corners = [
-      [0, 0],
-      [width, 0],
-      [width, height],
-      [0, height],
-    ] as const;
-    return corners.map(([px, py]) => {
-      const { origin, direction } = ray(this.#camera, width, height, px, py);
-      // Where the ray meets the height looked at; a corner above the horizon shows as far as the view reaches.
-      const down = direction[2] < -0.05 ? (z - origin[2]) / direction[2] : reach;
-      const far = Math.min(down, reach);
-      const [atX, atY] = [origin[0] + direction[0] * far, origin[1] + direction[1] * far];
-      return Number.isFinite(atX + atY) ? [atX, atY] : [x, y];
-    });
+    return groundSeen(this.#camera, this.canvas.width, this.canvas.height);
   }
 
   /** The whole map from above, `size` by `size` pixels (see `onPicture`); null while nothing is drawn. */
@@ -515,13 +509,7 @@ export class MapView {
   }
 
   #fit(): void {
-    const { canvas } = this;
-    const scale = window.devicePixelRatio || 1;
-    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
-    if (canvas.width === width && canvas.height === height) return;
-    canvas.width = width;
-    canvas.height = height;
+    if (!fitToScreen(this.canvas)) return;
     this.#host.moved();
     // At once: another size has emptied the canvas.
     this.#draw(performance.now());

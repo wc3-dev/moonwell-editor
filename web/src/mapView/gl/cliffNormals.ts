@@ -67,6 +67,36 @@ function shapeOf(
   return shape;
 }
 
+/** The normals that all cliffs have at each place on a tile's edge, added up. */
+class EdgeSums {
+  /** Where a place's three numbers are among the sums. */
+  readonly #places = new Map<number, number>();
+  readonly #sums: number[] = [];
+
+  /** Adds the normal that is at `at` in a list to those of a place. Gives which place it is. */
+  add(x: number, y: number, z: number, normals: Float32Array, at: number): number {
+    const flat = Math.round(x) * 131072 + Math.round(y);
+    const key = flat * 8192 + Math.round(z) + 4096;
+    let place = this.#places.get(key);
+    if (place === undefined) {
+      place = this.#sums.length;
+      this.#sums.push(0, 0, 0);
+      this.#places.set(key, place);
+    }
+    for (let axis = 0; axis < 3; axis++) {
+      this.#sums[place + axis] = (this.#sums[place + axis] ?? 0) + (normals[at + axis] ?? 0);
+    }
+    return place;
+  }
+
+  write(place: number, into: Float32Array, at: number): void {
+    for (let axis = 0; axis < 3; axis++) into[at + axis] = this.#sums[place + axis] ?? 0;
+  }
+}
+
+/** A geoset's normals, and the place that each of its copies' vertices on an edge is at, to be written once every cliff is added. */
+type Taking = { out: Float32Array; places: Int32Array; edges: Shape["edges"]; size: number };
+
 /**
  * Each geoset's normals, turned as its copies are: three numbers a vertex, one of the copies that count after another.
  * @param falls How the ground falls at each corner (`slopes`).
@@ -76,18 +106,23 @@ export function cliffNormals(
   { columns, rows, left, bottom }: Pick<Terrain, "columns" | "rows" | "left" | "bottom">,
   falls: Float32Array,
 ): Float32Array[][] {
-  // The sum of the normals at each place on a tile's edge, three numbers each, and which of them each vertex there takes.
-  const places = new Map<number, number>();
-  const sums: number[] = [];
-  const taking: { out: Float32Array; takes: Int32Array; edges: Shape["edges"]; size: number }[] =
-    [];
-  const all = cliffs.map((cliff) => {
-    const { instances, copies, geosets } = cliff;
-    return geosets.map((geoset) => {
+  // Writes the ground's normal at a corner of the grid, kept to the map.
+  const writeGround = (column: number, row: number, into: Float32Array, at: number): void => {
+    const across = Math.min(Math.max(column, 0), columns - 1);
+    const up = Math.min(Math.max(row, 0), rows - 1);
+    const from = (up * columns + across) * 2;
+    into[at] = (falls[from] ?? 0) / (tileSize * 2);
+    into[at + 1] = (falls[from + 1] ?? 0) / (tileSize * 2);
+    into[at + 2] = 1;
+  };
+  const sums = new EdgeSums();
+  const taking = cliffs.map((cliff) =>
+    cliff.geosets.map((geoset): Taking => {
+      const { instances, copies } = cliff;
       const { normals, corners, edges } = shapeOf(cliff, geoset);
       const size = normals.length;
       const out = new Float32Array(copies.length * size);
-      const takes = new Int32Array(copies.length * edges.length);
+      const places = new Int32Array(copies.length * edges.length);
       for (const [nth, copy] of copies.entries()) {
         const own = nth * size;
         const x = (instances[copy * instanceFloats + 12] ?? 0) - left;
@@ -96,39 +131,24 @@ export function cliffNormals(
         out.set(normals, own);
         const [column, row] = [Math.round(x / tileSize), Math.round(y / tileSize)];
         for (const corner of corners) {
-          const across = Math.min(Math.max(column + corner.column, 0), columns - 1);
-          const up = Math.min(Math.max(row + corner.row, 0), rows - 1);
-          const from = (up * columns + across) * 2;
-          const at = own + corner.vertex * 3;
-          out[at] = (falls[from] ?? 0) / (tileSize * 2);
-          out[at + 1] = (falls[from + 1] ?? 0) / (tileSize * 2);
-          out[at + 2] = 1;
+          writeGround(column + corner.column, row + corner.row, out, own + corner.vertex * 3);
         }
         for (const [index, edge] of edges.entries()) {
-          const flat = Math.round(x + edge.x) * 131072 + Math.round(y + edge.y);
-          const place = flat * 8192 + Math.round(z + edge.z) + 4096;
-          let sum = places.get(place);
-          if (sum === undefined) {
-            sum = sums.length;
-            sums.push(0, 0, 0);
-            places.set(place, sum);
-          }
-          takes[nth * edges.length + index] = sum;
-          for (let axis = 0; axis < 3; axis++) {
-            sums[sum + axis] = (sums[sum + axis] ?? 0) + (normals[edge.vertex * 3 + axis] ?? 0);
-          }
+          const at = nth * edges.length + index;
+          places[at] = sums.add(x + edge.x, y + edge.y, z + edge.z, normals, edge.vertex * 3);
         }
       }
-      taking.push({ out, takes, edges, size });
+      return { out, places, edges, size };
+    }),
+  );
+  return taking.map((geosets) =>
+    geosets.map(({ out, places, edges, size }) => {
+      for (const [index, place] of places.entries()) {
+        const edge = index % edges.length;
+        const copy = (index - edge) / edges.length;
+        sums.write(place, out, copy * size + (edges[edge]?.vertex ?? 0) * 3);
+      }
       return out;
-    });
-  });
-  for (const { out, takes, edges, size } of taking) {
-    for (const [index, sum] of takes.entries()) {
-      const edge = index % edges.length;
-      const at = ((index - edge) / edges.length) * size + (edges[edge]?.vertex ?? 0) * 3;
-      for (let axis = 0; axis < 3; axis++) out[at + axis] = sums[sum + axis] ?? 0;
-    }
-  }
-  return all;
+    }),
+  );
 }

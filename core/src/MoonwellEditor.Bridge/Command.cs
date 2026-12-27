@@ -69,11 +69,7 @@ public sealed class Command
     /// <summary>A command with arguments that answers <c>null</c>.</summary>
     public static Command Do<TArgs>(string name, Action<TArgs> run)
         where TArgs : notnull =>
-        new(name, typeof(TArgs), null, args =>
-        {
-            run((TArgs)args);
-            return null;
-        });
+        new(name, typeof(TArgs), null, WithoutAnswer(run));
 
     /// <summary>A command with no arguments that answers <c>null</c>.</summary>
     public static Command Do(string name, Action run) => Do<NoArgs>(name, _ => run());
@@ -84,11 +80,7 @@ public sealed class Command
     /// </summary>
     public static Command Tell<TArgs>(string name, Action<TArgs> run)
         where TArgs : notnull =>
-        new(name, typeof(TArgs), null, args =>
-        {
-            run((TArgs)args);
-            return null;
-        }) { Told = true };
+        new(name, typeof(TArgs), null, WithoutAnswer(run)) { Told = true };
 
     /// <summary>Reads the arguments into their record and runs the command.</summary>
     /// <exception cref="JsonException">The arguments are not what the record takes.</exception>
@@ -105,6 +97,12 @@ public sealed class Command
         RefuseNullItems(value);
         return _run(value);
     }
+
+    private static Func<object, object?> WithoutAnswer<TArgs>(Action<TArgs> run) => args =>
+    {
+        run((TArgs)args);
+        return null;
+    };
 
     private static void RefuseNullItems(object args)
     {

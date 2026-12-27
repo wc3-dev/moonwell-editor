@@ -2,7 +2,7 @@
 /** An object's fields by category, each of which opens and closes. */
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
-import { Menu, t, tCount } from "../controls/index.ts";
+import { PopMenu, t, tCount } from "../controls/index.ts";
 import ChangeMarks from "./ChangeMarks.svelte";
 import FieldRow from "./FieldRow.svelte";
 import LevelGrid from "./LevelGrid.svelte";
@@ -82,8 +82,4 @@ const names = $derived.by(() => {
   <ChangeMarks {panel} />
 </div>
 
-{#if panel.menu}
-  {#key panel.menu}
-    <Menu label={t("fields.menu")} {...panel.menu} onclose={() => (panel.menu = null)} />
-  {/key}
-{/if}
+<PopMenu label={t("fields.menu")} bind:menu={panel.menu} />

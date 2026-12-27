@@ -31,6 +31,18 @@ Each folder in `src/` is a module. What another module may use of it is what its
 `src/modules.test.ts` has the same list, and fails on any other import. `src/editor.ts` is the one file that uses everything:
 it lists the subjects, and hands the shell its console. `src/main.ts` picks the connection and starts it.
 
+The modules of the pages are laid out alike, as far as each has these parts:
+
+- **`index.ts`** puts the `Subject` together and nothing else.
+- **`editor.svelte.ts`** has the page without its markup. What it does is in parts of one thing each, which are made with the
+  editor and stand in a property of it: `editor.items`, `editor.functions`.
+- **`here.svelte.ts`** has what the page keeps of the map that is open, such as what is chosen. Another map gets a new one.
+- **`commands.ts`** lists the commands, and **`menus.ts`** what a right click offers.
+
+What two pages need is in `controls`: the question whether to go on (`Confirm`), the box for a path where the core has no window
+to ask in (`PathDialog`), the menu of a right click (`PopMenu`), the box of a new name (`RenameInput`) and of a filter
+(`FilterBox`), and what a refusal says in the status bar (`sayWhy`, `tried`).
+
 ## Subjects and the shell
 
 The shell is everything around the pages: the top bar with the menus and the switch between the pages, where the areas are and
@@ -174,16 +186,19 @@ The connection is handed to the page: WebView2 in the app, a WebSocket to the co
 - **It lives as long as the page does.** `attach` puts its canvas in an element, and it draws only while it is in one. What it
   has loaded stays, so coming back from another page shows the map at once.
 
-`gl/renderer.ts` says what is drawn in which order; each layer has a file with its shaders. All of it goes into
-`gl/target.ts`, which has four samples a pixel and shows on the canvas when the frame is done. Classic (`sd`) blends the
-textures' colours as they are. Reforged and Definitive Edition light and blend in linear colour (`gl/canvas.ts`), and there
-each solid surface gives the way it faces beside its colour, for the dark where surfaces meet. How the game draws was measured
-in its own pictures: the comments say in which version, and which numbers are read from its files.
+`gl/renderer.ts` says what is drawn in which order; each layer has a file with its shaders. `gl/layerTextures.ts` loads the
+textures that the layers wait for. A program's uniforms are a list of names beside its shaders, and `uniformsOf` finds them
+(`gl/uniforms.ts`), so a name that is not in the list does not compile. All of it goes into `gl/target.ts`, which has four samples
+a pixel and shows on the canvas when the frame is done. Classic (`sd`) blends the textures' colours as they are. Reforged and
+Definitive Edition light and blend in linear colour (`gl/canvas.ts`), and there each solid surface gives the way it faces beside
+its colour, for the dark where surfaces meet. How the game draws was measured in its own pictures: the comments say in which
+version, and which numbers are read from its files.
 
-What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where
-its bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies
-of it, with `modelStore.ts` for what is on the card, `modelPass.ts` for the geosets, `castPass.ts` for their shadows and
-`particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says where each one is.
+What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where its
+bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
+with `modelStore.ts` for what is on the card, `dressed.ts` for the textures of its layers, `modelPass.ts` for the geosets,
+`castPass.ts` for their shadows and `particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says
+where each one is.
 
 The light is that of an hour, which the page says (`MapView.light`), noon until then. Another one is only other numbers and, in
 Reforged and Definitive Edition, another environment map, so no model or ground is loaded again (`gl/lights.ts`). Before dawn and
@@ -191,9 +206,9 @@ dusk the day's map and the night's go over into each other, as in the game: `Mix
 map is always taken at noon: the minimap must not get dark with the hour.
 
 What has no model of its own has World Editor's, and the core says which: a start location its ring, a random type its question
-mark, and a type that is not there a checkered box. A thing that shows nothing here (most fires and smokes are only particles)
-has that box over it, see-through, to be seen and picked by (`helperOf` in `gl/batches.ts`). Around what is chosen lies the
-game's selection circle (`gl/circles.ts`), as large as the thing's type says, or as its model is where the type says nothing. HD's
+mark, and a type that is not there a checkered box. A thing that shows nothing here (most fires and smokes are only particles) has
+that box over it, see-through, to be seen and picked by (`helperOf` in `gl/batches.ts`). Around what is chosen lies the game's
+selection circle (`gl/chosenCircles.ts`), as large as the thing's type says, or as its model is where the type says nothing. HD's
 and Definitive Edition's are at least as large as Classic's then (`gl/classicReach.ts`): many of their trees are narrower.
 
 A region is painted on the ground, the cliffs and the water (`gl/regions.ts`): see-through in its colour, with a border half a cell
@@ -290,6 +305,9 @@ thing (`Kit` is what they share):
   grid, and the hour it is lit at, which is noon whenever the editor starts.
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
+- **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
+  it was hidden. While another page has the user point at something, that page gets it.
+- **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before a save.
 - **The map's item tables and random groups** (`Tables`) are in the contents too, where new ones are made, and their values in the
   inspector. They are on no place of the map, so they are only chosen while nothing on it is.
 - **The map's lights** are the Light tool's (`light/`). What it works on is no place of the map but an hour, so its lines are on the
@@ -315,8 +333,9 @@ thing (`Kit` is what they share):
 
 ## The sound page
 
-`SoundEditor` (`sounds/editor.svelte.ts`) is what the page shows and does. The contents have the map's sounds and its music, and the
-stage the files that can become one, by their folders: the game's sounds, its music, or the map's own files.
+`SoundEditor` (`sounds/editor.svelte.ts`) is what the page shows and does, with `SoundFiles` for the files and `Playing` for what
+plays. The contents have the map's sounds and its music, and the stage the files that can become one, by their folders: the game's
+sounds, its music, or the map's own files.
 
 - **There is one selection**: some of the map's sounds, or some files. A sound that is chosen has its file shown on the stage, and
   the inspector then has the sound's values. "Use as sound" takes the files chosen, or those of the sounds chosen.
@@ -330,8 +349,10 @@ stage the files that can become one, by their folders: the game's sounds, its mu
 
 ## The trigger page
 
-`TriggerEditor` (`triggers/editor.svelte.ts`) is what the page shows and does. The core sends each card with its sentences
-written and its names looked up, and what a parameter can be set to, so the page has no rule about functions of its own.
+`TriggerEditor` (`triggers/editor.svelte.ts`) is what the page shows. What is done with the items of the tree is in `ItemActions`,
+with the functions of a trigger in `FunctionActions`, and with the places of the cards in `CardPlaces`. The core sends each card
+with its sentences written and its names looked up, and what a parameter can be set to, so the page has no rule about functions of
+its own.
 
 - **One thing is selected**, in the tree and on the grid. `zone` says where the user is: the selection shows strong there and
   faint on the other side, and the keys act there.
@@ -362,8 +383,9 @@ written and its names looked up, and what a parameter can be set to, so the page
 
 ## The files' page
 
-World Editor's Asset Manager: the files that the map has besides its own. `FilesEditor` has the state of the whole page, and
-`table.ts` works out the folders and the rows.
+World Editor's Asset Manager: the files that the map has besides its own. `FilesEditor` puts its parts together: what the table
+shows and what is chosen in it (`FilesTable`), the dialogs (`Questions`), what comes in (`Importing`) and what gets another path
+(`Moving`). `table.ts` works out the folders and the rows.
 
 - **A folder is one of the files' names,** as object data have them. What a file is for (a graphics mode, teenagers, a language) is a
   folder in the map too, and shows as a column.
@@ -380,17 +402,18 @@ World Editor's Asset Manager: the files that the map has besides its own. `Files
 
 ## The AI page
 
-`AiEditor` (`ai/editor.svelte.ts`) is what the page shows and does: the AIs in the open map and those of files beside it, the part
-of one that is picked, and the lines selected in it. `here` keeps what is picked, and starts anew with another map.
+`AiEditor` (`ai/editor.svelte.ts`) is what the page shows: the AIs in the open map and those of files beside it, and the part of
+one that is picked. What is done with whole AIs and their files is in `AiFiles`, with the lines of a list in `Lines`, and with the
+condition that shows in `Condition`.
 
 - **Every list is one table** (`LinesTable.svelte`): `rows.ts` says what stands in it, and the inspector (`LineValues.svelte`) has the
   values of the line selected. While no wave is selected, it has how the attacks go as a whole.
-- **The shelf is there for a list only** (`Page.shelf`), and has what the list can have one more of. Before something is typed that is
-  what the AI's race has, which the core says (`ai.types`).
-- **Conditions show and take their parameters as triggers do** (`functions`): those with a name, and the custom one that a line can have.
-  `asked` is the one that shows. A click on a word opens its parameter, and Esc goes back out of it.
+- **The shelf is there for a list only** (`Page.shelf`; `shelfButtons.ts`), and has what the list can have one more of. Before
+  something is typed that is what the AI's race has, which the core says (`ai.types`).
+- **Conditions show and take their parameters as triggers do** (`functions`): those with a name, and the custom one that a line
+  can have. `Condition.asked` is the one that shows. A click on a word opens its parameter, and Esc goes back out of it.
 - **A new AI is in the map,** and so is what is added to it from a file. "General" says what the script of one is, and what starts it.
-- **The list of AIs is asked for again** when a file is opened or closed too, which is no change of the map (`#opened`).
+- **The list of AIs is asked for again** when a file is opened or closed too, which is no change of the map (`AiFiles.opened`).
 
 ## The script editor
 
@@ -424,8 +447,8 @@ A box keeps what is typed into it in a `Draft` until it is sent, and registers i
 another map, going to another page, a press on the map and choosing another thing call `sendTyped` first, so nothing typed is
 lost, or goes to what is chosen next. The arrows beside a number leave the focus where it is, so a `NumberBox` that they changed
 sends once anything else is pressed. An editor of code registers itself with `typedText`, which also sends when it is left, and
-the box of a new name in a tree with `renameBox`. What a box sends has to reach the core at once, with nothing awaited before it:
-the save is sent right after.
+the box of a new name in a tree with `renameBox` (`RenameInput`). What a box sends has to reach the core at once, with nothing
+awaited before it: the save is sent right after.
 
 A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
 the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.

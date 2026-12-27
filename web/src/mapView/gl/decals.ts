@@ -17,6 +17,7 @@ import {
   vertexLightGlsl,
 } from "./lighting.ts";
 import { program, shaders } from "./program.ts";
+import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 import { setWaterColor, waterColorGlsl, waterColorUniforms } from "./water.ts";
 
 const { tileSize, drawn, wet } = groundRules;
@@ -193,11 +194,28 @@ const heightsUnit = 3;
 const slopesUnit = 4;
 const surfaceUnit = 5;
 
+/** The uniforms of its program. */
+const decalUniforms = [
+  "viewProjection",
+  "heights",
+  "slopes",
+  "surface",
+  "onWater",
+  "strength",
+  ...waterColorUniforms,
+  "origin",
+  "mapped",
+  "picture",
+  "bumps",
+  "gloss",
+  ...lightingUniforms,
+] as const;
+
 type Laid = { picture: string; vao: WebGLVertexArrayObject; buffer: WebGLBuffer; count: number };
 
 export class DecalLayer {
   private readonly program: WebGLProgram;
-  private readonly uniforms: Record<string, WebGLUniformLocation | null>;
+  private readonly uniforms: UniformsIn<typeof decalUniforms>;
   private laid: Laid[] = [];
   /** The pictures loaded, by path: they stay when others are laid. */
   private readonly loaded = new Map<string, Partial<Record<DecalKind, WebGLTexture>>>();
@@ -213,21 +231,7 @@ export class DecalLayer {
     private readonly water: WaterLook | null = null,
   ) {
     this.program = program(gl, sources);
-    this.uniforms = Object.fromEntries(
-      [
-        "viewProjection",
-        "heights",
-        "slopes",
-        "surface",
-        "onWater",
-        "strength",
-        ...waterColorUniforms,
-        "origin",
-        "mapped",
-        ...Object.keys(units),
-        ...lightingUniforms,
-      ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
-    );
+    this.uniforms = uniformsOf(gl, this.program, decalUniforms);
   }
 
   /** Lays pictures in place of those it laid before. */
@@ -265,18 +269,21 @@ export class DecalLayer {
     if (this.laid.length === 0) return;
     const { terrain, textures: land } = this.land;
     gl.useProgram(this.program);
-    gl.uniformMatrix4fv(uniforms.viewProjection ?? null, false, viewProjection);
-    gl.uniform2f(uniforms.origin ?? null, terrain.left, terrain.bottom);
+    gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
+    gl.uniform2f(uniforms.origin, terrain.left, terrain.bottom);
     setLighting(gl, uniforms, light);
-    const bind = (name: string, unit: number, texture: WebGLTexture | null) => {
-      gl.uniform1i(uniforms[name] ?? null, unit);
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
+    const bind = (
+      name: (typeof decalUniforms)[number],
+      unit: number,
+      texture: WebGLTexture | null,
+    ) => {
+      gl.uniform1i(uniforms[name], unit);
+      bindTexture(gl, unit, texture);
     };
     bind("heights", heightsUnit, land.heights);
     bind("slopes", slopesUnit, land.slopes);
-    gl.uniform1i(uniforms.onWater ?? null, this.water ? 1 : 0);
-    gl.uniform1f(uniforms.strength ?? null, this.strength);
+    gl.uniform1i(uniforms.onWater, this.water ? 1 : 0);
+    gl.uniform1f(uniforms.strength, this.strength);
     if (this.water) {
       bind("surface", surfaceUnit, land.surface);
       setWaterColor(gl, uniforms, this.water);
@@ -294,7 +301,7 @@ export class DecalLayer {
       bind("picture", units.picture, textures.picture);
       bind("bumps", units.bumps, bumps);
       bind("gloss", units.gloss, gloss);
-      gl.uniform1i(uniforms.mapped ?? null, bumps && gloss ? 1 : 0);
+      gl.uniform1i(uniforms.mapped, bumps && gloss ? 1 : 0);
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, count);
     }

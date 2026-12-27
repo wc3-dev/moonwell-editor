@@ -1,6 +1,6 @@
 <script lang="ts">
 /** The stage of the AI editor: the part of the AI that is picked, as a form or as a list. */
-import { Menu, TextButton, t } from "../controls/index.ts";
+import { PopMenu, TextButton, t } from "../controls/index.ts";
 import AddToMap from "./AddToMap.svelte";
 import ChangeRace from "./ChangeRace.svelte";
 import CloseFile from "./CloseFile.svelte";
@@ -23,9 +23,9 @@ const title = $derived(group?.name ?? sectionNames[here.section]);
     <p class="m-0 text-muted">{t("ai.empty")}</p>
     <div class="flex flex-wrap gap-1">
       {#each races as race (race)}
-        <TextButton onclick={() => editor.create(race)}>{t("ai.newOf", { race: raceNames[race] })}</TextButton>
+        <TextButton onclick={() => editor.files.create(race)}>{t("ai.newOf", { race: raceNames[race] })}</TextButton>
       {/each}
-      <TextButton onclick={editor.open}>{t("ai.open")}</TextButton>
+      <TextButton onclick={editor.files.open}>{t("ai.open")}</TextButton>
     </div>
   </div>
 {:else if editor.problem}
@@ -40,7 +40,7 @@ const title = $derived(group?.name ?? sectionNames[here.section]);
     {#if ai.entry.problem}
       <div class="flex items-center gap-2 border-b border-line-faint px-3 py-1">
         <p class="m-0 min-w-0 flex-1 text-muted">{ai.entry.problem}</p>
-        <TextButton onclick={editor.copy}>{t("ai.copy")}</TextButton>
+        <TextButton onclick={editor.files.copy}>{t("ai.copy")}</TextButton>
       </div>
     {/if}
     {#key `${ai.entry.id} ${here.section} ${group?.id ?? ""}`}
@@ -57,11 +57,7 @@ const title = $derived(group?.name ?? sectionNames[here.section]);
   </section>
 {/if}
 
-{#if here.menu}
-  {#key here.menu}
-    <Menu label={t("ai.menu")} {...here.menu} onclose={() => (here.menu = null)} />
-  {/key}
-{/if}
+<PopMenu label={t("ai.menu")} bind:menu={here.menu} />
 {#if here.deleting}<DeleteConditions {editor} />{/if}
 {#if here.race}<ChangeRace {editor} race={here.race} />{/if}
 {#if here.closing}<CloseFile {editor} entry={here.closing} />{/if}

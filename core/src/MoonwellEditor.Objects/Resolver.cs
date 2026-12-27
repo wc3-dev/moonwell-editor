@@ -59,68 +59,20 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     /// </summary>
     public ObjectView View(string id, StandardObject? standard, MapObject? map, string? readOnly)
     {
-        var custom = map is { Custom: true };
-        if (standard != null)
-        {
-            standard = _data.ByOwnId(standard, id);
-        }
-
-        var name = Name(standard, map, id);
-        var levels = Levels(standard, map);
-        var fields = new List<FieldView>();
-        if (standard != null)
-        {
-            foreach (var field in _data.Fields)
-            {
-                if (!_data.Applies(field, standard))
-                {
-                    continue;
-                }
-
-                if (!field.PerLevel)
-                {
-                    fields.Add(Field(field, 0, standard, map));
-                    continue;
-                }
-
-                for (var level = 1; level <= levels; level++)
-                {
-                    fields.Add(Field(field, level, standard, map));
-                }
-            }
-        }
-
-        var chain = new List<ChainLink> { new(KindName(kind), "") };
-        if (standard is { Hero: true } && kind == ObjectKind.Unit)
-        {
-            chain.Add(new ChainLink("Hero", ""));
-        }
-        else if (standard is { Building: true } && kind == ObjectKind.Unit)
-        {
-            chain.Add(new ChainLink("Building", ""));
-        }
-
-        if (custom)
-        {
-            var baseName = standard == null || standard.Name.Length == 0 ? map!.BaseId : standard.Name;
-            chain.Add(new ChainLink(baseName, map!.BaseId));
-        }
-
-        chain.Add(new ChainLink(name, id));
-        if (kind == ObjectKind.Upgrade)
-        {
-            fields = WithEffects(fields);
-        }
-
+        var own = standard == null ? null : _data.ByOwnId(standard, id);
+        var baseId = map is { Custom: true } ? map.BaseId : null;
+        var name = Name(own, map, id);
+        var levels = Levels(own, map);
+        List<FieldView> fields = own == null ? [] : [.. Fields(own, map, levels)];
         return new ObjectView(
             kind,
             id,
-            custom ? map!.BaseId : null,
+            baseId,
             name,
-            chain,
+            [.. Chain(id, name, baseId, own)],
             levels,
             readOnly,
-            fields);
+            kind == ObjectKind.Upgrade ? WithEffects(fields) : fields);
     }
 
     /// <summary>
@@ -145,8 +97,39 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
         var levels = Levels(own, map);
         return from field in _lists
                where _data.Applies(field, own)
-               from level in field.PerLevel ? Enumerable.Range(1, levels) : [0]
+               from level in LevelsOf(field, levels)
                select (field.Label, field.ListOf!.Value, MapValue(field, level, map) ?? StandardValue(field, level, own));
+    }
+
+    // The fields an object has, each at each of its levels.
+    private IEnumerable<FieldView> Fields(StandardObject standard, MapObject? map, int levels) =>
+        from field in _data.Fields
+        where _data.Applies(field, standard)
+        from level in LevelsOf(field, levels)
+        select Field(field, level, standard, map);
+
+    // The levels a field has a value for: 0 for the one value of a field that is the same at every level.
+    private static IEnumerable<int> LevelsOf(FieldInfo field, int levels) => field.PerLevel ? Enumerable.Range(1, levels) : [0];
+
+    // What an object is, from its kind to itself.
+    private IEnumerable<ChainLink> Chain(string id, string name, string? baseId, StandardObject? standard)
+    {
+        yield return new ChainLink(KindName(kind), "");
+        if (kind == ObjectKind.Unit && standard is { Hero: true })
+        {
+            yield return new ChainLink("Hero", "");
+        }
+        else if (kind == ObjectKind.Unit && standard is { Building: true })
+        {
+            yield return new ChainLink("Building", "");
+        }
+
+        if (baseId != null)
+        {
+            yield return new ChainLink(standard is { Name.Length: > 0 } ? standard.Name : baseId, baseId);
+        }
+
+        yield return new ChainLink(name, id);
     }
 
     /// <summary>

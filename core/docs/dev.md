@@ -62,7 +62,7 @@ locks, and the page no queue.
   there is a page, or without one (`SettingsRules`).
 - **People and other editors change the files too.** Every change on disk is told (`settings.changed`), the page's own writes
   included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it.
-- **`state.json` is the editor's own.** The page keeps one value of it at a time (`settings.keep`). The core reads the file
+- **`state.json` is the editor's own** (`EditorState`). The page keeps one value of it at a time (`settings.keep`). The core reads the file
   again before each change, so two editors keep each other's values.
 
 The folder's formats are public: keys are added, never renamed or taken away.
@@ -383,7 +383,8 @@ in the development host, the page sends a path, and a map that is there already 
 
 World Editor makes what is placed on a map in its script, so a save that changed the placed things writes those parts of the
 script again. That includes the units' own values that the script has, such as a team colour. A part of the map that puts one of
-`PlacedScript.SourceFiles` into a save has to do nothing more: `TriggersPart` comes after it and sees the change.
+`PlacedScript.SourceFiles` into a save has to do nothing more: `TriggersPart` comes after it and sees the change. Its `SavedScript`
+knows from one save to the next what the script has, and `PlacedScript.Write` makes the new one from it (`ScriptSave`).
 
 `PlacedPart.All` lists the parts: random groups, item tables, sounds and music, units and items, destructables, regions,
 cameras, camera bounds, start locations, and the lights and the tileset's sounds. Each says which files it is made from, writes
@@ -395,7 +396,7 @@ itself, and finds itself in a script.
 - The rest of the script stays byte for byte, each line with the end it has (`LineEnds`).
 - A name that something in the script still uses is never taken away: the part stays as it was then, and the save says which name
   it is.
-- **What stays behind the map's files is remembered** (`TriggersPart.Behind`): each part, and the triggers, with what the script has
+- **What stays behind the map's files is remembered** (`SavedScript`): each part, and the triggers, with what the script has
   them from. So a later save can write it once it fits, and says again why it is left out until then. Of the triggers that is
   still known after the map was opened again (`KeptTriggers`, below). Of a part it is not: one left behind then stays so until
   World Editor saves the map.
@@ -428,7 +429,7 @@ saved all the same. Two more kinds of code stay out:
   script's triggers are not in the trigger files from before. When those files could not be written either, the script is older
   than they are and the names may have changed since, so only the number of triggers counts.
 
-A folder's save that fails can leave the script ahead of its files. `TriggersPart` keeps the script and what it was made from as
+A folder's save that fails can leave the script ahead of its files. `SavedScript` keeps the script and what it was made from as
 they were before that save, and the next one starts from those, as if none had failed.
 
 ## The triggers

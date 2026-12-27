@@ -1,0 +1,147 @@
+import {
+  type AiEntryView,
+  type AiRace,
+  FromMap,
+  type ImportUses,
+  isRefusal,
+  part,
+} from "../bridge/index.ts";
+import { type Shell, sayWhy, sendTyped, t, tried } from "../controls/index.ts";
+import type { AiEditor } from "./editor.svelte.ts";
+
+const messages = part("ai");
+const files = part("imports");
+
+/** The files that the AIs are in: opening and closing them, putting them into the map and taking them from it, and their scripts. */
+export class AiFiles {
+  readonly #editor: AiEditor;
+  readonly #shell: Shell;
+  readonly #uses: FromMap<{ paths: string[] }, ImportUses[]>;
+  /** Goes up as a file is opened or closed, which is no change of the map. */
+  #opened = $state(0);
+
+  constructor(editor: AiEditor, shell: Shell) {
+    this.#editor = editor;
+    this.#shell = shell;
+    this.#uses = new FromMap(shell, ["imports", "triggers"], files.uses);
+  }
+
+  /** Another number each time a file was opened or closed. */
+  get opened(): number {
+    return this.#opened;
+  }
+
+  readonly open = (): Promise<boolean> => this.#opens(messages.open({}));
+
+  /** Makes a new AI in the map. */
+  readonly create = (race: AiRace): Promise<boolean> => this.#opens(messages.create({ race }));
+
+  /** Whether the AI is in a file beside the map, which can be put into it. */
+  get canAdd(): boolean {
+    const { entry } = this.#editor;
+    return entry !== null && !entry.inMap;
+  }
+
+  /** Puts the AI of a file into the map, and goes on with that one. A file that is there is asked about first. */
+  readonly addToMap = async (entry = this.#editor.entry, replace = false): Promise<void> => {
+    sendTyped();
+    this.#editor.here.adding = null;
+    if (entry && !entry.inMap)
+      await this.#opens(messages.addToMap({ id: entry.id, replace }), entry);
+  };
+
+  /** Gives the AI another path in the map. What starts its script follows. */
+  readonly setPath = (path: string): Promise<boolean> => {
+    const id = this.#editor.entry?.id;
+    return id === undefined ? Promise.resolve(false) : this.#opens(messages.setPath({ id, path }));
+  };
+
+  /** Takes an AI from the map, with its script. One that something starts is asked about first. */
+  readonly removeFromMap = async (entry: AiEntryView, sure = false): Promise<void> => {
+    const { here } = this.#editor;
+    here.removing = null;
+    if (!sure) {
+      const starters = await this.#startersOf(entry.id);
+      if (starters.length > 0) {
+        this.#editor.here.removing = { entry, starters };
+        return;
+      }
+    }
+    await this.#editor.edit(messages.removeFromMap({ id: entry.id }));
+  };
+
+  /** Saves the AI in another file, and goes on with that. */
+  readonly copy = async (): Promise<void> => {
+    const { entry } = this.#editor;
+    sendTyped();
+    if (entry) await this.#opens(messages.copy({ id: entry.id }));
+  };
+
+  /** Goes on with the AI that a message gives. True when there is one. */
+  async #opens(
+    opening: Promise<string | null>,
+    adding: AiEntryView | null = null,
+  ): Promise<boolean> {
+    try {
+      const id = await opening;
+      if (id === null) return false;
+      this.#opened++;
+      await this.#editor.haveEntries();
+      this.#editor.show(this.#editor.here.section, null, id);
+      return true;
+    } catch (error) {
+      if (adding && isRefusal(error, "pathTaken")) this.#editor.here.adding = adding;
+      else sayWhy(this.#shell, error);
+      return false;
+    }
+  }
+
+  /** Closes a file. One with changes that are not saved is asked about first. */
+  readonly close = async (entry: AiEntryView, discard = false): Promise<void> => {
+    this.#editor.here.closing = null;
+    try {
+      await messages.close({ id: entry.id, discard });
+      this.#opened++;
+    } catch (error) {
+      if (isRefusal(error, "aiUnsaved")) this.#editor.here.closing = entry;
+      else sayWhy(this.#shell, error);
+    }
+  };
+
+  // Their scripts.
+
+  /** The names of what starts the AI's script, as triggers do; null until that is there, and outside the map. */
+  get starters(): string[] | null {
+    const script = this.#editor.ai?.script;
+    const uses = script ? this.#uses.get({ paths: [script.path] }) : null;
+    return uses && namesOf(uses);
+  }
+
+  /** What starts the script of an AI in the map; nothing when the core cannot say it, as of one that it cannot read. */
+  async #startersOf(id: string): Promise<string[]> {
+    try {
+      const { script } = await messages.view({ id });
+      return script ? namesOf(await files.uses({ paths: [script.path] })) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Makes the script of the AI anew, whatever is there. */
+  readonly writeScript = (): Promise<boolean> =>
+    this.#editor.change((id) => messages.writeScript({ id }));
+
+  readonly exportScript = async (): Promise<void> => {
+    const { entry } = this.#editor;
+    sendTyped();
+    if (!entry) return;
+    await tried(this.#shell, async () => {
+      const path = await messages.exportScript({ id: entry.id });
+      if (path !== null) this.#shell.say(t("ai.exported", { path }));
+    });
+  };
+}
+
+function namesOf(uses: readonly ImportUses[]): string[] {
+  return [...new Set(uses.flatMap((each) => each.uses).map(({ name, file }) => name || file))];
+}

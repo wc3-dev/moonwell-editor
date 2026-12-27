@@ -1,5 +1,3 @@
-using MoonwellEditor.Files;
-using MoonwellEditor.Files.Game;
 using MoonwellEditor.Session;
 
 namespace MoonwellEditor.Objects;

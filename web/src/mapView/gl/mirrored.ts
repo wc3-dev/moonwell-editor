@@ -4,6 +4,7 @@
  * table (3.0.1), which is not in the game's files; this one follows from the way their shaders mirror the sun (GGX, with
  * Schlick's edges). The usual short formula for it (Karis) gives smooth ground a grey sheen from above the game's has not.
  */
+import { smooth } from "./sampling.ts";
 
 /** How many steps each way the table has. */
 const side = 32;
@@ -60,9 +61,6 @@ export function mirroredTable(gl: WebGL2RenderingContext): WebGLTexture {
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, side, side, 0, gl.RG, gl.FLOAT, shares);
-  for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
-    gl.texParameteri(gl.TEXTURE_2D, filter, gl.LINEAR);
-  for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
-    gl.texParameteri(gl.TEXTURE_2D, wrap, gl.CLAMP_TO_EDGE);
+  smooth(gl);
   return texture;
 }

@@ -16,6 +16,7 @@ import {
   setPosedModel,
 } from "./posed.ts";
 import { program, shaders } from "./program.ts";
+import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 
 /** The alpha from which on a texture that has holes covers, as the models' own shader has it. */
 const covering = 0.75;
@@ -58,9 +59,11 @@ export type Casting = "whole" | "cut";
 
 const sources = { whole: shaders(vertex(false), whole), cut: shaders(vertex(true), holed) };
 
+const castUniforms = [...posedUniforms, "diffuse"] as const;
+
 export class CastPass {
   private readonly programs: Record<Casting, WebGLProgram>;
-  private readonly uniforms: Record<Casting, Record<string, WebGLUniformLocation | null>>;
+  private readonly uniforms: Record<Casting, UniformsIn<typeof castUniforms>>;
   private casting: Casting = "whole";
   private standing: Standing | null = null;
 
@@ -69,11 +72,10 @@ export class CastPass {
       whole: program(gl, sources.whole),
       cut: program(gl, sources.cut),
     };
-    const uniforms = (made: WebGLProgram) =>
-      Object.fromEntries(
-        [...posedUniforms, "diffuse"].map((name) => [name, gl.getUniformLocation(made, name)]),
-      );
-    this.uniforms = { whole: uniforms(this.programs.whole), cut: uniforms(this.programs.cut) };
+    this.uniforms = {
+      whole: uniformsOf(gl, this.programs.whole, castUniforms),
+      cut: uniformsOf(gl, this.programs.cut, castUniforms),
+    };
   }
 
   /** Makes ready to draw one or the other in a frame. */
@@ -82,7 +84,7 @@ export class CastPass {
     this.casting = casting;
     gl.useProgram(this.programs[casting]);
     setPosedFrame(gl, this.uniforms[casting], frame);
-    gl.uniform1i(this.uniforms[casting].diffuse ?? null, modelUnits.diffuse);
+    gl.uniform1i(this.uniforms[casting].diffuse, modelUnits.diffuse);
   }
 
   /** Has the geosets after be drawn for these copies of their model. */
@@ -97,10 +99,9 @@ export class CastPass {
     if (!standing) return;
     const second = layer.coordinates > 0 ? is.second : 0;
     gl.bindVertexArray(vao);
-    gl.uniform4i(uniforms[casting].part ?? null, geoset.look, layer.look, layer.blend, second);
+    gl.uniform4i(uniforms[casting].part, geoset.look, layer.look, layer.blend, second);
     if (casting === "cut") {
-      gl.activeTexture(gl.TEXTURE0 + modelUnits.diffuse);
-      gl.bindTexture(gl.TEXTURE_2D, picture);
+      bindTexture(gl, modelUnits.diffuse, picture);
     }
     if (layer.twoSided || standing.cliff) gl.disable(gl.CULL_FACE);
     else gl.enable(gl.CULL_FACE);

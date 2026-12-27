@@ -31,7 +31,7 @@ import UseList from "./UseList.svelte";
 
 let { editor, shell }: { editor: FilesEditor; shell: Pick<Shell, "keyOf"> } = $props();
 
-const { chosen } = $derived(editor);
+const { chosen } = $derived(editor.table);
 const one = $derived(chosen.length === 1 ? chosen[0] : undefined);
 const found = $derived(one ? editor.usesOf(one) : null);
 const locales = [
@@ -62,7 +62,7 @@ let width = $state(0);
         {one ? fileOf(one.name) : tCount("imports.several", chosen.length)}
       </span>
       <span class="shrink-0 font-mono text-mono text-faint">{sizeText(sizeOf(chosen))}</span>
-      {#if !editor.problem}
+      {#if !editor.table.problem}
         <IconButton
           name={t("imports.remove")}
           title={nameWithKey(shell, t("imports.remove"), "deleteObject")}
@@ -75,41 +75,41 @@ let width = $state(0);
     <!-- The scroll bar has its room always: the model is as wide as the panel. -->
     <div class="min-h-0 flex-1 overflow-auto px-1.5 pb-1.5 [scrollbar-gutter:stable]">
       <div class="flex flex-col gap-2.5" bind:clientWidth={width}>
-        {#if !editor.problem}
+        {#if !editor.table.problem}
           <Section title={t("imports.place")}>
             <Rows>
               {#if one}
                 <TextRow
                   label={t("imports.column.name")}
                   value={fileOf(one.name)}
-                  onset={(name) => editor.setName(one, inFolder(folderOf(one.name), name))}
+                  onset={(name) => editor.moving.setName(one, inFolder(folderOf(one.name), name))}
                 />
               {/if}
               <TextRow
                 label={t("imports.column.folder")}
                 value={folder ?? ""}
                 placeholder={folder === undefined ? t("imports.differ") : ""}
-                onset={(folder) => editor.setPlace(chosen, { folder })}
+                onset={(folder) => editor.moving.setPlace(chosen, { folder })}
               />
               <SelectRow
                 label={t("imports.column.mode")}
                 options={modes}
                 value={mode ?? null}
                 missing={t("imports.differ")}
-                onpick={(mode) => editor.setPlace(chosen, { mode })}
+                onpick={(mode) => editor.moving.setPlace(chosen, { mode })}
               />
               <SelectRow
                 label={t("imports.column.locale")}
                 options={locales}
                 value={locale ?? null}
                 missing={t("imports.differ")}
-                onpick={(locale) => editor.setPlace(chosen, { locale })}
+                onpick={(locale) => editor.moving.setPlace(chosen, { locale })}
               />
               <Row label={t("imports.column.teen")}>
                 <CheckRow
                   name={t("imports.teenOnly")}
                   on={teen ?? null}
-                  onchange={(teen) => editor.setPlace(chosen, { teen })}
+                  onchange={(teen) => editor.moving.setPlace(chosen, { teen })}
                 />
               </Row>
               {#if one}

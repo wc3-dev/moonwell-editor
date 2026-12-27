@@ -109,15 +109,7 @@ internal sealed record TerrainFiles(
             units.UseNewFormat = HasSkins(units.FormatVersion, skins);
         }
 
-        foreach (var unit in units?.Units ?? [])
-        {
-            var owner = UnitOwner.Of(unit) + Lower(info);
-            if (IsNeutral(owner))
-            {
-                UnitOwner.Give(unit, owner);
-            }
-        }
-
+        Renumber(units, info);
         return new TerrainFiles(
             Parse(MapEnvironment.FileName, reader => reader.ReadMapEnvironment()),
             doodads,
@@ -149,6 +141,19 @@ internal sealed record TerrainFiles(
             {
                 unreadable[name] = Texts.Get("terrain.unreadable", ("name", name), ("reason", exception.Message));
                 return null;
+            }
+        }
+    }
+
+    // Gives the neutral players' units the numbers of PlayerRules.
+    private static void Renumber(MapUnits? units, MapInfo? info)
+    {
+        foreach (var unit in units?.Units ?? [])
+        {
+            var owner = UnitOwner.Of(unit) + Lower(info);
+            if (IsNeutral(owner))
+            {
+                UnitOwner.Give(unit, owner);
             }
         }
     }

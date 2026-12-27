@@ -9,6 +9,8 @@ import { facing } from "../model/nodes.ts";
 import type { Terrain } from "../terrain.ts";
 import { copyGlsl, copyUniforms, copyUnits, type Room, setCopies } from "./copies.ts";
 import type { StoredModel } from "./modelStore.ts";
+import { setCorners } from "./tileStrips.ts";
+import { bindTexture, type UniformsIn } from "./uniforms.ts";
 
 const { tileSize } = groundRules;
 
@@ -73,7 +75,7 @@ export const posedUniforms = [
   "part",
   "size",
   "origin",
-];
+] as const;
 
 /**
  * How a vertex of a copy stands, for the shader that draws it and the one that draws its shadow (castPass.ts):
@@ -191,26 +193,22 @@ export type PosedFrame = {
   relief: WebGLTexture;
 };
 
-type Uniforms = Record<string, WebGLUniformLocation | null>;
-
 /** Sets what `posedGlsl` goes by in a frame, on the program in use. */
 export function setPosedFrame(
   gl: WebGL2RenderingContext,
-  uniforms: Uniforms,
+  uniforms: UniformsIn<typeof posedUniforms>,
   { viewProjection, camera, time, terrain, relief }: PosedFrame,
 ): void {
-  gl.uniformMatrix4fv(uniforms.viewProjection ?? null, false, viewProjection);
-  gl.uniformMatrix3fv(uniforms.camera ?? null, false, camera);
-  gl.uniform1f(uniforms.time ?? null, time);
-  gl.uniform2i(uniforms.size ?? null, terrain.columns, terrain.rows);
-  gl.uniform2f(uniforms.origin ?? null, terrain.left, terrain.bottom);
+  gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
+  gl.uniformMatrix3fv(uniforms.camera, false, camera);
+  gl.uniform1f(uniforms.time, time);
+  setCorners(gl, uniforms, terrain);
   for (const name of ["poses", "looks", "relief"] as const) {
-    gl.uniform1i(uniforms[name] ?? null, modelUnits[name]);
+    gl.uniform1i(uniforms[name], modelUnits[name]);
   }
-  gl.uniform1i(uniforms.copies ?? null, copyUnits.copies);
-  gl.uniform1i(uniforms.list ?? null, copyUnits.list);
-  gl.activeTexture(gl.TEXTURE0 + modelUnits.relief);
-  gl.bindTexture(gl.TEXTURE_2D, relief);
+  gl.uniform1i(uniforms.copies, copyUnits.copies);
+  gl.uniform1i(uniforms.list, copyUnits.list);
+  bindTexture(gl, modelUnits.relief, relief);
 }
 
 /** Which copies of a model are drawn, and how. */
@@ -227,7 +225,7 @@ export type Standing = {
 /** Has the program in use draw copies of a model by its animation. */
 export function setPosedModel(
   gl: WebGL2RenderingContext,
-  uniforms: Uniforms,
+  uniforms: UniformsIn<typeof posedUniforms>,
   { stored, copies, room, cliff, strength }: Standing,
 ): void {
   const { model, poses, looks } = stored;
@@ -235,11 +233,9 @@ export function setPosedModel(
   setCopies(gl, uniforms, copies, room);
   const { boneTexels, frames, rate } = animation;
   const few = isSparse(animation) ? 1 : 0;
-  gl.uniform4i(uniforms.model ?? null, poses ? boneTexels : 0, frames, few, cliff ? 1 : 0);
-  gl.uniform2f(uniforms.pace ?? null, rate, strength);
-  gl.activeTexture(gl.TEXTURE0 + modelUnits.looks);
-  gl.bindTexture(gl.TEXTURE_2D, looks);
+  gl.uniform4i(uniforms.model, poses ? boneTexels : 0, frames, few, cliff ? 1 : 0);
+  gl.uniform2f(uniforms.pace, rate, strength);
+  bindTexture(gl, modelUnits.looks, looks);
   if (!poses) return;
-  gl.activeTexture(gl.TEXTURE0 + modelUnits.poses);
-  gl.bindTexture(gl.TEXTURE_2D, poses);
+  bindTexture(gl, modelUnits.poses, poses);
 }

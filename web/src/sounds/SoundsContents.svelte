@@ -6,8 +6,17 @@
 import AudioLines from "@lucide/svelte/icons/audio-lines";
 import Music from "@lucide/svelte/icons/music";
 import type { SoundView } from "../bridge/index.ts";
-import { boxLook, LongList, Menu, type MenuPlace, renameBox, t } from "../controls/index.ts";
+import {
+  boxLook,
+  FilterBox,
+  LongList,
+  Menu,
+  type MenuPlace,
+  renameBox,
+  t,
+} from "../controls/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
+import { soundsMenu } from "./menus.ts";
 
 let { editor }: { editor: SoundEditor } = $props();
 
@@ -55,19 +64,7 @@ function onkeydown(event: KeyboardEvent): void {
 
 <aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("sounds.contents")}>
   <div class="p-[3px]">
-    <input
-      class="w-full px-2 {boxLook()}"
-      placeholder={t("sounds.filter")}
-      aria-label={t("sounds.filter")}
-      spellcheck="false"
-      bind:value={here.filter}
-      onkeydown={(event) => {
-        if (event.key !== "Escape" || !here.filter) return;
-        event.preventDefault();
-        event.stopPropagation();
-        here.filter = "";
-      }}
-    />
+    <FilterBox label={t("sounds.filter")} bind:text={here.filter} />
   </div>
   {#if editor.problem}
     <p class="m-0 px-2.5 pb-1.5 text-warning">{editor.problem}</p>
@@ -106,7 +103,7 @@ function onkeydown(event: KeyboardEvent): void {
           tabindex="-1"
           title={sound.path}
           onclick={(event) => pick(sound, event)}
-          ondblclick={editor.play}
+          ondblclick={editor.playing.play}
           oncontextmenu={(event) => {
             event.preventDefault();
             openMenu(sound, { x: event.clientX, y: event.clientY });
@@ -134,6 +131,6 @@ function onkeydown(event: KeyboardEvent): void {
 
 {#if menu}
   {#key menu}
-    <Menu label={t("sounds.menu")} items={editor.menuOfSounds()} at={menu} onclose={() => (menu = null)} />
+    <Menu label={t("sounds.menu")} items={soundsMenu(editor)} at={menu} onclose={() => (menu = null)} />
   {/key}
 {/if}

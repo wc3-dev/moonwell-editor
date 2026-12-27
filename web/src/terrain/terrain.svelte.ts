@@ -1,23 +1,21 @@
 import { untrack } from "svelte";
 import {
   changedFiles,
-  errorText,
   type GraphicsMode,
   type MapInfo,
-  part,
   readGameFile,
   type ThingKind,
-  toText,
 } from "../bridge/index.ts";
-import { type Shell, t } from "../controls/index.ts";
-import { allLayers, type Layers, MapView, type Mark } from "../mapView/index.ts";
+import { type Shell, sayWhy, t } from "../controls/index.ts";
+import { allLayers, type Layers, MapView } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
 import { around } from "./change.ts";
 import { Chosen } from "./chosen.svelte.ts";
 import { Clip } from "./clip.svelte.ts";
 import { MapContents } from "./contents/contents.svelte.ts";
-import { DrawnMap } from "./drawnMap.svelte.ts";
+import { DrawnMap, type Wanted } from "./drawnMap.svelte.ts";
 import { describe, describeThing } from "./found.ts";
+import { GameMinimap } from "./gameMinimap.ts";
 import { BrushHand } from "./hands/brush.ts";
 import { Gizmo } from "./hands/gizmo.svelte.ts";
 import { GroundHand } from "./hands/ground.ts";
@@ -30,18 +28,16 @@ import { ThingsHand } from "./hands/things.svelte.ts";
 import type { Kit } from "./kit.ts";
 import { LightTool } from "./light/light.svelte.ts";
 import { MarkActions } from "./markActions.ts";
-import { gamePicture } from "./minimap.ts";
 import { Mouse } from "./mouse.svelte.ts";
 import { Offers } from "./offers.svelte.ts";
+import { Picks } from "./picks.ts";
 import { Pointing } from "./pointing.svelte.ts";
 import { Room } from "./room.ts";
 import { Sight } from "./sight.svelte.ts";
-import { type TableKind, type TableMark, Tables } from "./tables.svelte.ts";
+import { type TableKind, Tables } from "./tables.svelte.ts";
 import { ThingActions } from "./thingActions.ts";
 import { type ToolGroup, Tools } from "./tools.svelte.ts";
 import { TypePictures } from "./typePictures.svelte.ts";
-
-const messages = part("terrain");
 
 /** A short message over the map. */
 export type Note = { text: string; warn: boolean };
@@ -70,6 +66,8 @@ export class TerrainEditor implements Kit {
   /** What the map has to pick from. */
   readonly contents = new MapContents(this);
   readonly tables = new Tables(this);
+  readonly picks = new Picks(this);
+  readonly gameMinimap: GameMinimap;
   /** The map's lights. */
   readonly light: LightTool;
   /** The pictures of the types that have no icon. */
@@ -125,6 +123,7 @@ export class TerrainEditor implements Kit {
     this.things = new ThingActions(this, shell.say);
     this.marks = new MarkActions(this);
     this.light = new LightTool(this, shell);
+    this.gameMinimap = new GameMinimap(this, shell);
     const things = new ThingsHand(this);
     const marks = new MarksHand(this);
     const brush = new BrushHand(this);
@@ -160,7 +159,7 @@ export class TerrainEditor implements Kit {
     try {
       return await edit();
     } catch (error) {
-      this.#shell.say(errorText(error), { warn: true });
+      sayWhy(this.#shell, error);
       return undefined;
     }
   };
@@ -256,69 +255,17 @@ export class TerrainEditor implements Kit {
     }
   };
 
-  /** Chooses things picked from a list, with tools that can move them, and shows their kinds when those are hidden. */
-  pickThings(numbers: readonly number[]): void {
-    const { chosen, drawn, pointing, tools } = this;
-    const things = numbers.flatMap((number) => drawn.things.get(number) ?? []);
-    const [first] = things;
-    if (pointing.what) {
-      if (first?.kind === pointing.what) {
-        pointing.take({ what: "thing", number: first.number }, drawn);
-      }
-      return;
-    }
-    if (tools.group !== "place" && tools.group !== "select") this.use("select");
-    this.clip.stop();
-    chosen.area = null;
-    const { kinds } = this.layers;
-    if (things.some(({ kind }) => !kinds.has(kind))) {
-      this.layers = {
-        ...this.layers,
-        kinds: new Set([...kinds, ...things.map(({ kind }) => kind)]),
-      };
-    }
-    chosen.choose(numbers);
-  }
-
-  /** The same for regions. */
-  pickRegions(numbers: readonly number[]): void {
-    const [number] = numbers;
-    if (number === undefined) this.chosen.mark = null;
-    else this.pickMark({ kind: "region", number });
-    if (numbers.length > 1 && !this.pointing.what) this.chosen.chooseRegions(numbers);
-  }
-
-  /** The same for a region or a camera. */
-  pickMark(mark: Mark): void {
-    const { drawn, layers, pointing, tools } = this;
-    if (pointing.what) {
-      if (mark.kind === pointing.what) pointing.take({ what: "mark", mark }, drawn);
-      return;
-    }
-    const group = mark.kind === "region" ? "regions" : "cameras";
-    if (tools.group !== group) this.use(group);
-    if (!layers[group]) this.layers = { ...layers, [group]: true };
-    this.chosen.mark = mark;
-  }
-
   /** Goes to the values of what is chosen, to type others. */
   readonly editValues = (): void => {
     this.asksValues = true;
     this.#shell.unfold("inspector");
   };
 
-  /** Chooses an item table or a random group, whose values show then. */
-  pickTable(table: TableMark): void {
-    this.use("select");
-    this.chosen.choose([]);
-    this.chosen.table = table;
-  }
-
   /** Makes an item table or a random group, and goes to its name. */
   async addTable(kind: TableKind): Promise<void> {
     const number = await this.tables.add(kind);
     if (number === null) return;
-    this.pickTable({ kind, number });
+    this.picks.table({ kind, number });
     this.editValues();
   }
 
@@ -336,43 +283,8 @@ export class TerrainEditor implements Kit {
     else this.things.remove();
   };
 
-  /** Makes the picture that the game shows as the map's minimap from how the map looks now. */
-  readonly makeMinimap = async (): Promise<void> => {
-    const pixels = await this.#minimapPixels();
-    if (pixels !== null && (await this.edit(() => messages.setMinimap({ pixels })))) {
-      this.#shell.say(t("terrain.minimapMade"));
-    }
-  };
-
-  /**
-   * Has the save that comes write such a picture, when the map is another one than it was saved as. A map that this page has
-   * not drawn yet keeps its own, and a save goes on without one that cannot be made.
-   */
-  readonly freshenMinimap = async (): Promise<void> => {
-    const { drawn } = this;
-    if (drawn.scene === null) return;
-    try {
-      if (!(await messages.minimapIsOld())) return;
-      // While another page shows, the map is drawn as it was when this one was left.
-      drawn.show(this.#wanted);
-      await drawn.caughtUp();
-      const pixels = drawn.ready ? await this.#minimapPixels() : null;
-      if (pixels !== null) await messages.keepMinimap({ pixels });
-    } catch {
-      // The save says what is wrong with the map, if anything is.
-    }
-  };
-
-  async #minimapPixels(): Promise<string | null> {
-    const { edges } = this.view;
-    const picture = await this.view.picture(1024);
-    if (!edges || !picture) return null;
-    const playable = this.drawn.scene?.bounds?.playable ?? edges;
-    return toText(gamePicture(picture, edges, playable));
-  }
-
   /** The map to draw as it stands now, and how. */
-  get #wanted() {
+  get wanted(): Wanted | null {
     const { map } = this.#shell;
     const pathing = this.layers.pathing !== "none";
     const { hour } = this.sight;
@@ -414,7 +326,7 @@ export class TerrainEditor implements Kit {
   follow(): void {
     const { chosen, drawn, mouse, view } = this;
     $effect(() => {
-      const wanted = this.#wanted;
+      const { wanted } = this;
       untrack(() => {
         const info = wanted?.map.info ?? null;
         if (info !== this.#map) this.#forget();

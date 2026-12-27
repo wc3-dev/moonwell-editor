@@ -2,6 +2,7 @@
 import {
   type CornerArea,
   groundRules,
+  type MapRect,
   type PlacedThing,
   type RegionMark,
   type Scene,
@@ -101,6 +102,14 @@ function crosses(
   return first <= last;
 }
 
+/** The rectangle between two corners across from each other, whichever of them is the first. */
+export const rectBetween = (x0: number, y0: number, x1: number, y1: number): MapRect => ({
+  left: Math.min(x0, x1),
+  bottom: Math.min(y0, y1),
+  right: Math.max(x0, x1),
+  top: Math.max(y0, y1),
+});
+
 /** The corners between two points of the map, both ends in it, kept to the map. */
 export function areaOf(
   { left, bottom, columns, rows }: Corners,
@@ -111,12 +120,7 @@ export function areaOf(
     Math.min(Math.max(Math.round((value - start) / tileSize), 0), count - 1);
   const [x0, x1] = [near(from[0], left, columns), near(to[0], left, columns)];
   const [y0, y1] = [near(from[1], bottom, rows), near(to[1], bottom, rows)];
-  return {
-    left: Math.min(x0, x1),
-    bottom: Math.min(y0, y1),
-    right: Math.max(x0, x1),
-    top: Math.max(y0, y1),
-  };
+  return rectBetween(x0, y0, x1, y1);
 }
 
 type Sides = [left: number, bottom: number, right: number, top: number];

@@ -4,16 +4,16 @@
  * click chooses it, on a type all of it, with Ctrl beside what is chosen already and with Shift up to it, and a double click
  * takes the view there.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import Plus from "@lucide/svelte/icons/plus";
 import {
-  boxLook,
+  FilterBox,
+  FoldArrow,
+  type Held,
   IconButton,
   LongList,
-  Menu,
-  type MenuItem,
   type MenuPlace,
+  type OpenMenu,
+  PopMenu,
   type Shell,
   t,
 } from "../../controls/index.ts";
@@ -77,7 +77,7 @@ function isChosen(line: Line): boolean {
 let list: LongList<Line> | undefined = $state();
 /** The line picked last, which the arrow keys go on from. */
 let last = $state("");
-let menu = $state.raw<{ items: MenuItem[]; at: MenuPlace } | null>(null);
+let menu = $state.raw<OpenMenu | null>(null);
 
 // What is chosen on the map comes into view, unless it was here that it was chosen.
 $effect(() => {
@@ -105,9 +105,6 @@ $effect(() => {
   contents.asked = null;
 });
 
-/** The keys held in a click. */
-type Held = { ctrlKey?: boolean; shiftKey?: boolean };
-
 /** The things or regions from the line picked last to this one; null when there is no such line of the same sort. */
 function numbersTo(line: Line): number[] | null {
   const [from, to] = [last, line.key].map((of) => lines.findIndex(({ key }) => key === of));
@@ -129,26 +126,26 @@ function pick(line: Line, { ctrlKey, shiftKey }: Held = {}): void {
   list?.focus();
   const through = shiftKey ? numbersTo(line) : null;
   if (through) {
-    if (line.what === "mark") editor.pickRegions(through);
-    else editor.pickThings(through);
+    if (line.what === "mark") editor.picks.regions(through);
+    else editor.picks.things(through);
     return;
   }
   last = line.key;
   if (line.what === "heading") contents.toggle(line);
   else if (line.what === "mark") {
     const { kind, number } = line.mark;
-    if (!ctrlKey || kind !== "region") editor.pickMark(line.mark);
+    if (!ctrlKey || kind !== "region") editor.picks.mark(line.mark);
     else
-      editor.pickRegions(
+      editor.picks.regions(
         toggled(
           chosen.regions.map((region) => region.number),
           [number],
         ),
       );
-  } else if (line.what === "table") editor.pickTable(line.table);
+  } else if (line.what === "table") editor.picks.table(line.table);
   else {
     const all = line.what === "type" ? line.numbers : [line.number];
-    editor.pickThings(ctrlKey ? toggled(chosen.numbers, all) : all);
+    editor.picks.things(ctrlKey ? toggled(chosen.numbers, all) : all);
   }
 }
 
@@ -200,18 +197,7 @@ const place = (x: number, y: number) => `${Math.round(x)}, ${Math.round(y)}`;
 
 <aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("terrain.contents")}>
   <div class="p-[3px]">
-    <input
-      class="w-full px-2 {boxLook()}"
-      placeholder={t("terrain.contentsFilter")}
-      aria-label={t("terrain.contentsFilter")}
-      spellcheck="false"
-      bind:value={contents.filter}
-      onkeydown={(event) => {
-        if (event.key !== "Escape" || !contents.filter) return;
-        event.stopPropagation();
-        contents.filter = "";
-      }}
-    />
+    <FilterBox label={t("terrain.contentsFilter")} bind:text={contents.filter} />
   </div>
   {#if drawn.ready && lines.length === 0}
     <p class="m-0 px-2.5 text-muted">
@@ -248,24 +234,13 @@ const place = (x: number, y: number) => `${Math.round(x)}, ${Math.round(y)}`;
           openMenu(line, { x: event.clientX, y: event.clientY });
         }}
       >
-        {#if "open" in line}
-          <button
-            type="button"
-            class="shrink-0 text-faint hover:text-normal"
-            tabindex="-1"
-            aria-hidden="true"
-            onclick={(event) => {
-              event.stopPropagation();
-              list?.focus();
-              contents.toggle(line);
-            }}
-            ondblclick={(event) => event.stopPropagation()}
-          >
-            {#if line.open}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
-          </button>
-        {:else}
-          <span class="w-[13px] shrink-0"></span>
-        {/if}
+        <FoldArrow
+          open={"open" in line ? line.open : null}
+          onclick={() => {
+            list?.focus();
+            contents.toggle(line);
+          }}
+        />
         {#if line.what === "heading"}
           <span class="truncate {looks[line.of].color ?? ''}">{looks[line.of].name}</span>
           {@const made = makes[line.of]}
@@ -301,8 +276,4 @@ const place = (x: number, y: number) => `${Math.round(x)}, ${Math.round(y)}`;
   </LongList>
 </aside>
 
-{#if menu}
-  {#key menu}
-    <Menu label={t("terrain.group.select")} items={menu.items} at={menu.at} onclose={() => (menu = null)} />
-  {/key}
-{/if}
+<PopMenu label={t("terrain.group.select")} bind:menu />

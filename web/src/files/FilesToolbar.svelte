@@ -6,7 +6,7 @@ import FolderInput from "@lucide/svelte/icons/folder-input";
 import X from "@lucide/svelte/icons/x";
 import type { ImportKind, ImportMode } from "../bridge/index.ts";
 import {
-  boxLook,
+  FilterBox,
   IconButton,
   nameWithKey,
   type Option,
@@ -29,21 +29,21 @@ const actions = $derived([
     id: "importFiles",
     name: t("imports.importFiles"),
     icon: FileInput,
-    off: editor.problem !== "",
-    run: editor.importFiles,
+    off: editor.table.problem !== "",
+    run: editor.importing.files,
   },
   {
     id: "importFolder",
     name: t("imports.importFolder"),
     icon: FolderInput,
-    off: editor.problem !== "",
-    run: editor.importFolder,
+    off: editor.table.problem !== "",
+    run: editor.importing.folder,
   },
   {
     id: "exportFiles",
     name: t("imports.export"),
     icon: FileOutput,
-    off: editor.chosen.length === 0,
+    off: editor.table.chosen.length === 0,
     run: editor.export,
   },
 ]);
@@ -66,12 +66,12 @@ function choices<Value extends string>(
   ];
 }
 
-const files = $derived(editor.files ?? []);
+const files = $derived(editor.table.files ?? []);
 const kinds = $derived(
   choices(
     t("imports.everyKind"),
     files.map(({ kind }) => kind),
-    editor.kind,
+    editor.table.kind,
     (kind) => kindNames[kind],
   ),
 );
@@ -79,7 +79,7 @@ const shownModes = $derived(
   choices(
     t("imports.everyMode"),
     files.map(({ mode }) => mode),
-    editor.mode,
+    editor.table.mode,
     (mode) => modes.find(({ of }) => of === mode)?.name ?? mode,
   ),
 );
@@ -87,7 +87,7 @@ const locales = $derived(
   choices(
     t("imports.everyLocale"),
     files.map(({ locale }) => locale),
-    editor.locale,
+    editor.table.locale,
     (locale) => (locale ? languageName(locale) : t("imports.locale.any")),
   ),
 );
@@ -109,47 +109,41 @@ const locales = $derived(
   {/each}
 </div>
 <div class="ml-auto flex min-w-0 max-w-[620px] flex-1 items-center gap-1">
-  <input
-    class="min-w-16 flex-1 px-2 {boxLook()}"
-    placeholder={t("imports.filterPlaceholder")}
-    aria-label={t("imports.filter")}
-    spellcheck="false"
-    bind:this={editor.filterBox}
-    bind:value={editor.filter}
-    onkeydown={(event) => {
-      if (event.key !== "Escape" || !editor.filter) return;
-      event.stopPropagation();
-      editor.filter = "";
-    }}
+  <FilterBox
+    class="min-w-16 flex-1 px-2"
+    label={t("imports.filterPlaceholder")}
+    name={t("imports.filter")}
+    bind:box={editor.table.filterBox}
+    bind:text={editor.table.filter}
   />
   {#if kinds.length > 0}
     <Select
       label={t("imports.column.kind")}
       options={kinds}
-      value={editor.kind ?? every}
+      value={editor.table.kind ?? every}
       snug
-      onpick={(kind) => (editor.kind = kind === every ? null : (kind as ImportKind))}
+      onpick={(kind) => (editor.table.kind = kind === every ? null : (kind as ImportKind))}
     />
   {/if}
   {#if shownModes.length > 0}
     <Select
       label={t("imports.column.mode")}
       options={shownModes}
-      value={editor.mode ?? every}
+      value={editor.table.mode ?? every}
       snug
-      onpick={(mode) => (editor.mode = mode === every ? null : (mode as ImportMode))}
+      onpick={(mode) => (editor.table.mode = mode === every ? null : (mode as ImportMode))}
     />
   {/if}
   {#if locales.length > 0}
     <Select
       label={t("imports.column.locale")}
       options={locales}
-      value={editor.locale ?? every}
+      value={editor.table.locale ?? every}
       snug
-      onpick={(locale) => (editor.locale = locale === every ? null : locale)}
+      onpick={(locale) => (editor.table.locale = locale === every ? null : locale)}
     />
   {/if}
-  {#if editor.narrowed}
-    <IconButton name={t("fields.clearFilters")} icon={X} onclick={editor.clearFilters} />
+  {#if editor.table.narrowed}
+    <IconButton name={t("fields.clearFilters")} icon={X} onclick={editor.table.clearFilters} />
   {/if}
 </div>

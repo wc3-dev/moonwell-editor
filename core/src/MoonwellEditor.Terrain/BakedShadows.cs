@@ -1,6 +1,5 @@
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
-using MoonwellEditor.TerrainRules;
 
 namespace MoonwellEditor.Terrain;
 

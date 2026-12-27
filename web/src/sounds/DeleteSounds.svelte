@@ -1,7 +1,8 @@
 <script lang="ts">
 /** Asks whether to delete sounds that triggers use, and says which of those would miss a value. */
-import { Dialog, DialogButton, Emptied, t } from "../controls/index.ts";
-import type { Deleting, SoundEditor } from "./editor.svelte.ts";
+import { Confirm, Emptied, t } from "../controls/index.ts";
+import type { SoundEditor } from "./editor.svelte.ts";
+import type { Deleting } from "./here.svelte.ts";
 
 let { editor, sounds, uses }: { editor: SoundEditor } & Deleting = $props();
 
@@ -13,11 +14,12 @@ const text = $derived(
 );
 </script>
 
-<Dialog title={t("sounds.deleteTitle")} oncancel={editor.closeDialog}>
+<Confirm
+  title={t("sounds.deleteTitle")}
+  action={t("sounds.delete")}
+  onconfirm={() => editor.delete(sounds)}
+  oncancel={editor.closeDialog}
+>
   <p class="m-0">{text}</p>
   <Emptied names={uses.emptied} />
-  {#snippet actions()}
-    <DialogButton onclick={editor.closeDialog}>{t("dialog.cancel")}</DialogButton>
-    <DialogButton look="danger" onclick={() => void editor.delete(sounds)}>{t("sounds.delete")}</DialogButton>
-  {/snippet}
-</Dialog>
+</Confirm>

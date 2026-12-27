@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { GameSound } from "../bridge/index.ts";
-import { clicked } from "./choosing.ts";
 import { foldersOf, isFound, plainOf, type Row, rowsOf } from "./files.ts";
 
 const file = (path: string, label = ""): GameSound => ({ path, label, music: false });
@@ -51,18 +50,5 @@ describe("the tree of the sound files", () => {
   it("takes two paths for the same whose slashes, letters or extension differ", () => {
     expect(plainOf("Units\\Orc\\Grunt.Yes1.WAV")).toBe(plainOf("units/orc/grunt.yes1.flac"));
     expect(plainOf("a.b/c")).toBe("a.b/c");
-  });
-});
-
-describe("choosing from a list", () => {
-  const list = [1, 2, 3, 4, 5];
-
-  it("is one, with Ctrl one more or one less, and with Shift all up to it", () => {
-    expect(clicked(list, [1, 2], 2, 4)).toEqual([4]);
-    expect(clicked(list, [1], 1, 4, { ctrlKey: true })).toEqual([1, 4]);
-    expect(clicked(list, [1, 4], 4, 1, { ctrlKey: true })).toEqual([4]);
-    expect(clicked(list, [4], 4, 2, { shiftKey: true })).toEqual([2, 3, 4]);
-    // The one picked last may be filtered out.
-    expect(clicked(list, [9], 9, 2, { shiftKey: true })).toEqual([2]);
   });
 });
