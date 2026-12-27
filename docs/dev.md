@@ -486,8 +486,12 @@ sends once anything else is pressed. An editor of code registers itself with `ty
 the box of a new name in a tree with `renameBox` (`RenameInput`). What a box sends has to reach the core at once, with nothing
 awaited before it: the save is sent right after.
 
+A value that is refused stays in its box, with the reason under it. An object's field can be off the page by then, or go with the
+refused value in it, as when another object is picked: the status bar says the reason then (`fields/refusals.svelte.ts`).
+
 A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
 the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.
+The first level and the last are always drawn too, as Tab goes from one row's last to the next one's first.
 
 ## Icons
 

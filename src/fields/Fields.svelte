@@ -25,13 +25,23 @@ const names = $derived.by(() => {
     panel.showIds,
   );
 });
+
+/** Why no field shows. */
+const none = $derived.by(() => {
+  const fields = panel.object?.fields ?? [];
+  if (fields.length === 0) return t("fields.none");
+  if (panel.changedOnly && !panel.filter && !fields.some(({ changed }) => changed)) {
+    return t("fields.noneChanged");
+  }
+  return t("fields.noneMatch");
+});
 </script>
 
 <div class="relative flex min-h-0 flex-1">
   <div class="min-h-0 flex-1 overflow-auto pb-16" style:--names="{names}px" bind:this={panel.list}>
     {#if panel.categories.length === 0}
       <p class="mx-2 mt-1.5 text-muted">
-        {panel.changedOnly && !panel.filter ? t("fields.noneChanged") : t("fields.noneMatch")}
+        {none}
       </p>
     {/if}
 
@@ -58,7 +68,8 @@ const names = $derived.by(() => {
             </button>
           </h2>
           {#if open}
-            {#each runsOf(rows) as run (run[0]?.id)}
+            <!-- By its place: the first of its rows can go, and the box with the cursor may be in another. -->
+            {#each runsOf(rows) as run, at (at)}
               {#if run[0]?.levels}
                 <LevelGrid {panel} rows={run} aside={({ id }) => panel.standsAside(key, id)} />
               {:else}

@@ -155,6 +155,27 @@ describe("a field's menu", () => {
     expect(categories()[0]).toBe("stats: unam unsf uhpm");
   });
 
+  it("makes the total of a die a favourite", () => {
+    const sides = page.object?.fields.find(({ id }) => id === "ua1s") as FieldView;
+    page.panel.showMenu(sides, { x: 0, y: 0 });
+    entry("Add to favourites")?.run();
+    expect(categories()[0]).toBe("favourites: ua1b");
+    page.panel.showMenu(sides, { x: 0, y: 0 });
+    expect(entry("Remove from favourites")).toBeTruthy();
+  });
+
+  it("shows the next favourite when the last one went while they were hidden", () => {
+    open("uhpm");
+    entry("Add to favourites")?.run();
+    page.panel.switchHidden("favourites");
+    open("uhpm");
+    entry("Remove from favourites")?.run();
+    expect([page.panel.hiddenCount, page.panel.narrowed]).toEqual([0, false]);
+    open("umvs");
+    entry("Add to favourites")?.run();
+    expect(categories()[0]).toBe("favourites: umvs");
+  });
+
   it("copies the name", async () => {
     open("ua1b");
     await entry("Copy name")?.run();
@@ -178,6 +199,11 @@ describe("what shows of the fields", () => {
     expect([page.panel.narrowed, categories().length]).toEqual([false, 3]);
   });
 
+  it("finds a total by the range it shows", () => {
+    page.panel.filter = "12 - 13";
+    expect(categories()).toEqual(["combat: ua1b"]);
+  });
+
   it("finds a choice by its label, and an object by its name", async () => {
     const objects = { ability: [entryOf("AHhb", "Holy Light")] };
     const field = fieldOf({ id: "uabi", type: "objectList", listOf: "ability", value: "AHhb" });
@@ -196,6 +222,14 @@ describe("what shows of the fields", () => {
     page.object = unitOf(footman, { id: "hkni" });
     page.panel.switchHidden("move");
     expect(categories()).toEqual(["stats: unam unsf uhpm", "move: umvs"]);
+  });
+
+  it("counts no category as hidden that the object does not have", () => {
+    page.panel.switchHidden("move");
+    page.object = unitOf([life], { id: "hkni" });
+    expect([page.panel.hiddenCount, page.panel.narrowed]).toEqual([0, false]);
+    page.object = unitOf(footman);
+    expect(page.panel.hiddenCount).toBe(1);
   });
 
   it("closes and opens all at once, and stays for the next object", () => {

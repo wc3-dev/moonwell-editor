@@ -28,6 +28,9 @@ const draft = new Draft({
 });
 
 let focused = $state(false);
+// One with several lines stays while it has the cursor, though the text has one line by then: another box would not have it.
+let kept = $state(false);
+const long = $derived(kept || isLong(field));
 const names = $derived(focused ? null : field.fileNames);
 const shared = $derived({
   "aria-label": field.label,
@@ -40,15 +43,17 @@ const shared = $derived({
     draft.type(event.currentTarget.value),
   onfocus: () => {
     focused = true;
+    kept = long;
   },
   onblur: () => {
     focused = false;
+    kept = false;
     void draft.send();
   },
 });
 </script>
 
-{#if isLong(field)}
+{#if long}
   <!-- A box of one line would drop the line ends. -->
   <textarea
     {...shared}

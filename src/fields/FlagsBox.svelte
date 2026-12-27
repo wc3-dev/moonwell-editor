@@ -22,6 +22,7 @@ let { field, list, text, look, inCell, set }: Props = $props();
 
 let button = $state<HTMLButtonElement>();
 let open = $state(false);
+let boxes = $state<HTMLElement>();
 
 // What was sent, until all of it is answered: a second tick is one more on top of the first.
 let sent = $state<string | null>(null);
@@ -74,8 +75,14 @@ async function tick(flag: string, on: boolean): Promise<void> {
 </button>
 
 {#if open && button}
-  <Popover label={field.label} anchor={button} dropdown onclose={() => (open = false)}>
-    <div class="flex flex-col" role="group" aria-label={field.label}>
+  <Popover
+    label={field.label}
+    anchor={button}
+    dropdown
+    first={() => boxes?.querySelector("input")}
+    onclose={() => (open = false)}
+  >
+    <div class="flex flex-col" role="group" aria-label={field.label} bind:this={boxes}>
       {#each offered as { value, label } (value)}
         <label class="flex cursor-pointer items-center gap-2 px-1 py-0.5 hover:bg-selection hover:text-normal">
           <input

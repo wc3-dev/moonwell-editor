@@ -9,6 +9,7 @@ import FieldRow from "./FieldRow.svelte";
 import { boxLook, typeLook } from "./looks.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
 import Row from "./Row.svelte";
+import { refusals } from "./refusals.svelte.ts";
 import { fieldsOf, isChanged, keyOf } from "./rows.ts";
 
 type Props = {
@@ -23,30 +24,34 @@ let { panel, total, aside }: Props = $props();
 let problem = $state("");
 const text = $derived(rangeText(rangeOf(total)));
 const open = $derived(panel.showsDice(total.base.id));
+// Those of its dice stand with them while they show.
+const warned = $derived(open ? undefined : fieldsOf(total).find(({ warning }) => warning !== null));
 const look = $derived(
   boxLook({
-    wrong: problem !== "",
+    wrong: problem !== "" || warned !== undefined,
     changed: isChanged(total),
     selected: panel.isSelected(total),
   }),
 );
 
+const refused = refusals(() => panel);
+
 const draft = new Draft({
   value: () => text,
   send,
   dropped: () => {
-    problem = "";
+    problem = refused("");
   },
 });
 
 async function send(typed: string): Promise<boolean> {
   const range = parseRange(typed);
   if (!range) {
-    problem = t("fields.notRange", { field: total.label, text: typed });
+    problem = refused(t("fields.notRange", { field: total.label, text: typed }));
     return false;
   }
   const values = valuesFor(total, range);
-  problem = (values.length > 0 && (await panel.set(values))) || "";
+  problem = refused((values.length > 0 && (await panel.set(values))) || "");
   return problem === "";
 }
 </script>
@@ -59,6 +64,7 @@ async function send(typed: string): Promise<boolean> {
   {open}
   onswitch={() => panel.switchDice(total.base.id)}
   bind:problem
+  warning={warned && t("fields.warningOf", { field: warned.label, warning: warned.warning ?? "" })}
 >
   {#if panel.editable && !aside}
     <input

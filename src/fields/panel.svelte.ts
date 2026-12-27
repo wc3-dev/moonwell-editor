@@ -1,5 +1,6 @@
 import { tick } from "svelte";
 import {
+  type ChoiceList,
   type FieldView,
   FromMap,
   type Kind,
@@ -16,18 +17,18 @@ import {
   t,
 } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
-import { fits, pasted } from "./clip.ts";
+import { fits, pasted, settable } from "./clip.ts";
 import { rangeOf, rangeText, totalsOf } from "./dice.ts";
 import { favourites, switchFavourite } from "./favourites.ts";
 import {
   type Category,
   categoriesOf,
+  favouriteIdOf,
   favouritesKey,
   favouritesOf,
   fieldsOf,
   holds,
   type Item,
-  idOf,
   isChanged,
   isTotal,
   kept,
@@ -139,9 +140,9 @@ export class FieldPanel {
       : [...hidden, category];
   }
 
-  /** How many categories the user hid. */
+  /** How many of the object's categories the user hid. */
   get hiddenCount(): number {
-    return this.object ? (this.#hidden[this.object.kind]?.length ?? 0) : 0;
+    return this.everyCategory.filter(({ key }) => this.isHidden(key)).length;
   }
 
   /** Whether the user sees fewer fields than there are. */
@@ -182,6 +183,16 @@ export class FieldPanel {
 
   isFavourite(id: string): boolean {
     return this.#favourites.includes(id);
+  }
+
+  #switchFavourite(id: string): void {
+    if (!this.object) return;
+    const { kind } = this.object;
+    switchFavourite(kind, id);
+    // Without any there is no eye to show them with, so the next one shows.
+    if (favourites(kind).length === 0 && this.isHidden(favouritesKey)) {
+      this.switchHidden(favouritesKey);
+    }
   }
 
   /** Whether a row of a category is only shown there: a favourite is edited among the favourites (mdlsvensson, 2026-11-02). */
@@ -253,7 +264,9 @@ export class FieldPanel {
   /** Copies the value of an item, for `paste` and as a text for other programs. There is no cut. */
   copy(item: Item): void {
     this.#copied = item;
-    void copyText(isTotal(item) ? rangeText(rangeOf(item)) : item.value);
+    void copyText(
+      isTotal(item) ? rangeText(rangeOf(item)) : (settable(item, this.values.listOf(item)) ?? ""),
+    );
     const key = this.#shell.keyOf("paste");
     const field = nameOf(item);
     this.#say(key ? t("fields.copied", { field, key }) : t("fields.copiedOnly", { field }));
@@ -267,10 +280,23 @@ export class FieldPanel {
       return this.#say(t("details.readOnly", { reason: readOnly }), { warn: true });
     }
     const names = { from: from.label, to: into.label };
-    if (!fits(from, into)) return this.#say(t("fields.doesNotFit", names), { warn: true });
-    const values = pasted(from, into);
+    if (!this.#fits(from, into)) return this.#say(t("fields.doesNotFit", names), { warn: true });
+    const values = pasted(from, into, this.#listOf(from));
     const refused = values.length === 0 ? null : await this.set(values);
     this.#say(refused ?? t("fields.pasted", names), { warn: refused !== null });
+  }
+
+  #fits(from: Item, into: Item): boolean {
+    return fits(from, into, this.#listOf(from));
+  }
+
+  #listOf(item: Item): ChoiceList | undefined {
+    return isTotal(item) ? undefined : this.values.listOf(item);
+  }
+
+  /** Says why a value of an object was refused whose box is gone, and with it what was typed. */
+  sayRefused(object: string, problem: string): void {
+    this.#say(t("fields.refusedFor", { object, problem }), { warn: true });
   }
 
   async #copyName({ label }: Item): Promise<void> {
@@ -282,29 +308,37 @@ export class FieldPanel {
   showMenu(item: Item, at: MenuPlace): void {
     this.select(item);
     const from = this.#copied;
-    const id = idOf(item);
+    const id = favouriteIdOf(item, this.object?.fields ?? []);
+    // The menu takes the cursor from the item's box, which only then sends what is typed: the item has another value by the
+    // time an entry is picked.
+    const panel = this;
+    const now = () => panel.selected ?? item;
     this.menu = {
       at,
       items: [
-        { name: t("menu.copy"), note: this.#shell.keyOf("copy"), run: () => this.copy(item) },
+        { name: t("menu.copy"), note: this.#shell.keyOf("copy"), run: () => this.copy(now()) },
         { name: t("menu.copyName"), run: () => this.#copyName(item) },
         {
           name: from ? t("menu.pasteNamed", { name: from.label }) : t("menu.paste"),
           note: this.#shell.keyOf("paste"),
-          off: !from || !this.editable || !fits(from, item),
-          run: () => this.paste(item),
+          get off() {
+            return !from || !panel.editable || !panel.#fits(from, now());
+          },
+          run: () => this.paste(now()),
         },
         "line",
         {
           name: t("fields.reset"),
           note: this.#shell.keyOf("resetField"),
-          off: !this.canReset,
+          get off() {
+            return !panel.canReset;
+          },
           run: this.resetSelected,
         },
         "line",
         {
           name: this.isFavourite(id) ? t("fields.unfavourite") : t("fields.favourite"),
-          run: () => this.object && switchFavourite(this.object.kind, id),
+          run: () => this.#switchFavourite(id),
         },
       ],
     };
