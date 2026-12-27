@@ -58,6 +58,7 @@ function pick(row: Row, event?: MouseEvent): void {
 
 function openMenu(row: FileRow, place: MenuPlace): void {
   if (!isChosen(row)) pick(row);
+  list?.focus();
   menu = place;
 }
 

@@ -39,8 +39,12 @@ let menu = $state.raw<MenuPlace | null>(null);
 const lineOf = (number: number | string | null) =>
   lines.findIndex((line) => "sound" in line && line.sound.number === number);
 
-// What was chosen elsewhere, such as by using a file, comes into view.
-$effect(() => list?.show(lineOf(here.renaming ?? here.last)));
+// What was chosen elsewhere, such as by using a file, comes into view, and so does the box of a new name. Only once: an edit makes
+// new lines, and leaves the scroll alone.
+const lastLine = $derived(lineOf(here.last));
+const renamedLine = $derived(lineOf(here.renaming));
+$effect(() => list?.show(lastLine));
+$effect(() => list?.show(renamedLine));
 
 function pick(sound: SoundView, event?: MouseEvent): void {
   list?.focus();
@@ -49,6 +53,8 @@ function pick(sound: SoundView, event?: MouseEvent): void {
 
 function openMenu(sound: SoundView, at: MenuPlace): void {
   if (!here.numbers.includes(sound.number)) pick(sound);
+  // The press gave the focus to the row, which would keep Space for itself.
+  list?.focus();
   menu = at;
 }
 

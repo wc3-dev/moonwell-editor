@@ -18,13 +18,13 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `fields`       | An object's fields: what each is, and the boxes that edit them              | Controls, bridge, settings, lists, model preview                   |
 | `tooltips`     | An object's tooltip as the game shows it, and the editor of its texts       | Controls, bridge, settings, lists, fields                          |
 | `objects`      | The object page: the tree, one object, and what is done with whole ones     | Controls, bridge, settings, lists, fields, model preview, tooltips |
-| `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge                                                   |
+| `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge, settings                                         |
 | `terrain`      | The terrain page: the map in its view, and the tools that change it         | Controls, bridge, settings, lists, map view                        |
 | `files`        | The files' page: the map's imported files in a table, and what names them   | Controls, bridge, settings, lists, model preview                   |
 | `scripts`      | The script editor: the scripts that are open, in Monaco                     | Controls, bridge, settings                                         |
 | `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                            |
 | `triggers`     | The trigger page: the tree, a category's cards on a grid, and dialogs       | Controls, bridge, settings, lists, functions, scripts              |
-| `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, lists, functions                                 |
+| `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, functions                       |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                         |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                         |
 
@@ -60,6 +60,7 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **The keys are those that most editors of maps and games share** (mdlsvensson, 2026-12-27), and not World Editor's. What a
   button, a value in the inspector or a drag on the map does well has none. An id whose command is gone stays in the schema, which
   says so, as a user's file may have it.
+- **A key that is held** runs its command again and again, but for what switches something on and off (`Command.once`).
 - **What the mouse does on a stage** is in the list of hotkeys too (`Subject.gestures`).
 - **The menus are made of the commands** (`Command.menu`). A test fails on a command that is in none, but for those that only set
   the tool in hand. What changes the whole map counts on every page (`Subject.everywhere`).
@@ -74,7 +75,7 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   know (`Subject.facts`). The terrain page shows it while nothing is chosen.
 - **What one subject needs of another** it asks the shell for. `Shell.mapBeside` is the map, to show beside the page's own
   work: the page says what can be clicked there and what stands out, and gets what the user points at (`MapBeside`).
-  `Shell.showObject` goes to an object. `Shell.usedBy` finds the triggers that use something on the map by its name in the
+  `Shell.showObject` goes to an object, and `Shell.showSound` to one of the map's sounds. `Shell.usedBy` finds the triggers that use something on the map by its name in the
   script, and goes to one (`UsedByTriggers.svelte` shows them). `Shell.importer` brings the user's files into the map, or puts
   one in the place of another, while the page stays: what there is to ask shows over it (`Subject.dialogs`). A subject that can
   do it says so in its `Subject`; the types stand with the controls, so neither imports the other.
@@ -431,7 +432,13 @@ sounds, its music, or the map's own files.
 - **`Player` plays one sound at a time** with the browser's own `<audio>`, which plays all four kinds of file (tried in WebView2,
   2026-12-26). One of the map's sounds plays with its volume, pitch and looping, also while they change. Where it stands, its
   channel and its effect are the game's alone. It stops with the page.
-- **A delete asks only when a trigger uses the sound**, as an undo brings it back.
+- **A delete asks only when a trigger uses the sound**, as an undo brings it back, and not at all when the settings have it ask
+  nothing.
+- **What is chosen can go**, with an undo or on the files' page. `SoundEditor.sounds` and `SoundFiles.chosen` leave out what the map
+  does not have any more, and all that is done with what is chosen goes by them, not by `Here`.
+- **What the user did last stays**, as on the files' page: what became a sound or came in is chosen only while they are where they were
+  when it began (`Here.moment`), and are not typing.
+- **A file is offered by the name that the map has for it**, without the folder for its graphics mode or language, and once.
 
 ## The trigger page
 

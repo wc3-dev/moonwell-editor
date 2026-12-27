@@ -21,9 +21,10 @@ export class Player {
 
   /**
    * Plays a file, in place of what plays now. It throws what is wrong with it.
+   * @param tuning Gives how it is to sound, once the file is there: that can be another way than when it was asked for.
    * @param find Finds where the file is, which can be under another name.
    */
-  async play(path: string, tuning: Tuning, find = async () => path): Promise<void> {
+  async play(path: string, tuning: () => Tuning, find = async () => path): Promise<void> {
     this.stop();
     const turn = this.#turn;
     this.path = path;
@@ -40,7 +41,7 @@ export class Player {
       audio.ontimeupdate = () => {
         this.done = audio.duration > 0 ? audio.currentTime / audio.duration : 0;
       };
-      this.tune(tuning);
+      this.tune(tuning());
       await audio.play();
     } catch (error) {
       // One that was stopped as it was about to start is no fault.
@@ -63,6 +64,8 @@ export class Player {
     this.path = "";
     this.done = 0;
     if (!this.#audio) return;
+    // The browser tells once more where one is that was paused, and `done` is the next one's by then.
+    this.#audio.ontimeupdate = this.#audio.onended = null;
     this.#audio.pause();
     URL.revokeObjectURL(this.#audio.src);
     this.#audio = null;

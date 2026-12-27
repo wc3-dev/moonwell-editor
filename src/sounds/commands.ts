@@ -64,6 +64,7 @@ export function commandsOf(editor: SoundEditor): Command[] {
       ready: () => editor.playing.canPlay,
       boxHasIt: true,
       panelHasIt: true,
+      once: true,
       run: editor.playing.play,
     },
     {

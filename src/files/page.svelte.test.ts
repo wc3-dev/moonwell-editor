@@ -22,6 +22,7 @@ let opening = $state(false);
 let said: [string, Notice | undefined][];
 let visited: Place[];
 const showObject = vi.fn();
+const showSound = vi.fn();
 const show = vi.fn();
 const showTrigger = vi.fn();
 /** The page that shows. */
@@ -53,6 +54,7 @@ async function open(core = new ImportsCore(hello, shield, sword, note)): Promise
     show,
     shows: (id: string) => id === page,
     showObject,
+    showSound,
     usedBy: { find: vi.fn(), show: showTrigger },
   } as unknown as Shell;
   subject = files(shell);
@@ -85,6 +87,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   showObject.mockReset();
+  showSound.mockReset();
   show.mockReset();
   showTrigger.mockReset();
   settings.confirm = true;
@@ -642,20 +645,21 @@ describe("a file chosen", () => {
     expect(table().scrollTop).toBe(4000);
   });
 
-  it("goes to the trigger, the variable or the page of what names it", async () => {
+  it("goes to the trigger, the variable, the sound or the page of what names it", async () => {
     const plain = { field: "", kind: null };
     imports.uses[sword] = [
       useOf({ ...plain, user: "trigger", name: "Second", id: "2" }),
       useOf({ ...plain, user: "variable", name: "Icon", id: "7" }),
       useOf({ ...plain, user: "script", name: "Header", id: null }),
-      useOf({ ...plain, user: "sound", name: "Horn", id: null }),
+      useOf({ ...plain, user: "sound", name: "Horn", id: "3" }),
     ];
     await fireEvent.click(row(sword));
     for (const name of [/Second/, /Icon/, /Header/, /Horn/]) {
       await fireEvent.click(await screen.findByRole("button", { name }));
     }
     expect(showTrigger.mock.calls).toEqual([[2], [7]]);
-    expect(show.mock.calls).toEqual([["showTriggers"], ["showSounds"]]);
+    expect(showSound.mock.calls).toEqual([[3]]);
+    expect(show.mock.calls).toEqual([["showTriggers"]]);
   });
 
   it("is read again only when it has changed itself", async () => {

@@ -224,6 +224,15 @@ export class EditorShell implements Shell {
     };
   }
 
+  get showSound(): Shell["showSound"] {
+    const shows = this.subjects.find((subject) => subject.showSound);
+    if (!shows) return null;
+    return (number) => {
+      this.#go(shows);
+      shows.showSound?.(number);
+    };
+  }
+
   get usedBy(): Shell["usedBy"] {
     const has = this.subjects.find((subject) => subject.usedBy);
     const { usedBy } = has ?? {};

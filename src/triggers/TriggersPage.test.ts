@@ -6,6 +6,7 @@ import { answered, refused } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { itemOf } from "../scripts/testing.ts";
+import { settings } from "../settings/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import {
   aMoment,
@@ -441,6 +442,18 @@ describe("deleting", () => {
     expect(dialog.getByRole("listitem").textContent).toBe("Old");
     expect(map.asked("emptiedByDelete")).toEqual([{ id: 2 }]);
     expect(map.asked("delete")).toEqual([]);
+  });
+
+  it("is not asked about when the settings have it ask nothing", async () => {
+    const { map, command } = await showCards();
+    settings.confirm = false;
+    try {
+      command("deleteObject").run();
+      await waitFor(() => expect(map.asked("delete")).toEqual([{ id: 2 }]));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      settings.confirm = true;
+    }
   });
 
   it("says that all of a category goes", async () => {

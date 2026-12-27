@@ -85,6 +85,7 @@ export class FakeTriggers {
       shows: () => true,
       unfold: () => {},
       showObject: null,
+      showSound: null,
       usedBy: null,
       mapBeside: (beside) => {
         this.beside = beside;

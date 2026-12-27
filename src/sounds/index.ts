@@ -22,6 +22,7 @@ export function sounds(shell: Shell): Subject {
       inspector: view(SoundsInspector, { editor }),
     },
     commands: commandsOf(editor),
+    showSound: editor.open,
     changed: ({ parts }) => (parts.sounds?.changes ? t("sounds.changed") : ""),
   };
 }

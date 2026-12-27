@@ -15,11 +15,11 @@ const modules: Record<string, string[]> = {
   objects: ["controls", "bridge", "settings", "lists", "fields", "modelPreview", "tooltips"],
   files: ["controls", "bridge", "settings", "lists", "modelPreview"],
   scripts: ["controls", "bridge", "settings"],
-  sounds: ["controls", "bridge"],
+  sounds: ["controls", "bridge", "settings"],
   functions: ["controls", "bridge", "lists"],
   triggers: ["controls", "bridge", "settings", "lists", "functions", "scripts"],
   terrain: ["controls", "bridge", "settings", "lists", "mapView"],
-  ai: ["controls", "bridge", "lists", "functions"],
+  ai: ["controls", "bridge", "settings", "lists", "functions"],
   console: ["controls", "bridge", "settings"],
   shell: ["controls", "bridge", "settings"],
 };
