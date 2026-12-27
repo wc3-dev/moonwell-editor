@@ -62,7 +62,7 @@ locks, and the page no queue.
   there is a page, or without one (`SettingsRules`).
 - **People and other editors change the files too.** Every change on disk is told (`settings.changed`), the page's own writes
   included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it.
-- **`state.json` is the editor's own.** The page keeps one value of it at a time (`settings.keep`). The core reads the file
+- **`state.json` is the editor's own** (`EditorState`). The page keeps one value of it at a time (`settings.keep`). The core reads the file
   again before each change, so two editors keep each other's values.
 
 The folder's formats are public: keys are added, never renamed or taken away.
