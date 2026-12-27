@@ -304,4 +304,83 @@ public sealed class StrokesTests(ITestOutputHelper output)
         broken.Put(MapEnvironment.FileName, [1, 2, 3]);
         Assert.Equal(TerrainError.TerrainFile, Assert.Throws<RefusedException>(() => broken.Terrain.Strokes.Go(stroke)).Code);
     }
+
+    [Fact]
+    public void Cliff_up_goes_up_each_time_where_the_water_is_left()
+    {
+        using var made = Land();
+
+        Click(made, 1, GroundTool.ShallowWater, 5);
+        Click(made, 2, GroundTool.CliffUp, 2, keepWater: true);
+        Assert.Equal((3, null), (LevelAt(made), made.Terrain.State.Grid!.WaterAt(1280, 1280)));
+        Click(made, 3, GroundTool.CliffUp, 2, keepWater: true);
+
+        Assert.Equal(4, LevelAt(made));
+    }
+
+    [Theory]
+    [InlineData(GroundTool.CliffLevel, 1)]
+    [InlineData(GroundTool.CliffUp, 2)]
+    public void Ground_raised_out_of_the_water_is_land(GroundTool tool, int level)
+    {
+        using var made = Land();
+        Click(made, 1, GroundTool.ShallowWater, 5);
+        for (var stroke = 2; made.Terrain.State.Ground!.Terrain.At(10, 10).Height < 1.6f; stroke++)
+        {
+            Click(made, stroke, GroundTool.Raise, 3);
+        }
+
+        Assert.Null(made.Terrain.State.Grid!.WaterAt(1280, 1280));
+        Click(made, 100, tool, 2);
+
+        Assert.Equal(level, LevelAt(made));
+    }
+
+    [Theory]
+    [InlineData(GroundTool.CliffDown, 1)]
+    [InlineData(GroundTool.ShallowWater, 1)]
+    [InlineData(GroundTool.DeepWater, 0)]
+    [InlineData(GroundTool.CliffLevel, 2)]
+    [InlineData(GroundTool.CliffUp, 3)]
+    public void A_stroke_begun_in_a_lake_goes_by_the_level_of_the_land_however_deep_its_floor_is(GroundTool tool, int level)
+    {
+        using var made = Land();
+        Click(made, 1, GroundTool.ShallowWater, 5);
+        foreach (var stroke in Enumerable.Range(2, 5))
+        {
+            Click(made, stroke, GroundTool.Lower, 3);
+        }
+
+        Click(made, 7, tool, 3);
+
+        Assert.Equal(level, LevelAt(made));
+    }
+
+    [Fact]
+    public void Water_begun_in_a_lake_stands_as_high_as_the_lake()
+    {
+        using var made = Land();
+        Click(made, 1, GroundTool.ShallowWater, 6);
+        Click(made, 2, GroundTool.Raise, 4);
+        Click(made, 3, GroundTool.DeepWater, 3);
+
+        Assert.Equal(-89.6f, made.Terrain.State.Grid!.WaterAt(1280, 1280)!.Value, 2);
+    }
+
+    // Flat land of 20 by 20 tiles.
+    private static MadeMap Land()
+    {
+        var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        var terrain = Grids.Flat(21, 21);
+        terrain.TerrainTypes.Add(TerrainType.L_Dirt);
+        terrain.CliffTypes.Add(CliffType.L_Dirt);
+        made.Put(terrain);
+        return made;
+    }
+
+    // Uses a tool once in the middle of it.
+    private static void Click(MadeMap made, long stroke, GroundTool tool, int size, bool keepWater = false) => made.Terrain.Strokes.Go(
+        new StrokeArgs(stroke, tool, [new MapPoint(1280, 1280)], new Brush(BrushShape.Circle, size, 1), KeepWater: keepWater));
+
+    private static int LevelAt(MadeMap made) => made.Terrain.State.Ground!.Terrain.At(10, 10).CliffLevel;
 }

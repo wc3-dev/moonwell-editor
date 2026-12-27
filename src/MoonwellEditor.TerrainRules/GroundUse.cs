@@ -29,12 +29,15 @@ internal sealed class GroundUse(
     /// <summary>Uses it at a point of the map.</summary>
     public void At(float x, float y)
     {
-        var covered = GroundTools.Covered(terrain, x, y, brush).ToList();
         if (tool == GroundTool.Ramp)
         {
+            // The page shows where that is, whatever the brush: only there the ground gets the tile too.
             MakeRamp(x, y);
+            return;
         }
-        else if (GroundTools.ChangesCliffs(tool))
+
+        var covered = GroundTools.Covered(terrain, x, y, brush).ToList();
+        if (GroundTools.ChangesCliffs(tool))
         {
             MakeCliffs(covered.Select(corner => Number(corner.Column, corner.Row)));
         }
@@ -57,9 +60,17 @@ internal sealed class GroundUse(
     private void MakeRamp(float x, float y)
     {
         var (across, up) = GroundTools.Under(terrain, x, y);
-        foreach (var index in RampTool.At(terrain, across, up).Where(index => !_corners[index].IsRamp))
+        foreach (var index in RampTool.At(terrain, across, up))
         {
-            change(index).IsRamp = true;
+            if (!_corners[index].IsRamp)
+            {
+                change(index).IsRamp = true;
+            }
+
+            if (start.Texture >= 0)
+            {
+                GiveTile(index, start.Texture);
+            }
         }
     }
 
@@ -172,12 +183,13 @@ internal sealed class GroundUse(
         var water = tool is GroundTool.ShallowWater or GroundTool.DeepWater;
         var level = Math.Clamp(start.Level + LevelsOf(tool), 0, GroundTools.HighestLevel);
 
-        // The water's surface, in the corners' own height: the ground where the stroke began, so the tileset's water level
-        // (−89.6) puts it below that ground as World Editor's is below level 2's.
-        var surface = GroundTools.Bounded(start.Plateau + start.Level - 2f);
+        // The water's surface, in the corners' own height: that of the water where the stroke began, or on land the ground there, so
+        // the tileset's water level (−89.6) puts it below that ground as World Editor's is below level 2's.
+        var surface = start.Water ?? GroundTools.Bounded(start.Plateau + start.Level - 2f);
         var moved = new Queue<int>();
         var levelled = new HashSet<int>();
-        foreach (var index in indices)
+        var covered = indices.ToList();
+        foreach (var index in covered)
         {
             var corner = _corners[index];
             var wet = water || (start.KeepWater && corner.IsWater);
@@ -210,9 +222,25 @@ internal sealed class GroundUse(
             levelled.Add(index);
             return change(index);
         });
-        if (!water)
+        if (water)
+        {
+            LevelShore(covered, surface);
+        }
+        else
         {
             GiveType(levelled);
+        }
+    }
+
+    // Water is drawn as far as the first dry corners, at the height each of them has for it. So those get the water's too, as in
+    // World Editor's maps (93 of 100 such corners round water that is not level 2's, in the install's 466).
+    private void LevelShore(IEnumerable<int> wet, float surface)
+    {
+        var around = wet.SelectMany(index => GroundTools.Within(terrain, index % _columns, index / _columns, 1))
+            .Select(corner => Number(corner.Column, corner.Row)).Distinct();
+        foreach (var index in around.Where(index => !_corners[index].IsWater && _corners[index].WaterHeight != surface).ToList())
+        {
+            change(index).WaterHeight = surface;
         }
     }
 
