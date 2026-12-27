@@ -1,13 +1,19 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { mat4, vec4 } from "gl-matrix";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Scene } from "../../bridge/index.ts";
 import { towardCamera } from "../camera.ts";
 import { allLayers } from "../layers.ts";
 import type { Shown } from "../shown.ts";
 import { readTerrain, wholeOf } from "../terrain.ts";
-import { terrainBytes } from "../testing.ts";
-import type { ModelLayer } from "./models.ts";
+import { footman, terrainBytes } from "../testing.ts";
+import { FogPass } from "./fogPass.ts";
+import { GroundLayer } from "./ground.ts";
+import { MarksLayer } from "./marks.ts";
+import { ModelLayer } from "./models.ts";
+import { OverlayPass } from "./overlayPass.ts";
 import { MapRenderer } from "./renderer.ts";
 import { anyGl } from "./testing.ts";
+import { WaterLayer } from "./water.ts";
 
 vi.mock("./program.ts", () => ({
   fullScreen: "",
@@ -58,6 +64,12 @@ let asked: string[];
 beforeEach(() => {
   asked = [];
 });
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const nobody = { read: async () => null, redraw: () => {}, changed: () => {} };
 
 it.each([
   ["sd", ["Water00.blp", "Water01.blp", "Water02.blp"]],
@@ -118,4 +130,96 @@ it("picks what faces the camera as the camera sees it, also after the minimap's 
   renderer.picture(64).catch(() => {});
   renderer.pickAt(view, 100, 100, 50, 50);
   for (const { camera } of [things, helpers]) expect([...camera]).toEqual([...towardCamera(view)]);
+});
+
+it.each([3, 1])("has the waves move over water with %i pictures", (frames) => {
+  const shown = dry("de");
+  shown.scene = { ...shown.scene, water: { ...shown.scene.water, frames } };
+  shown.terrain.tiles[5] = water;
+  expect(new MapRenderer(anyGl().gl, shown, nobody, [0, 0]).moving).toBe(true);
+});
+
+it.each([
+  ["a map of 192 tiles seen whole", { y: 0, distance: 23412, pitch: 1.5 }, [12000, 0]],
+  // The eye flies 600 over the ground at 0, 0 and looks north, at the ground 9500 away.
+  [
+    "the ground before a low camera",
+    { y: 9481, distance: 9500, pitch: Math.asin(600 / 9500) },
+    [0, 1000],
+  ],
+] as const)("has the sun see %s", (_, view, [x, y]) => {
+  const cast = vi.spyOn(GroundLayer.prototype, "cast").mockImplementation(() => {});
+  const renderer = new MapRenderer(anyGl().gl, dry("hd"), nobody, [0, 0]);
+  renderer.draw({ x: 0, z: 0, yaw: 0, ...view }, 800, 600);
+  const [sun = mat4.create()] = cast.mock.lastCall ?? [];
+  // What the sun sees lies from -1 to 1 either way.
+  const [across = 0, up = 0] = vec4.transformMat4(vec4.create(), [x, y, 0, 1], sun);
+  expect(Math.max(Math.abs(across), Math.abs(up))).toBeLessThanOrEqual(1);
+});
+
+const looking = { x: 256, y: 256, z: 0, distance: 1650, yaw: 0, pitch: 1 };
+const far = { linearStart: 1000, linearEnd: 3000, heightStart: 0, heightEnd: 0 };
+const fog = { color: 0, style: 0, start: 1000, end: 3000, density: 0.5, most: 1, ...far };
+
+/** What a frame of a foggy map with water and the pathing on it draws, in its order, and what each paints. */
+function foggy(mode: Scene["mode"], ghosts: Shown["ghosts"] = []) {
+  const plain = dry(mode);
+  plain.terrain.tiles[5] = water;
+  const layers = { ...allLayers, fog: true, pathing: "ground" as const };
+  const shown = { ...plain, scene: { ...plain.scene, fog }, layers, ghosts };
+  const renderer = new MapRenderer(anyGl().gl, shown, nobody, [0, 0]);
+  const order: string[] = [];
+  const paints = (light: { overlay: unknown }) => (light.overlay ? " paints" : "");
+  const ground = vi.spyOn(GroundLayer.prototype, "draw");
+  ground.mockImplementation((_, light) => void order.push(`ground${paints(light)}`));
+  const sea = vi.spyOn(WaterLayer.prototype, "draw");
+  sea.mockImplementation((_, light) => void order.push(`water${paints(light)}`));
+  vi.spyOn(MarksLayer.prototype, "draw").mockImplementation(() => void order.push("marks"));
+  vi.spyOn(FogPass.prototype, "draw").mockImplementation(() => void order.push("fog"));
+  vi.spyOn(OverlayPass.prototype, "draw").mockImplementation(() => void order.push("overlay"));
+  return { renderer, order };
+}
+
+it("paints regions, pathing and grid once over land and water, and those and the marks over the fog", () => {
+  const { renderer, order } = foggy("de");
+  renderer.draw(looking, 800, 600);
+  expect(order).toEqual(["ground", "fog", "overlay", "marks", "water paints"]);
+});
+
+it("has Classic's surfaces paint them, as each has the fog in it", () => {
+  const { renderer, order } = foggy("sd");
+  renderer.draw(looking, 800, 600);
+  expect(order).toEqual(["ground paints", "marks", "water paints"]);
+});
+
+it.each(["sd", "de"] as const)(
+  "has what is to be placed in the fog as the things are, in %s",
+  (mode) => {
+    const { renderer } = foggy(mode, [footman()]);
+    const draw = vi.spyOn(ModelLayer.prototype, "draw").mockImplementation(() => {});
+    renderer.draw(looking, 800, 600);
+    // The ghosts come last, what is solid of them and what blends at once.
+    const [, light, parts] = draw.mock.lastCall ?? [];
+    expect(parts).toEqual(["solid", "blended"]);
+    expect(light?.fog).toMatchObject({ start: 1000, end: 3000 });
+  },
+);
+
+it("gives no picture when the context is lost before it is read back", async () => {
+  // Node has none.
+  vi.stubGlobal(
+    "ImageData",
+    class {
+      constructor(readonly data: Uint8ClampedArray) {}
+    },
+  );
+  let lost = false;
+  const gl = new Proxy(anyGl().gl, {
+    get: (on, name) => (name === "isContextLost" ? () => lost : Reflect.get(on, name)),
+  });
+  const renderer = new MapRenderer(gl, dry("sd"), nobody, [0, 0]);
+  expect(await renderer.picture(4)).not.toBeNull();
+  const picture = renderer.picture(4);
+  lost = true;
+  expect(await picture).toBeNull();
 });

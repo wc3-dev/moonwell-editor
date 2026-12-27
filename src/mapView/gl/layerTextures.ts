@@ -72,7 +72,7 @@ export class LayerTextures {
 
   /** The frames of the water from one to before another, one after the other. */
   async ofWater(water: WaterLayer, from: number, to?: number): Promise<void> {
-    const paths = water.framePaths(this.pbr).slice(from, to);
+    const paths = water.framePaths.slice(from, to);
     for (const [index, path] of paths.entries()) {
       const make: Make = (bytes, texture) => makeTexture(this.gl, bytes, tiles, this.pbr, texture);
       await this.give((frame) => water.setFrame(from + index, frame), path, make);

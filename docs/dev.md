@@ -238,7 +238,10 @@ of their trees are narrower.
 
 A region is painted on the ground, the cliffs and the water (`gl/regions.ts`): see-through in its colour, with a border half a cell
 wide and a stronger mark at each corner (`regionParts.ts`), which the mouse goes by too. A texture says which regions are in each
-cell of the map, and another where each one's edges are, so the surfaces' shaders draw the edges smooth from any distance.
+cell of the map, and another where each one's edges are, so the shaders draw the edges smooth from any distance. In Classic each
+surface paints the regions, the pathing and the grid itself. In Reforged and Definitive Edition the fog is a pass of its own, and the
+water shows what is behind it, so there the ground and the cliffs are painted after the fog (`gl/overlayPass.ts`), where the target
+has marked that one of them is what is seen (`Target.paintable`).
 
 `ModelView` (`mapView/modelView.ts`) shows one model by itself on a small canvas, for the pages that let the user pick or look at
 one. It draws with the same `ModelLayer`, so a model looks as it does on the map. A page may have only so many WebGL contexts:
@@ -267,7 +270,9 @@ A texture unit belongs to one thing, so a pass does not undo another's:
 | 11, 12 | The sky's two cube maps                                                        |
 | 13     | The table of how much a surface mirrors                                        |
 | 14, 15 | A model's copies, and the list of those a view sees                            |
+| 16, 17 | The regions of each cell, and the list of them                                 |
 
+A shader may read sixteen textures at least, but from any of the units, of which WebGL2 has at least thirty-two.
 WebGL refuses to draw into a texture that a program in use could read, so passes read the target's copies.
 
 A whole map in Definitive Edition is ten million triangles a frame. What makes that slow is seldom the graphics card, but what

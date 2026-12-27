@@ -147,6 +147,16 @@ export function setDepth(
   gl.uniformMatrix4fv(uniforms.behindBack, false, back);
 }
 
+/** Has the program in use read the copy of the colours drawn into `target` as `behindColor`. */
+export function setDrawn(
+  gl: WebGL2RenderingContext,
+  uniforms: UniformsIn<readonly ["behindColor"]>,
+  target: Pick<Target, "color">,
+): void {
+  gl.uniform1i(uniforms.behindColor, units.color);
+  bindTexture(gl, units.color, target.color);
+}
+
 /** Sets `behindGlsl`'s uniforms on the program in use. */
 export function setBehind(
   gl: WebGL2RenderingContext,
@@ -155,8 +165,7 @@ export function setBehind(
   viewProjection: mat4,
 ): void {
   setDepth(gl, uniforms, target, viewProjection);
-  gl.uniform1i(uniforms.behindColor, units.color);
-  bindTexture(gl, units.color, target.color);
+  setDrawn(gl, uniforms, target);
   const { right, up, along } = looks(viewProjection);
   gl.uniform3fv(uniforms.lookRight, right);
   gl.uniform3fv(uniforms.lookUp, up);

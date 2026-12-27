@@ -4,7 +4,7 @@
  * textures, how far away it is and those ways too, for what reads them: the water (behind.ts), the dark where surfaces meet
  * (occlusion.ts) and the fog (fogPass.ts). So nothing has to be drawn twice for them; WebGL2 does not hand out the canvas's own.
  */
-import { blendsLight, canvasFormat, inLight } from "./canvas.ts";
+import { blendsLight, canvasFormat, inLight, srgbGlsl } from "./canvas.ts";
 import { fullScreen, program, type Shaders, shaders } from "./program.ts";
 import { nearest } from "./sampling.ts";
 import { bindTexture } from "./uniforms.ts";
@@ -26,10 +26,11 @@ const toCanvas = `#version 300 es
 precision highp float;
 uniform sampler2D drawn;
 out vec4 color;
+${srgbGlsl}
 void main() {
   vec3 rgb = texelFetch(drawn, ivec2(gl_FragCoord.xy), 0).rgb;
 #ifdef LIGHT
-  rgb = mix(rgb * 12.92, 1.055 * pow(rgb, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, rgb));
+  rgb = srgbOf(rgb);
 #endif
   color = vec4(rgb, 1.0); // what blends leaves it see-through, and the page would show through
 }`;
@@ -103,7 +104,8 @@ export class Target {
     gl.clearBufferfv(gl.COLOR, 0, [red, green, blue, 1]);
     // Where nothing is drawn, toward whoever looks for a way there.
     if (this.shaped) gl.clearBufferfv(gl.COLOR, 1, [0.5, 0.5, 1, 1]);
-    gl.clearBufferfv(gl.DEPTH, 0, [1]);
+    if (this.shaped) gl.clearBufferfi(gl.DEPTH_STENCIL, 0, 1, 0);
+    else gl.clearBufferfv(gl.DEPTH, 0, [1]);
   }
 
   /** Has what is drawn next go into it, after something else was drawn into. */
@@ -118,6 +120,31 @@ export class Target {
     this.facingOn = on;
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, on ? gl.COLOR_ATTACHMENT1 : gl.NONE]);
   };
+
+  /**
+   * Whether what is drawn next is what the grid, the regions and the pathing are painted over later (overlayPass.ts), or hides
+   * it; null once nothing more of either comes. Only for one that has the ways surfaces face.
+   */
+  paintable(is: boolean | null): void {
+    const { gl } = this;
+    if (is === null) {
+      gl.disable(gl.STENCIL_TEST);
+      return;
+    }
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(gl.ALWAYS, is ? 1 : 0, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+  }
+
+  /** Has what `draw` draws show only where the last thing seen is to be painted over. */
+  onlyPaintable(draw: () => void): void {
+    const { gl } = this;
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(gl.EQUAL, 1, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    draw();
+    gl.disable(gl.STENCIL_TEST);
+  }
 
   /** Copies the colours drawn so far. */
   copyColor(): void {
@@ -168,9 +195,9 @@ export class Target {
 
   /**
    * Its colours as they are now, four bytes a pixel, the bottom row first. They come once the card has drawn them, which can be
-   * a while when it has much to do; the page goes on meanwhile.
+   * a while when it has much to do; the page goes on meanwhile. Null when the context is lost before that.
    */
-  async pixels(): Promise<Uint8Array> {
+  async pixels(): Promise<Uint8Array | null> {
     const { gl } = this;
     const [width, height] = this.size;
     const pixels = new Uint8Array(width * height * 4);
@@ -183,6 +210,8 @@ export class Target {
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     await drawnSoFar(gl);
+    // What is read of a lost one is all black.
+    if (gl.isContextLost()) return null;
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
     gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
@@ -226,14 +255,18 @@ export class Target {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, place, gl.TEXTURE_2D, texture, 0);
       return texture;
     };
-    const { COLOR_ATTACHMENT0: first, COLOR_ATTACHMENT1: second, DEPTH_ATTACHMENT: deep } = gl;
+    const { COLOR_ATTACHMENT0: first, COLOR_ATTACHMENT1: second } = gl;
+    // The depth has the marks of `paintable` beside it, and its copy must be like it. The card keeps room for them anyway.
+    const [deep, depth] = this.shaped
+      ? [gl.DEPTH_STENCIL_ATTACHMENT, gl.DEPTH24_STENCIL8]
+      : [gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT24];
     drawnInto(first, canvasFormat(gl));
-    drawnInto(deep, gl.DEPTH_COMPONENT24);
+    drawnInto(deep, depth);
     this.color = copyOf(this.colorOnly, first, canvasFormat(gl));
     if (!this.shaped) return;
     drawnInto(second, gl.RGB10_A2);
     this.facing = copyOf(this.shape, first, gl.RGB10_A2);
-    this.depth = copyOf(this.shape, deep, gl.DEPTH_COMPONENT24);
+    this.depth = copyOf(this.shape, deep, depth);
   }
 
   private drop(): void {

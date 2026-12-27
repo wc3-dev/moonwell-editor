@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { WaterLook } from "../../bridge/index.ts";
 import { wholeOf } from "../terrain.ts";
-import { surfaceOf, waterFramePaths } from "./water.ts";
+import { glslFunction } from "./testing.ts";
+import { surfaceOf, waterFragment, waterFramePaths } from "./water.ts";
 
 const look: WaterLook = {
   texture: "ReplaceableTextures\\Water\\Water",
@@ -50,5 +51,26 @@ describe("waterFramePaths", () => {
   it("gives none for a map without water", () => {
     expect(waterFramePaths(look, false, false)).toEqual([]);
     expect(waterFramePaths(look, false, true)).toEqual([]);
+  });
+});
+
+describe("the water's shader", () => {
+  it("has Classic's water as bright outside as inside where the dark outside is not to show", () => {
+    const light = glslFunction(waterFragment, "cornerLight");
+    // By how much of its light a corner has, and whether the dark shows.
+    const all = [
+      [0, 1],
+      [0.5, 1],
+      [1, 1],
+      [0, 0],
+      [0.5, 0],
+      [1, 0],
+    ] as const;
+    expect(all.map(([seen, dark]) => light(seen, dark))).toEqual([0, 0.5, 1, 1, 1, 1]);
+    expect(waterFragment).toContain("flow.rgb * cornerLight(seen, darkShown.y)");
+  });
+
+  it("shows HD's water in its own colour without light, and not in that of the table for how bright it is lit", () => {
+    expect(waterFragment).toMatch(/unlit \? ownWater\(body\) : deepWater\(body\)/);
   });
 });
