@@ -435,12 +435,12 @@ describe("the gizmo", () => {
 });
 
 describe("the tools with a brush", () => {
-  it("send a drag as one stroke, with the brush as it is set and turned round with Shift", async () => {
+  it("send a drag as one stroke, with the brush as it is set, and do the opposite with Ctrl", async () => {
     const { editor, move, press, release } = await open();
     editor.use("ground");
     editor.tools.take("raise");
     editor.tools.size = 2;
-    press(0, 0, { shiftKey: true });
+    press(0, 0, { ctrlKey: true });
     move(40, 0);
     release(40, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
@@ -453,10 +453,29 @@ describe("the tools with a brush", () => {
       tile: null,
     });
     expect(second).toEqual({ ...first, points: [{ x: 40, y: 0 }] });
-    press(0, 0);
+    press(0, 0, { shiftKey: true });
     release(0, 0);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(3));
-    expect(args<{ stroke: number }>()[2]?.stroke).not.toBe(first?.stroke);
+    const third = args<{ stroke: number; tool: string }>()[2];
+    expect(third?.stroke).not.toBe(first?.stroke);
+    expect(third?.tool).toBe("smooth");
+  });
+
+  it("get a larger brush by the wheel with Shift, and a stronger one with Ctrl", async () => {
+    const { editor, said, wheel } = await open();
+    const { tools } = editor;
+    editor.use("ground");
+    expect(wheel(1, { shiftKey: true })).toBe(true);
+    // Some browsers turn it sideways with Shift.
+    wheel(0, { shiftKey: true, deltaX: 100 });
+    wheel(1, { shiftKey: true });
+    expect(tools.size).toBe(4);
+    // Painting has no strength.
+    expect(wheel(1, { ctrlKey: true })).toBe(false);
+    tools.take("raise");
+    expect(wheel(1, { ctrlKey: true })).toBe(true);
+    expect([tools.strength, said]).toEqual([1.25, ["The brush's strength is 125%"]]);
+    expect(wheel(1, { ctrlKey: true, shiftKey: true })).toBe(false);
   });
 
   it("show what the brush covers where the mouse is", async () => {
@@ -641,8 +660,11 @@ describe("the Place tools", () => {
     expect(tools.standing.facing).toBe(350);
     // The right button has the wheel for the camera.
     expect([wheel(1), wheel(1, { ctrlKey: true, buttons: 2 })]).toEqual([false, false]);
+    expect(wheel(1, { shiftKey: true })).toBe(false);
     tools.placeKind("item");
     expect(wheel(1, { ctrlKey: true })).toBe(false);
+    tools.placeKind("doodad");
+    expect([wheel(1, { shiftKey: true }), tools.spread.size]).toEqual([true, 2]);
   });
 
   it("put nothing off the map", async () => {

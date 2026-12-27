@@ -12,6 +12,8 @@ const tile = (id: string, inMap: boolean): GroundTile => ({
 });
 const cliff = { id: "CLdi", name: "", texture: "", groundTile: "", modes: [] };
 
+const plain = { ctrlKey: false, shiftKey: false };
+
 describe("the tools", () => {
   it("have each group with brushes keep the one it had last", () => {
     const tools = new Tools(() => null);
@@ -24,7 +26,7 @@ describe("the tools", () => {
     tools.group = "ground";
     expect(tools.tool).toBe("raise");
     tools.group = "select";
-    expect([tools.brushes, tools.tool, tools.stroke(false)]).toEqual([null, null, null]);
+    expect([tools.brushes, tools.tool, tools.stroke(plain)]).toEqual([null, null, null]);
   });
 
   it("know the group with brushes that was in hand last", () => {
@@ -59,15 +61,50 @@ describe("the tools", () => {
     const tools = new Tools(() => palette);
     tools.group = "ground";
     // The map's first, until another is chosen.
-    expect(tools.stroke(false)).toMatchObject({ tool: "paint", tile: "Ldrt" });
+    expect(tools.stroke(plain)).toMatchObject({ tool: "paint", tile: "Ldrt" });
     tools.useTile("Lgrs");
-    expect(tools.stroke(false)?.tile).toBe("Lgrs");
+    expect(tools.stroke(plain)?.tile).toBe("Lgrs");
     tools.take("raise");
-    expect(tools.stroke(false)?.tile).toBeNull();
+    expect(tools.stroke(plain)?.tile).toBeNull();
     tools.alsoTile = true;
-    expect(tools.stroke(true)).toMatchObject({ tool: "lower", tile: "Lgrs" });
+    expect(tools.stroke({ ...plain, ctrlKey: true })).toMatchObject({
+      tool: "lower",
+      tile: "Lgrs",
+    });
     tools.take("blight");
-    expect(tools.stroke(false)?.tile).toBeNull();
+    expect(tools.stroke(plain)?.tile).toBeNull();
+  });
+
+  it("do the opposite when they are turned round, until another is taken", () => {
+    const tools = new Tools(() => null);
+    tools.group = "ground";
+    tools.take("raise");
+    tools.turned = true;
+    expect([tools.offered, tools.tool, tools.stroke(plain)?.tool]).toEqual([
+      ...["raise", "lower", "lower"],
+    ]);
+    expect(tools.stroke({ ...plain, ctrlKey: true })?.tool).toBe("raise");
+    tools.take("smooth");
+    expect(tools.tool).toBe("smooth");
+    tools.turned = true;
+    tools.group = "cliffs";
+    tools.group = "ground";
+    expect(tools.tool).toBe("smooth");
+  });
+
+  it("make the brush stronger only where that counts, and no more than it can be", () => {
+    const tools = new Tools(() => null);
+    expect(tools.hasStrength).toBe(false);
+    tools.group = "ground";
+    expect(tools.hasStrength).toBe(false);
+    tools.take("raise");
+    expect(tools.hasStrength).toBe(true);
+    tools.strengthen(1);
+    expect(tools.strength).toBe(1.25);
+    tools.strengthen(-9);
+    expect(tools.strength).toBe(0.25);
+    tools.strengthen(99);
+    expect(tools.strength).toBe(4);
   });
 
   it("name only a cliff type that the map has", () => {

@@ -46,6 +46,7 @@ import type {
 } from "../bridge/index.ts";
 import { type Icon, type MapPick, t } from "../controls/index.ts";
 import { kindLooks } from "../lists/index.ts";
+import { type BrushGroup, groundTools, groupTools } from "./groundTools.ts";
 import type { ToolGroup } from "./tools.svelte.ts";
 
 export type Look = {
@@ -53,6 +54,8 @@ export type Look = {
   icon: Icon;
   /** The class of its colour, where it has one of its own. */
   color?: string;
+  /** Its tooltip, where that says more than its name. */
+  hint?: string;
 };
 
 /** The groups of tools, in the order the toolbar has them. */
@@ -71,7 +74,7 @@ export const groupLooks: Record<ToolGroup, Look> = {
   light: { name: t("terrain.group.light"), icon: Sun },
 };
 
-/** The tools are icons with their names as tooltips (mdlsvensson, 2026-11-07). */
+/** The tools are icons with their names as tooltips (mdlsvensson, 2026-11-07), which say too what the keys turn them into. */
 export const toolLooks: Record<GroundTool, Look> = {
   paint: { name: t("terrain.tool.paint"), icon: Paintbrush },
   raise: { name: t("terrain.tool.raise"), icon: ChevronsUp },
@@ -93,6 +96,28 @@ export const toolLooks: Record<GroundTool, Look> = {
   shallowWater: { name: t("terrain.tool.shallowWater"), icon: Droplet },
   deepWater: { name: t("terrain.tool.deepWater"), icon: WavesArrowDown },
 };
+
+/**
+ * The tools of a group with brushes as they are offered. The one in hand shows what it does now, which is the opposite of what it
+ * is for when it is turned round.
+ */
+export const offeredTools = (
+  group: BrushGroup,
+  { offered, tool }: { offered: GroundTool | null; tool: GroundTool | null },
+) =>
+  groupTools[group].map((of) => {
+    const does = of === offered ? (tool ?? of) : of;
+    const { height, opposite } = groundTools[does];
+    const look = toolLooks[does];
+    const hints = [
+      look.name,
+      ...(opposite ? [t("terrain.tool.withCtrl", { tool: toolLooks[opposite].name })] : []),
+      ...(height && does !== "smooth"
+        ? [t("terrain.tool.withShift", { tool: toolLooks.smooth.name })]
+        : []),
+    ];
+    return { of, ...look, hint: hints.join("\n") };
+  });
 
 export const shapeLooks: Record<BrushShape, Look> = {
   circle: { name: t("terrain.shape.circle"), icon: Circle },

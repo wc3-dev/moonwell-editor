@@ -3,15 +3,7 @@ import type { Arrangement } from "../bridge/index.ts";
 import { type Command, type Shell, t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import type { Layers } from "../mapView/index.ts";
-import {
-  kindsSwitched,
-  navalSwitched,
-  nextGrid,
-  nextPathing,
-  nextTerrain,
-  type Switch,
-  switched,
-} from "./layers.ts";
+import { kindsSwitched, type Switch, switched } from "./layers.ts";
 import { objectOf } from "./menu.ts";
 import type { TableKind } from "./tables.svelte.ts";
 import type { TerrainDialog, TerrainEditor } from "./terrain.svelte.ts";
@@ -274,8 +266,8 @@ function toolCommands({ tools, use }: TerrainEditor): Command[] {
   ];
 }
 
-/** The size of the brush, on the keys that most editors have for it. */
-function brushCommands({ tools }: TerrainEditor): Command[] {
+/** The size of the brush, on the keys that most editors have for it, and how strong it is. */
+function brushCommands({ strengthen, tools }: TerrainEditor): Command[] {
   const sizes = (id: string, name: string, key: string, by: number): Command => ({
     id,
     name,
@@ -283,9 +275,18 @@ function brushCommands({ tools }: TerrainEditor): Command[] {
     ready: () => tools.hasBrush,
     run: () => tools.growBrush(by),
   });
+  const strengths = (id: string, name: string, key: string, by: number): Command => ({
+    id,
+    name,
+    keys: [key],
+    ready: () => tools.hasStrength,
+    run: () => strengthen(by),
+  });
   return [
     sizes("brushSmaller", t("command.brushSmaller"), "[", -1),
     sizes("brushLarger", t("command.brushLarger"), "]", 1),
+    strengths("brushWeaker", t("command.brushWeaker"), "Shift+[", -1),
+    strengths("brushStronger", t("command.brushStronger"), "Shift+]", 1),
   ];
 }
 
@@ -331,34 +332,21 @@ function sightCommands({ look, sight, view }: TerrainEditor): Command[] {
 
 /** What the map shows. The grid and the pathing have keys, and the rest is in the menu alone. */
 function layerCommands(editor: TerrainEditor): Command[] {
-  const layer = (
-    id: string,
-    keys: string[],
-    name: string,
-    next: (now: Layers) => Layers,
-  ): Command => ({
+  const layer = (id: string, keys: string[], name: string, run: () => void): Command => ({
     id,
     menu: "view.5",
     name,
     keys,
-    boxHasIt: true,
-    run: () => {
-      editor.layers = next(editor.layers);
-    },
+    run,
   });
   const shows = (id: string, name: string, next: (now: Layers) => Layers) =>
-    layer(id, [], t("command.layer", { layer: name }), next);
+    layer(id, [], t("command.layer", { layer: name }), () => {
+      editor.layers = next(editor.layers);
+    });
   const one = (id: string, name: string, of: Switch) => shows(id, name, (now) => switched(now, of));
   return [
-    layer("nextGrid", ["G"], t("command.nextGrid"), nextGrid),
-    layer("nextPathing", ["P"], t("command.nextPathing"), nextPathing),
-    layer(
-      "navalPathing",
-      ["N"],
-      t("command.layer", { layer: t("command.layer.naval") }),
-      navalSwitched,
-    ),
-    layer("nextTerrain", ["Ctrl+T"], t("command.nextTerrain"), nextTerrain),
+    layer("nextGrid", ["G"], t("command.nextGrid"), () => editor.switchLast("grid")),
+    layer("nextPathing", ["P"], t("command.nextPathing"), () => editor.switchLast("pathing")),
     // World Editor counts destructables among the doodads, and items and start locations among the units.
     shows("doodadLayer", t("command.layer.doodads"), (now) =>
       kindsSwitched(now, "doodad", "destructable"),

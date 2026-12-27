@@ -153,6 +153,10 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | A drag of what is chosen                | Moves it                                                                           |
 | `Shift` and a drag of what is chosen    | Moves a copy of it, also with the arrows of the gizmo                              |
 | `Ctrl` and a drag of a gizmo            | Moves by half a tile, lifts by 16, turns by 15 degrees, or sizes by tenths         |
+| `Ctrl` and a drag, with a brush         | Does the opposite: lowers, roughens, or takes away                                 |
+| `Shift` and a drag, with a brush        | Smooths, with any brush for the ground's height                                    |
+| `Shift` and the wheel, with a brush     | Makes the brush larger or smaller                                                  |
+| `Ctrl` and the wheel, with a brush      | Makes the brush stronger or weaker; not on a touchpad                              |
 | `Ctrl` and a click, with Place          | Takes the type of the thing there, to place more of it                             |
 | `Ctrl` and the wheel, with Place        | Turns what the next click places by 15 degrees                                     |
 | `Ctrl` and the wheel, while pasting     | Turns what is pasted by a quarter                                                  |
@@ -206,10 +210,10 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `cutThings`        | Cut the things chosen on the map                                                 | `Ctrl+X`                 |
 | `brushSmaller`     | Make the brush a size smaller                                                    | `[`                      |
 | `brushLarger`      | Make the brush a size larger                                                     | `]`                      |
-| `nextGrid`         | The map's grid: none, large, medium, small                                       | `G`                      |
-| `nextPathing`      | The map's pathing: none, ground, naval                                           | `P`                      |
-| `navalPathing`     | Show or hide the pathing of ships                                                | `N`                      |
-| `nextTerrain`      | The map's terrain: textured, wireframe, hidden                                   | `Ctrl+T`                 |
+| `brushWeaker`      | Make the brush weaker                                                            | `Shift+[`                |
+| `brushStronger`    | Make the brush stronger                                                          | `Shift+]`                |
+| `nextGrid`         | Show or hide the map's grid, as it showed last                                   | `G`                      |
+| `nextPathing`      | Show or hide the map's pathing, of the ground or of ships as it showed last      | `P`                      |
 | `doodadLayer`      | Show or hide the doodads and destructibles                                       | none                     |
 | `unitLayer`        | Show or hide the units, items and start locations                                | none                     |
 | `regionLayer`      | Show or hide the regions                                                         | none                     |

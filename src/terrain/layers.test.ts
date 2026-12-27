@@ -1,39 +1,6 @@
 import { expect, it } from "vitest";
-import { allLayers, type Layers } from "../mapView/index.ts";
-import {
-  kindsSwitched,
-  navalSwitched,
-  nextGrid,
-  nextPathing,
-  nextTerrain,
-  switched,
-} from "./layers.ts";
-
-/** What the map shows after each of so many turns. */
-function turns(count: number, next: (layers: Layers) => Layers): Layers[] {
-  const all = [allLayers];
-  for (let turn = 0; turn < count; turn++) all.push(next(all[turn] ?? allLayers));
-  return all.slice(1);
-}
-
-it("the grid and the pathing come in turn, and round again", () => {
-  const grids = turns(4, nextGrid).map(({ grid }) => grid);
-  expect(grids).toEqual(["large", "medium", "small", "none"]);
-  const pathings = turns(3, nextPathing).map(({ pathing }) => pathing);
-  expect(pathings).toEqual(["ground", "naval", "none"]);
-  const grounds = turns(3, nextTerrain).map(({ terrain, wireframe }) => [terrain, wireframe]);
-  expect(grounds).toEqual([
-    [true, true],
-    [false, false],
-    [true, false],
-  ]);
-});
-
-it("the pathing of ships comes at once, also in place of the ground's", () => {
-  const ground = nextPathing(allLayers);
-  expect(navalSwitched(ground).pathing).toBe("naval");
-  expect(navalSwitched(navalSwitched(ground)).pathing).toBe("none");
-});
+import { allLayers } from "../mapView/index.ts";
+import { kindsSwitched, switched } from "./layers.ts";
 
 it("a layer or a kind of thing is switched off and on again, the others left as they are", () => {
   const dry = switched(allLayers, "water");

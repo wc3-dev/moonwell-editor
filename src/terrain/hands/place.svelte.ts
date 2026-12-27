@@ -67,11 +67,15 @@ export class PlaceHand implements Hand {
     return marked(tools.overlap ? null : room, ghosts.slice(-mostGhosts));
   }
 
-  /** With Ctrl it turns the next one. */
+  /** With Ctrl it turns the next one, and with Shift it makes the brush larger. */
   wheel(notches: number, { ctrlKey }: Held): boolean {
     const { tools } = this.#kit;
     const { kind } = tools.placing;
-    if (!ctrlKey || kind === "startLocation" || kind === "item") return false;
+    if (!ctrlKey) {
+      if (tools.hasBrush) tools.growBrush(notches);
+      return tools.hasBrush;
+    }
+    if (kind === "startLocation" || kind === "item") return false;
     const facing = (((tools.standing.facing + notches * turn) % 360) + 360) % 360;
     tools.standing = { ...tools.standing, facing, randomFacing: false };
     return true;

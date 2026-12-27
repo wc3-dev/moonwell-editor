@@ -185,7 +185,7 @@ describe("the keys on the map", () => {
       ],
       ...["terrainTools", "groundTools", "cliffTools", "waterTools", "placeThings"],
       ...["regionTools", "cameraTools", "lightTools"],
-      ...["nextGrid", "nextPathing", "navalPathing", "nextTerrain", "doodadLayer", "unitLayer"],
+      ...["nextGrid", "nextPathing", "doodadLayer", "unitLayer"],
       ...["regionLayer", "cameraLayer", "waterLayer", "shadowLayer", "lightLayer", "fogLayer"],
       ...["boundsLayer", "frameChosen", "frameMap", "snapCamera", "limitCamera", "letterbox"],
     ]);
@@ -220,9 +220,24 @@ describe("the keys on the map", () => {
     expect(layersWith("waterLayer").water).toBe(false);
     expect(layersWith("waterLayer").water).toBe(true);
     expect(layersWith("boundsLayer").bounds).toBe(true);
-    expect(layersWith("navalPathing").pathing).toBe("naval");
     expect([...layersWith("doodadLayer").kinds]).toEqual(["unit", "item", "startLocation"]);
     expect(layersWith("unitLayer").kinds.size).toBe(0);
+  });
+
+  it("show the grid and the pathing as they showed last, and hide them", async () => {
+    const editor = await open();
+    const run = (key: string) => {
+      void commandWith(key)?.run();
+      return [editor.layers.grid, editor.layers.pathing];
+    };
+    expect([run("G"), run("P"), run("G"), run("P")]).toEqual([
+      ["large", "none"],
+      ["large", "ground"],
+      ["none", "ground"],
+      ["none", "none"],
+    ]);
+    editor.layers = { ...editor.layers, grid: "small", pathing: "naval" };
+    expect([run("G"), run("P"), run("G"), run("P")].at(-1)).toEqual(["small", "naval"]);
   });
 
   it("size the brush in hand, and nothing when there is none", async () => {

@@ -73,8 +73,9 @@ export class TerrainEditor implements Kit {
   readonly light: LightTool;
   /** The pictures of the types that have no icon. */
   readonly typePictures: TypePictures;
-  /** What the view shows, whatever map is open. */
-  layers = $state.raw<Layers>(allLayers);
+  #layers = $state.raw<Layers>(allLayers);
+  /** The grid and the pathing that showed last, for who shows them again. */
+  #last: Pick<Layers, "grid" | "pathing"> = { grid: "large", pathing: "ground" };
   /** The numbers of the things that the user has hidden, until they show them again or open another map. */
   hidden = $state.raw(nothing);
   /** Whether the minimap shows. */
@@ -130,7 +131,7 @@ export class TerrainEditor implements Kit {
     this.gameMinimap = new GameMinimap(this, shell);
     const things = new ThingsHand(this);
     const marks = new MarksHand(this);
-    const brush = new BrushHand(this);
+    const brush = new BrushHand(this, this.strengthen);
     this.#hands = {
       point: new LookHand(
         this,
@@ -160,6 +161,33 @@ export class TerrainEditor implements Kit {
     if (this.clip.pasting) return this.#hands.paste;
     return this.#hands[this.tools.group];
   });
+
+  /** What the view shows, whatever map is open. */
+  get layers(): Layers {
+    return this.#layers;
+  }
+
+  set layers(layers: Layers) {
+    const { grid, pathing } = layers;
+    this.#last = {
+      grid: grid === "none" ? this.#last.grid : grid,
+      pathing: pathing === "none" ? this.#last.pathing : pathing,
+    };
+    this.#layers = layers;
+  }
+
+  /** Hides the grid or the pathing, or shows the one that showed last. */
+  switchLast(layer: "grid" | "pathing"): void {
+    const now = this.layers[layer];
+    this.layers = { ...this.layers, [layer]: now === "none" ? this.#last[layer] : "none" };
+  }
+
+  /** Makes the brush stronger, or weaker below 0, and says how strong it is: the shelf may be folded away. */
+  readonly strengthen = (by: number): void => {
+    this.tools.strengthen(by);
+    const percent = Math.round(this.tools.strength * 100);
+    this.#shell.say(t("terrain.strengthIs", { percent }));
+  };
 
   readonly shows = ({ kind, number }: PlacedThing): boolean =>
     this.layers.kinds.has(kind) && !this.hidden.has(number);

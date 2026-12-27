@@ -449,13 +449,29 @@
       "default": ["]"],
       "description": "Make the brush a size larger"
     },
+    "brushWeaker": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+["],
+      "description": "Make the brush weaker"
+    },
+    "brushStronger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+]"],
+      "description": "Make the brush stronger"
+    },
     "nextGrid": {
       "type": "array",
       "items": {
         "type": "string"
       },
       "default": ["G"],
-      "description": "The map's grid: none, large, medium, small"
+      "description": "Show or hide the map's grid, as it showed last"
     },
     "nextPathing": {
       "type": "array",
@@ -463,23 +479,23 @@
         "type": "string"
       },
       "default": ["P"],
-      "description": "The map's pathing: none, ground, naval"
+      "description": "Show or hide the map's pathing, of the ground or of ships as it showed last"
     },
     "navalPathing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["N"],
-      "description": "Show or hide the pathing of ships"
+      "default": [],
+      "description": "No command has it any more. The View menu has it, and nextPathing shows it again."
     },
     "nextTerrain": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+T"],
-      "description": "The map's terrain: textured, wireframe, hidden"
+      "default": [],
+      "description": "No command has it any more. The View menu has the wireframe and the terrain."
     },
     "doodadLayer": {
       "type": "array",
