@@ -194,6 +194,20 @@ public sealed class PlacedThingsTests
     }
 
     [Fact]
+    public void A_tree_that_is_turned_by_itself_stays_as_it_is()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Tree(1024, 1024));
+        var before = made.Terrain.State.Need(1).Rotation;
+
+        made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([1], 40, Together: false)));
+        made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs([1], Arrangement.Left)));
+
+        Assert.Equal(before, made.Terrain.State.Need(1).Rotation);
+        Assert.False(made.Map.State().CanUndo);
+    }
+
+    [Fact]
     public void A_lake_that_is_pasted_has_its_water_drawn_level_as_far_as_the_shore()
     {
         using var made = SmallGame.Map();
