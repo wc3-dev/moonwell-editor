@@ -8,3 +8,4 @@ export { colorBehind, type ModelHost, type ModelState, ModelView } from "./model
 export { cameraAt, regionAt } from "./picking.ts";
 export { regionParts } from "./regionParts.ts";
 export type { Mark, Outline, RegionShape } from "./shown.ts";
+export { notchesOf } from "./wheel.ts";

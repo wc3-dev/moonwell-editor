@@ -38,8 +38,8 @@ export type Hand = Showing & {
   /** The button goes down. Gives what follows the mouse from then on, if anything does. */
   press(at: Press): Drag | null;
   /**
-   * The wheel turns by some notches, forward above 0, with Ctrl or Shift held; by 0 for less than one on a touchpad. Gives whether
-   * that is for the tool: else it moves the view.
+   * The wheel turns by some notches, forward above 0, with Ctrl or Shift held; by 0 for less than one. Gives whether that is for the
+   * tool: else it moves the view.
    */
   wheel?(notches: number, held: Held): boolean;
 };

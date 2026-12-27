@@ -1,5 +1,5 @@
 import { sendTyped } from "../controls/index.ts";
-import type { MapView } from "../mapView/index.ts";
+import { type MapView, notchesOf } from "../mapView/index.ts";
 import { type Found, foundAt } from "./found.ts";
 import type { Drag, Hand, Point, Press } from "./hands/hand.ts";
 
@@ -26,7 +26,7 @@ export class Mouse {
   readonly #view: MapView;
   readonly #hand: () => Hand;
   #frame = 0;
-  /** How far the fingers have gone on a touchpad since the last notch of a wheel. */
+  /** How much of a notch the wheel has turned since the last whole one. */
   #turned = 0;
 
   /** @param hand What the button does now. */
@@ -96,22 +96,21 @@ export class Mouse {
    * which tells two fingers that spread that way. While the right or the middle button is held, all is the camera's.
    */
   readonly wheel = (event: WheelEvent): void => {
-    const { ctrlKey, shiftKey, deltaX, deltaY, buttons } = event;
-    const { touchpad } = this.#view;
-    if (ctrlKey === shiftKey || buttons & 6 || (ctrlKey && touchpad)) return;
+    const { ctrlKey, shiftKey, buttons } = event;
+    if (ctrlKey === shiftKey || buttons & 6 || (ctrlKey && this.#view.touchpad)) return;
     // Some browsers turn it sideways with Shift.
-    const turned = -(deltaY || deltaX);
-    const notches = touchpad ? this.#notchesOf(turned) : Math.sign(turned);
-    if (turned === 0 || !this.#hand().wheel?.(notches, { ctrlKey, shiftKey })) return;
+    const turned = notchesOf(event) || notchesOf(event, "X");
+    if (turned === 0 || !this.#hand().wheel?.(this.#wholeOf(turned), { ctrlKey, shiftKey })) return;
     event.preventDefault();
     event.stopPropagation();
   };
 
-  /** The notches of a wheel that two fingers have gone by now: a touchpad tells of many small ways. */
-  #notchesOf(turned: number): number {
-    this.#turned += turned;
-    const notches = Math.trunc(this.#turned / notch);
-    this.#turned -= notches * notch;
+  /** The whole notches that it has turned by now: a touchpad tells of many small ways, and so do some wheels. */
+  #wholeOf(turned: number): number {
+    // Ten tenths are not quite one.
+    this.#turned = Number((this.#turned + turned).toFixed(6));
+    const notches = Math.trunc(this.#turned);
+    this.#turned -= notches;
     return notches;
   }
 
@@ -155,9 +154,6 @@ export class Mouse {
     this.landing = null;
   }
 }
-
-/** How far two fingers go on a touchpad for a notch of the wheel, as the browser tells it. */
-const notch = 100;
 
 const pointOf = (found: readonly [number, number, number] | null): Point | null =>
   found && [found[0], found[1]];

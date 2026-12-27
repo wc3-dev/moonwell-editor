@@ -18,6 +18,7 @@ import {
 import type { Framing } from "./model/bounds.ts";
 import { type ParsedModel, sequenceFor } from "./model/mdx.ts";
 import type { MapModel, Pose } from "./model/model.ts";
+import { notchesOf } from "./wheel.ts";
 
 /** How a model view stands. */
 export type ModelState = {
@@ -274,7 +275,7 @@ export class ModelView {
       "wheel",
       (event) => {
         event.preventDefault();
-        const way = Math.sign(event.deltaY);
+        const way = -notchesOf(event);
         const { zoom, lift } = this.#camera;
         if (event.ctrlKey) {
           this.#camera.lift = between(lift - way * lifts.step, -lifts.most, lifts.most);

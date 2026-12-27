@@ -191,8 +191,8 @@ describe("a model's view", () => {
     expect(turned.view.pitch - before.pitch).toBeCloseTo(0.2);
     expect(view.state.turning).toBe(false);
 
-    wheel(1);
-    wheel(1, true);
+    wheel(100);
+    wheel(100, true);
     const far = await picture();
     expect(far.view.distance).toBeCloseTo(before.distance * 1.12);
     expect(far.view.z).toBeLessThan(50);
@@ -204,9 +204,16 @@ describe("a model's view", () => {
     expect([view.state.lifted, view.state.turning]).toEqual([false, true]);
   });
 
+  it("zooms by as much as a wheel with fine steps turns, or two fingers on a touchpad", async () => {
+    await view.show(shown);
+    const before = (await picture()).view.distance;
+    for (let part = 0; part < 12; part++) wheel(3);
+    expect((await picture()).view.distance / before).toBeCloseTo(1.12 ** 0.36);
+  });
+
   it("starts anew with another model", async () => {
     await view.show(shown);
-    wheel(1, true);
+    wheel(100, true);
     await view.show({ ...shown, path: "Knight.mdl", mode: "sd" });
     expect(drawers.map(({ mode, gone }) => [mode, gone])).toEqual([
       ["de", true],
