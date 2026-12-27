@@ -2820,8 +2820,12 @@ export type ResetHeightsArgs = {
 export type ResizeArgs = {
   /** Their numbers; units and items among them are left as they are. */
   numbers: number[];
-  /** What each scale is multiplied by. */
-  times: number;
+  /** What the scale along each one's own x is multiplied by. */
+  x: number;
+  /** The same along its y. */
+  y: number;
+  /** The same along its z. */
+  z: number;
 };
 
 /** What `ai.sameSkills` takes: a hero learns the same as when it is trained at another place. */

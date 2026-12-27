@@ -77,8 +77,10 @@ public sealed record ArrangeArgs(IReadOnlyList<int> Numbers, Arrangement How);
 
 /// <summary>Doodads and destructables to give another size.</summary>
 /// <param name="Numbers">Their numbers; units and items among them are left as they are.</param>
-/// <param name="Times">What each scale is multiplied by.</param>
-public sealed record ResizeArgs(IReadOnlyList<int> Numbers, float Times);
+/// <param name="X">What the scale along each one's own x is multiplied by.</param>
+/// <param name="Y">The same along its y.</param>
+/// <param name="Z">The same along its z.</param>
+public sealed record ResizeArgs(IReadOnlyList<int> Numbers, float X, float Y, float Z);
 
 /// <summary>Doodads and destructables to move up or down, which then keep that height whatever the ground does.</summary>
 /// <param name="Numbers">Their numbers; units and items among them are left as they are.</param>
@@ -228,7 +230,10 @@ internal static class ThingEdits
 
     /// <summary>Gives doodads and destructables another size.</summary>
     public static void Resize(TerrainEdit edit, ResizeArgs args) =>
-        Each(edit, args.Numbers.Where(number => edit.Thing(number) is DoodadData), thing => thing.Scale = Sized(thing.Scale * args.Times));
+        Each(
+            edit,
+            args.Numbers.Where(number => edit.Thing(number) is DoodadData),
+            thing => thing.Scale = Sized(thing.Scale * new Vector3(args.X, args.Y, args.Z)));
 
     /// <summary>Moves doodads and destructables up or down from where they are drawn, and fixes their height there.</summary>
     public static void Lift(TerrainEdit edit, LiftArgs args) => Each(edit, args.Numbers, thing =>

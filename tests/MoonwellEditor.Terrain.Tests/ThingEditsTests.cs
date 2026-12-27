@@ -156,6 +156,21 @@ public sealed class ThingEditsTests
         Assert.Equal(surface + 32, Z(lifted));
     }
 
+    [InstallFact]
+    public void Doodads_get_another_size_along_each_of_their_own_axes_and_units_keep_theirs()
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(33, 33));
+        int Place(ThingKind kind, string type) => made.Terrain.Do(edit =>
+            ThingEdits.Place(edit, new PlaceArgs(kind, type, 0, [new PlaceSpot(1024, 1024, 90, 2, 1, 0.5f, 0)], Overlap: true)))[0];
+        Vector3 Scale(int number) => made.Terrain.State.Things.Find(number)!.Scale;
+        var (tree, unit) = (Place(ThingKind.Destructable, "LTlt"), Place(ThingKind.Unit, "hfoo"));
+
+        made.Terrain.Do(edit => ThingEdits.Resize(edit, new ResizeArgs([tree, unit], 1.5f, 1, 0.1f)));
+
+        Assert.Equal((new Vector3(3, 1, ThingRules.LeastScale), Vector3.One), (Scale(tree), Scale(unit)));
+    }
+
     // YT16 faces 0 whatever its file says, and its pathing texture is not the same each way (seen in the game).
     [InstallFact]
     public void A_type_with_a_facing_of_its_own_lies_so_in_the_pathing_and_on_the_grid()
