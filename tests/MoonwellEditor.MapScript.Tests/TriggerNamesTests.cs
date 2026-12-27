@@ -14,6 +14,14 @@ public sealed class TriggerNamesTests
     }
 
     [Fact]
+    public void The_name_of_a_placed_thing_has_an_underscore_for_each_sign_of_its_id()
+    {
+        Assert.Equal("gg_unit_h_00_0001", TriggerNames.Unit("h-00", 1));
+        Assert.Equal("gg_item_I____0012", TriggerNames.Item("I'!_", 12));
+        Assert.Equal("gg_dest_B__0_0004", TriggerNames.Destructable("B$ 0", 4));
+    }
+
+    [Fact]
     public void Placed_things_are_found_in_a_text_by_their_whole_names() => Assert.Equal(
         ["gg_unit_hfoo_0001", "gg_item_ratf_0012", "gg_dest_LTlt_10004"],
         TriggerNames.PlacedIn("KillUnit(gg_unit_hfoo_0001) \"gg_item_ratf_0012\" -- gg_dest_LTlt_10004, my_gg_unit_hfoo_0002 gg_unit_hfoo_0003b gg_rct_Region_000"));

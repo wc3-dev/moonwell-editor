@@ -602,12 +602,33 @@ public sealed class PlacedScriptTests
 
     // A map from another editor can have any four characters for an id.
     [Fact]
-    public void An_id_with_a_quote_or_a_backslash_is_a_whole_text_in_lua()
+    public void An_id_with_a_quote_is_a_whole_text_in_lua()
     {
-        var units = SmallMap.Units(units => units.Add(SmallMap.NewUnit("h\"\\o", 2, 300, 400)));
+        var units = SmallMap.Units(units => units.Add(SmallMap.NewUnit("h\"o ", 2, 300, 400)));
         var placed = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units).Text!;
 
-        Assert.Contains("""BlzCreateUnitWithSkin(p, FourCC("h\"\\o"), 300.0""", placed);
+        Assert.Contains("""BlzCreateUnitWithSkin(p, FourCC("h\"o "), 300.0""", placed);
+    }
+
+    // JASS has an id between single quotes, where these two cannot be.
+    [Fact]
+    public void An_id_with_a_single_quote_or_a_backslash_is_a_number()
+    {
+        var units = SmallMap.Units(units => units.AddRange(
+            [SmallMap.NewUnit("h'01", 2, 300, 400), SmallMap.NewUnit("I\\o1", 3, 500, 600, item: true)]));
+        var placed = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units);
+
+        Assert.Empty(placed.Notes);
+        Assert.Contains("BlzCreateUnitWithSkin(p, 0x68273031, 300.0, 400.0, 0.000, 0x68273031)", placed.Text);
+        Assert.Contains("BlzCreateItemWithSkin(0x495C6F31, 500.0, 600.0, 0x495C6F31)", placed.Text);
+
+        // The line that makes one is found by it, too.
+        var byHand = placed.Text!.Replace("CreatePlayerBuildings()\r\nCreatePlayerUnits()", "print(1)\r\nCreatePlayerUnits()", StringComparison.Ordinal);
+        var change = SmallMap.Save(byHand, MapUnits.FileName, units, units, SmallMap.Code("gg_unit_h_01_0002", "gg_item_I_o1_0003"));
+
+        Assert.Empty(change.Notes);
+        Assert.Contains("0x68273031)\r\ngg_unit_h_01_0002 = u\r\n", change.Text);
+        Assert.Contains("0x495C6F31)\r\ngg_item_I_o1_0003 = i\r\n", change.Text);
     }
 
     // The editor before this one left the first trigger of such a map out of the script.

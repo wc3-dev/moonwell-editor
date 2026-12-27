@@ -71,7 +71,7 @@ internal static class MapNames
         var name = scriptName[match.Prefix.Length..];
         if (match.Kind is { } kind && name.LastIndexOf('_') is > 0 and var end)
         {
-            return Shown($"{names.ObjectName(kind, name[..end]) ?? name[..end]} {name[(end + 1)..]}");
+            return Shown($"{NameOfType(kind, name[..end], names)} {name[(end + 1)..]}");
         }
 
         var thing = match.Type == "trigger"
@@ -80,6 +80,12 @@ internal static class MapNames
             : names.Things.FirstOrDefault(each => each.ScriptName == scriptName)?.Name;
         return Shown(thing ?? name.Replace('_', ' '));
     }
+
+    // A type's name by its id, which can have a sign where the name in the script has a _.
+    private static string NameOfType(ObjectKind kind, string id, IMapNames names) =>
+        names.ObjectName(kind, id)
+        ?? (id.Contains('_') ? names.Objects(kind).FirstOrDefault(each => MapScript.TriggerNames.Type(each.Value) == id)?.Text.TrimEnd() : null)
+        ?? id;
 
     private static (string Prefix, string Type, ObjectKind? Kind)? Match(string scriptName)
     {

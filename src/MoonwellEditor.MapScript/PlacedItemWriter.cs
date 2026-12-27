@@ -66,7 +66,7 @@ internal sealed class PlacedItemWriter(IndentedTextWriter writer, PlacedFiles fi
             return;
         }
 
-        var (type, skin) = (JassLiteral.FourCC(item.TypeId), JassLiteral.FourCC(item.SkinId == 0 ? item.TypeId : item.SkinId));
+        var (type, skin) = (RawCodes.Of(item.TypeId), RawCodes.Of(item.SkinId == 0 ? item.TypeId : item.SkinId));
         if (files.Skins || skin != type)
         {
             Make("BlzCreateItemWithSkin", type, x, y, skin);

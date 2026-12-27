@@ -457,6 +457,8 @@ itself, and finds itself in a script.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
+- **An object's id can have any sign.** One with a `'` or a `\` is a number in the script (`RawCodes`), and the name of a placed
+  thing has a `_` for each sign of its type's id (`TriggerNames.Type`).
 - A unit or an item that is gone leaves the script even while a trigger names it, and the save says so. Once it is back on the map,
   as after an undo, its variable is set again: a save that does not write the triggers goes by what the script's code uses.
 - **A destructable the script makes is marked in `war3map.doo`** (`ScriptMade`), or the game would make it too. The save sets

@@ -120,7 +120,7 @@ internal static class ItemDrops
         ['Y', 'Y', 'U', var level] => JassExpression.InvokeSpaced("ChooseRandomCreep", JassLiteral.Int(level - '0')),
         ['Y', 'Y', 'B', _] => JassExpression.InvokeSpaced("ChooseRandomNPBuilding"),
         ['Y', var letter, 'I', var level] when ClassLetters.Contains(letter) => Random(files, ClassLetters.IndexOf(letter), level - '0'),
-        _ => JassLiteral.FourCC(id),
+        _ => RawCodes.Of(id),
     };
 
     /// <summary>
