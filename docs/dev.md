@@ -488,6 +488,8 @@ they were before that save, and the next one starts from those, as if none had f
 scripts) and `war3map.triggerlayout.json` (where the cards are, the editor's own). It is read whole and written whole. Files that
 War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31. So are
 all of a map's when one of them is text and `war3map.wct` is missing: the script alone has that text then.
+Items of another program's file that share an id each get one of their own as it is read (`TriggerFiles.NumberTwins`), since
+everything goes by the ids.
 
 - **An edit makes another `TriggerState`.** Neither a state nor anything in it ever changes, so undo puts the one before back.
   `TriggerEdits` copies a trigger before it changes something in it, and `Edit` keeps the state when nothing differs.

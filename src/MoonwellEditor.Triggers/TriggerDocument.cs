@@ -66,6 +66,8 @@ public sealed class TriggerDocument
                 catalog, none, none.State(), Texts.Get("trigger.unreadable", ("reason", exception.Message)));
         }
 
+        // Before the state gives an item another id, which a damaged file can need.
+        var isExact = files.OldFormat || IsExact(triggers, files.Triggers);
         var state = files.State() with { Places = CardLayout.Read(read(CardLayout.FileName)) };
 
         // The file with the texts has one for each of them, though it is empty for a trigger made of functions. Without that file those
@@ -74,25 +76,23 @@ public sealed class TriggerDocument
             : state.WithCode.Count(trigger => Kinds.Of(trigger) is TriggerItemKind.Custom or TriggerItemKind.Script);
         var problem = files.OldFormat ? Texts.Get("trigger.oldFormat")
             : files.Scripts != scripts ? Texts.Get("trigger.unpaired", ("triggers", scripts), ("texts", files.Scripts))
-            : !IsExact() ? Texts.Get("trigger.notExact")
+            : !isExact || !IsExact(customText, () => files.CustomText(state)) ? Texts.Get("trigger.notExact")
             : writeProblem;
         return new TriggerDocument(catalog, files, state, problem);
 
-        // Whether they are written back to the same bytes. War3Net does not write all that it reads, such as a text with a NUL in
+        // Whether a file is written back to the same bytes. War3Net does not write all that it reads, such as a text with a NUL in
         // it.
-        bool IsExact()
+        static bool IsExact(byte[]? file, Func<byte[]> written)
         {
             try
             {
-                return Same(triggers, files.Triggers(state)) && Same(customText, files.CustomText(state));
+                return file == null || file.AsSpan().SequenceEqual(written());
             }
             catch (Exception exception) when (exception is not OutOfMemoryException)
             {
                 return false;
             }
         }
-
-        static bool Same(byte[]? file, byte[] written) => file == null || file.AsSpan().SequenceEqual(written);
     }
 
     /// <summary>Makes an edit, and gives its result. One that throws, or changes nothing, leaves the state as it was.</summary>
