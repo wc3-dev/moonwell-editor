@@ -271,6 +271,64 @@ describe("reading the map again", () => {
   });
 });
 
+describe("another game's data", () => {
+  const told = (map: object | null) => ({ event: "map.otherGame", payload: { map } });
+
+  it("comes with the map as the core has read it again", async () => {
+    await session.open("A");
+    const [before, opens] = [readings(), opened];
+    const map = mapAt("A", { title: "Other" });
+
+    core.tell(told({ map, state: stateOf(9) }), changed(stateOf(9)));
+
+    expect(session.map).toEqual({ info: map, state: stateOf(9) });
+    expect([readings(), opened]).toEqual([before + 1, opens]);
+    expect(said.at(-1)?.text).toBe("Read the map again with the data of the other Warcraft III");
+    expect(session.question).toBeNull();
+  });
+
+  describe("while edits are not saved", () => {
+    beforeEach(async () => {
+      await editA();
+      answers["map.save"] = () =>
+        answered({ written: ["a"], removed: [], backup: "", note: "" }, changed(stateOf(8)));
+      answers["map.reload"] = ({ discard }: { discard: boolean }) =>
+        discard || !session.map?.state.dirty
+          ? answered(mapAt("A"), changed(stateOf(9)))
+          : refused("unsaved");
+      core.tell(told(null));
+    });
+
+    it("has them saved first when the user says so", async () => {
+      const { answer, canSave, text } = await question("unsaved");
+      expect(canSave).toBe(true);
+      expect(text).toBe(
+        "Save them before the map is read again with the data of the other Warcraft III?",
+      );
+      answer("save");
+      await vi.waitFor(() => expect(session.map?.state).toEqual(stateOf(9)));
+      expect(asked("map.save")).toHaveLength(1);
+      expect(asked("map.reload")).toEqual([{ discard: false }, { discard: false }]);
+    });
+
+    it("waits when they are to stay, which is said", async () => {
+      (await question("unsaved")).answer("cancel");
+      await vi.waitFor(() => expect(said.at(-1)?.text).toMatch(/^The map still shows the data/));
+      expect(session.map?.state.dirty).toBe(true);
+      expect(asked("map.reload")).toEqual([{ discard: false }]);
+    });
+  });
+
+  it("drops no edits by itself where nothing is asked", async () => {
+    await editA();
+    useFolder({ settings: '{"editor.confirm": false}' });
+    core.tell(told(null));
+    expect(said.at(-1)).toMatchObject({ warn: true });
+    expect(said.at(-1)?.text).toMatch(/^The map still shows the data/);
+    expect(asked("map.reload")).toEqual([]);
+  });
+});
+
 describe("closing the window", () => {
   beforeEach(editA);
   const isDirty = (dirty: boolean) => {

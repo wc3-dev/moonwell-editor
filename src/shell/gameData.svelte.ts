@@ -4,7 +4,10 @@ import { settings } from "../settings/index.ts";
 /** What there is to say about the game's data. */
 export type GameDataView = "missing" | "loading" | "failed" | "ready";
 
-/** The game's standard data, which the core loads in the background. No map can be opened before it is there. */
+/**
+ * The game's standard data, which the core loads in the background. No map can be opened before it is there. While another folder
+ * loads, and when that one fails, the data that was there stays in use.
+ */
 export class GameData {
   readonly #messages = part("gameData");
   /** Where it stands; null until the core has said. */
@@ -25,11 +28,15 @@ export class GameData {
   // The folder the user chose, until it has loaded.
   #chosen: string | null = null;
 
-  constructor() {
+  /** @param failed Called when another folder has no data to take the place of that in use. */
+  constructor(failed: (folder: string, error: string) => void = () => {}) {
     this.ready = new Promise((resolve) => {
       this.#setReady = resolve;
     });
-    on("gameData", "changed", (state) => this.#take(state));
+    on("gameData", "changed", (state) => {
+      this.#take(state);
+      if (state.next !== null && state.error !== null) failed(state.next, state.error);
+    });
   }
 
   /** Asks where it stands, for a page that was loaded after the core told. */
@@ -44,7 +51,7 @@ export class GameData {
     try {
       const state = await this.#messages.choose();
       // When the user chooses none, everything is as it was.
-      if (state.version !== before?.version) this.#chosen = state.folder;
+      if (state.version !== before?.version) this.#chosen = state.next ?? state.folder;
       this.#take(state);
       // It can have loaded before that answer came.
       this.#keepChosen();
@@ -65,7 +72,7 @@ export class GameData {
   /** Puts the folder the user chose in the settings, if it has loaded. */
   #keepChosen(): void {
     const { state } = this;
-    if (!state?.loaded) return;
+    if (!state?.loaded || state.next !== null) return;
     if (state.folder !== null && state.folder === this.#chosen) settings.gameFolder = state.folder;
     this.#chosen = null;
   }

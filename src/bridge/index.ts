@@ -40,6 +40,7 @@ export type {
   CliffPiece,
   ClipView,
   CornerArea,
+  CurrentMap,
   DropSet,
   FieldType,
   FieldView,

@@ -72,6 +72,9 @@ and VS Code suggestions and checks for every key below; keep it.
 `game.folder` is written by the editor when you choose a folder in Preferences and the game data in it has loaded. You can
 also write it yourself: the editor loads that folder at once when it differs from the one in use.
 
+The game data in use stays until another folder's has loaded, and for good when that folder has none. An open map is then read
+again for the new data. When it has unsaved changes, the editor asks what happens to them first.
+
 ## When something is wrong
 
 The editor never stops starting over this file.

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
 import { Heading, typing, view } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
-import { aSubject, changed, command, press, showWindow, stateOf } from "./testing.ts";
+import { aSubject, changed, command, game, press, showWindow, stateOf } from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -743,6 +743,20 @@ describe("the status bar", () => {
     cleanup();
     await showWindow(open({}));
     expect(screen.getByText("Game data Warcraft III · base tables")).toBeTruthy();
+  });
+
+  it("names another folder only while that loads", async () => {
+    const { core } = await showWindow(open({}));
+    const tell = (more: object) => {
+      core.tell({ event: "gameData.changed", payload: { ...game, next: "D:\\War3", ...more } });
+      flushSync();
+    };
+    tell({ version: 3 });
+    screen.getByText("Loading the game data from War3…");
+    screen.getByText("Loading the game data…");
+    tell({ version: 4, error: "No game here." });
+    screen.getByText("Game data Warcraft III · base tables");
+    expect(screen.queryByText("Loading the game data…")).toBeNull();
   });
 
   it("says what of the map is not saved", async () => {
