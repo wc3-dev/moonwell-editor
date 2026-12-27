@@ -90,6 +90,7 @@ let coloring = $state.raw<HTMLElement | null>(null);
   </Popover.Trigger>
   <Popover.Portal>
     <Popover.Content
+      data-popup
       side="bottom"
       align="end"
       sideOffset={4}

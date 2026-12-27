@@ -4,6 +4,7 @@ import { afterEach, expect, it } from "vitest";
 import type { GraphicsMode } from "../bridge/index.ts";
 import { allLayers } from "../mapView/index.ts";
 import { remembered } from "../settings/index.ts";
+import { inPopup, isOwn } from "../shell/keys.ts";
 import { Sight } from "./sight.svelte.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 import ViewMenu from "./ViewMenu.svelte";
@@ -48,4 +49,10 @@ it("opens without the colours that were open when it closed", async () => {
 it("says nothing of it when the map shows in the mode chosen", async () => {
   await open("de");
   expect(screen.queryByText(/The game shows this map/)).toBeNull();
+});
+
+it("has the keys that are pressed in it", async () => {
+  await open("de");
+  const box = screen.getByRole("checkbox", { name: "Units" });
+  expect([inPopup(box), isOwn(box, "Delete")]).toEqual([true, true]);
 });
