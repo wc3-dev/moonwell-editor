@@ -69,8 +69,12 @@ const readsOf = ({ sentence, title }: FunctionEntry): MeaningPart[] =>
     : [{ text: title, said: null }];
 
 let scroller: HTMLElement | undefined = $state();
+// Of other ones the first is lit again, and shows wherever the list was scrolled to.
 $effect(() => {
-  scroller?.querySelector(`[id="${list}-${at}"]`)?.scrollIntoView?.({ block: "nearest" });
+  void meanings;
+  void offered;
+  if (at === 0 && scroller) scroller.scrollTop = 0;
+  else scroller?.querySelector(`[id="${list}-${at}"]`)?.scrollIntoView?.({ block: "nearest" });
 });
 </script>
 

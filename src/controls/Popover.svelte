@@ -73,7 +73,8 @@ function giveBack(event: Event): void {
 }
 </script>
 
-<Popover.Root open onOpenChange={(open) => !open && onclose()}>
+<!-- It is there until its parent takes it away, which can keep it, as for a value that is refused. -->
+<Popover.Root bind:open={() => true, (open) => !open && onclose()}>
   <Popover.Portal>
     <Popover.Content
       bind:ref={box}

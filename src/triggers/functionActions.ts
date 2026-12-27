@@ -10,7 +10,7 @@ import {
 } from "../bridge/index.ts";
 import { sendTyped } from "../controls/index.ts";
 import { openIn, parametersOf } from "../functions/index.ts";
-import type { TriggerEditor } from "./editor.svelte.ts";
+import type { OpenInTrigger, TriggerEditor } from "./editor.svelte.ts";
 import { functionWith, placeBeside, spotOf } from "./functions.ts";
 import { type ListKind, Writing, type WritingPlace } from "./here.svelte.ts";
 
@@ -75,6 +75,8 @@ export class FunctionActions {
   #write(trigger: number, kind: FunctionKind, place: Partial<WritingPlace>, text = ""): void {
     if (!isListKind(kind)) return;
     const { here } = this.#editor;
+    // What is typed in the value that is open goes to that.
+    sendTyped();
     this.close();
     // A folded card has no place to write in.
     if (this.#editor.cardOf(trigger)?.place?.folded) this.#editor.open(trigger);
@@ -82,6 +84,18 @@ export class FunctionActions {
     const last = { any: false, parent: null, branch: 0, after: null, on: null, replaces: false };
     here.writing = new Writing({ ...last, trigger, kind, ...place }, text);
     here.reveals = "writing";
+    this.#openBlocks(trigger, { ...place, parent: this.#pathOf(trigger, place.parent ?? null) });
+  }
+
+  /** Opens the block that a place is in and those around it, so that what goes there shows. */
+  #openBlocks(trigger: number, place: FunctionPlace): void {
+    const shown = this.#editor.triggerOf(trigger);
+    if (!shown) return;
+    let at: Pick<FunctionPlace, "parent" | "branch"> | null = place;
+    while (at?.parent) {
+      delete this.#editor.here.closed[`${this.#idAt(trigger, at.parent)} ${at.branch ?? 0}`];
+      at = spotOf(shown, at.parent);
+    }
   }
 
   readonly stopWriting = (): void => {
@@ -191,6 +205,7 @@ export class FunctionActions {
   }
 
   paste(trigger: number, place: FunctionPlace): Promise<boolean> {
+    this.#openBlocks(trigger, place);
     return this.#editor.edit(messages.pasteFunction({ trigger, place }));
   }
 
@@ -204,6 +219,7 @@ export class FunctionActions {
 
   /** Moves a function to a place of the same trigger or another one. */
   move(trigger: number, path: string, target: number, place: FunctionPlace): Promise<boolean> {
+    this.#openBlocks(target, place);
     return this.#editor.edit(messages.moveFunction({ trigger, path, target, place }));
   }
 
@@ -266,30 +282,57 @@ export class FunctionActions {
     here.rests = path;
   }
 
-  /** Has a parameter hold something, whatever shows. */
-  send(trigger: number, path: string, { kind, value, inside }: GivenValue): Promise<string | null> {
-    return this.#editor.done(messages.setParameter({ trigger, path, kind, value, inside }));
+  /**
+   * Has a parameter hold something, whatever shows.
+   * @param holder The id of the function that it is one of: another one can have taken that one's place since.
+   */
+  send(
+    trigger: number,
+    path: string,
+    holder: number,
+    { kind, value, inside }: GivenValue,
+  ): Promise<string | null> {
+    return this.#editor.done(messages.setParameter({ trigger, path, kind, value, inside, holder }));
   }
 
   /**
    * Has the open parameter hold something, or stay as it is for null. The values inside a function are asked for then, and while they
    * are filled in one after the other the next one opens. Gives why the core refused it, or null.
    */
-  async set(value: GivenValue | null, way: Way): Promise<string | null> {
-    const { trigger, held } = this.#editor.parameter ?? {};
-    if (trigger === undefined || !held) return null;
-    const refused = value && (await this.send(trigger, held.path, value));
-    if (!refused) this.#setDone(value, way);
-    return refused;
+  set(value: GivenValue | null, way: Way): Promise<string | null> {
+    return this.#setOpen(value, way, async ({ trigger, held, function: { id } }) =>
+      value ? this.send(trigger, held.path, id, value) : null,
+    );
   }
 
   /** Has it hold a point of the map. */
-  async setPoint(x: number, y: number): Promise<string | null> {
-    const { trigger, held } = this.#editor.parameter ?? {};
-    if (trigger === undefined || !held) return null;
-    const refused = await this.#editor.done(messages.setPoint({ trigger, path: held.path, x, y }));
-    if (refused === null) this.#setDone(null, "click");
-    return refused;
+  setPoint(x: number, y: number): Promise<string | null> {
+    return this.#setOpen(null, "click", ({ trigger, held: { path }, function: { id } }) =>
+      this.#editor.done(messages.setPoint({ trigger, path, x, y, holder: id })),
+    );
+  }
+
+  async #setOpen(
+    value: GivenValue | null,
+    way: Way,
+    send: (open: OpenInTrigger) => Promise<string | null>,
+  ): Promise<string | null> {
+    const { here, parameter: open } = this.#editor;
+    const function_ = this.#holder;
+    if (!open || !function_ || !here.parameter) return null;
+    const { path } = here.parameter;
+    // It can be the one around the one that was opened, which an undo took away. With another function there it would be that again.
+    const shown = open.held.path.slice(function_.path.length + 1);
+    if (shown !== path) here.parameter = { ...here.parameter, path: shown };
+    const asked = here.parameter;
+    const refused = await send(open);
+    if (this.#editor.here.parameter === asked && this.#editor.parameter) {
+      if (refused === null) this.#setDone(value, way);
+      return refused;
+    }
+    // The user went on, and its box is gone.
+    if (refused !== null) this.#editor.warn(refused);
+    return null;
   }
 
   #setDone(value: GivenValue | null, way: Way): void {

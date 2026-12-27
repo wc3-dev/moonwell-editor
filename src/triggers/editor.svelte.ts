@@ -304,9 +304,10 @@ export class TriggerEditor {
     const item = this.itemOf(id);
     if (!item) return;
     const { here } = this;
-    // What is typed is for the trigger that shows still.
-    if (here.full) sendTyped();
-    if (id !== here.selected?.id) this.#leave();
+    const isOther = id !== here.selected?.id;
+    // What is typed is for what is selected still: a press selects a card before it takes the focus from a box.
+    if (here.full || isOther) sendTyped();
+    if (isOther) this.#leave();
     here.full = full && item.kind === "trigger";
     here.selected = { id, entered };
     for (const category of this.#around(item)) here.toggled[category.id] = true;

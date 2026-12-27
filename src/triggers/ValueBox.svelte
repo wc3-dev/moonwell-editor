@@ -21,6 +21,7 @@ const mostObjects = 80;
 const { functions, lists } = $derived(editor);
 const { trigger, held } = $derived(open);
 const { path } = untrack(() => held);
+const holder = untrack(() => open.function.id);
 const choices = $derived(editor.choicesOf(trigger, held.path));
 const name = $derived(held.name || t("parameter.index"));
 
@@ -38,7 +39,7 @@ const objects = $derived.by(() => {
   return kind && wanted.trim() ? lists.search([kind], wanted, mostObjects) : [];
 });
 const { offers, more } = $derived<Offers>(
-  choices ? offersOf(held, choices, wanted, objects) : { offers: [], more: {} },
+  choices ? offersOf(held, choices, wanted, objects, touched) : { offers: [], more: {} },
 );
 /** The one that is lit, by its key: the first until the arrow keys go on. */
 let lit = $state("");
@@ -69,7 +70,8 @@ $effect(() => {
   return typing(() => {
     const value = typed();
     touched = false;
-    if (value) void functions.send(trigger, path, value).then((why) => why && editor.warn(why));
+    if (value)
+      void functions.send(trigger, path, holder, value).then((why) => why && editor.warn(why));
   });
 });
 

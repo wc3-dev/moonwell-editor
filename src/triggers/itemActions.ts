@@ -50,7 +50,11 @@ export class ItemActions {
   readonly #anew = (id: number): number => {
     const { here } = this.#editor;
     const { toggled, commenting, views } = here;
-    if (here.selected?.id === id) here.full = false;
+    if (here.selected?.id === id) {
+      // The new one is selected as any other, with nothing open of the old.
+      here.selected = null;
+      here.full = false;
+    }
     delete toggled[id];
     delete commenting[id];
     views.delete(id);

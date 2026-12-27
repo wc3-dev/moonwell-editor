@@ -82,8 +82,8 @@ export class VariableChanges {
   /** What was sent, in that order, until the map has it: the next change starts from it. */
   sent = $state.raw<readonly SentChange[]>([]);
   asked = $state.raw<AskedChange | null>(null);
-  /** Why the core refused the last change, and of which variable. */
-  refused = $state.raw<{ id: number; why: string } | null>(null);
+  /** The last change when the core refused it, and why. */
+  refused = $state.raw<{ id: number; change: Partial<VariableInput>; why: string } | null>(null);
 }
 
 /** What the page keeps of one map while it is open. It has no `$derived`, which would end with the page that read it first. */

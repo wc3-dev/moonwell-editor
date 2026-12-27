@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/sv
 import { afterEach, describe, expect, it } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
+import { parameterOf } from "../functions/testing.ts";
 import { file, goldOf, inMap, showAi, viewOf } from "./testing.ts";
 
 afterEach(cleanup);
@@ -370,7 +371,7 @@ describe("the conditions", () => {
     await type("Value", "700");
     const at = { place: conditions, index: 0 };
     await waitFor(() =>
-      expect(ais.asked("setParameter")).toEqual([
+      expect(ais.asked("setParameter")).toMatchObject([
         { ...at, path: "0/p2", kind: "value", value: "700" },
       ]),
     );
@@ -380,6 +381,45 @@ describe("the conditions", () => {
     ais.answers.setParameter = () => refused("badTriggerValue", "That is no number.");
     await type("Value", "x");
     expect((await screen.findByRole("alert")).textContent).toBe("That is no number.");
+    expect(ais.said).toEqual([]);
+
+    // Or in the status bar, once another line was clicked.
+    await fireEvent.input(screen.getByRole("textbox", { name: "Value" }), {
+      target: { value: "y" },
+    });
+    sendTyped();
+    await line(1);
+    await waitFor(() => expect(ais.said).toEqual([{ text: "That is no number.", warn: true }]));
+  });
+
+  it("stay at a parameter whose function an undo took away, once another is picked there", async () => {
+    const { ais, editor } = await showConditions();
+    const inside = parameterOf("0/p0/p0", { name: "Of", text: "Player" });
+    const asks = goldOf("500");
+    const [, first] = asks.sentence;
+    const held = first?.parameter?.function;
+    if (!first?.parameter || !held) throw new Error("It has no function.");
+    const more = { ...held, sentence: [{ text: "Player", parameter: inside }] };
+    const parameter = { ...first.parameter, function: more };
+    const sentence = asks.sentence.map((each) => (each === first ? { ...each, parameter } : each));
+    const rich = { id: 4, name: "Rich", uses: 1 };
+    const conditions = (now: typeof asks) => ({ conditions: [{ ...rich, asks: now }] });
+    ais.change(conditions({ ...asks, sentence }));
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    await line(0);
+    editor.condition.openParameter("0/p0/p0");
+    ais.change(conditions(asks));
+    await waitFor(() => expect(editor.condition.parameter?.held.path).toBe("0/p0"));
+    ais.answers.setParameter = () => {
+      ais.change(conditions({ ...asks, sentence }));
+      return answered();
+    };
+    await fireEvent.click(
+      await screen.findByRole("option", { name: "Resources - Current Lumber Amount" }),
+    );
+    await waitFor(() => expect(ais.asked("setParameter")).toMatchObject([{ path: "0/p0" }]));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(editor.condition.parameter?.held.path).toBe("0/p0");
   });
 
   it("are added from the shelf, with the name to type first", async () => {
@@ -429,7 +469,7 @@ describe("the conditions", () => {
       await screen.findByRole("option", { name: "Resources - Current Lumber Amount" }),
     );
     await waitFor(() =>
-      expect(ais.asked("setParameter")).toEqual([
+      expect(ais.asked("setParameter")).toMatchObject([
         { place, index: 3, path: "0/p0", kind: "function", value: "GetWood" },
       ]),
     );

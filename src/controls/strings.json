@@ -1530,6 +1530,7 @@
   "triggers.value.direction": "Direction",
   "triggers.value.east": "East",
   "triggers.value.empty": "Not given by this trigger's events",
+  "triggers.value.emptyText": "<Empty String>",
   "triggers.value.files": "The map's files",
   "triggers.value.functions": "Functions",
   "triggers.value.icons": "Icons",

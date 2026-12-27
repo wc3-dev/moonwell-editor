@@ -398,7 +398,10 @@ its own.
   tree or a double click goes into it (`Here.selected.entered`).
 - **What was selected can go,** with a delete or an undo. The nearest category that it was in at last is selected then (`Here.around`).
 - **A function is named by the path that the core gave it,** in every message: it begins with the function's number, so it is right
-  whatever was edited since the page was drawn. Where one goes is named by the function that it is before (`placeBeside`).
+  whatever was edited since the page was drawn. Where one goes is named by the function that it is before (`placeBeside`). A value is
+  sent with the id of the function that it is one of (`holder`), as the way to it does not say which that is.
+- **What goes into a closed block opens it,** and those around it (`FunctionActions`): a line that is written, one that is pasted, and
+  one that is dragged.
 - **The grid is Svelte Flow**, which pans, zooms and drags. `layout.ts` says where the cards go: one that was never moved stands
   in a column, and stays in it when another grows. Moving one card keeps the places of all, so nothing else jumps.
 - **A trigger that is opened has the whole stage** (`OpenTrigger.svelte`; mdlsvensson, 2026-12-26), by a double click on its row or
@@ -411,7 +414,8 @@ its own.
   (`ValueBox.svelte`) with a panel under it: a quick control for some types, and a list of all that it can be. `offers.ts` says what
   is in the list and what the typed text finds. `TriggerEditor.parameter` is the one that is open with those around it. When an undo
   takes the function away that it was one of, it is the one around it. While values are filled in one after the other,
-  `Here.filling` says which are passed and where it ends.
+  `Here.filling` says which are passed and where it ends. A text can be empty on purpose, and is offered so: one that holds nothing
+  keeps the triggers out of the script.
 - **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. The core reads what is typed and
   says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it.
 - **The core says what is ready for a value** (`ParameterChoices.ready`): what the events tell, what the actions before made, and what
@@ -421,7 +425,8 @@ its own.
   gives a value is the core's answer too (`ParameterChoices.clicks`), with an empty place in it for what is clicked.
 - **The icon of a category of functions is World Editor's picture drawn anew** (`CategoryIcon.svelte`), or the picture itself for
   one that is not drawn.
-- **A variable's values are in a panel under its card** (`VariableButton.svelte`).
+- **A variable's values are in a panel under its card** (`VariableButton.svelte`). What it starts with is in its box as text (`typed`)
+  and goes back as the file has it (`initial`) with every other change.
 - **A change that would hold the map's script back is asked about** first (`controls/Emptied.svelte`): a delete, and a variable's other type.
   The core says which triggers it would leave without a value (`emptiedByDelete`, `emptiedBySetVariable`).
 - **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`). The room between two functions
@@ -499,7 +504,8 @@ the box of a new name in a tree with `renameBox` (`RenameInput`). What a box sen
 awaited before it: the save is sent right after.
 
 A value that is refused stays in its box, with the reason under it. An object's field can be off the page by then, or go with the
-refused value in it, as when another object is picked: the status bar says the reason then (`fields/refusals.svelte.ts`).
+refused value in it, as when another object is picked: the status bar says the reason then (`fields/refusals.svelte.ts`). So it does
+for a value of a trigger, a variable or an AI's condition.
 
 A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
 the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.
