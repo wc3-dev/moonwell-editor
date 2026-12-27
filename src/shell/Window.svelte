@@ -90,7 +90,7 @@ function onmouseup(event: MouseEvent): void {
   }}
 />
 
-<div class="grid h-full grid-cols-1 grid-rows-[30px_minmax(0,1fr)_22px]">
+<div class="grid h-full grid-cols-1 grid-rows-[30px_minmax(0,1fr)_26px]">
   <TopBar {shell} />
   <Workspace {shell} />
   <StatusBar {shell} />

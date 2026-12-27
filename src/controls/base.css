@@ -63,9 +63,9 @@ body {
     outline-color: var(--accent-normal);
   }
 
-  /* Every page is panels on the gutter. */
+  /* Every page is panels on the gutter. The status bar has all of it under them, so that its line is in the middle. */
   main {
-    padding: 4px;
+    padding: 4px 4px 0;
     gap: 4px;
   }
 
