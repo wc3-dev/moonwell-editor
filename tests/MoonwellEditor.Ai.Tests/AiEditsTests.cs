@@ -201,6 +201,17 @@ public sealed class AiEditsTests
     }
 
     [Fact]
+    public void A_wave_of_a_group_that_is_not_there_can_get_another_delay()
+    {
+        var ai = _human with { Waves = [new AiWave(9, 5)] };
+
+        Assert.Equal([new AiWave(9, 30)], AiEdits.Wave(ai, 0, new AiWaveLine(9, 30), add: false).Waves);
+        Assert.Equal([new AiWave(0, 5)], AiEdits.Wave(ai, 0, new AiWaveLine(0, 5), add: false).Waves);
+        Assert.Equal(AiError.BadAiValue, Refused(() => AiEdits.Wave(ai, 0, new AiWaveLine(8, 5), add: false)));
+        Assert.Equal(AiError.BadAiValue, Refused(() => AiEdits.Wave(ai, 0, new AiWaveLine(9, 5), add: true)));
+    }
+
+    [Fact]
     public void Another_race_starts_over_but_keeps_what_does_not_depend_on_it()
     {
         var ai = _human with { Name = "Mine", Options = AiOptions.Melee, Conditions = [new AiCondition(0, "Rich", null)] };
