@@ -78,7 +78,9 @@ export class ModelPictures {
     }
     const drawing = this.#drawing;
     if (!drawing) return null;
-    await drawing.give(singleBatch(path, filledIn(file, shown.texture), pose, teamColor(0)));
+    const texture = filledIn(file, shown.texture);
+    const { Name } = file.Sequences[animation] ?? {};
+    await drawing.give(singleBatch(path, texture, pose, teamColor(0), Name));
     // The card was taken away while it loaded.
     if (this.#drawing !== drawing) return null;
     const canvas = this.#canvas;

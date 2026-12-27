@@ -88,6 +88,7 @@ describe("the pictures of models", () => {
     ]);
     expect(drawn).toEqual(["data:picture", "data:picture"]);
     expect(asked).toEqual(["de:Tree.mdl", "de:Bush.mdl"]);
+    expect(drawers[0]?.given.map(({ animation }) => animation)).toEqual(["Stand", "Stand"]);
     const [drawer] = drawers;
     expect(drawers).toHaveLength(1);
     expect(drawer?.given.map(({ model, texture }) => [model, texture])).toEqual([
