@@ -462,6 +462,13 @@ condition that shows in `Condition`.
   can have. `Condition.asked` is the one that shows. A click on a word opens its parameter, and Esc goes back out of it.
 - **A new AI is in the map,** and so is what is added to it from a file. "General" says what the script of one is, and what starts it.
 - **The list of AIs is asked for again** when a file is opened or closed too, which is no change of the map (`AiFiles.opened`).
+- **An AI has a number of the page's own** (`AiNumbers`), as its path, which is its id for the core, changes with an edit, an undo or a move
+  on the Files page. When one path is gone from the list and one is new, that is the same AI. What the page keeps goes by the number:
+  which AI is open, and the places for back and forward. When the one that is open goes, the one before it shows, with its first part.
+- **What is selected is of one list of one AI** (`Selected.spot`), and goes along with its lines when an undo or a redo moves them
+  (`selection.ts`). Lines have no ids: they are told apart by what is in them.
+- **One thing at a time is done to the lines** (`Lines.#inTurn`), as their places are right only once the last edit shows. A line that is
+  added waits for the one before it. A move does not wait, it is left out: so a key held down goes on when the last step shows.
 
 ## The script editor
 

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AiView } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
-import { sendTyped } from "../controls/index.ts";
+import { type Place, sendTyped } from "../controls/index.ts";
+import { showPage } from "../controls/testing.ts";
 import { file, goldOf, inMap, showAi, viewOf } from "./testing.ts";
 
 afterEach(cleanup);
@@ -41,6 +43,17 @@ const type = async (name: string, value: string) => {
   sendTyped();
 };
 
+/** jsdom has no sizes: here a row is far above the view until something scrolls to it. */
+function scrollAway(row: HTMLElement) {
+  let bottom = -1000;
+  row.getBoundingClientRect = () => ({ left: 0, bottom }) as DOMRect;
+  row.scrollIntoView = () => {
+    bottom = 24;
+  };
+}
+
+const longEnough = (time: number) => new Promise((done) => setTimeout(done, time));
+
 /** Shows the building list of the file. */
 async function showBuilds() {
   const shown = showAi();
@@ -67,11 +80,46 @@ describe("the contents", () => {
     const tree = await screen.findByRole("tree");
     await part("Attack Waves 1");
     for (const _ of [1, 2]) await fireEvent.keyDown(tree, { key: "ArrowDown" });
-    expect([editor.here.ai, editor.here.section]).toEqual([inMap.id, "general"]);
+    expect([editor.entry?.id, editor.section]).toEqual([inMap.id, "general"]);
     await screen.findByText("It can only be looked at.");
     await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
     await fireEvent.keyDown(tree, { key: "ArrowUp" });
-    expect(editor.here.ai).toBe(file.id);
+    expect(editor.entry?.id).toBe(file.id);
+  });
+
+  it("go past an AI that cannot be read with the arrow keys", async () => {
+    const { ais, editor } = showAi();
+    const broken = {
+      ...inMap,
+      id: "war3mapImported\\broken.wai",
+      name: "",
+      problem: "No AI.",
+    };
+    const third = { ...inMap, id: "war3mapImported\\third.wai", name: "Third" };
+    ais.views = [viewOf(file), viewOf(broken), viewOf(third)];
+    ais.answers.view = ({ id }: { id: string }) => {
+      const view = ais.views.find(({ entry }) => entry.id === id && id !== broken.id);
+      return view ? answered(view) : refused("aiUnreadable", "No AI.");
+    };
+    ais.change();
+    await part("broken.wai In the map");
+    await screen.findByText("No AI.");
+    const tree = screen.getByRole("tree");
+    const selected = () => within(tree).getByRole("treeitem", { selected: true }).textContent;
+    expect(selected()).toContain("broken.wai");
+    await fireEvent.keyDown(tree, { key: "ArrowDown" });
+    expect(editor.entry?.id).toBe(third.id);
+    editor.show("general", null, broken.id);
+    await fireEvent.keyDown(tree, { key: "ArrowUp" });
+    expect(editor.entry?.id).toBe(file.id);
+  });
+
+  it("open the menu of a group by the key where its row is in sight", async () => {
+    const { editor } = showAi();
+    await part("Few 0");
+    scrollAway(screen.getByRole("treeitem", { name: "Few 0" }));
+    await fireEvent.contextMenu(screen.getByRole("tree"));
+    expect(editor.here.menu?.at).toEqual({ x: 28, y: 24 });
   });
 
   it("take another name for a group", async () => {
@@ -155,16 +203,140 @@ describe("a list", () => {
     ];
     editor.show("conditions");
     await Promise.all(edits);
-    expect([editor.here.lines, editor.here.parameter]).toEqual([[], null]);
+    expect([editor.lines.chosen, editor.here.parameter]).toEqual([[], null]);
   });
 
-  it("opens a group with Enter, and has its units", async () => {
-    showAi();
+  it("opens a group with Enter, and has its units and the keys", async () => {
+    const { ais } = showAi();
     await part("Attack Groups 2");
     await waitFor(() => expect(lines()[0]).toBe("1 All Units Footman, First Hero 1"));
     await line(0);
     await fireEvent.keyDown(screen.getByRole("listbox"), { key: "Enter" });
     await waitFor(() => expect(lines()).toEqual(["1 Footman 2–4", "2 First Hero All"]));
+    const focused = () => document.activeElement?.ariaLabel;
+    await waitFor(() => expect(focused()).toBe("All Units"));
+    // As after an undo of what made the group.
+    ais.change({ groups: viewOf(file).groups.slice(1) });
+    await screen.findByRole("listbox", { name: "Attack Groups" });
+    await waitFor(() => expect(focused()).toBe("Attack Groups"));
+  });
+
+  it("leaves the keys to the contents when a part is picked there", async () => {
+    await showBuilds();
+    await part("Attack Waves 1");
+    await screen.findByRole("listbox", { name: "Attack Waves" });
+    expect(document.activeElement?.role).toBe("tree");
+  });
+
+  it("lets go of the lines selected with Esc", async () => {
+    showAi();
+    await part("Attack Waves 1");
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    await line(0);
+    await fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(chosen()).toEqual([]);
+    await screen.findByRole("textbox", { name: "First delay" });
+  });
+
+  it("keeps the lines selected while Esc closes something else first", async () => {
+    const { editor } = await showBuilds();
+    await fireEvent.contextMenu(screen.getAllByRole("option")[1] as HTMLElement);
+    const esc = (on: Element) => fireEvent.keyDown(on, { key: "Escape" });
+    await esc(await screen.findByRole("menu"));
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(editor.lines.chosen).toEqual([1]);
+
+    const town = await screen.findByRole("combobox", { name: "Town" });
+    await fireEvent.keyDown(town, { key: "Enter" });
+    await waitFor(() => expect(town.ariaExpanded).toBe("true"));
+    await esc(document.activeElement ?? town);
+    await waitFor(() => expect(town.ariaExpanded).toBe("false"));
+    expect(editor.lines.chosen).toEqual([1]);
+
+    await fireEvent.click(button("Type"));
+    await screen.findByRole("dialog");
+    await esc(document.activeElement as Element);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(editor.lines.chosen).toEqual([1]);
+
+    // Of a condition the parameter that is open goes first.
+    await line(3);
+    await fireEvent.click(await screen.findByRole("button", { name: "(Gold)" }));
+    expect(editor.condition.parameter).not.toBeNull();
+    await esc(screen.getByRole("listbox", { name: "Building" }));
+    expect([editor.condition.parameter, editor.lines.chosen]).toEqual([null, [3]]);
+    await esc(screen.getByRole("listbox", { name: "Building" }));
+    expect(editor.lines.chosen).toEqual([]);
+  });
+
+  it("goes along with what Shift and a key select", async () => {
+    const seen: number[] = [];
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    scroll.mockImplementation(function (this: Element) {
+      seen.push(screen.queryAllByRole("option").indexOf(this as HTMLElement));
+    });
+    await showBuilds();
+    const list = screen.getByRole("listbox");
+    await fireEvent.keyDown(list, { key: "ArrowDown" });
+    await fireEvent.keyDown(list, { key: "End", shiftKey: true });
+    expect(chosen()).toEqual([0, 1, 2, 3]);
+    expect(seen.at(-1)).toBe(3);
+    // A line that Ctrl adds is where the user is, too.
+    await line(1);
+    await line(3, { ctrlKey: true });
+    expect(seen.at(-1)).toBe(3);
+    scroll.mockRestore();
+  });
+
+  it("goes along its lines with the arrow keys after one was dragged", async () => {
+    await showBuilds();
+    const [first, , , last] = screen.getAllByRole("option") as HTMLElement[];
+    // The mouse button gives the row the focus, and no click follows a drag.
+    first?.focus();
+    await fireEvent.dragStart(first as HTMLElement);
+    await fireEvent.dragOver(last as HTMLElement, { clientY: 5 });
+    await fireEvent.drop(last as HTMLElement);
+    await fireEvent.dragEnd(first as HTMLElement);
+    await waitFor(() => expect(chosen()).toEqual([3]));
+    await fireEvent.keyDown(document.activeElement as Element, { key: "ArrowUp" });
+    expect(chosen()).toEqual([2]);
+  });
+
+  it("moves a line to where its mark is when it is dropped under the last one", async () => {
+    const { ais } = await showBuilds();
+    const list = screen.getByRole("listbox");
+    const [first, , , last] = screen.getAllByRole("option") as HTMLElement[];
+    const isMarked = () => last?.className.includes("shadow");
+    await fireEvent.dragStart(first as HTMLElement);
+    await fireEvent.dragOver(last as HTMLElement, { clientY: 5 });
+    expect(isMarked()).toBe(true);
+    // Out of the list and back into the room under its lines.
+    await fireEvent.dragLeave(list, { relatedTarget: document.body });
+    expect(isMarked()).toBe(false);
+    await fireEvent.dragOver(list);
+    expect(isMarked()).toBe(true);
+    await fireEvent.drop(list);
+    const moved = { place: { list: "builds", group: 0 }, indexes: [0], to: 4 };
+    await waitFor(() => expect(ais.asked("move")).toEqual([moved]));
+  });
+
+  it("opens its menu by the key where the line is in sight", async () => {
+    const { editor } = await showBuilds();
+    await line(0);
+    scrollAway(screen.getAllByRole("option")[0] as HTMLElement);
+    await fireEvent.contextMenu(screen.getByRole("listbox"));
+    expect(editor.here.menu?.at).toEqual({ x: 48, y: 24 });
+  });
+
+  it("has no menu open when the page is shown again", async () => {
+    const { subject } = await showBuilds();
+    await fireEvent.contextMenu(screen.getAllByRole("option")[1] as HTMLElement);
+    await screen.findByRole("menu");
+    // Another page, and back.
+    cleanup();
+    showPage(subject.page);
+    await screen.findByRole("listbox", { name: "Building" });
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it.each(["add", "duplicate"] as const)(
@@ -209,6 +381,155 @@ describe("a list", () => {
     expect(editor.place).toBeNull();
     expect(ready("deleteObject")).toBe(false);
     expect(screen.getByRole("button", { name: "Type" })).toHaveProperty("disabled", true);
+  });
+});
+
+describe("the lines selected", () => {
+  it("are none when an undo takes the AI away", async () => {
+    const { ais, editor } = showAi();
+    ais.change(viewOf({ ...inMap, problem: null }), 1);
+    await waitFor(() => expect(editor.entries?.[1]?.problem).toBeNull());
+    editor.show("builds", null, inMap.id);
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
+    editor.lines.select([2]);
+    const { views } = ais;
+    ais.views = views.slice(0, 1);
+    ais.change();
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(file.id));
+    expect([editor.lines.chosen, editor.section]).toEqual([[], "general"]);
+    // A redo brings it back, as it was left.
+    ais.views = views;
+    ais.change();
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
+    expect([editor.lines.chosen, editor.section]).toEqual([[2], "builds"]);
+  });
+
+  it("are none when an undo takes the open group away", async () => {
+    const { ais } = showAi();
+    const [all, few] = viewOf(file).groups as [AiView["groups"][0], AiView["groups"][0]];
+    ais.change({ groups: [all, { ...few, units: all.units }] });
+    await part("Few 2");
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    await line(0);
+    ais.change({ groups: [all] });
+    await screen.findByRole("listbox", { name: "Attack Groups" });
+    expect(chosen()).toEqual([]);
+  });
+
+  it("go along when an undo puts them back, and are let go when it takes them away", async () => {
+    const { ais, run } = await showBuilds();
+    const { builds } = viewOf(file);
+    const [hall, peasant, ...rest] = builds as [AiView["builds"][0], AiView["builds"][0]];
+    ais.answers.move = () => {
+      ais.change({ builds: [peasant, hall, ...rest] });
+      return answered();
+    };
+    await line(0);
+    run("lineDown");
+    await waitFor(() => expect(chosen()).toEqual([1]));
+    ais.change({ builds });
+    await waitFor(() => expect(lines()[0]).toContain("Town Hall"));
+    expect(chosen()).toEqual([0]);
+    await fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    expect(chosen()).toEqual([1]);
+    ais.change({ builds: [hall, ...rest] });
+    await waitFor(() => expect(lines()).toHaveLength(3));
+    expect(chosen()).toEqual([]);
+  });
+
+  it("move no other line when the key is pressed again before the first step shows", async () => {
+    const { ais, run } = await showBuilds();
+    await line(0);
+    run("lineDown");
+    run("lineDown");
+    await longEnough(100);
+    expect(ais.asked("move")).toEqual([
+      { place: { list: "builds", group: 0 }, indexes: [0], to: 2 },
+    ]);
+    run("lineDown");
+    await waitFor(() => expect(ais.asked("move")).toHaveLength(2));
+  });
+
+  it("are those that a delete takes when it comes before their move shows", async () => {
+    const { ais, run } = await showBuilds();
+    await line(0);
+    run("lineDown");
+    run("deleteObject");
+    const place = { list: "builds", group: 0 };
+    await waitFor(() => expect(ais.asked("remove")).toEqual([{ place, indexes: [1] }]));
+  });
+
+  it("stay when the user goes elsewhere before a delete has its turn", async () => {
+    const { ais, editor, run } = await showBuilds();
+    await line(0);
+    run("lineDown");
+    run("deleteObject");
+    editor.show("waves");
+    editor.lines.select([0]);
+    await longEnough(100);
+    expect(ais.asked("remove")).toEqual([]);
+    expect(editor.lines.chosen).toEqual([0]);
+  });
+
+  type Added = { index: number; line: { code: string } };
+
+  it("come in the order in which they were added", async () => {
+    const { ais } = await showBuilds();
+    await waitFor(() => button("Add Town Hall"));
+    ais.answers.addBuild = ({ index, line }: Added) => {
+      const { builds } = ais.views[0] as AiView;
+      const added = { ...builds[1], line: { ...builds[1]?.line, code: line.code } };
+      ais.change({ builds: builds.toSpliced(index, 0, added as AiView["builds"][0]) });
+      return answered();
+    };
+    void fireEvent.click(button("Add Town Hall"));
+    void fireEvent.click(button("Add Peasant"));
+    await waitFor(() => expect(ais.asked("addBuild")).toHaveLength(2));
+    expect((ais.asked("addBuild") as Added[]).map(({ index }) => index)).toEqual([4, 5]);
+  });
+
+  /** Shows two waves with the first one selected, and clicks the arrow beside its delay five times. */
+  async function fiveMore() {
+    const shown = showAi();
+    const wave = (group: number) => ({ line: { group, delay: 90 }, repeated: true });
+    shown.ais.change({ waves: [wave(7), wave(3)] });
+    await part("Attack Waves 2");
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    await line(0);
+    const box = await screen.findByRole("textbox", { name: "Delay after" });
+    const more = within(box.parentElement as HTMLElement).getByRole("button", { name: "One more" });
+    for (let press = 0; press < 5; press++) {
+      await fireEvent.pointerDown(more);
+      await fireEvent.click(more);
+    }
+    expect(box).toHaveProperty("value", "95");
+    const edits = () => shown.ais.core.names.filter((name) => /set|duplicate|remove/.test(name));
+    return { ...shown, edits, rest: [wave(3)] };
+  }
+
+  it("get a number set with its arrows when a key goes to the next line", async () => {
+    const { ais } = await fiveMore();
+    await fireEvent.keyDown(screen.getByRole("listbox"), { key: "ArrowDown" });
+    await longEnough(500);
+    expect(ais.asked("setWave")).toEqual([{ index: 0, line: { group: 7, delay: 95 } }]);
+  });
+
+  it("get a number set with its arrows before they are copied", async () => {
+    const { edits, run } = await fiveMore();
+    run("duplicateLine");
+    await longEnough(500);
+    expect(edits()).toEqual(["ai.setWave", "ai.duplicate"]);
+  });
+
+  it("leave no number to another line when they are deleted", async () => {
+    const { ais, edits, rest, run } = await fiveMore();
+    ais.answers.remove = () => {
+      ais.change({ waves: rest });
+      return answered();
+    };
+    run("deleteObject");
+    await longEnough(500);
+    expect(edits()).toEqual(["ai.setWave", "ai.remove"]);
   });
 });
 
@@ -502,6 +823,19 @@ describe("the AI itself", () => {
     expect(await screen.findAllByRole("option", { hidden: true })).toHaveLength(2);
   });
 
+  it("can be closed or taken from the map without a right click", async () => {
+    const { ais, editor, run, ready } = showAi();
+    await screen.findByRole("treeitem", { name: "General" });
+    expect([ready("closeAi"), ready("removeAi")]).toEqual([true, false]);
+    run("closeAi");
+    await waitFor(() => expect(ais.asked("close")).toEqual([{ discard: false }]));
+    await part("Old In the map");
+    await waitFor(() => expect(editor.entry?.id).toBe(inMap.id));
+    expect([ready("closeAi"), ready("removeAi")]).toEqual([false, true]);
+    run("removeAi");
+    await waitFor(() => expect(ais.asked("removeFromMap")).toHaveLength(1));
+  });
+
   it("goes into the map, and asks before it replaces one there", async () => {
     const { ais, editor, ready } = showAi();
     await screen.findByRole("treeitem", { name: "General" });
@@ -529,8 +863,9 @@ describe("the AI itself", () => {
     await editor.lines.remove();
     expect(ids("remove")).toEqual([file.id]);
     await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
-    // What is selected in the other one stays.
-    expect(editor.here.lines).toEqual([3]);
+    // Line 3 was the other one's.
+    expect(editor.lines.chosen).toEqual([]);
+    editor.lines.select([3]);
     await editor.lines.remove();
     expect(ids("remove")).toEqual([file.id, inMap.id]);
   });
@@ -619,7 +954,7 @@ describe("the AI itself", () => {
     ais.answers.open = () => answered(inMap.id);
     await screen.findByRole("treeitem", { name: "General" });
     await fireEvent.click(button("Open AI File"));
-    await waitFor(() => expect(editor.here.ai).toBe(inMap.id));
+    await waitFor(() => expect(editor.entry?.id).toBe(inMap.id));
   });
 
   it("is asked about before it is closed with changes, and says any other refusal", async () => {
@@ -636,4 +971,151 @@ describe("the AI itself", () => {
     await editor.files.close(file);
     expect(ais.said).toEqual([{ text: "It is gone.", warn: true }]);
   });
+});
+
+describe("an AI that gets another path", () => {
+  const before = viewOf({ ...inMap, problem: null });
+  const after = viewOf({ ...before.entry, id: "war3mapImported\\raid.wai" });
+
+  /** Two AIs that can be edited. The second one is open. */
+  async function showSecond() {
+    const shown = showAi();
+    const { ais, editor } = shown;
+    const places: Place[] = [];
+    ais.shell.visit = (place) => void places.push(place);
+    ais.change(before, 1);
+    await waitFor(() => expect(editor.entries?.[1]?.problem).toBeNull());
+    editor.show("builds", null, before.entry.id);
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(before.entry.id));
+    ais.answers.setPath = () => {
+      ais.change(after, 1);
+      return answered(after.entry.id);
+    };
+    return { ...shown, places };
+  }
+
+  it("stays open with its lines, and so it does when an undo gives it the old one back", async () => {
+    const { ais, editor } = await showSecond();
+    editor.lines.select([2]);
+    await editor.files.setPath(after.entry.id);
+    expect([editor.entry?.id, editor.section]).toEqual([after.entry.id, "builds"]);
+    ais.change(before, 1);
+    await waitFor(() => expect(editor.entries?.[1]?.id).toBe(before.entry.id));
+    expect([editor.entry?.id, editor.lines.chosen]).toEqual([before.entry.id, [2]]);
+  });
+
+  it("stays open when that happens on another page", async () => {
+    const { ais, editor, subject } = await showSecond();
+    cleanup();
+    ais.change(after, 1);
+    showPage(subject.page);
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(after.entry.id));
+    expect(editor.section).toBe("builds");
+  });
+
+  it("is where Back leads, also once a new one has its old path", async () => {
+    const { ais, editor, places } = await showSecond();
+    await editor.files.setPath(after.entry.id);
+    ais.views = [...ais.views, viewOf({ ...before.entry, name: "New" })];
+    ais.change();
+    editor.show("general", null, file.id);
+    await waitFor(() => expect(editor.entries).toHaveLength(3));
+    editor.show("waves", null, before.entry.id);
+    expect(places.map((place) => place.name())).toEqual([
+      "Old · Building",
+      "Rush · General",
+      "New · Attack Waves",
+    ]);
+    expect(new Set(places.map(({ key }) => key)).size).toBe(3);
+    places[0]?.show();
+    expect([editor.entry?.id, editor.section]).toEqual([after.entry.id, "builds"]);
+  });
+
+  it("is no place to go back to once it is gone", async () => {
+    const { ais, editor, places } = await showSecond();
+    expect(places[0]?.there?.()).toBe(true);
+    ais.views = ais.views.slice(0, 1);
+    ais.change();
+    await waitFor(() => expect(editor.entries).toHaveLength(1));
+    expect(places[0]?.there?.()).toBe(false);
+  });
+
+  it("does not come back when another one was clicked meanwhile", async () => {
+    const { editor } = await showSecond();
+    await part("General");
+    const box = await screen.findByRole("textbox", { name: "File" });
+    await fireEvent.input(box, { target: { value: after.entry.id } });
+    await part("Rush rush.wai");
+    await waitFor(() => expect(editor.entries?.[1]?.id).toBe(after.entry.id));
+    await longEnough(50);
+    expect(editor.entry?.id).toBe(file.id);
+  });
+
+  it("keeps the cursor in the box that was clicked after its path was typed", async () => {
+    const { editor } = await showSecond();
+    await part("General");
+    const path = await screen.findByRole("textbox", { name: "File" });
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await fireEvent.input(path, { target: { value: after.entry.id } });
+    name.focus(); // As a click into it does.
+    await fireEvent.blur(path);
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(after.entry.id));
+    expect(document.activeElement).toBe(name);
+    expect(path).toHaveProperty("value", after.entry.id);
+  });
+
+  it("gets what is clicked before the page has the path", async () => {
+    const { ais, editor } = await showSecond();
+    await part("General");
+    const box = await screen.findByRole("textbox", { name: "File" });
+    await fireEvent.input(box, { target: { value: after.entry.id } });
+    await fireEvent.blur(box);
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Melee" }));
+    await waitFor(() => expect(ais.asked("setOption")).toHaveLength(1));
+    const { args } = ais.core.asked.find(({ command }) => command === "ai.setOption") ?? {};
+    expect(args).toMatchObject({ id: after.entry.id });
+    await waitFor(() => expect(editor.files.moving).toBeNull());
+  });
+
+  it("is the first one still when the list has it further down", async () => {
+    const { ais, editor } = showAi();
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(file.id));
+    ais.views = [viewOf({ ...inMap, id: "a.wai" }), ...ais.views];
+    ais.change();
+    await waitFor(() => expect(editor.entries).toHaveLength(3));
+    expect(editor.entry?.id).toBe(file.id);
+  });
+});
+
+it("shows the AI from before once an undo takes the one that was added to the map", async () => {
+  const { ais, editor } = showAi();
+  const { views } = ais;
+  // The map's own comes first, and is not where the user was.
+  ais.views = views.toReversed();
+  ais.change();
+  await part("Rush rush.wai");
+  const added = viewOf({ ...inMap, id: "war3mapImported\\rush.wai", problem: null });
+  ais.answers.addToMap = () => {
+    ais.views = [added, ...views.toReversed()];
+    ais.change();
+    return answered(added.entry.id);
+  };
+  await editor.files.addToMap();
+  expect(editor.entry?.id).toBe(added.entry.id);
+  ais.views = views.toReversed();
+  ais.change();
+  await waitFor(() => expect(editor.entries).toHaveLength(2));
+  expect(editor.entry?.id).toBe(file.id);
+});
+
+it("calls a group in the list of places by its name in its own AI", async () => {
+  const { ais, editor } = showAi();
+  const places: Place[] = [];
+  ais.shell.visit = (place) => void places.push(place);
+  const other = viewOf({ ...inMap, problem: null });
+  ais.change({ ...other, groups: other.groups.map((group) => ({ ...group, name: "Rushers" })) }, 1);
+  await part("All Units 2");
+  await part("Old In the map");
+  await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
+  expect(places[0]?.name()).toBe("Rush · All Units");
 });

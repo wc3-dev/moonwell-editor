@@ -881,6 +881,14 @@
       "default": [],
       "description": "Open an AI file"
     },
+    "closeAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Close the AI file"
+    },
     "addAi": {
       "type": "array",
       "items": {
@@ -888,6 +896,14 @@
       },
       "default": [],
       "description": "Add the AI to the map"
+    },
+    "removeAi": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Remove the AI from the map"
     },
     "copyAi": {
       "type": "array",

@@ -263,7 +263,9 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `useAsMusic`       | Make music of the file selected                                                  | none                     |
 | `playSound`        | Play the sound selected, or stop it                                              | `Space`                  |
 | `openAi`           | Open an AI file                                                                  | none                     |
+| `closeAi`          | Close the AI file                                                                | none                     |
 | `addAi`            | Add the AI to the map                                                            | none                     |
+| `removeAi`         | Remove the AI from the map                                                       | none                     |
 | `copyAi`           | Save a copy of the AI                                                            | none                     |
 | `exportAi`         | Export the AI's script                                                           | none                     |
 | `filterContents`   | Filter Contents (Terrain, Triggers, Sounds)                                      | `Ctrl+F`                 |

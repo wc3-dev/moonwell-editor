@@ -10,11 +10,11 @@ import { type Section, sectionNames, sections } from "./texts.ts";
 
 let { editor }: { editor: AiEditor } = $props();
 
-const { ai, entries, entry, here } = $derived(editor);
+const { ai, entries, entry, here, shown } = $derived(editor);
 
 /** A row: an AI, a part of the one picked, or a group of it. */
 type TreeRow = {
-  key: string;
+  key: string | number;
   depth: number;
   icon: Icon | null;
   name: string;
@@ -28,7 +28,7 @@ type TreeRow = {
 const rows = $derived.by(() =>
   (entries ?? []).flatMap((each): TreeRow[] => {
     const own: TreeRow = {
-      key: each.id,
+      key: here.numbers.of(each.id),
       depth: 0,
       icon: Bot,
       name: each.name || fileOf(each.id),
@@ -38,7 +38,7 @@ const rows = $derived.by(() =>
       section: "general",
       group: null,
     };
-    if (each !== entry || !ai || ai.entry.id !== each.id) return [own];
+    if (each !== entry || !ai || each !== shown) return [own];
     return [own, ...sections.flatMap(partsOf)];
   }),
 );
@@ -63,12 +63,14 @@ function countOf(section: Section): string {
   return ai && section !== "general" && section !== "heroes" ? `${ai[section].length}` : "";
 }
 
-const picked = $derived(
-  rows.findIndex(
-    ({ depth, section, group }) =>
-      depth > 0 && section === here.section && group === (editor.group?.id ?? null),
-  ),
-);
+/** The row of the part that shows, or of the AI while it has none: it is still loading, or cannot be read. */
+const picked = $derived.by(() => {
+  const group = editor.group?.id ?? null;
+  const part = rows.findIndex(
+    (row) => row.depth > 0 && row.section === editor.section && row.group === group,
+  );
+  return part < 0 ? rows.findIndex((row) => row.entry === entry) : part;
+});
 
 let tree: HTMLDivElement | undefined = $state();
 
@@ -101,8 +103,11 @@ function menuByKey(event: MouseEvent): void {
   const row = rows[picked];
   if (event.button === 2 || event.target !== tree || !row) return;
   event.preventDefault();
-  const box = tree?.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-  if (box) openMenu(row, box.left + 28, box.bottom);
+  const shown = tree?.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!shown) return;
+  reveal(shown);
+  const { left, bottom } = shown.getBoundingClientRect();
+  openMenu(row, left + 28, bottom);
 }
 
 function reveal(row: HTMLElement): void {
