@@ -64,7 +64,8 @@ export class Tools {
   /** Whether the tools for cliffs leave the water. */
   keepWater = $state(false);
   #tile = $state("");
-  #cliffType = $state(0);
+  /** The cliff type picked: its place in the map's list, and its id, by which it is found once the list is another; "" until one is. */
+  #cliffType = $state.raw({ at: 0, id: "" });
 
   placing = $state.raw<Placing>({ kind: "unit", typeId: "", owner: 0 });
   standing = $state.raw<Standing>({
@@ -155,13 +156,21 @@ export class Tools {
     this.#tile = id;
   }
 
-  /** The cliff type chosen, by its place in the map's list. */
-  readonly cliffType: number = $derived.by(() =>
-    this.#cliffType < (this.#palette()?.cliffs.length ?? 0) ? this.#cliffType : 0,
-  );
+  /** The cliff type chosen, by its place in the map's list: the first until another is, and where the map does not list that. */
+  readonly cliffType: number = $derived.by(() => {
+    const cliffs = this.#palette()?.cliffs ?? [];
+    const { at, id } = this.#cliffType;
+    // A map can list one twice.
+    return cliffs[at]?.id === id
+      ? at
+      : Math.max(
+          cliffs.findIndex((type) => type.id === id),
+          0,
+        );
+  });
 
   useCliffType(number: number): void {
-    this.#cliffType = number;
+    this.#cliffType = { at: number, id: this.#palette()?.cliffs[number]?.id ?? "" };
   }
 
   /** Whether the tool in hand gives the ground the tile chosen. */
@@ -200,10 +209,14 @@ export class Tools {
     this.placeAnother({ kind, typeId, owner: Math.max(owner, 0) });
   }
 
-  /** What a stroke with the tool in hand does with the keys held; null with none in hand. */
+  /**
+   * What a stroke with the tool in hand does with the keys held; null with none in hand, and until it is known which tile or cliff
+   * type it is to make.
+   */
   stroke(held: { ctrlKey: boolean; shiftKey: boolean }) {
     const { tool, shape, size, strength, cliffType, keepWater } = this;
-    if (tool === null) return null;
+    const knows = this.brushes === "cliffs" ? this.#palette() !== null : !this.paints || this.tile;
+    if (tool === null || !knows) return null;
     return {
       tool: toolWith(tool, held),
       brush: { shape, size, strength },

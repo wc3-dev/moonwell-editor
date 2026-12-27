@@ -116,6 +116,26 @@ describe("the tools", () => {
     expect(new Tools(() => ({ tiles: [], cliffs })).cliffType).toBe(0);
   });
 
+  it("keep the cliff type that was picked when the map lists its types in another order", () => {
+    const cliffs = [cliff, { ...cliff, id: "CLgr" }];
+    let palette: Palette | null = $state.raw({ tiles: [], cliffs });
+    const tools = new Tools(() => palette);
+    tools.useCliffType(1);
+    const type = () => palette?.cliffs[tools.cliffType]?.id;
+    palette = { tiles: [], cliffs: cliffs.toReversed() };
+    expect(type()).toBe("CLgr");
+    // It is the first in a map that does not list it, but for one that does again.
+    palette = { tiles: [], cliffs: [cliff] };
+    expect(type()).toBe("CLdi");
+    palette = { tiles: [], cliffs };
+    expect(type()).toBe("CLgr");
+    // Which one that is, is not known yet.
+    tools.group = "cliffs";
+    expect(tools.stroke(plain)?.cliffType).toBe(1);
+    palette = null;
+    expect(tools.stroke(plain)).toBeNull();
+  });
+
   it("forget the type to place in another map, but not that it is a start location", () => {
     const tools = new Tools(() => null);
     tools.placing = { kind: "unit", typeId: "h000", owner: 2 };
