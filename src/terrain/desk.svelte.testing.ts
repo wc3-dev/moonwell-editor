@@ -158,6 +158,12 @@ export async function openTerrain(given: Given = {}) {
   const under = { number: 0 };
   view.groundUnder = ({ clientX, clientY }) => [clientX, clientY, 0];
   view.surfaceUnder = (at) => view.groundUnder(at);
+  view.cameraUnder = (at, { units, pixels } = { units: 96, pixels: 12 }) => {
+    const [x, y] = view.groundUnder(at) ?? [Number.NaN, Number.NaN];
+    const reach = Math.max(units, pixels * view.unitsPerPixel());
+    const cameras = view.layers.cameras ? (view.scene?.cameras ?? []) : [];
+    return cameras.find((camera) => Math.hypot(camera.x - x, camera.y - y) <= reach) ?? null;
+  };
   view.under = ({ clientX, clientY }) => ({
     thing: view.things.get(under.number) ?? null,
     camera: null,

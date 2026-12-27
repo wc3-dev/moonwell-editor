@@ -49,11 +49,11 @@ const outline = $derived.by(() => {
 });
 
 function look(event: PointerEvent): void {
-  const { edges, camera } = editor.view;
+  const { edges } = editor.view;
   if (!(event.buttons & 1) || !edges) return;
   const box = canvas.getBoundingClientRect();
   const [x, y] = fromPicture(edges, size, event.clientX - box.left, event.clientY - box.top);
-  editor.view.move({ ...camera, x, y });
+  editor.view.moveOver(x, y);
 }
 </script>
 

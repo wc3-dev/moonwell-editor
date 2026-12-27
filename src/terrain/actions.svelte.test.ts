@@ -236,13 +236,54 @@ describe("the region or camera chosen", () => {
     await marks.newCamera();
     chosen.mark = { kind: "camera", number: 1 };
     marks.aim();
-    const aim = { x: 64, y: 32, distance: 1000, rotation: 90, angleOfAttack: 315 };
+    const aim = { x: 64, y: 32, z: 0, distance: 1000, rotation: 90, angleOfAttack: 315 };
     expect(await sent()).toEqual([
       ["setCamera", { number: null, ...aim }],
       ["setCamera", { number: 1, ...aim }],
     ]);
     lookThrough();
     expect(view.camera).toMatchObject({ x: 0, y: 0, distance: 1650 });
+  });
+
+  it("is made as high as a view in the air", async () => {
+    desk = await openTerrain();
+    const { marks, view } = desk.editor;
+    view.fly({ ...view.camera, z: 800, distance: 1000, pitch: 0 });
+    expect([view.aloft, view.eye]).toEqual([true, [0, -1000, 800]]);
+    await marks.newCamera();
+    expect(desk.sent).toEqual([["setCamera", expect.objectContaining({ z: 800 })]]);
+  });
+
+  it("comes down to the ground when it is aimed at a view of that", async () => {
+    desk = await openTerrain({ cameras: [cameraMark({ z: 500 })] });
+    const { chosen, marks } = desk.editor;
+    chosen.mark = { kind: "camera", number: 1 };
+    await marks.aim();
+    expect(desk.sent).toEqual([["setCamera", expect.objectContaining({ z: 0 })]]);
+  });
+
+  it("is looked through at its height", async () => {
+    desk = await openTerrain({ cameras: [cameraMark({ z: 500 })] });
+    const { chosen, lookThrough, view } = desk.editor;
+    chosen.mark = { kind: "camera", number: 1 };
+    lookThrough();
+    expect(view.eye[2]).toBeCloseTo(1868, 0);
+    expect(desk.editor.looksThrough).toBe(true);
+  });
+
+  it("is made to draw as far as the view is away, and aimed so where it draws less far", async () => {
+    desk = await openTerrain({ cameras: [cameraMark({ farZ: 20_000 })] });
+    const { chosen, marks, view } = desk.editor;
+    const sentFarZ = () => (desk.sent.at(-1)?.[1] as { farZ?: number } | undefined)?.farZ;
+    view.move({ ...view.camera, distance: 8000 });
+    await marks.newCamera();
+    expect(sentFarZ()).toBe(16_000);
+    chosen.mark = { kind: "camera", number: 1 };
+    await marks.aim();
+    expect(sentFarZ()).toBeUndefined();
+    view.move({ ...view.camera, distance: 12_000 });
+    await marks.aim();
+    expect(sentFarZ()).toBe(24_000);
   });
 
   it("goes the way of an arrow key, by half a tile", async () => {

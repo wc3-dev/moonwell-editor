@@ -1,5 +1,6 @@
 import { untrack } from "svelte";
 import {
+  type CameraMark,
   changedFiles,
   type GraphicsMode,
   type MapInfo,
@@ -47,7 +48,9 @@ export type Note = { text: string; warn: boolean };
 export type TerrainDialog = "bounds" | "tileset" | "findReplace" | "heights";
 
 const none: never[] = [];
-const viewValues = ["x", "y", "distance", "yaw", "pitch"] as const;
+const viewValues = ["x", "y", "z", "distance", "yaw", "pitch"] as const;
+/** What of a camera the view through it goes by. */
+const lookValues = ["x", "y", "z", "distance", "rotation", "angleOfAttack"] as const;
 /** The layer that the regions and the cameras are in. */
 const layerOf = { region: "regions", camera: "cameras" } as const;
 const nothing: ReadonlySet<number> = new Set();
@@ -97,8 +100,8 @@ export class TerrainEditor implements Kit {
   readonly #shell: Shell;
   readonly #hands;
   readonly #marksHand: MarksHand;
-  /** What the view was as it last looked through a camera; null before that. */
-  #through = $state.raw<View | null>(null);
+  /** The camera that the view last looked through, and what the view was then; null before that. */
+  #through = $state.raw<{ camera: CameraMark; view: View } | null>(null);
   /** The map that what is chosen is of. */
   #map: MapInfo | null = null;
   /** Where the corners are by which the piece of the ground chosen goes. */
@@ -321,7 +324,7 @@ export class TerrainEditor implements Kit {
   get markUnder(): Mark | null {
     const { mouse } = this;
     const takesThing = mouse.over?.what === "thing" && this.choosesThings;
-    return takesThing ? null : this.#marksHand.at(mouse);
+    return takesThing ? null : this.#marksHand.at(mouse.at);
   }
 
   /**
@@ -395,16 +398,22 @@ export class TerrainEditor implements Kit {
   readonly lookThrough = (): void => {
     const { camera } = this.chosen;
     if (!camera) return;
-    this.view.look(viewThrough(camera));
-    this.#through = this.view.camera;
+    this.view.look(viewThrough(camera), camera.z);
+    this.#through = { camera, view: this.view.camera };
   };
 
-  /** Whether the view is still as it was when it last looked through a camera. */
+  /** Whether the view and the camera are still as they were when it last looked through one. */
   readonly looksThrough: boolean = $derived.by(() => {
     // It is another each time the camera moves.
     void this.seen;
-    const [through, now] = [this.#through, this.view.camera];
-    return through !== null && viewValues.every((value) => through[value] === now[value]);
+    if (!this.#through) return false;
+    const { camera, view } = this.#through;
+    const now = this.drawn.scene?.cameras.find(({ number }) => number === camera.number);
+    return (
+      now !== undefined &&
+      lookValues.every((value) => camera[value] === now[value]) &&
+      viewValues.every((value) => view[value] === this.view.camera[value])
+    );
   });
 
   /** Looks as the game's camera does, or through the camera chosen. */

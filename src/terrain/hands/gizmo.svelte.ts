@@ -44,13 +44,13 @@ type Follow = (to: Press) => Change | null;
 export class Gizmo {
   readonly #kit: Kit;
   readonly #tool: () => GizmoMode | null;
-  readonly #marks: Pick<MarksHand, "carry">;
+  readonly #marks: Pick<MarksHand, "guide">;
 
   /**
    * @param tool What the tool in hand does with a gizmo; null for one that has none.
    * @param marks What moves the regions and the cameras.
    */
-  constructor(kit: Kit, tool: () => GizmoMode | null, marks: Pick<MarksHand, "carry">) {
+  constructor(kit: Kit, tool: () => GizmoMode | null, marks: Pick<MarksHand, "guide">) {
     this.#kit = kit;
     this.#tool = tool;
     this.#marks = marks;
@@ -75,7 +75,8 @@ export class Gizmo {
     if (chosen.marks.length > 0) {
       const { camera, regions } = chosen;
       const [x, y] = shows?.middle ?? (camera ? [camera.x, camera.y] : middleOfMarks(regions));
-      return [x, y, view.groundAt(x, y)];
+      // At a camera's cross, which can be over the ground.
+      return view.crossOf({ x, y, z: camera?.z ?? 0 });
     }
     // A ring stays under the mouse, whatever turns in it, and so does a handle.
     if (drag instanceof Pull && (isRing(drag.part) || isHandle(drag.part))) return drag.pivot;
@@ -155,7 +156,7 @@ export class Gizmo {
     const follow = this.#follows(part, pivot, at);
     if (this.#kit.chosen.marks.length > 0) {
       const from = [pivot[0], pivot[1]] as const;
-      const carried = this.#marks.carry({ ground: from, surface: from }, at);
+      const carried = this.#marks.guide(from, at);
       return follow && carried && new Guided(part, carried, follow, from);
     }
     const copies = at.shiftKey && !isHandle(part);

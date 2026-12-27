@@ -5,7 +5,7 @@ import { type Box, thingsInBox, toggled } from "../choosing.ts";
 import { moveOf } from "../gizmo.ts";
 import type { Kit } from "../kit.ts";
 import { Boxing } from "./boxing.svelte.ts";
-import { type Drag, type Hand, isDragged, type Point, type Press, type Spot } from "./hand.ts";
+import { type Drag, type Hand, isDragged, type Point, type Press } from "./hand.ts";
 import type { MarksHand } from "./marks.svelte.ts";
 
 /**
@@ -25,16 +25,16 @@ export class ThingsHand implements Hand {
     this.#marks = marks;
   }
 
-  /** The region or camera at a point, for the tools that choose. */
-  #markAt(spot: Spot): Mark | null {
-    return this.#kit.tools.selects ? this.#marks.at(spot) : null;
+  /** The region or camera where the mouse is, for the tools that choose. */
+  #markAt(at: Press | null): Mark | null {
+    return this.#kit.tools.selects ? this.#marks.at(at) : null;
   }
 
   /** The pointer says where a drag moves the regions or the camera chosen: their borders are narrow. */
   get cursor(): string {
     const { chosen, mouse } = this.#kit;
     if (chosen.marks.length === 0 || mouse.over?.what === "thing") return "";
-    const mark = this.#markAt(mouse);
+    const mark = this.#markAt(mouse.at);
     return mark && chosen.has(mark) ? "move" : "";
   }
 
@@ -46,7 +46,7 @@ export class ThingsHand implements Hand {
     if (thing) return this.pressThing(thing, at);
     const mark = this.#markAt(at);
     if (mark && !at.shiftKey && !at.ctrlKey && chosen.has(mark)) {
-      return this.#marks.carry(at, at, () => {
+      return this.#marks.carry(at, () => {
         chosen.mark = mark;
       });
     }

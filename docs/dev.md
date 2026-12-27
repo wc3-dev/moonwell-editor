@@ -324,8 +324,9 @@ thing (`Kit` is what they share):
   new hand. The wheel with Ctrl or Shift is the hand's too, where it has a use for it; else it moves the view.
 - **The mouse is at two points of the map** (`Spot`), which differ over water: on the ground, where things stand and cameras look, and
   on what shows, where regions and all outlines lie. Each hand goes by the one that what it works on lies on. When the view moves
-  under a still mouse, both are found anew (`Mouse.viewMoved`). Past the map's edge there is neither, so a drag of a region, of a
-  piece of the ground or of a brush goes on by itself up to the edge (`hands/edge.ts`).
+  under a still mouse, both are found anew (`Mouse.viewMoved`). A camera is found by where its cross is on the view, as that can be
+  drawn high over the ground (`MapView.cameraUnder`), and dragged on the level of that. Past the map's edge there is neither point,
+  so a drag of a region, of a piece of the ground or of a brush goes on by itself up to the edge (`hands/edge.ts`).
 - **What a click would choose** of the regions and cameras is what `MarksHand.at` finds, which the menu and a double click ask too
   (`TerrainEditor.markUnder`).
 - **A brush tool stands for its opposite too** (`groundTools.ts`), so Raise is Lower with Ctrl, or with the switch on the shelf for
@@ -364,9 +365,10 @@ thing (`Kit` is what they share):
 - **The selection circles** show what is chosen, and are faint under a gizmo.
 - **How the user looks at the map** is in `Sight`, whatever map is open: whether the camera stays by its bounds, how fast it flies, the
   colour of the grid, and the hour it is lit at, which is noon whenever the editor starts. The bars of the game's cinematics show
-  by themselves while the view is the one through a camera of the map (`TerrainEditor.looksThrough`), and have a switch for every
-  other view. While the camera is locked at the game camera's distance and angles (`MapView.locked`), it only goes over the ground,
-  but for a look through a camera of the map (`MapView.look`), which lasts until the next move (mdlsvensson, 2026-12-27).
+  by themselves while the view is the one through a camera of the map, as that is now (`TerrainEditor.looksThrough`), and have a
+  switch for every other view. While the camera is locked at the game camera's distance and angles (`MapView.locked`), it only goes
+  over the ground, but for a look through a camera of the map (`MapView.look`), which lasts until the next move (mdlsvensson,
+  2026-12-27).
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
@@ -393,8 +395,13 @@ thing (`Kit` is what they share):
   on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
 - **The camera looks at a point of the ground,** by which it pans, zooms and turns. What moves it goes through `MapView.move`: it
   looks no further than a bit outside the map's camera bounds, unless the user lets it (`MapView.limited`). A flight goes through
-  `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has no ground near by, as when it looks at the horizon, that is a point in the
-  air (`MapView.aloft`), and the camera keeps its height until it looks at the ground again.
+  `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has
+  no ground near by, as when it looks at the horizon, that is a point in the air (`MapView.aloft`), and the camera keeps its height
+  until it looks at the ground again. A look through a camera of the map can be at such a point too, and `MapView.over` is how high it
+  is. What moves the camera elsewhere from there (`frame`, `frameMap`, `moveOver`) has it look down again. A map that is drawn anew
+  and another page leave it where it is (`MapView.remember`).
+- **A notch of the wheel** is what Chromium says it is (`mapView/wheel.ts`): some wheels turn by parts of one, and how far the page is
+  to scroll for one goes by the page's scale and by a setting of Windows.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
   and **the dialogs** (`dialogs/`) are for what changes the whole map. All are made of the rows in `controls/` and `parts/`.
 - **The values of the things chosen** (`ChosenValues`) are for all of them at once. The core says which values they have and in

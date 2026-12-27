@@ -5,7 +5,7 @@ import { startPrograms } from "./gl/program.ts";
 import type { Asks } from "./gl/renderer.ts";
 import { allLayers } from "./layers.ts";
 import { MapView } from "./mapView.ts";
-import type { Changed, Shown } from "./shown.ts";
+import type { Changed, Mark, Shown } from "./shown.ts";
 import { cameraMark, fakeScreen, footman, regionMark, terrainBytes } from "./testing.ts";
 
 /** Stands in for what draws: it says what it was made with, and what it was told since. */
@@ -167,6 +167,15 @@ describe("the camera", () => {
     expect(at()).toEqual([512 + 512, -512]);
   });
 
+  it("is within its bounds once they count again, unless it looks at a point in the air", () => {
+    view.show("A", flat(), ground, []);
+    view.limited = false;
+    view.fly({ x: 256, y: 9000, z: 900, distance: 1000, yaw: 0, pitch: 0 });
+    const before = view.eye;
+    view.limited = true;
+    expect(view.eye).toEqual(before);
+  });
+
   it("has the game's distance and angles when it snaps to them", () => {
     view.show("A", flat(), ground, []);
     const { distance, yaw, pitch } = view.camera;
@@ -204,8 +213,109 @@ describe("the camera", () => {
     expect(looks()).toEqual([distance, yaw, pitch]);
   });
 
+  it("keeps the look from elsewhere when the lock is set that there is already", () => {
+    view.show("A", flat(), ground, []);
+    view.locked = true;
+    view.look({ ...view.camera, distance: 700 });
+    view.locked = true;
+    view.show("A", flat({ mode: "sd" }), ground, []);
+    view.show("A", flat({ mode: "sd" }), ground, [], true);
+    expect(view.camera.distance).toBe(700);
+  });
+
+  it("looks at a point over the ground for one look, and keeps it when the map is drawn anew", () => {
+    const hill = terrainBytes(5, 5, () => 300);
+    view.show("A", flat(), hill, []);
+    expect([view.aloft, view.over]).toEqual([false, 0]);
+    view.look({ ...view.camera, x: 100 }, 80);
+    expect([view.aloft, view.over, view.camera.z]).toEqual([true, 80, 380]);
+    const before = view.camera;
+    view.show("A", flat({ mode: "sd" }), hill, []);
+    expect(view.camera).toEqual(before);
+    // Another map is not looked at so.
+    view.show("B", flat(), hill, []);
+    expect([view.aloft, view.over]).toEqual([false, 0]);
+  });
+
+  it("comes back to how it was, also in the air, but not on another map", () => {
+    view.show("A", flat(), ground, []);
+    view.fly({ x: 256, y: 256, z: 900, distance: 1000, yaw: 0, pitch: 0 });
+    const before = view.eye;
+    const back = view.remember();
+    view.frame({ left: 64, bottom: 32, right: 64, top: 32 });
+    back();
+    expect([view.aloft, view.eye]).toEqual([true, before]);
+    view.show("B", flat(), ground, []);
+    back();
+    expect([view.aloft, at()]).toEqual([false, [256, 256]]);
+  });
+
   describe("that flies", () => {
     const level = { x: 256, y: 256, z: 100, distance: 1000, yaw: 0, pitch: 0 };
+
+    const limit = (limited: boolean) => {
+      view.limited = limited;
+    };
+    it.each<[string, () => void]>([
+      ["the page shows again, which sets the limit that it has", () => limit(true)],
+      ["the bounds are switched off", () => limit(false)],
+      ["an edit gives it a whole scene", () => view.show("A", flat(), ground, [])],
+      ["another graphics mode is picked", () => view.show("A", flat({ mode: "sd" }), ground, [])],
+      ["the map is read again", () => view.show("A", flat(), ground, [], true)],
+    ])("stays in the air when %s", (_, does) => {
+      view.show("A", flat(), ground, []);
+      view.fly({ ...level, z: 900 });
+      const before = view.eye;
+      does();
+      expect([view.aloft, view.eye]).toEqual([true, before]);
+    });
+
+    it.each<[string, () => void]>([
+      ["Home", () => view.frameMap()],
+      ["a click on the minimap", () => view.moveOver(128, 128)],
+      ["a look at what is chosen", () => view.frame({ left: 64, bottom: 32, right: 64, top: 32 })],
+    ])("looks from above with %s, after a look at the sky or up a hillside", (_, does) => {
+      view.show("A", flat(), ground, []);
+      view.fly({ ...level, pitch: -0.2 });
+      expect(view.aloft).toBe(true);
+      does();
+      expect(view.eye[2]).toBeGreaterThan(100);
+
+      // It rises to the north from the middle on, twice as high as far.
+      const hillside = terrainBytes(5, 5, (index) => Math.max(Math.floor(index / 5) - 2, 0) * 256);
+      view.show("B", flat(), hillside, []);
+      view.fly({ ...level, pitch: -0.2 });
+      expect([view.aloft, view.camera.pitch]).toEqual([false, -0.2]);
+      does();
+      expect(view.eye[2]).toBeGreaterThan(100);
+    });
+
+    it.each([96, 128, 256])(
+      "stays as it is when it looks around from Home on a map of %i tiles",
+      (tiles) => {
+        const corners = tiles + 1;
+        const large = terrainBytes(corners, corners, () => 0);
+        view.show("A", flat({ columns: corners, rows: corners }), large, []);
+        view.frameMap();
+        const [distance, height] = [view.camera.distance, view.eye[2]];
+        // The right button, and a mouse that has hardly moved.
+        view.fly(view.camera);
+        expect([view.aloft, view.camera.distance, view.eye[2]]).toEqual([
+          false,
+          expect.closeTo(distance, -1),
+          expect.closeTo(height, -1),
+        ]);
+      },
+    );
+
+    it("rises no higher than it may, or than it is", () => {
+      view.show("A", flat(), ground, []);
+      view.fly({ ...level, z: 50_000 });
+      expect(view.eye[2]).toBeCloseTo(20_000, 0);
+      view.look({ ...view.camera, distance: 40_000, pitch: Math.PI / 2 });
+      view.fly({ ...view.camera, z: 5000 });
+      expect(view.eye[2]).toBeCloseTo(40_000, 0);
+    });
 
     it("looks at the ground in the middle of the view from then on", () => {
       view.show("A", flat(), ground, []);
@@ -261,20 +371,36 @@ describe("the camera", () => {
     expect(view.pivot).toEqual([200, 40, 50]);
   });
 
+  it("turns round the regions or the camera chosen too", () => {
+    const regions = [regionMark(), regionMark({ number: 2, left: 512, right: 1024, top: 100 })];
+    const cameras = [cameraMark({ x: 100, y: 50, z: 30 })];
+    view.show("A", flat({ regions, cameras }), ground, []);
+    const round = (...marks: Mark[]) => {
+      view.mark(marks);
+      return view.pivot;
+    };
+    expect(round({ kind: "region", number: 1 })).toEqual([256, 256, 0]);
+    // The middle of the box around both.
+    const both = [1, 2].map((number) => ({ kind: "region", number }) as const);
+    expect(round(...both)).toEqual([512, 256, 0]);
+    expect(round({ kind: "camera", number: 1 })).toEqual([100, 50, 30]);
+    expect(round()).toBeNull();
+  });
+
   it("sees a thing that lies further out from further away", () => {
     const camera = { left: 0, bottom: 0, right: 100, top: 100 };
     view.show("A", flat({ bounds: { playable: camera, camera } }), ground, []);
     view.frame({ left: 3612, bottom: 50, right: 3612, top: 50 });
     expect(at()).toEqual([612, 50]);
-    // The 3000 to it are half of what shows from top to bottom.
-    expect(view.camera.distance).toBeGreaterThan(3000 / Math.tan(Math.PI / 6));
+    // The 3000 to it are half of what shows from side to side, in a view twice as wide as high.
+    expect(view.camera.distance).toBeGreaterThan(3000 / 2 / Math.tan(Math.PI / 6));
   });
 
   it("sees all of what it is moved over, and one thing from near", () => {
     view.show("A", flat(), ground, []);
     view.frame({ left: 0, bottom: 0, right: 2000, top: 400 });
     expect(at()).toEqual([1000, 200]);
-    expect(view.camera.distance).toBeGreaterThan(1700);
+    expect(view.camera.distance).toBeGreaterThan(1000 / 2 / Math.tan(Math.PI / 6));
     const spot = { left: 64, bottom: 32, right: 64, top: 32 };
     view.frame(spot);
     expect([...at(), view.camera.distance]).toEqual([64, 32, 900]);
@@ -282,6 +408,45 @@ describe("the camera", () => {
     view.frame(spot);
     expect(view.camera.distance).toBe(300);
   });
+
+  it.each([
+    [1600, 900, 0],
+    [1600, 900, 45],
+    [720, 760, 0],
+  ])(
+    "shows the whole map with Home in a view of %i by %i, turned by %i",
+    (width, height, turned) => {
+      Object.assign(view.canvas, { width, height });
+      Object.defineProperties(view.canvas, {
+        clientWidth: { value: width },
+        clientHeight: { value: height },
+      });
+      view.show(
+        "A",
+        flat({ columns: 97, rows: 97 }),
+        terrainBytes(97, 97, () => 0),
+        [],
+      );
+      view.move({ ...view.camera, yaw: (turned * Math.PI) / 180 });
+      view.frameMap();
+      const place = view.onCanvas();
+      const { left = 0, bottom = 0, right = 0, top = 0 } = view.edges ?? {};
+      const corners = [
+        [left, bottom],
+        [right, bottom],
+        [right, top],
+        [left, top],
+      ];
+      const seen = corners.map(([x = 0, y = 0]) => place(x, y, 0)?.map(Math.round) ?? []);
+      expect(seen.filter(([x = -1, y = -1]) => x < 0 || y < 0 || x > width || y > height)).toEqual(
+        [],
+      );
+      // And no further away than that takes, with some room.
+      expect(
+        seen.some(([x = 0, y = 0]) => Math.min(x, y, width - x, height - y) < height / 8),
+      ).toBe(true);
+    },
+  );
 
   it("says when it moved", () => {
     view.show("A", flat(), ground, []);
@@ -552,6 +717,10 @@ describe("what is under the mouse", () => {
 
   beforeEach(() => {
     view.canvas.getBoundingClientRect = () => new DOMRect(0, 0, 300, 150);
+    Object.defineProperties(view.canvas, {
+      clientWidth: { value: 300 },
+      clientHeight: { value: 150 },
+    });
   });
 
   it("is a thing by its number, the camera and region there, and the ground", () => {
@@ -566,10 +735,6 @@ describe("what is under the mouse", () => {
 
   it("is where the map is seen there", () => {
     show();
-    Object.defineProperties(view.canvas, {
-      clientWidth: { value: 300 },
-      clientHeight: { value: 150 },
-    });
     const at = { clientX: 140, clientY: 80 };
     const [x = 0, y = 0, z = 0] = view.groundUnder(at) ?? [];
     const place = view.onCanvas();
@@ -587,10 +752,6 @@ describe("what is under the mouse", () => {
       () => 0,
     );
     view.show("A", flat({ regions: [harbour] }), bed, []);
-    Object.defineProperties(view.canvas, {
-      clientWidth: { value: 300 },
-      clientHeight: { value: 150 },
-    });
     // The middle of its upper border, as it is painted on the water.
     const [clientX = 0, clientY = 0] = view.onCanvas()(256, 376, 0) ?? [];
     expect(view.under({ clientX, clientY })?.region).toBe(harbour);
@@ -598,6 +759,40 @@ describe("what is under the mouse", () => {
     view.layers = { ...allLayers, water: false };
     const [x = 0, y = 0] = view.onCanvas()(256, 376, -deep) ?? [];
     expect(view.under({ clientX: x, clientY: y })?.region).toBe(harbour);
+  });
+
+  it.each([0, 100, 200, 300, 2000])(
+    "is a camera where its cross is drawn, %d over the ground",
+    (z) => {
+      const high = cameraMark({ x: 256, y: 256, z });
+      view.show("A", flat({ cameras: [cameraMark({ number: 2 }), high] }), ground, []);
+      // From further away the last one is in view too.
+      view.move({ ...view.camera, distance: 5000 });
+      const [clientX = 0, clientY = 0] = view.onCanvas()(...view.crossOf(high)) ?? [];
+      expect(view.crossOf(high)).toEqual([256, 256, z]);
+      expect(view.under({ clientX, clientY })?.camera).toBe(high);
+      expect(view.cameraUnder({ clientX, clientY: clientY + 30 })).toBeNull();
+    },
+  );
+
+  it("is no camera that a hill hides, but one that lies in the ground", () => {
+    // A ridge from west to east.
+    const ridge = terrainBytes(5, 5, (index) => (Math.floor(index / 5) === 2 ? 600 : 0));
+    const cameras = [
+      cameraMark({ number: 1, x: 256, y: 480 }),
+      cameraMark({ number: 2, x: 32, y: 32, z: -40 }),
+    ];
+    view.show("A", flat({ cameras }), ridge, []);
+    const found = () =>
+      cameras.map((camera) => {
+        const [clientX = 0, clientY = 0] = view.onCanvas()(...view.crossOf(camera)) ?? [];
+        return view.cameraUnder({ clientX, clientY })?.number;
+      });
+    const low = { ...view.camera, y: 0, distance: 3000, yaw: 0, pitch: 0.4 };
+    view.move(low);
+    expect(found()).toEqual([undefined, 2]);
+    view.move({ ...low, pitch: 1.5 });
+    expect(found()).toEqual([1, 2]);
   });
 
   it("is no region or camera that does not show", () => {

@@ -518,6 +518,31 @@ describe("the gizmo", () => {
     }
   });
 
+  it("moves a camera a little too", async () => {
+    const cameras = [cameraMark({ x: 0, y: 0 })];
+    const { editor, move, press, release } = await choose([], [], "move", { cameras });
+    const { view } = editor;
+    view.move({ ...view.camera, distance: 250 });
+    editor.chosen.mark = { kind: "camera", number: 1 };
+    flushSync();
+    press(360, 300);
+    move(390, 300);
+    expect(editor.gizmo.shape?.middle[0]).toBeCloseTo(330);
+    release(390, 300);
+    await quiet();
+    const x = expect.closeTo(30 * view.unitsPerPixel());
+    expect(desk.sent).toEqual([["setCamera", { number: 1, x, y: expect.closeTo(0) }]]);
+  });
+
+  it("is at the cross of a camera that looks at a point over the ground", async () => {
+    const cameras = [cameraMark({ x: 0, y: 0, z: 200 })];
+    const { editor } = await choose([], [], "move", { cameras, pitch: 1 });
+    editor.chosen.mark = { kind: "camera", number: 1 };
+    flushSync();
+    const [x = 0, y = 0] = editor.view.onCanvas()(0, 0, 200) ?? [];
+    expect(editor.gizmo.shape?.middle).toEqual([expect.closeTo(x), expect.closeTo(y)]);
+  });
+
   it("is there only with a tool that has one, and something chosen", async () => {
     const { editor, move } = await choose([footman()], [1]);
     const isThere = () => editor.gizmo.shape !== null;
@@ -573,6 +598,14 @@ describe("the tools with a brush", () => {
     const third = args<{ stroke: number; tool: string }>()[2];
     expect(third?.stroke).not.toBe(first?.stroke);
     expect(third?.tool).toBe("smooth");
+  });
+
+  it("get a brush one size larger by a notch of the wheel that is told in parts", async () => {
+    const { editor, wheel } = await open();
+    editor.use("ground");
+    const { size } = editor.tools;
+    for (let part = 0; part < 8; part++) expect(wheel(1 / 8, { shiftKey: true })).toBe(true);
+    expect(editor.tools.size).toBe(size + 1);
   });
 
   it("get a larger brush by the wheel with Shift, and a stronger one with Ctrl", async () => {
@@ -1267,9 +1300,49 @@ describe("the Cameras tools", () => {
     move(300, 50);
     release(300, 50);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
-    expect(desk.sent[0]).toEqual(["setCamera", { number: 1, x: 300, y: 50 }]);
+    // By as much as the mouse went, which took it 30 beside the middle.
+    expect(desk.sent[0]).toEqual(["setCamera", { number: 1, x: 270, y: 50 }]);
     press(-900, -900);
     expect([editor.chosen.mark, editor.mouse.drag]).toEqual([null, null]);
+  });
+
+  it("move it by a little, but not with a click that slips", async () => {
+    const { editor, move, press, release } = await open({ cameras: [cameraMark({ x: 100 })] });
+    editor.use("cameras");
+    press(100, 0);
+    move(103, 0);
+    release(103, 0);
+    press(100, 0);
+    move(105, 0);
+    release(105, 0);
+    await quiet();
+    expect(desk.sent).toEqual([["setCamera", { number: 1, x: 105, y: 0 }]]);
+  });
+
+  it("move one that looks at a point over the ground on the level of that", async () => {
+    const { editor, move, press, release } = await open({ cameras: [cameraMark({ z: 300 })] });
+    const { view } = editor;
+    // The mouse is at the points of that level, and what lies under it is further north.
+    view.cameraUnder = () => editor.drawn.scene?.cameras[0] ?? null;
+    view.groundUnder = ({ clientX, clientY }) => [clientX, clientY + 200, 0];
+    view.ray = ({ clientX, clientY }) => ({
+      origin: [clientX, clientY - 600, 1200],
+      direction: [0, Math.SQRT1_2 * 0.9, -Math.SQRT1_2 * 1.35],
+    });
+    editor.use("cameras");
+    press(0, 0);
+    move(100, 40);
+    release(100, 40);
+    // Off the map it stays at the edge.
+    press(0, 0);
+    move(5000, 40);
+    release(5000, 40);
+    await quiet();
+    const y = expect.closeTo(40);
+    expect(desk.sent).toEqual([
+      ["setCamera", { number: 1, x: 100, y }],
+      ["setCamera", { number: 1, x: 1024, y }],
+    ]);
   });
 });
 
