@@ -30,6 +30,12 @@ public sealed record ScriptSources(
 
     /// <summary>How long a sound's file plays, in milliseconds, by its path; 0 when that is not known.</summary>
     public Func<string, int> SoundLength { get; init; } = _ => 0;
+
+    /// <summary>
+    /// Whether the script can have other code of the user's than these files: an older one, which is not known any more
+    /// (<see cref="ScriptChange.TriggersBehind"/>).
+    /// </summary>
+    public bool OlderCode { get; init; }
 }
 
 /// <summary>The map's files the script's parts are made from, each read when it is first needed.</summary>
@@ -104,6 +110,9 @@ internal sealed class PlacedFiles
     /// </summary>
     public IReadOnlyList<string> UserCode => [.. OwnTexts, .. InActions];
 
+    /// <summary>Whether the script can have older code of the user's too.</summary>
+    public bool OlderCode => _sources.OlderCode;
+
     // The game's list of functions says what is in the triggers' file, and that is not to be had here. But each text in it ends with a
     // zero, and one of several lines that is no custom script has nothing in it like World Editor's parts.
     private IEnumerable<string> InActions => _sources.Read(MapTriggers.FileName) is { } bytes
@@ -165,15 +174,19 @@ internal sealed class PlacedFiles
     /// Marks the destructables the script makes (<see cref="ScriptMade.Mark"/>), and gives the file with those marks; null when
     /// they are right as they are, or War3Net would not write the rest of the file back as it was.
     /// </summary>
-    public byte[]? Mark(PlacedFiles before, IReadOnlySet<string> named, IReadOnlySet<string> namedBefore)
+    public byte[]? Mark(PlacedFiles before, IReadOnlySet<string> named, IReadOnlySet<string> namedBefore) =>
+        Marked(doodads => ScriptMade.Mark(doodads, before.Doodads, named, namedBefore, _sources.Destructable));
+
+    /// <summary>The same with the marks they had before (<see cref="ScriptMade.Keep"/>), for a script that stays as it was.</summary>
+    public byte[]? KeepMarks(PlacedFiles before) => Marked(doodads => ScriptMade.Keep(doodads, before.Doodads));
+
+    private byte[]? Marked(Func<MapDoodads, bool> mark)
     {
         try
         {
-            return Doodads is { } doodads
-                && Bytes(doodads).AsSpan().SequenceEqual(_sources.Read(MapDoodads.FileName))
-                && ScriptMade.Mark(doodads, before.Doodads, named, namedBefore, _sources.Destructable)
-                    ? Bytes(doodads)
-                    : null;
+            return Doodads is { } doodads && Bytes(doodads).AsSpan().SequenceEqual(_sources.Read(MapDoodads.FileName)) && mark(doodads)
+                ? Bytes(doodads)
+                : null;
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {

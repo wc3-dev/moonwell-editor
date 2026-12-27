@@ -426,6 +426,28 @@ public sealed class PlacedPartsSaveTests
         Assert.Contains("123.0, -456.0, 0.0", map.Script);
     }
 
+    [Fact]
+    public void Code_that_names_a_unit_the_script_does_not_make_stays_out()
+    {
+        static UnitData Footman(int number, float x) => new()
+        {
+            TypeId = "hfoo".FromRawcode(), SkinId = "hfoo".FromRawcode(), CreationNumber = number, Position = new Vector3(x, 0, 0), Scale = Vector3.One,
+            HP = -1, MP = -1, TargetAcquisition = -1, HeroLevel = 1, MapItemTableId = -1, CustomPlayerColorId = -1, WaygateDestinationRegionId = -1,
+            RandomData = new RandomUnitAny { Level = 1 },
+        };
+
+        using var map = EditedMap.Small();
+        map.Units(units => units.Add(Footman(3, 500)));
+        Assert.Equal("", map.Save());
+        map.Rewrite(script => script.Replace("function CreatePlayerBuildings()", "function CreatePlayerBuildings()\r\nprint(1)", StringComparison.Ordinal));
+
+        map.Units(units => units.Add(Footman(4, 700)));
+        map.Triggers.Edit(edits => edits.SetCode(edits.Add(TriggerItemKind.Script, 0), "function Mine()\nKillUnit(gg_unit_hfoo_0004)\nend"));
+        map.Save();
+
+        Assert.Equal(map.Script.Contains("KillUnit(gg_unit_hfoo_0004)"), map.Script.Contains("gg_unit_hfoo_0004 = nil"));
+    }
+
     private static int Count(string script, string text) => Regex.Matches(script, Regex.Escape(text)).Count;
 
     private static RandomUnitTable NewGroup() => new()

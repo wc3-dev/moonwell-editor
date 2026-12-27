@@ -87,13 +87,22 @@ internal sealed partial class Script
 
     /// <summary>
     /// The placed things that have a variable the script sets, where it makes the thing or in the line after that. World
-    /// Editor declares one too for a thing that only something switched off in the triggers names, and sets it nowhere.
+    /// Editor declares one too for a thing that only something switched off in the triggers names, and sets it nowhere. The user's
+    /// own code can make a unit into such a variable too, which is not the placed one: only the parts that make things count, where
+    /// the script has any.
     /// </summary>
-    public HashSet<string> SetThings() => Lines.Skip(GlobalsEnd)
-        .Select(line => SetThing().Match(line))
-        .Where(match => match.Success)
-        .Select(match => match.Groups[1].Value)
-        .ToHashSet(StringComparer.Ordinal);
+    public HashSet<string> SetThings()
+    {
+        var parts = Parts().Where(part => part.Section is Section.Units or Section.Items or Section.Destructables).ToList();
+        return (parts.Count > 0 ? parts.SelectMany(part => Lines.Take(part.At.From..part.At.To)) : Lines.Skip(GlobalsEnd))
+            .Select(line => SetThing().Match(line))
+            .Where(match => match.Success)
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>Whether a line sets the variable of a thing that the one before it made (<c>gg_unit_hfoo_0001 = u</c>).</summary>
+    public bool SetsMade(int line) => line < Lines.Count && SetThing().IsMatch(Lines[line]) && Content.Plain(Lines[line])[^2..] is "=u" or "=i";
 
     /// <summary>The placed things that have a variable, whether or not the script sets it.</summary>
     public HashSet<string> DeclaredThings() => Lines.Take(GlobalsEnd).SelectMany(TriggerNames.PlacedIn).ToHashSet(StringComparer.Ordinal);

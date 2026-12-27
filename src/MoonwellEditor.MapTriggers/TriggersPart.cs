@@ -194,6 +194,15 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         _saves++;
     }
 
+    /// <inheritdoc/>
+    public void TakeOver(IMapPart from)
+    {
+        if (from is TriggersPart triggers)
+        {
+            _script.TakeOver(triggers._script);
+        }
+    }
+
     private static T Make<T>(Edit edit, TriggerDocument document, Func<TriggerEdits, T> make)
     {
         var before = document.State;

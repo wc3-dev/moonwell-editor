@@ -137,6 +137,14 @@ public sealed class JassToLuaTests
                 "call G( 5, .5 )").Skip(3));
     }
 
+    [Fact]
+    public void A_line_of_the_users_own_lua_is_not_read()
+    {
+        string[] own = ["function Pick()", "return ", "{ 1, 2 }", "end"];
+
+        Assert.Equal(own, Lua([.. own.Select(line => JassToLua.UserCode + line)]));
+    }
+
     private static List<string> Lua(params string[] jass) => Lua(new HashSet<string>(), jass);
 
     private static List<string> Lua(IReadOnlySet<string> watched, params string[] jass) =>

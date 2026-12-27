@@ -125,6 +125,7 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - `FileUses` gives every place in it that names a file by its path, and `FollowFiles` hears of the map's files that an edit moved, took
   out or replaced (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
+- `TakeOver` hears after a "Save as" which part of the map before it goes on from, for what the files do not tell.
 
 **When another Warcraft III folder is chosen,** the data in use stays until that one has loaded, and for good when it has none
 (`GameDataState.Next`). A map's parts keep the data they were made with. So the open map is then read again (`MapSubject.ReadForGame`), unless
@@ -426,28 +427,34 @@ itself, and finds itself in a script.
 - **A part is written only when the script has what World Editor would have written for the files as they were.** One that was
   changed by hand stays as it is, and the save says so. Spaces and blank lines do not count: World Editor's versions, and the
   JassHelper it can send a script through, each have their own.
+  When most of what the script makes is in no file of the map, as in a protected one, the note does not send the user to World
+  Editor: that would take it out.
 - The rest of the script stays byte for byte, each line with the end it has (`LineEnds`).
 - A name that something in the script still uses is never taken away: the part stays as it was then, and the save says which name
-  it is.
+  it is. Comments and texts do not count as code (`ScriptCode`).
 - **What stays behind the map's files is remembered** (`SavedScript`): each part, and the triggers, with what the script has
-  them from. So a later save can write it once it fits, and says again why it is left out until then. Of the triggers that is
+  them from. So a later save can write it once it fits, and says again why it is left out until then. That holds for a script that
+  cannot be read or written, for the file of a sound that was replaced, and for the map of a "Save as" too. Of the triggers it is
   still known after the map was opened again (`KeptTriggers`, below). Of a part it is not: one left behind then stays so until
   World Editor saves the map.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
   writes no banners, so a function that is not in the list counts as the map's own. The map's own code can have a function or a
-  banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
+  banner like one of World Editor's too: that is told by the code's text in `war3map.wct`. When the script has older code than that
+  file, it is told by how World Editor's own parts are (`Script.Own.cs`): what `main` calls in Lua, what is below a banner in JASS.
+- **A function that was changed by hand still ends where its language ends it**: `LuaBlocks` counts Lua's blocks, and in JASS a comment
+  can stand behind `endfunction`. One that does not end keeps what needs it out of the script, and the rest of the map is saved.
 - The custom script items come right after `InitGlobals`, the parts that make things after them, then the map's own script, and
   the triggers right behind it. A map with no trigger on has no part for them.
 - **The `native` lines of the user's own JASS come right behind the globals, one of each name** (`JassNatives`), as World Editor's
-  JassHelper has them: the game takes them only before the first function, and none twice.
+  JassHelper has them: the game takes them only before the first function, and none twice. One that only the script has stays.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
 - A unit or an item that is gone leaves the script even while a trigger names it, and the save says so. Once it is back on the map,
   as after an undo, its variable is set again: a save that does not write the triggers goes by what the script's code uses.
 - **A destructable the script makes is marked in `war3map.doo`** (`ScriptMade`), or the game would make it too. The save sets
-  and clears the marks, after the terrain has put the file, and only when the script takes the change. So nothing else has to
-  mind them.
+  and clears the marks, after the terrain has put the file, and only when the script takes the change: when it goes on making what
+  it made, they stay as they were. So nothing else has to mind them.
 
 `InstallScriptsTests` writes every part of the install's 273 maps, and of the campaign maps, and compares
 it with what World Editor wrote for them. Its versions differ in some natives, such as an item's colour (`PlacedFiles`).
@@ -456,15 +463,21 @@ it with what World Editor wrote for them. Its versions differ in some natives, s
 The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
 because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
 trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why. The trigger files are
-saved all the same. Three more kinds of code stay out:
+saved all the same. More kinds of code stay out:
 
 - The user's own JASS when the game cannot read it, or only JassHelper can (`TriggerScript.Check`): the map would not start. vJass is
   told by its own words, and all else is parsed, with the line in the note.
 - Code that names a region, a camera or a sound the script does not have (`TriggerCode.Needed`), as when that part stayed behind
-  before the map was opened: the game would not start the map.
+  before the map was opened: the game would not start the map. In JASS that goes for every variable the code uses and nothing
+  declares, such as one that was renamed (`TriggersPut.Undeclared`). Lua takes such a name for nothing, and Blizzard's own maps go by
+  that, so there the code goes in, and the save names those that it did not lack before.
 - Code of a protected map, which has its triggers in the script alone and would lose them. It is told by the names: most of the
   script's triggers are not in the trigger files from before. When those files could not be written either, the script is older
   than they are and the names may have changed since, so only the number of triggers counts.
+- Code that would take the place of what only the script has, as a function that was put there by hand (`Script.LostTo`). The user's texts
+  and variables from before tell what is theirs (`TriggerCode.Known`).
+- Code for a script whose `main` still calls what the old triggers had. JassHelper writes a call as the function's own lines, with
+  `// INLINED!!` behind them, and the save puts those calls back. What it made of a library cannot be told from other code.
 
 A folder's save that fails can leave the script ahead of its files. `SavedScript` keeps the script and what it was made from as
 they were before that save, and the next one starts from those, as if none had failed.

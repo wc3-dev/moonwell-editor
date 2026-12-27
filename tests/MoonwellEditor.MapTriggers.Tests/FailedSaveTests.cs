@@ -87,6 +87,43 @@ public sealed class FailedSaveTests
         Assert.False(map.Map.State().Dirty);
     }
 
+    [Fact]
+    public void What_a_failed_save_left_out_of_the_script_is_told_and_gets_in_later()
+    {
+        using var map = EditedMap.Small();
+        map.Regions(regions => regions.Add(new Region { Name = "Old", Right = 64f, Top = 64f, AmbientSound = "" }));
+        var code = map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Script, 0));
+        map.Triggers.Edit(edits => edits.SetCode(code, "function Mine()\nRemoveRect(gg_rct_Old)\nend"));
+        Assert.Equal("", map.Save());
+
+        map.Regions(regions => regions[^1].Name = "New");
+        map.Triggers.Edit(edits => edits.SetHeader("A comment that is in no script", null));
+        var inTheWay = Directory.CreateDirectory(Path.Combine(map.Location, "war3map.wct.writing"));
+        Assert.ThrowsAny<Exception>(map.Map.Save);
+        inTheWay.Delete();
+
+        Assert.NotEqual("", map.Save());
+        map.Triggers.Edit(edits => edits.SetCode(code, "function Mine()\nRemoveRect(gg_rct_New)\nend"));
+        Assert.Equal("", map.Save());
+    }
+
+    [Fact]
+    public void The_script_of_a_copy_is_let_go_of()
+    {
+        using var map = EditedMap.Small();
+        map.Triggers.Edit(edits => edits.SetCode(edits.Add(TriggerItemKind.Script, 0), "function Mine()\nend"));
+
+        var scripts = Enumerable.Range(0, 20).Select(_ => ScriptOfCopy(map)).ToList();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.InRange(scripts.Count(script => script.IsAlive), 0, 1);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference ScriptOfCopy(EditedMap map) => new(map.Map.Copy().Files.Single(file => file.Name == "war3map.lua").Bytes);
+
     // Saves the map with a region that was drawn, and gives the note.
     private static string SaveRegion(EditedMap map, bool failsFirst)
     {

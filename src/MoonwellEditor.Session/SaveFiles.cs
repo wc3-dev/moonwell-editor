@@ -41,6 +41,9 @@ public sealed class SaveFiles
     /// </summary>
     public bool Packs { get; init; }
 
+    /// <summary>Whether it is written elsewhere, for a copy of the map: the map stays as it is, whatever becomes of the copy.</summary>
+    public bool Copies { get; init; }
+
     /// <summary>The files outside the map, by their paths.</summary>
     internal IReadOnlyDictionary<string, byte[]> Outside => _outside;
 

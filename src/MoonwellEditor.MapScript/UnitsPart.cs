@@ -78,21 +78,27 @@ internal sealed partial class UnitsPart : PlacedPart
     // What the game makes of the units comes from the script alone, so a script that does not follow them is always told of.
     public override bool AlwaysFollows(IReadOnlySet<string> changed) => changed.Contains(MapUnits.FileName);
 
-    // World Editor makes a unit into its variable. The editor before this one set the variable of a unit that a trigger named
-    // for the first time in a line after that ("set gg_unit_hfoo_0001 = u"), and left the unit's other lines as they were.
+    // World Editor makes a unit or an item into its variable. A script whose part is left as it is gets the variable of one that is named
+    // for the first time in a line after that ("set gg_unit_hfoo_0001 = u"), and its other lines stay as they were.
     public override IReadOnlySet<string> NamesIn(Script script, IReadOnlySet<string> set) => set
-        .Except(script.Part(Section.Units).Select(line => Afterwards().Match(line)).Where(match => match.Success).Select(match => match.Groups[1].Value))
+        .Except(script.Part(Section.Units).Concat(script.Part(Section.Items))
+            .Select(line => Afterwards().Match(line))
+            .Where(match => match.Success)
+            .Select(match => match.Groups["name"].Value))
         .ToHashSet(StringComparer.Ordinal);
 
     // Without those lines.
     public override Content Cut(Script script)
     {
         var content = base.Cut(script);
-        return content.Sections.TryGetValue(Section.Units, out var lines)
-            ? content.With(Section.Units, [.. lines.Where(line => !Afterwards().IsMatch(line))])
-            : content;
+        foreach (var section in new[] { Section.Units, Section.Items })
+        {
+            content.With(section, [.. script.Part(section).Where(line => !Afterwards().IsMatch(line))]);
+        }
+
+        return content;
     }
 
-    [GeneratedRegex(@"^\s*(?:set\s+)?(gg_unit_.{4}_\d{4,})\s*=\s*u$")]
+    [GeneratedRegex(@"^\s*(?:set\s+)?(?:(?<name>gg_unit_.{4}_\d{4,})\s*=\s*u|(?<name>gg_item_.{4}_\d{4,})\s*=\s*i)$")]
     private static partial Regex Afterwards();
 }
