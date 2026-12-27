@@ -63,6 +63,13 @@ const show = (more: { texture?: string; choices?: boolean } = {}) =>
 const button = (name: string) => screen.queryByRole("button", { name });
 
 describe("a model's preview", () => {
+  it("tells the view whether the user has a touchpad, as the settings say now", () => {
+    show();
+    expect(View.last.host.touchpad?.()).toBe(false);
+    settings.cameraControls = "touchpad";
+    expect(View.last.host.touchpad?.()).toBe(true);
+  });
+
   it("shows the model as the graphics mode has it, and loads it anew when that is another", async () => {
     const { rerender, unmount } = show({ texture: "_" });
     await tick();
