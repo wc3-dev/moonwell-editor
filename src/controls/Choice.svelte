@@ -6,7 +6,8 @@ import { passOn } from "./passOn.ts";
 type Props = {
   label: string;
   options: { of: Value; name: string; title?: string }[];
-  value: Value;
+  /** The one in use; null for none, so that each can be picked. */
+  value: Value | null;
 };
 
 let { label, options, value = $bindable() }: Props = $props();
@@ -16,7 +17,7 @@ let { label, options, value = $bindable() }: Props = $props();
   class="flex flex-wrap gap-1"
   orientation="horizontal"
   aria-label={label}
-  value={String(value)}
+  value={value === null ? "" : String(value)}
   onkeydowncapture={passOn}
   onValueChange={(picked) => {
     const option = options.find(({ of }) => String(of) === picked);

@@ -5,6 +5,7 @@ import {
   allThemes,
   copyTheme,
   currentTheme,
+  isSameId,
   replacesShipped,
   settings,
   showFolder,
@@ -21,7 +22,9 @@ const options = $derived(allThemes().map(({ id, name }) => ({ value: id, label: 
 const gone = $derived.by(() => {
   if (themeWith(settings.theme)) return "";
   const { name } = theme;
-  const file = themeFiles().find(({ id, refused }) => id === settings.theme && refused)?.file;
+  const file = themeFiles().find(
+    ({ id, refused }) => isSameId(id, settings.theme) && refused,
+  )?.file;
   return file
     ? t("theme.refused", { file, name })
     : t("theme.missing", { id: settings.theme, name });
@@ -48,16 +51,18 @@ const box = "rounded-ui bg-warning-background px-2.5 py-1.5 text-warning";
 {#snippet colors(id: string)}
   <span class="mr-1 flex shrink-0 overflow-hidden rounded-ui border border-line">
     {#each swatch as key (key)}
-      <span class="h-4 w-2.5" style:background={themeWith(id)?.colors[key]}></span>
+      <span class="h-4 w-2.5" style:background={themeWith(id || theme.id)?.colors[key]}></span>
     {/each}
   </span>
 {/snippet}
 
 <div class="w-72">
+  <!-- The default theme in the place of another is not the one chosen, and can be. -->
   <Select
     label={t("settings.theme")}
     {options}
-    value={theme.id}
+    value={gone ? "" : theme.id}
+    missing={theme.name}
     onpick={(id) => (settings.theme = id)}
     leading={colors}
   />

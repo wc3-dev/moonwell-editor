@@ -11,10 +11,16 @@ const look = EditorView.theme(
     "&.cm-focused": { outline: "none" },
     ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.45" },
     ".cm-content": { caretColor: "var(--code-fg)", padding: "3px 0", userSelect: "text" },
-    ".cm-content ::selection": { backgroundColor: "var(--code-selection)" },
+    ".cm-content ::selection": {
+      backgroundColor: "var(--code-selection)",
+      color: "var(--code-selected)",
+    },
     ".cm-gutters": { backgroundColor: "transparent", border: "none", color: "var(--code-gutter)" },
     ".cm-lineNumbers .cm-gutterElement": { padding: "0 6px 0 5px" },
-    "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--code-selection)" },
+    "&.cm-focused .cm-matchingBracket": {
+      backgroundColor: "var(--code-selection)",
+      color: "var(--code-selected)",
+    },
   },
   { dark: true },
 );

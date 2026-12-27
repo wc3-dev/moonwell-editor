@@ -1,8 +1,11 @@
 <script lang="ts">
-/** The settings of the whole editor, which show at once. The switches are together at the bottom (mdlsvensson, 2026-10-29). */
+/**
+ * The settings of the whole editor, which show at once. The switches are together at the bottom (mdlsvensson, 2026-10-29). Where the
+ * file has a value that cannot be used, none is chosen: to pick the default is a choice then, which takes that value out.
+ */
 import { settingsRules } from "../bridge/index.ts";
 import { Choice, Heading, PlayerColors, playerColors, playerOf, t } from "../controls/index.ts";
-import { cameraControls, graphicsModes, settings } from "../settings/index.ts";
+import { cameraControls, graphicsModes, settings, standsIn } from "../settings/index.ts";
 import CodeThemeSetting from "./CodeThemeSetting.svelte";
 import SubjectView from "./SubjectView.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
@@ -11,6 +14,9 @@ import ThemeSettings from "./ThemeSettings.svelte";
 let { shell }: { shell: EditorShell } = $props();
 
 const scales = settingsRules.scales.map((percent) => ({ of: percent, name: `${percent}%` }));
+/** What a control shows of a setting: its value, or null while that only stands in for another. */
+const chosen = <Name extends keyof typeof settings>(name: Name) =>
+  standsIn(name) ? null : settings[name];
 const switches = [
   { of: "showHidden", text: t("settings.showHidden") },
   { of: "confirm", text: t("settings.confirm") },
@@ -20,16 +26,16 @@ const switches = [
 </script>
 
 <Heading text={t("settings.graphicsMode")} />
-<Choice label={t("settings.graphicsMode")} options={graphicsModes} bind:value={settings.graphicsMode} />
+<Choice label={t("settings.graphicsMode")} options={graphicsModes} bind:value={() => chosen("graphicsMode"), (mode) => mode && (settings.graphicsMode = mode)} />
 
 <Heading text={t("settings.camera")} />
-<Choice label={t("settings.camera")} options={cameraControls} bind:value={settings.cameraControls} />
+<Choice label={t("settings.camera")} options={cameraControls} bind:value={() => chosen("cameraControls"), (way) => way && (settings.cameraControls = way)} />
 <p class="m-0 mt-1 text-muted">
   {cameraControls.find(({ of }) => of === settings.cameraControls)?.does}
 </p>
 
 <Heading text={t("settings.scale")} />
-<Choice label={t("settings.scale")} options={scales} bind:value={settings.scale} />
+<Choice label={t("settings.scale")} options={scales} bind:value={() => chosen("scale"), (scale) => scale && (settings.scale = scale)} />
 
 <Heading text={t("settings.theme")} />
 <ThemeSettings />
@@ -42,7 +48,7 @@ const switches = [
 <Heading text={t("settings.teamColor")} />
 <PlayerColors
   label={t("settings.teamColor")}
-  player={playerOf(settings.teamColor)}
+  player={standsIn("teamColor") ? null : playerOf(settings.teamColor)}
   onpick={(player) => (settings.teamColor = playerColors[player]?.id ?? "")}
 />
 

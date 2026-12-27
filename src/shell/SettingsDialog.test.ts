@@ -116,6 +116,41 @@ describe("the theme", () => {
     expect(dialog.queryByText(/default theme/)).toBeNull();
   });
 
+  it("of the start is picked also when it shows already in the place of another", async () => {
+    const { dialog, element, written } = await open("General", {
+      own: {
+        "appearance.theme": "mine",
+        "appearance.codeTheme": "none",
+        "appearance.uiScale": 90,
+        "game.graphicsMode": "4k",
+        "terrain.cameraControls": "joystick",
+        "objects.teamColor": "beige",
+      },
+    });
+    const picks = async (name: string, option: string) => {
+      const list = dialog.getByRole("combobox", { name });
+      expect(list.textContent).toContain(option);
+      await fireEvent.keyDown(list, { key: "Enter" });
+      const choice = await screen.findByRole("option", { name: option });
+      await fireEvent.pointerUp(choice, { pointerType: "mouse" });
+      await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+      expect(list.textContent).toContain(option);
+    };
+    await picks("Theme", "Kanagawa Dragon");
+    expect(dialog.queryByText(/^No theme has the id/)).toBeNull();
+    await picks("Code theme", "Dark Plus");
+    expect(element.querySelectorAll('[role="radio"][aria-checked="true"]')).toHaveLength(0);
+    for (const name of ["100%", "Definitive Edition", "Mouse", "Player 1: Red"]) {
+      await fireEvent.click(dialog.getByRole("radio", { name }));
+      expect(dialog.getByRole("radio", { name }).getAttribute("aria-checked")).toBe("true");
+    }
+    expect(written("settings.json").at(-1)).toEqual({
+      "editor.alphaNotice": false,
+      "appearance.codeTheme": "dark-plus",
+    });
+    expect(dialog.queryByRole("alert")).toBeNull();
+  });
+
   it("whose file cannot be read says why, with the line", async () => {
     const { dialog } = await open("General", {
       own: { "appearance.theme": "mine" },
