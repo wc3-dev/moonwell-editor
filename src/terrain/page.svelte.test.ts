@@ -90,6 +90,42 @@ describe("the minimap", () => {
     flushSync();
     expect([minimap.width, minimap.height]).toEqual([252, 252]);
   });
+
+  it("has nothing of the map before on it when another one has nothing to draw", async () => {
+    const editor = await open();
+    const minimap = screen.getByLabelText<HTMLCanvasElement>("Minimap");
+    const drawn: string[] = [];
+    vi.spyOn(minimap, "getContext").mockReturnValue({
+      putImageData: () => drawn.push("the map"),
+      clearRect: () => drawn.push("nothing"),
+    } as never);
+    const picture = vi.spyOn(editor.view, "picture").mockResolvedValue({ width: 168 } as ImageData);
+    editor.pictures++;
+    await vi.waitFor(() => expect(drawn).toEqual(["the map"]));
+    // A map whose ground cannot be read has nothing to draw.
+    picture.mockResolvedValue(null);
+    desk.openAnother();
+    await new Promise((done) => setTimeout(done, 800));
+    expect(drawn.at(-1)).toBe("nothing");
+  });
+
+  it("moves the view by a drag that began on it, not by one that comes over it", async () => {
+    const { view } = await open();
+    const minimap = screen.getByLabelText("Minimap");
+    // jsdom has neither of the two.
+    let caught = false;
+    Object.assign(minimap, {
+      setPointerCapture: () => (caught = true),
+      hasPointerCapture: () => caught,
+    });
+    const move = vi.spyOn(view, "moveOver");
+    // The text of a number is being selected in the inspector, and the mouse goes on over the minimap.
+    await fireEvent.pointerMove(minimap, { buttons: 1, clientX: 40, clientY: 40 });
+    expect(move).not.toHaveBeenCalled();
+    await fireEvent.pointerDown(minimap, { buttons: 1, clientX: 40, clientY: 40 });
+    await fireEvent.pointerMove(minimap, { buttons: 1, clientX: 50, clientY: 40 });
+    expect(move).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("the gizmo", () => {
