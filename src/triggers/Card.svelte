@@ -17,10 +17,12 @@ import AddButton from "./AddButton.svelte";
 import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionCard from "./FunctionCard.svelte";
+import FunctionList from "./FunctionList.svelte";
 import type { ListKind } from "./here.svelte.ts";
 import { itemIcons, itemTones } from "./looks.ts";
 import { itemMenu, listMenu } from "./menus.ts";
 import ScriptBox from "./ScriptBox.svelte";
+import VariableButton from "./VariableButton.svelte";
 
 type Props = {
   card: CardView;
@@ -54,7 +56,7 @@ const variableText = $derived.by(() => {
 
 /** A double click anywhere on the card opens it, but on a button or in a box, which has its own use for one. */
 function ondblclick({ target }: MouseEvent): void {
-  const own = ".nodrag, textarea, .cm-editor, button:not([data-parameter])";
+  const own = ".nodrag, textarea, .cm-editor, button";
   if (!(target as HTMLElement).closest(own)) editor.open(id);
 }
 
@@ -91,9 +93,9 @@ function openMenu(event: MouseEvent): void {
       <AddButton {editor} trigger={id} {kind} />
     </div>
     <div class="flex flex-col gap-1">
-      {#each held as each (each.id)}
-        <FunctionCard {trigger} function={each} {editor} />
-      {/each}
+      <FunctionList {editor} trigger={id} {kind} functions={held}>
+        {#snippet row(each)}<FunctionCard {trigger} function={each} {editor} />{/snippet}
+      </FunctionList>
     </div>
   </section>
 {/snippet}
@@ -172,17 +174,7 @@ function openMenu(event: MouseEvent): void {
       {tCount("triggers.count", card.count)} · {t("triggers.openCategory")}
     </p>
   {:else if kind === "variable"}
-    <button
-      type="button"
-      class="block w-full px-2 py-1.5 text-left text-normal enabled:hover:bg-hover"
-      disabled={readOnly}
-      onclick={() => {
-        editor.select(id);
-        editor.askValue();
-      }}
-    >
-      {variableText}
-    </button>
+    <VariableButton {editor} {id} text={variableText} />
   {:else if trigger}
     {#if kind === "comment" || trigger.description || commenting}
       <div class="px-[7px] pt-[7px]" class:pb-[7px]={kind === "comment"}>

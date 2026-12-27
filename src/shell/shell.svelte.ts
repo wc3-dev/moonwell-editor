@@ -20,7 +20,7 @@ import { Frame } from "./frame.svelte.ts";
 import { GameData } from "./gameData.svelte.ts";
 import { History } from "./history.svelte.ts";
 import { keysOf } from "./hotkeys.ts";
-import { shownKey } from "./keys.ts";
+import { keysOfPress, shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
 import { isSamePath, Recent } from "./recent.svelte.ts";
@@ -187,19 +187,8 @@ export class EditorShell implements Shell {
     this.areas.unfold(area);
   };
 
-  get pick(): Shell["pick"] {
-    const asked = this.subjects.find((subject) => subject.pick);
-    if (!asked) return null;
-    return async (what) => {
-      const asking = this.current;
-      this.#go(asked);
-      try {
-        return (await asked.pick?.(what)) ?? null;
-      } finally {
-        // The user may have gone to another page instead.
-        if (this.current === asked) this.#go(asking);
-      }
-    };
+  get mapBeside(): Shell["mapBeside"] {
+    return this.subjects.find((subject) => subject.mapBeside)?.mapBeside ?? null;
   }
 
   get showObject(): Shell["showObject"] {
@@ -296,6 +285,13 @@ export class EditorShell implements Shell {
   /** The command a key stands for. Of two that have it, it is the one that comes first in the schema of `hotkeys.json`. */
   commandOf(key: string): Command | undefined {
     return inOrder(this.#here).find((command) => keysOf(command).includes(key));
+  }
+
+  hasKey(press: KeyboardEvent): boolean {
+    return keysOfPress(press).some((key) => {
+      const command = this.commandOf(key);
+      return command !== undefined && (command.ready?.() ?? true);
+    });
   }
 
   /** What the command palette offers: everything that can run now. */

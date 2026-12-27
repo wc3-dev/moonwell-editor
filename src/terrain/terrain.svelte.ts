@@ -21,7 +21,6 @@ import { BrushHand } from "./hands/brush.ts";
 import { Gizmo } from "./hands/gizmo.svelte.ts";
 import { GroundHand } from "./hands/ground.ts";
 import type { Hand } from "./hands/hand.ts";
-import { LookHand } from "./hands/look.ts";
 import { MarksHand } from "./hands/marks.svelte.ts";
 import { PasteHand } from "./hands/paste.ts";
 import { PlaceHand } from "./hands/place.svelte.ts";
@@ -32,7 +31,6 @@ import { MarkActions } from "./markActions.ts";
 import { Mouse } from "./mouse.svelte.ts";
 import { Offers } from "./offers.svelte.ts";
 import { Picks } from "./picks.ts";
-import { Pointing } from "./pointing.svelte.ts";
 import { Room } from "./room.ts";
 import { Sight, usualSpeed } from "./sight.svelte.ts";
 import { type TableKind, Tables } from "./tables.svelte.ts";
@@ -61,8 +59,6 @@ export class TerrainEditor implements Kit {
   readonly mouse: Mouse;
   /** What moves, turns and sizes the things chosen. */
   readonly gizmo: Gizmo;
-  /** What another page has the user point at. */
-  readonly pointing = new Pointing();
   readonly things: ThingActions;
   readonly marks: MarkActions;
   readonly sight = new Sight();
@@ -124,11 +120,7 @@ export class TerrainEditor implements Kit {
     this.tools = new Tools(() => this.offers.palette);
     this.offers = new Offers(shell, this.drawn, () => this.tools);
     this.chosen = new Chosen(this.drawn, this.shows);
-    this.mouse = new Mouse(
-      this.view,
-      () => this.#hand,
-      () => this.pointing.what,
-    );
+    this.mouse = new Mouse(this.view, () => this.#hand);
     const marks = new MarksHand(this);
     this.gizmo = new Gizmo(this, () => (this.choosesThings ? this.tools.gizmo : null), marks);
     this.typePictures = new TypePictures(shell);
@@ -139,11 +131,6 @@ export class TerrainEditor implements Kit {
     const things = new ThingsHand(this, marks);
     const brush = new BrushHand(this, this.strengthen);
     this.#hands = {
-      point: new LookHand(
-        this,
-        (found) => found && this.pointing.take(found, this.drawn),
-        () => this.pointing.what,
-      ),
       paste: new PasteHand(this, (how) => void this.things.arrange(how)),
       selectArea: new GroundHand(this),
       select: things,
@@ -163,7 +150,6 @@ export class TerrainEditor implements Kit {
 
   /** What the left button does now. */
   readonly #hand: Hand = $derived.by(() => {
-    if (this.pointing.what) return this.#hands.point;
     if (this.clip.pasting) return this.#hands.paste;
     return this.#hands[this.tools.group];
   });
@@ -276,18 +262,16 @@ export class TerrainEditor implements Kit {
   /** Whether the tools in hand choose placed things, and nothing else has the mouse. */
   get choosesThings(): boolean {
     const { group, selects } = this.tools;
-    const free = !this.clip.pasting && !this.pointing.what;
-    return free && (group === "place" || selects);
+    return !this.clip.pasting && (group === "place" || selects);
   }
 
   /**
-   * Goes one step back (mdlsvensson, 2026-12-26). What the mouse has goes first: what is asked for, pasted, dragged, and then the
+   * Goes one step back (mdlsvensson, 2026-12-26). What the mouse has goes first: what is pasted or dragged, and then the
    * type a click places or the point of a light. The Select tool comes after that, and then nothing chosen.
    */
   readonly letGo = (): void => {
-    const { chosen, clip, light, mouse, pointing, tools } = this;
-    if (pointing.what) pointing.giveUp();
-    else if (clip.pasting || clip.isAsked) clip.stop();
+    const { chosen, clip, light, mouse, tools } = this;
+    if (clip.pasting || clip.isAsked) clip.stop();
     else if (mouse.drop() || light.isHeld) return;
     else if (light.chosen) light.choose(null);
     else if (tools.group === "place" && tools.placing.typeId) tools.placeType("");
@@ -343,8 +327,8 @@ export class TerrainEditor implements Kit {
 
   /** Whether the arrow keys move what is chosen: things, regions or a camera. */
   get nudges(): boolean {
-    const { chosen, clip, pointing } = this;
-    if (chosen.marks.length > 0) return !clip.pasting && !pointing.what;
+    const { chosen, clip } = this;
+    if (chosen.marks.length > 0) return !clip.pasting;
     return this.choosesThings && chosen.numbers.length > 0;
   }
 
@@ -389,9 +373,9 @@ export class TerrainEditor implements Kit {
     else if (under) this.view.frame(around([under]));
   };
 
-  /** Keeps the view in step with the map and with what the user does, while the page that calls it shows. */
-  follow(): void {
-    const { chosen, drawn, mouse, view } = this;
+  /** Keeps the view in step with the map, while the component that calls it shows. */
+  followMap(): void {
+    const { drawn, view } = this;
     $effect(() => {
       const { wanted } = this;
       untrack(() => {
@@ -402,15 +386,21 @@ export class TerrainEditor implements Kit {
       });
     });
     $effect(() => {
-      view.layers = { ...this.layers, gridColor: this.sight.gridColor };
-    });
-    $effect(() => view.hide(this.hidden));
-    $effect(() => {
       view.limited = this.sight.limited;
     });
     $effect(() => {
       view.locked = this.sight.locked;
     });
+  }
+
+  /** The same, and with what the user does with the tools: for the stage of its own page. */
+  follow(): void {
+    const { chosen, mouse, view } = this;
+    this.followMap();
+    $effect(() => {
+      view.layers = { ...this.layers, gridColor: this.sight.gridColor };
+    });
+    $effect(() => view.hide(this.hidden));
     $effect(() => view.choose(chosen.numbers, this.gizmo.isThere));
     $effect(() => view.mark(chosen.marks));
     $effect(() => view.showGhosts(mouse.shows?.ghosts ?? this.#hand.ghosts ?? none));
@@ -419,7 +409,6 @@ export class TerrainEditor implements Kit {
     $effect(() => () => {
       mouse.drop();
       mouse.left();
-      this.pointing.giveUp();
     });
   }
 
@@ -433,7 +422,6 @@ export class TerrainEditor implements Kit {
     this.tools.forgetMap();
     this.light.forget();
     this.mouse.forget();
-    this.pointing.giveUp();
     this.dialog = null;
   }
 }

@@ -5,8 +5,9 @@ import { connect } from "../bridge/index.ts";
 import { answered, FakeCore } from "../bridge/testing.ts";
 import { iconAddress } from "../lists/index.ts";
 import CategoryIcon from "./CategoryIcon.svelte";
-import { cardNamed, catalogOf, entryOf, rowOf, showCards } from "./testing.ts";
+import { cardNamed, catalogOf, entryOf, rowOf, showCards, showPanels } from "./testing.ts";
 
+showPanels();
 beforeEach(() => connect(new FakeCore(() => answered())));
 afterEach(cleanup);
 
@@ -26,8 +27,8 @@ describe("the icon of a category", () => {
     expect(shown("")).toEqual({ drawn: false, picture: undefined });
   });
 
-  it("is drawn on the shelf, on a card and in a trigger that is opened", async () => {
-    const catalog = catalogOf(entryOf("KillUnit", { title: "Unit - Kill" }));
+  it("is drawn for a line that is written, on a card and in a trigger that is opened", async () => {
+    const catalog = catalogOf(entryOf("KillUnit", { title: "Unit - Kill", often: 0 }));
     const categories = catalog.categories.map((each) => ({
       ...each,
       icon: pathOf("Actions-Unit"),
@@ -35,9 +36,10 @@ describe("the icon of a category", () => {
     await showCards({ catalog: () => answered({ ...catalog, categories }) });
     const isDrawn = (element: Element) =>
       expect(element.querySelector('svg[viewBox="0 0 16 16"]')).not.toBeNull();
-    const shelf = within(screen.getByRole("region", { name: "Functions" }));
-    isDrawn(shelf.getByRole("option", { name: "Unit" }));
-    isDrawn(shelf.getByRole("option", { name: "Unit - Kill" }));
+    await fireEvent.click(screen.getAllByRole("button", { name: "New Action" })[0] as Element);
+    isDrawn(await screen.findByRole("option", { name: "KillUnit" }));
+    isDrawn(screen.getByRole("button", { name: "Unit" }));
+    await fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
     isDrawn(within(cardNamed("Start")).getByRole("group", { name: "Kill Unit" }));
     await fireEvent.dblClick(await rowOf("Start"));
     await screen.findByRole("heading", { name: "Start" });

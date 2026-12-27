@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameDataState } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
-import { type Command, type Picked, type Place, type Subject, typing } from "../controls/index.ts";
+import { type Command, type Place, type Subject, typing } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { EditorShell } from "./shell.svelte.ts";
@@ -213,6 +213,13 @@ describe("the commands", () => {
     expect(shell.commandOf("Ctrl+S")?.id).toBe("save");
   });
 
+  it("have their keys before what takes the others as something typed", async () => {
+    const press = (key: string) => new KeyboardEvent("keydown", { key });
+    expect(shell.hasKey(press("Delete"))).toBe(false);
+    await shell.session.open("A");
+    expect([shell.hasKey(press("Delete")), shell.hasKey(press("k"))]).toEqual([true, false]);
+  });
+
   it("have the keys the user gives them", () => {
     useFolder({ hotkeys: '{"save": ["F5"], "showObjects": ["Ctrl+3"]}' });
     expect(shell.commandOf("Ctrl+S")).toBeUndefined();
@@ -316,22 +323,6 @@ describe("a page", () => {
     expect(await shell.importer?.bring([".wav"])).toEqual(["a.wav"]);
     expect(shell.page?.name).toBe("Terrain Editor");
   });
-
-  it("has the user point at the map, and shows again once they did", async () => {
-    expect((await on(objects)).pick).toBeNull();
-    let point = (_: Picked | null) => {};
-    const pick = () =>
-      new Promise<Picked | null>((resolve) => {
-        point = resolve;
-      });
-    const shell = await on({ ...terrain, pick }, objects);
-    shell.show("showObjects");
-    const first = shell.pick?.("point");
-    expect(shell.page?.name).toBe("Terrain Editor");
-    point({ x: 1, y: 2 });
-    expect(await first).toEqual({ x: 1, y: 2 });
-    expect(shell.page?.name).toBe("Object Editor");
-  });
 });
 
 describe("back and forward", () => {
@@ -378,7 +369,7 @@ describe("what a subject asks of another page", () => {
   let shell: EditorShell;
 
   beforeEach(async () => {
-    delete terrain.pick;
+    delete terrain.mapBeside;
     shell = new EditorShell(() => [terrain, triggers]);
     await shell.start();
     await shell.session.open("A");
@@ -391,27 +382,12 @@ describe("what a subject asks of another page", () => {
     expect(shell.page).toBe(triggers.page);
   });
 
-  it("is something the user points at on the map, whose page shows meanwhile", async () => {
-    expect(shell.pick).toBeNull();
-    const picked = { script: "gg_unit_hfoo_0001" };
-    terrain.pick = vi.fn(async () => {
-      expect(shell.page).toBe(terrain.page);
-      return picked;
-    });
-    expect(await shell.pick?.("unit")).toBe(picked);
-    expect(terrain.pick).toHaveBeenCalledWith("unit");
+  it("is the map, to show beside its own work", () => {
+    expect(shell.mapBeside).toBeNull();
+    const beside = vi.fn();
+    terrain.mapBeside = beside;
+    expect(shell.mapBeside).toBe(beside);
     expect(shell.page).toBe(triggers.page);
-  });
-
-  it("leaves the user on the page they went to instead", async () => {
-    const objects = aSubject("showObjects", "Object Editor");
-    shell = new EditorShell(() => [triggers, terrain, objects]);
-    terrain.pick = async () => {
-      shell.current = objects;
-      return null;
-    };
-    expect(await shell.pick?.("unit")).toBeNull();
-    expect(shell.current).toBe(objects);
   });
 });
 

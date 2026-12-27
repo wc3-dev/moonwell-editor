@@ -37,19 +37,10 @@ const object = $derived(chosen?.object && initial ? lists.find(chosen.object, in
 
 // The game's arrays end at 32767 (JASS_MAX_ARRAY_SIZE), and World Editor's script fills one up to its size.
 const mostSize = 32767;
-
-/** Puts the cursor in the name, once the user asks for the values. */
-function firstValue(rows: HTMLElement): void {
-  if (!editor.asksValue) return;
-  editor.asksValue = false;
-  const box = rows.querySelector("input");
-  box?.focus();
-  box?.select();
-}
 </script>
 
 <Section title={t("triggers.variable")}>
-  <div {@attach firstValue}>
+  <div>
     <Rows>
       <TextRow
         label={t("triggers.name")}

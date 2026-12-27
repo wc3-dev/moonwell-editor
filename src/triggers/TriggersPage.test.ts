@@ -236,22 +236,20 @@ describe("renaming", () => {
 });
 
 describe("the keys that make things", () => {
-  it("make a trigger, and ask on the shelf what to add to the one selected", async () => {
+  it("make a trigger, and begin a line in the one selected", async () => {
     const { map, command } = await showTriggers();
     expect(command("newEvent").ready?.()).toBe(false);
     await fireEvent.click(await rowOf("Start"));
     await screen.findByRole("group", { name: "Start" });
-    for (const [id, title] of [
-      ["newEvent", "Events"],
-      ["newCondition", "Conditions"],
-      ["newAction", "Actions"],
+    for (const [id, name] of [
+      ["newEvent", "New Event"],
+      ["newCondition", "New Condition"],
+      ["newAction", "New Action"],
     ] as const) {
       expect(command(id).ready?.()).toBe(true);
       command(id).run();
-      await screen.findByRole("listbox", { name: title });
-      const box = screen.getByRole("textbox", { name: "Filter functions" });
+      const box = await screen.findByRole("combobox", { name });
       await waitFor(() => expect(document.activeElement).toBe(box));
-      box.blur();
     }
     await command("newTrigger").run();
     await command("newComment").run();

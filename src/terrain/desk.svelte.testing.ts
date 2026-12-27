@@ -143,12 +143,13 @@ export async function openTerrain(given: Given = {}) {
     facts: [{ name: "Name", value: "Sample" }],
     say: (text) => said.push(text),
     keyOf: () => "",
+    hasKey: () => false,
     visit: () => {},
     show: () => {},
     unfold: () => {},
-    pick: null,
     showObject: (kind, id) => shown.push([kind, id]),
     usedBy: null,
+    mapBeside: null,
     importer: null,
   };
   const editor = new TerrainEditor(shell);

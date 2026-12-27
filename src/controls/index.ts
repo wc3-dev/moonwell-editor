@@ -1,3 +1,4 @@
+export { calculate, pointed } from "./arithmetic.ts";
 export { default as Badge } from "./Badge.svelte";
 export { boxLook } from "./box.ts";
 export { default as CheckRow } from "./CheckRow.svelte";
@@ -46,15 +47,18 @@ export {
   type Gesture,
   type Icon,
   type Importer,
+  type MapBeside,
+  type MapGhost,
   type MapPick,
+  type MapSpot,
   type MenuName,
   menuNames,
   type Notice,
   nameWithKey,
   type OpenMap,
   type Page,
-  type Picked,
   type Place,
+  type Pointed,
   type Shell,
   type Subject,
   type UsedBy,

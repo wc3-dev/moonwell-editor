@@ -841,6 +841,14 @@
       "default": [],
       "description": "Have the trigger selected be on when the game starts, or not"
     },
+    "triggersMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+M"],
+      "description": "Show or hide the map beside the triggers"
+    },
     "useAsSound": {
       "type": "array",
       "items": {

@@ -11,7 +11,6 @@ import Dialogs from "./dialogs/Dialogs.svelte";
 import Gizmo from "./Gizmo.svelte";
 import { isHandle, isRing } from "./gizmo.ts";
 import Letterbox from "./Letterbox.svelte";
-import { pickNames } from "./looks.ts";
 import Minimap from "./Minimap.svelte";
 import { menuOf } from "./menu.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
@@ -23,7 +22,7 @@ let { editor, lists, shell }: Props = $props();
 // svelte-ignore state_referenced_locally
 editor.follow();
 
-const { gizmo, mouse, named, pointing, sight } = $derived(editor);
+const { gizmo, mouse, named, sight } = $derived(editor);
 const box = $derived(mouse.drag?.box);
 const cursor = $derived.by(() => {
   const part = gizmo.held ?? gizmo.over;
@@ -134,14 +133,6 @@ const room = $state({ width: 0, height: 0 });
     {/each}
   </div>
   {#if editor.minimap}<Minimap {editor} {room} />{/if}
-  {#if pointing.what}
-    <p
-      class="pointer-events-none absolute top-3 left-1/2 m-0 -translate-x-1/2 rounded-ui border border-accent bg-panel/95 px-3 py-1 text-normal"
-      role="status"
-    >
-      {t("terrain.pointAt", { what: pickNames[pointing.what] })}
-    </p>
-  {/if}
   {#if named}
     <p
       class="pointer-events-none absolute bottom-3 left-3 m-0 max-w-[60%] truncate rounded-ui bg-panel/90 px-2 py-1 text-normal"

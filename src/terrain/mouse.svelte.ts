@@ -1,4 +1,4 @@
-import { type MapPick, sendTyped } from "../controls/index.ts";
+import { sendTyped } from "../controls/index.ts";
 import type { At, MapView } from "../mapView/index.ts";
 import { type Found, foundAt } from "./found.ts";
 import type { Drag, Hand, Point, Press } from "./hands/hand.ts";
@@ -23,17 +23,12 @@ export class Mouse {
   #landing = $state.raw<Shows | null>(null);
   readonly #view: MapView;
   readonly #hand: () => Hand;
-  readonly #wanted: () => MapPick | null;
   #frame = 0;
 
-  /**
-   * @param hand What the button does now.
-   * @param wanted The only thing it can be over; null for anything.
-   */
-  constructor(view: MapView, hand: () => Hand, wanted: () => MapPick | null) {
+  /** @param hand What the button does now. */
+  constructor(view: MapView, hand: () => Hand) {
     this.#view = view;
     this.#hand = hand;
-    this.#wanted = wanted;
   }
 
   /** Where things are dragged to, or were last, until the view has them there; null for nowhere. */
@@ -66,7 +61,7 @@ export class Mouse {
     // At most once a frame: finding what is there draws the things once more.
     cancelAnimationFrame(this.#frame);
     this.#frame = requestAnimationFrame(() => {
-      this.over = foundAt(this.#view.under(at), this.#wanted());
+      this.over = foundAt(this.#view.under(at));
     });
   };
 

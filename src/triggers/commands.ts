@@ -36,6 +36,14 @@ export function commandsOf(editor: TriggerEditor): Command[] {
       keys: ["Ctrl+F"],
       run: editor.filterContents,
     },
+    {
+      id: "triggersMap",
+      menu: "view.7",
+      name: t("command.triggersMap"),
+      keys: ["Ctrl+Shift+M"],
+      ready: () => editor.map.canShow,
+      run: editor.map.toggle,
+    },
   ];
 }
 

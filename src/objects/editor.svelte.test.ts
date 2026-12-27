@@ -144,12 +144,13 @@ beforeEach(() => {
     facts: [],
     say: (text) => said.push(text),
     keyOf: (command) => ({ paste: "Ctrl V", undo: "Ctrl Z" })[command] ?? "",
+    hasKey: () => false,
     visit: (place) => visited.push(place),
     show: () => {},
     unfold: () => {},
-    pick: null,
     showObject: null,
     usedBy: null,
+    mapBeside: null,
     importer: null,
   };
   lists = new ObjectLists(shell);

@@ -24,8 +24,8 @@ export type Subject = {
   beforeSave?: () => Promise<void>;
   /** What it knows of the open map as a whole, for the inspector while nothing is selected. */
   facts?: () => Fact[];
-  /** For the subject whose page shows the map: has the user point at something there. Null when they gave up. */
-  pick?: (what: MapPick) => Promise<Picked | null>;
+  /** For the subject whose page shows the map: that map, for another page to have beside its own work. */
+  mapBeside?: (beside: MapBeside) => View;
   /** For the subject whose page shows the objects: goes to one of them. */
   showObject?: (kind: Kind, id: string) => void;
   /** For the subject that has the triggers. */
@@ -67,8 +67,49 @@ export type Fact = {
 /** What the user can point at on the map. */
 export type { MapPick };
 
-/** What the user pointed at on the map: a thing, by the name the map's script has for it, or a point of the ground. */
-export type Picked = { script: string } | { x: number; y: number };
+/** What the user points at on a map that shows beside another page's work. */
+export type Pointed = {
+  what: MapPick;
+  /** The name the map's script has for it; "" for a point of the ground. */
+  script: string;
+  /** What to call it, such as `Footman 0001`; "" for a point. */
+  name: string;
+  /** The id of its type, such as `hfoo`; "" for what has none. */
+  typeId: string;
+  x: number;
+  y: number;
+};
+
+/** A place on the map: where something is that the script has a name for, or a point. */
+export type MapSpot = { script: string } | { x: number; y: number };
+
+/** Things as they would come to stand on the map. */
+export type MapGhost = {
+  kind: "unit" | "item" | "destructable";
+  typeId: string;
+  /** Who owns it, 0 for player 1. */
+  owner: number;
+  count: number;
+  /** Which way it faces, in degrees. */
+  facing: number;
+  at: MapSpot;
+};
+
+/** What another page has the map do beside its own work. What it says here can change at any time. */
+export type MapBeside = {
+  /** What can be clicked, the first that is under the mouse; none while the map only shows. */
+  readonly takes: readonly MapPick[];
+  /** Whether a click is waited for: what can be clicked stands out then. */
+  readonly asks: boolean;
+  /** What stands out, by its name in the script. */
+  readonly names: readonly string[];
+  readonly spots: readonly MapSpot[];
+  readonly ghosts: readonly MapGhost[];
+  /** What a click on something would do, for the line at the foot of the map. */
+  saysOf(pointed: Pointed): string;
+  pick(pointed: Pointed): void;
+  over(pointed: Pointed | null): void;
+};
 
 /** The areas that fold away and have a size of their own: a width, or for the shelf a height, which the console has too. */
 export type AreaName = "contents" | "shelf" | "inspector";
@@ -176,17 +217,16 @@ export type Shell = {
   say(text: string, options?: Notice): void;
   /** The first of a command's keys as the page shows it, such as `Ctrl C`; "" for none. */
   keyOf(command: string): string;
+  /** Whether a key press runs a command now, for what takes the other keys as something typed. */
+  hasKey(press: KeyboardEvent): boolean;
   /** The user is at another place now. Back and forward go to it, on the page that shows now. */
   visit(place: Place): void;
   /** Shows a page, by its id. */
   show(page: string): void;
   /** Brings back an area of the page that the user has folded away, as they ask for something in it. */
   unfold(area: AreaName): void;
-  /**
-   * Has the user point at something on the map, on the page that shows it, and then shows this page again. It gives null when
-   * they gave up. Null itself when no page can ask them.
-   */
-  readonly pick: ((what: MapPick) => Promise<Picked | null>) | null;
+  /** The map, to show beside the page's own work. Null when no page has one. */
+  readonly mapBeside: ((beside: MapBeside) => View) | null;
   /** Goes to an object on the page that shows them. Null when there is no such page. */
   readonly showObject: ((kind: Kind, id: string) => void) | null;
   /** Finds the triggers that use something on the map, and goes to one. Null when no page has the triggers. */

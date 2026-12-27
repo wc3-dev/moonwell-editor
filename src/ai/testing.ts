@@ -146,14 +146,26 @@ const choices: ParameterChoices = {
   presets: [],
   variables: [],
   functions: [
-    { value: "GetGold", text: "Resources - Current Gold Amount" },
-    { value: "GetWood", text: "Resources - Current Lumber Amount" },
+    {
+      value: "GetGold",
+      text: "Resources - Current Gold Amount",
+      reads: "Resources - Current Gold Amount",
+      empty: false,
+    },
+    {
+      value: "GetWood",
+      text: "Resources - Current Lumber Amount",
+      reads: "Resources - Current Lumber Amount",
+      empty: false,
+    },
   ],
   value: true,
   lines: false,
   object: null,
   files: [],
-  pick: null,
+  ready: [],
+  clicks: [],
+  number: null,
 };
 
 /** The AIs at the other end of the bridge. The page is connected, and the shell has the map open. */
@@ -179,16 +191,17 @@ export class FakeAis {
       get map() {
         return map.get("open") ?? null;
       },
-      pick: null,
       problems: [],
       warnings: [],
       facts: [],
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: () => "",
+      hasKey: () => false,
       visit: () => {},
       show: () => {},
       unfold: (area) => void this.unfolded.push(area),
       showObject: null,
+      mapBeside: null,
       importer: null,
       usedBy: null,
     };

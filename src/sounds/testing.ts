@@ -177,10 +177,10 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     facts: [],
     say: (text) => said.push(text),
     keyOf: (command) => ({ undo: "Ctrl Z" })[command] ?? "",
+    hasKey: () => false,
     visit: (place) => visited.push(place),
     show: () => {},
     unfold: () => {},
-    pick: null,
     showObject: null,
     usedBy: {
       find: async (names) => {
@@ -192,6 +192,7 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
       },
       show: (trigger) => shownTriggers.push(trigger),
     },
+    mapBeside: null,
     importer: {
       bring: async (extensions) => {
         brought.push(extensions);

@@ -8,7 +8,7 @@ import {
   type TriggerView,
 } from "../bridge/index.ts";
 import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
-import type { OpenMap, Place, Shell } from "../controls/index.ts";
+import type { MapBeside, OpenMap, Place, Shell, View } from "../controls/index.ts";
 
 type Answer = ReturnType<typeof answered>;
 export type Answers = Record<string, (args: never) => Answer>;
@@ -43,7 +43,7 @@ export function triggerOf(id: number, more: Partial<TriggerView> = {}): TriggerV
 // After any other message that works, the triggers are another version.
 const reading = [
   ...["catalog", "tree", "cards", "trigger", "variable", "choices", "copyFunction"],
-  ...["emptiedByDelete", "emptiedBySetVariable"],
+  ...["emptiedByDelete", "emptiedBySetVariable", "meanings"],
   "objects.tree",
 ];
 
@@ -56,8 +56,8 @@ export class FakeTriggers {
   readonly said: { text: string; warn: boolean }[] = [];
   /** The pages that were asked for. */
   readonly shown: string[] = [];
-  /** What the shell has for a click on the map; null when no page can ask. */
-  pick: Shell["pick"] = null;
+  /** What the map beside the page's work is told; null until the page asks for that map, which shows nothing here. */
+  beside: MapBeside | null = null;
   readonly core: FakeCore;
   readonly shell: Shell;
   readonly #map = new SvelteMap<"open", OpenMap>();
@@ -69,24 +69,25 @@ export class FakeTriggers {
     this.core = new FakeCore(({ command, args }) => this.#answer(command, args));
     connect(this.core);
     const map = this.#map;
-    const pick = () => this.pick;
     this.shell = {
       get map() {
         return map.get("open") ?? null;
-      },
-      get pick() {
-        return pick();
       },
       problems: [],
       warnings: [],
       facts: [],
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: (command) => ({ rename: "F2", deleteObject: "Delete" })[command] ?? "",
+      hasKey: ({ key, shiftKey }) => shiftKey && key === "A",
       visit: (_place: Place) => {},
       show: (page) => void this.shown.push(page),
       unfold: () => {},
       showObject: null,
       usedBy: null,
+      mapBeside: (beside) => {
+        this.beside = beside;
+        return { component: () => ({}), props: {} } as unknown as View;
+      },
       importer: null,
     };
     this.open("A");

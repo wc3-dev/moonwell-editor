@@ -1,4 +1,11 @@
-import type { CardPlace, FunctionKind, MapInfo, TreeItem, VariableInput } from "../bridge/index.ts";
+import type {
+  CardPlace,
+  Choice,
+  FunctionKind,
+  MapInfo,
+  TreeItem,
+  VariableInput,
+} from "../bridge/index.ts";
 import type { OpenMenu } from "../controls/index.ts";
 import type { View } from "./layout.ts";
 import type { Zone } from "./tree.ts";
@@ -6,14 +13,50 @@ import type { Zone } from "./tree.ts";
 /** The kinds of function that a trigger has lists of. */
 export type ListKind = Exclude<FunctionKind, "call">;
 
-/** The place that the user asked for a function at. The functions it names go by their ids, as others can come before them. */
-export type AskedGoal = {
+/** Where a line is written. The functions it names go by their ids, as others can come before them. */
+export type WritingPlace = {
   trigger: number;
-  /** The function in whose block it goes; null for the trigger's own list. */
+  /** The list it stands in. */
+  kind: ListKind;
+  /** Whether it can be an event, a condition or an action, each of which goes last in the list of its kind. */
+  any: boolean;
+  /** The function in whose block it is; null for the trigger's own list. */
   parent: number | null;
   branch: number;
-  /** The function that it takes the place of; null for none. */
-  changes: number | null;
+  /** The function that it is under; null for the end of the list. */
+  after: number | null;
+  /** The function that the box stands in place of; null for none. */
+  on: number | null;
+  /** Whether that is changed for another function. Else what is typed changes its values, or is a new line under it. */
+  replaces: boolean;
+};
+
+/** A line that the user writes: a new function, or a change of one. */
+export class Writing {
+  text = $state("");
+  /** The things on the map that it names, by their names in the script, as the user clicked them. */
+  pointed = $state.raw<readonly Choice[]>([]);
+
+  constructor(
+    readonly place: WritingPlace,
+    text = "",
+  ) {
+    this.text = text;
+  }
+
+  /** Puts the name of something on the map in it; for a point of the ground, where that is. */
+  name(text: string, script: string): void {
+    this.text = `${this.text.trimEnd()} ${text} `.trimStart();
+    if (script) this.pointed = [...this.pointed, { value: script, text }];
+  }
+}
+
+/** How values are filled in one after the other: each that is taken opens the next. */
+export type Filling = {
+  /** The parameters of the function on the card that are known, by their place in the file, and are passed. */
+  known: readonly number[];
+  /** The path of the parameter whose own values are filled in, which ends it; null for all of the function's. */
+  within: string | null;
 };
 
 /** An item that the user asked to delete. */
@@ -22,19 +65,6 @@ export type Deleting = {
   /** The triggers it would take a value away from that the script needs. */
   emptied: string[];
 };
-
-/** What the shelf shows: the functions of a kind that a category and the text typed find, and the one chosen. */
-class Offer {
-  /** Null for events, conditions and actions together. */
-  kind = $state<ListKind | null>("action");
-  category = $state("");
-  text = $state("");
-  /** The `functionKey` of the one chosen. */
-  chosen = $state("");
-}
-
-/** What a function goes by among those of every kind. */
-export const functionKey = (kind: FunctionKind, name: string): string => `${kind} ${name}`;
 
 /** A change of a variable that was picked and not sent yet. */
 export type AskedChange = {
@@ -72,12 +102,19 @@ export class Here {
   commenting = $state<Record<number, boolean>>({});
   /** The blocks of functions the user closed, each by the function's id and its own number: `12 1`. */
   closed = $state<Record<string, boolean>>({});
-  readonly offer = new Offer();
   readonly variables = new VariableChanges();
-  /** Where the user asked for a function; null for at the end of the trigger selected. */
-  goal = $state.raw<AskedGoal | null>(null);
+  /** The variable whose values are open; null for none. */
+  variable = $state.raw<number | null>(null);
+  /** The line that is written; null for none. */
+  writing = $state.raw<Writing | null>(null);
+  /** The line of the opened trigger that the keys act on, by the id of its function. */
+  line = $state.raw<number | null>(null);
   /** The parameter that is open: the function on the card, by its id, and the path from there. Null for none. */
   parameter = $state.raw<{ trigger: number; function: number; path: string } | null>(null);
+  /** Null while a value that is taken closes. */
+  filling = $state.raw<Filling | null>(null);
+  /** The path of the value that was open last, whose word gets the focus back, or its line does. */
+  rests = $state.raw<string | null>(null);
   /** The item it asks whether to delete. */
   deleting = $state.raw<Deleting | null>(null);
   menu = $state.raw<OpenMenu | null>(null);
@@ -89,8 +126,8 @@ export class Here {
   moved = $state.raw<Map<number, CardPlace> | null>(null);
   /** A card the grid is to bring into view. */
   flyTo = $state.raw<number | null>(null);
-  /** The id of a function that the grid is to bring into view on its card. */
-  reveals = $state.raw<number | null>(null);
+  /** What is to be brought into view: a function, by its id, or the line that is written. */
+  reveals = $state.raw<number | "writing" | null>(null);
   /** How the grid of each category was left. */
   readonly views = new Map<number, { view: View; columns: number }>();
 }

@@ -21,9 +21,23 @@ type Props = {
   large?: boolean;
   /** The list of a `.dropdown` button, as one shape with it (`.dropdown-list` in base.css). */
   dropdown?: boolean;
+  /** Whether something else on the page belongs to it too: a click there does not close it. */
+  has?: (target: Element) => boolean;
 };
 
-let { label, anchor, onclose, children, first, large = false, dropdown = false }: Props = $props();
+let {
+  label,
+  anchor,
+  onclose,
+  children,
+  first,
+  large = false,
+  dropdown = false,
+  has,
+}: Props = $props();
+
+// One of the page itself is under a dialog that opens then; one of a dialog, or of another panel, is over that.
+const layer = $derived(anchor.closest("[role=dialog]") ? "z-40" : "z-20");
 
 /** Moves the focus into it. Before this, a dialog that it was opened from would take the focus back. */
 function moveFocus(event: Event): void {
@@ -48,10 +62,12 @@ function moveFocus(event: Event): void {
       onCloseAutoFocus={(event) => event.preventDefault()}
       onEscapeKeydown={() => anchor.focus()}
       onInteractOutside={(event) => {
-        if (event.target instanceof Node && anchor.contains(event.target)) event.preventDefault();
+        const { target } = event;
+        const isOwn = target instanceof Node && anchor.contains(target);
+        if (isOwn || (target instanceof Element && has?.(target))) event.preventDefault();
       }}
       data-popup
-      class="z-40 w-max overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {dropdown
+      class="{layer} w-max overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none {dropdown
         ? 'dropdown-list'
         : 'min-w-[200px]'} {large
         ? 'max-h-[calc(100vh-16px)] max-w-[calc(100vw-16px)]'

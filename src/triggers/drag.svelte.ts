@@ -1,6 +1,5 @@
 import type {
   BlockView,
-  FunctionEntry,
   FunctionKind,
   FunctionPlace,
   FunctionView,
@@ -16,10 +15,10 @@ import { type DropPlace, dropPlaceAt, type TreeDrop, treeDrop } from "./tree.ts"
 const restsFor = 600;
 
 /** Starts the browser's own drag, which wants something to carry. */
-function carry({ dataTransfer }: DragEvent, text: string, effect: "move" | "copy" = "move"): void {
+function carry({ dataTransfer }: DragEvent, text: string): void {
   if (!dataTransfer) return;
   dataTransfer.setData("text/plain", text);
-  dataTransfer.effectAllowed = effect;
+  dataTransfer.effectAllowed = "move";
 }
 
 /** How far down an element a drag is, and how tall the element is. */
@@ -90,18 +89,13 @@ export class TreeDrag {
 }
 
 /**
- * Dragging a function to a place on the cards: one from a card, within its trigger or to another one, or a new one from the
- * shelf. A drag event goes from the innermost
+ * Dragging a function from its card to another place, within its trigger or in another one. A drag event goes from the innermost
  * place under the mouse outwards, and the first that takes the function has it.
  */
 export class FunctionDrag {
   readonly #editor: TriggerEditor;
-  /** With where it is now, which a new one is not. */
-  #dragged: {
-    kind: FunctionKind;
-    name: string;
-    from: { trigger: number; path: string } | null;
-  } | null = null;
+  /** With where it is now. */
+  #dragged: { kind: FunctionKind; from: { trigger: number; path: string } } | null = null;
   #to = $state.raw<{ trigger: number; mark: string; place: FunctionPlace } | null>(null);
 
   constructor(editor: TriggerEditor) {
@@ -117,15 +111,9 @@ export class FunctionDrag {
   }
 
   start(event: DragEvent, trigger: number, function_: FunctionView): void {
-    const { kind, name, path, title } = function_;
-    this.#dragged = { kind, name, from: { trigger, path } };
+    const { kind, path, title } = function_;
+    this.#dragged = { kind, from: { trigger, path } };
     carry(event, title);
-  }
-
-  /** Starts with one of the game's functions, which is made where it goes. */
-  startNew(event: DragEvent, { kind, name, title }: FunctionEntry): void {
-    this.#dragged = { kind, name, from: null };
-    carry(event, title, "copy");
   }
 
   /** Over a function's card: before it in the upper half, after it in the lower one. */
@@ -173,10 +161,8 @@ export class FunctionDrag {
     const [dragged, to] = [this.#dragged, this.#to];
     this.end();
     if (!dragged || !to) return;
-    const { kind, name, from } = dragged;
-    const { functions } = this.#editor;
-    if (from) void functions.move(from.trigger, from.path, to.trigger, to.place);
-    else void functions.add(to.trigger, kind, name, to.place);
+    const { trigger, path } = dragged.from;
+    void this.#editor.functions.move(trigger, path, to.trigger, to.place);
   };
 
   readonly end = (): void => {
@@ -194,7 +180,7 @@ export class FunctionDrag {
     const dragged = this.#dragged;
     if (event.defaultPrevented || dragged?.kind !== kind) return false;
     const { from } = dragged;
-    return from?.trigger !== trigger || !`${path}/`.startsWith(`${from.path}/`);
+    return from.trigger !== trigger || !`${path}/`.startsWith(`${from.path}/`);
   }
 
   #take(event: DragEvent, trigger: number, mark: string, place: FunctionPlace): void {

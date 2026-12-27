@@ -4,6 +4,7 @@ import { commandsOf, mapCommands } from "./commands.ts";
 import TerrainContents from "./contents/TerrainContents.svelte";
 import { gestures } from "./gestures.ts";
 import TerrainInspector from "./inspector/TerrainInspector.svelte";
+import MapBeside from "./MapBeside.svelte";
 import TerrainShelf from "./shelf/TerrainShelf.svelte";
 import TerrainStage from "./TerrainStage.svelte";
 import TerrainToolbar from "./TerrainToolbar.svelte";
@@ -39,7 +40,7 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
     gestures,
     beforeSave: editor.gameMinimap.freshen,
     facts: () => factsOf(editor),
-    pick: editor.pointing.ask,
+    mapBeside: (beside) => view(MapBeside, { editor, beside }),
   };
 }
 

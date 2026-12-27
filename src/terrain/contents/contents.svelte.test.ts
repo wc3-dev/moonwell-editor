@@ -126,17 +126,6 @@ describe("the contents", () => {
     expect([filter.selectionStart, filter.selectionEnd]).toEqual([0, 4]);
   });
 
-  it("give another page the one clicked, with Ctrl or Shift too", async () => {
-    const editor = await open();
-    await fireEvent.click(row(/^Footman/));
-    for (const held of [{ ctrlKey: true }, { shiftKey: true }]) {
-      const asked = editor.pointing.ask("unit");
-      await fireEvent.click(row(/^Knight/), held);
-      expect(await asked).toEqual({ script: "gg_unit_hkni_0002" });
-      expect(editor.chosen.numbers).toEqual([1, 3]);
-    }
-  });
-
   it("take the tools of a region from those that do not choose, and the view there with a double click", async () => {
     const editor = await open();
     editor.use("ground");

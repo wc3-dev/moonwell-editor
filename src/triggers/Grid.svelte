@@ -147,20 +147,27 @@ $effect(() => {
   here.flyTo = null;
 });
 
-// What was put on a card shows there, which can be a long way down it.
+/** The room that the panel under a line that is written takes, in pixels. */
+const panelHeight = 400;
+
+// What was put on a card shows there, which can be a long way down it, and so does the line that is written.
 $effect(() => {
   const { reveals } = editor.here;
   if (reveals === null || !ready) return;
   editor.here.reveals = null;
   void tick().then(() => {
-    const card = element?.querySelector(`[data-function="${reveals}"]`)?.getBoundingClientRect();
+    const isLine = reveals === "writing";
+    const name = isLine ? "[data-write-line]" : `[data-function="${reveals}"]`;
+    const card = element?.querySelector(name)?.getBoundingClientRect();
     const all = element?.getBoundingClientRect();
     if (!card || !all) return;
     const by = grid * 2;
     const over = all.top + by - card.top;
-    const under = card.bottom + by - all.bottom;
-    if (over > 0) look({ ...view, y: view.y + over });
-    else if (under > 0) look({ ...view, y: view.y - Math.min(under, -over) });
+    const under = card.bottom + (isLine ? panelHeight : by) - all.bottom;
+    const [left, right] = [all.left + by - card.left, card.right + by - all.right];
+    const y = over > 0 ? over : under > 0 ? -Math.min(under, -over) : 0;
+    const x = left > 0 ? left : right > 0 ? -Math.min(right, -left) : 0;
+    if (x !== 0 || y !== 0) look({ ...view, x: view.x + x, y: view.y + y });
   });
 });
 

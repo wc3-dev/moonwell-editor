@@ -1,5 +1,6 @@
 <script lang="ts">
 /** The toolbar of the trigger editor: what makes a new item of the map's, and a new function of the trigger selected. */
+import MapIcon from "@lucide/svelte/icons/map";
 import type { FunctionKind } from "../bridge/index.ts";
 import { IconButton, nameWithKey, t } from "../controls/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -42,3 +43,14 @@ function add(kind: FunctionKind): void {
     />
   {/each}
 </div>
+{#if editor.map.canShow}
+  <IconButton
+    {...look}
+    class="ml-auto {look.class}"
+    name={t("triggers.map.show")}
+    title={nameWithKey(editor, t("triggers.map.show"), "triggersMap")}
+    icon={MapIcon}
+    pressed={editor.map.stays}
+    onclick={editor.map.toggle}
+  />
+{/if}

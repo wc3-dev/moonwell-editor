@@ -4,9 +4,8 @@
  * point of the map, a click there. Each choice is sent at once, and undo takes it back. Over them is the sentence it stands
  * in, whose other parameters are a click away, and under it that of the function it holds, with the parameters inside it.
  */
-import Crosshair from "@lucide/svelte/icons/crosshair";
 import type { Attachment } from "svelte/attachments";
-import type { MapPick, ParameterChoices, ParameterKind } from "../bridge/index.ts";
+import type { ParameterChoices, ParameterKind } from "../bridge/index.ts";
 import { TextInput, t } from "../controls/index.ts";
 import { fullName, iconPath, type Listing, type ObjectLists } from "../lists/index.ts";
 import FoundList from "./FoundList.svelte";
@@ -28,8 +27,6 @@ type Props = OpenParameter & {
   onopen: (path: string) => void;
   /** Goes back to what is around it. */
   onleave: () => void;
-  /** Has the user point at something on the map; undefined where there is no map to point at. */
-  onpick?: ((what: MapPick) => unknown) | undefined;
   /** Gets the first box, as it comes. */
   box?: Attachment<HTMLInputElement | HTMLTextAreaElement> | undefined;
 };
@@ -44,7 +41,6 @@ let {
   onset,
   onopen,
   onleave,
-  onpick,
   box,
 }: Props = $props();
 
@@ -149,18 +145,6 @@ function onkeydown(event: KeyboardEvent): void {
         {each.name}
       </button>
     {/each}
-    {#if choices?.pick && onpick}
-      {@const what = choices.pick}
-      <button
-        type="button"
-        class="ml-auto rounded-ui p-1 text-muted hover:bg-hover hover:text-normal"
-        title={t("parameter.pick")}
-        aria-label={t("parameter.pick")}
-        onclick={() => void onpick(what)}
-      >
-        <Crosshair size={14} />
-      </button>
-    {/if}
   </div>
 
   {#if held.function && way === "function"}

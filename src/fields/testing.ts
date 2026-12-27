@@ -129,12 +129,13 @@ export class FakePage implements FieldsHost {
       facts: [],
       say: (text, { warn = false } = {}) => this.said.push({ text, warn }),
       keyOf: (command) => ({ copy: "Ctrl C", paste: "Ctrl V" })[command] ?? "",
+      hasKey: () => false,
       visit: () => {},
       show: () => {},
       unfold: () => {},
-      pick: null,
       showObject: null,
       usedBy: null,
+      mapBeside: null,
       importer: null,
     };
     const lists = {

@@ -9,6 +9,7 @@ import CategoryIcon from "./CategoryIcon.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionFrame from "./FunctionFrame.svelte";
 import FunctionLine from "./FunctionLine.svelte";
+import FunctionList from "./FunctionList.svelte";
 import { saysMore } from "./functions.ts";
 import Sentence from "./Sentence.svelte";
 
@@ -19,21 +20,28 @@ let { trigger, function: function_, editor }: Props = $props();
 const { drag, functions, readOnly } = $derived(editor);
 const { title, enabled, blocks } = $derived(function_);
 const category = $derived(editor.categoryOf(function_));
+const isLit = $derived(editor.here.line === function_.id && !editor.writing);
 
 function change(event: MouseEvent): void {
-  if (readOnly || (event.target as HTMLElement).closest("button")) return;
+  if (readOnly || (event.target as HTMLElement).closest("button, input, textarea")) return;
   functions.askChange(trigger.id, function_);
 }
 </script>
 
 <FunctionFrame {trigger} function={function_} {editor} class="rounded-ui">
   <div
-    class="flex items-start gap-2 rounded-ui px-2 py-[3px] leading-5 text-normal hover:bg-hover"
+    class="flex items-start gap-2 rounded-ui px-2 py-[3px] leading-5 text-normal {isLit
+      ? 'bg-hover group-focus-within/lines:bg-selection'
+      : 'hover:bg-hover'}"
     class:line-through={!enabled}
     class:cursor-grab={!readOnly}
     role="presentation"
+    data-line={function_.id}
     title={editor.titleOf(function_)}
     draggable={!readOnly}
+    onpointerdown={() => {
+      editor.here.line = function_.id;
+    }}
     ondblclick={change}
     ondragstart={(event) => drag.start(event, trigger.id, function_)}
   >
@@ -48,9 +56,16 @@ function change(event: MouseEvent): void {
     <div class="ml-[17px] border-l border-line pl-2">
       <BlockTitle trigger={trigger.id} function={function_} {block} {editor} />
       {#if !editor.isClosed(function_, block)}
-        {#each block.functions as inner (inner.id)}
-          <FunctionLine {trigger} function={inner} {editor} />
-        {/each}
+        <FunctionList
+          {editor}
+          trigger={trigger.id}
+          kind={block.kind}
+          parent={function_}
+          branch={block.branch}
+          functions={block.functions}
+        >
+          {#snippet row(inner)}<FunctionLine {trigger} function={inner} {editor} />{/snippet}
+        </FunctionList>
       {/if}
     </div>
   {/each}

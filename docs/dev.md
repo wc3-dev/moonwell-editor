@@ -63,7 +63,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   the tool in hand. What changes the whole map counts on every page (`Subject.everywhere`).
 - **What there is to say of the map** as a whole, such as its size, is in `Shell.facts`: what its files say, and what the subjects
   know (`Subject.facts`). The terrain page shows it while nothing is chosen.
-- **What one subject needs of another** it asks the shell for. `Shell.pick` has the user point at something on the map, and
+- **What one subject needs of another** it asks the shell for. `Shell.mapBeside` is the map, to show beside the page's own
+  work: the page says what can be clicked there and what stands out, and gets what the user points at (`MapBeside`).
   `Shell.showObject` goes to an object. `Shell.usedBy` finds the triggers that use something on the map by its name in the
   script, and goes to one (`UsedByTriggers.svelte` shows them). `Shell.importer` brings the user's files into the map, or puts
   one in the place of another, while the page stays: what there is to ask shows over it (`Subject.dialogs`). A subject that can
@@ -122,11 +123,14 @@ its place:
   only one.
 - **No area opens, closes or changes size by itself.** The user folds them and drags their edges, and `Areas` keeps that for each
   page in `state.json`.
+- **The Triggers page has no shelf and no inspector** (mdlsvensson, 2026-12-27): a trigger is a text, and what is in it is written
+  and changed where it stands (see "The trigger page"). The map beside it comes only while the user points at something for an open
+  value, over the stage, so that nothing under it moves.
 - **The shelf follows the tool in hand,** never the other way round.
 - **There is one selection.** Contents, stage and inspector show the same.
 - **Esc goes one step back,** and what the next click would make goes first (mdlsvensson, 2026-12-26): it stops a paste or a drag,
   then lets go of the type to place, then takes the Select tool, then lets go of what is selected. On the Triggers page it first
-  lets go of the place that the shelf's next function was asked for, then goes from the trigger opened back to the grid.
+  closes the value that is open or the line that is written, then goes from the trigger opened back to the grid.
 
 ## Settings
 
@@ -336,6 +340,8 @@ thing (`Kit` is what they share):
 - **A tool is always in hand:** Select when no other is. It chooses things, and Select Area a piece of the map with its ground and
   all that stands on it.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.
+- **The map shows beside another page too** (`MapBeside.svelte`), in the same view, as there is one of them. It has no tools there. The
+  view goes to what the other page is about, and is back where it was when the map's own page shows again.
 - **The camera is the view's own** (`mapView/steering.ts`), and moves as in the editors of today's engines (mdlsvensson,
   2026-12-27). While the right button is held it looks around and flies, and has every key; so the menu of a right click takes Ctrl
   on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
@@ -386,19 +392,28 @@ its own.
 - **A trigger that is opened has the whole stage** (`OpenTrigger.svelte`; mdlsvensson, 2026-12-26), by a double click on its row or
   its card: its events, conditions and actions as lines below each other, as those who come from World Editor know them. Another
   trigger that is selected then takes its place, and anything else brings the grid back. A line and a card on the grid are made
-  of the same parts (`Sentence.svelte`, `BlockTitle.svelte`), and the shelf, the inspector and a drag work alike on both.
+  of the same parts (`Sentence.svelte`, `FunctionList.svelte`, `BlockTitle.svelte`), and values, new lines and a drag work alike on
+  both. Its lines have keys of their own (`OpenTrigger.svelte`), so that a trigger can be written without the mouse.
 - **What the stage shows is a place** for back and forward: a grid, a trigger that is opened, or the map's own script.
-- **The shelf has the game's functions** (`TriggersShelf.svelte`), of one kind or all three, and `TriggerEditor.goal` is where the
-  one picked goes: last in the trigger selected, in the list of its kind, or where the user asked for it. That names a function by its id, as its path changes when another comes
-  before it.
+- **A value is changed in its sentence** (`Value.svelte`; mdlsvensson, 2026-12-27). A click turns its word into a box
+  (`ValueBox.svelte`) with a panel under it: a quick control for some types, and a list of all that it can be. `offers.ts` says what
+  is in the list and what the typed text finds. `TriggerEditor.parameter` is the one that is open with those around it. When an undo
+  takes the function away that it was one of, it is the one around it. While values are filled in one after the other,
+  `Here.filling` says which are passed and where it ends.
+- **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. That names functions by their
+  ids, as their paths change when another comes before them. The core reads what is typed and says what it can mean (`meanings`), each
+  with its values, and that goes back as it is when the user takes it.
+- **The core says what is ready for a value** (`ParameterChoices.ready`): what the events tell, what the actions before made, and what
+  a loop goes over, made into the type that is asked for. A function that none of the events tells anything for is marked `empty`. It
+  is offered last and not hidden, as another trigger can run this one.
+- **The map beside the triggers** (`TriggerMap`) shows what the line in hand names and what it would make (`spots.ts`). What a click
+  gives a value is the core's answer too (`ParameterChoices.clicks`), with an empty place in it for what is clicked.
 - **The icon of a category of functions is World Editor's picture drawn anew** (`CategoryIcon.svelte`), or the picture itself for
   one that is not drawn.
-- **The inspector has one parameter**, or the variable selected (`TriggersInspector.svelte`). `TriggerEditor.parameter` is the one
-  that is open with those around it. When an undo takes the function away that it was one of, it is the one around it.
+- **A variable's values are in a panel under its card** (`VariableButton.svelte`).
 - **A change that would hold the map's script back is asked about** first (`controls/Emptied.svelte`): a delete, and a variable's other type.
   The core says which triggers it would leave without a value (`emptiedByDelete`, `emptiedBySetVariable`).
-- **A function that is dragged**, from a card or from the shelf, goes to the innermost place that takes its kind
-  (`drag.svelte.ts`).
+- **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`).
 - **A script on a card is in CodeMirror** (`ScriptBox.svelte`), not in Monaco, which puts a click in the wrong place when CSS
   scales it. JASS has a parser of the page's own there (`jass.ts`).
 

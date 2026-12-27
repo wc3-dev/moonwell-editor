@@ -255,6 +255,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `newAction`        | New action of the trigger selected                                               | none                     |
 | `enableTrigger`    | Enable or disable the trigger selected                                           | none                     |
 | `initiallyOn`      | Have the trigger selected be on when the game starts, or not                     | none                     |
+| `triggersMap`      | Show or hide the map beside the triggers                                         | `Ctrl+Shift+M`           |
 | `useAsSound`       | Make a sound of the file selected                                                | none                     |
 | `useAsMusic`       | Make music of the file selected                                                  | none                     |
 | `playSound`        | Play the sound selected, or stop it                                              | `Space`                  |

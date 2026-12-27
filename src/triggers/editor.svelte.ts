@@ -6,7 +6,6 @@ import {
   FromMap,
   type FunctionCategory,
   type FunctionKind,
-  type FunctionPlace,
   type FunctionView,
   type ParameterChoices,
   part,
@@ -21,25 +20,15 @@ import type { ObjectLists } from "../lists/index.ts";
 import { isScript, nameOf, type ScriptEditor } from "../scripts/index.ts";
 import { CardPlaces, withPlaces } from "./cardPlaces.ts";
 import { FunctionDrag } from "./drag.svelte.ts";
-import { blockPlace, FunctionActions } from "./functionActions.ts";
+import { FunctionActions } from "./functionActions.ts";
 import { functionWith } from "./functions.ts";
-import { Here, type ListKind } from "./here.svelte.ts";
+import { Here, type Writing } from "./here.svelte.ts";
 import { ItemActions } from "./itemActions.ts";
-import { listNames } from "./looks.ts";
+import { TriggerMap } from "./map.svelte.ts";
 import { type TreeRow, treeRows } from "./tree.ts";
 import { ChosenVariable } from "./variable.svelte.ts";
 
 const messages = part("triggers");
-
-/** Where the function picked on the shelf goes. */
-export type Goal = {
-  trigger: number;
-  /** What the shelf calls the place that a function of a kind goes to, or the function that is changed. */
-  name: (kind: ListKind | null) => string;
-  place: FunctionPlace;
-  /** The path of the function that it takes the place of; null for none. */
-  changes: string | null;
-};
 
 /** The parameter that is open, with the trigger it is in. */
 export type OpenInTrigger = OpenParameter & { trigger: number };
@@ -54,12 +43,10 @@ export class TriggerEditor {
   readonly functions = new FunctionActions(this);
   readonly places = new CardPlaces(this);
   readonly variable = new ChosenVariable(this);
-  /** Dragging a function, from a card or from the shelf. */
+  /** The map beside the triggers. */
+  readonly map: TriggerMap;
+  /** Dragging a function from its card or line. */
   readonly drag = new FunctionDrag(this);
-  /** Whether the user asked to pick a function, until the shelf has the cursor in its box. */
-  asksFunction = $state(false);
-  /** Whether the user asked for a value, until the inspector has the cursor in its box. */
-  asksValue = $state(false);
   /** Whether the user asked for the filter of the contents, until it has the cursor. */
   asksFilter = $state(false);
   /** The toolbar's buttons that make something new, under which their menu opens. */
@@ -131,27 +118,14 @@ export class TriggerEditor {
     treeRows(this.tree?.items ?? [], this.isOpen, this.here.filter),
   );
 
-  /** Where the function picked on the shelf goes; null while nothing takes one. */
-  readonly goal: Goal | null = $derived.by(() => {
-    const trigger = this.trigger && this.triggerOf(this.trigger.id);
-    if (!trigger) return null;
-    const { id, name } = trigger;
-    const { goal: asked } = this.here;
-    const ownList = (kind: ListKind | null) => (kind ? crumbs(name, listNames[kind]) : name);
-    const last = { trigger: id, name: ownList, place: {}, changes: null };
-    if (asked?.trigger !== id) return last;
-    const changed = functionWith(trigger, asked.changes ?? -1);
-    if (changed) {
-      return { ...last, name: () => crumbs(name, changed.title), changes: changed.path };
-    }
-    const parent = functionWith(trigger, asked.parent ?? -1);
-    const block = parent?.blocks.find(({ branch }) => branch === asked.branch);
-    if (!parent || !block) return last;
-    return {
-      ...last,
-      name: () => crumbs(name, parent.title, block.title),
-      place: blockPlace(parent, block),
-    };
+  /** The line that is written, for as long as what it is in or under is there. */
+  readonly writing: Writing | null = $derived.by(() => {
+    const { writing } = this.here;
+    const trigger = writing && this.triggerOf(writing.place.trigger);
+    if (!trigger || this.trigger?.id !== trigger.id) return null;
+    const { parent, after, on } = writing.place;
+    const gone = [parent, after, on].some((id) => id !== null && !functionWith(trigger, id));
+    return gone ? null : writing;
   });
 
   /**
@@ -170,6 +144,7 @@ export class TriggerEditor {
   constructor(shell: Shell, lists: ObjectLists, scripts: ScriptEditor) {
     this.#shell = shell;
     this.lists = lists;
+    this.map = new TriggerMap(this, shell);
     this.#scripts = scripts;
     this.#catalogs = new FromMap(shell, [], () => messages.catalog());
     // The sentences have the names of objects, and of what is on the map.
@@ -323,9 +298,10 @@ export class TriggerEditor {
 
   /** What was open of the item selected, or asked for in it, is not when the user comes back to it. */
   #leave(): void {
-    this.here.goal = null;
-    this.here.parameter = null;
-    this.asksValue = false;
+    this.here.writing = null;
+    this.here.line = null;
+    this.here.variable = null;
+    this.functions.close();
     this.variable.leave();
   }
 
@@ -389,32 +365,18 @@ export class TriggerEditor {
     this.here.copied = map && kind ? { map, kind } : null;
   }
 
-  get pick(): Shell["pick"] {
-    return this.#shell.pick;
-  }
-
-  /** Brings the shelf back when it is folded away, with the cursor in its box. */
-  askFunction(): void {
-    this.#shell.unfold("shelf");
-    this.asksFunction = true;
-  }
-
   /** Has the user type what the contents are filtered by, and brings them back when they are folded away. */
   readonly filterContents = (): void => {
     this.#shell.unfold("contents");
     this.asksFilter = true;
   };
 
-  /** Brings the inspector back when it is folded away, with the cursor in its first value. */
-  askValue(): void {
-    this.#shell.unfold("inspector");
-    this.asksValue = true;
-  }
-
   /** The first key of a command, as a menu shows it. */
   keyOf(command: string): string {
     return this.#shell.keyOf(command);
   }
-}
 
-const crumbs = (...names: string[]) => names.join(" › ");
+  hasKey(press: KeyboardEvent): boolean {
+    return this.#shell.hasKey(press);
+  }
+}

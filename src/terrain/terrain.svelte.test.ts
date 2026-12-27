@@ -310,17 +310,6 @@ describe("what is picked in a list", () => {
     editor.picks.things([1]);
     expect([tools.group, chosen.numbers]).toEqual(["place", [1]]);
   });
-
-  it("is what another page asked for, when it is of that kind", async () => {
-    const { editor } = await open({ things: [footman(), footman({ number: 2, kind: "item" })] });
-    const asked = editor.pointing.ask("unit");
-    editor.picks.things([2]);
-    editor.picks.mark({ kind: "region", number: 1 });
-    expect(editor.pointing.what).toBe("unit");
-    editor.picks.things([1]);
-    expect(await asked).toEqual({ script: "gg_unit_hfoo_0001" });
-    expect(editor.chosen.numbers).toEqual([]);
-  });
 });
 
 describe("the pathing", () => {
