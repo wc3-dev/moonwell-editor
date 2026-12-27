@@ -83,6 +83,25 @@ public sealed class OldLayoutTests
         Assert.Equal("hfoo", to.Terrain.Properties(pasted).Skin);
     }
 
+    [Fact]
+    public void A_raised_file_has_skins_where_the_map_has_them()
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(Info(MapInfoFormatVersion.v31));
+        made.Put(MapUnits.FileName, Footman(skins: true));
+        made.Put(new MapDoodads(MapWidgetsFormatVersion.v7, MapWidgetsSubVersion.v9, useNewFormat: false));
+        var tree = made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Destructable, "LTlt", 0, [new PlaceSpot(1024, 1024)])))[0];
+
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([tree], new ThingValues(Drops: [new DropSet([new Chance("ratf", 60)])]))));
+        made.Map.Save();
+
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(made.Folder, MapDoodads.FileName)));
+        var saved = reader.ReadMapDoodads();
+        Assert.Equal((MapWidgetsFormatVersion.v8, true), (saved.FormatVersion, saved.UseNewFormat));
+    }
+
     private static MadeMap Map(bool skins)
     {
         var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };

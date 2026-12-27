@@ -22,6 +22,9 @@ namespace MoonwellEditor.Terrain;
 /// </summary>
 public sealed class TerrainPart : IMapPart
 {
+    // The imported files that the minimap's picture can change with: models, their textures, and those of the ground.
+    private static readonly string[] Pictured = [".mdx", ".mdl", ".blp", ".dds", ".tga"];
+
     private readonly OpenMap _map;
     private readonly IGameFiles _game;
     private readonly Lazy<TerrainFiles> _files;
@@ -35,6 +38,19 @@ public sealed class TerrainPart : IMapPart
 
     // The minimap that was made for a save, and the one the map has without it.
     private (MinimapFiles Made, MinimapFiles? Before)? _kept;
+
+    // The minimap on disk, and what the one that the map was opened with was made of. Both are known once the terrain is held.
+    private MinimapFiles? _savedMinimap;
+    private string? _opened;
+
+    // Another one with each edit of another part that changes how the ground or what is placed looks, and the one of the last save.
+    private object _looks = new();
+    private object _savedLooks;
+    private MapInfo? _savedInfo;
+
+    // What there was before the edit of another part that is being made. Null when that changes nothing here.
+    private (PlacedTypes Types, IReadOnlyList<string> Pictures)? _before;
+    private bool _picturesChanged;
 
     /// <summary>The terrain of a map, not read yet.</summary>
     public TerrainPart(OpenMap map, IGameFiles game)
@@ -57,6 +73,7 @@ public sealed class TerrainPart : IMapPart
         });
         _outputs = new Lazy<TerrainOutputs>(() => new TerrainOutputs(_files.Value, _state.Value));
         Strokes = new Strokes(this);
+        _savedLooks = _looks;
     }
 
     /// <inheritdoc/>
@@ -80,8 +97,8 @@ public sealed class TerrainPart : IMapPart
     /// <inheritdoc/>
     public void Write(SaveFiles save)
     {
-        // Doodads that were put right when they were read are saved so with whatever else is.
-        if (!_held && _state.IsValueCreated && State.Mended && OtherOnDisk(save.Before) == null)
+        // Doodads that were put right when they were read are saved so with whatever else is, and the marks for the types edited since.
+        if (!_held && _state.IsValueCreated && (State.Mended || LooksDiffer) && OtherOnDisk(save.Before) == null)
         {
             Hold();
         }
@@ -89,8 +106,7 @@ public sealed class TerrainPart : IMapPart
         if (_held)
         {
             // The page makes the picture, but where the marks are takes no page.
-            if (State is { Minimap: { } minimap, Ground: not null } && ReadOnly(MapUnits.FileName) == null
-                && ReadOnly(MapPreviewIcons.FileName) == null && _outputs.Value.MinimapIsOld())
+            if (State.Minimap is { } minimap && Minimap.CanMake(State) && ReadOnly(MapPreviewIcons.FileName) == null && ShownDiffer)
             {
                 Keep(Minimap.Marked(State, minimap));
             }
@@ -106,7 +122,11 @@ public sealed class TerrainPart : IMapPart
         {
             _outputs.Value.Saved();
             _kept = null;
+            _savedMinimap = State.Minimap;
+            _savedInfo = State.Info;
         }
+
+        _savedLooks = _looks;
     }
 
     /// <inheritdoc/>
@@ -140,6 +160,8 @@ public sealed class TerrainPart : IMapPart
     /// <inheritdoc/>
     public void FollowFiles(Edit edit, FileChanges files)
     {
+        _picturesChanged |= _before?.Pictures.Any(files.IsOther) == true;
+
         // The info is all this needs: with it the whole terrain is read, so not before it has to be.
         if (!files.Moved || InfoNow() is not { } now || (Moved(now.LoadingScreenPath) ?? Moved(now.PrologueScreenPath)) == null)
         {
@@ -162,6 +184,73 @@ public sealed class TerrainPart : IMapPart
         string? Moved(string? path) => path == null ? null : files.Renamed(path);
     }
 
+    /// <summary>
+    /// Notes what the terrain has of the types of what is placed, which an edit of the objects or of the files that they name can change.
+    /// </summary>
+    /// <inheritdoc/>
+    public void Before(IMapPart part, EditedObject? about)
+    {
+        (_before, _picturesChanged) = (null, false);
+        var asks = part is IMapImports
+            || (part is ObjectsPart && about is null or { Kind: ObjectKind.Unit or ObjectKind.Doodad or ObjectKind.Destructable });
+        if (!asks)
+        {
+            return;
+        }
+
+        try
+        {
+            _before = (new PlacedTypes(State, about), part is IMapImports ? Pictures() : []);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // Whatever is wrong with the terrain, the page is told when it asks, and the objects can be edited all the same.
+        }
+    }
+
+    /// <summary>
+    /// Has the pathing follow the types of what is placed, so that the map's file has what the types say, and notes whether the minimap
+    /// looks another way since.
+    /// </summary>
+    /// <inheritdoc/>
+    public void After(Edit edit, IMapPart part, EditedObject? about)
+    {
+        if (part is LightPart)
+        {
+            LooksChanged(edit);
+        }
+
+        if (_before is not var (types, pictures))
+        {
+            return;
+        }
+
+        _before = null;
+        State.TypesChanged();
+        try
+        {
+            var now = new PlacedTypes(State, about);
+            if (_picturesChanged || !types.LooksAs(now) || (part is IMapImports && !pictures.SequenceEqual(Pictures())))
+            {
+                LooksChanged(edit);
+            }
+
+            if (types.Without(now).Concat(now.Without(types)).ToList() is { Count: > 0 } stamps && State.Ground?.Cells != null)
+            {
+                Join(edit, terrain => terrain.Repath(stamps));
+            }
+        }
+        catch (RefusedException)
+        {
+            // The pathing's file cannot be written or is another one on disk: it stays as it is, as the terrain does then.
+        }
+        finally
+        {
+            // What was looked up here is of a state that has no number of its own yet.
+            State.TypesChanged();
+        }
+    }
+
     /// <summary>Makes an edit (see <see cref="TerrainEdit"/>).</summary>
     /// <param name="make">Makes it.</param>
     /// <param name="joins">What it has in common with the edits it goes on with (see <see cref="OpenMap.Do"/>).</param>
@@ -178,8 +267,7 @@ public sealed class TerrainPart : IMapPart
             {
                 if (TerrainEdit.Make(State, make) is { } step)
                 {
-                    Note(step);
-                    edit.Did(() => Put(step, true), () => Put(step, false));
+                    Take(edit, step);
                     if (Renamed(step) is { Count: > 0 } names)
                     {
                         _map.Renamed(edit, names);
@@ -200,10 +288,11 @@ public sealed class TerrainPart : IMapPart
 
     /// <summary>
     /// Whether a save is to have a new picture for the minimap first, as each of World Editor's has: the ground or what is placed on
-    /// it is not as on disk. Not when the map's author imported a picture for it, or when one of its files cannot be written.
+    /// it is not as on disk or looks another way since, or the picture that the user made is of another ground. Not when the map's
+    /// author imported a picture for it, when one of its files cannot be written, or when one that it is made from cannot be read.
     /// </summary>
-    internal bool MinimapIsOld() => _held && _outputs.Value.MinimapIsOld()
-        && ReadOnly(TerrainFiles.MinimapName) == null && ReadOnly(MapPreviewIcons.FileName) == null
+    internal bool MinimapIsOld() => (ShownDiffer || (_held && State.Minimap != _savedMinimap && !IsOfNow(State.Minimap)))
+        && Minimap.CanMake(State) && ReadOnly(TerrainFiles.MinimapName) == null && ReadOnly(MapPreviewIcons.FileName) == null
         && !ImportList.Paths(_map.Read(ImportList.FileName)).Contains(TerrainFiles.MinimapName, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -215,9 +304,9 @@ public sealed class TerrainPart : IMapPart
     {
         Hold();
         var made = Minimap.Of(State, args);
-        if (_outputs.Value.MinimapIsOld())
+        if (MinimapIsOld())
         {
-            Keep(made);
+            Keep(made with { Of = _outputs.Value.ShownNow() });
         }
     }
 
@@ -328,7 +417,13 @@ public sealed class TerrainPart : IMapPart
     {
         // Of a file that is there but cannot be read, the problems say so already.
         var none = State.Ground == null && !_files.Value.Unreadable.ContainsKey(MapEnvironment.FileName);
-        IReadOnlyList<string> problems = [.. _files.Value.Problems, .. none ? [Texts.Get("terrain.none")] : Array.Empty<string>()];
+        var stays = State.Ground?.Cells == null ? [] : State.PathingLacks;
+        IReadOnlyList<string> problems =
+        [
+            .. _files.Value.Problems,
+            .. none ? [Texts.Get("terrain.none")] : Array.Empty<string>(),
+            .. stays.Count > 0 ? [Texts.Get("terrain.pathingStays", ("files", string.Join(", ", stays)))] : Array.Empty<string>(),
+        ];
 
         // The things and the ground take about as long, so both are made at once. What each needs of the state is not the
         // other's: the ground takes the types' looks only once it has waited for the shadows.
@@ -376,10 +471,22 @@ public sealed class TerrainPart : IMapPart
         Hold();
         if (TerrainEdit.Make(State, make) is { } step)
         {
-            Note(step);
-            edit.Did(() => Put(step, true), () => Put(step, false));
+            Take(edit, step);
             edit.Touch(this);
         }
+    }
+
+    // Makes a step that was just taken a part of an edit.
+    private void Take(Edit edit, TerrainStep step)
+    {
+        Note(step);
+        if (step.Minimap is { After: { } made } minimap)
+        {
+            step.Minimap = minimap with { After = State.Minimap = made with { Of = _outputs.Value.ShownNow() } };
+        }
+
+        edit.Did(() => Put(step, true), () => Put(step, false));
+        FitMinimap();
     }
 
     // The mode the map is shown in to a player who chose one.
@@ -417,7 +524,11 @@ public sealed class TerrainPart : IMapPart
             throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("terrain.changedOnDisk", ("name", name)));
         }
 
-        _held = true;
+        if (!_held)
+        {
+            _held = true;
+            (_savedMinimap, _savedInfo, _opened) = (State.Minimap, State.Info, _outputs.Value.ShownNow());
+        }
     }
 
     // The first of its files that is another one on disk than the one that was read; null when none is.
@@ -446,14 +557,61 @@ public sealed class TerrainPart : IMapPart
     {
         State.Put(step, after);
         Note(step);
+        FitMinimap();
+    }
 
-        // The save it was made for did not come, and a later one makes no other: the map's own is right again.
-        if (IsKept && !_outputs.Value.MinimapIsOld())
+    // Once the map is as on disk no save makes another minimap, so it has to be the right one by itself.
+    private void FitMinimap()
+    {
+        if ((State.Minimap == _savedMinimap && !IsKept) || ShownDiffer)
+        {
+            return;
+        }
+
+        // The save it was made for did not come: the map's own is right again.
+        if (IsKept)
         {
             Show(_kept!.Value.Before);
             _kept = null;
         }
+
+        // One that an undo or a redo brought back is of the ground that there was when the user made it. The last save has a later one.
+        if (_savedMinimap != null && State.Minimap != _savedMinimap && !IsOfNow(State.Minimap))
+        {
+            Show(_savedMinimap);
+        }
     }
+
+    private bool IsOfNow(MinimapFiles? minimap) => minimap != null && (minimap.Of ?? _opened) == _outputs.Value.ShownNow();
+
+    // Whether the ground or what is placed on it looks another way than when the map was saved.
+    private bool ShownDiffer => (_held && _outputs.Value.ShownDiffer()) || LooksDiffer;
+
+    private bool LooksDiffer => _looks != _savedLooks || (_held && State.Info != _savedInfo && !SameLight(State.Info, _savedInfo));
+
+    // Whether the ground and the water look the same with two infos.
+    private bool SameLight(MapInfo? one, MapInfo? other) => one?.LightEnvironment == other?.LightEnvironment
+        && (State.Ground is not { Terrain: var terrain }
+            || Water.Of(terrain, one, _game, GraphicsMode.De) == Water.Of(terrain, other, _game, GraphicsMode.De));
+
+    // Notes an edit of another part after which the map looks another way, also for when it is undone and made again.
+    private void LooksChanged(Edit edit)
+    {
+        var (before, now) = (_looks, new object());
+        _looks = now;
+        edit.Did(() => Show(now), () => Show(before));
+
+        void Show(object looks)
+        {
+            _looks = looks;
+            if (_held)
+            {
+                FitMinimap();
+            }
+        }
+    }
+
+    private IReadOnlyList<string> Pictures() => [.. Pictured.SelectMany(_map.ImportsWith)];
 
     private void Note(TerrainStep step)
     {
@@ -487,5 +645,6 @@ public sealed class TerrainPart : IMapPart
         }
     }
 
-    private string? ReadOnly(string name) => _files.Value.Unreadable.GetValueOrDefault(name) ?? _map.Store.WriteProblem(name);
+    private string? ReadOnly(string name) =>
+        _files.Value.Unreadable.GetValueOrDefault(name) ?? _map.Store.WriteProblem(name) ?? _files.Value.Lossy(name);
 }

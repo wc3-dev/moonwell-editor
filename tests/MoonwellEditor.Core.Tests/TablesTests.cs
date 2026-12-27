@@ -197,6 +197,40 @@ public sealed class TablesTests
         Assert.Equal("noType", await Refused(Array.Empty<object>(), numbers.Select(number => Group(number, 1))));
     }
 
+    // A protector puts four letters in the place of the regions' number, and ends the info after the forces.
+    [Fact]
+    public async Task A_region_made_in_a_protected_map_is_saved()
+    {
+        using var map = TempMap.Of("small-terrain");
+        File.WriteAllBytes(Path.Combine(map.Folder, "war3map.w3r"), [5, 0, 0, 0, .. "FUCK"u8]);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+
+        await page.Ask("terrain.setRegion", new { left = -256, bottom = -256, right = 256, top = 256, name = "Mine" });
+
+        Assert.True((await page.Ask("map.current")).GetProperty("state").GetProperty("dirty").GetBoolean());
+        Assert.Contains("war3map.w3r", (await page.Ask("map.save")).GetProperty("written").EnumerateArray().Select(name => name.GetString()));
+        await page.Ask("map.open", new { path = map.Map });
+        var region = Assert.Single((await page.Ask("terrain.scene", new { mode = "sd" })).GetProperty("regions").EnumerateArray());
+        Assert.Equal("Mine", region.GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Tables_are_refused_where_a_protected_maps_info_has_no_room_for_them()
+    {
+        using var map = TempMap.Of("small-terrain");
+        var info = Path.Combine(map.Folder, "war3map.w3i");
+        File.WriteAllBytes(info, [.. File.ReadAllBytes(info)[..^16], 0xFF]); // without its four empty lists
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+
+        Assert.Equal("terrainFile", await page.Refused("terrain.setTables", new { items = new[] { Table(0) }, groups = Array.Empty<object>() }));
+        Assert.Equal("terrainFile", await page.Refused("terrain.setTables", new { items = Array.Empty<object>(), groups = new[] { Group(0, 1) } }));
+        Assert.False((await page.Ask("map.current")).GetProperty("state").GetProperty("dirty").GetBoolean());
+    }
+
     private static object Table(int number) => Table(number, "ratf");
 
     private static object Table(int number, string id) =>

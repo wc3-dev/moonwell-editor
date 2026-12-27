@@ -551,6 +551,22 @@ public sealed class ThingEditsTests
         Assert.Equal(PreviewIconType.NeutralBuilding, Assert.Single(Minimap.MarksOf(map.Terrain.State)).IconType);
     }
 
+    [InstallTheory]
+    [InlineData("ngol", PreviewIconType.GoldMine)]
+    [InlineData("ugol", PreviewIconType.GoldMine)]
+    [InlineData("ngol", PreviewIconType.GoldMine, true)]
+    [InlineData("hfoo", null)]
+    public void Every_gold_mine_has_its_mark_on_the_minimap(string type, PreviewIconType? mark, bool own = false)
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(33, 33));
+        var id = own ? made.Objects.Create(ObjectKind.Unit, type) : type;
+
+        made.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, id, PlayerRules.NeutralPassive, [new PlaceSpot(1024, 1024)], true)));
+
+        Assert.Equal(mark == null ? [] : [mark.Value], Minimap.MarksOf(made.Terrain.State).Select(each => each.IconType));
+    }
+
     // World Editor adds 0x10000 to the owner's number of a night elf building that is placed uprooted.
     [Fact]
     public void An_uprooted_building_belongs_to_a_player_and_stays_uprooted()
@@ -877,6 +893,246 @@ public sealed class ThingEditsTests
             Assert.Equal(count, map.State.Things.All.Count);
             return (Record.Exception(() => map.Place(ThingKind.Unit, "hfoo", 0, 0)) as RefusedException)?.Code;
         }
+    }
+
+    [Theory]
+    [InlineData(@"PathTextures\8x8.tga", 64)]
+    [InlineData(@"PathTextures\4x4.tga", 16)]
+    [InlineData("none", 0)]
+    [InlineData(null, 0)] // deleted
+    public void The_pathing_of_a_doodad_follows_its_type(string? texture, int cells)
+    {
+        using var made = new MadeMap(GrownGame.Data) { GameFiles = new GrownGame() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 128, Height = 128, Cells = [.. new PathingType[128 * 128]] });
+        var type = made.Objects.Create(ObjectKind.Doodad, "ZPlp");
+        made.Objects.Set(ObjectKind.Doodad, type, [new NewValue("dptx", 0, @"PathTextures\8x8.tga")]);
+        var number = made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Doodad, type, 0, [new PlaceSpot(2048, 2048, Variation: 0)])))[0];
+        if (texture == null)
+        {
+            made.Objects.Delete(ObjectKind.Doodad, type);
+        }
+        else
+        {
+            made.Objects.Set(ObjectKind.Doodad, type, [new NewValue("dptx", 0, texture)]);
+        }
+
+        var with = Blocked();
+        made.Terrain.Do(edit => ThingEdits.Remove(edit, new ThingsArgs([number])));
+
+        Assert.Equal((cells, 0), (with, Blocked()));
+
+        int Blocked() => made.Terrain.State.Ground!.Cells!.Count(cell => (cell & PathingRules.NotWalkable) != 0);
+    }
+
+    [Fact]
+    public void A_map_without_a_units_file_keeps_the_marks_of_its_minimap()
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put("war3mapMap.blp", [1]);
+        // Two start locations and a gold mine.
+        made.Put("war3map.mmp", [0, 0, 0, 0, 3, 0, 0, 0, .. Mark(2, 40), .. Mark(2, 200), .. Mark(0, 100)]);
+
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, [new MapPoint(1024, 1024)], new Brush(BrushShape.Square, 1, 1)));
+        made.Map.Save();
+
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(made.Folder, "war3map.mmp")));
+        Assert.Equal(3, reader.ReadMapPreviewIcons().Icons.Count);
+
+        static byte[] Mark(byte kind, byte x) => [kind, 0, 0, 0, x, 0, 0, 0, 60, 0, 0, 0, 3, 3, 255, 255];
+    }
+
+    [Theory]
+    [InlineData("war3mapUnits.doo")]
+    [InlineData("war3map.doo")]
+    [InlineData("war3map.w3i")]
+    public void A_map_keeps_its_minimap_while_a_file_that_it_is_made_from_cannot_be_read(string name)
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(name, [99, 0, 0, 0, 5, 6, 7, 8]);
+        made.Put("war3mapMap.blp", [1]);
+        made.Put("war3map.mmp", [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 3, 3, 255, 255]);
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, [new MapPoint(1024, 1024)], new Brush(BrushShape.Square, 1, 1)));
+
+        try
+        {
+            made.Terrain.KeepMinimap(new SetMinimapArgs(new byte[256 * 256 * 4])); // as the page does before each save
+        }
+        catch (RefusedException)
+        {
+            // The page goes on without a picture then.
+        }
+
+        Assert.Equal(["war3map.w3e"], made.Map.Save().Written);
+    }
+
+    [Fact]
+    public void The_minimap_of_the_last_save_is_there_again_after_undo_and_redo()
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Terrain.Do(edit => Minimap.Set(edit, Picture(10)));
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, [new MapPoint(512, 512)], new Brush(BrushShape.Square, 1, 1)));
+        made.Terrain.KeepMinimap(Picture(200)); // as the page does before a save
+        made.Map.Save();
+        var saved = made.Terrain.State.Minimap!.Picture;
+
+        Assert.True(made.Map.Undo() && made.Map.Undo());
+        Assert.True(made.Map.Redo() && made.Map.Redo());
+
+        Assert.Equal((false, false), (made.Map.State().Dirty, made.Terrain.MinimapIsOld()));
+        Assert.Equal(saved, made.Terrain.State.Minimap.Picture);
+
+        static SetMinimapArgs Picture(byte gray) => new([.. Enumerable.Repeat(gray, ToolRules.MinimapSize * ToolRules.MinimapSize * 4)]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Marks_made_to_play_the_map_go_once_the_map_is_as_on_disk_again(bool undo)
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(new UnitData { TypeId = "sloc".FromRawcode(), Position = new Vector3(512, 1024, 0), Scale = Vector3.One });
+        Move(1024);
+        made.Terrain.Do(edit => Minimap.Set(edit, new SetMinimapArgs(new byte[ToolRules.MinimapSize * ToolRules.MinimapSize * 4])));
+        made.Map.Save();
+
+        Move(3072);
+        made.Map.Copy(); // as Play does
+        if (undo)
+        {
+            made.Map.Undo();
+        }
+        else
+        {
+            Move(1024);
+        }
+
+        Assert.Equal((false, 0), (made.Map.State().Dirty, made.Map.Save().Written.Count));
+
+        void Move(float x) => made.Terrain.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(1, x, 1024)])));
+    }
+
+    [Fact]
+    public void A_neutral_building_has_a_mark_on_the_minimap_once_its_type_says_so()
+    {
+        using var made = new MadeMap(GrownGame.Data) { GameFiles = new GrownGame() };
+        made.Put(Grids.Flat(33, 33));
+        var type = made.Objects.Create(ObjectKind.Unit, "hfoo");
+        made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Unit, type, PlayerRules.NeutralPassive, [new PlaceSpot(1024, 1024)], true)));
+        made.Terrain.KeepMinimap(new SetMinimapArgs(new byte[ToolRules.MinimapSize * ToolRules.MinimapSize * 4]));
+        made.Map.Save();
+
+        made.Objects.Set(ObjectKind.Unit, type, [new NewValue("unbm", 0, "1")]);
+        made.Map.Save();
+
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(made.Folder, "war3map.mmp")));
+        Assert.Equal(Minimap.MarksOf(made.Terrain.State).Count(), reader.ReadMapPreviewIcons().Icons.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_unit_that_swims_is_drawn_anew_when_the_pathing_under_it_changes(bool boundary)
+    {
+        using var made = new MadeMap(GrownGame.Data) { GameFiles = new GrownGame() };
+        var ground = Grids.Flat(33, 33);
+        ground.TerrainTiles.ForEach(corner => (corner.IsWater, corner.Height) = (true, -1.5f)); // deep water
+        made.Put(ground);
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0)
+        {
+            Width = 128, Height = 128, Cells = [.. Enumerable.Repeat(PathingType.Walk | PathingType.Build, 128 * 128)],
+        });
+        var (naga, rock) = (made.Objects.Create(ObjectKind.Unit, "hfoo"), made.Objects.Create(ObjectKind.Doodad, "ZPlp"));
+        made.Objects.Set(ObjectKind.Unit, naga, [new NewValue("umvt", 0, "amph")]);
+        made.Objects.Set(ObjectKind.Doodad, rock, [new NewValue("dptx", 0, @"PathTextures\8x8.tga")]);
+        made.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, naga, 0, [new PlaceSpot(2048, 2048, Variation: 0)])));
+        var page = new DrawnMap(made.Terrain, GraphicsMode.Sd);
+
+        if (boundary)
+        {
+            made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Boundary, [new MapPoint(2048, 2048)], new Brush(BrushShape.Square, 3, 1)));
+        }
+        else
+        {
+            made.Terrain.Do(edit => ThingEdits.Place(
+                edit, new PlaceArgs(ThingKind.Doodad, rock, 0, [new PlaceSpot(2048, 2048, Variation: 0)], true)));
+        }
+
+        page.Follow();
+        page.AssertWhole();
+    }
+
+    [Theory]
+    [InlineData(16)] // 8 tiles from the tree
+    [InlineData(12)] // 12 tiles
+    public void A_long_shadow_stays_whole_when_the_ground_under_it_is_edited(int column)
+    {
+        // A TGA of 64 by 64 pixels of 32 bits, from the top: all in shadow, the red one, the tree's place, at 56, 56.
+        byte[] picture =
+        [
+            0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 0, 64, 0, 32, 40,
+            .. Enumerable.Range(0, 64 * 64).SelectMany(at => new byte[] { 0, 0, (byte)(at == (56 * 64) + 56 ? 255 : 0), 255 }),
+        ];
+        using var made = new MadeMap(GrownGame.Data) { GameFiles = new GrownGame((@"ReplaceableTextures\Shadows\Long.blp", picture)) };
+        made.Put(Grids.Flat(33, 33));
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bshd", 0, "Long")]);
+        made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Destructable, "LTlt", 0, [new PlaceSpot(24 * 128, 8 * 128, Variation: 0)])));
+        var page = new DrawnMap(made.Terrain, GraphicsMode.Sd);
+
+        made.Terrain.Do(edit => edit.Corner((8 * 33) + column).Texture = 1);
+
+        page.Follow();
+        page.AssertWhole();
+    }
+
+    [InstallFact]
+    public void A_mine_that_was_placed_adds_its_mark_to_those_of_a_map_without_a_units_file()
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(33, 33));
+        made.Put("war3mapMap.blp", [1]);
+        made.Put("war3map.mmp", [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 60, 0, 0, 0, 255, 255, 255, 255]);
+
+        made.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, ThingRules.GoldMine, 15, [new PlaceSpot(1024, 1024)], true)));
+        made.Map.Save();
+
+        using var reader = new BinaryReader(File.OpenRead(Path.Combine(made.Folder, "war3map.mmp")));
+        Assert.Equal([(100, 60), (64, 192)], reader.ReadMapPreviewIcons().Icons.Select(mark => (mark.X, mark.Y)));
+    }
+
+    [Fact]
+    public void The_pathing_under_a_bridge_follows_its_type_and_undo_takes_both_back()
+    {
+        using var made = new MadeMap(GrownGame.Data) { GameFiles = new GrownGame() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0)
+        {
+            Width = 128, Height = 128, Cells = [.. Enumerable.Repeat(PathingType.Water, 128 * 128)],
+        });
+        var bridge = made.Objects.Create(ObjectKind.Destructable, "LTlt");
+        made.Objects.Set(ObjectKind.Destructable, bridge, [new NewValue("bptx", 0, @"PathTextures\8x8.tga")]);
+        made.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Destructable, bridge, 0, [new PlaceSpot(2048, 2048, Variation: 0)])));
+        Assert.Equal(0, Open());
+
+        made.Objects.Set(ObjectKind.Destructable, bridge, [new NewValue("bwal", 0, "1")]);
+        Assert.Equal(64, Open());
+        made.Map.Save();
+        made.Objects.Delete(ObjectKind.Destructable, bridge);
+        Assert.Equal(0, Open());
+        Assert.Contains(MapPathingMap.FileName, made.Map.Save().Written);
+        Assert.True(made.Map.Undo());
+        Assert.Equal(64, Open());
+        Assert.True(made.Map.Redo());
+        Assert.Equal(0, Open());
+
+        int Open() => made.Terrain.State.Ground!.Cells!.Count(cell => cell == 0);
     }
 
     // With a hero level of 0 it is an item.

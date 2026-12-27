@@ -443,4 +443,44 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         var bad = table with { Sets = [new DropSet([new Chance("abc", 1)])] };
         Assert.Equal(TerrainError.NoType, Assert.Throws<RefusedException>(() => Set(bad)).Code);
     }
+
+    [Theory]
+    [InlineData("war3map.w3i")]
+    [InlineData("war3map.wpm")]
+    [InlineData("war3map.shd")]
+    public void A_map_grows_only_when_all_its_files_can_be_written(string german)
+    {
+        using var source = TempMap.Of("small-terrain");
+        var terrain = OpenedWith(german, source);
+
+        var refused = Assert.Throws<RefusedException>(
+            () => terrain.Do(edit => MapSize.Set(edit, new SetBoundsArgs(16, 20, 0, 0, 1, 1, 0, 0))));
+
+        Assert.Equal(TerrainError.TerrainFile, refused.Code);
+    }
+
+    [Theory]
+    [InlineData("war3map.w3i")]
+    [InlineData("war3map.w3e")]
+    public void A_map_with_a_file_that_is_read_only_still_shows(string german)
+    {
+        using var source = TempMap.Of("small-terrain");
+
+        Assert.Equal(17, OpenedWith(german, source).Drawn(GraphicsMode.Sd).Scene.Columns);
+    }
+
+    // The files of a map in an archive, one of them under the German locale.
+    private static TerrainPart OpenedWith(string german, TempMap source)
+    {
+        var before = MapStore.Open(source.Map);
+        var path = Path.Combine(source.Root, "german.w3x");
+        using (var file = File.Create(path))
+        {
+            var files = before.Sizes().Keys.Where(name => name.StartsWith("war3map", StringComparison.OrdinalIgnoreCase)).ToList()
+                .Select(name => MpqFile.New(new MemoryStream(before.Read(name)!), name, name == german ? (MpqLocale)0x407 : MpqLocale.Neutral));
+            MpqArchive.Create(file, files, new MpqArchiveCreateOptions(), leaveOpen: true).Dispose();
+        }
+
+        return MadeMap.Open(MapStore.Open(path), TestGame.Export, new NoGameFiles()).Part<TerrainPart>();
+    }
 }

@@ -374,15 +374,14 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     public void A_standard_destructable_has_no_tint_that_the_map_gives_only_in_part(DoodadState state, int expected)
     {
         using var made = new MadeMap(fixture: "we-3.0");
+        var (tree, custom) = (Doodad("GTsh"), Doodad("B000"));
+        tree.State = custom.State = state;
+        made.Put(tree, custom);
         foreach (var type in new[] { "GTsh", "B000" })
         {
             made.Objects.Set(ObjectKind.Destructable, type, [new NewValue("bvcr", 0, "200")]);
             made.Objects.Set(ObjectKind.Destructable, type, [new NewValue("bvcb", 0, "150")]);
         }
-
-        var (tree, custom) = (Doodad("GTsh"), Doodad("B000"));
-        tree.State = custom.State = state;
-        made.Put(tree, custom);
 
         Assert.Equal([expected, 0xC8FF96], made.Things().Select(thing => thing.Tint));
 
