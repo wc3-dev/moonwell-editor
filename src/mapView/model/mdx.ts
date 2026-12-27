@@ -6,8 +6,9 @@ import { parseMDL, parseMDX } from "war3-model";
 import type { ParsedEffect } from "./effects.ts";
 import type { ParsedEmitter } from "./emitters.ts";
 import type { ParsedLayer, ParsedTexture } from "./layers.ts";
+import { hasColor } from "./looks.ts";
 import type { Nodes } from "./nodes.ts";
-import type { Track } from "./tracks.ts";
+import { isTrack, type Track } from "./tracks.ts";
 
 /** A geoset as war3-model parses it, in what the view reads of it. */
 export type ParsedGeoset = {
@@ -45,7 +46,11 @@ export type ParsedModel = {
   Sequences: readonly ParsedSequence[];
   GlobalSequences?: ArrayLike<number>;
   Textures: readonly ParsedTexture[];
-  Materials: readonly { PriorityPlane?: number; Layers: readonly ParsedLayer[] }[];
+  Materials: readonly {
+    PriorityPlane?: number;
+    Shader?: string;
+    Layers: readonly ParsedLayer[];
+  }[];
   TextureAnims?: readonly { Translation?: Track; Rotation?: Track; Scaling?: Track }[];
   Geosets: readonly ParsedGeoset[];
   GeosetAnims: readonly {
@@ -63,35 +68,77 @@ export type ParsedModel = {
   Cameras?: readonly unknown[];
 };
 
-/** A file without its chunks of a tag. */
-function without(bytes: Uint8Array, tag: string): ArrayBuffer {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const kept: Uint8Array[] = [bytes.subarray(0, 4)];
+/**
+ * The chunks the view has no use for. war3-model cannot read some of them in some files: the cameras of LSwm's windmill and IOt0's
+ * throne, a ribbon whose colour has keys, the pose of the bones and the file for the face in a file from before version 900.
+ */
+const unused = ["CAMS", "RIBB", "BPOS", "FAFX"];
+
+/**
+ * An MDX file without the chunks that the view has no use for. No chunk is said to be longer than what is left of the file:
+ * war3-model goes back in it by a size with its highest bit set, and may do so for ever.
+ */
+function trimmed(bytes: Uint8Array): ArrayBuffer {
+  const out = new Uint8Array(bytes.length);
+  const [from, to] = [bytes, out].map(
+    (each) => new DataView(each.buffer, each.byteOffset, each.byteLength),
+  ) as [DataView, DataView];
+  out.set(bytes.subarray(0, 4));
+  let length = 4;
+  let version = 800;
   for (let at = 4; at + 8 <= bytes.length; ) {
-    const end = at + 8 + view.getUint32(at + 4, true);
-    const name = String.fromCharCode(...bytes.subarray(at, at + 4));
-    if (name !== tag) kept.push(bytes.subarray(at, end));
-    at = end;
+    const size = Math.min(from.getUint32(at + 4, true), bytes.length - at - 8);
+    const tag = String.fromCharCode(...bytes.subarray(at, at + 4));
+    if (tag === "VERS" && size >= 4) version = from.getUint32(at + 8, true);
+    // An effect of Reforged in a file from before it, which war3-model refuses too.
+    if (!unused.includes(tag) && !(tag === "CORN" && version < 900)) {
+      out.set(bytes.subarray(at, at + 8 + size), length);
+      to.setUint32(length + 4, size, true);
+      length += 8 + size;
+    }
+    at += 8 + size;
   }
-  const out = new Uint8Array(kept.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of kept) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out.buffer;
+  return out.buffer.slice(0, length);
 }
 
 /**
- * A model from its file, MDX or MDL; throws for one that cannot be read. An MDX's cameras are left out: the view has no use
- * for them, and war3-model cannot read those of some models (LSwm's windmill, IOt0's throne).
+ * MDL text as war3-model can read it: without comments, which World Editor writes behind the matrices of a BindPose too, and what
+ * is empty before its first word. What a node does not take from its parent is there one by one, and an emitter of other models
+ * has a node before it, as war3-model keeps none for it and then finds none of its number.
  */
+function plainText(written: string): string {
+  return written
+    .replace(/"[^"]*"|\/\/[^\n]*/g, (part) => (part.startsWith("/") ? "" : part))
+    .trimStart()
+    .replace(/\bDontInherit\s*\{([^{},]*,[^{}]*)\}/g, (_, words: string) =>
+      (words.match(/\w+/g) ?? []).map((word) => `DontInherit { ${word} }`).join(", "),
+    )
+    .replace(
+      /\bParticleEmitter\s*(?:"[^"]*"\s*)?\{[^{}]*?\bObjectId\s+(\d+)/g,
+      (emitter, id: string) => `Helper "" { ObjectId ${id}, }\n${emitter}`,
+    );
+}
+
+/** MDL text's model with the colours of its geosets as an MDX file has them: a flag says that there is one, and its keys have blue first. */
+function colored(model: ReturnType<typeof parseMDL>): typeof model {
+  for (const anim of model.GeosetAnims) {
+    if (!anim.Color) continue;
+    anim.Flags |= hasColor;
+    if (!isTrack(anim.Color)) continue;
+    for (const { Vector, InTan, OutTan } of anim.Color.Keys) {
+      for (const color of [Vector, InTan, OutTan]) color?.reverse();
+    }
+  }
+  return model;
+}
+
+/** A model from its file, MDX or MDL, in what the view reads of it; throws for one that cannot be read. */
 export function readModel(bytes: Uint8Array): ParsedModel {
   if (new TextDecoder().decode(bytes.subarray(0, 4)) === "MDLX")
-    return parseMDX(without(bytes, "CAMS")) as unknown as ParsedModel;
-  const written = new TextDecoder().decode(bytes);
-  if (!/^\s*(?:\/\/|Version\b)/.test(written)) throw new Error("It is neither MDX nor MDL.");
-  return parseMDL(written) as unknown as ParsedModel;
+    return parseMDX(trimmed(bytes)) as unknown as ParsedModel;
+  const text = plainText(new TextDecoder().decode(bytes));
+  if (!/^Version\b/.test(text)) throw new Error("It is neither MDX nor MDL.");
+  return colored(parseMDL(text)) as unknown as ParsedModel;
 }
 
 /** The sets of bones that move a model's vertices, each once: a vertex moves by the mean of a set's bones. */

@@ -32,7 +32,7 @@ export class Looks {
 }
 
 /** The bit of a geoset animation's flags that says it has a colour. */
-const hasColor = 2;
+export const hasColor = 2;
 
 /** What gives a geoset its colour and alpha at a moment: red, green, blue and alpha. */
 export function lookOfGeoset(model: ParsedModel, index: number) {
