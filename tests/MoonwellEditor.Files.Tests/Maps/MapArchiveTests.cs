@@ -653,6 +653,104 @@ public sealed class MapArchiveTests : IDisposable
     }
 
     [Fact]
+    public void A_name_that_no_file_of_an_archive_can_have_is_of_a_file_it_has_not()
+    {
+        const string hero = @"war3mapImported\英雄.mdx";
+        var map = MapArchive.Open(Copy(Sample, "Sample.w3x"));
+
+        Assert.Null(map.Read(hero));
+        Assert.Null(map.ReadImport(hero));
+        Assert.Null(map.ReadAll([hero])[hero]);
+        Assert.Null(map.WriteProblem(hero));
+        map.Write([("a.txt", [1]), (hero, null)]);
+        Assert.Equal([1], map.Read("a.txt"));
+    }
+
+    [Theory]
+    [InlineData("war3map.w3grp")]
+    [InlineData(@"scripts\war3map.lua")]
+    public void A_file_that_a_map_can_have_is_known_without_a_listfile(string name) =>
+        Assert.Equal(0, MapArchive.Open(WithoutNames("Map.w3x", null, name)).Unnamed);
+
+    [Theory]
+    [InlineData(MpqFileFlags.CompressedPK)]
+    [InlineData(MpqFileFlags.CompressedMulti | MpqFileFlags.FileHasMetadata)]
+    [InlineData(MpqFileFlags.CompressedMulti)]
+    public void A_file_that_another_tool_packed_can_be_replaced(MpqFileFlags packed)
+    {
+        // Bytes that cannot be made shorter are stored as they are, so under CompressedPK the file is a right one.
+        var random = new byte[64];
+        new Random(1).NextBytes(random);
+        var script = MpqFile.New(new MemoryStream(random), "war3map.j");
+        script.TargetFlags = MpqFileFlags.Exists | packed;
+        var path = Made("Map.w3x", new MpqArchiveCreateOptions(), script);
+
+        MapArchive.Open(path).Write([("war3map.j", new byte[5000])]);
+
+        Assert.Equal(new byte[5000], MapArchive.Open(path).Read("war3map.j"));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(10)]
+    [InlineData(200)]
+    public async Task New_files_that_do_not_fit_beside_those_with_no_known_name_are_refused(int count)
+    {
+        // 64 files in 64 slots, 58 of them with names that nobody knows.
+        string[] names = ["war3map.w3i", "war3map.w3e", "war3map.wpm", "war3map.doo", "war3map.j", "war3map.wts"];
+        var path = WithoutNames("Map.w3x", 64, [.. names, .. Enumerable.Range(1, 58).Select(i => $"Units\\{i}.mdx")]);
+        var before = File.ReadAllBytes(path);
+        var map = MapArchive.Open(path);
+
+        var refused = await Task.Run(() => Record.Exception(
+            () => map.Write([.. Enumerable.Range(1, count).Select(i => ($@"war3mapImported\{i}.blp", (byte[]?)[1, 2, 3]))])))
+            .WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Contains("64 slots", Assert.IsType<MapArchiveException>(refused).Message);
+        Assert.Equal(before, File.ReadAllBytes(path));
+        Assert.Equal([path], Directory.GetFiles(_folder));
+    }
+
+    [Fact]
+    public void New_files_fill_the_table_of_an_archive_with_files_of_no_known_name()
+    {
+        var path = WithoutNames("Map.w3x", 64, [.. Enumerable.Range(1, 40).Select(i => $"Units\\{i}.mdx")]);
+
+        // With a (listfile) and (attributes) no slot is empty then.
+        MapArchive.Open(path).Write([.. Enumerable.Range(1, 22).Select(i => ($@"war3mapImported\{i}.blp", (byte[]?)[1, 2, 3]))]);
+
+        Assert.Equal(40, MapArchive.Open(path).Unnamed);
+        Assert.Equal([1, 2, 3], MapArchive.Open(path).Read(@"war3mapImported\22.blp"));
+    }
+
+    [Fact]
+    public void An_archive_with_the_largest_hash_table_can_be_saved()
+    {
+        var path = WithoutNames("Map.w3x", ushort.MaxValue, "war3map.w3i", @"Units\Unknown.mdx");
+
+        MapArchive.Open(path).Write([("war3map.w3u", [1])]);
+
+        Assert.Equal([1], War3NetReads(path, "war3map.w3u"));
+        Assert.Equal([1, 2, 3], War3NetReads(path, @"Units\Unknown.mdx"));
+    }
+
+    [Fact]
+    public void What_nothing_in_the_hash_table_points_at_is_no_file()
+    {
+        var path = WithoutNames("Map.w3x", 16, "war3map.w3i", @"Units\Unknown.mdx");
+        Assert.Equal(1, MapArchive.Open(path).Unnamed);
+
+        ChangeHashTable(path, table =>
+            table[Array.FindIndex(table, slot => slot.Name == MpqHash.GetHashedFileName(@"Units\Unknown.mdx"))] = StormHashTable.Slot.Deleted);
+
+        var map = MapArchive.Open(path);
+        Assert.Equal(0, map.Unnamed);
+        MapCopy.Write(map, [], new MapPlace(Path.Combine(_folder, "Copy"), Folder: true));
+        map.Write([.. Enumerable.Range(1, 40).Select(i => ($@"war3mapImported\{i}.blp", (byte[]?)[1, 2, 3]))]);
+        Assert.Equal([1, 2, 3], map.Read(@"war3mapImported\40.blp"));
+    }
+
+    [Fact]
     public void Shared_block_is_a_problem()
     {
         // Two hash entries that point at one block (a protector's trick): War3Net would keep only one name.
@@ -839,6 +937,26 @@ public sealed class MapArchiveTests : IDisposable
 
         File.Delete(path);
         Assert.NotEqual(stamp, map.Stamp("war3map.w3u"));
+    }
+
+    // An archive with some files that have three bytes each, and without a list of their names.
+    private string WithoutNames(string archive, ushort? slots, params string[] names) => Made(
+        archive,
+        new MpqArchiveCreateOptions
+        {
+            HashTableSize = slots,
+            ListFileCreateMode = MpqFileCreateMode.None,
+            AttributesCreateMode = MpqFileCreateMode.None,
+        },
+        [.. names.Select(name => MpqFile.New(new MemoryStream([1, 2, 3]), name))]);
+
+    private string Made(string name, MpqArchiveCreateOptions options, params MpqFile[] files)
+    {
+        var path = Path.Combine(_folder, name);
+        using var archive = new MemoryStream();
+        MpqArchive.Create(archive, files, options, leaveOpen: true).Dispose();
+        File.WriteAllBytes(path, archive.ToArray());
+        return path;
     }
 
     // Copies a file into this test's folder.

@@ -86,13 +86,16 @@ internal sealed record ArchiveContents(
     {
         var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var unnamed = 0;
+
+        // Nothing finds a block that no entry of the hash table points at, and a save drops it: that is no file.
+        var found = archive.EnumerateHashes().Select(hash => hash.BlockIndex).ToHashSet();
         for (var i = 0; i < archive.Count; i++)
         {
             if (archive[i].FileName is { } name)
             {
                 sizes[name] = archive[i].FileSize;
             }
-            else if (archive[i].Flags.HasFlag(MpqFileFlags.Exists))
+            else if (archive[i].Flags.HasFlag(MpqFileFlags.Exists) && found.Contains((uint)i))
             {
                 unnamed++;
             }

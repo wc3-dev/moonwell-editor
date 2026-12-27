@@ -15,10 +15,11 @@ internal sealed record ArchiveChanges(IReadOnlyList<(string Name, byte[] Bytes)>
 
 /// <summary>
 /// The archive that a save puts in a map's place, built from the one there with War3Net's <see cref="MpqArchiveBuilder"/>: each
-/// written file replaced (with the flags its old entry had; a new file with War3Net's default), every other file carried over as it is
-/// stored, the bytes before the MPQ header written first. War3Net writes <c>(listfile)</c> and <c>(attributes)</c> anew and drops
-/// <c>(signature)</c> and any bytes after the archive (a signature cannot stay valid after an edit). A hash-table slot that held
-/// something in the old archive keeps a deleted entry where War3Net left it empty, so the game finds every file as before.
+/// written file replaced (packed as its old entry was, where War3Net can do that; a new file with its default), every other file
+/// carried over as it is stored, the bytes before the MPQ header written first. War3Net writes <c>(listfile)</c> and
+/// <c>(attributes)</c> anew and drops <c>(signature)</c> and any bytes after the archive (a signature cannot stay valid after an
+/// edit). A hash-table slot that held something in the old archive keeps a deleted entry where War3Net left it empty, so the game
+/// finds every file as before.
 /// </summary>
 /// <param name="path">The map's archive.</param>
 /// <param name="changes">What the save changes in it.</param>
@@ -48,6 +49,7 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
         try
         {
             Change(builder, original);
+            RefuseUnfit(original, builder, checksums);
             using (var target = new FileStream(saving, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
                 target.Write(pre);
@@ -75,7 +77,7 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
             var file = MpqFile.New(new MemoryStream(bytes), name);
             if (original.FlagsOf(name) is { } flags)
             {
-                builder.AddFile(file, flags);
+                builder.AddFile(file, Packed(flags));
             }
             else
             {
@@ -83,11 +85,40 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
             }
         }
 
-        foreach (var name in changes.Removed)
+        foreach (var name in changes.Removed.Where(MissingFiles.CanArchiveHold))
         {
             builder.RemoveFile(name);
         }
     }
+
+    // The flags that War3Net can write a file with as every reader expects it: it packs with zlib whatever they say, not in PKWARE's
+    // way, and writes no checksums of the blocks.
+    private static MpqFileFlags Packed(MpqFileFlags flags)
+    {
+        flags &= ~MpqFileFlags.FileHasMetadata;
+        return flags.HasFlag(MpqFileFlags.CompressedPK) ? (flags & ~MpqFileFlags.CompressedPK) | MpqFileFlags.CompressedMulti : flags;
+    }
+
+    // With more files than slots War3Net makes a larger hash table, where a file with no known name cannot be found
+    // (ArchiveCheck). It would put each of those into every slot that it may belong to, and with many of them that never ends.
+    private void RefuseUnfit(OpenArchive original, MpqArchiveBuilder builder, bool checksums)
+    {
+        if (!HasUnnamed(original.Mpq))
+        {
+            return;
+        }
+
+        // War3Net leaves out the archive's own files, and makes a new (listfile) and (attributes).
+        var files = builder.Where(file => file is not MpqOrphanedFile && !ArchiveCheck.Specials.Contains(file.Name))
+            .Distinct(MpqFileComparer.Default).Count() + (checksums ? 2 : 1);
+        var slots = original.Mpq.GetHashTable().Count;
+        if (files > slots)
+        {
+            throw MapArchiveException.NotSaved(path, Texts.Get("archive.full", ("files", files), ("slots", slots)));
+        }
+    }
+
+    private static bool HasUnnamed(MpqArchive archive) => archive.EnumerateHashes().Any(hash => archive[(int)hash.BlockIndex].FileName == null);
 
     // The original's block size (SaveTo would write War3Net's default, and compress files again); the builder keeps the hash table's
     // size, and every slot the original used, so the game's lookups still reach a file with no known name, kept at its old slot.
@@ -101,24 +132,23 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
 
     // How many slots the new hash table has: as many as the old one, whose files with no known name can only stay in one of that
     // size, unless files come that would fill it. The game looks through a run of full slots for each file that a map does not
-    // have, so a quarter stays empty. Null is War3Net's own choice, the old size or what the files need.
-    private ushort? HashTableSize(OpenArchive original)
+    // have, so a quarter stays empty.
+    private ushort HashTableSize(OpenArchive original)
     {
         var archive = original.Mpq;
-        var added = changes.Written.Count(file => original.FlagsOf(file.Name) == null);
-        if (added == 0 || Enumerable.Range(0, archive.Count).Any(i => archive[i].FileName == null))
-        {
-            return null;
-        }
-
-        // With a new (listfile) and (attributes).
-        var files = archive.Count + added + 2;
         var size = archive.GetHashTable().Count;
-        while (files > size / 4 * 3)
+        var added = changes.Written.Count(file => original.FlagsOf(file.Name) == null);
+        if (added > 0 && !HasUnnamed(archive))
         {
-            size *= 2;
+            // With a new (listfile) and (attributes).
+            var files = archive.Count + added + 2;
+            while (files > size / 4 * 3)
+            {
+                size *= 2;
+            }
         }
 
-        return size <= ushort.MaxValue ? (ushort)size : null;
+        // The largest table there can be has one slot more than fits in here. War3Net rounds up to it.
+        return (ushort)Math.Min(size, ushort.MaxValue);
     }
 }

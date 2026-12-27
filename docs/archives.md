@@ -129,8 +129,11 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
    `MpqArchiveCreateOptions`, with `AttributesFlags.Crc32` as the builder's own default uses. The hash table size is
    kept by the builder.
 3. Replace a file with `AddFile(file, oldFlags)` only. (Since 2026-12-26 a save can take imported files out, with `RemoveFile` alone.
-   A hash table that new files would fill grows, unless the archive has files with no known name.) Do not call `RemoveFile` for it first: the builder's remove
-   list filters the new file out too.
+   A hash table that new files would fill grows, unless the archive has files with no known name. With more files than slots such a
+   save is refused before anything is written: War3Net would put each of those files into every slot it may belong to, and can go
+   on for ever.) Do not call `RemoveFile` for it first: the builder's remove list filters the new file out too. The old flags stay but
+   for two that War3Net does not write as other readers expect: 0x100 (packed in PKWARE's way) becomes 0x200, and 0x04000000
+   (checksums of the blocks) goes.
 4. Call `AddFileNames` with the names the app knows before building, so files missing from `(listfile)` keep or regain
    their names.
 5. Dispose `builder.OriginalFiles` after the save, and the original archive, before replacing the map.
