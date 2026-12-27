@@ -47,6 +47,9 @@ internal sealed class TypeLook
         return !found.Changed && found.Modes?.TryGetValue(mode ?? _mode, out var standard) == true ? standard.Value : found.Value;
     }
 
+    /// <summary>A field's value as the script has it, whatever mode the map is shown in; null when the type has no such field.</summary>
+    public string? Scripted(string field) => _fields.GetValueOrDefault((field, 0))?.Value;
+
     /// <summary>A field's value as a number.</summary>
     public float Number(string field, float fallback, int level = 0, GraphicsMode? mode = null) =>
         float.TryParse(Text(field, level, mode), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : fallback;

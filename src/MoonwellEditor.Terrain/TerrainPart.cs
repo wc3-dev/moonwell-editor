@@ -372,7 +372,8 @@ public sealed class TerrainPart : IMapPart
     {
         var there = numbers.Where(State.Things.All.ContainsKey).ToList();
         var asked = there.Count > 0 ? there : [.. numbers.Take(1)];
-        return SharedProperties.Of([.. asked.Select(Properties)]);
+        var types = State.Placing;
+        return SharedProperties.Of([.. asked.Select(number => (Properties(number), types.ValuesOf(State.Need(number))))]);
     }
 
     /// <summary>What the map's tileset is made of, where the map is shown in the graphics mode chosen.</summary>

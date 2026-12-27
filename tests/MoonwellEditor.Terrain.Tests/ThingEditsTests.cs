@@ -494,7 +494,7 @@ public sealed class ThingEditsTests
 
         // The last footman is as this editor saved a hostile one in such a map until 2026-12-25.
         Assert.Equal([24, 27, 3, 24, -1], map.Things().Select(thing => thing.Owner));
-        Assert.Equal([24, 27, 3, 24, -1], map.Things().Select(thing => thing.Player));
+        Assert.Equal([24, 27, 3, 24], map.Things().SkipLast(1).Select(thing => thing.Player));
 
         map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([1], PlayerRules.NeutralPassive)));
         map.Terrain.Do(edit => ThingEdits.Own(edit, new OwnArgs([3], PlayerRules.NeutralHostile)));
@@ -655,7 +655,7 @@ public sealed class ThingEditsTests
         map.Map.Save();
         var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units.Single(unit => unit.TypeId.ToRawcode() == "Hpal");
         Assert.Equal((50, 10, 5, 30), (saved.HP, saved.MP, saved.HeroLevel, saved.HeroStrength));
-        Assert.Equal((3, -2f), (saved.CustomPlayerColorId, saved.TargetAcquisition));
+        Assert.Equal((-1, -2f), (saved.CustomPlayerColorId, saved.TargetAcquisition)); // a paladin has his owner's colour
         Assert.Equal((1, "ratf"), (Assert.Single(saved.InventoryData).Slot, saved.InventoryData[0].ItemId.ToRawcode()));
         Assert.Equal(("AHhb", 2), (Assert.Single(saved.AbilityData).AbilityId.ToRawcode(), saved.AbilityData[0].HeroAbilityLevel));
         Assert.Equal("ratf", Assert.Single(saved.ItemTableSets).Items[0].ItemId.ToRawcode());

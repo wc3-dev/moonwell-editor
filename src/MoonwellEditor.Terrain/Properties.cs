@@ -56,9 +56,10 @@ internal static class Properties
             Random: picked ? Chances.Of(unit!.RandomData) : null);
     }
 
-    /// <summary>Gives things other properties.</summary>
+    /// <summary>Gives things other properties, each those that it has (<see cref="ThingTypes.ValuesOf"/>).</summary>
     /// <exception cref="RefusedException">
-    /// <see cref="TerrainError.NoType"/>: the map has no such item table or random group, or something is no id;
+    /// <see cref="TerrainError.NoType"/>: the map has no such item table or random group, that holds nothing of the kind, or something is
+    /// no id;
     /// <see cref="TerrainError.TerrainFile"/>: a thing's file has no room for a skin.
     /// </exception>
     public static void Set(TerrainEdit edit, SetPropertiesArgs args)
@@ -69,10 +70,10 @@ internal static class Properties
             throw new RefusedException(TerrainError.NoType, Files.Texts.Get("terrain.noTable", ("number", table)));
         }
 
-        if (args.Values.Random is { From: PickFrom.Group } pick && !tables.Has(pick.Group, pick.Position))
+        if (args.Values.Random is { From: PickFrom.Group } pick
+            && args.Numbers.Any(number => !tables.Has(pick.Group, pick.Position, edit.Thing(number))))
         {
-            throw new RefusedException(
-                TerrainError.NoType, Files.Texts.Get("terrain.noGroup", ("number", pick.Group), ("position", pick.Position)));
+            throw MapTables.NoGroup(pick.Group, pick.Position);
         }
 
         ThingEdits.Each(edit, args.Numbers, thing => Set(edit, thing, args.Values));
@@ -81,10 +82,47 @@ internal static class Properties
     // A unit's life or mana, or -1 for its type's: World Editor makes a unit with 0 as one with its type's, too.
     private static int Own(int? value) => value is > 0 ? value.Value : -1;
 
-    private static void Set(TerrainEdit edit, WidgetData thing, ThingValues values)
+    // Those of some values that a thing has.
+    private static ThingValues Of(ThingValues values, IReadOnlySet<ThingValue> has)
+    {
+        return values with
+        {
+            Z = Only(ThingValue.Z, values.Z),
+            Facing = Only(ThingValue.Facing, values.Facing),
+            ScaleX = Only(ThingValue.ScaleX, values.ScaleX),
+            ScaleY = Only(ThingValue.ScaleY, values.ScaleY),
+            ScaleZ = Only(ThingValue.ScaleZ, values.ScaleZ),
+            Variation = Only(ThingValue.Variation, values.Variation),
+            FixedHeight = Only(ThingValue.FixedHeight, values.FixedHeight),
+            Life = Only(ThingValue.Life, values.Life),
+            Owner = Only(ThingValue.Owner, values.Owner),
+            Health = Only(ThingValue.Health, values.Health),
+            Mana = Only(ThingValue.Mana, values.Mana),
+            Gold = Only(ThingValue.Gold, values.Gold),
+            Acquisition = Only(ThingValue.Acquisition, values.Acquisition),
+            Level = Only(ThingValue.Level, values.Level),
+            Strength = Only(ThingValue.Strength, values.Strength),
+            Agility = Only(ThingValue.Agility, values.Agility),
+            Intelligence = Only(ThingValue.Intelligence, values.Intelligence),
+            Color = Only(ThingValue.Color, values.Color),
+            Waygate = Only(ThingValue.Waygate, values.Waygate),
+            Items = Only(ThingValue.Items, values.Items),
+            Abilities = Only(ThingValue.Abilities, values.Abilities),
+            Random = Only(ThingValue.Random, values.Random),
+
+            // Anything can lose what it drops, as an earlier version gave some to a doodad.
+            DropTable = values.DropTable < 0 ? values.DropTable : Only(ThingValue.Drops, values.DropTable),
+            Drops = values.Drops is [] ? values.Drops : Only(ThingValue.Drops, values.Drops),
+        };
+
+        T? Only<T>(ThingValue value, T? asked) => has.Contains(value) ? asked : default;
+    }
+
+    private static void Set(TerrainEdit edit, WidgetData thing, ThingValues asked)
     {
         var types = edit.State.Placing;
         var (kind, id) = (types.KindOf(thing), thing.TypeId.ToRawcode());
+        var values = Of(asked, types.ValuesOf(thing));
         if (values.Facing is { } facing)
         {
             ThingEdits.Face(edit, thing, () => thing.Rotation = Arrangements.Turned(facing * ThingEdits.Degree));
@@ -105,7 +143,7 @@ internal static class Properties
             }
         }
 
-        SetDrops(thing, kind is ThingKind.Unit or ThingKind.Destructable, values);
+        SetDrops(thing, values);
         if (thing is DoodadData doodad)
         {
             Set(edit, doodad, values, types.VariationsOf(kind, id));
@@ -116,12 +154,11 @@ internal static class Properties
         }
     }
 
-    // A table of the map's takes the place of the thing's own drops, and the other way round. What cannot drop items, such as a
-    // doodad that is selected with a tree, is given none. It can lose what an earlier version gave it.
-    private static void SetDrops(WidgetData thing, bool canDrop, ThingValues values)
+    // A table of the map's takes the place of the thing's own drops, and the other way round.
+    private static void SetDrops(WidgetData thing, ThingValues values)
     {
         var dropped = thing.Drops();
-        if (values.DropTable is { } table && (canDrop || table < 0))
+        if (values.DropTable is { } table)
         {
             thing.MapItemTableId = Math.Max(table, -1);
             if (table >= 0)
@@ -130,7 +167,7 @@ internal static class Properties
             }
         }
 
-        if (values.Drops is { } drops && (canDrop || drops.Count == 0))
+        if (values.Drops is { } drops)
         {
             thing.ItemTableSets.Clear();
             thing.ItemTableSets.AddRange(Chances.SetsOf(drops));
@@ -208,12 +245,7 @@ internal static class Properties
             UnitOwner.Give(unit, owner);
         }
 
-        if (kind == ThingKind.StartLocation)
-        {
-            return;
-        }
-
-        if (values.Random is { } random && PlacedThings.RandomName(unit.TypeId.ToRawcode()) != null)
+        if (values.Random is { } random)
         {
             unit.RandomData = Chances.DataOf(random);
         }

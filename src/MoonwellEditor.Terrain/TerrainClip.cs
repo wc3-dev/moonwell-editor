@@ -1,9 +1,11 @@
+using System.Collections.Immutable;
 using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
 using War3Net.Build.Widget;
 
 namespace MoonwellEditor.Terrain;
@@ -123,7 +125,7 @@ internal sealed class TerrainClip
             {
                 Tilts.Turn(doodad, turn);
             }
-            else
+            else if (copy is UnitData unit && !unit.IsItem())
             {
                 copy.Rotation = turn.Of(copy.Rotation);
             }
@@ -228,7 +230,7 @@ internal sealed class TerrainClip
     {
         var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
-        var (tables, regions) = _from.KeptIn(edit.State);
+        var (tables, positionOf, regions) = _from.KeptIn(edit.State);
         var numbers = new List<int>();
         var there = overlap ? null : new Crowding(edit.State, [.. _things.Select(each => middle + ThingEdits.PlaceOf(each.Thing))]);
         var taken = false;
@@ -249,7 +251,7 @@ internal sealed class TerrainClip
             }
 
             thing.CreationNumber = edit.State.NextCreation(thing is DoodadData);
-            _from.Tables.Move(thing, tables);
+            _from.Tables.Move(thing, tables, positionOf);
             Properties.Mark(thing);
             if (thing is UnitData copied)
             {
@@ -305,11 +307,14 @@ internal sealed class TerrainClip
         private readonly IReadOnlyList<(int Number, (int, string, float, float, float, float) Region)> _regions =
             [.. state.Regions.All.Select(region => (region.Key, Of(region.Value)))];
 
+        private readonly ImmutableList<RemovePositionArgs> _gone = state.PositionsGone;
+
         public MapTables Tables { get; } = MapTables.Of(state.Info);
 
         // What the things can go on naming in a map: in the one they are from, what is still there, and in another one, such as a later
-        // version of it, what is the very same there. The regions are given by the numbers that waygates had for them.
-        public (MapTables Tables, IReadOnlyDictionary<int, int> Regions) KeptIn(TerrainState map)
+        // version of it, what is the very same there. The regions are given by the numbers that waygates had for them, and the positions of
+        // random groups by the group and the place that they had.
+        public (MapTables Tables, Func<int, int, int?> PositionOf, IReadOnlyDictionary<int, int> Regions) KeptIn(TerrainState map)
         {
             var same = _state.TryGetTarget(out var from) && from == map;
             var there = map.Regions.All.Values.Select(Of).ToHashSet();
@@ -324,7 +329,32 @@ internal sealed class TerrainClip
             }
 
             var tables = MapTables.Of(map.Info);
-            return (same ? tables.NamedAs(Tables) : tables.SharedWith(Tables), regions);
+            return same
+                ? (tables.NamedAs(Tables), (group, position) => PositionIn(map, group, position), regions)
+                : (tables.SharedWith(Tables), (_, position) => position, regions);
+        }
+
+        // Where a position of a random group is now in the map they are from; null when it was taken out since. An undo can have brought back
+        // those that were gone.
+        private int? PositionIn(TerrainState map, int group, int position)
+        {
+            var alike = _gone.Zip(map.PositionsGone).TakeWhile(gone => gone.First == gone.Second).Count();
+            foreach (var back in _gone.Skip(alike).Reverse().Where(back => back.Group == group && back.Position <= position))
+            {
+                position++;
+            }
+
+            foreach (var gone in map.PositionsGone.Skip(alike).Where(gone => gone.Group == group))
+            {
+                if (gone.Position == position)
+                {
+                    return null;
+                }
+
+                position -= gone.Position < position ? 1 : 0;
+            }
+
+            return position;
         }
 
         private static (int, string, float, float, float, float) Of(Region region) =>

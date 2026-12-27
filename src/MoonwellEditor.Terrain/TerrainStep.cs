@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
@@ -21,6 +22,9 @@ internal sealed class TerrainStep(int columns)
 
     /// <summary>The minimap's picture and marks.</summary>
     public Swap<MinimapFiles?>? Minimap { get; set; }
+
+    /// <summary>The positions that random groups have lost (<see cref="TerrainState.PositionsGone"/>).</summary>
+    public Swap<ImmutableList<RemovePositionArgs>>? PositionsGone { get; set; }
 
     /// <summary>The corners, by their numbers.</summary>
     public Dictionary<int, Swap<TerrainTile>> Corners { get; } = [];

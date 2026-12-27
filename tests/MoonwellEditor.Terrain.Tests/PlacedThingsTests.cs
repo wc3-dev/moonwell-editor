@@ -202,9 +202,31 @@ public sealed class PlacedThingsTests
 
         made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([1], 40, Together: false)));
         made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs([1], Arrangement.Left)));
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([1], new ThingValues(Facing: 100))));
 
         Assert.Equal(before, made.Terrain.State.Need(1).Rotation);
+        Assert.DoesNotContain(ThingValue.Facing, made.Terrain.Shared([1]).Has);
         Assert.False(made.Map.State().CanUndo);
+    }
+
+    // The script makes an item without a facing.
+    [Fact]
+    public void An_item_is_not_turned()
+    {
+        using var made = SmallGame.Map();
+        var item = Place(made, ThingKind.Item, "ratf", 1024, 1024);
+        var before = Drawn(made, item);
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([item])).Arranged(Arrangement.Left);
+
+        made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs([item], 40, Together: false)));
+        made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs([item], Arrangement.Left)));
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([item], new ThingValues(Facing: 90))));
+        var pasted = made.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(2048, 2048, OnlyThings)))[0];
+
+        Assert.Equal(before, Drawn(made, item));
+        Assert.Equal(before.Facing, Drawn(made, pasted).Facing);
+        Assert.Equal(Turning.Never, before.Limits?.Turns);
+        Assert.Equal(270, made.Terrain.PlaceType(new PlaceTypeArgs(GraphicsMode.Sd, ThingKind.Item, "ratf", 0)).FixedFacing);
     }
 
     [Fact]

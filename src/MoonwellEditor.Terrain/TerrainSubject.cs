@@ -69,6 +69,7 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Do<SetBoundsArgs>("setBounds", args => Terrain.Do(edit => MapSize.Set(edit, args))),
         Command.Of("tables", () => MapTables.Of(Terrain.State.Info)),
         Command.Do<MapTables>("setTables", args => Terrain.Do(edit => MapTables.Set(edit, args))),
+        Command.Do<RemovePositionArgs>("removePosition", args => Terrain.Do(edit => MapTables.RemovePosition(edit, args))),
         Command.Do<SetMinimapArgs>("setMinimap", args => Terrain.Do(edit => Minimap.Set(edit, args))),
         Command.Of("minimapIsOld", () => Terrain.MinimapIsOld()),
         Command.Do<SetMinimapArgs>("keepMinimap", args => Terrain.KeepMinimap(args)),

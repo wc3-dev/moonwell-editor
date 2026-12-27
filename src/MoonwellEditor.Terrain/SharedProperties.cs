@@ -1,6 +1,8 @@
 namespace MoonwellEditor.Terrain;
 
-/// <summary>A value of a placed thing that can be set (<see cref="ThingValues"/>).</summary>
+/// <summary>
+/// A value of a placed thing that can be set (<see cref="ThingValues"/>). A thing has only those that count for it in the game.
+/// </summary>
 public enum ThingValue
 {
     /// <summary>Where it stands.</summary>
@@ -42,7 +44,7 @@ public enum ThingValue
     /// <summary>A unit's mana.</summary>
     Mana,
 
-    /// <summary>A gold mine's gold.</summary>
+    /// <summary>A gold mine's gold: that of a type which can be mined.</summary>
     Gold,
 
     /// <summary>How far a unit sees enemies to fight.</summary>
@@ -60,7 +62,7 @@ public enum ThingValue
     /// <summary>A hero's intelligence.</summary>
     Intelligence,
 
-    /// <summary>The player whose colour it has.</summary>
+    /// <summary>The player whose colour it has, for a type that allows another than its own.</summary>
     Color,
 
     /// <summary>The region a waygate leads to.</summary>
@@ -91,47 +93,44 @@ public sealed record SharedProperties(
 {
     private static readonly IReadOnlyList<Kept> Values =
     [
-        new(ThingValue.X, _ => true, of => of.X, (to, of) => to with { X = of.X }),
-        new(ThingValue.Y, _ => true, of => of.Y, (to, of) => to with { Y = of.Y }),
-        new(ThingValue.Z, IsDoodad, of => of.Z, (to, of) => to with { Z = of.Z }),
-        new(ThingValue.Facing, Turns, FacingOf, (to, of) => to with { Facing = of.Facing }),
-        new(ThingValue.ScaleX, IsDoodad, of => of.ScaleX, (to, of) => to with { ScaleX = of.ScaleX }),
-        new(ThingValue.ScaleY, IsDoodad, of => of.ScaleY, (to, of) => to with { ScaleY = of.ScaleY }),
-        new(ThingValue.ScaleZ, IsDoodad, of => of.ScaleZ, (to, of) => to with { ScaleZ = of.ScaleZ }),
-        new(
-            ThingValue.Variation,
-            thing => IsDoodad(thing) && thing.Variations > 1,
-            of => of.Variation,
-            (to, of) => to with { Variation = of.Variation, Variations = of.Variations }),
-        new(ThingValue.FixedHeight, IsDoodad, of => of.FixedHeight, (to, of) => to with { FixedHeight = of.FixedHeight }),
-        new(ThingValue.Life, thing => thing.Kind == ThingKind.Destructable, of => of.Life, (to, of) => to with { Life = of.Life }),
-        new(ThingValue.Owner, HasOwner, of => of.Owner, (to, of) => to with { Owner = of.Owner }),
-        new(ThingValue.Health, IsUnit, of => of.Health, (to, of) => to with { Health = of.Health }),
-        new(ThingValue.Mana, IsUnit, of => of.Mana, (to, of) => to with { Mana = of.Mana }),
-        new(ThingValue.Gold, IsUnit, of => of.Gold, (to, of) => to with { Gold = of.Gold }),
-        new(ThingValue.Acquisition, IsUnit, of => of.Acquisition, (to, of) => to with { Acquisition = of.Acquisition }),
-        new(ThingValue.Level, IsHero, of => of.Level, (to, of) => to with { Level = of.Level }),
-        new(ThingValue.Strength, IsHero, of => of.Strength, (to, of) => to with { Strength = of.Strength }),
-        new(ThingValue.Agility, IsHero, of => of.Agility, (to, of) => to with { Agility = of.Agility }),
-        new(ThingValue.Intelligence, IsHero, of => of.Intelligence, (to, of) => to with { Intelligence = of.Intelligence }),
-        new(ThingValue.Color, IsUnit, of => of.Color, (to, of) => to with { Color = of.Color }),
-        new(ThingValue.Waygate, IsUnit, of => of.Waygate, (to, of) => to with { Waygate = of.Waygate }),
-        new(ThingValue.Items, IsUnit, of => Text(of.Items), (to, of) => to with { Items = of.Items }),
-        new(ThingValue.Abilities, IsUnit, of => Text(of.Abilities), (to, of) => to with { Abilities = of.Abilities }),
-        new(ThingValue.Drops, CanDrop, DropsOf, (to, of) => to with { DropTable = of.DropTable, Drops = of.Drops }),
-        new(ThingValue.Random, thing => thing.Random != null, RandomOf, (to, of) => to with { Random = of.Random }),
+        new(ThingValue.X, of => of.X, (to, of) => to with { X = of.X }),
+        new(ThingValue.Y, of => of.Y, (to, of) => to with { Y = of.Y }),
+        new(ThingValue.Z, of => of.Z, (to, of) => to with { Z = of.Z }),
+        new(ThingValue.Facing, FacingOf, (to, of) => to with { Facing = of.Facing }),
+        new(ThingValue.ScaleX, of => of.ScaleX, (to, of) => to with { ScaleX = of.ScaleX }),
+        new(ThingValue.ScaleY, of => of.ScaleY, (to, of) => to with { ScaleY = of.ScaleY }),
+        new(ThingValue.ScaleZ, of => of.ScaleZ, (to, of) => to with { ScaleZ = of.ScaleZ }),
+        new(ThingValue.Variation, of => of.Variation, (to, of) => to with { Variation = of.Variation, Variations = of.Variations }),
+        new(ThingValue.FixedHeight, of => of.FixedHeight, (to, of) => to with { FixedHeight = of.FixedHeight }),
+        new(ThingValue.Life, of => of.Life, (to, of) => to with { Life = of.Life }),
+        new(ThingValue.Owner, of => of.Owner, (to, of) => to with { Owner = of.Owner }),
+        new(ThingValue.Health, of => of.Health, (to, of) => to with { Health = of.Health }),
+        new(ThingValue.Mana, of => of.Mana, (to, of) => to with { Mana = of.Mana }),
+        new(ThingValue.Gold, of => of.Gold, (to, of) => to with { Gold = of.Gold }),
+        new(ThingValue.Acquisition, of => of.Acquisition, (to, of) => to with { Acquisition = of.Acquisition }),
+        new(ThingValue.Level, of => of.Level, (to, of) => to with { Level = of.Level }),
+        new(ThingValue.Strength, of => of.Strength, (to, of) => to with { Strength = of.Strength }),
+        new(ThingValue.Agility, of => of.Agility, (to, of) => to with { Agility = of.Agility }),
+        new(ThingValue.Intelligence, of => of.Intelligence, (to, of) => to with { Intelligence = of.Intelligence }),
+        new(ThingValue.Color, of => of.Color, (to, of) => to with { Color = of.Color }),
+        new(ThingValue.Waygate, of => of.Waygate, (to, of) => to with { Waygate = of.Waygate }),
+        new(ThingValue.Items, of => Text(of.Items), (to, of) => to with { Items = of.Items }),
+        new(ThingValue.Abilities, of => Text(of.Abilities), (to, of) => to with { Abilities = of.Abilities }),
+        new(ThingValue.Drops, DropsOf, (to, of) => to with { DropTable = of.DropTable, Drops = of.Drops }),
+        new(ThingValue.Random, RandomOf, (to, of) => to with { Random = of.Random }),
     ];
 
     /// <summary>What some things have in common; there is at least one.</summary>
-    internal static SharedProperties Of(IReadOnlyList<ThingProperties> things)
+    /// <param name="things">Their properties, each with the values that it has (<see cref="ThingTypes.ValuesOf"/>).</param>
+    internal static SharedProperties Of(IReadOnlyList<(ThingProperties Thing, IReadOnlySet<ThingValue> Has)> things)
     {
-        var shown = things[0];
+        var shown = things[0].Thing;
         List<ThingValue> has = [];
         List<ThingValue> differ = [];
         foreach (var value in Values)
         {
             object? first = null;
-            foreach (var thing in things.Where(value.Has))
+            foreach (var (thing, _) in things.Where(each => each.Has.Contains(value.Value)))
             {
                 if (first == null)
                 {
@@ -148,25 +147,11 @@ public sealed record SharedProperties(
         }
 
         return new SharedProperties(
-            shown, has, differ, things.All(thing => thing.Kind == shown.Kind && thing.TypeId == shown.TypeId));
+            shown, has, differ, things.All(each => each.Thing.Kind == shown.Kind && each.Thing.TypeId == shown.TypeId));
     }
-
-    private static bool IsDoodad(ThingProperties thing) => thing.Kind is ThingKind.Doodad or ThingKind.Destructable;
-
-    // One picked by chance has no life, items or abilities of its own.
-    private static bool IsUnit(ThingProperties thing) => thing is { Kind: ThingKind.Unit, Random: null };
-
-    // The game takes a unit whose id starts with a capital for a hero.
-    private static bool IsHero(ThingProperties thing) => IsUnit(thing) && thing.TypeId.Length > 0 && char.IsAsciiLetterUpper(thing.TypeId[0]);
-
-    private static bool Turns(ThingProperties thing) => thing.Kind != ThingKind.StartLocation;
 
     // One turned by an edit and one that was placed so are a little apart. 360 degrees is 0.
     private static object FacingOf(ThingProperties thing) => MathF.Round(thing.Facing, 2) % 360f;
-
-    private static bool HasOwner(ThingProperties thing) => thing.Kind is ThingKind.Unit or ThingKind.StartLocation;
-
-    private static bool CanDrop(ThingProperties thing) => thing.Kind is ThingKind.Unit or ThingKind.Destructable;
 
     // Two lists are the same when what they hold is, so what is compared is their text.
     private static string DropsOf(ThingProperties thing) =>
@@ -177,10 +162,9 @@ public sealed record SharedProperties(
 
     private static string Text<T>(IEnumerable<T> all) => string.Join('\n', all);
 
-    /// <summary>A value: which things have it, what it is for one of them, and how one takes it from another.</summary>
+    /// <summary>A value: what it is for one of the things that have it, and how one takes it from another.</summary>
     private sealed record Kept(
         ThingValue Value,
-        Func<ThingProperties, bool> Has,
         Func<ThingProperties, object> Read,
         Func<ThingProperties, ThingProperties, ThingProperties> Put);
 }

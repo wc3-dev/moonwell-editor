@@ -9,7 +9,7 @@ public enum Turning
     /// <summary>By quarters: the pathing texture is another when it is turned, so the nearest quarter counts.</summary>
     Quarters,
 
-    /// <summary>Not at all: the type has a facing of its own.</summary>
+    /// <summary>Not at all: the type has a facing of its own, or it is an item or a start location, whose facing the game has no use for.</summary>
     Never,
 }
 

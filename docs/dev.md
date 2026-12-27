@@ -293,7 +293,8 @@ water and on a slope. Three of them are this editor's own:
   half a square up and to the right as their box comes to stand upright, and back as it comes to lie (`ThingEdits.HalfStep`): so four
   quarter turns bring them back.
 
-A type can keep a thing from facing the way it is turned. It still leans as asked for: `Tilts.Point` finds the angles for the way that
+A type can keep a thing from facing the way it is turned, and the game makes items without a facing: what never turns
+(`Turning.Never`) keeps what its file has. A tree still leans as asked for: `Tilts.Point` finds the angles for the way that
 its top is to point.
 
 A new thing gets a creation number that none had since the map was opened, and that no trigger and no script names
@@ -310,6 +311,14 @@ things too, so none names what is not there: the script would not take such a th
 is gone when it is pasted, nor another that has its number by then. In another map their numbers mean something else. What is pasted
 there names only what is the very same in both maps, as in two versions of one. Any other waygate leads nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
 one whose type it does not have is pasted as it is.
+
+A thing has only the values that count for it in the game (`ThingTypes.ValuesOf`), and an edit of several leaves out for each what
+it does not have. For a unit or an item that goes by its type: which one is a gold mine or a waygate, and whose colour it has, is said
+in one place for the script, the map's picture and the page (`PlacedRules` in the map script). What a file has besides stays there.
+
+A thing names its position in a random group by the place that it has there. So a position is taken out by an edit of its own
+(`MapTables.RemovePosition`), which has the things that name a later one follow. What was copied before finds its own by the positions
+that went since (`TerrainState.PositionsGone`). An item is picked from a position for items, and a unit or a building from any other.
 
 Only units and destructables drop items. An earlier version gave some to a doodad too when it was selected with a tree, and
 marked it as the script's to make, which can only make destructables: it was missing in the game. `Properties.Mend` puts such

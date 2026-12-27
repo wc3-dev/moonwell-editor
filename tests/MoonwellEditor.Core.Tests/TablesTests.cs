@@ -74,6 +74,101 @@ public sealed class TablesTests
     }
 
     [Fact]
+    public async Task What_is_picked_from_a_later_position_is_so_still_when_one_before_it_goes()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.Tables(groups: [Camp(["unit", "unit", "building"], "hfoo", "Hpal", "htow")]);
+        var placed = new List<int>();
+        foreach (var (type, position) in new[] { ("uDNR", 0), ("uDNR", 1), ("bDNR", 2) })
+        {
+            placed.Add(await map.Place(type, 24, 0, 512 * position));
+            await map.Set(placed[^1], new { random = Pick(0, position) });
+        }
+
+        await map.Page.Ask("terrain.removePosition", new { group = 0, position = 0 });
+
+        Assert.Equal(["any 0", "group 0", "group 1"], await Picks());
+        Assert.Equal("", await map.Save());
+        Assert.Contains("gg_rg_000[0] = FourCC(\"Hpal\")", map.Script);
+        Assert.Contains("gg_rg_000[1] = FourCC(\"htow\")", map.Script);
+        Assert.Equal("noType", await map.Page.Refused("terrain.removePosition", new { group = 0, position = 2 }));
+
+        await map.Page.Ask("map.undo");
+        Assert.Equal(["group 0", "group 1", "group 2"], await Picks());
+
+        async Task<IReadOnlyList<string>> Picks()
+        {
+            var picks = new List<string>();
+            foreach (var thing in placed)
+            {
+                picks.Add(await PickOf(map, thing));
+            }
+
+            return picks;
+        }
+    }
+
+    // A copy names the position by the place that it had.
+    [Fact]
+    public async Task What_is_pasted_is_picked_from_its_position_wherever_that_is_now()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.Tables(groups: [Camp(["unit", "unit", "unit"], "hfoo", "Hpal", "hpea")]);
+        var creep = await map.Place("uDNR", 24, 0, 512);
+        await map.Set(creep, new { random = Pick(0, 1) });
+        await map.Copy(creep);
+
+        await map.Page.Ask("terrain.removePosition", new { group = 0, position = 0 });
+        Assert.Equal("group 0", await PickOf(map, await map.Paste()));
+        await map.Copy(creep);
+        await map.Page.Ask("terrain.removePosition", new { group = 0, position = 0 });
+        var pasted = await map.Paste();
+        Assert.Equal("list 0", await PickOf(map, pasted));
+        Assert.Contains("Hpal", (await map.Properties(pasted)).GetProperty("random").GetRawText());
+
+        await map.Page.Ask("map.undo"); // the paste
+        await map.Page.Ask("map.undo"); // the position
+        Assert.Equal("group 0", await PickOf(map, await map.Paste()));
+        await map.Page.Ask("map.undo");
+        await map.Page.Ask("map.undo"); // the first paste
+        await map.Page.Ask("map.undo"); // the first position
+        Assert.Equal("group 1", await PickOf(map, await map.Paste()));
+    }
+
+    // The script would make an item from a unit's id, and there would be none in the game.
+    [Fact]
+    public async Task An_item_is_picked_from_a_position_for_items_and_a_unit_from_any_other()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.Tables(groups: [Camp(["unit", "item", "building"], "hfoo", "ratf", "htow")]);
+        var (item, creep) = (await map.Place("iDNR", kind: "item"), await map.Place("uDNR", 24, 256));
+        Task<string> Refused(int thing, int position) =>
+            map.Page.Refused("terrain.setProperties", new { numbers = new[] { thing }, values = new { random = Pick(0, position) } });
+
+        Assert.Equal(("noType", "noType", "noType"), (await Refused(item, 0), await Refused(item, 2), await Refused(creep, 1)));
+        await map.Set(item, new { random = Pick(0, 1) });
+        await map.Set(creep, new { random = Pick(0, 2) });
+        await map.Set(creep, new { random = Pick(0, 0) });
+
+        // The two that are picked from change what they hold.
+        await map.Tables(groups: [Camp(["item", "unit", "building"], "ratf", "hfoo", "htow")]);
+
+        Assert.Equal(("any 0", "any 0"), (await PickOf(map, item), await PickOf(map, creep)));
+    }
+
+    [Fact]
+    public async Task The_same_tables_again_are_no_edit()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.Tables([Table(0)], [Group(0, 1)]);
+        await map.Tables([Table(0)], [Group(0, 1)]);
+
+        await map.Page.Ask("map.undo");
+
+        Assert.Empty((await map.Page.Ask("terrain.tables")).GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
     public async Task Nothing_is_picked_from_what_the_map_does_not_have()
     {
         using var map = await ScriptedMap.Open();
@@ -238,6 +333,17 @@ public sealed class TablesTests
 
     private static object Group(int number, int positions, params object[] lines) =>
         new { number, name = $"Group {number}", positions = Enumerable.Repeat("unit", positions), lines };
+
+    // A group with one line, which has one type for each of its positions.
+    private static object Camp(string[] positions, params string[] ids) =>
+        new { number = 0, name = "Camp", positions, lines = new[] { new { percent = 100, ids } } };
+
+    // What a thing is picked from, and the position of a group.
+    private static async Task<string> PickOf(ScriptedMap map, int thing)
+    {
+        var random = (await map.Properties(thing)).GetProperty("random");
+        return $"{random.GetProperty("from")} {random.GetProperty("position")}";
+    }
 
     private static object Pick(int group, int position) =>
         new { from = "group", level = -1, @class = 8, group, position, list = Array.Empty<object>() };
