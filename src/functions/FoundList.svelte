@@ -6,7 +6,7 @@
 import type { Snippet } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { boxLook, LongList } from "../controls/index.ts";
-import { type Listing, Picture } from "../lists/index.ts";
+import { type Listing, ListingLine } from "../lists/index.ts";
 
 type Props = {
   /** The list's name. */
@@ -94,7 +94,7 @@ function onkeydown(event: KeyboardEvent): void {
     {onkeydown}
   >
     {#snippet row(item)}
-      {@const { key, name, note, icon } = item}
+      {@const { key, name } = item}
       {@const on = key === (chosen ?? lit)}
       <button
         type="button"
@@ -118,9 +118,7 @@ function onkeydown(event: KeyboardEvent): void {
         ondragstart={(event) => ondragstart?.(event, item)}
         {ondragend}
       >
-        {#if icon}{#if picture}{@render picture(icon)}{:else}<Picture path={icon} class="size-4" />{/if}{/if}
-        <span class="min-w-0 flex-1 truncate">{name}</span>
-        {#if note}<span class="font-mono text-mono text-faint">{note}</span>{/if}
+        <ListingLine of={item} {picture} />
       </button>
     {/snippet}
   </LongList>

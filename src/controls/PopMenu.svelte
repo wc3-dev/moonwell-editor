@@ -1,0 +1,25 @@
+<script module lang="ts">
+import type { MenuItem, MenuPlace } from "./Menu.svelte";
+
+/** A menu that is open, with its entries and where it is. */
+export type OpenMenu = { items: MenuItem[]; at: MenuPlace };
+</script>
+
+<script lang="ts">
+/** The menu that a right click opens where it was; null while there is none. One opened over another starts anew. */
+import Menu from "./Menu.svelte";
+
+type Props = {
+  /** The menu's name for screen readers. */
+  label: string;
+  menu: OpenMenu | null;
+};
+
+let { label, menu = $bindable() }: Props = $props();
+</script>
+
+{#if menu}
+  {#key menu}
+    <Menu {label} items={menu.items} at={menu.at} onclose={() => (menu = null)} />
+  {/key}
+{/if}

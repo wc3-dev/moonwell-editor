@@ -1,6 +1,6 @@
 <script lang="ts">
 /** Asks whether to delete an object of the map's own. */
-import { Dialog, DialogButton, t } from "../controls/index.ts";
+import { Confirm, t } from "../controls/index.ts";
 import type { ObjectActions } from "./actions.svelte.ts";
 
 type Props = { actions: ObjectActions; object: NonNullable<ObjectActions["dialog"]["deleting"]> };
@@ -11,10 +11,12 @@ const { closeDialog } = $derived(actions);
 const remove = () => actions.delete(object);
 </script>
 
-<Dialog title={t("deleteObject.title", { name: object.name })} note={object.id} oncancel={closeDialog}>
+<Confirm
+  title={t("deleteObject.title", { name: object.name })}
+  note={object.id}
+  action={t("deleteObject.delete")}
+  onconfirm={remove}
+  oncancel={closeDialog}
+>
   <p class="m-0">{t("deleteObject.text")}</p>
-  {#snippet actions()}
-    <DialogButton onclick={closeDialog}>{t("dialog.cancel")}</DialogButton>
-    <DialogButton look="danger" onclick={remove}>{t("deleteObject.delete")}</DialogButton>
-  {/snippet}
-</Dialog>
+</Confirm>

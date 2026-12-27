@@ -6,7 +6,15 @@ import {
   objectRules,
   part,
 } from "../bridge/index.ts";
-import { copyText, type MenuItem, type Notice, type Shell, t, tCount } from "../controls/index.ts";
+import {
+  copyText,
+  type MenuItem,
+  type Notice,
+  type Shell,
+  sayWhy,
+  t,
+  tCount,
+} from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { settings } from "../settings/index.ts";
 import { hasTooltip } from "../tooltips/index.ts";
@@ -106,7 +114,7 @@ export class ObjectActions {
       if (object.readOnly === null) await act(object);
       else this.#say(t("details.readOnly", { reason: object.readOnly }), { warn: true });
     } catch (error) {
-      this.#say(errorText(error), { warn: true });
+      sayWhy(this.#shell, error);
     }
   }
 

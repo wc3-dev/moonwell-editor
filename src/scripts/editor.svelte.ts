@@ -1,14 +1,13 @@
 import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import {
-  errorText,
   FromMap,
   part,
   type TreeItem,
   type TriggerTree,
   type TriggerView,
 } from "../bridge/index.ts";
-import { type Shell, t } from "../controls/index.ts";
+import { type Shell, sayWhy, t } from "../controls/index.ts";
 import type { CodeEditor } from "./monaco/codeEditor.ts";
 import { type Opened, stillThere, withClosed, withOpened } from "./opened.ts";
 
@@ -133,7 +132,7 @@ export class ScriptEditor {
       // More may have been typed and sent meanwhile.
       if (this.#sent.get(id) === sent) this.#sent.delete(id);
     } catch (error) {
-      this.#shell.say(errorText(error), { warn: true });
+      sayWhy(this.#shell, error);
     }
   }
 }

@@ -4,7 +4,7 @@ import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import { tick, untrack } from "svelte";
 import type { Kind, TreeEntry } from "../bridge/index.ts";
-import { LongList, type MenuPlace, renameBox, t } from "../controls/index.ts";
+import { LongList, type MenuPlace, RenameInput, t } from "../controls/index.ts";
 import {
   customKey,
   groupKeys,
@@ -108,13 +108,6 @@ function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
   );
 }
 
-/** The box of an object's new name. */
-const nameBox = (id: string) =>
-  renameBox(
-    (name) => onrename(id, name),
-    () => list,
-  );
-
 function clearOnEscape(event: KeyboardEvent): void {
   if (event.key === "Escape" && filter) {
     event.stopPropagation();
@@ -180,12 +173,11 @@ function clearOnEscape(event: KeyboardEvent): void {
           style:height="{rowHeight}px"
           style:padding-left="{28 + line.depth * 16}px"
         >
-          <input
-            class="min-w-0 flex-1 rounded-ui border border-accent bg-field px-1 py-0 text-normal outline-none"
+          <RenameInput
             value={line.entry.name}
-            aria-label={t("tree.newName", { id: line.entry.id })}
-            spellcheck="false"
-            {@attach untrack(() => nameBox(line.entry.id))}
+            label={t("tree.newName", { id: line.entry.id })}
+            onname={(name) => onrename(line.entry.id, name)}
+            next={() => list}
           />
           <span class="pl-2 font-mono text-mono text-faint">{line.entry.id}</span>
         </div>

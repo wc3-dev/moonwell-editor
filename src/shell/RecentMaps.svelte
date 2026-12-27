@@ -4,8 +4,8 @@ import FileArchive from "@lucide/svelte/icons/file-archive";
 import FileQuestionMark from "@lucide/svelte/icons/file-question-mark";
 import Folder from "@lucide/svelte/icons/folder";
 import X from "@lucide/svelte/icons/x";
-import { errorText, type RecentMap } from "../bridge/index.ts";
-import { Dialog, DialogButton, t } from "../controls/index.ts";
+import type { RecentMap } from "../bridge/index.ts";
+import { Dialog, DialogButton, t, tried } from "../controls/index.ts";
 import { placeOf } from "./names.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
@@ -25,11 +25,7 @@ function open(map: RecentMap): void {
 
 async function forget(map: RecentMap): Promise<void> {
   gone = null;
-  try {
-    await shell.recent.forget(map);
-  } catch (error) {
-    shell.say(errorText(error), { warn: true });
-  }
+  await tried(shell, () => shell.recent.forget(map));
 }
 </script>
 

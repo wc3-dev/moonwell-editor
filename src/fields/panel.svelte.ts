@@ -9,9 +9,9 @@ import {
 } from "../bridge/index.ts";
 import {
   copyText,
-  type MenuItem,
   type MenuPlace,
   type Notice,
+  type OpenMenu,
   type Shell,
   t,
 } from "../controls/index.ts";
@@ -60,7 +60,7 @@ export class FieldPanel {
   changedOnly = $state(false);
   /** Whether each field shows its id. */
   showIds = $state(false);
-  menu = $state.raw<{ at: MenuPlace; items: MenuItem[] } | null>(null);
+  menu = $state.raw<OpenMenu | null>(null);
   /** The page's elements the panel moves the focus to. */
   filterBox = $state.raw<HTMLInputElement | undefined>();
   list = $state.raw<HTMLElement | undefined>();
