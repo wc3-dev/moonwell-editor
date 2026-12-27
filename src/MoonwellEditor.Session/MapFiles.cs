@@ -71,7 +71,7 @@ internal sealed class MapFiles(IMapStore store)
                 continue;
             }
 
-            if (!Path.Exists(store.Path) || !Same(OnDisk(() => store.Read(name)), file.Bytes))
+            if (!Path.Exists(store.Path) || !FileBytes.Same(OnDisk(() => store.Read(name)), file.Bytes))
             {
                 throw ChangedOnDisk();
             }
@@ -97,7 +97,7 @@ internal sealed class MapFiles(IMapStore store)
         {
             if (store.IsArchive
                 ? OnDisk(() => store.Stamp(change.Name)) != change.Before.Stamp
-                : !Same(OnDisk(() => store.Read(change.Name)), change.Before.Bytes))
+                : !FileBytes.Same(OnDisk(() => store.Read(change.Name)), change.Before.Bytes))
             {
                 throw ChangedOnDisk();
             }
@@ -109,10 +109,6 @@ internal sealed class MapFiles(IMapStore store)
         PartlySaved = false;
         return report;
     }
-
-    /// <summary>Whether two files' bytes are the same; null for none.</summary>
-    public static bool Same(byte[]? one, byte[]? other) =>
-        one == null || other == null ? one == other : one.AsSpan().SequenceEqual(other);
 
     /// <summary>Reads something of a map; what fails becomes a refusal.</summary>
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>

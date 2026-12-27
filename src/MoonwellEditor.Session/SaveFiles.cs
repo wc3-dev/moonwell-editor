@@ -1,3 +1,5 @@
+using MoonwellEditor.Files;
+
 namespace MoonwellEditor.Session;
 
 /// <summary>The files of one save, while the map's parts put theirs in it, one part after another.</summary>
@@ -77,7 +79,7 @@ public sealed class SaveFiles
     private void Change(string name, byte[]? bytes)
     {
         var before = BeforeOf(name);
-        if (MapFiles.Same(before.Bytes, bytes))
+        if (FileBytes.Same(before.Bytes, bytes))
         {
             _changes.Remove(name);
             _order.Remove(name);

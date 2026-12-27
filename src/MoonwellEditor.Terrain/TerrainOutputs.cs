@@ -1,3 +1,4 @@
+using MoonwellEditor.Files;
 using System.Text;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Session;
@@ -30,8 +31,8 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
     public bool Knows(string name, byte[]? disk)
     {
         var known = _disk[name];
-        return Same(known, disk)
-            || (name == MapDoodads.FileName && known != null && disk != null && Same(WithoutMarks(known), WithoutMarks(disk)));
+        return FileBytes.Same(known, disk)
+            || (name == MapDoodads.FileName && known != null && disk != null && FileBytes.Same(WithoutMarks(known), WithoutMarks(disk)));
     }
 
     /// <summary>A file as the terrain is now, when it was changed since the last save; else null.</summary>
@@ -95,7 +96,7 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
 
     // In the order a save writes them. A file is never deleted, so one that would be none stays.
     private IEnumerable<string> Differing() => TerrainFiles.Names.Where(name =>
-        _changed.ContainsKey(name) && Now(name) is { } now && !Same(_disk[name], now));
+        _changed.ContainsKey(name) && Now(name) is { } now && !FileBytes.Same(_disk[name], now));
 
     private byte[]? Now(string name) => _changed[name] ??= Bytes(name);
 
@@ -180,9 +181,6 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
             })),
             .. cells,
         ];
-
-    private static bool Same(byte[]? one, byte[]? other) =>
-        one == null || other == null ? one == other : one.AsSpan().SequenceEqual(other);
 
     // The file of the doodads with each marked as the script's; null when it cannot be read.
     private static byte[]? WithoutMarks(byte[] file)
