@@ -18,6 +18,7 @@ import {
 } from "./lighting.ts";
 import { program, shaders } from "./program.ts";
 import { dropTexture } from "./textures.ts";
+import { tileTriangles } from "./tileStrips.ts";
 import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 import { setWaterColor, waterColorGlsl, waterColorUniforms } from "./water.ts";
 
@@ -68,16 +69,6 @@ export function pavingOf(things: readonly PlacedThing[]): Decal[] {
 /** How many numbers a corner has: its column and row, and where it lies in the picture (right and down, 0 to 1). */
 const cornerFloats = 4;
 
-/** A tile's corners in the order of its two triangles, which the ground splits from its lower right to its upper left. */
-const triangles = [
-  [0, 0],
-  [1, 0],
-  [0, 1],
-  [0, 1],
-  [1, 0],
-  [1, 1],
-] as const;
-
 /** The corners of the tiles under each picture that have a flag, by picture: the ground's as it is drawn, or the water's. */
 export function decalCorners(
   decals: readonly Decal[],
@@ -98,7 +89,7 @@ export function decalCorners(
     for (let row = lowest; row < highest; row++) {
       for (let column = first; column < last; column++) {
         if (((terrain.tiles[row * across + column] ?? 0) & flag) === 0) continue;
-        for (const [right, above] of triangles) {
+        for (const [right, above] of tileTriangles) {
           const x = terrain.left + (column + right) * tileSize;
           const y = terrain.bottom + (row + above) * tileSize;
           corners.push(column + right, row + above, (x - left) / width, 1 - (y - bottom) / height);

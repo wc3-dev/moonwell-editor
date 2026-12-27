@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { bytes, connect, part, thingsOf } from "../bridge/index.ts";
 import { lookAtAMap } from "../bridge/testing.ts";
-import { groundAt, patchTerrain, readTerrain, slopes, surfaceAt, wholeOf } from "./terrain.ts";
+import {
+  drawnAt,
+  groundAt,
+  patchTerrain,
+  readTerrain,
+  slopes,
+  surfaceAt,
+  wholeOf,
+} from "./terrain.ts";
 import { terrainBytes } from "./testing.ts";
 
 describe("readTerrain", () => {
@@ -201,5 +209,19 @@ describe("groundAt", () => {
 
     expect(footmen).toHaveLength(16);
     for (const { x, y, z } of footmen) expect(groundAt(terrain, x, y)).toBeCloseTo(z, 2);
+  });
+});
+
+describe("drawnAt", () => {
+  it("is on the two triangles that a tile is drawn as, and as high as the edge off the map", () => {
+    // A tile whose lower right and upper left corners are 64 up, between which it is split.
+    const terrain = readTerrain(
+      terrainBytes(2, 2, (corner) => (corner === 1 || corner === 2 ? 64 : 0)),
+      0,
+      0,
+    );
+    expect([0, 32, 64, 96, 128].map((at) => drawnAt(terrain, at, at))).toEqual([0, 32, 64, 32, 0]);
+    expect(groundAt(terrain, 64, 64)).toBe(32);
+    expect(drawnAt(terrain, 500, -500)).toBe(64);
   });
 });

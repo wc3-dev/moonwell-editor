@@ -2,6 +2,19 @@
 import type { Terrain } from "../terrain.ts";
 import type { Uniforms } from "./uniforms.ts";
 
+/**
+ * A tile's corners in the order of its two triangles, as columns and rows from its bottom left one: the strip splits it from its
+ * lower right to its upper left.
+ */
+export const tileTriangles = [
+  [0, 0],
+  [1, 0],
+  [0, 1],
+  [0, 1],
+  [1, 0],
+  [1, 1],
+] as const;
+
 /** The corners of a tile in the strip's order, as columns and rows from its bottom left one. */
 export function tileCorners(gl: WebGL2RenderingContext): WebGLBuffer {
   const corners = gl.createBuffer();
