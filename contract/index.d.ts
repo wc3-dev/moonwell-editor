@@ -110,6 +110,7 @@ export type Bridge = {
       delete: { args: ObjectArgs; answer: null };
       nextId: { args: ObjectArgs; answer: string };
       object: { args: ObjectArgs; answer: ObjectView };
+      reset: { args: ObjectArgs; answer: number };
       set: { args: SetArgs; answer: null };
       tree: { args: KindArgs; answer: TreeEntry[] };
       usedBy: { args: ObjectArgs; answer: ObjectUser[] };

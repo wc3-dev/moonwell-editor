@@ -177,6 +177,8 @@ A value goes to the skin file when the game keeps the field there. A value equal
 unless the standard one differs between graphics modes. A text kept as `TRIGSTR_n` changes that entry of `war3map.wts`, unless
 something else uses the entry too: another object, the map's info, its triggers, its interface texts or its script. `objects.set`
 takes several values of an object as one edit, and `null` for a standard one. It can add levels and give their values at once.
+`objects.reset` takes away all that the map changes of an object, also at levels that it no longer has: fewer
+levels leave the values of the others in the file, which show again once the object has as many.
 
 An object can be given `ObjectRules.MostLevels` levels or variations. Of one that has more in its file, only so many are shown.
 
