@@ -11,7 +11,7 @@ import {
 import { sendTyped } from "../controls/index.ts";
 import { openIn, parametersOf } from "../functions/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
-import { functionWith, spotOf } from "./functions.ts";
+import { functionWith, placeBeside, spotOf } from "./functions.ts";
 import { type ListKind, Writing, type WritingPlace } from "./here.svelte.ts";
 
 const messages = part("triggers");
@@ -115,17 +115,12 @@ export class FunctionActions {
       if (refused === null) this.#rest(at);
       return refused;
     }
-    let path = at;
-    const refused = await this.#editor.done(
+    const making =
       at !== null && replaces
         ? messages.changeFunction({ trigger, path: at, name, values, test })
-        : messages
-            .addFunction({ trigger, kind, place: this.#placeOf(place), name, values, test })
-            .then((added) => {
-              path = added;
-            }),
-    );
-    if (refused === null && path !== null) this.#goOn(trigger, path, taken, way);
+        : messages.addFunction({ trigger, kind, place: this.#placeOf(place), name, values, test });
+    const refused = await this.#editor.done(making);
+    if (refused === null) this.#goOn(trigger, await making, taken, way);
     return refused;
   }
 
@@ -165,7 +160,7 @@ export class FunctionActions {
     const shown = this.#editor.triggerOf(trigger);
     const path = this.#pathOf(trigger, after);
     const spot = shown && path ? spotOf(shown, path) : null;
-    return spot ? { ...place, index: spot.index + 1 } : place;
+    return spot ? placeBeside(spot, true) : place;
   }
 
   #listOf(trigger: number, path: string): Pick<WritingPlace, "parent" | "branch"> {
@@ -207,7 +202,7 @@ export class FunctionActions {
     return this.#editor.edit(messages.deleteFunction({ trigger, path }));
   }
 
-  /** Moves a function to a place of the same trigger or another one, counted without it. */
+  /** Moves a function to a place of the same trigger or another one. */
   move(trigger: number, path: string, target: number, place: FunctionPlace): Promise<boolean> {
     return this.#editor.edit(messages.moveFunction({ trigger, path, target, place }));
   }

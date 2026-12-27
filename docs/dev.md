@@ -71,7 +71,7 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   do it says so in its `Subject`; the types stand with the controls, so neither imports the other.
 - **A place** is something the user looks at, such as an object. The subject hands it to `Shell.visit`, and back and forward go
   there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`). A kind of
-  object with none picked in it is a place too.
+  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not.
 - **What the user opened, closed or scrolled on a page** is kept in its editor, where it is to stay: the page's own parts go as soon as
   another page shows or their area is folded.
 - **A page that has nothing to show** says why (`Page.empty`), and its button in the top bar is off.
@@ -82,6 +82,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **What a save warns of stays** (`Session.warnings`), such as that the map's script is not up to date: whole in the console, and
   as a number in the status bar until a save has nothing to warn of. A map that is saved to be left stays open then, or
   nobody would read it. A message (`say`) is gone after a moment, so nothing that the user has to act on goes there.
+- **A key with Alt or Ctrl** is no key of a list or a tree: Alt and Left go back. Bits UI's radio groups take the arrows whatever is
+  held, so those have `passOn`.
 - **What takes every key it gets**, such as an editor of code, has `data-leaves-keys` around it. The window keeps the keys of the
   commands named there, or those that it keeps from any text box when none is.
 - **A dialog and a menu** give the focus back where it was when they close. A key that is held as one opens or closes is one press:
@@ -390,10 +392,15 @@ its own.
   faint on the other side, and the keys act there.
 - **What the page keeps of a map** (the selection, the filter, which blocks are closed, how each grid was left) is in `here`, and
   starts anew with another map. Nothing of it is in the map but where the cards stand and which are folded, in
-  `war3map.triggerlayout.json`. The core gives the id of an item that was deleted to a new one, which starts with nothing of the
-  other's.
+  `war3map.triggerlayout.json`. The core gives the id of an item whose making was undone to a new one, which starts with nothing
+  of the other's.
+- **A category has a grid of its own and can be a card on another's.** A press on its card selects it and leaves the grid; a click in the
+  tree or a double click goes into it (`Here.selected.entered`).
+- **What was selected can go,** with a delete or an undo. The nearest category that it was in at last is selected then (`Here.around`).
+- **A function is named by the path that the core gave it,** in every message: it begins with the function's number, so it is right
+  whatever was edited since the page was drawn. Where one goes is named by the function that it is before (`placeBeside`).
 - **The grid is Svelte Flow**, which pans, zooms and drags. `layout.ts` says where the cards go: one that was never moved stands
-  in a column. Moving one card keeps the places of all, so nothing else jumps.
+  in a column, and stays in it when another grows. Moving one card keeps the places of all, so nothing else jumps.
 - **A trigger that is opened has the whole stage** (`OpenTrigger.svelte`; mdlsvensson, 2026-12-26), by a double click on its row or
   its card: its events, conditions and actions as lines below each other, as those who come from World Editor know them. Another
   trigger that is selected then takes its place, and anything else brings the grid back. A line and a card on the grid are made
@@ -405,9 +412,8 @@ its own.
   is in the list and what the typed text finds. `TriggerEditor.parameter` is the one that is open with those around it. When an undo
   takes the function away that it was one of, it is the one around it. While values are filled in one after the other,
   `Here.filling` says which are passed and where it ends.
-- **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. That names functions by their
-  ids, as their paths change when another comes before them. The core reads what is typed and says what it can mean (`meanings`), each
-  with its values, and that goes back as it is when the user takes it.
+- **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. The core reads what is typed and
+  says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it.
 - **The core says what is ready for a value** (`ParameterChoices.ready`): what the events tell, what the actions before made, and what
   a loop goes over, made into the type that is asked for. A function that none of the events tells anything for is marked `empty`. It
   is offered last and not hidden, as another trigger can run this one.
@@ -418,7 +424,8 @@ its own.
 - **A variable's values are in a panel under its card** (`VariableButton.svelte`).
 - **A change that would hold the map's script back is asked about** first (`controls/Emptied.svelte`): a delete, and a variable's other type.
   The core says which triggers it would leave without a value (`emptiedByDelete`, `emptiedBySetVariable`).
-- **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`).
+- **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`). The room between two functions
+  is theirs, half of it each, so none is let go between them.
 - **A script on a card is in CodeMirror** (`ScriptBox.svelte`), not in Monaco, which puts a click in the wrong place when CSS
   scales it. JASS has a parser of the page's own there (`jass.ts`).
 

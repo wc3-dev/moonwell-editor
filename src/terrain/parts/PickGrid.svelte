@@ -40,6 +40,7 @@ $effect(() => {
 });
 
 function onkeydown(event: KeyboardEvent): void {
+  if (event.altKey || event.ctrlKey) return;
   const steps: Record<string, number> = {
     ArrowLeft: -1,
     ArrowRight: 1,

@@ -243,6 +243,8 @@ export type Place = {
   name: () => string;
   /** What stands small beside its name, such as its id. */
   note: string;
+  /** Whether it is there still, when it can go: back and forward pass one that has gone. */
+  there?: () => boolean;
   /** Goes there again. */
   show: () => unknown;
   /** The user leaves it: what is to be as it was when they come back, such as how far it was scrolled, is kept here. */

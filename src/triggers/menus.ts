@@ -16,7 +16,7 @@ import type {
 import { type Icon, type MenuItem, t } from "../controls/index.ts";
 import { isScript } from "../scripts/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
-import { spotOf } from "./functions.ts";
+import { placeBeside, spotOf } from "./functions.ts";
 
 /** What the user can make: a button above the tree, an entry of the menus, and a command. */
 export const newItems: {
@@ -93,7 +93,7 @@ export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView)
       off,
       run: () => editor.items.startRename(item),
     },
-    ...(card?.trigger ? ofTrigger(editor, card.trigger) : []),
+    ...(card?.trigger ? ofTrigger(editor, card, card.trigger) : []),
     {
       name: t("triggers.delete"),
       note: editor.keyOf("deleteObject"),
@@ -105,13 +105,20 @@ export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView)
 }
 
 /** What only the card of a trigger offers. */
-function ofTrigger(editor: TriggerEditor, { id, kind, runOnInit }: TriggerView): MenuItem[] {
+function ofTrigger(
+  editor: TriggerEditor,
+  { place }: CardView,
+  { id, kind, runOnInit }: TriggerView,
+): MenuItem[] {
   const off = editor.readOnly;
   const comment: MenuItem = {
     name: t("triggers.comment"),
     off,
     run: () => {
-      editor.here.commenting[id] = true;
+      const { here, places } = editor;
+      here.commenting[id] = true;
+      here.asksComment = id;
+      if (place?.folded) void places.fold(id, false, [{ id, x: place.x, y: place.y }]);
     },
   };
   const atStart: MenuItem = {
@@ -140,10 +147,9 @@ export function functionMenu(
   const { id } = trigger;
   const { path, kind, enabled } = function_;
   const pasteAfter = () => {
-    const spot = spotOf(trigger, path);
-    if (!spot) return;
-    const { parent, branch, index } = spot;
-    void functions.paste(id, { parent, branch, index: index + 1 });
+    // Others may have come or gone since the menu opened.
+    const spot = spotOf(editor.triggerOf(id) ?? trigger, path);
+    if (spot) void functions.paste(id, placeBeside(spot, true));
   };
   return [
     {

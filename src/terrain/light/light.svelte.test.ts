@@ -162,6 +162,20 @@ describe("the Light tool", () => {
   });
 });
 
+it("the hours, the points and the lights leave the keys of back and forward to the window", async () => {
+  const editor = await open();
+  const { hour } = editor.sight;
+  const back = { key: "ArrowLeft", altKey: true };
+  // True when nothing took the key.
+  expect(await fireEvent.keyDown(screen.getByRole("slider", { name: "Hour" }), back)).toBe(true);
+  expect(await fireEvent.keyDown(point("Colour at 18:00"), back)).toBe(true);
+  const ofTerrain = areas.shelf().getByRole("radio", { checked: true });
+  expect(await fireEvent.keyDown(ofTerrain, back)).toBe(true);
+  expect(ofTerrain.ariaChecked).toBe("true");
+  expect(editor.sight.hour).toBe(hour);
+  expect(sent()).toEqual([]);
+});
+
 describe("a point dragged", () => {
   const hold = (name: string, at: { clientX: number; clientY: number }) =>
     fireEvent.pointerDown(point(name), { button: 0, pointerId: 1, ...at });

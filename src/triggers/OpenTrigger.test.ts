@@ -164,6 +164,45 @@ describe("a trigger has the whole stage", () => {
   });
 });
 
+describe("a place that has gone", () => {
+  /** The next trigger opened from its category, what deletes it, and the places visited, each with whether it is there. */
+  async function showNext() {
+    const { map } = await showThem();
+    const visit = vi.spyOn(map.shell, "visit");
+    await fireEvent.click(await rowOf("Setup"));
+    await fireEvent.dblClick(await rowOf("Next"));
+    await opened("Next");
+    const deleted = async () => {
+      map.change({ items });
+      await waitFor(() => expect(screen.queryByRole("treeitem", { name: "Next" })).toBeNull());
+    };
+    const visited = () => visit.mock.calls.map(([place]) => [place.name(), place.there?.()]);
+    return { visited, deleted };
+  }
+
+  it("says so, for back to pass it", async () => {
+    const { visited, deleted } = await showNext();
+    await fireEvent.click(await rowOf("Other"));
+    await deleted();
+    expect(visited().slice(-3)).toEqual([
+      ["Setup", true],
+      ["Next", false],
+      ["Other", true],
+    ]);
+  });
+
+  it("is left for what was around it, which is a place too", async () => {
+    const { visited, deleted } = await showNext();
+    await deleted();
+    expect((await rowOf("Setup")).getAttribute("aria-selected")).toBe("true");
+    expect(visited().slice(-3)).toEqual([
+      ["Setup", true],
+      ["Next", false],
+      ["Setup", true],
+    ]);
+  });
+});
+
 describe("the trigger opened", () => {
   it("has switches, and a comment that is sent for it though another is selected", async () => {
     const { map } = await showOpened();
@@ -280,7 +319,7 @@ describe("the keys in the trigger opened", () => {
     await press("k");
     expect((await box()).value).toBe("k");
     // It may change the line, or be a new one after it.
-    const place = { parent: null, branch: 0, index: 1 };
+    const place = { parent: null, branch: 0, before: "1" };
     await waitFor(() =>
       expect(map.asked("meanings").at(-1)).toMatchObject({ line: "k", changes: "0", place }),
     );
@@ -291,7 +330,7 @@ describe("the keys in the trigger opened", () => {
     await goTo(1);
     await press("ArrowUp", { altKey: true });
     await press("ArrowDown", { altKey: true });
-    const place = { parent: null, branch: 0, index: 1 };
+    const place = { parent: null, branch: 0 };
     await waitFor(() =>
       expect(map.asked("moveFunction")).toEqual([{ trigger: 2, path: "0", target: 2, place }]),
     );

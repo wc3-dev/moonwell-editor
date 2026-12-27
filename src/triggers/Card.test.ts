@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import type { FunctionView } from "../bridge/index.ts";
-import { answered } from "../bridge/testing.ts";
+import type { FunctionPlace, FunctionView } from "../bridge/index.ts";
+import { answered, refused } from "../bridge/testing.ts";
+import type { FakeTriggers } from "../scripts/testing.ts";
 import {
   aMoment,
   at,
@@ -43,6 +44,28 @@ describe("the menu", () => {
     await fireEvent.blur(box);
     const options = { description: "Starts" };
     await waitFor(() => expect(map.asked("setOptions")).toEqual([{ id: 2, options }]));
+  });
+
+  it("of a trigger's card has the cursor in the box for its comment, also when that shows already", async () => {
+    await showGrid([at(cardOf(2, "Start", { description: "Told" }), 0, 0)]);
+    for (let times = 0; times < 2; times++) {
+      await fireEvent.contextMenu(cardNamed("Start"));
+      await pickFromMenu("Comment");
+      const box = within(cardNamed("Start")).getByRole("textbox", { name: "Comment" });
+      await waitFor(() => expect(document.activeElement).toBe(box));
+      box.blur();
+    }
+  });
+
+  it("of a folded card unfolds it for its comment", async () => {
+    const place = { x: 0, y: 0, folded: true };
+    const { map } = await showGrid([{ ...start, place }]);
+    await fireEvent.contextMenu(cardNamed("Start"));
+    await pickFromMenu("Comment");
+    const box = await within(cardNamed("Start")).findByRole("textbox", { name: "Comment" });
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    const places = [{ id: 2, x: 0, y: 0 }];
+    expect(map.asked("setFolded")).toEqual([{ id: 2, folded: false, places }]);
   });
 });
 
@@ -106,6 +129,79 @@ describe("a card", () => {
 });
 
 describe("the functions on a card", () => {
+  /** A trigger with functions of these names, in a core that finds each by its number, as the real one does. */
+  async function showNames(...names: string[]) {
+    const pathOf = (name: string) => `#${name.charCodeAt(0)}`;
+    const placeOf = (path?: string | null) => names.findIndex((name) => pathOf(name) === path);
+    const actions = () =>
+      names.map((name) => functionOf(pathOf(name), name, { id: name.charCodeAt(0) }));
+    const { map } = await showGrid([start], {
+      cards: () => answered([at(cardOf(2, "Start", { actions: actions() }), 0, 0)]),
+      deleteFunction: ({ path }: { path: string }) => {
+        if (placeOf(path) < 0) return refused("notThere", "Gone.");
+        names.splice(placeOf(path), 1);
+        return answered();
+      },
+      moveFunction: ({ path, place }: { path: string; place: FunctionPlace }) => {
+        const [moved = ""] = names.splice(placeOf(path), 1);
+        names.splice(place.before ? placeOf(place.before) : names.length, 0, moved);
+        return answered();
+      },
+    });
+    return { map, names };
+  }
+
+  /** What is sent meanwhile waits, as while the core is at a save, and is done in its order after it. */
+  async function duringSave(map: FakeTriggers, act: () => Promise<void>): Promise<void> {
+    const { core } = map;
+    const send = core.send.bind(core);
+    const waiting: string[] = [];
+    core.send = (text) => void waiting.push(text);
+    await act();
+    core.send = send;
+    for (const text of waiting) send(text);
+    await aMoment();
+  }
+
+  it("are the ones that are deleted, also while the core is still at a save", async () => {
+    const { map, names } = await showNames("A", "B", "C", "D");
+    await duringSave(map, async () => {
+      for (let times = 0; times < 2; times++) {
+        await fireEvent.contextMenu(cardNamed("B"));
+        await pickFromMenu("Delete");
+      }
+    });
+    expect(names).toEqual(["A", "C", "D"]);
+    expect(map.said).toEqual([{ text: "Gone.", warn: true }]);
+  });
+
+  it("are the ones that are dragged, also while the core is still at a save", async () => {
+    const { map, names } = await showNames("A", "B", "C", "D");
+    const title = (name: string) => within(cardNamed(name)).getAllByText(name)[0] as Element;
+    const drags = async (name: string, onto: string, y: number) => {
+      await drag(title(name), "dragstart");
+      await drag(cardNamed(onto), "dragover", y);
+      await drag(cardNamed(onto), "drop", y);
+    };
+    await duringSave(map, async () => {
+      await drags("A", "D", 35);
+      await drags("C", "B", 5);
+    });
+    expect(names).toEqual(["C", "B", "D", "A"]);
+  });
+
+  it("are the ones whose menu is open, though an undo moved them", async () => {
+    const { map, names } = await showNames("A", "B", "C", "D");
+    await fireEvent.contextMenu(cardNamed("B"));
+    // The undo.
+    names.shift();
+    map.change();
+    await waitFor(() => expect(screen.queryByRole("group", { name: "A" })).toBeNull());
+    await pickFromMenu("Delete");
+    await aMoment();
+    expect(names).toEqual(["C", "D"]);
+  });
+
   const unit = parameterOf("0/p0", { text: "Triggering unit", kind: "function", value: "It" });
   const inner = [functionOf("1/c0", "Wait"), functionOf("1/c1", "Leave")];
   const nested = cardOf(2, "Start", {
@@ -157,7 +253,7 @@ describe("the functions on a card", () => {
     await pickFromMenu("Paste");
     await waitFor(() =>
       expect(map.asked("pasteFunction")).toEqual([
-        { trigger: 2, place: { parent: "1", branch: 0, index: 1 } },
+        { trigger: 2, place: { parent: "1", branch: 0, before: "1/c1" } },
         { trigger: 2, place: { parent: "1", branch: 0 } },
       ]),
     );
@@ -225,15 +321,15 @@ describe("the functions on a card", () => {
       await drag(onto, "drop", y);
     }
 
-    it("go next to another, in the list counted without them", async () => {
+    it("go next to another, before the one that is there", async () => {
       const { map } = await showGrid([at(nested, 0, 0)]);
       await drags("Loop", cardNamed("Kill"), 5);
       await drags("Kill", cardNamed("Loop"), 35);
       await waitFor(() => expect(map.asked("moveFunction")).toHaveLength(2));
       const place = { parent: null, branch: 0 };
       expect(map.asked("moveFunction")).toEqual([
-        { trigger: 2, path: "1", target: 2, place: { ...place, index: 0 } },
-        { trigger: 2, path: "0", target: 2, place: { ...place, index: 1 } },
+        { trigger: 2, path: "1", target: 2, place: { ...place, before: "0" } },
+        { trigger: 2, path: "0", target: 2, place },
       ]);
     });
 
@@ -257,6 +353,39 @@ describe("the functions on a card", () => {
       await drags("Kill", cardNamed("Is Alive"), 5);
       await aMoment();
       expect(map.asked("moveFunction")).toEqual([]);
+    });
+
+    /** Functions of 50 pixels below each other, with 4 between two. Gives what is under the mouse below one of them. */
+    const gapBelow = (above: string, ...titles: string[]) => {
+      titles.forEach((title, at) => {
+        cardNamed(title).getBoundingClientRect = () => new DOMRect(0, 54 * at, 300, 50);
+      });
+      return cardNamed(above).parentElement as Element;
+    };
+
+    it("go between two others that they are let go between", async () => {
+      const actions = [functionOf("0", "Kill"), functionOf("1", "Wait"), functionOf("2", "Hide")];
+      const { map } = await showGrid([at(cardOf(2, "Start", { actions }), 0, 0)]);
+      const gap = gapBelow("Wait", "Kill", "Wait", "Hide");
+      await drag(barOf("Kill"), "dragstart");
+      await drag(gap, "dragover", 53, 54);
+      await drag(gap, "drop", 53, 54);
+      await waitFor(() => expect(map.asked("moveFunction")).toHaveLength(1));
+      const place = { parent: null, branch: 0, before: "2" };
+      expect(map.asked("moveFunction")).toEqual([{ trigger: 2, path: "0", target: 2, place }]);
+    });
+
+    it("stay in their block when they are let go between two others of it", async () => {
+      const inside = ["Kill", "Wait", "Hide"].map((title, at) => functionOf(`0/c${at}`, title));
+      const loop = functionOf("0", "Loop", { blocks: [blockOf(1, "Loop - Actions", inside)] });
+      const { map } = await showGrid([at(cardOf(2, "Start", { actions: [loop] }), 0, 0)]);
+      const gap = gapBelow("Wait", "Kill", "Wait", "Hide");
+      await drag(barOf("Kill"), "dragstart");
+      await drag(gap, "dragover", 53, 54);
+      await drag(gap, "drop", 53, 54);
+      await waitFor(() => expect(map.asked("moveFunction")).toHaveLength(1));
+      const place = { parent: "0", branch: 1, before: "0/c2" };
+      expect(map.asked("moveFunction")).toMatchObject([{ place }]);
     });
 
     it("light the title of the list they would go in, in one colour, until they leave it", async () => {

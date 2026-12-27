@@ -359,5 +359,8 @@ describe("the quick way to a value", () => {
     await showValues([number], { value: true, number: angle });
     await fireEvent.click(screen.getByRole("button", { name: "North" }));
     await waitFor(() => expect(box()?.value).toBe("90"));
+    const back = { key: "ArrowLeft", altKey: true };
+    // True when nothing took the key.
+    expect(await fireEvent.keyDown(screen.getByRole("slider"), back)).toBe(true);
   });
 });

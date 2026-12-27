@@ -4,6 +4,7 @@
  * script. What is selected in the contents shows on its category's grid.
  */
 import { SvelteFlowProvider } from "@xyflow/svelte";
+import { untrack } from "svelte";
 import { PopMenu, t } from "../controls/index.ts";
 import ChangeVariable from "./ChangeVariable.svelte";
 import DeleteItem from "./DeleteItem.svelte";
@@ -18,6 +19,11 @@ let { editor }: { editor: TriggerEditor } = $props();
 const { here, tree, catalog, opened, shown, variable } = $derived(editor);
 
 let stage: HTMLElement | undefined = $state();
+
+// Nobody went to what shows once the item selected has gone, and it is a place all the same.
+$effect(() => {
+  if (editor.hasFallenBack) untrack(() => editor.visit());
+});
 </script>
 
 {#if editor.problem}

@@ -34,7 +34,7 @@ function turn(event: PointerEvent & { currentTarget: SVGSVGElement }): void {
 
 function onkeydown(event: KeyboardEvent): void {
   const by = { ArrowLeft: 5, ArrowUp: 5, ArrowRight: -5, ArrowDown: -5 }[event.key];
-  if (by === undefined) return;
+  if (by === undefined || event.altKey || event.ctrlKey) return;
   event.preventDefault();
   onturn((angle + by + 360) % 360);
 }

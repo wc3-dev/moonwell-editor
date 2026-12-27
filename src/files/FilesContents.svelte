@@ -56,7 +56,7 @@ function openMenu(line: FolderLine, at: MenuPlace): void {
 
 function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
   // Those in the box of a new name are not for the tree.
-  if (event.target !== event.currentTarget) return;
+  if (event.target !== event.currentTarget || event.altKey || event.ctrlKey) return;
   const at = lines.findIndex(({ key }) => key === shown);
   const line = lines[at];
   const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];

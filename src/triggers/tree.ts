@@ -51,8 +51,11 @@ export function treeRows(
 /** Where on a row of the tree a drag points: above it, below it, or into a category. */
 export type DropPlace = "before" | "after" | "inside";
 
-/** Where an item goes that is dropped: a category, and its place there once it is taken out. */
-export type TreeDrop = { parent: number; index: number };
+/**
+ * Where an item goes that is dropped: a category, and its place there once it is taken out. `shows` is what tells of it on the row
+ * that it is dropped on.
+ */
+export type TreeDrop = { parent: number; index: number; shows: DropPlace };
 
 /** What a drag at a height of a row means: the middle of a category is inside it. */
 export function dropPlaceAt(y: number, height: number, holds: boolean): DropPlace {
@@ -63,7 +66,8 @@ export function dropPlaceAt(y: number, height: number, holds: boolean): DropPlac
 
 /**
  * Where an item goes that is dropped at a place of another; null when it cannot go there: into itself, or anything but a
- * category right under the map, where World Editor's files have nothing else. Below an open category is its first place.
+ * category right under the map, where World Editor's files have nothing else. Below an open category is its first place, and
+ * between two of those right under the map all else goes into the one that it is dropped on.
  */
 export function treeDrop(
   items: readonly TreeItem[],
@@ -80,19 +84,24 @@ export function treeDrop(
 
   const inside = (parent: number) =>
     items.filter((item) => item.parent === parent && item.id !== dragged.id);
-  const atEnd = (parent: number): TreeDrop => ({ parent, index: inside(parent).length });
+  const atEnd = (parent: number): TreeDrop => ({
+    parent,
+    index: inside(parent).length,
+    shows: "inside",
+  });
   if (target.kind === "root" || target.parent === null) {
-    return dragged.kind === "category" ? atEnd(target.id) : null;
+    if (dragged.kind !== "category") return null;
+    return place === "after" ? { parent: target.id, index: 0, shows: place } : atEnd(target.id);
   }
 
   const holds = target.kind === "category";
   if (holds && place === "inside") return atEnd(target.id);
   if (holds && place === "after" && isOpen(target) && inside(target.id).length > 0) {
-    return { parent: target.id, index: 0 };
+    return { parent: target.id, index: 0, shows: place };
   }
   if (byId.get(target.parent)?.kind === "root" && dragged.kind !== "category") {
     return holds ? atEnd(target.id) : null;
   }
   const index = inside(target.parent).findIndex((item) => item.id === target.id);
-  return { parent: target.parent, index: place === "before" ? index : index + 1 };
+  return { parent: target.parent, index: place === "before" ? index : index + 1, shows: place };
 }

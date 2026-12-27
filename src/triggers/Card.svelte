@@ -27,10 +27,12 @@ import VariableButton from "./VariableButton.svelte";
 type Props = {
   card: CardView;
   editor: TriggerEditor;
+  /** How large its name stands over it, in pixels, where all else is too small to read; null for not at all. */
+  large: number | null;
   onfold: (folded: boolean) => void;
 };
 
-let { card, editor, onfold }: Props = $props();
+let { card, editor, large, onfold }: Props = $props();
 
 const { drag, here, readOnly } = $derived(editor);
 const { id, kind, name, trigger, variable } = $derived(card);
@@ -63,7 +65,7 @@ function ondblclick({ target }: MouseEvent): void {
 function openMenu(event: MouseEvent): void {
   const item = editor.itemOf(id);
   if (!item) return;
-  editor.select(id);
+  editor.selectCard(id);
   editor.openMenu(event, itemMenu(editor, item, card));
 }
 </script>
@@ -92,7 +94,7 @@ function openMenu(event: MouseEvent): void {
       {title}
       <AddButton {editor} trigger={id} {kind} />
     </div>
-    <div class="flex flex-col gap-1">
+    <div class="flex flex-col not-empty:-my-0.5 [&>[data-write-line]]:my-0.5">
       <FunctionList {editor} trigger={id} {kind} functions={held}>
         {#snippet row(each)}<FunctionCard {trigger} function={each} {editor} />{/snippet}
       </FunctionList>
@@ -101,10 +103,10 @@ function openMenu(event: MouseEvent): void {
 {/snippet}
 
 <div
-  class="rounded-[8px] border border-black bg-panel text-soft {outline}"
+  class="relative rounded-[8px] border border-black bg-panel text-soft {outline}"
   role="group"
   aria-label={name}
-  onpointerdown={(event) => event.button === 0 && editor.select(id)}
+  onpointerdown={(event) => event.button === 0 && editor.selectCard(id)}
   {ondblclick}
   oncontextmenu={openMenu}
 >
@@ -181,7 +183,7 @@ function openMenu(event: MouseEvent): void {
         <CommentBox
           value={trigger.description}
           disabled={readOnly}
-          focus={commenting && !trigger.description}
+          bind:asked={() => here.asksComment === id, (asked) => (here.asksComment = asked ? id : null)}
           class={kind === "comment" ? "min-h-[3lh] max-h-[16lh]" : "max-h-[6lh]"}
           onsend={(description) => editor.items.setOptions(id, { description })}
         />
@@ -204,5 +206,17 @@ function openMenu(event: MouseEvent): void {
         {@render list(trigger, t("triggers.actions"), "action", trigger.actions)}
       </div>
     {/if}
+  {/if}
+
+  {#if large !== null}
+    <!-- It is over the buttons, which nobody could see, and is itself what the card is taken by. -->
+    <div
+      class="absolute -inset-x-px -top-px line-clamp-2 rounded-[8px] bg-black/75 px-[0.3em] py-[0.15em] leading-[1.15] font-medium break-words text-white"
+      class:cursor-grab={!readOnly}
+      style:font-size="{large}px"
+      data-grip
+    >
+      {name}
+    </div>
   {/if}
 </div>

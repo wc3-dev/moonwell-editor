@@ -165,6 +165,7 @@ function openMenu(line: Line, at: MenuPlace): void {
 }
 
 function onkeydown(event: KeyboardEvent): void {
+  if (event.altKey || event.ctrlKey) return;
   const at = lines.findIndex(({ key }) => key === last);
   const line = lines[at];
   const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];

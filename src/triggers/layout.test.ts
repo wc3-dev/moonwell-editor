@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   cardWidth,
   columnsFor,
+  columnsToKeep,
   fitted,
   focused,
   grid,
@@ -100,6 +101,31 @@ describe("laidOut", () => {
     expect(boxes.slice(2).map(({ x, y }) => [x, y])).toEqual([
       [0, 120],
       [380, 120],
+    ]);
+  });
+});
+
+describe("columnsToKeep", () => {
+  const cards = (...heights: number[]) =>
+    heights.map((height, id) => ({ id, place: null, height }));
+  const columnsOf = (...args: Parameters<typeof laidOut>) =>
+    laidOut(...args).map(({ x }) => x / (cardWidth + grid * 2));
+
+  it("leaves the others in their columns when a card grows", () => {
+    const before = cards(100, 110, 50, 50);
+    const kept = columnsToKeep(before, laidOut(before, 2), new Map());
+    expect(columnsOf(before, 2)).toEqual([0, 1, 0, 1]);
+    expect(columnsOf(cards(130, 110, 50, 50), 2)).toEqual([0, 1, 1, 0]);
+    expect(columnsOf(cards(130, 110, 50, 50), 2, kept)).toEqual([0, 1, 0, 1]);
+  });
+
+  it("chooses one for a card that is new, and has none for one with a place", () => {
+    const place = { x: 500, y: 0 };
+    const now = [...cards(100, 110), { id: 7, place, height: 50 }];
+    const kept = columnsToKeep(now, laidOut(now, 2), new Map([[1, 0]]));
+    expect([...kept]).toEqual([
+      [0, 0],
+      [1, 0],
     ]);
   });
 });

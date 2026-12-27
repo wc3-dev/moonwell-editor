@@ -1,6 +1,7 @@
 <script lang="ts" generics="Value">
 /** A few choices side by side, one of which is in use, on Bits UI's radio group. */
 import { RadioGroup } from "bits-ui";
+import { passOn } from "./passOn.ts";
 
 type Props = {
   label: string;
@@ -16,6 +17,7 @@ let { label, options, value = $bindable() }: Props = $props();
   orientation="horizontal"
   aria-label={label}
   value={String(value)}
+  onkeydowncapture={passOn}
   onValueChange={(picked) => {
     const option = options.find(({ of }) => String(of) === picked);
     if (option) value = option.of;

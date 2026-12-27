@@ -94,5 +94,6 @@ function editing(parent: HTMLElement): () => void {
 
 <div
   class="overflow-hidden rounded-[5px] border border-line focus-within:border-accent {size} {readOnly ? 'opacity-60' : ''}"
+  data-leaves-keys
   {@attach editing}
 ></div>

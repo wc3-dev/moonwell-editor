@@ -32,3 +32,23 @@ it("is picked with the arrow keys", async () => {
   await fireEvent.keyDown(color("Player 1: Red"), { key: "ArrowRight" });
   await waitFor(() => expect(onpick).toHaveBeenCalledWith(1));
 });
+
+it("leaves an arrow with Alt to the window, which may take it", async () => {
+  const onpick = show();
+  const red = color("Player 1: Red");
+  red.focus();
+  const taken = vi.fn(
+    (event: KeyboardEvent) => event.key === "ArrowRight" && event.preventDefault(),
+  );
+  window.addEventListener("keydown", taken);
+  // False when something took the key.
+  expect(await fireEvent.keyDown(red, { key: "ArrowDown", altKey: true })).toBe(true);
+  expect(await fireEvent.keyDown(red, { key: "ArrowRight", altKey: true })).toBe(false);
+  window.removeEventListener("keydown", taken);
+  expect(taken.mock.calls.map(([{ key, altKey }]) => [key, altKey])).toEqual([
+    ["ArrowDown", true],
+    ["ArrowRight", true],
+  ]);
+  expect(onpick).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(red);
+});

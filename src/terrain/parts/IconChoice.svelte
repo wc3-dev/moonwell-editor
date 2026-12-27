@@ -1,6 +1,7 @@
 <script lang="ts" generics="Value extends string">
 /** A few choices side by side as icons, one of which is in use, on Bits UI's radio group. */
 import { RadioGroup } from "bits-ui";
+import { passOn } from "../../controls/index.ts";
 import type { Look } from "../looks.ts";
 
 type Props = {
@@ -21,6 +22,7 @@ let { label, options, value, onpick, small = false, disabled = false }: Props = 
   orientation="horizontal"
   aria-label={label}
   value={value ?? ""}
+  onkeydowncapture={passOn}
   {disabled}
   onValueChange={(picked) => onpick(picked as Value)}
 >

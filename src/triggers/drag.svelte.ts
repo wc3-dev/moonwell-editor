@@ -8,7 +8,7 @@ import type {
 } from "../bridge/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { blockPlace } from "./functionActions.ts";
-import { spotOf } from "./functions.ts";
+import { holds, placeBeside, spotOf } from "./functions.ts";
 import { type DropPlace, dropPlaceAt, type TreeDrop, treeDrop } from "./tree.ts";
 
 /** How long a drag rests on a closed category before it opens, in milliseconds. */
@@ -29,10 +29,11 @@ function heightIn({ clientY, currentTarget }: DragEvent): { y: number; height: n
 
 /** Dragging the rows of the tree. */
 export class TreeDrag {
-  /** The row that would take the one dragged, and where; null for none. */
-  at = $state.raw<{ id: number; place: DropPlace } | null>(null);
+  /** The row that the one dragged is over, when it takes it, and how that shows there; null for none. */
+  at = $state.raw<{ id: number; shows: DropPlace } | null>(null);
   readonly #editor: TriggerEditor;
   #dragged: TreeItem | null = null;
+  #to: TreeDrop | null = null;
   #opening: ReturnType<typeof setTimeout> | undefined;
 
   constructor(editor: TriggerEditor) {
@@ -47,16 +48,20 @@ export class TreeDrag {
   over(event: DragEvent, item: TreeItem): void {
     const { y, height } = heightIn(event);
     const place = dropPlaceAt(y, height, item.kind === "category" || item.kind === "root");
-    if (!this.#dropOn(item, place)) {
+    const to = this.#dropOn(item, place);
+    if (!to) {
       this.left();
       return;
     }
     event.preventDefault();
-    if (this.at?.id === item.id && this.at.place === place) return;
-    this.left();
-    this.at = { id: item.id, place };
+    const { shows } = to;
+    const isThere = this.at?.id === item.id && this.at.shows === shows;
+    if (!isThere) this.left();
+    this.#to = to;
+    if (isThere) return;
+    this.at = { id: item.id, shows };
     const { here, isOpen } = this.#editor;
-    if (place === "inside" && item.kind === "category" && !isOpen(item)) {
+    if (shows === "inside" && item.kind === "category" && !isOpen(item)) {
       this.#opening = setTimeout(() => {
         here.toggled[item.id] = true;
       }, restsFor);
@@ -65,13 +70,14 @@ export class TreeDrag {
 
   readonly left = (): void => {
     clearTimeout(this.#opening);
+    this.#to = null;
     this.at = null;
   };
 
   drop(event: DragEvent, item: TreeItem): void {
     event.preventDefault();
     const dragged = this.#dragged;
-    const to = this.at?.id === item.id ? this.#dropOn(item, this.at.place) : null;
+    const to = this.at?.id === item.id ? this.#to : null;
     this.end();
     if (dragged && to) void this.#editor.items.move(dragged.id, to.parent, to.index);
   }
@@ -94,8 +100,8 @@ export class TreeDrag {
  */
 export class FunctionDrag {
   readonly #editor: TriggerEditor;
-  /** With where it is now. */
-  #dragged: { kind: FunctionKind; from: { trigger: number; path: string } } | null = null;
+  /** With the trigger it is in. */
+  #dragged: { trigger: number; function: FunctionView } | null = null;
   #to = $state.raw<{ trigger: number; mark: string; place: FunctionPlace } | null>(null);
 
   constructor(editor: TriggerEditor) {
@@ -103,22 +109,22 @@ export class FunctionDrag {
   }
 
   /**
-   * Whether the function dragged would go to a place of a trigger: `0/c1 before` or `0/c1 after` a function, in a block of one
-   * (`0 block 2`), or last in a list of the trigger's own (`action`).
+   * Whether the function dragged would go to a place of a trigger: `#12 before` or `#12 after` a function, in a block of one
+   * (`#12 block 2`), or last in a list of the trigger's own (`action`).
    */
   goesTo(trigger: number, mark: string): boolean {
     return this.#to?.trigger === trigger && this.#to.mark === mark;
   }
 
   start(event: DragEvent, trigger: number, function_: FunctionView): void {
-    const { kind, path, title } = function_;
-    this.#dragged = { kind, from: { trigger, path } };
-    carry(event, title);
+    this.#dragged = { trigger, function: function_ };
+    carry(event, function_.title);
   }
 
   /** Over a function's card: before it in the upper half, after it in the lower one. */
   overFunction(event: DragEvent, trigger: TriggerView, target: FunctionView): void {
-    if (this.#isDragged(trigger.id, target.path)) {
+    const dragged = this.#dragged;
+    if (dragged?.trigger === trigger.id && dragged.function.path === target.path) {
       // On itself, or something in it, it stays where it is.
       event.stopPropagation();
       this.left();
@@ -127,13 +133,10 @@ export class FunctionDrag {
     if (!this.#fits(event, trigger.id, target.kind, target.path)) return;
     const spot = spotOf(trigger, target.path);
     if (!spot) return;
-    const { parent, branch, list, index } = spot;
     const { y, height } = heightIn(event);
     const after = y > height / 2;
-    const at = list.findIndex(({ path }) => this.#isDragged(trigger.id, path));
-    const goes = index + (after ? 1 : 0);
-    const place = { parent, branch, index: at >= 0 && at < goes ? goes - 1 : goes };
-    this.#take(event, trigger.id, `${target.path} ${after ? "after" : "before"}`, place);
+    const mark = `${target.path} ${after ? "after" : "before"}`;
+    this.#take(event, trigger.id, mark, placeBeside(spot, after));
   }
 
   /** Over the title of a block. */
@@ -161,8 +164,8 @@ export class FunctionDrag {
     const [dragged, to] = [this.#dragged, this.#to];
     this.end();
     if (!dragged || !to) return;
-    const { trigger, path } = dragged.from;
-    void this.#editor.functions.move(trigger, path, to.trigger, to.place);
+    const { trigger, function: function_ } = dragged;
+    void this.#editor.functions.move(trigger, function_.path, to.trigger, to.place);
   };
 
   readonly end = (): void => {
@@ -170,17 +173,11 @@ export class FunctionDrag {
     this.left();
   };
 
-  #isDragged(trigger: number, path: string): boolean {
-    const from = this.#dragged?.from;
-    return from?.trigger === trigger && from.path === path;
-  }
-
   /** Whether a place takes the function dragged: nothing inside took it, it is of its kind, and it is not in the function. */
   #fits(event: DragEvent, trigger: number, kind: FunctionKind, path: string): boolean {
     const dragged = this.#dragged;
-    if (event.defaultPrevented || dragged?.kind !== kind) return false;
-    const { from } = dragged;
-    return from.trigger !== trigger || !`${path}/`.startsWith(`${from.path}/`);
+    if (event.defaultPrevented || dragged?.function.kind !== kind) return false;
+    return dragged.trigger !== trigger || !holds(dragged.function, path);
   }
 
   #take(event: DragEvent, trigger: number, mark: string, place: FunctionPlace): void {

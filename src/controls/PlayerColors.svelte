@@ -1,6 +1,7 @@
 <script lang="ts">
 /** The colours of the players side by side, to pick one of (mdlsvensson, 2026-10-29). */
 import { RadioGroup } from "bits-ui";
+import { passOn } from "./passOn.ts";
 import { playerColors } from "./playerColors.ts";
 import { t } from "./text.ts";
 
@@ -19,6 +20,7 @@ let { label, player, onpick }: Props = $props();
   orientation="horizontal"
   aria-label={label}
   value={String(player)}
+  onkeydowncapture={passOn}
   onValueChange={(picked) => onpick(Number(picked))}
 >
   {#each playerColors as { id, name, css }, index (id)}

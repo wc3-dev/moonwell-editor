@@ -79,19 +79,36 @@ export class TriggerEditor {
     () => new Map(this.catalog?.functions.map((each) => [`${each.kind} ${each.name}`, each.title])),
   );
 
-  /** The item selected. When it is gone it is its category, else the map itself, as at first. Null until the tree is there. */
+  /**
+   * The item selected. When it is gone it is the nearest category around it that is there still, else the map itself, as at first.
+   * Null until the tree is there.
+   */
   readonly item: TreeItem | null = $derived.by(() => {
-    const { selected } = this.here;
+    const { here } = this;
     const { items } = this.#scripts;
+    const selected = items.get(here.selected?.id ?? -1);
+    if (selected) {
+      here.around = this.#around(selected).map(({ id }) => id);
+      return selected;
+    }
     const [root] = items.values();
-    return items.get(selected?.id ?? -1) ?? items.get(selected?.category ?? -1) ?? root ?? null;
+    const [category] = here.around.flatMap((id) => items.get(id) ?? []);
+    return category ?? root ?? null;
   });
 
-  /** The category whose grid shows: the one selected, or the one the item selected is in. Null for the map's own script. */
+  /**
+   * The category whose grid shows: the one selected, or the one that the item selected has a card in, which can be a category too. Null
+   * for the map's own script.
+   */
   readonly category: number | null = $derived.by(() => {
     const { item } = this;
     if (!item || item.kind === "root") return null;
-    return item.kind === "category" ? item.id : item.parent;
+    if (item.kind !== "category") return item.parent;
+    const { selected } = this.here;
+    const isCard = selected?.id === item.id && !selected.entered;
+    const around = isCard ? this.itemOf(item.parent ?? -1) : undefined;
+    // The map itself has no grid.
+    return around?.kind === "category" ? around.id : item.id;
   });
 
   /** That category's cards. Until they are there it is the grid before, so the page does not blink. */
@@ -170,10 +187,27 @@ export class TriggerEditor {
     return this.#scripts.problem || this.#catalogs.problem({}) || cards;
   }
 
-  readonly isOpen = (item: TreeItem): boolean => this.here.toggled[item.id] ?? item.expanded;
+  /** Whether what is in a category shows. With a filter it does, whatever the user closed. */
+  readonly isOpen = (item: TreeItem): boolean =>
+    this.#isFiltered || (this.here.toggled[item.id] ?? item.expanded);
+
+  get #isFiltered(): boolean {
+    return this.here.filter.trim() !== "";
+  }
 
   itemOf(id: number): TreeItem | undefined {
     return this.#scripts.items.get(id);
+  }
+
+  /** The categories that an item is in, the nearest first. A damaged file can have one in itself. */
+  #around(item: TreeItem): TreeItem[] {
+    const around: TreeItem[] = [];
+    let next = this.itemOf(item.parent ?? -1);
+    while (next && next.kind !== "root" && !around.includes(next)) {
+      around.push(next);
+      next = this.itemOf(next.parent ?? -1);
+    }
+    return around;
   }
 
   /** A card of the grid that shows; undefined when it has none of the item. */
@@ -243,11 +277,14 @@ export class TriggerEditor {
   // Selecting.
 
   /**
-   * Selects an item, and opens the categories it is in. With `fly` the grid goes to its card. While a trigger has the whole
-   * stage, another one that is selected gets it, and for anything else the grid comes back.
+   * Selects an item, and opens the categories it is in. Of a category its own grid shows. With `fly` the grid goes to the item's
+   * card. While a trigger has the whole stage, another one that is selected gets it, and for anything else the grid comes back.
    */
   readonly select = (id: number, fly = false): void =>
-    this.#show(id, fly, this.here.full && this.item?.kind === "trigger");
+    this.#show(id, { fly, full: this.here.full && this.item?.kind === "trigger" });
+
+  /** Selects a card of the grid that shows, which stays, also for a category's. */
+  readonly selectCard = (id: number): void => this.#show(id, { entered: false });
 
   /** Opens an item: a trigger over the whole stage, a script in the script editor, and of the others the grid shows them. */
   readonly open = (id: number): void => {
@@ -255,15 +292,15 @@ export class TriggerEditor {
     if (!item) return;
     if (isScript(item)) this.openScript(id);
     // The grid comes back as it was left, but at the card for one that was opened from the tree.
-    else this.#show(id, item.kind !== "trigger" || this.here.zone === "tree", true);
+    else this.#show(id, { fly: item.kind !== "trigger" || this.here.zone === "tree", full: true });
   };
 
   /** Goes back to the grid from the trigger that has the whole stage. */
   readonly showGrid = (): void => {
-    if (this.opened) this.#show(this.opened.id, false, false);
+    if (this.opened) this.#show(this.opened.id);
   };
 
-  #show(id: number, fly: boolean, full: boolean): void {
+  #show(id: number, { fly = false, full = false, entered = true } = {}): void {
     const item = this.itemOf(id);
     if (!item) return;
     const { here } = this;
@@ -271,27 +308,36 @@ export class TriggerEditor {
     if (here.full) sendTyped();
     if (id !== here.selected?.id) this.#leave();
     here.full = full && item.kind === "trigger";
-    here.selected = { id, category: item.kind === "category" ? id : item.parent };
-    let around = this.itemOf(item.parent ?? -1);
-    while (around && around.kind !== "root") {
-      here.toggled[around.id] = true;
-      around = this.itemOf(around.parent ?? -1);
-    }
+    here.selected = { id, entered };
+    for (const category of this.#around(item)) here.toggled[category.id] = true;
     if (fly && this.category !== id) here.flyTo = id;
-    this.#visit(here.full ? item : (this.itemOf(this.category ?? -1) ?? item));
+    // The grid may never have come to the one that it was to go to before.
+    else if (here.flyTo !== id) here.flyTo = null;
+    this.visit();
+  }
+
+  /** Whether what was selected has gone, and what it was in shows. */
+  get hasFallenBack(): boolean {
+    const { selected } = this.here;
+    return selected !== null && this.item !== null && this.item.id !== selected.id;
   }
 
   /** What the stage shows is a place to go back to: a trigger, the grid of a category, or the map's own script. */
-  #visit(shown: TreeItem): void {
+  visit(): void {
+    const { item } = this;
+    const isOpened = this.here.full && item?.kind === "trigger";
+    const shown = isOpened ? item : (this.itemOf(this.category ?? -1) ?? item);
+    if (!shown) return;
     const { id, kind } = shown;
     this.#shell.visit({
       key: `triggers:${id}`,
       name: () => nameOf(this.itemOf(id) ?? shown),
       note: "",
+      there: () => this.itemOf(id) !== undefined,
       // A grid comes back with the card that is selected on it.
       show: () => {
         const selected = this.category === id ? (this.item?.id ?? id) : id;
-        this.#show(selected, false, kind === "trigger");
+        this.#show(selected, { full: kind === "trigger", entered: selected === id });
       },
     });
   }
@@ -301,6 +347,7 @@ export class TriggerEditor {
     this.here.writing = null;
     this.here.line = null;
     this.here.variable = null;
+    this.here.asksComment = null;
     this.functions.close();
     this.variable.leave();
   }
@@ -311,8 +358,9 @@ export class TriggerEditor {
     if (category?.kind === "category") this.select(category.id);
   };
 
+  /** Opens a category or closes it. With a filter nobody would see it. */
   toggle(item: TreeItem): void {
-    this.here.toggled[item.id] = !this.isOpen(item);
+    if (!this.#isFiltered) this.here.toggled[item.id] = !this.isOpen(item);
   }
 
   /** Whether the user closed a block of a function. */
@@ -367,9 +415,13 @@ export class TriggerEditor {
 
   /** Has the user type what the contents are filtered by, and brings them back when they are folded away. */
   readonly filterContents = (): void => {
-    this.#shell.unfold("contents");
+    this.unfoldContents();
     this.asksFilter = true;
   };
+
+  unfoldContents(): void {
+    this.#shell.unfold("contents");
+  }
 
   /** The first key of a command, as a menu shows it. */
   keyOf(command: string): string {

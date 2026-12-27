@@ -31,6 +31,9 @@ export type Box = { id: number; x: number; y: number; width: number; height: num
 /** A card to place: where it was put, if it ever was, and how tall it is drawn. */
 export type CardSize = { id: number; place: { x: number; y: number } | null; height: number };
 
+/** The column of each card that was never put anywhere, by its id. */
+export type KeptColumns = ReadonlyMap<number, number>;
+
 /** How many columns cards of these heights stand in to fill a screen of this width over height. */
 export function columnsFor(heights: number[], aspect: number): number {
   const total = heights.reduce((sum, height) => sum + height + cardGap, 0);
@@ -39,10 +42,10 @@ export function columnsFor(heights: number[], aspect: number): number {
 }
 
 /**
- * Every card's box. A card with a place stays there; the others go in columns, each to the shortest one, below what
- * stands in that column.
+ * Every card's box. A card with a place stays there; the others go in columns, below what stands there: each in the one that is
+ * kept for it, or else in the shortest.
  */
-export function laidOut(cards: CardSize[], columns: number): Box[] {
+export function laidOut(cards: CardSize[], columns: number, kept: KeptColumns = new Map()): Box[] {
   const bottoms = new Array<number>(columns).fill(0);
   for (const card of cards) {
     if (!card.place) continue;
@@ -56,15 +59,23 @@ export function laidOut(cards: CardSize[], columns: number): Box[] {
 
   return cards.map((card) => {
     if (card.place) return { id: card.id, ...card.place, width: cardWidth, height: card.height };
-    let column = 0;
-    for (let at = 1; at < columns; at++) {
-      if ((bottoms[at] ?? 0) < (bottoms[column] ?? 0)) column = at;
-    }
-
+    const column = kept.get(card.id) ?? bottoms.indexOf(Math.min(...bottoms));
     const y = Math.ceil((bottoms[column] ?? 0) / grid) * grid;
     bottoms[column] = y + card.height + cardGap;
     return { id: card.id, x: column * pitch, y, width: cardWidth, height: card.height };
   });
+}
+
+/** The columns to keep once the cards stand in them, so that one that grows moves no other to another column. */
+export function columnsToKeep(cards: CardSize[], boxes: Box[], kept: KeptColumns): KeptColumns {
+  const columnOf = ({ id, place }: CardSize, at: number) =>
+    kept.get(id) ?? (place ? undefined : Math.round((boxes[at]?.x ?? 0) / pitch));
+  return new Map(
+    cards.flatMap((card, at) => {
+      const column = columnOf(card, at);
+      return column === undefined ? [] : [[card.id, column] as const];
+    }),
+  );
 }
 
 /**

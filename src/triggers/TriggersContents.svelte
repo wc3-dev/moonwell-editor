@@ -35,7 +35,7 @@ function openMenu(item: TreeItem, x: number, y: number): void {
 const beside: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
 
 function onkeydown(event: KeyboardEvent): void {
-  if (event.target !== tree) return;
+  if (event.target !== tree || event.altKey || event.ctrlKey) return;
   const at = rows.findIndex(({ item }) => item === editor.item);
   const step = beside[event.key];
   const row = rows[at];
@@ -62,13 +62,14 @@ function menuByKey(event: MouseEvent): void {
   if (row) openMenu(item, row.left + 28, row.bottom);
 }
 
-/** What is selected, here or on the grid, is in view. */
+/** What is selected, here or on the grid, is in view, also once the filter has others come or go above it. */
 function reveal(row: HTMLElement): void {
+  void here.filter;
   row.scrollIntoView({ block: "nearest" });
 }
 
 function lookOf(item: TreeItem): string {
-  const takes = drag.at?.id === item.id ? drag.at.place : null;
+  const takes = drag.at?.id === item.id ? drag.at.shows : null;
   if (takes === "inside") {
     return "bg-accent-background text-normal outline-1 -outline-offset-1 outline-accent";
   }
