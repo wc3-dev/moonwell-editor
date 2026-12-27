@@ -33,14 +33,13 @@ public sealed class SettingsSubject : Subject
     [
         Command.Of("files", _folder.Files),
         Command.Do<WriteArgs>("write", args => OnDisk(() => _folder.Write(args.File, args.Text))),
-        Command.Do<KeepArgs>("keep", args => OnDisk(() => _folder.SetState(args.Key, args.Value))),
+        Command.Do<KeepArgs>("keep", args => OnDisk(() => _folder.SetState(args.Key, args.Value, [.. args.Within ?? []]))),
+        Command.Do<KeepInListArgs>(
+            "keepInList", args => OnDisk(() => _folder.ChangeList(args.Key, [.. args.Within ?? []], args.Remove, args.Add))),
         Command.Do<ShowArgs>("show", args => OnDisk(() => Show(args.Place))),
-        Command.Of("recentMaps", RecentMaps),
-        Command.Of<ForgetMapArgs, IReadOnlyList<RecentMap>>("forgetMap", args =>
-        {
-            OnDisk(() => _folder.ForgetMap(args.Path));
-            return RecentMaps();
-        }),
+        // A map can be on a server that is off.
+        Command.Beside("recentMaps", _folder.FindRecentMaps),
+        Command.Do<ForgetMapArgs>("forgetMap", args => OnDisk(() => _folder.ForgetMap(args.Path))),
     ];
 
     /// <inheritdoc/>
@@ -74,9 +73,6 @@ public sealed class SettingsSubject : Subject
 
         _open(path);
     }
-
-    private IReadOnlyList<RecentMap> RecentMaps() =>
-        [.. _folder.RecentMaps.Select(path => new RecentMap(path, Directory.Exists(path) || File.Exists(path), File.Exists(path)))];
 }
 
 /// <summary>Why a message about the settings is refused.</summary>
@@ -94,7 +90,19 @@ public sealed record WriteArgs(string File, string Text);
 /// <summary>What <c>settings.keep</c> takes, to remember for the next start.</summary>
 /// <param name="Key">The key in <c>state.json</c>.</param>
 /// <param name="Value">Its new value.</param>
-public sealed record KeepArgs(string Key, JsonElement Value);
+/// <param name="Within">
+/// The keys to a value within that one, which is the one to change then; null for none. What else is there stays as it is in the
+/// file, where another editor may have changed it.
+/// </param>
+public sealed record KeepArgs(string Key, JsonElement Value, IReadOnlyList<string>? Within = null);
+
+/// <summary>What <c>settings.keepInList</c> takes, to change one item of a list of texts and leave the others as the file has them.</summary>
+/// <param name="Key">The key in <c>state.json</c>.</param>
+/// <param name="Within">The keys to a list within that value; null when the value is the list.</param>
+/// <param name="Remove">The text to take out; null for none.</param>
+/// <param name="Add">The text to put in its place, or at the end when none is taken out, unless the list has it; null for none.</param>
+public sealed record KeepInListArgs(
+    string Key, IReadOnlyList<string>? Within = null, string? Remove = null, string? Add = null);
 
 /// <summary>What <c>settings.show</c> takes.</summary>
 /// <param name="Place">
@@ -109,6 +117,6 @@ public sealed record ForgetMapArgs(string Path);
 
 /// <summary>A map that was opened lately.</summary>
 /// <param name="Path">The map folder's or the archive file's path.</param>
-/// <param name="Found">Whether it is still there.</param>
+/// <param name="Found">Whether it is still there. One on a server that does not answer soon counts as gone.</param>
 /// <param name="Archive">True for an archive, false for a folder and for one that is gone.</param>
 public sealed record RecentMap(string Path, bool Found, bool Archive);

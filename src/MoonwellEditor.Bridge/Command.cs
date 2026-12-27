@@ -44,6 +44,9 @@ public sealed class Command
     /// <summary>True for a command the page tells without waiting for an answer.</summary>
     public bool Told { get; private init; }
 
+    /// <summary>True for a command that no other one waits for (see <see cref="Beside{TAnswer}"/>).</summary>
+    public bool RunsBeside { get; private init; }
+
     /// <summary>A command with arguments and an answer that is never null.</summary>
     public static Command Of<TArgs, TAnswer>(string name, Func<TArgs, TAnswer> run)
         where TArgs : notnull
@@ -54,6 +57,14 @@ public sealed class Command
     public static Command Of<TAnswer>(string name, Func<TAnswer> run)
         where TAnswer : notnull =>
         new(name, typeof(NoArgs), typeof(TAnswer), _ => run());
+
+    /// <summary>
+    /// A command with no arguments that only looks at something outside the program that can take its time, such as a server. It is in
+    /// no line: no other message waits for it, nor does the end of the program. It runs at the same time as any other.
+    /// </summary>
+    public static Command Beside<TAnswer>(string name, Func<TAnswer> run)
+        where TAnswer : notnull =>
+        new(name, typeof(NoArgs), typeof(TAnswer), _ => run()) { RunsBeside = true };
 
     /// <summary>A command with arguments whose answer can be <c>null</c>.</summary>
     public static Command OfNullable<TArgs, TAnswer>(string name, Func<TArgs, TAnswer?> run)
