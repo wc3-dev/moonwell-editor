@@ -166,6 +166,36 @@ public sealed class FileUsersTests
     }
 
     [Fact]
+    public async Task Music_in_the_place_of_the_games_own_follows_its_file_into_the_script()
+    {
+        const string Own = @"Sound\Music\mp3Music\Human1.ogg";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Own, Wave(1000)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "Sound/Music/mp3Music/Human1.ogg" }, music = true });
+        Assert.Equal("", await map.Save());
+
+        // A piece of the game's has the name of its row, in the file and in the script.
+        using var reader = new BinaryReader(new MemoryStream(map.OnDisk.Read(MapSounds.FileName)!));
+        var sounds = reader.ReadMapSounds();
+        sounds.Sounds[0].SoundName = "Human1";
+        using var changed = new MemoryStream();
+        using (var writer = new BinaryWriter(changed))
+        {
+            writer.Write(sounds);
+        }
+
+        var script = map.Script.Replace("\"Sound/Music/mp3Music/Human1.ogg\"", "\"Human1\"", StringComparison.Ordinal);
+        map.OnDisk.Write([(MapSounds.FileName, changed.ToArray()), ("war3map.lua", Encoding.UTF8.GetBytes(script))]);
+        await map.Reopen();
+
+        Assert.Empty(await Move(map, (Own, @"war3mapImported\Theme.ogg")));
+        Assert.Equal("", await map.Save());
+
+        var line = map.Script.Split('\n').Last(line => line.StartsWith("gg_snd_Human1 = ", StringComparison.Ordinal));
+        Assert.Equal("gg_snd_Human1 = \"war3mapImported/Theme.ogg\"", line.Trim());
+    }
+
+    [Fact]
     public async Task A_text_that_is_a_word_does_not_follow_a_file_of_that_name()
     {
         using var map = await ScriptedMap.Open();
