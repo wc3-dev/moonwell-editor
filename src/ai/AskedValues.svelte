@@ -26,14 +26,14 @@ async function leave(path: string): Promise<void> {
 {#if editor.readOnly}
   <p class="m-0 text-soft wrap-anywhere">{asksText(asks)}</p>
 {:else if parameter}
-  {@const { path } = parameter.held}
-  {#key path}
+  {@const { held: { path }, function: { id } } = parameter}
+  {#key `${id} ${path}`}
     <ParameterValues
       {...parameter}
       lists={editor.lists}
       choices={condition.choicesOf(path)}
       problem={condition.choicesProblem(path)}
-      onset={(way, value) => condition.setParameter(path, way, value)}
+      onset={(way, value) => condition.setParameter(path, id, way, value)}
       onopen={condition.openParameter}
       onleave={() => void leave(path)}
       box={condition.valueBox}

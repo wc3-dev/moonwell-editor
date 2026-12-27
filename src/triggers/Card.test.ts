@@ -108,6 +108,7 @@ describe("a card", () => {
       size: 4,
       initial: "3",
       initialText: "3",
+      typed: "3",
     };
     const card = { ...at(cardOf(5, "Count"), 380, 0), kind: "variable" as const, trigger: null };
     await showGrid([start, { ...card, variable }]);
@@ -281,6 +282,23 @@ describe("the functions on a card", () => {
     expect(screen.queryByRole("group", { name: "Wait" })).toBeNull();
     await fireEvent.click(screen.getByRole("button", { name: "Loop - Actions" }));
     cardNamed("Wait");
+  });
+
+  it("open their block when one is pasted or dragged into it, so that it shows", async () => {
+    await showGrid([at(nested, 0, 0)]);
+    await fireEvent.contextMenu(cardNamed("Wait"));
+    await pickFromMenu("Copy");
+    await aMoment();
+    const title = () => screen.getByRole("button", { name: "Loop - Actions" });
+    await fireEvent.click(title());
+    await fireEvent.contextMenu(title());
+    await pickFromMenu("Paste");
+    await waitFor(() => cardNamed("Wait"));
+    await fireEvent.click(title());
+    await drag(within(cardNamed("Kill")).getAllByText("Kill")[0] as Element, "dragstart");
+    await drag(title(), "dragover", 5);
+    await drag(title(), "drop", 5);
+    await waitFor(() => cardNamed("Wait"));
   });
 
   it("stay closed when others come and go, their card is folded, or they are moved", async () => {

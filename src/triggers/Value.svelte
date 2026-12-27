@@ -73,7 +73,7 @@ const look = $derived(
 </script>
 
 {#if open}
-  {#key parameter.path}<ValueBox {editor} {open} />{/key}
+  {#key `${open.function.id} ${parameter.path}`}<ValueBox {editor} {open} />{/key}
 {:else if parts}<span
     class={inner
       ? ""

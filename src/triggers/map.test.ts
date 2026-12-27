@@ -56,7 +56,7 @@ async function showOpened(clicks: ParameterChoices["clicks"] = [], answers: Answ
     await aMoment();
   };
   const beside = () => page.map.beside as MapBeside;
-  return { ...page, ask, beside };
+  return { ...page, ask, beside, kill };
 }
 
 describe("the map beside a trigger", () => {
@@ -97,7 +97,7 @@ describe("the map beside a trigger", () => {
     await waitFor(() => expect(box()?.placeholder).toBe("Owner of Footman 0001"));
     beside.pick(footman);
     const inside = [{ ...variable, value: "gg_unit_hfoo_0001" }];
-    const set = { trigger: 2, path: "0/p0", ...owner, inside };
+    const set = { trigger: 2, path: "0/p0", holder: page.kill.id, ...owner, inside };
     await waitFor(() => expect(page.map.asked("setParameter")).toEqual([set]));
     await waitFor(() => expect(box()).toBeNull());
   });
@@ -116,8 +116,27 @@ describe("the map beside a trigger", () => {
     await page.ask();
     expect(page.beside().saysOf(ground)).toBe("Point (64, -32)");
     page.beside().pick(ground);
-    const point = { trigger: 2, path: "0/p0", x: 64, y: -32 };
+    const point = { trigger: 2, path: "0/p0", holder: page.kill.id, x: 64, y: -32 };
     await waitFor(() => expect(page.map.asked("setPoint")).toEqual([point]));
+  });
+
+  it("gives it to the function that it was opened in, though an undo moved that meanwhile", async () => {
+    const held = { kind: "variable", value: "gg_unit_hkni_0002", text: "Knight" } as const;
+    // The core names a function by its number.
+    const kill = functionOf("#90", "Kill", { id: 90, parameters: [parameterOf("#90/p0", held)] });
+    const other = { ...held, text: "Rifleman" };
+    const hide = functionOf("#91", "Hide", { id: 91, parameters: [parameterOf("#91/p0", other)] });
+    let actions = [kill, hide];
+    const page = await showOpened([{ what: "unit", value: variable, text: "{name}" }], {
+      cards: () => answered([cardOf(2, "Start", { actions })]),
+    });
+    await page.ask();
+    actions = [hide, kill];
+    page.map.change();
+    await aMoment();
+    page.beside().pick(footman);
+    const set = { path: "#90/p0", holder: 90, value: footman.script };
+    await waitFor(() => expect(page.map.asked("setParameter")).toMatchObject([set]));
   });
 
   it("begins an action with what is clicked while nothing is open, and puts more names in it", async () => {

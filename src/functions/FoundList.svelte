@@ -60,7 +60,13 @@ const index = $derived(
 );
 const lit = $derived(items[index]?.key);
 
-$effect(() => list?.show(index));
+/** Which ones are found, and not only as others of the same: a list that the user scrolled stays there after an edit. */
+const found = $derived(items.map(({ key }) => key).join("\n"));
+
+$effect(() => {
+  void found;
+  list?.show(index);
+});
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.isComposing) return;

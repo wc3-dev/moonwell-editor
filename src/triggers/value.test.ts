@@ -55,6 +55,9 @@ const key = (key: string, more = {}) => fireEvent.keyDown(box() as Element, { ke
 const type = (value: string) => fireEvent.input(box() as Element, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(list().getByRole("option", { name }));
 
+/** A press beside everything. The panel, which has no size here, counts one at 0, 0 as its own. */
+const pressOutside = () => fireEvent.pointerDown(document.body, { clientX: 700, clientY: 500 });
+
 /** A card whose only action has some values, one of them open, or none for "". The core keeps what it is given. */
 async function showValues(
   parameters = [nothing],
@@ -121,7 +124,7 @@ describe("a value that is open", () => {
     becomes(parameterOf("0/p0", { ...more, text: "(Triggering unit)" }));
     await key("Enter");
     await waitFor(() => expect(box()).toBeNull());
-    expect(sent()).toEqual([{ trigger: 2, path: "0/p0", ...more, inside: null }]);
+    expect(sent()).toEqual([{ trigger: 2, path: "0/p0", holder: 900, ...more, inside: null }]);
     word("Triggering unit");
   });
 
@@ -195,6 +198,94 @@ describe("a value that is open", () => {
     expect(box()?.value).toBe("soon");
     await type("3");
     expect(screen.queryByText("Not a number.")).toBeNull();
+  });
+
+  it("goes on saying why after a click elsewhere, as it stays open", async () => {
+    const no = () => refused("badTriggerValue", "Not a number.");
+    await showValues([number], { value: true }, "2.00", { setParameter: no });
+    await type("soon");
+    await pressOutside();
+    await screen.findByText("Not a number.");
+    await aMoment();
+    screen.getByText("Not a number.");
+    expect(box()?.value).toBe("soon");
+  });
+
+  it("has the status bar say why, once another value or another card was pressed", async () => {
+    const no = () => refused("badTriggerValue", "Not a number.");
+    const speed = { ...number, path: "0/p1", name: "Speed", text: "300.00", typed: "300" };
+    const { map } = await showValues([number, speed], { value: true }, "2.00", {
+      setParameter: no,
+    });
+    const said = { text: "Not a number.", warn: true };
+    await type("soon");
+    await fireEvent.click(word("300.00"));
+    await waitFor(() => expect(map.said).toEqual([said]));
+    expect(box()?.getAttribute("aria-label")).toBe("Speed");
+    await type("late");
+    await fireEvent.pointerDown(screen.getByRole("group", { name: "Other" }));
+    await waitFor(() => expect(map.said).toEqual([said, said]));
+    expect(box()).toBeNull();
+    expect(map.asked("setParameter")).toMatchObject([
+      { path: "0/p0", value: "soon" },
+      { path: "0/p1", value: "late" },
+    ]);
+  });
+
+  it("leaves the one open that was opened before the core had answered", async () => {
+    const speed = { ...number, path: "0/p1", name: "Speed", text: "300.00", typed: "300" };
+    let answer = answered();
+    const { map } = await showValues([number, speed], { value: true }, "2.00", {
+      setParameter: () => answer,
+    });
+    await type("5");
+    key("Enter");
+    await fireEvent.click(word("300.00"));
+    await aMoment();
+    expect(box()?.getAttribute("aria-label")).toBe("Speed");
+    answer = refused("badTriggerValue", "Not that.");
+    await type("6");
+    key("Enter");
+    await fireEvent.click(word("2.00"));
+    await waitFor(() => expect(map.said).toEqual([{ text: "Not that.", warn: true }]));
+    expect(box()?.getAttribute("aria-label")).toBe("Number");
+  });
+
+  it("can be an empty text, which is the first for one that holds nothing yet", async () => {
+    const given = { ...units, value: true, lines: true };
+    const { sent } = await showValues([nothing], given);
+    expect(listed()[0]).toBe("<Empty String>");
+    // Going on leaves it as it is.
+    await pressOutside();
+    await waitFor(() => expect(box()).toBeNull());
+    expect(sent()).toEqual([]);
+    await fireEvent.click(word("Unit"));
+    await waitFor(() => expect(lit()).toBe("<Empty String>"));
+    await key("Enter");
+    await waitFor(() => expect(sent()).toMatchObject([{ kind: "value", value: "" }]));
+  });
+
+  it("is made an empty text once its box is emptied, and stays one", async () => {
+    const hello = parameterOf("0/p0", {
+      text: "Hello",
+      kind: "value",
+      value: "Hello",
+      typed: "Hello",
+    });
+    const given = { value: true, lines: true };
+    const page = await showValues([hello], given);
+    expect(listed()).toEqual(["Hello", "<Empty String>"]);
+    await type("");
+    expect(lit()).toBe("<Empty String>");
+    page.becomes({ ...hello, text: "<Empty String>", value: "", typed: "" });
+    await key("Enter");
+    await waitFor(() => expect(page.sent()).toMatchObject([{ kind: "value", value: "" }]));
+    await waitFor(() => expect(box()).toBeNull());
+    await fireEvent.click(word("<Empty String>"));
+    await waitFor(() => expect(listed()).toEqual(["<Empty String>"]));
+    await key("Enter");
+    await waitFor(() => expect(box()).toBeNull());
+    expect(page.sent()).toHaveLength(1);
   });
 
   it("keeps the lines of a text, and has Shift Enter for another", async () => {
@@ -319,6 +410,42 @@ describe("a value made of others", () => {
     await waitFor(() => expect(sent()).toHaveLength(2));
     expect(sent()[1]).toMatchObject({ path: "0/p0/p0", value: "Hero" });
     await waitFor(() => expect(box()).toBeNull());
+  });
+
+  it("asks for what is in it also where an undo took away the one that was open", async () => {
+    const page = await showValues([outer], units, "Player 1 (Red)");
+    page.becomes(nothing);
+    page.map.change();
+    await waitFor(() => expect(box()?.getAttribute("aria-label")).toBe("Unit"));
+    await waitFor(() => expect(listed()).toContain("Hero"));
+    await type("unit of");
+    const type_ = parameterOf("0/p0/p0", { name: "Type", text: "Type" });
+    const level = parameterOf("0/p0/p1", { name: "Level", text: "Level" });
+    const made = functionOf("0/p0", "Unit of", { kind: "call", parameters: [type_, level] });
+    const more = { kind: "function", value: "UnitOf", text: "(Unit of Type)" } as const;
+    page.becomes(parameterOf("0/p0", { ...more, function: made }));
+    await key("Enter");
+    await waitFor(() => expect(page.sent()).toMatchObject([{ path: "0/p0", value: "UnitOf" }]));
+    await waitFor(() => expect(box()?.getAttribute("aria-label")).toBe("Type"));
+    await aMoment();
+    expect(box()?.getAttribute("aria-label")).toBe("Type");
+  });
+
+  it("has what is typed go to the function that was there, whatever took its place", async () => {
+    const page = await showValues([outer], { value: true }, "Player 1 (Red)");
+    await type("7");
+    sendTyped();
+    await waitFor(() =>
+      expect(page.sent()).toMatchObject([{ path: "0/p0/p0", holder: hero.id, value: "7" }]),
+    );
+    // Another function has a box of its own.
+    await type("8");
+    const other = functionOf("0/p0", "Pet of", { kind: "call", parameters: [player] });
+    page.becomes({ ...outer, value: "PetOf", function: other });
+    page.map.change();
+    await waitFor(() => expect(box()?.value).toBe(""));
+    sendTyped();
+    expect(page.sent()).toHaveLength(1);
   });
 
   it("has an array's index as one", async () => {

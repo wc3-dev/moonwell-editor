@@ -3,8 +3,9 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/sv
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
 import { entryOf as objectOf } from "../lists/testing.ts";
+import { itemOf } from "../scripts/testing.ts";
 import { useFolder } from "../settings/testing.ts";
-import { aMoment, cardOf, rowOf, showCards, showPanels } from "./testing.ts";
+import { aMoment, cardOf, catalogOf, items, rowOf, showCards, showPanels } from "./testing.ts";
 
 showPanels();
 afterEach(cleanup);
@@ -25,6 +26,7 @@ describe("a variable", () => {
     size: 1,
     initial: "3",
     initialText: "3",
+    typed: "3",
   };
 
   /** Shows its card and selects it. The core keeps what it is given. */
@@ -35,7 +37,8 @@ describe("a variable", () => {
     const page = await showCards({
       cards: () => answered([cardOf(2, "Start"), { ...card, variable: kept }]),
       setVariable: (given: { variable: Partial<typeof count> }) => {
-        kept = { ...kept, ...given.variable };
+        const { initial = "" } = given.variable;
+        kept = { ...kept, ...given.variable, typed: initial === "RealPi" ? "" : initial };
         return answered();
       },
       ...more,
@@ -113,6 +116,110 @@ describe("a variable", () => {
     expect(box("Name").value).toBe("Score");
   });
 
+  it("says no more why a name was refused once the old one is back", async () => {
+    const { map } = await showVariable(count, {
+      setVariable: () => refused("nameTaken", "Score is taken."),
+    });
+    await type("Name", "Score");
+    await screen.findByText("Score is taken.");
+    await fireEvent.keyDown(box("Name"), { key: "Escape" });
+    expect(box("Name").value).toBe("Count");
+    expect(screen.queryByRole("alert")).toBeNull();
+    // Nor in the status bar.
+    await fireEvent.click(await rowOf("Start"));
+    await aMoment();
+    expect(map.said).toEqual([]);
+  });
+
+  it("has the status bar say why once its boxes are gone, and says it no more when it is back", async () => {
+    const { map } = await showVariable(count, {
+      setVariable: () => refused("nameTaken", "Score is taken."),
+    });
+    const said = { text: "Score is taken.", warn: true };
+    await type("Name", "Score");
+    await screen.findByText("Score is taken.");
+    await fireEvent.click(await rowOf("Start"));
+    await waitFor(() => expect(map.said).toEqual([said]));
+    await fireEvent.click(screen.getByRole("button", { name: /^Integer/ }));
+    await waitFor(() => expect(box("Name").value).toBe("Count"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    // The answer can come after they have gone.
+    await fireEvent.input(box("Name"), { target: { value: "Score" } });
+    await fireEvent.pointerDown(screen.getByRole("group", { name: "Start" }));
+    await waitFor(() => expect(map.said).toEqual([said, said]));
+  });
+
+  it("gets what is typed for it, also when the card of another one is pressed", async () => {
+    const place = { x: 0, y: 0, folded: false };
+    const cardWith = (id: number, name: string) => {
+      const variable = { ...count, id, name };
+      return { id, kind: "variable", name, place, trigger: null, count: 0, variable };
+    };
+    const { map } = await showCards(
+      {
+        cards: () =>
+          answered([cardOf(2, "Start"), cardWith(5, "Variable_001"), cardWith(8, "Beta")]),
+      },
+      { items: [...items, itemOf(8, 1, "variable", "Beta")] },
+    );
+    const card = within(screen.getByRole("group", { name: "Variable_001" }));
+    await fireEvent.click(card.getByRole("button", { name: /^Integer/ }));
+    await waitFor(() => expect(box("Name").value).toBe("Variable_001"));
+    const name = box("Name");
+    await fireEvent.input(name, { target: { value: "Gamma" } });
+    await fireEvent.pointerDown(screen.getByRole("group", { name: "Beta" }));
+    // Chromium does this as the box is taken out of the page; jsdom does not.
+    await fireEvent.blur(name);
+    expect(map.asked("setVariable")).toMatchObject([{ id: 5, variable: { name: "Gamma" } }]);
+  });
+
+  it("has nothing open that a deleted one with its number had", async () => {
+    const { map, command } = await showVariable(count, { addVariable: () => answered(5) });
+    map.change({ items: items.filter(({ id }) => id !== 5) });
+    await waitFor(() =>
+      expect(screen.queryByRole("treeitem", { name: "Variable_001" })).toBeNull(),
+    );
+    map.tree = { ...map.tree, items };
+    await command("newVariable").run();
+    await rowOf("Variable_001");
+    await aMoment();
+    expect(screen.queryByRole("dialog", { name: "Values" })).toBeNull();
+  });
+
+  it("shows the text that it starts with, and not its key in the strings file", async () => {
+    const text = { type: "string", typeTitle: "String", initial: "TRIGSTR_001" };
+    const shown = { initialText: "Player 1", typed: "Player 1" };
+    const { sent } = await showVariable({ ...count, ...text, ...shown });
+    expect(box("Initial value").value).toBe("Player 1");
+    // Another change leaves the key as it is.
+    await type("Name", "Greeting");
+    await waitFor(() => expect(sent()).toMatchObject([{ initial: "TRIGSTR_001" }]));
+    await type("Initial value", "Player 2");
+    await waitFor(() => expect(sent().at(-1)).toMatchObject({ initial: "Player 2" }));
+  });
+
+  it("starts with a named value or a typed one, for a type that has both", async () => {
+    const presets = [{ value: "RealPi", text: "Pi" }];
+    const kind = { value: true, lines: false, object: null };
+    const catalog = catalogOf();
+    catalog.variableTypes.push({ key: "real", title: "Real", presets, ...kind });
+    const real = { type: "real", typeTitle: "Real", initial: "RealPi", initialText: "Pi" };
+    const { sent } = await showVariable(
+      { ...count, ...real, typed: "" },
+      { catalog: () => answered(catalog) },
+    );
+    const initial = box("Initial value");
+    expect([initial.value, initial.placeholder]).toEqual(["", "Pi"]);
+    const preset = () => panel().getByRole("combobox", { name: "Preset" }).textContent?.trim();
+    expect(preset()).toBe("Pi");
+    await type("Initial value", "2.5");
+    await waitFor(() => expect(sent()).toMatchObject([{ initial: "2.5" }]));
+    expect([box("Initial value").value, preset()]).toEqual(["2.5", ""]);
+    await pickOption("Preset", "Pi");
+    await waitFor(() => expect([box("Initial value").value, preset()]).toEqual(["", "Pi"]));
+    await waitFor(() => expect(sent().at(-1)).toMatchObject({ initial: "RealPi" }));
+  });
+
   it("starts with a value by its name for a type that has names, and with none for another type", async () => {
     const { sent } = await showVariable();
     await pickOption("Type", "Player");
@@ -128,7 +235,8 @@ describe("a variable", () => {
 
   it("starts with a text of several lines", async () => {
     const text = { type: "string", typeTitle: "String", initial: "Line one\r\ntwo" };
-    const { sent } = await showVariable({ ...count, ...text });
+    const typed = text.initial;
+    const { sent } = await showVariable({ ...count, ...text, typed });
     expect(box("Initial value").value).toBe("Line one\ntwo");
     await type("Initial value", "One\ntwo");
     await waitFor(() => expect(sent()).toMatchObject([{ initial: "One\ntwo" }]));
@@ -156,6 +264,21 @@ describe("a variable", () => {
       await fireEvent.click(asks.getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(question()).toBeNull());
       expect([type(), sent()]).toEqual(["Integer", []]);
+    });
+
+    it("asks also right after a change that is refused", async () => {
+      type Given = { variable: { name: string } };
+      const taken = ({ variable }: Given) => variable.name === "Score";
+      const no = () => refused("nameTaken", "Score is taken.");
+      const { sent } = await showVariable(count, {
+        setVariable: (given: Given) => (taken(given) ? no() : answered()),
+        emptiedBySetVariable: (given: Given) => (taken(given) ? no() : answered(["Start"])),
+      });
+      await fireEvent.input(box("Name"), { target: { value: "Score" } });
+      fireEvent.blur(box("Name"));
+      fireEvent.click(panel().getByRole("checkbox", { name: "Array" }));
+      await dialog();
+      expect(sent()).toHaveLength(1);
     });
 
     it("has the other type once the user says so", async () => {
@@ -279,6 +402,7 @@ describe("a variable", () => {
       typeTitle: "Unit-Type",
       initial: "hpea",
       initialText: "Peasant",
+      typed: "hpea",
     };
     const { sent } = await showVariable(
       { ...count, ...kind },

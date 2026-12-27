@@ -5,7 +5,7 @@ import type {
   ParameterChoices,
   ParameterView,
 } from "../bridge/index.ts";
-import { calculate, pointed, type TextKey } from "../controls/index.ts";
+import { calculate, pointed, type TextKey, t } from "../controls/index.ts";
 import { fullName, iconPath, type Listed } from "../lists/index.ts";
 
 /** Where in the list something is; each has a heading. */
@@ -183,6 +183,14 @@ export const offerOfObject = ({ entry }: Listed): Offer => ({
   value: typedValue(entry.id),
 });
 
+/** A text that is empty on purpose: one that holds nothing yet keeps the triggers out of the script. */
+const emptyText: Offer = {
+  key: "typed",
+  group: "typed",
+  text: t("triggers.value.emptyText"),
+  value: typedValue(""),
+};
+
 /** The offers that show, and how many more there are of a group than do. */
 export type Offers = { offers: Offer[]; more: Partial<Record<OfferGroup, number>> };
 
@@ -190,16 +198,18 @@ export type Offers = { offers: Offer[]; more: Partial<Record<OfferGroup, number>
  * What the list has for a text. Without one it is everything by its group, the value as it is first, so that Enter changes nothing. For
  * a text it is what matches, the best first.
  * @param objects Those that the text finds.
+ * @param touched Whether the user typed in the box, which is empty on purpose then.
  */
 export function offersOf(
   held: ParameterView,
   choices: ParameterChoices,
   text: string,
   objects: readonly Listed[],
+  touched = false,
 ): Offers {
   const known = knownOf(choices);
   const wanted = wordsOf(text);
-  if (text.trim() === "") return browsed(held, choices, known);
+  if (text.trim() === "") return browsed(held, choices, known, touched);
 
   const value = typedIn(choices, text, held.typed);
   const typed: Offer[] =
@@ -223,12 +233,16 @@ export function offersOf(
 
 function browsed(
   held: ParameterView,
-  { ready }: ParameterChoices,
+  { ready, lines }: ParameterChoices,
   known: readonly Known[],
+  touched: boolean,
 ): Offers {
   const more: Offers["more"] = {};
   const now: Offer[] =
     held.kind === "none" ? [] : [{ key: "now", group: "now", text: bare(held.text), value: null }];
+  const isText = held.kind === "value";
+  const empty = lines && !(isText && held.typed === "") ? [emptyText] : [];
+  const first = isText && touched ? [...empty, ...now] : [...now, ...empty];
   const groups: OfferGroup[] = [
     "ready",
     "preset",
@@ -244,7 +258,7 @@ function browsed(
     if (all.length > mostOfGroup) more[group] = all.length - mostOfGroup;
     return all.slice(0, mostOfGroup);
   });
-  return { offers: [...now, ...offers], more };
+  return { offers: [...first, ...offers], more };
 
   // What is seldom meant has to be asked for.
   function isRare({ key }: Known): boolean {

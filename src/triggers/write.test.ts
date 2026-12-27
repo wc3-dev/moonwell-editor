@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { FunctionView, Meaning } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import type { Answers } from "../scripts/testing.ts";
+import type { TriggerEditor } from "./editor.svelte.ts";
 import {
   aMoment,
   blockOf,
@@ -157,6 +158,42 @@ describe("a line that is written", () => {
     await fireEvent.click(await option("Kill Unit"));
     const place = { parent: "0", branch: 1 };
     await waitFor(() => expect(map.asked("addFunction")).toMatchObject([{ place }]));
+  });
+
+  it("opens the block that it goes into, and those around it, when they were closed", async () => {
+    const inner = functionOf("0/c0", "Inner", { blocks: [blockOf(1, "Inner - Actions", [])] });
+    const outer = functionOf("0", "Outer", { blocks: [blockOf(1, "Outer - Actions", [inner])] });
+    const { subject } = await showLines([outer]);
+    const title = (name: string) => screen.getByRole("button", { name });
+    await fireEvent.click(title("Inner - Actions"));
+    const card = within(screen.getByRole("group", { name: "Inner" }));
+    await fireEvent.click(card.getByRole("button", { name: "New Action" }));
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    expect(title("Inner - Actions").ariaExpanded).toBe("true");
+    await key("Escape");
+    await waitFor(() => expect(box()).toBeNull());
+
+    // Also when the closed one is around it, as for a line under one that is lit.
+    const { editor } = subject.page.stage.props as { editor: TriggerEditor };
+    editor.toggleBlock(outer, blockOf(1, "", []));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Inner" })).toBeNull());
+    editor.functions.askUnder(2, inner);
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    screen.getByRole("group", { name: "Inner" });
+  });
+
+  it("has the first in view that Enter takes, wherever the list was scrolled to", async () => {
+    await showLines([], [meaningOf("AddGold")]);
+    await add();
+    await waitFor(() => expect(listed()).toHaveLength(2));
+    const list = () => screen.getByRole("listbox");
+    list().scrollTop = 300;
+    await fireEvent.click(screen.getByRole("button", { name: "General" }));
+    expect(list().scrollTop).toBe(0);
+    list().scrollTop = 300;
+    await type("gold");
+    await option("AddGold");
+    expect(list().scrollTop).toBe(0);
   });
 
   it("goes on in the first empty block of what it became", async () => {
