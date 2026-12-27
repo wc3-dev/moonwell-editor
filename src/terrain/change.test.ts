@@ -180,7 +180,7 @@ describe("what a type keeps its things to", () => {
   });
 
   it("is a size, as it is drawn", () => {
-    const scales = { least: 0.8, most: 1.2, own: 2 };
+    const scales = { least: 0.8, most: 1.2, own: 2, classic: 2 };
     const lilypad = {
       scaleX: 2.4,
       scaleY: 2.4,
