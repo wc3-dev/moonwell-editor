@@ -10,16 +10,20 @@ part("terminal")
   .then((found) => (shells = found))
   .catch(() => {});
 
-const chosen = $derived(shells.find(({ id }) => id === settings.terminalShell) ?? shells[0]);
+const { terminalShell } = $derived(settings);
+const found = $derived(shells.find(({ id }) => id === terminalShell));
+// The one that a terminal runs, also in the place of one that is not on the computer any more.
+const runs = $derived(found ?? shells[0]);
 </script>
 
-{#if chosen}
+{#if runs}
   <Heading text={t("terminal.label")} />
   <div class="w-72">
     <Select
       label={t("terminal.label")}
       options={shells.map(({ id, name }) => ({ value: id, label: name }))}
-      value={chosen.id}
+      value={terminalShell && !found ? "" : runs.id}
+      missing={runs.name}
       onpick={(id) => (settings.terminalShell = id)}
     />
   </div>

@@ -63,6 +63,12 @@ export function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+/** A colour where it reads on another one, with a contrast of 3, else black or white, whichever reads better. */
+export function legible(color: string, on: string): string {
+  if (contrast(color, on) >= 3) return color;
+  return contrast("#000000", on) > contrast("#ffffff", on) ? "#000000" : "#ffffff";
+}
+
 /** A colour moved toward `toward` until it reads `ratio` against `on`. */
 export function readable(color: string, on: string, toward: string, ratio: number): string {
   for (let step = 0; step < 10; step++) {

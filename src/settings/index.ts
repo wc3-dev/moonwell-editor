@@ -13,6 +13,7 @@ export type { Problem } from "./jsonc.ts";
 export { type ListChange, remember, remembered, rememberInList } from "./memory.svelte.ts";
 export { cameraControls, graphicsModes, settings, settingsProblems } from "./settings.svelte.ts";
 export { startSettings } from "./start.ts";
+export { legible } from "./themes/color.ts";
 export type { Theme } from "./themes/format.ts";
 export { putOn, themeVariables } from "./themes/page.ts";
 export {

@@ -8,15 +8,7 @@ import { currentCodeTheme, currentTheme, putOnCode, settings } from "../settings
 import About from "./About.svelte";
 import AlphaNotice from "./AlphaNotice.svelte";
 import { wear } from "./appearance.ts";
-import {
-  hasTextToCopy,
-  inPopup,
-  isOwn,
-  isTextBox,
-  keysOfPress,
-  leftKeys,
-  typingIn,
-} from "./keys.ts";
+import { hasTextToCopy, inPopup, isOwn, keysOfPress, leftKeys, typingIn } from "./keys.ts";
 import { LastTyped } from "./lastTyped.ts";
 import NewMap from "./NewMap.svelte";
 import Palette from "./Palette.svelte";
@@ -120,7 +112,8 @@ function onmouseup(event: MouseEvent): void {
   }}
   onbeforeunload={sendTyped}
   oncontextmenu={(event) => {
-    if (!isTextBox(event.target)) event.preventDefault();
+    // An editor of code and a terminal have a text box of their own for it, which a terminal puts under the pointer only now.
+    if (!typingIn(event.target)) event.preventDefault();
   }}
 />
 

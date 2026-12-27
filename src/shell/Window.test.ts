@@ -13,7 +13,7 @@ import {
   typing,
   view,
 } from "../controls/index.ts";
-import { settings } from "../settings/index.ts";
+import { remembered, settings } from "../settings/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 import { aSubject, changed, command, game, press, showWindow, stateOf } from "./testing.ts";
 
@@ -82,6 +82,18 @@ describe("the window", () => {
     flushSync();
     await waitFor(() => expect(keyword()).toBe("#81a1c1"));
   });
+});
+
+it("leaves the browser's menu to a box and to all of a terminal, and has none elsewhere", async () => {
+  await showWindow();
+  const terminal = document.body.appendChild(document.createElement("div"));
+  terminal.dataset.leavesKeys = "terminal";
+  const text = terminal.appendChild(document.createElement("span"));
+  const box = document.body.appendChild(document.createElement("input"));
+  const comes = [text, terminal, box, document.body].map((at) => fireEvent.contextMenu(at));
+  expect(await Promise.all(comes)).toEqual([true, true, true, false]);
+  terminal.remove();
+  box.remove();
 });
 
 describe("a key", () => {
@@ -825,8 +837,15 @@ describe("the areas", () => {
     expect(shown()).toEqual(["Brushes", "Units"]);
     await press("j", { ctrlKey: true });
     expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
-    const kept = { showTerrain: { sizes: {}, folded: ["inspector"] } };
-    expect(asked("settings.keep").at(-1)).toEqual({ key: "areas", value: kept });
+    const kept = { showTerrain: { folded: ["inspector"] } };
+    expect(remembered("areas")).toEqual(kept);
+    // Only what changed goes to the file, where another window may have changed the rest.
+    const place = { key: "areas", within: ["showTerrain", "folded"] };
+    expect(asked("settings.keepInList")).toEqual([
+      { ...place, add: "shelf" },
+      { ...place, add: "inspector" },
+      { ...place, remove: "shelf" },
+    ]);
     cleanup();
     await withMap({}, folder({ areas: kept }), twoPages());
     expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
@@ -891,8 +910,8 @@ describe("the areas", () => {
     expect(keptAreas()).toEqual([]);
     await fireEvent.pointerUp(edge, at(320));
     await fireEvent.pointerMove(edge, at(400));
-    const kept = { showTerrain: { sizes: { contents: 320 }, folded: [] } };
-    expect(keptAreas()).toEqual([{ key: "areas", value: kept }]);
+    const within = ["showTerrain", "sizes", "contents"];
+    expect(keptAreas()).toEqual([{ key: "areas", within, value: 320 }]);
     await fireEvent.dblClick(edge);
     expect(shell.areas.size("contents")).toBe(270);
   });

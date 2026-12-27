@@ -1,8 +1,9 @@
 /**
  * What a theme leaves out is worked out from what it sets (mdlsvensson, 2026-11-02). A colour the theme sets is used as
- * written; one that is worked out is moved toward the normal text until it reads on its background.
+ * written; one that is worked out is moved toward the normal text until it reads on its background. The terminal can have another
+ * background than the page, and text of its own then.
  */
-import { clampLightness, mix, mixOklab, readable } from "./color.ts";
+import { clampLightness, legible, mix, mixOklab, readable } from "./color.ts";
 import type { ColorKey, Colors, ThemeType } from "./format.ts";
 
 // What VS Code's terminal shows for a colour a theme leaves out, which the kinds of object take.
@@ -41,8 +42,10 @@ export function fillColors(type: ThemeType, set: Partial<Colors>): Colors {
   const reads = (color: string, on: string, ratio: number) =>
     readable(color, on, c("text.normal"), ratio);
   const onPanel = (color: string, ratio: number) => reads(color, c("background.panel"), ratio);
-  const onTerminal = (color: string) => reads(color, c("terminal.background"), 3);
-  const brighter = (color: string) => onTerminal(mix(color, c("text.normal"), 0.2));
+  const terminalText = () => legible(c("terminal.foreground"), c("terminal.background"));
+  const onTerminal = (color: string) =>
+    readable(color, c("terminal.background"), terminalText(), 3);
+  const brighter = (color: string) => onTerminal(mix(color, terminalText(), 0.2));
 
   // In the order of `colorKeys`, which the colours come back in.
   const rules: Record<ColorKey, () => string> = {
@@ -88,8 +91,8 @@ export function fillColors(type: ThemeType, set: Partial<Colors>): Colors {
     "kind.upgrade": () => onPanel(kinds.upgrade, 3),
 
     "terminal.background": () => c("background.panel"),
-    "terminal.foreground": () => c("text.normal"),
-    "terminal.cursor": () => c("text.normal"),
+    "terminal.foreground": () => legible(c("text.normal"), c("terminal.background")),
+    "terminal.cursor": () => onTerminal(c("text.normal")),
     "terminal.selection": () => c("background.selection"),
     "terminal.black": () => c("background.base"),
     "terminal.red": () => onTerminal(c("state.warning")),
@@ -106,7 +109,7 @@ export function fillColors(type: ThemeType, set: Partial<Colors>): Colors {
     "terminal.brightBlue": () => brighter(c("terminal.blue")),
     "terminal.brightMagenta": () => brighter(c("terminal.magenta")),
     "terminal.brightCyan": () => brighter(c("terminal.cyan")),
-    "terminal.brightWhite": () => c("text.normal"),
+    "terminal.brightWhite": () => onTerminal(c("text.normal")),
   };
 
   return Object.fromEntries(
