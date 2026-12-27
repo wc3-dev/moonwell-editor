@@ -265,7 +265,7 @@ one. It draws with the same `ModelLayer`, so a model looks as it does on the map
 
 `ModelPictures` (`mapView/modelPictures.ts`) draws small pictures of models the same way, one after another on one canvas, for
 the lists of doodads and destructables, which have no icons in the game's data. `TypePictures` (`terrain/typePictures.svelte.ts`)
-asks for those in view and keeps them.
+asks for those in view and keeps them as long as they are right (`TypePictures.rightFor`): what shows one asks again once they are not.
 
 The effects of Reforged and Definitive Edition (fires, runes, glows) are files of another program, PopcornFX, whose format
 is closed. `model/effectParts.ts` describes those most used anew, as particles fitted to pictures of Definitive Edition, by the
@@ -324,7 +324,9 @@ The browser's performance timeline has how long it took: `map ground` until the 
 thing (`Kit` is what they share):
 
 - **`DrawnMap` keeps the view in step with the core.** It asks for the whole map once, and after an edit, an undo or a redo for
-  what has changed since. It asks for one thing at a time, so edits that come faster than they are drawn are drawn together.
+  what has changed since. After an import it asks for the scene again, as only the core knows what it was made of, and in Classic after
+  an edit of the objects too, whose shadows are in the ground; the view keeps what it has loaded, unless it shows a file that changed.
+  It asks for one thing at a time, so edits that come faster than they are drawn are drawn together.
   `caughtUp` ends once the last one shows.
 - **What the user works with** knows nothing of the mouse: the tools and how each is set (`Tools`), what is chosen (`Chosen`),
   what is being pasted (`Clip`), and what the map has to offer them (`Offers`). What does not show is not chosen, nor found by the
@@ -386,7 +388,9 @@ thing (`Kit` is what they share):
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
   it was hidden (`TerrainEditor.showKinds`), as when something of it is placed or pasted. While another page has the user point at something, that page gets it.
-- **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before a save.
+- **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before the map is saved or
+  played. It waits until all of the map has loaded (`MapView.allLoaded`), a save no longer than a few seconds: without a picture then,
+  the core has the next save ask for one.
 - **The map's item tables and random groups** (`Tables`) are in the contents too, where new ones are made, and their values in the
   inspector. They are on no place of the map, so they are only chosen while nothing on it is.
 - **The map's lights** are the Light tool's (`light/`). What it works on is no place of the map but an hour, so its lines are on the
