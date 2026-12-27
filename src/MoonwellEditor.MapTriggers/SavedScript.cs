@@ -106,10 +106,11 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
         _behind = _left;
     }
 
-    // The files of the map's sounds that a save puts, by whatever names.
+    // The files of the map's sounds that a save puts, by whatever names: each by the one that a sound has for it, though it may be for one
+    // graphics mode or language.
     private static IEnumerable<string> SoundsIn(SaveFiles save)
     {
-        var others = save.Written.Except(PlacedScript.SourceFiles).ToList();
+        var others = save.Written.Except(PlacedScript.SourceFiles).Select(path => ImportPath.Of(path).Name).ToList();
         var named = others.TrueForAll(SoundFile.IsNamedSo) ? null : PlacedScript.SoundFiles(save.Read);
         return others.Where(name => SoundFile.IsNamedSo(name) || named!.Contains(name));
     }
@@ -178,7 +179,9 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
         // Triggers that make what the script has were changed back.
         code = code != null && code.Hash() == had?.Known.Code ? null : code;
         var objects = new ScriptObjects(
-            map.Part<ObjectsPart>(), sounds, path => save.Changed(path) ? save.Read(path) : map.Store.ReadImport(path));
+            map.Part<ObjectsPart>(),
+            sounds,
+            new MapSoundFiles(path => save.Changed(path) ? save.Read(path) : map.Store.ReadImport(path), map.ImportsWith));
         var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, sounds, before) : objects;
         var change = PlacedScript.Write(
             text,

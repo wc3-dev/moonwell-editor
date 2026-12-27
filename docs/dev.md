@@ -463,8 +463,10 @@ happens when the first sound is asked for, once for each game folder.
   Editor's 4 seconds.
 - **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
   without its extension, and what a file is comes from its first bytes.
-- **A map's file comes before the game's of the same path,** and there the extension does not count either (`GameSounds.InMap`), as
+- **A map's file comes before the game's of the same path,** and there the extension does not count either (`MapSoundFiles`), as
   seen in the game (3.0.1). So any of the four kinds can take the place of a sound, under the name that it has.
+- **A sound names its file without the folder** that a file for one graphics mode, for teenagers or for a language is in. Of several
+  the editor plays and measures Definitive Edition's first, then the one for all, and then any other.
 - **Music of the game's is in the script by its row's name,** not by its path. So a piece that follows a map's file to another path is no
   longer the game's (`OwnSound.At`).
 - **The triggers follow another name**, as with a region. `triggers.uses` tells which triggers and scripts name some things, by the

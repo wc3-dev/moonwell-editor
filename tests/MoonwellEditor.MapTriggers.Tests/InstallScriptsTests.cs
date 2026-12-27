@@ -81,7 +81,7 @@ public sealed class InstallScriptsTests(ITestOutputHelper output)
             }
 
             var map = new OpenMap(store, opened => [new ObjectsPart(opened, TestGame.Install), opened.Strings]);
-            var sources = new ScriptObjects(map.Part<ObjectsPart>(), sounds, store.ReadImport).With(store.Read);
+            var sources = new ScriptObjects(map.Part<ObjectsPart>(), sounds, new MapSoundFiles(store.ReadImport, _ => [])).With(store.Read);
             foreach (var part in PlacedPart.All)
             {
                 string? difference;

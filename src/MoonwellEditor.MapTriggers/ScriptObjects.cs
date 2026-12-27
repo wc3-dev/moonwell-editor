@@ -10,8 +10,8 @@ namespace MoonwellEditor.MapTriggers;
 /// <summary>What a map's script takes from its objects, each looked up once, and from sounds.</summary>
 /// <param name="objects">The objects.</param>
 /// <param name="sounds">The game's sounds.</param>
-/// <param name="import">Gives a sound's file that the map has, by its path; null for none.</param>
-internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, Func<string, byte[]?> import)
+/// <param name="files">The sound files that the map has.</param>
+internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, MapSoundFiles files)
 {
     private readonly Dictionary<(ObjectKind Kind, string Id), Dictionary<string, string?>?> _values = [];
 
@@ -23,7 +23,7 @@ internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, Func
     public static ScriptObjects Before(OpenMap map, GameData game, GameSounds sounds, Func<string, byte[]?> read)
     {
         var before = new OpenMap(new MapBefore(map.Store, read), opened => [new ObjectsPart(opened, game), opened.Strings]);
-        return new ScriptObjects(before.Part<ObjectsPart>(), sounds, map.Store.ReadImport);
+        return new ScriptObjects(before.Part<ObjectsPart>(), sounds, new MapSoundFiles(map.Store.ReadImport, map.ImportsWith));
     }
 
     /// <summary>The script's sources: some map files with these objects.</summary>
@@ -35,7 +35,7 @@ internal sealed class ScriptObjects(ObjectsPart objects, GameSounds sounds, Func
         BaseOf = BaseOf,
         // Without the tables every sound would lose the game's values.
         SoundLabel = name => sounds.HasLabels ? sounds.Label(name) : throw new InvalidDataException(Texts.Get("script.noSoundTables")),
-        SoundLength = path => sounds.FileOf(path, import).Milliseconds,
+        SoundLength = path => sounds.FileOf(path, files).Milliseconds,
     };
 
     private string? BaseOf(string ability) => objects.BaseOf(ObjectKind.Ability, ability) is var standard && standard != ability ? standard : null;

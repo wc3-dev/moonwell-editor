@@ -92,31 +92,10 @@ public sealed class GameSounds(IGameFiles game)
     /// Edition, by which World Editor measures them. An older map can have another extension than the game's file has now.
     /// </summary>
     /// <param name="path">The path, with either slash.</param>
-    /// <param name="map">Gives a file of the map, by its path with backslashes; null for none.</param>
-    public SoundFile FileOf(string path, Func<string, byte[]?> map) =>
-        SoundFile.Read(InMap(path, map)?.Bytes
+    /// <param name="map">The sound files that the map has.</param>
+    public SoundFile FileOf(string path, MapSoundFiles map) =>
+        SoundFile.Read(map.Find(path)?.Bytes
             ?? (Find(path) is { } sound ? game.File(path, GraphicsMode.De) ?? game.File(sound.Path, GraphicsMode.De) : null));
-
-    /// <summary>
-    /// The file of a map that the game plays for a path; null when the map has none. The extension does not count here either, as seen
-    /// in the game (3.0.1), and a map's file comes before the game's own.
-    /// </summary>
-    /// <param name="path">The path, with either slash.</param>
-    /// <param name="map">Gives a file of the map, by its path with backslashes; null for none.</param>
-    /// <returns>Its path, with backslashes, and what is in it.</returns>
-    public static (string Path, byte[] Bytes)? InMap(string path, Func<string, byte[]?> map)
-    {
-        var plain = PlainOf(path);
-        foreach (var each in SoundFile.Extensions.Select(extension => plain + extension).Prepend(path).Select(each => each.Replace('/', '\\')))
-        {
-            if (map(each) is { } bytes)
-            {
-                return (each, bytes);
-            }
-        }
-
-        return null;
-    }
 
     /// <summary>A path without its extension, with one kind of slash, to compare.</summary>
     public static string PlainOf(string path)

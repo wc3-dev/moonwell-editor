@@ -1680,7 +1680,7 @@ export type FileUse = {
   field: string;
   /** An object's kind. */
   kind: Kind | null;
-  /** An object's id, or the number of a trigger or a variable. */
+  /** An object's id, or the number of a trigger, a variable or a sound. */
   id: string | null;
   /** Whether what names the file follows it to another path (IMapPart.FollowFiles). A text that the user wrote, and a file that no part edits, stay as they are. */
   follows: boolean;

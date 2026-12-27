@@ -1,7 +1,6 @@
 using System.Text.RegularExpressions;
-using MoonwellEditor.Files;
 
-namespace MoonwellEditor.Imports;
+namespace MoonwellEditor.Files;
 
 /// <summary>The graphics modes the game shows an imported file in.</summary>
 public enum ImportMode

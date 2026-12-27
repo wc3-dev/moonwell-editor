@@ -104,7 +104,7 @@ public static class FilePaths
 
     /// <summary>
     /// The paths that a sound's path stands for, the first one first: itself, then those of the kinds of sound, as the game takes them
-    /// (<see cref="GameSounds.InMap"/>).
+    /// (<see cref="MapSoundFiles.Find"/>).
     /// </summary>
     public static IEnumerable<string> OfSound(string path) =>
         SoundFile.Extensions.Select(extension => Path.ChangeExtension(path, extension)).Prepend(path);

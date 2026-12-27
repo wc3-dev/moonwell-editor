@@ -87,6 +87,49 @@ public sealed class SoundsTests
         }
     }
 
+    [Theory]
+    [InlineData("any", "deDE")]
+    [InlineData("hd", "")]
+    [InlineData("de", "")]
+    public async Task A_sound_keeps_its_file_when_that_becomes_one_for_a_language_or_a_graphics_mode(string mode, string locale)
+    {
+        using var map = await WithTone();
+        await map.Page.Ask("sounds.add", new { paths = new[] { Tone }, music = false });
+        await map.Save();
+        await map.Page.Ask("imports.move", new { files = new[] { new { path = Tone.Replace('/', '\\'), mode, locale } } });
+
+        await map.Save();
+        Assert.Contains("SetSoundDuration(gg_snd_testtone, 1000)", map.Script);
+        Assert.Contains("CreateSound(\"war3mapImported/testtone.wav\"", map.Script);
+        await map.Page.Ask("sounds.add", new { paths = new[] { Tone }, music = false });
+        await map.Save();
+        Assert.Contains("SetSoundDuration(gg_snd_testtone01, 1000)", map.Script);
+
+        // The Files page finds the sounds, and they follow the file.
+        var path = (await map.Page.Ask("sounds.file", new { path = Tone })).GetProperty("path").GetString()!;
+        Assert.EndsWith(@".w3mod\war3mapImported\testtone.wav", path);
+        var uses = (await map.Page.Ask("imports.uses", new { paths = new[] { path } }))[0].GetProperty("uses").EnumerateArray();
+        Assert.Equal(["sound 1", "sound 2"], uses.Select(use => $"{use.GetProperty("user").GetString()} {use.GetProperty("id").GetString()}"));
+        await map.Page.Ask("imports.move", new { files = new[] { new { path, name = @"war3mapImported\horn.wav" } } });
+        var sounds = (await map.Page.Ask("sounds.list")).GetProperty("sounds").EnumerateArray();
+        Assert.All(sounds, sound => Assert.Equal("war3mapImported/horn.wav", sound.GetProperty("path").GetString()));
+    }
+
+    [Fact]
+    public async Task Another_file_for_the_only_language_that_a_sound_has_one_for_has_its_length_in_the_script()
+    {
+        using var map = await WithTone();
+        await map.Page.Ask("sounds.add", new { paths = new[] { Tone }, music = false });
+        await map.Page.Ask("imports.move", new { files = new[] { new { path = Tone.Replace('/', '\\'), locale = "deDE" } } });
+        await map.Save();
+
+        var upload = (await map.Page.Ask("imports.upload", new { bytes = Convert.ToBase64String(SoundBytes.Wav(2000)) })).GetInt32();
+        const string path = @"_Locales\deDE.w3mod\war3mapImported\testtone.wav";
+        await map.Page.Ask("imports.add", new { files = new[] { new { path, upload } }, replace = true });
+        await map.Save();
+        Assert.Contains("SetSoundDuration(gg_snd_testtone, 2000)", map.Script);
+    }
+
     private static async Task<string> SoundOfCamp(ScriptedMap map) =>
         (await map.Page.Ask("terrain.scene", new { mode = "sd" })).GetProperty("regions").EnumerateArray()
             .Single(region => region.GetProperty("name").GetString() == "Camp").GetProperty("sound").GetString()!;
