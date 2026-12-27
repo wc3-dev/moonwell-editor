@@ -1,7 +1,8 @@
 <script lang="ts">
 /**
  * A small dialog over the page: a title bar with a close button, its text and its buttons, on Bits UI's dialog (mdlsvensson,
- * 2026-10-28). The close button, Esc or a click on the veil cancels; the first input, else the first button, gets the
+ * 2026-10-28). It scrolls when it is taller than the window, between its title and its buttons. The window's own buttons are over the
+ * veil and work as ever. The close button, Esc or a click on the veil cancels; the first input, else the first button, gets the
  * focus when it opens, Tab stays inside it, and the focus goes back where it was when it closes. It stays open until
  * the page takes it away: a cancel the page does not act on (the settings' Esc while a hotkey is being pressed) leaves
  * it there, where Bits UI had closed it on its own and the page, still thinking it open, could not open it again (mdlsvensson,
@@ -19,11 +20,11 @@ type Props = {
   children: Snippet;
   /** What stands at the bottom right; a dialog that only closes has none (mdlsvensson, 2026-11-02). */
   actions?: Snippet;
-  /** A wider dialog that scrolls when it is taller than the window (the settings). */
+  /** A wider dialog (the settings). */
   wide?: boolean;
   /** A short text beside the title, in the ids' type (an object's id). */
   note?: string;
-  /** A large dialog that scrolls when it is taller than the window (the tooltip editor). */
+  /** A large dialog (the tooltip editor). */
   large?: boolean;
   /** An icon before the title (the alpha notice's warning). */
   icon?: Component<{ size?: number; class?: string }>;
@@ -54,6 +55,11 @@ function onOpenChange(next: boolean): void {
   oncancel();
 }
 
+function onInteractOutside(event: PointerEvent): void {
+  const { target } = event;
+  if (target instanceof Element && target.closest("[data-window-buttons]")) event.preventDefault();
+}
+
 // The first input (its text selected), else the button marked primary, else the first button; or the dialog itself.
 function focusFirst(event: Event): void {
   event.preventDefault();
@@ -78,11 +84,12 @@ function focusFirst(event: Event): void {
       bind:ref={box}
       tabindex={-1}
       onOpenAutoFocus={focusFirst}
-      class="fixed left-1/2 z-30 -translate-x-1/2 {large
-        ? 'top-[60px] max-h-[calc(100%-90px)] w-[760px] overflow-auto'
+      {onInteractOutside}
+      class="fixed left-1/2 z-30 -translate-x-1/2 scroll-py-10 overflow-auto {large
+        ? 'top-[60px] max-h-[calc(100%-90px)] w-[760px]'
         : wide
-          ? 'top-[60px] max-h-[calc(100%-90px)] w-[620px] overflow-auto'
-          : 'top-[120px] w-[460px]'} max-w-[calc(100%-32px)] rounded-ui border border-line bg-panel px-2.5 pb-2.5 outline-none"
+          ? 'top-[60px] max-h-[calc(100%-90px)] w-[620px]'
+          : 'top-[120px] max-h-[calc(100%-150px)] w-[460px]'} max-w-[calc(100%-32px)] rounded-ui border border-line bg-panel px-2.5 outline-none"
     >
       <div class="sticky top-0 z-10 -mx-2.5 mb-2 flex bg-raised">
         <Dialog.Title
@@ -104,9 +111,11 @@ function focusFirst(event: Event): void {
           <X size={15} strokeWidth={1.5} />
         </button>
       </div>
-      <div class="text-soft">{@render children()}</div>
+      <div class="text-soft {actions ? '' : 'pb-2.5'}">{@render children()}</div>
       {#if actions}
-        <div class="mt-2.5 flex justify-end gap-1.5">{@render actions()}</div>
+        <div class="sticky bottom-0 z-10 -mx-2.5 flex justify-end gap-1.5 bg-panel p-2.5">
+          {@render actions()}
+        </div>
       {/if}
     </Dialog.Content>
   </Dialog.Portal>

@@ -41,6 +41,8 @@ let paths = $state.raw<{ map: string[]; game: string[] } | null>(null);
 let problem = $state("");
 /** The model last under the mouse, which stays in the preview when the mouse leaves the list (mdlsvensson, 2026-10-29). */
 let pointed = $state<string | null>(null);
+/** In a low window the list is as high as there is room under the box to search in. */
+const listHeight = "max-h-[min(300px,calc(var(--panel-room)_-_52px))]";
 
 const isIcon = $derived(kind === "icon");
 const values = $derived(
@@ -138,7 +140,7 @@ function pick(path: string): void {
       {/if}
 
       {#if isIcon}
-        <div class="flex max-h-[300px] flex-col gap-2 overflow-auto pr-1" role="listbox" aria-label={name}>
+        <div class="flex {listHeight} flex-col gap-2 overflow-auto pr-1" role="listbox" aria-label={name}>
           {#each groups as group (group.name)}
             <div role="group" aria-label={group.name}>
               {@render heading(group.name)}
@@ -165,7 +167,7 @@ function pick(path: string): void {
       {:else}
         <div class="flex gap-2">
           <div
-            class="flex max-h-[300px] min-w-0 flex-1 flex-col gap-2 overflow-auto pr-1"
+            class="flex {listHeight} min-w-0 flex-1 flex-col gap-2 overflow-auto pr-1"
             role="listbox"
             aria-label={name}
           >

@@ -53,3 +53,27 @@ it.each([true, false])("opens a list that has one value under two headings", asy
   await fireEvent.pointerUp(screen.getByRole("option", { name: "Gate" }));
   expect(onpick.mock.calls).toEqual([["ShadowGate"]]);
 });
+
+it("picks nothing by the name of a key", async () => {
+  const onpick = vi.fn();
+  const options = ["Flesh", "Metal", "Wood"].map((label) => ({ value: label, label }));
+  render(Select, { label: "Armor Type", options, value: "Wood", onpick });
+  // The Windows key.
+  await fireEvent.keyDown(screen.getByRole("combobox"), { key: "Meta", metaKey: true });
+  await fireEvent.keyDown(screen.getByRole("combobox"), { key: "f" });
+  expect(onpick).not.toHaveBeenCalled();
+});
+
+it("takes the Enter that opened it for one press while it is held", async () => {
+  render(Select, {
+    label: "Tile",
+    options: [{ value: "a", label: "Dirt" }],
+    value: "",
+    onpick: vi.fn(),
+  });
+  const button = screen.getByRole("combobox");
+  await fireEvent.keyDown(button, { key: "Enter" });
+  await screen.findByRole("option", { name: "Dirt" });
+  await fireEvent.keyDown(button, { key: "Enter", repeat: true });
+  expect(button.ariaExpanded).toBe("true");
+});

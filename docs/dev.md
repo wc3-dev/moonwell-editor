@@ -80,7 +80,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   do it says so in its `Subject`; the types stand with the controls, so neither imports the other.
 - **A place** is something the user looks at, such as an object. The subject hands it to `Shell.visit`, and back and forward go
   there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`). A kind of
-  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not.
+  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not. From a
+  page that has no places, such as the terrain's, back goes to the last place that was shown.
 - **What the user opened, closed or scrolled on a page** is kept in its editor, where it is to stay: the page's own parts go as soon as
   another page shows or their area is folded.
 - **A page that has nothing to show** says why (`Page.empty`), and its button in the top bar is off.
@@ -91,6 +92,7 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **What a save warns of stays** (`Session.warnings`), such as that the map's script is not up to date: whole in the console, and
   as a number in the status bar until a save has nothing to warn of. A map that is saved to be left stays open then, or
   nobody would read it. A message (`say`) is gone after a moment, so nothing that the user has to act on goes there.
+- **Home and End** go to the first and the last row of a list or a tree, on every page.
 - **A key with Alt or Ctrl** is no key of a list or a tree: Alt and Left go back. Bits UI's radio groups take the arrows whatever is
   held, so those have `passOn`.
 - **What takes every key it gets**, such as an editor of code, has `data-leaves-keys` around it. The window keeps the keys of the
@@ -99,6 +101,10 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   it does nothing more in what has the focus then (`controls/dialogs.ts`).
 - **A panel under a button** (`Popover`) takes the focus from the button and gives it back. It leaves it in a text or a box that has it,
   such as the text that a colour is picked for.
+- **What is open over the page closes for what comes.** A command, by its key too, closes the menus and the lists of choices before it
+  runs; a dialog also closes the panels that would lie over it. A panel of the page itself stays under the dialog.
+- **The window's buttons** are over the veil of a dialog, and a press on them leaves it open: the window can be moved out of the way,
+  and closed.
 - **The console** (`Console`) has the shelf's place while it is open, on every page and while no map is open. It stays on the page
   while it is hidden, as shells run in it, and has its setting among the general ones.
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).
@@ -136,6 +142,8 @@ its place:
 
 - **A control is in one area.** Menus, keys, the palette and a right click are other ways to it, and a right click is never the
   only one.
+- **A toolbar's texts go before its buttons do.** A page leaves them out by the width that the toolbar has (`@container`), and a button
+  without its text has it as its name still. What does not fit then goes on to a second row.
 - **No area opens, closes or changes size by itself.** The user folds them and drags their edges, and `Areas` keeps that for each
   page in `state.json`.
 - **The Triggers page has no shelf and no inspector** (mdlsvensson, 2026-12-27): a trigger is a text, and what is in it is written
@@ -521,7 +529,7 @@ terminal. A shell is run by the core, and has a screen, which is xterm.js's and 
 
 ## What is typed
 
-A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). A save, an undo, opening
+A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). Every command, opening
 another map, going to another page, a press on the map and choosing another thing call `sendTyped` first, so nothing typed is
 lost, or goes to what is chosen next. The arrows beside a number leave the focus where it is, so a `NumberBox` that they changed
 sends once anything else is pressed. An editor of code registers itself with `typedText`, which also sends when it is left, and

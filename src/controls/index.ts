@@ -11,7 +11,7 @@ export { hexText, numberOf, readColor } from "./color.ts";
 export { default as Dialog } from "./Dialog.svelte";
 export { default as DialogButton } from "./DialogButton.svelte";
 export { default as Drawing } from "./Drawing.svelte";
-export { dialogOpen, dialogOpens } from "./dialogs.ts";
+export { closeMenus, dialogOpen, dialogOpens, panelOpens } from "./dialogs.ts";
 export { Draft } from "./draft.svelte.ts";
 export { drawingOf, editorIcons, kindIcons } from "./drawings.ts";
 export { default as Emptied } from "./Emptied.svelte";

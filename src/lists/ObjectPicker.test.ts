@@ -58,3 +58,14 @@ it("says when nothing is found", async () => {
   await fireEvent.input(box(), { target: { value: "zzz" } });
   await screen.findByText("Nothing found.");
 });
+
+it("picks nothing with the Enter that opened it and is still held", async () => {
+  cleanup();
+  const first = [listed(buffs[0] as TreeEntry)];
+  anchor.focus();
+  await fireEvent.keyDown(anchor, { key: "Enter" });
+  render(ObjectPicker, { props: { lists, kinds: ["buff"], first, anchor, onpick, onclose } });
+  await waitFor(() => expect(screen.getByRole("option", { selected: true })).toBeTruthy());
+  await fireEvent.keyDown(document.activeElement as Element, { key: "Enter", repeat: true });
+  expect(onpick).not.toHaveBeenCalled();
+});
