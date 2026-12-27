@@ -272,6 +272,9 @@ type in it. `TerrainPart` tells the other parts, but not while another region ha
 Things stay on the map. What would be placed off it is left out, a thing that is moved stops at the edge, and things that are
 turned together all move back alike. One that is off the map already goes no further off it.
 
+A new thing gets a creation number that none had since the map was opened, and that no trigger and no script names
+(`TerrainState.NextCreation`): the name in the script is made of it, and would come to mean the new thing.
+
 Things take up room (`Body`), as in World Editor (mdlsvensson, 2026-12-25): a building, a doodad or a destructable the cells of its
 pathing texture, a unit its circle. `Crowding` finds what one would stand in. What would be placed or pasted there is left out, and
 to move or turn something into another is refused (`TerrainError.Taken`), unless the page says that they may overlap. What stands in

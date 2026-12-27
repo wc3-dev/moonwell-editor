@@ -207,7 +207,6 @@ internal sealed class TerrainClip
         var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
         var (tables, regions) = _from.KeptIn(edit.State);
-        var (doodad, unit) = (edit.State.NextCreation(true), edit.State.NextCreation(false));
         var numbers = new List<int>();
         var there = overlap ? null : new Crowding(edit.State, [.. _things.Select(thing => middle + ThingEdits.PlaceOf(thing))]);
         var taken = false;
@@ -227,7 +226,7 @@ internal sealed class TerrainClip
                 continue;
             }
 
-            thing.CreationNumber = thing is DoodadData ? doodad++ : unit++;
+            thing.CreationNumber = edit.State.NextCreation(thing is DoodadData);
             thing.SkinId = edit.State.KeepsSkin(thing) ? thing.SkinId : thing.TypeId;
             _from.Tables.Move(thing, tables);
             Properties.Mark(thing);

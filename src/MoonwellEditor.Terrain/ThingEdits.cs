@@ -152,7 +152,6 @@ internal static class ThingEdits
         }
 
         var ground = state.NeedGround();
-        var creation = state.NextCreation(args.Kind is ThingKind.Doodad or ThingKind.Destructable);
         var numbers = new List<int>();
         var there = args.Overlap ? null : new Crowding(state, [.. args.Spots.Select(spot => new Vector2(spot.X, spot.Y))]);
         foreach (var spot in args.Spots.Take(args.Kind == ThingKind.StartLocation ? 1 : args.Spots.Count))
@@ -170,7 +169,7 @@ internal static class ThingEdits
                 continue;
             }
 
-            thing.CreationNumber = creation++;
+            thing.CreationNumber = state.NextCreation(thing is DoodadData);
             numbers.Add(edit.Add(thing));
             there?.Add(numbers[^1], thing);
         }
@@ -221,12 +220,11 @@ internal static class ThingEdits
         var there = args.Overlap || by == Vector2.Zero
             ? null
             : new Crowding(state, [.. originals.Select(each => PlaceOf(each.Thing)).SelectMany(at => new[] { at, at + by })]);
-        var (doodad, unit) = (state.NextCreation(true), state.NextCreation(false));
         var copies = originals.Select(each =>
         {
             var (number, original) = each;
             var copy = Copies.Of(original);
-            copy.CreationNumber = copy is DoodadData ? doodad++ : unit++;
+            copy.CreationNumber = state.NextCreation(copy is DoodadData);
             if (by != Vector2.Zero)
             {
                 copy.Position = Stood(edit, copy, PlaceOf(original) + by);
