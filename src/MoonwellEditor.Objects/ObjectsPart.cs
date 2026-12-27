@@ -106,7 +106,8 @@ public sealed partial class ObjectsPart : IMapPart
 
     /// <summary>
     /// The kind's tree: the map's custom objects first, under Custom in the folders World Editor files them in and in its
-    /// order (see <see cref="Folders.AsFiled"/>), then every standard object in World Editor's folder order.
+    /// order (see <see cref="Folders.AsFiled"/>), then every standard object in World Editor's folder order. One whose id a custom
+    /// object has too is left out, as <see cref="Object"/> gives the custom one for it.
     /// </summary>
     public IReadOnlyList<TreeEntry> Tree(ObjectKind kind)
     {
@@ -143,7 +144,7 @@ public sealed partial class ObjectsPart : IMapPart
         }
 
         var originals = files.Originals().ToDictionary(original => original.Id, StringComparer.Ordinal);
-        foreach (var standard in Folders.Sorted(kind, data.Objects.Where(Exists)))
+        foreach (var standard in Folders.Sorted(kind, data.Objects.Where(each => Exists(each) && !customs.ContainsKey(each.Id))))
         {
             var changes = originals.GetValueOrDefault(standard.Id);
             tree.Add(new TreeEntry(

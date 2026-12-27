@@ -19,17 +19,18 @@ public sealed partial class ObjectsPart
         {
             var data = _game.Kind(each);
             var resolver = ResolverOf(each);
-            var originals = _kinds[each].Originals();
-            var changed = originals.Select(original => original.Id).ToHashSet(StringComparer.Ordinal);
+            // A custom object hides the standard one that has its id.
+            var ofMap = _kinds[each].Customs().Concat(_kinds[each].Originals()).DistinctBy(found => found.Id).ToList();
+            var ids = ofMap.Select(found => found.Id).ToHashSet(StringComparer.Ordinal);
             foreach (var (user, fields) in _standardUsers.Value.Of(each, kind, id))
             {
-                if (!changed.Contains(user) && data.Object(user) is { } standard && Exists(standard))
+                if (!ids.Contains(user) && data.Object(user) is { } standard && Exists(standard))
                 {
                     users.Add(new ObjectUser(each, user, resolver.Name(standard, null, user), fields));
                 }
             }
 
-            foreach (var found in _kinds[each].Customs().Concat(originals))
+            foreach (var found in ofMap)
             {
                 var standard = data.Object(found.BaseId);
                 if (!found.Custom && standard != null && !Exists(standard))
