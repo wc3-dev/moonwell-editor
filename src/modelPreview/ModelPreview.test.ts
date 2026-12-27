@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { tick } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import { connect, mapRead } from "../bridge/index.ts";
@@ -158,9 +158,13 @@ describe("a model's preview", () => {
     show({ choices: true });
     await tell({});
     expect(View.last.player).toBe(2);
+    button("Team colour")?.focus();
     await fireEvent.click(button("Team colour") as Element);
-    await fireEvent.click(await screen.findByRole("radio", { name: "Player 2: Blue" }));
+    const blue = await screen.findByRole("radio", { name: "Player 2: Blue" });
+    await waitFor(() => expect(document.activeElement?.role).toBe("radio"));
+    await fireEvent.click(blue);
     expect(View.last.player).toBe(1);
+    await waitFor(() => expect(document.activeElement).toBe(button("Team colour")));
     settings.teamColor = "purple";
     await tick();
     expect(View.last.player).toBe(3);
