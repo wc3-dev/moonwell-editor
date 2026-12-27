@@ -76,7 +76,7 @@ public sealed class SettingsSubject : Subject
     }
 
     private IReadOnlyList<RecentMap> RecentMaps() =>
-        [.. _folder.RecentMaps.Select(path => new RecentMap(path, Directory.Exists(path) || File.Exists(path)))];
+        [.. _folder.RecentMaps.Select(path => new RecentMap(path, Directory.Exists(path) || File.Exists(path), File.Exists(path)))];
 }
 
 /// <summary>Why a message about the settings is refused.</summary>
@@ -110,4 +110,5 @@ public sealed record ForgetMapArgs(string Path);
 /// <summary>A map that was opened lately.</summary>
 /// <param name="Path">The map folder's or the archive file's path.</param>
 /// <param name="Found">Whether it is still there.</param>
-public sealed record RecentMap(string Path, bool Found);
+/// <param name="Archive">True for an archive, false for a folder and for one that is gone.</param>
+public sealed record RecentMap(string Path, bool Found, bool Archive);
