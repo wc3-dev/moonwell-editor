@@ -284,7 +284,7 @@ public sealed class PlacedThingsTests
         made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs([lilypad], new ThingValues(ScaleY: 5))));
 
         Assert.Equal(new Vector3(1.2f, 1.2f, 0.8f), made.Terrain.State.Need(lilypad).Scale);
-        Assert.Equal(new TypeLimits(0, 0, Turning.Freely, new ScaleLimits(0.8f, 1.2f, 1)), Drawn(made, lilypad).Limits);
+        Assert.Equal(new TypeLimits(0, 0, Turning.Freely, new ScaleLimits(0.8f, 1.2f, 1, 1)), Drawn(made, lilypad).Limits);
     }
 
     [Fact]

@@ -34,22 +34,22 @@ internal sealed class TypeLook
     public string Name { get; }
 
     /// <summary>
-    /// A field's value at a level (0 for a field without levels): the map's own when it changes the field, else the mode's
-    /// standard value; null when the type has no such field.
+    /// A field's value at a level (0 for a field without levels): the map's own when it changes the field, else the standard value of
+    /// the mode the type is shown in, or of <paramref name="mode"/>; null when the type has no such field.
     /// </summary>
-    public string? Text(string field, int level = 0)
+    public string? Text(string field, int level = 0, GraphicsMode? mode = null)
     {
         if ((_fields.GetValueOrDefault((field, level)) ?? _fields.GetValueOrDefault((field, 0))) is not { } found)
         {
             return null;
         }
 
-        return !found.Changed && found.Modes?.TryGetValue(_mode, out var standard) == true ? standard.Value : found.Value;
+        return !found.Changed && found.Modes?.TryGetValue(mode ?? _mode, out var standard) == true ? standard.Value : found.Value;
     }
 
     /// <summary>A field's value as a number.</summary>
-    public float Number(string field, float fallback, int level = 0) =>
-        float.TryParse(Text(field, level), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : fallback;
+    public float Number(string field, float fallback, int level = 0, GraphicsMode? mode = null) =>
+        float.TryParse(Text(field, level, mode), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : fallback;
 
     /// <summary>The colour three fields give, 0xRRGGBB; white for those the type does not have.</summary>
     public int Tint(string red, string green, string blue, int level = 0)
