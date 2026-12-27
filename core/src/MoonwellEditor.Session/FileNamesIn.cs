@@ -10,7 +10,8 @@ public static class FileNamesIn
 
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        "mdl", "mdx", "blp", "dds", "tga", "wav", "mp3", "ogg", "flac", "ai", "txt", "slk", "j", "lua", "fdf", "toc", "pld",
+        "mdl", "mdx", "blp", "dds", "tga", "png", "jpg", "jpeg", "bmp", "tif", "tiff", "gif", "wav", "mp3", "ogg", "flac", "ai", "wai",
+        "txt", "slk", "j", "lua", "fdf", "toc", "ini", "json", "xml", "html", "md", "pld",
     };
 
     private static readonly int LongestExtension = Extensions.Max(extension => extension.Length);

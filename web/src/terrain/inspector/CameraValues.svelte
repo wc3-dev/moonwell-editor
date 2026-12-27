@@ -42,7 +42,7 @@ const values = [
   </Rows></div>
   <div class="mt-1.5 flex flex-wrap gap-1">
     <TextButton onclick={marks.aim}>{t("terrain.cameraAim")}</TextButton>
-    <TextButton onclick={marks.lookThrough}>{t("terrain.cameraLook")}</TextButton>
+    <TextButton onclick={editor.lookThrough}>{t("terrain.cameraLook")}</TextButton>
     <TextButton onclick={marks.remove}>{t("terrain.remove")}</TextButton>
   </div>
 </Section>

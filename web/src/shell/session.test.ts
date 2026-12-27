@@ -68,6 +68,25 @@ describe("opening a map", () => {
     expect(session.opening).toBe(false);
   });
 
+  it("has nothing else begin until it is there, which would be done with that one", async () => {
+    await session.open("A");
+    const open = session.open("B");
+    await Promise.all([session.save(), session.saveAs("C"), session.reload(), session.open("D")]);
+    await Promise.all([session.askReload(), session.reloadAnyway()]);
+    expect(session.question).toBeNull();
+    await open;
+    expect(session.map?.info.path).toBe("B");
+    expect(core.names.filter((name) => /save|reload/i.test(name))).toEqual([]);
+    expect(asked("map.open")).toHaveLength(2);
+    // And no map is opened while one is saved.
+    answers["map.save"] = () => answered({ written: [], backup: "", note: "" });
+    const save = session.save();
+    expect(session.busy).toBe(true);
+    await session.open("D");
+    expect(asked("map.open")).toHaveLength(2);
+    expect(await save).toBe(true);
+  });
+
   it("that cannot be opened says why, and leaves the open one", async () => {
     answers["map.open"] = () => refused("mapFile", "There is no map at X.");
     await session.open("X");

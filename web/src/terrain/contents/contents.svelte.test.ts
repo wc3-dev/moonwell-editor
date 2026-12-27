@@ -10,7 +10,7 @@ const knight = { typeId: "hkni", name: "Knight" };
 const things = [
   footman({ number: 3, x: 300 }),
   footman({ number: 1 }),
-  footman({ number: 2, ...knight }),
+  footman({ number: 2, ref: "gg_unit_hkni_0002", ...knight }),
   footman({ number: 4, kind: "item", typeId: "ratf", name: "Claws" }),
 ];
 
@@ -100,7 +100,7 @@ describe("the contents", () => {
     expect(numbers()).toEqual([1]);
     await fireEvent.click(row(/^Gate/));
     await fireEvent.click(row(/^Tower/), { shiftKey: true });
-    expect([numbers(), editor.tools.group]).toEqual([[1, 2, 3], "regions"]);
+    expect([numbers(), editor.tools.group]).toEqual([[1, 2, 3], "select"]);
     // A camera goes with nothing else.
     await fireEvent.click(row(/^Intro/), { ctrlKey: true });
     expect([numbers(), editor.chosen.camera?.name]).toEqual([[], "Intro"]);
@@ -116,8 +116,30 @@ describe("the contents", () => {
     expect(editor.chosen.numbers).toEqual([1, 3]);
   });
 
-  it("take the tools of a region, and the view there with a double click", async () => {
+  it("have the cursor in their filter once the user asks for that, with what is there to type over", async () => {
     const editor = await open();
+    editor.contents.filter = "foot";
+    editor.filterContents();
+    flushSync();
+    const filter = contents().getByRole<HTMLInputElement>("textbox");
+    expect(document.activeElement).toBe(filter);
+    expect([filter.selectionStart, filter.selectionEnd]).toEqual([0, 4]);
+  });
+
+  it("give another page the one clicked, with Ctrl or Shift too", async () => {
+    const editor = await open();
+    await fireEvent.click(row(/^Footman/));
+    for (const held of [{ ctrlKey: true }, { shiftKey: true }]) {
+      const asked = editor.pointing.ask("unit");
+      await fireEvent.click(row(/^Knight/), held);
+      expect(await asked).toEqual({ script: "gg_unit_hkni_0002" });
+      expect(editor.chosen.numbers).toEqual([1, 3]);
+    }
+  });
+
+  it("take the tools of a region from those that do not choose, and the view there with a double click", async () => {
+    const editor = await open();
+    editor.use("ground");
     const looks = vi.spyOn(editor.view, "frame");
     await fireEvent.click(row(/^Spawn/));
     await fireEvent.dblClick(row(/^Spawn/));

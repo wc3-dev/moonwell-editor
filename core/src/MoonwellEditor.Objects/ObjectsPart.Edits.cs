@@ -35,7 +35,7 @@ public sealed partial class ObjectsPart
     {
         var levels = LevelsWith(kind, id, values);
         var fields = values
-            .Select(each => (Target: Target(kind, id, each.Field, each.Level, levels), each.Value))
+            .Select(each => (Target: Target(kind, id, each.Field, each.Level, levels, number => EffectWith(kind, id, number, values)), each.Value))
             .Select(each => (each.Target, Value: each.Value is { } text ? Parse(each.Target, text) : null))
             .ToList();
         _map.Do(this, edit =>
@@ -61,6 +61,22 @@ public sealed partial class ObjectsPart
         return values.LastOrDefault(each => resolver.IsLevelCount(each.Field)) is { } count
             ? Math.Max(now, count.Value is { } text ? Resolver.LevelsIn(text) : resolver.Levels(standard, null))
             : now;
+    }
+
+    // The effect of a number that an upgrade has, as an edit leaves it. What an effect's values can be goes by it.
+    private string EffectWith(ObjectKind kind, string id, string number, IReadOnlyList<NewValue> values)
+    {
+        var resolver = ResolverOf(kind);
+        var (found, standard) = Locate(kind, id);
+        var field = Resolver.EffectField(number);
+        if (values.LastOrDefault(each => each.Field == field) is not { } set)
+        {
+            return resolver.Effect(number, standard!, found);
+        }
+
+        return set.Value is { } text && FieldValues.Parse(_game, _game.Kind(kind).Field(field)!, text) is FieldValue.Text effect
+            ? effect.Value
+            : resolver.Effect(number, standard!, null);
     }
 
     // A typed value as the field's file stores it. World Editor takes any number of levels, and the page cannot show them all.
@@ -96,7 +112,7 @@ public sealed partial class ObjectsPart
 
     // The object and field an edit is about, checked: the object exists, the field applies to it at that level, of as many as
     // the edit can set values of, and the object can be edited.
-    private FieldTarget Target(ObjectKind kind, string id, string field, int level, int levels)
+    private FieldTarget Target(ObjectKind kind, string id, string field, int level, int levels, Func<string, string> effect)
     {
         var data = _game.Kind(kind);
         var (found, standard) = Locate(kind, id);
@@ -121,7 +137,7 @@ public sealed partial class ObjectsPart
         }
 
         RefuseReadOnly(kind, found);
-        return new FieldTarget(kind, info, level, id, standard, found);
+        return new FieldTarget(kind, ResolverOf(kind).OfEffect(info, effect) ?? info, level, id, standard, found);
     }
 
     // When the value shown is a TRIGSTR_n text the strings file has, and no other modification refers to that entry, sets
@@ -190,10 +206,18 @@ public sealed partial class ObjectsPart
            select (number.Value, mod),
     ];
 
-    // Writes the value into the field's file (skin or main), making the file and the object's entry when they are missing. A
+    // Writes the value into the field's file (skin or main), and takes one out of the other file, where a map from before the skin
+    // files has it and which it hides.
+    private void WriteMod(Edit edit, FieldTarget target, FieldValue value)
+    {
+        WriteOwnMod(edit, target, value);
+        RemoveMod(edit, target, !target.Field.Skin);
+    }
+
+    // Writes the value into the field's file, making the file and the object's entry when they are missing. A
     // modification already there is changed in place and keeps its data pointer; a new one is added at the end and takes the
     // field's. The steps work on that modification itself, so undo and redo keep the record's order.
-    private void WriteMod(Edit edit, FieldTarget target, FieldValue value)
+    private void WriteOwnMod(Edit edit, FieldTarget target, FieldValue value)
     {
         var skin = target.Field.Skin;
         if (target.Found?.Entry(skin)?.Find(target.Field.Id, target.Level) is { } existing)
@@ -215,29 +239,33 @@ public sealed partial class ObjectsPart
         edit.Did(() => entry.Insert(index, mod), () => entry.Remove(mod));
     }
 
-    // Removes the map's modification of the field at the level from both files (the first one, should a file hold two). A
-    // change to a standard object that is left with no modifications goes too. The undo puts that very modification back
-    // where it was, so the record keeps its order and a second one of the field is left as it is.
+    // Removes the map's modification of the field at the level from both files.
     private void RemoveMods(Edit edit, FieldTarget target)
     {
-        foreach (var skin in new[] { false, true })
+        RemoveMod(edit, target, skin: false);
+        RemoveMod(edit, target, skin: true);
+    }
+
+    // Removes it from one file (the first one, should the file hold two). A change to a standard object that is left with no
+    // modifications goes too. The undo puts that very modification back where it was, so the record keeps its order and a second one
+    // of the field is left as it is.
+    private void RemoveMod(Edit edit, FieldTarget target, bool skin)
+    {
+        if (target.Found?.Entry(skin) is not { } entry || entry.Find(target.Field.Id, target.Level) is not { } mod)
         {
-            if (target.Found?.Entry(skin) is not { } entry || entry.Find(target.Field.Id, target.Level) is not { } mod)
-            {
-                continue;
-            }
+            return;
+        }
 
-            var at = IndexOf(entry.Mods, mod);
-            entry.Remove(mod);
-            edit.Did(() => entry.Remove(mod), () => entry.Insert(at, mod));
+        var at = IndexOf(entry.Mods, mod);
+        entry.Remove(mod);
+        edit.Did(() => entry.Remove(mod), () => entry.Insert(at, mod));
 
-            if (entry.Id == "" && entry.Mods.Count == 0)
-            {
-                var file = _kinds[target.Kind].File(skin)!;
-                var index = IndexOf(file.Original, entry);
-                file.Remove(entry);
-                edit.Did(() => file.Remove(entry), () => file.Insert(index, entry));
-            }
+        if (entry.Id == "" && entry.Mods.Count == 0)
+        {
+            var file = _kinds[target.Kind].File(skin)!;
+            var index = IndexOf(file.Original, entry);
+            file.Remove(entry);
+            edit.Did(() => file.Remove(entry), () => file.Insert(index, entry));
         }
     }
 

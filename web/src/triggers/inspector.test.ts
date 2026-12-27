@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Kind, ParameterChoices } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
 import { entryOf as objectOf } from "../lists/testing.ts";
 import { useFolder } from "../settings/testing.ts";
-import { aMoment, cardOf, functionOf, parameterOf, showCards } from "./testing.ts";
+import { aMoment, cardOf, functionOf, parameterOf, rowOf, showCards } from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -245,6 +245,30 @@ describe("a parameter", () => {
     });
     await waitFor(() => expect(heading()).toBe(""));
     expect(document.activeElement).toBe(word("Hero of (Player 1)"));
+  });
+
+  it("says no more why a value was refused once another way is picked, whose Esc is not the filter's", async () => {
+    const both = { variables: [{ value: "Hero", text: "Hero" }], value: true };
+    const { shown } = await showParameter(
+      parameterOf("0/p0", { kind: "value", value: "1" }),
+      both,
+      {
+        setParameter: () => refused("badTriggerValue", "That is no number."),
+      },
+    );
+    const way = (name: string) => fireEvent.click(shown.getByRole("button", { name }));
+    const value = () => shown.getByRole("textbox", { name: "Value" });
+    await fireEvent.input(value(), { target: { value: "abc" } });
+    await fireEvent.blur(value());
+    await shown.findByText("That is no number.");
+    await way("Variable");
+    expect(shown.queryByText("That is no number.")).toBeNull();
+    await fireEvent.input(shown.getByRole("textbox", { name: "Filter" }), {
+      target: { value: "he" },
+    });
+    await way("Value");
+    await fireEvent.keyDown(value(), { key: "Escape" });
+    await waitFor(() => expect(heading()).toBe(""));
   });
 
   it("has the others of its sentence a click away, and those around it", async () => {
@@ -532,6 +556,88 @@ describe("a variable", () => {
       await fireEvent.blur(box("Initial value"));
       await waitFor(() => expect(sent()).toHaveLength(2));
       expect(map.asked("emptiedBySetVariable")).toEqual([]);
+    });
+  });
+
+  it("keeps a change that was sent with one before it that the core refused", async () => {
+    const { sent, shown } = await showVariable(
+      { ...count, isArray: true, size: 3 },
+      {
+        setVariable: ({ variable }: { variable: { name: string } }) =>
+          variable.name === "123" ? refused("badName", "Not that name.") : answered(),
+      },
+    );
+    await fireEvent.input(box("Name"), { target: { value: "123" } });
+    fireEvent.blur(box("Name"));
+    fireEvent.input(box("Size"), { target: { value: "12" } });
+    fireEvent.blur(box("Size"));
+    const array = { ...integer, isArray: true };
+    await waitFor(() =>
+      expect(sent()).toEqual([
+        { ...array, size: 3, name: "123" },
+        { ...array, size: 12, name: "123" },
+        { ...array, size: 12 },
+      ]),
+    );
+    await shown.findByText("Not that name.");
+  });
+
+  describe("whose change waits for what triggers it would empty", () => {
+    /** The core says which those are once the test has it answer. */
+    async function showSlow(emptied: string[] = []) {
+      const slow = answered(emptied);
+      const page = await showVariable(count, { emptiedBySetVariable: () => slow });
+      const { core } = page.map;
+      const reply = core.reply.bind(core);
+      const held: (() => void)[] = [];
+      vi.spyOn(core, "reply").mockImplementation((id, answer) => {
+        if (answer === slow) held.push(() => reply(id, answer));
+        else reply(id, answer);
+      });
+      const answer = async () => {
+        await waitFor(() => expect(held).not.toEqual([]));
+        for (const each of held.splice(0)) each();
+        await aMoment();
+      };
+      return { ...page, answer };
+    }
+
+    it("has the changes picked meanwhile go with it", async () => {
+      const { sent, answer } = await showSlow();
+      await pickOption("Type", "String");
+      await type("Initial value", "3.5");
+      expect(sent()).toEqual([]);
+      await answer();
+      await waitFor(() => expect(sent()).toEqual([{ ...integer, type: "string", initial: "3.5" }]));
+    });
+
+    it("has none once it is taken back, or another item is selected", async () => {
+      const { sent, shown, answer } = await showSlow(["Start"]);
+      await fireEvent.click(shown.getByRole("checkbox", { name: "Array" }));
+      await fireEvent.click(shown.getByRole("checkbox", { name: "Array" }));
+      await answer();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(sent()).toEqual([integer]);
+
+      await fireEvent.click(shown.getByRole("checkbox", { name: "Array" }));
+      await fireEvent.click(await rowOf("Start"));
+      await answer();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(sent()).toHaveLength(1);
+    });
+
+    it("has nothing to do with the variable of another map", async () => {
+      const { answer, map, shown } = await showSlow(["Start"]);
+      await fireEvent.click(shown.getByRole("checkbox", { name: "Array" }));
+      map.open("B");
+      await aMoment();
+      await fireEvent.click(await rowOf("Start"));
+      await screen.findByRole("group", { name: "Start" });
+      await fireEvent.click(screen.getByRole("button", { name: /^Integer/ }));
+      await answer();
+      expect(screen.queryByRole("dialog")).toBeNull();
+      const array = inspector().getByRole<HTMLInputElement>("checkbox", { name: "Array" });
+      expect(array.checked).toBe(false);
     });
   });
 

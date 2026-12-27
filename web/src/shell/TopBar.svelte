@@ -88,7 +88,7 @@ const button =
     type="button"
     class="{button} w-7"
     tabindex="-1"
-    title={t("titleBar.hold", { name: shell.nameWithKey(way) })}
+    title={t("topBar.hold", { name: shell.nameWithKey(way) })}
     aria-label={shell.command(way).name}
     disabled={steps[way].length === 0}
     onpointerdown={(event) => event.button === 0 && press(way, event.currentTarget)}
@@ -102,7 +102,7 @@ const button =
 
 <!-- The switch is in the middle of the window where there is room for that, and beside the menus where there is not. -->
 <header
-  class="toolbar relative grid min-w-0 grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center select-none [app-region:drag]"
+  class="top-bar relative grid min-w-0 grid-cols-[minmax(max-content,1fr)_auto_minmax(0,1fr)] items-center select-none [app-region:drag]"
 >
   <div class="flex items-center self-stretch">
     {@render arrow("back")}
@@ -184,13 +184,13 @@ const button =
       </div>
     {/if}
     {#if window}
-      {@const maximizing = window.maximized ? t("titleBar.restore") : t("titleBar.maximize")}
+      {@const maximizing = window.maximized ? t("topBar.restore") : t("topBar.maximize")}
       <button
         type="button"
         class="{button} w-[42px] shrink-0"
         tabindex="-1"
-        title={t("titleBar.minimize")}
-        aria-label={t("titleBar.minimize")}
+        title={t("topBar.minimize")}
+        aria-label={t("topBar.minimize")}
         onclick={shell.frame.minimize}
       >
         <Minus size={14} strokeWidth={1.5} />
@@ -213,8 +213,8 @@ const button =
         type="button"
         class="{button} w-[42px] shrink-0"
         tabindex="-1"
-        title={t("titleBar.close")}
-        aria-label={t("titleBar.close")}
+        title={t("topBar.close")}
+        aria-label={t("topBar.close")}
         onclick={shell.frame.close}
       >
         <X size={15} strokeWidth={1.5} />
@@ -243,7 +243,7 @@ const button =
 {#if listing}
   {@const { way, arrow } = listing}
   <Menu
-    label={t("titleBar.history")}
+    label={t("topBar.history")}
     items={steps[way].map(({ visit, by }) => ({
       name: visit.place.name(),
       note: visit.place.note,

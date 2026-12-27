@@ -86,9 +86,14 @@ const gl = {
   getExtension: (name: string) => (name === "WEBGL_lose_context" ? { loseContext: lost } : null),
 };
 /** What becomes of a file that is read, and which was the last. */
-const file = { is: "there" as "there" | "gone" | "broken", last: "" };
-const readFile: ReadFile = async (path, mode, use) => {
+const file = {
+  is: "there" as "there" | "gone" | "broken",
+  last: "",
+  signal: undefined as AbortSignal | undefined,
+};
+const readFile: ReadFile = async (path, mode, use, how) => {
   file.last = `${mode}:${path}`;
+  file.signal = how?.signal;
   if (file.is === "broken") throw new Error("The connection is lost.");
   return file.is === "gone" ? null : use(new Uint8Array());
 };
@@ -201,6 +206,15 @@ describe("a model's view", () => {
     expect([view.state.turning, view.state.lifted]).toEqual([true, false]);
     await drawer().files.read("a.blp", () => {});
     expect(file.last).toBe("sd:a.blp");
+  });
+
+  it("reads no more textures of a model that is gone", async () => {
+    await view.show(shown);
+    await drawer().files.read("Textures\\Footman.blp", () => null);
+    const { signal } = file;
+    expect(signal?.aborted).toBe(false);
+    await view.show({ ...shown, path: "Knight.mdl" });
+    expect(signal?.aborted).toBe(true);
   });
 
   it("shows only the last of two models asked for at once", async () => {

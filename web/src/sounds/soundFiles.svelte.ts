@@ -109,7 +109,7 @@ export class SoundFiles {
 
   /** Has the stage show the file of a sound, when the game or the map has it. */
   reveal({ path, imported }: SoundView): void {
-    const file = imported ? { path, music: false } : this.ofGame(path);
+    const file = imported ? { path: slashed(path), music: false } : this.ofGame(path);
     if (!file) return;
     this.#editor.here.source = imported ? "imported" : file.music ? "music" : "sounds";
     this.#open(file.path);

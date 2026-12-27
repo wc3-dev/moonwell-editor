@@ -5,25 +5,58 @@ import type { EditorShell, Shown } from "./shell.svelte.ts";
 /** The commands that fold an area away and bring it back. They count where the page has that area. */
 export const folds: Readonly<Record<string, AreaName>> = {
   contentsPanel: "contents",
-  toolsPanel: "shelf",
+  shelfPanel: "shelf",
   inspectorPanel: "inspector",
+};
+
+/** Their keys, as in Visual Studio Code. */
+const foldKeys: Readonly<Record<AreaName, string>> = {
+  contents: "Ctrl+B",
+  shelf: "Ctrl+J",
+  inspector: "Ctrl+Alt+B",
 };
 
 export function foldCommands(areas: Areas): Command[] {
   return Object.entries(folds).map(([id, area]) => ({
     id,
     name: t("command.area", { area: areaNames[area] }),
-    // The letter World Editor has for its tool palette.
-    keys: area === "shelf" ? ["A"] : [],
+    keys: [foldKeys[area]],
     menu: "view.8",
     run: () => areas.toggle(area),
   }));
+}
+
+/** The ways between the pages, and what leaves only the stage. */
+function pageCommands(shell: EditorShell): Command[] {
+  const showsPage = () => shell.page !== null;
+  const goes = (id: string, name: string, key: string, by: 1 | -1): Command => ({
+    id,
+    menu: "view.1",
+    name,
+    keys: [key],
+    ready: showsPage,
+    run: () => shell.showNext(by),
+  });
+  return [
+    goes("nextPage", t("command.nextPage"), "Ctrl+Tab", 1),
+    goes("previousPage", t("command.previousPage"), "Ctrl+Shift+Tab", -1),
+    {
+      id: "stageOnly",
+      menu: "view.8",
+      name: t("command.stageOnly"),
+      keys: ["F11"],
+      ready: showsPage,
+      run: shell.showStageOnly,
+    },
+  ];
 }
 
 /** The shell's own commands: the open map's, the way back, and the dialogs. */
 export function ownCommands(shell: EditorShell): Command[] {
   const { session, history } = shell;
   const mapOpen = () => session.map !== null;
+  // While another map opens, the core would take these for that one.
+  const mapStays = () => mapOpen() && !session.opening;
   const canOpen = () => shell.canOpen;
   const shows = (dialog: Shown) => () => {
     shell.dialog = dialog;
@@ -34,7 +67,7 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "file.2",
       name: t("command.save"),
       keys: ["Ctrl+S"],
-      ready: mapOpen,
+      ready: mapStays,
       run: session.save,
     },
     {
@@ -42,7 +75,7 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "file.2",
       name: t("command.saveAs"),
       keys: ["Ctrl+Shift+S"],
-      ready: mapOpen,
+      ready: mapStays,
       run: () => session.saveAs(),
     },
     {
@@ -83,9 +116,17 @@ export function ownCommands(shell: EditorShell): Command[] {
       id: "settings",
       menu: "file.4",
       name: t("command.settings"),
-      keys: ["F10"],
+      keys: ["Ctrl+,"],
       run: shows("settings"),
     },
+    {
+      id: "showHotkeys",
+      menu: "help.1",
+      name: t("command.showHotkeys"),
+      keys: ["F1"],
+      run: shows("hotkeys"),
+    },
+    ...pageCommands(shell),
     {
       id: "commandPalette",
       menu: "help.1",
@@ -123,7 +164,7 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "file.2",
       name: t("command.reload"),
       keys: [],
-      ready: mapOpen,
+      ready: mapStays,
       run: session.askReload,
     },
     { id: "about", menu: "help.2", name: t("command.about"), keys: [], run: shows("about") },

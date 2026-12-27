@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { GraphicsMode, TilesetPlan, TilesetView } from "../../bridge/index.ts";
+import {
+  type GraphicsMode,
+  type TilesetPlan,
+  type TilesetView,
+  toolRules,
+} from "../../bridge/index.ts";
 import {
   addable,
   added,
@@ -97,6 +102,15 @@ describe("the plan for a tileset", () => {
     const without = takenOff(takenOff(plan, "tiles", "Lgrs"), "tiles", "Lrok");
     expect(replacementsIn(without, "tiles", view)).toEqual([{ from: "Lgrs", to: "Ldrt" }]);
     expect(replacementsIn(added(without, "tiles", "Lgrs", view), "tiles", view)).toEqual([]);
+  });
+
+  it("offers no cliff type whose tile there is no room for", () => {
+    const cliffs = (tiles: string[]) =>
+      addable({ ...plan, tiles }, "cliffs", view).map(({ value }) => value);
+    const others = Array.from({ length: toolRules.mostTiles }, (_, at) => `X${at}`);
+    expect(cliffs(others.slice(1))).toEqual(["CLgr"]);
+    expect(cliffs(others)).toEqual([]);
+    expect(cliffs([...others.slice(1), "Lgrd"])).toEqual(["CLgr"]);
   });
 
   it("offers each type that is not listed once, under the first tileset that has it", () => {

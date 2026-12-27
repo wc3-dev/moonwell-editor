@@ -13,7 +13,7 @@ export function objects(shell: Shell, lists: ObjectLists): Subject {
   return {
     page: {
       id: "showObjects",
-      keys: ["F6"],
+      keys: ["Ctrl+3"],
       name: t("objects.page"),
       short: t("objects.pageShort"),
       icon: editorIcons.objects,

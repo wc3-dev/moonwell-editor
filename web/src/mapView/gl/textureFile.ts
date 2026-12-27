@@ -1,5 +1,5 @@
 import type { Files } from "./modelStore.ts";
-import { isShort } from "./textures.ts";
+import { isDropped, isShort } from "./textures.ts";
 
 /**
  * Makes a texture of a file, or puts the whole of the file into the one that it was made of when its largest images were still to
@@ -32,8 +32,11 @@ export async function loadTexture(
   };
   const made = await read(path, use, { side }).catch(() => null);
   if (made && short) {
-    const whole = read(path, (bytes) => make(bytes, made), { later: true });
-    whole.then(sharper, () => {});
+    const rest = (bytes: Uint8Array) => (isDropped(made) ? null : make(bytes, made));
+    read(path, rest, { later: true }).then(
+      (whole) => whole && sharper(),
+      () => {},
+    );
   }
   return made;
 }

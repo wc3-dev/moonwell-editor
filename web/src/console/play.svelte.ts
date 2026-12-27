@@ -21,16 +21,21 @@ export class Play {
 
   constructor(shell: Pick<Shell, "map" | "say">) {
     this.#shell = shell;
+    let told = false;
     on("play", "changed", ({ running, code }) => {
+      told = true;
       this.running = running;
       if (running || this.starting) return;
       // Null for one that the editor ended.
       if (code) this.#tell(t("play.crashed", { code }), true);
       else this.#add(t("play.ended"));
     });
-    // One that was started before the page was loaded again. When the core cannot be asked, the window says so.
+    // One that was started before the page was loaded again. What the core tells before it answers is news to that. When it cannot be
+    // asked, the window says so.
     messages.state().then(
-      ({ running }) => (this.running ||= running),
+      ({ running }) => {
+        if (!told) this.running = running;
+      },
       () => {},
     );
   }

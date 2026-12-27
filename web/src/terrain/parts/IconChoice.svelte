@@ -24,10 +24,10 @@ let { label, options, value, onpick, small = false, disabled = false }: Props = 
   {disabled}
   onValueChange={(picked) => onpick(picked as Value)}
 >
-  {#each options as { of, name, icon: Icon, color } (of)}
+  {#each options as { of, name, icon: Icon, color, hint } (of)}
     <RadioGroup.Item
       value={of}
-      title={name}
+      title={hint ?? name}
       aria-label={name}
       class="grid place-items-center rounded-ui border data-disabled:opacity-45 {small
         ? 'h-5 w-6'

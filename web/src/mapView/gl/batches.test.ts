@@ -183,6 +183,17 @@ describe("shoreBatches", () => {
 });
 
 describe("thingBatches", () => {
+  it("keeps what is hidden by itself, so that it is still there for the map's picture", () => {
+    const men = [footman(), footman({ number: 2 }), footman({ number: 3 })];
+    const batches = thingBatches(men, [], new Set([2]));
+    expect(
+      batches.map(({ things, hidden }) => [things.map(({ number }) => number), hidden]),
+    ).toEqual([
+      [[1, 3], false],
+      [[2], true],
+    ]);
+  });
+
   const thing = (change: Partial<PlacedThing>) =>
     footman({ number: 7, x: 10, y: 20, z: 30, player: 1, tint: 0xff8000, ...change });
 

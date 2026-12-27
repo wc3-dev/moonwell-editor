@@ -13,7 +13,7 @@ internal sealed class PlacedStamps(TypeLooks looks)
     /// <summary>A thing's picture where it stands; null when it has none in the map's pathing.</summary>
     public PathingStamp? Of(WidgetData? thing)
     {
-        if (thing is not DoodadData)
+        if (thing is not DoodadData doodad)
         {
             return null;
         }
@@ -26,7 +26,7 @@ internal sealed class PlacedStamps(TypeLooks looks)
             : bridge ? looks.FootprintOf(destructable, "bptx") : null;
         return footprint == null
             ? null
-            : new PathingStamp(thing.Position.X, thing.Position.Y, thing.Rotation, footprint.Picture, bridge);
+            : new PathingStamp(thing.Position.X, thing.Position.Y, looks.FixedFacingOf(doodad) ?? thing.Rotation, footprint.Picture, bridge);
     }
 
     /// <summary>The pictures of some doodads and destructables.</summary>

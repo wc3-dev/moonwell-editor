@@ -52,7 +52,7 @@ export class AiFiles {
 
   /** Gives the AI another path in the map. What starts its script follows. */
   readonly setPath = (path: string): Promise<boolean> => {
-    const id = this.#editor.entry?.id;
+    const id = this.#editor.shown?.id;
     return id === undefined ? Promise.resolve(false) : this.#opens(messages.setPath({ id, path }));
   };
 
@@ -62,8 +62,10 @@ export class AiFiles {
     here.removing = null;
     if (!sure) {
       const starters = await this.#startersOf(entry.id);
+      // Another map may have been opened meanwhile, which can have an AI at the same path.
+      if (here !== this.#editor.here) return;
       if (starters.length > 0) {
-        this.#editor.here.removing = { entry, starters };
+        here.removing = { entry, starters };
         return;
       }
     }
@@ -82,15 +84,17 @@ export class AiFiles {
     opening: Promise<string | null>,
     adding: AiEntryView | null = null,
   ): Promise<boolean> {
+    const { here } = this.#editor;
     try {
       const id = await opening;
       if (id === null) return false;
       this.#opened++;
       await this.#editor.haveEntries();
-      this.#editor.show(this.#editor.here.section, null, id);
+      // Another map may have been opened meanwhile.
+      if (here === this.#editor.here) this.#editor.show(here.section, null, id);
       return true;
     } catch (error) {
-      if (adding && isRefusal(error, "pathTaken")) this.#editor.here.adding = adding;
+      if (adding && isRefusal(error, "pathTaken")) here.adding = adding;
       else sayWhy(this.#shell, error);
       return false;
     }
@@ -98,12 +102,13 @@ export class AiFiles {
 
   /** Closes a file. One with changes that are not saved is asked about first. */
   readonly close = async (entry: AiEntryView, discard = false): Promise<void> => {
-    this.#editor.here.closing = null;
+    const { here } = this.#editor;
+    here.closing = null;
     try {
       await messages.close({ id: entry.id, discard });
       this.#opened++;
     } catch (error) {
-      if (isRefusal(error, "aiUnsaved")) this.#editor.here.closing = entry;
+      if (isRefusal(error, "aiUnsaved")) here.closing = entry;
       else sayWhy(this.#shell, error);
     }
   };

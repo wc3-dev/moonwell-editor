@@ -141,6 +141,31 @@ public sealed class MessageRunnerTests
     }
 
     [Fact]
+    public async Task After_the_end_nothing_is_taken_and_nobody_waits_for_ever()
+    {
+        using var held = new ManualResetEventSlim();
+        var ran = false;
+        var runner = new MessageRunner([new Sample(), new Holding("last", true, () =>
+        {
+            held.Wait(Soon);
+            ran = true;
+        })]);
+        runner.Receive("""{"id":1,"command":"last.run"}""", _ => { });
+
+        runner.Dispose();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => runner.Do(() => { }).WaitAsync(Soon));
+        Assert.Contains("\"id\":2,\"ok\":false", await Ask(runner, """{"id":2,"command":"sample.greet","args":{"name":"Ann"}}"""));
+
+        // What had come before the end still runs.
+        var idle = runner.Idle();
+        Assert.False(idle.IsCompleted || ran);
+        held.Set();
+        await idle.WaitAsync(Soon);
+        Assert.True(ran);
+    }
+
+    [Fact]
     public async Task A_file_is_found_by_its_address()
     {
         using var runner = new MessageRunner([new Sample()]);

@@ -84,6 +84,17 @@ describe("a model's preview", () => {
     expect(View.last.closed).toBe(true);
   });
 
+  it("shows the map's file of the very path when it is to, with the textures of the mode", async () => {
+    render(ModelPreview, { path: "Tree.mdx", size: 240, exact: true });
+    await tick();
+    await View.last.host.read("Tree.mdx", "hd", () => {});
+    await View.last.host.read("Bark.blp", "hd", () => {});
+    expect(read.mock.calls.map(([address]) => address)).toEqual([
+      "/assets/file?path=Tree.mdx&mode=hd&exact=true",
+      "/assets/file?path=Bark.blp&mode=hd",
+    ]);
+  });
+
   it("loads the model anew once a map is read again, whose own files may be others", async () => {
     show();
     await tick();

@@ -1,22 +1,15 @@
 <script lang="ts">
 /**
  * The stage of the terrain page: the map in its view, and over it the minimap and the name of what is chosen or under the
- * mouse. The left button is the tool's in hand (mouse.svelte.ts); another one and the keys move the view
- * (mapView/steering.ts), but for the arrows, which move the things chosen when there are any.
+ * mouse. The left button is the tool's in hand, and so is the wheel with Ctrl or Shift (mouse.svelte.ts); the others and the keys move the view (mapView/steering.ts), but
+ * for the arrows, which move what is chosen when anything is. As the right button flies the camera, the menu is on it with
+ * Ctrl (mdlsvensson, 2026-12-27).
  */
-import {
-  dialogOpen,
-  type OpenMenu,
-  PopMenu,
-  RightPress,
-  type Shell,
-  t,
-} from "../controls/index.ts";
+import { dialogOpen, type OpenMenu, PopMenu, type Shell, t } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
-import { settings } from "../settings/index.ts";
 import Dialogs from "./dialogs/Dialogs.svelte";
 import Gizmo from "./Gizmo.svelte";
-import { isRing } from "./gizmo.ts";
+import { isHandle, isRing } from "./gizmo.ts";
 import Letterbox from "./Letterbox.svelte";
 import { pickNames } from "./looks.ts";
 import Minimap from "./Minimap.svelte";
@@ -35,28 +28,38 @@ const box = $derived(mouse.drag?.box);
 const cursor = $derived.by(() => {
   const part = gizmo.held ?? gizmo.over;
   if (part && isRing(part)) return gizmo.held ? "grabbing" : "grab";
+  if (part && isHandle(part)) return "nwse-resize";
   return part ? "move" : editor.cursor;
 });
 
 let menu = $state.raw<OpenMenu | null>(null);
 
-// Only a touchpad's drags are with the right button.
-const right = new RightPress();
+/** Whether the right button went down with Ctrl, which may be let go before it. */
+let asksMenu = false;
 
-function onpointerdowncapture(event: PointerEvent): void {
-  if (settings.cameraControls === "touchpad") right.onpointerdown(event);
+function onpointerdowncapture({ button, ctrlKey }: PointerEvent): void {
+  if (button === 2) asksMenu = ctrlKey;
 }
 
 function oncontextmenu(event: MouseEvent): void {
   event.preventDefault();
+  // The keyboard's own key for a menu has no button.
+  if (event.button === 2 && !asksMenu) return;
   const items = menuOf(editor, shell, lists);
   menu = items && { items, at: { x: event.clientX, y: event.clientY } };
 }
 
 function ondblclick(): void {
   const { over } = mouse;
-  if (!editor.choosesThings || over?.what !== "thing") return;
-  if (editor.chosen.numbers.includes(over.number)) editor.editValues();
+  const { chosen } = editor;
+  if (over?.what === "thing") {
+    if (editor.choosesThings && chosen.numbers.includes(over.number)) editor.editValues();
+  } else if (over?.what === "mark") {
+    const { kind, number } = over.mark;
+    if (chosen.marks.some((mark) => mark.kind === kind && mark.number === number)) {
+      editor.editValues();
+    }
+  }
 }
 
 const arrows: Record<string, [right: number, ahead: number]> = {
@@ -70,8 +73,7 @@ function onkeydowncapture(event: KeyboardEvent): void {
   if (event.code === "NumpadDecimal") editor.look();
   else {
     const arrow = arrows[event.key];
-    const moves = editor.choosesThings && editor.chosen.numbers.length > 0;
-    if (!arrow || !moves || event.ctrlKey || event.altKey) return;
+    if (!arrow || !editor.nudges || event.ctrlKey || event.altKey) return;
     void editor.things.nudge(...arrow);
   }
   // The view does not get it.
@@ -106,16 +108,16 @@ const room = $state({ width: 0, height: 0 });
     onpointerdown={mouse.down}
     onpointermove={mouse.moved}
     onpointerup={mouse.up}
+    onwheelcapture={mouse.wheel}
     onpointerleave={mouse.left}
     onpointercancel={mouse.drop}
     onlostpointercapture={mouse.drop}
     {onpointerdowncapture}
-    oncontextmenucapture={right.oncontextmenu}
     {onkeydowncapture}
     {ondblclick}
     {oncontextmenu}
   ></div>
-  {#if sight.letterbox}<Letterbox />{/if}
+  {#if sight.letterbox || editor.looksThrough}<Letterbox />{/if}
   {#if gizmo.shape}<Gizmo shape={gizmo.shape} held={gizmo.held} over={gizmo.over} />{/if}
   {#if box}
     <div

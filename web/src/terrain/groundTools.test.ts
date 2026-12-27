@@ -1,15 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { brushOutline, groundTools, groupTools } from "./groundTools.ts";
+import type { GroundTool } from "../bridge/index.ts";
+import { brushOutline, groundTools, groupTools, toolWith } from "./groundTools.ts";
 
 describe("the tools", () => {
-  it("are each in one group", () => {
-    expect(Object.values(groupTools).flat().sort()).toEqual(Object.keys(groundTools).sort());
+  it("are each offered once, by themselves or as the opposite of another", () => {
+    const offered = Object.values(groupTools).flat();
+    const all = offered.flatMap((tool) => [tool, groundTools[tool].opposite ?? []].flat());
+    expect(all.sort()).toEqual(Object.keys(groundTools).sort());
+    expect(offered).toHaveLength(13);
   });
 
-  it("turn into each other with Shift", () => {
-    for (const [tool, { withShift }] of Object.entries(groundTools)) {
-      if (withShift) expect(groundTools[withShift].withShift).toBe(tool);
+  it("do the opposite with Ctrl, and smooth with Shift where they are for the height", () => {
+    const held = (tool: GroundTool, ctrlKey: boolean, shiftKey = false) =>
+      toolWith(tool, { ctrlKey, shiftKey });
+    for (const tool of Object.keys(groundTools) as GroundTool[]) {
+      expect(held(held(tool, true), true)).toBe(tool);
+      expect(held(tool, false)).toBe(tool);
     }
+    expect([held("raise", true), held("cliffUpTwo", true), held("paint", true)]).toEqual([
+      ...["lower", "cliffDownTwo", "paint"],
+    ]);
+    expect(
+      (["raise", "noise", "blight", "cliffUp"] as const).map((of) => held(of, false, true)),
+    ).toEqual(["smooth", "smooth", "blight", "cliffUp"]);
   });
 });
 

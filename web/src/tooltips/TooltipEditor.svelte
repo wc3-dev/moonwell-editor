@@ -59,8 +59,25 @@ const chips = $derived.by(() => {
 const isBuff = $derived(object.kind === "buff");
 const listed = (asked: string) => (isBuff ? [] : suggest([own, ...abilities], asked, level));
 
-/** The text the cursor was in last, which the bar above is for. */
-let active: TextEditor | null = null;
+/** What edits each text that shows, by its field. Another level has others. */
+const editors = new Map<string, TextEditor>();
+/** The field whose text the cursor was in last, which the bar above is for; "" for none yet. */
+let active = "";
+
+/** That text at the level that shows. Before the cursor was in one it is the first long one, else a title. */
+function edits(): TextEditor | undefined {
+  const texts = boxes.flatMap(({ text }) => text ?? []);
+  const titles = boxes.flatMap(({ title }) => title ?? []);
+  const [first] = [...texts, ...titles];
+  return editors.get(active) ?? editors.get(first?.id ?? "");
+}
+
+const keepsEditor = (id: string) => (editor: TextEditor) => {
+  editors.set(id, editor);
+  return () => {
+    if (editors.get(id) === editor) editors.delete(id);
+  };
+};
 
 // The text under the mouse, else the one with the cursor.
 let hovered = $state.raw<FieldView | null>(null);
@@ -112,7 +129,8 @@ async function close(): Promise<void> {
         chipOf={chips}
         suggest={listed}
         onchange={(markup) => drafts.type(field, markup)}
-        onfocus={(editor) => (active = editor)}
+        onfocus={() => (active = field.id)}
+        onthere={keepsEditor(field.id)}
       />
     {/key}
   </div>
@@ -154,10 +172,10 @@ async function close(): Promise<void> {
     role="group"
     aria-label={t("tooltipEditor.toolbar")}
   >
-    <ColorTools oncolor={(color) => active?.color(color)} />
+    <ColorTools oncolor={(color) => edits()?.color(color)} />
     {#if own.values.length > 0}
       <span class="mx-1 h-4 w-px bg-line" aria-hidden="true"></span>
-      <InsertValue source={own} {level} oninsert={(code) => active?.insert(code)} />
+      <InsertValue source={own} {level} oninsert={(code) => edits()?.insert(code)} />
     {/if}
     {#if object.levels > 1}
       <div class="ml-auto">

@@ -7,6 +7,7 @@ import type { mat4 } from "gl-matrix";
 import type { PlacedThing } from "../../bridge/index.ts";
 import { canvasGlsl } from "./canvas.ts";
 import { program, shaders } from "./program.ts";
+import { dropTexture } from "./textures.ts";
 
 /** The pictures, each with how far across the largest circle is that has it (UI\MiscData.txt, [SelectionCircle]). */
 const pictures = [
@@ -241,7 +242,7 @@ export class CircleLayer {
   dispose(): void {
     const { gl } = this;
     for (const { vao, corners, triangles, picture } of this.laid) {
-      gl.deleteTexture(picture);
+      dropTexture(gl, picture);
       gl.deleteBuffer(corners);
       gl.deleteBuffer(triangles);
       gl.deleteVertexArray(vao);

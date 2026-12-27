@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using MoonwellEditor.Light;
 using MoonwellEditor.TerrainRules;
+using War3Net.Build.Environment;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 
@@ -55,6 +56,43 @@ public sealed class DrawnTests
         async Task<string> Things() => Encoding.UTF8.GetString(await made.Terrain.Drawn(GraphicsMode.Sd).Things);
     }
 
+    [InstallFact]
+    public void Another_text_for_a_types_name_shows()
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(9, 9));
+        made.Put("war3map.wts", Encoding.UTF8.GetBytes("STRING 1\r\n{\r\nGuard\r\n}\r\n"));
+        var footman = "hfoo".FromRawcode();
+        made.Put(new UnitData { TypeId = footman, SkinId = footman, Scale = Vector3.One, HeroLevel = 1 });
+        made.Objects.Set(ObjectKind.Unit, "hfoo", [new NewValue("unam", 0, "TRIGSTR_001")]);
+        Assert.Equal("Guard", Assert.Single(made.Things()).Name);
+
+        made.Map.Do(made.Map.Strings, edit => Assert.True(made.Map.Strings.Set(edit, 1, "Sentry")));
+
+        Assert.Equal("Sentry", Assert.Single(made.Things()).Name);
+        Assert.True(made.Map.Undo());
+        Assert.Equal("Guard", Assert.Single(made.Things()).Name);
+    }
+
+    [InstallFact]
+    public void A_ground_texture_of_the_maps_own_is_looked_at_again()
+    {
+        using var made = new MadeMap();
+        var terrain = Grids.Flat(9, 9);
+        terrain.TerrainTypes.Add((TerrainType)"Ldrt".FromRawcode());
+        made.Put(terrain);
+        var (files, game) = (new ImportedFiles(), new OwnTexture());
+        var map = new OpenMap(made.Map.Store, map =>
+            [new ObjectsPart(map, TestGame.Install), map.Strings, files, new TerrainPart(map, game), new LightPart(map, game)]);
+        var state = map.Part<TerrainPart>().State;
+        Assert.False(state.TexturesIn(GraphicsMode.Sd).All[0].Extended);
+
+        game.Width = 512;
+        map.Do(files, edit => edit.Did(() => { }, () => { }));
+
+        Assert.True(state.TexturesIn(GraphicsMode.Sd).All[0].Extended);
+    }
+
     // Whether the map has a file says which model of a type shows.
     [InstallFact]
     public void Another_file_of_the_map_makes_it_anew()
@@ -105,6 +143,25 @@ public sealed class DrawnTests
         }
 
         public byte[]? ReadImport(string path) => null;
+    }
+
+    // The game's files, with a texture for every tile that is 256 high.
+    private sealed class OwnTexture : IGameFiles
+    {
+        public int Width { get; set; } = 256;
+
+        public byte[]? File(string path, GraphicsMode mode, string? tileset = null) =>
+            path.StartsWith("TerrainArt", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".blp", StringComparison.OrdinalIgnoreCase)
+                ? [.. "BLP1"u8, .. new byte[8], .. BitConverter.GetBytes(Width), .. BitConverter.GetBytes(256)]
+                : TestGame.Files.File(path, mode, tileset);
+
+        public bool Has(string path, GraphicsMode mode, string? tileset = null) => TestGame.Files.Has(path, mode, tileset);
+
+        public bool IsMaps(string path) => false;
+
+        public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => TestGame.Files.List(folder, extension, mode);
+
+        public IReadOnlyList<Moonwell.GameData.MetaRow>? Table(string path) => TestGame.Files.Table(path);
     }
 
     private sealed class BrokenFiles : IGameFiles

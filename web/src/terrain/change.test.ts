@@ -13,7 +13,8 @@ function kitOf(...places: [x: number, y: number][]) {
     edges: { left: -1024, bottom: -1024, right: 1024, top: 1024 },
     groundAt: () => 0,
   };
-  const kit = { chosen: { things, numbers: things.map(({ number }) => number) }, view, edit };
+  const chosen = { things, numbers: things.map(({ number }) => number) };
+  const kit = { chosen, view, edit, tools: { overlap: false, overlaps: {} } };
   return kit as unknown as Kit & typeof kit;
 }
 
@@ -93,7 +94,12 @@ describe("things with a pathing texture", () => {
       false,
       true,
     ]);
-    expect(fits(kit, { ...by(192), overlap: true })).toBe(true);
+    expect(fits({ ...kit, tools: { overlap: true } as Kit["tools"] }, by(192))).toBe(true);
+  });
+
+  it("have room for a copy beside them, but not in them", () => {
+    const copy = (x: number) => fits(kit, { ...by(x), copies: true });
+    expect([copy(64), copy(128), copy(192), copy(-128)]).toEqual([false, true, false, true]);
   });
 });
 

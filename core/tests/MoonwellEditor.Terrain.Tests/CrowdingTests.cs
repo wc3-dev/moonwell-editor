@@ -38,6 +38,34 @@ public sealed class CrowdingTests : IDisposable
         Assert.Equal([0, 1], numbers.Select(number => _map.Terrain.State.Need(number).CreationNumber));
     }
 
+    // A unit's pathing texture never turns, and a building goes to the grid by it as it is.
+    [InstallTheory]
+    [InlineData(0f)]
+    [InlineData(90f)]
+    [InlineData(180f)]
+    public void A_building_takes_the_same_room_whichever_way_it_faces(float facing)
+    {
+        var looks = _map.Terrain.State.LooksIn(GraphicsMode.Sd);
+        var type = TestGame.Install.Kind(ObjectKind.Unit).Objects.Select(type => type.Id).First(id =>
+            looks.Find(ObjectKind.Unit, id) is { } look && look.Text("ubdg") == "1" && looks.FootprintOf(look, "upat")?.Body is { } body
+            && body.Cells != string.Concat(body.Cells.Reverse()));
+        IReadOnlyList<int> Under(float turned)
+        {
+            var building = _map.Terrain.Do(edit => ThingEdits.Place(
+                edit, new PlaceArgs(ThingKind.Unit, type, 0, [new PlaceSpot(2048, 2048, turned, Variation: 0)], Overlap: true)))[0];
+            var at = PlaceOf(building);
+            var free = (
+                from up in Enumerable.Range(-20, 40)
+                from across in Enumerable.Range(-20, 40)
+                where Place(ThingKind.Unit, Footman, at.X + (across * 32) + 16, at.Y + (up * 32) + 16) is [var footman] && _map.Map.Undo()
+                select (up * 100) + across).ToList();
+            Assert.True(_map.Map.Undo());
+            return free;
+        }
+
+        Assert.Equal(Under(270), Under(facing));
+    }
+
     [InstallFact]
     public void Things_are_placed_in_others_when_that_is_asked_for()
     {
@@ -107,6 +135,8 @@ public sealed class CrowdingTests : IDisposable
         Assert.Equal(TerrainError.Taken, Refused(edit => ThingEdits.Arrange(edit, new ArrangeArgs(pair, Arrangement.Left))));
         Assert.Equal(TerrainError.Taken, Refused(edit => ThingEdits.Turn(edit, new TurnArgs(pair, 90, true))));
         Assert.Null(Refused(edit => ThingEdits.Turn(edit, new TurnArgs(pair, 45, true))));
+        Assert.True(_map.Map.Undo());
+        Assert.Null(Refused(edit => ThingEdits.Arrange(edit, new ArrangeArgs(pair, Arrangement.Left, Overlap: true))));
     }
 
     [InstallFact]
@@ -130,12 +160,28 @@ public sealed class CrowdingTests : IDisposable
     {
         var numbers = Place(ThingKind.Destructable, Tree, 1024, 1024).Concat(Place(ThingKind.Destructable, Tree, 1280, 1024)).ToList();
         var clip = TerrainClip.Of(_map.Terrain.State, new CopyThingsArgs(numbers));
-        IReadOnlyList<int> Paste(float x) => _map.Terrain.Do(edit =>
-            clip.Paste(edit, new PasteArgs(x, 1024, new PasteParts(false, false, false, false, true))));
+        IReadOnlyList<int> Paste(float x, bool overlap = false) => _map.Terrain.Do(edit =>
+            clip.Paste(edit, new PasteArgs(x, 1024, new PasteParts(false, false, false, false, true), overlap)));
 
         Assert.Equal(1536, PlaceOf(Assert.Single(Paste(1408))).X);
         Assert.Equal(TerrainError.Taken, Assert.Throws<RefusedException>(() => Paste(1408)).Code);
         Assert.Equal(2, Paste(2048).Count);
+        Assert.Equal(2, Paste(2048, overlap: true).Count);
+    }
+
+    [InstallFact]
+    public void A_duplicate_stands_in_its_original_only_where_it_goes_nowhere_or_when_that_is_asked_for()
+    {
+        var tree = Assert.Single(Place(ThingKind.Destructable, Tree, 1024, 1024));
+        IReadOnlyList<int> Duplicate(float x, bool overlap = false) =>
+            _map.Terrain.Do(edit => ThingEdits.Duplicate(edit, new DuplicateArgs([tree], x, Overlap: overlap)));
+
+        Assert.Equal(1024, PlaceOf(Assert.Single(Duplicate(0))).X);
+        Assert.True(_map.Map.Undo());
+        Assert.Equal(TerrainError.Taken, Assert.Throws<RefusedException>(() => Duplicate(64)).Code);
+        Assert.Single(_map.Terrain.State.Things.All);
+        Assert.Equal(1152, PlaceOf(Assert.Single(Duplicate(128))).X);
+        Assert.Equal(1088, PlaceOf(Assert.Single(Duplicate(64, overlap: true))).X);
     }
 
     [InstallFact]

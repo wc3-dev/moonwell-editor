@@ -1,18 +1,36 @@
-import { type ClipView, groundRules, type PlacedThing, part } from "../../bridge/index.ts";
+import {
+  type Arrangement,
+  type ClipView,
+  groundRules,
+  type PlacedThing,
+  part,
+} from "../../bridge/index.ts";
 import { type Corners, sidesOf } from "../choosing.ts";
 import { rectangle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
 import { marked } from "../room.ts";
-import { type Drag, type Hand, mostGhosts, type Point, type Press } from "./hand.ts";
+import { type Drag, type Hand, type Held, mostGhosts, type Point, type Press } from "./hand.ts";
 
 const messages = part("terrain");
 
-/** What was copied follows the mouse: a click puts it down, and with Shift the user goes on. */
+/**
+ * What was copied follows the mouse: a click puts it down, and with Shift the user goes on. The wheel with Ctrl turns it by
+ * quarters.
+ */
 export class PasteHand implements Hand {
   readonly #kit: Kit;
 
-  constructor(kit: Kit) {
+  readonly #turn: (how: Arrangement) => void;
+
+  /** @param turn Turns what follows the mouse. */
+  constructor(kit: Kit, turn: (how: Arrangement) => void) {
     this.#kit = kit;
+    this.#turn = turn;
+  }
+
+  wheel(notches: number, { ctrlKey }: Held): boolean {
+    if (ctrlKey) this.#turn(notches > 0 ? "left" : "right");
+    return ctrlKey;
   }
 
   /** What is pasted, and where its middle goes; null when it does not show. */
@@ -32,7 +50,7 @@ export class PasteHand implements Hand {
       return { ...thing, x, y, z: view.groundAt(x, y) + thing.z };
     });
     // The core leaves out those that have no room.
-    return marked(room, ghosts);
+    return marked(tools.overlap ? null : room, ghosts);
   }
 
   get outlines() {
@@ -50,7 +68,9 @@ export class PasteHand implements Hand {
   async #paste([x, y]: Point, goesOn: boolean): Promise<void> {
     const { chosen, clip, send, tools } = this.#kit;
     if (!goesOn) clip.stop();
-    const numbers = await send(() => messages.paste({ x, y, parts: tools.parts }));
+    const numbers = await send(() =>
+      messages.paste({ x, y, parts: tools.parts, ...tools.overlaps }),
+    );
     if (!numbers || numbers.length === 0) return;
     chosen.choose(numbers);
     // They are what a copy or a cut takes now, and not a piece of the ground that was chosen before.

@@ -21,6 +21,20 @@ describe("groundPoint", () => {
     expect(Math.abs(z - x)).toBeLessThan(1);
   });
 
+  it("finds it from far outside the map, where the ray comes over its edge", () => {
+    const far = 90_000;
+    const way: [number, number, number] = [Math.SQRT1_2, 0, -Math.SQRT1_2];
+    const [x = 0, , z = 0] = groundPoint(slope, [100 - far, 192, 100 + far], way) ?? [];
+    expect([x, z].map(Math.round)).toEqual([100, 100]);
+  });
+
+  it("finds it straight below", () => {
+    expect(groundPoint(slope, [128, 192, 100_000], [0, 0, -1])?.map(Math.round)).toEqual([
+      128, 192, 128,
+    ]);
+    expect(groundPoint(slope, [-1, 192, 100_000], [0, 0, -1])).toBeNull();
+  });
+
   it("is null for a ray that misses the map", () => {
     expect(groundPoint(slope, [0, 0, 500], [0, 0, 1])).toBeNull();
     expect(groundPoint(slope, [-1000, -1000, 100], [-1, 0, 0])).toBeNull();

@@ -23,6 +23,8 @@ let { shell }: { shell: EditorShell } = $props();
 
 const messages = part("newMap");
 const close = () => (shell.dialog = null);
+/** While the map is made there is nothing to cancel: it is there in a moment, and opens. */
+const cancel = () => !making && close();
 
 const numbers = (from: number, to: number, step = 1) =>
   Array.from({ length: (to - from) / step + 1 }, (_, at) => {
@@ -82,10 +84,11 @@ async function make(): Promise<void> {
   problem = "";
   try {
     const args = { width, height, tileset: letter, tile, cliffLevel, water, randomHeights, lua };
-    const made = await messages.make({ ...args, path: path?.trim() ?? null });
-    if (made === null) return;
-    close();
-    void shell.session.open(made);
+    await shell.session.openMade(async () => {
+      const made = await messages.make({ ...args, path: path?.trim() ?? null });
+      if (made !== null) close();
+      return made;
+    });
   } catch (error) {
     if (isRefusal(error, "noDialogs")) path = "";
     else problem = errorText(error);
@@ -102,7 +105,7 @@ async function make(): Promise<void> {
   </div>
 {/snippet}
 
-<Dialog title={t("newMap.title")} oncancel={close} focus={false} wide>
+<Dialog title={t("newMap.title")} oncancel={cancel} focus={false} wide>
   <div class="flex flex-col gap-2">
     {#snippet size()}
       <div class="flex items-center gap-1.5">
@@ -208,7 +211,7 @@ async function make(): Promise<void> {
     {#if problem}<p class="m-0 text-warning" role="alert">{problem}</p>{/if}
   </div>
   {#snippet actions()}
-    <DialogButton onclick={close}>{t("dialog.cancel")}</DialogButton>
+    <DialogButton disabled={making} onclick={cancel}>{t("dialog.cancel")}</DialogButton>
     <DialogButton look="primary" disabled={!ready} onclick={make}>
       {making ? t("newMap.making") : t("newMap.make")}
     </DialogButton>

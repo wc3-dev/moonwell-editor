@@ -30,7 +30,7 @@ export class AiEditor {
   readonly #entries: FromMap<object, AiEntryView[]>;
   readonly #views: FromMap<{ id: string }, AiView>;
   readonly #types: FromMap<{ race: AiRace }, AiTypes>;
-  #last: AiView | null = null;
+  #last: { here: Here; view: AiView | null } | null = null;
 
   readonly #path = $derived.by(() => this.#shell.map?.info.path);
 
@@ -49,12 +49,16 @@ export class AiEditor {
     return entries?.find(({ id }) => id === this.here.ai) ?? entries?.[0] ?? null;
   });
 
-  /** All that it has. Until that is there it is the one before, so the page does not blink. */
+  /**
+   * All that it has. Until that is there it is the one before, so the page does not blink; what is edited is that one until then,
+   * as `change` has it.
+   */
   readonly ai: AiView | null = $derived.by(() => {
+    const { here } = this;
     const id = this.entry?.id;
     const view = id === undefined ? null : this.#views.get({ id });
-    if (id === undefined || view || this.#views.problem({ id })) this.#last = view;
-    return this.#last;
+    if (id === undefined || view || this.#views.problem({ id })) this.#last = { here, view };
+    return this.#last?.here === here ? this.#last.view : null;
   });
 
   /** What the types and conditions of the AI are called. */
@@ -101,9 +105,14 @@ export class AiEditor {
     return this.#entries.problem({}) || (id === undefined ? "" : this.#views.problem({ id }));
   }
 
-  /** Whether the AI can only be looked at; its entry says why. */
+  /** The AI that shows, which is the one before while the one that is picked loads; null for none. */
+  get shown(): AiEntryView | null {
+    return this.ai?.entry ?? this.entry;
+  }
+
+  /** Whether the AI that shows can only be looked at; its entry says why. */
   get readOnly(): boolean {
-    return this.entry === null || this.entry.problem !== null;
+    return this.shown === null || this.shown.problem !== null;
   }
 
   /** The list as the core names it, for what is done to its lines; null when nothing can be. */
@@ -142,10 +151,17 @@ export class AiEditor {
     await this.#entries.caughtUp({});
   }
 
-  /** Changes the AI that is picked. */
+  /** Changes the AI that shows. */
   change(make: (id: string) => Promise<unknown>): Promise<boolean> {
-    const { entry } = this;
-    return entry ? this.edit(make(entry.id)) : Promise.resolve(false);
+    const { shown } = this;
+    return shown ? this.edit(make(shown.id)) : Promise.resolve(false);
+  }
+
+  /** Something that says whether the page still shows what it does now, for what comes after an edit. */
+  staying(): () => boolean {
+    const now = () => [this.here, this.shown?.id, this.here.section, this.here.group];
+    const before = now();
+    return () => now().every((each, at) => each === before[at]);
   }
 
   /** Gives the AI another race, which starts most of it anew. */
@@ -190,6 +206,12 @@ export class AiEditor {
   openGroup(line: number): void {
     const group = this.list === "groups" ? this.ai?.groups[line] : undefined;
     if (group) this.show("groups", group.id);
+  }
+
+  /** Has the user type another name for a group, by its number, in the contents. */
+  renameGroup(group: number): void {
+    this.#shell.unfold("contents");
+    this.here.renaming = group;
   }
 
   /** Gives a group, by its place, another name; null leaves it. */

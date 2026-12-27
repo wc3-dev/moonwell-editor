@@ -47,9 +47,7 @@ export function groupMenu(editor: AiEditor, group: number): MenuItem[] {
       name: t("ai.rename"),
       note: editor.keyOf("rename"),
       off: editor.readOnly,
-      run: () => {
-        editor.here.renaming = group;
-      },
+      run: () => editor.renameGroup(group),
     },
     {
       name: t("ai.delete"),

@@ -150,6 +150,21 @@ public sealed class SoundsSaveTests
         Assert.Contains("gg_snd_testtone", map.Save());
     }
 
+    // A map whose files of triggers do not go together: they are shown, and stay as they are.
+    [Fact]
+    public void Triggers_that_are_read_only_are_told_and_lose_nothing()
+    {
+        using var map = Named(out _, out var trigger);
+        File.WriteAllBytes(Path.Combine(map.Location, "war3map.wct"), [.. map.OnDisk("war3map.wct")!, 0, 0, 0, 0]);
+        map.Reopen();
+        Assert.NotNull(map.Triggers.Tree.Problem);
+
+        var uses = map.Triggers.Uses(new HashSet<string> { "gg_snd_testtone" });
+
+        Assert.Equal([trigger], uses.Users.Select(user => user.Id));
+        Assert.Empty(uses.Emptied);
+    }
+
     [Fact]
     public void Another_file_at_the_path_of_a_sound_gives_it_another_length()
     {

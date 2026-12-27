@@ -205,6 +205,24 @@ describe("a point dragged", () => {
     expect(sent()[0]?.[1]).not.toHaveProperty("hour");
   });
 
+  it("is let go of when its row or its disc goes", async () => {
+    const editor = await open();
+    await hold("Colour at 18:00", { clientX: 180, clientY: 50 });
+    await fireEvent.pointerMove(point("Colour at 18:00"), { clientX: 100, clientY: 50 });
+    expect(editor.light.isHeld).toBe(true);
+    editor.use("select");
+    await waitFor(() => expect(editor.light.isHeld).toBe(false));
+
+    editor.use("light");
+    flushSync();
+    await fireEvent.click(point("Height in the sky at 00:00"));
+    const disc = areas.inspector().getByRole("img");
+    await fireEvent.pointerDown(disc, { button: 0, clientX: 120, clientY: 0 });
+    expect(editor.light.isHeld).toBe(true);
+    editor.use("select");
+    await waitFor(() => expect(editor.light.isHeld).toBe(false));
+  });
+
   it("goes back when the core refuses", async () => {
     const editor = await open({ "light.setPoint": () => refused("off", "It is off.") });
     await hold("Colour at 18:00", { clientX: 180, clientY: 50 });
@@ -259,6 +277,27 @@ describe("the point chosen", () => {
       [0, 0, 1],
     ]);
     expect(first?.trail).toBe(second?.trail);
+  });
+
+  it("is no longer held when it goes while a colour is picked for it", async () => {
+    const editor = await open();
+    for (const leave of [() => editor.light.remove(), () => editor.use("select")]) {
+      editor.use("light");
+      flushSync();
+      await fireEvent.click(point("Colour at 18:00"));
+      await fireEvent.click(areas.inspector().getByRole("button", { name: "Colour" }));
+      const code = await screen.findByRole("textbox", { name: "The colour's code" });
+      await fireEvent.input(code, { target: { value: "#00ff00" } });
+      expect(editor.light.isHeld).toBe(true);
+      // The other light has no such point.
+      editor.light.kind = "units";
+      expect(editor.light.values[0]?.points[1]?.value).toEqual([1, 0, 0]);
+      editor.light.kind = "terrain";
+      editor.light.choose({ quality: "color", point: 1 });
+      await leave();
+      await waitFor(() => expect(editor.light.isHeld).toBe(false));
+      expect(screen.queryByRole("textbox", { name: "The colour's code" })).toBeNull();
+    }
   });
 
   it("stands in the sky where its disc is pressed, no lower than the horizon", async () => {

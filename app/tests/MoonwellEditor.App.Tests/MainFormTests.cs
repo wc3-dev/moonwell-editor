@@ -217,6 +217,31 @@ public sealed class MainFormTests
         Assert.Equal(2, window.User.Asked);
     });
 
+    // As from a page that was only busy: the user has answered by then.
+    [WindowFact]
+    public Task What_the_page_says_after_the_window_decided_comes_too_late() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk, patience: Hasty);
+        await window.OpenMap(desk.CopyOfMap());
+        await window.Edit();
+        await Desk.Run(window.Page, "atClose = []");
+        window.Close();
+        await Desk.Until(() => Task.FromResult(window.User.Asked == 1), "the question");
+
+        await Desk.Run(window.Page, "ask(4, 'window.hold'); ask(5, 'window.closeNow')");
+        await Desk.Until(window.Page, "answer(4)?.result === false && answer(5) !== undefined");
+        await Task.Delay(Hasty);
+        Assert.False(window.IsDisposed);
+
+        // It decides again the next time.
+        await Desk.Run(window.Page, "atClose = ['window.hold']; heard.length = 0");
+        window.Close();
+        await Desk.Until(window.Page, "answer(1000)?.result === true");
+        await Desk.Run(window.Page, "ask(6, 'window.closeNow')");
+        await window.Closed();
+        Assert.Equal(1, window.User.Asked);
+    });
+
     [WindowFact]
     public Task It_saves_the_edits_itself_when_the_user_wants_that() => Desk.Test(async desk =>
     {
@@ -293,7 +318,7 @@ public sealed class MainFormTests
         using var window = await Window.Open(desk);
         await window.OpenMap(desk.CopyOfMap());
         await window.Edit();
-        var choices = new Queue<bool>([true, false, false]);
+        var choices = new Queue<bool?>([true, false, false]);
         window.User.LoadGone = choices.Dequeue;
 
         await window.EndPage();
@@ -308,6 +333,38 @@ public sealed class MainFormTests
         await window.Closed();
         Assert.Empty(choices);
         Assert.Equal(2, window.User.Asked);
+    });
+
+    // The close closes the question that is open, and asks its own.
+    [WindowFact]
+    public Task A_close_while_the_user_is_asked_about_a_page_that_is_gone_takes_the_question_s_place() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        await window.OpenMap(desk.CopyOfMap());
+        await window.Edit();
+        var asked = 0;
+        window.User.LoadGone = () =>
+        {
+            if (++asked > 1)
+            {
+                return true;
+            }
+
+            window.Close();
+            while (asked == 1)
+            {
+                Application.DoEvents();
+            }
+
+            return null;
+        };
+
+        await window.EndPage();
+
+        await Desk.Until(window.Page, "typeof heard === 'object' && !window.before");
+        await Task.Delay(Hasty);
+        Assert.Equal((2, 1), (asked, window.User.Asked));
+        Assert.False(window.IsDisposed);
     });
 
     [WindowFact]
@@ -423,7 +480,7 @@ public sealed class MainFormTests
 
         public Func<Task, bool> LoadAgain { get; set; } = _ => false;
 
-        public Func<bool> LoadGone { get; set; } = () => false;
+        public Func<bool?> LoadGone { get; set; } = () => false;
 
         public UnsavedEdits AskUnsaved()
         {
@@ -434,7 +491,7 @@ public sealed class MainFormTests
 
         public bool AskHanging(Task answers) => LoadAgain(answers);
 
-        public bool AskGone(string problem)
+        public bool? AskGone(string problem)
         {
             Heard.Add(problem);
             return LoadGone();

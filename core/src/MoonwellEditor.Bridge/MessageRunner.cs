@@ -83,7 +83,7 @@ public sealed class MessageRunner : IDisposable
             return;
         }
 
-        found.Line.Add(() =>
+        var taken = found.Line.Add(() =>
         {
             var answer = Run(found.Command, id, Get(request, "args") ?? default);
             if (!found.Command.Told)
@@ -91,6 +91,10 @@ public sealed class MessageRunner : IDisposable
                 reply(answer);
             }
         });
+        if (!taken && !found.Command.Told)
+        {
+            reply(Failed(id, MessageError.Failed, "The core takes no more messages."));
+        }
     }
 
     /// <summary>The file at an address of the page's (<c>/assets/icon?path=...</c>); null when there is none.</summary>
@@ -101,12 +105,12 @@ public sealed class MessageRunner : IDisposable
 
     /// <summary>
     /// Does something to the map that no page asked for, behind all messages received so far that touch it. It fails as
-    /// <paramref name="work"/> does.
+    /// <paramref name="work"/> does, or with an <see cref="ObjectDisposedException"/> once no more is taken.
     /// </summary>
     public Task Do(Action work)
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _map.Add(() =>
+        var taken = _map.Add(() =>
         {
             try
             {
@@ -118,15 +122,14 @@ public sealed class MessageRunner : IDisposable
                 done.SetException(exception);
             }
         });
-        return done.Task;
+        return taken ? done.Task : Task.FromException(new ObjectDisposedException(nameof(MessageRunner)));
     }
 
     /// <summary>Ends once everything received so far has run.</summary>
     public Task Idle() => Task.WhenAll(_lines.Select(line =>
     {
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        line.Add(done.SetResult);
-        return done.Task;
+        return line.Add(done.SetResult) ? done.Task : line.Ended;
     }));
 
     /// <summary>Takes no more messages.</summary>

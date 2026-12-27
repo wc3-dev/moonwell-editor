@@ -5,6 +5,9 @@ import type { TerrainEditor } from "./terrain.svelte.ts";
 
 const messages = part("terrain");
 
+/** How often a picture is made at most for one save, when the map is edited while it is. */
+const most = 3;
+
 /** The picture that the game shows as the map's minimap, made from how the map looks now. */
 export class GameMinimap {
   readonly #editor: Pick<TerrainEditor, "drawn" | "edit" | "view" | "wanted">;
@@ -33,13 +36,21 @@ export class GameMinimap {
   readonly freshen = async (): Promise<void> => {
     const { drawn, wanted } = this.#editor;
     if (drawn.scene === null) return;
+    const map = () => this.#editor.wanted?.map;
     try {
       if (!(await messages.minimapIsOld())) return;
-      // While another page shows, the map is drawn as it was when this one was left.
-      drawn.show(wanted);
-      await drawn.caughtUp();
-      const pixels = drawn.ready ? await this.#pixels() : null;
-      if (pixels !== null) await messages.keepMinimap({ pixels });
+      for (let tries = 1; tries <= most; tries++) {
+        const state = map()?.state;
+        // While another page shows, the map is drawn as it was when this one was left.
+        if (map()?.info === wanted?.map.info) drawn.show(this.#editor.wanted);
+        await drawn.caughtUp();
+        const pixels = drawn.ready ? await this.#pixels() : null;
+        // Another map has another picture, and so has this one once it is edited or an edit is undone.
+        if (pixels === null || map()?.info !== wanted?.map.info) return;
+        if (map()?.state !== state && tries < most) continue;
+        await messages.keepMinimap({ pixels });
+        return;
+      }
     } catch {
       // The save says what is wrong with the map, if anything is.
     }

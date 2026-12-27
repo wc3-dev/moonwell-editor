@@ -65,10 +65,12 @@ export class Frame {
   /** The user wants to close the window, which waits for the page to say that it may. */
   async #close(mayClose: () => Promise<boolean>): Promise<void> {
     // At once: a page that does not answer is taken for gone.
-    quietly(this.#messages.hold());
+    const held = this.#messages.hold().catch(() => true);
     if (this.#closing) return;
     this.#closing = true;
     try {
+      // Too late, the window has asked the user itself.
+      if (!(await held)) return;
       if (await mayClose()) await this.#messages.closeNow();
     } finally {
       this.#closing = false;

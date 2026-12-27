@@ -163,10 +163,16 @@ internal sealed class Crowding
         return body.Cells[(row * body.Across) + column];
     }
 
+    // A building's texture lies the same whichever way it faces: as at the facing where a texture is not turned.
     private PictureLie Lie(PlacedThing thing)
     {
+        const float Unturned = 1.5f * MathF.PI;
         var terrain = _state.NeedGround().Terrain;
         return PictureLie.Of(
-            thing.Body!.Across, thing.Body.Up, thing.X - terrain.Left, thing.Y - terrain.Bottom, thing.Facing);
+            thing.Body!.Across,
+            thing.Body.Up,
+            thing.X - terrain.Left,
+            thing.Y - terrain.Bottom,
+            thing.Kind == ThingKind.Unit ? Unturned : thing.Facing);
     }
 }

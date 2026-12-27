@@ -1,19 +1,27 @@
+using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
+using MoonwellEditor.Files.Sounds;
 
 namespace MoonwellEditor.Session;
 
 /// <summary>
 /// Files by the paths that the map's data name them by. Those do not always name one as it is called: a model is <c>.mdl</c> there and
-/// <c>.mdx</c> in the map, a texture can have another extension or none, and either slash will do.
+/// <c>.mdx</c> in the map, a texture can have another extension or none, a sound any of those that sounds have, and either slash will do.
 /// </summary>
 /// <typeparam name="T">What is known of each file.</typeparam>
 public sealed class FilePaths<T>
 {
     private readonly Dictionary<string, T> _files = new(StringComparer.Ordinal);
+    private readonly Func<string, bool> _isThere;
 
     /// <summary>What is known of the files, by their paths. Of two that a path can stand for, the first counts.</summary>
-    public FilePaths(IEnumerable<KeyValuePair<string, T>> files)
+    /// <param name="files">The files.</param>
+    /// <param name="isThere">
+    /// Whether the map has a file by a path. A sound's path stands for the very file first, and only without that one for another kind.
+    /// </param>
+    public FilePaths(IEnumerable<KeyValuePair<string, T>> files, Func<string, bool>? isThere = null)
     {
+        _isThere = isThere ?? (_ => false);
         foreach (var (path, file) in files)
         {
             _files.TryAdd(FilePaths.Key(path, null), file);
@@ -25,7 +33,10 @@ public sealed class FilePaths<T>
 
     /// <summary>Finds the file that a path stands for.</summary>
     /// <param name="path">The path, as the data have it.</param>
-    /// <param name="kind">What it names, where that is known; it tells what a path without an extension stands for.</param>
+    /// <param name="kind">
+    /// What it names, where that is known; it tells what a path without an extension stands for. One that is a single word is no path then,
+    /// as it can be any text.
+    /// </param>
     /// <param name="file">What is known of it.</param>
     public bool TryFind(string path, AssetKind? kind, out T file)
     {
@@ -37,9 +48,29 @@ public sealed class FilePaths<T>
         }
 
         return _files.TryGetValue(FilePaths.Key(path, kind), out file!)
-            || (kind == null && Path.GetExtension(path).Length == 0
+            || (kind == null && Path.GetExtension(path).Length == 0 && path.AsSpan().ContainsAny('/', '\\')
                 && (_files.TryGetValue(FilePaths.Key(path, AssetKind.Model), out file!)
-                    || _files.TryGetValue(FilePaths.Key(path, AssetKind.Texture), out file!)));
+                    || _files.TryGetValue(FilePaths.Key(path, AssetKind.Texture), out file!)))
+            || TryFindSound(path, out file);
+    }
+
+    private bool TryFindSound(string path, out T file)
+    {
+        file = default!;
+        if (!SoundFile.IsNamedSo(path) || _isThere(path))
+        {
+            return false;
+        }
+
+        foreach (var extension in SoundFile.Extensions)
+        {
+            if (_files.TryGetValue(Path.ChangeExtension(FilePaths.Key(path, null), extension), out file!))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 
@@ -55,7 +86,7 @@ public static class FilePaths
     /// <param name="kind">What it names, for one without an extension; null when that is not known.</param>
     public static string Key(string path, AssetKind? kind)
     {
-        var key = path.Trim().Replace('/', '\\').TrimStart('\\').ToLowerInvariant();
+        var key = ImportList.Normal(path).ToLowerInvariant();
         var extension = Path.GetExtension(key);
         return extension switch
         {
@@ -86,14 +117,18 @@ public static class FilePaths
 /// <param name="moved">The new paths of files, by those before.</param>
 /// <param name="gone">The paths of files that the map does not have any more.</param>
 /// <param name="other">The paths of files that have something else in them now.</param>
+/// <param name="isThere">Whether the map has a file by a path after the edit.</param>
 public sealed class FileChanges(
-    IReadOnlyDictionary<string, string> moved, IReadOnlyCollection<string> gone, IReadOnlyCollection<string> other)
+    IReadOnlyDictionary<string, string> moved,
+    IReadOnlyCollection<string> gone,
+    IReadOnlyCollection<string> other,
+    Func<string, bool>? isThere = null)
 {
     private readonly FilePaths<(string Before, string Now)> _moved =
-        new(moved.Select(move => KeyValuePair.Create(move.Key, (move.Key, move.Value))));
+        new(moved.Select(move => KeyValuePair.Create(move.Key, (move.Key, move.Value))), isThere);
 
-    private readonly FilePaths<bool> _gone = new(gone.Select(path => KeyValuePair.Create(path, true)));
-    private readonly FilePaths<bool> _other = new(other.Select(path => KeyValuePair.Create(path, true)));
+    private readonly FilePaths<bool> _gone = new(gone.Select(path => KeyValuePair.Create(path, true)), isThere);
+    private readonly FilePaths<bool> _other = new(other.Select(path => KeyValuePair.Create(path, true)), isThere);
 
     /// <summary>Whether a file has another path.</summary>
     public bool Moved => _moved.Count > 0;

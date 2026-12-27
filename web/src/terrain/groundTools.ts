@@ -5,28 +5,20 @@ import type { Outline } from "../mapView/index.ts";
 /** The groups of tools that work with a brush. */
 export type BrushGroup = "ground" | "cliffs" | "water";
 
-/** Each group's tools, in the order they are offered. */
+/**
+ * Each group's tools, in the order they are offered. One that has an opposite is offered for both (mdlsvensson, 2026-12-27).
+ */
 export const groupTools: Record<BrushGroup, readonly GroundTool[]> = {
-  ground: [
-    "paint",
-    "raise",
-    "lower",
-    "plateau",
-    "smooth",
-    "roughen",
-    "noise",
-    "blight",
-    "blightRemove",
-    "boundary",
-    "boundaryRemove",
-  ],
-  cliffs: ["cliffUpTwo", "cliffUp", "cliffDown", "cliffDownTwo", "cliffLevel", "ramp"],
+  ground: ["paint", "raise", "plateau", "smooth", "noise", "blight", "boundary"],
+  cliffs: ["cliffUp", "cliffUpTwo", "cliffLevel", "ramp"],
   water: ["shallowWater", "deepWater"],
 };
 
 type Facts = {
-  /** The tool it turns into while Shift is held, as World Editor's brushes do. */
-  withShift?: GroundTool;
+  /** The tool that undoes what it does, into which it turns while Ctrl is held. */
+  opposite?: GroundTool;
+  /** Whether it is for the ground's height, and smooths that while Shift is held. */
+  height?: boolean;
   /** Whether the brush's strength is how far it moves the ground. */
   strength?: boolean;
   /** Whether it can give the ground a tile besides. */
@@ -35,25 +27,35 @@ type Facts = {
 
 export const groundTools: Record<GroundTool, Facts> = {
   paint: {},
-  raise: { withShift: "lower", strength: true, tile: true },
-  lower: { withShift: "raise", strength: true, tile: true },
-  plateau: { tile: true },
-  smooth: { withShift: "roughen", tile: true },
-  roughen: { withShift: "smooth", tile: true },
-  noise: { strength: true, tile: true },
-  blight: { withShift: "blightRemove" },
-  blightRemove: { withShift: "blight" },
-  boundary: { withShift: "boundaryRemove" },
-  boundaryRemove: { withShift: "boundary" },
-  cliffUpTwo: { withShift: "cliffDownTwo", tile: true },
-  cliffUp: { withShift: "cliffDown", tile: true },
-  cliffDown: { withShift: "cliffUp", tile: true },
-  cliffDownTwo: { withShift: "cliffUpTwo", tile: true },
+  raise: { opposite: "lower", height: true, strength: true, tile: true },
+  lower: { opposite: "raise", height: true, strength: true, tile: true },
+  plateau: { height: true, tile: true },
+  smooth: { opposite: "roughen", height: true, tile: true },
+  roughen: { opposite: "smooth", height: true, tile: true },
+  noise: { height: true, strength: true, tile: true },
+  blight: { opposite: "blightRemove" },
+  blightRemove: { opposite: "blight" },
+  boundary: { opposite: "boundaryRemove" },
+  boundaryRemove: { opposite: "boundary" },
+  cliffUpTwo: { opposite: "cliffDownTwo", tile: true },
+  cliffUp: { opposite: "cliffDown", tile: true },
+  cliffDown: { opposite: "cliffUp", tile: true },
+  cliffDownTwo: { opposite: "cliffUpTwo", tile: true },
   cliffLevel: { tile: true },
   ramp: { tile: true },
   shallowWater: { tile: true },
   deepWater: { tile: true },
 };
+
+/** What a tool does with keys held: with Shift those for the height smooth, and with Ctrl one does the opposite. */
+export function toolWith(
+  tool: GroundTool,
+  { ctrlKey, shiftKey }: { ctrlKey: boolean; shiftKey: boolean },
+): GroundTool {
+  const { height, opposite = tool } = groundTools[tool];
+  if (shiftKey && height) return "smooth";
+  return ctrlKey ? opposite : tool;
+}
 
 /**
  * What a brush covers at a point of the map: the squares around its corners, those at most size − 1 from the nearest one, or

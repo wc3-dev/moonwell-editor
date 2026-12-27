@@ -39,6 +39,9 @@ internal static class Arrangements
         _ => -facing,
     });
 
+    /// <summary>Whether it is a mirror, and no turn.</summary>
+    public static bool Mirrors(this Arrangement how) => how is Arrangement.MirrorX or Arrangement.MirrorY;
+
     /// <summary>An angle in radians from 0 to 2π, as the files hold them.</summary>
     public static float Turned(float angle)
     {

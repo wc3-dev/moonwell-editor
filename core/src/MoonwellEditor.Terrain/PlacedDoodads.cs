@@ -29,7 +29,7 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
         // A destructable with the state's first flag, as those outside the playable area have, the game makes like a doodad.
         var plain = !destructable || placed.State.HasFlag(DoodadState.NonSolidVisible);
         var dead = destructable && placed.Life == 0;
-        var (x, y, facing) = PlaceOf(placed, looks.FootprintOf(type, prefix + "ptx"), look?.Number(prefix + "fxr", -1f) ?? -1f, plain);
+        var (x, y, facing) = PlaceOf(placed, looks.FootprintOf(type, prefix + "ptx"), looks.FixedFacingOf(placed), plain);
         var scale = ScaleOf(look, prefix, plain);
         var (scaleX, scaleY) = (scale(placed.Scale.X), scale(placed.Scale.Y));
         var thing = new PlacedThing(
@@ -63,10 +63,8 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
         return (thing, destructable && !dead ? ThingShadows.CastBy(look, "bshd", x, y) : null);
     }
 
-    // Where the game puts one, and which way it faces: both go by its pathing texture, and without one are the file's. A type with a
-    // fixed facing ignores the file's (seen in the game, 2026-10-27), but not one without a pathing texture (seen in 3.0.1 on seven
-    // destructables and a doodad).
-    private static (float X, float Y, float Facing) PlaceOf(DoodadData placed, Footprint? texture, float fixedFacing, bool plain)
+    // Where the game puts one, and which way it faces: both go by its pathing texture, and without one are the file's.
+    private static (float X, float Y, float Facing) PlaceOf(DoodadData placed, Footprint? texture, float? fixedFacing, bool plain)
     {
         var (x, y) = (placed.Position.X, placed.Position.Y);
         if (texture == null)
@@ -75,9 +73,8 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
         }
 
         // The game turns the texture by quarters only, and what it cannot turn without a change with it.
-        var facing = fixedFacing >= 0 ? fixedFacing * MathF.PI / 180f
-            : texture.Even ? placed.Rotation
-            : MathF.Floor((placed.Rotation / Quarter) + 0.5f) % 4 * Quarter;
+        var facing = fixedFacing
+            ?? (texture.Even ? placed.Rotation : MathF.Floor((placed.Rotation / Quarter) + 0.5f) % 4 * Quarter);
 
         // The texture's width lies along x, except at a facing nearer 0 or 180.
         var swapped = MathF.Abs(MathF.Cos(facing)) > MathF.Abs(MathF.Sin(facing));

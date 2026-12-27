@@ -1,18 +1,38 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
-import type { View } from "./camera.ts";
-import { steer } from "./steering.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eye, type View } from "./camera.ts";
+import { type Steered, steer } from "./steering.ts";
 
 const start: View = { x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: 1 };
 let canvas: HTMLCanvasElement;
 let camera: View;
 let touchpad: boolean;
+let aloft: boolean;
+let locked: boolean;
+let pivot: Steered["pivot"];
+let flySpeed: number;
+/** How the camera was moved: over the ground, or whatever it looks at. */
+let how: string[];
+let frames: FrameRequestCallback[];
 
 beforeEach(() => {
   canvas = document.createElement("canvas");
+  canvas.tabIndex = 0;
   canvas.setPointerCapture = () => {};
+  document.body.append(canvas);
   camera = start;
   touchpad = false;
+  aloft = false;
+  locked = false;
+  pivot = null;
+  flySpeed = 1000;
+  how = [];
+  frames = [];
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    frames = [];
+  });
+  vi.spyOn(performance, "now").mockReturnValue(0);
   steer(canvas, {
     get camera() {
       return camera;
@@ -20,56 +40,83 @@ beforeEach(() => {
     get touchpad() {
       return touchpad;
     },
-    edges: { left: -1000, bottom: -1000, right: 3000, top: 1000 },
+    get aloft() {
+      return aloft;
+    },
+    get pivot() {
+      return pivot;
+    },
+    get locked() {
+      return locked;
+    },
+    get flySpeed() {
+      return flySpeed;
+    },
+    set flySpeed(speed) {
+      flySpeed = speed;
+    },
     move: (to) => {
+      how.push("move");
+      camera = to;
+    },
+    fly: (to) => {
+      how.push("fly");
       camera = to;
     },
   });
+});
+afterEach(() => {
+  mouse("pointerup", {});
+  canvas.remove();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const mouse = (type: string, init: MouseEventInit) =>
   canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
 function drag(init: MouseEventInit): View {
   mouse("pointerdown", { button: 1, clientX: 100, clientY: 100, ...init });
-  mouse("pointermove", { clientX: 140, clientY: 80 });
+  mouse("pointermove", { clientX: 140, clientY: 80, buttons: 2 });
   mouse("pointerup", {});
   return camera;
 }
-function press(key: string, init: KeyboardEventInit = {}): boolean {
-  const event = new KeyboardEvent("keydown", { key, code: key, cancelable: true, ...init });
+function press(key: string, init: KeyboardEventInit = {}, type = "keydown"): boolean {
+  const event = new KeyboardEvent(type, {
+    key,
+    code: key,
+    bubbles: true,
+    cancelable: true,
+    ...init,
+  });
   canvas.dispatchEvent(event);
   return event.defaultPrevented;
 }
+/** Draws a frame so many milliseconds after the start. */
+function frame(now: number): void {
+  const [run] = frames.splice(0);
+  run?.(now);
+}
 
-describe.each([
-  ["the middle button of a mouse", 1, 2, false],
-  ["the right button of a touchpad", 2, 1, true],
-])("%s", (_, button, other, pad) => {
-  beforeEach(() => {
-    touchpad = pad;
+describe("the middle button", () => {
+  it("pans: the ground follows the mouse, with Ctrl too", () => {
+    for (const ctrlKey of [false, true]) {
+      camera = start;
+      const { x, y, yaw, pitch } = drag({ ctrlKey });
+      expect(x).toBeLessThan(0);
+      expect(y).toBeLessThan(0);
+      expect([yaw, pitch]).toEqual([0, 1]);
+    }
+    expect(how).toEqual(["move", "move"]);
   });
 
-  it("pans: the ground follows the mouse", () => {
-    const { x, y, yaw, pitch } = drag({ button });
-    expect(x).toBeLessThan(0);
-    expect(y).toBeLessThan(0);
-    expect([yaw, pitch]).toEqual([0, 1]);
-  });
-
-  it("turns the view with Ctrl: the point looked at stays", () => {
-    const { x, y, distance, yaw, pitch } = drag({ button, ctrlKey: true });
-    expect([x, y, distance]).toEqual([0, 0, 1000]);
-    expect(yaw).toBeLessThan(0);
-    expect(pitch).toBeLessThan(1);
-  });
-
-  it("is the only one that does", () => {
-    expect(drag({ button: other })).toBe(start);
-    expect(drag({ button: 0 })).toBe(start);
+  it("keeps the height of a view that looks at no ground", () => {
+    aloft = true;
+    drag({});
+    expect(how).toEqual(["fly"]);
   });
 
   it("does nothing more once it is let go", () => {
-    const after = drag({ button });
+    const after = drag({});
     mouse("pointermove", { clientX: 500, clientY: 500 });
     expect(camera).toBe(after);
   });
@@ -80,44 +127,208 @@ describe.each([
     page.append(canvas);
     page.addEventListener("pointermove", () => moves++);
 
-    drag({ button });
+    drag({});
     expect(moves).toBe(0);
     mouse("pointermove", {});
     expect(moves).toBe(1);
   });
 });
 
-it("the wheel zooms, a notch at a time", () => {
-  canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
-  expect(camera.distance).toBeCloseTo(880);
-  canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 3 }));
-  expect(camera.distance).toBeCloseTo(1000);
+describe("the left button", () => {
+  it("is the tool's", () => {
+    let presses = 0;
+    const page = document.createElement("div");
+    page.append(canvas);
+    page.addEventListener("pointerdown", () => presses++);
+    expect(drag({ button: 0 })).toBe(start);
+    expect(presses).toBe(1);
+    drag({ button: 0, altKey: true });
+    expect(presses).toBe(1);
+  });
+
+  it("turns the view with Alt round what it looks at", () => {
+    const { x, y, z, distance, yaw, pitch } = drag({ button: 0, altKey: true });
+    for (const at of [x, y, z]) expect(at).toBeCloseTo(0, 6);
+    expect(distance).toBe(1000);
+    expect(yaw).toBeLessThan(0);
+    expect(pitch).toBeLessThan(1);
+    expect(how).toEqual(["move"]);
+  });
+
+  it("turns it round what is chosen", () => {
+    pivot = [400, 0, 0];
+    const { x } = drag({ button: 0, altKey: true });
+    expect(x).not.toBeCloseTo(0, 1);
+    expect(how).toEqual(["fly"]);
+  });
 });
 
-it("two fingers on a touchpad zoom as far as they go", () => {
-  touchpad = true;
+describe("the right button", () => {
+  const down = (init: MouseEventInit = {}) =>
+    mouse("pointerdown", { button: 2, buttons: 2, clientX: 100, clientY: 100, ...init });
+  const move = (clientX: number, clientY: number, buttons = 2) =>
+    mouse("pointermove", { clientX, clientY, buttons });
+  const at = (view: View) => [...eye(view)].map((each) => expect.closeTo(each, 2));
+
+  it("looks around from where the camera is, until it is let go", () => {
+    down();
+    move(140, 80);
+    expect([...eye(camera)]).toEqual(at(start));
+    expect(camera.yaw).toBeGreaterThan(0);
+    expect(camera.pitch).toBeLessThan(1);
+    mouse("pointerup", {});
+    const after = camera;
+    move(500, 500);
+    expect(camera).toBe(after);
+  });
+
+  it("does nothing as a click, and leaves a press with Ctrl to the menu", () => {
+    down();
+    move(101, 101);
+    mouse("pointerup", {});
+    down({ ctrlKey: true });
+    move(400, 400);
+    expect(camera).toBe(start);
+  });
+
+  it("flies with W, A, S, D, Q and E, wherever those letters are on the keyboard", () => {
+    down();
+    press("z", { code: "KeyW" });
+    frame(100);
+    const [x = 0, y = 0, z = 0] = eye(start);
+    const ahead = eye(camera);
+    // A tenth of a second at 1000 a second.
+    expect(Math.hypot((ahead[0] ?? 0) - x, (ahead[1] ?? 0) - y, (ahead[2] ?? 0) - z)).toBeCloseTo(
+      100,
+      1,
+    );
+    press("z", { code: "KeyW" }, "keyup");
+    camera = start;
+    press("e", { code: "KeyE" });
+    frame(200);
+    expect(eye(camera)[2]).toBeGreaterThan(z);
+    expect([camera.x, camera.y]).toEqual([0, 0]);
+    press("e", { code: "KeyE" }, "keyup");
+    const after = camera;
+    frame(300);
+    expect(camera).toBe(after);
+  });
+
+  it("flies faster with Shift, and as fast at a slant", () => {
+    const far = (keys: string[], shiftKey = false) => {
+      camera = start;
+      down();
+      for (const code of keys) press(code, { code, shiftKey });
+      frame(100);
+      mouse("pointerup", {});
+      const [x = 0, y = 0, z = 0] = eye(start);
+      const [toX = 0, toY = 0, toZ = 0] = eye(camera);
+      return Math.hypot(toX - x, toY - y, toZ - z);
+    };
+    expect(far(["KeyD"], true)).toBeCloseTo(300, 1);
+    camera = { ...start, pitch: 0 };
+    expect(far(["KeyD", "KeyE"])).toBeCloseTo(100, 1);
+    expect(far(["KeyD", "KeyA"])).toBe(0);
+  });
+
+  it("only goes over the ground while the camera is locked, and nothing turns it", () => {
+    locked = true;
+    pivot = [400, 0, 0];
+    expect(drag({ button: 0, altKey: true })).toBe(start);
+    down();
+    move(140, 80);
+    press("e", { code: "KeyE" });
+    frame(100);
+    expect(camera).toEqual(start);
+    press("w", { code: "KeyW" });
+    frame(200);
+    // As fast as elsewhere: a tenth of a second at 1000 a second.
+    expect(camera).toEqual({ ...start, y: expect.closeTo(100) });
+    expect(how).not.toContain("fly");
+  });
+
+  it("has every key, so none is a command's, until it is let go", () => {
+    const got: string[] = [];
+    const hears = ({ key }: KeyboardEvent) => got.push(key);
+    window.addEventListener("keydown", hears);
+    down();
+    expect(press("w", { code: "KeyW" })).toBe(true);
+    expect(press("s", { code: "KeyS", ctrlKey: true })).toBe(true);
+    expect(got).toEqual([]);
+    mouse("pointerup", {});
+    press("w", { code: "KeyW" });
+    expect(got).toEqual(["w"]);
+    window.removeEventListener("keydown", hears);
+  });
+
+  it("has the wheel set how fast it flies", () => {
+    down();
+    canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -100 }));
+    expect([flySpeed, camera]).toEqual([1200, start]);
+    for (let notch = 0; notch < 100; notch++)
+      canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+    expect(flySpeed).toBe(50);
+  });
+
+  it("ends when the window loses the focus, with Esc, or when only another button is down", () => {
+    const ends = [
+      () => window.dispatchEvent(new Event("blur")),
+      () => press("Escape"),
+      () => move(100, 100, 1),
+    ];
+    for (const end of ends) {
+      camera = start;
+      down();
+      end();
+      move(400, 400);
+      expect(camera).toBe(start);
+      mouse("pointerup", {});
+    }
+  });
+});
+
+describe("the wheel", () => {
   const turn = (init: WheelEventInit) => canvas.dispatchEvent(new WheelEvent("wheel", init));
-  for (let part = 0; part < 10; part++) turn({ deltaY: -10 });
-  expect(camera.distance).toBeCloseTo(880);
-  camera = start;
-  // Spread to twice as far apart, which the browser tells as Ctrl with the wheel.
-  turn({ deltaY: -100 * Math.log(2), ctrlKey: true });
-  expect(camera.distance).toBeCloseTo(500, 0);
+
+  it("zooms, a notch at a time", () => {
+    turn({ deltaY: -100 });
+    expect(camera.distance).toBeCloseTo(880);
+    turn({ deltaY: 3 });
+    expect(camera.distance).toBeCloseTo(1000);
+  });
+
+  it("goes on through a point in the air", () => {
+    aloft = true;
+    turn({ deltaY: -100 });
+    expect([camera.distance, how]).toEqual([1000, ["fly"]]);
+    expect(eye(camera)[2]).toBeLessThan(eye(start)[2] ?? 0);
+  });
+
+  it("is two fingers on a touchpad: they pan, and zoom as far as they spread", () => {
+    touchpad = true;
+    turn({ deltaX: 30, deltaY: 50 });
+    expect(camera.x).toBeGreaterThan(0);
+    expect(camera.y).toBeLessThan(0);
+    expect(camera.distance).toBe(1000);
+    camera = start;
+    // To twice as far apart, which the browser tells as Ctrl with the wheel.
+    turn({ deltaY: -100 * Math.log(2), ctrlKey: true });
+    expect(camera.distance).toBeCloseTo(500, 0);
+  });
 });
 
 describe("a key", () => {
-  it("pans, looks from a side, or frames the map", () => {
+  it("pans, or looks from a side", () => {
     press("ArrowRight");
     expect([camera.x, camera.y]).toEqual([100, 0]);
     press("7", { code: "Numpad7" });
     expect(camera.pitch).toBeCloseTo(Math.PI / 2);
-    press("Home");
-    expect([camera.x, camera.y]).toEqual([1000, 0]);
   });
 
   it("that moves nothing is left to the page", () => {
     expect(press("ArrowRight")).toBe(true);
     expect(press("ArrowRight", { altKey: true })).toBe(false);
     expect(press("g")).toBe(false);
+    expect(press("Home")).toBe(false);
   });
 });

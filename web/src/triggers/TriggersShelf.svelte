@@ -1,16 +1,18 @@
 <script lang="ts">
 /**
- * The shelf of the trigger editor: the game's events, conditions and actions, by their category and typed text. The one chosen
- * has its sentence and World Editor's hint beside the list, and where it goes. Enter, a double click or the button puts it
+ * The shelf of the trigger editor: the game's events, conditions and actions, by their category and typed text, one kind of them
+ * or all, where the one picked goes to the list of its own kind. The one chosen has its sentence and World Editor's hint beside the list, and where it goes. Enter, a double click or the button puts it
  * there, and a drag puts it anywhere on the grid.
  */
+import Asterisk from "@lucide/svelte/icons/asterisk";
 import X from "@lucide/svelte/icons/x";
 import type { FunctionEntry } from "../bridge/index.ts";
-import { dialogOpen, IconButton, TextButton, t } from "../controls/index.ts";
+import { IconButton, nameWithKey, TextButton, t } from "../controls/index.ts";
 import { FoundList } from "../functions/index.ts";
 import { type Listing, PickList } from "../lists/index.ts";
 import CategoryIcon from "./CategoryIcon.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
+import { functionKey, type ListKind } from "./here.svelte.ts";
 import { functionIcons, listNames } from "./looks.ts";
 
 let { editor }: { editor: TriggerEditor } = $props();
@@ -19,16 +21,25 @@ const { catalog, functions, goal, here, readOnly } = $derived(editor);
 const { offer } = $derived(here);
 const { kind, category, text } = $derived(offer);
 
-type Shown = Listing & { entry: FunctionEntry };
+type Entry = FunctionEntry & { kind: ListKind };
+type Shown = Listing & { entry: Entry };
+
+const anyKind = t("triggers.function.any");
+const kindNames: Record<ListKind, string> = {
+  event: t("triggers.function.event"),
+  condition: t("triggers.function.condition"),
+  action: t("triggers.function.action"),
+};
 
 const ofKind = $derived<Shown[]>(
   (catalog?.functions ?? [])
-    .filter((each) => each.kind === kind)
+    .filter((each): each is Entry => (kind ? each.kind === kind : each.kind !== "call"))
     .toSorted((one, other) => one.title.localeCompare(other.title))
     .map((entry) => ({
-      key: entry.name,
+      key: functionKey(entry.kind, entry.name),
       name: entry.title,
       icon: editor.icons.get(entry.category) ?? "",
+      note: kind ? "" : kindNames[entry.kind],
       entry,
     })),
 );
@@ -49,22 +60,17 @@ const found = $derived.by(() => {
     return words.every((word) => title.includes(word));
   });
 });
-const chosen = $derived((found.find(({ key }) => key === offer.name) ?? found[0])?.entry);
+const chosen = $derived((found.find(({ key }) => key === offer.chosen) ?? found[0])?.entry);
 const sentence = $derived(
   chosen?.sentence.map(({ text, argument }) => (argument === null ? text : `[${text}]`)).join(""),
 );
 
-/** Esc lets go of the place that a function was asked for, unless a box or a dialog has its own use for it. */
-function onkeydown(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || event.defaultPrevented || !here.goal || dialogOpen()) return;
-  event.preventDefault();
-  here.goal = null;
-}
-
 let box: HTMLInputElement | undefined;
 
-async function put(name: string): Promise<void> {
-  await functions.put(name);
+async function put(key: string): Promise<void> {
+  const picked = found.find((each) => each.key === key);
+  if (!picked) return;
+  await functions.put(picked.entry);
   // What is typed next finds another.
   box?.select();
 }
@@ -80,8 +86,6 @@ function atBox(input: HTMLInputElement): void {
 }
 </script>
 
-<svelte:window {onkeydown} />
-
 {#snippet picture(path: string)}<CategoryIcon {path} />{/snippet}
 
 <section
@@ -90,6 +94,15 @@ function atBox(input: HTMLInputElement): void {
 >
   <div class="flex w-[30%] min-w-[110px] max-w-[200px] shrink-0 flex-col gap-1.5 border-r border-line-faint px-2 py-2">
     <div class="flex gap-0.5" role="group" aria-label={t("triggers.function.kind")}>
+      <IconButton
+        name={anyKind}
+        title={nameWithKey(editor, anyKind, "addFunction")}
+        icon={Asterisk}
+        size={16}
+        class="rounded-ui p-1"
+        pressed={kind === null}
+        onclick={() => functions.show(null)}
+      />
       {#each functionIcons as [each, icon] (each)}
         <IconButton
           name={listNames[each]}
@@ -111,14 +124,14 @@ function atBox(input: HTMLInputElement): void {
   </div>
   <div class="flex min-h-0 min-w-0 flex-1 flex-col px-2 py-2">
     <FoundList
-      label={listNames[kind]}
+      label={kind ? listNames[kind] : anyKind}
       finds={t("triggers.function.filter")}
       bind:text={offer.text}
       items={found}
-      bind:at={offer.name}
-      ontake={(name) => void put(name)}
-      onclick={(name) => (offer.name = name)}
-      ondblclick={(name) => void put(name)}
+      bind:at={offer.chosen}
+      ontake={(key) => void put(key)}
+      onclick={(key) => (offer.chosen = key)}
+      ondblclick={(key) => void put(key)}
       ondragstart={readOnly
         ? undefined
         : (event, { entry }) => editor.drag.startNew(event, entry)}
@@ -136,7 +149,7 @@ function atBox(input: HTMLInputElement): void {
     <div class="mt-auto flex flex-col items-start gap-1">
       {#if goal}
         <p class="m-0 flex items-center gap-1 text-small text-muted">
-          <span>{t(goal.changes ? "triggers.function.inPlaceOf" : "triggers.function.goesTo", { place: goal.name })}</span>
+          <span>{t(goal.changes ? "triggers.function.inPlaceOf" : "triggers.function.goesTo", { place: goal.name(chosen?.kind ?? kind) })}</span>
           {#if goal.changes || goal.place.parent}
             <IconButton
               name={t("triggers.function.elsewhere")}
@@ -149,7 +162,7 @@ function atBox(input: HTMLInputElement): void {
       {:else if !readOnly}
         <p class="m-0 text-small text-muted">{t("triggers.function.nowhere")}</p>
       {/if}
-      <TextButton disabled={!goal || !chosen} onclick={() => chosen && void put(chosen.name)}>
+      <TextButton disabled={!goal || !chosen} onclick={() => chosen && void put(functionKey(chosen.kind, chosen.name))}>
         {goal?.changes ? t("triggers.function.pick") : t("triggers.function.add")}
       </TextButton>
     </div>

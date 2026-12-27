@@ -26,15 +26,19 @@ type Props = {
   texture?: string;
   /** How wide and high it is, in pixels. */
   size: number;
+  /** Whether it is the map's file of exactly that path, whatever the graphics mode shows in its place. */
+  exact?: boolean;
   /** Whether the animations and the team colour can be picked. */
   choices?: boolean;
 };
 
-let { path, texture = "", size, choices = false }: Props = $props();
+let { path, texture = "", size, exact = false, choices = false }: Props = $props();
 
 let model = $state.raw<ModelState | null>(null);
 const view = new ModelView({
-  read: (path, mode, use, how) => readGameFile(path, { mode, tileset: null }, use, how),
+  // Its textures are the ones that the mode shows.
+  read: (asked, mode, use, how) =>
+    readGameFile(asked, { mode, tileset: null, exact: exact && asked === file }, use, how),
   changed: (state) => {
     model = state;
   },

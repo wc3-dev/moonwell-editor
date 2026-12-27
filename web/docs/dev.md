@@ -55,6 +55,10 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   changes, and it has to be in that file's schema. Commands are listed in the order they have there, and the first of two that
   have the same key runs. Subjects may share one, such as `copy`: then it has the same name in each, and the one whose page
   shows runs. The keys out of the box are in the schema and in [settings.md](settings.md) too, and a test compares them.
+- **The keys are those that most editors of maps and games share** (mdlsvensson, 2026-12-27), and not World Editor's. What a
+  button, a value in the inspector or a drag on the map does well has none. An id whose command is gone stays in the schema, which
+  says so, as a user's file may have it.
+- **What the mouse does on a stage** is in the list of hotkeys too (`Subject.gestures`).
 - **The menus are made of the commands** (`Command.menu`). A test fails on a command that is in none, but for those that only set
   the tool in hand. What changes the whole map counts on every page (`Subject.everywhere`).
 - **What there is to say of the map** as a whole, such as its size, is in `Shell.facts`: what its files say, and what the subjects
@@ -281,28 +285,42 @@ thing (`Kit` is what they share):
   what has changed since. It asks for one thing at a time, so edits that come faster than they are drawn are drawn together.
   `caughtUp` ends once the last one shows.
 - **What the user works with** knows nothing of the mouse: the tools and how each is set (`Tools`), what is chosen (`Chosen`),
-  what is being pasted (`Clip`), and what the map has to offer them (`Offers`). Things of a kind that is hidden are not chosen.
+  what is being pasted (`Clip`), and what the map has to offer them (`Offers`). What does not show is not chosen, nor found by the
+  mouse (`TerrainEditor.shows`): things of a kind that is hidden, and those the user has hidden by themselves. The latter are the
+  page's alone: the core knows nothing of them, they take up room as ever, and the game's minimap has them.
 - **A hand is what the left button does** (`hands/`): it paints, chooses and drags, places, draws regions, pastes. `Mouse` hands
   each press to the one in use, and what that gives back follows the mouse until the button is up. A new tool that drags is a
-  new hand.
-- **The things chosen have a gizmo** that moves and turns them, and takes a press before what is under it (`hands/gizmo.svelte.ts`).
+  new hand. The wheel with Ctrl or Shift is the hand's too, where it has a use for it; else it moves the view.
+- **A brush tool stands for its opposite too** (`groundTools.ts`), so Raise is Lower with Ctrl, or with the switch on the shelf for
+  who does not hold it (mdlsvensson, 2026-12-27). With Shift any tool for the ground's height smooths. What a stroke does is settled
+  as the button goes down; the core knows only the tools themselves.
+- **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
+  Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between
-  several things, and looks as Godot's does, without the parts that move up and down. The
-  two standing rings tilt doodads and destructables, and are there only in a map whose file has room for that (`Scene.tilts`).
+  several things, and looks as Godot's does. The arrow up is there while nothing but doodads and destructables is chosen. It
+  goes up from the middle as the others do (mdlsvensson, 2026-12-27), so from the game's camera it lies over the arrow to the north. It
+  is shorter, and the shorter of two such lines is on top (`linesOf`), so both heads show and can be held. The two standing rings
+  tilt doodads and destructables, and are there only in a map whose file has room for that (`Scene.tilts`). The handles of Scale
+  lie along the thing's own axes, as its scales do; of several, the first one's.
   `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them
   over the map. A drag of a thing itself does the same through `change.ts`: ghosts show where the things are going, the button's
-  release sends one edit, and the ghosts stay until the view has it. They go no further than the map's edge, all alike; the core
+  release sends one edit, and the ghosts stay until the view has it. With Shift copies go, and the things stay (`terrain.duplicate`,
+  which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike; the core
   keeps things on the map by the same rule.
 - **Things do not stand in each other** (`room.ts`, the core's rule once more). What is dragged stays where it last had room, and
-  what is about to be placed or pasted is red where it has none. With Shift they may. A drag with a type in hand places another as
+  what is about to be placed or pasted is red where it has none. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as
   soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
   moves it, and the pointer says which. Edges go to the grid of the core's as they are dragged. With Shift or Ctrl a drag draws a
   box, which chooses the regions whose edges it touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
-- **The selection circles** show what is chosen. The gizmo is off until the user shows it (`Sight.gizmo`, which is remembered), and
-  the circles are faint under it.
-- **How the user looks at the map** is in `Sight`, whatever map is open: the camera's limits, the cinematic bars, the gizmo, the colour of the
-  grid, and the hour it is lit at, which is noon whenever the editor starts.
+- **Select chooses regions and cameras too** (mdlsvensson, 2026-12-27), a region by its border alone, as other things stand in it.
+  There are things chosen or marks, never both. The gizmo of Move has a region or camera go along its arrows (`Guided`).
+- **The selection circles** show what is chosen, and are faint under a gizmo.
+- **How the user looks at the map** is in `Sight`, whatever map is open: whether the camera stays by its bounds, how fast it flies, the
+  colour of the grid, and the hour it is lit at, which is noon whenever the editor starts. The bars of the game's cinematics show
+  by themselves while the view is the one through a camera of the map (`TerrainEditor.looksThrough`), and have a switch for every
+  other view. While the camera is locked at the game camera's distance and angles (`MapView.locked`), it only goes over the ground,
+  but for a look through a camera of the map (`MapView.look`), which lasts until the next move (mdlsvensson, 2026-12-27).
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
@@ -318,10 +336,13 @@ thing (`Kit` is what they share):
 - **A tool is always in hand:** Select when no other is. It chooses things, and Select Area a piece of the map with its ground and
   all that stands on it.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.
-- **The camera is the view's own** (`mapView/steering.ts`). The middle button moves it, or with the setting for a touchpad the
-  right one, whose drag then opens no menu (`controls/rightPress.ts`). Whatever moves it goes through
-  `MapView.move`: it looks no further than a bit outside the map's camera bounds, and has the game camera's distance and angles
-  while it is locked to them (`MapView.ways`).
+- **The camera is the view's own** (`mapView/steering.ts`), and moves as in the editors of today's engines (mdlsvensson,
+  2026-12-27). While the right button is held it looks around and flies, and has every key; so the menu of a right click takes Ctrl
+  on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
+- **The camera looks at a point of the ground,** by which it pans, zooms and turns. What moves it goes through `MapView.move`: it
+  looks no further than a bit outside the map's camera bounds, unless the user lets it (`MapView.limited`). A flight goes through
+  `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has no ground near by, as when it looks at the horizon, that is a point in the
+  air (`MapView.aloft`), and the camera keeps its height until it looks at the ground again.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
   and **the dialogs** (`dialogs/`) are for what changes the whole map. All are made of the rows in `controls/` and `parts/`.
 - **The values of the things chosen** (`ChosenValues`) are for all of them at once. The core says which values they have and in
@@ -367,8 +388,8 @@ its own.
   trigger that is selected then takes its place, and anything else brings the grid back. A line and a card on the grid are made
   of the same parts (`Sentence.svelte`, `BlockTitle.svelte`), and the shelf, the inspector and a drag work alike on both.
 - **What the stage shows is a place** for back and forward: a grid, a trigger that is opened, or the map's own script.
-- **The shelf has the game's functions** (`TriggersShelf.svelte`), and `TriggerEditor.goal` is where the one picked goes: last in
-  the trigger selected, or where the user asked for it. That names a function by its id, as its path changes when another comes
+- **The shelf has the game's functions** (`TriggersShelf.svelte`), of one kind or all three, and `TriggerEditor.goal` is where the
+  one picked goes: last in the trigger selected, in the list of its kind, or where the user asked for it. That names a function by its id, as its path changes when another comes
   before it.
 - **The icon of a category of functions is World Editor's picture drawn anew** (`CategoryIcon.svelte`), or the picture itself for
   one that is not drawn.

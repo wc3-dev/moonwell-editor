@@ -6,6 +6,7 @@ import type { ModelAsk } from "./modelWorker.ts";
 class FakeWorker extends EventTarget {
   static all: FakeWorker[] = [];
   readonly asked: ModelAsk[] = [];
+  isStopped = false;
   constructor() {
     super();
     FakeWorker.all.push(this);
@@ -16,6 +17,9 @@ class FakeWorker extends EventTarget {
   }
   answer(number: number, model: MapModel | null): void {
     this.dispatchEvent(new MessageEvent("message", { data: { number, model } }));
+  }
+  terminate(): void {
+    this.isStopped = true;
   }
 }
 
@@ -66,6 +70,45 @@ describe("the reader of models", () => {
     const read = readApart(new Uint8Array(4), [], "de");
     FakeWorker.all[0]?.dispatchEvent(new Event("error"));
     expect(await read).toBeNull();
+  });
+
+  it("goes on with the other workers once one broke, and then without any", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.stubGlobal("navigator", { hardwareConcurrency: 2 });
+    const { readApart } = await fresh();
+    const file = new Uint8Array(100);
+    const lost = [readApart(file, [], "de"), readApart(file, [], "de"), readApart(file, [], "de")];
+    const [one, two] = FakeWorker.all as [FakeWorker, FakeWorker];
+    expect([one.asked.length, two.asked.length]).toEqual([2, 1]);
+    one.dispatchEvent(new Event("error"));
+    expect(await Promise.all([lost[0], lost[2]])).toEqual([null, null]);
+    expect(one.isStopped).toBe(true);
+
+    // The one that is left gets the next, though it has more to do.
+    const next = readApart(file, [], "de");
+    expect([one.asked.length, two.asked.length]).toEqual([2, 2]);
+    two.answer(two.asked[1]?.number ?? 0, model("next"));
+    expect(await next).toEqual(model("next"));
+
+    two.dispatchEvent(new Event("error"));
+    expect(await lost[1]).toBeNull();
+    // The page reads it itself, and it is no model.
+    expect(await readApart(file, [], "de")).toBeNull();
+    expect([one.asked.length, two.asked.length, FakeWorker.all.length]).toEqual([2, 2, 2]);
+  });
+
+  it("gets none for an answer that does not come over", async () => {
+    vi.stubGlobal("Worker", FakeWorker);
+    vi.stubGlobal("navigator", { hardwareConcurrency: 1 });
+    const { readApart } = await fresh();
+    const [first, second] = [new Uint8Array(4), new Uint8Array(4)].map((file) =>
+      readApart(file, [], "de"),
+    );
+    const [worker] = FakeWorker.all as [FakeWorker];
+    worker.dispatchEvent(new Event("messageerror"));
+    expect(await first).toBeNull();
+    worker.answer(worker.asked[1]?.number ?? 0, model("second"));
+    expect(await second).toEqual(model("second"));
   });
 
   it("reads in the page where there are no workers", async () => {

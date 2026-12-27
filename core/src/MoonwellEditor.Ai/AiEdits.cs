@@ -58,19 +58,22 @@ internal static partial class AiEdits
 
         return ai with
         {
-            RepeatedWaves = Number(repeatedWaves ?? ai.RepeatedWaves, 0, AiRules.MostUnits),
+            RepeatedWaves = repeatedWaves is { } waves ? Number(waves, 0, ai.Waves.Count) : ai.RepeatedWaves,
             MinimumForces = minimumForces ?? ai.MinimumForces,
             InitialDelay = Number(initialDelay ?? ai.InitialDelay, 0, AiRules.MostSeconds),
         };
     }
 
-    // A type is kept by its four letters.
-    private static string Code(string code) => code.Length == 4 && code.All(char.IsAscii)
+    // A type is kept by its four letters, which the script has between quotes.
+    private static string Code(string code) =>
+        code.Length == 4 && code.All(letter => letter is > ' ' and <= '~' and not ('\'' or '"' or '\\'))
         ? code
         : throw Bad(Texts.Get("ai.badCode", ("code", code)));
 
-    private static string OneLine(string name) =>
-        name.AsSpan().ContainsAny('\r', '\n', '\0') ? throw Bad(Texts.Get("ai.badName")) : name;
+    // Half of a letter of two parts is none that a file can have.
+    private static string OneLine(string name) => name.AsSpan().ContainsAny('\r', '\n', '\0') || string.Concat(name.EnumerateRunes()) != name
+        ? throw Bad(Texts.Get("ai.badName"))
+        : name;
 
     private static void Town(int town) => Number(town, AiTowns.FirstMine - AiRules.MostTowns + 1, AiRules.MostTowns);
 

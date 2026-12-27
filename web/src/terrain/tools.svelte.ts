@@ -7,16 +7,19 @@ import {
   playerRules,
   type ThingKind,
   thingRules,
+  toolRules,
 } from "../bridge/index.ts";
-import { type BrushGroup, groundTools, groupTools } from "./groundTools.ts";
+import type { GizmoMode } from "./gizmo.ts";
+import { type BrushGroup, groundTools, groupTools, toolWith } from "./groundTools.ts";
 import type { Standing } from "./placing.ts";
 
 /**
- * The groups of tools in the toolbar. Two choose what is on the map already: `select` things, and `selectArea` a piece of the
- * map with its ground and all that stands on it.
+ * The groups of tools in the toolbar. Some choose what is on the map already: `select` things, `move`, `rotate` and `scale` too,
+ * with a gizmo on them, and `selectArea` a piece of the map with its ground and all that stands on it.
  */
 export type ToolGroup =
   | BrushGroup
+  | GizmoMode
   | "select"
   | "selectArea"
   | "place"
@@ -32,16 +35,25 @@ export type Placing = {
   owner: number;
 };
 
+/** The groups with a gizmo on what is chosen. */
+const gizmos: readonly string[] = ["move", "rotate", "scale"] satisfies GizmoMode[];
+
+/** How strong the brush can be, and what it goes up by. */
+export const strengths = { least: 0.25, most: 4, step: 0.25 };
+
 /** The tool in hand, and how each one is set, which stays as it is while the editor runs. */
 export class Tools {
-  /** The group whose tools the user has in hand: the Select tool when no others are. */
-  group = $state.raw<ToolGroup>("select");
+  #group = $state.raw<ToolGroup>("select");
+  #lastBrushes = $state.raw<BrushGroup>("ground");
   /** The tool last used of each group that has brushes. */
   #used = $state.raw<Record<BrushGroup, GroundTool>>({
     ground: "paint",
     cliffs: "cliffUp",
     water: "shallowWater",
   });
+
+  /** Whether the tool in hand does the opposite, for who does not hold Ctrl. Another tool does what it is for. */
+  turned = $state(false);
 
   shape = $state.raw<BrushShape>("circle");
   size = $state(3);
@@ -65,6 +77,11 @@ export class Tools {
   /** The brush that doodads are placed with, whose size is 1 for one of them. */
   spread = $state.raw<Pick<Brush, "shape" | "size">>({ shape: "circle", size: 1 });
 
+  /** Whether what is moved, turned, placed or pasted may come to stand in other things. */
+  overlap = $state(false);
+  /** The same as an edit says it, which without it means no. */
+  readonly overlaps: { overlap?: true } = $derived(this.overlap ? { overlap: true } : {});
+
   /** What of a copy is put down. */
   parts = $state.raw<PasteParts>({
     tiles: true,
@@ -81,24 +98,49 @@ export class Tools {
     this.#palette = palette;
   }
 
+  /** The group whose tools the user has in hand: the Select tool when no others are. */
+  get group(): ToolGroup {
+    return this.#group;
+  }
+
+  set group(group: ToolGroup) {
+    if (group !== this.#group) this.turned = false;
+    this.#group = group;
+    this.#lastBrushes = this.brushes ?? this.#lastBrushes;
+  }
+
+  /** What the tool in hand does with a gizmo on what is chosen; null for one that has none. */
+  get gizmo(): GizmoMode | null {
+    return gizmos.includes(this.#group) ? (this.#group as GizmoMode) : null;
+  }
+
+  /** Whether the tool in hand is there to choose things: Select, and those with a gizmo on them. */
+  get selects(): boolean {
+    return this.#group === "select" || this.gizmo !== null;
+  }
+
   /** The group in hand when it is one with brushes, else null. */
   readonly brushes: BrushGroup | null = $derived.by(() => {
     const { group } = this;
     return group in groupTools ? (group as BrushGroup) : null;
   });
 
-  /** The group with brushes that comes after the one in hand; the first of them when that has none. */
-  get nextBrushes(): BrushGroup {
-    const all = Object.keys(groupTools) as BrushGroup[];
-    const at = this.brushes === null ? -1 : all.indexOf(this.brushes);
-    return all[at + 1] ?? "ground";
+  /** The group with brushes that was in hand last. */
+  get lastBrushes(): BrushGroup {
+    return this.#lastBrushes;
   }
 
-  /** The tool for the ground in hand; null when the group has none. */
-  readonly tool: GroundTool | null = $derived.by(() => this.brushes && this.#used[this.brushes]);
+  /** The tool for the ground in hand, as it is offered; null when the group has none. */
+  readonly offered: GroundTool | null = $derived.by(() => this.brushes && this.#used[this.brushes]);
+
+  /** What that does while no key is held. */
+  readonly tool: GroundTool | null = $derived.by(
+    () => this.offered && toolWith(this.offered, { ctrlKey: this.turned, shiftKey: false }),
+  );
 
   /** Takes a tool of the group in hand, which keeps it for next time. */
   take(tool: GroundTool): void {
+    this.turned = false;
     if (this.brushes) this.#used = { ...this.#used, [this.brushes]: tool };
   }
 
@@ -153,12 +195,17 @@ export class Tools {
     this.standing = { ...this.standing, variation: null };
   }
 
-  /** What a stroke with the tool in hand does, turned round when Shift is held; null with none in hand. */
-  stroke(withShift: boolean) {
+  /** Has a click place more of what a thing is. */
+  placeLike({ kind, typeId, owner }: Placing): void {
+    this.placeAnother({ kind, typeId, owner: Math.max(owner, 0) });
+  }
+
+  /** What a stroke with the tool in hand does with the keys held; null with none in hand. */
+  stroke(held: { ctrlKey: boolean; shiftKey: boolean }) {
     const { tool, shape, size, strength, cliffType, keepWater } = this;
     if (tool === null) return null;
     return {
-      tool: (withShift && groundTools[tool].withShift) || tool,
+      tool: toolWith(tool, held),
       brush: { shape, size, strength },
       tile: this.paints ? this.tile : null,
       cliffType,
@@ -180,6 +227,23 @@ export class Tools {
       this.shape = change.shape ?? this.shape;
       this.size = change.size ?? this.size;
     }
+  }
+
+  /** Makes the brush of the tools in hand larger, or smaller below 0, as far as it can be. */
+  growBrush(by: number): void {
+    const { size } = this.group === "place" ? this.spread : this;
+    this.setBrush({ size: Math.max(1, Math.min(size + by, toolRules.largestBrush)) });
+  }
+
+  /** Whether the strength of the brush counts for the tool in hand. */
+  get hasStrength(): boolean {
+    return this.tool !== null && groundTools[this.tool].strength === true;
+  }
+
+  /** Makes the brush stronger by a quarter of World Editor's strength, or weaker below 0, as far as it can be. */
+  strengthen(by: number): void {
+    const { least, most, step } = strengths;
+    this.strength = Math.max(least, Math.min(this.strength + by * step, most));
   }
 
   /** Lets go of what is another thing, or none, in another map: a type of the map's own. */

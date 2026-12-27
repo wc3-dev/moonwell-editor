@@ -56,6 +56,13 @@ describe("the map's sounds", () => {
     ]);
   });
 
+  it("have their file shown when the map writes its path in another way", async () => {
+    showSounds([{ ...bell, path: "War3mapImported\\Tone.wav" }]);
+    await fireEvent.click(await sound("Bell"));
+    const row = await fileRow("tone.wav");
+    await waitFor(() => expect(row.className).toContain("outline-line"));
+  });
+
   it("show what several of them share, and take a value all at once", async () => {
     const { asked } = showSounds([horn, bell]);
     await fireEvent.click(await sound("Bell"));
@@ -107,6 +114,15 @@ describe("deleting", () => {
     expect(asked("remove")).toEqual([{ numbers: [1] }]);
   });
 
+  it("leaves the sounds of a map that is opened meanwhile alone", async () => {
+    const { asked, command, open } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Horn"));
+    const deleting = command("deleteObject").run();
+    open("B");
+    await deleting;
+    expect(asked("remove")).toEqual([]);
+  });
+
   it("asks nothing for one that nothing uses, and says how to get it back", async () => {
     const { command, said } = showSounds([horn, bell]);
     await fireEvent.click(await sound("Bell"));
@@ -140,6 +156,22 @@ describe("the files", () => {
     ]);
     await waitFor(() => expect(chosen(contents())).toEqual(["GruntYes1", "Hint"]));
     expect(chosen(files())).toEqual([]);
+  });
+
+  it("are not used or replaced in a map that is opened meanwhile", async () => {
+    const { command, open, replaced } = showSounds([horn]);
+    await fireEvent.click(await fileRow(/Hint\.flac/));
+    const using = command("useAsSound").run();
+    open("B");
+    await using;
+    await sound("Hint");
+    expect(chosen(contents())).toEqual([]);
+
+    await fireEvent.click(await fileRow(/Hint\.flac/));
+    const replacing = command("replaceFile").run();
+    open("C");
+    await replacing;
+    expect(replaced).toEqual([]);
   });
 
   it("come in from the user, chosen to make sounds of", async () => {
@@ -192,6 +224,13 @@ describe("the files", () => {
   });
 });
 
+it("the contents have the cursor in their filter once the user asks for that", async () => {
+  const { command } = showSounds([]);
+  command("filterContents").run();
+  const filter = screen.getByRole("textbox", { name: "Filter the map's sounds" });
+  await waitFor(() => expect(document.activeElement).toBe(filter));
+});
+
 describe("playing", () => {
   it("has the sound's own volume, pitch and looping, also as they change", async () => {
     const { command } = showSounds([horn]);
@@ -227,6 +266,20 @@ describe("playing", () => {
       playbackRate: 1,
       loop: false,
     });
+  });
+
+  it("does not start once it was stopped, or the map is another, while its file is found", async () => {
+    const { command, open } = showSounds([horn]);
+    const { last } = FakeAudio;
+    await fireEvent.click(await sound("Horn"));
+    let playing = command("playSound").run();
+    await fireEvent.keyDown(contents(), { key: "Escape" });
+    await playing;
+    expect(chosen(contents())).toEqual(["Horn"]);
+    playing = command("playSound").run();
+    open("B");
+    await playing;
+    expect(FakeAudio.last).toBe(last);
   });
 
   it("stops with Esc, which then lets go of what is chosen, and with the map", async () => {

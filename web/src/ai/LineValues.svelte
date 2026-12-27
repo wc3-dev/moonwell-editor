@@ -57,16 +57,37 @@ const { asked, when } = $derived(editor.condition);
 /** The condition with a name that the line has. */
 const named = $derived(when && ai.conditions.find(({ id }) => id === when.condition));
 
-const setBuild = (line: AiBuildLine, change: Partial<AiBuildLine>) =>
-  editor.change((id) => messages.setBuild({ id, index, line: { ...line, ...change } }));
-const setHarvest = (line: AiHarvestLine, change: Partial<AiHarvestLine>) =>
-  editor.change((id) => messages.setHarvest({ id, index, line: { ...line, ...change } }));
-const setTarget = (line: AiTargetLine, change: Partial<AiTargetLine>) =>
-  editor.change((id) => messages.setTarget({ id, index, line: { ...line, ...change } }));
-const setUnit = (line: AiUnitLine, change: Partial<AiUnitLine>) =>
-  editor.change((id) => messages.setUnit({ id, group, index, line: { ...line, ...change } }));
-const setWave = (line: AiWaveLine, change: Partial<AiWaveLine>) =>
-  editor.change((id) => messages.setWave({ id, index, line: { ...line, ...change } }));
+/** What becomes of a line, from how it is by then. */
+type Change<Line> = Partial<Line> | ((now: Line) => Partial<Line>);
+
+/** The line as the edits on their way leave it. The core gets all of a line, and `ai` has those only later. */
+let latest: object | null = null;
+let onTheirWay = 0;
+
+async function send<Line extends object>(
+  line: Line,
+  change: Change<Line>,
+  set: (id: string, line: Line) => Promise<unknown>,
+): Promise<void> {
+  const now = (latest ?? line) as Line;
+  const next = { ...now, ...(typeof change === "function" ? change(now) : change) };
+  latest = next;
+  onTheirWay++;
+  const taken = await editor.change((id) => set(id, next));
+  onTheirWay--;
+  if (!taken || onTheirWay === 0) latest = null;
+}
+
+const setBuild = (line: AiBuildLine, change: Change<AiBuildLine>) =>
+  send(line, change, (id, line) => messages.setBuild({ id, index, line }));
+const setHarvest = (line: AiHarvestLine, change: Change<AiHarvestLine>) =>
+  send(line, change, (id, line) => messages.setHarvest({ id, index, line }));
+const setTarget = (line: AiTargetLine, change: Change<AiTargetLine>) =>
+  send(line, change, (id, line) => messages.setTarget({ id, index, line }));
+const setUnit = (line: AiUnitLine, change: Change<AiUnitLine>) =>
+  send(line, change, (id, line) => messages.setUnit({ id, group, index, line }));
+const setWave = (line: AiWaveLine, change: Change<AiWaveLine>) =>
+  send(line, change, (id, line) => messages.setWave({ id, index, line }));
 
 function setWhen(condition: number): void {
   const { place } = editor;
@@ -180,7 +201,7 @@ const asking = $derived([
           least={0}
           most={aiRules.mostUnits}
           whole
-          onset={(from) => setTarget(line, { from, to: Math.max(from, line.to) })}
+          onset={(from) => setTarget(line, (now) => ({ from, to: Math.max(from, now.to) }))}
         />
         <NumberRow
           label={t("ai.to")}
@@ -188,7 +209,7 @@ const asking = $derived([
           least={0}
           most={aiRules.mostUnits}
           whole
-          onset={(to) => setTarget(line, { to, from: Math.min(to, line.from) })}
+          onset={(to) => setTarget(line, (now) => ({ to, from: Math.min(to, now.from) }))}
         />
         <Row label="">
           <CheckRow
@@ -215,7 +236,7 @@ const asking = $derived([
         label={t("ai.quantity")}
         options={ways}
         value={quantity}
-        onpick={(way) => way !== quantity && setUnit(line, quantityFrom(line, way))}
+        onpick={(way) => way !== quantity && setUnit(line, (now) => quantityFrom(now, way))}
       />
       {#if quantity === "fixed"}
         <NumberRow

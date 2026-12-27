@@ -1,11 +1,13 @@
 import { type CameraMark, part, type RegionMark, toolRules } from "../../bridge/index.ts";
 import {
   cameraAt,
+  type Mark,
   type Outline,
   type RegionShape,
   regionAt,
   regionParts,
 } from "../../mapView/index.ts";
+import { around } from "../change.ts";
 import { type Box, rectBetween, regionsInBox, toggled } from "../choosing.ts";
 import { circle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
@@ -42,6 +44,8 @@ const resizes = ["ew-resize", "nesw-resize", "ns-resize", "nwse-resize"] as cons
  * one of its border or a corner gives it another size. With Shift or Ctrl a drag draws a box round regions to choose them too,
  * and a click adds one or takes it out. A drag of a camera's cross moves what it looks at. While regions or cameras do not
  * show, none is found under the mouse.
+ *
+ * The Select tools choose and move them too (`at`, `carry`), a region by its border, as there is room for other things in it.
  */
 export class MarksHand implements Hand {
   readonly #kit: Kit;
@@ -80,7 +84,36 @@ export class MarksHand implements Hand {
     const cameras = view.layers.cameras ? drawn.scene.cameras : [];
     const camera = ground && cameraAt(cameras, ...ground, this.#reach(96, 12));
     if (ground) chosen.mark = camera && { kind: "camera", number: camera.number };
-    return camera && this.#moveCamera(camera, at);
+    return camera && ground && this.#moveCamera(camera, ground, at);
+  }
+
+  /** What the Select tools find at a point of the ground: the cross of a camera, or the border of a region. */
+  at([x, y]: Point): Mark | null {
+    const { chosen, drawn, view } = this.#kit;
+    const cameras = view.layers.cameras ? (drawn.scene?.cameras ?? []) : [];
+    const camera = cameraAt(cameras, x, y, this.#reach(48, 10));
+    if (camera) return { kind: "camera", number: camera.number };
+    const found = this.#regions.filter((region) =>
+      this.#gripOf(region, [x, y], true)?.some((side) => side !== 0),
+    );
+    // Where borders lie on each other, one that is chosen comes first, and then the smallest.
+    const [region] = found.sort(
+      (one, other) =>
+        Number(chosen.regions.includes(other)) - Number(chosen.regions.includes(one)) ||
+        areaOf(one) - areaOf(other),
+    );
+    return region ? { kind: "region", number: region.number } : null;
+  }
+
+  /**
+   * A drag that moves the regions or the camera chosen; null with none.
+   * @param from Where the mouse, or what stands for it, is on the ground.
+   * @param clicked What it does when the mouse has not gone some way on the page.
+   */
+  carry(from: Point, start: Press, clicked?: () => void): Drag | null {
+    const { camera, regions } = this.#kit.chosen;
+    if (camera) return this.#moveCamera(camera, from, start);
+    return regions.length > 0 ? this.#moveRegions(from, start, clicked) : null;
   }
 
   #pressRegions(at: Press): Drag | null {
@@ -95,7 +128,11 @@ export class MarksHand implements Hand {
     }
     const { region } = held;
     const { regions } = chosen;
-    if (regions.length > 1 && regions.includes(region)) return this.#carry(region, ground, at);
+    if (regions.length > 1 && regions.includes(region)) {
+      return this.#moveRegions(ground, at, () => {
+        chosen.mark = { kind: "region", number: region.number };
+      });
+    }
     chosen.mark = { kind: "region", number: region.number };
     return this.#shape(held, ground, at);
   }
@@ -183,12 +220,17 @@ export class MarksHand implements Hand {
     });
   }
 
-  /** A drag that moves all the regions chosen; a click on one of them chooses it alone. */
-  #carry({ number }: RegionMark, from: Point, start: Press): Drag {
-    const { chosen, edit } = this.#kit;
+  /** A drag that moves all the regions chosen. */
+  #moveRegions(from: Point, start: Press, clicked?: () => void): Drag {
+    const { chosen, marks } = this.#kit;
     const { regions } = chosen;
+    const middle = middleOfMarks(regions);
     return follow(start, {
-      cursor: this.cursor,
+      cursor: "move",
+      middle: (to) => {
+        const [x, y] = gridStep(from, to);
+        return [middle[0] + x, middle[1] + y];
+      },
       regions: (to) => {
         const [x, y] = gridStep(from, to);
         return regions.map((region) => {
@@ -196,14 +238,8 @@ export class MarksHand implements Hand {
           return shapeOf(region, [left + x, bottom + y, right + x, top + y]);
         });
       },
-      done: (to) => {
-        const [x, y] = gridStep(from, to);
-        const numbers = regions.map((region) => region.number);
-        return (x !== 0 || y !== 0) && edit(() => messages.setRegions({ numbers, x, y }));
-      },
-      clicked: () => {
-        chosen.mark = { kind: "region", number };
-      },
+      done: (to) => marks.move(gridStep(from, to)),
+      clicked,
     });
   }
 
@@ -216,18 +252,30 @@ export class MarksHand implements Hand {
     await drawn.caughtUp();
   }
 
-  #moveCamera({ number }: CameraMark, start: Press): Drag {
-    const { send } = this.#kit;
+  #moveCamera({ number }: CameraMark, from: Point, start: Press): Drag {
+    const { edit } = this.#kit;
     return follow(start, {
       outline: (to) => [circle(to, 64)],
-      done: (to) => {
-        const [x, y] = to;
-        const [fromX, fromY] = start.ground ?? to;
-        if (Math.hypot(x - fromX, y - fromY) >= leastMove)
-          void send(() => messages.setCamera({ number, x, y }));
+      middle: (to) => to,
+      done: async ([x, y]) => {
+        if (Math.hypot(x - from[0], y - from[1]) < leastMove) return;
+        await edit(() => messages.setCamera({ number, x, y }));
       },
     });
   }
+}
+
+const areaOf = ({ left, bottom, right, top }: RegionMark) => (right - left) * (top - bottom);
+
+/** The middle of the box around some regions. */
+export function middleOfMarks(regions: readonly RegionMark[]): Point {
+  const box = around(
+    regions.flatMap(({ left, bottom, right, top }) => [
+      { x: left, y: bottom },
+      { x: right, y: top },
+    ]),
+  );
+  return [(box.left + box.right) / 2, (box.bottom + box.top) / 2];
 }
 
 /** A region as it is drawn, before the core has given it its number and colour. */
@@ -254,13 +302,14 @@ function cornerOf(from: Point, to: Point): Point {
 type Does = {
   outline?(to: Point): readonly Outline[];
   regions?(to: Point): readonly RegionShape[];
+  middle?(to: Point): Point;
   done(to: Point): unknown;
   /** What it does when the mouse has not gone some way on the page. */
-  clicked?(): void;
+  clicked?: (() => void) | undefined;
   cursor?: string;
 };
 
-function follow(start: Press, { outline, regions, done, clicked, cursor }: Does): Drag {
+function follow(start: Press, { outline, regions, middle, done, clicked, cursor }: Does): Drag {
   /** Where the mouse is by now; null until it has gone far enough on the page. */
   let to = $state.raw<Point | null>(null);
   const outlines = $derived(to ? outline?.(to) : undefined);
@@ -272,6 +321,9 @@ function follow(start: Press, { outline, regions, done, clicked, cursor }: Does)
     },
     get regions() {
       return shapes;
+    },
+    get middle() {
+      return (to && middle?.(to)) ?? null;
     },
     move: (at) => {
       if (at.ground && (to || isDragged(start, at))) to = at.ground;

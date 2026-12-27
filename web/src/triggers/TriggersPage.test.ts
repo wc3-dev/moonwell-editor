@@ -62,6 +62,24 @@ describe("the tree", () => {
     await rowOf("Start");
   });
 
+  it("has the cursor in its filter once the user asks for that", async () => {
+    const { command } = await showTriggers();
+    command("filterContents").run();
+    const filter = screen.getByRole("textbox", { name: "Filter triggers" });
+    await waitFor(() => expect(document.activeElement).toBe(filter));
+  });
+
+  it("has a menu of all that can be made, by a key", async () => {
+    const { command, map } = await showTriggers();
+    await command("newItem").run();
+    await screen.findByRole("menu");
+    expect(screen.getAllByRole("menuitem").map((each) => each.textContent?.trim())).toEqual([
+      ...["New Trigger", "New Custom Script", "New Comment", "New Variable", "New Category"],
+    ]);
+    await pickFromMenu("New Comment");
+    await waitFor(() => expect(map.asked("add")).toMatchObject([{ kind: "comment" }]));
+  });
+
   it("goes along its rows with the arrow keys, and opens and closes a category", async () => {
     await showTriggers();
     const tree = screen.getByRole("tree");
@@ -426,7 +444,7 @@ describe("the map's own script", () => {
 
   it("sends its comment when the box is left, and its code by itself", async () => {
     const { map } = await showTriggers();
-    await fireEvent.change(await typesComment("New top"));
+    await fireEvent.blur(await typesComment("New top"));
     await waitFor(() => expect(map.asked("setHeader")).toEqual([{ comment: "New top" }]));
     const script = screen.getByRole("textbox", { name: "Script" });
     EditorView.findFromDOM(script)?.dispatch({ changes: { from: 0, insert: "// new\n" } });
@@ -439,6 +457,17 @@ describe("the map's own script", () => {
     await typesComment("New top");
     sendTyped();
     await waitFor(() => expect(map.asked("setHeader")).toEqual([{ comment: "New top" }]));
+  });
+
+  it("sends a comment that is again as it was, once a save had another one go", async () => {
+    const { map } = await showTriggers();
+    const comment = await typesComment("New top");
+    sendTyped();
+    await typesComment("Top");
+    await fireEvent.blur(comment);
+    await waitFor(() =>
+      expect(map.asked("setHeader")).toEqual([{ comment: "New top" }, { comment: "Top" }]),
+    );
   });
 
   it("shows what an undo made of it, which is no edit", async () => {

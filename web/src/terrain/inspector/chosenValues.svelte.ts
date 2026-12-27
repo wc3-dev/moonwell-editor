@@ -7,7 +7,7 @@ import {
   type ThingProperties,
   type ThingValue,
 } from "../../bridge/index.ts";
-import { withAt } from "../parts/chances.ts";
+import { picked, pickedSets, same, withAt } from "../parts/chances.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 
 const messages = part("terrain");
@@ -16,12 +16,26 @@ const messages = part("terrain");
 type Values = Omit<ThingProperties, "number" | "kind" | "typeId" | "name" | "ref" | "variations">;
 type Some = Partial<Values>;
 
+/** The values that say what a thing drops, which go together. */
+const dropNames: readonly string[] = ["drops", "dropTable"];
+
 /** What a thing drops when it dies: nothing, what a table of the map has, by its number, or sets of its own. */
 export type Dropping = "none" | "own" | number;
 
 /** Those of some values whose names are among these, or are not. */
 const only = (values: Some, names: readonly string[], among: boolean): Some =>
   Object.fromEntries(Object.entries(values).filter(([name]) => names.includes(name) === among));
+
+/** Some values without the drops and picks whose type is not picked yet. */
+function wholeOf(values: Some, had: Some): Some {
+  const whole = { ...values };
+  if (values.drops) whole.drops = pickedSets(values.drops, had.drops ?? []);
+  if (values.random) {
+    const list = picked(values.random.list, had.random?.list ?? []);
+    whole.random = { ...values.random, list };
+  }
+  return whole;
+}
 
 /**
  * The values of the things chosen on the map. Each change goes to all of them at once, and is one undo. What is half made, such
@@ -78,13 +92,26 @@ export class ChosenValues {
     return refused && names.some((name) => refused.names.includes(name)) ? refused.why : "";
   }
 
-  /** Changes them, with what waited for it. Ends once they have it. */
+  /**
+   * Changes them, with what waited for it. What has a type that is not picked yet waits on, and does not keep the rest. Ends once they
+   * have it.
+   */
   readonly set = (values: Some): Promise<void> => {
     const names = Object.keys(values);
-    const waited = names.some((name) => name in this.#waits);
-    const whole = waited ? { ...this.#waits, ...values } : values;
-    if (waited) this.#waits = {};
-    return this.#send(whole);
+    const along = names.some((name) => dropNames.includes(name)) ? [...names, ...dropNames] : names;
+    const all = { ...only(this.#waits, along, true), ...values };
+    const had: Some = { ...this.#shared?.shown, ...this.#sent };
+    const whole = wholeOf(all, had);
+    const waits = !same(whole, all);
+    this.#waits = { ...only(this.#waits, along, false), ...(waits ? all : {}) };
+    const isNews = Object.entries(whole).some(
+      ([name, value]) => !same(value, had[name as keyof Values]),
+    );
+    // With nothing picked at all, a thing goes on with what it had until something is.
+    const isNothing =
+      (whole.drops?.length === 0 && had.drops?.length === 0) ||
+      (whole.random?.from === "list" && whole.random.list.length === 0);
+    return waits && (isNothing || !isNews) ? Promise.resolve() : this.#send(whole);
   };
 
   /** Shows values that are not whole yet, and sends them with the next change of any of them. */
@@ -125,10 +152,10 @@ export class ChosenValues {
   /** Gives a unit these abilities. One whose type is not picked yet waits, and does not keep the others. */
   setAbilities(abilities: HeldAbility[]): void {
     const { abilities: had = [] } = { ...this.#shared?.shown, ...this.#sent };
-    const picked = abilities.filter(({ id }) => id !== "");
+    const whole = abilities.filter(({ id }) => id !== "");
     this.#waits = only(this.#waits, ["abilities"], false);
-    if (picked.length < abilities.length) this.wait({ abilities });
-    if (JSON.stringify(picked) !== JSON.stringify(had)) void this.#send({ abilities: picked });
+    if (whole.length < abilities.length) this.wait({ abilities });
+    if (!same(whole, had)) void this.#send({ abilities: whole });
   }
 
   setAbility(at: number, change: Partial<HeldAbility>): void {

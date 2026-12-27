@@ -13,7 +13,7 @@
   --font-cards: var(--font-tooltip);
   --radius-ui: 3px;
   /* How deep the top bar's edge and a pressed button go. */
-  --toolbar-depth: 45%;
+  --top-bar-depth: 45%;
   --pressed-top: 42%;
   --pressed-bottom: 24%;
   --pressed-shadow: rgb(0 0 0 / 0.45);
@@ -26,7 +26,7 @@
 /* A light theme's top bar and pressed buttons are shaded less. */
 :root[data-scheme="light"] {
   color-scheme: light;
-  --toolbar-depth: 16%;
+  --top-bar-depth: 16%;
   --pressed-top: 14%;
   --pressed-bottom: 7%;
   --pressed-shadow: rgb(0 0 0 / 0.14);
@@ -104,16 +104,16 @@ body {
 
 @layer components {
   /* The top bar is the one shaded thing in the page (mdlsvensson, 2026-11-01). */
-  .toolbar {
-    --toolbar-light: color-mix(in srgb, var(--background-raised), white 12%);
-    --toolbar-dark: color-mix(in srgb, var(--background-base), black var(--toolbar-depth));
-    border-bottom: 1px solid var(--toolbar-dark);
+  .top-bar {
+    --top-bar-light: color-mix(in srgb, var(--background-raised), white 12%);
+    --top-bar-dark: color-mix(in srgb, var(--background-base), black var(--top-bar-depth));
+    border-bottom: 1px solid var(--top-bar-dark);
     background: linear-gradient(
       180deg,
       color-mix(in srgb, var(--background-raised), white 8%),
       color-mix(in srgb, var(--background-raised), black 10%)
     );
-    box-shadow: inset 0 1px 0 var(--toolbar-light);
+    box-shadow: inset 0 1px 0 var(--top-bar-light);
   }
   .tool-button {
     padding: 3px;
@@ -121,7 +121,7 @@ body {
     border-radius: 2px;
   }
   .tool-button:not(:disabled):hover {
-    border-color: var(--toolbar-dark);
+    border-color: var(--top-bar-dark);
     background: linear-gradient(
       180deg,
       color-mix(in srgb, var(--background-raised), white 11%),
@@ -131,7 +131,7 @@ body {
   .tool-button[aria-pressed="true"],
   .tool-button[aria-pressed="true"]:hover,
   .tool-button:not(:disabled):active {
-    border-color: var(--toolbar-dark);
+    border-color: var(--top-bar-dark);
     background: linear-gradient(
       180deg,
       color-mix(in srgb, var(--background-raised), black var(--pressed-top)),
@@ -139,7 +139,7 @@ body {
     );
     box-shadow:
       inset 0 1px 2px var(--pressed-shadow),
-      0 1px 0 var(--toolbar-light);
+      0 1px 0 var(--top-bar-light);
   }
   /* In a page's own rows it is flat. */
   .tool-row .tool-button:not(:disabled):hover {
@@ -183,7 +183,7 @@ body {
   background: var(--background-panel);
 }
 /* In the top bar it reaches the bottom edge, where its list starts, and keeps its text where it was. */
-.toolbar .dropdown[aria-expanded="true"] {
+.top-bar .dropdown[aria-expanded="true"] {
   align-self: stretch;
   margin-block: 3px -1px;
   border-bottom-width: 0;

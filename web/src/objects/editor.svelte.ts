@@ -11,11 +11,9 @@ import {
 import { type Place, type Shell, sendTyped, t } from "../controls/index.ts";
 import { FieldPanel, type FieldsHost, inMode } from "../fields/index.ts";
 import { kindLooks, type ObjectLists } from "../lists/index.ts";
-import { nameField, ObjectActions } from "./actions.svelte.ts";
+import { type Asked, nameField, ObjectActions } from "./actions.svelte.ts";
 
 const messages = part("objects");
-
-type Asked = { kind: Kind; id: string };
 
 /** The object editor: a kind's tree, the object picked in it with its fields, and what is done with whole objects. */
 export class ObjectEditor implements FieldsHost {
@@ -48,6 +46,11 @@ export class ObjectEditor implements FieldsHost {
   /** Why the object picked cannot be shown; "" when it can. */
   readonly problem: string = $derived.by(() =>
     this.id === null ? "" : this.#objects.problem({ kind: this.kind, id: this.id }),
+  );
+
+  /** The object picked by its kind and id, which is what is done with whole objects done with; null for none that can be shown. */
+  readonly picked: Asked | null = $derived.by(() =>
+    this.id === null || this.problem ? null : { kind: this.kind, id: this.id },
   );
 
   /**
@@ -171,9 +174,17 @@ export class ObjectEditor implements FieldsHost {
     }
   }
 
-  /** Puts the cursor in the field with the name of the object that shows. */
+  /** Puts the cursor in the field with the name of the object picked, once that shows. */
   readonly rename = async (): Promise<void> => {
-    const { object, panel } = this;
+    const { panel, picked } = this;
+    if (!picked) return;
+    if (this.object?.kind !== picked.kind || this.object.id !== picked.id) {
+      await this.#objects.caughtUp(picked);
+      await tick();
+      // The user may have gone on already.
+      if (this.kind !== picked.kind || this.id !== picked.id) return;
+    }
+    const { object } = this;
     if (!object) return;
     if (object.readOnly !== null) {
       this.#shell.say(t("details.readOnly", { reason: object.readOnly }), { warn: true });
@@ -187,7 +198,7 @@ export class ObjectEditor implements FieldsHost {
   readonly copy = (): void => {
     const { selected } = this.panel;
     if (this.zone === "fields" && selected) this.panel.copy(selected);
-    else if (this.object) this.actions.copy(this.object.kind, this.object.id);
+    else if (this.picked) this.actions.copy(this.picked.kind, this.picked.id);
   };
 
   /** Pastes into the field selected when the user is among the fields, and else as a new object. */

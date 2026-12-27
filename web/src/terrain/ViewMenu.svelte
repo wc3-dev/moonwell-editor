@@ -74,7 +74,12 @@ let coloring = $state.raw<HTMLElement | null>(null);
   </div>
 {/snippet}
 
-<Popover.Root>
+<Popover.Root
+  onOpenChange={(open) => {
+    // The picker goes with the menu, whose next button is another one.
+    if (!open) coloring = null;
+  }}
+>
   <Popover.Trigger
     class="ml-auto flex h-[22px] shrink-0 items-center gap-1.5 rounded-ui px-2 text-soft hover:bg-hover hover:text-normal aria-expanded:bg-raised"
     title={t("terrain.layers")}
@@ -109,9 +114,8 @@ let coloring = $state.raw<HTMLElement | null>(null);
       </div>
       <div class="my-1.5 border-t border-line-faint"></div>
       {@render check(t("terrain.minimap"), editor.minimap, () => (editor.minimap = !editor.minimap))}
-      {@render check(t("terrain.sight.gizmo"), sight.gizmo, () => (sight.gizmo = !sight.gizmo))}
-      {@render check(t("terrain.sight.limit"), sight.ways.limited, sight.switchLimit)}
-      {@render check(t("terrain.sight.lock"), sight.ways.locked, sight.switchLock)}
+      {@render check(t("terrain.sight.limit"), sight.limited, () => (sight.limited = !sight.limited))}
+      {@render check(t("terrain.sight.lock"), sight.locked, () => (sight.locked = !sight.locked))}
       {@render check(t("terrain.sight.letterbox"), sight.letterbox, () => (sight.letterbox = !sight.letterbox))}
       <div class="my-1.5 border-t border-line-faint"></div>
       <div class="mb-1.5 flex items-center gap-2 px-1.5">

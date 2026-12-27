@@ -41,6 +41,9 @@ internal static class MapNames
         ("gg_trg_", "trigger", null),
     ];
 
+    /// <summary>Whether a name is one that the script gives a thing on the map, or a trigger.</summary>
+    public static bool IsThing(string scriptName) => scriptName.StartsWith("gg_", StringComparison.Ordinal);
+
     /// <summary>The type of what a name stands for; null for a name of another form.</summary>
     public static string? TypeOf(string scriptName) => Match(scriptName)?.Type;
 

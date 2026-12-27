@@ -82,7 +82,7 @@ afterEach(() => {
 
 const table = () => screen.getByRole("listbox", { name: "Files" });
 const rows = () => within(table()).queryAllByRole("option");
-const row = (path: string) => screen.getByTitle(path);
+const row = (path: string) => within(table()).getByTitle(path);
 const names = () => rows().map((each) => each.getAttribute("title"));
 const chosen = () =>
   rows()
@@ -311,6 +311,32 @@ describe("a file chosen", () => {
     expect(screen.queryByRole("button", { name: /Loading screen/ })).toBeNull();
   });
 
+  it("shows itself, whatever the graphics mode has in its place", async () => {
+    cleanup();
+    await open(new ImportsCore(sword, "Icons\\one.png", note));
+    const pictures = () => {
+      const all = [...document.querySelectorAll("img")].map(({ src }) => new URL(src));
+      return all.map(({ pathname, searchParams }) => [
+        pathname,
+        searchParams.get("path"),
+        searchParams.get("exact"),
+        searchParams.get("mode"),
+      ]);
+    };
+    // The browser shows a PNG as it is, and the core makes one of the others.
+    const png = ["/assets/file", "Icons\\one.png", "true", null];
+    const blp = ["/assets/icon", sword, "true", null];
+    expect(pictures()).toEqual([blp, png]);
+    await fireEvent.click(row("Icons\\one.png"));
+    await screen.findByAltText("Preview");
+    expect(pictures()).toEqual([blp, png, png]);
+
+    await fireEvent.click(row(note));
+    await screen.findByText("Hello there");
+    const [asked] = vi.mocked(fetch).mock.lastCall ?? [];
+    expect(new URL(`${asked}`).searchParams.get("exact")).toBe("true");
+  });
+
   it("shows the start of a text", async () => {
     await fireEvent.click(row(note));
     await screen.findByText("Hello there");
@@ -374,6 +400,30 @@ describe("a folder", () => {
     );
     expect(imports.asked("imports.move")).toHaveLength(1);
     expect(chosen()).toHaveLength(2);
+  });
+
+  it("keeps only the files chosen that were, and the arrows go on from them", async () => {
+    await fireEvent.click(folder(/war3mapImported/));
+    await fireEvent.click(row(sword));
+    await fireEvent.contextMenu(folder(/war3mapImported/));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+    const box = await screen.findByLabelText("New name of war3mapImported");
+    await fireEvent.input(box, { target: { value: "Icons" } });
+    await fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await waitFor(() => expect(chosen()).toEqual(["Icons\\BTNSword.blp"]));
+
+    await fireEvent.click(folder(/All files/));
+    await fireEvent.click(row("Icons\\BTNSword.blp"));
+    const dataTransfer = dataOf();
+    await fireEvent.dragStart(row("Icons\\BTNSword.blp"), { dataTransfer });
+    await fireEvent.drop(folder(/Sound/), { dataTransfer });
+    const moved = "Sound\\BTNSword.blp";
+    await waitFor(() => expect(chosen()).toEqual([moved]));
+    await new Promise((done) => setTimeout(done, 20));
+    const at = names().indexOf(moved);
+    await fireEvent.keyDown(table(), { key: "ArrowDown" });
+    expect(chosen()).toEqual([names()[at + 1]]);
   });
 
   it("gets another name with all that is in it, and stays open", async () => {

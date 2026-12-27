@@ -7,7 +7,7 @@ import { type Body, type PlacedThing, pathingRules } from "../bridge/index.ts";
 const { cellSize } = pathingRules;
 
 /** What counts of a thing. */
-export type Standing = Pick<PlacedThing, "x" | "y" | "facing" | "body">;
+export type Standing = Pick<PlacedThing, "kind" | "x" | "y" | "facing" | "body">;
 
 /** The side of the squares things are kept in, so that only those near one are looked at. */
 const square = 512;
@@ -67,14 +67,15 @@ export class Room {
 
   /**
    * Whether things can go from where they are to where they would be: they come to stand in none that they did not stand in
-   * before.
-   * @param now Some things as they are, and `after` the same as they would be.
+   * before, nor in themselves, as a copy of one would.
+   * @param now Some things as they are, and `after` the same, or copies of them, as they would be.
    * @param going The numbers of all that go along with them, which do not count.
    */
   lets(now: readonly PlacedThing[], after: readonly PlacedThing[], going: Under): boolean {
     return after.every((thing, at) => {
       const was = now[at];
       const before = new Set(was ? this.under(was, going) : []);
+      if (was) before.delete(was);
       for (const other of this.under(thing, going)) if (!before.has(other)) return false;
       return true;
     });
@@ -97,9 +98,12 @@ function meet(one: Standing, other: Standing): boolean {
   return body.air === otherBody.air && apart < body.radius + otherBody.radius;
 }
 
-/** It turns by quarters, with its middle where the thing stands (PictureLie.cs). The map's cells begin at a multiple of theirs. */
-function lieOf({ x, y, facing }: Standing, body: Body): Lie {
-  const turns = (((Math.round(facing / (Math.PI / 2)) + 1) % 4) + 4) % 4;
+/**
+ * It turns by quarters, with its middle where the thing stands (PictureLie.cs), but a building's lies one way however that faces. The
+ * map's cells begin at a multiple of theirs.
+ */
+function lieOf({ kind, x, y, facing }: Standing, body: Body): Lie {
+  const turns = kind === "unit" ? 0 : (((Math.round(facing / (Math.PI / 2)) + 1) % 4) + 4) % 4;
   const [across, up] = turns % 2 === 0 ? [body.across, body.up] : [body.up, body.across];
   const left = Math.round(x / cellSize - across / 2);
   const bottom = Math.round(y / cellSize - up / 2);
@@ -150,6 +154,9 @@ function circleMeets({ x, y }: Standing, { air, radius }: Body, lie: Lie): boole
 /** What tints a thing that has no room where it would stand. */
 const noRoom = 0xff3030;
 
-/** Things as they would stand on the map, those red that have no room there. */
-export const marked = (room: Room, ghosts: readonly PlacedThing[]): PlacedThing[] =>
-  ghosts.map((ghost) => (room.has(ghost) ? ghost : { ...ghost, tint: noRoom }));
+/**
+ * Things as they would stand on the map, those red that have no room there.
+ * @param room The room there is; null where they may stand in others.
+ */
+export const marked = (room: Room | null, ghosts: readonly PlacedThing[]): PlacedThing[] =>
+  ghosts.map((ghost) => (!room || room.has(ghost) ? ghost : { ...ghost, tint: noRoom }));

@@ -13,6 +13,7 @@ public sealed class PlaySubjectTests : IDisposable
     private readonly PlaySubject _play;
     private readonly MessageRunner _runner;
     private readonly List<PlayState> _heard = [];
+    private readonly List<string> _late = [];
 
     public PlaySubjectTests()
     {
@@ -111,6 +112,90 @@ public sealed class PlaySubjectTests : IDisposable
         second.Ends(1);
         Assert.False(await Running());
         Assert.Equal([new(true, null), new(false, null), new(true, null), new(false, 1)], _heard);
+    }
+
+    [Fact]
+    public async Task The_end_of_a_game_that_ends_at_once_is_told_after_its_start()
+    {
+        using var files = TempMap.Of("we-3.0");
+        _maps.Open(files.Map, false);
+        Task? end = null;
+        _runner.Told += text =>
+        {
+            // Heard while the start is being told, by a page that takes a moment.
+            if (text.Contains("\"running\":true", StringComparison.Ordinal))
+            {
+                end = Task.Run(() => _warcraft.Games[0].Ends(1));
+                end.Wait(200);
+                _late.Add("start");
+            }
+            else if (text.Contains("\"running\":false", StringComparison.Ordinal))
+            {
+                _late.Add("end");
+            }
+        };
+
+        await Start();
+        await end!;
+
+        Assert.Equal(["start", "end"], _late);
+        Assert.False(await Running());
+    }
+
+    [Fact]
+    public async Task Only_the_copy_of_the_map_played_last_is_kept()
+    {
+        using var first = TempMap.Of("we-3.0");
+        using var second = TempMap.OfArchive();
+        _maps.Open(first.Map, false);
+        await Start();
+        _warcraft.Games[0].Ends(0);
+
+        // The games saved in it need it.
+        Assert.Equal(["map.w3x"], Kept());
+
+        _maps.Open(second.Map, false);
+        await Start();
+        Assert.Equal(["Sample.w3x"], Kept());
+
+        await Ask("play.stop");
+        _warcraft.Fails = true;
+        Assert.Equal("notStarted", await Refused());
+        Assert.Empty(Kept());
+
+        IEnumerable<string?> Kept() => Directory.GetFileSystemEntries(Copies).Select(Path.GetFileName);
+    }
+
+    [Fact]
+    public async Task A_copy_with_too_long_a_path_for_the_game_is_not_made()
+    {
+        var folder = Path.Combine(_root, new string('a', PlaySubject.LongestPath - _root.Length - "/".Length - "/Map.w3".Length));
+        using var runner = new MessageRunner([new PlaySubject(_maps, () => Install, _warcraft, folder)]);
+        using var files = TempMap.Of("we-3.0");
+        _maps.Open(files.Map, false);
+
+        var reply = new TaskCompletionSource<string>();
+        runner.Receive("""{"id":1,"command":"play.start"}""", reply.SetResult);
+
+        Assert.Contains("\"noCopy\"", await reply.Task);
+        Assert.Empty(_warcraft.Started);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    // A program of Windows stands in for the game.
+    [Fact]
+    public async Task A_game_tells_its_exit_code_and_can_be_ended_after_that()
+    {
+        var system = Environment.GetFolderPath(Environment.SpecialFolder.System);
+        var ended = new TaskCompletionSource<int>();
+        var game = new Warcraft().Start(Path.Combine(system, "cmd.exe"), "/c exit 3", ended.SetResult);
+
+        Assert.Equal(3, await ended.Task.WaitAsync(TimeSpan.FromSeconds(20)));
+        game.End();
+        await Task.Delay(100);
+        game.End();
+
+        Assert.Throws<Win32Exception>(() => new Warcraft().Start(Path.Combine(_root, "none.exe"), "", _ => { }));
     }
 
     [Fact]

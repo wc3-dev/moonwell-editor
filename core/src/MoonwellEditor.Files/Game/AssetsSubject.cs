@@ -40,7 +40,7 @@ public sealed class AssetsSubject : Subject
     private async Task<PageFile?> Icon(IconArgs args)
     {
         await _assets.Loading;
-        return await Task.Run(() => _assets.Icon(args.Path, args.Mode)) is { } png ? new PageFile("image/png", png) : null;
+        return await Task.Run(() => args.Exact ? _assets.IconOfMap(args.Path) : _assets.Icon(args.Path, args.Mode)) is { } png ? new PageFile("image/png", png) : null;
     }
 
     private async Task<PageFile?> File(FileArgs args)
@@ -49,9 +49,12 @@ public sealed class AssetsSubject : Subject
         return await Task.Run(() => Find(args)) is { } bytes ? new PageFile("application/octet-stream", bytes) : null;
     }
 
-    private byte[]? Find(FileArgs args) => args.Side is { } side
-        ? _assets.Short(args.Path, args.Mode, args.Tileset, side)
-        : _assets.File(args.Path, args.Mode, args.Tileset);
+    private byte[]? Find(FileArgs args) => args switch
+    {
+        { Exact: true } => _assets.OfMap(args.Path),
+        { Side: { } side } => _assets.Short(args.Path, args.Mode, args.Tileset, side),
+        _ => _assets.File(args.Path, args.Mode, args.Tileset),
+    };
 }
 
 /// <summary>
@@ -69,7 +72,8 @@ public sealed record ListArgs(AssetKind Kind, GraphicsMode Mode);
 /// <summary>What <c>/assets/icon</c> takes: any texture, which it gives as PNG.</summary>
 /// <param name="Path">Its path as object data writes it (<c>ReplaceableTextures\CommandButtons\BTNFootman.blp</c>).</param>
 /// <param name="Mode">The graphics mode it is shown in.</param>
-public sealed record IconArgs(string Path, GraphicsMode Mode = GraphicsMode.De);
+/// <param name="Exact">Whether it is the map's file of exactly that path, whatever the graphics mode shows in its place.</param>
+public sealed record IconArgs(string Path, GraphicsMode Mode = GraphicsMode.De, bool Exact = false);
 
 /// <summary>What <c>/assets/file</c> takes: any file of the map or the game, which it gives as it is.</summary>
 /// <param name="Path">Its path as object data writes it (<c>units\human\Footman\Footman.mdl</c>).</param>
@@ -78,4 +82,8 @@ public sealed record IconArgs(string Path, GraphicsMode Mode = GraphicsMode.De);
 /// <param name="Side">
 /// Leaves out the images of a DDS that are longer than this either way, so that the rest is there soon: its header stays as it is.
 /// </param>
-public sealed record FileArgs(string Path, GraphicsMode Mode = GraphicsMode.De, string? Tileset = null, int? Side = null);
+/// <param name="Exact">
+/// Whether it is the map's file of exactly that path, and all of it, whatever the graphics mode shows in its place.
+/// </param>
+public sealed record FileArgs(
+    string Path, GraphicsMode Mode = GraphicsMode.De, string? Tileset = null, int? Side = null, bool Exact = false);

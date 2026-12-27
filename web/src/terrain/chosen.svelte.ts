@@ -1,10 +1,4 @@
-import type {
-  CameraMark,
-  CornerArea,
-  PlacedThing,
-  RegionMark,
-  ThingKind,
-} from "../bridge/index.ts";
+import type { CameraMark, CornerArea, PlacedThing, RegionMark } from "../bridge/index.ts";
 import { sendTyped } from "../controls/index.ts";
 import type { Mark } from "../mapView/index.ts";
 import type { DrawnMap } from "./drawnMap.svelte.ts";
@@ -12,14 +6,14 @@ import type { TableMark } from "./tables.svelte.ts";
 
 /**
  * What the user has chosen on the map: placed things, regions, a camera, a piece of the ground, or a table of the map's. The first three are kept
- * by their numbers, so they are as the map has them now, and what is gone from the map is not chosen. Nor are things of a kind
- * that does not show, until it does again.
+ * by their numbers, so they are as the map has them now, and what is gone from the map is not chosen. Nor are things that
+ * do not show, until they do again. There are things chosen or marks, never both.
  *
  * What is typed beside the map is for what is chosen, so it is sent before that is another.
  */
 export class Chosen {
   readonly #drawn: Pick<DrawnMap, "scene" | "things">;
-  readonly #kinds: () => ReadonlySet<ThingKind>;
+  readonly #shows: (thing: PlacedThing) => boolean;
   #numbers = $state.raw<readonly number[]>([]);
   /** Regions, or one camera. */
   #marks = $state.raw<readonly Mark[]>([]);
@@ -33,7 +27,7 @@ export class Chosen {
     this.#numbers
       .map((number) => this.#drawn.things.get(number))
       .filter((thing) => !!thing)
-      .filter(({ kind }) => this.#kinds().has(kind)),
+      .filter((thing) => this.#shows(thing)),
   );
   readonly numbers: number[] = $derived(this.things.map(({ number }) => number));
   /** The doodads and destructables among them, whose size and height can be set. */
@@ -65,20 +59,24 @@ export class Chosen {
       : this.regions.map(({ number }) => ({ kind: "region", number })),
   );
 
-  /** @param kinds The kinds of things that show. */
-  constructor(drawn: Pick<DrawnMap, "scene" | "things">, kinds: () => ReadonlySet<ThingKind>) {
+  /** @param shows Whether a thing shows on the map. */
+  constructor(drawn: Pick<DrawnMap, "scene" | "things">, shows: (thing: PlacedThing) => boolean) {
     this.#drawn = drawn;
-    this.#kinds = kinds;
+    this.#shows = shows;
   }
 
-  /** Chooses the placed things with these numbers, in place of those chosen before. */
+  /** Chooses the placed things with these numbers, in place of all chosen before. */
   choose(numbers: readonly number[]): void {
     sendTyped();
     this.#numbers = numbers;
+    this.#marks = [];
     this.table = null;
   }
 
-  /** The region or camera chosen, the last of several; null for none. One that is set takes the place of all before. */
+  /**
+   * The region or camera chosen, the last of several; null for none. One that is set takes the place of all before, and null of
+   * the marks alone.
+   */
   get mark(): Mark | null {
     return this.marks.at(-1) ?? null;
   }
@@ -95,6 +93,7 @@ export class Chosen {
   #chooseMarks(marks: readonly Mark[]): void {
     sendTyped();
     this.#marks = marks;
+    if (marks.length > 0) this.#numbers = [];
     this.table = null;
   }
 

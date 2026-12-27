@@ -79,8 +79,19 @@ describe("a key", () => {
   it("runs its command, and the browser does nothing with it", async () => {
     const { shell } = await showWindow();
     await shell.session.open("A");
-    expect(await press("F10")).toBe(false);
+    expect(await press(",", { ctrlKey: true })).toBe(false);
     await dialog("Preferences");
+  });
+
+  it("goes by its place where the keyboard has another character there, and no command has that", async () => {
+    const { shell } = await showWindow();
+    await shell.session.open("A");
+    const [smaller, own] = [command("brushSmaller", "["), command("nextGrid", "Shift+Ä")];
+    shell.commands.push(smaller, own);
+    await press("å", { code: "BracketLeft" });
+    expect(smaller.run).toHaveBeenCalledOnce();
+    await press("Ä", { code: "BracketLeft", shiftKey: true });
+    expect([smaller.run, own.run].map((run) => vi.mocked(run).mock.calls.length)).toEqual([1, 1]);
   });
 
   it("does nothing while its command cannot run, and is the browser's when it has none", async () => {
@@ -93,7 +104,7 @@ describe("a key", () => {
   it("is a dialog's while one is open", async () => {
     const { shell, asked } = await showWindow({ "map.save": () => refused("failed") });
     await shell.session.open("A");
-    await press("F10");
+    await press(",", { ctrlKey: true });
     await dialog("Preferences");
     await press("s", { ctrlKey: true });
     expect(asked("map.save")).toEqual([]);
@@ -207,7 +218,7 @@ describe("a key", () => {
       const { seen, remove } = taker("commandPalette settings");
       await press("s", ctrl);
       expect(asked("map.save")).toEqual([]);
-      await press("F10");
+      await press(",", { ctrlKey: true });
       await dialog("Preferences");
       expect(seen).toEqual(["s"]);
       remove();
@@ -219,9 +230,9 @@ describe("a key", () => {
       flushSync();
       await screen.findByRole("dialog");
       const { box, seen, remove } = taker("");
-      await fireEvent.keyDown(box, { key: "F10" });
+      await fireEvent.keyDown(box, { key: ",", ctrlKey: true });
       remove();
-      expect(seen).toEqual(["F10"]);
+      expect(seen).toEqual([","]);
       expect(shell.dialog).toBe("about");
     });
   });
@@ -280,7 +291,7 @@ describe("the menus", () => {
       "Save Map Ctrl S",
       "Save Map As… Ctrl Shift S",
       "Reload Map from Disk",
-      "Preferences F10",
+      "Preferences Ctrl ,",
     ]);
     expect(await isOff(/^Open Folder/)).toBe(false);
     expect(await isOff(/^Reload/)).toBe(true);
@@ -435,11 +446,11 @@ describe("the areas", () => {
 
   it("fold away and come back, with a key or a button, and are found so again", async () => {
     const { asked } = await withMap({}, undefined, twoPages());
-    await press("a");
+    await press("j", { ctrlKey: true });
     expect(shown()).toEqual(["Brushes", "Units", "Footman"]);
     await fireEvent.click(button("Show or hide the Inspector"));
     expect(shown()).toEqual(["Brushes", "Units"]);
-    await press("a");
+    await press("j", { ctrlKey: true });
     expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
     const kept = { showTerrain: { sizes: {}, folded: ["inspector"] } };
     expect(asked("settings.keep").at(-1)).toEqual({ key: "areas", value: kept });
@@ -448,9 +459,26 @@ describe("the areas", () => {
     expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
   });
 
+  it("fold away all at once with F11, and only those come back that showed", async () => {
+    const { shell } = await withMap({}, undefined, twoPages());
+    const all = shown();
+    await press("F11");
+    expect(shown()).toEqual(["Brushes"]);
+    await press("F11");
+    expect(shown()).toEqual(all);
+    shell.areas.toggle("inspector");
+    await press("F11");
+    await press("F11");
+    expect([shown().length, shell.areas.isFolded("inspector")]).toEqual([3, true]);
+    // Folded one by one, they all come back.
+    for (const area of ["contents", "shelf"] as const) shell.areas.toggle(area);
+    await press("F11");
+    expect([shown().length, shell.areas.isFolded("inspector")]).toEqual([3, true]);
+  });
+
   it("are not offered where the page has none", async () => {
     const { shell } = await withMap({}, undefined, twoPages());
-    const offered = () => shell.offers().some(({ id }) => id === "toolsPanel");
+    const offered = () => shell.offers().some(({ id }) => id === "shelfPanel");
     expect(offered()).toBe(true);
     await fireEvent.click(button("Object Editor"));
     expect(offered()).toBe(false);
@@ -505,7 +533,7 @@ describe("the areas", () => {
 });
 
 /** The console's commands that play the map. */
-const plays = () => [command("play", "Ctrl+F9"), command("stopGame")];
+const plays = () => [command("play", "F5"), command("stopGame")];
 
 describe("the console", () => {
   async function withConsole(open = false) {
@@ -571,7 +599,7 @@ describe("the console", () => {
 
   it("has its setting among the general ones", async () => {
     await withConsole();
-    await press("F10");
+    await press(",", { ctrlKey: true });
     within(await dialog("Preferences")).getByText("Its setting");
   });
 });
@@ -661,7 +689,7 @@ describe("the top bar", () => {
 
     it("not with the mouse's own buttons while a dialog is open", async () => {
       const steps = await visited("a", "b");
-      await press("F10");
+      await press(",", { ctrlKey: true });
       await dialog("Preferences");
       await fireEvent.mouseUp(document.body, { button: 3 });
       expect(steps()).toEqual([1, 0]);

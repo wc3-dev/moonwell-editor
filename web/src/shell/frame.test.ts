@@ -6,6 +6,8 @@ import { about, aCore, askedOf } from "./testing.ts";
 
 let core: FakeCore;
 let mayClose: ReturnType<typeof vi.fn<() => Promise<boolean>>>;
+// Whether the window still waits for the page.
+let held = true;
 
 const ofWindow = () => core.names.filter((name) => name.startsWith("window."));
 function aFrame(state: { maximized: boolean } | null): Frame {
@@ -17,7 +19,7 @@ function aFrame(state: { maximized: boolean } | null): Frame {
     "window.minimize": done,
     "window.maximize": done,
     "window.close": done,
-    "window.hold": done,
+    "window.hold": () => answered(held),
     "window.closeNow": done,
   }));
   return new Frame(mayClose);
@@ -25,6 +27,7 @@ function aFrame(state: { maximized: boolean } | null): Frame {
 
 beforeEach(() => {
   mayClose = vi.fn(async () => true);
+  held = true;
 });
 
 describe("the window", () => {
@@ -92,13 +95,25 @@ describe("closing it", () => {
     expect(answers()).toEqual(["window.hold"]);
   });
 
+  it("is not the page's to decide once the window has asked the user itself", async () => {
+    held = false;
+    aFrame({ maximized: false });
+    core.tell(closing);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(mayClose).not.toHaveBeenCalled();
+
+    held = true;
+    core.tell(closing);
+    await vi.waitFor(() => expect(answers().at(-1)).toBe("window.closeNow"));
+  });
+
   it("is asked about once, however often the user wants to", async () => {
     let answer = (_may: boolean) => {};
     mayClose.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     aFrame({ maximized: false });
     core.tell(closing, closing);
     expect(answers()).toEqual(["window.hold", "window.hold"]);
-    expect(mayClose).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(mayClose).toHaveBeenCalledOnce());
 
     answer(false);
     await new Promise((resolve) => setTimeout(resolve, 10));

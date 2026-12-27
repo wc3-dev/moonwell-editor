@@ -1,9 +1,9 @@
 import { type Command, t } from "../controls/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import type { ListKind } from "./here.svelte.ts";
-import { addCommands, addsName, newItems } from "./menus.ts";
+import { addCommands, addsName, gridMenu, newItems } from "./menus.ts";
 
-/** The page's commands, with World Editor's keys. */
+/** The page's commands. */
 export function commandsOf(editor: TriggerEditor): Command[] {
   const { items } = editor;
   const acts = () => items.acted !== null;
@@ -29,45 +29,74 @@ export function commandsOf(editor: TriggerEditor): Command[] {
     ...newItemCommands(editor),
     ...newFunctionCommands(editor),
     ...switchCommands(editor),
+    {
+      id: "filterContents",
+      menu: "view.3",
+      name: t("command.filterContents"),
+      keys: ["Ctrl+F"],
+      run: editor.filterContents,
+    },
   ];
 }
 
-/** What makes a category, a trigger, a script, a comment or a variable. */
+/**
+ * What makes a category, a trigger, a script, a comment or a variable. One key has a menu of them all under the toolbar's buttons
+ * for them, and they have none of their own (mdlsvensson, 2026-12-27).
+ */
 function newItemCommands(editor: TriggerEditor): Command[] {
-  return newItems.map(({ kind, name, command, key }) => ({
-    id: command,
-    menu: "edit.4",
-    name,
-    keys: [key],
-    ready: () => editor.item !== null && !editor.readOnly,
-    boxHasIt: true,
-    panelHasIt: true,
-    run: () => editor.items.add(kind),
-  }));
+  const ready = () => editor.item !== null && !editor.readOnly;
+  return [
+    {
+      id: "newItem",
+      name: t("command.newItem"),
+      keys: ["Ctrl+Shift+N"],
+      ready,
+      panelHasIt: true,
+      run: () => editor.openMakers(gridMenu(editor)),
+    },
+    ...newItems.map(({ kind, name, command }) => ({
+      id: command,
+      menu: "edit.4" as const,
+      name,
+      keys: [],
+      ready,
+      run: () => editor.items.add(kind),
+    })),
+  ];
 }
 
-/** What adds an event, a condition or an action to the trigger selected. */
+/** What adds an event, a condition or an action to the trigger selected: one key finds all three (mdlsvensson, 2026-12-27). */
 function newFunctionCommands(editor: TriggerEditor): Command[] {
-  const adds = (kind: ListKind, key: string): Command => ({
+  const ready = () => editor.trigger !== null;
+  const adds = (kind: ListKind): Command => ({
     id: addCommands[kind],
     menu: "edit.5",
     name: addsName(kind),
-    keys: [key],
-    ready: () => editor.trigger !== null,
-    boxHasIt: true,
-    panelHasIt: true,
+    keys: [],
+    ready,
     run: () => editor.trigger && editor.functions.askNew(editor.trigger.id, kind),
   });
-  return [adds("event", "Ctrl+E"), adds("condition", "Ctrl+D"), adds("action", "Ctrl+R")];
+  return [
+    {
+      id: "addFunction",
+      menu: "edit.5",
+      name: t("command.addFunction"),
+      keys: ["Shift+A"],
+      ready,
+      run: () => editor.trigger && editor.functions.askAny(editor.trigger.id),
+    },
+    adds("event"),
+    adds("condition"),
+    adds("action"),
+  ];
 }
 
 /** What turns the trigger selected on and off. */
 function switchCommands(editor: TriggerEditor): Command[] {
   const switches = (option: "enabled" | "initiallyOn") => ({
     menu: "edit.6" as const,
+    keys: [],
     ready: () => editor.switchable(option) !== null,
-    boxHasIt: true,
-    panelHasIt: true,
     run: () => {
       const trigger = editor.switchable(option);
       return trigger && editor.items.setOptions(trigger.id, { [option]: !trigger[option] });
@@ -77,13 +106,11 @@ function switchCommands(editor: TriggerEditor): Command[] {
     {
       id: "enableTrigger",
       name: t("command.enableTrigger"),
-      keys: ["Ctrl+I"],
       ...switches("enabled"),
     },
     {
       id: "initiallyOn",
       name: t("command.initiallyOn"),
-      keys: ["Ctrl+Shift+I"],
       ...switches("initiallyOn"),
     },
   ];

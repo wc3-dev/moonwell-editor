@@ -48,6 +48,18 @@ describe("the start", () => {
     ]);
   });
 
+  test("keeps what changed on disk while the files were on their way", async () => {
+    answer = () => {
+      changed("settings.json", '{"appearance.uiScale": 80}');
+      changed("themes/mine.json", null);
+      return answered(files);
+    };
+    await startSettings();
+    expect(settings.scale).toBe(80);
+    expect(themeWith("mine")).toBeUndefined();
+    expect(hotkeysFile.values).toEqual({ save: ["F5"] });
+  });
+
   test("writes the schemas, and nothing else", async () => {
     await startSettings();
     expect(core.asked.slice(1).map(({ args }) => (args as { file: string }).file)).toEqual([

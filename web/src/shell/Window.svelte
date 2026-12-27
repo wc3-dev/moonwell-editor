@@ -7,7 +7,15 @@ import { currentCodeTheme, currentTheme, putOnCode, settings } from "../settings
 import About from "./About.svelte";
 import AlphaNotice from "./AlphaNotice.svelte";
 import { wear } from "./appearance.ts";
-import { hasTextToCopy, inPopup, isOwn, isTextBox, keyOf, leftKeys, typingIn } from "./keys.ts";
+import {
+  hasTextToCopy,
+  inPopup,
+  isOwn,
+  isTextBox,
+  keysOfPress,
+  leftKeys,
+  typingIn,
+} from "./keys.ts";
 import NewMap from "./NewMap.svelte";
 import Palette from "./Palette.svelte";
 import Questions from "./Questions.svelte";
@@ -35,9 +43,9 @@ $effect(() => void shell.frame.appear());
 /** The command a key press stands for; undefined for none, and for a key of what has the focus. */
 function commandOf(event: KeyboardEvent): Command | undefined {
   const { target } = event;
-  const key = keyOf(event);
-  const command = key ? shell.commandOf(key) : undefined;
-  if (!key || !command || isOwn(target, key)) return undefined;
+  const key = keysOfPress(event).find((key) => shell.commandOf(key));
+  const command = key && shell.commandOf(key);
+  if (!command || isOwn(target, key)) return undefined;
   if (command.boxHasIt && typingIn(target)) return undefined;
   if (command.panelHasIt && inPopup(target)) return undefined;
   return key === "Ctrl+C" && hasTextToCopy(getSelection()) ? undefined : command;
@@ -96,7 +104,7 @@ function onmouseup(event: MouseEvent): void {
   <StatusBar {shell} />
 </div>
 
-{#if shell.dialog === "settings"}
+{#if shell.dialog === "settings" || shell.dialog === "hotkeys"}
   <SettingsDialog {shell} />
 {:else if shell.dialog === "about"}
   <About {shell} />

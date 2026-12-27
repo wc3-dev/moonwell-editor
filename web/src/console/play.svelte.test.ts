@@ -56,6 +56,13 @@ const lines = () =>
     .getAllByRole("listitem")
     .map((each) => each.textContent?.replace(/^.*[AP]M|^[\d:.]+/, "").trim());
 
+it("a game that ends before the core has answered whether one runs is over", async () => {
+  const { made, ends } = show(undefined, true);
+  ends(null);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  expect(made.playing).toBe(false);
+});
+
 describe("playing the map", () => {
   it("starts the game with an open map, and says so, also in a tab of the console", async () => {
     const { made, said, command, open, ends } = show();

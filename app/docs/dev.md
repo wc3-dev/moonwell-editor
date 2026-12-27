@@ -57,7 +57,10 @@ It sends what is typed, asks the user about unsaved edits, and says when the win
 core has done all it was asked, so a save is never cut off.
 
 A page that says nothing for three seconds hangs or is broken, and before there is one nobody can be asked. The window then asks
-the user itself, if there are unsaved edits, and can save them, as the core has them.
+the user itself, if there are unsaved edits, and can save them, as the core has them. What the page says after that comes too
+late: `Hold` answers so, and `CloseNow` does nothing.
+
+A dialog of the system's that is open is cancelled first (`Dialogs.Cancel`), as the core waits for its answer.
 
 It is the same whoever wants the window closed: the user, Windows as it shuts down, or another program.
 

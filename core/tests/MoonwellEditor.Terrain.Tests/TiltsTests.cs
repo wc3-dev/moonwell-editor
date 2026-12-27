@@ -66,6 +66,35 @@ public sealed class TiltsTests
         Assert.Equal(0, ((DoodadData)made.Terrain.State.Need(doodad)).Pitch);
     }
 
+    [InstallTheory]
+    [InlineData(Arrangement.MirrorX)]
+    [InlineData(Arrangement.MirrorY)]
+    public void Something_that_leans_is_mirrored_with_the_way_it_leans(Arrangement how)
+    {
+        using var made = new MadeMap();
+        made.Put(Grids.Flat(33, 33));
+        var doodad = Doodad();
+        (doodad.Rotation, doodad.Pitch, doodad.Roll) = (0.7f, 0.3f, -0.4f);
+        made.Put(doodad);
+        var number = Assert.Single(made.Terrain.State.Things.All).Key;
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([number])).Arranged(how);
+
+        made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs([number], how)));
+        var pasted = made.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(2048, 2048, new PasteParts(false, false, false, false, true))))[0];
+
+        // Its front and its top are where a mirror has them.
+        var mirror = how == Arrangement.MirrorX ? new Vector3(-1, 1, 1) : new Vector3(1, -1, 1);
+        foreach (var each in new[] { number, pasted }.Select(at => (DoodadData)made.Terrain.State.Need(at)))
+        {
+            Near(mirror * Vector3.Transform(Vector3.UnitX, Turn(0.7f, 0.3f, -0.4f)), Vector3.Transform(Vector3.UnitX, Turn(each.Rotation, each.Pitch, each.Roll)));
+            Near(mirror * Vector3.Transform(Vector3.UnitZ, Turn(0.7f, 0.3f, -0.4f)), Vector3.Transform(Vector3.UnitZ, Turn(each.Rotation, each.Pitch, each.Roll)));
+        }
+
+        static Matrix4x4 Turn(float facing, float pitch, float roll) =>
+            Matrix4x4.CreateRotationX(roll) * Matrix4x4.CreateRotationY(pitch) * Matrix4x4.CreateRotationZ(facing);
+        static void Near(Vector3 expected, Vector3 actual) => Assert.True(Vector3.Distance(expected, actual) < 1e-3f, $"{expected}, not {actual}");
+    }
+
     [InstallFact]
     public void An_older_map_has_no_room_for_a_tilt()
     {

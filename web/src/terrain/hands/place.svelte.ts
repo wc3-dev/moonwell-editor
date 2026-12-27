@@ -2,7 +2,7 @@ import { type PlacedThing, type PlaceType, part } from "../../bridge/index.ts";
 import type { Kit } from "../kit.ts";
 import { crowded, ghostOf, isOn, type Spot, seeded, spotsUnder } from "../placing.ts";
 import { marked, Room } from "../room.ts";
-import { type Drag, type Hand, mostGhosts, type Point, type Press } from "./hand.ts";
+import { type Drag, type Hand, type Held, mostGhosts, type Point, type Press } from "./hand.ts";
 import { Queue } from "./queue.ts";
 import type { ThingsHand } from "./things.svelte.ts";
 
@@ -11,14 +11,17 @@ const messages = part("terrain");
 // The core takes what comes with one number for one drag, a page's that was loaded again too, so they start at the time.
 let trails = Date.now();
 
-/** A thing to place: where it goes, how it looks there, and whether it may stand in others. */
-type Planted = { spot: Spot; ghost: PlacedThing; overlap: boolean };
+/** A thing to place: where it goes, and how it looks there. */
+type Planted = { spot: Spot; ghost: PlacedThing };
+
+/** How far a notch of the wheel turns the next one, in degrees. */
+const turn = 15;
 
 /**
  * The Place tools: a click puts down the type chosen, which shows under the mouse before, red where there is no room for it. A
- * drag puts down another as soon as there is room beside the last, as World Editor's does (mdlsvensson, 2026-12-25). With Shift
- * they may stand in others. On a thing that is there already the mouse does what it does with the Select tool, unless a brush
- * of several is in hand.
+ * drag puts down another as soon as there is room beside the last, as World Editor's does (mdlsvensson, 2026-12-25). On a thing
+ * that is there already the mouse does what it does with the Select tool, unless a brush of several is in hand; but with Ctrl a
+ * click takes the type of what is under it.
  */
 export class PlaceHand implements Hand {
   readonly #kit: Kit;
@@ -42,7 +45,7 @@ export class PlaceHand implements Hand {
   }
 
   /** What a click at a point puts on the map, and how it looks there. */
-  #under(type: PlaceType, at: Point): Omit<Planted, "overlap">[] {
+  #under(type: PlaceType, at: Point): Planted[] {
     const { spread, standing } = this.#kit.tools;
     const { view } = this.#kit;
     const { edges } = view;
@@ -56,19 +59,39 @@ export class PlaceHand implements Hand {
 
   get ghosts(): PlacedThing[] {
     const type = this.#type();
-    const { mouse, room } = this.#kit;
+    const { mouse, room, tools } = this.#kit;
     const { ground, over } = mouse;
     if (!type || !ground || ground === this.#ended) return [];
     if (over?.what === "thing" && this.#size === 1) return [];
     const ghosts = this.#under(type, ground).map(({ ghost }) => ghost);
-    return marked(room, ghosts.slice(-mostGhosts));
+    return marked(tools.overlap ? null : room, ghosts.slice(-mostGhosts));
+  }
+
+  /** With Ctrl it turns the next one, and with Shift it makes the brush larger. */
+  wheel(notches: number, { ctrlKey }: Held): boolean {
+    const { tools } = this.#kit;
+    const { kind } = tools.placing;
+    if (!ctrlKey) {
+      if (tools.hasBrush) tools.growBrush(notches);
+      return tools.hasBrush;
+    }
+    if (kind === "startLocation" || kind === "item") return false;
+    const facing = (((tools.standing.facing + notches * turn) % 360) + 360) % 360;
+    tools.standing = { ...tools.standing, facing, randomFacing: false };
+    return true;
   }
 
   press(at: Press): Drag | null {
+    const { tools, view } = this.#kit;
+    if (at.ctrlKey) {
+      const like = view.under(at)?.thing;
+      if (like) tools.placeLike(like);
+      return null;
+    }
     const type = this.#type();
     if (!type) return this.#things.press(at);
     const { ground } = at;
-    const thing = this.#size > 1 ? null : this.#kit.view.under(at)?.thing;
+    const thing = this.#size > 1 ? null : view.under(at)?.thing;
     if (thing) return this.#things.pressThing(thing, at);
     if (!ground) return null;
     const under = (point: Point) => this.#under(type, point);
@@ -86,7 +109,7 @@ export class PlaceHand implements Hand {
 /** What a trail goes by. */
 type Plants = {
   /** What there is to plant with the mouse at a point. */
-  under(at: Point): Omit<Planted, "overlap">[];
+  under(at: Point): Planted[];
   /** Something was: the next is another. */
   planted(): void;
   /** The drag has ended. */
@@ -118,7 +141,7 @@ class Trail implements Drag {
     const trail = ++trails;
     this.#queue = new Queue(async (planted) => {
       const spots = planted.map(({ spot }) => spot);
-      const overlap = planted.some((each) => each.overlap);
+      const { overlap } = kit.tools;
       const numbers = await kit.send(() =>
         messages.place({ kind, typeId, owner, spots, overlap, trail }),
       );
@@ -133,7 +156,7 @@ class Trail implements Drag {
     return this.#coming.slice(-mostGhosts).map(({ ghost }) => ghost);
   }
 
-  move({ ground, shiftKey }: Press): void {
+  move({ ground }: Press): void {
     const last = this.#last;
     this.#last = ground;
     // A player has one start location.
@@ -144,7 +167,7 @@ class Trail implements Drag {
     // The browser tells of a quick mouse at places far apart, and there may be room between them.
     const steps = Math.max(Math.ceil(Math.hypot(right, ahead) / this.#plants.pace), 1);
     for (let step = 1; step <= steps; step++) {
-      this.#plant([x + (right * step) / steps, y + (ahead * step) / steps], shiftKey);
+      this.#plant([x + (right * step) / steps, y + (ahead * step) / steps]);
     }
   }
 
@@ -156,12 +179,12 @@ class Trail implements Drag {
     await drawn.caughtUp();
   }
 
-  #plant(at: Point, overlap: boolean): void {
+  #plant(at: Point): void {
     const planted: Planted[] = [];
     for (const each of this.#plants.under(at)) {
-      if (!this.#hasRoom(each, overlap)) continue;
+      if (!this.#hasRoom(each)) continue;
       this.#room.add(each.ghost);
-      planted.push({ ...each, overlap });
+      planted.push(each);
     }
     if (planted.length === 0) return;
     this.#spots.push(...planted.map(({ spot }) => spot));
@@ -171,8 +194,8 @@ class Trail implements Drag {
   }
 
   // What takes up no room, or may stand in others, keeps some distance to those put down before in the drag all the same.
-  #hasRoom({ ghost, spot }: Omit<Planted, "overlap">, overlap: boolean): boolean {
-    if (overlap || !ghost.body) return !crowded(this.#type, this.#spots, spot);
+  #hasRoom({ ghost, spot }: Planted): boolean {
+    if (this.#kit.tools.overlap || !ghost.body) return !crowded(this.#type, this.#spots, spot);
     return this.#kit.room.has(ghost) && this.#room.has(ghost);
   }
 

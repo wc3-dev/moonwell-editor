@@ -32,8 +32,10 @@ function show(markup: string, more: { oneLine?: boolean; limit?: number } = {}) 
     chipOf: (code: string) => ({ label: names[code] ?? code, title: code }),
     suggest: (asked: string) => values.filter(({ name }) => name.toLowerCase().includes(asked)),
     onchange,
-    onfocus: (focused: TextEditor) => {
-      editor = focused;
+    onfocus: () => {},
+    onthere: (made: TextEditor) => {
+      editor = made;
+      return () => {};
     },
     ...more,
   });

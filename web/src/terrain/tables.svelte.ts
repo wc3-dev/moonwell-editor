@@ -7,7 +7,7 @@ import {
   type RandomGroup,
 } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
-import { newGroup, withAt } from "./parts/chances.ts";
+import { newGroup, pickedSets, same, withAt } from "./parts/chances.ts";
 import type { TerrainEditor } from "./terrain.svelte.ts";
 
 const messages = part("terrain");
@@ -27,8 +27,10 @@ export class Tables {
   #sent = $state.raw<MapTables | null>(null);
   /** The sets of the table chosen, with an item whose type is not picked yet. */
   #waits = $state.raw<{ number: number; sets: DropSet[] } | null>(null);
-  /** Why the core refused the last change; "" when it did not. */
-  refused = $state("");
+  /** Why the core refused the last change, and of which of them. */
+  #refused = $state.raw<{ of: TableMark | null; why: string } | null>(null);
+  /** Goes up with each map: what comes of the one before is not for the next. */
+  #map = 0;
 
   constructor(editor: Pick<TerrainEditor, "chosen" | "drawn" | "edit" | "offers">) {
     this.#editor = editor;
@@ -52,6 +54,22 @@ export class Tables {
     const number = this.#chosen("randomGroup");
     return this.now?.groups.find((each) => each.number === number) ?? null;
   });
+
+  /** Why the core refused the last change of the one chosen; "" when it did not. */
+  readonly refused: string = $derived.by(() => {
+    const { table } = this.#editor.chosen;
+    const refused = this.#refused;
+    const isIts = refused?.of?.kind === table?.kind && refused?.of?.number === table?.number;
+    return refused && isIts ? refused.why : "";
+  });
+
+  /** Lets go of what is of the map that was open. */
+  forget(): void {
+    this.#map++;
+    this.#sent = null;
+    this.#waits = null;
+    this.#refused = null;
+  }
 
   /** Whether one of them is chosen, and still there. */
   get areChosen(): boolean {
@@ -90,13 +108,19 @@ export class Tables {
     void this.#editor.edit(() => messages.setTables(without));
   };
 
-  /** Changes the item table chosen, with what waited for it. */
+  /** Changes the item table chosen, with what waited for it. An item whose type is not picked yet waits on. */
   readonly setTable = (change: Partial<ItemTable>): Promise<boolean> => {
     if (!this.now || !this.itemTable) return Promise.resolve(false);
     const { items } = this.now;
-    const at = items.findIndex(({ number }) => number === this.itemTable?.number);
-    if (change.sets) this.#waits = null;
-    return this.#send({ ...this.now, items: withAt(items, at, change) });
+    const { number } = this.itemTable;
+    const at = items.findIndex((each) => each.number === number);
+    if (!change.sets) return this.#send({ ...this.now, items: withAt(items, at, change) });
+    const had = items[at]?.sets ?? [];
+    const sets = pickedSets(change.sets, had);
+    const isWhole = same(sets, change.sets);
+    this.#waits = isWhole ? null : { number, sets: change.sets };
+    if (!isWhole && same(sets, had)) return Promise.resolve(true);
+    return this.#send({ ...this.now, items: withAt(items, at, { ...change, sets }) });
   };
 
   /** Shows sets with an item whose type is not picked yet, and sends them once it is. */
@@ -113,16 +137,18 @@ export class Tables {
   };
 
   async #send(tables: MapTables): Promise<boolean> {
-    const { drawn, offers } = this.#editor;
+    const { chosen, drawn, offers } = this.#editor;
+    const { table } = chosen;
+    const map = this.#map;
     this.#sent = tables;
-    this.refused = "";
+    this.#refused = null;
     try {
       await messages.setTables(tables);
       await drawn.caughtUp();
       await offers.tables.caughtUp({});
       return true;
     } catch (error) {
-      this.refused = errorText(error);
+      if (map === this.#map) this.#refused = { of: table, why: errorText(error) };
       return false;
     } finally {
       if (this.#sent === tables) this.#sent = null;

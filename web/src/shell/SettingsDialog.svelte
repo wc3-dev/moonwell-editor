@@ -16,7 +16,8 @@ const tabs = {
   hotkeys: t("settings.tab.hotkeys"),
   game: t("settings.tab.data"),
 };
-let tab = $state("general");
+// svelte-ignore state_referenced_locally
+let tab = $state(shell.dialog === "hotkeys" ? "hotkeys" : "general");
 
 const problems = $derived([...settingsProblems().map(ofSettings), folderProblem()].filter(Boolean));
 </script>

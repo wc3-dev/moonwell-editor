@@ -31,5 +31,5 @@ let { uses, problem, onopen }: Props = $props();
     <p class="m-0 text-faint">{t("usedBy.none")}</p>
   {/each}
 {:else}
-  <p class="m-0 text-faint">{t("side.looking")}</p>
+  <p class="m-0 text-faint">{t("inspector.looking")}</p>
 {/if}

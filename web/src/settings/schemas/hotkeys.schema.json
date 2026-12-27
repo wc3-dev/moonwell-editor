@@ -54,7 +54,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+Shift+D"],
+      "default": ["Ctrl+D"],
       "description": "Copy this custom object"
     },
     "copy": {
@@ -64,6 +64,14 @@
       },
       "default": ["Ctrl+C"],
       "description": "Copy what is selected"
+    },
+    "duplicateThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+D"],
+      "description": "Duplicate what is chosen on the map"
     },
     "paste": {
       "type": "array",
@@ -94,23 +102,23 @@
       "items": {
         "type": "string"
       },
-      "default": ["/", "Shift+/"],
-      "description": "Turn the things chosen on the map"
+      "default": [],
+      "description": "No command has it any more. rotateThings turns what is chosen."
     },
     "turnThingBack": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["*", "Shift+*"],
-      "description": "Turn the things chosen on the map the other way"
+      "default": [],
+      "description": "No command has it any more. rotateThings turns what is chosen."
     },
     "quarterLeft": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+/"],
+      "default": [],
       "description": "Turn what is chosen or pasted a quarter left, about its middle"
     },
     "quarterRight": {
@@ -118,7 +126,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+*"],
+      "default": [],
       "description": "Turn what is chosen or pasted a quarter right, about its middle"
     },
     "mirrorLeftRight": {
@@ -126,7 +134,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+-"],
+      "default": [],
       "description": "Mirror what is chosen or pasted left and right"
     },
     "mirrorUpDown": {
@@ -134,23 +142,87 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl++"],
+      "default": [],
       "description": "Mirror what is chosen or pasted up and down"
+    },
+    "overlap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["O"],
+      "description": "Let things stand in each other on the map, or not"
+    },
+    "dropToGround": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["End"],
+      "description": "Put the doodads and destructibles chosen on the ground"
+    },
+    "hideThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["H"],
+      "description": "Hide what is chosen on the map"
+    },
+    "hideOthers": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Alt+H"],
+      "description": "Hide all but what is chosen on the map"
+    },
+    "showHiddenThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+H"],
+      "description": "Show what was hidden on the map"
     },
     "selectThings": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Space"],
+      "default": ["Q"],
       "description": "Choose things on the map (the Terrain Editor's Select tool)"
+    },
+    "moveThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["W"],
+      "description": "Move what is chosen on the map (the Terrain Editor's Move tool)"
+    },
+    "rotateThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["E"],
+      "description": "Turn what is chosen on the map (the Terrain Editor's Rotate tool)"
+    },
+    "scaleThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["R"],
+      "description": "Size the doodads chosen on the map (the Terrain Editor's Scale tool)"
     },
     "selectArea": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Shift+Space"],
+      "default": ["T"],
       "description": "Choose an area of the map with all in it (the Terrain Editor's Select Area tool)"
     },
     "terrainTools": {
@@ -158,31 +230,63 @@
       "items": {
         "type": "string"
       },
-      "default": ["T"],
-      "description": "The tools for the ground, cliffs and water, in turn"
+      "default": ["B"],
+      "description": "The tools for the ground, the cliffs or the water, whichever were used last"
+    },
+    "groundTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["1"],
+      "description": "The tools for the ground"
+    },
+    "cliffTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["2"],
+      "description": "The tools for cliffs"
+    },
+    "waterTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["3"],
+      "description": "The tools for water"
+    },
+    "placeThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["4"],
+      "description": "Place things on the map"
     },
     "placeDoodads": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["D"],
-      "description": "Place doodads on the map"
+      "default": [],
+      "description": "No command has it any more. placeThings takes the tool, and the Shelf has the kinds."
     },
     "placeUnits": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["U"],
-      "description": "Place units on the map"
+      "default": [],
+      "description": "No command has it any more. placeThings takes the tool, and the Shelf has the kinds."
     },
     "regionTools": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["R"],
+      "default": ["5"],
       "description": "The tools for regions"
     },
     "cameraTools": {
@@ -190,7 +294,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["M"],
+      "default": ["6"],
       "description": "The tools for cameras"
     },
     "lightTools": {
@@ -198,7 +302,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Shift+L"],
+      "default": ["7"],
       "description": "The tool for the map's light"
     },
     "selectAll": {
@@ -214,7 +318,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+P"],
+      "default": [],
       "description": "Place more of what is chosen on the map"
     },
     "showThingObject": {
@@ -222,7 +326,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+F1"],
+      "default": ["F12"],
       "description": "Show what is chosen on the map in the Object Editor"
     },
     "cutThings": {
@@ -238,96 +342,128 @@
       "items": {
         "type": "string"
       },
-      "default": ["Enter"],
-      "description": "Go to the values of what is chosen on the map"
+      "default": [],
+      "description": "No command has it any more. The Inspector always has the values."
     },
     "raiseThing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+PageUp"],
-      "description": "Raise the doodads chosen on the map"
+      "default": [],
+      "description": "No command has it any more. moveThings has an arrow for the height."
     },
     "lowerThing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+PageDown"],
-      "description": "Lower the doodads chosen on the map"
+      "default": [],
+      "description": "No command has it any more. moveThings has an arrow for the height."
     },
     "growThing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["PageUp"],
-      "description": "Make the doodads chosen on the map larger"
+      "default": [],
+      "description": "No command has it any more. scaleThings sizes what is chosen."
     },
     "shrinkThing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["PageDown"],
-      "description": "Make the doodads chosen on the map smaller"
+      "default": [],
+      "description": "No command has it any more. scaleThings sizes what is chosen."
     },
     "brushSize1": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+1"],
-      "description": "Brush size 1"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "brushSize2": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+2"],
-      "description": "Brush size 2"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "brushSize3": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+3"],
-      "description": "Brush size 3"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "brushSize5": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+4"],
-      "description": "Brush size 5"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "brushSize8": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+5"],
-      "description": "Brush size 8"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "roundBrush": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+[", "Ctrl+Alt+["],
-      "description": "Round brush"
+      "default": [],
+      "description": "No command has it any more. The Shelf has the shapes of the brush."
     },
     "squareBrush": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+]", "Ctrl+Alt+]"],
-      "description": "Square brush"
+      "default": [],
+      "description": "No command has it any more. The Shelf has the shapes of the brush."
+    },
+    "brushSmaller": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["["],
+      "description": "Make the brush a size smaller"
+    },
+    "brushLarger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["]"],
+      "description": "Make the brush a size larger"
+    },
+    "brushWeaker": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+["],
+      "description": "Make the brush weaker"
+    },
+    "brushStronger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+]"],
+      "description": "Make the brush stronger"
     },
     "nextGrid": {
       "type": "array",
@@ -335,7 +471,7 @@
         "type": "string"
       },
       "default": ["G"],
-      "description": "The map's grid: none, large, medium, small"
+      "description": "Show or hide the map's grid, as it showed last"
     },
     "nextPathing": {
       "type": "array",
@@ -343,30 +479,30 @@
         "type": "string"
       },
       "default": ["P"],
-      "description": "The map's pathing: none, ground, naval"
+      "description": "Show or hide the map's pathing, of the ground or of ships as it showed last"
     },
     "navalPathing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["N"],
-      "description": "Show or hide the pathing of ships"
+      "default": [],
+      "description": "No command has it any more. The View menu has it, and nextPathing shows it again."
     },
     "nextTerrain": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+T"],
-      "description": "The map's terrain: textured, wireframe, hidden"
+      "default": [],
+      "description": "No command has it any more. The View menu has the wireframe and the terrain."
     },
     "doodadLayer": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+D"],
+      "default": [],
       "description": "Show or hide the doodads and destructibles"
     },
     "unitLayer": {
@@ -374,7 +510,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+U"],
+      "default": [],
       "description": "Show or hide the units, items and start locations"
     },
     "regionLayer": {
@@ -382,7 +518,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+R"],
+      "default": [],
       "description": "Show or hide the regions"
     },
     "cameraLayer": {
@@ -390,7 +526,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+M"],
+      "default": [],
       "description": "Show or hide the cameras"
     },
     "waterLayer": {
@@ -398,7 +534,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["W"],
+      "default": [],
       "description": "Show or hide the water"
     },
     "shadowLayer": {
@@ -406,7 +542,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["S"],
+      "default": [],
       "description": "Show or hide the shadows"
     },
     "lightLayer": {
@@ -414,7 +550,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["L"],
+      "default": [],
       "description": "Show or hide the lighting"
     },
     "fogLayer": {
@@ -422,7 +558,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F"],
+      "default": [],
       "description": "Show or hide the fog"
     },
     "boundsLayer": {
@@ -430,7 +566,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["B"],
+      "default": [],
       "description": "Show or hide the playable area and camera bounds"
     },
     "mapBounds": {
@@ -494,7 +630,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+F9"],
+      "default": ["F5"],
       "description": "Play the map as it is now in Warcraft III"
     },
     "stopGame": {
@@ -502,47 +638,63 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Shift+F5"],
       "description": "Close the game that Play started"
+    },
+    "frameChosen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F"],
+      "description": "Look at what is chosen on the map, else at what is under the mouse"
+    },
+    "frameMap": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Home"],
+      "description": "See the whole map"
     },
     "gizmo": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Shift+G"],
-      "description": "Show or hide the gizmo on what is chosen on the map"
+      "default": [],
+      "description": "No command has it any more. The tools to move, turn and size have it."
     },
     "nextChosen": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["`", "Ö"],
-      "description": "Look at the next of the things chosen on the map"
+      "default": [],
+      "description": "No command has it any more. frameChosen looks at what is chosen."
     },
     "previousChosen": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Shift+~", "Shift+Ö"],
-      "description": "Look at the one before of the things chosen on the map"
+      "default": [],
+      "description": "No command has it any more. frameChosen looks at what is chosen."
     },
     "snapCamera": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+Shift+C"],
-      "description": "Give the view the game camera's distance and angles"
+      "default": ["0", "Numpad0"],
+      "description": "Look as the game's camera does, or through the map's camera that is chosen"
     },
     "lockCamera": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["C"],
+      "default": [],
       "description": "Keep the view at the game camera's distance and angles, or not"
     },
     "limitCamera": {
@@ -550,7 +702,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+Shift+B"],
+      "default": [],
       "description": "Keep the view in the map's camera bounds, or not"
     },
     "letterbox": {
@@ -558,7 +710,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["X"],
+      "default": [],
       "description": "Show or hide the bars of the game's cinematics over the map"
     },
     "contentsPanel": {
@@ -566,15 +718,15 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Ctrl+B"],
       "description": "Show or hide Contents"
     },
-    "toolsPanel": {
+    "shelfPanel": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["A"],
+      "default": ["Ctrl+J"],
       "description": "Show or hide the Shelf"
     },
     "inspectorPanel": {
@@ -582,15 +734,31 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Ctrl+Alt+B"],
       "description": "Show or hide the Inspector"
+    },
+    "stageOnly": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F11"],
+      "description": "Leave only the stage and its toolbar, or bring back what was beside it"
+    },
+    "newItem": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+N"],
+      "description": "Open the menu of new triggers, categories, comments, scripts and variables"
     },
     "newTrigger": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+T"],
+      "default": [],
       "description": "New trigger"
     },
     "newCategory": {
@@ -598,7 +766,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+G"],
+      "default": [],
       "description": "New category"
     },
     "newComment": {
@@ -606,7 +774,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+M"],
+      "default": [],
       "description": "New comment"
     },
     "newScript": {
@@ -614,7 +782,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+U"],
+      "default": [],
       "description": "New custom script"
     },
     "newVariable": {
@@ -622,15 +790,23 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+L"],
+      "default": [],
       "description": "New variable"
+    },
+    "addFunction": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Shift+A"],
+      "description": "Find a new event, condition or action for the trigger selected"
     },
     "newEvent": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+E"],
+      "default": [],
       "description": "New event of the trigger selected"
     },
     "newCondition": {
@@ -638,7 +814,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+D"],
+      "default": [],
       "description": "New condition of the trigger selected"
     },
     "newAction": {
@@ -646,7 +822,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+R"],
+      "default": [],
       "description": "New action of the trigger selected"
     },
     "enableTrigger": {
@@ -654,7 +830,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+I"],
+      "default": [],
       "description": "Enable or disable the trigger selected"
     },
     "initiallyOn": {
@@ -662,7 +838,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+Shift+I"],
+      "default": [],
       "description": "Have the trigger selected be on when the game starts, or not"
     },
     "useAsSound": {
@@ -670,7 +846,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+U"],
+      "default": [],
       "description": "Make a sound of the file selected"
     },
     "useAsMusic": {
@@ -678,7 +854,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+M"],
+      "default": [],
       "description": "Make music of the file selected"
     },
     "playSound": {
@@ -721,6 +897,14 @@
       "default": [],
       "description": "Export the AI's script"
     },
+    "filterContents": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+F"],
+      "description": "Filter Contents (Terrain, Triggers, Sounds)"
+    },
     "duplicateLine": {
       "type": "array",
       "items": {
@@ -758,7 +942,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+D"],
+      "default": [],
       "description": "Show field ids"
     },
     "resetField": {
@@ -766,7 +950,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+R"],
+      "default": [],
       "description": "Put the field selected back to the standard"
     },
     "importFiles": {
@@ -830,7 +1014,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F10"],
+      "default": ["Ctrl+,"],
       "description": "Preferences"
     },
     "commandPalette": {
@@ -840,6 +1024,14 @@
       },
       "default": ["Ctrl+Shift+P"],
       "description": "Open the command palette"
+    },
+    "showHotkeys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F1"],
+      "description": "See every hotkey, and what the mouse does (Preferences)"
     },
     "terminal": {
       "type": "array",
@@ -902,7 +1094,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F3"],
+      "default": ["Ctrl+1"],
       "description": "Show the Terrain Editor"
     },
     "showTriggers": {
@@ -910,7 +1102,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F4"],
+      "default": ["Ctrl+2"],
       "description": "Show the Trigger Editor"
     },
     "showObjects": {
@@ -918,7 +1110,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F6"],
+      "default": ["Ctrl+3"],
       "description": "Show the Object Editor"
     },
     "showSounds": {
@@ -926,7 +1118,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F5"],
+      "default": ["Ctrl+4"],
       "description": "Show the Sound Editor"
     },
     "showScripts": {
@@ -934,7 +1126,7 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Ctrl+5"],
       "description": "Show the Script Editor"
     },
     "showFiles": {
@@ -942,7 +1134,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F12"],
+      "default": ["Ctrl+6"],
       "description": "Show the Files"
     },
     "showAi": {
@@ -950,8 +1142,24 @@
       "items": {
         "type": "string"
       },
-      "default": ["F8"],
+      "default": ["Ctrl+7"],
       "description": "Show the AI Editor"
+    },
+    "nextPage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Tab"],
+      "description": "Show the next page"
+    },
+    "previousPage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+Tab"],
+      "description": "Show the page before"
     },
     "showDetails": {
       "type": "array",

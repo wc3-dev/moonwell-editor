@@ -69,6 +69,27 @@ describe("the minimap of a map that is saved", () => {
     expect(kept()).toEqual([]);
   });
 
+  it("is made again when the map is edited while it is made", async () => {
+    await open(old(true));
+    const picture = draws();
+    picture.mockImplementationOnce(async () => {
+      await desk.changed({});
+      return { width: 1024 } as ImageData;
+    });
+    await desk.editor.gameMinimap.freshen();
+    expect([picture.mock.calls.length, kept().length]).toEqual([2, 1]);
+  });
+
+  it("is not kept for another map that was opened meanwhile", async () => {
+    await open(old(true));
+    draws().mockImplementationOnce(async () => {
+      desk.openAnother();
+      return { width: 1024 } as ImageData;
+    });
+    await desk.editor.gameMinimap.freshen();
+    expect(kept()).toEqual([]);
+  });
+
   it("is the save's to complain of when the core refuses", async () => {
     await open({ answers: { "terrain.minimapIsOld": () => refused("terrainFile", "No.") } });
     await expect(desk.editor.gameMinimap.freshen()).resolves.toBeUndefined();
@@ -132,6 +153,39 @@ describe("what is chosen", () => {
     expect(chosen.numbers).toEqual([1, 2]);
   });
 
+  it("is hidden until all is shown again, or another map opens", async () => {
+    const things = [footman(), footman({ number: 2 }), footman({ number: 3 })];
+    const { editor, openAnother } = await open({ things });
+    const { chosen, view } = editor;
+    const hides = vi.spyOn(view, "hide");
+    const hidden = () => {
+      flushSync();
+      return [...(hides.mock.calls.at(-1)?.[0] ?? [])];
+    };
+    chosen.choose([1]);
+    editor.things.hide();
+    expect([hidden(), chosen.numbers, desk.said]).toEqual([
+      [1],
+      [],
+      ["1 thing hidden. The View menu shows it again."],
+    ]);
+    editor.things.chooseAll();
+    expect(chosen.numbers).toEqual([2, 3]);
+    chosen.choose([2]);
+    editor.things.hideOthers();
+    expect(hidden()).toEqual([1, 3]);
+    // What is picked in the contents shows.
+    editor.picks.things([3]);
+    expect([hidden(), chosen.numbers]).toEqual([[1], [3]]);
+    chosen.choose([1, 3]);
+    editor.things.showHidden();
+    expect([hidden(), chosen.numbers]).toEqual([[], [1, 3]]);
+    editor.things.hide();
+    openAnother();
+    await vi.waitFor(() => expect(editor.drawn.ready).toBe(true));
+    expect(hidden()).toEqual([]);
+  });
+
   it("is let go when another map opens", async () => {
     const { editor, openAnother } = await open();
     const { chosen, tools } = editor;
@@ -145,6 +199,25 @@ describe("what is chosen", () => {
     await vi.waitFor(() => expect(editor.drawn.ready).toBe(true));
     expect([chosen.numbers, chosen.area, chosen.mark]).toEqual([[], null, null]);
     expect([tools.group, tools.placing.typeId, editor.dialog]).toEqual(["place", "", null]);
+  });
+
+  it("stays with the tools that can work on it, and is let go with others", async () => {
+    const { editor } = await open();
+    const { chosen } = editor;
+    editor.use("select");
+    chosen.choose([1]);
+    chosen.mark = { kind: "region", number: 1 };
+    expect(chosen.numbers).toEqual([]);
+    for (const group of ["move", "regions", "select"] as const) editor.use(group);
+    expect(chosen.region?.number).toBe(1);
+    editor.use("cameras");
+    expect(chosen.mark).toBeNull();
+    chosen.mark = { kind: "camera", number: 1 };
+    editor.use("move");
+    chosen.choose([1]);
+    expect(chosen.mark).toBeNull();
+    editor.use("place");
+    expect(chosen.numbers).toEqual([1]);
   });
 
   it("goes last with Esc, after what is pasted or dragged and the tools in hand", async () => {
@@ -227,8 +300,11 @@ describe("what is picked in a list", () => {
       true,
     ]);
     editor.picks.mark({ kind: "camera", number: 1 });
-    expect([tools.group, chosen.numbers, chosen.camera?.number]).toEqual(["cameras", [], 1]);
+    expect([tools.group, chosen.numbers, chosen.camera?.number]).toEqual(["select", [], 1]);
     expect(editor.layers.cameras).toBe(true);
+    editor.use("water");
+    editor.picks.mark({ kind: "region", number: 1 });
+    expect([tools.group, chosen.region?.number]).toEqual(["regions", 1]);
     // Things are placed and chosen with the same tools.
     editor.use("place");
     editor.picks.things([1]);

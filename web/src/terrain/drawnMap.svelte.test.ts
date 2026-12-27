@@ -25,6 +25,8 @@ beforeEach(async () => {
     moved: () => {},
     changed: () => {},
     touchpad: () => false,
+    flySpeed: () => 1000,
+    setFlySpeed: () => {},
   });
   drawn = new DrawnMap(view);
 });

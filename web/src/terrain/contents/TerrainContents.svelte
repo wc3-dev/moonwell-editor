@@ -120,9 +120,10 @@ function numbersTo(line: Line): number[] | null {
 
 /**
  * Chooses what a line stands for. With Ctrl it comes to what is chosen already, or goes from it. With Shift all come from the
- * line picked last to this one.
+ * line picked last to this one. Another page that has the user point at something gets this one alone.
  */
-function pick(line: Line, { ctrlKey, shiftKey }: Held = {}): void {
+function pick(line: Line, held: Held = {}): void {
+  const { ctrlKey, shiftKey }: Held = editor.pointing.what ? {} : held;
   list?.focus();
   const through = shiftKey ? numbersTo(line) : null;
   if (through) {
@@ -197,7 +198,7 @@ const place = (x: number, y: number) => `${Math.round(x)}, ${Math.round(y)}`;
 
 <aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("terrain.contents")}>
   <div class="p-[3px]">
-    <FilterBox label={t("terrain.contentsFilter")} bind:text={contents.filter} />
+    <FilterBox label={t("terrain.contentsFilter")} bind:text={contents.filter} bind:asked={editor.asksFilter} />
   </div>
   {#if drawn.ready && lines.length === 0}
     <p class="m-0 px-2.5 text-muted">

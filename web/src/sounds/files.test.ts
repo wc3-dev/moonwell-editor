@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameSound } from "../bridge/index.ts";
-import { foldersOf, isFound, plainOf, type Row, rowsOf } from "./files.ts";
+import { foldersOf, isFound, plainOf, type Row, rowOf, rowsOf } from "./files.ts";
 
 const file = (path: string, label = ""): GameSound => ({ path, label, music: false });
 const shown = (rows: Row[]) =>
@@ -27,6 +27,17 @@ describe("the tree of the sound files", () => {
       "  Grunt2.ogg",
       "  Grunt10.ogg",
       "Loose.wav",
+    ]);
+  });
+
+  it("finds the row of a file in other letters or with another extension, its own first", () => {
+    const rows = rowsOf([file("a/b.wav"), file("a/b.mp3"), file("a/c.flac")], () => true);
+    const found = (path: string) => rows[rowOf(rows, path)]?.path;
+    expect(["A/B.mp3", "a/B.WAV", "A/C.wav", "a"].map(found)).toEqual([
+      "a/b.mp3",
+      "a/b.wav",
+      "a/c.flac",
+      undefined,
     ]);
   });
 

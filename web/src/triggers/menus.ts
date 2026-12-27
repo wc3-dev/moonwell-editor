@@ -18,48 +18,42 @@ import { isScript } from "../scripts/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { spotOf } from "./functions.ts";
 
-/** What the user can make: a button above the tree, an entry of the menus, and a command with World Editor's key. */
+/** What the user can make: a button above the tree, an entry of the menus, and a command. */
 export const newItems: {
   kind: TriggerItemKind;
   name: string;
   icon: Icon;
   command: string;
-  key: string;
 }[] = [
   {
     kind: "category",
     name: t("triggers.new.category"),
     icon: FolderPlus,
     command: "newCategory",
-    key: "Ctrl+G",
   },
   {
     kind: "trigger",
     name: t("triggers.new.trigger"),
     icon: Plus,
     command: "newTrigger",
-    key: "Ctrl+T",
   },
   {
     kind: "script",
     name: t("triggers.new.script"),
     icon: FileCode,
     command: "newScript",
-    key: "Ctrl+U",
   },
   {
     kind: "comment",
     name: t("triggers.new.comment"),
     icon: MessageSquarePlus,
     command: "newComment",
-    key: "Ctrl+M",
   },
   {
     kind: "variable",
     name: t("triggers.new.variable"),
     icon: SquareFunction,
     command: "newVariable",
-    key: "Ctrl+L",
   },
 ];
 
@@ -130,7 +124,7 @@ function ofTrigger(editor: TriggerEditor, { id, kind, runOnInit }: TriggerView):
   return kind === "trigger" ? [comment] : [];
 }
 
-/** The menu of the grid beside its cards. */
+/** The menu of the grid beside its cards, and of the key that makes something new. */
 export function gridMenu(editor: TriggerEditor): MenuItem[] {
   const [category, ...others] = making(editor);
   return category ? [...others, category] : others;

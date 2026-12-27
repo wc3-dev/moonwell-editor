@@ -23,7 +23,7 @@ import {
   vertexLightGlsl,
 } from "./lighting.ts";
 import { program, shaders } from "./program.ts";
-import { plainArray } from "./textures.ts";
+import { dropTexture, plainArray } from "./textures.ts";
 import { readCorners, setCorners, tileCorners } from "./tileStrips.ts";
 import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 import { lineIndices } from "./wire.ts";
@@ -234,11 +234,20 @@ export class GroundLayer {
 
   /** Gives the texture of a path a sheet once that has loaded; one that it has already, or no longer needs, is dropped. */
   setSheet(path: string, sheet: WebGLTexture, kind: SheetKind = "sheet"): void {
-    const waiting = this.passes.filter(
+    const waiting = this.waiting(path, kind);
+    if (waiting.length === 0) dropTexture(this.gl, sheet);
+    for (const { sheets } of waiting) sheets[kind] = sheet;
+  }
+
+  /** Whether the texture of a path has no sheet of a kind yet. */
+  lacks(path: string, kind: SheetKind): boolean {
+    return this.waiting(path, kind).length > 0;
+  }
+
+  private waiting(path: string, kind: SheetKind): Pass[] {
+    return this.passes.filter(
       ({ texture, sheets }) => texture.path === path && sheets[kind] === this.plain[kind],
     );
-    if (waiting.length === 0) this.gl.deleteTexture(sheet);
-    for (const { sheets } of waiting) sheets[kind] = sheet;
   }
 
   /** The paths of the textures that have not loaded. */
@@ -249,7 +258,7 @@ export class GroundLayer {
 
   private dropSheets(sheets: Pass["sheets"]): void {
     for (const [kind, sheet] of Object.entries(sheets) as [SheetKind, WebGLTexture][])
-      if (sheet !== this.plain[kind]) this.gl.deleteTexture(sheet);
+      if (sheet !== this.plain[kind]) dropTexture(this.gl, sheet);
   }
 
   draw(viewProjection: mat4, light: Lighting): void {

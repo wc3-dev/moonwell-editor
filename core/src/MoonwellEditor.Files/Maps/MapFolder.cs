@@ -1,9 +1,11 @@
+using System.Text.RegularExpressions;
+
 namespace MoonwellEditor.Files;
 
 /// <summary>
 /// A map stored as a folder of loose files (a World Editor folder map, or a Moonwell project's <c>map/</c>).
 /// </summary>
-public sealed class MapFolder : IMapStore
+public sealed partial class MapFolder : IMapStore
 {
     private MapFolder(string path)
     {
@@ -39,7 +41,7 @@ public sealed class MapFolder : IMapStore
 
     /// <inheritdoc />
     public byte[]? ReadImport(string path) =>
-        Below(path.Trim().Replace('/', '\\').TrimStart('\\')) is { } full && File.Exists(full) ? File.ReadAllBytes(full) : null;
+        Below(ImportList.Normal(path)) is { } full && File.Exists(full) ? File.ReadAllBytes(full) : null;
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, long> Sizes()
@@ -108,9 +110,13 @@ public sealed class MapFolder : IMapStore
     /// <inheritdoc />
     public string Stamp(string name) => StampOf(FilePath(name));
 
-    /// <summary>Whether a folder can have a file by the name a map has it by: one without a name of Windows's or that leaves it cannot be.</summary>
-    internal static bool CanHold(string name) =>
-        name.Split('\\').All(part => part.Length > 0 && part is not ("." or "..") && part.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0);
+    /// <summary>
+    /// Whether a folder can keep a file by the name a map has it by. Windows has devices of its own by some names, and drops a dot or a
+    /// space at the end of one; and what starts with a dot is no file of the map's.
+    /// </summary>
+    public static bool CanHold(string name) => name.Split('\\').All(part =>
+        part.Length > 0 && part[0] != '.' && part[^1] is not ('.' or ' ') && !Device().IsMatch(part)
+        && part.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0);
 
     /// <summary>
     /// A file's write time (UTC, in ticks) and its length, as <c>ticks:length</c>; <c>missing</c> when there is no such
@@ -155,5 +161,14 @@ public sealed class MapFolder : IMapStore
         Below(name) ?? throw new ArgumentException($"\"{name}\" is not a file of a map.", nameof(name));
 
     // The full path of a file below this folder; null for a path that names none or leaves it.
-    private string? Below(string name) => CanHold(name) ? System.IO.Path.Combine([Path, .. name.Split('\\')]) : null;
+    private string? Below(string name)
+    {
+        var parts = name.Split('\\');
+        return parts.All(part => part.Length > 0 && part is not ("." or "..") && part.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0)
+            ? System.IO.Path.Combine([Path, .. parts])
+            : null;
+    }
+
+    [GeneratedRegex(@"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex Device();
 }

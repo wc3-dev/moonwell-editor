@@ -7,7 +7,7 @@ import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronUp from "@lucide/svelte/icons/chevron-up";
 import { onDestroy } from "svelte";
 import type { HTMLInputAttributes } from "svelte/elements";
-import { calculate } from "./arithmetic.ts";
+import { calculate, pointed } from "./arithmetic.ts";
 import { Draft } from "./draft.svelte.ts";
 import { t } from "./text.ts";
 
@@ -52,7 +52,8 @@ const draft = new Draft({ value: () => shown, send, dropped: () => dropped() });
 
 async function send(typed: string): Promise<boolean> {
   const result = calculate(typed, now);
-  const value = result === null ? typed : String(whole ? Math.round(result) : exact(result));
+  const value =
+    result === null ? pointed(typed) : String(whole ? Math.round(result) : exact(result));
   // A real number typed as it shows, 0.150, is the one there already.
   const same = shown !== "" && value.trim() !== "" && Number(value) === now;
   if (!same) return set(value);
@@ -85,7 +86,7 @@ function onpressed({ target }: PointerEvent): void {
 onDestroy(settle);
 
 function go(steps: number): void {
-  const from = Number(draft.text ?? now);
+  const from = draft.text === null ? now : Number(pointed(draft.text));
   if (!Number.isFinite(from)) return;
   draft.type(String(exact(from + steps * step)));
   settle();

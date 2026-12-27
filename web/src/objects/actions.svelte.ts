@@ -21,8 +21,11 @@ import { hasTooltip } from "../tooltips/index.ts";
 
 const messages = part("objects");
 
-/** An object by its kind and id, with what it was called then. */
-type Named = { kind: Kind; id: string; name: string };
+/** An object by its kind and id. */
+export type Asked = { kind: Kind; id: string };
+
+/** The same, with what it was called then. */
+type Named = Asked & { name: string };
 
 /** An object about to be made, which the user gives an id. */
 export type Making = {
@@ -37,13 +40,13 @@ export type Making = {
 
 /** What the actions need of the object editor. */
 export type ObjectsHost = {
-  /** The object that shows; null for none. */
-  readonly object: ObjectView | null;
+  /** The object picked, which shows once it is there; null for none. */
+  readonly picked: Asked | null;
   open(kind: Kind, id: string): void;
   /** An object as the map has it now, when the page has it so; null when it has to be read. */
   now(kind: Kind, id: string): ObjectView | null;
   read(kind: Kind, id: string): Promise<ObjectView>;
-  setOf(object: { kind: Kind; id: string }, values: NewValue[]): Promise<string | null>;
+  setOf(object: Asked, values: NewValue[]): Promise<string | null>;
 };
 
 const typedId = new RegExp(objectRules.id);
@@ -53,8 +56,8 @@ type Dialog = {
   making?: Making;
   /** The one it asks whether to delete. */
   deleting?: Named;
-  /** Whether it is the editor of the tooltip of the one that shows. */
-  tooltip?: true;
+  /** The one whose tooltip it edits. */
+  tooltip?: Asked;
 };
 
 /** What the user does with whole objects: making, copying, renaming, resetting and deleting them. */
@@ -118,10 +121,10 @@ export class ObjectActions {
     }
   }
 
-  /** The same with the object that shows, if there is one. */
-  #editShown(act: (object: ObjectView) => unknown): Promise<void> | undefined {
-    const { object } = this.#host;
-    return object ? this.#edit(object.kind, object.id, act) : undefined;
+  /** The same with the object picked, if there is one. */
+  #editPicked(act: (object: ObjectView) => unknown): Promise<void> | undefined {
+    const { picked } = this.#host;
+    return picked ? this.#edit(picked.kind, picked.id, act) : undefined;
   }
 
   // A new object.
@@ -136,10 +139,10 @@ export class ObjectActions {
     this.#ask({ making: { from, copies, id, problem } });
   }
 
-  /** Asks for the id of a new object, based on the one that shows or, when that is the map's own, on its base. */
+  /** Asks for the id of a new object, based on the one picked or, when that is the map's own, on its base. */
   readonly startNew = async (): Promise<void> => {
-    if (!this.#host.object) return this.#say(t("objects.pickBase"));
-    await this.#editShown(({ kind, id, baseId }) =>
+    if (!this.#host.picked) return this.#say(t("objects.pickBase"));
+    await this.#editPicked(({ kind, id, baseId }) =>
       this.#askId(this.#named(kind, baseId ?? id), false),
     );
   };
@@ -192,9 +195,9 @@ export class ObjectActions {
     this.#say(key ? t("objects.copied", { name, id, key }) : t("objects.copiedOnly", { name, id }));
   }
 
-  /** Makes a copy of the map's own object that shows at once, with the next free id. */
+  /** Makes a copy of the map's own object that is picked at once, with the next free id. */
   readonly copyNow = async (): Promise<void> => {
-    await this.#editShown(async ({ kind, id: from, name, baseId }) => {
+    await this.#editPicked(async ({ kind, id: from, name, baseId }) => {
       if (baseId === null) return this.#say(t("objects.onlyOwnCopied"));
       const id = await messages.copy({ kind, from, id: null });
       this.#host.open(kind, id);
@@ -209,23 +212,23 @@ export class ObjectActions {
 
   // Deleting.
 
-  /** Asks whether to delete the object that shows, unless the settings have it ask nothing. */
+  /** Asks whether to delete the object picked, unless the settings have it ask nothing. */
   readonly askDelete = async (): Promise<void> => {
-    await this.#editShown(({ kind, id, name, baseId }) => {
+    await this.#editPicked(({ kind, id, name, baseId }) => {
       if (baseId === null) return this.#say(t("objects.onlyOwnDeleted"));
       if (!settings.confirm) return this.delete({ kind, id, name });
       this.#ask({ deleting: { kind, id, name } });
     });
   };
 
-  /** Deletes an object, and shows its base when it was the one that showed. */
+  /** Deletes an object, and shows its base when it was the one picked. */
   readonly delete = async ({ kind, id, name }: Named): Promise<void> => {
     this.closeDialog();
-    const shown = this.#host.object;
-    const baseId = shown?.kind === kind && shown.id === id ? shown.baseId : null;
-    await this.#edit(kind, id, async () => {
+    const { picked } = this.#host;
+    const isPicked = picked?.kind === kind && picked.id === id;
+    await this.#edit(kind, id, async ({ baseId }) => {
       await messages.delete({ kind, id });
-      if (baseId !== null) this.#host.open(kind, baseId);
+      if (isPicked && baseId !== null) this.#host.open(kind, baseId);
       const key = this.#shell.keyOf("undo");
       this.#say(
         key ? t("objects.deleted", { name, id, key }) : t("objects.deletedOnly", { name, id }),
@@ -250,7 +253,7 @@ export class ObjectActions {
 
   /** Opens the editor of an object's tooltip. */
   editTooltip(kind: Kind, id: string): Promise<void> {
-    return this.#edit(kind, id, () => this.#ask({ tooltip: true }));
+    return this.#edit(kind, id, () => this.#ask({ tooltip: { kind, id } }));
   }
 
   /** Opens a box for an object's name in its row of the tree. */
@@ -273,7 +276,7 @@ export class ObjectActions {
     });
   }
 
-  /** What the menu of an object in the tree offers. It acts on the object that shows. */
+  /** What the menu of an object in the tree offers, which is the one picked. */
   menuOf(kind: Kind, id: string): MenuItem[] {
     const { copied } = this;
     const entry = this.#lists.find(kind, id);

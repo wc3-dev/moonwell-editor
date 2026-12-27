@@ -13,8 +13,10 @@ export class Drafts {
   /** Why the last ones were refused; "" when they were not. */
   problem = $state("");
   #typed = $state<Record<string, NewValue & { value: string }>>({});
-  /** What the object has, as far as the texts sent say. */
-  readonly #sent = new Map<string, string>();
+  /** What the object has, as far as the core has answered. */
+  readonly #has = new Map<string, string>();
+  /** What was sent last of each, until that is answered. */
+  readonly #sent = new Map<string, NewValue & { value: string }>();
   readonly #send: (values: NewValue[]) => Promise<string | null>;
   /** Those sent and not answered yet. */
   readonly #onTheWay = new Set<Promise<string | null>>();
@@ -33,7 +35,7 @@ export class Drafts {
 
   type(field: FieldView, value: string): void {
     const key = keyOf(field);
-    if (!this.#sent.has(key)) this.#sent.set(key, field.value);
+    if (!this.#has.has(key)) this.#has.set(key, field.value);
     this.#typed[key] = { field: field.id, level: field.level, value };
     this.#wait(true);
   }
@@ -42,15 +44,19 @@ export class Drafts {
   readonly send = async (): Promise<string | null> => {
     this.#wait(false);
     const waiting = Object.entries(this.#typed).filter(
-      ([key, { value }]) => this.#sent.get(key) !== value,
+      ([key, { value }]) => (this.#sent.get(key)?.value ?? this.#has.get(key)) !== value,
     );
     if (waiting.length === 0) return null;
-    const before = waiting.map(([key]) => [key, this.#sent.get(key) ?? ""] as const);
-    for (const [key, { value }] of waiting) this.#sent.set(key, value);
-    const answer = this.#send(waiting.map(([, value]) => ({ ...value })));
+    const sent = waiting.map(([key, value]) => [key, { ...value }] as const);
+    for (const [key, value] of sent) this.#sent.set(key, value);
+    const answer = this.#send(sent.map(([, value]) => value));
     this.#onTheWay.add(answer);
     const problem = await answer.finally(() => this.#onTheWay.delete(answer));
-    if (problem !== null) for (const [key, value] of before) this.#sent.set(key, value);
+    for (const [key, value] of sent) {
+      if (problem === null) this.#has.set(key, value.value);
+      // Another text may have been sent meanwhile, which the object is to have then.
+      if (this.#sent.get(key) === value) this.#sent.delete(key);
+    }
     this.problem = problem ?? "";
     return problem;
   };

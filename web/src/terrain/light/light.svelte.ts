@@ -49,7 +49,7 @@ export class LightTool {
   #lamp = $state(0);
   #mark = $state.raw<LightMark | null>(null);
   /** Where a point is dragged to, until the core's answer has it there. */
-  #held = $state.raw<(LightMark & LightPoint) | null>(null);
+  #held = $state.raw<(LightMark & LightPoint & { kind: LightKind; lamp: number }) | null>(null);
   /** What the user is to say the path of a file for, as the core has no window to ask in; null for nothing. */
   asks = $state.raw<"import" | "export" | null>(null);
 
@@ -107,7 +107,7 @@ export class LightTool {
   readonly values: readonly LightTimeline[] = $derived.by(() => {
     const values = this.lamps[this.lamp]?.values ?? [];
     const held = this.#held;
-    if (!held) return values;
+    if (!held || held.kind !== this.#kind || held.lamp !== this.lamp) return values;
     return values.map((each) =>
       each.quality === held.quality && held.point < each.points.length
         ? { ...each, points: each.points.with(held.point, held) }
@@ -201,7 +201,7 @@ export class LightTool {
     const queue = new Queue<PointChange>((changes) =>
       this.#editor.send(() => messages.setPoint(Object.assign({ ...place }, ...changes))),
     );
-    let held = { ...mark, hour, value };
+    let held = { ...mark, kind: this.kind, lamp: this.lamp, hour, value };
     this.#held = held;
     return {
       move: (change) => {

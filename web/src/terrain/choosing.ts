@@ -6,7 +6,6 @@ import {
   type PlacedThing,
   type RegionMark,
   type Scene,
-  type ThingKind,
 } from "../bridge/index.ts";
 import type { Outline } from "../mapView/index.ts";
 import { rectangle } from "./groundTools.ts";
@@ -30,18 +29,19 @@ export function boxOf([x0, y0]: [number, number], [x1, y1]: [number, number]): B
 }
 
 /**
- * The numbers of the things whose feet are in a box, of the kinds that show.
+ * The numbers of the things whose feet are in a box.
+ * @param shows Whether a thing shows: another is not found.
  * @param onView Where a point of the map is on the view; null behind the camera.
  */
 export function thingsInBox(
   things: Iterable<PlacedThing>,
   { left, top, width, height }: Box,
-  kinds: ReadonlySet<ThingKind>,
+  shows: (thing: PlacedThing) => boolean,
   onView: (x: number, y: number, z: number) => [number, number] | null,
 ): number[] {
   return [...things]
-    .filter(({ kind, x, y, z }) => {
-      const at = kinds.has(kind) ? onView(x, y, z) : null;
+    .filter((thing) => {
+      const at = shows(thing) ? onView(thing.x, thing.y, thing.z) : null;
       if (!at) return false;
       const [across, down] = [at[0] - left, at[1] - top];
       return across >= 0 && across <= width && down >= 0 && down <= height;

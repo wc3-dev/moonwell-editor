@@ -47,6 +47,20 @@ public sealed class TerrainClipTests
     }
 
     [InstallFact]
+    public void A_piece_put_down_where_it_is_from_changes_nothing()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (column, row) = map.Land(3);
+        var (x, y) = map.At(column, row);
+        var clip = TerrainClip.Of(map.State, new CopyThingsArgs([], new CornerArea(column - 1, row - 1, column + 1, row + 1)));
+
+        map.Do(edit => { clip.Paste(edit, new PasteArgs(x, y, All)); });
+
+        Assert.False(map.Map.State().CanUndo);
+        Assert.False(map.Dirty);
+    }
+
+    [InstallFact]
     public void Only_the_parts_asked_for_are_put_down_and_nothing_outside_the_map()
     {
         using var map = new EditedMap(InstallMaps.LostTemple);

@@ -46,6 +46,8 @@ export class GameData {
       // When the user chooses none, everything is as it was.
       if (state.version !== before?.version) this.#chosen = state.folder;
       this.#take(state);
+      // It can have loaded before that answer came.
+      this.#keepChosen();
     } catch (error) {
       this.problem = errorText(error);
     }
@@ -56,8 +58,15 @@ export class GameData {
     if (this.state && state.version < this.state.version) return;
     this.state = state;
     if (!state.loaded) return;
+    this.#keepChosen();
+    this.#setReady();
+  }
+
+  /** Puts the folder the user chose in the settings, if it has loaded. */
+  #keepChosen(): void {
+    const { state } = this;
+    if (!state?.loaded) return;
     if (state.folder !== null && state.folder === this.#chosen) settings.gameFolder = state.folder;
     this.#chosen = null;
-    this.#setReady();
   }
 }

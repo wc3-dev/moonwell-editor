@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using MoonwellEditor.Files;
 
 namespace MoonwellEditor.App;
@@ -7,10 +8,38 @@ namespace MoonwellEditor.App;
 /// </summary>
 internal sealed class Dialogs(Form window) : IDialogs
 {
+    private int _open;
+
+    /// <summary>
+    /// Closes the dialog that is open, as if the user had cancelled it. The core waits for its answer, and does nothing else that
+    /// touches the map before that. For the window's thread.
+    /// </summary>
+    public void Cancel()
+    {
+        // The dialog's own handle is not to be had. It has the class of all of Windows' dialogs.
+        const string dialogs = "#32770";
+        const uint close = 0x0010; // WM_CLOSE
+        if (_open == 0)
+        {
+            return;
+        }
+
+        EnumThreadWindows(GetCurrentThreadId(), (found, _) =>
+        {
+            var name = new char[16];
+            if (IsWindowVisible(found) && IsWindowEnabled(found) && new string(name, 0, GetClassName(found, name, name.Length)) == dialogs)
+            {
+                PostMessage(found, close, 0, 0);
+            }
+
+            return true;
+        }, 0);
+    }
+
     public string? AskFolder(string text) => window.Invoke(() =>
     {
         using var dialog = new FolderBrowserDialog { Description = text, UseDescriptionForTitle = true };
-        return dialog.ShowDialog(window) == DialogResult.OK ? dialog.SelectedPath : null;
+        return Show(dialog) ? dialog.SelectedPath : null;
     });
 
     public string? AskArchive(string text) => window.Invoke(() =>
@@ -21,23 +50,24 @@ internal sealed class Dialogs(Form window) : IDialogs
             Filter = $"{Texts.Archives}|*.w3x;*.w3m",
             RestoreDirectory = true,
         };
-        return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileName : null;
+        return Show(dialog) ? dialog.FileName : null;
     });
 
     // A folder map is called as an archive is, as World Editor calls those it saves.
     public MapPlace? AskNewMap(string text, MapPlace? like = null) => window.Invoke(() =>
     {
+        var (folder, name) = PartsOf(like?.Path);
         using var dialog = new SaveFileDialog
         {
             Title = text,
             Filter = $"{(like == null ? $"{Texts.NewArchive}|*.w3x" : $"{Texts.Archives}|*.w3x;*.w3m")}|{Texts.NewFolder}|*.w3x",
             FilterIndex = like is { Folder: true } ? 2 : 1,
             DefaultExt = "w3x",
-            InitialDirectory = Path.GetDirectoryName(like?.Path) ?? "",
-            FileName = Path.GetFileName(like?.Path) ?? "",
+            InitialDirectory = folder,
+            FileName = name,
             RestoreDirectory = true,
         };
-        return dialog.ShowDialog(window) == DialogResult.OK
+        return Show(dialog)
             ? new MapPlace(dialog.FileName, Folder: dialog.FilterIndex == 2)
             : null;
     });
@@ -45,7 +75,7 @@ internal sealed class Dialogs(Form window) : IDialogs
     public string? AskFile(string text, IReadOnlyList<string> extensions) => window.Invoke(() =>
     {
         using var dialog = new OpenFileDialog { Title = text, Filter = KindsOf(extensions), RestoreDirectory = true };
-        return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileName : null;
+        return Show(dialog) ? dialog.FileName : null;
     });
 
     public IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions) => window.Invoke(() =>
@@ -57,7 +87,7 @@ internal sealed class Dialogs(Form window) : IDialogs
             Multiselect = true,
             RestoreDirectory = true,
         };
-        return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileNames : null;
+        return Show(dialog) ? dialog.FileNames : null;
     });
 
     public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => window.Invoke(() =>
@@ -70,8 +100,28 @@ internal sealed class Dialogs(Form window) : IDialogs
             DefaultExt = extensions[0].TrimStart('.'),
             RestoreDirectory = true,
         };
-        return dialog.ShowDialog(window) == DialogResult.OK ? dialog.FileName : null;
+        return Show(dialog) ? dialog.FileName : null;
     });
+
+    /// <summary>The folder a map is in and what it is called, also of a folder map whose path ends with a slash; empty for no map.</summary>
+    internal static (string Folder, string Name) PartsOf(string? map)
+    {
+        var path = Path.TrimEndingDirectorySeparator(map ?? "");
+        return (Path.GetDirectoryName(path) ?? "", Path.GetFileName(path));
+    }
+
+    private bool Show(CommonDialog dialog)
+    {
+        _open++;
+        try
+        {
+            return dialog.ShowDialog(window) == DialogResult.OK;
+        }
+        finally
+        {
+            _open--;
+        }
+    }
 
     // All the kinds at once: the user need not know which one it is.
     private static string KindsOf(IReadOnlyList<string> extensions)
@@ -79,4 +129,24 @@ internal sealed class Dialogs(Form window) : IDialogs
         var kinds = string.Join(';', extensions.Select(extension => $"*{extension}"));
         return $"{kinds}|{kinds}";
     }
+
+    private delegate bool Found(nint window, nint given);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumThreadWindows(uint thread, Found found, nint given);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(nint window, char[] name, int most);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsWindowEnabled(nint window);
+
+    [DllImport("user32.dll")]
+    private static extern bool PostMessage(nint window, uint message, nint w, nint l);
 }

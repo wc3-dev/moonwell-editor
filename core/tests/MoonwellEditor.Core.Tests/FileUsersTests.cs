@@ -121,6 +121,69 @@ public sealed class FileUsersTests
     }
 
     [Fact]
+    public async Task A_sound_follows_the_file_that_plays_for_its_path()
+    {
+        const string Mp3 = @"war3mapImported\Horn.mp3";
+        const string Wav = @"war3mapImported\Horn.wav";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Wav, Wave(100)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "war3mapImported/Horn.wav" }, music = false });
+        await Import(map, (Mp3, "another"));
+
+        // With a file of its very path, no other stands for it.
+        Assert.Empty(await Uses(map, Mp3));
+        await Move(map, (Mp3, @"Sound\Other.mp3"));
+        Assert.Equal(["sound Horn"], await Uses(map, Wav));
+
+        await map.Page.Ask("map.undo");
+        await map.Page.Ask("imports.remove", new { paths = new[] { Wav } });
+        Assert.Equal(["sound Horn"], await Uses(map, Mp3));
+        Assert.Empty(await Move(map, (Mp3, @"Sound\Horn.mp3")));
+        Assert.Equal(["sound Horn"], await Uses(map, @"Sound\Horn.mp3"));
+    }
+
+    [Fact]
+    public async Task Only_a_disabled_icon_goes_with_another_file()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(
+            map,
+            (@"war3mapImported\Play.mdx", "model"), (@"war3mapImported\Display.mdx", "model"),
+            (Icon, "icon"), (@"war3mapImported\DISBTNSword.blp", "icon"), (@"ReplaceableTextures\CommandButtonsDisabled\DISBTNSword.blp", "icon"),
+            (@"war3mapImported\tance.blp", "icon"), (@"war3mapImported\Distance.blp", "icon"));
+        await SetUnit(map, ("uico", Icon), ("umdl", @"war3mapImported\Play.mdl"));
+
+        Assert.Empty(await Uses(map, @"war3mapImported\Display.mdx"));
+        Assert.Single(await Uses(map, @"war3mapImported\DISBTNSword.blp"));
+        Assert.Single(await Uses(map, @"ReplaceableTextures\CommandButtonsDisabled\DISBTNSword.blp"));
+
+        await map.Page.Ask("objects.set", new
+        {
+            kind = "unit", id = "h000", values = new[] { new { field = "uico", level = 0, value = @"war3mapImported\tance.blp" } },
+        });
+        Assert.Single(await Uses(map, @"war3mapImported\tance.blp"));
+        Assert.Empty(await Uses(map, @"war3mapImported\Distance.blp"));
+    }
+
+    [Fact]
+    public async Task A_text_that_is_a_word_does_not_follow_a_file_of_that_name()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Ship.mdx", "model"));
+        await SetUnit(map, ("unam", "Ship"), ("umdl", "Ship"));
+
+        await Move(map, ("Ship.mdx", @"units\Boat.mdx"));
+
+        Assert.Equal(("Ship", @"units\Boat"), (await Field(map, "unam"), await Field(map, "umdl")));
+        await map.Page.Ask("objects.set", new { kind = "unit", id = "h000", values = new[] { new { field = "unam", level = 0, value = @"units\Boat" } } });
+        Assert.Equal(["object h000 Model File"], await Uses(map, @"units\Boat.mdx"));
+
+        await Move(map, (@"units\Boat.mdx", @"units\Raft.mdx"));
+
+        Assert.Equal((@"units\Boat", @"units\Raft"), (await Field(map, "unam"), await Field(map, "umdl")));
+    }
+
+    [Fact]
     public async Task The_loading_screen_follows()
     {
         using var map = await ScriptedMap.Open();

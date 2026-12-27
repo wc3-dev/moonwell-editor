@@ -21,7 +21,8 @@ public sealed record PathingStamp(float X, float Y, float Facing, Rgba Picture, 
 /// saves (3.0.1). A cell is 32 by 32, four a tile each way, row 0 at the bottom. The first rule that holds gives its byte: the
 /// boundary <c>CE</c> (outside the playable area, and the tiles whose bottom left corner is marked: 25,727 of 25,877 such tiles
 /// in the install's 273 maps, 2026-12-22), a bridge's footprint <c>00</c>, then the water, the cliffs and the ground. Those go
-/// by the quarter of a tile: its cells are as deep as its corner. What a doodad's picture does not allow is added to that.
+/// by the quarter of a tile: its cells are as deep as its corner. What a doodad's picture does not allow is added to that, on a
+/// bridge too, whichever of them the file has first (all 2,286 such cells of the install's maps, 2026-12-27).
 /// Destructables other than bridges and units are not in it: the game adds them when it runs. A cell whose nearest corner is
 /// blighted has <c>20</c> as well (the same maps). On 182 maps of the install all but 276 of 62.3 million cells are so
 /// (2026-12-24).
@@ -186,7 +187,7 @@ public sealed class Pathing(
                 continue;
             }
 
-            for (var y = Math.Max(lie.Bottom, 0); y < top; y++)
+            for (var y = Math.Max(lie.Bottom, 0); y < Math.Min(top, (int)terrain.Height * CellsAcross); y++)
             {
                 for (var x = Math.Max(lie.Left, 0); x < Math.Min(right, _across); x++)
                 {
@@ -198,7 +199,7 @@ public sealed class Pathing(
                     if (bits != 0)
                     {
                         var index = (y * _across) + x;
-                        marks[index] = stamp.Bridge ? Bridge : marks.GetValueOrDefault(index) | bits;
+                        marks[index] = marks.GetValueOrDefault(index) | (stamp.Bridge ? Bridge : bits);
                     }
                 }
             }

@@ -89,7 +89,7 @@ internal static partial class AiEdits
     /// <summary>The place in <see cref="AiData.Skills"/> of what a hero learns when it is trained first, second or third.</summary>
     public static int SkillsAt(int hero, int place) => (hero * AiData.HeroCount) + place;
 
-    // The three normal skills in turn, and the ultimate at the first level it can be learned at.
+    // The first three normal skills in turn, and the ultimate, which is the last, at the first level it can be learned at.
     private static ImmutableList<string> InTurn(IReadOnlyList<string> abilities)
     {
         const int Ultimate = 5;
@@ -100,7 +100,7 @@ internal static partial class AiEdits
 
         var normal = abilities.Take(Math.Max(1, Math.Min(3, abilities.Count - 1))).ToList();
         return [.. Enumerable.Range(0, AiData.SkillCount).Select(level => level == Ultimate && abilities.Count > normal.Count
-            ? abilities[normal.Count]
+            ? abilities[^1]
             : normal[(level > Ultimate ? level - 1 : level) % normal.Count])];
     }
 }

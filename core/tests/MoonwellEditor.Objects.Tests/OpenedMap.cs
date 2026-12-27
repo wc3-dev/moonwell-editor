@@ -46,7 +46,7 @@ internal sealed class OpenedMap
     /// <summary>An object's field at a level (0 for a field without levels).</summary>
     public FieldView Field(ObjectKind kind, string id, string field, int level = 0) => Object(kind, id).Field(field, level);
 
-    public void Set(ObjectKind kind, string id, string field, int level, string value) =>
+    public void Set(ObjectKind kind, string id, string field, int level, string? value) =>
         Objects.Set(kind, id, [new NewValue(field, level, value)]);
 
     /// <summary>Sets several fields of an object as one edit.</summary>

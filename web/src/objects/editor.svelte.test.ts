@@ -447,6 +447,37 @@ describe("the map's own object", () => {
   });
 });
 
+describe("an object that is picked and not there yet", () => {
+  beforeEach(async () => {
+    editor.open("unit", "hfoo");
+    await shows("Footman hfoo");
+    editor.open("unit", "h001");
+    expect(editor.object?.id).toBe("hfoo");
+  });
+
+  it("is the one that is copied, and that a new one is made of", async () => {
+    editor.copy();
+    expect(editor.actions.copied?.id).toBe("h001");
+    await editor.actions.copyNow();
+    expect(asked("objects.copy")).toEqual([{ kind: "unit", from: "h001", id: null }]);
+  });
+
+  it("is the one that is deleted, whose base shows then", async () => {
+    settings.confirm = false;
+    await editor.actions.askDelete();
+    expect(asked("objects.delete")).toEqual([{ kind: "unit", id: "h001" }]);
+    await shows("Footman hfoo");
+  });
+
+  it("gets the cursor in its name once it shows", async () => {
+    const focused = vi.spyOn(editor.panel, "focus").mockImplementation(async () => {
+      expect(editor.object?.id).toBe("h001");
+    });
+    await editor.rename();
+    expect(focused).toHaveBeenCalledOnce();
+  });
+});
+
 describe("an object's menu", () => {
   const item = async (id: string, name: string) => {
     editor.open("unit", id);
@@ -494,7 +525,7 @@ describe("an object's menu", () => {
 
   it("opens the editor of its tooltip, unless the game shows none for its kind", async () => {
     await (await item("hkni", "Edit tooltip…"))?.run();
-    expect(editor.actions.dialog.tooltip).toBe(true);
+    expect(editor.actions.dialog.tooltip).toEqual({ kind: "unit", id: "hkni" });
     const kinds = objectRules.kinds.filter((kind) =>
       editor.actions
         .menuOf(kind, "none")

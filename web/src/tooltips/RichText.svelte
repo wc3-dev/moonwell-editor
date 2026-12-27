@@ -19,10 +19,22 @@ type Props = {
   suggest: (asked: string) => Suggestion[];
   onchange: (markup: string) => void;
   /** The cursor came into the text: what colours and puts in values is for this one now. */
-  onfocus: (editor: TextEditor) => void;
+  onfocus: () => void;
+  /** Gets what edits the text, as it comes. What it gives is called when that goes. */
+  onthere: (editor: TextEditor) => () => void;
 };
 
-let { markup, label, oneLine = false, limit, chipOf, suggest, onchange, onfocus }: Props = $props();
+let {
+  markup,
+  label,
+  oneLine = false,
+  limit,
+  chipOf,
+  suggest,
+  onchange,
+  onfocus,
+  onthere,
+}: Props = $props();
 
 const editor = untrack(
   () =>
@@ -33,12 +45,13 @@ const editor = untrack(
         limit,
         suggest: (asked) => suggest(asked),
         changed: (markup) => onchange(markup),
-        focused: () => onfocus(editor),
+        focused: () => onfocus(),
       },
       markup,
       chipOf,
     ),
 );
+$effect(() => untrack(() => onthere(editor)));
 $effect(() => editor.show(markup));
 $effect(() => editor.describe(chipOf));
 

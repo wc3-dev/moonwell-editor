@@ -1,7 +1,12 @@
 import { vec4 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
 import {
+  anchored,
+  eye,
+  eyeKeptIn,
+  flown,
   framed,
+  looked,
   numpadView,
   orbited,
   panned,
@@ -10,6 +15,7 @@ import {
   unitsPerPixel,
   type View,
   viewProjection,
+  type Way,
   zoomed,
 } from "./camera.ts";
 
@@ -133,6 +139,26 @@ describe("Blender's keys and mouse", () => {
     expect(moved.pitch).toBeGreaterThan(view.pitch);
   });
 
+  it("a drag keeps what it turns the view round where it is on the screen", () => {
+    const round = [300, 200, 50] as const;
+    const spot = (seen: View) => {
+      const matrix = viewProjection(seen, 800, 600);
+      const [x = 0, y = 0, , w = 1] = vec4.transformMat4(vec4.create(), [...round, 1], matrix);
+      return [x / w, y / w];
+    };
+    const moved = orbited(view, 100, 50, round);
+    expect(moved.yaw).not.toBe(view.yaw);
+    const [x = 0, y = 0] = spot(view);
+    expect(spot(moved)).toEqual([expect.closeTo(x, 4), expect.closeTo(y, 4)]);
+    // By itself it is what the camera looks at that stays.
+    expect(orbited(view, 100, 50)).toMatchObject({ x: 0, y: 0, z: 0 });
+  });
+
+  it("a drag never takes the camera under what it looks at, unless it is there", () => {
+    expect(orbited(view, 0, -5000).pitch).toBeGreaterThan(0);
+    expect(orbited({ ...view, pitch: -0.5 }, 0, -10).pitch).toBe(-0.5);
+  });
+
   it("Home frames a rectangle: its middle, from far enough to see it all", () => {
     const all = framed(view, { left: -1000, bottom: -500, right: 3000, top: 1500 });
     expect([all.x, all.y]).toEqual([1000, 500]);
@@ -153,5 +179,47 @@ describe("Blender's keys and mouse", () => {
     const nearer = zoomed(all, 1).distance;
     expect(nearer).toBeCloseTo(all.distance * 0.88, 0);
     expect(zoomed(all, -1).distance).toBe(all.distance);
+  });
+});
+
+describe("flying", () => {
+  const view: View = { x: 0, y: 0, z: 0, distance: 1000, yaw: 0.3, pitch: 0.7 };
+  const at = (seen: View) => [...eye(seen)].map((each) => expect.closeTo(each, 2));
+
+  it("looks around from where the camera is: with the mouse to the right it looks right, down it looks down", () => {
+    const moved = looked(view, 100, 50);
+    expect([...eye(moved)]).toEqual(at(view));
+    expect(moved.yaw).toBeGreaterThan(view.yaw);
+    expect(moved.pitch).toBeGreaterThan(view.pitch);
+    expect(looked(view, 0, -5000).pitch).toBeLessThan(-1.5);
+  });
+
+  it("goes the way it looks, to its right, and straight up", () => {
+    const level: View = { ...view, yaw: Math.PI / 2, pitch: 0 };
+    const [x = 0, y = 0, z = 0] = eye(level);
+    const far = (way: Partial<Way>) => [
+      ...eye(flown(level, { right: 0, ahead: 0, up: 0, ...way })),
+    ];
+    const from = (dx: number, dy: number, dz: number) =>
+      [x + dx, y + dy, z + dz].map((each) => expect.closeTo(each, 1));
+    expect(far({ ahead: 100 })).toEqual(from(100, 0, 0));
+    expect(far({ right: 100 })).toEqual(from(0, -100, 0));
+    expect(far({ up: 100 })).toEqual(from(0, 0, 100));
+    expect(eye(flown(view, { right: 0, ahead: 100, up: 0 }))[2]).toBeLessThan(eye(view)[2] ?? 0);
+  });
+
+  it("goes by another point in the middle of the view without moving", () => {
+    const [x = 0, y = 0, z = 0] = eye(view);
+    // Half as far away on the same line.
+    const near = anchored(view, [x / 2, y / 2, z / 2]);
+    expect(near.distance).toBeCloseTo(500, 2);
+    expect([...eye(near)]).toEqual(at(view));
+  });
+
+  it("goes only so far outside the bounds, but does not jump back from further out", () => {
+    const bounds = { left: 0, bottom: 0, right: 1000, top: 1000 };
+    const away = { ...view, x: 90000 };
+    expect(eye(eyeKeptIn(away, view, bounds))[0]).toBeCloseTo(3048, 1);
+    expect(eye(eyeKeptIn({ ...away, x: 90001 }, away, bounds))[0]).toBeCloseTo(eye(away)[0], 1);
   });
 });

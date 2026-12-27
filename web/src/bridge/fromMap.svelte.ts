@@ -4,9 +4,11 @@ import { errorText } from "./bridge.ts";
 import type { MapInfo } from "./index.ts";
 import { keepSame } from "./keepSame.ts";
 
-/** An answer, and which state of the map it was asked for: the versions of the parts it comes from. */
-type Kept<Answer> = { map: MapInfo; version: string; answer: Answer | null; problem: string };
-type Asked = { map: MapInfo; version: string; done: Promise<void> };
+/** Which state of the map something was asked for: the versions of the parts it comes from. The last question has the highest number. */
+type Question = { map: MapInfo; version: string; number: number };
+/** An answer, and what it was asked for. */
+type Kept<Answer> = Question & { answer: Answer | null; problem: string };
+type Asked = Question & { done: Promise<void> };
 
 // Enough for the lists of every kind and the objects looked at lately.
 const most = 32;
@@ -21,7 +23,10 @@ export class FromMap<Args extends object, Answer> {
   readonly #from: readonly string[] | (() => unknown);
   readonly #read: (args: Args) => Promise<Answer>;
   readonly #kept = new SvelteMap<string, Kept<Answer>>();
+  /** The version of each: another one that comes with the same answer matters only to what reads this (`now`). */
+  readonly #versions = new SvelteMap<string, string>();
   readonly #asked = new Map<string, Asked>();
+  #count = 0;
 
   /**
    * @param from The parts of the map the answers come from, as `MapState.parts` names them; none for what stays the same
@@ -46,7 +51,8 @@ export class FromMap<Args extends object, Answer> {
   /** The answer for the map as it is now; null while that one is not there. */
   now(args: Args): Answer | null {
     const kept = this.#find(args);
-    return kept && kept.version === this.#open()?.version ? kept.answer : null;
+    const version = this.#versions.get(JSON.stringify(args));
+    return kept && version === this.#open()?.version ? kept.answer : null;
   }
 
   /** Why the core refused; "" when it did not. */
@@ -86,23 +92,28 @@ export class FromMap<Args extends object, Answer> {
   #ask(key: string, args: Args, map: MapInfo, version: string): void {
     const last = this.#asked.get(key);
     if (last?.map === map && last.version === version) return;
+    const question = { map, version, number: ++this.#count };
     // Asked a moment later: a `$derived` that reads an answer may not change anything while it does.
     const done = Promise.resolve()
       .then(() => this.#read(args))
       .then(
-        (answer) => this.#keep(key, { map, version, answer, problem: "" }),
-        (error) => this.#keep(key, { map, version, answer: null, problem: errorText(error) }),
+        (answer) => this.#keep(key, { ...question, answer, problem: "" }),
+        (error) => this.#keep(key, { ...question, answer: null, problem: errorText(error) }),
       );
-    this.#asked.set(key, { map, version, done });
+    this.#asked.set(key, { ...question, done });
   }
 
   #keep(key: string, kept: Kept<Answer>): void {
     const old = this.#kept.get(key);
+    // It can come after the answer to a later question.
+    if (old && old.number > kept.number) return;
+    this.#versions.set(key, kept.version);
     if (old && old.map === kept.map && kept.answer !== null) {
       kept.answer = keepSame(old.answer, kept.answer);
       if (kept.answer === old.answer) {
         // What shows it has nothing to draw anew.
         old.version = kept.version;
+        old.number = kept.number;
         return;
       }
     }
@@ -111,6 +122,7 @@ export class FromMap<Args extends object, Answer> {
     for (const oldest of this.#kept.keys()) {
       if (this.#kept.size <= most) break;
       this.#kept.delete(oldest);
+      this.#versions.delete(oldest);
       this.#asked.delete(oldest);
     }
   }

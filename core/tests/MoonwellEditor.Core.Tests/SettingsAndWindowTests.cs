@@ -227,7 +227,11 @@ public sealed class SettingsAndWindowTests
 
         public void SetColors(WindowColors colors) => Did.Add($"{colors.Gutter} {colors.Border}");
 
-        public void Hold() => Did.Add("hold");
+        public bool Hold()
+        {
+            Did.Add("hold");
+            return true;
+        }
 
         public void CloseNow() => Did.Add("closeNow");
     }

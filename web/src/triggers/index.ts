@@ -15,7 +15,7 @@ export function triggers(shell: Shell, lists: ObjectLists, scripts: ScriptEditor
   return {
     page: {
       id: "showTriggers",
-      keys: ["F4"],
+      keys: ["Ctrl+2"],
       name: t("triggers.page"),
       short: t("triggers.pageShort"),
       icon: editorIcons.triggers,

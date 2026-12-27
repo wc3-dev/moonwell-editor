@@ -1,5 +1,6 @@
 import {
   type BlockView,
+  type FunctionEntry,
   type FunctionKind,
   type FunctionPlace,
   type FunctionView,
@@ -10,7 +11,7 @@ import {
 import { parametersOf } from "../functions/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { functionWith, spotOf } from "./functions.ts";
-import type { AskedGoal, ListKind } from "./here.svelte.ts";
+import { type AskedGoal, functionKey, type ListKind } from "./here.svelte.ts";
 
 const messages = part("triggers");
 
@@ -27,14 +28,14 @@ export class FunctionActions {
     this.#editor = editor;
   }
 
-  /** Shows the functions of a kind on the shelf. The one picked goes to the end of the trigger selected. */
-  show(kind: ListKind): void {
+  /** Shows the functions of a kind on the shelf, or null for all. The one picked goes to the end of the trigger selected. */
+  show(kind: ListKind | null): void {
     const { here } = this.#editor;
     here.goal = null;
     this.#offer(kind);
   }
 
-  #offer(kind: ListKind): void {
+  #offer(kind: ListKind | null): void {
     const { offer } = this.#editor.here;
     if (kind !== offer.kind) offer.category = "";
     offer.kind = kind;
@@ -46,18 +47,29 @@ export class FunctionActions {
     this.#ask(trigger, kind, { parent: this.#idAt(trigger, parent), branch, changes: null });
   }
 
+  /** Asks on the shelf for an event, a condition or an action, which goes last in the trigger's list of its kind. */
+  askAny(trigger: number): void {
+    this.#ask(trigger, null, { parent: null, branch: 0, changes: null });
+  }
+
   /** Asks on the shelf which function goes in the place of one. */
   askChange(trigger: number, { id, kind, name }: FunctionView): void {
     this.#ask(trigger, kind, { parent: null, branch: 0, changes: id }, name);
   }
 
-  #ask(trigger: number, kind: FunctionKind, goal: Omit<AskedGoal, "trigger">, name = ""): void {
+  #ask(
+    trigger: number,
+    kind: FunctionKind | null,
+    goal: Omit<AskedGoal, "trigger">,
+    name = "",
+  ): void {
     if (kind === "call") return;
     const { here } = this.#editor;
     this.#editor.select(trigger);
     here.goal = { trigger, ...goal };
     this.#offer(kind);
-    Object.assign(here.offer, { category: "", text: "", name });
+    const chosen = kind && functionKey(kind, name);
+    Object.assign(here.offer, { category: "", text: "", chosen: chosen ?? "" });
     this.#editor.askFunction();
   }
 
@@ -68,12 +80,12 @@ export class FunctionActions {
   }
 
   /** Puts the function picked on the shelf where it goes, and opens its first parameter. */
-  async put(name: string): Promise<void> {
+  async put({ kind, name }: Pick<FunctionEntry, "kind" | "name">): Promise<void> {
     const { goal, here } = this.#editor;
     if (!goal) return;
     const { trigger, place, changes } = goal;
     if (changes === null) {
-      await this.add(trigger, here.offer.kind, name, place);
+      await this.add(trigger, kind, name, place);
     } else if (await this.#editor.edit(messages.changeFunction({ trigger, path: changes, name }))) {
       here.goal = null;
       this.#openFirst(trigger, changes);

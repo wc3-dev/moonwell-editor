@@ -2,6 +2,13 @@ import { type MapInfo, part, type RecentMap } from "../bridge/index.ts";
 
 const messages = part("settings");
 
+/** How many the core keeps (SettingsFolder.cs). */
+const most = 10;
+
+/** Whether two paths are of one map: Windows goes by no letter case. */
+export const isSamePath = (one: string, other: string): boolean =>
+  one.toLowerCase() === other.toLowerCase();
+
 /** The maps opened last, the latest first. One that is gone stays until the user takes it off. */
 export class Recent {
   /** Null until they are known. */
@@ -23,7 +30,8 @@ export class Recent {
   opened(info: MapInfo | undefined): void {
     if (!info || !this.maps) return;
     const { path, archive } = info;
-    this.maps = [{ path, found: true, archive }, ...this.maps.filter((map) => map.path !== path)];
+    const others = this.maps.filter((map) => !isSamePath(map.path, path));
+    this.maps = [{ path, found: true, archive }, ...others.slice(0, most - 1)];
   }
 
   /** Takes one off. */

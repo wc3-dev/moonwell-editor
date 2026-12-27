@@ -67,6 +67,27 @@ public sealed class FollowTests
         Assert.Equal(0, _document.State.DifferencesFrom(before));
     }
 
+    [Fact]
+    public void A_custom_script_action_that_names_it_is_among_its_users()
+    {
+        const string Code = "call RemoveRect(gg_rct_Old)";
+        var trigger = Trigger();
+        Set(trigger, Add(trigger, "CustomScriptCode") + "/p0", ParameterKind.Value, Code);
+        Name(trigger, Add(trigger, "RemoveRect") + "/p0");
+        var off = Trigger();
+        var line = Add(off, "CustomScriptCode");
+        Set(off, line + "/p0", ParameterKind.Value, Code);
+        _document.Edit(edits => edits.EnableFunction(off, line, false));
+        var other = Trigger();
+        Set(other, Add(other, "CustomScriptCode") + "/p0", ParameterKind.Value, "call RemoveRect(gg_rct_Older)");
+        Name(other, Add(other, "RemoveRect") + "/p0", "gg_rct_New");
+
+        Assert.Equal([(trigger, true), (off, true)], Users("gg_rct_Old"));
+        Assert.Equal([(other, false)], Users("gg_rct_New"));
+
+        IEnumerable<(int, bool)> Users(string name) => _document.Users(new HashSet<string> { name }).Select(user => (user.Id, user.InText));
+    }
+
     // Two that got each other's names in one edit.
     [Fact]
     public void Two_names_can_change_places()

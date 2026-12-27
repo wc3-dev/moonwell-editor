@@ -53,6 +53,12 @@ public sealed class JassToLuaTests
     }
 
     [Fact]
+    public void An_id_is_a_text()
+    {
+        Assert.Equal(["G(FourCC(\"hfoo\"), FourCC(\"a\\\"b\\\\\"))"], Lua("call G( 'hfoo', 'a\"b\\' )"));
+    }
+
+    [Fact]
     public void A_custom_script_line_is_the_maps_own_lua_with_the_jass_lines_indent()
     {
         Assert.Equal(["Foo()", "    local t = {}  ", "-- a comment"], Lua(

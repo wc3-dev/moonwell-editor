@@ -7,7 +7,7 @@ import LineValues from "./LineValues.svelte";
 
 let { editor }: { editor: AiEditor } = $props();
 
-const { ai, entry, here, list, names } = $derived(editor);
+const { ai, here, list, names } = $derived(editor);
 const { chosen: lines, one: line } = $derived(editor.lines);
 </script>
 
@@ -15,14 +15,14 @@ const { chosen: lines, one: line } = $derived(editor.lines);
   class="flex min-h-0 flex-col overflow-auto rounded-ui bg-panel px-2.5 py-2"
   aria-label={t("ai.inspector")}
 >
-  {#if ai && names && entry && list && line !== null}
-    {#key `${entry.id} ${list} ${here.group} ${line}`}
+  {#if ai && names && list && line !== null}
+    {#key `${ai.entry.id} ${list} ${here.group} ${line}`}
       <fieldset class="contents" disabled={editor.readOnly}>
         <LineValues {editor} {ai} {names} {list} {line} />
       </fieldset>
     {/key}
-  {:else if ai && entry && list === "waves" && lines.length === 0}
-    {#key entry.id}
+  {:else if ai && list === "waves" && lines.length === 0}
+    {#key ai.entry.id}
       <fieldset class="contents" disabled={editor.readOnly}>
         <AttackValues {editor} {ai} />
       </fieldset>

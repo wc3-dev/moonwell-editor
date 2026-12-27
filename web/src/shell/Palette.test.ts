@@ -50,6 +50,15 @@ describe("the command palette", () => {
     await waitFor(() => expect(palette()).toBeNull());
   });
 
+  it("closes once the open map asks something, which is not to be under it", async () => {
+    const { shell } = await withMap();
+    await open();
+    shell.session.question = { about: "reload" };
+    await waitFor(() => expect(palette()).toBeNull());
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(shell.session.question).toEqual({ about: "reload" });
+  });
+
   it("lists what can run, with its key, and neither itself nor the page that shows", async () => {
     await withMap(command("nextGrid", "G"));
     await open();
@@ -59,13 +68,17 @@ describe("the command palette", () => {
       "Undo Ctrl Z",
       "Redo Ctrl Y",
       "Does nextGrid G",
-      "Preferences F10",
+      "Show only the middle of the page, or bring back what was beside it F11",
+      "Preferences Ctrl ,",
+      "Hotkeys and Mouse F1",
       "New Map… Ctrl N",
       "Open Map… Ctrl O",
       "Open Folder… Ctrl Shift O",
       "Reload Map from Disk",
       "About Moonwell Editor",
       "Show the Object Editor",
+      "Show the next page Ctrl Tab",
+      "Show the page before Ctrl Shift Tab",
     ]);
   });
 
@@ -123,7 +136,7 @@ describe("the command palette", () => {
     const { asked } = await withMap();
     await open();
     expect(await press("Tab")).toBe(false);
-    await press("F10");
+    await press(",", { ctrlKey: true });
     expect(screen.queryByRole("dialog", { name: "Preferences" })).toBeNull();
     expect(asked("map.save")).toEqual([]);
   });

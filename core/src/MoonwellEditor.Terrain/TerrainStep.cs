@@ -56,6 +56,11 @@ internal sealed class TerrainStep(int columns)
     public bool ChangesFooting => Corners.Values.Any(corner =>
         FootingOf(corner.Before) != FootingOf(corner.After));
 
+    /// <summary>Whether two corners are the same.</summary>
+    public static bool Same(TerrainTile one, TerrainTile other) => FootingOf(one) == FootingOf(other)
+        && (one.Texture, one.Flags, one.Variation, one.CliffTexture, one.CliffVariation, one.IsEdgeTile)
+            == (other.Texture, other.Flags, other.Variation, other.CliffTexture, other.CliffVariation, other.IsEdgeTile);
+
     /// <summary>The values before it or after it.</summary>
     public static T Pick<T>(Swap<T> swap, bool after) => after ? swap.After : swap.Before;
 

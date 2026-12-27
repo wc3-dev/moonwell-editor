@@ -78,6 +78,54 @@ public class GameAssetsTests
         }
     }
 
+    // The page of the map's files shows each of them, also one that a graphics mode has another in the place of.
+    [Fact]
+    public void A_file_of_the_map_is_found_by_its_own_path_whatever_the_mode_has_in_its_place()
+    {
+        var map = Directory.CreateTempSubdirectory("moonwell-editor-assets");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(map.FullName, "_HD.w3mod"));
+            byte[] own = Pixel(255), high = Pixel(0);
+            File.WriteAllBytes(Path.Combine(map.FullName, "a.tga"), own);
+            File.WriteAllBytes(Path.Combine(map.FullName, "_HD.w3mod", "a.tga"), high);
+            using var assets = new GameAssets(() => MapFolder.Open(map.FullName));
+
+            Assert.Equal(high, assets.File("a.tga", GraphicsMode.Hd));
+            Assert.Equal(own, assets.OfMap("a.tga"));
+            Assert.Equal(high, assets.OfMap(@"_HD.w3mod\a.tga"));
+            Assert.Null(assets.OfMap("b.tga"));
+
+            Assert.NotNull(assets.IconOfMap("a.tga"));
+            Assert.NotEqual(assets.Icon("a.tga", GraphicsMode.Hd), assets.IconOfMap("a.tga"));
+            Assert.Equal(assets.Icon("a.tga", GraphicsMode.Sd), assets.IconOfMap("a.tga"));
+        }
+        finally
+        {
+            map.Delete(true);
+        }
+
+        // A TGA of one pixel, as blue as is said.
+        static byte[] Pixel(byte blue) => [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 8, blue, 0, 0, 255];
+    }
+
+    // The game can be loaded by the time the editor has closed.
+    [InstallFact]
+    public void An_install_that_comes_after_the_end_is_closed()
+    {
+        var folder = Moonwell.GameData.GameInstall.Find()!;
+        var assets = new GameAssets(() => null);
+        assets.Use(Moonwell.GameData.GameFiles.Open(folder));
+        Assert.True(assets.Has(@"units\human\Footman\Footman.mdx", GraphicsMode.Sd));
+
+        assets.Dispose();
+        assets.Dispose();
+        assets.Use(Moonwell.GameData.GameFiles.Open(folder));
+
+        Assert.False(assets.Has(@"units\human\Footman\Footman.mdx", GraphicsMode.Sd));
+        Assert.Null(assets.Table("units/unitdata.slk"));
+    }
+
     // The game's aliases name models with their stored extension, object data with the other (seen in 3.0.1, in Classic).
     [InstallTheory]
     [InlineData(@"units\undead\HeroLichCIN\HeroLichCIN.mdl")]

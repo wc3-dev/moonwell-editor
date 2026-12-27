@@ -111,6 +111,20 @@ describe("the game's data", () => {
     });
   });
 
+  it("is in the settings too when it has loaded before the core answers", async () => {
+    const shell = new EditorShell(() => []);
+    const other = { ...loading, folder: "D:\\Warcraft III", version: 5 };
+    answers["gameData.choose"] = () => {
+      tellGame({ ...other, loaded: true, version: 6 });
+      return answered(other);
+    };
+    await shell.game.choose();
+    expect(settings.gameFolder).toBe("D:\\Warcraft III");
+    // A later one that the user did not choose is not.
+    tellGame({ ...other, folder: "E:\\Other", loaded: true, version: 7 });
+    expect(settings.gameFolder).toBe("D:\\Warcraft III");
+  });
+
   it("stays, and the settings with it, when the user chooses none", async () => {
     const shell = new EditorShell(() => []);
     tellGame(loaded);
@@ -132,10 +146,30 @@ describe("the game's data", () => {
   });
 });
 
+describe("the maps opened last", () => {
+  it("have each once, whatever its letters, and not the open one", async () => {
+    const shell = new EditorShell(() => []);
+    const known = ["C:\\Maps\\a.w3x", "C:\\Maps\\b.w3x"];
+    answers["settings.recentMaps"] = () =>
+      answered(known.map((path) => ({ path, found: true, archive: true })));
+    await shell.recent.load();
+    await shell.session.open("c:\\maps\\A.w3x");
+    expect(shell.recent.maps?.map(({ path }) => path)).toEqual([
+      "c:\\maps\\A.w3x",
+      "C:\\Maps\\b.w3x",
+    ]);
+    await shell.session.open("C:\\Maps\\A.W3X");
+    const names = shell.menuOf("file").flatMap((item) => (item === "line" ? [] : item.name));
+    expect(names.filter((name) => /^[ab](\.w3x)?$/i.test(name))).toHaveLength(1);
+    for (let at = 0; at < 12; at++) await shell.session.open(`D:\\${at}`);
+    expect(shell.recent.maps).toHaveLength(10);
+  });
+});
+
 describe("the commands", () => {
   const own = command("deleteObject", "Delete");
   // These have a key of the shell's too: one comes before its command in the schema of hotkeys.json, one after.
-  const before = command("copyObject", "F10");
+  const before = command("copyObject", "Ctrl+,");
   const after = command("nextGrid", "Ctrl+S");
   const other = command("fieldIds", "F2");
   let shell: EditorShell;
@@ -173,9 +207,9 @@ describe("the commands", () => {
   });
 
   it("have a key in the order of the schema of hotkeys.json", async () => {
-    expect(shell.commandOf("F10")?.id).toBe("settings");
+    expect(shell.commandOf("Ctrl+,")?.id).toBe("settings");
     await shell.session.open("A");
-    expect(shell.commandOf("F10")).toBe(before);
+    expect(shell.commandOf("Ctrl+,")).toBe(before);
     expect(shell.commandOf("Ctrl+S")?.id).toBe("save");
   });
 
@@ -190,11 +224,14 @@ describe("the commands", () => {
   });
 
   it("are offered when they can run where the user is", async () => {
-    expect(offered()).toEqual(["settings", "newMap", "openArchive", "openFolder", "about"]);
+    expect(offered()).toEqual([
+      ...["settings", "showHotkeys", "newMap", "openArchive", "openFolder", "about"],
+    ]);
     await shell.session.open("A");
     expect(offered()).toEqual([
       ...["save", "saveAs", "undo", "redo", "copyObject", "deleteObject", "nextGrid"],
-      ...["settings", "newMap", "openArchive", "openFolder", "reload", "about", "showObjects"],
+      ...["stageOnly", "settings", "showHotkeys", "newMap", "openArchive", "openFolder"],
+      ...["reload", "about", "showObjects", "nextPage", "previousPage"],
     ]);
   });
 
@@ -236,6 +273,19 @@ describe("a page", () => {
     expect(shell.page?.name).toBe("Object Editor");
     shell.show("showNothing");
     expect(shell.page?.name).toBe("Object Editor");
+  });
+
+  it("follows another in turn, but for one with nothing to show", async () => {
+    const empty = aSubject("showScripts", "Script Editor");
+    empty.page.empty = () => "No script is open";
+    const shell = await on(terrain, empty, objects);
+    const after = (id: string) => {
+      void shell.command(id).run();
+      return shell.page?.name;
+    };
+    expect(["nextPage", "nextPage", "previousPage"].map(after)).toEqual([
+      ...["Object Editor", "Terrain Editor", "Object Editor"],
+    ]);
   });
 
   it("goes to an object on the page that has them, if there is one", async () => {

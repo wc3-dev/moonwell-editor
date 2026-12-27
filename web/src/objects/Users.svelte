@@ -22,7 +22,7 @@ let { editor, objects, none }: Props = $props();
     title="{kindLooks[kind].name} · {fields.join(', ')}"
     onclick={() => editor.open(kind, id)}
   >
-    <span class="truncate {name ? kindLooks[kind].color : 'text-muted'}">{name || t("side.unknown")}</span>
+    <span class="truncate {name ? kindLooks[kind].color : 'text-muted'}">{name || t("inspector.unknown")}</span>
     <span class="ml-auto shrink-0 font-mono text-mono text-faint">{id}</span>
   </button>
 {:else}

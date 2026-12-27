@@ -77,9 +77,9 @@ export class Condition {
   }
 
   #at(path: string): InCondition | null {
-    const { entry, lines, place } = this.#editor;
+    const { lines, place, shown } = this.#editor;
     const index = lines.one;
-    return entry && place && index !== null ? { id: entry.id, place, index, path } : null;
+    return shown && place && index !== null ? { id: shown.id, place, index, path } : null;
   }
 
   /** What a parameter of the condition can be set to; null until it is there. */
@@ -99,9 +99,10 @@ export class Condition {
     const { lines, place } = this.#editor;
     const index = lines.one;
     if (!place || index === null) return;
-    if (await this.#editor.change((id) => messages.setFunction({ id, place, index, name }))) {
-      this.openFirst();
-    }
+    const stays = this.#editor.staying();
+    const make = (id: string) => messages.setFunction({ id, place, index, name });
+    // Another line may have been selected meanwhile.
+    if ((await this.#editor.change(make)) && stays() && lines.one === index) this.openFirst();
   };
 
   /** Opens the first parameter that has no value, or else the first. */

@@ -36,12 +36,17 @@ const enter = () => {
   <NewObject {actions} {making} />
 {:else if deleting}
   <DeleteObject {actions} object={deleting} />
-{:else if tooltip && editor.object}
-  <TooltipEditor
-    object={editor.object}
-    bind:level={editor.level}
-    abilityOf={(id) => editor.seen("ability", id)}
-    set={editor.set}
-    onclose={actions.closeDialog}
-  />
+{:else if tooltip}
+  {@const object = editor.seen(tooltip.kind, tooltip.id)}
+  {#if object}
+    {#key `${tooltip.kind}:${tooltip.id}`}
+      <TooltipEditor
+        {object}
+        bind:level={editor.level}
+        abilityOf={(id) => editor.seen("ability", id)}
+        set={(values) => editor.setOf(tooltip, values)}
+        onclose={actions.closeDialog}
+      />
+    {/key}
+  {/if}
 {/if}

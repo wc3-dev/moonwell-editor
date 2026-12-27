@@ -134,6 +134,37 @@ describe("the values of what is chosen", () => {
     ]);
   });
 
+  it("keep what is picked by chance and has no type yet to themselves", async () => {
+    const claws = { id: "ratf", percent: 100 };
+    const none = { id: "", percent: 0 };
+    const random: RandomPick = { ...anyOf(-1), from: "list", list: [claws] };
+    const values = await open({ random, drops: [{ items: [claws] }], dropTable: -1 });
+    values.wait({ random: { ...random, list: [claws, none] } });
+    const less = { ...claws, percent: 40 };
+    values.setRandom({ list: [less, none] });
+    expect(sent()).toEqual([["setProperties", { random: { ...random, list: [less] } }]]);
+    expect(values.now?.random?.list).toEqual([less, none]);
+    // The one that waits is changed alone, which is nothing to send.
+    values.setRandom({ list: [less, { ...none, percent: 60 }] });
+    expect(sent()).toHaveLength(1);
+
+    const drops = [{ items: [less, none] }, { items: [none] }];
+    void values.set({ drops });
+    expect(sent().at(-1)).toEqual(["setProperties", { drops: [{ items: [less] }] }]);
+    expect(values.now?.drops).toEqual(drops);
+  });
+
+  it("keep the chances of nothing that the map's own file has", async () => {
+    const own = [
+      { id: "ratf", percent: 50 },
+      { id: "", percent: 50 },
+    ];
+    const values = await open({ drops: [{ items: own }], dropTable: -1 });
+    const drops = [{ items: own.map((each) => ({ ...each, percent: 40 })) }];
+    void values.set({ drops });
+    expect(sent()).toEqual([["setProperties", { drops }]]);
+  });
+
   it("drop nothing, what a table has, or sets of their own, which wait for the first item", async () => {
     const values = await open();
     expect(values.dropping).toBe("none");

@@ -26,13 +26,17 @@ export function searchPaths(
     .map(({ path }) => path);
 }
 
-/** The same for all the ways to write a path: in either letter case, with either slash, and `.mdl` for `.mdx`. */
+/**
+ * The same for all the ways to write a path: in either letter case, with either slash, `.mdl` for `.mdx`, and `.dds` or `.tga` for
+ * `.blp`, by which the game finds them too (FilePaths.cs).
+ */
 export const pathKey = (path: string): string =>
   path
     .trim()
     .toLowerCase()
     .replaceAll("/", "\\")
-    .replace(/\.mdx$/, ".mdl");
+    .replace(/\.mdx$/, ".mdl")
+    .replace(/\.(dds|tga)$/, ".blp");
 
 /** The fields with the model of a doodad's and a destructable's variations, and those with how many there are. */
 const variations: Record<string, string> = { dfil: "dvar", bfil: "bvar" };

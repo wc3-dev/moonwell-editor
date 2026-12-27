@@ -3,6 +3,8 @@ using System.Runtime.InteropServices;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Objects;
 using MoonwellEditor.TerrainRules;
+using War3Net.Build.Widget;
+using War3Net.Common.Extensions;
 
 namespace MoonwellEditor.Terrain;
 
@@ -72,6 +74,21 @@ internal sealed class TypeLooks(ObjectsPart objects, IGameFiles game, GraphicsMo
     public Footprint? FootprintOf(TypeLook? type, string field)
     {
         return type?.Text(field) is { Length: > 0 } path && path is not ("_" or "none") ? FootprintAt(path) : null;
+    }
+
+    /// <summary>
+    /// The way a doodad or destructable faces whatever its file says (seen in the game, 2026-10-27), in radians: null for a type
+    /// without such a facing, and for one without a pathing texture (seen in 3.0.1 on seven destructables and a doodad).
+    /// </summary>
+    public float? FixedFacingOf(DoodadData placed)
+    {
+        var id = placed.TypeId.ToRawcode();
+        var (kind, prefix) = Find(ObjectKind.Destructable, id) != null ? (ObjectKind.Destructable, "b") : (ObjectKind.Doodad, "d");
+        var type = Find(kind, id);
+        var look = placed.SkinId == 0 ? type : Find(kind, placed.SkinId.ToRawcode()) ?? type;
+        return look?.Number(prefix + "fxr", -1f) is >= 0f and var degrees && FootprintOf(type, prefix + "ptx") != null
+            ? degrees * MathF.PI / 180f
+            : null;
     }
 
     /// <summary>The pathing texture at a path; null for none.</summary>

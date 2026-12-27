@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { hasTextToCopy, inPopup, isOwn, keyOf, shownKey, typingIn } from "./keys.ts";
+import { hasTextToCopy, inPopup, isOwn, keyOf, keysOfPress, shownKey, typingIn } from "./keys.ts";
 
 const press = (key: string, mods: { ctrl?: boolean; shift?: boolean; alt?: boolean } = {}) => ({
   key,
@@ -19,6 +19,25 @@ describe("a key", () => {
 
   it("is the character AltGr makes, with the modifiers Windows sends for it", () => {
     expect(keyOf(press("{", { ctrl: true, alt: true }))).toBe("Ctrl+Alt+{");
+  });
+
+  it("of a digit is another on the number pad", () => {
+    expect(keyOf({ ...press("5"), code: "Digit5" })).toBe("5");
+    expect(keyOf({ ...press("5"), code: "Numpad5" })).toBe("Numpad5");
+    expect(shownKey("Ctrl+Numpad5")).toBe("Ctrl Num 5");
+    // Without Num Lock it is what else the key does.
+    expect(keyOf({ ...press("Home"), code: "Numpad7" })).toBe("Home");
+  });
+
+  it("of a digit or a bracket can go by its place too", () => {
+    expect(keysOfPress({ ...press("å"), code: "BracketLeft" })).toEqual(["Å", "["]);
+    expect(keysOfPress({ ...press("Dead", { shift: true }), code: "BracketRight" })).toEqual([
+      "Shift+]",
+    ]);
+    expect(keysOfPress({ ...press("&"), code: "Digit1" })).toEqual(["&", "1"]);
+    expect(keysOfPress({ ...press("1", { ctrl: true }), code: "Digit1" })).toEqual(["Ctrl+1"]);
+    expect(keysOfPress({ ...press("5"), code: "Numpad5" })).toEqual(["Numpad5"]);
+    expect(keysOfPress(press("g"))).toEqual(["G"]);
   });
 
   it("is none for a modifier, a dead key, an input method's or Caps Lock alone", () => {

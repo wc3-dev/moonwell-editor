@@ -19,16 +19,24 @@ function take(file: string, text: string | null, unreadable = false): void {
  * defaults, and writes to none of them.
  */
 export async function startSettings(): Promise<void> {
-  on("settings", "changed", ({ file, text }) => take(file, text));
+  // The files that changed since: the core may have read them before that.
+  const changed = new Set<string>();
+  on("settings", "changed", ({ file, text }) => {
+    changed.add(file);
+    take(file, text);
+  });
+  const takeFirst: typeof take = (file, ...read) => {
+    if (!changed.has(file)) take(file, ...read);
+  };
   try {
     const files = await part("settings").files();
-    take("settings.json", files.settings);
-    take("hotkeys.json", files.hotkeys);
+    takeFirst("settings.json", files.settings);
+    takeFirst("hotkeys.json", files.hotkeys);
     loadMemory(files.state);
-    for (const { file, text } of files.themes) take(file, text);
-    for (const file of files.unreadable) take(file, null, true);
+    for (const { file, text } of files.themes) takeFirst(file, text);
+    for (const file of files.unreadable) takeFirst(file, null, true);
     writeSchemas();
   } catch {
-    for (const file of Object.keys(edited)) take(file, null, true);
+    for (const file of Object.keys(edited)) takeFirst(file, null, true);
   }
 }

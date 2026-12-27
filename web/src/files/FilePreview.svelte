@@ -2,9 +2,8 @@
 /** A file as it is: the picture, the turning model, the sound to play, or the start of the text. */
 import { address, type ImportedFile, readings } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
-import { iconAddress } from "../lists/index.ts";
 import { ModelPreview } from "../modelPreview/index.ts";
-import { settings } from "../settings/index.ts";
+import { pictureAddress } from "./pictures.ts";
 
 let { file, size }: { file: ImportedFile; size: number } = $props();
 
@@ -12,14 +11,11 @@ let { file, size }: { file: ImportedFile; size: number } = $props();
 const most = 20_000;
 const texts = ["text", "aiScript", "preload"];
 
-// Each a value of its own, so that nothing is loaded anew while another file is edited. By its whole path a file is found
-// whatever graphics mode is chosen.
+// Each a value of its own, so that nothing is loaded anew while another file is edited.
 const path = $derived(file.path);
 const kind = $derived(file.kind);
-const source = $derived(
-  `${address("assets", "file", { path, mode: settings.graphicsMode, tileset: null })}&read=${readings()}`,
-);
-const picture = $derived(kind === "picture" ? iconAddress(path) : "");
+const source = $derived(`${address("assets", "file", { path, exact: true })}&read=${readings()}`);
+const picture = $derived(kind === "picture" ? pictureAddress(path) : "");
 
 let pixels = $state("");
 let failed = $state("");
@@ -61,7 +57,7 @@ async function read(from: string, isSound: boolean, signal: AbortSignal): Promis
 {#if file.size === null}
   <p class="m-0 text-warning">{t("imports.missing")}</p>
 {:else if kind === "model"}
-  <ModelPreview {path} {size} choices />
+  <ModelPreview {path} {size} choices exact />
 {:else if kind === "picture"}
   {#if failed === picture}
     <p class="m-0 text-warning">{t("imports.notRead")}</p>

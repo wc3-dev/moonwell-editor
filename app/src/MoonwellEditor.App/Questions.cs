@@ -23,9 +23,12 @@ internal interface IQuestions
     /// <param name="answers">Ends when the page answers after all, and the question goes.</param>
     bool AskHanging(Task answers);
 
-    /// <summary>Whether to load a page again that is gone; else the window closes.</summary>
+    /// <summary>
+    /// Whether to load a page again that is gone; else the window closes. Null when another question came before the user answered,
+    /// and what came of that counts.
+    /// </summary>
     /// <param name="problem">Why it is gone.</param>
-    bool AskGone(string problem);
+    bool? AskGone(string problem);
 
     /// <summary>Tells the user of a problem.</summary>
     void Tell(string problem);
@@ -49,10 +52,11 @@ internal sealed class Questions(Form window) : IQuestions
         return Ask(Texts.Hangs, [wait, again], over: answers) == again;
     }
 
-    public bool AskGone(string problem)
+    public bool? AskGone(string problem)
     {
         TaskDialogButton again = new(Texts.LoadAgain), close = new(Texts.CloseEditor);
-        return Ask(problem, [again, close], cancels: false) == again;
+        var answer = Ask(problem, [again, close], cancels: false);
+        return answer == again ? true : answer == close ? false : null;
     }
 
     public void Tell(string problem) => Ask(problem, [TaskDialogButton.OK]);

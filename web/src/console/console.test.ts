@@ -180,10 +180,16 @@ describe("the terminal", () => {
     expect(show().sent("closeAll")).toEqual([{}]);
   });
 
-  it("leaves the shell every key but the palette's and its own", async () => {
+  it("leaves the shell every key but the palette's, its own and those to the pages", async () => {
     await open();
     const taking = fake.screens[0]?.box.closest("[data-leaves-keys]");
-    expect(taking?.getAttribute("data-leaves-keys")).toBe("commandPalette terminal");
+    const left = taking?.getAttribute("data-leaves-keys")?.split(" ") ?? [];
+    expect(left.slice(0, 4)).toEqual(["commandPalette", "terminal", "nextPage", "previousPage"]);
+    // Every page of the editor: they are in the order of the Top Bar.
+    expect(left.slice(4)).toEqual([
+      ...["showTerrain", "showTriggers", "showObjects", "showSounds"],
+      ...["showScripts", "showFiles", "showAi"],
+    ]);
   });
 
   it("wears the theme", async () => {
@@ -261,6 +267,21 @@ describe("a shell", () => {
     elsewhere.remove();
   });
 
+  it("that ends before the page knew it leaves no tab", async () => {
+    const { sent, toggle } = show({
+      start: () =>
+        answered(
+          { id: 7, shell: "pwsh", name: "PowerShell 7" },
+          { event: "terminal.output", payload: { id: 7, text: "no such folder" } },
+          { event: "terminal.exit", payload: { id: 7, code: 1 } },
+        ),
+    });
+    toggle();
+    expect(tabs()).toHaveLength(1);
+    await waitFor(() => expect(tabs()).toHaveLength(0));
+    expect(sent("close")).toEqual([]);
+  });
+
   it("that does not start leaves no tab and says why", async () => {
     const { said, toggle } = show({ start: () => refused("noShell", "No shell was found.") });
     toggle();
@@ -301,6 +322,20 @@ describe("the tabs", () => {
     await waitFor(() => expect(names()).toEqual(["PowerShell 7", "Git Bash"]));
     expect(sent("start").at(-1)).toMatchObject({ shell: "bash" });
     await waitFor(() => expect(cursor()).toBe(1));
+  });
+
+  it("have no list where the core cannot say, which is said, nor once the console is hidden", async () => {
+    let answer = () => refused("failed", "No shells.");
+    const { said, toggleConsole } = await open(1, { shells: () => answer() });
+    await click("Pick a shell for a new terminal");
+    await waitFor(() => expect(said).toEqual(["No shells."]));
+    answer = () => answered(shells) as never;
+    const pick = click("Pick a shell for a new terminal");
+    toggleConsole();
+    expect(shows()).toBe(false);
+    await pick;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("menuitem")).toBeNull();
   });
 
   it("each close with their button or Delete, and the one beside shows", async () => {

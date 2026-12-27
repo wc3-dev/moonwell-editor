@@ -1,4 +1,4 @@
-import type { CardPlace, FunctionKind, MapInfo, TreeItem } from "../bridge/index.ts";
+import type { CardPlace, FunctionKind, MapInfo, TreeItem, VariableInput } from "../bridge/index.ts";
 import type { OpenMenu } from "../controls/index.ts";
 import type { View } from "./layout.ts";
 import type { Zone } from "./tree.ts";
@@ -25,10 +25,35 @@ export type Deleting = {
 
 /** What the shelf shows: the functions of a kind that a category and the text typed find, and the one chosen. */
 class Offer {
-  kind = $state<ListKind>("action");
+  /** Null for events, conditions and actions together. */
+  kind = $state<ListKind | null>("action");
   category = $state("");
   text = $state("");
-  name = $state("");
+  /** The `functionKey` of the one chosen. */
+  chosen = $state("");
+}
+
+/** What a function goes by among those of every kind. */
+export const functionKey = (kind: FunctionKind, name: string): string => `${kind} ${name}`;
+
+/** A change of a variable that was picked and not sent yet. */
+export type AskedChange = {
+  id: number;
+  change: Partial<VariableInput>;
+  /** The triggers it would take a value away from that the script needs; null until the core has said. */
+  emptied: string[] | null;
+};
+
+/** A change of a variable that is on its way to the core, and whether that refused it. */
+export type SentChange = { id: number; change: Partial<VariableInput>; refused: boolean };
+
+/** What the page keeps of the changes of the map's variables. */
+export class VariableChanges {
+  /** What was sent, in that order, until the map has it: the next change starts from it. */
+  sent = $state.raw<readonly SentChange[]>([]);
+  asked = $state.raw<AskedChange | null>(null);
+  /** Why the core refused the last change, and of which variable. */
+  refused = $state.raw<{ id: number; why: string } | null>(null);
 }
 
 /** What the page keeps of one map while it is open. It has no `$derived`, which would end with the page that read it first. */
@@ -48,6 +73,7 @@ export class Here {
   /** The blocks of functions the user closed, each by the function's id and its own number: `12 1`. */
   closed = $state<Record<string, boolean>>({});
   readonly offer = new Offer();
+  readonly variables = new VariableChanges();
   /** Where the user asked for a function; null for at the end of the trigger selected. */
   goal = $state.raw<AskedGoal | null>(null);
   /** The parameter that is open: the function on the card, by its id, and the path from there. Null for none. */

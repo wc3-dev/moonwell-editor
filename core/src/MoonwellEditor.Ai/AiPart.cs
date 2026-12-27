@@ -110,7 +110,7 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
     internal string Open(string path)
     {
         path = FullPath(path);
-        if (!map.Store.IsArchive && _inside.All.GetValueOrDefault(Path.GetRelativePath(map.Store.Path, path)) is { } inside)
+        if (InFolder(path) is { } name && _inside.All.GetValueOrDefault(name) is { } inside)
         {
             return inside.Path;
         }
@@ -120,23 +120,32 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
         {
             var bytes = map.Outside.ReadAgain(path);
             var ai = Read(bytes, functions.Need());
-            if (known == null)
+
+            // Another file than the one that was closed: undo must not put that one's edits into this.
+            if (known == null || !known.Bytes.AsSpan().SequenceEqual(bytes))
             {
                 _outside[path] = known = new Outside(path, ai, bytes);
             }
-
-            (known.Now, known.Bytes) = (ai, bytes);
         }
 
         known.Open = true;
         return known.Path;
     }
 
-    /// <summary>Puts an AI into a new file outside the map, opens it, and gives its id.</summary>
-    /// <exception cref="RefusedException"><see cref="AiError.AiOpen"/> or <see cref="AiError.AiNotWritten"/>.</exception>
+    /// <summary>
+    /// Puts an AI into a new file outside the map, opens it, and gives its id. One for the map's own folder goes into the map, as an edit.
+    /// </summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="AiError.AiOpen"/>, <see cref="AiError.AiNotWritten"/>, or what <see cref="MapAis.Add"/> refuses.
+    /// </exception>
     internal string Make(string path, AiData ai)
     {
         path = FullPath(path);
+        if (InFolder(path) is { } name)
+        {
+            return _inside.Add(this, ai, name, replace: true);
+        }
+
         if (_outside.TryGetValue(path, out var known) && (known.Open || IsChanged(known)))
         {
             throw new RefusedException(AiError.AiOpen, Texts.Get("ai.open", ("path", path)));
@@ -228,6 +237,18 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
             throw new RefusedException(
                 MapError.OutsideFile, Texts.Get("save.outside", ("path", path), ("error", exception.Message)), exception);
         }
+    }
+
+    // The path in the map of a file in its folder; null for one elsewhere, and for a map that is an archive.
+    private string? InFolder(string path)
+    {
+        if (map.Store.IsArchive)
+        {
+            return null;
+        }
+
+        var name = Path.GetRelativePath(map.Store.Path, path);
+        return Path.IsPathRooted(name) || name == "." || name.Split(Path.DirectorySeparatorChar)[0] == ".." ? null : name;
     }
 
     private AiEntryView Entry(MapAi ai) =>

@@ -26,7 +26,7 @@ export type Bridge = {
       close: { args: Record<string, never>; answer: null };
       closeNow: { args: Record<string, never>; answer: null };
       colors: { args: WindowColors; answer: null };
-      hold: { args: Record<string, never>; answer: null };
+      hold: { args: Record<string, never>; answer: boolean };
       maximize: { args: Record<string, never>; answer: null };
       minimize: { args: Record<string, never>; answer: null };
       painted: { args: Record<string, never>; answer: null };
@@ -127,6 +127,7 @@ export type Bridge = {
       clip: { args: ViewArgs; answer: ClipView | null };
       convertedTileset: { args: TilesetArgs; answer: TilesetPlan };
       copy: { args: CopyThingsArgs; answer: null };
+      duplicate: { args: DuplicateArgs; answer: number[] };
       keepMinimap: { args: SetMinimapArgs; answer: null };
       lift: { args: LiftArgs; answer: null };
       lights: { args: HourArgs; answer: SceneLights };
@@ -1147,6 +1148,8 @@ export type ArrangeArgs = {
   numbers: number[];
   /** How. */
   how: Arrangement;
+  /** Whether they may come to stand in others; else that is refused. */
+  overlap?: boolean;
 };
 
 /** How to turn or mirror what was copied. */
@@ -1535,6 +1538,20 @@ export type DropSet = {
   items: Chance[];
 };
 
+/** Things to have twice. */
+export type DuplicateArgs = {
+  /** Their numbers. A start location is left out: a player has one. */
+  numbers: number[];
+  /** How far from it the copy of each goes, in game units; one that would go off the map stops at its edge. */
+  x?: number;
+  /** The same to the north. */
+  y?: number;
+  /** The same up, for doodads and destructables, which then keep that height whatever the ground does. */
+  z?: number;
+  /** Whether the copies may stand in others; else that is refused, but for one that goes nowhere. */
+  overlap?: boolean;
+};
+
 /** Whether a function counts. */
 export type EnableFunctionArgs = {
   /** The trigger's id. */
@@ -1633,6 +1650,8 @@ export type FileArgs = {
   tileset?: string | null;
   /** Leaves out the images of a DDS that are longer than this either way, so that the rest is there soon: its header stays as it is. */
   side?: number | null;
+  /** Whether it is the map's file of exactly that path, and all of it, whatever the graphics mode shows in its place. */
+  exact?: boolean;
 };
 
 /** One place in the open map that names a file. */
@@ -1867,6 +1886,8 @@ export type IconArgs = {
   path: string;
   /** The graphics mode it is shown in. */
   mode?: GraphicsMode;
+  /** Whether it is the map's file of exactly that path, whatever the graphics mode shows in its place. */
+  exact?: boolean;
 };
 
 /** What an imported file is, by its extension. */
@@ -2484,6 +2505,8 @@ export type PasteArgs = {
   y: number;
   /** What of it to put there. */
   parts: PasteParts;
+  /** Whether its things may stand in others; else those that would are left out. */
+  overlap?: boolean;
 };
 
 /** A place for the function that was copied. */
@@ -2816,8 +2839,12 @@ export type ResetHeightsArgs = {
 export type ResizeArgs = {
   /** Their numbers; units and items among them are left as they are. */
   numbers: number[];
-  /** What each scale is multiplied by. */
-  times: number;
+  /** What the scale along each one's own x is multiplied by. */
+  x: number;
+  /** The same along its y. */
+  y: number;
+  /** The same along its z. */
+  z: number;
 };
 
 /** What `ai.sameSkills` takes: a hero learns the same as when it is trained at another place. */
@@ -3398,7 +3425,7 @@ export type StrokeArgs = {
 /** Why no shell started. */
 export type TerminalError = "noShell" | "shellFailed";
 
-/** A shell that has ended, after all it printed. */
+/** A shell that has ended, after all it printed. It can come before the answer that the shell has started. */
 export type TerminalExit = {
   /** The shell. */
   id: number;
@@ -3950,7 +3977,7 @@ export type UsesArgs = {
 
 /** What a variable is. */
 export type VariableInput = {
-  /** Its name: a letter, then letters, digits and `_`, which is not the last. */
+  /** Its name: a letter, then letters, digits and `_`, which is not the last. It does not start with `gg_`, as the names of the things on the map do. */
   name: string;
   /** Its type's key. */
   type: string;

@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <PackageReference Include="Moonwell.War3Net.Build.Core" Version="$(War3NetVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\MoonwellEditor.Bridge\MoonwellEditor.Bridge.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Files\MoonwellEditor.Files.csproj" />
     <ProjectReference Include="..\..\src\MoonwellEditor.Session\MoonwellEditor.Session.csproj" />

@@ -11,6 +11,7 @@ internal class MainForm : BareWindow, IWindow
 {
     private readonly EditorCore _core;
     private readonly PageView _page;
+    private readonly Dialogs _dialogs;
     private readonly IQuestions _questions;
     private readonly int _wait;
 
@@ -22,6 +23,9 @@ internal class MainForm : BareWindow, IWindow
     private bool _sized;
     private bool _deciding;
     private bool _mayClose;
+
+    // Whether the window decided itself since the user closed it last: what the page says after that comes too late.
+    private bool _decided;
 
     // Why the page is gone; null while there is one, or one is on its way.
     private string? _gone;
@@ -47,7 +51,8 @@ internal class MainForm : BareWindow, IWindow
         Text = Texts.Name;
         Icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
 
-        _core = new EditorCore(host with { Window = this, Dialogs = new Dialogs(this), Console = ConsoleProcess.Start });
+        _dialogs = new Dialogs(this);
+        _core = new EditorCore(host with { Window = this, Dialogs = _dialogs, Console = ConsoleProcess.Start });
         _page = new PageView(source, address => _core.File(address.AbsolutePath, address.Query)) { Dock = DockStyle.Fill };
         _core.Told += _page.Post;
         _page.Received += text => _core.Receive(text, _page.Post);
@@ -95,12 +100,24 @@ internal class MainForm : BareWindow, IWindow
 
     void IWindow.SetColors(WindowColors colors) => Later(() => Wear(colors));
 
-    void IWindow.Hold() => Later(_unheard.Stop);
+    bool IWindow.Hold() => Invoke(() =>
+    {
+        _unheard.Stop();
+        return !_decided;
+    });
 
     void IWindow.CloseNow() => Later(async () =>
     {
+        if (_decided)
+        {
+            return;
+        }
+
         await _core.Idle();
-        CloseAtLast();
+        if (!_decided)
+        {
+            CloseAtLast();
+        }
     });
 
     /// <summary>A window that is all within a screen: no larger than that, and moved as little as it takes.</summary>
@@ -168,8 +185,12 @@ internal class MainForm : BareWindow, IWindow
 
         e.Cancel = true;
         _unheard.Stop();
+
+        // The core waits for a dialog of the system's, and would answer nobody before the user has.
+        _dialogs.Cancel();
         if (_page.Loaded)
         {
+            _decided = false;
             _unheard.Start();
             _closing?.Invoke();
         }
@@ -210,7 +231,7 @@ internal class MainForm : BareWindow, IWindow
             return;
         }
 
-        _deciding = true;
+        _deciding = _decided = true;
         await _core.Idle();
         if (!_core.Dirty || await SettleEdits())
         {
@@ -266,14 +287,15 @@ internal class MainForm : BareWindow, IWindow
             return;
         }
 
-        if (_questions.AskGone(_core.Dirty ? $"{_gone}\n\n{Texts.EditsAreKept}" : _gone))
+        switch (_questions.AskGone(_core.Dirty ? $"{_gone}\n\n{Texts.EditsAreKept}" : _gone))
         {
-            _gone = null;
-            _page.LoadAgain();
-        }
-        else
-        {
-            Close();
+            case true:
+                _gone = null;
+                _page.LoadAgain();
+                break;
+            case false:
+                Close();
+                break;
         }
     }
 

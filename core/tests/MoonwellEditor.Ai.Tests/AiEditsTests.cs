@@ -61,6 +61,57 @@ public sealed class AiEditsTests
     }
 
     [Fact]
+    public void A_line_that_is_named_twice_is_copied_once()
+    {
+        var ai = AiEdits.NewGroupAt(_human, 1);
+
+        var copied = AiEdits.Copy(ai, Groups, [0, 0]);
+
+        Assert.Equal([ai.Groups[0].Id, 2, ai.Groups[1].Id], copied.Groups.Select(group => group.Id));
+        Assert.Equal(3, AiEdits.Copy(ai, Groups, [1, 1]).Groups.Count);
+    }
+
+    [Fact]
+    public void No_more_waves_come_again_than_there_are()
+    {
+        var waves = new AiPlace(AiList.Waves);
+        var ai = AiEdits.NewGroupAt(_human with { Waves = [], RepeatedWaves = 0 }, 0);
+        var (one, other) = (ai.Groups[0].Id, ai.Groups[1].Id);
+        ai = AiEdits.Wave(ai, 0, new AiWaveLine(one, 10), add: true);
+        ai = AiEdits.Wave(ai, 1, new AiWaveLine(other, 10), add: true);
+
+        Assert.Equal(AiError.BadAiValue, Refused(() => AiEdits.Attack(ai, 3, null, null)));
+        ai = AiEdits.Attack(ai, 2, null, null);
+
+        Assert.Equal(1, AiEdits.Remove(ai, waves, [0]).RepeatedWaves);
+        Assert.Equal(1, AiEdits.Remove(ai, Groups, [0]).RepeatedWaves);
+        Assert.Equal(2, AiEdits.Remove(ai, Builds, [0]).RepeatedWaves);
+    }
+
+    [Fact]
+    public void A_hero_with_many_skills_learns_its_ultimate()
+    {
+        var ai = AiEdits.Hero(_human with { Heroes = ["", "", ""] }, 0, "Hpal", ["A001", "A002", "A003", "A004", "AUlt"]);
+
+        Assert.Equal(["A001", "A002", "A003", "A001", "A002", "AUlt", "A003"], ai.Skills[AiEdits.SkillsAt(0, 0)].Take(7));
+    }
+
+    [Theory]
+    [InlineData("a'b\n")]
+    [InlineData("\0\0\0\0")]
+    [InlineData("ab\"c")]
+    [InlineData("ab c")]
+    public void A_type_is_four_letters_that_a_script_can_have(string code) =>
+        Assert.Equal(AiError.BadAiValue, Refused(() => AiEdits.Build(_human, 0, new AiBuildLine(AiBuildKind.Unit, code, 0), add: true)));
+
+    [Fact]
+    public void A_name_has_whole_letters()
+    {
+        Assert.Equal("Zug \U0001F600 \uFFFD", AiEdits.Name(_human, "Zug \U0001F600 \uFFFD").Name);
+        Assert.Equal(AiError.BadAiValue, Refused(() => AiEdits.Name(_human, "\uD83D")));
+    }
+
+    [Fact]
     public void A_line_that_changes_keeps_its_condition()
     {
         var ai = _human with { Conditions = [new AiCondition(4, "Rich", null)] };

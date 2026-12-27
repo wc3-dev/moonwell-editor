@@ -4,7 +4,7 @@
  * script. What is selected in the contents shows on its category's grid.
  */
 import { SvelteFlowProvider } from "@xyflow/svelte";
-import { PopMenu, t } from "../controls/index.ts";
+import { dialogOpen, PopMenu, t } from "../controls/index.ts";
 import ChangeVariable from "./ChangeVariable.svelte";
 import DeleteItem from "./DeleteItem.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -15,7 +15,19 @@ import OpenTrigger from "./OpenTrigger.svelte";
 let { editor }: { editor: TriggerEditor } = $props();
 
 const { here, tree, catalog, opened, shown, variable } = $derived(editor);
+
+/**
+ * Esc lets go of the place that a function was asked for, unless a box or a dialog has its own use for it. The shelf, which it was
+ * asked on, can be folded away by then.
+ */
+function onkeydown(event: KeyboardEvent): void {
+  if (event.key !== "Escape" || event.defaultPrevented || !here.goal || dialogOpen()) return;
+  event.preventDefault();
+  here.goal = null;
+}
 </script>
+
+<svelte:window {onkeydown} />
 
 {#if editor.problem}
   <div class="rounded-ui bg-panel p-4"><p class="m-0 text-warning">{editor.problem}</p></div>

@@ -1,5 +1,5 @@
 <script lang="ts">
-/** A section of the side panel, which opens and closes and stays so from object to object. */
+/** A section of the inspector, which opens and closes and stays so from object to object. */
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { Snippet } from "svelte";

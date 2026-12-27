@@ -32,30 +32,14 @@ const sent = async () => {
 };
 
 describe("the things chosen", () => {
-  it("are turned where they stand, or about their middle", async () => {
+  it("are turned and mirrored about their middle", async () => {
     const things = await choose([1, 3]);
-    things.turn();
+    await things.arrange("left");
     await things.arrange("mirrorX");
     expect(await sent()).toEqual([
-      ["turn", { numbers: [1, 3], degrees: 45, together: false }],
+      ["arrange", { numbers: [1, 3], how: "left" }],
       ["arrange", { numbers: [1, 3], how: "mirrorX" }],
     ]);
-  });
-
-  it("get another height and size only when they are doodads or destructables", async () => {
-    const things = await choose([1, 3]);
-    things.raise();
-    things.lower();
-    things.grow();
-    expect(await sent()).toEqual([
-      ["lift", { numbers: [3], by: 16 }],
-      ["lift", { numbers: [3], by: -16 }],
-      ["resize", { numbers: [3], times: 1.1 }],
-    ]);
-    desk.editor.chosen.choose([1]);
-    things.raise();
-    things.shrink();
-    expect(await sent()).toHaveLength(3);
   });
 
   it("are nudged the way the arrow points on the screen, a step at a time", async () => {
@@ -74,6 +58,30 @@ describe("the things chosen", () => {
       ["move", { things: [{ number: 1, x: 0, y: -64 }] }],
       ["move", { things: [{ number: 1, x: 64, y: 0 }] }],
     ]);
+  });
+
+  it("are duplicated where they are, but for start locations, and the copies are chosen", async () => {
+    const things = await choose([1, 2], {
+      things: [footman(), footman({ number: 2, kind: "startLocation" })],
+      answers: { "terrain.duplicate": () => answered([1]) },
+    });
+    const { chosen } = desk.editor;
+    chosen.choose([2]);
+    expect(things.canDuplicate).toBe(false);
+    await things.duplicate();
+    expect(await sent()).toEqual([]);
+    chosen.choose([1, 2]);
+    expect(things.canDuplicate).toBe(true);
+    await things.duplicate();
+    expect(await sent()).toEqual([["duplicate", { numbers: [1], x: 0, y: 0, z: 0 }]]);
+    expect(chosen.numbers).toEqual([1]);
+    expect(desk.said).toEqual(["1 thing duplicated. The copy is where the original is."]);
+  });
+
+  it("are put on the ground, the doodads and destructibles among them", async () => {
+    const things = await choose([1, 3]);
+    things.drop();
+    expect(await sent()).toEqual([["settle", { numbers: [3] }]]);
   });
 
   it("are all that show, or all of one type", async () => {
@@ -171,12 +179,29 @@ describe("a copy", () => {
     await things.paste();
     expect(editor.clip.pasting).toBe(true);
     clip = { columns: 0, rows: 0, things: [footman({ facing: 1 })] };
-    things.turn();
+    void things.arrange("left");
     await vi.waitFor(() => expect(editor.clip.pasted?.things[0]?.facing).toBe(1));
     expect(desk.sent.find(([name]) => name === "arrangeClip")).toEqual([
       "arrangeClip",
       { how: "left" },
     ]);
+  });
+
+  it("does not follow the mouse once the user let go of it before it came", async () => {
+    const clip = { columns: 0, rows: 0, things: [footman()] };
+    const things = await choose([1], { answers: { "terrain.clip": () => answered(clip) } });
+    const { editor, said } = desk;
+    const first = things.paste();
+    editor.letGo();
+    await first;
+    expect([editor.clip.pasting, editor.chosen.numbers, said]).toEqual([false, [1], []]);
+
+    await things.paste();
+    const turned = things.arrange("left");
+    editor.clip.stop();
+    await turned;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(editor.clip.pasting).toBe(false);
   });
 });
 
@@ -201,7 +226,7 @@ describe("the region or camera chosen", () => {
   });
 
   it("is a camera made from the view, aimed at it or looked through", async () => {
-    const { chosen, marks, view } = await open();
+    const { chosen, lookThrough, marks, view } = await open();
     view.move({ ...view.camera, x: 64, y: 32, distance: 1000, yaw: 0, pitch: Math.PI / 4 });
     await marks.newCamera();
     chosen.mark = { kind: "camera", number: 1 };
@@ -211,8 +236,21 @@ describe("the region or camera chosen", () => {
       ["setCamera", { number: null, ...aim }],
       ["setCamera", { number: 1, ...aim }],
     ]);
-    marks.lookThrough();
+    lookThrough();
     expect(view.camera).toMatchObject({ x: 0, y: 0, distance: 1650 });
+  });
+
+  it("goes the way of an arrow key, by half a tile", async () => {
+    const { chosen, things } = await open();
+    chosen.mark = { kind: "region", number: 1 };
+    await things.nudge(1, 0);
+    chosen.mark = { kind: "camera", number: 1 };
+    await things.nudge(0, 1);
+    const { x, y } = cameraMark();
+    expect(await sent()).toEqual([
+      ["setRegions", { numbers: [1], x: 64, y: 0 }],
+      ["setCamera", { number: 1, x, y: y + 64 }],
+    ]);
   });
 
   it("is taken off the map", async () => {

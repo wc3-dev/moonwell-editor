@@ -11,6 +11,11 @@ type Mark = { top: number; name: string; element: Element };
 let marks = $state.raw<Mark[]>([]);
 
 function measure(list: HTMLElement): void {
+  // One that does not show has no height to go by.
+  if (list.scrollHeight === 0) {
+    marks = [];
+    return;
+  }
   const { top } = list.getBoundingClientRect();
   marks = [...list.querySelectorAll("[data-changed]")].map((element) => {
     const at = element.getBoundingClientRect().top - top + list.scrollTop;
@@ -28,11 +33,16 @@ $effect(() => {
   // A category that opens or closes, and a value that gets another line, move what is under them.
   const observer = new ResizeObserver(() => measure(list));
   observer.observe(list);
+  let gone = false;
   void tick().then(() => {
+    if (gone) return;
     for (const child of list.children) observer.observe(child);
     measure(list);
   });
-  return () => observer.disconnect();
+  return () => {
+    gone = true;
+    observer.disconnect();
+  };
 });
 </script>
 

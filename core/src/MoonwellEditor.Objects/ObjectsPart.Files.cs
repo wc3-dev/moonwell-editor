@@ -1,3 +1,4 @@
+using MoonwellEditor.Files.Game;
 using MoonwellEditor.Session;
 
 namespace MoonwellEditor.Objects;
@@ -22,7 +23,7 @@ public sealed partial class ObjectsPart
             (from text in TextsOf(found)
              let field = data.Field(text.Mod.Field)
              from file in PathsIn(_map.Strings.Shown(text.Value.Value))
-             where field?.Asset != null || Path.HasExtension(file)
+             where CanName(field, file)
              select (File: file, Field: field?.Label ?? text.Mod.Field)).Distinct()
         select new FileUse(FileUser.Object, use.File, name.Value, use.Field, kind, found.Id) { Follows = follows };
 
@@ -56,6 +57,9 @@ public sealed partial class ObjectsPart
         }
     }
 
+    // A name or a tooltip can have a word that a file is called by, but not with its extension.
+    private static bool CanName(FieldInfo? field, string file) => field?.Asset != null || Path.HasExtension(file);
+
     // A field can list several files.
     private static IEnumerable<string> PathsIn(string value) => value.Length == 0 ? [] : value.Split(',').Select(path => path.Trim());
 
@@ -69,9 +73,9 @@ public sealed partial class ObjectsPart
     // A field's text with the files it names at their new paths; null when it names none that moved.
     private string? Renamed(ObjectKind kind, FieldMod mod, string value, FileChanges files)
     {
-        var asset = _game.Kind(kind).Field(mod.Field)?.Asset;
+        var field = _game.Kind(kind).Field(mod.Field);
         var paths = value.Split(',');
-        var now = paths.Select(path => files.Renamed(path, asset) ?? path).ToList();
+        var now = paths.Select(path => CanName(field, path.Trim()) ? files.Renamed(path, field?.Asset) ?? path : path).ToList();
         return now.SequenceEqual(paths) ? null : string.Join(',', now);
     }
 }

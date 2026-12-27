@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using War3Net.Build.Common;
@@ -599,6 +600,16 @@ public sealed class PlacedScriptTests
         Assert.Contains("print(1)", change.Text);
     }
 
+    // A map from another editor can have any four characters for an id.
+    [Fact]
+    public void An_id_with_a_quote_or_a_backslash_is_a_whole_text_in_lua()
+    {
+        var units = SmallMap.Units(units => units.Add(SmallMap.NewUnit("h\"\\o", 2, 300, 400)));
+        var placed = SmallMap.Save(SmallMap.Script, MapUnits.FileName, SmallMap.File(MapUnits.FileName), units).Text!;
+
+        Assert.Contains("""BlzCreateUnitWithSkin(p, FourCC("h\"\\o"), 300.0""", placed);
+    }
+
     // The editor before this one left the first trigger of such a map out of the script.
     [Fact]
     public void The_first_trigger_of_a_lua_map_with_nothing_on_it_goes_after_InitGlobals()
@@ -861,6 +872,40 @@ public sealed class PlacedScriptTests
 
         string[] Own(int number) => [$"function {name}()", $"\tmine = {number}", "end", ""];
         static string Text(string[] lines) => string.Join("\r\n", lines);
+    }
+
+    // World Editor puts the lines after an action's first in without an indent.
+    [Theory]
+    [InlineData("InitSounds")]
+    [InlineData("CreateAllUnits")]
+    [InlineData("main")]
+    public void A_function_in_a_custom_script_action_stays_there_whatever_its_name_is(string name)
+    {
+        string[] lines = ["local mine = 0", $"function {name}()", "mine = 1", "end"];
+        var (empty, first) = (SmallMap.File(MapRegions.FileName), SmallMap.First(MapRegions.FileName));
+        var none = SmallMap.Code();
+        var code = none with { Functions = [none.Functions[0], .. lines, .. none.Functions.Skip(1)] };
+        var (without, with) = (Triggers("Comment"), Triggers(string.Join("\r\n", lines)));
+
+        var script = Save(SmallMap.Script, without, with, code);
+
+        Assert.Equal(script, Save(script, with, with, code));
+        Assert.Equal(Save(SmallMap.Script, without, without, none), Save(script, with, without, none));
+        Assert.Equal(
+            Save(Save(SmallMap.Script, without, without, null, empty, first), without, with, code, first, first),
+            Save(script, with, with, null, empty, first));
+
+        static byte[] Triggers(string text) => Encoding.UTF8.GetBytes($"WTG!\0CustomScriptCode\0{text}\0");
+
+        string Save(string script, byte[] before, byte[] after, TriggerCode? code, byte[]? regions = null, byte[]? regionsAfter = null)
+        {
+            var change = SmallMap.Save(script, Files(before, regions), Files(after, regionsAfter), code);
+            Assert.Empty(change.Notes);
+            return change.Text ?? script;
+        }
+
+        Dictionary<string, byte[]> Files(byte[] triggers, byte[]? regions) =>
+            new() { [MapTriggers.FileName] = triggers, [MapRegions.FileName] = regions ?? empty };
     }
 
     [Fact]

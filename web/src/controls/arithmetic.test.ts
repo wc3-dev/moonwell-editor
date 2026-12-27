@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { calculate } from "./arithmetic.ts";
+import { calculate, pointed } from "./arithmetic.ts";
 
 const results = (texts: string[], current = 0) => texts.map((text) => calculate(text, current));
+
+it("a plain number with a comma has a point, unless the comma can be that after thousands", () => {
+  expect(["1,5", " -0,125 ", ",5", "+1234,567"].map(pointed)).toEqual([
+    "1.5",
+    "-0.125",
+    ".5",
+    "+1234.567",
+  ]);
+  const others = ["1,500", "-12,500", "1,2,3", "1.5", "ten", "", "1,"];
+  expect(others.map(pointed)).toEqual(others);
+});
 
 describe("a calculation", () => {
   it("gives its result, products before sums and brackets first", () => {

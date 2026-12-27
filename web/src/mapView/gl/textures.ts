@@ -7,6 +7,18 @@
 import { type DdsFormat, decodeDds } from "dds-parser";
 import { decodeBLP, getBLPImageData } from "war3-model";
 
+/** The textures that were dropped. The card says of none that it is gone without waiting for all it has been given to do. */
+const dropped = new WeakSet<WebGLTexture>();
+
+/** Frees a texture. What is to come of its file yet is not put into it any more. */
+export function dropTexture(gl: WebGL2RenderingContext, texture: WebGLTexture | null): void {
+  if (!texture) return;
+  dropped.add(texture);
+  gl.deleteTexture(texture);
+}
+
+export const isDropped = (texture: WebGLTexture): boolean => dropped.has(texture);
+
 /** A DDS file's size, compression and images (the largest first), and whether the largest of them were left out of it. */
 export type DdsInfo = {
   width: number;
@@ -318,7 +330,9 @@ function putDds(
   { images, short }: DdsInfo,
   format: number,
 ): void {
-  const put = short ? images.filter(({ width }) => width >= leastSide) : images;
+  const fits = ({ width, height }: { width: number; height: number }) =>
+    Math.max(width, height) >= leastSide;
+  const put = short ? images.filter(fits) : images;
   for (const [level, { offset, length, width, height }] of put.entries()) {
     const image = bytes.subarray(offset, offset + length);
     gl.compressedTexImage2D(gl.TEXTURE_2D, level, format, width, height, 0, image);

@@ -149,6 +149,20 @@ public sealed class PathingTests
         Assert.Equal([Shallow, 0, 0, 0], cells[4..8]);
     }
 
+    // As in 2,286 cells of the install's maps where the doodad comes first.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_doodad_on_a_bridge_stops_what_walks_whichever_the_file_has_first(bool doodadFirst)
+    {
+        var bridge = new PathingStamp(64, 64, MathF.PI * 1.5f, Picture(4, 4, (_, _) => new Color(255, 255, 255)), true);
+        var doodad = new PathingStamp(64, 64, MathF.PI * 1.5f, Picture(4, 4, (x, _) => x == 0 ? new Color(255, 0, 255) : new Color(0, 0, 0)), false);
+
+        var cells = Of(Wet(2, 2, 0), stamps: doodadFirst ? [doodad, bridge] : [bridge, doodad]).All();
+
+        Assert.Equal([Cliff, 0, 0, 0], cells[..4]);
+    }
+
     // World Editor adds what a doodad does not allow to what the water and the cliffs do not.
     [Theory]
     [InlineData(0, 0, Shallow)]

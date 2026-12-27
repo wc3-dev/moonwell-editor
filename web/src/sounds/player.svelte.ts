@@ -21,13 +21,15 @@ export class Player {
 
   /**
    * Plays a file, in place of what plays now. It throws what is wrong with it.
-   * @param from Where the file is, which can be under another name.
+   * @param find Finds where the file is, which can be under another name.
    */
-  async play(path: string, tuning: Tuning, from = path): Promise<void> {
+  async play(path: string, tuning: Tuning, find = async () => path): Promise<void> {
     this.stop();
     const turn = this.#turn;
     this.path = path;
     try {
+      const from = await find();
+      if (turn !== this.#turn) return;
       // The game itself plays Definitive Edition's.
       const file = await bytes("assets", "file", { path: from, mode: "de" });
       if (turn !== this.#turn) return;

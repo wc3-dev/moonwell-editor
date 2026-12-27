@@ -15,7 +15,7 @@ export function ai(shell: Shell, lists: ObjectLists): Subject {
   return {
     page: {
       id: "showAi",
-      keys: ["F8"],
+      keys: ["Ctrl+7"],
       name: t("ai.page"),
       short: t("ai.pageShort"),
       icon: editorIcons.ai,

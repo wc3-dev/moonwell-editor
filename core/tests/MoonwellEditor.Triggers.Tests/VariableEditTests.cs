@@ -196,8 +196,46 @@ public sealed class VariableEditTests
         Assert.Equal("Delay", trial.Triggers.Tree.Single(item => item.Id == variable).Name);
 
         Assert.Equal(TriggersError.NameTaken, trial.Refused(edits => edits.SetVariable(variable, Real("pause"))));
-        Assert.All(["1st", "Ends_", "", "A B", "Größe", "Line\n"], name => Assert.Equal(
+        Assert.All(["1st", "Ends_", "", "A B", "Größe", "Line\n", "gg_foo"], name => Assert.Equal(
             TriggersError.BadName, trial.Refused(edits => edits.AddVariable(Real(name), trial.Category))));
+    }
+
+    // As a map from another editor can have it.
+    [InstallFact]
+    public void A_variable_called_like_a_thing_on_the_map_is_the_variable_in_the_script()
+    {
+        var (trial, trigger, variable) = Waiting();
+        var state = trial.Triggers.State;
+        VariableDefinition old = state.Variables.Single();
+        trial.Triggers.State = state with
+        {
+            Variables = [new VariableDefinition { Name = "gg_foo", Type = "real", ArraySize = 1, Id = old.Id, ParentId = old.ParentId, InitialValue = "" }],
+        };
+        trial.Set(trigger, "0/p0", ParameterKind.Variable, "gg_foo");
+
+        Assert.Contains("TriggerSleepAction( udg_gg_foo )", trial.WriteScript().Script);
+
+        // What it has stays, and it can get another name.
+        trial.Edit(edits => edits.SetVariable(variable, new VariableInput("gg_foo", "real", false, 1, "2")));
+        trial.Edit(edits => edits.SetVariable(variable, new VariableInput("Foo", "real", false, 1, "2")));
+        Assert.Equal("Foo", trial.Parameters(trigger)[0].Text);
+    }
+
+    [InstallFact]
+    public void Another_type_stores_the_same_value_its_own_way()
+    {
+        var trial = new Trial();
+        var id = trial.AddVariable("Count", "integer", "5");
+
+        trial.Edit(edits => edits.SetVariable(id, Of("real")));
+        Assert.Equal("5.00", trial.Written().Variables.Single().InitialValue);
+
+        // An edit that changes nothing leaves what the map has, however it is written.
+        var before = trial.Triggers.State;
+        trial.Edit(edits => edits.SetVariable(id, Of("real") with { Initial = "5.00" }));
+        Assert.Same(before, trial.Triggers.State);
+
+        static VariableInput Of(string type) => new("Count", type, false, 1, "5");
     }
 
     [InstallFact]

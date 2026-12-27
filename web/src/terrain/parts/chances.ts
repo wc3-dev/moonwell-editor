@@ -1,4 +1,4 @@
-import type { GroupLine, GroupPosition, RandomGroup } from "../../bridge/index.ts";
+import type { Chance, DropSet, GroupLine, GroupPosition, RandomGroup } from "../../bridge/index.ts";
 
 /** What is left of 100 percent; less than 0 when there is too much. */
 export const percentLeft = (chances: readonly { percent: number }[]): number =>
@@ -10,6 +10,27 @@ export const withAt = <Value>(
   at: number,
   change: Partial<Value>,
 ): Value[] => list.map((each, index) => (index === at ? { ...each, ...change } : each));
+
+/**
+ * Those of some chances whose type is picked: one that the user has just added is nothing for the map yet. A map's own file can have
+ * chances of nothing, and then all of them stay.
+ * @param had What the map has.
+ */
+export const picked = (chances: readonly Chance[], had: readonly Chance[]): Chance[] =>
+  chances.filter(({ id }) => id !== "" || had.some((own) => own.id === ""));
+
+/** The same of sets, without those in which nothing is picked. */
+export function pickedSets(sets: readonly DropSet[], had: readonly DropSet[]): DropSet[] {
+  const own = had.flatMap(({ items }) => items);
+  return sets.flatMap(({ items }) => {
+    const left = picked(items, own);
+    return left.length > 0 || items.length === 0 ? [{ items: left }] : [];
+  });
+}
+
+/** Whether two values that go over the bridge are the same. */
+export const same = (one: unknown, other: unknown): boolean =>
+  JSON.stringify(one) === JSON.stringify(other);
 
 /** A random group with one position and one line, which holds nothing yet. */
 export const newGroup = (number: number, name: string): RandomGroup => ({

@@ -23,11 +23,11 @@ import { keysOf } from "./hotkeys.ts";
 import { shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
-import { Recent } from "./recent.svelte.ts";
+import { isSamePath, Recent } from "./recent.svelte.ts";
 import { Session } from "./session.svelte.ts";
 
 /** The shell's own dialogs. */
-export type Shown = "settings" | "about" | "alpha" | "palette" | "newMap";
+export type Shown = "settings" | "hotkeys" | "about" | "alpha" | "palette" | "newMap";
 
 /**
  * Everything around the subjects' pages: the window, the open map, the game's data, the commands and their keys, and the
@@ -132,7 +132,7 @@ export class EditorShell implements Shell {
 
   /** Whether the user can open a map now. */
   get canOpen(): boolean {
-    return this.#started && this.game.view === "ready" && !this.session.opening;
+    return this.#started && this.game.view === "ready" && !this.session.busy;
   }
 
   /** Asks the core where things stand, and opens the map the program was started with. */
@@ -160,6 +160,26 @@ export class EditorShell implements Shell {
 
   show = (page: string): void => {
     this.#go(this.subjects.find((subject) => subject.page.id === page) ?? this.current);
+  };
+
+  /** Shows the page after the one that shows, or the one before for -1, of those that have something to show. */
+  showNext(by: 1 | -1): void {
+    const all = this.subjects.filter(({ page }) => !page.empty?.());
+    const at = all.findIndex(({ page }) => page === this.current?.page);
+    this.#go(all[(at + by + all.length) % all.length] ?? this.current);
+  }
+
+  /** Leaves only the stage of the page that shows and its toolbar, or brings back what was beside it. */
+  readonly showStageOnly = (): void => {
+    const { page } = this;
+    if (!page) return;
+    const areas = Object.values(folds).filter((area) => page[area] !== undefined);
+    // The console is over the shelf.
+    if (this.console?.open) {
+      this.console.close();
+      if (areas.every((area) => this.areas.isFolded(area))) return;
+    }
+    this.areas.foldAll(areas);
   };
 
   readonly unfold = (area: AreaName): void => {
@@ -263,9 +283,9 @@ export class EditorShell implements Shell {
 
   /** The maps opened last, but for the one that is open and those that are gone. */
   #recentMaps(): MenuItem[] {
-    const open = this.map?.info.path;
+    const open = this.map?.info.path ?? "";
     return (this.recent.maps ?? [])
-      .filter(({ found, path }) => found && path !== open)
+      .filter(({ found, path }) => found && !isSamePath(path, open))
       .slice(0, 6)
       .map(({ path }) => {
         const { name, folder } = placeOf(path);
@@ -283,6 +303,24 @@ export class EditorShell implements Shell {
     return inOrder(this.#here).filter(
       ({ id, ready }) => id !== "commandPalette" && (ready?.() ?? true),
     );
+  }
+
+  /** Every command of the editor by where it counts: on every page, on more than one, or on one. */
+  get commandGroups(): { name: string; commands: Command[] }[] {
+    const pages = (command: Command) =>
+      this.subjects.filter(({ commands }) => commands.some(({ id }) => id === command.id));
+    const all = this.everyCommand.map((command) => ({ command, on: pages(command) }));
+    const group = (name: string, has: (on: Subject[]) => boolean) => ({
+      name,
+      commands: all.filter(({ on }) => has(on)).map(({ command }) => command),
+    });
+    return [
+      group(t("hotkeys.everywhere"), (on) => on.length === 0),
+      group(t("hotkeys.severalPages"), (on) => on.length > 1),
+      ...this.subjects.map((subject) =>
+        group(subject.page.name, (on) => on.length === 1 && on[0] === subject),
+      ),
+    ].filter(({ commands }) => commands.length > 0);
   }
 
   /** Every command of the editor. */

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Palette } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { entryOf } from "../lists/testing.ts";
-import { fakeScreen, footman, regionMark } from "../mapView/testing.ts";
+import { cameraMark, fakeScreen, footman, regionMark } from "../mapView/testing.ts";
 import { remembered } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { commandsOf } from "./commands.ts";
@@ -27,6 +27,8 @@ async function open(given: Given = {}) {
 /** The command of the page that has a key. */
 const commandWith = (key: string) =>
   commandsOf(desk.editor, desk.shell, desk.lists).find(({ keys }) => keys.includes(key));
+const withId = (id: string) =>
+  commandsOf(desk.editor, desk.shell, desk.lists).find((command) => command.id === id);
 const map = () => screen.getByRole("application", { name: "Map" });
 const button = (name: string) => screen.getByRole("button", { name });
 const { contents, inspector, shelf } = areas;
@@ -84,19 +86,21 @@ describe("the gizmo", () => {
       getBoundingClientRect: { value: () => new DOMRect(0, 0, 600, 600) },
     });
     editor.view.move({ x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: Math.PI / 2 });
-    editor.sight.gizmo = true;
-    editor.use("select");
+    editor.use("move");
     flushSync();
     const parts = () => [...document.querySelectorAll("[data-part]")];
     const cursor = () => map().style.cursor;
     expect(parts()).toEqual([]);
     editor.chosen.choose([1]);
     flushSync();
-    expect(parts()).toHaveLength(4);
+    expect(parts()).toHaveLength(3);
     desk.move(200, 100);
     expect(cursor()).toBe("");
     desk.move(360, 300);
     expect(cursor()).toBe("move");
+    editor.use("rotate");
+    flushSync();
+    expect(parts()).toHaveLength(1);
     desk.move(216, 300);
     expect(cursor()).toBe("grab");
     desk.press(216, 300);
@@ -113,39 +117,68 @@ describe("how the user looks at the map", () => {
   };
   const chosenThings = () => [1, 2, 3].map((number) => footman({ number, x: number * 100 }));
 
-  it("has circles around what is chosen, faint ones once the gizmo is shown, which is remembered", async () => {
-    useFolder({});
+  it("has circles around what is chosen, faint ones under a gizmo", async () => {
     const editor = await open({ things: chosenThings() });
     const circles = vi.spyOn(editor.view, "choose");
-    editor.use("select");
     editor.chosen.choose([1, 2]);
     flushSync();
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([false, [[1, 2], false]]);
-    run("Shift+G");
+    run("W");
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([true, [[1, 2], true]]);
-    expect(remembered("showsGizmo")).toBe(true);
-    run("Shift+G");
+    run("Q");
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([false, [[1, 2], false]]);
     expect(document.querySelector("[data-part]")).toBeNull();
   });
 
-  it("goes along what is chosen, one after the other and back", async () => {
-    const editor = await open({ things: chosenThings() });
-    const looks = vi.spyOn(editor.view, "frame");
-    editor.use("select");
-    editor.chosen.choose([1, 2, 3]);
-    flushSync();
-    for (const key of ["`", "`", "`", "`", "Shift+~", "Shift+~"]) run(key);
-    const middles = looks.mock.calls.map(([{ left, right }]) => (left + right) / 2);
-    expect(middles).toEqual([100, 200, 300, 100, 300, 200]);
+  it("switches the camera's bounds", async () => {
+    const { sight } = await open();
+    expect(sight.limited).toBe(true);
+    void withId("limitCamera")?.run();
+    expect(sight.limited).toBe(false);
   });
 
-  it("switches the camera's bounds, the game's angles and the bars", async () => {
-    const { sight } = await open();
-    const bars = () => document.querySelectorAll(".bg-black.inset-x-0").length;
-    expect([sight.ways, bars()]).toEqual([{ limited: true, locked: false }, 0]);
-    for (const key of ["Ctrl+Shift+B", "C", "X"]) run(key);
-    expect([sight.ways, bars()]).toEqual([{ limited: false, locked: true }, 2]);
+  it("has the bars over every view, and stays at the game camera's angles but for a look through a camera", async () => {
+    const cameras = [cameraMark({ distance: 1200, rotation: 0 })];
+    const { chosen, view } = await open({ cameras });
+    const looks = () => {
+      flushSync();
+      const bars = document.querySelectorAll(".bg-black.inset-x-0").length;
+      return [view.camera.distance, view.camera.yaw, bars];
+    };
+    view.move({ ...view.camera, distance: 900, yaw: 1 });
+    void withId("letterbox")?.run();
+    expect(looks()).toEqual([900, 1, 2]);
+    void withId("letterbox")?.run();
+    void withId("lockCamera")?.run();
+    expect(looks()).toEqual([1650, 0, 0]);
+    chosen.mark = { kind: "camera", number: 1 };
+    run("0");
+    expect(looks()).toEqual([1200, expect.closeTo(Math.PI / 2), 2]);
+    view.move({ ...view.camera, x: 700 });
+    expect(looks()).toEqual([1650, 0, 0]);
+    void withId("lockCamera")?.run();
+    expect(looks()).toEqual([1650, 0, 0]);
+    view.move({ ...view.camera, distance: 900, yaw: 1 });
+    expect(looks()).toEqual([900, 1, 0]);
+  });
+
+  it("looks as the game's camera, or through the one chosen between bars, until it moves on", async () => {
+    const { chosen, view } = await open();
+    const bars = () => {
+      flushSync();
+      return document.querySelectorAll(".bg-black.inset-x-0").length;
+    };
+    view.move({ ...view.camera, distance: 900, yaw: 1 });
+    run("0");
+    expect([view.camera.distance, view.camera.yaw, bars()]).toEqual([1650, 0, 0]);
+    chosen.mark = { kind: "camera", number: 1 };
+    view.move({ ...view.camera, x: 700 });
+    run("Numpad0");
+    expect([view.camera.x, bars()]).toEqual([cameraMark().x, 2]);
+    view.move({ ...view.camera, x: 700 });
+    expect(bars()).toBe(0);
+    run("0");
+    expect(bars()).toBe(2);
   });
 });
 
@@ -183,19 +216,21 @@ describe("the keys on the map", () => {
     const { commands } = terrain(desk.shell, desk.lists);
     const ready = commands.filter(({ ready }) => ready?.() ?? true).map(({ id }) => id);
     expect(ready).toEqual([
-      ...["paste", "selectArea", "terrainTools", "placeDoodads", "placeUnits", "regionTools"],
-      ...["cameraTools", "lightTools", "selectAll", "nextGrid", "nextPathing", "navalPathing"],
-      ...["nextTerrain", "doodadLayer", "unitLayer", "regionLayer", "cameraLayer", "waterLayer"],
       ...[
-        "shadowLayer",
-        "lightLayer",
-        "fogLayer",
-        "boundsLayer",
-        "gizmo",
-        "snapCamera",
-        "lockCamera",
+        "paste",
+        "selectAll",
+        "overlap",
+        "moveThings",
+        "rotateThings",
+        "scaleThings",
+        "selectArea",
       ],
-      ...["limitCamera", "letterbox"],
+      ...["terrainTools", "groundTools", "cliffTools", "waterTools", "placeThings"],
+      ...["regionTools", "cameraTools", "lightTools"],
+      ...["nextGrid", "nextPathing", "doodadLayer", "unitLayer"],
+      ...["regionLayer", "cameraLayer", "waterLayer", "shadowLayer", "lightLayer", "fogLayer"],
+      ...["boundsLayer", "filterContents", "frameChosen", "frameMap", "snapCamera", "limitCamera"],
+      ...["lockCamera", "letterbox"],
     ]);
   });
 
@@ -203,94 +238,126 @@ describe("the keys on the map", () => {
     const { chosen, tools, use } = await open();
     use("select");
     chosen.choose([1]);
-    const run = (key: string) => commandWith(key)?.run();
-    for (const key of ["*", "Ctrl+/", "Ctrl+*", "Ctrl+-", "Ctrl++"]) run(key);
+    for (const id of ["quarterLeft", "quarterRight", "mirrorLeftRight", "mirrorUpDown"])
+      void withId(id)?.run();
     await waitFor(() =>
       expect(desk.sent).toEqual([
-        ["turn", { numbers: [1], degrees: -45, together: false }],
         ["arrange", { numbers: [1], how: "left" }],
         ["arrange", { numbers: [1], how: "right" }],
         ["arrange", { numbers: [1], how: "mirrorX" }],
         ["arrange", { numbers: [1], how: "mirrorY" }],
       ]),
     );
-    run("Ctrl+F1");
+    void commandWith("F12")?.run();
     expect(desk.shown).toEqual([["unit", "hfoo"]]);
-    run("Ctrl+P");
+    void withId("placeMore")?.run();
     expect([tools.group, tools.placing.typeId]).toEqual(["place", "hfoo"]);
   });
 
   it("show and hide the parts of the map", async () => {
     const editor = await open();
-    const pressed = (key: string) => {
-      commandWith(key)?.run();
+    const layersWith = (id: string) => {
+      void withId(id)?.run();
       return editor.layers;
     };
-    expect(pressed("W").water).toBe(false);
-    expect(pressed("W").water).toBe(true);
-    expect(pressed("B").bounds).toBe(true);
-    expect(pressed("N").pathing).toBe("naval");
-    expect([...pressed("Ctrl+D").kinds]).toEqual(["unit", "item", "startLocation"]);
-    expect(pressed("Ctrl+U").kinds.size).toBe(0);
+    expect(layersWith("waterLayer").water).toBe(false);
+    expect(layersWith("waterLayer").water).toBe(true);
+    expect(layersWith("boundsLayer").bounds).toBe(true);
+    expect([...layersWith("doodadLayer").kinds]).toEqual(["unit", "item", "startLocation"]);
+    expect(layersWith("unitLayer").kinds.size).toBe(0);
   });
 
-  it("size and shape the brush in hand, and nothing when there is none", async () => {
+  it("show the grid and the pathing as they showed last, and hide them", async () => {
+    const editor = await open();
+    const run = (key: string) => {
+      void commandWith(key)?.run();
+      return [editor.layers.grid, editor.layers.pathing];
+    };
+    expect([run("G"), run("P"), run("G"), run("P")]).toEqual([
+      ["large", "none"],
+      ["large", "ground"],
+      ["none", "ground"],
+      ["none", "none"],
+    ]);
+    editor.layers = { ...editor.layers, grid: "small", pathing: "naval" };
+    expect([run("G"), run("P"), run("G"), run("P")].at(-1)).toEqual(["small", "naval"]);
+  });
+
+  it("size the brush in hand, and nothing when there is none", async () => {
     const editor = await open();
     const { tools } = editor;
-    const ready = () => commandWith("Ctrl+4")?.ready?.();
+    const ready = () => commandWith("[")?.ready?.();
     const run = (key: string) => commandWith(key)?.run();
-    editor.place("unit");
+    editor.use("place");
     expect(ready()).toBe(false);
     editor.use("ground");
     expect(ready()).toBe(true);
-    run("Ctrl+4");
-    run("Ctrl+]");
-    editor.place("doodad");
+    tools.size = 7;
+    for (const key of ["]", "]", "["]) run(key);
+    editor.use("place");
+    tools.placeKind("doodad");
     expect(ready()).toBe(true);
-    run("Ctrl+2");
-    expect([tools.size, tools.shape, tools.spread]).toEqual([
-      5,
-      "square",
-      { size: 2, shape: "circle" },
-    ]);
+    for (const key of ["[", "]"]) run(key);
+    expect([tools.size, tools.spread]).toEqual([7, { size: 2, shape: "circle" }]);
   });
 
   it("take the tools, and place what was chosen last of the same kind", async () => {
     const editor = await open();
-    const { commands } = terrain(desk.shell, desk.lists);
-    expect(commands.find(({ id }) => id === "placeUnits")?.keys).toEqual(["U"]);
     const { tools } = editor;
-    editor.place("unit");
+    const taken = (key: string) => {
+      void commandWith(key)?.run();
+      return tools.group;
+    };
+    expect([..."QWERT1234567"].map(taken)).toEqual([
+      ...["select", "move", "rotate", "scale", "selectArea"],
+      ...["ground", "cliffs", "water", "place", "regions", "cameras", "light"],
+    ]);
+    // The brush that was in hand last.
+    expect(taken("B")).toBe("water");
+    editor.use("place");
     tools.placeType("hfoo");
     editor.use("cameras");
-    editor.place("unit");
+    void commandWith("4")?.run();
     expect([tools.group, tools.placing.typeId]).toEqual(["place", "hfoo"]);
-    editor.place("doodad");
+    editor.use("place");
+    tools.placeKind("doodad");
     expect(tools.placing).toMatchObject({ kind: "doodad", typeId: "" });
   });
 });
 
 describe("the right button", () => {
-  const press = async (to: number) => {
-    const at = (clientX: number) => ({ button: 2, clientX, clientY: 0 });
+  const press = async (ctrlKey: boolean) => {
+    const at = { button: 2, clientX: 0, clientY: 0 };
     const canvas = map().firstElementChild as Element;
-    await fireEvent(canvas, new MouseEvent("pointerdown", { bubbles: true, ...at(0) }));
-    await fireEvent(canvas, new MouseEvent("pointerup", { bubbles: true, ...at(to) }));
-    await fireEvent.contextMenu(canvas, at(to));
+    await fireEvent(canvas, new MouseEvent("pointerdown", { bubbles: true, ctrlKey, ...at }));
+    await fireEvent(canvas, new MouseEvent("pointerup", { bubbles: true, ...at }));
+    await fireEvent.contextMenu(canvas, at);
     return screen.queryByRole("menu") !== null;
   };
 
-  it("opens the menu of a click, and of a drag only while the middle one moves the view", async () => {
+  it("opens the menu with Ctrl only, also when that is let go first", async () => {
     const editor = await open();
     editor.use("select");
-    expect(await press(80)).toBe(true);
+    expect(await press(false)).toBe(false);
+    expect(await press(true)).toBe(true);
     await fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
-    useFolder({ settings: '{"terrain.cameraControls": "touchpad"}' });
-    const { camera } = editor.view;
-    expect(await press(80)).toBe(false);
-    expect(await press(2)).toBe(true);
-    expect(editor.view.camera).toBe(camera);
+    expect(await press(false)).toBe(false);
+    // The keyboard's key for a menu.
+    await fireEvent.contextMenu(map().firstElementChild as Element, { button: 0 });
+    expect(screen.queryByRole("menu")).not.toBeNull();
+  });
+
+  it("sets how fast the camera flies with the wheel, which is remembered", async () => {
+    useFolder({});
+    const editor = await open();
+    const canvas = map().firstElementChild as HTMLElement;
+    const at = { button: 2, buttons: 2, bubbles: true };
+    await fireEvent(canvas, new MouseEvent("pointerdown", at));
+    await fireEvent.wheel(canvas, { deltaY: -100 });
+    await fireEvent(canvas, new MouseEvent("pointerup", at));
+    expect([editor.sight.flySpeed, remembered("flySpeed")]).toEqual([2400, 2400]);
+    expect(desk.said).toEqual(["The camera flies at 120%"]);
   });
 });
 

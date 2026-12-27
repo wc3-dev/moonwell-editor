@@ -91,6 +91,47 @@ describe("texts typed", () => {
   });
 });
 
+describe("a text typed while the one before is on its way", () => {
+  /** What was sent of the title. */
+  const titles = () => sent.map(([value]) => value?.value);
+  const type = async (value: string) => {
+    drafts.type(title, value);
+    await vi.advanceTimersByTimeAsync(400);
+  };
+  beforeEach(async () => {
+    await type("B");
+    await type("C");
+    expect(titles()).toEqual(["B", "C"]);
+  });
+
+  it("goes again as the one before did, when both were refused", async () => {
+    await answer("No");
+    await answer("No");
+    await type("B");
+    expect(titles()).toEqual(["B", "C", "B"]);
+    await answer("No");
+    // What the object has still is nothing to send.
+    await type("Old");
+    expect(titles()).toHaveLength(3);
+  });
+
+  it("is what the object has when only the one before was refused", async () => {
+    await answer("No");
+    await answer(null);
+    await type("C");
+    expect(titles()).toHaveLength(2);
+    await type("Old");
+    expect(titles()).toEqual(["B", "C", "Old"]);
+  });
+
+  it("leaves the object with the one before when it is refused itself", async () => {
+    await answer(null);
+    await answer("No");
+    await type("B");
+    expect(titles()).toHaveLength(2);
+  });
+});
+
 describe("closing", () => {
   it("sends what waits, and waits for the answer", async () => {
     drafts.type(title, "New");

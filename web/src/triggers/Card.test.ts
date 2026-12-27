@@ -40,7 +40,7 @@ describe("the menu", () => {
     const box = await within(cardNamed("Start")).findByRole("textbox", { name: "Comment" });
     await waitFor(() => expect(document.activeElement).toBe(box));
     await fireEvent.input(box, { target: { value: "Starts" } });
-    await fireEvent.change(box);
+    await fireEvent.blur(box);
     const options = { description: "Starts" };
     await waitFor(() => expect(map.asked("setOptions")).toEqual([{ id: 2, options }]));
   });

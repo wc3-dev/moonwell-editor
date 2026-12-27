@@ -12,6 +12,7 @@ export function scripts(editor: ScriptEditor): Subject {
   return {
     page: {
       id: pageId,
+      keys: ["Ctrl+5"],
       name: t("scripts.page"),
       short: t("scripts.pageShort"),
       icon: editorIcons.scripts,

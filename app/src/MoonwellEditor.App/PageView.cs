@@ -34,7 +34,11 @@ internal sealed class PageView : Control
     private readonly string _address;
     private readonly List<long> _ends = [];
     private WebView2? _web;
+    private SharedFiles? _files;
     private TaskCompletionSource? _hanging;
+
+    // Counts the pages begun. One that is still on its way when it goes up is not wanted any more.
+    private int _begun;
     private double _zoom = 1;
 
     /// <summary>Makes the view; it is empty before <see cref="Start"/>.</summary>
@@ -86,7 +90,7 @@ internal sealed class PageView : Control
     /// <summary>The WebView2 that shows the page, for the tests; null before <see cref="Start"/> and while it is made again.</summary>
     internal CoreWebView2? Browser => _web?.CoreWebView2;
 
-    /// <summary>Loads the page.</summary>
+    /// <summary>Loads the page. It gives up without a word when the page is dropped or loaded again meanwhile.</summary>
     /// <exception cref="FileNotFoundException">The page is not there.</exception>
     /// <exception cref="WebView2RuntimeNotFoundException">The computer has no WebView2.</exception>
     public async Task Start()
@@ -96,7 +100,22 @@ internal sealed class PageView : Control
             throw new FileNotFoundException(Texts.NoPage(_source.Folder));
         }
 
-        var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _source.BrowserData);
+        var begun = ++_begun;
+        CoreWebView2Environment environment;
+        try
+        {
+            environment = await CoreWebView2Environment.CreateAsync(userDataFolder: _source.BrowserData);
+        }
+        catch (Exception) when (begun != _begun)
+        {
+            return;
+        }
+
+        if (begun != _begun)
+        {
+            return;
+        }
+
         var web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = BackColor, ZoomFactor = _zoom };
         _cover.Visible = true;
         Controls.Add(web);
@@ -104,7 +123,21 @@ internal sealed class PageView : Control
         // The control that has the keyboard whenever the window is in front. WinForms would give it to this view, which does
         // nothing with it.
         web.Select();
-        await web.EnsureCoreWebView2Async(environment);
+        try
+        {
+            await web.EnsureCoreWebView2Async(environment);
+        }
+        catch (Exception) when (begun != _begun)
+        {
+            return;
+        }
+
+        if (begun != _begun)
+        {
+            web.Dispose();
+            return;
+        }
+
         _web = web;
         SetScheme();
         SetUp(web.CoreWebView2, environment);
@@ -182,6 +215,19 @@ internal sealed class PageView : Control
         }
     }
 
+    // The window closes: this comes before the WebView2 goes, which stops a page that is on its way.
+    /// <inheritdoc/>
+    protected override void OnHandleDestroyed(EventArgs e)
+    {
+        if (!RecreatingHandle)
+        {
+            _begun++;
+            _files?.Stop();
+        }
+
+        base.OnHandleDestroyed(e);
+    }
+
     /// <inheritdoc/>
     protected override void OnBackColorChanged(EventArgs e)
     {
@@ -205,7 +251,8 @@ internal sealed class PageView : Control
     {
         SetRules(core.Settings);
         KeepWithin(core);
-        Hear(core, new SharedFiles(core, environment, address => _find(new Uri(new Uri(FilesAddress), address))));
+        _files = new SharedFiles(core, environment.CreateSharedBuffer, address => _find(new Uri(new Uri(FilesAddress), address)));
+        Hear(core, _files);
         var web = _web;
         core.NavigationCompleted += (_, e) => OnLoaded(web, e.IsSuccess);
         core.DocumentTitleChanged += (_, _) => Titled?.Invoke(core.DocumentTitle);
@@ -329,6 +376,9 @@ internal sealed class PageView : Control
     private void Drop()
     {
         Loaded = false;
+        _begun++;
+        _files?.Stop();
+        _files = null;
         _cover.Visible = true;
         _hanging?.TrySetResult();
         _hanging = null;

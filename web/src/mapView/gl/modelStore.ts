@@ -7,7 +7,7 @@ import { particleCorners, slotFloats } from "./particles.ts";
 import { attributes } from "./posed.ts";
 import { floatTexture } from "./program.ts";
 import { loadTexture } from "./textureFile.ts";
-import { isClear, makeTexture } from "./textures.ts";
+import { dropTexture, isClear, makeTexture } from "./textures.ts";
 
 /** A geoset on the card: its vertices, and the triangles between them. */
 export type GeosetBuffers = { vao: WebGLVertexArrayObject; triangles: WebGLBuffer };
@@ -123,6 +123,7 @@ export class ModelStore {
       return made;
     };
     for (const path of paths) {
+      if (this.stopped) return null;
       const made = await loadTexture(this.files, path, make, () => this.files.sharper());
       if (made) return made;
     }
@@ -221,6 +222,6 @@ export class ModelStore {
     for (const buffer of this.buffers) gl.deleteBuffer(buffer);
     for (const texture of this.frames) gl.deleteTexture(texture);
     for (const made of this.textures.values())
-      void made.then((texture) => gl.deleteTexture(texture));
+      void made.then((texture) => dropTexture(gl, texture));
   }
 }

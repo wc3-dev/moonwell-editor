@@ -38,6 +38,8 @@ export type Batch = {
   classic: boolean;
   /** What the copies are, for the view's layers; null for the terrain's own, cliffs and shore. */
   kind: ThingKind | null;
+  /** Whether the user has hidden its things, which only the map's picture shows then. */
+  hidden?: boolean;
   instances: Float32Array;
   count: number;
   /** The placed things the copies are, in their order; none for the terrain's own. */
@@ -252,11 +254,16 @@ export function helperOf(thing: PlacedThing): PlacedThing {
   return helper;
 }
 
-/** The placed things grouped by what one batch can draw, in order. */
-export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing[]> {
+const none: ReadonlySet<number> = new Set();
+
+/** The placed things grouped by what one batch can draw, in order; those that are hidden by themselves. */
+export function byModel(
+  things: readonly PlacedThing[],
+  hidden: ReadonlySet<number> = none,
+): Map<string, PlacedThing[]> {
   const groups = new Map<string, PlacedThing[]>();
   for (const thing of things) {
-    const key = keyOf(thing);
+    const key = hidden.has(thing.number) ? `${keyOf(thing)}|hidden` : keyOf(thing);
     const group = groups.get(key);
     if (group) group.push(thing);
     else groups.set(key, [thing]);
@@ -267,14 +274,19 @@ export function byModel(things: readonly PlacedThing[]): Map<string, PlacedThing
 /**
  * The placed things, a batch per kind, model, texture and pose.
  * @param old Those there were before: one stays while all of its things do.
+ * @param hidden The numbers of the things that do not show.
  */
-export function thingBatches(things: readonly PlacedThing[], old: readonly Batch[] = []): Batch[] {
+export function thingBatches(
+  things: readonly PlacedThing[],
+  old: readonly Batch[] = [],
+  hidden: ReadonlySet<number> = none,
+): Batch[] {
   const before = byKey(old);
   const lay = (floats: Float32Array, at: number, thing: PlacedThing) => {
     const { tint, player, number } = thing;
     write(floats, at, instanceMatrix(thing), tint, teamColor(player), number);
   };
-  return [...byModel(things)].map(([key, group]) => {
+  return [...byModel(things, hidden)].map(([key, group]) => {
     const had = before.get(key);
     if (had && sameList(had.things, group)) return had;
     const instances = laid(group, had?.things ?? [], had?.instances, lay);
@@ -286,6 +298,7 @@ export function thingBatches(things: readonly PlacedThing[], old: readonly Batch
       pose: group[0] ? poseOf(group[0]) : [],
       classic: false,
       kind: group[0]?.kind ?? null,
+      hidden: hidden.has(group[0]?.number ?? 0),
       instances,
       count: group.length,
       things: group,

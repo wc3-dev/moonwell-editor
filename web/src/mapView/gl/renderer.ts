@@ -407,7 +407,7 @@ export class MapRenderer {
 
   /**
    * The whole map from straight above, `size` by `size` pixels, north up and letterboxed in black: ground, cliffs,
-   * water, doodads and destructables, whatever the layers show, but nothing that World Editor alone would. It is noon on it,
+   * water, doodads and destructables, whatever the layers show or the user hides, but nothing that World Editor alone would. It is noon on it,
    * whatever hour the view shows. It draws what has loaded so far, and casts no shadows.
    */
   async picture(size: number): Promise<ImageData> {
@@ -500,7 +500,8 @@ export class MapRenderer {
     return this.shown.layers.water && this.water.wet;
   }
 
-  private readonly shows = ({ kind }: Batch): boolean => !kind || this.shown.layers.kinds.has(kind);
+  private readonly shows = ({ kind, hidden }: Batch): boolean =>
+    !kind || (!hidden && this.shown.layers.kinds.has(kind));
 
   // More of the models on the map is there. How large a circle is can go by the one it is around.
   private readonly arrived = (): void => {
@@ -511,7 +512,7 @@ export class MapRenderer {
   // Puts boxes over those of some things that show nothing: their model is missing or draws nothing.
   private help(helpers: ModelLayer, things: ModelLayer): void {
     const bare = bareOf(things).map(helperOf);
-    helpers.replace(thingBatches(bare, helpers.batches));
+    helpers.replace(thingBatches(bare, helpers.batches, this.shown.hidden));
     void helpers.load([0, 0]);
   }
 
@@ -543,24 +544,29 @@ export class MapRenderer {
   }
 
   private takeThings(): void {
-    const things = [...this.shown.things.values()];
-    this.things.replace(thingBatches(things, this.things.batches));
+    const { things, hidden } = this.shown;
+    this.things.replace(thingBatches([...things.values()], this.things.batches, hidden));
     this.help(this.helpers, this.things);
     this.layDecals();
   }
 
   private layDecals(): void {
-    this.paving.lay(pavingOf([...this.shown.things.values()]));
+    const { things, hidden } = this.shown;
+    this.paving.lay(pavingOf([...things.values()].filter(({ number }) => !hidden.has(number))));
     this.layShadows();
   }
 
-  // The shadows of the kinds that show; a thing that shows nothing has none (seen in 3.0.1).
+  // The shadows of the things that show; one whose model shows nothing has none (seen in 3.0.1).
   private layShadows(): void {
     if (!this.unitShadows) return;
-    const { things, layers } = this.shown;
+    const { things, hidden, layers } = this.shown;
     const bare = new Set(bareOf(this.things));
     const shown = [...things.values()].filter(
-      (thing) => thing.shadow && layers.kinds.has(thing.kind) && !bare.has(thing),
+      (thing) =>
+        thing.shadow &&
+        layers.kinds.has(thing.kind) &&
+        !hidden.has(thing.number) &&
+        !bare.has(thing),
     );
     this.unitShadows.lay(shadowsOf(shown));
     this.waterShadows?.lay(shadowsOf(shown.filter(({ shadow }) => shadow?.onWater)));

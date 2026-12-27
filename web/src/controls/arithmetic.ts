@@ -10,6 +10,16 @@ export function calculate(text: string, current: number): number | null {
   return new Calculation(whole.replace(/[x×]/g, "*").replaceAll(",", ".")).result();
 }
 
+/**
+ * A plain number with a comma for its point, with the point, and any other text as it is. So is a number whose comma can be the one
+ * after its thousands, such as `1,500`.
+ */
+export function pointed(text: string): string {
+  const typed = text.trim();
+  const isDecimal = /^[-+]?\d*,\d+$/.test(typed) && !/^[-+]?[1-9]\d{0,2},\d{3}$/.test(typed);
+  return isDecimal ? typed.replace(",", ".") : text;
+}
+
 const isNumber = (text: string) => /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text);
 
 /** Reads a calculation from left to right: sums of products of signed numbers and brackets. NaN for what is none. */

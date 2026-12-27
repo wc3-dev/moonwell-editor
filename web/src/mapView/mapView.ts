@@ -1,4 +1,4 @@
-import { type vec3, vec4 } from "gl-matrix";
+import { vec3, vec4 } from "gl-matrix";
 import type {
   CameraMark,
   MapRect,
@@ -11,7 +11,9 @@ import type {
   Use,
 } from "../bridge/index.ts";
 import {
+  anchored,
   eye,
+  eyeKeptIn,
   framed,
   groundSeen,
   keptIn,
@@ -57,6 +59,10 @@ export type Host = {
   changed(): void;
   /** Whether the user moves the camera as with a touchpad (steering.ts). */
   touchpad(): boolean;
+  /** How fast the camera flies, in the map's units a second. */
+  flySpeed(): number;
+  /** The user wants it to fly this fast. */
+  setFlySpeed(speed: number): void;
 };
 
 /** What is at a point of the view, each null when there is none. */
@@ -74,14 +80,6 @@ export type At = { clientX: number; clientY: number };
 
 /** What draws: the graphics card, the processor in its place (slow), or nothing in a browser without WebGL2. */
 export type Graphics = "card" | "software" | "none";
-
-/** How the camera may move. */
-export type CameraWays = {
-  /** No further than a bit outside the map's camera bounds. */
-  limited: boolean;
-  /** Only over the map, with the game's distance and angles. */
-  locked: boolean;
-};
 
 /** The game's own camera looks down 56 degrees from 1650 away (angle of attack 304). */
 const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180 };
@@ -101,6 +99,16 @@ const cameraReach = 96;
 const loadingPace = 150;
 /** From how near one thing is looked at. */
 const near = 900;
+/** How far over the ground the camera flies at least: from there none of the ground before it is too near to be drawn. */
+const overGround = 64;
+/** How high over the ground it flies at most. */
+const highest = 20_000;
+/** How far away the ground in the middle of the view is at most for the camera to go by it. */
+const anchorReach = 10_000;
+/** From how far it looks at a point in the air, at least and at most. */
+const [airNearest, airFurthest] = [1000, 4000];
+/** How far down it looks at what it is moved over after a flight, if it looked at the horizon. */
+const lookDown = 0.6;
 
 /**
  * The map as it is drawn, on a canvas of its own. It has the only copy of the scene the page keeps, and draws from that
@@ -117,6 +125,7 @@ export class MapView {
   /** What there is besides a map as it is opened. */
   readonly #empty = {
     lights: null,
+    hidden: new Set<number>(),
     chosen: [],
     faint: false,
     marked: [],
@@ -125,7 +134,10 @@ export class MapView {
     outlines: [],
   } satisfies Partial<Shown>;
   #camera: View = { x: 0, y: 0, z: 0, ...game };
-  #ways: CameraWays = { limited: true, locked: false };
+  /** Whether the camera looks at a point in the air: it has flown, and there is no ground near by in the middle of the view. */
+  #aloft = false;
+  #limited = true;
+  #locked = false;
   #map = "";
   #frame = 0;
   /** When the last frame was drawn, and whether the user waits for the next. */
@@ -200,10 +212,13 @@ export class MapView {
       this.#take({ ground: "all", cliffs: true, things: true, marks: true, pathing: true });
       this.#renderer?.update("lights");
     } else {
+      // What it asked for before may be of no use now, as another mode's textures are.
+      this.#asked.clear();
       this.#gl ??= new GlHost(this.canvas, this.#build);
       this.#gl.make();
     }
-    this.move(this.#camera);
+    if (kept) this.look(this.#camera);
+    else this.move(this.#camera);
   }
 
   /** Gets ready for a map in a graphics mode while the core has yet to say what there is of it. */
@@ -211,7 +226,8 @@ export class MapView {
     this.#gl ??= new GlHost(this.canvas, this.#build);
     const { gl } = this.#gl;
     if (!gl) return;
-    startPrograms(gl, mode !== "sd");
+    // A context that is lost takes nothing: what is made once it is back has shaders made too.
+    if (!gl.isContextLost()) startPrograms(gl, mode !== "sd");
     startReaders();
   }
 
@@ -235,6 +251,13 @@ export class MapView {
   setThings(things: readonly PlacedThing[]): void {
     if (!this.#shown) return;
     this.#shown.things = byNumber(things);
+    this.#take({ ground: null, cliffs: false, things: true, marks: false, pathing: false });
+  }
+
+  /** Has the things with these numbers not show, nor the mouse find them; all others do. */
+  hide(numbers: ReadonlySet<number>): void {
+    if (!this.#shown || (numbers.size === 0 && this.#shown.hidden.size === 0)) return;
+    this.#shown.hidden = numbers;
     this.#take({ ground: null, cliffs: false, things: true, marks: false, pathing: false });
   }
 
@@ -330,13 +353,62 @@ export class MapView {
     return this.#camera;
   }
 
+  /** Whether it looks at a point in the air, and not at the ground. */
+  get aloft(): boolean {
+    return this.#aloft;
+  }
+
   /**
-   * Moves the camera, as its ways let it. It looks at the ground, whatever height it is asked to look at.
+   * Moves the camera, as far as it may go, and while it is locked at the game camera's distance and angles. It looks at the
+   * ground, whatever height it is asked to look at.
    */
   move(to: View): void {
+    this.look(this.#locked ? { ...to, ...game } : to);
+  }
+
+  /** The same for one look from elsewhere, such as through a camera of the map: a lock counts again with the next move. */
+  look(to: View): void {
     const terrain = this.#shown?.terrain;
-    const kept = this.#kept(this.#ways.locked ? { ...to, ...game } : to);
-    this.#camera = terrain ? { ...kept, z: groundAt(terrain, kept.x, kept.y) } : kept;
+    const kept = this.#kept(to);
+    this.#aloft = false;
+    this.#goTo(terrain ? { ...kept, z: groundAt(terrain, kept.x, kept.y) } : kept);
+  }
+
+  /**
+   * Moves the camera, whatever it looks at then, but over the ground. The next move goes by the ground in the middle of the view,
+   * and where there is none by a point in the air.
+   */
+  fly(to: View): void {
+    const terrain = this.#shown?.terrain;
+    if (!terrain) return;
+    const { bounds } = this;
+    const flown = bounds ? eyeKeptIn(to, this.#camera, bounds) : to;
+    const [x = 0, y = 0, z = 0] = eye(flown);
+    const ground = groundAt(terrain, x, y);
+    const height = Math.min(Math.max(z, ground + overGround), ground + highest);
+    const over = { ...flown, z: flown.z + height - z };
+    const forward = vec3.subtract(vec3.create(), [over.x, over.y, over.z], eye(over));
+    const point = groundPoint(terrain, eye(over), vec3.normalize(forward, forward));
+    const hit = point && anchored(over, point);
+    // Where a pan would not let it look, it does not hold on to the ground either.
+    this.#aloft = !hit || hit.distance > anchorReach || this.#kept(hit) !== hit;
+    if (hit && !this.#aloft) this.#goTo(hit);
+    else {
+      const distance = Math.min(Math.max(over.distance, airNearest), airFurthest);
+      const from = eye(over);
+      const [ahead = 0, aside = 0, up = 0] = forward;
+      this.#goTo({
+        ...over,
+        x: (from[0] ?? 0) + ahead * distance,
+        y: (from[1] ?? 0) + aside * distance,
+        z: (from[2] ?? 0) + up * distance,
+        distance,
+      });
+    }
+  }
+
+  #goTo(view: View): void {
+    this.#camera = view;
     this.#urgent = true;
     this.#host.moved();
     this.#redraw();
@@ -348,32 +420,75 @@ export class MapView {
   }
 
   /**
-   * How the camera may move. It goes no further than a bit outside the map's camera bounds, until that is switched off
+   * Whether the camera goes no further than a bit outside the map's camera bounds, as it does until that is switched off
    * (mdlsvensson, 2026-12-25).
    */
-  set ways(ways: CameraWays) {
-    this.#ways = ways;
-    this.move(this.#camera);
+  set limited(limited: boolean) {
+    this.#limited = limited;
+    this.look(this.#camera);
+  }
+
+  /** Whether the camera stays at the game camera's distance and angles, and only goes over the ground. */
+  get locked(): boolean {
+    return this.#locked;
+  }
+
+  set locked(locked: boolean) {
+    this.#locked = locked;
+    if (locked) this.move(this.#camera);
   }
 
   /** Moves the camera over a rectangle of the map, far enough away to see all of it, but no nearer than it needs to be. */
   frame(rect: MapRect): void {
+    const { pitch } = this.#camera;
+    // From the horizon, or from below, it would not see what lies on the ground.
+    const from = this.#aloft ? { ...this.#camera, pitch: Math.max(pitch, lookDown) } : this.#camera;
     // Where the camera can look, with as much around it as shows what lies further out.
-    const { x, y } = this.#kept(framed(this.#camera, rect));
+    const { x, y } = this.#kept(framed(from, rect));
     const across = Math.max(x - rect.left, rect.right - x);
     const up = Math.max(y - rect.bottom, rect.top - y);
     const around = { left: x - across, bottom: y - up, right: x + across, top: y + up };
-    const to = framed(this.#camera, around);
-    this.move({ ...to, distance: Math.max(to.distance, Math.min(this.#camera.distance, near)) });
+    const to = framed(from, around);
+    this.move({ ...to, distance: Math.max(to.distance, Math.min(from.distance, near)) });
   }
 
-  /** A view of the map as the camera may have it. Its edges are the bounds of a map whose info file has none, or none with room. */
+  /** Moves the camera so far from the map that all of it shows. */
+  frameMap(): void {
+    if (this.edges) this.move(framed(this.#camera, this.edges));
+  }
+
+  /** A view of the map as the camera may have it: itself when it may. */
   #kept(view: View): View {
-    if (!this.#ways.limited) return view;
+    const { bounds } = this;
+    const kept = bounds ? keptIn(view, bounds) : view;
+    return kept.x === view.x && kept.y === view.y ? view : kept;
+  }
+
+  /**
+   * What the camera is kept in; null for nothing. The map's edges are the bounds of one whose info file has none, or none with
+   * room.
+   */
+  get bounds(): MapRect | null {
+    if (!this.#limited) return null;
     const camera = this.#shown?.scene.bounds?.camera;
     const hasRoom = camera && camera.left < camera.right && camera.bottom < camera.top;
-    const bounds = hasRoom ? camera : this.edges;
-    return bounds ? keptIn(view, bounds) : view;
+    return hasRoom ? camera : this.edges;
+  }
+
+  /** The middle of the things chosen, which the camera turns round; null while there are none. */
+  get pivot(): [x: number, y: number, z: number] | null {
+    const shown = this.#shown;
+    const middles = (shown?.chosen ?? []).flatMap((number) => {
+      const thing = shown?.things.get(number);
+      return thing ? [this.middleOf(thing)] : [];
+    });
+    if (middles.length === 0) return null;
+    const middle = (axis: 0 | 1 | 2) => {
+      const all = middles.map((each) => each[axis]);
+      const least = all.reduce((a, b) => Math.min(a, b), Infinity);
+      return (least + all.reduce((a, b) => Math.max(a, b), -Infinity)) / 2;
+    };
+    return [middle(0), middle(1), middle(2)];
   }
 
   /** How many of the map's units a pixel of the page is at a point of the map, else where the camera looks; none behind it. */
@@ -388,6 +503,14 @@ export class MapView {
 
   get touchpad(): boolean {
     return this.#host.touchpad();
+  }
+
+  get flySpeed(): number {
+    return this.#host.flySpeed();
+  }
+
+  set flySpeed(speed: number) {
+    this.#host.setFlySpeed(speed);
   }
 
   /** What is at a point of the page; null while nothing is drawn. */
@@ -466,11 +589,14 @@ export class MapView {
 
   /** The points of the ground at the view's corners, from the top left round. */
   get seen(): [number, number][] {
-    return groundSeen(this.#camera, this.canvas.width, this.canvas.height);
+    const { width, height } = this.canvas;
+    const [x, y] = this.eye;
+    return groundSeen(this.#camera, width, height, this.#aloft ? this.groundAt(x, y) : undefined);
   }
 
-  /** The whole map from above, `size` by `size` pixels (see `onPicture`); null while nothing is drawn. */
+  /** The whole map from above, `size` by `size` pixels (see `onPicture`); null while nothing is drawn, and for no pixels. */
   async picture(size: number): Promise<ImageData | null> {
+    if (size < 1) return null;
     return this.#renderer?.picture(size) ?? null;
   }
 

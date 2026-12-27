@@ -2,7 +2,7 @@ export type { View } from "./camera.ts";
 export { fromPicture, onPicture } from "./gl/picture.ts";
 export { allLayers, type GridSize, type Layers, type PathingView } from "./layers.ts";
 export type { ShownModel } from "./lone.ts";
-export { type At, type CameraWays, type Graphics, MapView, type Under } from "./mapView.ts";
+export { type At, type Graphics, MapView, type Under } from "./mapView.ts";
 export { ModelPictures } from "./modelPictures.ts";
 export { colorBehind, type ModelHost, type ModelState, ModelView } from "./modelView.ts";
 export { cameraAt, regionAt } from "./picking.ts";

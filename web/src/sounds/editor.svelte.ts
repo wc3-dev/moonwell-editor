@@ -69,6 +69,9 @@ export class SoundEditor {
     () => new Set(this.all?.map(({ path }) => plainOf(path))),
   );
 
+  /** Whether the user asked for the filter of the contents, until it has the cursor. */
+  asksFilter = $state(false);
+
   constructor(shell: Shell) {
     this.#shell = shell;
     this.files = new SoundFiles(shell, this);
@@ -164,14 +167,16 @@ export class SoundEditor {
 
   /** Makes a sound or music of each file chosen, and chooses the new ones. */
   readonly use = async (music: boolean): Promise<void> => {
-    const { paths } = this;
+    const { here, paths } = this;
     if (paths.length === 0 || !this.editable) return;
     const adding = messages.add({ paths, music });
     if (!(await this.#edit(adding))) return;
     const numbers = await adding;
-    this.here.filter = "";
+    // Another map may have been opened meanwhile, whose sounds have the same numbers.
+    if (here !== this.here) return;
+    here.filter = "";
     this.#choose(numbers);
-    this.here.last = numbers.at(-1) ?? null;
+    here.last = numbers.at(-1) ?? null;
     if (numbers.length === 1) this.#visit(numbers[0] ?? 0);
   };
 
@@ -199,9 +204,12 @@ export class SoundEditor {
    * kind will do: the game goes by what is in a file.
    */
   readonly replace = async (): Promise<void> => {
+    const { here } = this;
     const [path] = this.paths;
     if (path === undefined || !this.canReplace) return;
     const place = (await this.files.now(path))?.path ?? path;
+    // The file was chosen in this map alone.
+    if (here !== this.here) return;
     if (await this.#shell.importer?.replace(place, soundRules.extensions))
       this.playing.player.stop();
   };
@@ -215,6 +223,12 @@ export class SoundEditor {
   readonly reset = async (): Promise<void> => {
     const numbers = this.sounds.filter(({ changed }) => changed).map(({ number }) => number);
     if (numbers.length > 0) await this.#edit(messages.reset({ numbers }));
+  };
+
+  /** Has the user type what the contents are filtered by, and brings them back when they are folded away. */
+  readonly filterContents = (): void => {
+    this.#shell.unfold("contents");
+    this.asksFilter = true;
   };
 
   /** Has the user type another name for the sound chosen, in the contents. */
@@ -242,6 +256,8 @@ export class SoundEditor {
     if (sounds.length === 0 || !this.editable) return;
     try {
       const uses = await this.#shell.usedBy?.find(sounds.map(({ scriptName }) => scriptName));
+      // The numbers are of other sounds in another map.
+      if (here !== this.here) return;
       if (uses && uses.users.length > 0) here.deleting = { sounds, uses };
       else await this.delete(sounds);
     } catch (error) {
