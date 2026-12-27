@@ -128,6 +128,30 @@ public sealed class ThingEditsTests
     }
 
     [InstallFact]
+    public void Things_are_duplicated_with_their_values_as_one_edit_but_for_start_locations()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var (x, y) = map.OpenGround();
+        var (unit, tree) = (map.Place(ThingKind.Unit, "hfoo", x, y), map.Place(ThingKind.Destructable, "LTlt", x + 256, y));
+        map.Do(edit => ThingEdits.Turn(edit, new TurnArgs([unit], 30, false)));
+        map.Do(edit => ThingEdits.Own(edit, new OwnArgs([unit], 2)));
+        var start = map.State.Things.All.First(thing => thing.Value.IsStart()).Key;
+        var count = map.State.Things.All.Count;
+
+        var copies = map.Do(edit => ThingEdits.Duplicate(edit, new DuplicateArgs([unit, start, tree], 0, 256, 32, Overlap: true)));
+
+        Assert.Equal(2, copies.Count);
+        Assert.Equal((x, y + 256), map.PlaceOf(copies[0]));
+        Assert.Equal((x + 256, y + 256), map.PlaceOf(copies[1]));
+        Assert.Equal((map.FacingOf(unit), 2), (map.FacingOf(copies[0]), map.Terrain.Properties(copies[0]).Owner));
+        Assert.Equal((false, true), (map.Terrain.Properties(tree).FixedHeight, map.Terrain.Properties(copies[1]).FixedHeight));
+        Assert.Equal(map.State.Things.All.Count, map.State.Things.All.Values.Select(thing => (thing is DoodadData, thing.CreationNumber)).Distinct().Count());
+        Assert.True(map.Map.Undo());
+        Assert.Equal(count, map.State.Things.All.Count);
+        Assert.Empty(map.Do(edit => ThingEdits.Duplicate(edit, new DuplicateArgs([start]))));
+    }
+
+    [InstallFact]
     public void What_floats_is_lifted_from_the_water()
     {
         using var made = new MadeMap();

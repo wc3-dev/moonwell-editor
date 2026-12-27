@@ -127,6 +127,7 @@ export type Bridge = {
       clip: { args: ViewArgs; answer: ClipView | null };
       convertedTileset: { args: TilesetArgs; answer: TilesetPlan };
       copy: { args: CopyThingsArgs; answer: null };
+      duplicate: { args: DuplicateArgs; answer: number[] };
       keepMinimap: { args: SetMinimapArgs; answer: null };
       lift: { args: LiftArgs; answer: null };
       lights: { args: HourArgs; answer: SceneLights };
@@ -1147,6 +1148,8 @@ export type ArrangeArgs = {
   numbers: number[];
   /** How. */
   how: Arrangement;
+  /** Whether they may come to stand in others; else that is refused. */
+  overlap?: boolean;
 };
 
 /** How to turn or mirror what was copied. */
@@ -1533,6 +1536,20 @@ export type DrawingArgs = {
 export type DropSet = {
   /** The items and their chances. */
   items: Chance[];
+};
+
+/** Things to have twice. */
+export type DuplicateArgs = {
+  /** Their numbers. A start location is left out: a player has one. */
+  numbers: number[];
+  /** How far from it the copy of each goes, in game units; one that would go off the map stops at its edge. */
+  x?: number;
+  /** The same to the north. */
+  y?: number;
+  /** The same up, for doodads and destructables, which then keep that height whatever the ground does. */
+  z?: number;
+  /** Whether the copies may stand in others; else that is refused, but for one that goes nowhere. */
+  overlap?: boolean;
 };
 
 /** Whether a function counts. */
@@ -2488,6 +2505,8 @@ export type PasteArgs = {
   y: number;
   /** What of it to put there. */
   parts: PasteParts;
+  /** Whether its things may stand in others; else those that would are left out. */
+  overlap?: boolean;
 };
 
 /** A place for the function that was copied. */

@@ -48,6 +48,14 @@ public sealed record ThingSpot(int Number, float X, float Y);
 /// <param name="Overlap">Whether they may come to stand in others; else that is refused.</param>
 public sealed record MoveArgs(IReadOnlyList<ThingSpot> Things, bool Overlap = false);
 
+/// <summary>Things to have twice.</summary>
+/// <param name="Numbers">Their numbers. A start location is left out: a player has one.</param>
+/// <param name="X">How far from it the copy of each goes, in game units; one that would go off the map stops at its edge.</param>
+/// <param name="Y">The same to the north.</param>
+/// <param name="Z">The same up, for doodads and destructables, which then keep that height whatever the ground does.</param>
+/// <param name="Overlap">Whether the copies may stand in others; else that is refused, but for one that goes nowhere.</param>
+public sealed record DuplicateArgs(IReadOnlyList<int> Numbers, float X = 0, float Y = 0, float Z = 0, bool Overlap = false);
+
 /// <summary>What things are turned about.</summary>
 public enum TurnAxis
 {
@@ -73,7 +81,8 @@ public sealed record TurnArgs(
 /// <summary>Things to turn or mirror about their middle.</summary>
 /// <param name="Numbers">Their numbers.</param>
 /// <param name="How">How.</param>
-public sealed record ArrangeArgs(IReadOnlyList<int> Numbers, Arrangement How);
+/// <param name="Overlap">Whether they may come to stand in others; else that is refused.</param>
+public sealed record ArrangeArgs(IReadOnlyList<int> Numbers, Arrangement How, bool Overlap = false);
 
 /// <summary>Doodads and destructables to give another size.</summary>
 /// <param name="Numbers">Their numbers; units and items among them are left as they are.</param>
@@ -199,6 +208,47 @@ internal static class ThingEdits
         }
     });
 
+    /// <summary>
+    /// Puts copies of things some way from them, all as one, and gives the copies' numbers. What was copied to be pasted stays.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>.</exception>
+    public static IReadOnlyList<int> Duplicate(TerrainEdit edit, DuplicateArgs args)
+    {
+        var state = edit.State;
+        var by = new Vector2(args.X, args.Y);
+        var originals = args.Numbers.Distinct().Select(number => (Number: number, Thing: edit.Thing(number)))
+            .Where(each => !each.Thing.IsStart()).ToList();
+        var there = args.Overlap || by == Vector2.Zero
+            ? null
+            : new Crowding(state, [.. originals.Select(each => PlaceOf(each.Thing)).SelectMany(at => new[] { at, at + by })]);
+        var (doodad, unit) = (state.NextCreation(true), state.NextCreation(false));
+        var copies = originals.Select(each =>
+        {
+            var (number, original) = each;
+            var copy = Copies.Of(original);
+            copy.CreationNumber = copy is DoodadData ? doodad++ : unit++;
+            if (by != Vector2.Zero)
+            {
+                copy.Position = Stood(edit, copy, PlaceOf(original) + by);
+            }
+
+            if (args.Z != 0)
+            {
+                Raise(edit, copy, args.Z);
+            }
+
+            // It may stand in what its original does, as if that were moved on, but not in the original.
+            if (there != null && there.Under(copy).Except(there.Under(original).Where(under => under != number)).Any())
+            {
+                throw Taken();
+            }
+
+            Properties.Mark(copy);
+            return copy;
+        }).ToList();
+        return [.. copies.Select(edit.Add)];
+    }
+
     /// <summary>Turns things, each where it stands or all about their middle, or tilts them.</summary>
     /// <exception cref="RefusedException">
     /// <see cref="TerrainError.Taken"/>, or <see cref="TerrainError.TerrainFile"/>: the map's file has no room for a tilt.
@@ -225,7 +275,7 @@ internal static class ThingEdits
 
     /// <summary>Turns things a quarter or mirrors them, about their middle.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>.</exception>
-    public static void Arrange(TerrainEdit edit, ArrangeArgs args) => InRoom(edit, args.Numbers, false, () => AboutMiddle(
+    public static void Arrange(TerrainEdit edit, ArrangeArgs args) => InRoom(edit, args.Numbers, args.Overlap, () => AboutMiddle(
         edit, args.Numbers, away => Arrangements.Of(away, args.How), facing => Arrangements.Of(facing, args.How), args.How.Mirrors()));
 
     /// <summary>Gives doodads and destructables another size.</summary>
@@ -236,14 +286,7 @@ internal static class ThingEdits
             thing => thing.Scale = Sized(thing.Scale * new Vector3(args.X, args.Y, args.Z)));
 
     /// <summary>Moves doodads and destructables up or down from where they are drawn, and fixes their height there.</summary>
-    public static void Lift(TerrainEdit edit, LiftArgs args) => Each(edit, args.Numbers, thing =>
-    {
-        if (thing is DoodadData doodad)
-        {
-            doodad.Position = doodad.Position with { Z = HeightOf(edit, doodad) + args.By };
-            doodad.State |= DoodadState.WithZ;
-        }
-    });
+    public static void Lift(TerrainEdit edit, LiftArgs args) => Each(edit, args.Numbers, thing => Raise(edit, thing, args.By));
 
     /// <summary>How high a doodad or destructable is drawn, which floats on the water if its height is not fixed and its type does.</summary>
     public static float HeightOf(TerrainEdit edit, DoodadData doodad) => doodad.IsFixed()
@@ -384,6 +427,15 @@ internal static class ThingEdits
 
     /// <summary>What is thrown when a thing would stand in another.</summary>
     public static RefusedException Taken() => new(TerrainError.Taken, Texts.Get("terrain.taken"));
+
+    private static void Raise(TerrainEdit edit, WidgetData thing, float by)
+    {
+        if (thing is DoodadData doodad)
+        {
+            doodad.Position = doodad.Position with { Z = HeightOf(edit, doodad) + by };
+            doodad.State |= DoodadState.WithZ;
+        }
+    }
 
     // Makes a change of where things stand, and refuses it when one comes to stand in something. Not among those that change:
     // they keep their places to each other.

@@ -21,7 +21,8 @@ public sealed record ArrangeClipArgs(Arrangement How);
 /// <param name="X">Where its middle goes; with a piece of the ground, the nearest place that fits the corners.</param>
 /// <param name="Y">Where its middle goes.</param>
 /// <param name="Parts">What of it to put there.</param>
-public sealed record PasteArgs(float X, float Y, PasteParts Parts);
+/// <param name="Overlap">Whether its things may stand in others; else those that would are left out.</param>
+public sealed record PasteArgs(float X, float Y, PasteParts Parts, bool Overlap = false);
 
 /// <summary>What of a copy is put down.</summary>
 /// <param name="Tiles">The tiles, with their variations and blight.</param>
@@ -135,7 +136,7 @@ internal sealed class TerrainClip
 
     /// <summary>
     /// Puts it down with its middle at a point, and gives the new things' numbers. What would be outside the map is left out, and so
-    /// is a thing that would stand in one that is there; those of the copy may stand in each other, as they did.
+    /// is a thing that would stand in one that is there, unless it may; those of the copy may stand in each other, as they did.
     /// </summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>: that leaves nothing to put down.</exception>
     public IReadOnlyList<int> Paste(TerrainEdit edit, PasteArgs args)
@@ -152,7 +153,7 @@ internal sealed class TerrainClip
             PutCorners(edit, left, bottom, args.Parts);
         }
 
-        return args.Parts.Things ? PutThings(edit, middle) : [];
+        return args.Parts.Things ? PutThings(edit, middle, args.Overlap) : [];
     }
 
     private void PutCorners(TerrainEdit edit, int left, int bottom, PasteParts parts)
@@ -201,14 +202,14 @@ internal sealed class TerrainClip
         GroundTools.Follow(terrain, moved, edit.Corner);
     }
 
-    private IReadOnlyList<int> PutThings(TerrainEdit edit, Vector2 middle)
+    private IReadOnlyList<int> PutThings(TerrainEdit edit, Vector2 middle, bool overlap)
     {
         var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
         var (tables, regions) = _from.KeptIn(edit.State);
         var (doodad, unit) = (edit.State.NextCreation(true), edit.State.NextCreation(false));
         var numbers = new List<int>();
-        var there = new Crowding(edit.State, [.. _things.Select(thing => middle + ThingEdits.PlaceOf(thing))]);
+        var there = overlap ? null : new Crowding(edit.State, [.. _things.Select(thing => middle + ThingEdits.PlaceOf(thing))]);
         var taken = false;
         foreach (var each in _things)
         {
@@ -220,7 +221,7 @@ internal sealed class TerrainClip
             }
 
             thing.Position = new Vector3(at, edit.GroundAt(at.X, at.Y) + (thing.IsFixed() ? thing.Position.Z : 0));
-            if (there.Under(thing).Any())
+            if (there?.Under(thing).Any() == true)
             {
                 taken = true;
                 continue;

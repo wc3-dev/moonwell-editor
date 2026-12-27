@@ -38,6 +38,7 @@ public sealed class TerrainSubject(MapSubject map) : Subject("terrain")
         Command.Of<PlaceArgs, IReadOnlyList<int>>("place", args => 
             Terrain.Do(edit => ThingEdits.Place(edit, args), args.Trail is { } trail ? (typeof(ThingEdits), trail) : null)),
         Command.Do<MoveArgs>("move", args => Terrain.Do(edit => ThingEdits.Move(edit, args))),
+        Command.Of<DuplicateArgs, IReadOnlyList<int>>("duplicate", args => Terrain.Do(edit => ThingEdits.Duplicate(edit, args))),
         Command.Do<TurnArgs>("turn", args => Terrain.Do(edit => ThingEdits.Turn(edit, args))),
         Command.Do<ArrangeArgs>("arrange", args => Terrain.Do(edit => ThingEdits.Arrange(edit, args))),
         Command.Do<ResizeArgs>("resize", args => Terrain.Do(edit => ThingEdits.Resize(edit, args))),

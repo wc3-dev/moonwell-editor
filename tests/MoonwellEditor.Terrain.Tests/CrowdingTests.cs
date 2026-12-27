@@ -135,6 +135,8 @@ public sealed class CrowdingTests : IDisposable
         Assert.Equal(TerrainError.Taken, Refused(edit => ThingEdits.Arrange(edit, new ArrangeArgs(pair, Arrangement.Left))));
         Assert.Equal(TerrainError.Taken, Refused(edit => ThingEdits.Turn(edit, new TurnArgs(pair, 90, true))));
         Assert.Null(Refused(edit => ThingEdits.Turn(edit, new TurnArgs(pair, 45, true))));
+        Assert.True(_map.Map.Undo());
+        Assert.Null(Refused(edit => ThingEdits.Arrange(edit, new ArrangeArgs(pair, Arrangement.Left, Overlap: true))));
     }
 
     [InstallFact]
@@ -158,12 +160,28 @@ public sealed class CrowdingTests : IDisposable
     {
         var numbers = Place(ThingKind.Destructable, Tree, 1024, 1024).Concat(Place(ThingKind.Destructable, Tree, 1280, 1024)).ToList();
         var clip = TerrainClip.Of(_map.Terrain.State, new CopyThingsArgs(numbers));
-        IReadOnlyList<int> Paste(float x) => _map.Terrain.Do(edit =>
-            clip.Paste(edit, new PasteArgs(x, 1024, new PasteParts(false, false, false, false, true))));
+        IReadOnlyList<int> Paste(float x, bool overlap = false) => _map.Terrain.Do(edit =>
+            clip.Paste(edit, new PasteArgs(x, 1024, new PasteParts(false, false, false, false, true), overlap)));
 
         Assert.Equal(1536, PlaceOf(Assert.Single(Paste(1408))).X);
         Assert.Equal(TerrainError.Taken, Assert.Throws<RefusedException>(() => Paste(1408)).Code);
         Assert.Equal(2, Paste(2048).Count);
+        Assert.Equal(2, Paste(2048, overlap: true).Count);
+    }
+
+    [InstallFact]
+    public void A_duplicate_stands_in_its_original_only_where_it_goes_nowhere_or_when_that_is_asked_for()
+    {
+        var tree = Assert.Single(Place(ThingKind.Destructable, Tree, 1024, 1024));
+        IReadOnlyList<int> Duplicate(float x, bool overlap = false) =>
+            _map.Terrain.Do(edit => ThingEdits.Duplicate(edit, new DuplicateArgs([tree], x, Overlap: overlap)));
+
+        Assert.Equal(1024, PlaceOf(Assert.Single(Duplicate(0))).X);
+        Assert.True(_map.Map.Undo());
+        Assert.Equal(TerrainError.Taken, Assert.Throws<RefusedException>(() => Duplicate(64)).Code);
+        Assert.Single(_map.Terrain.State.Things.All);
+        Assert.Equal(1152, PlaceOf(Assert.Single(Duplicate(128))).X);
+        Assert.Equal(1088, PlaceOf(Assert.Single(Duplicate(64, overlap: true))).X);
     }
 
     [InstallFact]
