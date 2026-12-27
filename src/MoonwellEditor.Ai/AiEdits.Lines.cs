@@ -74,12 +74,22 @@ internal static partial class AiEdits
         };
     }
 
-    /// <summary>Adds a wave, or changes one.</summary>
+    /// <summary>Adds a wave, or changes one. One of a group that is not there, as a file can have it, keeps that until it gets another.</summary>
     public static AiData Wave(AiData ai, int index, AiWaveLine line, bool add)
     {
-        Group(ai, line.Group);
         Number(line.Delay, 0, AiRules.MostSeconds);
-        return ai with { Waves = Put(ai.Waves, index, add, _ => new AiWave(line.Group, line.Delay)) };
+        return ai with
+        {
+            Waves = Put(ai.Waves, index, add, old =>
+            {
+                if (old?.Group != line.Group)
+                {
+                    Group(ai, line.Group);
+                }
+
+                return new AiWave(line.Group, line.Delay);
+            }),
+        };
     }
 
     /// <summary>
