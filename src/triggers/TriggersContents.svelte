@@ -38,9 +38,10 @@ function onkeydown(event: KeyboardEvent): void {
   if (event.target !== tree || event.altKey || event.ctrlKey) return;
   const at = rows.findIndex(({ item }) => item === editor.item);
   const step = beside[event.key];
+  const end = { Home: rows[0], End: rows.at(-1) }[event.key];
   const row = rows[at];
-  if (step !== undefined) {
-    const next = rows[at < 0 ? 0 : at + step];
+  if (step !== undefined || end) {
+    const next = end ?? rows[at < 0 ? 0 : at + (step ?? 0)];
     if (next) editor.select(next.item.id, true);
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     const opens = event.key === "ArrowRight";
@@ -58,8 +59,11 @@ function menuByKey(event: MouseEvent): void {
   const { item } = editor;
   if (event.button === 2 || event.target !== tree || !item) return;
   event.preventDefault();
-  const row = tree?.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-  if (row) openMenu(item, row.left + 28, row.bottom);
+  const row = tree?.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!row) return;
+  reveal(row);
+  const { left, bottom } = row.getBoundingClientRect();
+  openMenu(item, left + 28, bottom);
 }
 
 /** What is selected, here or on the grid, is in view, also once the filter has others come or go above it. */

@@ -65,9 +65,12 @@ function onkeydown(event: KeyboardEvent): void {
   if (!rows || event.altKey || event.ctrlKey) return;
   const index = rows.findIndex(({ path }) => path === at);
   const row = rows[index];
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (step !== undefined) {
-    const next = rows[index < 0 ? 0 : index + step];
+  const last = rows.length - 1;
+  const to = { ArrowUp: index < 0 ? 0 : index - 1, ArrowDown: index + 1, Home: 0, End: last }[
+    event.key
+  ];
+  if (to !== undefined) {
+    const next = rows[to];
     if (next) {
       at = next.path;
       if (!next.folder) files.pick(next.path);

@@ -40,7 +40,7 @@ const at = $derived(items.findIndex(({ key }) => key === picked));
 $effect(() => list?.show(at));
 
 function onkeydown(event: KeyboardEvent): void {
-  const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+  const by = { ArrowDown: 1, ArrowUp: -1, Home: -items.length, End: items.length }[event.key];
   const next = by && items[Math.min(Math.max(at + by, 0), items.length - 1)];
   if (!next) return;
   event.preventDefault();

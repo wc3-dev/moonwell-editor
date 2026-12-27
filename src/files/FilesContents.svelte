@@ -59,12 +59,13 @@ function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void 
   if (event.target !== event.currentTarget || event.altKey || event.ctrlKey) return;
   const at = lines.findIndex(({ key }) => key === shown);
   const line = lines[at];
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (step !== undefined) {
-    const beside = lines[at + step];
+  const last = lines.length - 1;
+  const to = { ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: last }[event.key];
+  if (to !== undefined) {
+    const beside = lines[to];
     if (beside) {
       open(beside);
-      list?.show(at + step);
+      list?.show(to);
     }
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     if (line && line.open !== null && line.open !== (event.key === "ArrowRight"))

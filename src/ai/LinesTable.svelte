@@ -81,8 +81,10 @@ const end = $derived(lines[0] === selected.at ? (lines.at(-1) ?? 0) : (lines[0] 
 function dragStart(event: DragEvent, line: number): void {
   if (!lines.includes(line)) editor.lines.pick(line);
   dragged = true;
-  event.dataTransfer?.setData("text/plain", rows[line]?.look.name ?? "");
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+  if (!event.dataTransfer) return;
+  // The browser wants something to carry. As text, any box under the mouse would take it.
+  event.dataTransfer.setData("application/x-moonwell-ai-line", "");
+  event.dataTransfer.effectAllowed = "move";
 }
 
 function dragOver(event: DragEvent, line: number): void {

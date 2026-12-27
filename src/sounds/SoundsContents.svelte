@@ -53,11 +53,12 @@ function openMenu(sound: SoundView, at: MenuPlace): void {
 }
 
 function onkeydown(event: KeyboardEvent): void {
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (step === undefined) return;
-  event.preventDefault();
   const at = editor.found.findIndex(({ number }) => number === here.last);
-  const next = editor.found[at < 0 ? 0 : at + step];
+  const last = editor.found.length - 1;
+  const to = { ArrowUp: at < 0 ? 0 : at - 1, ArrowDown: at + 1, Home: 0, End: last }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  const next = editor.found[to];
   if (next) editor.pick(next.number);
 }
 </script>

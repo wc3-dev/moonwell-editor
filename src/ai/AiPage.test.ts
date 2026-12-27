@@ -115,6 +115,17 @@ describe("the contents", () => {
     expect(editor.entry?.id).toBe(file.id);
   });
 
+  it("go to their first and their last row with Home and End", async () => {
+    const { editor } = showAi();
+    await part("Few 0");
+    const tree = screen.getByRole("tree");
+    const names = screen.getAllByRole("treeitem");
+    await fireEvent.keyDown(tree, { key: "Home" });
+    expect([editor.section, editor.entry?.id]).toEqual(["general", file.id]);
+    await fireEvent.keyDown(tree, { key: "End" });
+    expect(names.at(-1)?.textContent).toContain(editor.entry?.name);
+  });
+
   it("open the menu of a group by the key where its row is in sight", async () => {
     const { editor } = showAi();
     await part("Few 0");
@@ -301,6 +312,15 @@ describe("a list", () => {
     await waitFor(() => expect(chosen()).toEqual([3]));
     await fireEvent.keyDown(document.activeElement as Element, { key: "ArrowUp" });
     expect(chosen()).toEqual([2]);
+  });
+
+  it("drags a line without a text that a box would take", async () => {
+    await showBuilds();
+    const [first] = screen.getAllByRole("option") as HTMLElement[];
+    const held = new Map<string, string>();
+    const dataTransfer = { setData: (type: string, data: string) => held.set(type, data) };
+    await fireEvent.dragStart(first as HTMLElement, { dataTransfer });
+    expect([...held]).toEqual([["application/x-moonwell-ai-line", ""]]);
   });
 
   it("moves a line to where its mark is when it is dropped under the last one", async () => {
