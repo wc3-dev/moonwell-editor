@@ -231,7 +231,8 @@ void main() {
     return;
   }
   vec3 rgb = texel.rgb * (pbr ? linearOf(vColor.rgb) : vColor.rgb);
-  if (pbr && !unshaded) rgb = litRough(rgb, vec3(0.0, 0.0, 1.0), vWorld);
+  // The sun never reaches them there, whichever way they face: they are lit as what faces the ground is (measured in 3.0.1).
+  if (pbr && !unshaded) rgb = litRough(rgb, vec3(0.0, 0.0, -1.0), vWorld);
   rgb = pbr ? thingOutside(rgb, vWorld) : thingDarkened(rgb, vWorld);
   // What multiplies fades to no change.
   if (blend == ${blends.modulate}) rgb = mix(vec3(1.0), rgb, alpha);

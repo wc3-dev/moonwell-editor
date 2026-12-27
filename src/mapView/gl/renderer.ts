@@ -71,9 +71,12 @@ const around = [0.05, 0.05, 0.07] as const;
 /** The axes of the camera that looks straight down (see `towardCamera`). */
 const fromAbove = mat3.fromValues(0, 0, 1, 1, 0, 0, 0, 1, 0);
 
-/** The light on the water and its foam: the units' (seen in 3.0.1 in Classic), HD's and Definitive Edition's with a sky of its own. */
-function onWater(surface: Lighting, { water }: LitBy): Lighting {
-  const { toward, color, ambient, sky, skyTurn, skyStrength, skyGain } = water;
+/**
+ * A frame's light on the ground with another's in its place. The water's is the units' (seen in 3.0.1 in Classic), HD's and
+ * Definitive Edition's with a sky of its own; its foam's is the units' in every mode (measured in 3.0.1).
+ */
+function litAs(surface: Lighting, by: LitBy[keyof LitBy]): Lighting {
+  const { toward, color, ambient, sky, skyTurn, skyStrength, skyGain } = by;
   return { ...surface, toward, color, ambient, sky, skyTurn, skyStrength, skyGain };
 }
 
@@ -89,7 +92,7 @@ export class MapRenderer {
   private readonly mirrored: WebGLTexture | null;
   private readonly ground: GroundLayer;
   private readonly kit: ModelKit;
-  /** The terrain's own models: the cliffs, and in Classic the shore's, which give off the foam. */
+  /** The terrain's own models: the cliffs, and the shore's, which give off the foam. */
   private readonly terrainModels: ModelLayer;
   private readonly things: ModelLayer;
   private readonly ghosts: ModelLayer;
@@ -360,10 +363,11 @@ export class MapRenderer {
 
   // The water over them, with the shadows on it and its foam.
   private drawWater(matrix: mat4, surface: Lighting, behind: Target | null): void {
-    const light = onWater(surface, this.lights.now);
+    const { water, units } = this.lights.now;
+    const light = litAs(surface, water);
     this.water.draw(matrix, light, behind);
     if (this.shown.layers.shadows) this.waterShadows?.draw(matrix, light);
-    this.terrainModels.draw(matrix, light, ["blended"], isShore);
+    this.terrainModels.draw(matrix, litAs(surface, units), ["blended"], isShore);
   }
 
   // Draws models over all there is so far as they would stand there, and then has that show through them.
@@ -432,7 +436,7 @@ export class MapRenderer {
     const behind = this.pbr && this.water.wet ? target : null;
     behind?.copyShape();
     behind?.copyColor();
-    this.water.draw(view.matrix, onWater(surface, noon), behind);
+    this.water.draw(view.matrix, litAs(surface, noon.water), behind);
     this.things.draw(view.matrix, unitLight, ["blended"], lasting);
     const pixels = target.pixels();
     target.dispose();
@@ -535,11 +539,9 @@ export class MapRenderer {
   private takeTerrainModels(): void {
     const { scene, terrain } = this.shown;
     const { batches } = this.terrainModels;
-    // HD and Definitive Edition show no foam (seen in 3.0.1).
-    const shore = this.pbr ? [] : shorePieces(terrain);
     this.terrainModels.replace([
       ...cliffBatches(scene, batches),
-      ...shoreBatches(scene.water.shore, shore, batches),
+      ...shoreBatches(scene.water.shore, shorePieces(terrain), batches),
     ]);
   }
 
