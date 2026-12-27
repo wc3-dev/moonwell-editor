@@ -1,11 +1,5 @@
 import { untrack } from "svelte";
-import {
-  changedFiles,
-  type GraphicsMode,
-  type MapInfo,
-  readGameFile,
-  type ThingKind,
-} from "../bridge/index.ts";
+import { changedFiles, type GraphicsMode, type MapInfo, readGameFile } from "../bridge/index.ts";
 import { type Shell, sayWhy, t } from "../controls/index.ts";
 import { allLayers, type Layers, MapView } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
@@ -56,7 +50,7 @@ export class TerrainEditor implements Kit {
   readonly chosen: Chosen;
   readonly clip = new Clip();
   readonly mouse: Mouse;
-  /** What moves and turns the things chosen. */
+  /** What moves, turns and sizes the things chosen. */
   readonly gizmo: Gizmo;
   /** What another page has the user point at. */
   readonly pointing = new Pointing();
@@ -90,8 +84,6 @@ export class TerrainEditor implements Kit {
   readonly #hands;
   /** The map that what is chosen is of. */
   #map: MapInfo | null = null;
-  /** The thing that `lookAlong` was at last. */
-  #lookedAt = 0;
 
   constructor(shell: Shell) {
     this.#shell = shell;
@@ -121,9 +113,7 @@ export class TerrainEditor implements Kit {
       () => this.#hand,
       () => this.pointing.what,
     );
-    // Not while a click places more, which the gizmo would take.
-    const places = () => this.tools.group === "place" && this.offers.placeType !== null;
-    this.gizmo = new Gizmo(this, () => this.sight.gizmo && this.choosesThings && !places());
+    this.gizmo = new Gizmo(this, () => (this.choosesThings ? this.tools.gizmo : null));
     this.typePictures = new TypePictures(shell);
     this.things = new ThingActions(this, shell.say);
     this.marks = new MarkActions(this);
@@ -141,6 +131,9 @@ export class TerrainEditor implements Kit {
       paste: new PasteHand(this),
       selectArea: new GroundHand(this),
       select: things,
+      move: things,
+      rotate: things,
+      scale: things,
       place: new PlaceHand(this, things, () => this.offers.placeType),
       regions: marks,
       cameras: marks,
@@ -213,7 +206,7 @@ export class TerrainEditor implements Kit {
     this.clip.stop();
     this.chosen.mark = null;
     this.chosen.area = null;
-    if (group !== "select" && group !== "place") this.chosen.choose([]);
+    if (!this.tools.selects && group !== "place") this.chosen.choose([]);
     this.light.choose(null);
     if (group === "light") this.showHour(this.sight.hour);
   };
@@ -224,12 +217,6 @@ export class TerrainEditor implements Kit {
     if (!this.layers.lighting) this.layers = { ...this.layers, lighting: true };
   };
 
-  /** Has the next click place a thing of a kind. The type chosen stays when it is of that kind. */
-  place(kind: ThingKind): void {
-    this.use("place");
-    if (this.tools.placing.kind !== kind) this.tools.placeKind(kind);
-  }
-
   /** The mouse's pointer over the map, by what the tools in hand do there; "" for the usual one. */
   get cursor(): string {
     return (this.mouse.drag ?? this.#hand).cursor ?? "";
@@ -237,9 +224,9 @@ export class TerrainEditor implements Kit {
 
   /** Whether the tools in hand choose placed things, and nothing else has the mouse. */
   get choosesThings(): boolean {
-    const { group } = this.tools;
+    const { group, selects } = this.tools;
     const free = !this.clip.pasting && !this.pointing.what;
-    return free && (group === "place" || group === "select");
+    return free && (group === "place" || selects);
   }
 
   /**
@@ -316,17 +303,6 @@ export class TerrainEditor implements Kit {
     else if (under) this.view.frame(around([under]));
   };
 
-  /** Moves the view over the next of the things chosen, one after the other, or over the one before when `by` is -1. */
-  readonly lookAlong = (by: 1 | -1): void => {
-    const { things } = this.chosen;
-    const last = things.findIndex(({ number }) => number === this.#lookedAt);
-    const next = last < 0 ? (by > 0 ? 0 : things.length - 1) : last + by + things.length;
-    const thing = things[next % things.length];
-    if (!thing) return;
-    this.#lookedAt = thing.number;
-    this.view.frame(around([thing]));
-  };
-
   /** Keeps the view in step with the map and with what the user does, while the page that calls it shows. */
   follow(): void {
     const { chosen, drawn, mouse, view } = this;
@@ -343,7 +319,7 @@ export class TerrainEditor implements Kit {
       view.layers = { ...this.layers, gridColor: this.sight.gridColor };
     });
     $effect(() => {
-      view.ways = this.sight.ways;
+      view.limited = this.sight.limited;
     });
     $effect(() => view.choose(chosen.numbers, this.gizmo.isThere));
     $effect(() => view.mark(chosen.marks));

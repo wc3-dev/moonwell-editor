@@ -217,9 +217,9 @@ describe("the commands", () => {
       .everyCommand.filter(({ menu }) => menu === undefined)
       .map(({ id }) => id);
     expect(others).toEqual([
-      ...["selectThings", "selectArea", "terrainTools", "placeDoodads", "placeUnits"],
-      ...["regionTools", "cameraTools", "lightTools"],
-      ...["brushSmaller", "brushLarger"],
+      ...["selectThings", "moveThings", "rotateThings", "scaleThings", "selectArea"],
+      ...["terrainTools", "groundTools", "cliffTools", "waterTools", "placeThings"],
+      ...["regionTools", "cameraTools", "lightTools", "brushSmaller", "brushLarger"],
       ...["play", "stopGame"],
     ]);
   });

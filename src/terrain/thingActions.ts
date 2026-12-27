@@ -37,7 +37,7 @@ export class ThingActions {
   /** Has the user hold tools that choose what is on the map: the Select tool, unless it is one of the others already. */
   #takeSelect(): void {
     const { tools, use } = this.#kit;
-    if (!["select", "selectArea", "place"].includes(tools.group)) use("select");
+    if (!tools.selects && !["selectArea", "place"].includes(tools.group)) use("select");
   }
 
   /** Chooses all of the kinds that show; or the whole map's ground. */
@@ -78,19 +78,6 @@ export class ThingActions {
     if (numbers.length > 0) void this.#kit.send(() => edit(numbers));
   }
 
-  /** Turns each of them to the left where it stands, by an eighth; or what is being pasted, by a quarter. */
-  readonly turn = (): void => this.#turn("left");
-  /** The same to the right. */
-  readonly turnBack = (): void => this.#turn("right");
-  #turn(to: "left" | "right"): void {
-    const { chosen, clip } = this.#kit;
-    if (clip.pasting) void this.arrange(to);
-    else {
-      const degrees = to === "left" ? 45 : -45;
-      this.#edit(chosen.numbers, (numbers) => messages.turn({ numbers, degrees, together: false }));
-    }
-  }
-
   /** Turns or mirrors them about their middle; or what is being pasted. */
   async arrange(how: Arrangement): Promise<void> {
     const { chosen, clip, send } = this.#kit;
@@ -99,18 +86,6 @@ export class ThingActions {
     } else if ((await clip.ask(() => send(() => messages.arrangeClip({ how })))) !== undefined) {
       await this.paste();
     }
-  }
-
-  readonly raise = (): void => this.#lift(16);
-  readonly lower = (): void => this.#lift(-16);
-  #lift(by: number): void {
-    this.#edit(this.#kit.chosen.doodads, (numbers) => messages.lift({ numbers, by }));
-  }
-
-  readonly grow = (): void => this.#resize(1.1);
-  readonly shrink = (): void => this.#resize(1 / 1.1);
-  #resize(times: number): void {
-    this.#edit(this.#kit.chosen.doodads, (numbers) => messages.resize({ numbers, times }));
   }
 
   /**

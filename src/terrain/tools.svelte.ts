@@ -9,15 +9,17 @@ import {
   thingRules,
   toolRules,
 } from "../bridge/index.ts";
+import type { GizmoMode } from "./gizmo.ts";
 import { type BrushGroup, groundTools, groupTools } from "./groundTools.ts";
 import type { Standing } from "./placing.ts";
 
 /**
- * The groups of tools in the toolbar. Two choose what is on the map already: `select` things, and `selectArea` a piece of the
- * map with its ground and all that stands on it.
+ * The groups of tools in the toolbar. Some choose what is on the map already: `select` things, `move`, `rotate` and `scale` too,
+ * with a gizmo on them, and `selectArea` a piece of the map with its ground and all that stands on it.
  */
 export type ToolGroup =
   | BrushGroup
+  | GizmoMode
   | "select"
   | "selectArea"
   | "place"
@@ -33,10 +35,13 @@ export type Placing = {
   owner: number;
 };
 
+/** The groups with a gizmo on what is chosen. */
+const gizmos: readonly string[] = ["move", "rotate", "scale"] satisfies GizmoMode[];
+
 /** The tool in hand, and how each one is set, which stays as it is while the editor runs. */
 export class Tools {
-  /** The group whose tools the user has in hand: the Select tool when no others are. */
-  group = $state.raw<ToolGroup>("select");
+  #group = $state.raw<ToolGroup>("select");
+  #lastBrushes = $state.raw<BrushGroup>("ground");
   /** The tool last used of each group that has brushes. */
   #used = $state.raw<Record<BrushGroup, GroundTool>>({
     ground: "paint",
@@ -82,17 +87,35 @@ export class Tools {
     this.#palette = palette;
   }
 
+  /** The group whose tools the user has in hand: the Select tool when no others are. */
+  get group(): ToolGroup {
+    return this.#group;
+  }
+
+  set group(group: ToolGroup) {
+    this.#group = group;
+    this.#lastBrushes = this.brushes ?? this.#lastBrushes;
+  }
+
+  /** What the tool in hand does with a gizmo on what is chosen; null for one that has none. */
+  get gizmo(): GizmoMode | null {
+    return gizmos.includes(this.#group) ? (this.#group as GizmoMode) : null;
+  }
+
+  /** Whether the tool in hand is there to choose things: Select, and those with a gizmo on them. */
+  get selects(): boolean {
+    return this.#group === "select" || this.gizmo !== null;
+  }
+
   /** The group in hand when it is one with brushes, else null. */
   readonly brushes: BrushGroup | null = $derived.by(() => {
     const { group } = this;
     return group in groupTools ? (group as BrushGroup) : null;
   });
 
-  /** The group with brushes that comes after the one in hand; the first of them when that has none. */
-  get nextBrushes(): BrushGroup {
-    const all = Object.keys(groupTools) as BrushGroup[];
-    const at = this.brushes === null ? -1 : all.indexOf(this.brushes);
-    return all[at + 1] ?? "ground";
+  /** The group with brushes that was in hand last. */
+  get lastBrushes(): BrushGroup {
+    return this.#lastBrushes;
   }
 
   /** The tool for the ground in hand; null when the group has none. */

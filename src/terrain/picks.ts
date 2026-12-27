@@ -23,7 +23,7 @@ export class Picks {
       }
       return;
     }
-    if (tools.group !== "place" && tools.group !== "select") this.#editor.use("select");
+    if (tools.group !== "place" && !tools.selects) this.#editor.use("select");
     clip.stop();
     chosen.area = null;
     if (things.some(({ kind }) => !layers.kinds.has(kind))) {

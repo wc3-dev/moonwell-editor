@@ -289,10 +289,13 @@ thing (`Kit` is what they share):
 - **A hand is what the left button does** (`hands/`): it paints, chooses and drags, places, draws regions, pastes. `Mouse` hands
   each press to the one in use, and what that gives back follows the mouse until the button is up. A new tool that drags is a
   new hand.
-- **The things chosen have a gizmo** that moves and turns them, and takes a press before what is under it (`hands/gizmo.svelte.ts`).
+- **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
+  Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between
-  several things, and looks as Godot's does, without the parts that move up and down. The
-  two standing rings tilt doodads and destructables, and are there only in a map whose file has room for that (`Scene.tilts`).
+  several things, and looks as Godot's does. The arrow up is there while nothing but doodads and destructables is chosen, and
+  stands beside the middle: from the game's camera one from the middle would hide the arrow to the north. The two standing rings
+  tilt doodads and destructables, and are there only in a map whose file has room for that (`Scene.tilts`). The handles of Scale
+  lie along the thing's own axes, as its scales do; of several, the first one's.
   `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them
   over the map. A drag of a thing itself does the same through `change.ts`: ghosts show where the things are going, the button's
   release sends one edit, and the ghosts stay until the view has it. They go no further than the map's edge, all alike; the core
@@ -303,10 +306,9 @@ thing (`Kit` is what they share):
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
   moves it, and the pointer says which. Edges go to the grid of the core's as they are dragged. With Shift or Ctrl a drag draws a
   box, which chooses the regions whose edges it touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
-- **The selection circles** show what is chosen. The gizmo is off until the user shows it (`Sight.gizmo`, which is remembered), and
-  the circles are faint under it.
-- **How the user looks at the map** is in `Sight`, whatever map is open: the camera's limits, the cinematic bars, the gizmo, the colour of the
-  grid, and the hour it is lit at, which is noon whenever the editor starts.
+- **The selection circles** show what is chosen, and are faint under a gizmo.
+- **How the user looks at the map** is in `Sight`, whatever map is open: whether the camera stays by its bounds, how fast it flies, the
+  cinematic bars, the colour of the grid, and the hour it is lit at, which is noon whenever the editor starts.
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
@@ -326,8 +328,7 @@ thing (`Kit` is what they share):
   2026-12-27). While the right button is held it looks around and flies, and has every key; so the menu of a right click takes Ctrl
   on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
 - **The camera looks at a point of the ground,** by which it pans, zooms and turns. What moves it goes through `MapView.move`: it
-  looks no further than a bit outside the map's camera bounds, and has the game camera's distance and angles while it is locked to
-  them (`MapView.ways`). A flight goes through `MapView.fly`, which keeps the eye over the ground and finds the point anew from
+  looks no further than a bit outside the map's camera bounds, unless the user lets it (`MapView.limited`). A flight goes through `MapView.fly`, which keeps the eye over the ground and finds the point anew from
   where the eye is. Where the middle of the view has no ground near by, as when it looks at the horizon, that is a point in the
   air (`MapView.aloft`), and the camera keeps its height until it looks at the ground again.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,

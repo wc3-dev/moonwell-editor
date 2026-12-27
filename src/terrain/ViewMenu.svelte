@@ -114,9 +114,7 @@ let coloring = $state.raw<HTMLElement | null>(null);
       </div>
       <div class="my-1.5 border-t border-line-faint"></div>
       {@render check(t("terrain.minimap"), editor.minimap, () => (editor.minimap = !editor.minimap))}
-      {@render check(t("terrain.sight.gizmo"), sight.gizmo, () => (sight.gizmo = !sight.gizmo))}
-      {@render check(t("terrain.sight.limit"), sight.ways.limited, sight.switchLimit)}
-      {@render check(t("terrain.sight.lock"), sight.ways.locked, sight.switchLock)}
+      {@render check(t("terrain.sight.limit"), sight.limited, () => (sight.limited = !sight.limited))}
       {@render check(t("terrain.sight.letterbox"), sight.letterbox, () => (sight.letterbox = !sight.letterbox))}
       <div class="my-1.5 border-t border-line-faint"></div>
       <div class="mb-1.5 flex items-center gap-2 px-1.5">

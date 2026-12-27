@@ -50,11 +50,7 @@ export function menuOfThings(
   const objects = thing && objectOf(thing, lists);
   const about: MenuItem[] = thing
     ? [
-        {
-          name: t("terrain.properties"),
-          note: shell.keyOf("thingProperties"),
-          run: editor.editValues,
-        },
+        { name: t("terrain.properties"), run: editor.editValues },
         {
           name: t("terrain.placeMore"),
           note: shell.keyOf("placeMore"),

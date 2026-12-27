@@ -27,6 +27,8 @@ async function open(given: Given = {}) {
 /** The command of the page that has a key. */
 const commandWith = (key: string) =>
   commandsOf(desk.editor, desk.shell, desk.lists).find(({ keys }) => keys.includes(key));
+const withId = (id: string) =>
+  commandsOf(desk.editor, desk.shell, desk.lists).find((command) => command.id === id);
 const map = () => screen.getByRole("application", { name: "Map" });
 const button = (name: string) => screen.getByRole("button", { name });
 const { contents, inspector, shelf } = areas;
@@ -84,19 +86,21 @@ describe("the gizmo", () => {
       getBoundingClientRect: { value: () => new DOMRect(0, 0, 600, 600) },
     });
     editor.view.move({ x: 0, y: 0, z: 0, distance: 1000, yaw: 0, pitch: Math.PI / 2 });
-    editor.sight.gizmo = true;
-    editor.use("select");
+    editor.use("move");
     flushSync();
     const parts = () => [...document.querySelectorAll("[data-part]")];
     const cursor = () => map().style.cursor;
     expect(parts()).toEqual([]);
     editor.chosen.choose([1]);
     flushSync();
-    expect(parts()).toHaveLength(4);
+    expect(parts()).toHaveLength(3);
     desk.move(200, 100);
     expect(cursor()).toBe("");
     desk.move(360, 300);
     expect(cursor()).toBe("move");
+    editor.use("rotate");
+    flushSync();
+    expect(parts()).toHaveLength(1);
     desk.move(216, 300);
     expect(cursor()).toBe("grab");
     desk.press(216, 300);
@@ -113,39 +117,26 @@ describe("how the user looks at the map", () => {
   };
   const chosenThings = () => [1, 2, 3].map((number) => footman({ number, x: number * 100 }));
 
-  it("has circles around what is chosen, faint ones once the gizmo is shown, which is remembered", async () => {
-    useFolder({});
+  it("has circles around what is chosen, faint ones under a gizmo", async () => {
     const editor = await open({ things: chosenThings() });
     const circles = vi.spyOn(editor.view, "choose");
-    editor.use("select");
     editor.chosen.choose([1, 2]);
     flushSync();
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([false, [[1, 2], false]]);
-    run("Shift+G");
+    run("W");
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([true, [[1, 2], true]]);
-    expect(remembered("showsGizmo")).toBe(true);
-    run("Shift+G");
+    run("Q");
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([false, [[1, 2], false]]);
     expect(document.querySelector("[data-part]")).toBeNull();
   });
 
-  it("goes along what is chosen, one after the other and back", async () => {
-    const editor = await open({ things: chosenThings() });
-    const looks = vi.spyOn(editor.view, "frame");
-    editor.use("select");
-    editor.chosen.choose([1, 2, 3]);
-    flushSync();
-    for (const key of ["`", "`", "`", "`", "Shift+~", "Shift+~"]) run(key);
-    const middles = looks.mock.calls.map(([{ left, right }]) => (left + right) / 2);
-    expect(middles).toEqual([100, 200, 300, 100, 300, 200]);
-  });
-
-  it("switches the camera's bounds, the game's angles and the bars", async () => {
+  it("switches the camera's bounds and the bars", async () => {
     const { sight } = await open();
     const bars = () => document.querySelectorAll(".bg-black.inset-x-0").length;
-    expect([sight.ways, bars()]).toEqual([{ limited: true, locked: false }, 0]);
-    for (const key of ["Ctrl+Shift+B", "C", "X"]) run(key);
-    expect([sight.ways, bars()]).toEqual([{ limited: false, locked: true }, 2]);
+    expect([sight.limited, bars()]).toEqual([true, 0]);
+    void withId("limitCamera")?.run();
+    run("X");
+    expect([sight.limited, bars()]).toEqual([false, 2]);
   });
 });
 
@@ -183,21 +174,12 @@ describe("the keys on the map", () => {
     const { commands } = terrain(desk.shell, desk.lists);
     const ready = commands.filter(({ ready }) => ready?.() ?? true).map(({ id }) => id);
     expect(ready).toEqual([
-      ...["paste", "selectArea", "terrainTools", "placeDoodads", "placeUnits", "regionTools"],
-      ...["cameraTools", "lightTools", "selectAll", "nextGrid", "nextPathing", "navalPathing"],
-      ...["nextTerrain", "doodadLayer", "unitLayer", "regionLayer", "cameraLayer", "waterLayer"],
-      ...[
-        "shadowLayer",
-        "lightLayer",
-        "fogLayer",
-        "boundsLayer",
-        "frameChosen",
-        "frameMap",
-        "gizmo",
-        "snapCamera",
-        "lockCamera",
-      ],
-      ...["limitCamera", "letterbox"],
+      ...["paste", "selectAll", "moveThings", "rotateThings", "scaleThings", "selectArea"],
+      ...["terrainTools", "groundTools", "cliffTools", "waterTools", "placeThings"],
+      ...["regionTools", "cameraTools", "lightTools"],
+      ...["nextGrid", "nextPathing", "navalPathing", "nextTerrain", "doodadLayer", "unitLayer"],
+      ...["regionLayer", "cameraLayer", "waterLayer", "shadowLayer", "lightLayer", "fogLayer"],
+      ...["boundsLayer", "frameChosen", "frameMap", "snapCamera", "limitCamera", "letterbox"],
     ]);
   });
 
@@ -205,35 +187,34 @@ describe("the keys on the map", () => {
     const { chosen, tools, use } = await open();
     use("select");
     chosen.choose([1]);
-    const run = (key: string) => commandWith(key)?.run();
-    for (const key of ["*", "Ctrl+/", "Ctrl+*", "Ctrl+-", "Ctrl++"]) run(key);
+    for (const id of ["quarterLeft", "quarterRight", "mirrorLeftRight", "mirrorUpDown"])
+      void withId(id)?.run();
     await waitFor(() =>
       expect(desk.sent).toEqual([
-        ["turn", { numbers: [1], degrees: -45, together: false }],
         ["arrange", { numbers: [1], how: "left" }],
         ["arrange", { numbers: [1], how: "right" }],
         ["arrange", { numbers: [1], how: "mirrorX" }],
         ["arrange", { numbers: [1], how: "mirrorY" }],
       ]),
     );
-    run("F12");
+    void commandWith("F12")?.run();
     expect(desk.shown).toEqual([["unit", "hfoo"]]);
-    run("Ctrl+P");
+    void withId("placeMore")?.run();
     expect([tools.group, tools.placing.typeId]).toEqual(["place", "hfoo"]);
   });
 
   it("show and hide the parts of the map", async () => {
     const editor = await open();
-    const pressed = (key: string) => {
-      commandWith(key)?.run();
+    const layersWith = (id: string) => {
+      void withId(id)?.run();
       return editor.layers;
     };
-    expect(pressed("W").water).toBe(false);
-    expect(pressed("W").water).toBe(true);
-    expect(pressed("B").bounds).toBe(true);
-    expect(pressed("N").pathing).toBe("naval");
-    expect([...pressed("Ctrl+D").kinds]).toEqual(["unit", "item", "startLocation"]);
-    expect(pressed("Ctrl+U").kinds.size).toBe(0);
+    expect(layersWith("waterLayer").water).toBe(false);
+    expect(layersWith("waterLayer").water).toBe(true);
+    expect(layersWith("boundsLayer").bounds).toBe(true);
+    expect(layersWith("navalPathing").pathing).toBe("naval");
+    expect([...layersWith("doodadLayer").kinds]).toEqual(["unit", "item", "startLocation"]);
+    expect(layersWith("unitLayer").kinds.size).toBe(0);
   });
 
   it("size the brush in hand, and nothing when there is none", async () => {
@@ -241,13 +222,14 @@ describe("the keys on the map", () => {
     const { tools } = editor;
     const ready = () => commandWith("[")?.ready?.();
     const run = (key: string) => commandWith(key)?.run();
-    editor.place("unit");
+    editor.use("place");
     expect(ready()).toBe(false);
     editor.use("ground");
     expect(ready()).toBe(true);
     tools.size = 7;
     for (const key of ["]", "]", "["]) run(key);
-    editor.place("doodad");
+    editor.use("place");
+    tools.placeKind("doodad");
     expect(ready()).toBe(true);
     for (const key of ["[", "]"]) run(key);
     expect([tools.size, tools.spread]).toEqual([7, { size: 2, shape: "circle" }]);
@@ -255,15 +237,24 @@ describe("the keys on the map", () => {
 
   it("take the tools, and place what was chosen last of the same kind", async () => {
     const editor = await open();
-    const { commands } = terrain(desk.shell, desk.lists);
-    expect(commands.find(({ id }) => id === "placeUnits")?.keys).toEqual(["U"]);
     const { tools } = editor;
-    editor.place("unit");
+    const taken = (key: string) => {
+      void commandWith(key)?.run();
+      return tools.group;
+    };
+    expect([..."QWERT1234567"].map(taken)).toEqual([
+      ...["select", "move", "rotate", "scale", "selectArea"],
+      ...["ground", "cliffs", "water", "place", "regions", "cameras", "light"],
+    ]);
+    // The brush that was in hand last.
+    expect(taken("B")).toBe("water");
+    editor.use("place");
     tools.placeType("hfoo");
     editor.use("cameras");
-    editor.place("unit");
+    void commandWith("4")?.run();
     expect([tools.group, tools.placing.typeId]).toEqual(["place", "hfoo"]);
-    editor.place("doodad");
+    editor.use("place");
+    tools.placeKind("doodad");
     expect(tools.placing).toMatchObject({ kind: "doodad", typeId: "" });
   });
 });

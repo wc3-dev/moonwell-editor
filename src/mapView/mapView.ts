@@ -81,14 +81,6 @@ export type At = { clientX: number; clientY: number };
 /** What draws: the graphics card, the processor in its place (slow), or nothing in a browser without WebGL2. */
 export type Graphics = "card" | "software" | "none";
 
-/** How the camera may move. */
-export type CameraWays = {
-  /** No further than a bit outside the map's camera bounds. */
-  limited: boolean;
-  /** Only over the map, with the game's distance and angles. */
-  locked: boolean;
-};
-
 /** The game's own camera looks down 56 degrees from 1650 away (angle of attack 304). */
 const game = { distance: 1650, yaw: 0, pitch: (56 * Math.PI) / 180 };
 /** The same for all the paths that a model or a texture is asked for by. */
@@ -143,7 +135,7 @@ export class MapView {
   #camera: View = { x: 0, y: 0, z: 0, ...game };
   /** Whether the camera looks at a point in the air: it has flown, and there is no ground near by in the middle of the view. */
   #aloft = false;
-  #ways: CameraWays = { limited: true, locked: false };
+  #limited = true;
   #map = "";
   #frame = 0;
   /** When the last frame was drawn, and whether the user waits for the next. */
@@ -356,12 +348,10 @@ export class MapView {
     return this.#aloft;
   }
 
-  /**
-   * Moves the camera, as its ways let it. It looks at the ground, whatever height it is asked to look at.
-   */
+  /** Moves the camera, as far as it may go. It looks at the ground, whatever height it is asked to look at. */
   move(to: View): void {
     const terrain = this.#shown?.terrain;
-    const kept = this.#kept(this.#ways.locked ? { ...to, ...game } : to);
+    const kept = this.#kept(to);
     this.#aloft = false;
     this.#goTo(terrain ? { ...kept, z: groundAt(terrain, kept.x, kept.y) } : kept);
   }
@@ -372,7 +362,7 @@ export class MapView {
    */
   fly(to: View): void {
     const terrain = this.#shown?.terrain;
-    if (!terrain || this.#ways.locked) return;
+    if (!terrain) return;
     const { bounds } = this;
     const flown = bounds ? eyeKeptIn(to, this.#camera, bounds) : to;
     const [x = 0, y = 0, z = 0] = eye(flown);
@@ -412,11 +402,11 @@ export class MapView {
   }
 
   /**
-   * How the camera may move. It goes no further than a bit outside the map's camera bounds, until that is switched off
+   * Whether the camera goes no further than a bit outside the map's camera bounds, as it does until that is switched off
    * (mdlsvensson, 2026-12-25).
    */
-  set ways(ways: CameraWays) {
-    this.#ways = ways;
+  set limited(limited: boolean) {
+    this.#limited = limited;
     this.move(this.#camera);
   }
 
@@ -451,7 +441,7 @@ export class MapView {
    * room.
    */
   get bounds(): MapRect | null {
-    if (!this.#ways.limited) return null;
+    if (!this.#limited) return null;
     const camera = this.#shown?.scene.bounds?.camera;
     const hasRoom = camera && camera.left < camera.right && camera.bottom < camera.top;
     return hasRoom ? camera : this.edges;

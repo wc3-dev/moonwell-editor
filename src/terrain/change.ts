@@ -1,18 +1,24 @@
 import { mat4 } from "gl-matrix";
-import { type PlacedThing, part, type TurnAxis } from "../bridge/index.ts";
+import { type PlacedThing, part, type TurnAxis, thingRules } from "../bridge/index.ts";
 import { mostGhosts, type Point } from "./hands/hand.ts";
 import type { Kit } from "./kit.ts";
 import { snapped } from "./placing.ts";
 
 const messages = part("terrain");
 
+/** What the scale of a thing along each of its own axes is multiplied by. */
+export type Sizing = readonly [x: number, y: number, z: number];
+
 /**
  * What is done to the things chosen, to all alike: how far they move, and how far they turn about their middle, in radians; or
- * how far the doodads and destructables among them tilt, each where it stands.
+ * how far the doodads and destructables among them tilt, rise or grow, each where it stands.
  */
 export type Change = {
   by: Point;
   turn: number;
+  /** How far up they go; down below 0. */
+  rise?: number;
+  size?: Sizing;
   /** The axis they turn about: up without it, else they tilt. */
   about?: TurnAxis;
   /** The steps that `by` is in, if it is in any, so that what stands on the grid keeps its place among the rest. */
@@ -81,15 +87,34 @@ export function middleAfter(kit: Pick<Kit, "chosen" | "view">, change: Change): 
   return [x + by[0], y + by[1]];
 }
 
-const isNone = ({ by, turn }: Change): boolean => by[0] === 0 && by[1] === 0 && turn === 0;
+const isNone = ({ by, turn, rise = 0, size = [1, 1, 1] }: Change): boolean =>
+  by[0] === 0 && by[1] === 0 && turn === 0 && rise === 0 && size.every((times) => times === 1);
+
+/** Turns a matrix the way a thing stands. */
+function standing(matrix: mat4, { facing, pitch, roll }: PlacedThing): mat4 {
+  mat4.rotateZ(matrix, matrix, facing);
+  mat4.rotateY(matrix, matrix, pitch);
+  return mat4.rotateX(matrix, matrix, roll);
+}
+
+/** A way on the map, one long. */
+export type Way = readonly [x: number, y: number, z: number];
+
+/** Where a thing's own axes point on the map: ahead, to its left and over it. */
+export function axesOf(thing: PlacedThing): readonly [Way, Way, Way] {
+  const matrix = standing(mat4.create(), thing);
+  const at = (from: number): Way => [
+    matrix[from] ?? 0,
+    matrix[from + 1] ?? 0,
+    matrix[from + 2] ?? 0,
+  ];
+  return [at(0), at(4), at(8)];
+}
 
 /** A thing turned about an axis of the map where it stands, as the core has it (Tilts.cs). */
 export function tilted(thing: PlacedThing, about: TurnAxis, by: number): PlacedThing {
   const turn = about === "east" ? mat4.fromXRotation : mat4.fromYRotation;
-  const matrix = turn(mat4.create(), by);
-  mat4.rotateZ(matrix, matrix, thing.facing);
-  mat4.rotateY(matrix, matrix, thing.pitch);
-  mat4.rotateX(matrix, matrix, thing.roll);
+  const matrix = standing(turn(mat4.create(), by), thing);
   // Where its own axes point now.
   const [aheadX = 1, aheadY = 0, aheadZ = 0, , asideX = 0, asideY = 1, asideZ = 0, , , , over = 1] =
     matrix;
@@ -103,6 +128,14 @@ export function tilted(thing: PlacedThing, about: TurnAxis, by: number): PlacedT
   return { ...thing, pitch, roll, facing: thing.fileFacing === null ? facing : thing.facing };
 }
 
+/** A thing of another size, within what the core lets a scale be. */
+function sized(thing: PlacedThing, [x, y, z]: Sizing): PlacedThing {
+  const { leastScale, mostScale } = thingRules;
+  const to = (now: number, times: number) => Math.max(leastScale, Math.min(now * times, mostScale));
+  const { scaleX, scaleY, scaleZ } = thing;
+  return { ...thing, scaleX: to(scaleX, x), scaleY: to(scaleY, y), scaleZ: to(scaleZ, z) };
+}
+
 const isDoodad = ({ kind }: PlacedThing) => kind === "doodad" || kind === "destructable";
 
 /** Some of the things chosen as they are, the first when they are many, and as a change would have them. */
@@ -111,11 +144,16 @@ function both(
   change: Change,
 ): Record<"now" | "after", PlacedThing[]> {
   const { chosen, view } = kit;
-  const { by, turn, about } = kept(kit, change);
-  if (isNone({ by, turn })) return { now: [], after: [] };
-  if (about && tilts(change)) {
+  const to = kept(kit, change);
+  if (isNone(to)) return { now: [], after: [] };
+  const { by, turn, about, rise, size } = to;
+  if ((about && tilts(change)) || rise || size) {
     const now = chosen.things.filter(isDoodad).slice(0, mostGhosts);
-    return { now, after: now.map((thing) => tilted(thing, about, turn)) };
+    const after = now.map((thing) => {
+      if (size) return sized(thing, size);
+      return rise ? { ...thing, z: thing.z + rise } : tilted(thing, about ?? "up", turn);
+    });
+    return { now, after };
   }
   const place = turned(chosen.things, turn);
   const now = chosen.things.slice(0, mostGhosts);
@@ -136,7 +174,8 @@ export const ghostsOf = (kit: Pick<Kit, "chosen" | "view">, change: Change): Pla
 
 /** Whether the things chosen can be changed so: there is room for them, or they may stand in others. */
 export function fits(kit: Pick<Kit, "chosen" | "room" | "view">, change: Change): boolean {
-  if (change.overlap) return true;
+  // What only rises or grows covers the ground it did.
+  if (change.overlap || change.rise || change.size) return true;
   const { now, after } = both(kit, change);
   return kit.room.lets(now, after, new Set(kit.chosen.numbers));
 }
@@ -144,12 +183,18 @@ export function fits(kit: Pick<Kit, "chosen" | "room" | "view">, change: Change)
 /** Changes the things chosen, as one edit. Ends once the view has it. */
 export async function make(kit: Pick<Kit, "chosen" | "edit" | "view">, change: Change) {
   const { chosen, edit } = kit;
-  const { by, turn, about } = kept(kit, change);
+  const to = kept(kit, change);
+  const { by, turn, about, rise, size } = to;
   const tilt = tilts(change);
-  const numbers = tilt ? chosen.doodads : chosen.numbers;
-  if (numbers.length === 0 || isNone({ by, turn })) return;
+  const numbers = tilt || rise || size ? chosen.doodads : chosen.numbers;
+  if (numbers.length === 0 || isNone(to)) return;
   const overlap = change.overlap ? { overlap: true } : {};
-  if (tilt) {
+  if (size) {
+    const [x, y, z] = size;
+    await edit(() => messages.resize({ numbers, x, y, z }));
+  } else if (rise) {
+    await edit(() => messages.lift({ numbers, by: rise }));
+  } else if (tilt) {
     await edit(() =>
       messages.turn({ numbers, degrees: degrees(turn), together: false, about, ...overlap }),
     );

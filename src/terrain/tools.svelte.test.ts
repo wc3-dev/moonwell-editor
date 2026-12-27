@@ -27,15 +27,28 @@ describe("the tools", () => {
     expect([tools.brushes, tools.tool, tools.stroke(false)]).toEqual([null, null, null]);
   });
 
-  it("with brushes come one group after the other", () => {
+  it("know the group with brushes that was in hand last", () => {
     const tools = new Tools(() => null);
-    const next = () => {
-      tools.group = tools.nextBrushes;
-      return tools.group;
-    };
-    expect([next(), next(), next(), next()]).toEqual(["ground", "cliffs", "water", "ground"]);
-    tools.group = "regions";
-    expect(next()).toBe("ground");
+    expect(tools.lastBrushes).toBe("ground");
+    for (const group of ["cliffs", "water", "regions", "select"] as const) tools.group = group;
+    expect(tools.lastBrushes).toBe("water");
+  });
+
+  it("that choose things are Select and those with a gizmo", () => {
+    const tools = new Tools(() => null);
+    const all = ["select", "move", "rotate", "scale", "selectArea", "place"] as const;
+    const has = all.map((group) => {
+      tools.group = group;
+      return [tools.selects, tools.gizmo];
+    });
+    expect(has).toEqual([
+      [true, null],
+      [true, "move"],
+      [true, "rotate"],
+      [true, "scale"],
+      [false, null],
+      [false, null],
+    ]);
   });
 
   it("give the ground the tile chosen only where they are to", () => {

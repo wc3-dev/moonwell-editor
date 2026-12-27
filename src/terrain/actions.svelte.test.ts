@@ -32,30 +32,14 @@ const sent = async () => {
 };
 
 describe("the things chosen", () => {
-  it("are turned where they stand, or about their middle", async () => {
+  it("are turned and mirrored about their middle", async () => {
     const things = await choose([1, 3]);
-    things.turn();
+    await things.arrange("left");
     await things.arrange("mirrorX");
     expect(await sent()).toEqual([
-      ["turn", { numbers: [1, 3], degrees: 45, together: false }],
+      ["arrange", { numbers: [1, 3], how: "left" }],
       ["arrange", { numbers: [1, 3], how: "mirrorX" }],
     ]);
-  });
-
-  it("get another height and size only when they are doodads or destructables", async () => {
-    const things = await choose([1, 3]);
-    things.raise();
-    things.lower();
-    things.grow();
-    expect(await sent()).toEqual([
-      ["lift", { numbers: [3], by: 16 }],
-      ["lift", { numbers: [3], by: -16 }],
-      ["resize", { numbers: [3], times: 1.1 }],
-    ]);
-    desk.editor.chosen.choose([1]);
-    things.raise();
-    things.shrink();
-    expect(await sent()).toHaveLength(3);
   });
 
   it("are nudged the way the arrow points on the screen, a step at a time", async () => {
@@ -171,7 +155,7 @@ describe("a copy", () => {
     await things.paste();
     expect(editor.clip.pasting).toBe(true);
     clip = { columns: 0, rows: 0, things: [footman({ facing: 1 })] };
-    things.turn();
+    void things.arrange("left");
     await vi.waitFor(() => expect(editor.clip.pasted?.things[0]?.facing).toBe(1));
     expect(desk.sent.find(([name]) => name === "arrangeClip")).toEqual([
       "arrangeClip",
@@ -189,7 +173,7 @@ describe("a copy", () => {
     expect([editor.clip.pasting, editor.chosen.numbers, said]).toEqual([false, [1], []]);
 
     await things.paste();
-    const turned = things.turn();
+    const turned = things.arrange("left");
     editor.clip.stop();
     await turned;
     await new Promise((resolve) => setTimeout(resolve, 20));

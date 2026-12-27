@@ -160,29 +160,22 @@ describe("the camera", () => {
 
   it("goes anywhere once its bounds do not count", () => {
     view.show("A", flat(), ground, []);
-    view.ways = { limited: false, locked: false };
+    view.limited = false;
     view.move({ ...view.camera, x: 9000, y: -9000 });
     expect(at()).toEqual([9000, -9000]);
-    view.ways = { limited: true, locked: false };
+    view.limited = true;
     expect(at()).toEqual([512 + 512, -512]);
   });
 
-  it("has the game's distance and angles when it snaps to them, and keeps them while it is locked", () => {
+  it("has the game's distance and angles when it snaps to them", () => {
     view.show("A", flat(), ground, []);
     const { distance, yaw, pitch } = view.camera;
     const looks = () => [view.camera.distance, view.camera.yaw, view.camera.pitch];
-    const elsewhere = { ...view.camera, x: 100, distance: 700, yaw: 1, pitch: 1 };
-    view.move(elsewhere);
+    view.move({ ...view.camera, x: 100, distance: 700, yaw: 1, pitch: 1 });
     expect(looks()).toEqual([700, 1, 1]);
     view.snap();
     expect([at(), looks()]).toEqual([
       [100, 256],
-      [distance, yaw, pitch],
-    ]);
-    view.ways = { limited: true, locked: true };
-    view.move({ ...elsewhere, x: 200 });
-    expect([at(), looks()]).toEqual([
-      [200, 256],
       [distance, yaw, pitch],
     ]);
   });

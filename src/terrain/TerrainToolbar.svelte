@@ -12,17 +12,20 @@ import ViewMenu from "./ViewMenu.svelte";
 let { editor, shell }: { editor: TerrainEditor; shell: Pick<Shell, "keyOf"> } = $props();
 
 const groups = choicesOf(groupLooks);
-/** The commands that take the tools of a group. */
-const commands: Record<ToolGroup, string[]> = {
-  select: ["selectThings"],
-  selectArea: ["selectArea"],
-  ground: ["terrainTools"],
-  cliffs: ["terrainTools"],
-  water: ["terrainTools"],
-  place: ["placeDoodads", "placeUnits"],
-  regions: ["regionTools"],
-  cameras: ["cameraTools"],
-  light: ["lightTools"],
+/** The command that takes the tools of a group. */
+const commands: Record<ToolGroup, string> = {
+  select: "selectThings",
+  selectArea: "selectArea",
+  move: "moveThings",
+  rotate: "rotateThings",
+  scale: "scaleThings",
+  ground: "groundTools",
+  cliffs: "cliffTools",
+  water: "waterTools",
+  place: "placeThings",
+  regions: "regionTools",
+  cameras: "cameraTools",
+  light: "lightTools",
 };
 </script>
 
@@ -32,7 +35,7 @@ const commands: Record<ToolGroup, string[]> = {
     <button
       type="button"
       class="tool-button {on ? 'text-accent-text' : 'text-muted hover:text-normal'}"
-      title={nameWithKey(shell, name, ...commands[of])}
+      title={nameWithKey(shell, name, commands[of])}
       aria-label={name}
       aria-pressed={on}
       onclick={() => editor.toggle(of)}

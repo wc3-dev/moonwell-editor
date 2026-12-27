@@ -13,7 +13,7 @@ import SelectShelf from "./SelectShelf.svelte";
 let { editor, lists }: { editor: TerrainEditor; lists: ObjectLists } = $props();
 
 const { group } = $derived(editor.tools);
-const selects = $derived(group === "select" || group === "selectArea");
+const selects = $derived(editor.tools.selects || group === "selectArea");
 // The Select tools need none of what the map offers, nor does its light.
 const problem = $derived.by(() => {
   if (group === "light") return editor.light.problem;
@@ -29,16 +29,16 @@ const problem = $derived.by(() => {
     <p class="m-0 px-2.5 pt-2 text-warning" role="alert">{problem}</p>
   {/if}
   <div class="flex min-h-0 flex-1">
-    {#if group === "select" || group === "selectArea"}
-      <SelectShelf {editor} />
-    {:else if group === "place"}
+    {#if group === "place"}
       <PlaceShelf {editor} {lists} />
     {:else if group === "regions" || group === "cameras"}
       <MarksShelf {editor} {group} />
     {:else if group === "light"}
       <LightShelf {editor} />
+    {:else if editor.tools.brushes}
+      <BrushShelf {editor} group={editor.tools.brushes} />
     {:else}
-      <BrushShelf {editor} {group} />
+      <SelectShelf {editor} />
     {/if}
   </div>
 </section>

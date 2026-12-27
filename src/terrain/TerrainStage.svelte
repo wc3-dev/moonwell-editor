@@ -9,7 +9,7 @@ import { dialogOpen, type OpenMenu, PopMenu, type Shell, t } from "../controls/i
 import type { ObjectLists } from "../lists/index.ts";
 import Dialogs from "./dialogs/Dialogs.svelte";
 import Gizmo from "./Gizmo.svelte";
-import { isRing } from "./gizmo.ts";
+import { isHandle, isRing } from "./gizmo.ts";
 import Letterbox from "./Letterbox.svelte";
 import { pickNames } from "./looks.ts";
 import Minimap from "./Minimap.svelte";
@@ -28,6 +28,7 @@ const box = $derived(mouse.drag?.box);
 const cursor = $derived.by(() => {
   const part = gizmo.held ?? gizmo.over;
   if (part && isRing(part)) return gizmo.held ? "grabbing" : "grab";
+  if (part && isHandle(part)) return "nwse-resize";
   return part ? "move" : editor.cursor;
 });
 

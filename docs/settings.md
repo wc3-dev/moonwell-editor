@@ -149,6 +149,10 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `Alt` and the left button dragged       | Turns the view round what is chosen, else round what it looks at                   |
 | Wheel                                   | Zooms                                                                              |
 | Two fingers, on a touchpad              | Pan, and zoom as they spread                                                       |
+| A click, or a box dragged               | Chooses; with `Ctrl` or `Shift` one more or one less                               |
+| A drag of what is chosen                | Moves it                                                                           |
+| `Ctrl` and a drag of a gizmo            | Moves by half a tile, lifts by 16, turns by 15 degrees, or sizes by tenths         |
+| Double click                            | Goes to the values of what is chosen                                               |
 | Arrows                                  | Move what is chosen by half a tile, else pan                                       |
 | Number pad `1` `3` `7`                  | Look from the front, the right and the top; with `Ctrl` from the other side        |
 | Number pad `2` `4` `6` `8`              | Turn the view by 15 degrees; with `Ctrl` they pan                                  |
@@ -168,44 +172,42 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `paste`            | Paste                                                                            | `Ctrl+V`                 |
 | `rename`           | Rename what is selected                                                          | `F2`                     |
 | `deleteObject`     | Delete what is selected                                                          | `Delete`                 |
-| `turnThing`        | Turn the things chosen on the map                                                | `/`, `Shift+/`           |
-| `turnThingBack`    | Turn the things chosen on the map the other way                                  | `*`, `Shift+*`           |
-| `quarterLeft`      | Turn what is chosen or pasted a quarter left, about its middle                   | `Ctrl+/`                 |
-| `quarterRight`     | Turn what is chosen or pasted a quarter right, about its middle                  | `Ctrl+*`                 |
-| `mirrorLeftRight`  | Mirror what is chosen or pasted left and right                                   | `Ctrl+-`                 |
-| `mirrorUpDown`     | Mirror what is chosen or pasted up and down                                      | `Ctrl++`                 |
-| `selectThings`     | Choose things on the map (the Terrain Editor's Select tool)                      | `Space`                  |
-| `selectArea`       | Choose an area of the map with all in it (the Terrain Editor's Select Area tool) | `Shift+Space`            |
-| `terrainTools`     | The tools for the ground, cliffs and water, in turn                              | `T`                      |
-| `placeDoodads`     | Place doodads on the map                                                         | `D`                      |
-| `placeUnits`       | Place units on the map                                                           | `U`                      |
-| `regionTools`      | The tools for regions                                                            | `R`                      |
-| `cameraTools`      | The tools for cameras                                                            | `M`                      |
-| `lightTools`       | The tool for the map's light                                                     | `Shift+L`                |
+| `quarterLeft`      | Turn what is chosen or pasted a quarter left, about its middle                   | none                     |
+| `quarterRight`     | Turn what is chosen or pasted a quarter right, about its middle                  | none                     |
+| `mirrorLeftRight`  | Mirror what is chosen or pasted left and right                                   | none                     |
+| `mirrorUpDown`     | Mirror what is chosen or pasted up and down                                      | none                     |
+| `selectThings`     | Choose things on the map (the Terrain Editor's Select tool)                      | `Q`                      |
+| `moveThings`       | Move what is chosen on the map (the Terrain Editor's Move tool)                  | `W`                      |
+| `rotateThings`     | Turn what is chosen on the map (the Terrain Editor's Rotate tool)                | `E`                      |
+| `scaleThings`      | Size the doodads chosen on the map (the Terrain Editor's Scale tool)             | `R`                      |
+| `selectArea`       | Choose an area of the map with all in it (the Terrain Editor's Select Area tool) | `T`                      |
+| `terrainTools`     | The tools for the ground, the cliffs or the water, whichever were used last      | `B`                      |
+| `groundTools`      | The tools for the ground                                                         | `1`                      |
+| `cliffTools`       | The tools for cliffs                                                             | `2`                      |
+| `waterTools`       | The tools for water                                                              | `3`                      |
+| `placeThings`      | Place things on the map                                                          | `4`                      |
+| `regionTools`      | The tools for regions                                                            | `5`                      |
+| `cameraTools`      | The tools for cameras                                                            | `6`                      |
+| `lightTools`       | The tool for the map's light                                                     | `7`                      |
 | `selectAll`        | Choose everything                                                                | `Ctrl+A`                 |
-| `placeMore`        | Place more of what is chosen on the map                                          | `Ctrl+P`                 |
+| `placeMore`        | Place more of what is chosen on the map                                          | none                     |
 | `showThingObject`  | Show what is chosen on the map in the Object Editor                              | `F12`                    |
 | `cutThings`        | Cut the things chosen on the map                                                 | `Ctrl+X`                 |
-| `thingProperties`  | Go to the values of what is chosen on the map                                    | `Enter`                  |
-| `raiseThing`       | Raise the doodads chosen on the map                                              | `Ctrl+PageUp`            |
-| `lowerThing`       | Lower the doodads chosen on the map                                              | `Ctrl+PageDown`          |
-| `growThing`        | Make the doodads chosen on the map larger                                        | `PageUp`                 |
-| `shrinkThing`      | Make the doodads chosen on the map smaller                                       | `PageDown`               |
 | `brushSmaller`     | Make the brush a size smaller                                                    | `[`                      |
 | `brushLarger`      | Make the brush a size larger                                                     | `]`                      |
 | `nextGrid`         | The map's grid: none, large, medium, small                                       | `G`                      |
 | `nextPathing`      | The map's pathing: none, ground, naval                                           | `P`                      |
 | `navalPathing`     | Show or hide the pathing of ships                                                | `N`                      |
 | `nextTerrain`      | The map's terrain: textured, wireframe, hidden                                   | `Ctrl+T`                 |
-| `doodadLayer`      | Show or hide the doodads and destructibles                                       | `Ctrl+D`                 |
-| `unitLayer`        | Show or hide the units, items and start locations                                | `Ctrl+U`                 |
-| `regionLayer`      | Show or hide the regions                                                         | `Ctrl+R`                 |
-| `cameraLayer`      | Show or hide the cameras                                                         | `Ctrl+M`                 |
-| `waterLayer`       | Show or hide the water                                                           | `W`                      |
-| `shadowLayer`      | Show or hide the shadows                                                         | `S`                      |
-| `lightLayer`       | Show or hide the lighting                                                        | `L`                      |
+| `doodadLayer`      | Show or hide the doodads and destructibles                                       | none                     |
+| `unitLayer`        | Show or hide the units, items and start locations                                | none                     |
+| `regionLayer`      | Show or hide the regions                                                         | none                     |
+| `cameraLayer`      | Show or hide the cameras                                                         | none                     |
+| `waterLayer`       | Show or hide the water                                                           | none                     |
+| `shadowLayer`      | Show or hide the shadows                                                         | none                     |
+| `lightLayer`       | Show or hide the lighting                                                        | none                     |
 | `fogLayer`         | Show or hide the fog                                                             | none                     |
-| `boundsLayer`      | Show or hide the playable area and camera bounds                                 | `B`                      |
+| `boundsLayer`      | Show or hide the playable area and camera bounds                                 | none                     |
 | `mapBounds`        | Map Size                                                                         | none                     |
 | `mapTileset`       | Modify Tileset                                                                   | none                     |
 | `findReplace`      | Find and Replace                                                                 | none                     |
@@ -217,12 +219,8 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `stopGame`         | Close the game that Play started                                                 | `Shift+F5`               |
 | `frameChosen`      | Look at what is chosen on the map, else at what is under the mouse               | `F`                      |
 | `frameMap`         | See the whole map                                                                | `Home`                   |
-| `gizmo`            | Show or hide the gizmo on what is chosen on the map                              | `Shift+G`                |
-| `nextChosen`       | Look at the next of the things chosen on the map                                 | `` ` ``, `Ö`             |
-| `previousChosen`   | Look at the one before of the things chosen on the map                           | `Shift+~`, `Shift+Ö`     |
 | `snapCamera`       | Give the view the game camera's distance and angles                              | `Ctrl+Shift+C`           |
-| `lockCamera`       | Keep the view at the game camera's distance and angles, or not                   | `C`                      |
-| `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | `Ctrl+Shift+B`           |
+| `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | none                     |
 | `letterbox`        | Show or hide the bars of the game's cinematics over the map                      | `X`                      |
 | `contentsPanel`    | Show or hide Contents                                                            | `Ctrl+B`                 |
 | `shelfPanel`       | Show or hide the Shelf                                                           | `Ctrl+J`                 |

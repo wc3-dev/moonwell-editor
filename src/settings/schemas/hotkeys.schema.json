@@ -94,23 +94,23 @@
       "items": {
         "type": "string"
       },
-      "default": ["/", "Shift+/"],
-      "description": "Turn the things chosen on the map"
+      "default": [],
+      "description": "No command has it any more. rotateThings turns what is chosen."
     },
     "turnThingBack": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["*", "Shift+*"],
-      "description": "Turn the things chosen on the map the other way"
+      "default": [],
+      "description": "No command has it any more. rotateThings turns what is chosen."
     },
     "quarterLeft": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+/"],
+      "default": [],
       "description": "Turn what is chosen or pasted a quarter left, about its middle"
     },
     "quarterRight": {
@@ -118,7 +118,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+*"],
+      "default": [],
       "description": "Turn what is chosen or pasted a quarter right, about its middle"
     },
     "mirrorLeftRight": {
@@ -126,7 +126,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+-"],
+      "default": [],
       "description": "Mirror what is chosen or pasted left and right"
     },
     "mirrorUpDown": {
@@ -134,7 +134,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl++"],
+      "default": [],
       "description": "Mirror what is chosen or pasted up and down"
     },
     "selectThings": {
@@ -142,15 +142,39 @@
       "items": {
         "type": "string"
       },
-      "default": ["Space"],
+      "default": ["Q"],
       "description": "Choose things on the map (the Terrain Editor's Select tool)"
+    },
+    "moveThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["W"],
+      "description": "Move what is chosen on the map (the Terrain Editor's Move tool)"
+    },
+    "rotateThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["E"],
+      "description": "Turn what is chosen on the map (the Terrain Editor's Rotate tool)"
+    },
+    "scaleThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["R"],
+      "description": "Size the doodads chosen on the map (the Terrain Editor's Scale tool)"
     },
     "selectArea": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Shift+Space"],
+      "default": ["T"],
       "description": "Choose an area of the map with all in it (the Terrain Editor's Select Area tool)"
     },
     "terrainTools": {
@@ -158,31 +182,63 @@
       "items": {
         "type": "string"
       },
-      "default": ["T"],
-      "description": "The tools for the ground, cliffs and water, in turn"
+      "default": ["B"],
+      "description": "The tools for the ground, the cliffs or the water, whichever were used last"
+    },
+    "groundTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["1"],
+      "description": "The tools for the ground"
+    },
+    "cliffTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["2"],
+      "description": "The tools for cliffs"
+    },
+    "waterTools": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["3"],
+      "description": "The tools for water"
+    },
+    "placeThings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["4"],
+      "description": "Place things on the map"
     },
     "placeDoodads": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["D"],
-      "description": "Place doodads on the map"
+      "default": [],
+      "description": "No command has it any more. placeThings takes the tool, and the Shelf has the kinds."
     },
     "placeUnits": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["U"],
-      "description": "Place units on the map"
+      "default": [],
+      "description": "No command has it any more. placeThings takes the tool, and the Shelf has the kinds."
     },
     "regionTools": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["R"],
+      "default": ["5"],
       "description": "The tools for regions"
     },
     "cameraTools": {
@@ -190,7 +246,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["M"],
+      "default": ["6"],
       "description": "The tools for cameras"
     },
     "lightTools": {
@@ -198,7 +254,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Shift+L"],
+      "default": ["7"],
       "description": "The tool for the map's light"
     },
     "selectAll": {
@@ -214,7 +270,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+P"],
+      "default": [],
       "description": "Place more of what is chosen on the map"
     },
     "showThingObject": {
@@ -238,40 +294,40 @@
       "items": {
         "type": "string"
       },
-      "default": ["Enter"],
-      "description": "Go to the values of what is chosen on the map"
+      "default": [],
+      "description": "No command has it any more. The Inspector always has the values."
     },
     "raiseThing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+PageUp"],
-      "description": "Raise the doodads chosen on the map"
+      "default": [],
+      "description": "No command has it any more. moveThings has an arrow for the height."
     },
     "lowerThing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+PageDown"],
-      "description": "Lower the doodads chosen on the map"
+      "default": [],
+      "description": "No command has it any more. moveThings has an arrow for the height."
     },
     "growThing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["PageUp"],
-      "description": "Make the doodads chosen on the map larger"
+      "default": [],
+      "description": "No command has it any more. scaleThings sizes what is chosen."
     },
     "shrinkThing": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["PageDown"],
-      "description": "Make the doodads chosen on the map smaller"
+      "default": [],
+      "description": "No command has it any more. scaleThings sizes what is chosen."
     },
     "brushSize1": {
       "type": "array",
@@ -382,7 +438,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+D"],
+      "default": [],
       "description": "Show or hide the doodads and destructibles"
     },
     "unitLayer": {
@@ -390,7 +446,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+U"],
+      "default": [],
       "description": "Show or hide the units, items and start locations"
     },
     "regionLayer": {
@@ -398,7 +454,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+R"],
+      "default": [],
       "description": "Show or hide the regions"
     },
     "cameraLayer": {
@@ -406,7 +462,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+M"],
+      "default": [],
       "description": "Show or hide the cameras"
     },
     "waterLayer": {
@@ -414,7 +470,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["W"],
+      "default": [],
       "description": "Show or hide the water"
     },
     "shadowLayer": {
@@ -422,7 +478,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["S"],
+      "default": [],
       "description": "Show or hide the shadows"
     },
     "lightLayer": {
@@ -430,7 +486,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["L"],
+      "default": [],
       "description": "Show or hide the lighting"
     },
     "fogLayer": {
@@ -446,7 +502,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["B"],
+      "default": [],
       "description": "Show or hide the playable area and camera bounds"
     },
     "mapBounds": {
@@ -542,24 +598,24 @@
       "items": {
         "type": "string"
       },
-      "default": ["Shift+G"],
-      "description": "Show or hide the gizmo on what is chosen on the map"
+      "default": [],
+      "description": "No command has it any more. The tools to move, turn and size have it."
     },
     "nextChosen": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["`", "Ö"],
-      "description": "Look at the next of the things chosen on the map"
+      "default": [],
+      "description": "No command has it any more. frameChosen looks at what is chosen."
     },
     "previousChosen": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Shift+~", "Shift+Ö"],
-      "description": "Look at the one before of the things chosen on the map"
+      "default": [],
+      "description": "No command has it any more. frameChosen looks at what is chosen."
     },
     "snapCamera": {
       "type": "array",
@@ -574,15 +630,15 @@
       "items": {
         "type": "string"
       },
-      "default": ["C"],
-      "description": "Keep the view at the game camera's distance and angles, or not"
+      "default": [],
+      "description": "No command has it any more. snapCamera gives the view that distance and those angles."
     },
     "limitCamera": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+Shift+B"],
+      "default": [],
       "description": "Keep the view in the map's camera bounds, or not"
     },
     "letterbox": {
