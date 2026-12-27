@@ -6,6 +6,6 @@ import FilesQuestions from "./FilesQuestions.svelte";
 let { editor }: { editor: FilesEditor } = $props();
 </script>
 
-{#if editor.question}
-  {#key editor.question}<FilesQuestions {editor} question={editor.question} />{/key}
+{#if editor.questions.now}
+  {#key editor.questions.now}<FilesQuestions {editor} question={editor.questions.now} />{/key}
 {/if}

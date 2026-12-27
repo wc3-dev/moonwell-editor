@@ -3,14 +3,20 @@
  * The contents of the files' page: the folders of the map's files. A click shows what is in one. Files dropped on a folder go
  * into it, from outside the editor and from the table.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import Files from "@lucide/svelte/icons/files";
 import Folder from "@lucide/svelte/icons/folder";
-import { untrack } from "svelte";
-import { LongList, Menu, type MenuItem, type MenuPlace, renameBox, t } from "../controls/index.ts";
+import {
+  FoldArrow,
+  LongList,
+  type MenuPlace,
+  type OpenMenu,
+  PopMenu,
+  RenameInput,
+  t,
+} from "../controls/index.ts";
 import { hasFiles, hasOwn } from "./dropped.ts";
 import type { FilesEditor } from "./editor.svelte.ts";
+import { folderMenu } from "./menus.ts";
 import type { FolderLine } from "./table.ts";
 
 let { editor }: { editor: FilesEditor } = $props();
@@ -24,29 +30,28 @@ const lines = $derived<FolderLine[]>([
     path: "",
     name: t("imports.all"),
     depth: 0,
-    count: editor.files?.length ?? 0,
+    count: editor.table.files?.length ?? 0,
     open: null,
   },
-  ...editor.folders,
+  ...editor.table.folders,
 ]);
-const shown = $derived(editor.folder.toLowerCase());
-const renamed = $derived(
-  editor.renaming && "folder" in editor.renaming ? editor.renaming.folder : null,
-);
+const shown = $derived(editor.table.folder.toLowerCase());
+const { renaming } = $derived(editor.moving);
+const renamed = $derived(renaming && "folder" in renaming ? renaming.folder : null);
 
 let list: LongList<FolderLine> | undefined = $state();
-let menu = $state.raw<{ items: MenuItem[]; at: MenuPlace } | null>(null);
+let menu = $state.raw<OpenMenu | null>(null);
 /** The folder that something is dragged over; null for none. */
 let over = $state<string | null>(null);
 
 function open(line: FolderLine): void {
   list?.focus();
-  if (line.key !== shown) editor.openFolder(line.path);
+  if (line.key !== shown) editor.table.openFolder(line.path);
 }
 
 function openMenu(line: FolderLine, at: MenuPlace): void {
   open(line);
-  menu = { items: editor.folderMenu(line.path), at };
+  menu = { items: folderMenu(editor, line.path), at };
 }
 
 function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
@@ -63,7 +68,7 @@ function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void 
     }
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     if (line && line.open !== null && line.open !== (event.key === "ArrowRight"))
-      editor.toggle(line);
+      editor.table.toggle(line);
   } else {
     return;
   }
@@ -81,7 +86,7 @@ function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
 
 /** Whether what is dragged can be dropped on a folder. The map's own files are somewhere already, so not on every file. */
 const takes = (event: DragEvent, { key }: FolderLine): boolean =>
-  editor.problem === "" && (hasFiles(event) || (hasOwn(event) && key !== ""));
+  editor.table.problem === "" && (hasFiles(event) || (hasOwn(event) && key !== ""));
 
 function dragOver(event: DragEvent, line: FolderLine): void {
   if (!takes(event, line)) return;
@@ -96,15 +101,9 @@ function drop(event: DragEvent, line: FolderLine): void {
   if (!takes(event, line) || !event.dataTransfer) return;
   event.preventDefault();
   event.stopPropagation();
-  if (hasFiles(event)) void editor.drop(event.dataTransfer, line.path || undefined);
-  else void editor.moveInto(line.path);
+  if (hasFiles(event)) void editor.importing.drop(event.dataTransfer, line.path || undefined);
+  else void editor.moving.into(line.path);
 }
-
-const nameBox = () =>
-  renameBox(
-    (name) => editor.renamed(name),
-    () => list,
-  );
 </script>
 
 <aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel pt-[3px]" aria-label={t("imports.folders")}>
@@ -134,7 +133,7 @@ const nameBox = () =>
         tabindex="-1"
         title={line.path}
         onclick={() => open(line)}
-        ondblclick={() => line.open !== null && editor.toggle(line)}
+        ondblclick={() => line.open !== null && editor.table.toggle(line)}
         oncontextmenu={(event) => {
           event.preventDefault();
           openMenu(line, { x: event.clientX, y: event.clientY });
@@ -145,36 +144,22 @@ const nameBox = () =>
         }}
         ondrop={(event) => drop(event, line)}
       >
-        {#if line.open !== null}
-          <button
-            type="button"
-            class="shrink-0 text-faint hover:text-normal"
-            tabindex="-1"
-            aria-hidden="true"
-            onclick={(event) => {
-              event.stopPropagation();
-              list?.focus();
-              editor.toggle(line);
-            }}
-            ondblclick={(event) => event.stopPropagation()}
-          >
-            {#if line.open}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
-          </button>
-        {:else}
-          <span class="w-[13px] shrink-0"></span>
-        {/if}
+        <FoldArrow
+          open={line.open}
+          onclick={() => {
+            list?.focus();
+            editor.table.toggle(line);
+          }}
+        />
         <span class="shrink-0 text-faint">
           {#if line.key === ""}<Files size={13} />{:else}<Folder size={13} />{/if}
         </span>
         {#if line.key !== "" && line.path === renamed}
-          <input
-            class="min-w-0 flex-1 rounded-ui border border-accent bg-field px-1 py-0 text-normal outline-none"
+          <RenameInput
             value={line.name}
-            aria-label={t("imports.newName", { name: line.name })}
-            spellcheck="false"
-            onclick={(event) => event.stopPropagation()}
-            ondblclick={(event) => event.stopPropagation()}
-            {@attach untrack(() => nameBox())}
+            label={t("imports.newName", { name: line.name })}
+            onname={(name) => editor.moving.renamed(name)}
+            next={() => list}
           />
         {:else}
           <span class="truncate">{line.name}</span>
@@ -185,8 +170,4 @@ const nameBox = () =>
   </LongList>
 </aside>
 
-{#if menu}
-  {#key menu}
-    <Menu label={t("imports.folders")} items={menu.items} at={menu.at} onclose={() => (menu = null)} />
-  {/key}
-{/if}
+<PopMenu label={t("imports.folders")} bind:menu />

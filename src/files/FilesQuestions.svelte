@@ -1,19 +1,14 @@
 <script lang="ts">
 /** The dialogs that the files' page asks with, and what it has to say of a move or an import (see `Question`). */
-import { boxLook, Dialog, DialogButton, t, tCount } from "../controls/index.ts";
-import type { FilesEditor, Question } from "./editor.svelte.ts";
+import { Confirm, Dialog, DialogButton, PathDialog, t, tCount } from "../controls/index.ts";
+import type { FilesEditor } from "./editor.svelte.ts";
+import type { Question } from "./questions.svelte.ts";
 import { fileOf } from "./table.ts";
 import UseList from "./UseList.svelte";
 
 let { editor, question }: { editor: FilesEditor; question: Question } = $props();
 
-const close = $derived(editor.closeQuestion);
-let path = $state("");
-
-function go(event?: SubmitEvent): void {
-  event?.preventDefault();
-  if (question.about === "path" && path.trim()) question.answer(path.trim());
-}
+const close = $derived(editor.questions.close);
 </script>
 
 {#snippet paths(list: readonly { path: string; note?: string }[])}
@@ -28,19 +23,14 @@ function go(event?: SubmitEvent): void {
 {/snippet}
 
 {#if question.about === "path"}
-  <Dialog title={question.title} oncancel={close}>
-    <form onsubmit={go}>
-      <label>
-        {t("imports.path")}
-        <input class="mt-1 w-full px-2 py-1 font-mono text-mono {boxLook()}" spellcheck="false" bind:value={path} />
-      </label>
-    </form>
-    {#if question.hint}<p class="mt-1.5 mb-0 text-muted">{question.hint}</p>{/if}
-    {#snippet actions()}
-      <DialogButton onclick={close}>{t("dialog.cancel")}</DialogButton>
-      <DialogButton look="primary" onclick={go}>{question.about === "path" ? question.action : ""}</DialogButton>
-    {/snippet}
-  </Dialog>
+  <PathDialog
+    title={question.title}
+    label={t("imports.path")}
+    hint={question.hint}
+    action={question.action}
+    onpath={question.answer}
+    oncancel={close}
+  />
 {:else if question.about === "taken"}
   {@const { answer } = question}
   <Dialog title={t("imports.taken.title")} oncancel={close}>
@@ -54,21 +44,19 @@ function go(event?: SubmitEvent): void {
   </Dialog>
 {:else if question.about === "remove"}
   {@const { files, uses } = question}
-  <Dialog
+  <Confirm
     title={files.length === 1
       ? t("imports.remove.title", { name: fileOf(files[0]?.path ?? "") })
       : tCount("imports.removeSeveral", files.length)}
+    action={t("imports.remove")}
+    onconfirm={() => editor.remove(files)}
     oncancel={close}
   >
     <p class="m-0">{uses.length > 0 ? tCount("imports.remove.used", uses.length) : t("imports.remove.unused")}</p>
     {#if uses.length > 0}
       <div class="mt-2 max-h-60 overflow-auto"><UseList {editor} {uses} links={false} /></div>
     {/if}
-    {#snippet actions()}
-      <DialogButton onclick={close}>{t("dialog.cancel")}</DialogButton>
-      <DialogButton look="danger" onclick={() => editor.remove(files)}>{t("imports.remove")}</DialogButton>
-    {/snippet}
-  </Dialog>
+  </Confirm>
 {:else if question.about === "left"}
   <Dialog title={question.title} oncancel={close}>
     <p class="m-0">{tCount("imports.left", question.left.length)}</p>
