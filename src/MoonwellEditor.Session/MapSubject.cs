@@ -114,7 +114,7 @@ public sealed class MapSubject(
     {
         var map = Need();
         RefuseUnsaved(discard, () => Texts.Get("error.unsavedReload"));
-        return Use(Read(map.Store));
+        return Use(ReadAnew(map));
     }
 
     /// <summary>
@@ -134,7 +134,7 @@ public sealed class MapSubject(
         {
             try
             {
-                Use(Read(map.Store), read => _otherGame.Send(new OtherGame(read)));
+                Use(ReadAnew(map), read => _otherGame.Send(new OtherGame(read)));
                 return;
             }
             catch (RefusedException)
@@ -163,6 +163,7 @@ public sealed class MapSubject(
         var note = map.SaveAs(place);
         var saved = Read(StoreAt(place.Path));
         saved.TakeOver(map);
+        saved.KeepOpen(map);
         return new SavedAs(Use(saved), note);
     }
 
@@ -239,6 +240,13 @@ public sealed class MapSubject(
 
     // The new map is made before the old one is dropped, so one that cannot be read leaves the old one open.
     private OpenMap Read(IMapStore store) => new(store, parts, () => ++_version);
+
+    private OpenMap ReadAnew(OpenMap map)
+    {
+        var read = Read(map.Store);
+        read.KeepOpen(map);
+        return read;
+    }
 
     // What is to be told of it goes before where it stands: a page takes both at once.
     private MapInfo Use(OpenMap map, Action<CurrentMap>? tell = null)

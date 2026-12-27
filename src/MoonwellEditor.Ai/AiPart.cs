@@ -48,6 +48,32 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
     {
     }
 
+    /// <summary>
+    /// The files that are open beside the other map are open beside this one, but for those that cannot be read any more and those that
+    /// are in this one's own folder.
+    /// </summary>
+    /// <inheritdoc/>
+    public void KeepOpen(IMapPart from)
+    {
+        if (from is not AiPart other)
+        {
+            return;
+        }
+
+        _inside.TakeOver(other._inside);
+        foreach (var ai in other._outside.Values.Where(ai => ai.Open && InFolder(ai.Path) == null))
+        {
+            try
+            {
+                Open(ai.Path);
+            }
+            catch (RefusedException)
+            {
+                // As above.
+            }
+        }
+    }
+
     /// <summary>An AI as the page shows it.</summary>
     /// <exception cref="RefusedException"><see cref="AiError.NoAi"/> or <see cref="AiError.AiUnreadable"/>.</exception>
     internal AiView View(string id)
@@ -105,23 +131,28 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
     /// <exception cref="RefusedException"><see cref="AiError.NoAi"/>, or what <see cref="MapAis.WriteScript"/> refuses.</exception>
     internal void WriteScript(string id) => _inside.WriteScript(this, InMap(id));
 
-    /// <summary>Opens a file outside the map, and gives the AI's id. One that is in the map's own folder is the map's.</summary>
-    /// <exception cref="RefusedException"><see cref="AiError.AiUnreadable"/> or <see cref="MapError.OutsideFile"/>.</exception>
+    /// <summary>
+    /// Opens a file outside the map, and gives the AI's id. One that is in the map's own folder is the map's. One that is open already and
+    /// has no changes is read again.
+    /// </summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="AiError.AiUnreadable"/>, <see cref="MapError.OutsideFile"/>, or what <see cref="MapAis.Open"/> refuses.
+    /// </exception>
     internal string Open(string path)
     {
         path = FullPath(path);
-        if (InFolder(path) is { } name && _inside.All.GetValueOrDefault(name) is { } inside)
+        if (InFolder(path) is { } name)
         {
-            return inside.Path;
+            return _inside.Open(this, name, path);
         }
 
+        // One without changes has nothing to lose: it is shown as it is on disk now.
         var known = _outside.GetValueOrDefault(path);
-        if (known == null || !(known.Open || IsChanged(known)))
+        if (known == null || !IsChanged(known))
         {
-            var bytes = map.Outside.ReadAgain(path);
-            var ai = Read(bytes, functions.Need());
+            var (ai, bytes) = map.Outside.ReadAgain(path, bytes => (Read(bytes, functions.Need()), bytes));
 
-            // Another file than the one that was closed: undo must not put that one's edits into this.
+            // Another file than the one that was there: undo must not put that one's edits into this.
             if (known == null || !known.Bytes.AsSpan().SequenceEqual(bytes))
             {
                 _outside[path] = known = new Outside(path, ai, bytes);
@@ -136,14 +167,14 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
     /// Puts an AI into a new file outside the map, opens it, and gives its id. One for the map's own folder goes into the map, as an edit.
     /// </summary>
     /// <exception cref="RefusedException">
-    /// <see cref="AiError.AiOpen"/>, <see cref="AiError.AiNotWritten"/>, or what <see cref="MapAis.Add"/> refuses.
+    /// <see cref="AiError.AiOpen"/>, <see cref="AiError.AiNotWritten"/>, or what <see cref="MapAis.Save"/> refuses.
     /// </exception>
     internal string Make(string path, AiData ai)
     {
         path = FullPath(path);
         if (InFolder(path) is { } name)
         {
-            return _inside.Add(this, ai, name, replace: true);
+            return _inside.Save(this, ai, name);
         }
 
         if (_outside.TryGetValue(path, out var known) && (known.Open || IsChanged(known)))
@@ -170,7 +201,8 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
             }
 
             var saved = map.Outside.Read(ai.Path);
-            Change(ai, Read(saved, functions.Need()), saved);
+            Change(ai, Read(saved, functions.Need()), saved, open: false);
+            return;
         }
 
         ai.Open = false;
@@ -192,29 +224,23 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
         var bytes = AiFile.Write(after);
         if (!bytes.AsSpan().SequenceEqual(ai.Bytes))
         {
-            Change(ai, after, bytes);
+            Change(ai, after, bytes, open: true);
         }
     }
 
-    /// <summary>Writes a file that is only made from an AI, and gives its path.</summary>
-    /// <exception cref="RefusedException"><see cref="AiError.AiNotWritten"/>.</exception>
-    internal static string WriteFile(string path, byte[] bytes)
+    /// <summary>
+    /// Writes a script to a file, and gives its path. One for the map's own folder goes into the map, as an edit, and has its path there.
+    /// </summary>
+    /// <exception cref="RefusedException"><see cref="AiError.AiNotWritten"/>, or what <c>MapAis.Put</c> refuses.</exception>
+    internal string Export(string path, byte[] script)
     {
-        try
-        {
-            File.WriteAllBytes(path, bytes);
-            return Path.GetFullPath(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
-        {
-            throw new RefusedException(
-                AiError.AiNotWritten, Texts.Get("ai.notWritten", ("path", path), ("error", exception.Message)), exception);
-        }
+        path = FullPath(path);
+        return InFolder(path) is { } name ? _inside.Put(this, name, script) : WriteFile(path, script);
     }
 
-    private static RefusedException NoAi(string id) => new(AiError.NoAi, Texts.Get("ai.none", ("path", id)));
-
-    private static AiData Read(byte[] bytes, TriggerCatalog catalog)
+    /// <summary>An AI of a file.</summary>
+    /// <exception cref="RefusedException"><see cref="AiError.AiUnreadable"/>.</exception>
+    internal static AiData Read(byte[] bytes, TriggerCatalog catalog)
     {
         try
         {
@@ -225,6 +251,22 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
             throw new RefusedException(AiError.AiUnreadable, exception.Message, exception);
         }
     }
+
+    private static string WriteFile(string path, byte[] bytes)
+    {
+        try
+        {
+            File.WriteAllBytes(path, bytes);
+            return path;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            throw new RefusedException(
+                AiError.AiNotWritten, Texts.Get("ai.notWritten", ("path", path), ("error", exception.Message)), exception);
+        }
+    }
+
+    private static RefusedException NoAi(string id) => new(AiError.NoAi, Texts.Get("ai.none", ("path", id)));
 
     private static string FullPath(string path)
     {
@@ -262,13 +304,14 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
 
     private MapAi InMap(string id) => _inside.All.GetValueOrDefault(id) ?? throw NoAi(id);
 
-    private void Change(Outside ai, AiData after, byte[] bytes)
+    // Undo and redo open and close it too, so one that they change does not leave the list with the next save.
+    private void Change(Outside ai, AiData after, byte[] bytes, bool open)
     {
-        var before = (ai.Now, ai.Bytes);
+        var before = (ai.Now, ai.Bytes, true);
         map.Do(this, edit =>
         {
-            (ai.Now, ai.Bytes) = (after, bytes);
-            edit.Did(() => (ai.Now, ai.Bytes) = (after, bytes), () => (ai.Now, ai.Bytes) = before);
+            (ai.Now, ai.Bytes, ai.Open) = (after, bytes, open);
+            edit.Did(() => (ai.Now, ai.Bytes, ai.Open) = (after, bytes, open), () => (ai.Now, ai.Bytes, ai.Open) = before);
         });
     }
 

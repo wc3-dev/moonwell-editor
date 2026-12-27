@@ -22,6 +22,10 @@ public sealed class OpenMap
     private readonly HashSet<IMapPart> _found = [];
     private bool _editing;
 
+    // Whether a save that failed wrote files outside the map before that: what the edits left of those is unsaved again once the
+    // edits are undone.
+    private bool _wroteOutside;
+
     /// <summary>Opens a map. Any of its files may be missing.</summary>
     /// <param name="store">The map.</param>
     /// <param name="parts">
@@ -225,10 +229,12 @@ public sealed class OpenMap
         }
         catch when (_files.PartlySaved || Outside.Writes > writes)
         {
+            _wroteOutside |= Outside.Writes > writes;
             Tell([]);
             throw;
         }
 
+        _wroteOutside = false;
         _history.Saved();
         foreach (var part in Parts)
         {
@@ -281,6 +287,7 @@ public sealed class OpenMap
             // Those are saved, whatever became of the map.
             if (Outside.Writes > writes)
             {
+                _wroteOutside = true;
                 _counted.Clear();
                 Tell([]);
             }
@@ -302,6 +309,19 @@ public sealed class OpenMap
     }
 
     /// <summary>
+    /// Has each part of this map, which is about to take the place of another in the editor, keep open what the user has open in that
+    /// one's part and no file of the map says.
+    /// </summary>
+    /// <param name="from">The map that was open: the same one before it was read again, or the one that was saved as this.</param>
+    public void KeepOpen(OpenMap from)
+    {
+        foreach (var (part, other) in Parts.Zip(from.Parts))
+        {
+            part.KeepOpen(other);
+        }
+    }
+
+    /// <summary>
     /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
     /// its edits stay unsaved.
     /// </summary>
@@ -309,12 +329,13 @@ public sealed class OpenMap
 
     /// <summary>
     /// Where the map stands. It has unsaved edits when edits were made since it was opened or last saved and they left
-    /// something changed: one made and then undone, or changed back, leaves nothing unsaved (mdlsvensson, 2026-10-27).
+    /// something changed: one made and then undone, or changed back, leaves nothing unsaved (mdlsvensson, 2026-10-27). One that is
+    /// undone after a save wrote it to a file outside the map, and nothing else, leaves that file unsaved.
     /// </summary>
     public MapState State()
     {
         var parts = Parts.ToDictionary(part => part.Name, part => new PartState(_versions[part], ChangesOf(part)));
-        var dirty = _files.PartlySaved || (_history.Dirty && parts.Values.Any(part => part.Changes > 0));
+        var dirty = _files.PartlySaved || ((_history.Dirty || _wroteOutside) && parts.Values.Any(part => part.Changes > 0));
         return new MapState(dirty, _history.CanUndo, _history.CanRedo, parts);
     }
 

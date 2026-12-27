@@ -4,6 +4,7 @@
   "ai.badCode": "{code} is not an object's id: that has four letters or digits.",
   "ai.badName": "A name is one line of text.",
   "ai.badNumber": "{number} is not from {least} to {most}.",
+  "ai.changedOnDisk": "Another program changed {name} since this map was opened. Open the map again to edit this AI.",
   "ai.conditionTaken": "Another condition has the name {name}, or one that is the same in the script.",
   "ai.inCondition": "in the condition {name}, {reason}",
   "ai.inOwnCondition": "in a line's custom condition, {reason}",

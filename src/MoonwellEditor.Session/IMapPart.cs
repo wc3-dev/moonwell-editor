@@ -36,6 +36,15 @@ public interface IMapPart
     {
     }
 
+    /// <summary>
+    /// The map takes the place of another one in the editor, as it was read again or saved as this one: keeps open what the user has
+    /// open there beside the map, such as files outside it, each as it is on disk now.
+    /// </summary>
+    /// <param name="from">The same part of the other map.</param>
+    void KeepOpen(IMapPart from)
+    {
+    }
+
     /// <summary>Whether the last save changed what the page shows of it, as other parts put files that it shows too.</summary>
     bool ChangedBySave => false;
 

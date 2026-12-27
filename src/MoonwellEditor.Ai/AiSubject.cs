@@ -103,7 +103,7 @@ public sealed class AiSubject(MapSubject map, GameFunctions functions, IDialogs?
     {
         var script = AiPart.ScriptOf(Part.Data(args.Id), functions);
         var path = args.Path ?? Window.AskNewFile(Texts.Get("choose.aiScript"), FileName(args.Id), [MapAis.Script]);
-        return path == null ? null : AiPart.WriteFile(path, script);
+        return path == null ? null : Part.Export(path, script);
     }
 }
 
@@ -140,7 +140,8 @@ public sealed record MoveAiArgs(string Id, string Path);
 
 /// <summary>
 /// What <c>ai.copy</c> and <c>ai.exportScript</c> take. The first saves an AI as it is now in another file, opens that and gives its id;
-/// the other gives the path of the script it wrote. Both give null when the user picks no file.
+/// the other gives the path of the script it wrote. One for the map's own folder goes into the map, as an edit, and has its path there.
+/// Both give null when the user picks no file.
 /// </summary>
 /// <param name="Id">The AI.</param>
 /// <param name="Path">The file it goes to; null to ask the user, where there is a window.</param>
