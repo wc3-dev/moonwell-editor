@@ -45,6 +45,13 @@ public sealed class TerrainPart : IMapPart
     private MinimapFiles? _savedMinimap;
     private string? _opened;
 
+    // How what is placed and the light looked when the last picture was made, which says itself what ground it is of.
+    private (object Looks, MapInfo? Info)? _pictured;
+
+    // Whether the picture on disk is of an older map, as the last save had to go on without another; and whether the save being made does.
+    private bool _pictureOwed;
+    private bool _owes;
+
     // Another one with each edit of another part that changes how the ground or what is placed looks, and the one of the last save.
     private object _looks = new();
     private object _savedLooks;
@@ -116,6 +123,8 @@ public sealed class TerrainPart : IMapPart
 
             _outputs.Value.Write(save);
         }
+
+        _owes = _state.IsValueCreated && !IsPictured && MinimapIsOld();
     }
 
     /// <inheritdoc/>
@@ -130,6 +139,17 @@ public sealed class TerrainPart : IMapPart
         }
 
         _savedLooks = _looks;
+        _pictureOwed = _owes;
+    }
+
+    /// <summary>Takes over whether the picture that was saved is of an older map.</summary>
+    /// <inheritdoc/>
+    public void TakeOver(IMapPart from)
+    {
+        if (from is TerrainPart terrain)
+        {
+            _pictureOwed = terrain._owes;
+        }
     }
 
     /// <inheritdoc/>
@@ -291,10 +311,11 @@ public sealed class TerrainPart : IMapPart
 
     /// <summary>
     /// Whether a save is to have a new picture for the minimap first, as each of World Editor's has: the ground or what is placed on
-    /// it is not as on disk or looks another way since, or the picture that the user made is of another ground. Not when the map's
-    /// author imported a picture for it, when one of its files cannot be written, or when one that it is made from cannot be read.
+    /// it is not as on disk or looks another way since, the last save went without a picture, or the picture that the user made is of
+    /// another ground. Not when the map's author imported a picture for it, when one of its files cannot be written, or when one that it
+    /// is made from cannot be read.
     /// </summary>
-    internal bool MinimapIsOld() => (ShownDiffer || (_held && State.Minimap != _savedMinimap && !IsOfNow(State.Minimap)))
+    internal bool MinimapIsOld() => (_pictureOwed || ShownDiffer || (_held && State.Minimap != _savedMinimap && !IsOfNow(State.Minimap)))
         && Minimap.CanMake(State) && ReadOnly(TerrainFiles.MinimapName) == null && ReadOnly(MapPreviewIcons.FileName) == null
         && !ImportList.Paths(_map.Read(ImportList.FileName)).Contains(TerrainFiles.MinimapName, StringComparer.OrdinalIgnoreCase);
 
@@ -310,6 +331,7 @@ public sealed class TerrainPart : IMapPart
         if (MinimapIsOld())
         {
             Keep(made with { Of = _outputs.Value.ShownNow() });
+            _pictured = (_looks, State.Info);
         }
     }
 
@@ -500,6 +522,7 @@ public sealed class TerrainPart : IMapPart
         if (step.Minimap is { After: { } made } minimap)
         {
             step.Minimap = minimap with { After = State.Minimap = made with { Of = _outputs.Value.ShownNow() } };
+            _pictured = (_looks, State.Info);
         }
 
         edit.Did(() => Put(step, true), () => Put(step, false));
@@ -601,15 +624,18 @@ public sealed class TerrainPart : IMapPart
 
     private bool IsOfNow(MinimapFiles? minimap) => minimap != null && (minimap.Of ?? _opened) == _outputs.Value.ShownNow();
 
+    // Whether the minimap's picture was made of the map as it looks now.
+    private bool IsPictured => _pictured is var (looks, info) && looks == _looks && SameLight(State.Info, info) && IsOfNow(State.Minimap);
+
     // Whether the ground or what is placed on it looks another way than when the map was saved.
     private bool ShownDiffer => (_held && _outputs.Value.ShownDiffer()) || LooksDiffer;
 
-    private bool LooksDiffer => _looks != _savedLooks || (_held && State.Info != _savedInfo && !SameLight(State.Info, _savedInfo));
+    private bool LooksDiffer => _looks != _savedLooks || (_held && !SameLight(State.Info, _savedInfo));
 
     // Whether the ground and the water look the same with two infos.
-    private bool SameLight(MapInfo? one, MapInfo? other) => one?.LightEnvironment == other?.LightEnvironment
+    private bool SameLight(MapInfo? one, MapInfo? other) => one == other || (one?.LightEnvironment == other?.LightEnvironment
         && (State.Ground is not { Terrain: var terrain }
-            || Water.Of(terrain, one, _game, GraphicsMode.De) == Water.Of(terrain, other, _game, GraphicsMode.De));
+            || Water.Of(terrain, one, _game, GraphicsMode.De) == Water.Of(terrain, other, _game, GraphicsMode.De)));
 
     // Notes an edit of another part after which the map looks another way, also for when it is undone and made again.
     private void LooksChanged(Edit edit)

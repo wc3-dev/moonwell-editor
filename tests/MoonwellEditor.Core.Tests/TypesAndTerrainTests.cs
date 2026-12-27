@@ -68,7 +68,7 @@ public sealed class TypesAndTerrainTests
         Assert.False(await IsOld());
         await map.Page.Ask("map.redo");
         Assert.True(await IsOld());
-        await map.Save();
+        await SaveWithPicture(map);
         Assert.False(await IsOld());
         await map.Page.Ask("map.undo");
         Assert.True(await IsOld());
@@ -81,11 +81,11 @@ public sealed class TypesAndTerrainTests
     {
         using var map = await ScriptedMap.Open();
         await map.Place("LTlt", kind: "destructable");
-        await map.Save();
+        await SaveWithPicture(map);
 
         await Set("bfil", @"Doodads\Terrain\Other\Other");
         Assert.True(await IsOld());
-        await map.Save();
+        await SaveWithPicture(map);
         Assert.False(await IsOld());
         await Set("bnam", "A tree");
         Assert.False(await IsOld());
@@ -105,5 +105,12 @@ public sealed class TypesAndTerrainTests
         }
 
         async Task<bool> IsOld() => (await map.Page.Ask("terrain.minimapIsOld")).GetBoolean();
+    }
+
+    // As the page does it: it draws the picture before each save.
+    private static async Task SaveWithPicture(ScriptedMap map)
+    {
+        await map.Page.Ask("terrain.keepMinimap", new { pixels = new byte[256 * 256 * 4] });
+        await map.Save();
     }
 }

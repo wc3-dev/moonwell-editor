@@ -1014,6 +1014,46 @@ public sealed class ThingEditsTests
         static SetMinimapArgs Picture(byte gray) => new([.. Enumerable.Repeat(gray, ToolRules.MinimapSize * ToolRules.MinimapSize * 4)]);
     }
 
+    // The page may not have all of the map's textures and models by then.
+    [Fact]
+    public void A_minimap_that_a_save_went_without_is_old_until_a_save_has_one()
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        var picture = new SetMinimapArgs(new byte[ToolRules.MinimapSize * ToolRules.MinimapSize * 4]);
+        made.Terrain.Do(edit => Minimap.Set(edit, picture));
+        made.Map.Save();
+        Assert.False(made.Terrain.MinimapIsOld());
+
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, [new MapPoint(512, 512)], new Brush(BrushShape.Square, 1, 1)));
+        Assert.DoesNotContain("war3mapMap.blp", made.Map.Save().Written);
+        Assert.True(made.Terrain.MinimapIsOld());
+        made.Map.Save();
+        Assert.True(made.Terrain.MinimapIsOld());
+
+        Array.Fill(picture.Pixels, (byte)200);
+        made.Terrain.KeepMinimap(picture);
+        Assert.False(made.Map.State().Dirty); // nothing is edited
+        Assert.Contains("war3mapMap.blp", made.Map.Save().Written);
+        Assert.False(made.Terrain.MinimapIsOld());
+    }
+
+    [Fact]
+    public void A_map_that_was_saved_as_another_one_without_a_minimap_still_lacks_it()
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, [new MapPoint(512, 512)], new Brush(BrushShape.Square, 1, 1)));
+        using var other = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        other.Put(Grids.Flat(33, 33));
+
+        made.Map.Copy(); // writes what a save would, as SaveAs does
+        Assert.False(other.Terrain.MinimapIsOld());
+        other.Map.TakeOver(made.Map);
+
+        Assert.True(other.Terrain.MinimapIsOld());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
