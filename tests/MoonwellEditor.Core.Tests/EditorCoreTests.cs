@@ -179,7 +179,7 @@ public sealed class EditorCoreTests
 
         // The page has just sent an edit, which goes first.
         var edit = page.Ask("objects.set", Life("500"));
-        await page.Core.Save();
+        Assert.Equal("", await page.Core.Save());
         await edit;
         Assert.False(page.Core.Dirty);
         Assert.NotEqual(before, File.ReadAllBytes(units));
@@ -190,6 +190,20 @@ public sealed class EditorCoreTests
         var refused = await Assert.ThrowsAsync<RefusedException>(page.Core.Save);
         Assert.Equal("ChangedOnDisk", refused.Code.ToString());
         Assert.True(page.Core.Dirty);
+    }
+
+    [Fact]
+    public async Task The_program_hears_what_its_save_warns_of()
+    {
+        using var files = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        const string units = "war3mapUnits.doo";
+        MapStore.Open(files.Map).Write([(units, MapStore.Open(files.Map).Read(units)![..^3])]);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("terrain.setRegion", new { left = 0, bottom = 0, right = 64, top = 64, name = "Drawn Here" });
+
+        Assert.StartsWith(Texts.Get("script.partFailed", ("part", Texts.Get("script.part.units")), ("reason", "")), await page.Core.Save());
     }
 
     [Fact]
