@@ -5,6 +5,7 @@ import { allLayers } from "../layers.ts";
 import type { Shown } from "../shown.ts";
 import { readTerrain, wholeOf } from "../terrain.ts";
 import { terrainBytes } from "../testing.ts";
+import { FlatPass } from "./flat.ts";
 import type { ModelLayer } from "./models.ts";
 import { MapRenderer } from "./renderer.ts";
 import { anyGl } from "./testing.ts";
@@ -118,4 +119,41 @@ it("picks what faces the camera as the camera sees it, also after the minimap's 
   renderer.picture(64).catch(() => {});
   renderer.pickAt(view, 100, 100, 50, 50);
   for (const { camera } of [things, helpers]) expect([...camera]).toEqual([...towardCamera(view)]);
+});
+
+it("has a brush's outline and the bounds come down to the ground when the water is hidden", () => {
+  const set = vi.spyOn(FlatPass.prototype, "set");
+  const heightOf = (name: string) =>
+    set.mock.calls.findLast(([part]) => part === name)?.[1].numbers[2];
+  const [bed, surface] = [-256, -89.6];
+  const shown = dry("sd");
+  const edges = { left: 128, bottom: 128, right: 256, top: 256 };
+  shown.scene = { ...shown.scene, bounds: { playable: edges, camera: edges } };
+  shown.terrain = readTerrain(
+    terrainBytes(
+      5,
+      5,
+      () => bed,
+      () => surface,
+    ),
+    0,
+    0,
+  );
+  shown.outlines = [
+    [
+      [128, 128],
+      [256, 128],
+      [256, 256],
+    ],
+  ];
+  const asks = { read: async () => null, redraw: () => {}, changed: () => {} };
+  const renderer = new MapRenderer(anyGl().gl, shown, asks, [0, 0]);
+  const heights = () => ["outlines", "bounds"].map(heightOf);
+  const lift = 6;
+  expect(heights()).toEqual([surface, surface].map((z) => expect.closeTo(z + lift)));
+  shown.layers = { ...allLayers, water: false };
+  renderer.update("layers");
+  expect(heights()).toEqual([bed, bed].map((z) => expect.closeTo(z + lift)));
+  renderer.dispose();
+  set.mockRestore();
 });

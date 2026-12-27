@@ -5,8 +5,8 @@
  */
 import type { mat4 } from "gl-matrix";
 import type { CameraMark, MapRect } from "../../bridge/index.ts";
-import type { Outline, Shown } from "../shown.ts";
-import { groundAt, surfaceAt, type Terrain } from "../terrain.ts";
+import { heightAt, type Outline, type Shown } from "../shown.ts";
+import { groundAt, type Terrain } from "../terrain.ts";
 import type { Rgb } from "./color.ts";
 import { Corners, FlatPass } from "./flat.ts";
 
@@ -21,6 +21,9 @@ const colors = {
   cameraBounds: [0.25, 0.75, 1],
 } satisfies Record<string, Rgb>;
 
+/** What lines lie on: the ground, or the water over it while that shows. */
+type Land = Pick<Shown, "terrain" | "layers">;
+
 /** What is drawn of the marks. */
 type Part = "cameras" | "bounds";
 
@@ -32,7 +35,8 @@ export class MarksLayer {
   }
 
   /** Draws a map's cameras and bounds, in place of those it drew. */
-  mark({ scene, terrain, marked }: Pick<Shown, "scene" | "terrain" | "marked">): void {
+  mark(shown: Land & Pick<Shown, "scene" | "marked">): void {
+    const { scene, terrain, marked } = shown;
     const isMarked = ({ number }: CameraMark) =>
       marked.some((mark) => mark.kind === "camera" && mark.number === number);
     const cameras = new Corners();
@@ -44,16 +48,16 @@ export class MarksLayer {
 
     const bounds = new Corners();
     if (scene.bounds) {
-      addLoop(bounds, terrain, edgesOf(scene.bounds.playable), colors.playable);
-      addLoop(bounds, terrain, edgesOf(scene.bounds.camera), colors.cameraBounds);
+      addLoop(bounds, shown, edgesOf(scene.bounds.playable), colors.playable);
+      addLoop(bounds, shown, edgesOf(scene.bounds.camera), colors.cameraBounds);
     }
     this.pass.set("bounds", bounds);
   }
 
-  /** Draws these lines, in place of those it drew. */
-  outline(outlines: readonly Outline[], terrain: Terrain): void {
+  /** Draws the outlines, in place of those it drew. */
+  outline(shown: Land & Pick<Shown, "outlines">): void {
     const corners = new Corners();
-    for (const outline of outlines) addLoop(corners, terrain, outline, colors.chosen);
+    for (const outline of shown.outlines) addLoop(corners, shown, outline, colors.chosen);
     this.pass.set("outlines", corners);
   }
 
@@ -74,14 +78,14 @@ const edgesOf = ({ left, bottom, right, top }: MapRect): Outline => [
   [left, top],
 ];
 
-/** The lines from each point to the next and back to the first, along the ground. */
-export function addLoop(to: Corners, terrain: Terrain, points: Outline, color: Rgb): void {
+/** The lines from each point to the next and back to the first, along what shows of the map. */
+export function addLoop(to: Corners, land: Land, points: Outline, color: Rgb): void {
   points.forEach(([fromX, fromY], index) => {
     const [toX, toY] = points[(index + 1) % points.length] ?? [fromX, fromY];
     const steps = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toY - fromY) / step));
     const add = (share: number) => {
       const [x, y] = [fromX + (toX - fromX) * share, fromY + (toY - fromY) * share];
-      to.add(x, y, surfaceAt(terrain, x, y) + lift, color);
+      to.add(x, y, heightAt(land, x, y) + lift, color);
     };
     for (let at = 0; at < steps; at++) {
       add(at / steps);

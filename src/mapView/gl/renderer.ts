@@ -230,13 +230,15 @@ export class MapRenderer {
     if (part === "lights") void this.light();
     if (part === "layers" || part === "chosen") this.circles.outdate();
     if (part === "layers") {
+      // The lines on the water come down to the ground without it.
+      this.marks.mark(shown);
       this.layShadows();
       void Promise.all(this.loadDecals());
     }
     if (part === "pathing") this.pathing.set(shown.pathing);
     if (part === "marked") this.marks.mark(shown);
     if (part === "marked" || part === "drafts") this.takeRegions();
-    if (part === "outlines") this.marks.outline(shown.outlines, shown.terrain);
+    if (part === "layers" || part === "outlines") this.marks.outline(shown);
     if (part === "ghosts") {
       const { ghosts } = shown;
       const [first] = ghosts;
@@ -263,7 +265,7 @@ export class MapRenderer {
     else if (tiles) this.layDecals();
     if (marks || ground) this.marks.mark(shown);
     if (marks) this.takeRegions();
-    if (ground) this.marks.outline(shown.outlines, shown.terrain);
+    if (ground) this.marks.outline(shown);
     if (things || ground) this.circles.outdate();
     if (pathing) this.pathing.set(shown.pathing);
     this.asks.redraw();
