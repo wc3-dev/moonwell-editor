@@ -32,6 +32,9 @@ const commands: Record<ToolGroup, string> = {
 <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("terrain.tools")}>
   {#each groups as { of, name, icon: Icon } (of)}
     {@const on = editor.tools.group === of}
+    {#if of === "ground"}
+      <span class="mx-1 h-4 w-px shrink-0 self-center bg-line" aria-hidden="true"></span>
+    {/if}
     <button
       type="button"
       class="tool-button {on ? 'text-accent-text' : 'text-muted hover:text-normal'}"

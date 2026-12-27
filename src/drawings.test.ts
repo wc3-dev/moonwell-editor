@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import { drawingOf, editorIcons, kindIcons } from "./controls/index.ts";
+import { drawingOf, editorIcons, kindIcons, mapIcons } from "./controls/index.ts";
 import { currentTheme, themeVariables } from "./settings/index.ts";
 
 afterEach(cleanup);
@@ -35,7 +35,7 @@ describe("a drawing", () => {
     expect(drawingOf("")).toBeUndefined();
   });
 
-  it.each(Object.entries({ ...editorIcons, ...kindIcons }))(
+  it.each(Object.entries({ ...editorIcons, ...kindIcons, ...mapIcons }))(
     "is an icon as large as asked: %s",
     (_, icon) => {
       const { container } = render(icon, { size: 12 });

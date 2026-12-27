@@ -13,7 +13,7 @@ export { default as DialogButton } from "./DialogButton.svelte";
 export { default as Drawing } from "./Drawing.svelte";
 export { dialogOpen, dialogOpens } from "./dialogs.ts";
 export { Draft } from "./draft.svelte.ts";
-export { drawingOf, editorIcons, kindIcons } from "./drawings.ts";
+export { drawingOf, editorIcons, kindIcons, mapIcons } from "./drawings.ts";
 export { default as Emptied } from "./Emptied.svelte";
 export { default as FilterBox } from "./FilterBox.svelte";
 export { default as FoldArrow } from "./FoldArrow.svelte";

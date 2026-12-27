@@ -11,10 +11,8 @@ import Circle from "@lucide/svelte/icons/circle";
 import Droplet from "@lucide/svelte/icons/droplet";
 import Droplets from "@lucide/svelte/icons/droplets";
 import Equal from "@lucide/svelte/icons/equal";
-import Flag from "@lucide/svelte/icons/flag";
 import Leaf from "@lucide/svelte/icons/leaf";
 import Minus from "@lucide/svelte/icons/minus";
-import Mountain from "@lucide/svelte/icons/mountain";
 import MousePointer2 from "@lucide/svelte/icons/mouse-pointer-2";
 import Move from "@lucide/svelte/icons/move";
 import Paintbrush from "@lucide/svelte/icons/paintbrush";
@@ -22,22 +20,18 @@ import Rotate3d from "@lucide/svelte/icons/rotate-3d";
 import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
 import RotateCw from "@lucide/svelte/icons/rotate-cw";
 import Scaling from "@lucide/svelte/icons/scaling";
-import Scan from "@lucide/svelte/icons/scan";
 import Shovel from "@lucide/svelte/icons/shovel";
 import Skull from "@lucide/svelte/icons/skull";
 import Spline from "@lucide/svelte/icons/spline";
 import Square from "@lucide/svelte/icons/square";
 import SquareDashed from "@lucide/svelte/icons/square-dashed";
 import SquareX from "@lucide/svelte/icons/square-x";
-import Sun from "@lucide/svelte/icons/sun";
-import TreePine from "@lucide/svelte/icons/tree-pine";
 import TrendingUp from "@lucide/svelte/icons/trending-up";
 import TrianglesUpDown from "@lucide/svelte/icons/triangles-centerline-dashed-horizontal";
 import TrianglesLeftRight from "@lucide/svelte/icons/triangles-centerline-dashed-vertical";
-import Video from "@lucide/svelte/icons/video";
 import WavesArrowDown from "@lucide/svelte/icons/waves-arrow-down";
 import type { Arrangement, GroundTool, GroupPosition, Kind, ThingKind } from "../bridge/index.ts";
-import { type Icon, t } from "../controls/index.ts";
+import { editorIcons, type Icon, mapIcons, t } from "../controls/index.ts";
 import { kindLooks } from "../lists/index.ts";
 import { type BrushGroup, groundTools, groupTools, type OfferedShape } from "./groundTools.ts";
 import type { ToolGroup } from "./tools.svelte.ts";
@@ -57,14 +51,14 @@ export const groupLooks: Record<ToolGroup, Look> = {
   move: { name: t("terrain.group.move"), icon: Move },
   rotate: { name: t("terrain.group.rotate"), icon: Rotate3d },
   scale: { name: t("terrain.group.scale"), icon: Scaling },
-  selectArea: { name: t("terrain.group.selectArea"), icon: Scan },
+  selectArea: { name: t("terrain.group.selectArea"), icon: mapIcons.area },
   ground: { name: t("terrain.group.ground"), icon: Shovel },
-  cliffs: { name: t("terrain.group.cliffs"), icon: Mountain },
+  cliffs: { name: t("terrain.group.cliffs"), icon: editorIcons.terrain },
   water: { name: t("terrain.group.water"), icon: Droplets },
-  place: { name: t("terrain.group.place"), icon: TreePine },
-  regions: { name: t("terrain.group.regions"), icon: SquareDashed },
-  cameras: { name: t("terrain.group.cameras"), icon: Video },
-  light: { name: t("terrain.group.light"), icon: Sun },
+  place: { name: t("terrain.group.place"), icon: kindLooks.unit.icon },
+  regions: { name: t("terrain.group.regions"), icon: mapIcons.region },
+  cameras: { name: t("terrain.group.cameras"), icon: mapIcons.camera },
+  light: { name: t("terrain.group.light"), icon: editorIcons.light },
 };
 
 /** The tools are icons with their names as tooltips (mdlsvensson, 2026-11-07), which say too what the keys turn them into. */
@@ -135,7 +129,11 @@ export const thingLooks: Record<ThingKind, Look> = {
   item: kindLooks.item,
   destructable: kindLooks.destructable,
   doodad: kindLooks.doodad,
-  startLocation: { name: t("terrain.layer.startLocations"), icon: Flag, color: "text-normal" },
+  startLocation: {
+    name: t("terrain.layer.startLocations"),
+    icon: mapIcons.startLocation,
+    color: "text-normal",
+  },
 };
 
 /** What a position of a random group holds. */
