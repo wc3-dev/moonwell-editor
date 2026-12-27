@@ -26,7 +26,10 @@ export class FromMap<Args extends object, Answer> {
   /** The version of each: another one that comes with the same answer matters only to what reads this (`now`). */
   readonly #versions = new SvelteMap<string, string>();
   readonly #asked = new Map<string, Asked>();
+  /** When each was last looked at, as a number that goes up. A `$derived` that looks may change nothing that others follow. */
+  readonly #looked = new Map<string, number>();
   #count = 0;
+  #looks = 0;
 
   /**
    * @param from The parts of the map the answers come from, as `MapState.parts` names them; none for what stays the same
@@ -83,6 +86,7 @@ export class FromMap<Args extends object, Answer> {
     if (!open) return undefined;
     const { info, version } = open;
     const key = JSON.stringify(args);
+    this.#looked.set(key, ++this.#looks);
     const kept = this.#kept.get(key);
     const ofThisMap = kept?.map === info;
     if (!ofThisMap || kept.version !== version) this.#ask(key, args, info, version);
@@ -117,13 +121,16 @@ export class FromMap<Args extends object, Answer> {
         return;
       }
     }
-    this.#kept.delete(key);
     this.#kept.set(key, kept);
-    for (const oldest of this.#kept.keys()) {
-      if (this.#kept.size <= most) break;
-      this.#kept.delete(oldest);
-      this.#versions.delete(oldest);
-      this.#asked.delete(oldest);
-    }
+    if (this.#kept.size > most) this.#forgetOldest();
+  }
+
+  /** Lets go of the answer that nobody has looked at for the longest time. */
+  #forgetOldest(): void {
+    const looked = (key: string) => this.#looked.get(key) ?? 0;
+    const oldest = [...this.#kept.keys()].reduce((one, other) =>
+      looked(other) < looked(one) ? other : one,
+    );
+    for (const all of [this.#kept, this.#versions, this.#asked, this.#looked]) all.delete(oldest);
   }
 }
