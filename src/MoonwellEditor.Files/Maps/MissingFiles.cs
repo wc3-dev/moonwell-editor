@@ -8,7 +8,7 @@ namespace MoonwellEditor.Files;
 /// shown, saved or packed.
 /// <para>
 /// A map's store goes by the names itself (<see cref="IMapStore.Read"/>). It throws for a file that cannot be read: only who asks
-/// knows whether that is as good as none (<see cref="OrNull"/>), or would lose what is in it.
+/// knows whether that is as good as none (<see cref="OrNull"/>, <see cref="IMapStore.ReadReadable"/>), or would lose what is in it.
 /// </para>
 /// </summary>
 public static class MissingFiles
@@ -18,15 +18,22 @@ public static class MissingFiles
 
     /// <summary>What a map's file has in it, for whoever can do without it: null for one that cannot be read too.</summary>
     /// <param name="read">Reads it from the map.</param>
-    public static byte[]? OrNull(Func<byte[]?> read)
+    public static byte[]? OrNull(Func<byte[]?> read) => TryRead(read, out var bytes) ? bytes : null;
+
+    /// <summary>Reads what a map's file has in it; false for one that cannot be read, which is not the same as none.</summary>
+    /// <param name="read">Reads it from the map.</param>
+    /// <param name="bytes">What is in it; null when the map does not have it.</param>
+    public static bool TryRead(Func<byte[]?> read, out byte[]? bytes)
     {
         try
         {
-            return read();
+            bytes = read();
+            return true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or MapArchiveException)
         {
-            return null;
+            bytes = null;
+            return false;
         }
     }
 

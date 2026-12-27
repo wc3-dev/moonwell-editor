@@ -89,12 +89,13 @@ public sealed class GameSounds(IGameFiles game)
 
     /// <summary>
     /// What a sound's file is and how long it plays, by its path in a map: the map's own file first, then the game's in Definitive
-    /// Edition, by which World Editor measures them.
+    /// Edition, by which World Editor measures them. An older map can have another extension than the game's file has now.
     /// </summary>
     /// <param name="path">The path, with either slash.</param>
     /// <param name="map">Gives a file of the map, by its path with backslashes; null for none.</param>
     public SoundFile FileOf(string path, Func<string, byte[]?> map) =>
-        SoundFile.Read(InMap(path, map)?.Bytes ?? (Find(path) == null ? null : game.File(path, GraphicsMode.De)));
+        SoundFile.Read(InMap(path, map)?.Bytes
+            ?? (Find(path) is { } sound ? game.File(path, GraphicsMode.De) ?? game.File(sound.Path, GraphicsMode.De) : null));
 
     /// <summary>
     /// The file of a map that the game plays for a path; null when the map has none. The extension does not count here either, as seen

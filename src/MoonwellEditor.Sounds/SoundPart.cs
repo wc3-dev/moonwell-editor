@@ -109,7 +109,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
             return;
         }
 
-        Put(edit, Now.ConvertAll(sound => To(sound) is { } path ? sound.With(data => data.FilePath = path) : sound));
+        Put(edit, Now.ConvertAll(sound => To(sound) is { } path ? sound.At(path, game) : sound));
         edit.Touch(this);
 
         string? To(OwnSound sound) => sound.Data.FilePath is { } path ? files.Renamed(path) : null;

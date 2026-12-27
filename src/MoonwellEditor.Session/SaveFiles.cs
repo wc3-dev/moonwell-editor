@@ -52,6 +52,9 @@ public sealed class SaveFiles
     /// </summary>
     public byte[]? Before(string name) => BeforeOf(name).Bytes;
 
+    /// <summary>Whether the map has a file, but one that is damaged: there are no bytes of it before the save.</summary>
+    public bool IsDamaged(string name) => BeforeOf(name).Damaged;
+
     /// <summary>A file as the save leaves it so far: as a part put it, else as it was before. Null for none.</summary>
     public byte[]? Read(string name) => _changes.TryGetValue(name, out var change) ? change.Bytes : Before(name);
 
@@ -108,7 +111,7 @@ public sealed class SaveFiles
     private void Change(string name, byte[]? bytes)
     {
         var before = BeforeOf(name);
-        if (FileBytes.Same(before.Bytes, bytes))
+        if (!before.Damaged && FileBytes.Same(before.Bytes, bytes))
         {
             _changes.Remove(name);
             _order.Remove(name);

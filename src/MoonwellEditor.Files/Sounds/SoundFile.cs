@@ -114,7 +114,7 @@ public sealed record SoundFile(SoundFormat Format, int Milliseconds)
     private static double? Mp3(ReadOnlySpan<byte> file)
     {
         var at = 0;
-        while (at + 4 <= file.Length && FrameAt(file, at) is null)
+        while (at + 4 <= file.Length && !IsFirstFrame(file, at))
         {
             // Some files have zeros or a broken frame first.
             if (++at > 64 * 1024)
@@ -139,6 +139,20 @@ public sealed record SoundFile(SoundFormat Format, int Milliseconds)
         var size = first.Size + (first.Size & 1);
         var frames = ((file.Length + size - 1) / size) + 1;
         return frames * (double)first.Samples / first.Frequency;
+    }
+
+    // Whether the frames begin at a place. Further on in a file, any four bytes can look like a frame: there it counts only when one of
+    // the same kind follows, or nothing.
+    private static bool IsFirstFrame(ReadOnlySpan<byte> file, int at)
+    {
+        if (FrameAt(file, at) is not { } frame)
+        {
+            return false;
+        }
+
+        var end = at + frame.Size;
+        return at == 0 || end == file.Length
+            || (end + 4 <= file.Length && FrameAt(file, end) is { } next && (next.Samples, next.Frequency) == (frame.Samples, frame.Frequency));
     }
 
     // Xing's header comes after the side information, whose size goes by the version and the channels. A file whose frames are all of

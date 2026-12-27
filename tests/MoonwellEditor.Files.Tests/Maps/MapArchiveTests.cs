@@ -516,6 +516,18 @@ public sealed class MapArchiveTests : IDisposable
     }
 
     [Fact]
+    public void A_map_with_a_damaged_picture_can_be_copied_for_the_game()
+    {
+        var path = Copy(Sample, "damaged.w3x");
+        Spoil(path, "war3mapMap.blp", middle: true);
+        var copy = Path.Combine(Path.GetDirectoryName(path)!, "copy.w3x");
+
+        Assert.Equal("", MapCopy.Archive(MapStore.Open(path), [], copy));
+
+        Assert.Equal(MapStore.Open(path).Sizes().Keys.Order(), MapStore.Open(copy).Sizes().Keys.Order());
+    }
+
+    [Fact]
     public void Save_is_refused_when_the_map_changed_after_its_stamp_was_taken()
     {
         var path = Copy(Sample, "Sample.w3x");

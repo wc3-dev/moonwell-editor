@@ -18,18 +18,26 @@ internal sealed partial class FileUsers(OpenMap map)
 
     /// <summary>
     /// Whatever names a file. A portrait and a button that cannot be clicked are not named themselves: the game finds them by the model
-    /// and the icon they belong to. A sound is also named by its path with the extension of another kind, unless the map has that one too.
+    /// and the icon they belong to. A sound is also named by its path with the extension of another kind, where that stands for it.
     /// </summary>
     /// <param name="name">The path that the map's data name it by.</param>
-    public IReadOnlyList<FileUse> Of(string name)
+    public IReadOnlyList<FileUse> Of(string name) => Of(name, withOwners: true);
+
+    /// <summary>What names a path itself, and not only a model or an icon that the file at the path belongs to.</summary>
+    /// <inheritdoc cref="Of(string)"/>
+    public IReadOnlyList<FileUse> OfPath(string name) => Of(name, withOwners: false);
+
+    private IReadOnlyList<FileUse> Of(string name, bool withOwners)
     {
         var key = FilePaths.Key(name, null);
         var file = key[(key.LastIndexOf('\\') + 1)..];
-        var model = key.Replace(Portrait + "|", "|", StringComparison.Ordinal);
-        var button = IsDisabled().IsMatch(key) ? @"\" + file[Disabled.Length..] : null;
+        var model = withOwners ? key.Replace(Portrait + "|", "|", StringComparison.Ordinal) : key;
+        var button = withOwners && IsDisabled().IsMatch(key) ? @"\" + file[Disabled.Length..] : null;
         var imports = map.Part<ImportsPart>();
         var sounds = SoundFile.IsNamedSo(name)
-            ? SoundFile.Extensions.Select(extension => Path.ChangeExtension(key, extension)).Where(other => other != key && !imports.Has(other)).ToList()
+            ? SoundFile.Extensions.Select(extension => Path.ChangeExtension(key, extension))
+                .Where(other => other != key && FilePaths.OfSound(other).TakeWhile(each => each != key).All(each => !imports.Has(each)))
+                .ToList()
             : [];
         return
         [
@@ -51,7 +59,12 @@ internal sealed partial class FileUsers(OpenMap map)
             var uses = from use in part.FileUses()
                        from key in KeysOf(use.File)
                        select (key, use);
-            _uses[part] = known = (version, uses.ToLookup(each => each.key, each => each.use, StringComparer.Ordinal));
+            known = (version, uses.ToLookup(each => each.key, each => each.use, StringComparer.Ordinal));
+            _uses.Remove(part);
+            if (part is not ImportsPart { MissedUses: true })
+            {
+                _uses[part] = known;
+            }
         }
 
         return known.Uses;

@@ -166,6 +166,124 @@ public sealed class FileUsersTests
     }
 
     [Fact]
+    public async Task A_sound_stays_with_the_file_it_plays_when_another_kind_of_it_is_moved()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Horn.mp3", Wave(100)), ("Horn.flac", Wave(200)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "Horn.wav" }, music = false });
+        Assert.Equal("Horn.mp3", (await map.Page.Ask("sounds.file", new { path = "Horn.wav" })).GetProperty("path").GetString());
+
+        Assert.Empty(await Uses(map, "Horn.flac"));
+        await Move(map, ("Horn.flac", "Other.flac"));
+
+        var sound = (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0];
+        Assert.Equal("Horn.wav", sound.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task A_sound_stays_with_the_file_it_plays_whatever_kind_it_names()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Horn.wav", Wave(100)), ("Horn.mp3", Wave(200)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "Horn.ogg" }, music = false });
+
+        await Move(map, ("Horn.mp3", "Other.mp3"));
+        Assert.Equal("Horn.ogg", (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0].GetProperty("path").GetString());
+
+        // With all of them moved it goes with the one that it played.
+        await map.Page.Ask("map.undo");
+        Assert.Empty(await Move(map, ("Horn.mp3", "Other.mp3"), ("Horn.wav", "Mine.wav")));
+        Assert.Equal("Mine.ogg", (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0].GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task A_sound_that_a_language_has_keeps_its_path()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, (@"war3mapImported\Intro.wav", Wave(100)), (@"_Locales\deDE.w3mod\war3mapImported\Intro.mp3", "German"));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "war3mapImported/Intro.mp3" }, music = false });
+
+        await Move(map, (@"war3mapImported\Intro.wav", @"war3mapImported\Old.wav"));
+
+        var sound = (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0];
+        Assert.Equal("war3mapImported/Intro.mp3", sound.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task Music_in_the_place_of_the_games_own_follows_its_file_into_the_script()
+    {
+        const string Own = @"Sound\Music\mp3Music\Human1.ogg";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Own, Wave(1000)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "Sound/Music/mp3Music/Human1.ogg" }, music = true });
+        Assert.Equal("", await map.Save());
+
+        // A piece of the game's has the name of its row, in the file and in the script.
+        using var reader = new BinaryReader(new MemoryStream(map.OnDisk.Read(MapSounds.FileName)!));
+        var sounds = reader.ReadMapSounds();
+        sounds.Sounds[0].SoundName = "Human1";
+        using var changed = new MemoryStream();
+        using (var writer = new BinaryWriter(changed))
+        {
+            writer.Write(sounds);
+        }
+
+        var script = map.Script.Replace("\"Sound/Music/mp3Music/Human1.ogg\"", "\"Human1\"", StringComparison.Ordinal);
+        map.OnDisk.Write([(MapSounds.FileName, changed.ToArray()), ("war3map.lua", Encoding.UTF8.GetBytes(script))]);
+        await map.Reopen();
+
+        Assert.Empty(await Move(map, (Own, @"war3mapImported\Theme.ogg")));
+        Assert.Equal("", await map.Save());
+
+        var line = map.Script.Split('\n').Last(line => line.StartsWith("gg_snd_Human1 = ", StringComparison.Ordinal));
+        Assert.Equal("gg_snd_Human1 = \"war3mapImported/Theme.ogg\"", line.Trim());
+    }
+
+    [Theory]
+    [InlineData(@"Icons\BTNSword.blp", @"Icons\DISBTNSword.blp")]
+    [InlineData(Icon, @"ReplaceableTextures\CommandButtonsDisabled\DISBTNSword.blp")]
+    public async Task An_icon_and_its_disabled_one_leave_nothing_behind(string icon, string disabled)
+    {
+        const string Disabled = @"war3mapImported\DISBTNSword.blp";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Icon, "icon"), (Disabled, "icon"));
+        await SetUnit(map, ("uico", Icon));
+
+        var behind = await Move(map, (Icon, icon), (Disabled, disabled));
+
+        Assert.Equal(icon, await Field(map, "uico"));
+        Assert.Empty(behind);
+    }
+
+    [Theory]
+    [InlineData("PREM")]
+    [InlineData("ATCH")]
+    public async Task A_number_before_a_path_is_no_part_of_it(string chunk)
+    {
+        // What an emitter gives off comes right behind its latitude, and what is on an attachment point behind its last key frame.
+        var behind = chunk == "PREM" ? "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\u0034B" : "";
+        var node = new string('\0', 92) + (chunk == "ATCH" ? "\0\0\u0034B" : "");
+        var thing = Size(node.Length + 4) + node + behind + "war3mapImported\\Spark.mdl".PadRight(260, '\0') + new string('\0', 8);
+        var things = Size(thing.Length + 4) + thing;
+        var model = "MDLXVERS" + Size(4) + Size(800) + chunk + Size(2 * things.Length) + things + things;
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Fountain.mdx", model), (@"war3mapImported\Spark.mdx", "model"));
+
+        Assert.Equal(["file Fountain.mdx"], await Uses(map, @"war3mapImported\Spark.mdx"));
+
+        static string Size(int size) => Encoding.Latin1.GetString(BitConverter.GetBytes(size));
+    }
+
+    [Fact]
+    public async Task An_effect_of_Reforged_is_named_by_its_model()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Lamp.mdx", "\0\0\0\0war3mapImported/Glow.pkfx\0"), (@"war3mapImported\Glow.pkfx", "effect"));
+
+        Assert.Equal(["file Lamp.mdx"], await Uses(map, @"war3mapImported\Glow.pkfx"));
+    }
+
+    [Fact]
     public async Task A_text_that_is_a_word_does_not_follow_a_file_of_that_name()
     {
         using var map = await ScriptedMap.Open();

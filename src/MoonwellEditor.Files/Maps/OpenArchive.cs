@@ -33,8 +33,8 @@ internal sealed class OpenArchive : IDisposable
         new(new FileStream(path, FileMode.Open, FileAccess.Read, share), 64 * 1024);
 
     /// <summary>
-    /// A file's bytes, decompressed, or null when the archive has no file of that name. For an archive that is open for this one
-    /// file, and so has no names.
+    /// A file's bytes, decompressed, or null when the archive has no file of that name. Of several under different locales it is the
+    /// neutral one's, which is for everybody. For an archive that is open for this one file, and so has no names.
     /// </summary>
     /// <exception cref="InvalidDataException">War3Net cannot read the file; the message names it.</exception>
     public static byte[]? ReadFile(MpqArchive archive, string name)
@@ -46,7 +46,7 @@ internal sealed class OpenArchive : IDisposable
 
         try
         {
-            if (!archive.TryOpenFile(name, out var stream))
+            if (!archive.TryOpenFile(name, MpqLocale.Neutral, out var stream) && !archive.TryOpenFile(name, out stream))
             {
                 return null;
             }

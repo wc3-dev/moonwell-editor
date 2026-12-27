@@ -156,13 +156,15 @@ an archive goes without the files whose names no archive can have, and the note 
 
 **A file that cannot be read or named counts as one that is not there** (`MissingFiles`): a map's list of imports can name anything, and one
 such file never keeps the others from being shown, saved or packed. The stores answer so for a name that no file of theirs can have.
-Whoever can do without a file that cannot be read asks by `MissingFiles.OrNull`.
+Whoever can do without a file that cannot be read asks by `MissingFiles.OrNull`, or for many at once by `IMapStore.ReadReadable`. A
+save replaces a damaged file of an archive and takes it away, without its bytes (`SaveFiles.IsDamaged`); only the backup has it then.
 
 A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`). They are written before the map's own, each through a
 temporary file, and refuse the save as well when they changed on disk.
 
 A folder's save that fails part way leaves some files written, and the user may undo what is in them. So a part compares what it
-puts with the disk (`SaveFiles.Before`), never only with what it saved last.
+puts with the disk (`SaveFiles.Before`), never only with what it saved last. While `OpenMap.PartlySaved` says that one failed,
+`ImportsPart` goes over every path again that it changed in it, also over those that are as they were.
 
 [archives.md](archives.md) says what War3Net does with real archives, and what a save must do so that none loses anything.
 
@@ -322,6 +324,14 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
   is about to take from the map while an undo can bring it back.
 - **`Content` is what tells two files apart.** One that was moved has the very same, so a save knows what to write and what to delete
   without comparing bytes.
+- **The folder is looked through only when the map is opened and after a save.** So before a path is given to a file, the disk is asked
+  for that one (`IMapStore.Has`): a file that came there meanwhile is one of the map's from then on, and the path is taken. A part that
+  finds something on disk without an edit tells the page by `OpenMap.Found`. So it does when the list, which another program had, can be
+  read again.
+- **A file keeps the name that the archive has it by** (`ImportsPart.State.Names`), when that is no tidy path, such as one with a space
+  behind it. The page and the list have the tidy one, which the file gets with the next edit of it.
+- **What cannot be written again is not moved:** a damaged file of an archive, which a save only carries over as it is stored, and one
+  that an archive has for several languages. The damaged one can be replaced and removed, the other one neither.
 - **A step has only the paths it changed,** never all of them: a save can bring files that no step knows, such as a new light's.
 - **Another part brings its files in through `ImportsPart`:** `Put`, `Move` and `Remove` take the edit that is being made, so one undo
   takes back both. It does not touch the list itself.
@@ -342,7 +352,10 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
 `imports.uses` gives them for the page, and `imports.move` those that still have the old path (`behind`).
 
 - **A path has one key for all the ways to write it** (`FilePaths.Key`): in either letter case, with either slash, `.mdl` for `.mdx`,
-  and one picture's extension for another's. The icon for a button that is off counts as a use of the one it is made from.
+  and one picture's extension for another's. For the question what a file is needed for, the icon for a button that is off counts as a
+  use of the one it is made from, and a portrait as one of its model; not for what still has an old path (`FileUsers.OfPath`).
+- **A sound's path stands for one file,** the first that the map has of `FilePaths.OfSound`: that of the very path, then `.wav`, `.mp3`,
+  `.ogg` and `.flac`. It follows only that one, and none while the map has the very file for a language or a graphics mode.
 - **What follows a moved file** is the object data, the lights, the loading screens, the sounds, and the values and variables of
   triggers. All of it is one step to undo.
 - **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; and
@@ -369,13 +382,16 @@ happens when the first sound is asked for, once for each game folder.
   World Editor has another rule for the texts of a dialogue than in JASS. `tests/fixtures/we-sounds` has a sound for each case, and
   the script World Editor wrote for them.
 - **The script says how long a sound plays** (`SoundFile` reads it from the headers of the four kinds of file). An MP3 has the
-  length that the game and World Editor work out from its first frame, which can be far from how long it plays. What the script
+  length that the game and World Editor work out from its first frame, which can be far from how long it plays. Some files have something
+  else before it, so a frame that is not at the beginning counts only when another one follows it. What the script
   says already stays while the file is the same, as other versions measured other lengths. A file that is not there gets World
   Editor's 4 seconds.
 - **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
   without its extension, and what a file is comes from its first bytes.
 - **A map's file comes before the game's of the same path,** and there the extension does not count either (`GameSounds.InMap`), as
   seen in the game (3.0.1). So any of the four kinds can take the place of a sound, under the name that it has.
+- **Music of the game's is in the script by its row's name,** not by its path. So a piece that follows a map's file to another path is no
+  longer the game's (`OwnSound.At`).
 - **The triggers follow another name**, as with a region. `triggers.uses` tells which triggers and scripts name some things, by the
   names those have in the script, and which of them would miss a value without them. It knows nothing of sounds, so it works for
   regions and cameras too.

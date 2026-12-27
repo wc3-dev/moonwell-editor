@@ -100,6 +100,10 @@ public sealed class MapArchive : IMapStore
         names.Count == 0 ? new Dictionary<string, byte[]?>() : ArchiveContents.Load(Path, names).Files;
 
     /// <inheritdoc />
+    public IReadOnlyDictionary<string, byte[]?> ReadReadable(IReadOnlyCollection<string> names) =>
+        names.Count == 0 ? new Dictionary<string, byte[]?>() : ArchiveContents.Load(Path, names, withoutDamaged: true).Files;
+
+    /// <inheritdoc />
     public IReadOnlyDictionary<string, long> Sizes() => Now.Sizes;
 
     /// <summary>
@@ -108,6 +112,9 @@ public sealed class MapArchive : IMapStore
     /// copy beside it). As read with the files (see <see cref="Read"/>).
     /// </summary>
     public string? WriteProblem(string name) => _contents.ProblemOf(name);
+
+    /// <inheritdoc />
+    public string? RemoveProblem(string name) => _contents.HasSeveral(name) ? _contents.ProblemOf(name) : null;
 
     /// <summary>
     /// The archive file's own stamp, the same for every file in it (see <see cref="MapFolder.StampOf"/>): a save writes
