@@ -1219,7 +1219,7 @@ export type Brush = {
 };
 
 /** A brush's outline. */
-export type BrushShape = "circle" | "square";
+export type BrushShape = "circle" | "square" | "worldEditorCircle";
 
 /** A camera, as the view draws and picks it. */
 export type CameraMark = {
