@@ -27,6 +27,15 @@ public interface IMapPart
     /// <summary>Everything was saved: what it holds now is what is on disk.</summary>
     void Saved();
 
+    /// <summary>
+    /// The map was just saved from another one, which is open no longer: takes over what this part of that one knows of what the save
+    /// wrote and the files do not say.
+    /// </summary>
+    /// <param name="from">The same part of the other map.</param>
+    void TakeOver(IMapPart from)
+    {
+    }
+
     /// <summary>Whether the last save changed what the page shows of it, as other parts put files that it shows too.</summary>
     bool ChangedBySave => false;
 

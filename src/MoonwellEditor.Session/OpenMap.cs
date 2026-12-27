@@ -263,6 +263,18 @@ public sealed class OpenMap
     }
 
     /// <summary>
+    /// Has each part of this map, which <see cref="SaveAs"/> has just written, take over what that one's part knows and no file says.
+    /// </summary>
+    /// <param name="from">The map that was saved as this one.</param>
+    public void TakeOver(OpenMap from)
+    {
+        foreach (var (part, other) in Parts.Zip(from.Parts))
+        {
+            part.TakeOver(other);
+        }
+    }
+
+    /// <summary>
     /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
     /// its edits stay unsaved.
     /// </summary>

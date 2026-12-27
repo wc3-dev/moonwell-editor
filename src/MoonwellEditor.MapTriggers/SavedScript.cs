@@ -41,6 +41,9 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
             kept == null ? null : new TriggersBefore(kept, new Dictionary<string, byte[]?>()),
             new HashSet<string>());
 
+    /// <summary>Goes on from what the save left behind that made the map's files from another map.</summary>
+    public void TakeOver(SavedScript from) => _behind = from._left;
+
     /// <summary>Puts the script a save makes: its parts whose files the save changed, and those that are behind.</summary>
     /// <param name="save">The save, with what the map's other parts put.</param>
     /// <param name="triggers">The triggers when the script is to have them; null when it has them already, or cannot.</param>

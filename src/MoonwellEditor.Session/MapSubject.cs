@@ -161,7 +161,9 @@ public sealed class MapSubject(
         }
 
         var note = map.SaveAs(place);
-        return new SavedAs(Use(Read(StoreAt(place.Path))), note);
+        var saved = Read(StoreAt(place.Path));
+        saved.TakeOver(map);
+        return new SavedAs(Use(saved), note);
     }
 
     // Windows asks before a map is replaced, by the name the user gave it. Where the user types the path, none is.

@@ -125,6 +125,7 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - `FileUses` gives every place in it that names a file by its path, and `FollowFiles` hears of the map's files that an edit moved, took
   out or replaced (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
+- `TakeOver` hears after a "Save as" which part of the map before it goes on from, for what the files do not tell.
 
 **When another Warcraft III folder is chosen,** the data in use stays until that one has loaded, and for good when it has none
 (`GameDataState.Next`). A map's parts keep the data they were made with. So the open map is then read again (`MapSubject.ReadForGame`), unless
@@ -415,7 +416,7 @@ itself, and finds itself in a script.
   it is. Comments and texts do not count as code (`ScriptCode`).
 - **What stays behind the map's files is remembered** (`SavedScript`): each part, and the triggers, with what the script has
   them from. So a later save can write it once it fits, and says again why it is left out until then. That holds for a script that
-  cannot be read or written, and for the file of a sound that was replaced. Of the triggers it is
+  cannot be read or written, for the file of a sound that was replaced, and for the map of a "Save as" too. Of the triggers it is
   still known after the map was opened again (`KeptTriggers`, below). Of a part it is not: one left behind then stays so until
   World Editor saves the map.
 - `Script` knows where World Editor has each part, and `Sections` is the one list of its parts and their functions. In Lua it
