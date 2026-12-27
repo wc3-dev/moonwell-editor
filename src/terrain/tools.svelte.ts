@@ -7,6 +7,7 @@ import {
   playerRules,
   type ThingKind,
   thingRules,
+  toolRules,
 } from "../bridge/index.ts";
 import { type BrushGroup, groundTools, groupTools } from "./groundTools.ts";
 import type { Standing } from "./placing.ts";
@@ -180,6 +181,12 @@ export class Tools {
       this.shape = change.shape ?? this.shape;
       this.size = change.size ?? this.size;
     }
+  }
+
+  /** Makes the brush of the tools in hand larger, or smaller below 0, as far as it can be. */
+  growBrush(by: number): void {
+    const { size } = this.group === "place" ? this.spread : this;
+    this.setBrush({ size: Math.max(1, Math.min(size + by, toolRules.largestBrush)) });
   }
 
   /** Lets go of what is another thing, or none, in another map: a type of the map's own. */

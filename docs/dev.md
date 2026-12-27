@@ -55,6 +55,10 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   changes, and it has to be in that file's schema. Commands are listed in the order they have there, and the first of two that
   have the same key runs. Subjects may share one, such as `copy`: then it has the same name in each, and the one whose page
   shows runs. The keys out of the box are in the schema and in [settings.md](settings.md) too, and a test compares them.
+- **The keys are those that most editors of maps and games share** (mdlsvensson, 2026-12-27), and not World Editor's. What a
+  button, a value in the inspector or a drag on the map does well has none. An id whose command is gone stays in the schema, which
+  says so, as a user's file may have it.
+- **What the mouse does on a stage** is in the list of hotkeys too (`Subject.gestures`).
 - **The menus are made of the commands** (`Command.menu`). A test fails on a command that is in none, but for those that only set
   the tool in hand. What changes the whole map counts on every page (`Subject.everywhere`).
 - **What there is to say of the map** as a whole, such as its size, is in `Shell.facts`: what its files say, and what the subjects

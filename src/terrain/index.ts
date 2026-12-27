@@ -2,6 +2,7 @@ import { editorIcons, type Fact, type Shell, type Subject, t, view } from "../co
 import type { ObjectLists } from "../lists/index.ts";
 import { commandsOf, mapCommands } from "./commands.ts";
 import TerrainContents from "./contents/TerrainContents.svelte";
+import { gestures } from "./gestures.ts";
 import TerrainInspector from "./inspector/TerrainInspector.svelte";
 import TerrainShelf from "./shelf/TerrainShelf.svelte";
 import TerrainStage from "./TerrainStage.svelte";
@@ -16,7 +17,7 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
   return {
     page: {
       id: pageId,
-      keys: ["F3"],
+      keys: ["Ctrl+1"],
       name: t("terrain.page"),
       short: t("terrain.pageShort"),
       icon: editorIcons.terrain,
@@ -35,6 +36,7 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
         .join(", "),
     commands: commandsOf(editor, shell, lists),
     everywhere: mapCommands(editor, shell, pageId),
+    gestures,
     beforeSave: editor.gameMinimap.freshen,
     facts: () => factsOf(editor),
     pick: editor.pointing.ask,

@@ -182,7 +182,7 @@ function typeCommands(editor: TerrainEditor, shell: Shell, lists: ObjectLists): 
       id: "showThingObject",
       menu: "edit.6",
       name: t("command.showThingObject"),
-      keys: ["Ctrl+F1"],
+      keys: ["F12"],
       ready: () => object() !== null,
       run: () => {
         const shows = object();
@@ -267,35 +267,18 @@ function doodadCommands({ chosen, things }: TerrainEditor): Command[] {
   ];
 }
 
-/** World Editor's sizes and shapes of the brush, with its keys. */
+/** The size of the brush, on the keys that most editors have for it. */
 function brushCommands({ tools }: TerrainEditor): Command[] {
-  const ready = () => tools.hasBrush;
-  const sizes = [1, 2, 3, 5, 8].map((size, at) => ({
-    id: `brushSize${size}`,
-    name: t("command.brushSize", { size }),
-    keys: [`Ctrl+${at + 1}`],
-    ready,
-    run: () => tools.setBrush({ size }),
-  }));
+  const sizes = (id: string, name: string, key: string, by: number): Command => ({
+    id,
+    name,
+    keys: [key],
+    ready: () => tools.hasBrush,
+    run: () => tools.growBrush(by),
+  });
   return [
-    ...sizes,
-    {
-      id: "roundBrush",
-      name: t("terrain.shape.circle"),
-      // On some keyboards [ and ] are typed with AltGr, which is Ctrl and Alt.
-      keys: ["Ctrl+[", "Ctrl+Alt+["],
-      ready,
-      boxHasIt: true,
-      run: () => tools.setBrush({ shape: "circle" }),
-    },
-    {
-      id: "squareBrush",
-      name: t("terrain.shape.square"),
-      keys: ["Ctrl+]", "Ctrl+Alt+]"],
-      ready,
-      boxHasIt: true,
-      run: () => tools.setBrush({ shape: "square" }),
-    },
+    sizes("brushSmaller", t("command.brushSmaller"), "[", -1),
+    sizes("brushLarger", t("command.brushLarger"), "]", 1),
   ];
 }
 

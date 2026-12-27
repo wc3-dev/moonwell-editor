@@ -6,6 +6,13 @@ import type { Tab, Terminals } from "./terminals.svelte.ts";
 
 let { terminals, tab }: { terminals: Terminals; tab: Tab } = $props();
 
+/** The commands whose keys a shell does not get: the palette's, the terminal's own, and those to the pages. */
+const leaves = [
+  ...["commandPalette", "terminal", "nextPage", "previousPage"],
+  ...["showTerrain", "showTriggers", "showObjects", "showSounds"],
+  ...["showScripts", "showFiles", "showAi"],
+].join(" ");
+
 function attach(element: HTMLElement): () => void {
   const sized = new ResizeObserver(() => tab.screen?.fit());
   sized.observe(element);
@@ -34,6 +41,6 @@ $effect(() => tab.screen?.wear(colors));
   class="absolute inset-0 {terminals.shown === tab ? '' : 'invisible'}"
   role="tabpanel"
   aria-label={tab.name || t("terminal.label")}
-  data-leaves-keys="commandPalette terminal"
+  data-leaves-keys={leaves}
   {@attach attach}
 ></div>

@@ -216,7 +216,7 @@ describe("the keys on the map", () => {
         ["arrange", { numbers: [1], how: "mirrorY" }],
       ]),
     );
-    run("Ctrl+F1");
+    run("F12");
     expect(desk.shown).toEqual([["unit", "hfoo"]]);
     run("Ctrl+P");
     expect([tools.group, tools.placing.typeId]).toEqual(["place", "hfoo"]);
@@ -236,25 +236,21 @@ describe("the keys on the map", () => {
     expect(pressed("Ctrl+U").kinds.size).toBe(0);
   });
 
-  it("size and shape the brush in hand, and nothing when there is none", async () => {
+  it("size the brush in hand, and nothing when there is none", async () => {
     const editor = await open();
     const { tools } = editor;
-    const ready = () => commandWith("Ctrl+4")?.ready?.();
+    const ready = () => commandWith("[")?.ready?.();
     const run = (key: string) => commandWith(key)?.run();
     editor.place("unit");
     expect(ready()).toBe(false);
     editor.use("ground");
     expect(ready()).toBe(true);
-    run("Ctrl+4");
-    run("Ctrl+]");
+    tools.size = 7;
+    for (const key of ["]", "]", "["]) run(key);
     editor.place("doodad");
     expect(ready()).toBe(true);
-    run("Ctrl+2");
-    expect([tools.size, tools.shape, tools.spread]).toEqual([
-      5,
-      "square",
-      { size: 2, shape: "circle" },
-    ]);
+    for (const key of ["[", "]"]) run(key);
+    expect([tools.size, tools.spread]).toEqual([7, { size: 2, shape: "circle" }]);
   });
 
   it("take the tools, and place what was chosen last of the same kind", async () => {

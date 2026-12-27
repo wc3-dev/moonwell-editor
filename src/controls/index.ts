@@ -43,6 +43,7 @@ export {
   type Command,
   type Console,
   type Fact,
+  type Gesture,
   type Icon,
   type Importer,
   type MapPick,

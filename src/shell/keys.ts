@@ -13,19 +13,39 @@ const notKeys = new Set([
 ]);
 
 /** What of a key press names its key. */
-export type KeyPress = Pick<KeyboardEvent, "key" | "ctrlKey" | "shiftKey" | "altKey">;
+export type KeyPress = Pick<KeyboardEvent, "key" | "ctrlKey" | "shiftKey" | "altKey"> & {
+  /** Where the key is on the keyboard. */
+  code?: string;
+};
+
+const withModifiers = ({ ctrlKey, altKey, shiftKey }: KeyPress, key: string): string =>
+  [ctrlKey && "Ctrl", altKey && "Alt", shiftKey && "Shift", key].filter(Boolean).join("+");
+
+/** A digit of the number pad: it is another key than the same one over the letters. */
+const padDigit = /^Numpad\d$/;
 
 /**
- * The key of a press as a command has it: its modifiers and its key, `Ctrl+Shift+N`, `F2`, `Alt+ArrowLeft`. Null for a
+ * The key of a press as a command has it: its modifiers and its key, `Ctrl+Shift+N`, `F2`, `Alt+ArrowLeft`, `Numpad0`. Null for a
  * press that is no key of its own.
  */
 export function keyOf(press: KeyPress): string | null {
   if (notKeys.has(press.key)) return null;
-  const key =
-    press.key === " " ? "Space" : press.key.length === 1 ? press.key.toUpperCase() : press.key;
-  return [press.ctrlKey && "Ctrl", press.altKey && "Alt", press.shiftKey && "Shift", key]
-    .filter(Boolean)
-    .join("+");
+  const { code = "", key } = press;
+  if (/^\d$/.test(key) && padDigit.test(code)) return withModifiers(press, code);
+  if (key === " ") return withModifiers(press, "Space");
+  return withModifiers(press, key.length === 1 ? key.toUpperCase() : key);
+}
+
+/**
+ * The keys that a press can stand for, the likeliest first. The digits and the brackets are keys also where a keyboard has other
+ * characters in their places, as a Swedish one has Å and ¨ for the brackets and a French one & for 1.
+ */
+export function keysOfPress(press: KeyPress): string[] {
+  const { code = "" } = press;
+  const place =
+    code === "BracketLeft" ? "[" : code === "BracketRight" ? "]" : /^Digit(\d)$/.exec(code)?.[1];
+  const keys = [keyOf(press), place === undefined ? null : withModifiers(press, place)];
+  return [...new Set(keys.filter((key) => key !== null))];
 }
 
 const arrows: Record<string, string> = {
@@ -40,7 +60,7 @@ export function shownKey(key: string): string {
   // Not at the last character, which can be the + key itself: `Ctrl++`.
   return key
     .split(/\+(?=.)/)
-    .map((part) => arrows[part] ?? part)
+    .map((part) => arrows[part] ?? part.replace(/^Numpad(?=\d$)/, "Num "))
     .join(" ");
 }
 

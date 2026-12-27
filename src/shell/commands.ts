@@ -9,15 +9,46 @@ export const folds: Readonly<Record<string, AreaName>> = {
   inspectorPanel: "inspector",
 };
 
+/** Their keys, as in Visual Studio Code. */
+const foldKeys: Readonly<Record<AreaName, string>> = {
+  contents: "Ctrl+B",
+  shelf: "Ctrl+J",
+  inspector: "Ctrl+Alt+B",
+};
+
 export function foldCommands(areas: Areas): Command[] {
   return Object.entries(folds).map(([id, area]) => ({
     id,
     name: t("command.area", { area: areaNames[area] }),
-    // The letter World Editor has for its tool palette.
-    keys: area === "shelf" ? ["A"] : [],
+    keys: [foldKeys[area]],
     menu: "view.8",
     run: () => areas.toggle(area),
   }));
+}
+
+/** The ways between the pages, and what leaves only the stage. */
+function pageCommands(shell: EditorShell): Command[] {
+  const showsPage = () => shell.page !== null;
+  const goes = (id: string, name: string, key: string, by: 1 | -1): Command => ({
+    id,
+    menu: "view.1",
+    name,
+    keys: [key],
+    ready: showsPage,
+    run: () => shell.showNext(by),
+  });
+  return [
+    goes("nextPage", t("command.nextPage"), "Ctrl+Tab", 1),
+    goes("previousPage", t("command.previousPage"), "Ctrl+Shift+Tab", -1),
+    {
+      id: "stageOnly",
+      menu: "view.8",
+      name: t("command.stageOnly"),
+      keys: ["F11"],
+      ready: showsPage,
+      run: shell.showStageOnly,
+    },
+  ];
 }
 
 /** The shell's own commands: the open map's, the way back, and the dialogs. */
@@ -85,9 +116,17 @@ export function ownCommands(shell: EditorShell): Command[] {
       id: "settings",
       menu: "file.4",
       name: t("command.settings"),
-      keys: ["F10"],
+      keys: ["Ctrl+,"],
       run: shows("settings"),
     },
+    {
+      id: "showHotkeys",
+      menu: "help.1",
+      name: t("command.showHotkeys"),
+      keys: ["F1"],
+      run: shows("hotkeys"),
+    },
+    ...pageCommands(shell),
     {
       id: "commandPalette",
       menu: "help.1",

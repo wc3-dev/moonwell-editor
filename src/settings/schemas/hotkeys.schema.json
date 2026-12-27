@@ -222,7 +222,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+F1"],
+      "default": ["F12"],
       "description": "Show what is chosen on the map in the Object Editor"
     },
     "cutThings": {
@@ -278,56 +278,72 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+1"],
-      "description": "Brush size 1"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "brushSize2": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+2"],
-      "description": "Brush size 2"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "brushSize3": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+3"],
-      "description": "Brush size 3"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "brushSize5": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+4"],
-      "description": "Brush size 5"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "brushSize8": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+5"],
-      "description": "Brush size 8"
+      "default": [],
+      "description": "No command has it any more. The brush has brushSmaller and brushLarger."
     },
     "roundBrush": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+[", "Ctrl+Alt+["],
-      "description": "Round brush"
+      "default": [],
+      "description": "No command has it any more. The Shelf has the shapes of the brush."
     },
     "squareBrush": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+]", "Ctrl+Alt+]"],
-      "description": "Square brush"
+      "default": [],
+      "description": "No command has it any more. The Shelf has the shapes of the brush."
+    },
+    "brushSmaller": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["["],
+      "description": "Make the brush a size smaller"
+    },
+    "brushLarger": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["]"],
+      "description": "Make the brush a size larger"
     },
     "nextGrid": {
       "type": "array",
@@ -494,7 +510,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+F9"],
+      "default": ["F5"],
       "description": "Play the map as it is now in Warcraft III"
     },
     "stopGame": {
@@ -502,7 +518,7 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Shift+F5"],
       "description": "Close the game that Play started"
     },
     "frameChosen": {
@@ -582,7 +598,7 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Ctrl+B"],
       "description": "Show or hide Contents"
     },
     "shelfPanel": {
@@ -590,7 +606,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["A"],
+      "default": ["Ctrl+J"],
       "description": "Show or hide the Shelf"
     },
     "inspectorPanel": {
@@ -598,8 +614,16 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Ctrl+Alt+B"],
       "description": "Show or hide the Inspector"
+    },
+    "stageOnly": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F11"],
+      "description": "Leave only the stage and its toolbar, or bring back what was beside it"
     },
     "newTrigger": {
       "type": "array",
@@ -846,7 +870,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F10"],
+      "default": ["Ctrl+,"],
       "description": "Preferences"
     },
     "commandPalette": {
@@ -856,6 +880,14 @@
       },
       "default": ["Ctrl+Shift+P"],
       "description": "Open the command palette"
+    },
+    "showHotkeys": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["F1"],
+      "description": "See every hotkey, and what the mouse does (Preferences)"
     },
     "terminal": {
       "type": "array",
@@ -918,7 +950,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F3"],
+      "default": ["Ctrl+1"],
       "description": "Show the Terrain Editor"
     },
     "showTriggers": {
@@ -926,7 +958,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F4"],
+      "default": ["Ctrl+2"],
       "description": "Show the Trigger Editor"
     },
     "showObjects": {
@@ -934,7 +966,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F6"],
+      "default": ["Ctrl+3"],
       "description": "Show the Object Editor"
     },
     "showSounds": {
@@ -942,7 +974,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F5"],
+      "default": ["Ctrl+4"],
       "description": "Show the Sound Editor"
     },
     "showScripts": {
@@ -950,7 +982,7 @@
       "items": {
         "type": "string"
       },
-      "default": [],
+      "default": ["Ctrl+5"],
       "description": "Show the Script Editor"
     },
     "showFiles": {
@@ -958,7 +990,7 @@
       "items": {
         "type": "string"
       },
-      "default": ["F12"],
+      "default": ["Ctrl+6"],
       "description": "Show the Files"
     },
     "showAi": {
@@ -966,8 +998,24 @@
       "items": {
         "type": "string"
       },
-      "default": ["F8"],
+      "default": ["Ctrl+7"],
       "description": "Show the AI Editor"
+    },
+    "nextPage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Tab"],
+      "description": "Show the next page"
+    },
+    "previousPage": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": ["Ctrl+Shift+Tab"],
+      "description": "Show the page before"
     },
     "showDetails": {
       "type": "array",

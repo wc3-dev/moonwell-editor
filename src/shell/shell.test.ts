@@ -169,7 +169,7 @@ describe("the maps opened last", () => {
 describe("the commands", () => {
   const own = command("deleteObject", "Delete");
   // These have a key of the shell's too: one comes before its command in the schema of hotkeys.json, one after.
-  const before = command("copyObject", "F10");
+  const before = command("copyObject", "Ctrl+,");
   const after = command("nextGrid", "Ctrl+S");
   const other = command("fieldIds", "F2");
   let shell: EditorShell;
@@ -207,9 +207,9 @@ describe("the commands", () => {
   });
 
   it("have a key in the order of the schema of hotkeys.json", async () => {
-    expect(shell.commandOf("F10")?.id).toBe("settings");
+    expect(shell.commandOf("Ctrl+,")?.id).toBe("settings");
     await shell.session.open("A");
-    expect(shell.commandOf("F10")).toBe(before);
+    expect(shell.commandOf("Ctrl+,")).toBe(before);
     expect(shell.commandOf("Ctrl+S")?.id).toBe("save");
   });
 
@@ -224,11 +224,14 @@ describe("the commands", () => {
   });
 
   it("are offered when they can run where the user is", async () => {
-    expect(offered()).toEqual(["settings", "newMap", "openArchive", "openFolder", "about"]);
+    expect(offered()).toEqual([
+      ...["settings", "showHotkeys", "newMap", "openArchive", "openFolder", "about"],
+    ]);
     await shell.session.open("A");
     expect(offered()).toEqual([
       ...["save", "saveAs", "undo", "redo", "copyObject", "deleteObject", "nextGrid"],
-      ...["settings", "newMap", "openArchive", "openFolder", "reload", "about", "showObjects"],
+      ...["stageOnly", "settings", "showHotkeys", "newMap", "openArchive", "openFolder"],
+      ...["reload", "about", "showObjects", "nextPage", "previousPage"],
     ]);
   });
 
@@ -270,6 +273,19 @@ describe("a page", () => {
     expect(shell.page?.name).toBe("Object Editor");
     shell.show("showNothing");
     expect(shell.page?.name).toBe("Object Editor");
+  });
+
+  it("follows another in turn, but for one with nothing to show", async () => {
+    const empty = aSubject("showScripts", "Script Editor");
+    empty.page.empty = () => "No script is open";
+    const shell = await on(terrain, empty, objects);
+    const after = (id: string) => {
+      void shell.command(id).run();
+      return shell.page?.name;
+    };
+    expect(["nextPage", "nextPage", "previousPage"].map(after)).toEqual([
+      ...["Object Editor", "Terrain Editor", "Object Editor"],
+    ]);
   });
 
   it("goes to an object on the page that has them, if there is one", async () => {

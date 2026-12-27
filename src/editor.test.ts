@@ -218,17 +218,8 @@ describe("the commands", () => {
       .map(({ id }) => id);
     expect(others).toEqual([
       ...["selectThings", "selectArea", "terrainTools", "placeDoodads", "placeUnits"],
-      ...[
-        "regionTools",
-        "cameraTools",
-        "lightTools",
-        "brushSize1",
-        "brushSize2",
-        "brushSize3",
-        "brushSize5",
-        "brushSize8",
-      ],
-      ...["roundBrush", "squareBrush"],
+      ...["regionTools", "cameraTools", "lightTools"],
+      ...["brushSmaller", "brushLarger"],
       ...["play", "stopGame"],
     ]);
   });

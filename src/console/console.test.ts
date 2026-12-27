@@ -180,10 +180,16 @@ describe("the terminal", () => {
     expect(show().sent("closeAll")).toEqual([{}]);
   });
 
-  it("leaves the shell every key but the palette's and its own", async () => {
+  it("leaves the shell every key but the palette's, its own and those to the pages", async () => {
     await open();
     const taking = fake.screens[0]?.box.closest("[data-leaves-keys]");
-    expect(taking?.getAttribute("data-leaves-keys")).toBe("commandPalette terminal");
+    const left = taking?.getAttribute("data-leaves-keys")?.split(" ") ?? [];
+    expect(left.slice(0, 4)).toEqual(["commandPalette", "terminal", "nextPage", "previousPage"]);
+    // Every page of the editor: they are in the order of the Top Bar.
+    expect(left.slice(4)).toEqual([
+      ...["showTerrain", "showTriggers", "showObjects", "showSounds"],
+      ...["showScripts", "showFiles", "showAi"],
+    ]);
   });
 
   it("wears the theme", async () => {

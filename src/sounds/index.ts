@@ -12,7 +12,7 @@ export function sounds(shell: Shell): Subject {
   return {
     page: {
       id: "showSounds",
-      keys: ["F5"],
+      keys: ["Ctrl+4"],
       name: t("sounds.page"),
       short: t("sounds.pageShort"),
       icon: editorIcons.sound,

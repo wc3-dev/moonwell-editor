@@ -16,6 +16,8 @@ export type Subject = {
   commands: Command[];
   /** Those that count on every page, such as what changes the whole map. */
   everywhere?: Command[];
+  /** What the mouse does on its stage, for the list of all hotkeys. */
+  gestures?: () => Gesture[];
   /** What of it is changed and not saved, such as `2 objects`; "" for nothing. */
   changed?: (state: MapState) => string;
   /** What it has to do before the map is saved, such as to bring the minimap's picture up to date. It never fails. */
@@ -50,6 +52,9 @@ export type Importer = {
    */
   replace: (path: string, extensions: readonly string[]) => Promise<boolean>;
 };
+
+/** Something the mouse does: what, and how the user has it do that. */
+export type Gesture = { does: string; how: string };
 
 /** Something to say of a map: what it is, and what it is for this one. */
 export type Fact = {

@@ -5,7 +5,15 @@ import { answered, refused } from "../bridge/testing.ts";
 import type { Subject } from "../controls/index.ts";
 import { allThemes, settings } from "../settings/index.ts";
 import { themeFileText } from "../settings/testing.ts";
-import { type Answers, type Folder, game, press, showWindow } from "./testing.ts";
+import {
+  type Answers,
+  aSubject,
+  command,
+  type Folder,
+  game,
+  press,
+  showWindow,
+} from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -19,7 +27,7 @@ async function open(
   const { own = {}, ...folder } = files;
   const text = JSON.stringify({ "editor.alphaNotice": false, ...own });
   const window = await showWindow(answers, { settings: text, ...folder }, subjects);
-  await press("F10");
+  await press(",", { ctrlKey: true });
   const element = await screen.findByRole("dialog", { name: "Preferences" });
   const dialog = within(element);
   if (tab !== "General") {
@@ -194,6 +202,28 @@ describe("the hotkeys", () => {
     await fireEvent.click(reset);
     expect(keysOf(dialog, "Save Map").textContent?.trim()).toBe("Ctrl S");
     expect(reset.disabled).toBe(true);
+  });
+
+  it("open with F1, by where they count, with what the mouse does first", async () => {
+    const own = command("nextGrid", "G");
+    const [terrain, objects] = [
+      aSubject("showTerrain", "Terrain Editor", own, command("copy", "Ctrl+C")),
+      aSubject("showObjects", "Object Editor", command("fieldIds"), command("copy", "Ctrl+C")),
+    ];
+    terrain.gestures = () => [{ does: "Pan", how: "Drag with the middle button" }];
+    await showWindow({}, undefined, [terrain, objects]);
+    await press("F1");
+    const dialog = within(await screen.findByRole("dialog", { name: "Preferences" }));
+    const headings = dialog.getAllByRole("heading", { level: 3 }).map((each) => each.textContent);
+    expect(headings).toEqual([
+      "The mouse in the Terrain Editor",
+      ...["On every page", "On more than one page", "Terrain Editor", "Object Editor"],
+    ]);
+    const lists = dialog.getAllByRole("list").map((list) => list.textContent?.trim() ?? "");
+    expect(lists[0]).toMatch(/^Pan *Drag with the middle button$/);
+    expect(lists.slice(2).map((text) => /Does \w+/.exec(text)?.[0])).toEqual([
+      ...["Does copy", "Does nextGrid", "Does fieldIds"],
+    ]);
   });
 
   it("stay as they are at Esc, which leaves the dialog open, or when the window loses the focus", async () => {

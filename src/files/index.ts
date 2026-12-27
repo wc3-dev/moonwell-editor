@@ -13,7 +13,7 @@ export function files(shell: Shell): Subject {
   return {
     page: {
       id: "showFiles",
-      keys: ["F12"],
+      keys: ["Ctrl+6"],
       name: t("imports.page"),
       short: t("imports.pageShort"),
       icon: editorIcons.assets,

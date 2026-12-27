@@ -1,7 +1,7 @@
 /**
  * The keys of the editor's commands (mdlsvensson, 2026-10-27): those out of the box, or those the user has given them. The first
- * take after World Editor's, but not every key it has is here (mdlsvensson, 2026-12-24). Only what differs from them is in
- * `hotkeys.json`, by the command's id.
+ * are the ones most editors of today share (mdlsvensson, 2026-12-27). Only what differs from them is in `hotkeys.json`, by the
+ * command's id.
  */
 import type { Command } from "../controls/index.ts";
 import { hotkeyIds, hotkeysFile, type Problem } from "../settings/index.ts";

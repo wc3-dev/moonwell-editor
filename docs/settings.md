@@ -127,7 +127,9 @@ redo with only that one. **An empty list, `[]`, takes a command's default key aw
 A key is written as its modifiers and its key joined by `+`: `Ctrl+Shift+N`, `F2`, `Alt+ArrowLeft`, `Delete`. The
 modifiers are `Ctrl`, `Alt` and `Shift`, and they come in that order, before the key. A letter is a capital (`Ctrl+S`,
 not `Ctrl+s`). Any other key is named as the browser names it: `F1` to `F12`, `Delete`, `Enter`, `Space`,
-`ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, or the character itself (`1`, `` ` ``, `Ö`). A key written another way
+`ArrowLeft`, `ArrowRight`, `ArrowUp`, `ArrowDown`, or the character itself (`1`, `` ` ``, `Ö`). The digits of the number
+pad are keys of their own, `Numpad0` to `Numpad9`. A digit, `[` and `]` also match the key that has their place on an
+American keyboard, when no command has the character it writes: `[` is the `Å` of a Swedish one. A key written another way
 never matches. The easiest way to get one right is to set it in the Hotkeys tab and look at the file.
 
 When two commands have the same key, the one earlier in the table below runs, and the Hotkeys tab shows the clash. Commands
@@ -182,20 +184,15 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `lightTools`       | The tool for the map's light                                                     | `Shift+L`                |
 | `selectAll`        | Choose everything                                                                | `Ctrl+A`                 |
 | `placeMore`        | Place more of what is chosen on the map                                          | `Ctrl+P`                 |
-| `showThingObject`  | Show what is chosen on the map in the Object Editor                              | `Ctrl+F1`                |
+| `showThingObject`  | Show what is chosen on the map in the Object Editor                              | `F12`                    |
 | `cutThings`        | Cut the things chosen on the map                                                 | `Ctrl+X`                 |
 | `thingProperties`  | Go to the values of what is chosen on the map                                    | `Enter`                  |
 | `raiseThing`       | Raise the doodads chosen on the map                                              | `Ctrl+PageUp`            |
 | `lowerThing`       | Lower the doodads chosen on the map                                              | `Ctrl+PageDown`          |
 | `growThing`        | Make the doodads chosen on the map larger                                        | `PageUp`                 |
 | `shrinkThing`      | Make the doodads chosen on the map smaller                                       | `PageDown`               |
-| `brushSize1`       | Brush size 1                                                                     | `Ctrl+1`                 |
-| `brushSize2`       | Brush size 2                                                                     | `Ctrl+2`                 |
-| `brushSize3`       | Brush size 3                                                                     | `Ctrl+3`                 |
-| `brushSize5`       | Brush size 5                                                                     | `Ctrl+4`                 |
-| `brushSize8`       | Brush size 8                                                                     | `Ctrl+5`                 |
-| `roundBrush`       | Round brush                                                                      | `Ctrl+[`, `Ctrl+Alt+[`   |
-| `squareBrush`      | Square brush                                                                     | `Ctrl+]`, `Ctrl+Alt+]`   |
+| `brushSmaller`     | Make the brush a size smaller                                                    | `[`                      |
+| `brushLarger`      | Make the brush a size larger                                                     | `]`                      |
 | `nextGrid`         | The map's grid: none, large, medium, small                                       | `G`                      |
 | `nextPathing`      | The map's pathing: none, ground, naval                                           | `P`                      |
 | `navalPathing`     | Show or hide the pathing of ships                                                | `N`                      |
@@ -216,8 +213,8 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `itemTables`       | The map's item tables                                                            | none                     |
 | `randomGroups`     | The map's random groups                                                          | none                     |
 | `makeMinimap`      | Update Minimap                                                                   | none                     |
-| `play`             | Play the map as it is now in Warcraft III                                        | `Ctrl+F9`                |
-| `stopGame`         | Close the game that Play started                                                 | none                     |
+| `play`             | Play the map as it is now in Warcraft III                                        | `F5`                     |
+| `stopGame`         | Close the game that Play started                                                 | `Shift+F5`               |
 | `frameChosen`      | Look at what is chosen on the map, else at what is under the mouse               | `F`                      |
 | `frameMap`         | See the whole map                                                                | `Home`                   |
 | `gizmo`            | Show or hide the gizmo on what is chosen on the map                              | `Shift+G`                |
@@ -227,9 +224,10 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `lockCamera`       | Keep the view at the game camera's distance and angles, or not                   | `C`                      |
 | `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | `Ctrl+Shift+B`           |
 | `letterbox`        | Show or hide the bars of the game's cinematics over the map                      | `X`                      |
-| `contentsPanel`    | Show or hide Contents                                                            | none                     |
-| `shelfPanel`       | Show or hide the Shelf                                                           | `A`                      |
-| `inspectorPanel`   | Show or hide the Inspector                                                       | none                     |
+| `contentsPanel`    | Show or hide Contents                                                            | `Ctrl+B`                 |
+| `shelfPanel`       | Show or hide the Shelf                                                           | `Ctrl+J`                 |
+| `inspectorPanel`   | Show or hide the Inspector                                                       | `Ctrl+Alt+B`             |
+| `stageOnly`        | Leave only the stage and its toolbar, or bring back what was beside it           | `F11`                    |
 | `newTrigger`       | New trigger                                                                      | `Ctrl+T`                 |
 | `newCategory`      | New category                                                                     | `Ctrl+G`                 |
 | `newComment`       | New comment                                                                      | `Ctrl+M`                 |
@@ -260,8 +258,9 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `filterFiles`      | Filter the files                                                                 | `Ctrl+F`                 |
 | `back`             | Back                                                                             | `Alt+ArrowLeft`          |
 | `forward`          | Forward                                                                          | `Alt+ArrowRight`         |
-| `settings`         | Preferences                                                                      | `F10`                    |
+| `settings`         | Preferences                                                                      | `Ctrl+,`                 |
 | `commandPalette`   | Open the command palette                                                         | `Ctrl+Shift+P`           |
+| `showHotkeys`      | See every hotkey, and what the mouse does (Preferences)                          | `F1`                     |
 | `terminal`         | Show or hide the terminal                                                        | `` Ctrl+` ``, `Ctrl+Ö`   |
 | `console`          | Show or hide the Console                                                         | none                     |
 | `newMap`           | New Map                                                                          | `Ctrl+N`                 |
@@ -269,13 +268,15 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `openFolder`       | Open Folder                                                                      | `Ctrl+Shift+O`           |
 | `reload`           | Reload Map from Disk                                                             | none                     |
 | `about`            | About Moonwell Editor                                                            | none                     |
-| `showTerrain`      | Show the Terrain Editor                                                          | `F3`                     |
-| `showTriggers`     | Show the Trigger Editor                                                          | `F4`                     |
-| `showObjects`      | Show the Object Editor                                                           | `F6`                     |
-| `showSounds`       | Show the Sound Editor                                                            | `F5`                     |
-| `showScripts`      | Show the Script Editor                                                           | none                     |
-| `showFiles`        | Show the Files                                                                   | `F12`                    |
-| `showAi`           | Show the AI Editor                                                               | `F8`                     |
+| `showTerrain`      | Show the Terrain Editor                                                          | `Ctrl+1`                 |
+| `showTriggers`     | Show the Trigger Editor                                                          | `Ctrl+2`                 |
+| `showObjects`      | Show the Object Editor                                                           | `Ctrl+3`                 |
+| `showSounds`       | Show the Sound Editor                                                            | `Ctrl+4`                 |
+| `showScripts`      | Show the Script Editor                                                           | `Ctrl+5`                 |
+| `showFiles`        | Show the Files                                                                   | `Ctrl+6`                 |
+| `showAi`           | Show the AI Editor                                                               | `Ctrl+7`                 |
+| `nextPage`         | Show the next page                                                               | `Ctrl+Tab`               |
+| `previousPage`     | Show the page before                                                             | `Ctrl+Shift+Tab`         |
 | `showDetails`      | Show the details view                                                            | none                     |
 | `showTable`        | Show the table view                                                              | none                     |
 | `kindUnit`         | Show units                                                                       | none                     |
