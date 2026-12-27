@@ -50,13 +50,21 @@ vi.mock("./model/mdx.ts", async (original) => ({
 
 /** What the canvas has after a picture is drawn. */
 const canvas = { empty: false };
+/** Whether the graphics card has taken the canvas's context away. */
+const card = { away: false };
 const gl = {
-  isContextLost: () => false,
+  isContextLost: () => card.away,
   getExtension: () => null,
   readPixels: (...[, , , , , , pixels]: [...number[], Uint8Array][]) => {
     if (!canvas.empty) (pixels as unknown as Uint8Array)[0] = 255;
   },
 };
+let element: HTMLCanvasElement;
+/** The card takes the context away, as when Windows resets it, or gives it back. */
+function reset(away: boolean): void {
+  card.away = away;
+  element.dispatchEvent(new Event(away ? "webglcontextlost" : "webglcontextrestored"));
+}
 const asked: string[] = [];
 /** How long the sides of the textures' images were to be. */
 const sides: (number | undefined)[] = [];
@@ -66,16 +74,25 @@ beforeEach(() => {
   asked.length = 0;
   sides.length = 0;
   canvas.empty = false;
-  HTMLCanvasElement.prototype.getContext = (() => gl) as never;
+  card.away = false;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+    element = this;
+    return gl;
+  } as never;
   HTMLCanvasElement.prototype.toDataURL = () => "data:picture";
 });
 
+/** Which files there are. */
+const files = { now: 0 };
 const pictures = () =>
-  new ModelPictures(async (path, mode, use, { side } = {}) => {
-    asked.push(`${mode}:${path}`);
-    sides.push(side);
-    return path.includes("Gone") ? null : use(new Uint8Array());
-  });
+  new ModelPictures(
+    async (path, mode, use, { side } = {}) => {
+      asked.push(`${mode}:${path}`);
+      sides.push(side);
+      return path.includes("Gone") ? null : use(new Uint8Array());
+    },
+    () => files.now,
+  );
 const tree = { path: "Tree.mdl", mode: "de", texture: null } as const;
 const black = [0, 0, 0] as const;
 
@@ -125,5 +142,38 @@ describe("the pictures of models", () => {
       ["de", true],
       ["sd", false],
     ]);
+  });
+
+  it("are of the files as they are now", async () => {
+    const all = pictures();
+    await all.draw(tree, 56, black);
+    files.now++;
+    await all.draw(tree, 56, black);
+    await all.draw(tree, 56, black);
+    expect(drawers.map(({ gone, pictures }) => [gone, pictures.length])).toEqual([
+      [true, 1],
+      [false, 2],
+    ]);
+  });
+
+  it("wait for a graphics card that is away, also when it goes while a model loads", async () => {
+    const all = pictures();
+    reset(true);
+    let picture: string | null | undefined;
+    const drawn = all.draw(tree, 56, black).then((made) => (picture = made));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(picture).toBeUndefined();
+    reset(false);
+    expect(await drawn).toBe("data:picture");
+
+    const { give } = drawers.at(-1) as unknown as { give: (batch: Batch) => Promise<void> };
+    Object.assign(drawers.at(-1) ?? {}, {
+      give: async (batch: Batch) => {
+        await give.call(drawers.at(-1), batch);
+        reset(true);
+        setTimeout(() => reset(false), 5);
+      },
+    });
+    expect(await all.draw(tree, 56, black)).toBe("data:picture");
   });
 });
