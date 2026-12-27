@@ -7,9 +7,9 @@ import type { SoundEditor } from "./editor.svelte.ts";
 
 let { editor, path }: { editor: SoundEditor; path: string } = $props();
 
-const file = $derived(editor.fileOf(path));
-const ofGame = $derived(editor.gameFile(path));
-const { plays, player } = $derived(editor);
+const file = $derived(editor.files.of(path));
+const ofGame = $derived(editor.files.ofGame(path));
+const { plays, player } = $derived(editor.playing);
 
 /** Such as `0:04.830`. */
 function lengthOf(milliseconds: number): string {
@@ -27,7 +27,7 @@ function lengthOf(milliseconds: number): string {
       icon={plays ? Square : Play}
       pressed={plays}
       class="rounded-ui p-1"
-      onclick={() => void editor.play()}
+      onclick={() => void editor.playing.play()}
     />
     <span class="h-1 min-w-0 flex-1 overflow-hidden rounded-ui bg-field" aria-hidden="true">
       <span class="block h-full bg-accent" style:width="{plays ? player.done * 100 : 0}%"></span>
