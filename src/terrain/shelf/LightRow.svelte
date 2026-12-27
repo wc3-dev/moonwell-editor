@@ -110,7 +110,7 @@ function onkeydown(event: KeyboardEvent, point: number): void {
     { ArrowLeft: [-0.25, 0], ArrowRight: [0.25, 0], ArrowUp: [0, 0.05], ArrowDown: [0, -0.05] }[
       event.key
     ] ?? [];
-  if (hours === undefined || levels === undefined) return;
+  if (hours === undefined || levels === undefined || event.altKey || event.ctrlKey) return;
   event.preventDefault();
   light.choose({ quality: timeline.quality, point });
   const { chosen } = light;

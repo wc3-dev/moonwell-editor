@@ -29,7 +29,7 @@ function look(event: PointerEvent): void {
 
 function onkeydown(event: KeyboardEvent): void {
   const steps = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
-  if (steps === undefined) return;
+  if (steps === undefined || event.altKey || event.ctrlKey) return;
   event.preventDefault();
   const step = event.shiftKey ? 1 : 0.25;
   editor.showHour(Math.min(Math.max(sight.hour + steps * step, 0), 24));

@@ -189,6 +189,14 @@ describe("the files", () => {
     ]);
   });
 
+  it("leave the keys of back and forward to the window", async () => {
+    showSounds([]);
+    await fileRow(/Hint\.flac/);
+    // True when nothing took the key.
+    expect(await fireEvent.keyDown(files(), { key: "ArrowLeft", altKey: true })).toBe(true);
+    expect(await fireEvent.keyDown(files(), { key: "ArrowLeft" })).toBe(false);
+  });
+
   it("stay as they were when the user brings none in", async () => {
     const { command } = showSounds([]);
     await fireEvent.click(await fileRow(/Hint\.flac/));

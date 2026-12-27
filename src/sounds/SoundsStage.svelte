@@ -62,7 +62,7 @@ function openMenu(row: FileRow, place: MenuPlace): void {
 }
 
 function onkeydown(event: KeyboardEvent): void {
-  if (!rows) return;
+  if (!rows || event.altKey || event.ctrlKey) return;
   const index = rows.findIndex(({ path }) => path === at);
   const row = rows[index];
   const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];

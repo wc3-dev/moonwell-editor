@@ -48,6 +48,23 @@ describe("the toolbar's tools", () => {
   });
 });
 
+it("the shelf's choices leave the keys of back and forward to the window", async () => {
+  await open();
+  await fireEvent.click(button("Cliffs"));
+  const picked = () =>
+    shelf()
+      .getAllByRole("radio")
+      .filter((each) => each.ariaChecked === "true");
+  const before = picked();
+  expect(before).not.toHaveLength(0);
+  for (const radio of before) {
+    radio.focus();
+    // True when nothing took the key.
+    expect(await fireEvent.keyDown(radio, { key: "ArrowRight", altKey: true })).toBe(true);
+  }
+  expect(picked()).toEqual(before);
+});
+
 describe("the Map menu", () => {
   it("shows the map first, whatever page asks for one of its dialogs", async () => {
     desk = await openTerrain();

@@ -29,6 +29,7 @@ export { default as PathDialog } from "./PathDialog.svelte";
 export { default as PlayerColors } from "./PlayerColors.svelte";
 export { default as PopMenu, type OpenMenu } from "./PopMenu.svelte";
 export { default as Popover } from "./Popover.svelte";
+export { passOn } from "./passOn.ts";
 export { playerColors, playerOf } from "./playerColors.ts";
 export { default as RenameInput } from "./RenameInput.svelte";
 export { default as Row } from "./Row.svelte";

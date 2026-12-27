@@ -85,6 +85,16 @@ describe("the contents", () => {
     expect(editor.chosen.numbers).toEqual([3]);
   });
 
+  it("leave the keys of back and forward to the window", async () => {
+    await open();
+    await fireEvent.click(row(/^Footman/));
+    const tree = contents().getByRole("tree");
+    // True when nothing took the key.
+    expect(await fireEvent.keyDown(tree, { key: "ArrowRight", altKey: true })).toBe(true);
+    expect(rows()).toHaveLength(11);
+    expect(await fireEvent.keyDown(tree, { key: "ArrowRight" })).toBe(false);
+  });
+
   it("choose several regions with Ctrl, and those up to one with Shift, things too", async () => {
     const editor = await open(
       ["Gate", "Spawn", "Tower"].map((name, at) => regionMark({ number: at + 1, name })),
