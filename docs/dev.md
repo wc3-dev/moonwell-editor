@@ -475,14 +475,21 @@ shows and what is chosen in it (`FilesTable`), the dialogs (`Questions`), what c
   folder in the map too, and shows as a column.
 - **Nothing is done with a file that does not show.** What is chosen and then filtered out is not deleted with the rest.
 - **A file is chosen by its path,** which a move changes. So both paths are chosen until the list has the new one.
+- **What the user did last stays.** The core can answer late, so a move, a delete or an import goes to its files only while the user is
+  where they were when it began (`FilesTable.moment`), and never sends what is typed. An import does not while something is typed at
+  all. The inspector's boxes are made anew when other files are chosen (`choices`), and not when those chosen get other paths.
 - **Files dropped on the page have no path on the computer.** `dropped.ts` hands the core what is in them, in pieces, and then they are
   imported as any other. The browser forgets a drop once its event is over, so its entries are taken at once.
+- **An import ends with its map** (`Importing`): the core has nothing of the pieces any more once another map is open, or this one is
+  read again or saved as another one.
+- **Two windows of the editor** can have a map each, and files can be dragged from one to the other. So what a drag carries has a type
+  of the page's own, and no other page takes it.
 - **Pictures and models show by the file's whole path,** folder for its graphics mode and all: that is this very file whatever mode the
   user has chosen.
 - **A field of an object is offered them before the game's** (`fields/FilePicker.svelte`): the pictures and models that show in the
   graphics mode the user has chosen, but for those that the game finds by another's name, such as a portrait.
 - **What an edit leaves behind it says in a dialog,** as the user has to act on it: files that were not imported or written, and
-  places that still have a moved file's old path.
+  places that still have a moved file's old path. What comes while one is open waits for its turn (`Questions`).
 
 ## The AI page
 

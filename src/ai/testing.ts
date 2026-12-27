@@ -200,6 +200,7 @@ export class FakeAis {
       hasKey: () => false,
       visit: () => {},
       show: () => {},
+      shows: () => true,
       unfold: (area) => void this.unfolded.push(area),
       showObject: null,
       mapBeside: null,

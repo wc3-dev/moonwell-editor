@@ -250,6 +250,7 @@ describe("the commands", () => {
     const stop = typing(() => typed.push(shell.page?.name));
     void shell.command("showObjects").run();
     shell.show("showObjects");
+    expect([shell.shows("showObjects"), shell.shows("showTerrain")]).toEqual([true, false]);
     shell.show("showTerrain");
     stop();
     expect(typed).toEqual(["Terrain Editor", "Object Editor"]);

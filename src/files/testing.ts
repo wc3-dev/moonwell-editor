@@ -57,6 +57,8 @@ export const useOf = (more: Partial<FileUse> = {}): FileUse => ({
 export class ImportsCore {
   files: ImportedFile[];
   problem: string | null = null;
+  /** Whether the next question finds that the files can be edited after all. */
+  frees = false;
   /** What names a file, by its path. */
   uses: Record<string, FileUse[]> = {};
   /** What the next move leaves behind. */
@@ -94,9 +96,15 @@ export class ImportsCore {
     switch (command) {
       case "map.open":
         return answered(mapAt("C:\\Maps\\Sample"), this.#changed());
+      case "map.current":
+        return answered({ map: mapAt("C:\\Maps\\Sample"), state: this.state });
       case "settings.write":
         return answered();
       case "imports.list":
+        if (this.frees && this.problem !== null) {
+          this.problem = null;
+          return answered({ files: this.files, problem: null }, this.#edited());
+        }
         return answered({ files: this.files, problem: this.problem });
       case "imports.uses":
         return answered(

@@ -173,6 +173,8 @@ export class EditorShell implements Shell {
     this.#go(this.subjects.find((subject) => subject.page.id === page) ?? this.current);
   };
 
+  shows = (page: string): boolean => this.current?.page.id === page;
+
   /**
    * Shows the page after the one that shows, or the one before for -1, of those that have something to show. The one that shows may
    * have nothing any more.

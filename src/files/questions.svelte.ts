@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { type FileUse, type ImportedFile, isRefusal, type LeftImport } from "../bridge/index.ts";
 import { type Shell, sayWhy } from "../controls/index.ts";
 
@@ -23,13 +24,25 @@ export type Question =
 /** How the page asks for a path. */
 type PathQuestion = Pick<Extract<Question, { about: "path" }>, "title" | "action" | "hint">;
 
-/** What the page asks the user or says, one thing at a time. */
+/** What the page asks the user or says, one thing at a time. What comes meanwhile waits until that one is closed. */
 export class Questions {
   readonly #shell: Shell;
-  #open = $state.raw<{ map: number; of: Question } | null>(null);
+  #open = $state.raw<readonly { map: number; of: Question }[]>([]);
 
   constructor(shell: Shell) {
     this.#shell = shell;
+    // What was asked of a map waits no longer once another one is open.
+    $effect.root(() => {
+      $effect(() => {
+        const map = this.#map;
+        untrack(() => {
+          const gone = this.#open.filter((each) => each.map !== map);
+          if (gone.length === 0) return;
+          this.#open = this.#open.filter((each) => each.map === map);
+          for (const { of } of gone) giveUp(of);
+        });
+      });
+    });
   }
 
   get #map(): number {
@@ -38,17 +51,27 @@ export class Questions {
 
   /** What it asks or says now; null for nothing. Another map has none. */
   get now(): Question | null {
-    return this.#open?.map === this.#map ? this.#open.of : null;
+    return this.#open.find(({ map }) => map === this.#map)?.of ?? null;
   }
 
   ask(of: Question): void {
-    this.#open = { map: this.#map, of };
+    // A key pressed twice before the dialog is there asks for the same twice.
+    const again = ["remove", "path"].includes(of.about)
+      ? this.#open.filter((each) => each.of.about === of.about)
+      : [];
+    this.#open = [...this.#open.filter((each) => !again.includes(each)), { map: this.#map, of }];
+    for (const each of again) giveUp(each.of);
   }
 
+  #done(question: Question | null): void {
+    this.#open = this.#open.filter(({ of }) => of !== question);
+  }
+
+  /** Closes the one that shows. The user gave up what it asks. */
   readonly close = (): void => {
     const { now } = this;
-    this.#open = null;
-    if (now?.about === "taken" || now?.about === "path") now.answer(null);
+    this.#done(now);
+    if (now) giveUp(now);
   };
 
   /** Asks whether files take the place of those that the map has at some paths; null when the user gave up. */
@@ -61,12 +84,11 @@ export class Questions {
     question: (answer: (answer: Answer | null) => void) => Question,
   ): Promise<Answer | null> {
     return new Promise((resolve) => {
-      this.ask(
-        question((answer) => {
-          this.#open = null;
-          resolve(answer);
-        }),
-      );
+      const asked: Question = question((answer) => {
+        this.#done(asked);
+        resolve(answer);
+      });
+      this.ask(asked);
     });
   }
 
@@ -96,4 +118,9 @@ export class Questions {
       return none;
     }
   }
+}
+
+/** Tells what asked that the user gave no answer. */
+function giveUp(question: Question): void {
+  if (question.about === "taken" || question.about === "path") question.answer(null);
 }

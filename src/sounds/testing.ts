@@ -185,6 +185,7 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     hasKey: () => false,
     visit: (place) => visited.push(place),
     show: () => {},
+    shows: () => true,
     unfold: () => {},
     showObject: null,
     usedBy: {

@@ -80,9 +80,9 @@ function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void 
 function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
   if (event.button === 2 || event.target !== event.currentTarget) return;
   event.preventDefault();
-  const line = lines.find(({ key }) => key === shown);
-  const row = event.currentTarget.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-  if (line && row) openMenu(line, { x: row.left + 28, y: row.bottom });
+  const at = lines.findIndex(({ key }) => key === shown);
+  const line = lines[at];
+  if (line && list) openMenu(line, list.menuPlaceOf(at));
 }
 
 /** Whether what is dragged can be dropped on a folder. The map's own files are somewhere already, so not on every file. */
@@ -102,7 +102,7 @@ function drop(event: DragEvent, line: FolderLine): void {
   if (!takes(event, line) || !event.dataTransfer) return;
   event.preventDefault();
   event.stopPropagation();
-  if (hasFiles(event)) void editor.importing.drop(event.dataTransfer, line.path || undefined);
+  if (hasFiles(event)) void editor.importing.drop(event.dataTransfer, line.path);
   else void editor.moving.into(line.path);
 }
 </script>

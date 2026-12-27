@@ -17,16 +17,7 @@ import {
 } from "../controls/index.ts";
 import type { FilesEditor } from "./editor.svelte.ts";
 import FilePreview from "./FilePreview.svelte";
-import {
-  fileOf,
-  folderOf,
-  inFolder,
-  kindNames,
-  languageName,
-  modes,
-  sizeOf,
-  sizeText,
-} from "./table.ts";
+import { fileOf, folderOf, kindNames, languageName, modes, sizeOf, sizeText } from "./table.ts";
 import UseList from "./UseList.svelte";
 
 let { editor, shell }: { editor: FilesEditor; shell: Pick<Shell, "keyOf"> } = $props();
@@ -77,45 +68,48 @@ let width = $state(0);
       <div class="flex flex-col gap-2.5" bind:clientWidth={width}>
         {#if !editor.table.problem}
           <Section title={t("imports.place")}>
-            <Rows>
-              {#if one}
+            <!-- What is typed for a file and refused does not stay for the next one. -->
+            {#key editor.table.choices}
+              <Rows>
+                {#if one}
+                  <TextRow
+                    label={t("imports.column.name")}
+                    value={fileOf(one.name)}
+                    onset={(name) => editor.moving.setName(one, name)}
+                  />
+                {/if}
                 <TextRow
-                  label={t("imports.column.name")}
-                  value={fileOf(one.name)}
-                  onset={(name) => editor.moving.setName(one, inFolder(folderOf(one.name), name))}
+                  label={t("imports.column.folder")}
+                  value={folder ?? ""}
+                  placeholder={folder === undefined ? t("imports.differ") : ""}
+                  onset={(folder) => editor.moving.setPlace(chosen, { folder })}
                 />
-              {/if}
-              <TextRow
-                label={t("imports.column.folder")}
-                value={folder ?? ""}
-                placeholder={folder === undefined ? t("imports.differ") : ""}
-                onset={(folder) => editor.moving.setPlace(chosen, { folder })}
-              />
-              <SelectRow
-                label={t("imports.column.mode")}
-                options={modes}
-                value={mode ?? null}
-                missing={t("imports.differ")}
-                onpick={(mode) => editor.moving.setPlace(chosen, { mode })}
-              />
-              <SelectRow
-                label={t("imports.column.locale")}
-                options={locales}
-                value={locale ?? null}
-                missing={t("imports.differ")}
-                onpick={(locale) => editor.moving.setPlace(chosen, { locale })}
-              />
-              <Row label={t("imports.column.teen")}>
-                <CheckRow
-                  name={t("imports.teenOnly")}
-                  on={teen ?? null}
-                  onchange={(teen) => editor.moving.setPlace(chosen, { teen })}
+                <SelectRow
+                  label={t("imports.column.mode")}
+                  options={modes}
+                  value={mode ?? null}
+                  missing={t("imports.differ")}
+                  onpick={(mode) => editor.moving.setPlace(chosen, { mode })}
                 />
-              </Row>
-              {#if one}
-                <Row label={t("imports.column.kind")}>{kindNames[one.kind]}</Row>
-              {/if}
-            </Rows>
+                <SelectRow
+                  label={t("imports.column.locale")}
+                  options={locales}
+                  value={locale ?? null}
+                  missing={t("imports.differ")}
+                  onpick={(locale) => editor.moving.setPlace(chosen, { locale })}
+                />
+                <Row label={t("imports.column.teen")}>
+                  <CheckRow
+                    name={t("imports.teenOnly")}
+                    on={teen ?? null}
+                    onchange={(teen) => editor.moving.setPlace(chosen, { teen })}
+                  />
+                </Row>
+                {#if one}
+                  <Row label={t("imports.column.kind")}>{kindNames[one.kind]}</Row>
+                {/if}
+              </Rows>
+            {/key}
           </Section>
         {/if}
 

@@ -231,6 +231,8 @@ export type Shell = {
   visit(place: Place): void;
   /** Shows a page, by its id. */
   show(page: string): void;
+  /** Whether a page shows, by its id. */
+  shows(page: string): boolean;
   /** Brings back an area of the page that the user has folded away, as they ask for something in it. */
   unfold(area: AreaName): void;
   /** The map, to show beside the page's own work. Null when no page has one. */
