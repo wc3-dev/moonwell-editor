@@ -366,7 +366,8 @@ happens when the first sound is asked for, once for each game folder.
   World Editor has another rule for the texts of a dialogue than in JASS. `tests/fixtures/we-sounds` has a sound for each case, and
   the script World Editor wrote for them.
 - **The script says how long a sound plays** (`SoundFile` reads it from the headers of the four kinds of file). An MP3 has the
-  length that the game and World Editor work out from its first frame, which can be far from how long it plays. What the script
+  length that the game and World Editor work out from its first frame, which can be far from how long it plays. Some files have something
+  else before it, so a frame that is not at the beginning counts only when another one follows it. What the script
   says already stays while the file is the same, as other versions measured other lengths. A file that is not there gets World
   Editor's 4 seconds.
 - **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
