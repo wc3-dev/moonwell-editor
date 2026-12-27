@@ -80,7 +80,7 @@ const shown = $derived(options.find((option) => option.value === value));
       <span class="col-start-1 row-start-1 truncate">{shown?.label ?? missing}</span>
       {#if snug && open}
         <!-- The list is under the whole button, so the button is as wide as the widest choice. -->
-        {#each options as option (option.value)}
+        {#each options as option, index (index)}
           <span class="invisible col-start-1 row-start-1 truncate" aria-hidden="true">{option.label}</span>
         {/each}
       {/if}
@@ -97,7 +97,8 @@ const shown = $derived(options.find((option) => option.value === value));
       class="dropdown-list z-40 w-max max-w-[360px] rounded-ui border border-line bg-panel p-0.5 text-soft outline-none"
     >
       <Select.Viewport class="max-h-[306px]">
-        {#each options as option, index (option.value)}
+        <!-- By their place: one value can be under two headings. -->
+        {#each options as option, index (index)}
           {#if option.group && option.group !== options[index - 1]?.group}
             <div class="px-1 pt-1.5 pb-0.5 text-small text-faint" role="presentation">{option.group}</div>
           {/if}

@@ -164,7 +164,8 @@ export class ObjectActions {
     const id = typed.trim();
     if (id === "") return "";
     if (!typedId.test(id)) return t("newObject.badId");
-    const taken = this.#lists.find(kind, id);
+    const kinds = objectRules.sharedIds.includes(kind) ? objectRules.sharedIds : [kind];
+    const taken = kinds.map((each) => this.#lists.find(each, id)).find(Boolean);
     return taken ? t("newObject.taken", { id, name: taken.name || id }) : "";
   }
 

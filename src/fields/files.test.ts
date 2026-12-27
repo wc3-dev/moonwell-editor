@@ -55,7 +55,7 @@ describe("the map's own files", () => {
 
   it("take the place of the game's by any ending of a picture that the game finds them by", () => {
     const game = "ReplaceableTextures\\CommandButtons\\BTNFootman.blp";
-    for (const end of ["dds", "tga", "BLP"]) {
+    for (const end of ["dds", "tga", "tif", "BLP"]) {
       expect(pathKey(game.replace("blp", end))).toBe(pathKey(game));
     }
     expect(mapPaths([importOf("BTNA.dds"), importOf("BTNA.blp")], "icon", "de")).toEqual([

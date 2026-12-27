@@ -27,8 +27,8 @@ export function searchPaths(
 }
 
 /**
- * The same for all the ways to write a path: in either letter case, with either slash, `.mdl` for `.mdx`, and `.dds` or `.tga` for
- * `.blp`, by which the game finds them too (FilePaths.cs).
+ * The same for all the ways to write a path: in either letter case, with either slash, `.mdl` for `.mdx`, and `.dds`, `.tga` or
+ * `.tif` for `.blp`, by which the game finds them too (FilePaths.cs).
  */
 export const pathKey = (path: string): string =>
   path
@@ -36,7 +36,7 @@ export const pathKey = (path: string): string =>
     .toLowerCase()
     .replaceAll("/", "\\")
     .replace(/\.mdx$/, ".mdl")
-    .replace(/\.(dds|tga)$/, ".blp");
+    .replace(/\.(dds|tga|tif)$/, ".blp");
 
 /** The same for a path that a field of some kind of file has: the game's data write most models without an extension. */
 export const valueKey = (path: string, kind: AssetKind): string => {

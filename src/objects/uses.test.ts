@@ -16,7 +16,9 @@ describe("what an object uses", () => {
   const lists = {
     findIn: (listOf: ListOf | null, id: string) => {
       const [kind, , name] = known[listOf ?? "unit"]?.find((each) => each[1] === id) ?? [];
-      return kind && { kind, entry: entryOf(id, name) };
+      return (
+        kind && { kind, entry: { ...entryOf(id, name), suffix: id === "AHhb" ? "(Neutral)" : "" } }
+      );
     },
   };
   const list = (label: string, listOf: ListOf, value: string) =>
@@ -30,12 +32,30 @@ describe("what an object uses", () => {
       list("Requires", "object", "Rhme,hkee"),
     ]);
     expect(usesOf(paladin, lists)).toEqual([
-      { kind: "ability", id: "Aatk", name: "Attack", fields: ["Abilities", "Hero Abilities"] },
+      {
+        kind: "ability",
+        id: "Aatk",
+        name: "Attack",
+        suffix: "",
+        fields: ["Abilities", "Hero Abilities"],
+      },
       // One the lists do not have is of the first kind it can be.
-      { kind: "ability", id: "AInv", name: "", fields: ["Abilities", "Hero Abilities"] },
-      { kind: "ability", id: "AHhb", name: "Holy Light", fields: ["Hero Abilities"] },
-      { kind: "upgrade", id: "Rhme", name: "Iron Forged Swords", fields: ["Requires"] },
-      { kind: "unit", id: "hkee", name: "", fields: ["Requires"] },
+      {
+        kind: "ability",
+        id: "AInv",
+        name: "",
+        suffix: "",
+        fields: ["Abilities", "Hero Abilities"],
+      },
+      {
+        kind: "ability",
+        id: "AHhb",
+        name: "Holy Light",
+        suffix: "(Neutral)",
+        fields: ["Hero Abilities"],
+      },
+      { kind: "upgrade", id: "Rhme", name: "Iron Forged Swords", suffix: "", fields: ["Requires"] },
+      { kind: "unit", id: "hkee", name: "", suffix: "", fields: ["Requires"] },
     ]);
   });
 });

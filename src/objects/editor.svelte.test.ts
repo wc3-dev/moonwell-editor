@@ -469,6 +469,16 @@ describe("a new object", () => {
     for (const id of ["h01", "h0 1", "h0,1", "h0ö1"]) expect(problem(id)).toMatch(/^An id is four/);
     expect(problem("hfoo")).toBe("hfoo is taken by Footman.");
   });
+
+  it("has an id that no doodad has when it is a destructable, as a map has both in one list", async () => {
+    core.add("doodad", "D001", "Lilypad", "ZPlp");
+    core.add("item", "I001", "Claws", "ratc");
+    for (const kind of ["doodad", "destructable", "item"] as const) editor.lists.of(kind);
+    await vi.waitFor(() => expect(editor.lists.find("doodad", "D001")).toBeDefined());
+    await vi.waitFor(() => expect(editor.lists.of("destructable")).toBeDefined());
+    const problem = (id: string) => editor.actions.idProblem("destructable", id);
+    expect(["D001", "I001"].map(problem)).toEqual(["D001 is taken by Lilypad.", ""]);
+  });
 });
 
 describe("the map's own object", () => {

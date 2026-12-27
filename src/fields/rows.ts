@@ -173,15 +173,18 @@ function fieldInMode(field: FieldView): FieldView {
 /** The places of a button on the command card, which are set together. */
 export type ButtonPlace = { x: FieldView; y: FieldView };
 
+/** The fields of a button's place: a unit's, an ability's three, an upgrade's. Their labels are in the game's language. */
+const buttonField = /^(ubp|abp|arp|aub|gbp)([xy])$/;
+
 /** The button that a field is the X or the Y of (`Button Position - Normal (X)`); null for any other. */
 export function buttonOf(field: FieldView, fields: FieldView[]): ButtonPlace | null {
-  const [, name, axis] = /^(Button Position.*)\((X|Y)\)$/.exec(field.label) ?? [];
+  const [, name, axis] = buttonField.exec(field.id) ?? [];
   if (!name) return null;
   const find = (axis: string) =>
-    fields.find(({ label, level }) => label === `${name}(${axis})` && level === field.level);
-  const other = find(axis === "X" ? "Y" : "X");
+    fields.find(({ id, level }) => id === name + axis && level === field.level);
+  const other = find(axis === "x" ? "y" : "x");
   if (!other) return null;
-  return axis === "X" ? { x: field, y: other } : { x: other, y: field };
+  return axis === "x" ? { x: field, y: other } : { x: other, y: field };
 }
 
 /** The extended tooltips, which have boxes of several lines (mdlsvensson, 2026-10-27). */
