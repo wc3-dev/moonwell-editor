@@ -472,6 +472,8 @@ War3Net would not write back to the same bytes are shown and never edited, and s
 - **A parameter goes on naming what is renamed**, a thing on the map too, also in what is switched off. The user's own code stays
   as it is, but for a trigger's own name in its text. Triggers that cannot be edited stay too, and the save says what the script
   still uses. To rename a thing on the map reads the triggers only when their file has the old name.
+- **What is deleted stays in the file as a number** (`ItemIds.Deleted`): `war3map.wtg` counts all the items there ever were, and lists
+  those that are gone. No new item gets such a number.
 
 `TriggersPart` has the document of the open map, read when the page first asks for something of it, and `TriggersSubject` its
 messages. Each edit is one step to undo.

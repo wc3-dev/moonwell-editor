@@ -71,7 +71,9 @@ public sealed partial class TriggerEdits
         variable.IsInitialized = input.Initial.Length > 0;
         if (!same)
         {
-            variable.InitialValue = ParameterTypes.Stored(_catalog, input.Type, ScriptText.Text(input.Initial, variable.InitialValue ?? ""));
+            variable.InitialValue = IsNamed(input.Type, input.Initial)
+                ? input.Initial
+                : ParameterTypes.Stored(_catalog, input.Type, ScriptText.Text(input.Initial, variable.InitialValue ?? ""));
         }
 
         return variable;
@@ -111,8 +113,9 @@ public sealed partial class TriggerEdits
 
     private void Check(VariableInput input, string? before)
     {
-        // The triggers name the things on the map by names that start so, and cannot tell one of them from a variable.
-        if (!VariableName().IsMatch(input.Name) || (MapNames.IsThing(input.Name) && input.Name != before))
+        // The triggers name the things on the map by names that start so, and cannot tell one of them from a variable. A name that the
+        // map has already may stay, as some of World Editor's start with an underscore.
+        if (input.Name != before && (!VariableName().IsMatch(input.Name) || MapNames.IsThing(input.Name)))
         {
             throw new RefusedException(
                 TriggersError.BadName, Texts.Get("trigger.badVariableName", ("name", input.Name)));
@@ -145,7 +148,7 @@ public sealed partial class TriggerEdits
 
     // Whether a variable of a type can start with a value: one the type has a name for, a number or a text, or an object's id.
     private bool IsInitial(CatalogType type, string value) =>
-        _catalog.Preset(value)?.Type == type.Key
+        IsNamed(type.Key, value)
         || type.Script switch
         {
             "string" => true,
@@ -153,6 +156,8 @@ public sealed partial class TriggerEdits
             "integer" or "real" => ParameterTypes.IsValue(_catalog, type.Key, value),
             _ => false,
         };
+
+    private bool IsNamed(string type, string value) => _catalog.Preset(value)?.Type == type;
 
     [GeneratedRegex(@"^[A-Za-z](?:\w*[A-Za-z0-9])?\z", RegexOptions.ECMAScript)]
     private static partial Regex VariableName();
