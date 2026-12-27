@@ -2,6 +2,8 @@
 import { vi } from "vitest";
 import type { CameraMark, PlacedThing, RegionMark, TypeLimits } from "../bridge/index.ts";
 
+export { anyGl } from "./gl/testing.ts";
+
 /** The bytes before the first corner: which corner that is, and how many there are. */
 const head = 16;
 

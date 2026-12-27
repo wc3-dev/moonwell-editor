@@ -16,10 +16,10 @@ export class Play {
   /** Whether the map is on its way to the game. */
   starting = $state(false);
   lines = $state.raw<readonly PlayLine[]>([]);
-  readonly #shell: Pick<Shell, "map" | "say">;
+  readonly #shell: Pick<Shell, "beforeSave" | "map" | "opening" | "say">;
   #count = 0;
 
-  constructor(shell: Pick<Shell, "map" | "say">) {
+  constructor(shell: Pick<Shell, "beforeSave" | "map" | "opening" | "say">) {
     this.#shell = shell;
     let told = false;
     on("play", "changed", ({ running, code }) => {
@@ -42,14 +42,17 @@ export class Play {
 
   /** Plays the map as it is now, in place of a game that runs already. */
   readonly start = async (): Promise<void> => {
-    const map = this.#shell.map?.info;
+    const { map } = this.#shell;
     if (this.starting || !map) return;
     sendTyped();
     this.starting = true;
     try {
       await allMade();
+      await this.#shell.beforeSave();
+      // The user has opened another map meanwhile, which they did not ask to play.
+      if (this.#shell.map?.id !== map.id || this.#shell.opening) return;
       const { note } = await messages.start();
-      this.#tell(t("play.started", { map: map.name }));
+      this.#tell(t("play.started", { map: this.#shell.map.info.name }));
       for (const line of note.split("\n").filter(Boolean)) this.#add(line, true);
     } catch (error) {
       this.#tell(errorText(error), true);

@@ -723,7 +723,20 @@ export class MapView {
     return groundSeen(this.#camera, width, height, this.#aloft ? this.groundAt(x, y) : undefined);
   }
 
-  /** The whole map from above, `size` by `size` pixels (see `onPicture`); null while nothing is drawn, and for no pixels. */
+  /** Ends once all textures and models are there of what it was asked to show so far; at once while nothing is drawn. */
+  async allLoaded(): Promise<void> {
+    let renderer: MapRenderer | null;
+    do {
+      renderer = this.#renderer;
+      await renderer?.allLoaded();
+      // Another took its place when all of the map was loaded anew.
+    } while (renderer !== this.#renderer);
+  }
+
+  /**
+   * The whole map from above, `size` by `size` pixels (see `onPicture`), with what has loaded of it so far (`allLoaded`); null while
+   * nothing is drawn, and for no pixels.
+   */
   async picture(size: number): Promise<ImageData | null> {
     if (size < 1) return null;
     return this.#renderer?.picture(size) ?? null;

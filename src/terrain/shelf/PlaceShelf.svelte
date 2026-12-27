@@ -1,5 +1,6 @@
 <script lang="ts">
 /** The shelf of the Place tools: the kind of thing, whose it is and how it is to stand, and its type. */
+import { untrack } from "svelte";
 import { playerRules, type ThingKind, thingRules, toolRules } from "../../bridge/index.ts";
 import {
   CheckRow,
@@ -34,14 +35,17 @@ const isDoodad = $derived(kind === "doodad" || kind === "destructable");
 const variations = $derived(offers.placeType?.samples.length ?? 0);
 
 let filter = $state("");
-const types = $derived(
-  objects
-    ? matching(
-        [...(randomThings[kind] ?? []), ...(lists.shown(objects) ?? []).map(listingOf)],
-        filter,
-      )
-    : [],
+const allTypes = $derived(
+  objects ? [...(randomThings[kind] ?? []), ...(lists.shown(objects) ?? []).map(listingOf)] : [],
 );
+const types = $derived(matching(allTypes, filter));
+
+const { typeId } = $derived(placing);
+
+// One that was picked elsewhere, such as for more of what is on the map, shows whatever is typed in the filter.
+$effect(() => {
+  if (typeId && !untrack(() => types.some(({ key }) => key === typeId))) filter = "";
+});
 
 const scalings: { of: Scaling; name: string }[] = [
   { of: "all", name: t("terrain.scaling.all") },
@@ -166,8 +170,8 @@ function useKind(kind: ThingKind): void {
         <PickGrid
           label={thingLooks[kind].name}
           items={types}
-          picked={placing.typeId}
-          onpick={(typeId) => tools.placeType(typeId)}
+          picked={typeId}
+          onpick={(key) => tools.placeType(key)}
           size={isDoodad ? 60 : 42}
           picture={isDoodad ? model : undefined}
         />

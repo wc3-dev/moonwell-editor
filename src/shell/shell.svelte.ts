@@ -69,7 +69,7 @@ export class EditorShell implements Shell {
         if (another) this.history.clear();
         this.recent.opened(this.map?.info);
       },
-      () => Promise.all(this.subjects.map(({ beforeSave }) => beforeSave?.())),
+      this.beforeSave,
     );
     this.frame = new Frame(this.session.mayClose);
     this.subjects = subjects(this);
@@ -158,6 +158,9 @@ export class EditorShell implements Shell {
       this.problem = errorText(error);
     }
   }
+
+  readonly beforeSave = (): Promise<unknown> =>
+    Promise.all(this.subjects.map(({ beforeSave }) => beforeSave?.()));
 
   say = (text: string, options: Notice = {}): void => {
     clearTimeout(this.#timer);

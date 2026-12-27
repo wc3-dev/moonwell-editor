@@ -10,12 +10,18 @@ let { pictures, kind, typeId, name }: Props = $props();
 
 const source = $derived(pictures.get(kind, typeId));
 
-/** Has it drawn on the colour of its place while that is in view: the list has more rows than show. */
+/**
+ * Has it drawn on the colour of its place while that is in view: the list has more rows than show. The browser says whether it is as it
+ * begins to watch and once that changes, so when another picture is right the place is watched anew.
+ */
 const wanted: Attachment<HTMLElement> = (place) => {
+  void pictures.rightFor;
   let forget = () => {};
-  const watch = new IntersectionObserver(([seen]) => {
+  const watch = new IntersectionObserver((told) => {
     forget();
-    forget = seen?.isIntersecting ? pictures.want(kind, typeId, place) : () => {};
+    // It can tell of a row that went and came back at once.
+    const inView = told.at(-1)?.isIntersecting;
+    forget = inView ? pictures.want(kind, typeId, place) : () => {};
   });
   watch.observe(place);
   return () => {
@@ -23,9 +29,16 @@ const wanted: Attachment<HTMLElement> = (place) => {
     forget();
   };
 };
+
+/** On a screen of another scale the place has another size in the screen's pixels alone. */
+const sized: Attachment = (place) => {
+  const watch = new ResizeObserver(pictures.rescale);
+  watch.observe(place, { box: "device-pixel-content-box" });
+  return () => watch.disconnect();
+};
 </script>
 
-<span class="grid size-14 place-items-center overflow-hidden rounded-[2px] bg-field" {@attach wanted}>
+<span class="grid size-14 place-items-center overflow-hidden rounded-[2px] bg-field" {@attach wanted} {@attach sized}>
   {#if source}
     <img src={source} alt="" class="block size-full" draggable="false" />
   {:else}

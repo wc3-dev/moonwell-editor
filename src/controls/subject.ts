@@ -20,7 +20,7 @@ export type Subject = {
   gestures?: () => Gesture[];
   /** What of it is changed and not saved, such as `2 objects`; "" for nothing. */
   changed?: (state: MapState) => string;
-  /** What it has to do before the map is saved, such as to bring the minimap's picture up to date. It never fails. */
+  /** What it has to do before the map is saved or played, such as to bring the minimap's picture up to date. It never fails. */
   beforeSave?: () => Promise<void>;
   /** What it knows of the open map as a whole, for the inspector while nothing is selected. */
   facts?: () => Fact[];
@@ -225,6 +225,8 @@ export type Shell = {
   readonly warnings: readonly string[];
   /** What there is to say of the open map as a whole: what its files say, and what the subjects know. */
   readonly facts: readonly Fact[];
+  /** Has every subject do what it has to before the map is saved or played (`Subject.beforeSave`). */
+  beforeSave(): Promise<unknown>;
   /** Shows a short message in the status bar for a while. */
   say(text: string, options?: Notice): void;
   /** The first of a command's keys as the page shows it, such as `Ctrl C`; "" for none. */

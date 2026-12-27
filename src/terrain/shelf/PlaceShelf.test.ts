@@ -3,6 +3,7 @@ import { cleanup, fireEvent } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
 import { entryOf } from "../../lists/testing.ts";
+import { footman } from "../../mapView/testing.ts";
 import { areas, type Desk, openTerrain, showAreas } from "../desk.svelte.testing.ts";
 
 let desk: Desk;
@@ -37,4 +38,25 @@ it("the grid of what can be placed leaves the keys of back and forward to the wi
   // True when nothing took the key.
   expect(await fireEvent.keyDown(grid, { key: "ArrowRight", altKey: true })).toBe(true);
   expect(await fireEvent.keyDown(grid, { key: "ArrowRight" })).toBe(false);
+});
+
+it("shows the type to place more of, whatever the types are filtered by", async () => {
+  desk = await openTerrain({
+    objects: { unit: [entryOf("hfoo", "Footman")], doodad: [entryOf("ZPlp", "Lilypad")] },
+  });
+  showAreas(desk);
+  desk.editor.use("place");
+  desk.editor.tools.placeKind("doodad");
+  flushSync();
+  const filter = areas.shelf().getByRole("textbox", { name: "Name or id…" });
+  await fireEvent.input(filter, { target: { value: "lily" } });
+  desk.editor.things.placeMore(footman());
+  await areas.shelf().findByRole("option", { name: "Footman" });
+  // What the user types next hides it again.
+  const units = areas.shelf().getByRole("textbox", { name: "Name or id…" });
+  await fireEvent.input(units, { target: { value: "kni" } });
+  desk.editor.tools.placing = { ...desk.editor.tools.placing, owner: 3 };
+  flushSync();
+  expect(units).toHaveProperty("value", "kni");
+  expect(areas.shelf().queryByRole("option", { name: "Footman" })).toBeNull();
 });

@@ -261,3 +261,29 @@ it("gives no picture when the context is lost before it is read back", async () 
   lost = true;
   expect(await picture).toBeNull();
 });
+
+it("says once all is there that it was asked to draw, also what an edit brought", async () => {
+  const shown = dry("sd");
+  shown.scene.textures = [{ tileId: "Lgrs", path: "Grass.blp", extended: false }];
+  const waiting = new Map<string, () => void>();
+  const read = (path: string) =>
+    new Promise<null>((done) => {
+      if (/Grass|Tree/.test(path)) waiting.set(path, () => done(null));
+      else done(null);
+    });
+  const renderer = new MapRenderer(anyGl().gl, shown, { ...nobody, read }, [0, 0]);
+  const all = vi.fn();
+  void renderer.allLoaded().then(all);
+  shown.things = new Map([[1, footman({ kind: "destructable", model: "Tree.mdl" })]]);
+  const rest = { ground: null, cliffs: false, marks: false, pathing: false };
+  void renderer.take({ ...rest, things: true }, [0, 0]);
+  const comes = async (path: string) => {
+    await vi.waitFor(() => expect([...waiting.keys()]).toContain(path));
+    waiting.get(path)?.();
+    await new Promise((done) => setTimeout(done, 5));
+  };
+  await comes("Grass.blp");
+  expect(all).not.toHaveBeenCalled();
+  await comes("Tree.mdl");
+  await vi.waitFor(() => expect(all).toHaveBeenCalledOnce());
+});

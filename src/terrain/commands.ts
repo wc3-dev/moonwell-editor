@@ -53,7 +53,6 @@ export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string)
       ready,
       run: async () => {
         await showMap();
-        await editor.drawn.caughtUp();
         await editor.gameMinimap.make();
       },
     },

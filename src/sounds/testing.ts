@@ -188,6 +188,7 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     problems: [],
     warnings: [],
     facts: [],
+    beforeSave: async () => {},
     say: (text) => said.push(text),
     keyOf: (command) => ({ undo: "Ctrl Z" })[command] ?? "",
     hasKey: () => false,

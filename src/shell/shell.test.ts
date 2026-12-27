@@ -32,6 +32,17 @@ beforeEach(() => {
 
 const tellGame = (state: GameDataState) => core.tell({ event: "gameData.changed", payload: state });
 
+it("has every subject do what it has to before the map is saved or played", async () => {
+  const done: string[] = [];
+  const one = (id: string) => ({
+    ...aSubject(id, id),
+    beforeSave: async () => void done.push(id),
+  });
+  const shell = new EditorShell(() => [one("terrain"), aSubject("objects", "Objects"), one("ai")]);
+  await shell.beforeSave();
+  expect(done).toEqual(["terrain", "ai"]);
+});
+
 describe("the start", () => {
   it("opens the map the program was given once the game's data is there", async () => {
     answers["gameData.state"] = () => answered(loading);

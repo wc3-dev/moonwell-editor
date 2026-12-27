@@ -26,6 +26,8 @@ function show(start: () => Answer = () => answered({ note: "" }), running = fals
   useFolder({});
   const map = new SvelteMap<"open", OpenMap>();
   const said: [text: string, warn: boolean][] = [];
+  /** What the subjects have to do before the map is saved or played. */
+  const before = { done: Promise.resolve() };
   const made = console({
     get map() {
       return map.get("open") ?? null;
@@ -33,6 +35,7 @@ function show(start: () => Answer = () => answered({ note: "" }), running = fals
     problems: [],
     warnings: [],
     say: (text: string, { warn = false } = {}) => void said.push([text, warn]),
+    beforeSave: () => before.done,
   } as unknown as Shell);
   render(made.view.component, made.view.props);
   const command = (id: string) => {
@@ -40,14 +43,14 @@ function show(start: () => Answer = () => answered({ note: "" }), running = fals
     if (!found) throw new Error(`No command ${id}.`);
     return found;
   };
-  const open = () =>
-    map.set("open", { id: 1, info: mapAt("Arena"), state: { dirty: true } as OpenMap["state"] });
+  const open = (id = 1) =>
+    map.set("open", { id, info: mapAt("Arena"), state: { dirty: true } as OpenMap["state"] });
   const ends = (code: number | null) => {
     core.tell({ event: "play.changed", payload: { running: false, code } });
     flushSync();
   };
   const asked = () => core.asked.map(({ command }) => command).filter((each) => /^play/.test(each));
-  return { made, said, command, open, ends, asked };
+  return { made, said, before, command, open, ends, asked };
 }
 
 const tab = () => screen.queryByRole("tab", { name: "Game" });
@@ -108,6 +111,32 @@ describe("playing the map", () => {
     resolve();
     await playing;
     expect(asked()).toEqual(["play.state", "play.start"]);
+  });
+
+  it("begins once the subjects have done what they have to, such as the minimap's picture", async () => {
+    const { before, command, open, asked } = show();
+    open();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    before.done = promise;
+    const playing = command("play").run();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect([asked(), command("play").ready?.()]).toEqual([["play.state"], false]);
+    resolve();
+    await playing;
+    expect(asked()).toEqual(["play.state", "play.start"]);
+  });
+
+  it("does not begin with another map that was opened meanwhile", async () => {
+    const { before, command, open, asked, said } = show();
+    open();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    before.done = promise;
+    const playing = command("play").run();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    open(2);
+    resolve();
+    await playing;
+    expect([asked(), said, command("play").ready?.()]).toEqual([["play.state"], [], true]);
   });
 
   it("warns of what a save would, of why it cannot, and of a game that ended with an error", async () => {

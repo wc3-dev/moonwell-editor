@@ -128,6 +128,8 @@ export class MapRenderer {
   private readonly textures: LayerTextures;
   private stopped = false;
   private loaded = false;
+  /** What it was asked to draw and may not have all of yet. */
+  private readonly coming = new Set<Promise<void>>();
   /** The lights at noon that it had last; "" before the first. */
   private noon = "";
 
@@ -201,12 +203,23 @@ export class MapRenderer {
     for (const part of ["chosen", "marked", "outlines", "ghosts"] as const) {
       this.update(part);
     }
-    void this.load(near);
+    void this.track(this.load(near));
   }
 
   /** Whether the map it was made for has yet to arrive in whole. */
   get loading(): boolean {
     return !this.loaded;
+  }
+
+  /** Ends once all is there that it was asked to draw, also what an edit brought meanwhile. */
+  async allLoaded(): Promise<void> {
+    while (this.coming.size > 0) await Promise.allSettled(this.coming);
+  }
+
+  private track(load: Promise<void>): Promise<void> {
+    this.coming.add(load);
+    void load.finally(() => this.coming.delete(load));
+    return load;
   }
 
   /** Whether anything moves (an animation, the water), so the map must be drawn again each frame. */
@@ -234,7 +247,7 @@ export class MapRenderer {
       | "outlines",
   ): void {
     const { shown } = this;
-    if (part === "lights") void this.light();
+    if (part === "lights") void this.track(this.light());
     if (part === "layers" || part === "chosen") this.circles.outdate();
     if (part === "layers") {
       // The lines on the water come down to the ground without it.
@@ -257,7 +270,11 @@ export class MapRenderer {
   }
 
   /** Takes over what an edit changed. The models new on the map load nearest `near` first. */
-  async take(changed: Changed, near: readonly [x: number, y: number]): Promise<void> {
+  take(changed: Changed, near: readonly [x: number, y: number]): Promise<void> {
+    return this.track(this.takeOver(changed, near));
+  }
+
+  private async takeOver(changed: Changed, near: readonly [x: number, y: number]): Promise<void> {
     const { shown } = this;
     const { ground, cliffs, things, marks, pathing } = changed;
     // What lies on tiles of some kind lies on others now.
@@ -432,7 +449,7 @@ export class MapRenderer {
   /**
    * The whole map from straight above, `size` by `size` pixels, north up and letterboxed in black: ground, cliffs,
    * water, doodads and destructables, whatever the layers show or the user hides, but nothing that World Editor alone would. It is noon on it,
-   * whatever hour the view shows. It draws what has loaded so far, and casts no shadows.
+   * whatever hour the view shows. It draws what has loaded so far (`allLoaded`), and casts no shadows.
    * Null when the graphics card is lost meanwhile.
    */
   async picture(size: number): Promise<ImageData | null> {
