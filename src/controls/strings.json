@@ -983,7 +983,7 @@
   "terrain.color": "Colour",
   "terrain.contents": "What the map has",
   "terrain.contentsEmpty": "Nothing stands on the map yet.",
-  "terrain.contentsFilter": "Filter the map's things",
+  "terrain.contentsFilter": "Filter Objects…",
   "terrain.corners.one": "{count} corner",
   "terrain.corners.other": "{count} corners",
   "terrain.drops.add": "Add a set",
