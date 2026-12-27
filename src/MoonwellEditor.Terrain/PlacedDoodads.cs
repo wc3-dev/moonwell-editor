@@ -40,7 +40,7 @@ internal sealed class PlacedDoodads(TypeLooks looks, TerrainGrid? grid)
             Ref: destructable ? TriggerNames.Destructable(id, placed.CreationNumber) : null,
             X: x,
             Y: y,
-            Z: HeightOf(placed, x, y, floats: !destructable && look?.Number("dflt", 0f) == 1f),
+            Z: HeightOf(placed, x, y, floats: limits?.Floats == Floating.Always),
             Facing: facing,
             ScaleX: scaleX,
             ScaleY: scaleY,

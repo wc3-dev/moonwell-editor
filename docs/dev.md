@@ -276,7 +276,8 @@ turned together all move back alike. One that is off the map already goes no fur
 
 What has a pathing texture stands on a grid of 64, whatever place its file has. `ThingTypes` says where, which way it faces and how
 large it is (`StandOf`, `LimitsOf`), and every edit starts from there, not from the file. The page has the same rules in
-`terrain/limits.ts` and `terrain/change.ts`, and is told by `TypeLimits` what they go by. Three of them are this editor's own:
+`terrain/limits.ts` and `terrain/change.ts`, and is told by `TypeLimits` what they go by, also for how a thing stands on the
+water and on a slope. Three of them are this editor's own:
 
 - Halfway between two quarters the next one counter-clockwise counts, for what is drawn as for the pathing (`PictureLie.QuartersOf`).
 - Things that move together go as far as those on the grid can, so that they keep their places to each other.

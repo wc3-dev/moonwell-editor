@@ -84,11 +84,10 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
         var (x, y, _) = _types.StandOf(placed);
         var shadow = looks.FootprintOf(type, "upat") == null ? null : ThingShadows.CastBy(look, "ushb", x, y);
 
-        // What hovers, floats or flies does so over the water where there is some, and what both walks and swims, as a naga,
-        // where only ships go, however deep it is there (seen in 3.0.1).
-        var moves = type?.Text("umvt");
-        var water = moves is "hover" or "float" or "fly" || (moves == "amph" && OnlyShips(x, y)) ? grid?.WaterAt(x, y) : null;
-        var (pitch, roll) = water != null || look == null ? (0f, 0f) : LeanOf(look, x, y, placed.Rotation);
+        var limits = _types.LimitsOf(placed);
+        var floats = limits?.Floats ?? Floating.Never;
+        var water = floats == Floating.Always || (floats == Floating.WhereShipsGo && OnlyShips(x, y)) ? grid?.WaterAt(x, y) : null;
+        var (pitch, roll) = water != null || limits?.Footing is not { } footing ? (0f, 0f) : LeanOf(footing, x, y, placed.Rotation);
         var thing = new PlacedThing(
             Number: number,
             Kind: ThingKind.Unit,
@@ -97,7 +96,7 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
             Ref: TriggerNames.Unit(id, placed.CreationNumber),
             X: x,
             Y: y,
-            Z: (water ?? GroundOf(look, x, y) ?? placed.Position.Z) + (look?.Number("umvh", 0f) ?? 0f),
+            Z: (water ?? GroundOf(limits?.Footing, x, y) ?? placed.Position.Z) + (look?.Number("umvh", 0f) ?? 0f),
             Facing: placed.Rotation,
             ScaleX: placed.Scale.X * scale,
             ScaleY: placed.Scale.Y * scale,
@@ -111,11 +110,11 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
             Shadow: look == null || model == null ? null : ThingShadows.Under(look),
             Roll: roll,
             Pitch: pitch,
-            Animation: AnimationOf(placed, type, look, swims: moves == "amph" && water != null),
+            Animation: AnimationOf(placed, type, look, swims: floats == Floating.WhereShipsGo && water != null),
             Under: look == null ? null : looks.UnderOf(look),
             Circle: (look?.Number("ussc", 0f) ?? random?.Circle ?? 0f) * CircleScale,
             Body: BodyOf(id, type),
-            Limits: _types.LimitsOf(placed));
+            Limits: limits);
         return (thing, shadow);
     }
 
@@ -180,16 +179,14 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
             && (cells[at] & (PathingRules.NotWalkable | PathingRules.NotFloatable)) == PathingRules.NotWalkable;
     }
 
-    // How high the ground is that a unit stands on: for a type that samples it at four points, as buildings do, the highest of
-    // them (measured in 3.0.1). Null without a ground.
-    private float? GroundOf(TypeLook? look, float x, float y)
+    // How high the ground is that a unit stands on. Null without a ground.
+    private float? GroundOf(Footing? footing, float x, float y)
     {
-        if (grid?.GroundAt(x, y) is not { } middle || look == null || look.Number("uept", 0f) < 4f)
+        if (grid?.GroundAt(x, y) is not { } middle || footing is not { Highest: true, Reach: var reach })
         {
             return grid?.GroundAt(x, y);
         }
 
-        var reach = look.Number("uerd", 0f);
         ReadOnlySpan<(float East, float North)> points = [(reach, 0f), (-reach, 0f), (0f, reach), (0f, -reach)];
         foreach (var (east, north) in points)
         {
@@ -199,17 +196,16 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
         return middle;
     }
 
-    // How far a unit leans with the ground around it: as it lies, but no further than its type does (seen in 3.0.1).
-    private (float Pitch, float Roll) LeanOf(TypeLook look, float x, float y, float facing)
+    // How far a unit leans with the ground around it.
+    private (float Pitch, float Roll) LeanOf(Footing footing, float x, float y, float facing)
     {
-        const float Degree = MathF.PI / 180f;
-        var (mostPitch, mostRoll) = (look.Number("umxp", 0f) * Degree, look.Number("umxr", 0f) * Degree);
-        if (grid == null || (mostPitch <= 0 && mostRoll <= 0))
+        if (grid == null)
         {
             return (0f, 0f);
         }
 
-        var reach = MathF.Max(look.Number("uerd", 0f), 1f);
+        var (_, _, mostPitch, mostRoll) = footing;
+        var reach = MathF.Max(footing.Reach, 1f);
         var (sin, cos) = MathF.SinCos(facing);
         var pitch = Math.Clamp(-MathF.Atan(Climb(cos, sin)), -mostPitch, mostPitch);
         return (pitch, Math.Clamp(MathF.Atan(Climb(-sin, cos) * MathF.Cos(pitch)), -mostRoll, mostRoll));

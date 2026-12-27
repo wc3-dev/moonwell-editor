@@ -1699,6 +1699,21 @@ export type FillFunctionArgs = {
   values: (GivenValue | null)[];
 };
 
+/** Which things stand on the water over the ground. */
+export type Floating = "never" | "always" | "whereShipsGo";
+
+/** How a unit stands on ground that is not level. */
+export type Footing = {
+  /** How far from its middle the ground counts, to the east, west, north and south. */
+  reach: number;
+  /** Whether it stands on the highest of those four points and the middle, and not on the middle. */
+  highest: boolean;
+  /** How far it leans with the ground to the front and the back at the most, in radians. */
+  mostPitch: number;
+  /** The same to its sides. */
+  mostRoll: number;
+};
+
 /** What `settings.forgetMap` takes. */
 export type ForgetMapArgs = {
   /** The map's path, as `settings.recentMaps` gave it. */
@@ -4117,6 +4132,10 @@ export type TypeLimits = {
   turns: Turning;
   /** What the game makes of its scale; null for one that is as large as its file says. */
   scales: ScaleLimits | null;
+  /** Whether it stands on the water. One whose height the file fixes does not. */
+  floats: Floating;
+  /** How it stands on a slope; null for one that stands upright on the ground at its middle. */
+  footing: Footing | null;
 };
 
 /** A tile or cliff type the map lists. */

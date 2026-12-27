@@ -597,6 +597,51 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal(swims ? "swim" : "", thing.Animation);
     }
 
+    // The page goes by these, so that a thing shows where it will stand before it is placed.
+    [InstallTheory]
+    [InlineData("hbot", Floating.Always)]
+    [InlineData("hgry", Floating.Always)]
+    [InlineData("nmyr", Floating.WhereShipsGo)]
+    [InlineData("hfoo", Floating.Never)]
+    [InlineData("AWlp", Floating.Always)]
+    [InlineData("LRrk", Floating.Never)]
+    public void A_thing_says_whether_it_stands_on_the_water(string type, Floating floats)
+    {
+        using var made = new MadeMap();
+        if (char.IsLower(type[0]))
+        {
+            made.Put(Unit(type));
+        }
+        else
+        {
+            var high = Doodad(type);
+            high.State |= DoodadState.WithZ;
+            made.Put(Doodad(type), high);
+        }
+
+        var things = made.Things();
+
+        Assert.Equal(floats, things[0].Limits?.Floats ?? Floating.Never);
+        Assert.All(things.Skip(1), high => Assert.Equal(Floating.Never, high.Limits?.Floats ?? Floating.Never)); // its file has its height
+    }
+
+    [InstallTheory]
+    [InlineData("hmtt", false, 45f, 45f)]
+    [InlineData("hfoo", false, 10f, 10f)]
+    [InlineData("htow", true, 0f, 0f)]
+    public void A_unit_says_how_it_stands_on_a_slope(string type, bool highest, float pitch, float roll)
+    {
+        using var made = new MadeMap();
+        made.Put(Unit(type));
+
+        var footing = Assert.Single(made.Things()).Limits!.Footing!;
+
+        Assert.Equal(Number(made, ObjectKind.Unit, type, "uerd"), footing.Reach);
+        Assert.Equal(
+            (highest, pitch, roll),
+            (footing.Highest, MathF.Round(footing.MostPitch * 180f / MathF.PI), MathF.Round(footing.MostRoll * 180f / MathF.PI)));
+    }
+
     // The ground climbs 64 in 128 to the east, 26.6 degrees. Seen in 3.0.1: a siege engine lies on a slope, a footman leans no
     // further than the 10 degrees of its type, and a town hall stands upright.
     [InstallTheory]
