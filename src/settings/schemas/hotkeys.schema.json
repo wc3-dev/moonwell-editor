@@ -47,7 +47,7 @@
         "type": "string"
       },
       "default": ["Ctrl+Shift+N"],
-      "description": "New object based on this one"
+      "description": "New object based on the standard one"
     },
     "copyObject": {
       "type": "array",

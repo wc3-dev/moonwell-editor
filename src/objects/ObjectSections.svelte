@@ -28,8 +28,7 @@ const uses = $derived(usesOf(object, editor.lists));
 const users = $derived(editor.usersOf(object));
 
 let width = $state(0);
-// They stay from object to object. The last two start closed (mdlsvensson, 2026-10-29).
-const open = $state({ model: true, tooltip: true, uses: false, users: false });
+const open = $derived(editor.sections);
 </script>
 
 <div bind:clientWidth={width}>

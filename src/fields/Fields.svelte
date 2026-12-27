@@ -2,6 +2,7 @@
 /** An object's fields by category, each of which opens and closes. */
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
+import { onMount } from "svelte";
 import { PopMenu, t, tCount } from "../controls/index.ts";
 import ChangeMarks from "./ChangeMarks.svelte";
 import FieldRow from "./FieldRow.svelte";
@@ -26,6 +27,12 @@ const names = $derived.by(() => {
   );
 });
 
+// After a look at another page they are where they were.
+onMount(() => {
+  const { list, object } = panel;
+  if (list && object) list.scrollTop = panel.scrolledOf(object) ?? 0;
+});
+
 /** Why no field shows. */
 const none = $derived.by(() => {
   const fields = panel.object?.fields ?? [];
@@ -38,7 +45,12 @@ const none = $derived.by(() => {
 </script>
 
 <div class="relative flex min-h-0 flex-1">
-  <div class="min-h-0 flex-1 overflow-auto pb-16" style:--names="{names}px" bind:this={panel.list}>
+  <div
+    class="min-h-0 flex-1 overflow-auto pb-16"
+    style:--names="{names}px"
+    bind:this={panel.list}
+    onscroll={panel.keepScroll}
+  >
     {#if panel.categories.length === 0}
       <p class="mx-2 mt-1.5 text-muted">
         {none}

@@ -69,6 +69,8 @@ export class ObjectActions {
 
   // Ids repeat from map to map, so a copy is pasted only in the map it is of.
   #copied = $state.raw<(Named & { map: string }) | null>(null);
+  /** Whether the object copied was in its list since. */
+  #seen = false;
 
   readonly #shell: Shell;
   readonly #lists: ObjectLists;
@@ -190,10 +192,19 @@ export class ObjectActions {
     const { map } = this.#shell;
     if (!map) return;
     this.#copied = { ...this.#named(kind, id), map: map.info.path };
+    this.#seen = false;
     const { name } = this.#copied;
     const key = this.#shell.keyOf("paste");
     this.#say(key ? t("objects.copied", { name, id, key }) : t("objects.copiedOnly", { name, id }));
   }
+
+  /** Lets go of what was copied once the map has it no more: a new object can get its id. */
+  readonly forgetGone = (): void => {
+    const { copied } = this;
+    if (!copied || !this.#lists.of(copied.kind)) return;
+    if (this.#lists.find(copied.kind, copied.id)) this.#seen = true;
+    else if (this.#seen) this.#copied = null;
+  };
 
   /** Makes a copy of the map's own object that is picked at once, with the next free id. */
   readonly copyNow = async (): Promise<void> => {
@@ -228,7 +239,11 @@ export class ObjectActions {
     const isPicked = picked?.kind === kind && picked.id === id;
     await this.#edit(kind, id, async ({ baseId }) => {
       await messages.delete({ kind, id });
-      if (isPicked && baseId !== null) this.#host.open(kind, baseId);
+      const { copied } = this;
+      if (copied?.kind === kind && copied.id === id) this.#copied = null;
+      // The game may not have the base, as in a map that another tool made.
+      const lost = baseId !== null && this.#lists.of(kind) && !this.#lists.find(kind, baseId);
+      if (isPicked && baseId !== null && !lost) this.#host.open(kind, baseId);
       const key = this.#shell.keyOf("undo");
       this.#say(
         key ? t("objects.deleted", { name, id, key }) : t("objects.deletedOnly", { name, id }),
@@ -238,16 +253,15 @@ export class ObjectActions {
 
   // Changes.
 
-  /** Puts everything the map changes of an object back to its standard or its base, as one edit. */
+  /**
+   * Puts everything the map changes of an object back to its standard or its base, as one edit. The core does it, as the map can
+   * have values of levels that the object does not show.
+   */
   async #reset(kind: Kind, id: string): Promise<void> {
-    await this.#edit(kind, id, async (object) => {
-      const { name } = object;
-      const changed = object.fields.filter((field) => field.changed);
-      if (changed.length === 0) return this.#say(t("objects.nothingToReset", { name }));
-      const values = changed.map(({ id, level }) => ({ field: id, level, value: null }));
-      const refused = await this.#host.setOf(object, values);
-      if (refused !== null) this.#say(refused, { warn: true });
-      else this.#say(tCount("objects.reset", changed.length, { name }));
+    await this.#edit(kind, id, async ({ name }) => {
+      const fields = await messages.reset({ kind, id });
+      if (fields === 0) this.#say(t("objects.nothingToReset", { name }));
+      else this.#say(tCount("objects.reset", fields, { name }));
     });
   }
 
@@ -300,7 +314,11 @@ export class ObjectActions {
         run: () => this.editTooltip(kind, id),
       },
       "line",
-      { name: t("menu.newBased"), note: keyOf("newObject"), run: this.startNew },
+      {
+        name: own ? t("menu.newOfBase") : t("menu.newOfThis"),
+        note: keyOf("newObject"),
+        run: this.startNew,
+      },
       {
         name: t("menu.delete"),
         note: keyOf("deleteObject"),

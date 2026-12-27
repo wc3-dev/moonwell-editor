@@ -23,9 +23,11 @@ vi.mock("../mapView/index.ts", () => ({
 
 const open = vi.fn();
 let users: { found: ObjectUser[] | null; problem: string };
+let sections = $state<ObjectEditor["sections"]>();
 const editor = () =>
   ({
     open,
+    sections,
     usersOf: () => users,
     lists: {
       findIn: (_: unknown, id: string) =>
@@ -52,6 +54,7 @@ beforeEach(() => {
   shown.length = 0;
   open.mockClear();
   users = { found: null, problem: "" };
+  sections = { model: true, tooltip: true, uses: false, users: false };
   // The page lays nothing out here, so the panel is given a width.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(280);
 });
