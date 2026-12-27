@@ -96,7 +96,7 @@ export class ThingActions {
     const { chosen, clip, send } = this.#kit;
     if (!clip.pasting) {
       this.#edit(chosen.numbers, (numbers) => messages.arrange({ numbers, how }));
-    } else if ((await send(() => messages.arrangeClip({ how }))) !== undefined) {
+    } else if ((await clip.ask(() => send(() => messages.arrangeClip({ how })))) !== undefined) {
       await this.paste();
     }
   }
@@ -161,7 +161,7 @@ export class ThingActions {
   readonly paste = async (): Promise<void> => {
     const { clip, send } = this.#kit;
     const mode = settings.graphicsMode;
-    const copied = await send(() => messages.clip({ mode }));
+    const copied = await clip.ask(() => send(() => messages.clip({ mode })));
     if (copied === null) this.#say(t("terrain.nothingCopied"));
     if (!copied) return;
     this.#takeSelect();

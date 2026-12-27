@@ -165,12 +165,14 @@ export function partAt(shape: GizmoShape, at: Point): GizmoPart | null {
     Math.min(Infinity, ...pieces.map(([from, to]) => farFrom(from, to, at)));
   const isOn = ([from]: readonly Point[], [, tip]: readonly [Point, Point, Point]) =>
     from !== undefined && farFrom(from, tip, at) <= reach.line;
-  // On the same side of all of the square's edges.
+  // On the same side of all of the square's edges. Seen from its own level it is a line, which nothing is in.
   const turns = edges.map(([from, to]) =>
     Math.sign((to[0] - from[0]) * (at[1] - from[1]) - (to[1] - from[1]) * (at[0] - from[0])),
   );
   if (Math.hypot(at[0] - middle[0], at[1] - middle[1]) <= reach.middle) return "xy";
-  if (new Set(turns).size === 1 || farFromAny(edges) <= reach.edge) return "xy";
+  const [side] = turns;
+  const isIn = Boolean(side) && turns.every((turn) => turn === side);
+  if (isIn || farFromAny(edges) <= reach.edge) return "xy";
   if (isOn(y, heads.y)) return "y";
   if (isOn(x, heads.x)) return "x";
   // Where rings cross, the one nearest to the mouse.

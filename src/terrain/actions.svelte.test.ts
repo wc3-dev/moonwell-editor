@@ -178,6 +178,23 @@ describe("a copy", () => {
       { how: "left" },
     ]);
   });
+
+  it("does not follow the mouse once the user let go of it before it came", async () => {
+    const clip = { columns: 0, rows: 0, things: [footman()] };
+    const things = await choose([1], { answers: { "terrain.clip": () => answered(clip) } });
+    const { editor, said } = desk;
+    const first = things.paste();
+    editor.letGo();
+    await first;
+    expect([editor.clip.pasting, editor.chosen.numbers, said]).toEqual([false, [1], []]);
+
+    await things.paste();
+    const turned = things.turn();
+    editor.clip.stop();
+    await turned;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(editor.clip.pasting).toBe(false);
+  });
 });
 
 describe("the region or camera chosen", () => {

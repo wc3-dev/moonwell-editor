@@ -181,6 +181,25 @@ describe("an ability", () => {
     await waitFor(() => expect(set).toHaveBeenCalled());
     expect(set.mock.lastCall?.[0]).toEqual([{ field: "aub1", level: 1, value: "<AHhb,Cool1,%>" }]);
   });
+
+  it("has them put in the long text before the cursor was in any, and at the level gone to", async () => {
+    show(holyLight);
+    const insert = async () => {
+      await fireEvent.click(button(/^Insert value/));
+      const panel = within(await screen.findByRole("dialog", { name: "Insert value" }));
+      await fireEvent.click(panel.getByRole("button", { name: /^Cooldown/, hidden: true }));
+    };
+    const chips = (name: string) =>
+      [...box(name).querySelectorAll<HTMLElement>("[data-code]")].map(
+        ({ dataset }) => dataset.code,
+      );
+    await insert();
+    expect(chips("Extended Tooltip").at(-1)).toMatch(/^<AHhb,Cool1/);
+    await fireEvent.focus(box("Tooltip"));
+    await fireEvent.click(button(/^Next level/));
+    await insert();
+    expect(chips("Tooltip")).toEqual([expect.stringMatching(/^<AHhb,Cool2/)]);
+  });
 });
 
 describe("a value of an ability the unit has", () => {

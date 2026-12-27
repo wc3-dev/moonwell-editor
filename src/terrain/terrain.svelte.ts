@@ -244,7 +244,7 @@ export class TerrainEditor implements Kit {
   readonly letGo = (): void => {
     const { chosen, clip, light, mouse, pointing, tools } = this;
     if (pointing.what) pointing.giveUp();
-    else if (clip.pasting) clip.stop();
+    else if (clip.pasting || clip.isAsked) clip.stop();
     else if (mouse.drop() || light.isHeld) return;
     else if (light.chosen) light.choose(null);
     else if (tools.group === "place" && tools.placing.typeId) tools.placeType("");
@@ -356,6 +356,7 @@ export class TerrainEditor implements Kit {
   #forget(): void {
     this.chosen.clear();
     this.clip.stop();
+    this.tables.forget();
     this.tools.forgetMap();
     this.light.forget();
     this.mouse.forget();

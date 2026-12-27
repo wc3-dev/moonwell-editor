@@ -32,7 +32,12 @@ function buffersOf({ geosets, animation }: MapModel): ArrayBuffer[] {
 
 addEventListener("message", ({ data }: MessageEvent<ModelAsk>) => {
   const { number, bytes, pose, mode } = data;
-  const model = modelOf(bytes, pose, mode);
-  const transfer = model ? buffersOf(model) : [];
-  postMessage({ number, model } satisfies ModelAnswer, { transfer });
+  try {
+    const model = modelOf(bytes, pose, mode);
+    const transfer = model ? buffersOf(model) : [];
+    postMessage({ number, model } satisfies ModelAnswer, { transfer });
+  } catch {
+    // The page waits for an answer to each.
+    postMessage({ number, model: null } satisfies ModelAnswer);
+  }
 });

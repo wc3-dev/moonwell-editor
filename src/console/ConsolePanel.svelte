@@ -8,7 +8,6 @@ import Plus from "@lucide/svelte/icons/plus";
 import X from "@lucide/svelte/icons/x";
 import { Tabs } from "bits-ui";
 import { untrack } from "svelte";
-import { part } from "../bridge/index.ts";
 import { IconButton, Menu, type MenuItem, t } from "../controls/index.ts";
 import TerminalScreen from "./TerminalScreen.svelte";
 import type { Tab, Terminals } from "./terminals.svelte.ts";
@@ -35,7 +34,9 @@ const lists = $derived(
 let menu = $state.raw<{ at: HTMLElement; items: MenuItem[] } | null>(null);
 
 async function listShells(at: HTMLElement): Promise<void> {
-  const shells = await part("terminal").shells();
+  const shells = await terminals.shells();
+  // The console may be hidden by then, and the button with it.
+  if (shells.length === 0 || !at.isConnected || !terminals.open) return;
   menu = { at, items: shells.map(({ id, name }) => ({ name, run: () => terminals.add(id) })) };
 }
 

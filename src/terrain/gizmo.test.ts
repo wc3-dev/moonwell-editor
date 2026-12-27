@@ -116,6 +116,15 @@ describe("the part under the mouse", () => {
     expect([at(0, 0), at(5, -5)]).toEqual(["xy", "xy"]);
   });
 
+  it("is no square seen from its own level, where nothing is in it", () => {
+    const flat = shapeIn({ ...above, pitch: 0 });
+    expect([
+      partAt(flat, [400, 120]),
+      partAt(flat, [30, 300]),
+      partAt({ ...flat, xy: [] }, [10, 10]),
+    ]).toEqual([null, null, null]);
+  });
+
   it("is the ring nearest to the mouse", () => {
     const shape = shapeIn(game);
     const half = (ring: Ring) => shape[ring][20] ?? [0, 0];

@@ -164,6 +164,8 @@ export class FakeAis {
   /** What the test answers in place of this, by the message. */
   readonly answers: Record<string, (args: never) => Answer> = {};
   readonly said: { text: string; warn: boolean }[] = [];
+  /** The areas that the page unfolded. */
+  readonly unfolded: string[] = [];
   readonly core: FakeCore;
   readonly shell: Shell;
   readonly #map = new SvelteMap<"open", OpenMap>();
@@ -185,7 +187,7 @@ export class FakeAis {
       keyOf: () => "",
       visit: () => {},
       show: () => {},
-      unfold: () => {},
+      unfold: (area) => void this.unfolded.push(area),
       showObject: null,
       importer: null,
       usedBy: null,
@@ -194,14 +196,22 @@ export class FakeAis {
   }
 
   /** The AIs are others now, as after an edit or an undo. */
-  change(change: Partial<AiView> = {}, of = 0): void {
+  change(
+    change: Partial<AiView> = {},
+    of = 0,
+    info = this.#map.get("open")?.info ?? mapAt("A"),
+  ): void {
     this.#version++;
     this.views = this.views.map((view, at) => (at === of ? { ...view, ...change } : view));
     const part = { version: this.#version, changes: 0 };
     const parts = { ai: part, imports: part, triggers: part, objects: { version: 1, changes: 0 } };
     const state = { dirty: false, canUndo: false, canRedo: false, parts };
-    const info = this.#map.get("open")?.info ?? mapAt("A");
     this.#map.set("open", { info, state });
+  }
+
+  /** Another map is open now, with the same AIs. */
+  open(path: string): void {
+    this.change({}, 0, mapAt(path));
   }
 
   /** What the core was asked by a message, in order, without the AI's id. */

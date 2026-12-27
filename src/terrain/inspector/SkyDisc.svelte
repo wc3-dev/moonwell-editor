@@ -33,6 +33,9 @@ function end(): void {
   drag = null;
 }
 
+// It can go while it is dragged on.
+$effect(() => end);
+
 const sides = [
   { name: t("terrain.light.north"), at: "top-0 left-1/2 -translate-x-1/2" },
   { name: t("terrain.light.east"), at: "right-1 top-1/2 -translate-y-1/2" },

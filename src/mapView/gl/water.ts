@@ -29,6 +29,7 @@ import {
 } from "./lighting.ts";
 import { plainTexture, program, shaders } from "./program.ts";
 import type { Target } from "./target.ts";
+import { dropTexture } from "./textures.ts";
 import { readCorners, readTiles, setCorners, tileCorners } from "./tileStrips.ts";
 import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 
@@ -337,8 +338,7 @@ export class WaterLayer {
 
   setFrame(index: number, frame: WebGLTexture): void {
     if (index < 0 || index >= this.frames.length) return;
-    const old = this.frames[index];
-    if (old) this.gl.deleteTexture(old);
+    dropTexture(this.gl, this.frames[index] ?? null);
     this.frames[index] = frame;
   }
 
@@ -364,7 +364,7 @@ export class WaterLayer {
 
   /** The water normal map, once it has loaded (HD and Definitive Edition). */
   setRipples(ripples: WebGLTexture): void {
-    this.gl.deleteTexture(this.ripples);
+    dropTexture(this.gl, this.ripples);
     this.ripples = ripples;
   }
 
@@ -416,9 +416,9 @@ export class WaterLayer {
     const { gl } = this;
     gl.deleteBuffer(this.corners);
     gl.deleteBuffer(this.tiles);
-    for (const frame of this.frames) if (frame) gl.deleteTexture(frame);
+    for (const frame of this.frames) dropTexture(gl, frame);
     gl.deleteTexture(this.white);
-    gl.deleteTexture(this.ripples);
+    dropTexture(gl, this.ripples);
     gl.deleteVertexArray(this.vao);
   }
 }

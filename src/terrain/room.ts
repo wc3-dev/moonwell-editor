@@ -7,7 +7,7 @@ import { type Body, type PlacedThing, pathingRules } from "../bridge/index.ts";
 const { cellSize } = pathingRules;
 
 /** What counts of a thing. */
-export type Standing = Pick<PlacedThing, "x" | "y" | "facing" | "body">;
+export type Standing = Pick<PlacedThing, "kind" | "x" | "y" | "facing" | "body">;
 
 /** The side of the squares things are kept in, so that only those near one are looked at. */
 const square = 512;
@@ -97,9 +97,12 @@ function meet(one: Standing, other: Standing): boolean {
   return body.air === otherBody.air && apart < body.radius + otherBody.radius;
 }
 
-/** It turns by quarters, with its middle where the thing stands (PictureLie.cs). The map's cells begin at a multiple of theirs. */
-function lieOf({ x, y, facing }: Standing, body: Body): Lie {
-  const turns = (((Math.round(facing / (Math.PI / 2)) + 1) % 4) + 4) % 4;
+/**
+ * It turns by quarters, with its middle where the thing stands (PictureLie.cs), but a building's lies one way however that faces. The
+ * map's cells begin at a multiple of theirs.
+ */
+function lieOf({ kind, x, y, facing }: Standing, body: Body): Lie {
+  const turns = kind === "unit" ? 0 : (((Math.round(facing / (Math.PI / 2)) + 1) % 4) + 4) % 4;
   const [across, up] = turns % 2 === 0 ? [body.across, body.up] : [body.up, body.across];
   const left = Math.round(x / cellSize - across / 2);
   const bottom = Math.round(y / cellSize - up / 2);

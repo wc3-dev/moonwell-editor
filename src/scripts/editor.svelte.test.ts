@@ -7,12 +7,15 @@ import { FakeTriggers, itemOf, triggerOf } from "./testing.ts";
 
 const calls = vi.hoisted(() => ({
   all: [] as string[],
+  /** Why Monaco does not start; "" when it does. */
+  fails: "",
   send: (_id: number, _text: string) => {},
 }));
 
 vi.mock("./monaco/codeEditor.ts", () => ({
   CodeEditor: {
     start: async (send: typeof calls.send) => {
+      if (calls.fails) throw new Error(calls.fails);
       calls.send = send;
       return {
         close: (id: number) => calls.all.push(`close ${id}`),
@@ -42,6 +45,7 @@ const shows = (name: string | undefined, text: string | null) =>
 
 beforeEach(() => {
   calls.all.length = 0;
+  calls.fails = "";
   map = new FakeTriggers(items);
   map.tree.headerCode = "// top";
   editor = new ScriptEditor(map.shell);
@@ -108,6 +112,19 @@ describe("what happens to a script elsewhere", () => {
     await shows("Second", "// Second");
   });
 
+  it("leaves nothing of one that is deleted for a new one by its id", async () => {
+    await editor.code();
+    map.answers.setCode = () => refused("badTriggerText", "Not that.");
+    calls.send(3, "?");
+    await shows("Second", "?");
+    map.change({ items: items.filter((item) => item.id !== 3) });
+    await shows("Third", "// Third");
+    await vi.waitFor(() => expect(calls.all).toEqual(["close 3"]));
+    map.change({ items: [...items.filter(({ id }) => id !== 3), itemOf(3, 1, "script", "New")] });
+    editor.open(3);
+    await shows("New", "// New");
+  });
+
   it("leaves one opened meanwhile the one that shows", async () => {
     map.change({ items: items.filter((item) => item.id !== 3) });
     editor.open(2);
@@ -135,6 +152,23 @@ describe("the map", () => {
     expect(names()).toEqual(["Second"]);
     expect(calls.all).toEqual(["closeAll"]);
   });
+});
+
+it("another map has none of the documents of the one before, also when all were closed there", async () => {
+  await editor.code();
+  editor.open(2);
+  editor.close(2);
+  map.open("B");
+  editor.open(2);
+  await vi.waitFor(() => expect(calls.all).toEqual(["close 2", "closeAll"]));
+});
+
+it("Monaco is started again once it did not", async () => {
+  calls.fails = "No workers.";
+  await expect(editor.code()).rejects.toThrow("No workers.");
+  await expect(editor.code()).rejects.toThrow("No workers.");
+  calls.fails = "";
+  await expect(editor.code()).resolves.toBeDefined();
 });
 
 describe("what is typed", () => {

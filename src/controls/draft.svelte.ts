@@ -57,8 +57,16 @@ export class Draft {
     }
     this.#sent = typed;
     this.#onItsWay = true;
-    const taken = await this.#box.send(typed);
-    this.#onItsWay = false;
+    let taken = false;
+    try {
+      taken = await this.#box.send(typed);
+    } catch (error) {
+      // Nobody knows whether it got there, so it can be sent again.
+      this.#sent = null;
+      throw error;
+    } finally {
+      this.#onItsWay = false;
+    }
     if (!taken) return;
     this.#sent = null;
     // More may have been typed meanwhile.

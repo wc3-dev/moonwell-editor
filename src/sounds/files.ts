@@ -89,6 +89,17 @@ export function rowsOf(files: readonly GameSound[], isOpen: (folder: string) => 
   return rows;
 }
 
+/**
+ * The place of a file among the rows, -1 for none. A map can write the path of a sound in other letters than its file has, or with
+ * another extension, as the game finds it all the same.
+ */
+export function rowOf(rows: readonly Row[], path: string): number {
+  const by = (same: (path: string) => string) =>
+    rows.findIndex((row) => !row.folder && same(row.path) === same(path));
+  const own = by((path) => path.toLowerCase());
+  return own < 0 ? by(plainOf) : own;
+}
+
 /** The last part of a path. */
 export function lastOf(path: string): string {
   return path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);

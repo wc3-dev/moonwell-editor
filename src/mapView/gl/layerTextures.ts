@@ -5,7 +5,7 @@ import type { GroundLayer, SheetKind } from "./ground.ts";
 import type { Files } from "./modelStore.ts";
 import { makeSky, type SkyMaps } from "./sky.ts";
 import { loadTexture, type Make } from "./textureFile.ts";
-import { makeGroundTexture, makeTexture, tiles } from "./textures.ts";
+import { dropTexture, makeGroundTexture, makeTexture, tiles } from "./textures.ts";
 import { ripplesPath, type WaterLayer } from "./water.ts";
 
 /** How long the sides of the images are at most that the ground shows with at first: it is all over the view, and has few. */
@@ -13,6 +13,8 @@ const groundSide = 512;
 
 export class LayerTextures {
   private stopped = false;
+  /** What is on its way for each layer, by a name for it. */
+  private readonly coming = new WeakMap<object, Map<string, Promise<void>>>();
 
   /** @param pbr Whether for HD or Definitive Edition, whose textures have others beside them. */
   constructor(
@@ -33,57 +35,61 @@ export class LayerTextures {
       const { bumps, gloss } = this.beside(path);
       const kinds: [SheetKind, string][] = [["sheet", path]];
       if (bumps && gloss) kinds.push(["bumps", bumps], ["gloss", gloss]);
-      return kinds.map(async ([kind, file]) => {
+      const lacking = kinds.filter(([kind]) => ground.lacks(path, kind));
+      return lacking.map(([kind, file]) => {
         const srgb = this.pbr && kind === "sheet";
         const make: Make = (bytes, texture) => makeGroundTexture(this.gl, bytes, srgb, texture);
-        const sheet = await this.texture(file, make, groundSide);
-        if (sheet) ground.setSheet(path, sheet, kind);
+        const take = (sheet: WebGLTexture) => ground.setSheet(path, sheet, kind);
+        return this.once(ground, `${kind} ${path}`, () => this.give(take, file, make, groundSide));
       });
     });
   }
 
   /** The pictures that lie on the ground and are not there yet. */
   ofDecals(layer: DecalLayer): Promise<void>[] {
-    return layer.wanted.map(async (path) => {
-      const files = Object.entries({ picture: path, ...this.beside(path) });
-      const textures = await Promise.all(
-        files.map(async ([kind, file]) => {
-          const srgb = this.pbr && kind === "picture";
-          const texture = await this.texture(file, (bytes, texture) =>
-            makeTexture(this.gl, bytes, undefined, srgb, texture),
-          );
-          return [kind, texture] as const;
-        }),
-      );
-      const made = textures.filter((each): each is [DecalKind, WebGLTexture] => each[1] !== null);
-      if (made.length > 0) layer.take(path, Object.fromEntries(made));
-    });
+    return layer.wanted.map((path) => this.once(layer, path, () => this.decal(layer, path)));
+  }
+
+  private async decal(layer: DecalLayer, path: string): Promise<void> {
+    const made: Partial<Record<DecalKind, WebGLTexture>> = {};
+    const files = Object.entries({ picture: path, ...this.beside(path) }) as [DecalKind, string][];
+    await Promise.all(
+      files.map(([kind, file]) => {
+        const srgb = this.pbr && kind === "picture";
+        const make: Make = (bytes, texture) =>
+          makeTexture(this.gl, bytes, undefined, srgb, texture);
+        const take = (texture: WebGLTexture) => {
+          made[kind] = texture;
+        };
+        return this.give(take, file, make);
+      }),
+    );
+    const all = Object.values(made);
+    // One of them can have come before it was stopped, and another after.
+    if (this.stopped) for (const texture of all) dropTexture(this.gl, texture);
+    else if (all.length > 0) layer.take(path, made);
   }
 
   /** The frames of the water from one to before another, one after the other. */
   async ofWater(water: WaterLayer, from: number, to?: number): Promise<void> {
     const paths = water.framePaths(this.pbr).slice(from, to);
     for (const [index, path] of paths.entries()) {
-      const frame = await this.texture(path, (bytes, texture) =>
-        makeTexture(this.gl, bytes, tiles, this.pbr, texture),
-      );
-      if (frame) water.setFrame(from + index, frame);
+      const make: Make = (bytes, texture) => makeTexture(this.gl, bytes, tiles, this.pbr, texture);
+      await this.give((frame) => water.setFrame(from + index, frame), path, make);
     }
   }
 
   /** The water's normal map, which Classic has none of. */
   async ripples(water: WaterLayer): Promise<void> {
     if (!this.pbr) return;
-    const ripples = await this.texture(ripplesPath, (bytes, texture) =>
-      makeTexture(this.gl, bytes, tiles, false, texture),
-    );
-    if (ripples) water.setRipples(ripples);
+    const make: Make = (bytes, texture) => makeTexture(this.gl, bytes, tiles, false, texture);
+    await this.give((ripples) => water.setRipples(ripples), ripplesPath, make);
   }
 
   async ofCircles(circles: CircleLayer): Promise<void> {
     for (const [index, path] of circles.files.entries()) {
-      const picture = await this.texture(path, (bytes) => makeTexture(this.gl, bytes));
-      if (picture) circles.take(index, picture);
+      const make: Make = (bytes) => makeTexture(this.gl, bytes);
+      await this.give((picture) => circles.take(index, picture), path, make);
     }
   }
 
@@ -102,12 +108,32 @@ export class LayerTextures {
     return this.pbr && map("normal") !== path ? { bumps: map("normal"), gloss: map("orm") } : {};
   }
 
-  // The texture of a file, which then asks to be drawn; null for no file, one that cannot be read, or once stopped.
-  private async texture(path: string, make: Make, side?: number): Promise<WebGLTexture | null> {
-    if (!path) return null;
+  // Gives the texture of a file, and asks for another frame with it; nothing for no file, or one that cannot be read.
+  private async give(
+    take: (texture: WebGLTexture) => void,
+    path: string,
+    make: Make,
+    side?: number,
+  ): Promise<void> {
+    if (!path) return;
     const now: Make = (bytes, texture) => (this.stopped ? null : make(bytes, texture));
     const made = await loadTexture(this.asks, path, now, () => this.asks.redraw(), side);
-    if (made) this.asks.redraw();
-    return made;
+    if (!made) return;
+    if (this.stopped) {
+      // Nobody is there to have it any more.
+      dropTexture(this.gl, made);
+      return;
+    }
+    take(made);
+    this.asks.redraw();
+  }
+
+  // Loads something for a layer, unless it is on its way already: then this ends with that.
+  private once(layer: object, name: string, load: () => Promise<void>): Promise<void> {
+    const coming = this.coming.get(layer) ?? new Map<string, Promise<void>>();
+    this.coming.set(layer, coming);
+    const loading = coming.get(name) ?? load().finally(() => coming.delete(name));
+    coming.set(name, loading);
+    return loading;
   }
 }

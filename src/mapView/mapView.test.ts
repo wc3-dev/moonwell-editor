@@ -349,6 +349,25 @@ describe("in a page", () => {
     loads.now = false;
   });
 
+  it("has a card whose context is lost start on nothing", () => {
+    vi.mocked(startPrograms).mockClear();
+    lost.now = true;
+    view.prepare("sd");
+    expect(startPrograms).not.toHaveBeenCalled();
+    lost.now = false;
+    view.prepare("sd");
+    expect(startPrograms).toHaveBeenCalledOnce();
+  });
+
+  it("has no picture of no pixels", async () => {
+    view.show("A", flat(), ground, []);
+    const drawn = vi.spyOn(drawer() as unknown as { picture(): null }, "picture");
+    await view.picture(0);
+    expect(drawn).not.toHaveBeenCalled();
+    await view.picture(1);
+    expect(drawn).toHaveBeenCalledOnce();
+  });
+
   it("has the card start on the shaders of a mode before there is a map in it", () => {
     view.prepare("de");
     view.prepare("sd");
@@ -395,6 +414,15 @@ describe("in a page", () => {
     expect(calls[0]?.[3]).toMatchObject({ side: 256, signal: { aborted: false } });
     view.clear();
     expect(calls[0]?.[3].signal.aborted).toBe(true);
+  });
+
+  it("knows the files it can be made of, and no longer those of another mode", async () => {
+    view.show("A", flat(), ground, []);
+    await drawer().asks.read("Dirt_diffuse.dds", () => 1);
+    expect(view.shows("dirt_diffuse.dds")).toBe(true);
+    view.show("A", flat({ mode: "sd" }), ground, []);
+    await drawer().asks.read("Dirt.blp", () => 1);
+    expect([view.shows("Dirt_diffuse.dds"), view.shows("Dirt.blp")]).toEqual([false, true]);
   });
 
   it("is as sharp as the screen, also once the window is on one of another scale", () => {

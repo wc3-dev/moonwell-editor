@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutPieces, ddsInfo, decodedImage, isClear, isShort } from "./textures.ts";
+import { cutPieces, ddsInfo, decodedImage, isClear, isShort, makeTexture } from "./textures.ts";
 
 /** A DDS file's header with room for its largest image, as Lords_Dirt.dds has it: 512 by 256 DXT5. */
 function dds(width: number, height: number, fourCC: string, mipmaps = 1): Uint8Array<ArrayBuffer> {
@@ -70,6 +70,42 @@ describe("ddsInfo", () => {
 
   it("is null for bytes that are not a DDS", () => {
     expect(ddsInfo(new Uint8Array([66, 76, 80, 49, 0, 0, 0, 0]))).toBeNull();
+  });
+});
+
+describe("a texture whose largest images are left out", () => {
+  it("has the others down to 16 along the longer side, however narrow it is", () => {
+    // 16 by 512 in DXT5 with its ten images, without the largest, as the core gives it.
+    const sizes = [512, 256, 128, 64, 32, 16, 8, 4, 2, 1].map(
+      (side) => Math.ceil(Math.max(side / 32, 1) / 4) * Math.ceil(side / 4) * 16,
+    );
+    const left = sizes.slice(1).reduce((all, each) => all + each, 0);
+    const file = new Uint8Array(128 + left);
+    file.set(dds(16, 512, "DXT5", 10).subarray(0, 128));
+    expect(isShort(file)).toBe(true);
+
+    const put: number[][] = [];
+    const least: number[] = [];
+    const calls: Record<string, (...args: number[]) => unknown> = {
+      getExtension: () => ({ COMPRESSED_RGBA_S3TC_DXT5_EXT: 1 }),
+      createTexture: () => ({}),
+      compressedTexImage2D: (_, level = 0, _format, width = 0, height = 0) =>
+        put.push([level, width, height]),
+      texParameteri: (_, name, value = 0) => name === 2 && least.push(value),
+    };
+    const gl = new Proxy(
+      { TEXTURE_MAX_LEVEL: 2 },
+      { get: (own, name: string) => calls[name] ?? Reflect.get(own, name) ?? (() => null) },
+    );
+    makeTexture(gl as unknown as WebGL2RenderingContext, file);
+    expect(put).toEqual([
+      [0, 8, 256],
+      [1, 4, 128],
+      [2, 2, 64],
+      [3, 1, 32],
+      [4, 1, 16],
+    ]);
+    expect(least).toEqual([4]);
   });
 });
 

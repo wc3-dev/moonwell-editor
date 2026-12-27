@@ -44,6 +44,7 @@ export class Session {
   // takes both at once.
   #told: MapState | null = null;
 
+  /** Whether another map is on its way. The core has the one asked for first by then, and not the one that shows. */
   opening = $state(false);
   saving = $state(false);
   question = $state.raw<Question | null>(null);
@@ -78,6 +79,11 @@ export class Session {
     });
   }
 
+  /** Whether a map is opened or saved. Neither can begin meanwhile: it would be done with the other map. */
+  get busy(): boolean {
+    return this.opening || this.saving;
+  }
+
   /** Shows the map the core has open, for a page that was loaded again. */
   async start(): Promise<void> {
     const open = await this.#messages.current();
@@ -103,12 +109,19 @@ export class Session {
     }
   };
 
-  /** Opens the map at a path, once the user has said what happens to the edits that are not saved. */
-  open = async (path: string): Promise<void> => {
+  /**
+   * Opens the map at a path, once the user has said what happens to the edits that are not saved.
+   * @param discards Whether they said already that those go.
+   */
+  open = async (path: string, discards = false): Promise<void> => {
+    if (this.busy) return;
     this.problem = "";
     try {
-      const done = await this.#leaving(t("ask.beforeOpen"), true, (discard) =>
-        this.#messages.open({ path, discard }),
+      const done = await this.#leaving(
+        t("ask.beforeOpen"),
+        true,
+        (discard) => this.#messages.open({ path, discard }),
+        discards,
       );
       if (done) this.#opened();
     } catch (error) {
@@ -116,8 +129,22 @@ export class Session {
     }
   };
 
+  /**
+   * Makes a map and opens it. Nothing is made before the user has said what happens to the edits of the open one that are not saved.
+   * @param make Makes it. Gives its path, or null when there is none after all.
+   * @throws What `make` does.
+   */
+  openMade = async (make: () => Promise<string | null>): Promise<void> => {
+    if (this.busy) return;
+    const left = await this.#settled(t("ask.beforeOpen"));
+    if (left === "stay") return;
+    const path = await make();
+    if (path !== null) await this.open(path, left === "discard");
+  };
+
   /** Reads the map again after it changed on disk. */
   reload = async (): Promise<void> => {
+    if (this.busy) return;
     try {
       const done = await this.#leaving(t("ask.beforeReload"), false, (discard) =>
         this.#messages.reload({ discard }),
@@ -130,6 +157,7 @@ export class Session {
 
   /** Asks whether to read the map again, which the dialog says drops what is not saved. */
   askReload = async (): Promise<void> => {
+    if (this.busy) return;
     sendTyped();
     if (settings.confirm) this.question = { about: "reload" };
     else await this.reloadAnyway();
@@ -137,6 +165,7 @@ export class Session {
 
   /** Reads the map again, whatever is not saved. */
   reloadAnyway = async (): Promise<void> => {
+    if (this.busy) return;
     sendTyped();
     try {
       await this.#enter(() => this.#messages.reload({ discard: true }));
@@ -147,18 +176,23 @@ export class Session {
   };
 
   /** Settles what is not saved before the window closes. False when the user chose to stay, or `#saveToLeave` does. */
-  mayClose = async (): Promise<boolean> => {
+  mayClose = async (): Promise<boolean> => (await this.#settled(t("ask.beforeClose"))) !== "stay";
+
+  /** Has the user say what happens to the edits that are not saved: none are left, they are to go, or the map stays. */
+  async #settled(question: string): Promise<"saved" | "discard" | "stay"> {
     sendTyped();
     // The core answers behind the edits just sent, so it knows of them.
     const open = await this.#messages.current().catch(() => this.map);
-    if (!open?.state.dirty || !settings.confirm) return true;
-    const choice = await this.#askUnsaved(t("ask.beforeClose"), true);
-    return choice === "discard" || (choice === "save" && (await this.#saveToLeave()));
-  };
+    if (!open?.state.dirty) return "saved";
+    if (!settings.confirm) return "discard";
+    const choice = await this.#askUnsaved(question, true);
+    if (choice === "save") return (await this.#saveToLeave()) ? "saved" : "stay";
+    return choice === "discard" ? "discard" : "stay";
+  }
 
   /** Saves the map. True when it did. */
   save = async (): Promise<boolean> => {
-    if (this.saving) return false;
+    if (this.busy) return false;
     sendTyped();
     this.saving = true;
     try {
@@ -188,7 +222,7 @@ export class Session {
    * @param path Where it goes; null to have the core ask the user.
    */
   saveAs = async (path: string | null = null): Promise<void> => {
-    if (this.saving) return;
+    if (this.busy) return;
     sendTyped();
     this.saving = true;
     try {
@@ -246,15 +280,16 @@ export class Session {
 
   /**
    * Opens a map in place of the open one. The core refuses while that one has edits that are not saved, and then the user
-   * says what happens to them. False when they chose to stay, or `#saveToLeave` does.
+   * says what happens to them, unless they did already. False when they chose to stay, or `#saveToLeave` does.
    */
   async #leaving(
     question: string,
     canSave: boolean,
     open: (discard: boolean) => Promise<MapInfo>,
+    discards = false,
   ): Promise<boolean> {
     sendTyped();
-    let discard = !settings.confirm;
+    let discard = discards || !settings.confirm;
     while (!(await this.#enter(() => open(discard)))) {
       const choice = await this.#askUnsaved(question, canSave);
       if (choice === "cancel" || (choice === "save" && !(await this.#saveToLeave()))) return false;

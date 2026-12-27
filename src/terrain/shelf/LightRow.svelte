@@ -100,6 +100,9 @@ function end(): void {
   press = null;
 }
 
+// A row can go while a point of it is dragged.
+$effect(() => end);
+
 let box = $state<HTMLElement>();
 
 function onkeydown(event: KeyboardEvent, point: number): void {

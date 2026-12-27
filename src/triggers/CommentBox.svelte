@@ -1,6 +1,7 @@
 <script lang="ts">
 /** A comment, in a box as tall as its text. What is typed is sent as in any box: when it is left, or when a save asks. */
 import { untrack } from "svelte";
+import { on } from "svelte/events";
 import { t, typedText } from "../controls/index.ts";
 
 type Props = {
@@ -24,10 +25,14 @@ function typing(box: HTMLTextAreaElement): () => void {
     const text = value;
     if (!typed.holds()) box.value = text;
   });
-  box.addEventListener("input", typed.changed);
-  box.addEventListener("change", typed.send);
+  // Not `change`: the browser tells of none for a text that is again as it was when the cursor came, and a save may have had
+  // another one go meanwhile.
+  const stops = [on(box, "input", typed.changed), on(box, "blur", typed.send)];
   if (untrack(() => focus)) box.focus({ preventScroll: true });
-  return typed.send;
+  return () => {
+    typed.send();
+    for (const stop of stops) stop();
+  };
 }
 </script>
 

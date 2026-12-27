@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MapTables, SharedProperties, ThingProperties } from "../../bridge/index.ts";
-import { answered } from "../../bridge/testing.ts";
+import { answered, refused } from "../../bridge/testing.ts";
 import { entryOf } from "../../lists/testing.ts";
 import { footman, regionMark } from "../../mapView/testing.ts";
 import { areas, type Desk, type Given, openTerrain, showAreas } from "../desk.svelte.testing.ts";
@@ -255,6 +255,51 @@ describe("the map's tables", () => {
     ];
     const group = { number: 0, name: "Random Group 1", positions: ["unit", "unit"], lines };
     expect(sent().at(-1)).toEqual({ items: [], groups: [group] });
+  });
+
+  it("send no item whose type is not picked yet, which waits on", async () => {
+    const claws = { id: "ratf", percent: 100 };
+    await open({ items: [{ ...boss, sets: [{ items: [claws] }] }], groups: [] });
+    await fireEvent.click(contents().getByRole("treeitem", { name: "Boss" }));
+    await press("Add a type");
+    const chances = () => inspector().getAllByRole("textbox", { name: "Chance in percent" });
+    const [first] = chances() as [HTMLInputElement];
+    await fireEvent.input(first, { target: { value: "60" } });
+    await fireEvent.blur(first);
+    const sets = [{ items: [{ ...claws, percent: 60 }] }];
+    await waitFor(() => expect(sent()).toEqual([{ items: [{ ...boss, sets }], groups: [] }]));
+    expect(chances()).toHaveLength(2);
+  });
+
+  it("say why one was refused at that one alone, and nothing of it in another map", async () => {
+    const other = { number: 5, name: "Camp", sets: [] };
+    let answer = () => refused("noType", "There is no such item.");
+    desk = await openTerrain({
+      answers: {
+        "terrain.tables": () => answered({ items: [boss, other], groups: [] }),
+        "terrain.setTables": () => answer(),
+      },
+    });
+    showAreas(desk);
+    await waitFor(() => expect(desk.editor.tables.now).not.toBeNull());
+    flushSync();
+    const { tables, picks } = desk.editor;
+    picks.table({ kind: "itemTable", number: 4 });
+    expect(await tables.setTable({ name: "Bosses" })).toBe(false);
+    expect(tables.refused).toBe("There is no such item.");
+    picks.table({ kind: "itemTable", number: 5 });
+    expect(tables.refused).toBe("");
+    picks.table({ kind: "itemTable", number: 4 });
+    expect(tables.refused).toBe("There is no such item.");
+
+    // One that is refused once another map is open says nothing there.
+    answer = () => {
+      desk.openAnother();
+      return refused("noType", "There is no such item.");
+    };
+    await tables.setTable({ name: "Bosses" });
+    picks.table({ kind: "itemTable", number: 4 });
+    expect(tables.refused).toBe("");
   });
 
   it("are taken away with Delete, and are no longer chosen", async () => {

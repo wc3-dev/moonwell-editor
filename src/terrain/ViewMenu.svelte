@@ -74,7 +74,12 @@ let coloring = $state.raw<HTMLElement | null>(null);
   </div>
 {/snippet}
 
-<Popover.Root>
+<Popover.Root
+  onOpenChange={(open) => {
+    // The picker goes with the menu, whose next button is another one.
+    if (!open) coloring = null;
+  }}
+>
   <Popover.Trigger
     class="ml-auto flex h-[22px] shrink-0 items-center gap-1.5 rounded-ui px-2 text-soft hover:bg-hover hover:text-normal aria-expanded:bg-raised"
     title={t("terrain.layers")}

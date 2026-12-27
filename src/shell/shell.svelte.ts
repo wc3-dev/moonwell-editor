@@ -23,7 +23,7 @@ import { keysOf } from "./hotkeys.ts";
 import { shownKey } from "./keys.ts";
 import { mapFacts } from "./mapFacts.ts";
 import { placeOf } from "./names.ts";
-import { Recent } from "./recent.svelte.ts";
+import { isSamePath, Recent } from "./recent.svelte.ts";
 import { Session } from "./session.svelte.ts";
 
 /** The shell's own dialogs. */
@@ -132,7 +132,7 @@ export class EditorShell implements Shell {
 
   /** Whether the user can open a map now. */
   get canOpen(): boolean {
-    return this.#started && this.game.view === "ready" && !this.session.opening;
+    return this.#started && this.game.view === "ready" && !this.session.busy;
   }
 
   /** Asks the core where things stand, and opens the map the program was started with. */
@@ -263,9 +263,9 @@ export class EditorShell implements Shell {
 
   /** The maps opened last, but for the one that is open and those that are gone. */
   #recentMaps(): MenuItem[] {
-    const open = this.map?.info.path;
+    const open = this.map?.info.path ?? "";
     return (this.recent.maps ?? [])
-      .filter(({ found, path }) => found && path !== open)
+      .filter(({ found, path }) => found && !isSamePath(path, open))
       .slice(0, 6)
       .map(({ path }) => {
         const { name, folder } = placeOf(path);

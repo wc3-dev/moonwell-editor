@@ -13,15 +13,16 @@ export type Reading = {
 };
 
 /**
- * What `use` makes of the bytes of a file of the map or the game, by its path, as a graphics mode and a tileset have it; null for
- * no such file. The bytes are gone once `use` returns.
+ * What `use` makes of the bytes of a file of the map or the game, by its path, as a graphics mode and a tileset have it, or with
+ * `exact` of the map's file of that very path; null for no such file. The bytes are gone once `use` returns.
  */
 export function readGameFile<T>(
   path: string,
-  { mode, tileset }: Pick<Scene, "mode"> & { tileset: string | null },
+  { mode, tileset, exact }: Pick<Scene, "mode"> & { tileset: string | null; exact?: boolean },
   use: Use<T>,
   { side, later, signal }: Reading = {},
 ): Promise<T | null> {
   const turn = later ? "later" : side ? "first" : undefined;
-  return read("assets", "file", { path, mode, tileset, side: side ?? null }, use, { signal, turn });
+  const args = { path, mode, tileset, side: side ?? null, ...(exact && { exact }) };
+  return read("assets", "file", args, use, { signal, turn });
 }

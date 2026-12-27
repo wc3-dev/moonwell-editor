@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendTyped } from "../../controls/index.ts";
 import type { Press } from "./hand.ts";
+import { Queue } from "./queue.ts";
 import { Stroke } from "./stroke.ts";
 
 let sent: [number, number][][];
@@ -103,5 +104,55 @@ describe("a stroke", () => {
     await taken();
     sendTyped();
     expect(sent).toHaveLength(2);
+  });
+});
+
+describe("a queue", () => {
+  /** The answers to the steps, in the order they were sent. */
+  let answers: ((to: unknown) => void)[];
+  const queue = (refused = () => {}) =>
+    new Queue<number>((items) => {
+      sent.push(items.map((item) => [item, 0]));
+      return new Promise((resolve) => answers.push(resolve));
+    }, refused);
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  beforeEach(() => {
+    answers = [];
+  });
+
+  it("is done only once all is answered that a save had go early", async () => {
+    const one = queue();
+    const done = vi.fn();
+    one.add(1);
+    one.add(2);
+    sendTyped();
+    void one.done().then(done);
+    one.add(3);
+    expect(sent.map((items) => items.map(([item]) => item))).toEqual([[1], [2]]);
+    answers[0]?.(null);
+    await settle();
+    // The third waits for the second, as each does.
+    expect([sent.length, done.mock.calls.length]).toEqual([2, 0]);
+    answers[1]?.(null);
+    await settle();
+    expect([sent.length, done.mock.calls.length]).toEqual([3, 0]);
+    answers[2]?.(null);
+    await settle();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it("sends nothing more once a step was refused, and says so once", async () => {
+    const refused = vi.fn();
+    const one = queue(refused);
+    one.add(1);
+    one.add(2);
+    sendTyped();
+    one.add(3);
+    answers[0]?.(undefined);
+    answers[1]?.(undefined);
+    await settle();
+    one.add(4);
+    await one.done();
+    expect([sent.length, refused.mock.calls.length]).toEqual([2, 1]);
   });
 });

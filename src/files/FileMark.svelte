@@ -8,7 +8,7 @@ import Image from "@lucide/svelte/icons/image";
 import Music from "@lucide/svelte/icons/music";
 import type { ImportedFile, ImportKind } from "../bridge/index.ts";
 import type { Icon as AnyIcon } from "../controls/index.ts";
-import { iconAddress } from "../lists/index.ts";
+import { pictureAddress } from "./pictures.ts";
 
 let { file }: { file: ImportedFile } = $props();
 
@@ -24,9 +24,8 @@ const icons: Record<ImportKind, AnyIcon> = {
 };
 
 const Icon = $derived(icons[file.kind]);
-// By its whole path, which is this one's alone whatever graphics mode is chosen.
 const source = $derived(
-  file.kind === "picture" && file.size !== null ? iconAddress(file.path) : "",
+  file.kind === "picture" && file.size !== null ? pictureAddress(file.path) : "",
 );
 let failed = $state("");
 </script>

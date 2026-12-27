@@ -261,6 +261,21 @@ describe("a shell", () => {
     elsewhere.remove();
   });
 
+  it("that ends before the page knew it leaves no tab", async () => {
+    const { sent, toggle } = show({
+      start: () =>
+        answered(
+          { id: 7, shell: "pwsh", name: "PowerShell 7" },
+          { event: "terminal.output", payload: { id: 7, text: "no such folder" } },
+          { event: "terminal.exit", payload: { id: 7, code: 1 } },
+        ),
+    });
+    toggle();
+    expect(tabs()).toHaveLength(1);
+    await waitFor(() => expect(tabs()).toHaveLength(0));
+    expect(sent("close")).toEqual([]);
+  });
+
   it("that does not start leaves no tab and says why", async () => {
     const { said, toggle } = show({ start: () => refused("noShell", "No shell was found.") });
     toggle();
@@ -301,6 +316,20 @@ describe("the tabs", () => {
     await waitFor(() => expect(names()).toEqual(["PowerShell 7", "Git Bash"]));
     expect(sent("start").at(-1)).toMatchObject({ shell: "bash" });
     await waitFor(() => expect(cursor()).toBe(1));
+  });
+
+  it("have no list where the core cannot say, which is said, nor once the console is hidden", async () => {
+    let answer = () => refused("failed", "No shells.");
+    const { said, toggleConsole } = await open(1, { shells: () => answer() });
+    await click("Pick a shell for a new terminal");
+    await waitFor(() => expect(said).toEqual(["No shells."]));
+    answer = () => answered(shells) as never;
+    const pick = click("Pick a shell for a new terminal");
+    toggleConsole();
+    expect(shows()).toBe(false);
+    await pick;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByRole("menuitem")).toBeNull();
   });
 
   it("each close with their button or Delete, and the one beside shows", async () => {

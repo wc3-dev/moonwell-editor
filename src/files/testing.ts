@@ -14,6 +14,7 @@ import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
 const kinds: Record<string, ImportKind> = {
   mdx: "model",
   blp: "picture",
+  png: "picture",
   dds: "picture",
   mp3: "sound",
   txt: "text",

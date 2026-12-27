@@ -111,6 +111,20 @@ describe("the game's data", () => {
     });
   });
 
+  it("is in the settings too when it has loaded before the core answers", async () => {
+    const shell = new EditorShell(() => []);
+    const other = { ...loading, folder: "D:\\Warcraft III", version: 5 };
+    answers["gameData.choose"] = () => {
+      tellGame({ ...other, loaded: true, version: 6 });
+      return answered(other);
+    };
+    await shell.game.choose();
+    expect(settings.gameFolder).toBe("D:\\Warcraft III");
+    // A later one that the user did not choose is not.
+    tellGame({ ...other, folder: "E:\\Other", loaded: true, version: 7 });
+    expect(settings.gameFolder).toBe("D:\\Warcraft III");
+  });
+
   it("stays, and the settings with it, when the user chooses none", async () => {
     const shell = new EditorShell(() => []);
     tellGame(loaded);
@@ -129,6 +143,26 @@ describe("the game's data", () => {
     expect(shell.page).toBeNull();
     tellGame({ ...loading, version: 4 });
     expect(shell.page?.name).toBe("Terrain Editor");
+  });
+});
+
+describe("the maps opened last", () => {
+  it("have each once, whatever its letters, and not the open one", async () => {
+    const shell = new EditorShell(() => []);
+    const known = ["C:\\Maps\\a.w3x", "C:\\Maps\\b.w3x"];
+    answers["settings.recentMaps"] = () =>
+      answered(known.map((path) => ({ path, found: true, archive: true })));
+    await shell.recent.load();
+    await shell.session.open("c:\\maps\\A.w3x");
+    expect(shell.recent.maps?.map(({ path }) => path)).toEqual([
+      "c:\\maps\\A.w3x",
+      "C:\\Maps\\b.w3x",
+    ]);
+    await shell.session.open("C:\\Maps\\A.W3X");
+    const names = shell.menuOf("file").flatMap((item) => (item === "line" ? [] : item.name));
+    expect(names.filter((name) => /^[ab](\.w3x)?$/i.test(name))).toHaveLength(1);
+    for (let at = 0; at < 12; at++) await shell.session.open(`D:\\${at}`);
+    expect(shell.recent.maps).toHaveLength(10);
   });
 });
 

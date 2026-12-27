@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
-import { afterEach, describe, expect, it } from "vitest";
-import { answered, refused } from "../bridge/testing.ts";
-import { type Answers, press, showWindow } from "./testing.ts";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { answered, mapAt, refused } from "../bridge/testing.ts";
+import { type Answers, press, showWindow, stateOf } from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -72,6 +72,51 @@ describe("a new map", () => {
     await isGone();
     expect(asked("newMap.make")).toEqual([plain]);
     expect(asked("map.open")).toEqual([{ path: made, discard: false }]);
+  });
+
+  it("is made only once the user has said what happens to the edits of the open one", async () => {
+    let dirty = true;
+    const { asked, click, shell } = await ask({
+      "map.current": () => answered({ map: mapAt("A"), state: stateOf(1, dirty) }),
+      "map.save": () => {
+        dirty = false;
+        return answered({ written: ["war3map.w3i"], backup: "", note: "" });
+      },
+    });
+    const choose = async (name: string) => {
+      const box = await screen.findByRole("dialog", { name: /changes/i });
+      await fireEvent.click(within(box).getByRole("button", { name }));
+      await waitFor(() => expect(shell.session.question).toBeNull());
+    };
+    await click("Create");
+    await choose("Cancel");
+    await waitFor(() => expect(asked("newMap.make")).toEqual([]));
+    expect(shell.dialog).toBe("newMap");
+
+    await click("Create");
+    await choose("Discard");
+    await isGone();
+    expect(asked("newMap.make")).toHaveLength(1);
+    expect(asked("map.open")).toEqual([{ path: made, discard: true }]);
+  });
+
+  it("cannot be cancelled while it is made", async () => {
+    const { click, core, dialog, shell } = await ask();
+    const reply = core.reply.bind(core);
+    let come = () => {};
+    vi.spyOn(core, "reply").mockImplementation((id, answer) => {
+      if ("result" in answer && answer.result === made) come = () => reply(id, answer);
+      else reply(id, answer);
+    });
+    await click("Create");
+    await waitFor(() => expect(core.names).toContain("newMap.make"));
+    expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Cancel" }).disabled).toBe(true);
+    await press("Escape");
+    expect(shell.dialog).toBe("newMap");
+    await waitFor(() => {
+      come();
+      expect(shell.dialog).toBeNull();
+    });
   });
 
   it("says when it won't be a melee map, as no town can be at its start location", async () => {

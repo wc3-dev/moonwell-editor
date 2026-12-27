@@ -5,6 +5,7 @@ import type { CardView } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
 import type { Place } from "../controls/index.ts";
 import { sendTyped } from "../controls/index.ts";
+import { showPage } from "../controls/testing.ts";
 import { itemOf } from "../scripts/testing.ts";
 import {
   blockOf,
@@ -121,6 +122,19 @@ describe("a trigger has the whole stage", () => {
     await fireEvent.keyDown(window, { key: "Escape" });
     expect(grid()).not.toBeNull();
     expect((await rowOf("Start")).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("until Esc too where the shelf is folded away", async () => {
+    const { subject } = await showOpened();
+    await fireEvent.click(list("Conditions").getByRole("button", { name: "New Condition" }));
+    cleanup();
+    const { shelf: _, ...folded } = subject.page;
+    showPage(folded);
+    await opened("Start");
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(grid()).toBeNull();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    expect(grid()).not.toBeNull();
   });
 
   it("and another one that is selected gets it, but for anything else the grid is back", async () => {

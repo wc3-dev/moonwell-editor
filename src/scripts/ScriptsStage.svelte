@@ -17,7 +17,10 @@ let failed = $state("");
 function withCode(act: (code: CodeEditor) => unknown): void {
   editor
     .code()
-    .then(act)
+    .then((code) => {
+      failed = "";
+      return act(code);
+    })
     .catch((error) => (failed = errorText(error)));
 }
 

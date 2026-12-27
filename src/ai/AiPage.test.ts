@@ -77,7 +77,9 @@ describe("the contents", () => {
   it("take another name for a group", async () => {
     const { ais, run } = showAi();
     await part("Few 0");
+    expect(ais.unfolded).toEqual([]);
     run("rename");
+    expect(ais.unfolded).toEqual(["contents"]);
     const box = await screen.findByRole("textbox", { name: "Name" });
     await fireEvent.input(box, { target: { value: "Many" } });
     await fireEvent.keyDown(box, { key: "Enter" });
@@ -138,6 +140,22 @@ describe("a list", () => {
     expect(chosen()).toEqual([0]);
     await key("End");
     expect(chosen()).toEqual([3]);
+  });
+
+  it("has nothing selected by an edit that ends once another list shows", async () => {
+    const { editor } = await showBuilds();
+    const { condition, lines: list } = editor;
+    await line(1);
+    const edits = [
+      list.add(async () => {}),
+      list.duplicate(),
+      list.moveTo(0),
+      list.remove(),
+      condition.setFunction("GetBooleanAnd"),
+    ];
+    editor.show("conditions");
+    await Promise.all(edits);
+    expect([editor.here.lines, editor.here.parameter]).toEqual([[], null]);
   });
 
   it("opens a group with Enter, and has its units", async () => {
@@ -227,6 +245,33 @@ describe("the inspector", () => {
     await waitFor(() =>
       expect(ais.asked("setWave")).toEqual([{ index: 0, line: { group: 7, delay: 120 } }]),
     );
+  });
+
+  it("keeps what was typed of a line when another value is set before the core has it", async () => {
+    const { ais } = showAi();
+    await part("Targets 1");
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    await line(0);
+    const box = await screen.findByRole("textbox", { name: "Strength from" });
+    const flyers = screen.getByRole("checkbox", { name: "Camps with flyers too" });
+    void fireEvent.input(box, { target: { value: "12" } });
+    sendTyped();
+    void fireEvent.click(flyers);
+    const camp = { kind: "creepCamp", from: 12, to: 12 };
+    await waitFor(() =>
+      expect(ais.asked("setTarget")).toEqual([
+        { index: 0, line: { ...camp, flyers: true } },
+        { index: 0, line: { ...camp, flyers: false } },
+      ]),
+    );
+    // The core's word goes from then on.
+    await waitFor(() => expect(ais.core.names.at(-1)).toBe("ai.view"));
+    await new Promise((done) => setTimeout(done, 20));
+    await fireEvent.click(flyers);
+    expect(ais.asked("setTarget").at(-1)).toEqual({
+      index: 0,
+      line: { kind: "creepCamp", from: 0, to: 9, flyers: false },
+    });
   });
 
   it("asks for the numbers that a quantity has", async () => {
@@ -396,6 +441,40 @@ describe("the AI itself", () => {
     expect(ready("addAi")).toBe(false);
   });
 
+  it("is the one that is edited while another one loads", async () => {
+    const { ais, editor } = await showBuilds();
+    const ids = (message: string) =>
+      ais.core.asked
+        .filter(({ command }) => command === `ai.${message}`)
+        .map(({ args }) => (args as { id: string }).id);
+    ais.change(viewOf({ ...inMap, problem: null }), 1);
+    await waitFor(() => expect(editor.entries?.[1]?.problem).toBeNull());
+
+    editor.show("builds", null, inMap.id);
+    expect([editor.entry?.id, editor.ai?.entry.id]).toEqual([inMap.id, file.id]);
+    editor.lines.select([3]);
+    await editor.lines.remove();
+    expect(ids("remove")).toEqual([file.id]);
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
+    // What is selected in the other one stays.
+    expect(editor.here.lines).toEqual([3]);
+    await editor.lines.remove();
+    expect(ids("remove")).toEqual([file.id, inMap.id]);
+  });
+
+  it("can only be looked at until one that can be edited shows", async () => {
+    const { ais, editor } = showAi();
+    await screen.findByRole("treeitem", { name: "General" });
+    ais.views.reverse();
+    ais.open("B");
+    // What another map had is not to be seen.
+    expect(editor.ai).toBeNull();
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
+    editor.show("builds", null, file.id);
+    expect([editor.readOnly, editor.place]).toEqual([true, null]);
+    await waitFor(() => expect(editor.readOnly).toBe(false));
+  });
+
   /** Shows an AI in the map that can be edited. */
   async function showInMap() {
     const shown = showAi();
@@ -445,6 +524,17 @@ describe("the AI itself", () => {
     ais.starters = [];
     await editor.files.removeFromMap(entry);
     expect(ais.asked("removeFromMap")).toHaveLength(2);
+  });
+
+  it("stays in a map that is opened while it is asked what starts it", async () => {
+    const { ais, editor, entry } = await showInMap();
+    for (const starters of [[], ["Melee Start"]]) {
+      ais.starters = starters;
+      const removing = editor.files.removeFromMap(entry);
+      ais.open(`Another ${starters.length}`);
+      await removing;
+      expect([ais.asked("removeFromMap"), editor.here.removing]).toEqual([[], null]);
+    }
   });
 
   it("shows once its file is opened", async () => {

@@ -62,8 +62,9 @@ function lineCommands(editor: AiEditor): Command[] {
       keys: ["F2"],
       ready: () => onCondition(editor) || groupAt(editor) !== null,
       run: () => {
+        const group = groupAt(editor);
         if (onCondition(editor)) editor.condition.askName();
-        else editor.here.renaming = groupAt(editor);
+        else if (group !== null) editor.renameGroup(group);
       },
     },
     {

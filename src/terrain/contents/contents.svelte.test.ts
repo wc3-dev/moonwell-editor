@@ -10,7 +10,7 @@ const knight = { typeId: "hkni", name: "Knight" };
 const things = [
   footman({ number: 3, x: 300 }),
   footman({ number: 1 }),
-  footman({ number: 2, ...knight }),
+  footman({ number: 2, ref: "gg_unit_hkni_0002", ...knight }),
   footman({ number: 4, kind: "item", typeId: "ratf", name: "Claws" }),
 ];
 
@@ -114,6 +114,17 @@ describe("the contents", () => {
       .findLast((each) => each.getAttribute("aria-level") === "3");
     if (second) await fireEvent.click(second, { shiftKey: true });
     expect(editor.chosen.numbers).toEqual([1, 3]);
+  });
+
+  it("give another page the one clicked, with Ctrl or Shift too", async () => {
+    const editor = await open();
+    await fireEvent.click(row(/^Footman/));
+    for (const held of [{ ctrlKey: true }, { shiftKey: true }]) {
+      const asked = editor.pointing.ask("unit");
+      await fireEvent.click(row(/^Knight/), held);
+      expect(await asked).toEqual({ script: "gg_unit_hkni_0002" });
+      expect(editor.chosen.numbers).toEqual([1, 3]);
+    }
   });
 
   it("take the tools of a region, and the view there with a double click", async () => {

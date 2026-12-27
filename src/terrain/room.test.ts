@@ -17,7 +17,12 @@ const south = Math.PI * 1.5;
 let last = 0;
 const thing = (body: Body | null, x: number, y: number, facing = south): PlacedThing =>
   footman({ number: ++last, body, x, y, facing });
-const tree = (x: number, y: number) => thing(texture(4, 4), x, y);
+/** One that turns with its picture. */
+const doodad = (body: Body, x: number, y: number, facing = south): PlacedThing => ({
+  ...thing(body, x, y, facing),
+  kind: "destructable",
+});
+const tree = (x: number, y: number) => doodad(texture(4, 4), x, y);
 const has = (there: PlacedThing[], one: PlacedThing) => new Room(there).has(one);
 
 describe("room for a thing", () => {
@@ -28,20 +33,28 @@ describe("room for a thing", () => {
     expect([at(128, 0), at(64, -128), at(-128, 0)]).toEqual([true, true, true]);
   });
 
+  // Three cells of an L: at the bottom left, the bottom right and the top left.
+  const corner = texture(2, 2, "2220");
+  const single = (x: number, y: number) => doodad(texture(1, 1), x, y);
+  /** The cells around the middle of a thing that are free, from the bottom left on. */
+  const freeAround = (there: PlacedThing) =>
+    [single(-16, -16), single(16, -16), single(-16, 16), single(16, 16)].map((each) =>
+      has([there], each),
+    );
+
   it("goes by the cells that a texture has, turned as the thing is", () => {
-    // Three cells of an L: at the bottom left, the bottom right and the top left.
-    const corner = texture(2, 2, "2220");
-    const single = (x: number, y: number) => thing(texture(1, 1), x, y);
-    /** The cells around the middle that are free, from the bottom left on. */
-    const free = (facing: number) =>
-      [single(-16, -16), single(16, -16), single(-16, 16), single(16, 16)].map((each) =>
-        has([thing(corner, 0, 0, facing)], each),
-      );
+    const free = (facing: number) => freeAround(doodad(corner, 0, 0, facing));
     expect(free(south)).toEqual([false, false, false, true]);
     // A quarter counter-clockwise takes the top right to the top left.
     expect(free(0)).toEqual([false, false, true, false]);
     expect(free(Math.PI / 2)).toEqual([true, false, false, false]);
     expect(free(Math.PI)).toEqual([false, true, false, false]);
+  });
+
+  it("goes by a building's cells as they lie, however it faces", () => {
+    for (const facing of [south, 0, Math.PI / 2, Math.PI]) {
+      expect(freeAround(thing(corner, 0, 0, facing))).toEqual([false, false, false, true]);
+    }
   });
 
   it("is between units no nearer than their circles", () => {

@@ -64,9 +64,22 @@ export class Terminals {
   #last: Tab | null = null;
   // What shells printed that no tab knows yet, by their numbers.
   readonly #early = new Map<number, string>();
+  // How many shells are being started, and which ended before the core's answer told whose they are.
+  #starting = 0;
+  readonly #over = new Set<number>();
   #map: string | undefined;
   // Whether another map was opened while the panel was hidden, whose shell is still to start.
   #late = false;
+
+  /** The shells of the computer. None when the core cannot say, which is said why. */
+  async shells(): Promise<Awaited<ReturnType<typeof core.shells>>> {
+    try {
+      return await core.shells();
+    } catch (error) {
+      this.#shell.say(errorText(error), { warn: true });
+      return [];
+    }
+  }
 
   constructor(shell: Shell) {
     this.#shell = shell;
@@ -165,17 +178,28 @@ export class Terminals {
       tab.screen = screen;
       if (tab === this.shown) void this.focus();
       const { size } = screen;
-      const { id, name } = await core.start({ shell: tab.shell, ...size });
+      const { id, name, printed, over } = await this.#startShell(tab.shell, size);
       if (gone()) {
-        tell("terminal", "close", { id });
-        return;
-      }
-      tab.started(id, name, size, this.#early.get(id) ?? "");
-      this.#early.delete(id);
+        if (!over) tell("terminal", "close", { id });
+      } else if (over) this.#remove(tab);
+      else tab.started(id, name, size, printed);
     } catch (error) {
       if (gone()) return;
       this.#shell.say(t("terminal.failed", { error: errorText(error) }), { warn: true });
       this.#remove(tab);
+    }
+  }
+
+  /** Starts a shell, and gives what is known of it by then: what it has printed, and whether it has ended. */
+  async #startShell(shell: string, size: Size) {
+    this.#starting++;
+    try {
+      const { id, name } = await core.start({ shell, ...size });
+      const printed = this.#early.get(id) ?? "";
+      this.#early.delete(id);
+      return { id, name, printed, over: this.#over.has(id) };
+    } finally {
+      if (--this.#starting === 0) this.#over.clear();
     }
   }
 
@@ -187,6 +211,7 @@ export class Terminals {
     this.#early.delete(id);
     const tab = this.#running(id);
     if (tab) this.#remove(tab);
+    else if (this.#starting > 0) this.#over.add(id);
   }
 
   #remove(tab: Tab): void {

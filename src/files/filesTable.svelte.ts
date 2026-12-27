@@ -149,10 +149,23 @@ export class FilesTable {
     if (last !== undefined) this.#last = this.#cursor = last;
   }
 
-  /** Has files that get other paths stay chosen: by the old ones too, until the list has the new ones. */
-  followChosen(paths: readonly string[]): void {
+  /**
+   * Has the files chosen stay so where some got other paths, by the new path of each old one: by the old ones too, until the list has
+   * the new ones. Ends once it has them.
+   */
+  async followChosen(moved: ReadonlyMap<string, string>): Promise<void> {
+    const now = (path: string) => moved.get(path) ?? path;
+    const map = this.#map;
     const before = this.chosen.map(({ path }) => path);
-    if (before.length > 0) this.#picked = { map: this.#map, paths: [...before, ...paths] };
+    const after = before.map(now);
+    const both = { map, paths: [...before, ...after] };
+    if (before.length > 0) this.#picked = both;
+    await this.caughtUp();
+    if (map !== this.#map) return;
+    // Others may have been chosen meanwhile.
+    if (this.#picked === both) this.#picked = { map, paths: after };
+    this.#last = now(this.#last);
+    this.#cursor = now(this.#cursor);
   }
 
   /** Chooses a file: with Ctrl beside those chosen already, or no more, and with Shift all from the one picked last. */

@@ -120,6 +120,37 @@ describe("an answer from the map", () => {
     expect(asked).toHaveLength(2);
   });
 
+  it("that comes after the one to a later question is not kept", async () => {
+    await settle();
+    changeTo(2);
+    await settle();
+    answers[1]?.("two");
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    expect(shown).toEqual([null, "two"]);
+    expect(texts.now({ id: "hfoo" })).toBe("two");
+  });
+
+  it("that is as it was is the one for the map now, also for what follows that", async () => {
+    const now: (string | null)[] = [];
+    const end = $effect.root(() => {
+      $effect(() => {
+        now.push(texts.now({ id: "hfoo" }));
+      });
+    });
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    changeTo(2);
+    await settle();
+    answers[1]?.("one");
+    await settle();
+    expect(now).toEqual([null, "one", null, "one"]);
+    expect(shown).toEqual([null, "one"]);
+    end();
+  });
+
   it("that is as it was is not drawn anew, nor asked for again", async () => {
     await settle();
     answers[0]?.("one");

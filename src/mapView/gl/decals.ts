@@ -17,6 +17,7 @@ import {
   vertexLightGlsl,
 } from "./lighting.ts";
 import { program, shaders } from "./program.ts";
+import { dropTexture } from "./textures.ts";
 import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 import { setWaterColor, waterColorGlsl, waterColorUniforms } from "./water.ts";
 
@@ -320,7 +321,7 @@ export class DecalLayer {
   }
 
   private drop(textures: Partial<Record<DecalKind, WebGLTexture>>): void {
-    for (const texture of Object.values(textures)) this.gl.deleteTexture(texture);
+    for (const texture of Object.values(textures)) dropTexture(this.gl, texture);
   }
 
   dispose(): void {

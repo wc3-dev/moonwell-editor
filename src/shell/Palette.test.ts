@@ -50,6 +50,15 @@ describe("the command palette", () => {
     await waitFor(() => expect(palette()).toBeNull());
   });
 
+  it("closes once the open map asks something, which is not to be under it", async () => {
+    const { shell } = await withMap();
+    await open();
+    shell.session.question = { about: "reload" };
+    await waitFor(() => expect(palette()).toBeNull());
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(shell.session.question).toEqual({ about: "reload" });
+  });
+
   it("lists what can run, with its key, and neither itself nor the page that shows", async () => {
     await withMap(command("nextGrid", "G"));
     await open();

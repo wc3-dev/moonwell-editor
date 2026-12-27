@@ -1,5 +1,5 @@
 /** The plan for another tileset, as its dialog puts it together: each step gives another plan. */
-import type { TilesetPlan, TilesetView } from "../../bridge/index.ts";
+import { type TilesetPlan, type TilesetView, toolRules } from "../../bridge/index.ts";
 import { type Option, onlyIn, t } from "../../controls/index.ts";
 
 /** The two lists a tileset has. */
@@ -75,10 +75,18 @@ export function replacementsIn(plan: TilesetPlan, list: TypeList, view: TilesetV
     .map(([from, to]) => ({ from, to }));
 }
 
-/** The types to add to a list, each under the first tileset that has it. The plan's own tileset comes first. */
+/**
+ * The types to add to a list, each under the first tileset that has it. The plan's own tileset comes first. A cliff type whose tile
+ * there is no room for is none of them.
+ */
 export function addable(plan: TilesetPlan, list: TypeList, view: TilesetView): Option[] {
   const left = typesOf(view, list);
   for (const id of plan[list]) left.delete(id);
+  if (list === "cliffs" && plan.tiles.length >= toolRules.mostTiles) {
+    for (const { id, groundTile } of view.allCliffs) {
+      if (groundTile && !plan.tiles.includes(groundTile)) left.delete(id);
+    }
+  }
   const options: Option[] = [];
   const offer = (ids: Iterable<string>, group: string) => {
     for (const id of ids) {

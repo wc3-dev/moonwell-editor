@@ -58,7 +58,8 @@ export class Lines {
   async add(make: (id: string, index: number) => Promise<unknown>): Promise<void> {
     const end = this.#end;
     const { condition } = this.#editor;
-    if (!(await this.#editor.change((id) => make(id, end)))) return;
+    const stays = this.#editor.staying();
+    if (!(await this.#editor.change((id) => make(id, end))) || !stays()) return;
     this.select([end]);
     if (this.#editor.list === "conditions") {
       condition.openFirst();
@@ -74,7 +75,8 @@ export class Lines {
     if (!place || first === undefined) return;
     here.deleting = !sure && this.usesOfChosen > 0;
     if (here.deleting) return;
-    if (await this.#editor.change((id) => messages.remove({ id, place, indexes }))) {
+    const stays = this.#editor.staying();
+    if ((await this.#editor.change((id) => messages.remove({ id, place, indexes }))) && stays()) {
       const next = Math.min(first, this.rows.length - 1);
       this.select(next < 0 ? [] : [next]);
     }
@@ -92,7 +94,9 @@ export class Lines {
     const end = this.#end;
     const indexes = [...this.chosen];
     if (!place || indexes.length === 0) return;
-    if (await this.#editor.change((id) => messages.duplicate({ id, place, indexes }))) {
+    const stays = this.#editor.staying();
+    const make = (id: string) => messages.duplicate({ id, place, indexes });
+    if ((await this.#editor.change(make)) && stays()) {
       this.select(indexes.map((_, by) => end + by));
     }
   };
@@ -104,7 +108,9 @@ export class Lines {
     if (!place || indexes.length === 0) return;
     const first = to - indexes.filter((line) => line < to).length;
     if (indexes.every((line, by) => line === first + by)) return;
-    if (await this.#editor.change((id) => messages.move({ id, place, indexes, to }))) {
+    const stays = this.#editor.staying();
+    const make = (id: string) => messages.move({ id, place, indexes, to });
+    if ((await this.#editor.change(make)) && stays()) {
       this.select(indexes.map((_, by) => first + by));
     }
   };

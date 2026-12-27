@@ -44,8 +44,10 @@ export class Playing {
     }
     this.#played = next.number;
     try {
-      const file = await this.#editor.files.now(next.path);
-      await this.player.play(next.path, this.#tuning, file?.path);
+      await this.player.play(next.path, this.#tuning, async () => {
+        const file = await this.#editor.files.now(next.path);
+        return file?.path ?? next.path;
+      });
     } catch {
       this.#shell.say(t("sounds.cannotPlay", { path: next.path }), { warn: true });
     }

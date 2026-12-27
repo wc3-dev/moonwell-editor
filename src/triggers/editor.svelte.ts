@@ -319,6 +319,7 @@ export class TriggerEditor {
     this.here.goal = null;
     this.here.parameter = null;
     this.asksValue = false;
+    this.variable.leave();
   }
 
   /** Lets go of the card selected: the category that shows is selected then. */

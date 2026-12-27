@@ -2,8 +2,8 @@
 /** The shelf of the Place tools: the kind of thing, whose it is and how it is to stand, and its type. */
 import { playerRules, type ThingKind, thingRules, toolRules } from "../../bridge/index.ts";
 import {
-  boxLook,
   CheckRow,
+  FilterBox,
   NumberRow,
   Row,
   Rows,
@@ -157,13 +157,7 @@ function useKind(kind: ThingKind): void {
   {#snippet picks()}
     {#if objects}
       <Section title={t("terrain.types")} heading={false} class="flex min-h-0 flex-1 flex-col">
-        <input
-          class="mb-1 w-full max-w-[320px] px-1.5 {boxLook()}"
-          placeholder={t("terrain.typeFilter")}
-          aria-label={t("terrain.typeFilter")}
-          spellcheck="false"
-          bind:value={filter}
-        />
+        <FilterBox class="mb-1 w-full max-w-[320px] px-1.5" label={t("terrain.typeFilter")} bind:text={filter} />
         {#if lists.problem(objects)}
           <p class="m-0 text-warning">{lists.problem(objects)}</p>
         {:else if types.length === 0 && lists.shown(objects)}

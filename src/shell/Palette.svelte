@@ -7,6 +7,7 @@
  * 2026-11-02).
  */
 import { Command as List } from "bits-ui";
+import { untrack } from "svelte";
 import { type Command, dialogOpens, t } from "../controls/index.ts";
 import { keyOf } from "./keys.ts";
 import type { EditorShell } from "./shell.svelte.ts";
@@ -20,6 +21,10 @@ let box = $state<HTMLInputElement | null>(null);
 
 $effect(dialogOpens);
 $effect(() => box?.focus());
+// What the open map asks, as when the window is to close, is not to be under it.
+$effect(() => {
+  if (shell.session.question) untrack(close);
+});
 
 function close(): void {
   shell.dialog = null;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buttonsFirst, byList, mapPaths, modelsFor, searchPaths } from "./files.ts";
+import { buttonsFirst, byList, mapPaths, modelsFor, pathKey, searchPaths } from "./files.ts";
 import { fieldOf, importOf } from "./testing.ts";
 
 const models = [
@@ -50,6 +50,16 @@ describe("the map's own files", () => {
     expect(searchPaths(icons, "", 9, buttonsFirst)).toEqual([
       "war3mapImported\\BTNShip.tga",
       "war3mapImported\\Hull.blp",
+    ]);
+  });
+
+  it("take the place of the game's by any ending of a picture that the game finds them by", () => {
+    const game = "ReplaceableTextures\\CommandButtons\\BTNFootman.blp";
+    for (const end of ["dds", "tga", "BLP"]) {
+      expect(pathKey(game.replace("blp", end))).toBe(pathKey(game));
+    }
+    expect(mapPaths([importOf("BTNA.dds"), importOf("BTNA.blp")], "icon", "de")).toEqual([
+      "BTNA.dds",
     ]);
   });
 

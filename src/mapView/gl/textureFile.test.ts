@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Use } from "../../bridge/index.ts";
 import type { FileReading } from "./modelStore.ts";
 import { loadTexture, type Make } from "./textureFile.ts";
+import { dropTexture } from "./textures.ts";
 
 /** A DDS of so many texels each way in DXT5, all its images behind each other; without the largest `left` of them. */
 function dds(side: number, left = 0): Uint8Array<ArrayBuffer> {
@@ -52,6 +53,29 @@ describe("a texture", () => {
       [dds(1024, 2).length, undefined],
       [dds(1024).length, made],
     ]);
+  });
+
+  it("gets nothing more once it was dropped", async () => {
+    const files = reader(dds(1024, 2), dds(1024));
+    const gone = {} as WebGLTexture;
+    const make = vi.fn<Make>(() => gone);
+    const sharper = vi.fn();
+    await loadTexture(files, "a.dds", make, sharper);
+    const deleteTexture = vi.fn();
+    dropTexture({ deleteTexture } as unknown as WebGL2RenderingContext, gone);
+    files.come();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(deleteTexture).toHaveBeenCalledWith(gone);
+    expect([make.mock.calls.length, sharper.mock.calls.length]).toEqual([1, 0]);
+  });
+
+  it("does not ask for a frame when the others cannot be read", async () => {
+    const files = reader(dds(1024, 2), null);
+    const sharper = vi.fn();
+    await loadTexture(files, "a.dds", () => made, sharper);
+    files.come();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(sharper).not.toHaveBeenCalled();
   });
 
   it("that is there in whole is read once, with as long a side as was asked for", async () => {

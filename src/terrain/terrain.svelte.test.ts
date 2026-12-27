@@ -69,6 +69,27 @@ describe("the minimap of a map that is saved", () => {
     expect(kept()).toEqual([]);
   });
 
+  it("is made again when the map is edited while it is made", async () => {
+    await open(old(true));
+    const picture = draws();
+    picture.mockImplementationOnce(async () => {
+      await desk.changed({});
+      return { width: 1024 } as ImageData;
+    });
+    await desk.editor.gameMinimap.freshen();
+    expect([picture.mock.calls.length, kept().length]).toEqual([2, 1]);
+  });
+
+  it("is not kept for another map that was opened meanwhile", async () => {
+    await open(old(true));
+    draws().mockImplementationOnce(async () => {
+      desk.openAnother();
+      return { width: 1024 } as ImageData;
+    });
+    await desk.editor.gameMinimap.freshen();
+    expect(kept()).toEqual([]);
+  });
+
   it("is the save's to complain of when the core refuses", async () => {
     await open({ answers: { "terrain.minimapIsOld": () => refused("terrainFile", "No.") } });
     await expect(desk.editor.gameMinimap.freshen()).resolves.toBeUndefined();

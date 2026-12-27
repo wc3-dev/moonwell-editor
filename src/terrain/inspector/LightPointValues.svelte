@@ -55,6 +55,13 @@ function stopColoring(): void {
   coloring = null;
 }
 
+// It is the colour of this point, and ends with it: nothing else says so when the point or the page goes.
+const at = $derived(`${mark.quality} ${mark.point}`);
+$effect(() => {
+  void at;
+  return stopColoring;
+});
+
 function show(color: string): void {
   if (!coloring) return;
   if (!coloring.drag && color === coloring.from) return;
@@ -66,7 +73,7 @@ function show(color: string): void {
 <Section title={name} note={t(light.kind === "terrain" ? "terrain.light.terrain" : "terrain.light.units")}>
   <div {@attach firstValue(editor)}>
     <Rows>
-      {#key `${mark.quality} ${mark.point}`}
+      {#key at}
         {#if isFirst}
           <Row label={t("terrain.hour")}>
             <span class="text-faint">{alone ? t("terrain.light.allDay") : clock(chosen.hour)}</span>

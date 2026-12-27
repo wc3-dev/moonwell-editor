@@ -120,9 +120,10 @@ function numbersTo(line: Line): number[] | null {
 
 /**
  * Chooses what a line stands for. With Ctrl it comes to what is chosen already, or goes from it. With Shift all come from the
- * line picked last to this one.
+ * line picked last to this one. Another page that has the user point at something gets this one alone.
  */
-function pick(line: Line, { ctrlKey, shiftKey }: Held = {}): void {
+function pick(line: Line, held: Held = {}): void {
+  const { ctrlKey, shiftKey }: Held = editor.pointing.what ? {} : held;
   list?.focus();
   const through = shiftKey ? numbersTo(line) : null;
   if (through) {

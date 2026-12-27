@@ -10,7 +10,7 @@ import Music from "@lucide/svelte/icons/music";
 import { dialogOpen, LongList, Menu, type MenuPlace, t } from "../controls/index.ts";
 import DeleteSounds from "./DeleteSounds.svelte";
 import type { SoundEditor } from "./editor.svelte.ts";
-import { type FileRow, plainOf, type Row } from "./files.ts";
+import { type FileRow, plainOf, type Row, rowOf } from "./files.ts";
 import { filesMenu } from "./menus.ts";
 
 let { editor }: { editor: SoundEditor } = $props();
@@ -29,8 +29,9 @@ let at = $state("");
 
 $effect(() => {
   if (!here.shows || !list || !rows) return;
-  list.show(rows.findIndex(({ folder, path }) => !folder && path === here.shows));
-  at = here.shows;
+  const row = rowOf(rows, here.shows);
+  list.show(row);
+  at = rows[row]?.path ?? here.shows;
   here.shows = "";
 });
 $effect(() => playing.follow());

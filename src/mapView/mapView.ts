@@ -200,6 +200,8 @@ export class MapView {
       this.#take({ ground: "all", cliffs: true, things: true, marks: true, pathing: true });
       this.#renderer?.update("lights");
     } else {
+      // What it asked for before may be of no use now, as another mode's textures are.
+      this.#asked.clear();
       this.#gl ??= new GlHost(this.canvas, this.#build);
       this.#gl.make();
     }
@@ -211,7 +213,8 @@ export class MapView {
     this.#gl ??= new GlHost(this.canvas, this.#build);
     const { gl } = this.#gl;
     if (!gl) return;
-    startPrograms(gl, mode !== "sd");
+    // A context that is lost takes nothing: what is made once it is back has shaders made too.
+    if (!gl.isContextLost()) startPrograms(gl, mode !== "sd");
     startReaders();
   }
 
@@ -469,8 +472,9 @@ export class MapView {
     return groundSeen(this.#camera, this.canvas.width, this.canvas.height);
   }
 
-  /** The whole map from above, `size` by `size` pixels (see `onPicture`); null while nothing is drawn. */
+  /** The whole map from above, `size` by `size` pixels (see `onPicture`); null while nothing is drawn, and for no pixels. */
   async picture(size: number): Promise<ImageData | null> {
+    if (size < 1) return null;
     return this.#renderer?.picture(size) ?? null;
   }
 

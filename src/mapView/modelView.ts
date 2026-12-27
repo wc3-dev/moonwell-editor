@@ -182,12 +182,13 @@ export class ModelView {
     if (!this.#loaded) return () => {};
     const { file, shown } = this.#loaded;
     const { path, mode } = shown;
+    const gone = new AbortController();
     const drawing = new ModelDrawing(
       gl,
       mode,
       {
         read: (path, use, { classic, ...how } = {}) =>
-          this.#host.read(path, classic ? "sd" : mode, use, how),
+          this.#host.read(path, classic ? "sd" : mode, use, { ...how, signal: gone.signal }),
         sharper: this.#redraw,
         model: (asked, pose, classic) => {
           if (asked !== path || classic) return undefined;
@@ -212,6 +213,7 @@ export class ModelView {
     this.#give();
     return () => {
       this.#drawing = null;
+      gone.abort();
       drawing.dispose();
     };
   };

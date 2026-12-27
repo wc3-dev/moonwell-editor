@@ -22,6 +22,17 @@ async function press(what: Element): Promise<void> {
 }
 const up = () => press(screen.getByRole("button", { name: "One more" }));
 
+it("a number typed with a comma is sent with a point, and goes up from there", async () => {
+  const box = screen.getByRole("textbox", { name: "Width" });
+  await fireEvent.input(box, { target: { value: "1,5" } });
+  await fireEvent.keyDown(box, { key: "Enter" });
+  expect(sent).toEqual(["1.5"]);
+  await fireEvent.input(box, { target: { value: "2,5" } });
+  await up();
+  vi.advanceTimersByTime(400);
+  expect(sent).toEqual(["1.5", "3.5"]);
+});
+
 describe("the arrows beside a number", () => {
   it("send where they stop", async () => {
     await up();

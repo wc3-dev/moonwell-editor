@@ -24,6 +24,8 @@ export function foldCommands(areas: Areas): Command[] {
 export function ownCommands(shell: EditorShell): Command[] {
   const { session, history } = shell;
   const mapOpen = () => session.map !== null;
+  // While another map opens, the core would take these for that one.
+  const mapStays = () => mapOpen() && !session.opening;
   const canOpen = () => shell.canOpen;
   const shows = (dialog: Shown) => () => {
     shell.dialog = dialog;
@@ -34,7 +36,7 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "file.2",
       name: t("command.save"),
       keys: ["Ctrl+S"],
-      ready: mapOpen,
+      ready: mapStays,
       run: session.save,
     },
     {
@@ -42,7 +44,7 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "file.2",
       name: t("command.saveAs"),
       keys: ["Ctrl+Shift+S"],
-      ready: mapOpen,
+      ready: mapStays,
       run: () => session.saveAs(),
     },
     {
@@ -123,7 +125,7 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "file.2",
       name: t("command.reload"),
       keys: [],
-      ready: mapOpen,
+      ready: mapStays,
       run: session.askReload,
     },
     { id: "about", menu: "help.2", name: t("command.about"), keys: [], run: shows("about") },

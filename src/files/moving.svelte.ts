@@ -89,7 +89,10 @@ export class Moving {
   ): Promise<boolean> {
     try {
       const { paths, behind } = await messages.move({ files });
-      this.#table.followChosen(paths);
+      // The core gives the new paths in the order it was given the files.
+      void this.#table.followChosen(
+        new Map(files.map(({ path }, at) => [path, paths[at] ?? path])),
+      );
       if (follow) await this.#table.goTo(paths);
       if (behind.length > 0) this.#questions.ask({ about: "behind", uses: onceEach(behind) });
       return true;

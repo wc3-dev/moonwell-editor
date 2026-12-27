@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, expect, it } from "vitest";
 import type { GraphicsMode } from "../bridge/index.ts";
 import { allLayers } from "../mapView/index.ts";
@@ -32,6 +32,17 @@ it("sets the colour of the grid, which is remembered", async () => {
   expect(remembered("gridColor")).toBe(0xff8000);
   expect(new Sight().gridColor).toBe(0xff8000);
   expect(screen.getByRole("group", { name: "Graphics" })).toBeTruthy();
+});
+
+it("opens without the colours that were open when it closed", async () => {
+  await open("de");
+  await fireEvent.click(screen.getByRole("button", { name: "Colour of the grid" }));
+  await screen.findByLabelText("The colour's code");
+  await fireEvent.click(screen.getByRole("button", { name: "View" }));
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Graphics" })).toBeNull());
+  await fireEvent.click(screen.getByRole("button", { name: "View" }));
+  await screen.findByRole("group", { name: "Graphics" });
+  expect(screen.queryByLabelText("The colour's code")).toBeNull();
 });
 
 it("says nothing of it when the map shows in the mode chosen", async () => {

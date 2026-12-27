@@ -1,8 +1,9 @@
 /** Where a ray from the camera meets the ground: the point a click on the map picks. */
 import { edgesOf, groundAt, type Terrain } from "./terrain.ts";
 
-/** How far a ray is followed, and the step it is followed in before the meeting point is narrowed down. */
-const reach = 60000;
+/** How far a ray is followed that stays over the map, as one straight down does: further than the camera sees. */
+const reach = 200_000;
+/** The step it is followed in before the meeting point is narrowed down. */
 const step = 16;
 
 /**
@@ -20,15 +21,18 @@ export function groundPoint(
     (origin[1] ?? 0) + t * (direction[1] ?? 0),
     (origin[2] ?? 0) + t * (direction[2] ?? 0),
   ];
-  const inside = ([x, y]: [number, number, number]) =>
-    x >= left && x <= right && y >= bottom && y <= top;
   const below = (point: [number, number, number]) =>
     point[2] <= groundAt(terrain, point[0], point[1]);
 
-  let before = 0;
-  for (let t = 0; t <= reach; t += step) {
-    const point = at(t);
-    if (inside(point) && below(point)) {
+  // Where it is over the map.
+  const across = between(origin[0] ?? 0, direction[0] ?? 0, left, right);
+  const along = between(origin[1] ?? 0, direction[1] ?? 0, bottom, top);
+  const from = Math.max(0, across[0], along[0]);
+  const to = Math.min(reach, across[1], along[1]);
+
+  let before = from;
+  for (let t = from; t <= to; t = t < to ? Math.min(t + step, to) : Number.POSITIVE_INFINITY) {
+    if (below(at(t))) {
       // Narrow it down between the last step above the ground and this one.
       let low = before;
       let high = t;
@@ -42,4 +46,15 @@ export function groundPoint(
     before = t;
   }
   return null;
+}
+
+/** From how far to how far along a line it is between two edges; it ends before it starts where it never is. */
+function between(from: number, way: number, low: number, high: number): [number, number] {
+  if (way === 0) {
+    return from >= low && from <= high
+      ? [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY]
+      : [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  }
+  const [one, other] = [(low - from) / way, (high - from) / way];
+  return one < other ? [one, other] : [other, one];
 }

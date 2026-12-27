@@ -59,6 +59,8 @@ const way = $derived(picked ?? (ways.find((each) => each.way === kind) ?? ways[0
 
 let filter = $state("");
 let refused = $state("");
+/** Whether what it can hold is in a list, with a box that narrows it. */
+const isListed = $derived(way !== undefined && (way !== "value" || Boolean(choices?.object)));
 
 const listed = $derived.by((): Listing[] => {
   if (!choices || way === undefined) return [];
@@ -103,11 +105,17 @@ async function set(way: Way, value: string): Promise<boolean> {
   return !refused;
 }
 
-/** Esc empties the box, then goes back to what is around the parameter. */
+/** Shows another way to fill it. What was refused was of the one before. */
+function pick(way: Way): void {
+  picked = way;
+  refused = "";
+}
+
+/** Esc empties the box over the list, then goes back to what is around the parameter. */
 function onkeydown(event: KeyboardEvent): void {
   if (event.key !== "Escape") return;
   event.stopPropagation();
-  if (filter) filter = "";
+  if (isListed && filter) filter = "";
   else onleave();
 }
 </script>
@@ -136,7 +144,7 @@ function onkeydown(event: KeyboardEvent): void {
           ? 'bg-accent-background text-accent-text'
           : 'text-muted hover:bg-hover hover:text-normal'}"
         aria-pressed={way === each.way}
-        onclick={() => (picked = each.way)}
+        onclick={() => pick(each.way)}
       >
         {each.name}
       </button>
@@ -163,7 +171,7 @@ function onkeydown(event: KeyboardEvent): void {
     </p>
   {/if}
 
-  {#if way === "value" && !choices?.object}
+  {#if way === "value" && !isListed}
     <TextInput
       label={t("parameter.value")}
       value={held.typed}
