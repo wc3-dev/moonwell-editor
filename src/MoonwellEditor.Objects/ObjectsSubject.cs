@@ -13,6 +13,7 @@ public sealed class ObjectsSubject(MapSubject map) : Subject("objects")
         Command.Of<KindArgs, IReadOnlyList<TreeEntry>>("tree", args => Objects.Tree(args.Kind)),
         Command.Of<ObjectArgs, ObjectView>("object", args => Objects.Object(args.Kind, args.Id)),
         Command.Do<SetArgs>("set", args => Objects.Set(args.Kind, args.Id, args.Values)),
+        Command.Of<ObjectArgs, int>("reset", args => Objects.Reset(args.Kind, args.Id)),
         Command.Of<CreateArgs, string>("create", args => Objects.Create(args.Kind, args.BaseId, args.Id)),
         Command.Of<CopyArgs, string>("copy", args => Objects.Copy(args.Kind, args.From, args.Id)),
         Command.Of<ObjectArgs, string>("nextId", args => Objects.NextId(args.Kind, args.Id)),

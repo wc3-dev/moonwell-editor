@@ -51,6 +51,36 @@ public sealed partial class ObjectsPart
         });
     }
 
+    /// <summary>
+    /// Takes away all that the map changes of an object, as one edit: also at levels that it does not have now, and in fields that
+    /// it does not show. A custom object is then as its base, and stays in the files.
+    /// </summary>
+    /// <returns>How many fields were changed. One changed at several levels counts once.</returns>
+    /// <exception cref="RefusedException">An <see cref="ObjectsError"/>.</exception>
+    public int Reset(ObjectKind kind, string id)
+    {
+        var (found, _) = Locate(kind, id);
+        RefuseReadOnly(kind, found);
+        if (found == null)
+        {
+            return 0;
+        }
+
+        var fields = new HashSet<string>(StringComparer.Ordinal);
+        _map.Do(this, edit =>
+        {
+            foreach (var skin in new[] { false, true })
+            {
+                foreach (var mod in found.Entry(skin)?.Mods.ToList() ?? [])
+                {
+                    fields.Add(mod.Field);
+                    RemoveMod(edit, kind, skin, found.Entry(skin)!, mod);
+                }
+            }
+        });
+        return fields.Count;
+    }
+
     // How many levels of an object an edit can set values of: as many as it has, or as the edit gives it when those are more.
     // The values of the levels an edit takes away can go with them.
     private int LevelsWith(ObjectKind kind, string id, IReadOnlyList<NewValue> values)
@@ -246,23 +276,27 @@ public sealed partial class ObjectsPart
         RemoveMod(edit, target, skin: true);
     }
 
-    // Removes it from one file (the first one, should the file hold two). A change to a standard object that is left with no
-    // modifications goes too. The undo puts that very modification back where it was, so the record keeps its order and a second one
-    // of the field is left as it is.
+    // Removes it from one file (the first one, should the file hold two).
     private void RemoveMod(Edit edit, FieldTarget target, bool skin)
     {
-        if (target.Found?.Entry(skin) is not { } entry || entry.Find(target.Field.Id, target.Level) is not { } mod)
+        if (target.Found?.Entry(skin) is { } entry && entry.Find(target.Field.Id, target.Level) is { } mod)
         {
-            return;
+            RemoveMod(edit, target.Kind, skin, entry, mod);
         }
+    }
 
+    // Removes a modification from an object's entry in a file. A change to a standard object that is left with no modifications goes
+    // too. The undo puts that very modification back where it was, so the record keeps its order and a second one of the field is
+    // left as it is.
+    private void RemoveMod(Edit edit, ObjectKind kind, bool skin, ObjectEntry entry, FieldMod mod)
+    {
         var at = IndexOf(entry.Mods, mod);
         entry.Remove(mod);
         edit.Did(() => entry.Remove(mod), () => entry.Insert(at, mod));
 
         if (entry.Id == "" && entry.Mods.Count == 0)
         {
-            var file = _kinds[target.Kind].File(skin)!;
+            var file = _kinds[kind].File(skin)!;
             var index = IndexOf(file.Original, entry);
             file.Remove(entry);
             edit.Did(() => file.Remove(entry), () => file.Insert(index, entry));

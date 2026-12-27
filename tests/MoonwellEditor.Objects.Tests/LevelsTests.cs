@@ -48,6 +48,53 @@ public sealed class LevelsTests
         Assert.Equal("4", map.Field(ObjectKind.Ability, "AHhb", "acdn", 3).Value);
     }
 
+    [Fact]
+    public void A_reset_puts_back_the_levels_that_do_not_show()
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        map.Set(ObjectKind.Ability, "AHhb", "Hhb1", 3, "999");
+        map.Set(ObjectKind.Ability, "AHhb", "Hhb1", 1, "9");
+        map.Set(ObjectKind.Ability, "AHhb", "alev", 0, "2");
+        var before = map.Snapshot();
+
+        Assert.Equal(2, map.Objects.Reset(ObjectKind.Ability, "AHhb"));
+
+        Assert.Equal(3, map.Object(ObjectKind.Ability, "AHhb").Levels);
+        Assert.NotEqual("999", map.Field(ObjectKind.Ability, "AHhb", "Hhb1", 3).Value);
+        Assert.False(map.Dirty);
+
+        // As one edit.
+        Assert.True(map.Undo());
+        Assert.Equal(before, map.Snapshot());
+        Assert.True(map.Redo());
+        Assert.False(map.Dirty);
+        Assert.Equal(0, map.Objects.Reset(ObjectKind.Ability, "AHhb"));
+    }
+
+    [Theory]
+    [InlineData(ObjectKind.Ability, "AHhb", "alev", "acdn", "77")]
+    [InlineData(ObjectKind.Upgrade, "Rhme", "glvl", "gnam", "Swords")]
+    public void A_reset_puts_back_the_levels_above_the_standard_ones(
+        ObjectKind kind, string id, string count, string field, string value)
+    {
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+        var custom = map.Objects.Create(kind, id);
+        foreach (var each in new[] { id, custom })
+        {
+            map.SetAll(kind, each, new(count, 0, "10"), new(field, 10, value));
+            map.Set(kind, each, count, 0, null);
+            Assert.DoesNotContain(map.Object(kind, each).Fields, shown => shown.Changed);
+
+            Assert.Equal(1, map.Objects.Reset(kind, each));
+            Assert.False(Assert.Single(map.Tree(kind), entry => entry.Id == each).Changed);
+        }
+
+        // It stays, as its base.
+        Assert.Equal(id, map.Object(kind, custom).BaseId);
+    }
+
     [Theory]
     [InlineData(ObjectKind.Ability, "AHhb", "alev")]
     [InlineData(ObjectKind.Upgrade, "Rhme", "glvl")]
