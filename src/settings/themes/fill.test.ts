@@ -178,6 +178,24 @@ describe("the terminal a theme leaves out", () => {
     expect(dark["terminal.brightCyan"]).toBe(brighter(dark["terminal.cyan"]));
   });
 
+  it.each([
+    ["dark", "light", lightFour, "#1e1e1e"],
+    ["light", "dark", four, "#f8f8f8"],
+  ] as const)("reads on a %s terminal in a %s theme", (_, type, colors, background) => {
+    const filled = fillColors(type, { ...colors, "terminal.background": background });
+    expect(filled["terminal.foreground"]).toBe(type === "light" ? "#ffffff" : "#000000");
+    // Also where the theme sets a text that does not read itself, which is used as it is.
+    const unread = { "terminal.background": background, "terminal.foreground": background };
+    const others = fillColors(type, { ...colors, ...unread });
+    expect(others["terminal.foreground"]).toBe(background);
+    for (const key of colorKeys.filter((key) => key.startsWith("terminal."))) {
+      if (/background|selection|black/i.test(key)) continue;
+      expect(contrast(filled[key], background), key).toBeGreaterThanOrEqual(3);
+      if (key === "terminal.foreground") continue;
+      expect(contrast(others[key], background), key).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("reads colours against the terminal's own background", () => {
     const filled = fillColors("dark", { ...four, "terminal.background": "#3a3a3a" });
     expect(contrast(filled["terminal.blue"], "#3a3a3a")).toBeGreaterThanOrEqual(3);

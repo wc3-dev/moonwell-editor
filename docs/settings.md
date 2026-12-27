@@ -4,7 +4,7 @@ What Preferences in the Moonwell Editor shows is kept in a file you can open and
 `.moonwell` folder, and the hotkeys are kept in `hotkeys.json` beside it. This page is the reference for both files.
 They keep their keys and meanings between versions, so one written today still works after an update.
 
-Not in the editor yet: `editor.experimental`, and the commands of what it cannot do yet. What the files say of them is kept.
+Not in use now: `editor.experimental`. What the file says of it is kept.
 
 ## The .moonwell folder
 
@@ -87,8 +87,9 @@ The editor never stops starting over this file.
 - **A file that can't be read as JSON** (a missing comma, a half-saved edit) keeps the settings the editor already
   has. Preferences shows the line of the first mistake, and the editor writes nothing to the file until it is fixed, so
   your edit is never written over. Save a fixed file and the editor reads it again.
-- **A file the editor could not open at start** (another program holds it) is treated the same way: the defaults are
-  used, nothing is written to it, and Preferences says so until a save of the file brings its text.
+- **A file the editor cannot open** (another program holds it) is not written to either, and Preferences says so. The editor
+  tries again until it can, and then reads it. What you change in Preferences meanwhile is written then. At the start the
+  defaults are used until that.
 - **A file with nothing in it** (empty, or only comments) is no settings: every default.
 - **A file that is not there** is every default. The first change you make in Preferences creates it.
 - **A theme id with no theme** (a theme file you removed, or a VS Code theme's id from before the editor had its own
@@ -156,7 +157,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | A click, or a box dragged               | Chooses; with `Ctrl` or `Shift` one more or one less                               |
 | A click on a border or a cross          | Chooses the region or the camera whose it is; a drag then moves it                 |
 | A drag of what is chosen                | Moves it                                                                           |
-| `Shift` and a drag of what is chosen    | Moves a copy of it, also with the arrows of the gizmo                              |
+| `Shift` and a drag of the things chosen | Moves a copy of them, also with the arrows of the gizmo; not of regions or cameras |
 | `Ctrl` and a drag of a gizmo            | Moves by half a tile, lifts by 16, turns by 15 degrees, or sizes by tenths         |
 | `Ctrl` and a drag, with a brush         | Does the opposite: lowers, roughens, or takes away                                 |
 | `Shift` and a drag, with a brush        | Smooths, with any brush for the ground's height                                    |
@@ -240,8 +241,8 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `frameChosen`      | Look at what is chosen on the map, else at what is under the mouse               | `F`                      |
 | `frameMap`         | See the whole map                                                                | `Home`                   |
 | `snapCamera`       | Look as the game's camera does, or through the map's camera that is chosen       | `0`, `Numpad0`           |
-| `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | none                     |
 | `lockCamera`       | Keep the view at the game camera's distance and angles, or not                   | none                     |
+| `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | none                     |
 | `letterbox`        | Show or hide the bars of the game's cinematics over the map                      | none                     |
 | `contentsPanel`    | Show or hide Contents                                                            | `Ctrl+B`                 |
 | `shelfPanel`       | Show or hide the Shelf                                                           | `Ctrl+J`                 |
@@ -302,8 +303,6 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `showAi`           | Show the AI Editor                                                               | `Ctrl+7`                 |
 | `nextPage`         | Show the next page                                                               | `Ctrl+Tab`               |
 | `previousPage`     | Show the page before                                                             | `Ctrl+Shift+Tab`         |
-| `showDetails`      | Show the details view                                                            | none                     |
-| `showTable`        | Show the table view                                                              | none                     |
 | `kindUnit`         | Show units                                                                       | none                     |
 | `kindItem`         | Show items                                                                       | none                     |
 | `kindDestructable` | Show destructibles                                                               | none                     |
@@ -328,8 +327,9 @@ the line.
 - **A file that can't be read as JSON** keeps the hotkeys the editor already has. The Hotkeys tab shows the line of the
   first mistake, and the editor writes nothing to the file until it is fixed, so your edit is never written over. Save
   a fixed file and the editor reads it again.
-- **A file the editor could not open at start** (another program holds it) is treated the same way: the default keys are
-  used, nothing is written to it, and the Hotkeys tab says so until a save of the file brings its text.
+- **A file the editor cannot open** (another program holds it) is not written to either, and the Hotkeys tab says so. The
+  editor tries again until it can, and then reads it. What you change in the Hotkeys tab meanwhile is written then. At the start
+  the default keys are used until that.
 - **A file with nothing in it, or no file** is every default. The first key you set in Preferences creates it.
 - **A change the editor can't save** (the disk is full, the folder is locked) is kept for the session, and Preferences says
   that it was not saved.

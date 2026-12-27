@@ -112,12 +112,18 @@ describe("changing the file", () => {
   });
 
   test("nor to one the core could not read, until its text comes", () => {
+    file.take('{"b": 1}');
     file.take(null, true);
     file.change({ a: 1 });
+    file.change({ a: 2, b: undefined });
+    file.take(null, true);
+    expect(file.values).toEqual({ a: 2 });
     expect(written()).toEqual([]);
-    file.take("{}");
-    file.change({ a: 1 });
-    expect(written()).toHaveLength(1);
+    file.take('{"b": 1, "c": 3}');
+    expect(file.values).toEqual({ a: 2, c: 3 });
+    expect(written()).toEqual(['{"c": 3, "a": 2}']);
+    file.take('{"c": 4}');
+    expect(file.values).toEqual({ c: 4 });
   });
 
   test("that the core refuses is in the next write too, and says so", async () => {

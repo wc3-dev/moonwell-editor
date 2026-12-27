@@ -1,7 +1,7 @@
 <script lang="ts">
 /** The screen of one tab. It stays on the page while it does not show, with its text. */
 import { t } from "../controls/index.ts";
-import { currentTheme, type Theme } from "../settings/index.ts";
+import { currentTheme, legible, type Theme } from "../settings/index.ts";
 import type { Tab, Terminals } from "./terminals.svelte.ts";
 
 let { terminals, tab }: { terminals: Terminals; tab: Tab } = $props();
@@ -23,7 +23,10 @@ function attach(element: HTMLElement): () => void {
   };
 }
 
-/** A theme's colours for the terminal, by the names that xterm.js has for them: the theme's own but for the selection. */
+/**
+ * A theme's colours for the terminal, by the names that xterm.js has for them: the theme's own but for the selection, and the
+ * letter under the cursor, which is black in xterm.js.
+ */
 function colorsOf({ colors }: Theme): Record<string, string> {
   const area = "terminal.";
   const own = Object.entries(colors).filter(([key]) => key.startsWith(area));
@@ -31,7 +34,8 @@ function colorsOf({ colors }: Theme): Record<string, string> {
     const name = key.slice(area.length);
     return [name === "selection" ? "selectionBackground" : name, color];
   });
-  return Object.fromEntries(named);
+  const cursorAccent = legible(colors["terminal.background"], colors["terminal.cursor"]);
+  return { ...Object.fromEntries(named), cursorAccent };
 }
 const colors = $derived(colorsOf(currentTheme()));
 $effect(() => tab.screen?.wear(colors));

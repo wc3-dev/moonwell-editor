@@ -7,8 +7,8 @@ import { t } from "./text.ts";
 
 type Props = {
   label: string;
-  /** Whose is picked, 0 for player 1. */
-  player: number;
+  /** Whose is picked, 0 for player 1; null for nobody's, so that each can be picked. */
+  player: number | null;
   onpick: (player: number) => void;
 };
 
@@ -19,7 +19,7 @@ let { label, player, onpick }: Props = $props();
   class="grid w-[264px] grid-cols-12 gap-0.5"
   orientation="horizontal"
   aria-label={label}
-  value={String(player)}
+  value={player === null ? "" : String(player)}
   onkeydowncapture={passOn}
   onValueChange={(picked) => onpick(Number(picked))}
 >

@@ -103,7 +103,7 @@
     "terrain.cameraControls": {
       "enum": ["mouse", "touchpad"],
       "default": "mouse",
-      "description": "Which button moves the camera over the map: mouse is the middle one, touchpad the right one. A drag with it pans, and with Ctrl it rotates."
+      "description": "What moves the camera over the map besides the right button, which looks around and flies with W, A, S and D: mouse is the middle button, which pans, and the wheel, which zooms; touchpad is two fingers, which pan, and zoom as they spread."
     },
     "objects.teamColor": {
       "enum": [
@@ -143,7 +143,7 @@
     "editor.confirm": {
       "type": "boolean",
       "default": true,
-      "description": "Ask before reloading the map, deleting an object or dropping unsaved changes. When false, nothing is asked and unsaved changes are lost."
+      "description": "Ask before reloading the map, deleting an object or dropping unsaved changes. When false nothing is asked and unsaved changes are lost."
     },
     "editor.alphaNotice": {
       "type": "boolean",

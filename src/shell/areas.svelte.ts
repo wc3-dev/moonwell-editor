@@ -1,5 +1,5 @@
 import { type AreaName, t } from "../controls/index.ts";
-import { remember, remembered } from "../settings/index.ts";
+import { remember, remembered, rememberInList } from "../settings/index.ts";
 
 /** What a sentence calls them. */
 export const areaNames: Readonly<Record<AreaName, string>> = {
@@ -21,7 +21,10 @@ export const least: Readonly<Record<AreaName, number>> = {
   inspector: 200,
 };
 
-/** How the user has the areas of the window, for each editor on its own. `state.json` keeps it. */
+/**
+ * How the user has the areas of the window, for each editor on its own. `state.json` keeps it, and another window of the editor may
+ * have changed other areas there since.
+ */
 export class Areas {
   readonly #page: () => string;
   #all = $state.raw<Readonly<Record<string, Kept>>>(read());
@@ -68,29 +71,32 @@ export class Areas {
   reset(area: AreaName): void {
     const { [area]: _, ...sizes } = this.#now.sizes;
     this.#now = { ...this.#now, sizes };
-    this.keep();
+    this.keep(area);
   }
 
   /** Folds an area away, or brings it back. */
   readonly toggle = (area: AreaName): void => {
-    const { sizes, folded } = this.#now;
-    const others = folded.filter((each) => each !== area);
-    this.#now = { sizes, folded: others.length < folded.length ? others : [...folded, area] };
-    this.keep();
+    this.#fold([area], !this.isFolded(area));
   };
+
+  #fold(areas: readonly AreaName[], away: boolean): void {
+    const { sizes, folded } = this.#now;
+    const others = folded.filter((area) => !areas.includes(area));
+    this.#now = { sizes, folded: away ? [...others, ...areas] : others };
+    for (const area of areas) {
+      rememberInList(["areas", this.#page(), "folded"], away ? { add: area } : { remove: area });
+    }
+  }
 
   /** The areas that `foldAll` folded away, for each editor on its own. */
   readonly #hid = new Map<string, readonly AreaName[]>();
 
   /** Folds away those of some areas that show. When none of them does, it brings back what it folded away, or all of them. */
   foldAll(areas: readonly AreaName[]): void {
-    const { sizes, folded } = this.#now;
-    const shown = areas.filter((area) => !folded.includes(area));
+    const shown = areas.filter((area) => !this.isFolded(area));
     const back = this.#hid.get(this.#page()) ?? areas;
     if (shown.length > 0) this.#hid.set(this.#page(), shown);
-    const now = shown.length > 0 ? [...folded, ...shown] : folded.filter((a) => !back.includes(a));
-    this.#now = { sizes, folded: now };
-    this.keep();
+    this.#fold(shown.length > 0 ? shown : back, shown.length > 0);
   }
 
   /** Brings an area back that is folded away. */
@@ -98,9 +104,9 @@ export class Areas {
     if (this.isFolded(area)) this.toggle(area);
   };
 
-  /** Has the next start find the areas as they are. */
-  keep(): void {
-    remember("areas", this.#all);
+  /** Has the next start find an area as large as it is. */
+  keep(area: AreaName): void {
+    remember(["areas", this.#page(), "sizes", area], this.#now.sizes[area] ?? null);
   }
 }
 

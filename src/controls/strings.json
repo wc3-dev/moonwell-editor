@@ -1044,7 +1044,7 @@
   "terrain.gesture.brushStrength.how": "Ctrl + wheel",
   "terrain.gesture.choose": "Choose what is on the map",
   "terrain.gesture.choose.how": "Click, or drag a box round it",
-  "terrain.gesture.copy": "Copy what is chosen and move the copy",
+  "terrain.gesture.copy": "Copy the doodads, units or items chosen and move the copies",
   "terrain.gesture.copy.how": "Shift + drag",
   "terrain.gesture.fast": "Fly faster",
   "terrain.gesture.fast.how": "Right button held + Shift",

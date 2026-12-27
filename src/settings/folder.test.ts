@@ -30,7 +30,7 @@ beforeEach(() => {
 
 test("a file, a value of the state and a place to open go to the core", async () => {
   expect(await writeFile("settings.json", "{}")).toBe(true);
-  expect(await keepValue("lastTheme", { id: "nord" })).toBe(true);
+  expect(await keepValue(["lastTheme"], { id: "nord" })).toBe(true);
   expect(await showFolder("themes")).toBe(true);
   expect(await showFolder()).toBe(true);
   expect(core.asked).toEqual([
@@ -65,13 +65,13 @@ describe("what fails", () => {
     held.add("settings.json").add("hotkeys.json").add("state.json");
     await writeFile("settings.json", "{}");
     await writeFile("hotkeys.json", "{}");
-    await keepValue("lastTheme", null);
+    await keepValue(["lastTheme"], null);
     expect(folderProblem()).toContain("state.json is held");
     await writeFile("themes/mine.json", "{}");
     expect(folderProblem()).toContain("state.json is held");
 
     held.clear();
-    await keepValue("another", null);
+    await keepValue(["another"], null);
     expect(folderProblem()).toContain("hotkeys.json is held");
     await writeFile("hotkeys.json", "{}");
     expect(folderProblem()).toContain("settings.json is held");

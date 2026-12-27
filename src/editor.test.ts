@@ -214,6 +214,21 @@ describe("the commands", () => {
     }
   });
 
+  it("are those that the page on the settings has, in the order in which the first of two with one key runs", () => {
+    const page = readFileSync("docs/settings.md", "utf8");
+    const table = page.slice(page.indexOf("### The commands"));
+    const named = [...table.matchAll(/^\| `(\w+)` /gm)].map(([, id]) => id);
+    const ids = shell().everyCommand.map(({ id }) => id);
+    expect([...named].sort()).toEqual([...new Set(ids)].sort());
+    const inSchema = Object.keys(schema.properties).filter((id) => named.includes(id));
+    expect(named).toEqual(inSchema);
+    // Of the others the schema says that they do nothing.
+    for (const [id, { description }] of Object.entries(schema.properties)) {
+      const gone = id !== "$schema" && !named.includes(id);
+      expect(description.startsWith("No command has it any more."), id).toBe(gone);
+    }
+  });
+
   it("are each in a menu, but for those that only set the tool in hand and those with a button of their own", () => {
     const others = shell()
       .everyCommand.filter(({ menu }) => menu === undefined)

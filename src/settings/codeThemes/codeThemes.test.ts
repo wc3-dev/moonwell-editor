@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { contrast } from "../themes/color.ts";
 import {
   type CodeTheme,
   codeColors,
@@ -53,12 +54,29 @@ describe("a code theme's colours", () => {
 
   it("are there for every kind of word, in each theme", async () => {
     const all = await loadCodeThemes();
-    expect(all.map(({ id, name, type }) => ({ id, name, type }))).toEqual(codeThemes);
+    expect(
+      all.map(({ id, name, type, highContrast }) => ({ id, name, type, highContrast })),
+    ).toEqual(codeThemes);
     for (const each of all) {
       const colors = codeColors(each);
-      for (const token of codeTokens) {
+      for (const token of codeTokens.filter((token) => token !== "selected")) {
         expect(colors[token], `${each.id} ${token}`).toMatch(/^#([0-9a-f]{3,4}){1,2}$/i);
       }
+    }
+  });
+
+  it("show names where they are selected", async () => {
+    const all = (await loadCodeThemes()).map((theme) => ({ id: theme.id, ...codeColors(theme) }));
+    expect(all.filter(({ selected }) => selected !== "currentcolor").map(({ id }) => id)).toEqual([
+      "github-dark-high-contrast",
+      "github-light-high-contrast",
+    ]);
+    // One that can be seen through is tuned to the text on it.
+    for (const { id, fg, selection, selected } of all.filter(
+      (each) => each.selection.length <= 7,
+    )) {
+      const shown = selected === "currentcolor" ? fg : selected;
+      expect(contrast(shown, selection), id).toBeGreaterThan(1.5);
     }
   });
 

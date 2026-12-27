@@ -1191,7 +1191,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show the details view"
+      "description": "No command has it any more. There is one view of an object."
     },
     "showTable": {
       "type": "array",
@@ -1199,7 +1199,7 @@
         "type": "string"
       },
       "default": [],
-      "description": "Show the table view"
+      "description": "No command has it any more. There is no table view."
     },
     "kindUnit": {
       "type": "array",

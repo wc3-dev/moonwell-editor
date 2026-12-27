@@ -166,6 +166,23 @@ describe("the user's themes", () => {
     expect(themeFiles()).toMatchObject([{ refused: false, problems: [] }]);
   });
 
+  it("are found whatever the case of their file's name, as Windows finds the file", () => {
+    const text = themeFileText("Mine");
+    useFolder({ settings: '{"appearance.theme": "mine"}', themes: { mine: text } });
+    // The core tells of both names of one that is renamed, and Windows reads the same file by either.
+    takeTheme("themes/mine.json", text);
+    takeTheme("themes/Mine.json", text);
+    expect(themeFiles().map(({ id }) => id)).toEqual(["Mine"]);
+    expect(currentTheme().name).toBe("Mine");
+    takeTheme("themes/Mine.json", themeFileText("Mine", "#111111"));
+    expect(currentTheme().colors["background.base"]).toBe("#111111");
+
+    useFolder({ settings: '{"appearance.theme": "nord"}', themes: { Nord: themeFileText("My") } });
+    expect(currentTheme().name).toBe("My");
+    expect(allThemes()).toHaveLength(shippedThemes.length);
+    expect(themeFiles().map(replacesShipped)).toEqual([true]);
+  });
+
   it("are not read again from the same text", () => {
     useFolder({ themes: { mine: themeFileText("Mine") } });
     const before = themeWith("mine");
