@@ -198,6 +198,55 @@ public sealed class PlacedThingsTests
         Assert.Equal(reader.ReadMapDoodads().Doodads[^1].Pitch, shown);
     }
 
+    [Theory]
+    [InlineData("move")]
+    [InlineData("duplicate")]
+    [InlineData("paste")]
+    [InlineData("bounds")]
+    public void A_tree_from_outside_the_playable_area_is_a_normal_one_inside_it(string how)
+    {
+        using var made = SmallGame.Map();
+        made.Put(Info(unplayed: 4));
+        var outside = Tree(256, 256);
+        outside.State |= DoodadState.NonSolidVisible;
+        made.Put(outside);
+
+        var number = made.Terrain.Do(edit =>
+        {
+            switch (how)
+            {
+                case "duplicate":
+                    return ThingEdits.Duplicate(edit, new DuplicateArgs([1], 3840, 3840))[0];
+                case "paste":
+                    return TerrainClip.Of(edit.State, new CopyThingsArgs([1])).Paste(edit, new PasteArgs(4096, 4096, OnlyThings))[0];
+                case "bounds":
+                    MapSize.Set(edit, new SetBoundsArgs(0, 0, 0, 0, 0, 0, 0, 0)); // all of the map is played on
+                    return 1;
+                default:
+                    ThingEdits.Move(edit, new MoveArgs([new ThingSpot(1, 4096, 4096)]));
+                    return 1;
+            }
+        });
+
+        Assert.Equal(DoodadState.Normal, ((DoodadData)made.Terrain.State.Need(number)).State);
+    }
+
+    [Fact]
+    public void What_comes_to_stand_outside_the_playable_area_is_marked_as_World_Editor_does()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Info());
+        var (tree, doodad) = (Place(made, ThingKind.Destructable, "LTlt", 256, 256), Place(made, ThingKind.Doodad, "ZPlp", 512, 1024));
+
+        made.Terrain.Do(edit => MapSize.Set(edit, new SetBoundsArgs(0, 0, 0, 0, 4, 4, 4, 4)));
+
+        // One right on the edge is inside.
+        Assert.Equal((DoodadState.Normal | DoodadState.NonSolidVisible, DoodadState.Normal), (StateOf(tree), StateOf(doodad)));
+        Assert.Equal(DoodadState.Normal | DoodadState.NonSolidVisible, StateOf(Place(made, ThingKind.Doodad, "ZPlp", 511, 1024)));
+
+        DoodadState StateOf(int number) => ((DoodadData)made.Terrain.State.Need(number)).State;
+    }
+
     [Fact]
     public void A_doodad_that_is_made_smaller_gets_smaller()
     {
