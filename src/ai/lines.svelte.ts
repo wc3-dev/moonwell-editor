@@ -54,10 +54,16 @@ export class Lines {
     return (this.chosen.at(-1) ?? this.rows.length - 1) + 1;
   }
 
+  /** Forgets a group that was open and is gone, as the next new one can get its number, and would be open. */
+  #forgetGroup(): void {
+    if (this.#editor.list === "groups") this.#editor.here.group = null;
+  }
+
   /** Adds a line after the one selected, and selects it. */
   async add(make: (id: string, index: number) => Promise<unknown>): Promise<void> {
     const end = this.#end;
     const { condition } = this.#editor;
+    this.#forgetGroup();
     const stays = this.#editor.staying();
     if (!(await this.#editor.change((id) => make(id, end))) || !stays()) return;
     this.select([end]);
@@ -94,6 +100,7 @@ export class Lines {
     const end = this.#end;
     const indexes = [...this.chosen];
     if (!place || indexes.length === 0) return;
+    this.#forgetGroup();
     const stays = this.#editor.staying();
     const make = (id: string) => messages.duplicate({ id, place, indexes });
     if ((await this.#editor.change(make)) && stays()) {
