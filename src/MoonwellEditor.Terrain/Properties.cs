@@ -1,7 +1,6 @@
 using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.MapScript;
-using War3Net.Build.Common;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
 
@@ -18,42 +17,43 @@ internal static class Properties
         var (doodad, unit) = (thing as DoodadData, thing as UnitData);
         var picked = kind is ThingKind.Unit or ThingKind.Item && PlacedThings.RandomName(id) != null;
         return new ThingProperties(
-            number,
-            kind,
-            id,
-            state.LooksIn(Files.Game.GraphicsMode.Sd).Find(kind.ObjectKind(), id)?.Name ?? PlacedThings.RandomName(id) ?? id,
-            types.ScriptNameOf(thing),
-            thing.Position.X,
-            thing.Position.Y,
-            thing.Position.Z,
-            Arrangements.Turned(thing.Rotation) / ThingEdits.Degree,
-            thing.Scale.X,
-            thing.Scale.Y,
-            thing.Scale.Z,
-            thing.Variation,
-            types.VariationsOf(kind, id),
-            thing.SkinId == 0 ? id : thing.SkinId.ToRawcode(),
-            thing.IsFixed(),
-            doodad?.Life ?? 100,
-            kind is ThingKind.Unit or ThingKind.StartLocation ? UnitOwner.Of(unit!) : -1,
-            Own(unit?.HP),
-            Own(unit?.MP),
-            unit?.GoldAmount ?? 0,
-            unit?.TargetAcquisition ?? -1,
-            unit?.HeroLevel ?? 0,
-            unit?.HeroStrength ?? 0,
-            unit?.HeroAgility ?? 0,
-            unit?.HeroIntelligence ?? 0,
-            unit?.CustomPlayerColorId ?? -1,
-            unit?.WaygateDestinationRegionId ?? -1,
-            [.. (unit?.InventoryData ?? []).Select(held => new HeldItem(held.Slot, held.ItemId.ToRawcode()))],
+            Number: number,
+            Kind: kind,
+            TypeId: id,
+            Name: state.LooksIn(Files.Game.GraphicsMode.Sd).Find(kind.ObjectKind(), id)?.Name ?? PlacedThings.RandomName(id) ?? id,
+            Ref: types.ScriptNameOf(thing),
+            X: thing.Position.X,
+            Y: thing.Position.Y,
+            Z: thing.Position.Z,
+            Facing: Arrangements.Turned(thing.Rotation) / ThingEdits.Degree,
+            ScaleX: thing.Scale.X,
+            ScaleY: thing.Scale.Y,
+            ScaleZ: thing.Scale.Z,
+            Variation: thing.Variation,
+            Variations: types.VariationsOf(kind, id),
+            Skin: thing.SkinId == 0 ? id : thing.SkinId.ToRawcode(),
+            FixedHeight: thing.IsFixed(),
+            Life: doodad?.Life ?? 100,
+            Owner: kind is ThingKind.Unit or ThingKind.StartLocation ? UnitOwner.Of(unit!) : -1,
+            Health: Own(unit?.HP),
+            Mana: Own(unit?.MP),
+            Gold: unit?.GoldAmount ?? 0,
+            Acquisition: unit?.TargetAcquisition ?? -1,
+            Level: unit?.HeroLevel ?? 0,
+            Strength: unit?.HeroStrength ?? 0,
+            Agility: unit?.HeroAgility ?? 0,
+            Intelligence: unit?.HeroIntelligence ?? 0,
+            Color: unit?.CustomPlayerColorId ?? -1,
+            Waygate: unit?.WaygateDestinationRegionId ?? -1,
+            Items: [.. (unit?.InventoryData ?? []).Select(held => new HeldItem(held.Slot, held.ItemId.ToRawcode()))],
+            Abilities:
             [
                 .. (unit?.AbilityData ?? [])
                     .Select(held => new HeldAbility(held.AbilityId.ToRawcode(), held.IsAutocastActive, held.HeroAbilityLevel)),
             ],
-            thing.MapItemTableId,
-            Chances.Of(thing.ItemTableSets),
-            picked ? Chances.Of(unit!.RandomData) : null);
+            DropTable: thing.MapItemTableId,
+            Drops: Chances.Of(thing.ItemTableSets),
+            Random: picked ? Chances.Of(unit!.RandomData) : null);
     }
 
     /// <summary>Gives things other properties.</summary>
@@ -209,11 +209,14 @@ internal static class Properties
             unit.RandomData = Chances.DataOf(random);
         }
 
-        if (kind == ThingKind.Item)
+        if (kind == ThingKind.Unit)
         {
-            return;
+            Set(unit, values, types);
         }
+    }
 
+    private static void Set(UnitData unit, ThingValues values, ThingTypes types)
+    {
         unit.HP = values.Health is { } health ? Own(health) : unit.HP;
         unit.MP = values.Mana is { } mana ? Own(mana) : unit.MP;
         unit.GoldAmount = Math.Max(values.Gold ?? unit.GoldAmount, 0);

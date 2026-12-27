@@ -1,3 +1,4 @@
+using MoonwellEditor.MapScript;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
 
@@ -15,23 +16,17 @@ public sealed record MapRect(float Left, float Bottom, float Right, float Top);
 /// <param name="Camera">Where the camera's target keeps to.</param>
 public sealed record MapBounds(MapRect Playable, MapRect Camera)
 {
-    private const float TileSize = 128f;
-
     /// <summary>The bounds of a map; null without its info.</summary>
     internal static MapBounds? Of(MapEnvironment terrain, MapInfo? info)
     {
-        if (info?.CameraBoundsComplements is not { } margins)
+        if (info == null || PlayableArea.Of(terrain, info) is not { } area)
         {
             return null;
         }
 
         var camera = info.CameraBounds;
         return new MapBounds(
-            new MapRect(
-                terrain.Left + (margins.Left * TileSize),
-                terrain.Bottom + (margins.Bottom * TileSize),
-                terrain.Right - (margins.Right * TileSize),
-                terrain.Top - (margins.Top * TileSize)),
+            new MapRect(area.Left, area.Bottom, area.Right, area.Top),
             new MapRect(camera.BottomLeft.X, camera.BottomLeft.Y, camera.TopRight.X, camera.TopRight.Y));
     }
 }
