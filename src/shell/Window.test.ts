@@ -450,7 +450,7 @@ describe("the areas", () => {
 
   it("are not offered where the page has none", async () => {
     const { shell } = await withMap({}, undefined, twoPages());
-    const offered = () => shell.offers().some(({ id }) => id === "toolsPanel");
+    const offered = () => shell.offers().some(({ id }) => id === "shelfPanel");
     expect(offered()).toBe(true);
     await fireEvent.click(button("Object Editor"));
     expect(offered()).toBe(false);

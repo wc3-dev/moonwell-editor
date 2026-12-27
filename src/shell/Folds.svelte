@@ -13,7 +13,7 @@ const { areas, console } = $derived(shell);
 
 const all: { area: AreaName; command: string; icon: Icon }[] = [
   { area: "contents", command: "contentsPanel", icon: PanelLeft },
-  { area: "shelf", command: "toolsPanel", icon: PanelBottom },
+  { area: "shelf", command: "shelfPanel", icon: PanelBottom },
   { area: "inspector", command: "inspectorPanel", icon: PanelRight },
 ];
 const folds = $derived(all.filter(({ area }) => page[area] !== undefined));

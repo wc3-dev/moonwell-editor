@@ -569,7 +569,7 @@
       "default": [],
       "description": "Show or hide Contents"
     },
-    "toolsPanel": {
+    "shelfPanel": {
       "type": "array",
       "items": {
         "type": "string"

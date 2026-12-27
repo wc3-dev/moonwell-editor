@@ -7,7 +7,7 @@ import { fieldOf, unitOf } from "../fields/testing.ts";
 import { entryOf } from "../lists/testing.ts";
 import { useFolder } from "../settings/testing.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
-import SidePanel from "./SidePanel.svelte";
+import ObjectSections from "./ObjectSections.svelte";
 
 /** In place of what draws models: which it was asked for. */
 const shown = vi.hoisted(() => [] as { path: string }[]);
@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 it("does not load the model anew when another field is edited", async () => {
-  const { rerender } = render(SidePanel, { editor: editor(), object: footman("420") });
+  const { rerender } = render(ObjectSections, { editor: editor(), object: footman("420") });
   await tick();
   await rerender({ object: footman("500") });
   expect(shown.map(({ path }) => path)).toEqual(["Footman.mdl"]);
@@ -72,7 +72,7 @@ it("does not load the model anew when another field is edited", async () => {
 });
 
 it("lists what the object uses, by name, and opens what is clicked", async () => {
-  render(SidePanel, { editor: editor(), object: footman("420") });
+  render(ObjectSections, { editor: editor(), object: footman("420") });
   const heading = section("Uses").getByRole("button", { name: /^Uses/ });
   expect([heading.textContent?.replace(/\s+/g, " ").trim(), heading.ariaExpanded]).toEqual([
     "Uses 1",
@@ -86,7 +86,7 @@ it("lists what the object uses, by name, and opens what is clicked", async () =>
 });
 
 it("says that it looks for what uses the object, then what does, or why it cannot", async () => {
-  const { rerender } = render(SidePanel, { editor: editor(), object: footman("420") });
+  const { rerender } = render(ObjectSections, { editor: editor(), object: footman("420") });
   await fireEvent.click(section("Used by").getByRole("button", { name: /^Used by/ }));
   expect(section("Used by").getByText("Looking…")).toBeTruthy();
   users = {

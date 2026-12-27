@@ -5,7 +5,7 @@ import type { EditorShell, Shown } from "./shell.svelte.ts";
 /** The commands that fold an area away and bring it back. They count where the page has that area. */
 export const folds: Readonly<Record<string, AreaName>> = {
   contentsPanel: "contents",
-  toolsPanel: "shelf",
+  shelfPanel: "shelf",
   inspectorPanel: "inspector",
 };
 

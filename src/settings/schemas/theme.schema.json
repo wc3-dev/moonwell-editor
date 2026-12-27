@@ -41,7 +41,7 @@
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "The gaps between panels, the title bar and the status bar. Left out: background.base, 22% toward black (light: 7%)."
+          "description": "The gaps between panels, the top bar and the status bar. Left out: background.base, 22% toward black (light: 7%)."
         },
         "background.raised": {
           "type": "string",

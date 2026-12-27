@@ -207,7 +207,7 @@ of two different pages can share a key, as one page shows at a time.
 | `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | `Ctrl+Shift+B`           |
 | `letterbox`        | Show or hide the bars of the game's cinematics over the map                      | `X`                      |
 | `contentsPanel`    | Show or hide Contents                                                            | none                     |
-| `toolsPanel`       | Show or hide the Shelf                                                           | `A`                      |
+| `shelfPanel`       | Show or hide the Shelf                                                           | `A`                      |
 | `inspectorPanel`   | Show or hide the Inspector                                                       | none                     |
 | `newTrigger`       | New trigger                                                                      | `Ctrl+T`                 |
 | `newCategory`      | New category                                                                     | `Ctrl+G`                 |
