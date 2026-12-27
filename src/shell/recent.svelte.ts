@@ -13,29 +13,46 @@ export const isSamePath = (one: string, other: string): boolean =>
 export class Recent {
   /** Null until they are known. */
   maps = $state.raw<readonly RecentMap[] | null>(null);
-  #asked = false;
+  // Counts what the core was asked: only its last answer is as things are now.
+  #asked = 0;
+  // Those opened since then, which its answer may not have.
+  #opened: RecentMap[] = [];
 
-  /** Asks the core for them, the first time. */
+  /** Asks the core for them, and which of them are there: a drive can come and go, as can a map. */
   async load(): Promise<void> {
-    if (this.#asked) return;
-    this.#asked = true;
-    try {
-      this.maps = await messages.recentMaps();
-    } catch {
-      this.maps = [];
-    }
+    await this.#take(messages.recentMaps().catch(() => this.maps ?? []));
+  }
+
+  /** Whether one is there now. */
+  async isThere({ path }: RecentMap): Promise<boolean> {
+    await this.load();
+    return this.maps?.some((map) => map.found && isSamePath(map.path, path)) === true;
   }
 
   /** A map was opened, which is the latest now. The core keeps that itself. */
   opened(info: MapInfo | undefined): void {
-    if (!info || !this.maps) return;
+    if (!info) return;
     const { path, archive } = info;
-    const others = this.maps.filter((map) => !isSamePath(map.path, path));
-    this.maps = [{ path, found: true, archive }, ...others.slice(0, most - 1)];
+    const map = { path, found: true, archive };
+    this.#opened.push(map);
+    if (this.maps) this.maps = withFirst(this.maps, map);
   }
 
   /** Takes one off. */
   async forget({ path }: RecentMap): Promise<void> {
-    this.maps = await messages.forgetMap({ path });
+    await this.#take(messages.forgetMap({ path }));
   }
+
+  async #take(answer: Promise<readonly RecentMap[]>): Promise<void> {
+    const asked = ++this.#asked;
+    this.#opened = [];
+    const maps = await answer;
+    if (asked === this.#asked) this.maps = this.#opened.reduce(withFirst, maps);
+  }
+}
+
+/** The list once a map was opened. */
+function withFirst(maps: readonly RecentMap[], map: RecentMap): readonly RecentMap[] {
+  const others = maps.filter(({ path }) => !isSamePath(path, map.path));
+  return [map, ...others.slice(0, most - 1)];
 }

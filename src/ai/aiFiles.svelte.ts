@@ -3,6 +3,7 @@ import {
   type AiRace,
   FromMap,
   type ImportUses,
+  inSystemDialog,
   isRefusal,
   part,
 } from "../bridge/index.ts";
@@ -31,7 +32,7 @@ export class AiFiles {
     return this.#opened;
   }
 
-  readonly open = (): Promise<boolean> => this.#opens(messages.open({}));
+  readonly open = (): Promise<boolean> => this.#opens(inSystemDialog(() => messages.open({})));
 
   /** Makes a new AI in the map. */
   readonly create = (race: AiRace): Promise<boolean> => this.#opens(messages.create({ race }));
@@ -76,7 +77,7 @@ export class AiFiles {
   readonly copy = async (): Promise<void> => {
     const { entry } = this.#editor;
     sendTyped();
-    if (entry) await this.#opens(messages.copy({ id: entry.id }));
+    if (entry) await this.#opens(inSystemDialog(() => messages.copy({ id: entry.id })));
   };
 
   /** Goes on with the AI that a message gives. True when there is one. */
@@ -141,7 +142,7 @@ export class AiFiles {
     sendTyped();
     if (!entry) return;
     await tried(this.#shell, async () => {
-      const path = await messages.exportScript({ id: entry.id });
+      const path = await inSystemDialog(() => messages.exportScript({ id: entry.id }));
       if (path !== null) this.#shell.say(t("ai.exported", { path }));
     });
   };

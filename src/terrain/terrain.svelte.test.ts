@@ -69,6 +69,22 @@ describe("the minimap of a map that is saved", () => {
     expect(kept()).toEqual([]);
   });
 
+  it("does not hold up a save for good when a file of the map never comes", async () => {
+    await open(old(true));
+    draws();
+    desk.core.read = () => new Promise(() => {});
+    void desk.changed({ scene: desk.editor.drawn.scene });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const goesOn = vi.fn();
+    void desk.editor.gameMinimap.freshen().then(goesOn);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(goesOn).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1100);
+    vi.useRealTimers();
+    expect(goesOn).toHaveBeenCalledOnce();
+    expect(kept()).toEqual([]);
+  });
+
   it("is made again when the map is edited while it is made", async () => {
     await open(old(true));
     const picture = draws();

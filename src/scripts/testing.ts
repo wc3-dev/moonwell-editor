@@ -7,7 +7,7 @@ import {
   type TriggerTree,
   type TriggerView,
 } from "../bridge/index.ts";
-import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
+import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import type { MapBeside, OpenMap, Place, Shell, View } from "../controls/index.ts";
 
 type Answer = ReturnType<typeof answered>;
@@ -73,6 +73,7 @@ export class FakeTriggers {
       get map() {
         return map.get("open") ?? null;
       },
+      opening: false,
       problems: [],
       warnings: [],
       facts: [],
@@ -96,15 +97,15 @@ export class FakeTriggers {
   /** Opens a map at a path: the same one once more reads it again. */
   open(path: string): void {
     this.#version++;
-    this.#map.set("open", { info: mapAt(path), state: this.#state });
+    this.#map.set("open", { id: idOf(path), info: mapAt(path), state: this.#state });
   }
 
   /** The triggers are others now, as after an edit or an undo. */
   change(tree: Partial<TriggerTree> = {}): void {
     this.#version++;
     this.tree = { ...this.tree, ...tree };
-    const { info } = this.#map.get("open") as OpenMap;
-    this.#map.set("open", { info, state: this.#state });
+    const open = this.#map.get("open") as OpenMap;
+    this.#map.set("open", { ...open, state: this.#state });
   }
 
   /** What the core was asked by a message, in order. */

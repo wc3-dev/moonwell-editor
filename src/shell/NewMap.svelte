@@ -8,6 +8,7 @@ import type { Snippet } from "svelte";
 import {
   address,
   errorText,
+  inSystemDialog,
   isRefusal,
   type NewTileset,
   type NewWater,
@@ -85,7 +86,8 @@ async function make(): Promise<void> {
   try {
     const args = { width, height, tileset: letter, tile, cliffLevel, water, randomHeights, lua };
     await shell.session.openMade(async () => {
-      const made = await messages.make({ ...args, path: path?.trim() ?? null });
+      const makes = () => messages.make({ ...args, path: path?.trim() ?? null });
+      const made = await (path === null ? inSystemDialog(makes) : makes());
       if (made !== null) close();
       return made;
     });

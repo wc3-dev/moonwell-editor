@@ -17,6 +17,16 @@ const { areas, console, page } = $derived(shell);
 const shows = (area: AreaName) => page?.[area] !== undefined && !areas.isFolded(area);
 const consoleShows = $derived(console?.open === true);
 
+// While another map opens the areas take no key and no click (`Session.opening`). What has the focus loses it to that, and gets it back.
+$effect(() => {
+  if (!shell.session.opening) return;
+  const before = document.activeElement;
+  return () => {
+    if (document.activeElement !== document.body || !before?.isConnected) return;
+    if (before instanceof HTMLElement) before.focus({ preventScroll: true });
+  };
+});
+
 // The stage has some room in every window. The areas beside it are as wide as they were made where there is room for it.
 const columns = $derived(
   [
@@ -38,7 +48,7 @@ const rows = $derived(
 );
 </script>
 
-<main class="grid min-h-0 min-w-0" style:grid-template-columns={columns} style:grid-template-rows="minmax(0, 1fr)">
+<main class="grid min-h-0 min-w-0" inert={shell.session.opening} style:grid-template-columns={columns} style:grid-template-rows="minmax(0, 1fr)">
   {#if page?.contents && shows("contents")}
     <div class="relative grid min-h-0 min-w-0" data-area="contents">
       {#key page}<SubjectView view={page.contents} />{/key}

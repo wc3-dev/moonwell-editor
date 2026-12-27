@@ -2,7 +2,12 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LightQuality, LightsView, LightView } from "../../bridge/index.ts";
+import {
+  type LightQuality,
+  type LightsView,
+  type LightView,
+  systemDialogOpen,
+} from "../../bridge/index.ts";
 import { answered, refused } from "../../bridge/testing.ts";
 import { commandsOf } from "../commands.ts";
 import { areas, type Desk, type Given, openTerrain, showAreas } from "../desk.svelte.testing.ts";
@@ -348,6 +353,7 @@ describe("a light from elsewhere", () => {
     const shelf = areas.shelf();
     await fireEvent.click(shelf.getByRole("button", { name: "Copy to units" }));
     await fireEvent.click(shelf.getByRole("button", { name: "Import…" }));
+    await waitFor(() => expect(systemDialogOpen()).toBe(false));
     await fireEvent.click(shelf.getByRole("button", { name: "Export…" }));
     await waitFor(() => expect(desk.said).toEqual(["The light is in C:\\Lights\\Red.mdl."]));
     void desk.editor.light.start("C");

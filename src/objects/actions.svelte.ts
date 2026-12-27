@@ -63,12 +63,12 @@ type Dialog = {
 /** What the user does with whole objects: making, copying, renaming, resetting and deleting them. */
 export class ObjectActions {
   // The dialog that is open, in the map it was opened in.
-  #dialog = $state.raw<Dialog & { map: string }>({ map: "" });
+  #dialog = $state.raw<Dialog & { map: number }>({ map: 0 });
   /** The id of the object renamed in the tree; null for none. */
   renaming = $state.raw<string | null>(null);
 
   // Ids repeat from map to map, so a copy is pasted only in the map it is of.
-  #copied = $state.raw<(Named & { map: string }) | null>(null);
+  #copied = $state.raw<(Named & { map: number }) | null>(null);
   /** Whether the object copied was in its list since. */
   #seen = false;
 
@@ -84,21 +84,21 @@ export class ObjectActions {
 
   /** The dialog that is open. Another map has none. */
   get dialog(): Dialog {
-    return this.#dialog.map === this.#shell.map?.info.path ? this.#dialog : {};
+    return this.#dialog.map === this.#shell.map?.id ? this.#dialog : {};
   }
 
   #ask(dialog: Dialog): void {
-    this.#dialog = { ...dialog, map: this.#shell.map?.info.path ?? "" };
+    this.#dialog = { ...dialog, map: this.#shell.map?.id ?? 0 };
   }
 
   readonly closeDialog = (): void => {
-    this.#dialog = { map: "" };
+    this.#dialog = { map: 0 };
   };
 
   /** The object copied, which a paste makes a new one of. There is no cut: a paste never takes away what was copied. */
   get copied(): Named | null {
     const { map } = this.#shell;
-    return map && this.#copied?.map === map.info.path ? this.#copied : null;
+    return map && this.#copied?.map === map.id ? this.#copied : null;
   }
 
   #say(text: string, notice?: Notice): void {
@@ -192,7 +192,7 @@ export class ObjectActions {
   copy(kind: Kind, id: string): void {
     const { map } = this.#shell;
     if (!map) return;
-    this.#copied = { ...this.#named(kind, id), map: map.info.path };
+    this.#copied = { ...this.#named(kind, id), map: map.id };
     this.#seen = false;
     const { name } = this.#copied;
     const key = this.#shell.keyOf("paste");

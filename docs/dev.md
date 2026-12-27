@@ -36,7 +36,9 @@ The modules of the pages are laid out alike, as far as each has these parts:
 - **`index.ts`** puts the `Subject` together and nothing else.
 - **`editor.svelte.ts`** has the page without its markup. What it does is in parts of one thing each, which are made with the
   editor and stand in a property of it: `editor.items`, `editor.functions`.
-- **`here.svelte.ts`** has what the page keeps of the map that is open, such as what is chosen. Another map gets a new one.
+- **`here.svelte.ts`** has what the page keeps of the map that is open, such as what is chosen. Another map gets a new one. It
+  goes by the map's number (`OpenMap.id`), which stays when the map is read again or saved as another one. What goes by numbers that
+  the core counts anew then, such as those of placed things and of sounds, is let go when `OpenMap.info` is another object.
 - **`commands.ts`** lists the commands, and **`menus.ts`** what a right click offers.
 
 What two pages need is in `controls`: the question whether to go on (`Confirm`), the box for a path where the core has no window
@@ -61,6 +63,13 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **What the mouse does on a stage** is in the list of hotkeys too (`Subject.gestures`).
 - **The menus are made of the commands** (`Command.menu`). A test fails on a command that is in none, but for those that only set
   the tool in hand. What changes the whole map counts on every page (`Subject.everywhere`).
+- **While another map opens** (`Shell.opening`), the core does what it is asked with that one, though the old one shows still. So the
+  areas and the pages' dialogs take no key and no click then, and no command of a page can run (`EditorShell.canRun`). What was typed
+  goes before.
+- **A dialog of the system's** takes a moment to come, and the core does nothing else to the map before it is closed. A message that
+  opens one is sent in `inSystemDialog`, so that no second one waits behind it.
+- **Undo is a box's own** only while typing there is the last thing the user did (`boxHasIt: "typed"`, `shell/lastTyped.ts`): the
+  browser has one list of what was typed for the whole page, and loses what the page writes into a box.
 - **What there is to say of the map** as a whole, such as its size, is in `Shell.facts`: what its files say, and what the subjects
   know (`Subject.facts`). The terrain page shows it while nothing is chosen.
 - **What one subject needs of another** it asks the shell for. `Shell.mapBeside` is the map, to show beside the page's own
@@ -93,7 +102,7 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **The console** (`Console`) has the shelf's place while it is open, on every page and while no map is open. It stays on the page
   while it is hidden, as shells run in it, and has its setting among the general ones.
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).
-  When the user closes it, the page has to answer at once, and says when it may close. In a browser there is no window.
+  When the user closes it, the page has to answer at once, and says when it may close: after a save that runs, if that went well. In a browser there is no window.
 
 ## The areas
 
@@ -496,7 +505,7 @@ terminal. A shell is run by the core, and has a screen, which is xterm.js's and 
 
 ## What is typed
 
-A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). A save, opening
+A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). A save, an undo, opening
 another map, going to another page, a press on the map and choosing another thing call `sendTyped` first, so nothing typed is
 lost, or goes to what is chosen next. The arrows beside a number leave the focus where it is, so a `NumberBox` that they changed
 sends once anything else is pressed. An editor of code registers itself with `typedText`, which also sends when it is left, and

@@ -2,6 +2,7 @@ import {
   type ChosenFile,
   errorText,
   importRules,
+  inSystemDialog,
   isRefusal,
   type LeftImport,
   part,
@@ -65,12 +66,14 @@ export class Importing {
 
   /** What the user chooses on the computer, or what is at the path they typed; none when they gave up. */
   async #look({ folder, into, extensions }: Wanted, path: string | null): Promise<ChosenFile[]> {
-    const found = await messages.choose({
-      folder,
-      into,
-      paths: path === null ? null : [path],
-      ...(extensions ? { extensions: [...extensions] } : {}),
-    });
+    const choose = () =>
+      messages.choose({
+        folder,
+        into,
+        paths: path === null ? null : [path],
+        ...(extensions ? { extensions: [...extensions] } : {}),
+      });
+    const found = await (path === null ? inSystemDialog(choose) : choose());
     if (found?.length === 0) {
       const kinds = extensions?.join(", ");
       this.#shell.say(kinds ? t("imports.onlyKinds", { kinds }) : t("imports.nothingFound"), {

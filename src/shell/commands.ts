@@ -54,9 +54,8 @@ function pageCommands(shell: EditorShell): Command[] {
 /** The shell's own commands: the open map's, the way back, and the dialogs. */
 export function ownCommands(shell: EditorShell): Command[] {
   const { session, history } = shell;
-  const mapOpen = () => session.map !== null;
   // While another map opens, the core would take these for that one.
-  const mapStays = () => mapOpen() && !session.opening;
+  const mapStays = () => session.map !== null && !session.opening;
   const canOpen = () => shell.canOpen;
   const shows = (dialog: Shown) => () => {
     shell.dialog = dialog;
@@ -83,8 +82,8 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "edit.1",
       name: t("command.undo"),
       keys: ["Ctrl+Z"],
-      ready: mapOpen,
-      boxHasIt: true,
+      ready: mapStays,
+      boxHasIt: "typed",
       run: session.undo,
     },
     {
@@ -92,8 +91,8 @@ export function ownCommands(shell: EditorShell): Command[] {
       menu: "edit.1",
       name: t("command.redo"),
       keys: ["Ctrl+Y", "Ctrl+Shift+Z"],
-      ready: mapOpen,
-      boxHasIt: true,
+      ready: mapStays,
+      boxHasIt: "typed",
       run: session.redo,
     },
     {
