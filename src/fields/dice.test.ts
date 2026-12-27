@@ -80,12 +80,20 @@ describe("a total made to roll a range", () => {
     expect(values(rolling(total("1", "0", "0"), 4, 9))).toEqual([3, 1, 6]);
   });
 
+  it("stays within World Editor's limits, whose least base is 0", () => {
+    expect(values(rolling(total("11", "1", "2"), 0, 0))).toEqual([0, 0, 0]);
+    expect(values(rolling(total("11", "8", "3"), 5, 5))).toEqual([5, 0, 0]);
+    expect(values(rolling(total("20", "2", "6"), 1, 5))).toEqual([0, 1, 5]);
+  });
+
   it("always rolls it", () => {
     for (const [min, max, dice] of [
       [1, 100, 3],
       [12, 13, 1],
       [-4, 8, 5],
       [50, 50, 0],
+      [0, 0, 1],
+      [2, 9, 6],
     ] as const) {
       expect(rangeOf(rolling(total("1", String(dice), "7"), min, max))).toEqual({ min, max });
     }

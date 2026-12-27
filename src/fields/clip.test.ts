@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FieldView } from "../bridge/index.ts";
 import { fits, pasted } from "./clip.ts";
 import { type Total, totalsOf } from "./dice.ts";
-import { fieldOf } from "./testing.ts";
+import { choicesOf, fieldOf } from "./testing.ts";
 
 const field = (id: string, type: FieldView["type"], more: Partial<FieldView> = {}) =>
   fieldOf({ id, type, ...more });
@@ -62,6 +62,35 @@ describe("a copied value", () => {
 
   it("is the value a field gets", () => {
     expect(pasted(armor, life)).toEqual([{ field: life, value: "2" }]);
+  });
+
+  it("is the 0 or False it shows where the data leave it out", () => {
+    const mana = field("umpm", "int", { value: "" });
+    const regeneration = field("umpr", "float", { value: "" });
+    expect([fits(mana, life), fits(regeneration, life)]).toEqual([true, true]);
+    expect(pasted(regeneration, cooldown)).toEqual([{ field: cooldown, value: "0" }]);
+    expect(pasted(field("ubdg", "bool", { value: "" }), hostile)).toEqual([
+      { field: hostile, value: "0" },
+    ]);
+    // A text and a list of objects can be empty.
+    expect(pasted(autocast, abilities)).toEqual([{ field: abilities, value: "" }]);
+  });
+
+  it("is no choice where the data leave that out, which goes only where it is the standard", () => {
+    const list = choicesOf({ normal: "Normal" });
+    const none = { ...attack, value: "" };
+    const other = { ...attack, base: "" };
+    expect(fits(none, attack, list)).toBe(false);
+    expect(fits(none, other, list)).toBe(true);
+    expect(pasted(none, other, list)).toEqual([{ field: other, value: null }]);
+  });
+
+  it("of flags is without any where the data leave it out", () => {
+    const flags = (store: "int" | "string") => choicesOf({ "1": "Air" }, { flags: true, store });
+    const none = { ...attack, value: "" };
+    expect(fits(none, attack, flags("int"))).toBe(true);
+    expect(pasted(none, attack, flags("int"))).toEqual([{ field: attack, value: "0" }]);
+    expect(pasted(none, attack, flags("string"))).toEqual([{ field: attack, value: "" }]);
   });
 });
 
