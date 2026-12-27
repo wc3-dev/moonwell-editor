@@ -73,11 +73,14 @@ public enum GroundTool
 /// <summary>A brush's outline.</summary>
 public enum BrushShape
 {
-    /// <summary>A round brush.</summary>
+    /// <summary>A round brush, whose corners are those in a true circle.</summary>
     Circle,
 
     /// <summary>A square brush.</summary>
     Square,
+
+    /// <summary>World Editor's round brush, which has half a tile less all around, and a corner alone at each of its four ends.</summary>
+    WorldEditorCircle,
 }
 
 /// <summary>A ground brush.</summary>

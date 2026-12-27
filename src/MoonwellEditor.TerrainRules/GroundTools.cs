@@ -3,10 +3,11 @@ using War3Net.Build.Environment;
 namespace MoonwellEditor.TerrainRules;
 
 /// <summary>
-/// What the ground brushes do, as World Editor's do (measured in 3.0.1, 2026-12-26). A round brush covers the corners at most
-/// size − 1 from the one nearest the mouse, a square one those at most as many columns and rows from it. The cliff and water tools
-/// set a cliff level, and the corners around follow so that no tile spans more than two levels, the most the cliff models cover
-/// (their letters go to C).
+/// What the ground brushes do, as World Editor's do (measured in 3.0.1, 2026-12-26). Its round brush covers the corners at most
+/// size − 1 from the one nearest the mouse, a square one those at most as many columns and rows from it. The editor's own round brush
+/// is a circle out to the middle between two corners, size − 0.5 (mdlsvensson, 2026-12-27). The cliff and water tools set a cliff
+/// level, and the corners around follow so that no tile spans more than two levels, the most the cliff models cover (their letters go
+/// to C).
 /// </summary>
 public static class GroundTools
 {
@@ -72,12 +73,15 @@ public static class GroundTools
 
     /// <summary>
     /// The corners a brush covers at a point of the map, each with how much of a raise it gets: 1 in the middle, falling to 0 at
-    /// size − 1 from it, so that a square brush raises no more than a round one.
+    /// size − 1 from it, so that World Editor's square brush raises no more than its round one. In a true circle it falls to 0 one
+    /// corner further out, as every corner in it is to be raised.
     /// </summary>
     public static IEnumerable<(int Column, int Row, float Weight)> Covered(
         MapEnvironment terrain, float x, float y, Brush brush)
     {
-        var reach = Math.Clamp(brush.Size, 1, LargestBrush) - 1;
+        var size = Math.Clamp(brush.Size, 1, LargestBrush);
+        var reach = size - 1;
+        var (farthest, none) = brush.Shape == BrushShape.Circle ? (size - 0.5f, size) : (reach, Math.Max(reach, 1));
         var (middleColumn, middleRow) = Middle(terrain, x, y);
         for (var row = middleRow - reach; row <= middleRow + reach; row++)
         {
@@ -89,8 +93,8 @@ public static class GroundTools
                 }
 
                 var distance = float.Hypot(column - middleColumn, row - middleRow);
-                var weight = distance <= reach ? MathF.Cos(MathF.PI / 2f * distance / Math.Max(reach, 1)) : 0;
-                if (brush.Shape == BrushShape.Square || distance <= reach)
+                var weight = distance <= farthest ? MathF.Cos(MathF.PI / 2f * distance / none) : 0;
+                if (brush.Shape == BrushShape.Square || distance <= farthest)
                 {
                     yield return (column, row, weight);
                 }
