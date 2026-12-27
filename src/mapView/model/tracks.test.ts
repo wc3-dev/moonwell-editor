@@ -3,6 +3,7 @@ import {
   changes,
   globalOf,
   type Moment,
+  mostOf,
   numberAt,
   type Track,
   valueAt,
@@ -80,6 +81,26 @@ describe("valueAt", () => {
     const [, , z = 0, w = 0] = valueAt(track, during(150)) ?? [];
     expect(2 * Math.atan2(z, w)).toBeCloseTo(Math.PI / 4, 5);
   });
+
+  it("takes no notice of a turn's tangents that are nothing", () => {
+    const half = Math.SQRT1_2;
+    const none = [0, 0, 0, 0];
+    const quarter = [0, 0, half, half];
+    const turned = (LineType: number, from: object, to: object) => {
+      const key = (Frame: number, more: object) => ({ Frame, Vector: quarter, ...more });
+      const [, , z = 0, w = 0] =
+        valueAt({ LineType, Keys: [key(100, from), key(200, to)] }, during(150)) ?? [];
+      return [Math.hypot(z, w), (Math.atan2(z, w) * 360) / Math.PI];
+    };
+    const still = [expect.closeTo(1, 5), expect.closeTo(90, 3)];
+    for (const line of [2, 3]) {
+      expect(turned(line, { OutTan: none }, { InTan: none })).toEqual(still);
+      // Of two of which one is nothing the other counts, and a longer one is no larger.
+      const [size, angle] = turned(line, { OutTan: [0, 0, 0, 5] }, { InTan: none });
+      expect(size).toBeCloseTo(1, 5);
+      expect(angle).toBeCloseTo(67.5, 3);
+    }
+  });
 });
 
 describe("numberAt and vectorAt", () => {
@@ -89,6 +110,21 @@ describe("numberAt and vectorAt", () => {
     expect(numberAt(keyed(1, [100, 0], [200, 1]), during(150), 1)).toBeCloseTo(0.5, 6);
     expect(vectorAt(new Float32Array([1, 0.5, 0]), during(150), [1, 1, 1])).toEqual([1, 0.5, 0]);
     expect(vectorAt(undefined, during(150), [1, 1, 1])).toEqual([1, 1, 1]);
+  });
+});
+
+describe("mostOf", () => {
+  it("is the most of the keys of its sequence, and of what bends a curve", () => {
+    expect(mostOf(0.25, during(150), 1)).toBe(0.25);
+    expect(mostOf(undefined, during(150), 1)).toBe(1);
+    expect(mostOf(keyed(1, [0, 9], [110, 0], [150, 3], [190, 1], [300, 9]), during(150), 1)).toBe(
+      3,
+    );
+    const held = { ...during(200), held: true };
+    expect(mostOf(keyed(1, [100, 3], [200, 1]), held, 1)).toBe(1);
+    const bent = keyed(3, [100, 0], [200, 0.5]);
+    const Keys = bent.Keys.map((key) => ({ ...key, OutTan: [2] }));
+    expect(mostOf({ ...bent, Keys }, during(150), 1)).toBe(2);
   });
 });
 

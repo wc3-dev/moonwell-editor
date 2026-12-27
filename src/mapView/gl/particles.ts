@@ -74,6 +74,7 @@ uniform vec3 sizes;
 uniform vec3 pages[4];
 uniform vec2 grid;
 uniform bool upright;
+uniform float rise; // how high over the emitter those that go up however it turns start
 uniform bool effect; // whether it stands for one of Reforged's or Definitive Edition's
 uniform float over;
 uniform bool beneath;
@@ -173,6 +174,7 @@ void main() {
   if (upright) {
     float grown = length(whole[0].xyz);
     whole = mat4(vec4(grown, 0.0, 0.0, 0.0), vec4(0.0, grown, 0.0, 0.0), vec4(0.0, 0.0, grown, 0.0), whole[3]);
+    whole[3].z += rise * grown;
   }
   vec3 pull = follows ? mat3(whole) * vec3(0.0, 0.0, more.y) : vec3(0.0, 0.0, more.y * length(whole[2].xyz));
   vec3 velocity = mat3(whole) * way * speed;
@@ -318,6 +320,7 @@ const particleUniforms = [
   "grid",
   "effect",
   "upright",
+  "rise",
   "over",
   "beneath",
   "blend",
@@ -401,6 +404,7 @@ export class ParticlePass {
     gl.uniform2fv(uniforms.grid, emitter.grid);
     gl.uniform1i(uniforms.effect, effect ? 1 : 0);
     gl.uniform1i(uniforms.upright, effect?.upright ? 1 : 0);
+    gl.uniform1f(uniforms.rise, effect?.rise ?? 0);
     gl.uniform1f(uniforms.over, effect?.over ?? 0);
     gl.uniform1i(uniforms.beneath, effect?.beneath ? 1 : 0);
     gl.uniform1i(uniforms.blend, emitter.blend);

@@ -69,7 +69,7 @@ describe("layersOf", () => {
       [[newer], 1],
       [older, 0],
     ] as const) {
-      const read = layersOf(layers, textures);
+      const read = layersOf(layers, textures, "Shader_HD_DefaultUnit");
       expect(read).toHaveLength(1);
       expect(read[0]).toMatchObject({
         texture: { name: "Troll_diffuse.dds" },
@@ -82,6 +82,12 @@ describe("layersOf", () => {
         },
       });
     }
+  });
+
+  it("keeps the six layers of a Classic material", () => {
+    const six = [0, 1, 2, 3, 4, 0].map((id) => ({ FilterMode: 0, TextureID: id }));
+    expect(layersOf(six, textures)).toHaveLength(6);
+    expect(layersOf(six, textures, "Shader_SD_FixedFunction")).toHaveLength(6);
   });
 
   it("knows an HD layer with its shade baked in by a bit of its shading", () => {

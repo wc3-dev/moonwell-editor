@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Loop } from "./animation.ts";
-import { birthsOf, emittersOf, type ParsedEmitter } from "./emitters.ts";
+import { birthsOf, emittedReach, emittersOf, type ParsedEmitter } from "./emitters.ts";
 import { blends } from "./layers.ts";
 import type { Moment, Track } from "./tracks.ts";
 
@@ -76,6 +76,37 @@ describe("birthsOf", () => {
       8,
     );
   });
+
+  it("gives a burst each time its stand comes round", () => {
+    const squirt = emitter({ Squirt: true, EmissionRate: keyed([1500, 20]) });
+    expect(birthsOf(squirt, loop, 2).births).toHaveLength(20);
+    const { births } = birthsOf(squirt, { ...loop, length: 6000 }, 6);
+    expect(births).toHaveLength(60);
+    expect([births[0], births[20], births[40]]).toEqual(
+      [0.5, 2.5, 4.5].map((at) => expect.closeTo(at, 1)),
+    );
+  });
+
+  it("has a round for each particle's whole life, however many there would be at once", () => {
+    const { births, round } = birthsOf(emitter({ EmissionRate: 1000, LifeSpan: 3 }), loop, 2);
+    expect(births).toHaveLength(1024);
+    expect(round).toBeCloseTo(3);
+  });
+
+  it("gives less all through its round where that would have too many", () => {
+    const long = { from: 0, to: 15000, hold: null, globals: [], length: 15000 };
+    const smoke = birthsOf(emitter({ EmissionRate: keyed([0, 100], [7000, 120]) }), long, 15);
+    expect(smoke.round).toBe(15);
+    expect(smoke.births.length).toBeLessThanOrEqual(1024);
+    const gaps = Array.from(smoke.births.slice(1), (at, i) => at - (smoke.births[i] ?? 0));
+    expect(Math.max(...gaps)).toBeLessThan(0.03);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+    expect(smoke.births.at(-1)).toBeGreaterThan(14.9);
+    // Neither one that lives for days nor one of any rate takes long.
+    const lasting = { EmissionRate: keyed([1000, 0], [2000, 1e9]), LifeSpan: 1e6 };
+    expect(birthsOf(emitter(lasting), loop, 2).births).toHaveLength(1024);
+    expect(birthsOf(emitter({ ...lasting, Squirt: true }), loop, 2).births).toHaveLength(1024);
+  });
 });
 
 describe("emittersOf", () => {
@@ -133,14 +164,42 @@ describe("emittersOf", () => {
   });
 
   it("keeps where it stands and what it gives, its latitude in radians", () => {
-    const { looks, found } = read();
+    const { looks } = read();
     const look =
       looks[0]?.at({ from: 1000, to: 3000, at: 1000, held: false, globals: [], time: 0 }) ?? [];
     expect(look).toHaveLength(20);
     expect(look.slice(0, 12)).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 50]);
     expect(look.slice(12, 18)).toEqual([6, 8, 100, Math.PI / 2, 0.5, 8]);
-    // 50 up, 5 aside, 150 at the fastest, 4 down by its gravity and its size.
-    expect(found[0]?.reach).toBeCloseTo(50 + 5 + 150 + 4 + 30, 5);
+  });
+
+  describe("emittedReach", () => {
+    const [plain] = emittersOf(model(emitter()), loop, 2, () => 1);
+    if (!plain) throw new Error("no emitter");
+    /** Its look at a moment, after another's of one texel. */
+    const row = ({ scale = 1, x = 0, speed = 100 } = {}) => [
+      ...[9, 9, 9, 9],
+      ...[scale, 0, 0, x, 0, scale, 0, 0, 0, 0, scale, 50],
+      ...[6, 8, speed, 0, 0.5, 8, 0, 0],
+    ];
+    const reach = (change: Partial<typeof plain>, ...rows: number[][]) =>
+      emittedReach({ ...plain, ...change }, { values: Float32Array.from(rows.flat()), looks: 6 });
+
+    it("is as far as a particle gets, and its size", () => {
+      // 50 up, 5 aside, 150 at the fastest, 4 down by its gravity and its size.
+      expect(reach({}, row())).toBeCloseTo(50 + 5 + 150 + 4 + 30, 5);
+    });
+
+    it("counts the bone and the speed at the moment that takes it farthest", () => {
+      expect(reach({}, row(), row({ scale: 5 }))).toBeCloseTo(50 + 5 * 189, 3);
+      expect(reach({}, row(), row({ x: 2000 }), row())).toBeGreaterThan(2189);
+      expect(reach({}, row({ speed: 0 }), row({ speed: 400 }))).toBeCloseTo(50 + 5 + 600 + 34, 3);
+    });
+
+    it("counts a trail that lies behind where it starts, and how high over its place an effect does", () => {
+      expect(reach({ tail: true, tailLength: 3 }, row())).toBeCloseTo(50 + 5 + 450 + 34, 3);
+      const effect = { team: false, upright: true, rise: 70, over: 0, beneath: false };
+      expect(reach({ effect }, row({ scale: 2 }))).toBeCloseTo(50 + 2 * (189 + 70), 3);
+    });
   });
 
   it("goes by its model's loop only where what it gives changes with that", () => {
