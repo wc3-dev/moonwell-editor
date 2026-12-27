@@ -21,6 +21,12 @@ public sealed record SettingsFiles(
 public sealed record ThemeText(string File, string Text);
 
 /// <summary>A file that was saved or deleted, by the editor or another program.</summary>
-/// <param name="File">Its place in the folder: <c>settings.json</c>, <c>hotkeys.json</c> or <c>themes/name.json</c>.</param>
-/// <param name="Text">Its text now; null when it was deleted.</param>
-public sealed record SettingsChange(string File, string? Text);
+/// <param name="File">
+/// Its place in the folder: <c>settings.json</c>, <c>hotkeys.json</c> or <c>themes/name.json</c>. <c>state.json</c> is told of only when
+/// it could not be read at the start, once it can be.
+/// </param>
+/// <param name="Text">Its text now; null when it was deleted or is unreadable.</param>
+/// <param name="Unreadable">
+/// Whether it is there but another program holds it, so that it cannot be read. It is told of again once it can be.
+/// </param>
+public sealed record SettingsChange(string File, string? Text, bool Unreadable = false);

@@ -52,6 +52,9 @@ A command runs on a background thread, never on the window's. The commands of th
 in the order they came; each other subject has a line of its own (`Subject.TouchesMap`). So the code of a subject needs no
 locks, and the page no queue.
 
+Only what looks at something that can take long to answer, such as a server that is off, is in no line (`Command.Beside`): nothing waits
+for it, nor does the window when it closes. It changes nothing, and any other command can run at the same time.
+
 ## The settings
 
 `SettingsFolder` is the user's `.moonwell` folder: `settings.json`, `hotkeys.json`, `state.json`, the user's `themes\` and the
@@ -61,9 +64,14 @@ locks, and the page no queue.
   and order stay, and what a setting means is written once, on the page. The core only looks up the few keys it needs before
   there is a page, or without one (`SettingsRules`).
 - **People and other editors change the files too.** Every change on disk is told (`settings.changed`), the page's own writes
-  included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it.
+  included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it. It is tried
+  again until it can be, and told then: no event comes when another program lets go of it.
+- **A folder that is deleted and made again is watched again** (`FolderWatch`), and all its files are told.
 - **`state.json` is the editor's own** (`EditorState`). The page keeps one value of it at a time (`settings.keep`). The core reads the file
-  again before each change, so two editors keep each other's values.
+  again before each change, so two editors keep each other's values. Of a value that has much in it the page sends only what
+  changed: the keys to it (`within`), or the item that comes into a list or goes (`settings.keepInList`).
+- **A recent map can be on a server that is off,** and Windows takes many seconds to say so. `MapFinder` looks for all of them at once,
+  and takes one that is not found within a second for gone.
 
 The folder's formats are public: keys are added, never renamed or taken away.
 

@@ -6,8 +6,9 @@ export type Bridge = {
   settings: {
     commands: {
       files: { args: Record<string, never>; answer: SettingsFiles };
-      forgetMap: { args: ForgetMapArgs; answer: RecentMap[] };
+      forgetMap: { args: ForgetMapArgs; answer: null };
       keep: { args: KeepArgs; answer: null };
+      keepInList: { args: KeepInListArgs; answer: null };
       recentMaps: { args: Record<string, never>; answer: RecentMap[] };
       show: { args: ShowArgs; answer: null };
       write: { args: WriteArgs; answer: null };
@@ -2044,6 +2045,20 @@ export type KeepArgs = {
   key: string;
   /** Its new value. */
   value: unknown;
+  /** The keys to a value within that one, which is the one to change then; null for none. What else is there stays as it is in the file, where another editor may have changed it. */
+  within?: string[] | null;
+};
+
+/** What `settings.keepInList` takes, to change one item of a list of texts and leave the others as the file has them. */
+export type KeepInListArgs = {
+  /** The key in `state.json`. */
+  key: string;
+  /** The keys to a list within that value; null when the value is the list. */
+  within?: string[] | null;
+  /** The text to take out; null for none. */
+  remove?: string | null;
+  /** The text to put in its place, or at the end when none is taken out, unless the list has it; null for none. */
+  add?: string | null;
 };
 
 export type Kind = "unit" | "item" | "destructable" | "doodad" | "ability" | "buff" | "upgrade";
@@ -2899,7 +2914,7 @@ export type ReadyValue = {
 export type RecentMap = {
   /** The map folder's or the archive file's path. */
   path: string;
-  /** Whether it is still there. */
+  /** Whether it is still there. One on a server that does not answer soon counts as gone. */
   found: boolean;
   /** True for an archive, false for a folder and for one that is gone. */
   archive: boolean;
@@ -3417,10 +3432,12 @@ export type SetVariableArgs = {
 
 /** A file that was saved or deleted, by the editor or another program. */
 export type SettingsChange = {
-  /** Its place in the folder: `settings.json`, `hotkeys.json` or `themes/name.json`. */
+  /** Its place in the folder: `settings.json`, `hotkeys.json` or `themes/name.json`. `state.json` is told of only when it could not be read at the start, once it can be. */
   file: string;
-  /** Its text now; null when it was deleted. */
+  /** Its text now; null when it was deleted or is unreadable. */
   text: string | null;
+  /** Whether it is there but another program holds it, so that it cannot be read. It is told of again once it can be. */
+  unreadable: boolean;
 };
 
 /** Why a message about the settings is refused. */

@@ -63,7 +63,7 @@ public sealed class SettingsSubjectTests : IDisposable
     public async Task A_file_that_cannot_be_written_is_refused_with_why()
     {
         _folder.Write("settings.json", "{}");
-        using (new FileStream(Path.Combine(_folder.Path, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.None))
+        using (Hold("settings.json"))
         {
             Assert.Equal("settingsFile", await Refused("write", new { file = "settings.json", text = "{ }" }));
         }
@@ -99,8 +99,103 @@ public sealed class SettingsSubjectTests : IDisposable
         }
 
         Assert.Equal([("Arena", true), ("Duel.w3x", true), ("Gone", false)], Maps(await Ask("recentMaps")));
-        var left = await Ask("forgetMap", new { path = Path.Combine(_root, "gone") });
-        Assert.Equal([("Arena", true), ("Duel.w3x", true)], Maps(left));
+        await Ask("forgetMap", new { path = Path.Combine(_root, "gone") });
+        Assert.Equal([("Arena", true), ("Duel.w3x", true)], Maps(await Ask("recentMaps")));
+    }
+
+    [Fact]
+    public async Task A_recent_map_on_a_server_that_does_not_answer_holds_up_nothing()
+    {
+        using var answers = new ManualResetEventSlim();
+        var looks = 0;
+        using var folder = new SettingsFolder(_folder.Path, path =>
+        {
+            if (path.StartsWith(@"\\", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref looks);
+                answers.Wait(Soon);
+            }
+
+            return path.EndsWith(".w3x", StringComparison.Ordinal) ? FileAttributes.Normal : FileAttributes.Directory;
+        });
+        using var runner = new MessageRunner([new SettingsSubject(folder, _ => { })]);
+        _folder.Write("settings.json", "{ \"editor.reopenLastMap\": true }");
+        foreach (var map in new[] { @"C:\Maps\Arena", @"\\nas\maps\Duel.w3x" })
+        {
+            folder.RememberMap(map);
+        }
+
+        var recent = Send(runner, "recentMaps", null);
+        await Send(runner, "keep", new { key = "columns", value = 1 });
+        await runner.Idle();
+        Assert.False(recent.IsCompleted);
+
+        // It counts as gone meanwhile, and is not looked for twice.
+        Assert.Equal([("Duel.w3x", false), ("Arena", true)], Maps((await recent).GetProperty("result")));
+        Assert.Null(folder.LastMap);
+        Assert.Equal(1, looks);
+
+        answers.Set();
+        Assert.Equal(@"\\nas\maps\Duel.w3x", folder.LastMap);
+        var maps = (await Send(runner, "recentMaps", null)).GetProperty("result");
+        Assert.Equal([("Duel.w3x", true), ("Arena", true)], Maps(maps));
+        Assert.Equal([true, false], maps.EnumerateArray().Select(map => map.GetProperty("archive").GetBoolean()));
+    }
+
+    [Fact]
+    public async Task What_is_kept_within_a_value_leaves_the_rest_as_the_file_has_it()
+    {
+        await Ask("keep", new { key = "areas", value = new { objects = new { sizes = new { contents = 300 } } } });
+        await Ask("keepInList", new { key = "favourites", within = new[] { "unit" }, add = "udef" });
+        await Ask("keepInList", new { key = "colours", add = "#111111" });
+        await Ask("keepInList", new { key = "colours", add = "#222222" });
+
+        // Another editor on the folder.
+        using var folder = new SettingsFolder(_folder.Path);
+        using var runner = new MessageRunner([new SettingsSubject(folder, _ => { })]);
+        await Send(runner, "keep", new { key = "areas", within = new[] { "objects", "sizes", "shelf" }, value = 200 });
+        await Send(runner, "keep", new { key = "areas", within = new[] { "terrain", "folded" }, value = new[] { "shelf" } });
+        await Send(runner, "keepInList", new { key = "favourites", within = new[] { "unit" }, add = "uhpm" });
+        await Send(runner, "keepInList", new { key = "favourites", within = new[] { "item" }, add = "igol" });
+        await Send(runner, "keepInList", new { key = "colours", remove = "#111111", add = "#333333" });
+
+        await Ask("keepInList", new { key = "favourites", within = new[] { "unit" }, remove = "udef" });
+        await Ask("keepInList", new { key = "favourites", within = new[] { "unit" }, add = "uhpm" });
+        await Ask("keepInList", new { key = "favourites", within = new[] { "unit" }, remove = "none" });
+        var state = JsonDocument.Parse((await Ask("files")).GetProperty("state").GetString()!).RootElement;
+        Assert.Equal(
+            [
+                """{"objects":{"sizes":{"contents":300,"shelf":200}},"terrain":{"folded":["shelf"]}}""",
+                """{"unit":["uhpm"],"item":["igol"]}""",
+                """["#333333","#222222"]""",
+            ],
+            state.EnumerateObject().Select(each => JsonSerializer.Serialize(each.Value)));
+    }
+
+    [Fact]
+    public async Task What_cannot_be_read_at_the_start_is_told_once_it_can_be()
+    {
+        _folder.Write("settings.json", "{}");
+        await Ask("keep", new { key = "columns", value = 1 });
+        var told = new BlockingCollection<JsonElement>();
+        _runner.Told += text => told.Add(JsonDocument.Parse(text).RootElement.GetProperty("payload"));
+        _folder.Watch();
+        using (Hold("settings.json"))
+        using (Hold("state.json"))
+        {
+            var files = await Ask("files");
+            Assert.Equal(["settings.json", "state.json"], files.GetProperty("unreadable").EnumerateArray().Select(file => file.GetString()));
+        }
+
+        var changes = new List<JsonElement>();
+        while (changes.Count < 2 && told.TryTake(out var change, Soon))
+        {
+            changes.Add(change);
+        }
+
+        Assert.Equal(["settings.json", "state.json"], changes.Select(change => change.GetProperty("file").GetString()).Order());
+        Assert.All(changes, change => Assert.False(change.GetProperty("unreadable").GetBoolean()));
+        Assert.All(changes, change => Assert.StartsWith("{", change.GetProperty("text").GetString(), StringComparison.Ordinal));
     }
 
     [Fact]
@@ -125,6 +220,9 @@ public sealed class SettingsSubjectTests : IDisposable
         Assert.Equal("{ \"save\": [] }", message.GetProperty("payload").GetProperty("text").GetString());
     }
 
+    private FileStream Hold(string file) =>
+        new(Path.Combine(_folder.Path, file), FileMode.Open, FileAccess.Read, FileShare.None);
+
     private static List<(string? Name, bool Found)> Maps(JsonElement maps) =>
         [.. maps.EnumerateArray().Select(map =>
             (Path.GetFileName(map.GetProperty("path").GetString()), map.GetProperty("found").GetBoolean()))];
@@ -139,10 +237,12 @@ public sealed class SettingsSubjectTests : IDisposable
     private async Task<string?> Refused(string command, object args) =>
         (await Send(command, args)).GetProperty("error").GetProperty("code").GetString();
 
-    private async Task<JsonElement> Send(string command, object? args)
+    private Task<JsonElement> Send(string command, object? args) => Send(_runner, command, args);
+
+    private static async Task<JsonElement> Send(MessageRunner runner, string command, object? args)
     {
         var reply = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _runner.Receive(
+        runner.Receive(
             JsonSerializer.Serialize(new { id = 1, command = "settings." + command, args = args ?? new { } }), reply.SetResult);
         return JsonDocument.Parse(await reply.Task.WaitAsync(Soon)).RootElement;
     }

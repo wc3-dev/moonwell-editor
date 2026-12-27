@@ -22,6 +22,10 @@ public sealed class SettingsFolder : IDisposable
 
     private readonly Lock _lock = new();
     private readonly FolderWatch _watch;
+    private readonly MapFinder _finder;
+
+    // The files that are there and could not be read, until they can be.
+    private readonly HashSet<string> _held = [];
     private volatile string? _gameFolder;
 
     /// <summary>
@@ -29,14 +33,19 @@ public sealed class SettingsFolder : IDisposable
     /// see each other's changes, and nothing is written until something changes.
     /// </summary>
     /// <param name="folder">The folder (see <see cref="Default"/>); it need not exist yet.</param>
-    public SettingsFolder(string folder)
+    /// <param name="attributes">Looks for a recent map; null for the disk's own <see cref="File.GetAttributes(string)"/>.</param>
+    public SettingsFolder(string folder, Func<string, FileAttributes>? attributes = null)
     {
         Path = folder;
         _gameFolder = GameFolderIn(Settings());
         _watch = new FolderWatch(Saved);
+        _finder = new MapFinder(attributes ?? File.GetAttributes);
     }
 
-    /// <summary>Raised when a file was saved or deleted, by the editor or anything else, on a thread of its own.</summary>
+    /// <summary>
+    /// Raised when a file was saved or deleted, by the editor or anything else, on a thread of its own. Also when it cannot be read
+    /// then, and once it can be again.
+    /// </summary>
     public event Action<SettingsChange>? Changed;
 
     /// <summary>
@@ -94,6 +103,12 @@ public sealed class SettingsFolder : IDisposable
     public IReadOnlyList<string> RecentMaps => State()?.RecentMaps ?? [];
 
     /// <summary>
+    /// The map opened last; null when it is not there any more, or on a server that does not say so within a few seconds.
+    /// </summary>
+    public string? LastMap =>
+        _finder.Find([.. RecentMaps.Take(1)], TimeSpan.FromSeconds(3)) is [{ Found: true } map] ? map.Path : null;
+
+    /// <summary>
     /// The folder to use: the one the variable <c>MOONWELL_EDITOR_HOME</c> names, else <c>.moonwell</c> in the user's home.
     /// </summary>
     /// <param name="environment">Reads an environment variable; null when it is not set.</param>
@@ -107,7 +122,8 @@ public sealed class SettingsFolder : IDisposable
 
     /// <summary>
     /// Every file, as the page starts from it. One that another program holds is tried again for a moment; if it stays held it
-    /// is named as unreadable, so it is not taken for one that is not there and written over.
+    /// is named as unreadable, so it is not taken for one that is not there and written over. <see cref="Changed"/> tells of it
+    /// once it can be read, if the folder is watched.
     /// </summary>
     public SettingsFiles Files()
     {
@@ -117,6 +133,8 @@ public sealed class SettingsFolder : IDisposable
             if (!DiskText.TryRead(At(file), out var text))
             {
                 unreadable.Add(file);
+                IsHeldAnew(file);
+                _watch.TellLater(file);
             }
 
             return text;
@@ -163,9 +181,27 @@ public sealed class SettingsFolder : IDisposable
     /// Keeps one value of <c>state.json</c>. The file is read again first, so what another editor on the folder kept lately
     /// stays.
     /// </summary>
+    /// <param name="key">The value's key.</param>
+    /// <param name="value">The new value.</param>
+    /// <param name="within">
+    /// The keys to a value within that one, which is the one to keep then; none for the value itself. What else is there stays.
+    /// </param>
     /// <exception cref="IOException"><c>state.json</c> cannot be written, or not even read; it is as it was.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
-    public void SetState(string key, JsonElement value) => ChangeState(state => state.Set(key, value));
+    public void SetState(string key, JsonElement value, params string[] within) =>
+        ChangeState(state => state.Change(key, within, _ => value));
+
+    /// <summary>
+    /// Takes a text out of a list in <c>state.json</c> and puts another in its place, or at the end when it takes out none. The
+    /// rest of the list stays as it is in the file.
+    /// </summary>
+    /// <param name="key">The key of the outermost value.</param>
+    /// <param name="within">The keys from there to the list; none when the value is the list.</param>
+    /// <param name="remove">The text to take out; null for none.</param>
+    /// <param name="add">The text to put in, unless it is there; null for none.</param>
+    /// <inheritdoc cref="SetState" path="/exception"/>
+    public void ChangeList(string key, string[] within, string? remove, string? add) =>
+        ChangeState(state => state.Change(key, within, list => EditorState.Listed(list, remove, add)));
 
     /// <summary>
     /// Puts a map first in <see cref="RecentMaps"/>, in place of the same one in another letter case. The newest ten are kept.
@@ -184,6 +220,12 @@ public sealed class SettingsFolder : IDisposable
     public void ForgetMap(string map) => ChangeMaps(maps => [.. maps.Where(known => !IsSame(known, map))]);
 
     /// <summary>
+    /// The maps opened lately, newest first, and which of them are there. One on a server that does not say so within a second
+    /// counts as gone for now.
+    /// </summary>
+    public IReadOnlyList<RecentMap> FindRecentMaps() => _finder.Find(RecentMaps, TimeSpan.FromSeconds(1));
+
+    /// <summary>
     /// The full path of a place in the folder: the folder itself (null), <c>themes</c>, or a file the page may write.
     /// </summary>
     /// <exception cref="ArgumentException">There is no such place.</exception>
@@ -194,8 +236,8 @@ public sealed class SettingsFolder : IDisposable
 
     /// <summary>
     /// Starts to raise <see cref="Changed"/> for <c>settings.json</c>, <c>hotkeys.json</c> and the themes, the editor's own
-    /// writes included, once each has been quiet for a moment. The folders are made if they are not there. A folder that cannot
-    /// be made or watched only means that changes are not heard.
+    /// writes included, once each has been quiet for a moment. The folders are made if they are not there. A folder that goes
+    /// and is made again is watched again. One that cannot be made or watched only means that changes are not heard.
     /// </summary>
     public void Watch() => _watch.Start(
     [
@@ -230,18 +272,45 @@ public sealed class SettingsFolder : IDisposable
         }
     }
 
-    private void Saved(string file)
+    // Gives false for a file that another program holds: no event comes when that lets go.
+    private bool Saved(string file)
     {
-        // One that stays held is left for its next save.
-        if (!DiskText.TryRead(At(file), out var text))
+        bool held;
+        lock (_lock)
         {
-            return;
+            held = _held.Contains(file);
+        }
+
+        if (!DiskText.TryRead(At(file), out var text, patient: !held))
+        {
+            if (IsHeldAnew(file))
+            {
+                Changed?.Invoke(new SettingsChange(file, null, Unreadable: true));
+            }
+
+            return false;
+        }
+
+        lock (_lock)
+        {
+            _held.Remove(file);
         }
 
         Changed?.Invoke(new SettingsChange(file, text));
         if (file == SettingsFile)
         {
             CheckGameFolder(text);
+        }
+
+        return true;
+    }
+
+    // Notes that a file cannot be read, and gives whether it could be before.
+    private bool IsHeldAnew(string file)
+    {
+        lock (_lock)
+        {
+            return _held.Add(file);
         }
     }
 

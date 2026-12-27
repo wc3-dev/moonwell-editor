@@ -191,8 +191,7 @@ public sealed class EditorCore : IDisposable
         ?? (Enum.TryParse<GraphicsMode>(_settings.GraphicsMode, ignoreCase: true, out var chosen) ? chosen : GraphicsMode.De);
 
     // The map the program was started with, else the last one when the user wants that and it is still there.
-    private string? FirstMap() =>
-        _host.Map ?? (_settings.ReopenLastMap ? _settings.RecentMaps.Take(1).FirstOrDefault(Path.Exists) : null);
+    private string? FirstMap() => _host.Map ?? (_settings.ReopenLastMap ? _settings.LastMap : null);
 
     private void Follow(MapState state)
     {
