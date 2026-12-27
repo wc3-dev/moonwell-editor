@@ -835,6 +835,8 @@ describe("the status bar", () => {
     expect(mark(100)).toBe(true);
     focus.mockReturnValue(false);
     expect(mark(100)).toBe(false);
+    // What is done after it waits for it.
+    for (const [answer] of later.mock.calls) (answer as () => void)();
     later.mockRestore();
     focus.mockRestore();
     vi.useRealTimers();

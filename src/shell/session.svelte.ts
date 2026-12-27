@@ -10,7 +10,15 @@ import {
   part,
   type SaveReport,
 } from "../bridge/index.ts";
-import { type OpenMap, type Shell, sendTyped, t, tCount } from "../controls/index.ts";
+import {
+  allMade,
+  inTurn,
+  type OpenMap,
+  type Shell,
+  sendTyped,
+  t,
+  tCount,
+} from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 
 /** What the user chose to do with the edits that are not saved. */
@@ -48,6 +56,7 @@ export class Session {
   /** Whether another map is on its way. The core has the one asked for first by then, and not the one that shows. */
   opening = $state(false);
   saving = $state(false);
+  #waits = $state(false);
   question = $state.raw<Question | null>(null);
   /** Why no map could be opened, while none is; "" when one could. */
   problem = $state("");
@@ -86,7 +95,17 @@ export class Session {
 
   /** Whether a map is opened or saved. Neither can begin meanwhile: it would be done with the other map. */
   get busy(): boolean {
-    return this.opening || this.saving;
+    return this.opening || this.saving || this.#waits;
+  }
+
+  /** Ends once the edits that wait for others are made; null when there are none. Nothing else begins meanwhile. */
+  #editsLeft(): Promise<void> | null {
+    const edits = allMade();
+    if (!edits) return null;
+    this.#waits = true;
+    return edits.finally(() => {
+      this.#waits = false;
+    });
   }
 
   /** Shows the map the core has open, for a page that was loaded again. */
@@ -172,6 +191,8 @@ export class Session {
   reloadAnyway = async (): Promise<void> => {
     if (this.busy) return;
     sendTyped();
+    const edits = this.#editsLeft();
+    if (edits) await edits;
     try {
       await this.#enter(() => this.#messages.reload({ discard: true }));
       this.#say(t("notice.reloaded"));
@@ -214,6 +235,7 @@ export class Session {
   /** Has the user say what happens to the edits that are not saved: none are left, they are to go, or the map stays. */
   async #settled(question: string): Promise<"saved" | "discard" | "stay"> {
     sendTyped();
+    await allMade();
     // The core answers behind the edits just sent, so it knows of them.
     const open = await this.#messages.current().catch(() => this.map);
     if (!open?.state.dirty) return "saved";
@@ -229,6 +251,7 @@ export class Session {
     sendTyped();
     this.saving = true;
     try {
+      await allMade();
       await this.#beforeSave();
       const report = await this.#messages.save();
       // One that had nothing to write knows nothing new of the map.
@@ -260,6 +283,7 @@ export class Session {
     this.saving = true;
     try {
       let note = "";
+      await allMade();
       await this.#beforeSave();
       const done = await this.#enter(async () => {
         const saved = await this.#messages.saveAs({ path });
@@ -305,7 +329,7 @@ export class Session {
 
   async #step(step: () => Promise<boolean>, done: string, nothing: string): Promise<void> {
     try {
-      this.#say((await step()) ? done : nothing);
+      this.#say((await inTurn(() => step())) ? done : nothing);
     } catch (error) {
       this.#say(errorText(error), { warn: true });
     }
@@ -322,6 +346,8 @@ export class Session {
     discards = false,
   ): Promise<boolean> {
     sendTyped();
+    const edits = this.#editsLeft();
+    if (edits) await edits;
     let discard = discards || !settings.confirm;
     while (!(await this.#enter(() => open(discard)))) {
       const choice = await this.#askUnsaved(question, canSave);

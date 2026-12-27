@@ -1,5 +1,5 @@
 import { errorText, on, part } from "../bridge/index.ts";
-import { type Shell, sendTyped, t } from "../controls/index.ts";
+import { allMade, type Shell, sendTyped, t } from "../controls/index.ts";
 
 const messages = part("play");
 
@@ -47,6 +47,7 @@ export class Play {
     sendTyped();
     this.starting = true;
     try {
+      await allMade();
       const { note } = await messages.start();
       this.#tell(t("play.started", { map: map.name }));
       for (const line of note.split("\n").filter(Boolean)) this.#add(line, true);
