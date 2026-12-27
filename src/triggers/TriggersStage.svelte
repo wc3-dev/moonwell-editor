@@ -4,7 +4,7 @@
  * script. What is selected in the contents shows on its category's grid.
  */
 import { SvelteFlowProvider } from "@xyflow/svelte";
-import { Menu, t } from "../controls/index.ts";
+import { PopMenu, t } from "../controls/index.ts";
 import ChangeVariable from "./ChangeVariable.svelte";
 import DeleteItem from "./DeleteItem.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -47,10 +47,6 @@ const { here, tree, catalog, opened, shown, variable } = $derived(editor);
   <MapScript {editor} {tree} />
 {/if}
 
-{#if here.menu}
-  {#key here.menu}
-    <Menu label={t("triggers.menu")} {...here.menu} onclose={() => (here.menu = null)} />
-  {/key}
-{/if}
+<PopMenu label={t("triggers.menu")} bind:menu={here.menu} />
 {#if here.deleting}<DeleteItem {editor} {...here.deleting} />{/if}
 {#if variable.asks}<ChangeVariable {variable} asks={variable.asks} />{/if}

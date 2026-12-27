@@ -17,8 +17,9 @@ import AddButton from "./AddButton.svelte";
 import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionCard from "./FunctionCard.svelte";
+import type { ListKind } from "./here.svelte.ts";
 import { itemIcons, itemTones } from "./looks.ts";
-import { addCommands, addsName, itemMenu, listMenu } from "./menus.ts";
+import { itemMenu, listMenu } from "./menus.ts";
 import ScriptBox from "./ScriptBox.svelte";
 
 type Props = {
@@ -29,7 +30,7 @@ type Props = {
 
 let { card, editor, onfold }: Props = $props();
 
-const { drag, here, functions, readOnly } = $derived(editor);
+const { drag, here, readOnly } = $derived(editor);
 const { id, kind, name, trigger, variable } = $derived(card);
 const Icon = $derived(itemIcons[kind]);
 const folded = $derived(card.place?.folded ?? false);
@@ -79,7 +80,7 @@ function openMenu(event: MouseEvent): void {
   </button>
 {/snippet}
 
-{#snippet list(trigger: TriggerView, title: string, kind: keyof typeof addCommands, held: FunctionView[])}
+{#snippet list(trigger: TriggerView, title: string, kind: ListKind, held: FunctionView[])}
   <section class="px-[7px] pt-[5px]" aria-label={title} ondragover={(event) => drag.overList(event, id, kind)}>
     <div
       class="flex items-center px-0.5 pb-[3px] text-small {drag.goesTo(id, kind) ? 'text-normal' : 'text-muted'}"
@@ -87,13 +88,7 @@ function openMenu(event: MouseEvent): void {
       oncontextmenu={(event) => editor.openMenu(event, listMenu(editor, id, kind))}
     >
       {title}
-      {#if !readOnly}
-        <AddButton
-          {kind}
-          title={nameWithKey(editor, addsName(kind), addCommands[kind])}
-          onclick={() => functions.askNew(id, kind)}
-        />
-      {/if}
+      <AddButton {editor} trigger={id} {kind} />
     </div>
     <div class="flex flex-col gap-1">
       {#each held as each (each.id)}
@@ -139,7 +134,7 @@ function openMenu(event: MouseEvent): void {
         value={name}
         aria-label={t("triggers.name")}
         spellcheck="false"
-        {@attach renameBox((name) => editor.renamed(id, name))}
+        {@attach renameBox((name) => editor.items.renamed(id, name))}
       />
     {:else}
       <span class="truncate">{name}</span>
@@ -150,14 +145,14 @@ function openMenu(event: MouseEvent): void {
         {@render tool(
           nameWithKey(editor, t("triggers.enabled"), "enableTrigger"),
           Power,
-          () => editor.setOptions(id, { enabled: !enabled }),
+          () => editor.items.setOptions(id, { enabled: !enabled }),
           enabled,
         )}
         {#if kind !== "script"}
           {@render tool(
             nameWithKey(editor, t("triggers.initiallyOn"), "initiallyOn"),
             Play,
-            () => editor.setOptions(id, { initiallyOn: !initiallyOn }),
+            () => editor.items.setOptions(id, { initiallyOn: !initiallyOn }),
             initiallyOn,
           )}
         {/if}
@@ -196,7 +191,7 @@ function openMenu(event: MouseEvent): void {
           disabled={readOnly}
           focus={commenting && !trigger.description}
           class={kind === "comment" ? "min-h-[3lh] max-h-[16lh]" : "max-h-[6lh]"}
-          onsend={(description) => editor.setOptions(id, { description })}
+          onsend={(description) => editor.items.setOptions(id, { description })}
         />
       </div>
     {/if}
@@ -207,7 +202,7 @@ function openMenu(event: MouseEvent): void {
           language={editor.tree?.language ?? "jass"}
           {readOnly}
           class="min-h-[54px] text-small [&_.cm-editor]:max-h-[262px]"
-          onsend={(code) => editor.setCode(id, code)}
+          onsend={(code) => editor.items.setCode(id, code)}
         />
       </div>
     {:else if kind === "trigger"}

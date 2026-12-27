@@ -78,7 +78,7 @@ function making(editor: TriggerEditor): MenuItem[] {
     name,
     note: editor.keyOf(command),
     off,
-    run: () => editor.add(kind),
+    run: () => editor.items.add(kind),
   }));
 }
 
@@ -97,7 +97,7 @@ export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView)
       name: t("triggers.rename"),
       note: editor.keyOf("rename"),
       off,
-      run: () => editor.startRename(item),
+      run: () => editor.items.startRename(item),
     },
     ...(card?.trigger ? ofTrigger(editor, card.trigger) : []),
     {
@@ -105,7 +105,7 @@ export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView)
       note: editor.keyOf("deleteObject"),
       danger: true,
       off,
-      run: () => void editor.askDelete(item),
+      run: () => void editor.items.askDelete(item),
     },
   ];
 }
@@ -124,7 +124,7 @@ function ofTrigger(editor: TriggerEditor, { id, kind, runOnInit }: TriggerView):
     name: t("triggers.runOnInit"),
     note: runOnInit ? "✓" : "",
     off,
-    run: () => editor.setOptions(id, { runOnInit: !runOnInit }),
+    run: () => editor.items.setOptions(id, { runOnInit: !runOnInit }),
   };
   if (kind === "custom") return [comment, atStart];
   return kind === "trigger" ? [comment] : [];

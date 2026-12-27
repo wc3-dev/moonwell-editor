@@ -3,7 +3,7 @@
 import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { TreeItem } from "../bridge/index.ts";
-import { renameBox, t } from "../controls/index.ts";
+import { RenameInput, t } from "../controls/index.ts";
 import { nameOf } from "../scripts/index.ts";
 import { TreeDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -161,16 +161,11 @@ function lookOf(item: TreeItem): string {
         {/if}
         <Icon size={15} class="shrink-0 {faint || 'text-muted'}" />
         {#if renaming}
-          <input
-            class="min-w-0 flex-1 rounded-ui border border-accent bg-field px-1 py-0 text-normal outline-none"
+          <RenameInput
             value={item.name}
-            aria-label={t("triggers.name")}
-            spellcheck="false"
-            onclick={(event) => event.stopPropagation()}
-            {@attach renameBox(
-              (name) => editor.renamed(item.id, name),
-              () => tree,
-            )}
+            label={t("triggers.name")}
+            onname={(name) => editor.items.renamed(item.id, name)}
+            next={() => tree}
           />
         {:else}
           <span class="truncate {faint}">{nameOf(item)}</span>

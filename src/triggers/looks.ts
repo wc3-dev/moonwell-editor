@@ -9,7 +9,7 @@ import MessageSquare from "@lucide/svelte/icons/message-square";
 import Workflow from "@lucide/svelte/icons/workflow";
 import type { FunctionView, TriggerItemKind } from "../bridge/index.ts";
 import { type Icon, t } from "../controls/index.ts";
-import type { ListKind } from "./editor.svelte.ts";
+import type { ListKind } from "./here.svelte.ts";
 
 export const itemIcons: Record<TriggerItemKind, typeof Folder> = {
   root: FileCode,

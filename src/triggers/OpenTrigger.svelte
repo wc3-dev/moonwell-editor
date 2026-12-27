@@ -6,19 +6,19 @@
 import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 import { tick } from "svelte";
 import type { TriggerView } from "../bridge/index.ts";
-import { CheckRow, dialogOpen, nameWithKey, renameBox, t } from "../controls/index.ts";
+import { CheckRow, dialogOpen, nameWithKey, RenameInput, t } from "../controls/index.ts";
 import AddButton from "./AddButton.svelte";
 import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionLine from "./FunctionLine.svelte";
 import { functionIcons, listNames } from "./looks.ts";
-import { addCommands, addsName, itemMenu, listMenu } from "./menus.ts";
+import { itemMenu, listMenu } from "./menus.ts";
 
 type Props = { trigger: TriggerView; editor: TriggerEditor };
 
 let { trigger, editor }: Props = $props();
 
-const { drag, functions, here, readOnly } = $derived(editor);
+const { drag, here, readOnly } = $derived(editor);
 const { id, name, enabled, initiallyOn, description } = $derived(trigger);
 const item = $derived(editor.itemOf(id));
 const category = $derived(editor.itemOf(item?.parent ?? -1)?.name ?? "");
@@ -75,12 +75,11 @@ function onkeydown(event: KeyboardEvent): void {
       <span class="max-w-[200px] truncate">{category}</span>
     </button>
     {#if renaming}
-      <input
-        class="min-w-0 flex-1 rounded-ui border border-accent bg-field px-1 py-0 text-title font-semibold text-normal outline-none"
+      <RenameInput
         value={name}
-        aria-label={t("triggers.name")}
-        spellcheck="false"
-        {@attach renameBox((name) => editor.renamed(id, name))}
+        label={t("triggers.name")}
+        onname={(name) => editor.items.renamed(id, name)}
+        class="text-title font-semibold"
       />
     {:else}
       <h2 class="m-0 min-w-0 truncate text-title font-semibold text-normal">{name}</h2>
@@ -90,14 +89,14 @@ function onkeydown(event: KeyboardEvent): void {
         <CheckRow
           name={t("triggers.enabled")}
           on={enabled}
-          onchange={(enabled) => void editor.setOptions(id, { enabled })}
+          onchange={(enabled) => void editor.items.setOptions(id, { enabled })}
         />
       </span>
       <span title={nameWithKey(editor, t("triggers.initiallyOn"), "initiallyOn")}>
         <CheckRow
           name={t("triggers.initiallyOn")}
           on={initiallyOn}
-          onchange={(initiallyOn) => void editor.setOptions(id, { initiallyOn })}
+          onchange={(initiallyOn) => void editor.items.setOptions(id, { initiallyOn })}
         />
       </span>
     </fieldset>
@@ -106,7 +105,7 @@ function onkeydown(event: KeyboardEvent): void {
     value={description}
     disabled={readOnly}
     class="max-h-[6lh] min-h-[2lh]"
-    onsend={(description) => editor.setOptions(id, { description })}
+    onsend={(description) => editor.items.setOptions(id, { description })}
   />
 
   {#each functionIcons as [kind, Icon] (kind)}
@@ -120,13 +119,7 @@ function onkeydown(event: KeyboardEvent): void {
       >
         <span class="shrink-0 text-muted"><Icon size={15} /></span>
         {listNames[kind]}
-        {#if !readOnly}
-          <AddButton
-            {kind}
-            title={nameWithKey(editor, addsName(kind), addCommands[kind])}
-            onclick={() => functions.askNew(id, kind)}
-          />
-        {/if}
+        <AddButton {editor} trigger={id} {kind} />
       </div>
       <div class="min-h-5 pl-4">
         {#each lists[kind] as each (each.id)}

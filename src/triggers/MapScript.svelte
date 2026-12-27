@@ -35,7 +35,7 @@ const openHere = () => editor.item && editor.openScript(editor.item.id);
     value={tree.headerComment}
     disabled={editor.readOnly}
     class="mb-2 max-h-[12lh] min-h-[4lh] shrink-0"
-    onsend={(comment) => editor.setHeader({ comment })}
+    onsend={(comment) => editor.items.setHeader({ comment })}
   />
   <span class="mb-1 text-muted">{t("triggers.code")}</span>
   <ScriptBox
@@ -43,6 +43,6 @@ const openHere = () => editor.item && editor.openScript(editor.item.id);
     language={tree.language}
     readOnly={editor.readOnly}
     class="min-h-[320px] flex-1 text-[12.5px]"
-    onsend={(code) => editor.setHeader({ code })}
+    onsend={(code) => editor.items.setHeader({ code })}
   />
 </section>

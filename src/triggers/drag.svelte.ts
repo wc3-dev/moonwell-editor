@@ -74,7 +74,7 @@ export class TreeDrag {
     const dragged = this.#dragged;
     const to = this.at?.id === item.id ? this.#dropOn(item, this.at.place) : null;
     this.end();
-    if (dragged && to) void this.#editor.move(dragged.id, to.parent, to.index);
+    if (dragged && to) void this.#editor.items.move(dragged.id, to.parent, to.index);
   }
 
   readonly end = (): void => {

@@ -1,7 +1,5 @@
 import {
   type BlockView,
-  type CardMove,
-  type CardPlace,
   type CardView,
   type CatalogView,
   errorText,
@@ -10,43 +8,28 @@ import {
   type FunctionKind,
   type FunctionPlace,
   type FunctionView,
-  type MapInfo,
   type ParameterChoices,
   part,
   type TreeItem,
-  type TriggerItemKind,
-  type TriggerOptions,
   type TriggerTree,
   type TriggerUses,
   type TriggerView,
-  type VariableInput,
 } from "../bridge/index.ts";
-import { type MenuItem, type MenuPlace, type Shell, sendTyped } from "../controls/index.ts";
+import { type MenuItem, type Shell, sendTyped } from "../controls/index.ts";
 import { type OpenParameter, openIn } from "../functions/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { isScript, nameOf, type ScriptEditor } from "../scripts/index.ts";
+import { CardPlaces, withPlaces } from "./cardPlaces.ts";
 import { FunctionDrag } from "./drag.svelte.ts";
 import { blockPlace, FunctionActions } from "./functionActions.ts";
 import { functionWith } from "./functions.ts";
-import type { View } from "./layout.ts";
+import { Here } from "./here.svelte.ts";
+import { ItemActions } from "./itemActions.ts";
 import { listNames } from "./looks.ts";
-import { actedOn, type TreeRow, treeRows, type Zone } from "./tree.ts";
+import { type TreeRow, treeRows } from "./tree.ts";
 import { ChosenVariable } from "./variable.svelte.ts";
 
 const messages = part("triggers");
-
-/** The kinds of function that a trigger has lists of. */
-export type ListKind = Exclude<FunctionKind, "call">;
-
-/** The place that the user asked for a function at. The functions it names go by their ids, as others can come before them. */
-export type AskedGoal = {
-  trigger: number;
-  /** The function in whose block it goes; null for the trigger's own list. */
-  parent: number | null;
-  branch: number;
-  /** The function that it takes the place of; null for none. */
-  changes: number | null;
-};
 
 /** Where the function picked on the shelf goes. */
 export type Goal = {
@@ -61,66 +44,15 @@ export type Goal = {
 /** The parameter that is open, with the trigger it is in. */
 export type OpenInTrigger = OpenParameter & { trigger: number };
 
-/** An item that the user asked to delete. */
-export type Deleting = {
-  item: TreeItem;
-  /** The triggers it would take a value away from that the script needs. */
-  emptied: string[];
-};
-
-/** What the shelf shows: the functions of a kind that a category and the text typed find, and the one chosen. */
-class Offer {
-  kind = $state<ListKind>("action");
-  category = $state("");
-  text = $state("");
-  name = $state("");
-}
-
-/** What the page keeps of one map while it is open. It has no `$derived`, which would end with the page that read it first. */
-class Here {
-  /** The item selected and the category it is in, which stays when the item goes; null until one is. */
-  selected = $state.raw<{ id: number; category: number | null } | null>(null);
-  /** Where the user is. The one selection shows strong there and faint on the other side. */
-  zone = $state.raw<Zone>("tree");
-  /** Whether the trigger selected has the whole stage. */
-  full = $state(false);
-  /** What the tree is filtered by. */
-  filter = $state("");
-  /** The categories the user opened or closed. The others are as World Editor has them. */
-  toggled = $state<Record<number, boolean>>({});
-  /** The triggers whose comment has a box though there is none yet. */
-  commenting = $state<Record<number, boolean>>({});
-  /** The blocks of functions the user closed, each by the function's id and its own number: `12 1`. */
-  closed = $state<Record<string, boolean>>({});
-  readonly offer = new Offer();
-  /** Where the user asked for a function; null for at the end of the trigger selected. */
-  goal = $state.raw<AskedGoal | null>(null);
-  /** The parameter that is open: the function on the card, by its id, and the path from there. Null for none. */
-  parameter = $state.raw<{ trigger: number; function: number; path: string } | null>(null);
-  /** The item it asks whether to delete. */
-  deleting = $state.raw<Deleting | null>(null);
-  menu = $state.raw<{ items: MenuItem[]; at: MenuPlace } | null>(null);
-  /** The item whose name is in a box to change, in its row or on its card, which clicking away does not change. */
-  renaming = $state.raw<{ id: number; zone: Zone } | null>(null);
-  /** The kind of the function copied last, which the core keeps with the map. */
-  copied = $state.raw<{ map: MapInfo; kind: FunctionKind } | null>(null);
-  /** Cards that were moved or folded, until the core's answer has them so. */
-  moved = $state.raw<Map<number, CardPlace> | null>(null);
-  /** A card the grid is to bring into view. */
-  flyTo = $state.raw<number | null>(null);
-  /** The id of a function that the grid is to bring into view on its card. */
-  reveals = $state.raw<number | null>(null);
-  /** How the grid of each category was left. */
-  readonly views = new Map<number, { view: View; columns: number }>();
-}
-
 /** The category whose grid shows, with its cards. */
 export type Shown = { category: number; cards: CardView[] };
 
 /** The trigger editor: the map's triggers in a tree, and a category's cards on a grid. */
 export class TriggerEditor {
   readonly lists: ObjectLists;
+  readonly items = new ItemActions(this);
   readonly functions = new FunctionActions(this);
+  readonly places = new CardPlaces(this);
   readonly variable = new ChosenVariable(this);
   /** Dragging a function, from a card or from the shelf. */
   readonly drag = new FunctionDrag(this);
@@ -415,11 +347,6 @@ export class TriggerEditor {
     this.here.menu = { items, at: { x: event.clientX, y: event.clientY } };
   }
 
-  /** What a rename or a delete acts on, where the user is; null for nothing. */
-  get acted(): TreeItem | null {
-    return this.readOnly ? null : actedOn(this.item, this.here.zone, this.category);
-  }
-
   /** The trigger selected, which a new event, condition or action goes to; null for none that takes them. */
   get trigger(): TreeItem | null {
     return this.item?.kind === "trigger" && !this.readOnly ? this.item : null;
@@ -432,120 +359,8 @@ export class TriggerEditor {
     return option === "initiallyOn" && trigger.kind === "script" ? null : trigger;
   }
 
-  // The tree's items.
-
-  /** Makes a new item in the category selected, or beside the item selected, and selects it. */
-  readonly add = async (kind: TriggerItemKind): Promise<void> => {
-    const { item } = this;
-    if (!item) return;
-    const holds = item.kind === "category" || item.kind === "root";
-    const parent = holds ? item.id : (item.parent ?? 0);
-    const making =
-      kind === "variable"
-        ? messages.addVariable({ parent, variable: this.#newVariable() })
-        : messages.add({ kind, parent });
-    const adding = making.then(this.#anew);
-    if (await this.edit(adding)) this.select(await adding, true);
-  };
-
-  /** Lets go of what is kept here of an item that was deleted: the core gives its id to a new one. */
-  readonly #anew = (id: number): number => {
-    const { toggled, commenting, views } = this.here;
-    delete toggled[id];
-    delete commenting[id];
-    views.delete(id);
-    return id;
-  };
-
-  /** A whole number, with the first free name. */
-  #newVariable(): VariableInput {
-    const items = this.tree?.items ?? [];
-    const taken = new Set(items.map(({ name }) => name.toLowerCase()));
-    let number = 1;
-    const name = () => `Variable_${String(number).padStart(3, "0")}`;
-    while (taken.has(name().toLowerCase())) number++;
-    return { name: name(), type: "integer", isArray: false, size: 1, initial: "" };
-  }
-
-  /** Has the name of an item typed, where the user is. The tree shows it then, whatever was closed or filtered out. */
-  startRename(item: TreeItem): void {
-    const { here } = this;
-    if (here.zone === "tree") {
-      this.select(item.id);
-      if (!this.rows.some((row) => row.item.id === item.id)) here.filter = "";
-    }
-    here.renaming = { id: item.id, zone: here.zone };
-  }
-
-  /** Gives the item renamed the name typed; null when the user gave it up. */
-  async renamed(id: number, name: string | null): Promise<void> {
-    if (this.here.renaming?.id !== id) return;
-    this.here.renaming = null;
-    const typed = name?.trim();
-    if (typed && typed !== this.itemOf(id)?.name)
-      await this.edit(messages.rename({ id, name: typed }));
-  }
-
-  async askDelete(item: TreeItem): Promise<void> {
-    const { here } = this;
-    try {
-      const emptied = await messages.emptiedByDelete({ id: item.id });
-      here.deleting = { item, emptied };
-    } catch (error) {
-      this.warn(errorText(error));
-    }
-  }
-
-  async delete({ id }: TreeItem): Promise<void> {
-    this.here.deleting = null;
-    await this.edit(messages.delete({ id }));
-  }
-
-  /** Moves an item to a place of a category, which opens. */
-  async move(id: number, parent: number, index: number): Promise<void> {
-    this.here.toggled[parent] = true;
-    await this.edit(messages.move({ id, parent, index }));
-  }
-
   /** Opens a script in the script editor. */
   readonly openScript = (id: number): void => this.#scripts.open(id);
-
-  setOptions(id: number, options: TriggerOptions): Promise<boolean> {
-    return this.edit(messages.setOptions({ id, options }));
-  }
-
-  setCode(id: number, code: string): Promise<boolean> {
-    return this.edit(messages.setCode({ id, code }));
-  }
-
-  /** Changes the map's own script, or the comment on it. */
-  setHeader(change: { comment?: string; code?: string }): Promise<boolean> {
-    return this.edit(messages.setHeader(change));
-  }
-
-  // The cards' places.
-
-  readonly movedCards = (places: CardMove[]): Promise<void> =>
-    this.#place(places, null, messages.setPlaces({ places }));
-
-  /** Folds or unfolds a card. The others keep the places they are at. */
-  readonly fold = (id: number, folded: boolean, places: CardMove[]): Promise<void> =>
-    this.#place(places, { id, folded }, messages.setFolded({ id, folded, places }));
-
-  // The cards stand where they were put at once: on a large grid the core's answer takes a moment.
-  async #place(
-    places: CardMove[],
-    fold: { id: number; folded: boolean } | null,
-    sent: Promise<unknown>,
-  ): Promise<void> {
-    const { here } = this;
-    const folded = (id: number) =>
-      fold?.id === id ? fold.folded : (this.cardOf(id)?.place?.folded ?? false);
-    const moved = new Map(places.map(({ id, x, y }) => [id, { x, y, folded: folded(id) }]));
-    here.moved = moved;
-    await this.edit(sent);
-    if (here.moved === moved) here.moved = null;
-  }
 
   // What was copied goes with the map: read again, it has nothing copied.
 
@@ -583,11 +398,3 @@ export class TriggerEditor {
 }
 
 const crumbs = (...names: string[]) => names.join(" › ");
-
-function withPlaces(cards: CardView[], moved: Map<number, CardPlace> | null): CardView[] {
-  if (!moved) return cards;
-  return cards.map((card) => {
-    const place = moved.get(card.id);
-    return place ? { ...card, place } : card;
-  });
-}

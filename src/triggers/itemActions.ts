@@ -1,0 +1,114 @@
+import {
+  errorText,
+  part,
+  type TreeItem,
+  type TriggerItemKind,
+  type TriggerOptions,
+  type VariableInput,
+} from "../bridge/index.ts";
+import type { TriggerEditor } from "./editor.svelte.ts";
+import { actedOn } from "./tree.ts";
+
+const messages = part("triggers");
+
+/** What the user does with the items of the tree: the categories, triggers, scripts, comments and variables. */
+export class ItemActions {
+  readonly #editor: TriggerEditor;
+
+  constructor(editor: TriggerEditor) {
+    this.#editor = editor;
+  }
+
+  /** What a rename or a delete acts on, where the user is; null for nothing. */
+  get acted(): TreeItem | null {
+    return this.#editor.readOnly
+      ? null
+      : actedOn(this.#editor.item, this.#editor.here.zone, this.#editor.category);
+  }
+
+  /** Makes a new item in the category selected, or beside the item selected, and selects it. */
+  readonly add = async (kind: TriggerItemKind): Promise<void> => {
+    const { item } = this.#editor;
+    if (!item) return;
+    const holds = item.kind === "category" || item.kind === "root";
+    const parent = holds ? item.id : (item.parent ?? 0);
+    const making =
+      kind === "variable"
+        ? messages.addVariable({ parent, variable: this.#newVariable() })
+        : messages.add({ kind, parent });
+    const adding = making.then(this.#anew);
+    if (await this.#editor.edit(adding)) this.#editor.select(await adding, true);
+  };
+
+  /** Lets go of what is kept here of an item that was deleted: the core gives its id to a new one. */
+  readonly #anew = (id: number): number => {
+    const { toggled, commenting, views } = this.#editor.here;
+    delete toggled[id];
+    delete commenting[id];
+    views.delete(id);
+    return id;
+  };
+
+  /** A whole number, with the first free name. */
+  #newVariable(): VariableInput {
+    const items = this.#editor.tree?.items ?? [];
+    const taken = new Set(items.map(({ name }) => name.toLowerCase()));
+    let number = 1;
+    const name = () => `Variable_${String(number).padStart(3, "0")}`;
+    while (taken.has(name().toLowerCase())) number++;
+    return { name: name(), type: "integer", isArray: false, size: 1, initial: "" };
+  }
+
+  /** Has the name of an item typed, where the user is. The tree shows it then, whatever was closed or filtered out. */
+  startRename(item: TreeItem): void {
+    const { here } = this.#editor;
+    if (here.zone === "tree") {
+      this.#editor.select(item.id);
+      if (!this.#editor.rows.some((row) => row.item.id === item.id)) here.filter = "";
+    }
+    here.renaming = { id: item.id, zone: here.zone };
+  }
+
+  /** Gives the item renamed the name typed; null when the user gave it up. */
+  async renamed(id: number, name: string | null): Promise<void> {
+    if (this.#editor.here.renaming?.id !== id) return;
+    this.#editor.here.renaming = null;
+    const typed = name?.trim();
+    if (typed && typed !== this.#editor.itemOf(id)?.name)
+      await this.#editor.edit(messages.rename({ id, name: typed }));
+  }
+
+  async askDelete(item: TreeItem): Promise<void> {
+    const { here } = this.#editor;
+    try {
+      const emptied = await messages.emptiedByDelete({ id: item.id });
+      here.deleting = { item, emptied };
+    } catch (error) {
+      this.#editor.warn(errorText(error));
+    }
+  }
+
+  async delete({ id }: TreeItem): Promise<void> {
+    this.#editor.here.deleting = null;
+    await this.#editor.edit(messages.delete({ id }));
+  }
+
+  /** Moves an item to a place of a category, which opens. */
+  async move(id: number, parent: number, index: number): Promise<void> {
+    this.#editor.here.toggled[parent] = true;
+    await this.#editor.edit(messages.move({ id, parent, index }));
+  }
+
+  setOptions(id: number, options: TriggerOptions): Promise<boolean> {
+    return this.#editor.edit(messages.setOptions({ id, options }));
+  }
+
+  setCode(id: number, code: string): Promise<boolean> {
+    return this.#editor.edit(messages.setCode({ id, code }));
+  }
+
+  /** Changes the map's own script, or the comment on it. */
+  setHeader(change: { comment?: string; code?: string }): Promise<boolean> {
+    return this.#editor.edit(messages.setHeader(change));
+  }
+}

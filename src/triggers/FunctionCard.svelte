@@ -9,9 +9,9 @@ import BlockTitle from "./BlockTitle.svelte";
 import CategoryIcon from "./CategoryIcon.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionCard from "./FunctionCard.svelte";
+import FunctionFrame from "./FunctionFrame.svelte";
 import { saysMore } from "./functions.ts";
 import { toneOf } from "./looks.ts";
-import { functionMenu } from "./menus.ts";
 import Sentence from "./Sentence.svelte";
 
 type Props = {
@@ -24,20 +24,10 @@ let { trigger, function: function_, editor }: Props = $props();
 
 const { drag, readOnly } = $derived(editor);
 const { id } = $derived(trigger);
-const { path, title, enabled, blocks } = $derived(function_);
+const { title, enabled, blocks } = $derived(function_);
 </script>
 
-<div
-  class="rounded-[7px] border border-black bg-deep"
-  class:opacity-50={!enabled}
-  class:shadow-[0_-2px_0_var(--accent-normal)]={drag.goesTo(id, `${path} before`)}
-  class:shadow-[0_2px_0_var(--accent-normal)]={drag.goesTo(id, `${path} after`)}
-  role="group"
-  aria-label={title}
-  data-function={function_.id}
-  oncontextmenu={(event) => editor.openMenu(event, functionMenu(editor, trigger, function_))}
-  ondragover={(event) => drag.overFunction(event, trigger, function_)}
->
+<FunctionFrame {trigger} function={function_} {editor} class="rounded-[7px] border border-black bg-deep">
   <div
     class="flex items-center gap-1.5 rounded-t-[6px] px-2 py-[3px] font-medium text-white {toneOf(function_)}"
     class:line-through={!enabled}
@@ -67,4 +57,4 @@ const { path, title, enabled, blocks } = $derived(function_);
       </div>
     {/if}
   {/each}
-</div>
+</FunctionFrame>

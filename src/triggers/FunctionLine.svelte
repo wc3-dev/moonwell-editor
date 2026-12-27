@@ -7,9 +7,9 @@ import type { FunctionView, TriggerView } from "../bridge/index.ts";
 import BlockTitle from "./BlockTitle.svelte";
 import CategoryIcon from "./CategoryIcon.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
+import FunctionFrame from "./FunctionFrame.svelte";
 import FunctionLine from "./FunctionLine.svelte";
 import { saysMore } from "./functions.ts";
-import { functionMenu } from "./menus.ts";
 import Sentence from "./Sentence.svelte";
 
 type Props = { trigger: TriggerView; function: FunctionView; editor: TriggerEditor };
@@ -17,7 +17,7 @@ type Props = { trigger: TriggerView; function: FunctionView; editor: TriggerEdit
 let { trigger, function: function_, editor }: Props = $props();
 
 const { drag, functions, readOnly } = $derived(editor);
-const { path, title, enabled, blocks } = $derived(function_);
+const { title, enabled, blocks } = $derived(function_);
 const category = $derived(editor.categoryOf(function_));
 
 function change(event: MouseEvent): void {
@@ -26,17 +26,7 @@ function change(event: MouseEvent): void {
 }
 </script>
 
-<div
-  class="rounded-ui"
-  class:opacity-50={!enabled}
-  class:shadow-[0_-2px_0_var(--accent-normal)]={drag.goesTo(trigger.id, `${path} before`)}
-  class:shadow-[0_2px_0_var(--accent-normal)]={drag.goesTo(trigger.id, `${path} after`)}
-  role="group"
-  aria-label={title}
-  data-function={function_.id}
-  oncontextmenu={(event) => editor.openMenu(event, functionMenu(editor, trigger, function_))}
-  ondragover={(event) => drag.overFunction(event, trigger, function_)}
->
+<FunctionFrame {trigger} function={function_} {editor} class="rounded-ui">
   <div
     class="flex items-start gap-2 rounded-ui px-2 py-[3px] leading-5 text-normal hover:bg-hover"
     class:line-through={!enabled}
@@ -64,4 +54,4 @@ function change(event: MouseEvent): void {
       {/if}
     </div>
   {/each}
-</div>
+</FunctionFrame>

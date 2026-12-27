@@ -25,7 +25,7 @@ function add(kind: FunctionKind): void {
       title={nameWithKey(editor, name, command)}
       {icon}
       disabled={readOnly}
-      onclick={() => void editor.add(kind)}
+      onclick={() => void editor.items.add(kind)}
     />
   {/each}
 </div>
