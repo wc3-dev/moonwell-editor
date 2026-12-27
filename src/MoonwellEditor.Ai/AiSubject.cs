@@ -42,7 +42,7 @@ public sealed class AiSubject(MapSubject map, GameFunctions functions, IDialogs?
         Edit<AiRaceArgs>("setRace", (ai, args) => AiEdits.Race(ai, NewAi.Of(args.Race, functions.Need()))),
         Edit<AiRoleArgs>("setRole", (ai, args) => AiEdits.Role(ai, args.Role, args.Code)),
         Edit<AiHeroArgs>("setHero", (ai, args) =>
-            AiEdits.Hero(ai, args.Hero, args.Code, AiViewMaker.Abilities(map.Need().Part<ObjectsPart>(), args.Code))),
+            AiEdits.Hero(ai, args.Hero, args.Code, HeroAbilities.Of(map.Need().Part<ObjectsPart>(), args.Code))),
         Edit<AiChanceArgs>("setChance", (ai, args) => AiEdits.Chance(ai, args.Order, args.Chance)),
         Edit<AiSkillArgs>("setSkill", (ai, args) => AiEdits.Skill(ai, args.Hero, args.Place, args.Level, args.Code)),
         Edit<SameAiSkillsArgs>("sameSkills", (ai, args) => AiEdits.SameSkills(ai, args.Hero, args.Place, args.From)),

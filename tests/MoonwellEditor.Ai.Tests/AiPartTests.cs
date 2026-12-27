@@ -3,6 +3,10 @@ using MoonwellEditor.Imports;
 using MoonwellEditor.Objects;
 using MoonwellEditor.Session;
 
+using War3Net.Build.Extensions;
+using War3Net.Build.Object;
+using War3Net.Common.Extensions;
+
 namespace MoonwellEditor.Ai.Tests;
 
 /// <summary>The AIs that are edited with an open map.</summary>
@@ -346,6 +350,53 @@ public sealed class AiPartTests : IDisposable
         Assert.Equal(AiError.AiUnreadable, Refused(() => _part.Edit(@"ais\broken.wai", ai => AiEdits.Name(ai, "x"))));
     }
 
+    [Theory]
+    [InlineData("AHhb,AHds,AHre,AHadX", "AHds,AHhb,AHre")]
+    [InlineData("_", "")]
+    [InlineData("AHhb,A'b\"", "AHhb")]
+    public void A_hero_learns_only_what_is_an_id(string list, string learns)
+    {
+        var objects = _map.Part<ObjectsPart>();
+        objects.Set(ObjectKind.Unit, "Hpal", [new NewValue("uhab", 0, list)]);
+        var id = _part.Create(NewAi.Of(AiRace.Orc, NoFunctions.Catalog));
+
+        _part.Edit(id, ai => AiEdits.Hero(ai, 0, "Hpal", HeroAbilities.Of(objects, "Hpal")));
+
+        Assert.Equal(learns, string.Join(',', _part.View(id).Heroes[0].Abilities.Order()));
+        Assert.Equal(learns, string.Join(',', _part.View(id).Heroes[0].Skills[0].Distinct().Order()));
+    }
+
+    [Fact]
+    public void A_custom_object_of_a_file_has_the_name_of_its_base_when_it_has_none_of_its_own()
+    {
+        // What the map calls the base is nothing to an object that is based on it.
+        _map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hfoo", [new NewValue("unam", 0, "Guard")]);
+        var units = new UnitObjectData(ObjectDataFormatVersion.v3);
+        units.NewUnits.Add(Unit("h001", "uhpm", ObjectDataType.Int, 900));
+        units.NewUnits.Add(Unit("h002", "unam", ObjectDataType.String, "Sentry"));
+        using var data = new MemoryStream();
+        using (var writer = new BinaryWriter(data))
+        {
+            writer.Write(new ObjectData(ObjectDataFormatVersion.v3) { UnitData = units });
+        }
+
+        File.WriteAllBytes(File1, AiFile.Write(NewAi.Of(AiRace.Human, NoFunctions.Catalog) with
+        {
+            Objects = new AiObjects("data.w3o", "", [.. data.ToArray()]),
+        }));
+
+        var names = _part.View(_part.Open(File1)).Names;
+
+        Assert.Equal(("Footman", "Sentry"), (names["h001"], names["h002"]));
+
+        static SimpleObjectModification Unit(string id, string field, ObjectDataType type, object value)
+        {
+            var unit = new SimpleObjectModification { OldId = "hfoo".FromRawcode(), NewId = id.FromRawcode() };
+            unit.Modifications.Add(new SimpleObjectDataModification { Id = field.FromRawcode(), Type = type, Value = value });
+            return unit;
+        }
+    }
+
     [InstallFact]
     public void The_AIs_of_a_map_are_listed_and_can_be_edited_and_copied()
     {
@@ -378,8 +429,8 @@ public sealed class AiPartTests : IDisposable
             var ai = NewAi.Of(race, NoFunctions.Catalog);
             foreach (var (place, hero) in ai.Heroes.Index())
             {
-                var none = AiEdits.Hero(ai, place, "", []);
-                Assert.Equal(AiFile.Write(ai), AiFile.Write(AiEdits.Hero(none, place, hero, AiViewMaker.Abilities(objects, hero))));
+                var none = AiEdits.Hero(ai, place, "", HeroAbilities.None);
+                Assert.Equal(AiFile.Write(ai), AiFile.Write(AiEdits.Hero(none, place, hero, HeroAbilities.Of(objects, hero))));
             }
         }
     }

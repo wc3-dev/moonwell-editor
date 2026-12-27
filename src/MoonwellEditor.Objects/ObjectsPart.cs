@@ -192,9 +192,15 @@ public sealed partial class ObjectsPart : IMapPart
             return null;
         }
 
-        var resolver = ResolverOf(kind);
-        return $"{resolver.Name(standard, found, id)} {resolver.Suffix(standard, found)}".TrimEnd();
+        return NameOf(kind, id, standard, found);
     }
+
+    /// <summary>
+    /// The same of a standard object as the game has it, whatever the map changes of it. An object that is based on it and has no name
+    /// of its own has this one.
+    /// </summary>
+    public string? StandardNameOf(ObjectKind kind, string id) =>
+        StandardOf(kind, id) is { } standard ? NameOf(kind, id, standard, null) : null;
 
     /// <summary>The standard object that a custom object of the map is based on; <paramref name="id"/> itself for any other.</summary>
     public string BaseOf(ObjectKind kind, string id) => _kinds[kind].Find(id) is { Custom: true } found ? found.BaseId : id;
@@ -217,6 +223,12 @@ public sealed partial class ObjectsPart : IMapPart
         _game.Kind(kind).Object(id) is { } standard ? ResolverOf(kind).InSet(standard) : null;
 
     private Resolver ResolverOf(ObjectKind kind) => new(kind, _game, _map.Strings, _valueSet);
+
+    private string NameOf(ObjectKind kind, string id, StandardObject? standard, MapObject? changes)
+    {
+        var resolver = ResolverOf(kind);
+        return $"{resolver.Name(standard, changes, id)} {resolver.Suffix(standard, changes)}".TrimEnd();
+    }
 
     // The map's records of an object and its standard object: a custom object's base, which is null when the game has no
     // object of that id. Refused when the kind has no such object.
