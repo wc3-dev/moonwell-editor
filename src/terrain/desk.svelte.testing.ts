@@ -92,11 +92,13 @@ export async function openTerrain(given: Given = {}) {
   } as unknown as Scene;
   let version = 1;
   let lit = 1;
+  let imported = 1;
   let changes: Partial<TerrainChanges> = {};
   const parts = () => ({
     terrain: { version, changes: 0 },
     objects: { version: 1, changes: 0 },
     light: { version: lit, changes: 0 },
+    imports: { version: imported, changes: 0 },
   });
   const state = (): MapState => ({ dirty: true, canUndo: true, canRedo: false, parts: parts() });
 
@@ -142,6 +144,7 @@ export async function openTerrain(given: Given = {}) {
     problems: [],
     warnings: [],
     facts: [{ name: "Name", value: "Sample" }],
+    beforeSave: async () => {},
     say: (text) => said.push(text),
     keyOf: () => "",
     hasKey: () => false,
@@ -236,6 +239,12 @@ export async function openTerrain(given: Given = {}) {
     /** The core tells that a light of the map's is another, before it answers the edit. */
     relit: () => {
       lit++;
+      core.tell({ event: "map.changed", payload: state() });
+      flushSync();
+    },
+    /** The core tells that the map's imported files are others. */
+    imported: () => {
+      imported++;
       core.tell({ event: "map.changed", payload: state() });
       flushSync();
     },

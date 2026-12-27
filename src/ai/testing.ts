@@ -195,6 +195,7 @@ export class FakeAis {
       problems: [],
       warnings: [],
       facts: [],
+      beforeSave: async () => {},
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: () => "",
       hasKey: () => false,

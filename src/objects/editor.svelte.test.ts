@@ -163,6 +163,7 @@ beforeEach(() => {
     problems: [],
     warnings: [],
     facts: [],
+    beforeSave: async () => {},
     say: (text) => said.push(text),
     keyOf: (command) => ({ paste: "Ctrl V", undo: "Ctrl Z" })[command] ?? "",
     hasKey: () => false,

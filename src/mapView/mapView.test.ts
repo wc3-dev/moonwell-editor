@@ -16,6 +16,8 @@ type Drawer = {
   told: string[];
   taken: Changed[];
   frames: number;
+  /** Has all of the map be there. */
+  arrive: () => void;
 };
 const drawers = vi.hoisted((): Drawer[] => []);
 /** Whether what draws still loads the map. */
@@ -48,6 +50,8 @@ vi.mock("./gl/renderer.ts", () => ({
     take = async (changed: Changed) => this.taken.push(changed);
     draw = () => this.frames++;
     pickAt = () => under.number;
+    allLoaded = () => new Promise<void>((done) => (this.arrive = done));
+    arrive = () => {};
     picture = () => null;
     dispose = () => this.told.push("gone");
   },
@@ -598,6 +602,20 @@ describe("in a page", () => {
     lost.now = false;
     view.prepare("sd");
     expect(startPrograms).toHaveBeenCalledOnce();
+  });
+
+  it("has all loaded only once what took the place of the one that loaded has it too", async () => {
+    await view.allLoaded();
+    view.show("A", flat(), ground, []);
+    const all = vi.fn();
+    void view.allLoaded().then(all);
+    const before = drawer();
+    view.show("A", flat({ mode: "sd" }), ground, []);
+    before.arrive();
+    await new Promise((done) => setTimeout(done));
+    expect(all).not.toHaveBeenCalled();
+    drawer().arrive();
+    await vi.waitFor(() => expect(all).toHaveBeenCalledOnce());
   });
 
   it("has no picture of no pixels", async () => {
