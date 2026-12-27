@@ -64,11 +64,10 @@ export function parseTheme(
   if (problems.length > 0) return { theme: null, problems };
 
   const file = isRecord(value) ? value : {};
-  const at = (key: string, ...within: string[]): { line?: number } => {
+  const at: LineOf = (key, ...within) => {
     const line = lineOfKey(text, key, within);
     return line === undefined ? {} : { line };
   };
-
   const name = typeof file.name === "string" && file.name.trim() !== "" ? file.name : undefined;
   const type = file.type === "dark" || file.type === "light" ? file.type : undefined;
   if (name === undefined) problems.push({ code: "noName", ...at("name") });
@@ -76,26 +75,42 @@ export function parseTheme(
   for (const key of Object.keys(file)) {
     if (!topKeys.has(key)) problems.push({ code: "unknownKey", key, ...at(key) });
   }
+  const given = readColors(file.colors, at);
+  problems.push(...given.problems);
+  if (name === undefined || type === undefined || !given.whole) return { theme: null, problems };
 
-  const given: Partial<Colors> = {};
-  for (const [key, color] of Object.entries(isRecord(file.colors) ? file.colors : {})) {
+  const colors = fillColors(type, solid(type, given.colors));
+  return { theme: { id, name, type, colors, source, problems }, problems };
+}
+
+/** Says at which line of a theme's text a key is, in the objects it is in. */
+type LineOf = (key: string, ...within: string[]) => { line?: number };
+
+/** The colours that a theme's file sets, whether all that it has to are among them, and what is wrong with the others. */
+function readColors(
+  file: unknown,
+  at: LineOf,
+): { colors: Partial<Colors>; whole: boolean; problems: Problem[] } {
+  const colors: Partial<Colors> = {};
+  const problems: Problem[] = [];
+  const bad = new Set<string>();
+  for (const [key, color] of Object.entries(isRecord(file) ? file : {})) {
     if (!known.has(key)) problems.push({ code: "unknownKey", key, ...at(key, "colors") });
-    else if (typeof color !== "string" || !isHexColor(color)) {
+    else if (typeof color === "string" && isHexColor(color)) colors[key as ColorKey] = color;
+    else {
       const required = requiredKeys.some((each) => each === key);
       const code = required ? "badRequiredColor" : "badColor";
       problems.push({ code, key, ...at(key, "colors") });
-    } else given[key as ColorKey] = color;
-  }
-  const lacking = requiredKeys.filter((key) => given[key] === undefined);
-  for (const key of lacking) {
-    if (!problems.some((problem) => problem.code === "badRequiredColor" && problem.key === key)) {
-      problems.push({ code: "missing", key });
+      bad.add(key);
     }
   }
-  if (name === undefined || type === undefined || lacking.length > 0)
-    return { theme: null, problems };
+  const lacking = requiredKeys.filter((key) => colors[key] === undefined);
+  for (const key of lacking) if (!bad.has(key)) problems.push({ code: "missing", key });
+  return { colors, whole: lacking.length === 0, problems };
+}
 
-  // A see-through colour is laid over the panel, the panel over the base, and the base over black or white.
+/** A theme's own colours, none see-through: laid over the panel, the panel over the base, and the base over black or white. */
+function solid(type: ThemeType, given: Partial<Colors>): Partial<Colors> {
   const base = flattened(
     given["background.base"] as string,
     type === "dark" ? "#000000" : "#ffffff",
@@ -106,13 +121,7 @@ export function parseTheme(
     const color = given[key];
     if (color !== undefined) set[key] = flattened(color, panel);
   }
-  set["background.base"] = base;
-  set["background.panel"] = panel;
-
-  return {
-    theme: { id, name, type, colors: fillColors(type, set), source, problems },
-    problems,
-  };
+  return { ...set, "background.base": base, "background.panel": panel };
 }
 
 /** The text of a theme file with every colour written, 2-space indented. */
