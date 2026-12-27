@@ -70,4 +70,26 @@ public interface IMapPart
     void FollowFiles(Edit edit, FileChanges files)
     {
     }
+
+    /// <summary>Is told that another part is about to make an edit, for what cannot be known any more after it.</summary>
+    /// <param name="part">The part that makes it.</param>
+    /// <param name="about">The object that it is about; null for any other edit.</param>
+    void Before(IMapPart part, EditedObject? about)
+    {
+    }
+
+    /// <summary>
+    /// Follows an edit of another part once that has changed all it is to change. It is told only of one that did, and refuses nothing.
+    /// </summary>
+    /// <param name="edit">The edit, which takes its steps.</param>
+    /// <param name="part">The part that made it.</param>
+    /// <param name="about">The object that it is about; null for any other edit.</param>
+    void After(Edit edit, IMapPart part, EditedObject? about)
+    {
+    }
 }
+
+/// <summary>The object that an edit of the object data makes, changes or deletes.</summary>
+/// <param name="Kind">Its kind.</param>
+/// <param name="Id">Its id.</param>
+public sealed record EditedObject(ObjectKind Kind, string Id);
