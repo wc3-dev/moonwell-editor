@@ -20,7 +20,7 @@ export class Mouse {
   /** What follows it while the button is down. */
   drag = $state.raw<Drag | null>(null);
   /** Where the last drag left things, until the view has them there. */
-  #landing = $state.raw<Shows | null>(null);
+  landing = $state.raw<Shows | null>(null);
   readonly #view: MapView;
   readonly #hand: () => Hand;
   #frame = 0;
@@ -31,9 +31,9 @@ export class Mouse {
     this.#hand = hand;
   }
 
-  /** Where things are dragged to, or were last, until the view has them there; null for nowhere. */
+  /** Where things are dragged to, or were last, until the view has them there or others are; null for nowhere. */
   get shows(): Shows | null {
-    return this.drag ?? this.#landing;
+    return this.landing && !showsAny(this.drag) ? this.landing : this.drag;
   }
 
   #pressOf({ clientX, clientY, shiftKey, ctrlKey }: MouseAt): Press {
@@ -88,10 +88,10 @@ export class Mouse {
     if (!drag) return;
     const { ghosts, regions, middle } = drag;
     const landing = { ghosts, regions, middle };
-    this.#landing = landing;
+    if (showsAny(landing)) this.landing = landing;
     this.drag = null;
     await drag.end(this.#pressOf(event));
-    if (this.#landing === landing) this.#landing = null;
+    if (this.landing === landing) this.landing = null;
   };
 
   readonly left = (): void => {
@@ -113,6 +113,10 @@ export class Mouse {
   forget(): void {
     this.drop();
     this.over = null;
-    this.#landing = null;
+    this.landing = null;
   }
 }
+
+/** Whether something shows elsewhere than it is. */
+const showsAny = (shows: Shows | null): boolean =>
+  !!(shows?.ghosts?.length || shows?.regions?.length || shows?.middle);

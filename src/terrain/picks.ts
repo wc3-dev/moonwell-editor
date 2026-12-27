@@ -14,7 +14,7 @@ export class Picks {
   }
 
   things(numbers: readonly number[]): void {
-    const { chosen, clip, drawn, hidden, layers, tools } = this.#editor;
+    const { chosen, clip, drawn, hidden, showKinds, tools } = this.#editor;
     const things = numbers.flatMap((number) => drawn.things.get(number) ?? []);
     if (tools.group !== "place" && !tools.selects) this.#editor.use("select");
     clip.stop();
@@ -23,10 +23,7 @@ export class Picks {
       const picked = new Set(numbers);
       this.#editor.hidden = new Set([...hidden].filter((number) => !picked.has(number)));
     }
-    if (things.some(({ kind }) => !layers.kinds.has(kind))) {
-      const kinds = new Set([...layers.kinds, ...things.map(({ kind }) => kind)]);
-      this.#editor.layers = { ...layers, kinds };
-    }
+    showKinds(things.map(({ kind }) => kind));
     chosen.choose(numbers);
   }
 

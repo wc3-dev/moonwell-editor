@@ -5,7 +5,7 @@ import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it } from "vitest";
 import { connect } from "../bridge/index.ts";
 import { answered, FakeCore, mapAt, refused } from "../bridge/testing.ts";
-import { type OpenMap, type Shell, typing } from "../controls/index.ts";
+import { inTurn, type OpenMap, type Shell, typing } from "../controls/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { console } from "./index.ts";
 
@@ -94,6 +94,19 @@ describe("playing the map", () => {
     await command("play").run();
     stop();
     expect(sentAt).toBe(1);
+    expect(asked()).toEqual(["play.state", "play.start"]);
+  });
+
+  it("begins once the edits are made that wait for others", async () => {
+    const { command, open, asked } = show();
+    open();
+    const { promise, resolve } = Promise.withResolvers<void>();
+    void inTurn(() => promise);
+    const playing = command("play").run();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(asked()).toEqual(["play.state"]);
+    resolve();
+    await playing;
     expect(asked()).toEqual(["play.state", "play.start"]);
   });
 

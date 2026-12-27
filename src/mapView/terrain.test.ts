@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { bytes, connect, part, thingsOf } from "../bridge/index.ts";
+import { bytes, connect, groundRules, part, thingsOf } from "../bridge/index.ts";
 import { lookAtAMap } from "../bridge/testing.ts";
-import { groundAt, patchTerrain, readTerrain, slopes, surfaceAt, wholeOf } from "./terrain.ts";
+import {
+  groundAt,
+  patchTerrain,
+  readTerrain,
+  slopes,
+  surfaceAt,
+  waterAt,
+  wholeOf,
+} from "./terrain.ts";
 import { terrainBytes } from "./testing.ts";
 
 describe("readTerrain", () => {
@@ -182,6 +190,29 @@ describe("groundAt", () => {
     );
     expect([surfaceAt(lake, 0, 0), surfaceAt(lake, 128, 0)]).toEqual([50, 128]);
     expect(surfaceAt(terrain, 0, 0)).toBe(0);
+  });
+
+  it("has water over a tile that is wet, as high as its corners say, but none under the ground", () => {
+    // The ground climbs from -100 to 100 over two tiles, and the water from 0 to 20 over the first, which is the only wet one.
+    const shore = readTerrain(
+      terrainBytes(
+        3,
+        2,
+        (i) => (i % 3) * 100 - 100,
+        (i) => (i % 3) * 20,
+      ),
+      0,
+      0,
+    );
+    shore.tiles.set([groundRules.drawn | groundRules.wet, groundRules.drawn]);
+    expect([waterAt(shore, 64, 64), waterAt(shore, -10, 0)]).toEqual([10, 0]);
+    // Past where the ground comes out of it, and on the dry tile.
+    expect([waterAt(shore, 127, 0), waterAt(shore, 192, 0)]).toEqual([
+      expect.closeTo(19.8, 1),
+      null,
+    ]);
+    shore.ground.fill(15);
+    expect(waterAt(shore, 64, 64)).toBeNull();
   });
 
   it("reads the edge outside the grid", () => {

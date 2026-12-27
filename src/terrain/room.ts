@@ -79,16 +79,33 @@ export class Room {
    */
   lets(now: readonly PlacedThing[], after: readonly PlacedThing[], going: Under): boolean {
     const alone = after.every((thing, at) => {
+      const others = [...this.under(thing, going)];
       const was = now[at];
-      const before = new Set(was ? this.under(was, going) : []);
-      if (was) before.delete(was);
-      for (const other of this.under(thing, going)) if (!before.has(other)) return false;
-      return true;
+      if (others.length === 0 || !was) return others.length === 0;
+      const before = new Set(this.under(was, going));
+      before.delete(was);
+      return others.every((other) => before.has(other));
     });
-    if (!alone || after.length < 2) return alone;
+    // Those that all go equally far stand to each other as before.
+    if (!alone || goAlike(now, after)) return alone;
     const before = pairsOf(now);
     return [...pairsOf(after)].every((pair) => before.has(pair));
   }
+}
+
+/** Whether things all go equally far, without a turn. */
+function goAlike(now: readonly PlacedThing[], after: readonly PlacedThing[]): boolean {
+  const [was, is] = [now[0], after[0]];
+  if (!was || !is) return true;
+  const [farX, farY] = [is.x - was.x, is.y - was.y];
+  return after.every((thing, at) => {
+    const before = now[at];
+    return (
+      before?.facing === thing.facing &&
+      Math.abs(thing.x - before.x - farX) < touching / 10 &&
+      Math.abs(thing.y - before.y - farY) < touching / 10
+    );
+  });
 }
 
 /** Which of some things stand in each other, by their numbers. */

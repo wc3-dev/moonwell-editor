@@ -12,7 +12,15 @@ import {
   type SaveReport,
   systemDialogOpen,
 } from "../bridge/index.ts";
-import { type OpenMap, type Shell, sendTyped, t, tCount } from "../controls/index.ts";
+import {
+  allMade,
+  inTurn,
+  type OpenMap,
+  type Shell,
+  sendTyped,
+  t,
+  tCount,
+} from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 
 /** What the user chose to do with the edits that are not saved. */
@@ -58,6 +66,7 @@ export class Session {
    */
   opening = $state(false);
   saving = $state(false);
+  #waits = $state(false);
   question = $state.raw<Question | null>(null);
   /** Why no map could be opened, while none is; "" when one could. */
   problem = $state("");
@@ -99,7 +108,15 @@ export class Session {
    * meanwhile: it would be done with the other map, or behind the dialog.
    */
   get busy(): boolean {
-    return this.opening || this.saving || systemDialogOpen();
+    return this.opening || this.saving || this.#waits || systemDialogOpen();
+  }
+
+  /** Ends once the edits that wait for others are made. Nothing else begins meanwhile. */
+  #editsLeft(): Promise<void> | undefined {
+    this.#waits = true;
+    return allMade()?.finally(() => {
+      this.#waits = false;
+    });
   }
 
   /** Shows the map the core has open, for a page that was loaded again. */
@@ -234,6 +251,7 @@ export class Session {
     // may wait for the user itself.
     if (this.#saves && !(await this.#letsGo(this.#saves))) return "stay";
     sendTyped();
+    await allMade();
     if (!(await this.#isEdited())) return "saved";
     if (!settings.confirm) return "discard";
     const choice = await this.#askUnsaved(question, true);
@@ -252,8 +270,8 @@ export class Session {
    * edited since.
    */
   save = async (): Promise<boolean> => {
-    // There is nothing to save of a map that is on its way.
-    if (this.opening) return false;
+    // There is nothing to save of a map that is on its way, or will be once the last edits of this one are made.
+    if (this.opening || this.#waits) return false;
     if (this.saving) {
       sendTyped();
       this.#again = true;
@@ -287,6 +305,7 @@ export class Session {
   readonly #saveNow = async (): Promise<boolean> => {
     sendTyped();
     try {
+      await allMade();
       await this.#beforeSave();
       const report = await this.#messages.save();
       // One that had nothing to do knows nothing new of the map.
@@ -324,6 +343,7 @@ export class Session {
     const saveAs = () => this.#messages.saveAs({ path });
     try {
       let note = "";
+      await allMade();
       await this.#beforeSave();
       const done = await this.#enter(async () => {
         const saved = await (path === null ? inSystemDialog(saveAs) : saveAs());
@@ -374,7 +394,7 @@ export class Session {
     // What a number's arrow or a brush has done and not sent is the last edit.
     sendTyped();
     try {
-      this.#say((await step()) ? done : nothing);
+      this.#say((await inTurn(() => step())) ? done : nothing);
     } catch (error) {
       this.#say(errorText(error), { warn: true });
     }
@@ -402,8 +422,8 @@ export class Session {
 
   // False when the core refused because of the edits that are not saved, and when it gave no map.
   async #enter(open: () => Promise<MapInfo | null>, another = false): Promise<boolean> {
-    // For the map that is open still.
-    sendTyped();
+    // For the map that is open still: what is typed, and the edits that wait for others.
+    for (sendTyped(); allMade(); sendTyped()) await this.#editsLeft();
     this.opening = true;
     try {
       const info = await open();

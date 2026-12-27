@@ -8,6 +8,7 @@ import {
 import { type Corners, sidesOf } from "../choosing.ts";
 import { rectangle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
+import { cellsOf, isOn, snapped, stoodAt } from "../limits.ts";
 import { marked } from "../room.ts";
 import { type Drag, type Hand, type Held, mostGhosts, type Point, type Press } from "./hand.ts";
 
@@ -45,12 +46,13 @@ export class PasteHand implements Hand {
     const placed = this.#placed;
     if (!placed || !tools.parts.things) return [];
     const [left, bottom] = placed.at;
-    const ghosts = placed.clip.things.slice(0, mostGhosts).map((thing) => {
-      const [x, y] = [left + thing.x, bottom + thing.y];
-      return { ...thing, x, y, z: view.groundAt(x, y) + thing.z };
+    const { edges } = view;
+    // The core leaves out what would be off the map, and what has no room.
+    const ghosts = placed.clip.things.flatMap((thing) => {
+      const [x, y] = snapped([left + thing.x, bottom + thing.y], cellsOf(thing));
+      return edges && !isOn(edges, { x, y }) ? [] : [stoodAt(view, thing, [x, y], thing.z)];
     });
-    // The core leaves out those that have no room.
-    return marked(tools.overlap ? null : room, ghosts);
+    return marked(tools.overlap ? null : room, ghosts.slice(0, mostGhosts));
   }
 
   get outlines() {
@@ -61,20 +63,23 @@ export class PasteHand implements Hand {
   }
 
   press({ ground, shiftKey }: Press): Drag | null {
-    if (ground) void this.#paste(ground, shiftKey);
+    const { pasted } = this.#kit.clip;
+    if (ground && pasted) void this.#paste(pasted, ground, shiftKey);
     return null;
   }
 
-  async #paste([x, y]: Point, goesOn: boolean): Promise<void> {
-    const { chosen, clip, send, tools } = this.#kit;
+  async #paste({ things }: ClipView, [x, y]: Point, goesOn: boolean): Promise<void> {
+    const { chosen, clip, inTurn, send, showKinds, tools } = this.#kit;
+    const { overlaps, parts } = tools;
     if (!goesOn) clip.stop();
-    const numbers = await send(() =>
-      messages.paste({ x, y, parts: tools.parts, ...tools.overlaps }),
-    );
-    if (!numbers || numbers.length === 0) return;
-    chosen.choose(numbers);
-    // They are what a copy or a cut takes now, and not a piece of the ground that was chosen before.
-    chosen.area = null;
+    await inTurn(async (held) => {
+      const numbers = await send(() => messages.paste({ x, y, parts, ...overlaps }));
+      if (!numbers || numbers.length === 0) return;
+      showKinds(things.map(({ kind }) => kind));
+      held.become(numbers);
+      // They are what a copy or a cut takes now, and not a piece of the ground that was chosen before.
+      chosen.area = null;
+    });
   }
 }
 

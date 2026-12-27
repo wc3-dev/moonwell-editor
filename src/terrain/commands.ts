@@ -93,7 +93,8 @@ function clipCommands(editor: TerrainEditor): Command[] {
       menu: "edit.3",
       name: t("command.copy"),
       keys: ["Ctrl+C"],
-      ready: () => things.canCopy,
+      // With start locations alone it says why it copies nothing.
+      ready: () => things.canCopy || chosen.numbers.length > 0,
       boxHasIt: true,
       panelHasIt: true,
       run: things.copy,

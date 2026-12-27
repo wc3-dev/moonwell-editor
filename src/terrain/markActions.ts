@@ -51,22 +51,25 @@ export class MarkActions {
 
   /** Moves the regions or the camera so far, all as one edit. Ends once the view has it. */
   async move([x, y]: Point): Promise<void> {
-    const { chosen, edit } = this.#kit;
+    const { chosen, drawn, edit, inTurn } = this.#kit;
     if (x === 0 && y === 0) return;
-    const { camera } = chosen;
-    if (camera) await this.setCamera({ x: camera.x + x, y: camera.y + y });
-    else if (chosen.regions.length > 0) {
-      const numbers = chosen.regions.map(({ number }) => number);
-      await edit(() => messages.setRegions({ numbers, x, y }));
-    }
+    const number = chosen.camera?.number;
+    const numbers = chosen.regions.map((region) => region.number);
+    await inTurn(async () => {
+      const camera = drawn.scene?.cameras.find((each) => each.number === number);
+      if (camera) {
+        const { number, x: left, y: bottom } = camera;
+        await edit(() => messages.setCamera({ number, x: left + x, y: bottom + y }));
+      } else if (numbers.length > 0) await edit(() => messages.setRegions({ numbers, x, y }));
+    });
   }
 
   readonly remove = (): void => {
-    const { chosen, send } = this.#kit;
+    const { chosen, inTurn, send } = this.#kit;
     const [regions, cameras] = (["region", "camera"] as const).map((of) =>
       chosen.marks.filter(({ kind }) => kind === of).map(({ number }) => number),
     ) as [number[], number[]];
     if (regions.length + cameras.length === 0) return;
-    void send(() => messages.removeMarks({ regions, cameras }));
+    void inTurn(() => send(() => messages.removeMarks({ regions, cameras })));
   };
 }

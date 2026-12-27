@@ -1,23 +1,34 @@
 import { describe, expect, it } from "vitest";
-import type { PlacedThing, PlaceType } from "../bridge/index.ts";
+import type { PlacedThing, PlaceType, TypeLimits } from "../bridge/index.ts";
+import { footman, limitsOf } from "../mapView/testing.ts";
+import type { Land } from "./limits.ts";
 import { crowded, ghostOf, type Standing, seeded, spotAt, spotsUnder } from "./placing.ts";
 
-const tree: PlaceType = {
-  name: "Tree",
+/** A type with these limits, as the core gives it: each of its samples has them. */
+const typeOf = (limits: Partial<TypeLimits>, look: Partial<PlacedThing> = {}): PlaceType => ({
+  name: "Rock",
   leastScale: 0.8,
   mostScale: 1.2,
+  fixedFacing: -1,
+  cellsX: limits.cellsX ?? 0,
+  cellsY: limits.cellsY ?? 0,
+  samples: Array.from({ length: 5 }, (_, variation) =>
+    footman({ kind: "doodad", variation, z: 10, limits: limitsOf(limits), ...look }),
+  ),
+});
+const south = { facing: 1.5 * Math.PI } as const;
+const treeOf = (cellsX: number, cellsY: number): PlaceType => ({
+  ...typeOf({ cellsX, cellsY, turns: "never" }, south),
   fixedFacing: 270,
-  cellsX: 4,
-  cellsY: 4,
-  samples: Array.from({ length: 5 }, (_, variation) => ({
-    ...({ variation } as PlacedThing),
-    z: 10,
-    scaleX: 1,
-    scaleY: 1,
-    scaleZ: 2,
-  })),
-};
-const rock: PlaceType = { ...tree, fixedFacing: -1, cellsX: 0, cellsY: 0 };
+});
+const tree = treeOf(4, 4);
+const rock = typeOf({});
+/** Level ground at a height. */
+const levelAt = (height: number): Land => ({
+  groundAt: () => height,
+  waterAt: () => null,
+  onlyShipsAt: () => false,
+});
 const standing: Standing = {
   facing: 90,
   randomFacing: false,
@@ -55,16 +66,67 @@ describe("how a new thing stands", () => {
 
   it("is drawn as its type's sample, on the ground there", () => {
     const spot = spotAt(tree, { ...standing, scaling: "set", variation: 3 }, [64, 128]);
-    expect(ghostOf(tree, spot, 100)).toMatchObject({
+    expect(ghostOf(tree, spot, levelAt(100))).toMatchObject({
       variation: 3,
       x: 64,
       y: 128,
       z: 110,
       facing: Math.PI * 1.5,
       scaleX: 2,
-      scaleZ: 4,
+      scaleZ: 2,
     });
-    expect(ghostOf({ ...tree, samples: [] }, spot, 100)).toBeNull();
+    expect(ghostOf({ ...tree, samples: [] }, spot, levelAt(100))).toBeNull();
+  });
+});
+
+describe("what is shown before it is placed", () => {
+  const shown = (type: PlaceType, how: Partial<Standing> = {}, land = levelAt(0)) =>
+    ghostOf(type, spotAt(type, { ...standing, ...how }, middle), land);
+
+  it("is as large as the core draws it, within what its type allows", () => {
+    const scales = (least: number, most: number, own = 1) =>
+      typeOf({ scales: { least, most, own } }, { scaleX: Math.max(least, 1) * own });
+    const set = { scaling: "set", scale: 3 } as const;
+    // A fence that has one size, a lily pad, one drawn at half its size, and a tree, whose scale is its file's.
+    const fence = { ...scales(1.2, 1.2), leastScale: 1.2, mostScale: 1.2 };
+    expect(shown(fence)?.scaleX).toBeCloseTo(1.2);
+    expect(shown(scales(0.8, 1.2), set)?.scaleX).toBeCloseTo(1.2);
+    expect(shown(scales(0.8, 4, 0.5), set)?.scaleX).toBeCloseTo(1.5);
+    expect(shown(tree, { ...set, scale: 20 })?.scaleX).toBe(10);
+  });
+
+  it("has the scale of its type when it is no doodad", () => {
+    const set = { scaling: "set", scale: 3 } as const;
+    const unit = typeOf({}, { kind: "unit", scaleX: 1.3 });
+    expect(spotAt(unit, { ...standing, ...set }, middle)).toMatchObject({ scaleX: 1, scaleZ: 1 });
+    expect(shown(unit, set)?.scaleX).toBe(1.3);
+  });
+
+  it("faces the quarter that it will", () => {
+    const gate = typeOf({ cellsX: 4, cellsY: 12, turns: "quarters" });
+    const facing = (asked: number) => (shown(gate, { facing: asked })?.facing ?? 0) / Math.PI;
+    expect([facing(100), facing(300), facing(330)]).toEqual([0.5, 1.5, 0]);
+  });
+
+  it("is a building on the grid by its cells as they lie, however it faces", () => {
+    const house = typeOf({ cellsX: 6, cellsY: 4 }, { kind: "unit" });
+    const at = (facing: number) => {
+      const { x, y } = spotAt(house, { ...standing, facing }, [100, 90]);
+      return [x, y];
+    };
+    expect([at(0), at(90)]).toEqual([
+      [96, 64],
+      [96, 64],
+    ]);
+  });
+
+  it("floats, and leans with the slope, as it will", () => {
+    const sea = { ...levelAt(-200), waterAt: () => 0 };
+    expect(shown(typeOf({ floats: "always" }, { kind: "unit" }), {}, sea)?.z).toBe(10);
+    const footing = { reach: 20, highest: false, mostPitch: 1, mostRoll: 1 };
+    const slope = { ...levelAt(0), groundAt: (x: number) => x / 2 };
+    const engine = shown(typeOf({ footing }, { kind: "unit" }), { facing: 0 }, slope);
+    expect(engine?.pitch).toBeCloseTo(-Math.atan(0.5));
   });
 });
 
@@ -96,8 +158,8 @@ describe("a brush of things", () => {
       );
       return [...new Set(all)].sort((a, b) => a - b);
     };
-    expect(xs({ ...tree, cellsX: 20, cellsY: 4 })).toEqual([-640, 0, 640]);
-    expect(xs({ ...tree, cellsX: 2, cellsY: 2 })).toEqual([-32, 32, 96]);
+    expect(xs(treeOf(20, 4))).toEqual([-640, 0, 640]);
+    expect(xs(treeOf(2, 2))).toEqual([-32, 32, 96]);
   });
 
   it("is one of a type without pathing, where the mouse is", () => {

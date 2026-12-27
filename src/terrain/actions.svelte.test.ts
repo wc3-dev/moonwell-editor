@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered } from "../bridge/testing.ts";
+import { allMade, inTurn } from "../controls/index.ts";
 import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
 import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
 
@@ -9,7 +10,11 @@ afterEach(() => {
   desk.stop();
   vi.unstubAllGlobals();
 });
-const quiet = () => new Promise((resolve) => setTimeout(resolve, 10));
+/** Ends once the edits asked for so far are made. */
+const quiet = async () => {
+  await allMade();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+};
 
 const tree = { kind: "destructable", typeId: "LTlt" } as const;
 const some = [
@@ -264,5 +269,149 @@ describe("the region or camera chosen", () => {
       ["removeMarks", { regions: [1], cameras: [] }],
       ["removeMarks", { regions: [], cameras: [1] }],
     ]);
+  });
+});
+
+describe("a copy of nothing but start locations", () => {
+  const start = footman({ number: 6, kind: "startLocation", typeId: "sloc" });
+
+  it("is not made, so what was copied before stays, and it says why", async () => {
+    const things = await choose([6], { things: [...some, start] });
+    expect([things.canCopy, await things.copy()]).toEqual([false, false]);
+    expect(await sent()).toEqual([]);
+    expect(desk.said).toEqual(["Start locations cannot be copied: each player has one."]);
+  });
+
+  it("is none to paste", async () => {
+    const clip = { columns: 0, rows: 0, things: [] };
+    const things = await choose([], { answers: { "terrain.clip": () => answered(clip) } });
+    await things.paste();
+    expect([desk.editor.clip.pasting, desk.said]).toEqual([
+      false,
+      ["Nothing has been copied yet."],
+    ]);
+  });
+});
+
+describe("a copy that is made while another is pasted", () => {
+  const item = footman({ number: 5, kind: "item", typeId: "ratf" });
+  const paste = async () => {
+    let copied = footman();
+    const things = await choose([5], {
+      answers: {
+        "terrain.copy": () => {
+          copied = item;
+          return answered(null);
+        },
+        "terrain.clip": () => answered({ columns: 0, rows: 0, things: [copied] }),
+      },
+    });
+    await things.paste();
+    return things;
+  };
+  const shown = () => desk.editor.clip.pasted?.things[0]?.typeId;
+
+  it("is what follows the mouse from then on, and nothing does before it is known", async () => {
+    const things = await paste();
+    expect(shown()).toBe("hfoo");
+    const copied = things.copy();
+    expect(shown()).toBeUndefined();
+    await copied;
+    expect(shown()).toBe("ratf");
+  });
+
+  it("is that also when it was cut", async () => {
+    const things = await paste();
+    await things.cut();
+    expect(shown()).toBe("ratf");
+  });
+});
+
+describe("what is done before the core has answered the last edit", () => {
+  /** The core tells what an edit changed, and then answers it. */
+  const does = (changes: Parameters<Desk["changed"]>[0], answer?: unknown) => () => {
+    void desk.changed(changes);
+    return answered(answer);
+  };
+  const copied = { "terrain.duplicate": does({ things: [footman({ number: 6 })] }, [6]) };
+
+  it("moves a thing on from where the first move puts it, and shows it there meanwhile", async () => {
+    const moved = does({ things: [footman({ x: 30, y: 40 })] });
+    await choose([1], { answers: { "terrain.move": moved } });
+    const { editor, move, press, release, under } = desk;
+    const places = () => editor.mouse.shows?.ghosts?.map(({ x, y }) => [x, y]);
+    under.number = 1;
+    press(0, 0);
+    move(30, 40);
+    void release(30, 40);
+    // Another drag before it has landed.
+    press(30, 40);
+    expect(places()).toEqual([[30, 40]]);
+    move(130, 40);
+    expect(places()).toEqual([[130, 40]]);
+    void release(130, 40);
+    // An arrow key.
+    void editor.things.nudge(1, 0);
+    expect(await sent()).toEqual([
+      ["move", { things: [{ number: 1, x: 30, y: 40 }] }],
+      ["move", { things: [{ number: 1, x: 130, y: 40 }] }],
+      ["move", { things: [{ number: 1, x: 94, y: 40 }] }],
+    ]);
+  });
+
+  it("moves a thing on from where turning it with others put it, once that is drawn", async () => {
+    const turned = does({ things: [footman({ x: 128 })] });
+    const things = await choose([1], { answers: { "terrain.arrange": turned } });
+    void things.arrange("left");
+    void things.nudge(1, 0);
+    expect((await sent()).at(-1)).toEqual(["move", { things: [{ number: 1, x: 192, y: 0 }] }]);
+  });
+
+  it("moves a camera on from where the first move puts it", async () => {
+    const moved = does({ cameras: [cameraMark({ x: 64, y: 0 })] }, 1);
+    const cameras = [cameraMark({ x: 0, y: 0 })];
+    await choose([], { cameras, answers: { "terrain.setCamera": moved } });
+    const { chosen, marks } = desk.editor;
+    chosen.mark = { kind: "camera", number: 1 };
+    void marks.move([64, 0]);
+    void marks.move([0, 64]);
+    expect((await sent()).at(-1)).toEqual(["setCamera", { number: 1, x: 64, y: 64 }]);
+  });
+
+  it("takes away the copy and not the thing that was duplicated", async () => {
+    const things = await choose([1], { answers: copied });
+    void things.duplicate();
+    // The Delete key.
+    things.remove();
+    expect((await sent()).at(-1)).toEqual(["remove", { numbers: [6] }]);
+  });
+
+  it("is still of the copy once the user has chosen something else, which stays chosen", async () => {
+    const things = await choose([1], { answers: copied });
+    void things.duplicate();
+    things.remove();
+    desk.editor.chosen.choose([2]);
+    await things.nudge(1, 0);
+    expect((await sent()).slice(1)).toEqual([
+      ["remove", { numbers: [6] }],
+      ["move", { things: [{ number: 2, x: 264, y: 0 }] }],
+    ]);
+    expect(desk.editor.chosen.numbers).toEqual([2]);
+  });
+
+  it("takes back a cut as a whole, and not what was done before it", async () => {
+    const things = await choose([1]);
+    void things.cut();
+    // Ctrl+Z.
+    const before = await inTurn(async () => desk.sent.map(([name]) => name));
+    expect(before).toEqual(["copy", "remove"]);
+  });
+
+  it("is nothing any more once another map is open", async () => {
+    const things = await choose([1]);
+    void things.nudge(1, 0);
+    things.remove();
+    desk.openAnother();
+    expect((await sent()).map(([name]) => name)).toEqual(["move"]);
   });
 });

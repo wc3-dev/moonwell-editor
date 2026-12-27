@@ -1323,6 +1323,7 @@
   "terrain.software": "WebView2 is drawing without the graphics card, so the map is slow.",
   "terrain.sound": "Sound",
   "terrain.standing": "How it stands",
+  "terrain.startLocationOnce": "Start locations cannot be copied: each player has one.",
   "terrain.startLocationStays": "Start locations stay on the map: they cannot be cut.",
   "terrain.strength": "Strength",
   "terrain.strengthIs": "The brush's strength is {percent}%",

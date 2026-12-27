@@ -3,8 +3,10 @@ import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PlacedThing, PlaceType } from "../../bridge/index.ts";
 import { answered, refused } from "../../bridge/testing.ts";
-import { cameraMark, footman, regionMark } from "../../mapView/testing.ts";
+import { allMade } from "../../controls/index.ts";
+import { cameraMark, footman, limitsOf, regionMark } from "../../mapView/testing.ts";
 import { type Desk, type Given, openTerrain } from "../desk.svelte.testing.ts";
+import { kindsSwitched } from "../layers.ts";
 
 let desk: Desk;
 const open = async (given: Given = {}) => {
@@ -21,7 +23,11 @@ const ghosts = () => vi.spyOn(desk.editor.view, "showGhosts");
 const outlines = () => vi.spyOn(desk.editor.view, "outline");
 /** What the edits sent say, without their names. */
 const args = <Args>() => desk.sent.map(([, each]) => each as Args);
-const quiet = () => new Promise((resolve) => setTimeout(resolve, 10));
+/** Ends once the edits asked for so far are made. */
+const quiet = async () => {
+  await allMade();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+};
 
 describe("the Select tools", () => {
   it("choose the thing clicked, and with Shift add it or take it out", async () => {
@@ -776,6 +782,47 @@ describe("the Place tools", () => {
     expect(placed?.spots).toHaveLength(6);
   });
 
+  it("show a unit at its own size after doodads of a set scale", async () => {
+    const { editor, move } = await place("doodad");
+    const { tools } = editor;
+    const shown = ghosts();
+    tools.standing = { ...tools.standing, scaling: "set", scale: 3 };
+    tools.placeKind("unit");
+    tools.placeType("hfoo");
+    await vi.waitFor(() => expect(editor.offers.placeType).not.toBeNull());
+    move(100, 100);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ scaleX: 1, scaleY: 1, scaleZ: 1 }]);
+  });
+
+  it("show and choose what they place, though its kind was hidden", async () => {
+    const { changed, editor, press, release } = await place("unit");
+    editor.layers = kindsSwitched(editor.layers, "unit", "item");
+    press(10, 20);
+    release(10, 20);
+    await quiet();
+    await changed({ things: [footman({ number: 7, x: 10, y: 20 })] });
+    expect(editor.chosen.numbers).toEqual([7]);
+    expect(editor.layers.kinds.has("item")).toBe(false);
+  });
+
+  it("have what is done next go by what they place, before the core has answered", async () => {
+    const { editor, press, release } = await place("unit", {
+      answers: {
+        ...answers,
+        "terrain.place": () => {
+          void desk.changed({ things: [footman({ number: 7, x: 10, y: 20 })] });
+          return answered([7]);
+        },
+      },
+    });
+    editor.chosen.choose([1]);
+    press(10, 20);
+    void release(10, 20);
+    editor.remove();
+    await quiet();
+    expect(desk.sent.at(-1)).toEqual(["remove", { numbers: [7] }]);
+  });
+
   it("draw a box until a type is chosen", async () => {
     const { editor, move, press } = await open();
     editor.use("place");
@@ -1084,5 +1131,124 @@ describe("a paste", () => {
     // Until another piece of the ground is begun.
     press(-600, -600);
     expect(editor.chosen.numbers).toEqual([]);
+  });
+});
+
+describe("a paste of things that keep to the grid", () => {
+  const body = { radius: 0, air: false, across: 4, up: 4, cells: "2".repeat(16) };
+  const limits = limitsOf({ cellsX: 4, cellsY: 4, turns: "never" });
+  const tree = footman({
+    kind: "destructable",
+    typeId: "LTlt",
+    facing: 1.5 * Math.PI,
+    body,
+    limits,
+  });
+  const unit = footman({ x: 200, body: { radius: 31, air: false, across: 0, up: 0, cells: "" } });
+  const paste = async (there: PlacedThing[], things: PlacedThing[]) => {
+    const clip = { columns: 0, rows: 0, things };
+    const answers = {
+      "terrain.clip": () => answered(clip),
+      "terrain.paste": () => answered([9]),
+    };
+    const all = await open({ things: there, answers });
+    await all.editor.things.paste();
+    return { ...all, shown: ghosts() };
+  };
+
+  it.each([
+    ["has room beside a tree", tree, 0xffffff],
+    ["has none beside a Footman", unit, 0xff3030],
+  ])("shows a tree where the core puts it, which %s", async (_, there, tint) => {
+    const { move, shown } = await paste([there], [tree]);
+    // The core puts it at 128, 0.
+    move(100, 0);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ x: 128, y: 0, tint }]);
+  });
+
+  it("does not show what the core leaves out, as it is off the map", async () => {
+    const { move, shown } = await paste([], [tree, { ...tree, number: 2, y: 128 }]);
+    move(0, 960);
+    expect(shown.mock.calls.at(-1)?.[0].map(({ y }) => y)).toEqual([960]);
+  });
+
+  it("shows and chooses what is put down, though its kind was hidden", async () => {
+    const { changed, editor, press } = await paste([], [tree]);
+    editor.layers = kindsSwitched(editor.layers, "destructable");
+    press(0, 0);
+    await quiet();
+    await changed({ things: [{ ...tree, number: 9 }] });
+    expect(editor.chosen.numbers).toEqual([9]);
+  });
+});
+
+describe("a drag of many things", () => {
+  it.each([500, 501])("of %s leaves them where the last of them had room", async (count) => {
+    const body = { radius: 1, air: false, across: 0, up: 0, cells: "" };
+    const things = Array.from({ length: count }, (_, at) =>
+      footman({ number: at + 1, x: -900, y: -1000 + at * 4, body }),
+    );
+    // It stands where the last of them would go.
+    const other = footman({ number: 900, x: -200, y: -1000 + (count - 1) * 4, body });
+    const { editor, move, press, under } = await open({ things: [...things, other] });
+    editor.use("select");
+    editor.chosen.choose(things.map(({ number }) => number));
+    under.number = 1;
+    press(-900, -1000);
+    move(-600, -1000);
+    move(-200, -1000);
+    expect(editor.mouse.drag?.ghosts?.[0]?.x).toBe(-600);
+    expect(editor.mouse.drag?.ghosts).toHaveLength(500);
+  });
+});
+
+describe("copies of a base with its start location", () => {
+  it("go where the mouse is, as the start location stays", async () => {
+    const start = footman({ number: 2, kind: "startLocation", typeId: "sloc", x: 1000 });
+    const { editor, move, press, release, under } = await open({
+      things: [footman(), start],
+      answers: { "terrain.duplicate": () => answered([1]) },
+    });
+    editor.use("select");
+    editor.chosen.choose([1, 2]);
+    under.number = 1;
+    press(0, 0, { shiftKey: true });
+    move(500, 0);
+    release(500, 0);
+    await quiet();
+    expect(desk.sent).toEqual([["duplicate", { numbers: [1], x: 500, y: 0, z: 0 }]]);
+  });
+});
+
+describe("a box with Shift or Ctrl", () => {
+  it.each(["shiftKey", "ctrlKey"])("round nothing leaves the regions, with %s", async (key) => {
+    const { editor, move, press, release } = await open({ things: [], regions: [regionMark()] });
+    editor.view.onCanvas = () => (x, y) => [x, y];
+    editor.use("select");
+    editor.chosen.mark = { kind: "region", number: 1 };
+    press(-900, -900, { [key]: true });
+    move(-800, -800);
+    release(-800, -800);
+    expect(editor.chosen.marks).toEqual([{ kind: "region", number: 1 }]);
+    // Without a key it lets go of them.
+    press(-900, -900);
+    move(-800, -800);
+    release(-800, -800);
+    expect(editor.chosen.marks).toEqual([]);
+  });
+});
+
+describe("the pathing", () => {
+  it("is asked for as soon as something is chosen that swims only where it lets ships alone", async () => {
+    const limits = limitsOf({ floats: "whereShipsGo" });
+    const { core, editor } = await open({ things: [footman(), footman({ number: 2, limits })] });
+    const reads = () => vi.mocked(core.read).mock.calls.map(([address]) => address);
+    editor.chosen.choose([1]);
+    flushSync();
+    await quiet();
+    expect(reads()).not.toContain("/terrain/pathing");
+    editor.chosen.choose([2]);
+    flushSync();
+    await vi.waitFor(() => expect(reads()).toContain("/terrain/pathing"));
   });
 });

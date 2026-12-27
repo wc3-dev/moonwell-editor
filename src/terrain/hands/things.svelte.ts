@@ -91,10 +91,11 @@ export class ThingsHand implements Hand {
       } else chosen.mark = mark;
       return;
     }
-    // Nothing comes to those chosen.
-    if (!box && (shiftKey || ctrlKey)) return;
+    const adds = shiftKey || ctrlKey;
     const found = box ? thingsInBox(drawn.things.values(), box, shows, view.onCanvas()) : [];
-    const before = shiftKey || ctrlKey ? chosen.numbers : [];
+    // Nothing comes to those chosen.
+    if (adds && found.length === 0) return;
+    const before = adds ? chosen.numbers : [];
     chosen.choose([...new Set([...before, ...found])]);
   }
 }

@@ -245,21 +245,23 @@ export class MarksHand implements Hand {
 
   /** Gives a region these edges, or makes one of them when it has no number. */
   async #set(number: number | null, [left, bottom, right, top]: Edges): Promise<void> {
-    const { chosen, drawn, send } = this.#kit;
-    const made = await send(() => messages.setRegion({ number, left, bottom, right, top }));
-    if (made === undefined) return;
-    chosen.mark = { kind: "region", number: made };
-    await drawn.caughtUp();
+    const { chosen, drawn, inTurn, send } = this.#kit;
+    await inTurn(async () => {
+      const made = await send(() => messages.setRegion({ number, left, bottom, right, top }));
+      if (made === undefined) return;
+      chosen.mark = { kind: "region", number: made };
+      await drawn.caughtUp();
+    });
   }
 
   #moveCamera({ number }: CameraMark, from: Point, start: Press): Drag {
-    const { edit } = this.#kit;
+    const { edit, inTurn } = this.#kit;
     return follow(start, {
       outline: (to) => [circle(to, 64)],
       middle: (to) => to,
       done: async ([x, y]) => {
         if (Math.hypot(x - from[0], y - from[1]) < leastMove) return;
-        await edit(() => messages.setCamera({ number, x, y }));
+        await inTurn(() => edit(() => messages.setCamera({ number, x, y })));
       },
     });
   }

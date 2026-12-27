@@ -4,7 +4,7 @@ import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
-import { Heading, NumberInput, typing, view } from "../controls/index.ts";
+import { allMade, Heading, NumberInput, typing, view } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 import { aSubject, changed, command, game, press, showWindow, stateOf } from "./testing.ts";
@@ -271,7 +271,11 @@ describe("saving, undo and redo", () => {
       const [box, other] = ["textarea", "input"].map((tag) =>
         document.body.appendChild(document.createElement(tag)),
       ) as [HTMLTextAreaElement, HTMLInputElement];
-      const undo = () => press("z", { ctrlKey: true });
+      const undo = async () => {
+        const left = await press("z", { ctrlKey: true });
+        await allMade();
+        return left;
+      };
       /** The user types, or the browser takes something back. */
       const has = (value: string, inputType = "insertText", of: HTMLElement = box) => {
         (of as HTMLInputElement).value = value;
@@ -1035,6 +1039,8 @@ describe("the status bar", () => {
     expect(mark(100)).toBe(true);
     focus.mockReturnValue(false);
     expect(mark(100)).toBe(false);
+    // What is done after it waits for it.
+    for (const [answer] of later.mock.calls) (answer as () => void)();
     later.mockRestore();
     focus.mockRestore();
     vi.useRealTimers();

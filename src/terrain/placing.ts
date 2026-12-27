@@ -4,13 +4,12 @@
  */
 import {
   type Brush,
-  type MapRect,
   type PlacedThing,
   type PlaceSpot,
   type PlaceType,
   thingRules,
 } from "../bridge/index.ts";
-import { lying, snapped } from "./limits.ts";
+import { cellsOf, faced, isDoodad, type Land, sized, snapped, stoodAt } from "./limits.ts";
 
 /** How a new doodad gets its size: the one set, or one by chance between its type's least and most. */
 export type Scaling = "set" | "all" | "width" | "height" | "each";
@@ -35,6 +34,14 @@ type Random = () => number;
 
 const { grid } = thingRules;
 
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** The variation of a type that a spot has, which faces the way of the spot as far as its type lets it. */
+function facingOf(type: PlaceType, { variation, facing }: Pick<Spot, "variation" | "facing">) {
+  const sample = type.samples[variation] ?? type.samples[0];
+  return sample ? { ...sample, facing: faced(sample, radians(facing)) } : null;
+}
+
 /** How a new thing of a type stands at a point. */
 export function spotAt(
   type: PlaceType,
@@ -54,10 +61,12 @@ export function spotAt(
     height: [scale, scale, one],
     each: [one, two, three],
   };
-  const [scaleX, scaleY, scaleZ] = scales[scaling];
   const last = Math.max(type.samples.length - 1, 0);
   const variation = Math.min(standing.variation ?? Math.floor(random() * (last + 1)), last);
-  const [x, y] = snapped(at, lying([type.cellsX, type.cellsY], (facing * Math.PI) / 180));
+  const thing = facingOf(type, { variation, facing });
+  // The core sizes nothing else.
+  const [scaleX, scaleY, scaleZ] = thing && isDoodad(thing) ? scales[scaling] : [1, 1, 1];
+  const [x, y] = thing ? snapped(at, cellsOf(thing)) : at;
   return { x, y, facing, scaleX, scaleY, scaleZ, variation };
 }
 
@@ -92,20 +101,18 @@ export function spotsUnder(
   return spots;
 }
 
-/** The thing a spot makes, as the view draws it; `ground` is the ground's height there. Null for a type that shows nothing. */
-export function ghostOf(type: PlaceType, spot: Spot, ground: number): PlacedThing | null {
-  const sample = type.samples[spot.variation] ?? type.samples[0];
-  if (!sample) return null;
-  return {
-    ...sample,
-    x: spot.x,
-    y: spot.y,
-    z: ground + sample.z,
-    facing: (spot.facing * Math.PI) / 180,
-    scaleX: sample.scaleX * spot.scaleX,
-    scaleY: sample.scaleY * spot.scaleY,
-    scaleZ: sample.scaleZ * spot.scaleZ,
+/** The thing a spot makes, as the core will have it on the map. Null for a type that shows nothing. */
+export function ghostOf(type: PlaceType, spot: Spot, land: Land): PlacedThing | null {
+  const thing = facingOf(type, spot);
+  if (!thing) return null;
+  const scales = {
+    scaleX: sized(thing, spot.scaleX),
+    scaleY: sized(thing, spot.scaleY),
+    scaleZ: sized(thing, spot.scaleZ),
   };
+  // The sample stands at a height of 0.
+  const ghost = isDoodad(thing) ? { ...thing, ...scales } : thing;
+  return stoodAt(land, ghost, [spot.x, spot.y], thing.z);
 }
 
 /** Chance that comes out the same each time from the same seed, so what follows the mouse does not flicker. */
@@ -118,10 +125,6 @@ export function seeded(seed: number): Random {
     return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-/** Whether a spot is on the map: the core places nothing off it. */
-export const isOn = ({ left, bottom, right, top }: MapRect, { x, y }: Spot): boolean =>
-  x >= left && x <= right && y >= bottom && y <= top;
 
 /** Whether a thing of a type would stand on one of those already put down. */
 export function crowded(type: PlaceType, spots: readonly Spot[], { x, y }: Spot): boolean {
