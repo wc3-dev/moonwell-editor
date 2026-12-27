@@ -91,7 +91,7 @@ public sealed class MapArchive : IMapStore
     {
         var contents = Now;
         return contents.Files.TryGetValue(name, out var bytes) ? bytes
-            : contents.Hashed.Contains(MpqHash.GetHashedFileName(name)) ? ArchiveContents.LoadFile(Path, name)
+            : MissingFiles.HashOf(name) is { } hash && contents.Hashed.Contains(hash) ? ArchiveContents.LoadFile(Path, name)
             : null;
     }
 

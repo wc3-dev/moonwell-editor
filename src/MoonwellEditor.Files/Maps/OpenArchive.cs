@@ -39,6 +39,11 @@ internal sealed class OpenArchive : IDisposable
     /// <exception cref="InvalidDataException">War3Net cannot read the file; the message names it.</exception>
     public static byte[]? ReadFile(MpqArchive archive, string name)
     {
+        if (!MissingFiles.CanArchiveHold(name))
+        {
+            return null;
+        }
+
         try
         {
             if (!archive.TryOpenFile(name, out var stream))
@@ -109,7 +114,7 @@ internal sealed class OpenArchive : IDisposable
     /// </summary>
     public MpqFileFlags? FlagsOf(string name)
     {
-        var hashed = MpqHash.GetHashedFileName(name);
+        var hashed = MissingFiles.HashOf(name);
         foreach (var hash in Mpq.EnumerateHashes())
         {
             if (hash.Name == hashed && hash.Locale == MpqLocale.Neutral && hash.BlockIndex < Mpq.Count)
@@ -166,15 +171,12 @@ internal sealed class OpenArchive : IDisposable
     private void AddNames()
     {
         Mpq.AddFileNames(MapArchive.KnownNames);
-        Mpq.AddFileNames(ImportList.Paths(TryRead(ImportList.FileName)).Where(IsPlain));
+        Mpq.AddFileNames(ImportList.Paths(TryRead(ImportList.FileName)).Where(MissingFiles.CanArchiveHold));
         Mpq.AddFileNames(
             Encoding.UTF8.GetString(TryRead("(listfile)") ?? [])
                 .Split(['\r', '\n', ';'], StringSplitOptions.RemoveEmptyEntries)
-                .Where(name => name.Contains('/') && IsPlain(name))
+                .Where(name => name.Contains('/') && MissingFiles.CanArchiveHold(name))
                 .Select(name => name.Replace('/', '\\')));
-
-        // War3Net knows no hash of another.
-        static bool IsPlain(string name) => !name.Any(letter => letter >= 0x200);
     }
 
     private byte[]? TryRead(string name)

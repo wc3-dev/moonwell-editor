@@ -3,7 +3,8 @@ namespace MoonwellEditor.Files;
 /// <summary>
 /// Where a map's files are kept: a folder of loose files (<see cref="MapFolder"/>) or an MPQ archive, a <c>.w3x</c>
 /// or <c>.w3m</c> (<see cref="MapArchive"/>). Files are named as the map names them, such as <c>war3map.w3u</c>, and those in
-/// a folder of the map's by their path with backslashes (<c>war3mapImported\BTNSword.blp</c>).
+/// a folder of the map's by their path with backslashes (<c>war3mapImported\BTNSword.blp</c>). A name that no file of such a map can
+/// have is that of a file it does not have (<see cref="MissingFiles"/>).
 /// </summary>
 public interface IMapStore : IMapImports
 {

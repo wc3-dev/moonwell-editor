@@ -24,7 +24,7 @@ internal sealed record ArchiveContents(
 {
     /// <summary>Why a file may not be written; null when it may.</summary>
     public string? ProblemOf(string name) =>
-        Localized.Count > 0 && Localized.TryGetValue(MpqHash.GetHashedFileName(name), out var locales)
+        Localized.Count > 0 && MissingFiles.HashOf(name) is { } hash && Localized.TryGetValue(hash, out var locales)
             ? Texts.Get("archive.locale", ("name", name), ("locales", locales))
             : null;
 

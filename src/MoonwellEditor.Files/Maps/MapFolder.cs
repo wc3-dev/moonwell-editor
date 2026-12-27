@@ -7,6 +7,9 @@ namespace MoonwellEditor.Files;
 /// </summary>
 public sealed partial class MapFolder : IMapStore
 {
+    // The stamp of a file that is not there.
+    private const string Missing = "missing";
+
     private MapFolder(string path)
     {
         Path = path;
@@ -23,7 +26,8 @@ public sealed partial class MapFolder : IMapStore
     /// </summary>
     public static MapFolder Open(string path)
     {
-        var full = System.IO.Path.GetFullPath(path);
+        // A folder is the same map with a separator at the end of its path or without.
+        var full = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
         if (!Directory.Exists(full))
         {
             throw new DirectoryNotFoundException(Texts.Get("map.noFolder", ("path", full)));
@@ -33,15 +37,11 @@ public sealed partial class MapFolder : IMapStore
     }
 
     /// <summary>A file's bytes, or null when the folder has no such file.</summary>
-    public byte[]? Read(string name)
-    {
-        var path = FilePath(name);
-        return File.Exists(path) ? File.ReadAllBytes(path) : null;
-    }
+    public byte[]? Read(string name) =>
+        MissingFiles.PathIn(Path, name) is { } path && File.Exists(path) ? File.ReadAllBytes(path) : null;
 
     /// <inheritdoc />
-    public byte[]? ReadImport(string path) =>
-        Below(ImportList.Normal(path)) is { } full && File.Exists(full) ? File.ReadAllBytes(full) : null;
+    public byte[]? ReadImport(string path) => Read(ImportList.Normal(path));
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, long> Sizes()
@@ -74,9 +74,11 @@ public sealed partial class MapFolder : IMapStore
     /// cannot. A folder that the file is in is made. Null bytes delete the file (nothing happens when it is not there), and the
     /// folders of the map's that are empty then. The stamp is not checked (see <see cref="IMapStore.Write"/>).
     /// </summary>
+    /// <exception cref="ArgumentException">One to write has a name that no file of a folder can have. Nothing is written.</exception>
     public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
     {
-        var paths = files.Select(file => FilePath(file.Name)).ToList();
+        var paths = files.Select(file => MissingFiles.PathIn(Path, file.Name)
+            ?? (file.Bytes == null ? null : throw new ArgumentException($"\"{file.Name}\" is not a file of a map.", nameof(files)))).ToList();
         for (var i = 0; i < files.Count; i++)
         {
             var path = paths[i];
@@ -97,7 +99,7 @@ public sealed partial class MapFolder : IMapStore
             try
             {
                 File.WriteAllBytes(temporary, bytes);
-                File.Move(temporary, path, true);
+                File.Move(temporary, path!, true);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -108,7 +110,7 @@ public sealed partial class MapFolder : IMapStore
     }
 
     /// <inheritdoc />
-    public string Stamp(string name) => StampOf(FilePath(name));
+    public string Stamp(string name) => MissingFiles.PathIn(Path, name) is { } path ? StampOf(path) : Missing;
 
     /// <summary>
     /// Whether a folder can keep a file by the name a map has it by. Windows has devices of its own by some names, and drops a dot or a
@@ -125,7 +127,7 @@ public sealed partial class MapFolder : IMapStore
     internal static string StampOf(string path)
     {
         var file = new FileInfo(path);
-        return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}:{file.Length}" : "missing";
+        return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}:{file.Length}" : Missing;
     }
 
     // One that cannot be deleted either is left: what went wrong before is what the user should hear of.
@@ -154,19 +156,6 @@ public sealed partial class MapFolder : IMapStore
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
         }
-    }
-
-    // A file of this folder: a path that leaves it is a mistake of the caller's.
-    private string FilePath(string name) =>
-        Below(name) ?? throw new ArgumentException($"\"{name}\" is not a file of a map.", nameof(name));
-
-    // The full path of a file below this folder; null for a path that names none or leaves it.
-    private string? Below(string name)
-    {
-        var parts = name.Split('\\');
-        return parts.All(part => part.Length > 0 && part is not ("." or "..") && part.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0)
-            ? System.IO.Path.Combine([Path, .. parts])
-            : null;
     }
 
     [GeneratedRegex(@"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", RegexOptions.IgnoreCase)]

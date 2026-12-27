@@ -10,8 +10,9 @@ namespace MoonwellEditor.Files;
 /// </summary>
 internal sealed class ArchiveCheck
 {
-    private static readonly HashSet<ulong> Specials =
-        [.. new[] { "(listfile)", "(attributes)", "(signature)" }.Select(MpqHash.GetHashedFileName)];
+    /// <summary>The names of the files that every archive has for itself.</summary>
+    public static readonly IReadOnlySet<ulong> Specials = new HashSet<ulong>(
+        new[] { "(listfile)", "(attributes)", "(signature)" }.Select(MpqHash.GetHashedFileName));
 
     private readonly string _path;
     private readonly OpenArchive _old;
@@ -28,7 +29,7 @@ internal sealed class ArchiveCheck
         _new = saved;
         _oldTable = old.Mpq.GetHashTable();
         _newTable = saved.Mpq.GetHashTable();
-        _removed = [.. changes.Removed.Select(MpqHash.GetHashedFileName)];
+        _removed = [.. changes.Removed.Select(MissingFiles.HashOf).OfType<ulong>()];
         foreach (var file in changes.Written)
         {
             _written[MpqHash.GetHashedFileName(file.Name)] = file;

@@ -291,21 +291,10 @@ public sealed class GameAssets : IDisposable, IGameFiles
     // The first of those paths that the map has a file at.
     private byte[]? FromMap(IEnumerable<string> paths)
     {
-        if (_map() is not { } map)
-        {
-            return null;
-        }
-
-        try
-        {
-            return paths.Select(map.ReadImport).FirstOrDefault(bytes => bytes != null);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException
-            or MapArchiveException)
-        {
-            // An import there but not readable (a protected map's bogus entry) is as good as none: the game's is next.
-            return null;
-        }
+        // An import there but not readable (a protected map's bogus entry) is as good as none: the game's is next.
+        return _map() is { } map
+            ? paths.Select(path => MissingFiles.OrNull(() => map.ReadImport(path))).FirstOrDefault(bytes => bytes != null)
+            : null;
     }
 
     // An install that is open: its files, and what unpacks them.
