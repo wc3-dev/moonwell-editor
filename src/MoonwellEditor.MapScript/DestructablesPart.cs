@@ -1,6 +1,5 @@
 using System.Globalization;
 using MoonwellEditor.Files;
-using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using War3Net.CodeAnalysis;
@@ -16,10 +15,10 @@ namespace MoonwellEditor.MapScript;
 /// </summary>
 internal sealed class DestructablesPart : PlacedPart
 {
-    public override string Title => Texts.Get("script.part.destructables");
-
     /// <summary>How the names of placed destructables start.</summary>
     public const string DestructableKind = "gg_dest_";
+
+    public override string Title => Texts.Get("script.part.destructables");
 
     public override IReadOnlyList<string> Files => [MapDoodads.FileName, MapInfo.FileName, .. PlacedScript.ObjectFiles];
 
@@ -44,16 +43,7 @@ internal sealed class DestructablesPart : PlacedPart
         };
         if (dropping.Count > 0)
         {
-            content.With(Section.DestructableItemTables, ScriptLines.Functions(files, writer =>
-            {
-                foreach (var (each, place) in dropping)
-                {
-                    ItemDrops.Write(writer, files, ItemDrops.Of(each, place), each.ItemTableSets);
-                    writer.WriteLine();
-                }
-
-                writer.WriteLine();
-            }));
+            content.With(Section.DestructableItemTables, ItemDrops.Functions(files, dropping));
         }
 
         if (made.Count > 0)
@@ -104,14 +94,44 @@ internal sealed class DestructablesPart : PlacedPart
     // Name is the variable the destructable is made into.
     private static void One(IndentedTextWriter writer, PlacedFiles files, DoodadData each, int place, string name)
     {
-        // World Editor gives a destructable its pitch and roll too since the file has them, and its colour since 3.0.
-        var turned = files.Doodads!.FormatVersion >= MapWidgetsFormatVersion.v12;
-        var colored = turned && files.Editor3;
-        var dead = each.Life == 0;
+        writer.WriteSet(name, Creation(files, each));
+        if (HasColor(files))
+        {
+            string Tint(string field) => int.TryParse(files.Field(each.TypeId.ToRawcode(), field), CultureInfo.InvariantCulture, out var value)
+                ? JassLiteral.Int(value)
+                : "255";
+            writer.WriteCall("SetDestructableVertexColor", name, Tint("bvcr"), Tint("bvcg"), Tint("bvcb"), "255");
+        }
+
+        if (each.Life is not (0 or 100))
+        {
+            writer.WriteSet("life", JassExpression.InvokeSpaced("GetDestructableLife", name));
+            writer.WriteCall("SetDestructableLife", name, JassExpression.Multiply(JassLiteral.Real(each.Life * 0.01f, 2), "life"));
+        }
+
+        if (ItemDrops.Any(each))
+        {
+            writer.WriteSet("t", JassExpression.InvokeSpaced("CreateTrigger"));
+            writer.WriteCall("TriggerRegisterDeathEvent", "t", name);
+            writer.WriteCall("TriggerAddAction", "t", JassExpression.FunctionRef("SaveDyingWidget"));
+            writer.WriteCall("TriggerAddAction", "t", JassExpression.FunctionRef(ItemDrops.Of(each, place)));
+        }
+    }
+
+    // World Editor gives a destructable its pitch and roll too since the file has them, and its colour since 3.0.
+    private static bool IsTurned(PlacedFiles files) => files.Doodads!.FormatVersion >= MapWidgetsFormatVersion.v12;
+
+    private static bool HasColor(PlacedFiles files) => IsTurned(files) && files.Editor3;
+
+    // The call that makes a destructable: each more it is made with has a native of its own.
+    private static string Creation(PlacedFiles files, DoodadData each)
+    {
+        var turned = IsTurned(files);
+        var colored = HasColor(files);
         var raised = each.State.HasFlag(DoodadState.WithZ);
         var skin = each.SkinId == 0 ? each.TypeId : each.SkinId;
         var skinned = turned || files.Skins || skin != each.TypeId;
-        var native = (skinned ? "BlzCreate" : "Create") + (dead ? "Dead" : "") + "Destructable" + (raised ? "Z" : "")
+        var native = (skinned ? "BlzCreate" : "Create") + (each.Life == 0 ? "Dead" : "") + "Destructable" + (raised ? "Z" : "")
             + (skinned ? "WithSkin" : "") + (turned ? "PitchRoll" : "") + (colored ? "Color" : "");
 
         List<string> args = [JassLiteral.FourCC(each.TypeId), JassLiteral.Real(each.Position.X), JassLiteral.Real(each.Position.Y)];
@@ -139,27 +159,6 @@ internal sealed class DestructablesPart : PlacedPart
             args.Add(JassExpression.Invoke("ConvertPlayerColor", JassLiteral.Int(24)));
         }
 
-        writer.WriteSet(name, JassExpression.InvokeSpaced(native, [.. args]));
-        if (colored)
-        {
-            string Tint(string field) => int.TryParse(files.Field(each.TypeId.ToRawcode(), field), CultureInfo.InvariantCulture, out var value)
-                ? JassLiteral.Int(value)
-                : "255";
-            writer.WriteCall("SetDestructableVertexColor", name, Tint("bvcr"), Tint("bvcg"), Tint("bvcb"), "255");
-        }
-
-        if (!dead && each.Life != 100)
-        {
-            writer.WriteSet("life", JassExpression.InvokeSpaced("GetDestructableLife", name));
-            writer.WriteCall("SetDestructableLife", name, JassExpression.Multiply(JassLiteral.Real(each.Life * 0.01f, 2), "life"));
-        }
-
-        if (ItemDrops.Any(each))
-        {
-            writer.WriteSet("t", JassExpression.InvokeSpaced("CreateTrigger"));
-            writer.WriteCall("TriggerRegisterDeathEvent", "t", name);
-            writer.WriteCall("TriggerAddAction", "t", JassExpression.FunctionRef("SaveDyingWidget"));
-            writer.WriteCall("TriggerAddAction", "t", JassExpression.FunctionRef(ItemDrops.Of(each, place)));
-        }
+        return JassExpression.InvokeSpaced(native, [.. args]);
     }
 }

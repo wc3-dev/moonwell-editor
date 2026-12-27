@@ -38,6 +38,19 @@ internal static class ItemDrops
     /// <summary>Whether a unit or destructable drops items, its own or a table's.</summary>
     public static bool Any(WidgetData thing) => thing.MapItemTableId != -1 || HasOwn(thing);
 
+    /// <summary>The functions of units or destructables with items of their own, each with its place in its file.</summary>
+    public static List<string> Functions<T>(PlacedFiles files, IEnumerable<(T Thing, int Place)> dropping)
+        where T : WidgetData => ScriptLines.Functions(files, writer =>
+    {
+        foreach (var (thing, place) in dropping)
+        {
+            Write(writer, files, Of(thing, place), thing.ItemTableSets);
+            writer.WriteLine();
+        }
+
+        writer.WriteLine();
+    });
+
     /// <summary>Writes a function that drops one item of each set.</summary>
     public static void Write(IndentedTextWriter writer, PlacedFiles files, string function, IEnumerable<RandomItemSet> sets)
     {
