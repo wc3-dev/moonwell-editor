@@ -29,6 +29,8 @@ import {
 } from "./lighting.ts";
 import { plainTexture, program, shaders } from "./program.ts";
 import type { Target } from "./target.ts";
+import { readCorners, readTiles, setCorners, tileCorners } from "./tileStrips.ts";
+import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 
 const { tileSize, outside, wet } = groundRules;
 
@@ -87,7 +89,13 @@ export function surfaceOf(
 }
 
 /** The uniforms `waterColorGlsl` has. */
-export const waterColorUniforms = ["shallowMin", "shallowMax", "deepMin", "deepMax", "mapTint"];
+export const waterColorUniforms = [
+  "shallowMin",
+  "shallowMax",
+  "deepMin",
+  "deepMax",
+  "mapTint",
+] as const;
 
 /**
  * `vec4 waterColor(float depth)`: the colour the tables give water so deep over the ground, as the map tints it, and how much it
@@ -110,14 +118,14 @@ vec4 waterColor(float depth) {
 /** Sets `waterColorGlsl`'s uniforms on the program in use. */
 export function setWaterColor(
   gl: WebGL2RenderingContext,
-  uniforms: Record<string, WebGLUniformLocation | null>,
+  uniforms: UniformsIn<typeof waterColorUniforms>,
   look: WaterLook,
 ): void {
-  gl.uniform4fv(uniforms.shallowMin ?? null, argb(look.shallowMin));
-  gl.uniform4fv(uniforms.shallowMax ?? null, argb(look.shallowMax));
-  gl.uniform4fv(uniforms.deepMin ?? null, argb(look.deepMin));
-  gl.uniform4fv(uniforms.deepMax ?? null, argb(look.deepMax));
-  gl.uniform4fv(uniforms.mapTint ?? null, argb(look.tint));
+  gl.uniform4fv(uniforms.shallowMin, argb(look.shallowMin));
+  gl.uniform4fv(uniforms.shallowMax, argb(look.shallowMax));
+  gl.uniform4fv(uniforms.deepMin, argb(look.deepMin));
+  gl.uniform4fv(uniforms.deepMax, argb(look.deepMax));
+  gl.uniform4fv(uniforms.mapTint, argb(look.tint));
 }
 
 /** The depths by which HD's water has coloured what lies behind it, and has hidden it (measured in 3.0.1). */
@@ -256,12 +264,33 @@ void main() {
 
 const sources = shaders(vertex, fragment);
 
+/** The uniforms of its program. */
+const waterUniforms = [
+  "viewProjection",
+  "surface",
+  "heights",
+  "size",
+  "origin",
+  ...waterColorUniforms,
+  "keepsColor",
+  "frame",
+  "ripples",
+  "time",
+  "rise",
+  "opacity",
+  "finish",
+  "ownColor",
+  ...behindUniforms,
+  ...lightingUniforms,
+] as const;
+
 export class WaterLayer {
   private readonly program: WebGLProgram;
   private readonly vao: WebGLVertexArrayObject;
-  private readonly buffers: WebGLBuffer[] = [];
+  private readonly corners: WebGLBuffer;
+  private readonly tiles: WebGLBuffer;
   private count = 0;
-  private readonly uniforms: Record<string, WebGLUniformLocation | null>;
+  private readonly uniforms: UniformsIn<typeof waterUniforms>;
   /** The water texture's frames, as they load; the plain white stands in for one not loaded. */
   private readonly frames: (WebGLTexture | null)[];
   private readonly white: WebGLTexture;
@@ -275,44 +304,18 @@ export class WaterLayer {
     private readonly look: WaterLook,
   ) {
     this.program = program(gl, sources);
-    this.uniforms = Object.fromEntries(
-      [
-        "viewProjection",
-        "surface",
-        "heights",
-        "size",
-        "origin",
-        ...waterColorUniforms,
-        "keepsColor",
-        "frame",
-        "ripples",
-        "time",
-        "rise",
-        "opacity",
-        "finish",
-        "ownColor",
-        ...behindUniforms,
-        ...lightingUniforms,
-      ].map((name) => [name, gl.getUniformLocation(this.program, name)]),
-    );
+    this.uniforms = uniformsOf(gl, this.program, waterUniforms);
     this.white = plainTexture(gl, [255, 255, 255, 255]);
     this.frames = new Array(Math.max(look.frames, 1)).fill(null);
     this.ripples = plainTexture(gl, [128, 128, 255, 255]);
 
+    this.corners = tileCorners(gl);
+    this.tiles = gl.createBuffer();
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
-    const corners = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, corners);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const instances = gl.createBuffer();
-    gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 4, 0);
-    gl.vertexAttribDivisor(1, 1);
+    readCorners(gl, this.corners);
+    readTiles(gl, this.tiles);
     gl.bindVertexArray(null);
-    this.buffers.push(corners, instances);
     this.fill();
   }
 
@@ -323,7 +326,7 @@ export class WaterLayer {
     const tiles: number[] = [];
     for (const [tile, flags] of terrain.tiles.entries()) if ((flags & wet) !== 0) tiles.push(tile);
     this.count = tiles.length;
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[1] ?? null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.tiles);
     gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(tiles), gl.STATIC_DRAW);
   }
 
@@ -368,42 +371,16 @@ export class WaterLayer {
   /** Draws the water in `light`; in HD and Definitive Edition over what is `behind` it, as it was copied last. */
   draw(viewProjection: mat4, light: Lighting, behind: Target | null): void {
     if (this.count === 0) return;
-    const { gl, look } = this;
-    const { terrain, textures } = this.land;
+    const { gl, uniforms } = this;
     gl.useProgram(this.program);
     gl.bindVertexArray(this.vao);
-    gl.uniformMatrix4fv(this.uniforms.viewProjection ?? null, false, viewProjection);
-    gl.uniform2i(this.uniforms.size ?? null, terrain.columns, terrain.rows);
-    gl.uniform2f(this.uniforms.origin ?? null, terrain.left, terrain.bottom);
-    setWaterColor(gl, this.uniforms, look);
-    gl.uniform1i(this.uniforms.keepsColor ?? null, look.lit ? 0 : 1);
-    const hd = look.hd ?? plainWater;
-    gl.uniform1f(this.uniforms.rise ?? null, hd.rise);
-    gl.uniform4f(
-      this.uniforms.opacity ?? null,
-      hd.minOpacity,
-      hd.maxOpacity,
-      hd.reflectivity,
-      hd.emissivity,
-    );
-    gl.uniform3f(this.uniforms.finish ?? null, hd.edgeSoftness, hd.waves, hd.mirror);
-    const [red, green, blue] = rgb(hd.color ?? 0);
-    gl.uniform4f(this.uniforms.ownColor ?? null, red, green, blue, hd.color === null ? 0 : 1);
-    if (behind) setBehind(gl, this.uniforms, behind, viewProjection);
-    gl.uniform1f(this.uniforms.time ?? null, this.time);
-    setLighting(gl, this.uniforms, light);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, textures.surface);
-    gl.uniform1i(this.uniforms.surface ?? null, 0);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, textures.heights);
-    gl.uniform1i(this.uniforms.heights ?? null, 1);
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, this.frameNow());
-    gl.uniform1i(this.uniforms.frame ?? null, 2);
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, this.ripples);
-    gl.uniform1i(this.uniforms.ripples ?? null, 3);
+    gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
+    setCorners(gl, uniforms, this.land.terrain);
+    this.setLook();
+    if (behind) setBehind(gl, uniforms, behind, viewProjection);
+    gl.uniform1f(uniforms.time, this.time);
+    setLighting(gl, uniforms, light);
+    this.setTextures();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -412,9 +389,33 @@ export class WaterLayer {
     gl.bindVertexArray(null);
   }
 
+  // Tells the program in use how the map has its water look.
+  private setLook(): void {
+    const { gl, uniforms, look } = this;
+    setWaterColor(gl, uniforms, look);
+    gl.uniform1i(uniforms.keepsColor, look.lit ? 0 : 1);
+    const { color, ...hd } = look.hd ?? plainWater;
+    gl.uniform1f(uniforms.rise, hd.rise);
+    gl.uniform4f(uniforms.opacity, hd.minOpacity, hd.maxOpacity, hd.reflectivity, hd.emissivity);
+    gl.uniform3f(uniforms.finish, hd.edgeSoftness, hd.waves, hd.mirror);
+    const [red, green, blue] = rgb(color ?? 0);
+    gl.uniform4f(uniforms.ownColor, red, green, blue, color === null ? 0 : 1);
+  }
+
+  private setTextures(): void {
+    const { gl, uniforms } = this;
+    const { surface, heights } = this.land.textures;
+    const read = { surface, heights, frame: this.frameNow(), ripples: this.ripples };
+    for (const [unit, name] of (["surface", "heights", "frame", "ripples"] as const).entries()) {
+      bindTexture(gl, unit, read[name]);
+      gl.uniform1i(uniforms[name], unit);
+    }
+  }
+
   dispose(): void {
     const { gl } = this;
-    for (const buffer of this.buffers) gl.deleteBuffer(buffer);
+    gl.deleteBuffer(this.corners);
+    gl.deleteBuffer(this.tiles);
     for (const frame of this.frames) if (frame) gl.deleteTexture(frame);
     gl.deleteTexture(this.white);
     gl.deleteTexture(this.ripples);

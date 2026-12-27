@@ -14,6 +14,7 @@ import { type Dark, darkGlsl, darkUniforms, setDarkUniforms } from "./dark.ts";
 import { type FogAt, fogGlsl, fogUniforms, setFogUniforms } from "./fog.ts";
 import { type Overlay, overlayGlsl, overlayUniforms, setOverlayUniforms } from "./overlay.ts";
 import { type SkyMaps, skyTurn } from "./sky.ts";
+import { bindTexture, type UniformsIn } from "./uniforms.ts";
 
 /** The sun's shadow map (see shadows.ts) and the sun's view it was drawn in; `on` false draws no shadows. */
 export type Shadow = { texture: WebGLTexture; matrix: mat4; on: boolean };
@@ -113,7 +114,7 @@ export const lightingUniforms = [
   ...darkUniforms,
   ...fogUniforms,
   ...overlayUniforms,
-];
+] as const;
 
 /** The texture unit the shadow map is bound to, in every program that lights. */
 const shadowUnit = 7;
@@ -269,41 +270,37 @@ vec3 shown(vec3 rgb, vec3 world) {
 /** Sets `litGlsl`'s uniforms on the program in use. */
 export function setLighting(
   gl: WebGL2RenderingContext,
-  uniforms: Record<string, WebGLUniformLocation | null>,
+  uniforms: UniformsIn<typeof lightingUniforms>,
   light: Lighting,
 ): void {
-  gl.uniform3fv(uniforms.lightToward ?? null, light.toward);
-  gl.uniform3fv(uniforms.lightColor ?? null, light.color);
-  gl.uniform3fv(uniforms.lightAmbient ?? null, light.ambient);
-  gl.uniformMatrix3fv(uniforms.skyTurn ?? null, false, light.skyTurn);
-  gl.uniform1f(uniforms.skyStrength ?? null, light.skyStrength);
-  gl.uniform1f(uniforms.skyGain ?? null, light.skyGain);
-  gl.uniform3f(uniforms.eye ?? null, light.eye[0] ?? 0, light.eye[1] ?? 0, light.eye[2] ?? 0);
+  gl.uniform3fv(uniforms.lightToward, light.toward);
+  gl.uniform3fv(uniforms.lightColor, light.color);
+  gl.uniform3fv(uniforms.lightAmbient, light.ambient);
+  gl.uniformMatrix3fv(uniforms.skyTurn, false, light.skyTurn);
+  gl.uniform1f(uniforms.skyStrength, light.skyStrength);
+  gl.uniform1f(uniforms.skyGain, light.skyGain);
+  gl.uniform3f(uniforms.eye, light.eye[0] ?? 0, light.eye[1] ?? 0, light.eye[2] ?? 0);
   // Cube samplers must never share a unit with another kind of texture, sky or not.
-  gl.uniform1i(uniforms.skyLight ?? null, skyUnits.light);
-  gl.uniform1i(uniforms.skyMirror ?? null, skyUnits.mirror);
+  gl.uniform1i(uniforms.skyLight, skyUnits.light);
+  gl.uniform1i(uniforms.skyMirror, skyUnits.mirror);
   if (light.sky) {
-    gl.activeTexture(gl.TEXTURE0 + skyUnits.light);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, light.sky.light);
-    gl.activeTexture(gl.TEXTURE0 + skyUnits.mirror);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, light.sky.mirror);
+    bindTexture(gl, skyUnits.light, light.sky.light, gl.TEXTURE_CUBE_MAP);
+    bindTexture(gl, skyUnits.mirror, light.sky.mirror, gl.TEXTURE_CUBE_MAP);
   }
-  gl.uniform1i(uniforms.mirrored ?? null, mirroredUnit);
+  gl.uniform1i(uniforms.mirrored, mirroredUnit);
   if (light.mirrored) {
-    gl.activeTexture(gl.TEXTURE0 + mirroredUnit);
-    gl.bindTexture(gl.TEXTURE_2D, light.mirrored);
+    bindTexture(gl, mirroredUnit, light.mirrored);
   }
-  gl.uniform1i(uniforms.pbr ?? null, light.pbr ? 1 : 0);
+  gl.uniform1i(uniforms.pbr, light.pbr ? 1 : 0);
   // A sampler of shadows must always have a depth map to read, so a light without shadows keeps its stand-in bound.
-  gl.uniform1i(uniforms.shadowed ?? null, light.shadow?.on ? 1 : 0);
-  gl.uniform1i(uniforms.shadowMap ?? null, shadowUnit);
-  gl.uniform1i(uniforms.unlit ?? null, light.unlit ? 1 : 0);
+  gl.uniform1i(uniforms.shadowed, light.shadow?.on ? 1 : 0);
+  gl.uniform1i(uniforms.shadowMap, shadowUnit);
+  gl.uniform1i(uniforms.unlit, light.unlit ? 1 : 0);
   setDarkUniforms(gl, uniforms, light.dark);
   setFogUniforms(gl, uniforms, light.fog);
   setOverlayUniforms(gl, uniforms, light.overlay);
   if (light.shadow) {
-    gl.uniformMatrix4fv(uniforms.shadowMatrix ?? null, false, light.shadow.matrix);
-    gl.activeTexture(gl.TEXTURE0 + shadowUnit);
-    gl.bindTexture(gl.TEXTURE_2D, light.shadow.texture);
+    gl.uniformMatrix4fv(uniforms.shadowMatrix, false, light.shadow.matrix);
+    bindTexture(gl, shadowUnit, light.shadow.texture);
   }
 }

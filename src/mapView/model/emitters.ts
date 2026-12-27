@@ -4,8 +4,8 @@
  * round particles are born, and how the emitter stands and what it gives them at each of its model's frames.
  */
 import { mat4 } from "gl-matrix";
-import type { Loop } from "./animation.ts";
-import { momentIn } from "./animation.ts";
+import { rowOf } from "../matrix.ts";
+import { type Loop, momentIn } from "./animation.ts";
 import { blends, type LayerTexture, type ParsedTexture, textureAt } from "./layers.ts";
 import { type ModelNode, type Nodes, type Pose, posesAt } from "./nodes.ts";
 import { changes, globalOf, type Moment, numberAt, type Track } from "./tracks.ts";
@@ -225,12 +225,11 @@ export function lookOfEmitter(
   return {
     at(moment: Moment): number[] {
       const m = mat4.translate(mat4.create(), poseAt(moment)(emitter.ObjectId).matrix, [x, y, z]);
-      const row = (r: number) => [m[r] ?? 0, m[4 + r] ?? 0, m[8 + r] ?? 0, m[12 + r] ?? 0];
       const number = (value: unknown) => numberAt(value, moment, 0);
       return [
-        ...row(0),
-        ...row(1),
-        ...row(2),
+        ...rowOf(m, 0),
+        ...rowOf(m, 1),
+        ...rowOf(m, 2),
         number(Width),
         number(Length),
         number(Speed),
@@ -285,60 +284,78 @@ export function emittersOf(
   place: (look: ReturnType<typeof lookOfEmitter>) => number,
 ): MapEmitter[] {
   const poseAt = posing(model.Nodes);
+  const start = momentIn(loop, 0);
   return (model.ParticleEmitters2 ?? []).flatMap((emitter): MapEmitter[] => {
-    const own = emitter.Flags ?? 0;
-    const has = (flag: number) => (own & flag) !== 0;
-    const three = (
-      values: ArrayLike<number> | undefined,
-      none: number,
-    ): [number, number, number] => [values?.[0] ?? none, values?.[1] ?? none, values?.[2] ?? none];
-    const texture: LayerTexture | null = emitter.ReplaceableId
-      ? { name: emitter.ReplaceableId, across: false, down: false }
-      : textureAt(model.Textures, emitter.TextureID);
+    const texture = pictureOf(emitter, model.Textures);
     const sizes = three(emitter.ParticleScaling, 0);
     const alphas = three(emitter.Alpha, 255);
     if (!texture || Math.max(...sizes) <= 0 || Math.max(...alphas) <= 0) return [];
     const { births, round } = birthsOf(emitter, loop, period);
     if (births.length === 0) return [];
     const look = lookOfEmitter(emitter, poseAt);
-    const stands = look.at(momentIn(loop, 0));
-    const frames = emitter.FrameFlags ?? 1;
     return [
       {
+        ...waysOf(emitter),
+        ...pagesOf(emitter),
         texture,
         effect: emitter.effect ?? null,
-        blend: filters[emitter.FilterMode ?? 0] ?? blends.blend,
-        unshaded: has(flags.unshaded),
-        unfogged: has(flags.unfogged),
-        flat: has(flags.flat),
-        line: has(flags.line),
-        follows: has(flags.follows),
-        head: (frames & 1) !== 0,
-        tail: (frames & 2) !== 0,
-        tailLength: emitter.TailLength ?? 0,
-        grid: [Math.max(emitter.Columns ?? 1, 1), Math.max(emitter.Rows ?? 1, 1)],
-        pages: [
-          emitter.LifeSpanUVAnim,
-          emitter.DecayUVAnim,
-          emitter.TailUVAnim,
-          emitter.TailDecayUVAnim,
-        ].flatMap((pages) => three(pages, 0)),
         life: emitter.LifeSpan ?? 0,
         midlife: emitter.Time ?? 0.5,
-        colors: [0, 1, 2].flatMap((at) => [
+        colors: alphas.flatMap((alpha, at) => [
           ...three(emitter.SegmentColor?.[at], 1),
-          (alphas[at] ?? 255) / 255,
+          alpha / 255,
         ]),
         sizes,
         priority: emitter.PriorityPlane ?? 0,
         middle: three(emitter.PivotPoint, 0),
         births,
         round,
-        apart: isEven(emitter, momentIn(loop, 0)),
+        apart: isEven(emitter, start),
         chance: 1,
         look: place(look),
-        reach: reachOf(emitter, stands, sizes),
+        reach: reachOf(emitter, look.at(start), sizes),
       },
     ];
   });
+}
+
+const three = (values: ArrayLike<number> | undefined, none: number): [number, number, number] => [
+  values?.[0] ?? none,
+  values?.[1] ?? none,
+  values?.[2] ?? none,
+];
+
+function pictureOf(
+  { ReplaceableId, TextureID }: ParsedEmitter,
+  textures: readonly ParsedTexture[],
+): LayerTexture | null {
+  if (ReplaceableId) return { name: ReplaceableId, across: false, down: false };
+  return textureAt(textures, TextureID);
+}
+
+// How an emitter's particles go and are drawn, by its flags.
+function waysOf(emitter: ParsedEmitter) {
+  const has = (flag: number) => ((emitter.Flags ?? 0) & flag) !== 0;
+  const frames = emitter.FrameFlags ?? 1;
+  return {
+    blend: filters[emitter.FilterMode ?? 0] ?? blends.blend,
+    unshaded: has(flags.unshaded),
+    unfogged: has(flags.unfogged),
+    flat: has(flags.flat),
+    line: has(flags.line),
+    follows: has(flags.follows),
+    head: (frames & 1) !== 0,
+    tail: (frames & 2) !== 0,
+    tailLength: emitter.TailLength ?? 0,
+  };
+}
+
+// The pictures its texture holds, and which of them its particles go through.
+function pagesOf(emitter: ParsedEmitter): Pick<MapEmitter, "grid" | "pages"> {
+  const { LifeSpanUVAnim, DecayUVAnim, TailUVAnim, TailDecayUVAnim } = emitter;
+  const stretches = [LifeSpanUVAnim, DecayUVAnim, TailUVAnim, TailDecayUVAnim];
+  return {
+    grid: [Math.max(emitter.Columns ?? 1, 1), Math.max(emitter.Rows ?? 1, 1)],
+    pages: stretches.flatMap((pages) => three(pages, 0)),
+  };
 }

@@ -4,7 +4,7 @@
  * (animation.ts). A model whose bones keep still is stored as it stands, so the card need not move it each frame: a map's
  * thousands of trees mostly stand still.
  */
-import { mat4, vec3 } from "gl-matrix";
+import { mat4 } from "gl-matrix";
 import type { GraphicsMode } from "../../bridge/index.ts";
 import {
   type Animation,
@@ -13,7 +13,6 @@ import {
   loopLength,
   momentIn,
   mostAlpha,
-  type Sampled,
   sampleAnimation,
 } from "./animation.ts";
 import { withEffects } from "./effects.ts";
@@ -26,6 +25,7 @@ import {
   type ParsedEmitter,
 } from "./emitters.ts";
 import { blends, type LayerTexture, layersOf, type ModelLayer, textureAt } from "./layers.ts";
+import { type Look, Looks, layerTexels, lookOfGeoset, lookOfLayer } from "./looks.ts";
 import {
   BoneSets,
   isStand,
@@ -36,8 +36,9 @@ import {
   sequenceFor,
   skinOf,
 } from "./mdx.ts";
-import { facing, motionOf, posesAt, withParents } from "./nodes.ts";
-import { changes, globalOf, isTrack, type Moment, numberAt, valueAt, vectorAt } from "./tracks.ts";
+import { motionOf, posesAt, withParents } from "./nodes.ts";
+import { settled } from "./settled.ts";
+import { changes, globalOf, type Moment, numberAt } from "./tracks.ts";
 
 /** A layer of a geoset, with the place of its look (see `lookOfLayer`) among the model's. */
 export type MapLayer = ModelLayer & {
@@ -92,65 +93,14 @@ export type MapModel = {
  */
 export type Pose = "death" | "still" | readonly string[] | number;
 
-/** Texels a layer's look takes. */
-export const layerTexels = 3;
-
 /** Below this a geoset or a layer is not seen, and above the other it is not see-through. */
 const seen = 0.01;
 const full = 0.99;
-
-/** The bit of a geoset animation's flags that says it has a colour. */
-const hasColor = 2;
 
 function middleOf({ MinimumExtent, MaximumExtent }: ParsedGeoset): [number, number, number] {
   const middle = (axis: number) =>
     ((MinimumExtent?.[axis] ?? 0) + (MaximumExtent?.[axis] ?? 0)) / 2;
   return [middle(0), middle(1), middle(2)];
-}
-
-// What gives a geoset its colour and alpha at a moment: red, green, blue and alpha.
-function lookOfGeoset(model: ParsedModel, index: number) {
-  const own = model.GeosetAnims.filter((each) => each.GeosetId === index);
-  return {
-    values: own.flatMap(({ Alpha, Color, Flags }) => (Flags & hasColor ? [Alpha, Color] : [Alpha])),
-    at(moment: Moment): [number, number, number, number] {
-      const look: [number, number, number, number] = [1, 1, 1, 1];
-      for (const { Alpha, Color, Flags } of own) {
-        look[3] *= numberAt(Alpha, moment, 1);
-        if ((Flags & hasColor) === 0) continue;
-        const color = vectorAt(Color, moment, [1, 1, 1]);
-        // A plain one has its red first, the keys of one that changes their blue (both seen in 3.0.1).
-        if (isTrack(Color)) color.reverse();
-        for (let part = 0; part < 3; part++) look[part] = (look[part] ?? 1) * (color[part] ?? 1);
-      }
-      return look;
-    },
-  };
-}
-
-// What gives a layer its look at a moment: its alpha, how much light its emissive map gives and how strong its edges'
-// colour is; then two rows that move its texture's coordinates, moved, then turned and scaled about the texture's middle.
-function lookOfLayer(model: ParsedModel, { source }: ModelLayer) {
-  const movement = model.TextureAnims?.[source.TVertexAnimId ?? -1];
-  const { Translation, Rotation, Scaling } = movement ?? {};
-  const { Alpha, EmissiveGain, FresnelOpacity } = source;
-  return {
-    values: [Alpha, EmissiveGain, FresnelOpacity, Translation, Rotation, Scaling],
-    at(moment: Moment): number[] {
-      const look = [
-        numberAt(Alpha, moment, 1),
-        numberAt(EmissiveGain, moment, 1),
-        numberAt(FresnelOpacity, moment, 0),
-        0,
-      ];
-      const [x = 0, y = 0] = valueAt(Translation, moment) ?? [];
-      const [, , z = 0, w = 1] = valueAt(Rotation, moment) ?? [];
-      const [across = 1, down = 1] = valueAt(Scaling, moment) ?? [];
-      const [cos, sin] = [w * w - z * z, 2 * w * z];
-      const row = (a: number, b: number) => [a, b, 0.5 + a * (x - 0.5) + b * (y - 0.5), 0];
-      return [...look, ...row(across * cos, -across * sin), ...row(down * sin, down * cos)];
-    },
-  };
 }
 
 // The textures a layer shows one after the other; null for a layer of one.
@@ -263,25 +213,43 @@ function linksOf(model: ParsedModel, loop: Loop): ModelLink[] {
 export function mapModel(file: ParsedModel, pose: Pose = [], mode: GraphicsMode = "de"): MapModel {
   const played = playedIn(file, pose);
   const model = withEffects(file, played.sequence, mode);
-  const sets = new BoneSets();
   const loop = loopOf(model, pose, played);
   const start = momentIn(loop, 0);
+  const [sets, looks] = [new BoneSets(), new Looks()];
+  const found = geosetsOf(model, sets, looks);
+  const giving = (model.ParticleEmitters2 ?? []).filter((emitter) => givesIn(emitter, start));
+  const flips = found.flatMap(({ layers }) => layers.map((layer) => layer.source.TextureID));
+  const keyed = [...looks.values, ...giving.flatMap(keyedOf), ...flips];
+  const stand = giving.map(({ ObjectId }) => ObjectId);
+  loop.length = lengthOf(model, loop, [...sets.list.flat(), ...stand], keyed);
 
-  type Look = { values?: unknown[]; at(moment: Moment): readonly number[] };
-  const looks: { at: number; look: Look }[] = [];
-  let texels = 0;
-  const place = (look: Look, size: number): number => {
-    const at = texels;
-    looks.push({ at, look });
-    texels += size;
-    return at;
-  };
-  const found = model.Geosets.flatMap((geoset, index) => {
+  const { frames, rate } = framesOf(loop);
+  const place = (look: Look) => looks.place(look, emitterTexels);
+  const emitters = [
+    ...emittersOf({ ...model, ParticleEmitters2: giving }, loop, frames / rate, place),
+    ...rareEmitters(model, played, giving, place),
+  ];
+  const animation = sampleAnimation({
+    loop,
+    nodes: model.Nodes,
+    bones: sets.list,
+    looks: looks.texels,
+    look: (moment, into) => looks.write(moment, into),
+  });
+  const geosets = shownOf(found, animation);
+  const links = linksOf(model, loop);
+  const effects = (model.ParticleEmitterPopcorns ?? []).length > 0;
+  return settled({ geosets, links, emitters, effects, animation, loop });
+}
+
+// The geosets of the most detailed level that have layers, with the bones and looks they go by put in `sets` and `looks`.
+function geosetsOf(model: ParsedModel, sets: BoneSets, looks: Looks): MapGeoset[] {
+  return model.Geosets.flatMap((geoset, index) => {
     const material = model.Materials[geoset.MaterialID];
     if ((geoset.LevelOfDetail ?? 0) !== 0 || !material) return [];
     const layers = layersOf(material.Layers, model.Textures);
     if (layers.length === 0) return [];
-    const look = place(lookOfGeoset(model, index), 1);
+    const look = looks.place(lookOfGeoset(model, index), 1);
     const count = geoset.Vertices.length / 3;
     const sized = geoset.TVertices.filter((set) => set.length === count * 2);
     const tangents = layers.some((layer) => layer.hd) && geoset.Tangents?.length === count * 4;
@@ -301,58 +269,37 @@ export function mapModel(file: ParsedModel, pose: Pose = [], mode: GraphicsMode 
       solid: false,
       layers: layers.map((layer) => ({
         ...layer,
-        look: place(lookOfLayer(model, layer), layerTexels),
+        look: looks.place(lookOfLayer(model, layer), layerTexels),
         pages: pagesOf(model, layer),
       })),
     };
     return [drawn];
   });
+}
 
-  const giving = (model.ParticleEmitters2 ?? []).filter((emitter) => givesIn(emitter, start));
-  const stand = giving.map(({ ObjectId }) => ObjectId);
-  const nodes = withParents(model.Nodes, [...sets.list.flat(), ...stand]);
-  const motion = motionOf(model.Nodes, nodes, start);
-  const flips = found.flatMap(({ layers }) => layers.map((layer) => layer.source.TextureID));
-  const keyed = [...looks.flatMap(({ look }) => look.values), ...giving.flatMap(keyedOf)];
-  const moving = [...keyed, ...flips].filter((value) => changes(value, start));
-  for (const value of moving) {
-    const global = globalOf(value);
-    if (global !== null) motion.globals.add(global);
-  }
-  const plays = motion.own || moving.some((value) => globalOf(value) === null);
+// How long a loop is until all that moves in it is as it was: the nodes with these numbers, and `keyed`, what else its file
+// may key.
+function lengthOf(model: ParsedModel, loop: Loop, nodes: number[], keyed: unknown[]): number {
+  const start = momentIn(loop, 0);
+  const motion = motionOf(model.Nodes, withParents(model.Nodes, nodes), start);
+  const moving = keyed.filter((value) => changes(value, start)).map(globalOf);
+  for (const global of moving) if (global !== null) motion.globals.add(global);
+  const plays = motion.own || moving.includes(null);
   const rounds = [...motion.globals].map((global) => loop.globals[global] ?? 0);
-  loop.length = loopLength(loop.hold === null ? loop.to - loop.from : 0, plays, rounds);
+  return loopLength(loop.hold === null ? loop.to - loop.from : 0, plays, rounds);
+}
 
-  const { frames, rate } = framesOf(loop);
-  const putLook = (look: Look) => place(look, emitterTexels);
-  const emitters = [
-    ...emittersOf({ ...model, ParticleEmitters2: giving }, loop, frames / rate, putLook),
-    ...rareEmitters(model, played, giving, putLook),
-  ];
-
-  const sampled: Sampled = {
-    loop,
-    nodes: model.Nodes,
-    bones: sets.list,
-    looks: texels,
-    look(moment, into) {
-      for (const { at, look } of looks) into.set(look.at(moment), at * 4);
-    },
-  };
-  const animation = sampleAnimation(sampled);
-
-  const geosets = found.flatMap((geoset) => {
+// The geosets that an animation ever shows, with the layers it does.
+function shownOf(found: readonly MapGeoset[], animation: Animation): MapGeoset[] {
+  return found.flatMap((geoset) => {
     const alpha = mostAlpha(animation, geoset.look);
-    const shown = geoset.layers.filter(({ look }) => alpha * mostOf(animation, look) >= seen);
-    const [first] = shown;
+    const layers = geoset.layers.filter(({ look }) => alpha * mostOf(animation, look) >= seen);
+    const [first] = layers;
     if (!first) return [];
     const covers = first.blend === blends.none || first.blend === blends.key;
     const solid = covers && alpha * mostOf(animation, first.look) >= full;
-    return [{ ...geoset, layers: shown, solid }];
+    return [{ ...geoset, layers, solid }];
   });
-  const links = linksOf(model, loop);
-  const effects = (model.ParticleEmitterPopcorns ?? []).length > 0;
-  return settled({ geosets, links, emitters, effects, animation, loop });
 }
 
 /** The most a layer's alpha, its look's first number, is over an animation's frames. */
@@ -361,65 +308,6 @@ function mostOf({ values, looks }: Animation, look: number): number {
   for (let at = look * 4; at < values.length; at += looks * 4)
     most = Math.max(most, values[at] ?? 0);
   return most;
-}
-
-// A model whose bones keep still and do not face the camera, moved into its one pose; any other as it is.
-function settled(model: MapModel): MapModel {
-  const { animation } = model;
-  const { poses, bones, boneTexels } = animation;
-  if (bones === 0 || animation.poseFrames > 1) return model;
-  for (let at = 15; at < poses.length && boneTexels > 3; at += boneTexels * 4) {
-    if (poses[at] !== facing.none) return model;
-  }
-  const matrix = (bone: number): mat4 => {
-    const from = bone * boneTexels * 4;
-    const rows = Array.from({ length: 12 }, (_, i) => poses[from + i] ?? 0);
-    const made = mat4.create();
-    rows.forEach((value, i) => {
-      made[(i % 4) * 4 + Math.floor(i / 4)] = value;
-    });
-    return made;
-  };
-  const matrices = Array.from({ length: bones }, (_, bone) => matrix(bone));
-  const geosets = model.geosets.map((geoset) => {
-    const { positions, normals, tangents } = geoset;
-    for (let v = 0; v < positions.length / 3; v++) {
-      const whole = blendOf(geoset, v, matrices);
-      if (!whole) continue;
-      move(positions, v * 3, whole, true);
-      move(normals, v * 3, whole, false);
-      if (tangents) move(tangents, v * 4, whole, false);
-    }
-    return geoset;
-  });
-  const still = { ...animation, bones: 0, poses: new Float32Array(), poseFrames: 1 };
-  return { ...model, geosets, animation: still };
-}
-
-// The weighted mean of a vertex's matrices; null for a vertex without weights, which stays put.
-function blendOf({ bones, weights }: MapGeoset, vertex: number, matrices: mat4[]): mat4 | null {
-  const sum = new Float32Array(16) as mat4;
-  let total = 0;
-  for (let j = vertex * 4; j < vertex * 4 + 4; j++) {
-    const weight = weights[j] ?? 0;
-    const matrix = matrices[bones[j] ?? 0];
-    if (weight === 0 || !matrix) continue;
-    mat4.multiplyScalarAndAdd(sum, sum, matrix, weight);
-    total += weight;
-  }
-  return total > 0 ? mat4.multiplyScalar(sum, sum, 1 / total) : null;
-}
-
-function move(list: Float32Array, at: number, matrix: mat4, point: boolean): void {
-  const v = vec3.fromValues(list[at] ?? 0, list[at + 1] ?? 0, list[at + 2] ?? 0);
-  if (point) vec3.transformMat4(v, v, matrix);
-  else {
-    const [x = 0, y = 0, z = 0] = v;
-    for (let row = 0; row < 3; row++) {
-      v[row] = (matrix[row] ?? 0) * x + (matrix[4 + row] ?? 0) * y + (matrix[8 + row] ?? 0) * z;
-    }
-  }
-  list.set(v, at);
 }
 
 /** What the view draws of a model's file in a pose; null when it cannot be read. */

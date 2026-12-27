@@ -47,22 +47,24 @@ export function flipRows(pixels: Uint8Array, size: number): Uint8ClampedArray<Ar
   return flipped;
 }
 
-/** Where a point of the map is on a picture of `rect` that is `size` across, from its top left. */
-export function onPicture(rect: MapRect, size: number, x: number, y: number): [number, number] {
+// How a rectangle of the map lies on a square picture: its scale there, and the room left beside it and below.
+function laidOn(rect: MapRect, size: number): { scale: number; beside: number; below: number } {
   const [width, height] = [rect.right - rect.left, rect.top - rect.bottom];
   const scale = size / Math.max(width, height, 1);
-  return [
-    (x - rect.left) * scale + (size - width * scale) / 2,
-    size - (y - rect.bottom) * scale - (size - height * scale) / 2,
-  ];
+  return { scale, beside: (size - width * scale) / 2, below: (size - height * scale) / 2 };
+}
+
+/** Where a point of the map is on a picture of `rect` that is `size` across, from its top left. */
+export function onPicture(rect: MapRect, size: number, x: number, y: number): [number, number] {
+  const { scale, beside, below } = laidOn(rect, size);
+  return [(x - rect.left) * scale + beside, size - (y - rect.bottom) * scale - below];
 }
 
 /** The point of the map a pixel of such a picture shows, kept to the map. */
 export function fromPicture(rect: MapRect, size: number, px: number, py: number): [number, number] {
-  const [width, height] = [rect.right - rect.left, rect.top - rect.bottom];
-  const scale = size / Math.max(width, height, 1);
-  const x = rect.left + (px - (size - width * scale) / 2) / scale;
-  const y = rect.bottom + (size - py - (size - height * scale) / 2) / scale;
+  const { scale, beside, below } = laidOn(rect, size);
+  const x = rect.left + (px - beside) / scale;
+  const y = rect.bottom + (size - py - below) / scale;
   return [
     Math.min(Math.max(x, rect.left), rect.right),
     Math.min(Math.max(y, rect.bottom), rect.top),

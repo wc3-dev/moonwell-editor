@@ -9,6 +9,7 @@
  */
 import { type Batch, instanceFloats } from "./batches.ts";
 import { floatRows, floatTexture } from "./program.ts";
+import { bindTexture, type UniformsIn } from "./uniforms.ts";
 
 /** How many copies a row of a batch's texture has, and texels of four numbers a copy. */
 const copiesAcross = 256;
@@ -22,7 +23,7 @@ const listRows = 64;
 export const copyUnits = { copies: 14, list: 15 };
 
 /** The uniforms `copyGlsl` reads. */
-export const copyUniforms = ["copies", "list", "listed"];
+export const copyUniforms = ["copies", "list", "listed"] as const;
 
 /**
  * `void takeCopy()`: finds which copy is drawn, after which `copyMatrix`, `copyTint`, `copyTeam` and `copyNumber` are its own
@@ -196,8 +197,7 @@ export class CopyList {
   private page(rows: number): Page {
     const { gl } = this;
     const texture = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0 + copyUnits.list);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
+    bindTexture(gl, copyUnits.list, texture);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, listAcross, rows);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -226,8 +226,7 @@ export class CopyList {
       if (page.to <= page.from) continue;
       const row = Math.floor(page.from / listAcross);
       const rows = Math.ceil(page.to / listAcross) - row;
-      gl.activeTexture(gl.TEXTURE0 + copyUnits.list);
-      gl.bindTexture(gl.TEXTURE_2D, page.texture);
+      bindTexture(gl, copyUnits.list, page.texture);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
       gl.texSubImage2D(
         gl.TEXTURE_2D,
@@ -257,13 +256,11 @@ export class CopyList {
 /** Has the program in use draw the copies in a batch's room, for `copies` what its texture says they are. */
 export function setCopies(
   gl: WebGL2RenderingContext,
-  uniforms: Record<string, WebGLUniformLocation | null>,
+  uniforms: UniformsIn<typeof copyUniforms>,
   copies: WebGLTexture,
   { page, first }: Room,
 ): void {
-  gl.uniform1i(uniforms.listed ?? null, first);
-  gl.activeTexture(gl.TEXTURE0 + copyUnits.copies);
-  gl.bindTexture(gl.TEXTURE_2D, copies);
-  gl.activeTexture(gl.TEXTURE0 + copyUnits.list);
-  gl.bindTexture(gl.TEXTURE_2D, page.texture);
+  gl.uniform1i(uniforms.listed, first);
+  bindTexture(gl, copyUnits.copies, copies);
+  bindTexture(gl, copyUnits.list, page.texture);
 }

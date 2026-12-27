@@ -10,6 +10,7 @@ import type { PathingCells } from "../shown.ts";
 import type { Rgb } from "./color.ts";
 import { byteTexture } from "./program.ts";
 import { type RegionTextures, regionsGlsl } from "./regions.ts";
+import { bindTexture, type UniformsIn } from "./uniforms.ts";
 
 const { cellSize, notWalkable, notFlyable, notBuildable, notFloatable } = pathingRules;
 const { tileSize } = groundRules;
@@ -65,7 +66,7 @@ export const overlayUniforms = [
   "regionList",
   "regionsShown",
   "overlayOrigin",
-];
+] as const;
 
 /**
  * The texture units the cells are bound to, in every program that paints them. The regions' are past the sixteen that a fragment
@@ -140,24 +141,21 @@ vec3 overlaid(vec3 rgb, vec3 world) {
 /** Sets `overlayGlsl`'s uniforms on the program in use; null paints nothing. */
 export function setOverlayUniforms(
   gl: WebGL2RenderingContext,
-  uniforms: Record<string, WebGLUniformLocation | null>,
+  uniforms: UniformsIn<typeof overlayUniforms>,
   overlay: Overlay | null,
 ): void {
   // The samplers of whole numbers must never share a unit with another kind of texture, painting or not.
-  gl.uniform1i(uniforms.pathing ?? null, cellUnits.pathing);
-  gl.uniform1i(uniforms.regionCells ?? null, cellUnits.regions);
-  gl.uniform1i(uniforms.regionList ?? null, cellUnits.list);
-  gl.uniform1i(uniforms.regionsShown ?? null, overlay?.regions ? 1 : 0);
-  gl.uniform1f(uniforms.gridEvery ?? null, overlay?.grid ?? 0);
-  gl.uniform3ui(uniforms.pathingBits ?? null, ...(overlay?.mask ?? ([0, 0, 0] as const)));
+  gl.uniform1i(uniforms.pathing, cellUnits.pathing);
+  gl.uniform1i(uniforms.regionCells, cellUnits.regions);
+  gl.uniform1i(uniforms.regionList, cellUnits.list);
+  gl.uniform1i(uniforms.regionsShown, overlay?.regions ? 1 : 0);
+  gl.uniform1f(uniforms.gridEvery, overlay?.grid ?? 0);
+  gl.uniform3ui(uniforms.pathingBits, ...(overlay?.mask ?? ([0, 0, 0] as const)));
   if (!overlay) return;
-  gl.uniform3f(uniforms.gridColor ?? null, ...overlay.gridColor);
-  gl.uniform2f(uniforms.overlayOrigin ?? null, ...overlay.origin);
-  gl.activeTexture(gl.TEXTURE0 + cellUnits.pathing);
-  gl.bindTexture(gl.TEXTURE_2D, overlay.cells);
+  gl.uniform3f(uniforms.gridColor, ...overlay.gridColor);
+  gl.uniform2f(uniforms.overlayOrigin, ...overlay.origin);
+  bindTexture(gl, cellUnits.pathing, overlay.cells);
   if (!overlay.regions) return;
-  gl.activeTexture(gl.TEXTURE0 + cellUnits.regions);
-  gl.bindTexture(gl.TEXTURE_2D, overlay.regions.cells);
-  gl.activeTexture(gl.TEXTURE0 + cellUnits.list);
-  gl.bindTexture(gl.TEXTURE_2D, overlay.regions.list);
+  bindTexture(gl, cellUnits.regions, overlay.regions.cells);
+  bindTexture(gl, cellUnits.list, overlay.regions.list);
 }

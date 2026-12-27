@@ -179,6 +179,26 @@ export function numpadView(view: View, code: string, ctrl: boolean): View | null
   }
 }
 
+/** The points of the ground at the corners of a view of `width` by `height` pixels, from the top left round. */
+export function groundSeen(view: View, width: number, height: number): [number, number][] {
+  const { x, y, z, distance } = view;
+  const reach = distance * 4;
+  const corners = [
+    [0, 0],
+    [width, 0],
+    [width, height],
+    [0, height],
+  ] as const;
+  return corners.map(([px, py]) => {
+    const { origin, direction } = ray(view, width, height, px, py);
+    // Where the ray meets the height looked at; a corner above the horizon shows as far as the view reaches.
+    const down = direction[2] < -0.05 ? (z - origin[2]) / direction[2] : reach;
+    const far = Math.min(down, reach);
+    const [atX, atY] = [origin[0] + direction[0] * far, origin[1] + direction[1] * far];
+    return Number.isFinite(atX + atY) ? [atX, atY] : [x, y];
+  });
+}
+
 /** How far outside the map's camera bounds the camera may look: just past the playable area's edge in most maps. */
 const outside = 512;
 

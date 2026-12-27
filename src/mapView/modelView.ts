@@ -1,3 +1,4 @@
+import { fitToScreen } from "./canvasSize.ts";
 import { singleBatch } from "./gl/batches.ts";
 import { teamColor } from "./gl/color.ts";
 import { GlHost } from "./gl/host.ts";
@@ -285,13 +286,7 @@ export class ModelView {
   }
 
   #fit(): void {
-    const { canvas } = this;
-    const scale = window.devicePixelRatio || 1;
-    const width = Math.max(1, Math.round(canvas.clientWidth * scale));
-    const height = Math.max(1, Math.round(canvas.clientHeight * scale));
-    if (canvas.width === width && canvas.height === height) return;
-    canvas.width = width;
-    canvas.height = height;
+    if (!fitToScreen(this.canvas)) return;
     // At once: another size has emptied the canvas.
     this.#draw(performance.now());
   }

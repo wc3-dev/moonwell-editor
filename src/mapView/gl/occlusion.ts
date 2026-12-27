@@ -8,6 +8,7 @@ import type { mat4 } from "gl-matrix";
 import { depthGlsl, depthUniforms, setDepth } from "./behind.ts";
 import { fullScreen, program, shaders } from "./program.ts";
 import type { Target } from "./target.ts";
+import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 
 /**
  * How far around it looks, in the map's units, how much of the way to it something must rise over the surface to count,
@@ -92,11 +93,14 @@ const sources = {
   blur: shaders(fullScreen, blurring),
 };
 
+const measureUniforms = [...depthUniforms, "facing", "across"] as const;
+const blurUniforms = [...depthUniforms, "measured", "along"] as const;
+
 export class Occlusion {
   private readonly measure: WebGLProgram;
   private readonly blur: WebGLProgram;
-  private readonly measureUniforms: Record<string, WebGLUniformLocation | null>;
-  private readonly blurUniforms: Record<string, WebGLUniformLocation | null>;
+  private readonly measureUniforms: UniformsIn<typeof measureUniforms>;
+  private readonly blurUniforms: UniformsIn<typeof blurUniforms>;
   private readonly frame: WebGLFramebuffer;
   private readonly nothing: WebGLVertexArrayObject;
   private textures: WebGLTexture[] = [];
@@ -105,10 +109,8 @@ export class Occlusion {
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.measure = program(gl, sources.measure);
     this.blur = program(gl, sources.blur);
-    const uniforms = (made: WebGLProgram, names: string[]) =>
-      Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(made, name)]));
-    this.measureUniforms = uniforms(this.measure, [...depthUniforms, "facing", "across"]);
-    this.blurUniforms = uniforms(this.blur, [...depthUniforms, "measured", "along"]);
+    this.measureUniforms = uniformsOf(gl, this.measure, measureUniforms);
+    this.blurUniforms = uniformsOf(gl, this.blur, blurUniforms);
     this.frame = gl.createFramebuffer();
     this.nothing = gl.createVertexArray();
   }
@@ -125,17 +127,16 @@ export class Occlusion {
 
     gl.useProgram(this.measure);
     setDepth(gl, this.measureUniforms, target, viewProjection);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, target.facing);
-    gl.uniform1i(this.measureUniforms.facing ?? null, 1);
-    gl.uniform1f(this.measureUniforms.across ?? null, pixelsAcross(viewProjection, this.size[0]));
+    bindTexture(gl, 1, target.facing);
+    gl.uniform1i(this.measureUniforms.facing, 1);
+    gl.uniform1f(this.measureUniforms.across, pixelsAcross(viewProjection, this.size[0]));
     this.onto(one);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.useProgram(this.blur);
     setDepth(gl, this.blurUniforms, target, viewProjection);
     gl.activeTexture(gl.TEXTURE1);
-    gl.uniform1i(this.blurUniforms.measured ?? null, 1);
+    gl.uniform1i(this.blurUniforms.measured, 1);
     const ways = rounds.flatMap((step): [number, number][] => [
       [step, 0],
       [0, step],
@@ -143,7 +144,7 @@ export class Occlusion {
     let [from, to] = [one, two];
     for (const [index, way] of ways.entries()) {
       gl.bindTexture(gl.TEXTURE_2D, from);
-      gl.uniform2i(this.blurUniforms.along ?? null, ...way);
+      gl.uniform2i(this.blurUniforms.along, ...way);
       if (index === ways.length - 1) {
         target.goOn();
         gl.enable(gl.BLEND);

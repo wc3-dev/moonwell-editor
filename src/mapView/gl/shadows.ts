@@ -4,6 +4,7 @@
  * frame; a surface the sun cannot see from there loses the sun's light (see `litGlsl`). Classic draws none this way.
  */
 import { mat4, vec3 } from "gl-matrix";
+import { smooth } from "./sampling.ts";
 
 /** How far either side of the camera's target the shadows reach: more the further the camera is. */
 export function shadowReach(distance: number): number {
@@ -46,10 +47,7 @@ export class ShadowMap {
     this.texture = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, this.size, this.size);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    smooth(gl);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
     this.frame = gl.createFramebuffer();

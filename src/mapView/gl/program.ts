@@ -1,5 +1,6 @@
 /** Small WebGL2 helpers the layers share. */
 import { blendsLight, forCanvas } from "./canvas.ts";
+import { nearest, smooth } from "./sampling.ts";
 
 /** The vertex shader of a pass over the whole picture: three vertices of no buffer. */
 export const fullScreen = `#version 300 es
@@ -146,10 +147,7 @@ export function maskTexture(
   const [across, down] = [Math.max(width, 1), Math.max(height, 1)];
   const bytes = values.length > 0 ? values : new Uint8Array(2);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, across, down, 0, gl.RG, gl.UNSIGNED_BYTE, bytes);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  smooth(gl);
   return texture;
 }
 
@@ -229,11 +227,4 @@ export function plainTexture(
   );
   nearest(gl);
   return texture;
-}
-
-function nearest(gl: WebGL2RenderingContext): void {
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }

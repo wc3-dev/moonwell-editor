@@ -18,6 +18,7 @@ import {
 } from "./posed.ts";
 import { program, shaders } from "./program.ts";
 import type { SeamlessNormals } from "./seams.ts";
+import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 import { lineIndices } from "./wire.ts";
 
 /** A layer on the card: its textures, null for a map it does not have. */
@@ -86,7 +87,7 @@ const sources = shaders(modelVertex, modelFragment);
 
 export class ModelPass {
   private readonly program: WebGLProgram;
-  private readonly uniforms: Record<string, WebGLUniformLocation | null>;
+  private readonly uniforms: UniformsIn<typeof modelUniforms>;
   /** The edges of each geoset's triangles, by its triangles' buffer, made when wireframe is first drawn. */
   private readonly wires = new Map<WebGLBuffer, { buffer: WebGLBuffer; count: number }>();
   private frame: ModelFrame | null = null;
@@ -94,9 +95,7 @@ export class ModelPass {
 
   constructor(private readonly gl: WebGL2RenderingContext) {
     this.program = program(gl, sources);
-    this.uniforms = Object.fromEntries(
-      modelUniforms.map((name) => [name, gl.getUniformLocation(this.program, name)]),
-    );
+    this.uniforms = uniformsOf(gl, this.program, modelUniforms);
   }
 
   /** Makes ready to draw geosets in a frame. */
@@ -106,9 +105,9 @@ export class ModelPass {
     gl.useProgram(this.program);
     setPosedFrame(gl, uniforms, frame);
     setLighting(gl, uniforms, frame.light);
-    gl.uniform1i(uniforms.picking ?? null, frame.picking ? 1 : 0);
+    gl.uniform1i(uniforms.picking, frame.picking ? 1 : 0);
     for (const name of ["diffuse", "orm", "normalMap", "emissive", "normals"] as const) {
-      gl.uniform1i(uniforms[name] ?? null, modelUnits[name]);
+      gl.uniform1i(uniforms[name], modelUnits[name]);
     }
   }
 
@@ -128,7 +127,7 @@ export class ModelPass {
     gl.bindVertexArray(drawn.vao);
     if (joined) {
       this.bind(modelUnits.normals, joined.texture);
-      gl.uniform1i(uniforms.vertices ?? null, geoset.positions.length / 3);
+      gl.uniform1i(uniforms.vertices, geoset.positions.length / 3);
     }
     const own = (geoset.solid ? 0 : is.faded) | (joined ? is.joined : 0);
     layers.forEach((each, index) => {
@@ -156,19 +155,17 @@ export class ModelPass {
   }
 
   private bind(unit: number, texture: WebGLTexture | null): void {
-    if (!texture) return;
-    this.gl.activeTexture(this.gl.TEXTURE0 + unit);
-    this.gl.bindTexture(this.gl.TEXTURE_2D, texture);
+    if (texture) bindTexture(this.gl, unit, texture);
   }
 
   // Sets what a layer is, `own` its geoset's bits beside its own, and binds its maps.
   private useLayer(each: DrawnLayer, geosetLook: number, own: number): void {
     const { gl, uniforms } = this;
     const { layer, orm, normalMap, emissive, bits } = each;
-    gl.uniform4i(uniforms.part ?? null, geosetLook, layer.look, layer.blend, bits | own);
+    gl.uniform4i(uniforms.part, geosetLook, layer.look, layer.blend, bits | own);
     if (!layer.hd) return;
     const { color, team } = layer.hd.rim ?? { color: [0, 0, 0], team: 0 };
-    gl.uniform4f(uniforms.rim ?? null, color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, team);
+    gl.uniform4f(uniforms.rim, color[0] ?? 0, color[1] ?? 0, color[2] ?? 0, team);
     this.bind(modelUnits.orm, orm);
     this.bind(modelUnits.normalMap, normalMap);
     this.bind(modelUnits.emissive, emissive);

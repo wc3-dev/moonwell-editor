@@ -6,6 +6,7 @@
  */
 import { vec3 } from "gl-matrix";
 import { fullScreen, program, shaders } from "./program.ts";
+import { bindTexture } from "./uniforms.ts";
 
 /** The two cubes on the card, `side` pixels wide, each with `levels` mipmaps. */
 export type SkyMaps = { light: WebGLTexture; mirror: WebGLTexture; side: number; levels: number };
@@ -168,8 +169,7 @@ export class MixedSky {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.#into);
     for (const cube of ["light", "mirror"] as const) {
       for (const [unit, sky] of [one, other].entries()) {
-        gl.activeTexture(gl.TEXTURE0 + unit);
-        gl.bindTexture(gl.TEXTURE_CUBE_MAP, sky[cube]);
+        bindTexture(gl, unit, sky[cube], gl.TEXTURE_CUBE_MAP);
       }
       for (let level = 0; level < mixed.levels; level++) {
         const side = Math.max(mixed.side >> level, 1);
@@ -193,8 +193,7 @@ export class MixedSky {
     }
     // Cube maps must not stay where another program has a flat texture.
     for (const unit of [1, 0]) {
-      gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+      bindTexture(gl, unit, null, gl.TEXTURE_CUBE_MAP);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.bindVertexArray(null);

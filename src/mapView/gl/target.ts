@@ -6,6 +6,8 @@
  */
 import { blendsLight, canvasFormat, inLight } from "./canvas.ts";
 import { fullScreen, program, type Shaders, shaders } from "./program.ts";
+import { nearest } from "./sampling.ts";
+import { bindTexture } from "./uniforms.ts";
 
 /** The most samples a pixel has. */
 const mostSamples = 4;
@@ -155,8 +157,7 @@ export class Target {
   private lay({ program, drawn, nothing }: Showing): void {
     const { gl } = this;
     gl.useProgram(program);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.color);
+    bindTexture(gl, 0, this.color);
     gl.uniform1i(drawn, 0);
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(nothing);
@@ -220,10 +221,7 @@ export class Target {
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
-      for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER])
-        gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
-      for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T])
-        gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+      nearest(gl);
       gl.bindFramebuffer(gl.FRAMEBUFFER, copies);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, place, gl.TEXTURE_2D, texture, 0);
       return texture;

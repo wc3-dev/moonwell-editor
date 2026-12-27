@@ -4,6 +4,7 @@
  * twice a frame, for the screen and the sun, were too slow.
  */
 import type { mat4 } from "gl-matrix";
+import { rowOf } from "../matrix.ts";
 import type { Animation } from "../model/animation.ts";
 import { instanceFloats } from "./batches.ts";
 
@@ -50,12 +51,11 @@ export function reliefReach(relief: Float32Array): number {
 
 /** The six planes that bound what a view sees, four numbers each: the normal, of unit length and pointing inward, and how far. */
 export function planesOf(m: mat4): Float32Array {
-  const row = (r: number) => [m[r] ?? 0, m[4 + r] ?? 0, m[8 + r] ?? 0, m[12 + r] ?? 0];
-  const last = row(3);
+  const last = rowOf(m, 3);
   const sides = new Float32Array(24);
   // Each is the last row with another added or taken away (Gribb and Hartmann).
   for (let side = 0; side < 6; side++) {
-    const other = row(side >> 1);
+    const other = rowOf(m, side >> 1);
     const sign = side % 2 === 0 ? 1 : -1;
     const plane = last.map((value, i) => value + sign * (other[i] ?? 0));
     const length = Math.hypot(plane[0] ?? 0, plane[1] ?? 0, plane[2] ?? 0) || 1;

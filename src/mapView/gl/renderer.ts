@@ -6,9 +6,10 @@
 import { mat3, mat4, vec3 } from "gl-matrix";
 import { type PlacedThing, thingRules } from "../../bridge/index.ts";
 import { eye, towardCamera, type View, viewProjection } from "../camera.ts";
+import type { Pose } from "../model/model.ts";
 import { shorePieces } from "../shore.ts";
-import { type Changed, heightAt, type Shown } from "../shown.ts";
-import { edgesOf, wholeOf } from "../terrain.ts";
+import type { Changed, Shown } from "../shown.ts";
+import { edgesOf, type Patch, wholeOf } from "../terrain.ts";
 import {
   type Batch,
   cliffBatches,
@@ -19,14 +20,15 @@ import {
   thingBatches,
 } from "./batches.ts";
 import { setBlending } from "./canvas.ts";
-import { acrossOf, type Circle, CircleLayer } from "./circles.ts";
+import { ChosenCircles } from "./chosenCircles.ts";
 import { ClassicReaches } from "./classicReach.ts";
 import { rgb } from "./color.ts";
-import { type DecalKind, DecalLayer, pavingOf, shadowStrength, shadowsOf } from "./decals.ts";
+import { DecalLayer, pavingOf, shadowStrength, shadowsOf } from "./decals.ts";
 import { fogAt, onBlended } from "./fog.ts";
 import { FogPass } from "./fogPass.ts";
-import { GroundLayer, type SheetKind } from "./ground.ts";
+import { GroundLayer } from "./ground.ts";
 import { Land } from "./land.ts";
+import { LayerTextures } from "./layerTextures.ts";
 import type { Lighting, Shadow } from "./lighting.ts";
 import { Lights, type LitBy } from "./lights.ts";
 import { MarksLayer } from "./marks.ts";
@@ -40,11 +42,8 @@ import { PickPass } from "./pickPass.ts";
 import { pictureOf, pictureView } from "./picture.ts";
 import { paintOf, RegionTextures } from "./regions.ts";
 import { ShadowMap, shadowReach, sunView } from "./shadows.ts";
-import { makeSky, type SkyMaps } from "./sky.ts";
 import { Target } from "./target.ts";
-import { loadTexture, type Make } from "./textureFile.ts";
-import { makeGroundTexture, makeTexture, tiles } from "./textures.ts";
-import { ripplesPath, WaterLayer } from "./water.ts";
+import { WaterLayer } from "./water.ts";
 
 /** What a renderer asks of the view it draws for. */
 export type Asks = Pick<Files, "read"> & {
@@ -61,13 +60,10 @@ const isCliff = ({ cliff }: Batch): boolean => cliff;
 const isShore = (batch: Batch): boolean => !isCliff(batch);
 
 /**
- * How strong what is not on the map is drawn over it: things as they would stand there, World Editor's box over one that
- * shows nothing itself (the alpha of its ClickHelperColor), and the selection circles while they are faint.
+ * How strong what is not on the map is drawn over it: things as they would stand there, and World Editor's box over one that
+ * shows nothing itself (the alpha of its ClickHelperColor).
  */
-const strengths = { ghosts: 0.5, helpers: 96 / 255, circles: 0.3 };
-
-/** How long the sides of the images are at most that the ground shows with at first: it is all over the view, and has few. */
-const groundSide = 512;
+const strengths = { ghosts: 0.5, helpers: 96 / 255 };
 
 /** The colour around the map. */
 const around = [0.05, 0.05, 0.07] as const;
@@ -102,11 +98,8 @@ export class MapRenderer {
   private readonly ghostHelpers: ModelLayer;
   private readonly water: WaterLayer;
   private readonly marks: MarksLayer;
-  /** The selection circles around the things chosen, and whether they lie as those stand now. */
-  private readonly circles: CircleLayer;
-  private circled = false;
-  /** How large the circles are in Classic, for HD and Definitive Edition; null in Classic itself. */
-  private readonly classic: ClassicReaches | null;
+  /** The selection circles around the things chosen. */
+  private readonly circles: ChosenCircles;
   private readonly pathing: PathingTexture;
   private readonly regions: RegionTextures;
   private readonly pick: PickPass;
@@ -125,6 +118,8 @@ export class MapRenderer {
   private readonly occlusion: Occlusion | null;
   /** The fog over what is solid; null in Classic, where each surface has it in its own shader. */
   private readonly fogPass: FogPass | null;
+  /** What the layers above wait for. */
+  private readonly textures: LayerTextures;
   private stopped = false;
   private loaded = false;
 
@@ -143,6 +138,7 @@ export class MapRenderer {
     gl.depthFunc(gl.LEQUAL);
     setBlending(gl, pbr);
 
+    this.textures = new LayerTextures(gl, asks, pbr);
     this.noShadow = new ShadowMap(gl, 1);
     this.shadowMap = pbr ? new ShadowMap(gl, 4096) : null;
     this.land = new Land(gl, terrain, !pbr);
@@ -158,17 +154,20 @@ export class MapRenderer {
       gl,
       this.mirrored,
       scene.lights,
-      (path) => this.sky(path),
+      (path) => this.textures.sky(path),
       () => this.noSun(),
     );
 
     this.ground = new GroundLayer(gl, land, scene.textures, pbr);
     this.water = new WaterLayer(gl, land, scene.water);
     this.marks = new MarksLayer(gl);
-    this.circles = new CircleLayer(gl);
-    this.classic = pbr
-      ? new ClassicReaches((path, pose) => loadModel(asks, path, pose, "sd", true), this.arrived)
-      : null;
+    const classic = (path: string, pose: Pose) => loadModel(asks, path, pose, "sd", true);
+    this.circles = new ChosenCircles(
+      gl,
+      shown,
+      (thing) => this.reachOf(thing),
+      pbr ? new ClassicReaches(classic, this.arrived) : null,
+    );
     this.pathing = new PathingTexture(gl);
     this.regions = new RegionTextures(gl);
     this.pick = new PickPass(gl);
@@ -227,7 +226,7 @@ export class MapRenderer {
   ): void {
     const { shown } = this;
     if (part === "lights") void this.light();
-    if (part === "layers" || part === "chosen") this.circled = false;
+    if (part === "layers" || part === "chosen") this.circles.outdate();
     if (part === "layers") {
       this.layShadows();
       void Promise.all(this.loadDecals());
@@ -248,21 +247,12 @@ export class MapRenderer {
 
   /** Takes over what an edit changed. The models new on the map load nearest `near` first. */
   async take(changed: Changed, near: readonly [x: number, y: number]): Promise<void> {
-    const { shown, land } = this;
+    const { shown } = this;
     const { ground, cliffs, things, marks, pathing } = changed;
-    if (ground === "all") {
-      land.replace(shown.terrain);
-      this.ground.setTextures(shown.scene.textures);
-    } else if (ground) {
-      land.patch(ground);
-      if (ground.tiles) this.ground.fill();
-    }
     // What lies on tiles of some kind lies on others now.
-    const tiles = ground === "all" || ground?.tiles;
-    const dry = !this.water.wet;
-    if (tiles) this.water.fill();
-    // No picture of the water was asked for while there was none.
-    const floods = dry && this.water.wet;
+    const tiles = ground === "all" || Boolean(ground?.tiles);
+    if (ground) this.takeGround(ground);
+    const floods = tiles && this.takeWater();
     if (cliffs || (ground && !this.pbr)) this.takeTerrainModels();
     if (ground) {
       this.terrainModels.level(ground === "all" ? wholeOf(shown.terrain) : ground.area);
@@ -272,19 +262,37 @@ export class MapRenderer {
     if (marks || ground) this.marks.mark(shown);
     if (marks) this.takeRegions();
     if (ground) this.marks.outline(shown.outlines, shown.terrain);
-    if (things || ground) this.circled = false;
+    if (things || ground) this.circles.outdate();
     if (pathing) this.pathing.set(shown.pathing);
     this.asks.redraw();
     await Promise.all([
-      ...(ground === "all" ? this.loadGround() : []),
-      ...(floods ? [this.loadWater(0, 1)] : []),
+      ...(ground === "all" ? this.textures.ofGround(this.ground) : []),
+      ...(floods ? [this.textures.ofWater(this.water, 0, 1)] : []),
       this.terrainModels.load(near),
       this.things.load(near),
       ...this.loadDecals(),
     ]);
     if (this.stopped) return;
     this.asks.changed();
-    if (floods) void this.loadWater(1);
+    if (floods) void this.textures.ofWater(this.water, 1);
+  }
+
+  private takeGround(ground: Patch | "all"): void {
+    const { shown, land } = this;
+    if (ground === "all") {
+      land.replace(shown.terrain);
+      this.ground.setTextures(shown.scene.textures);
+    } else {
+      land.patch(ground);
+      if (ground.tiles) this.ground.fill();
+    }
+  }
+
+  // Has the water lie on the tiles as they are now. True for the first on the map: no picture of it was asked for before.
+  private takeWater(): boolean {
+    const dry = !this.water.wet;
+    this.water.fill();
+    return dry && this.water.wet;
   }
 
   /**
@@ -293,7 +301,7 @@ export class MapRenderer {
    */
   draw(view: View, width: number, height: number, now = 0): void {
     const { layers, scene } = this.shown;
-    const { things, ghosts, helpers, ghostHelpers } = this;
+    const { things, ghosts, helpers, ghostHelpers, target } = this;
     const models = [this.terrainModels, things, helpers, ghosts, ghostHelpers];
     for (const layer of [...models, this.water]) layer.time = now / 1000;
     for (const layer of models) layer.camera = towardCamera(view);
@@ -301,54 +309,61 @@ export class MapRenderer {
     const shadow = this.drawShadows(view);
     const from = eye(view);
     const fog = layers.fog && scene.fog ? fogAt(scene.fog, this.pbr, from) : null;
-    const { target } = this;
-    const { faces } = target;
-    target.begin(width, height, around);
+    const { surface, onUnits } = this.lightsFor({ fog: this.pbr ? null : fog, eye: from, shadow });
 
-    const frame = { unlit: !layers.lighting, fog: this.pbr ? null : fog, eye: from, shadow };
-    // Without light, to work on it, all of the map shows.
-    const dark = { ...this.land.dark, outside: layers.lighting, faint: scene.faintOutside };
-    const surface: Lighting = {
-      ...this.lights.now.terrain,
-      ...frame,
-      dark: { ...dark, shadows: layers.shadows && !this.pbr },
-      overlay: this.overlay(),
-      wireframe: layers.wireframe,
-    };
-    if (layers.terrain) {
-      this.ground.draw(matrix, surface);
-      this.terrainModels.draw(matrix, surface, everyPart, isCliff, faces);
-      faces(false);
-      if (layers.kinds.has("unit")) this.paving.draw(matrix, surface);
-      if (layers.shadows) this.unitShadows?.draw(matrix, surface);
-    }
-    const unitLight = {
-      ...this.lights.now.units,
-      ...frame,
-      dark: { ...dark, shadows: false },
-      wireframe: layers.wireframe,
-    };
-    things.draw(matrix, unitLight, ["solid"], this.shows, faces);
-    faces(false);
+    target.begin(width, height, around);
+    if (layers.terrain) this.drawTerrain(matrix, surface);
+    things.draw(matrix, onUnits, ["solid"], this.shows, target.faces);
+    target.faces(false);
     const behind = this.pbr && (layers.lighting || fog || this.wet) ? target : null;
     behind?.copyShape();
     if (behind && layers.lighting) this.occlusion?.draw(matrix, behind);
     this.marks.draw(matrix, layers);
     if (this.wet) behind?.copyColor();
     if (behind && fog) this.fogPass?.draw(matrix, behind, fog);
-    if (layers.water) {
-      const light = onWater({ ...surface, fog, wireframe: false }, this.lights.now);
-      this.water.draw(matrix, light, behind);
-      if (layers.shadows) this.waterShadows?.draw(matrix, light);
-      this.terrainModels.draw(matrix, light, ["blended"], isShore);
-    }
-    if (!this.circled) this.layCircles();
-    this.circles.draw(matrix, this.shown.faint ? strengths.circles : 1);
-    things.draw(matrix, { ...unitLight, fog: onBlended(fog) }, ["blended"], this.shows);
-    this.drawFaint([helpers], strengths.helpers, matrix, unitLight, this.shows);
-    this.drawFaint([ghosts, ghostHelpers], strengths.ghosts, matrix, unitLight);
+    if (layers.water) this.drawWater(matrix, { ...surface, fog, wireframe: false }, behind);
+    this.circles.draw(matrix);
+    things.draw(matrix, { ...onUnits, fog: onBlended(fog) }, ["blended"], this.shows);
+    this.drawFaint([helpers], strengths.helpers, matrix, onUnits, this.shows);
+    this.drawFaint([ghosts, ghostHelpers], strengths.ghosts, matrix, onUnits);
     target.show();
     this.rest();
+  }
+
+  // The light of a frame on the ground and cliffs, and on the things.
+  private lightsFor(frame: Pick<Lighting, "fog" | "eye" | "shadow">): {
+    surface: Lighting;
+    onUnits: Lighting;
+  } {
+    const { layers, scene } = this.shown;
+    const { terrain, units } = this.lights.now;
+    // Without light, to work on it, all of the map shows.
+    const dark = { ...this.land.dark, outside: layers.lighting, faint: scene.faintOutside };
+    const alike = { ...frame, unlit: !layers.lighting, wireframe: layers.wireframe };
+    const shadows = layers.shadows && !this.pbr;
+    return {
+      surface: { ...terrain, ...alike, dark: { ...dark, shadows }, overlay: this.overlay() },
+      onUnits: { ...units, ...alike, dark: { ...dark, shadows: false } },
+    };
+  }
+
+  // The ground and cliffs with what lies on them.
+  private drawTerrain(matrix: mat4, light: Lighting): void {
+    const { layers } = this.shown;
+    const { faces } = this.target;
+    this.ground.draw(matrix, light);
+    this.terrainModels.draw(matrix, light, everyPart, isCliff, faces);
+    faces(false);
+    if (layers.kinds.has("unit")) this.paving.draw(matrix, light);
+    if (layers.shadows) this.unitShadows?.draw(matrix, light);
+  }
+
+  // The water over them, with the shadows on it and its foam.
+  private drawWater(matrix: mat4, surface: Lighting, behind: Target | null): void {
+    const light = onWater(surface, this.lights.now);
+    this.water.draw(matrix, light, behind);
+    if (this.shown.layers.shadows) this.waterShadows?.draw(matrix, light);
+    this.terrainModels.draw(matrix, light, ["blended"], isShore);
   }
 
   // Draws models over all there is so far as they would stand there, and then has that show through them.
@@ -444,6 +459,7 @@ export class MapRenderer {
 
   dispose(): void {
     this.stopped = true;
+    this.textures.stop();
     const { gl } = this;
     gl.deleteTexture(this.mirrored);
     this.lights.dispose();
@@ -488,7 +504,7 @@ export class MapRenderer {
 
   // More of the models on the map is there. How large a circle is can go by the one it is around.
   private readonly arrived = (): void => {
-    this.circled = false;
+    this.circles.outdate();
     this.asks.redraw();
   };
 
@@ -499,27 +515,11 @@ export class MapRenderer {
     void helpers.load([0, 0]);
   }
 
-  // How far a thing's model reaches over the ground, or Classic's where that is larger; null while neither is known.
+  // How far a thing's model reaches over the ground, or the box over it; null while that is not known.
   private reachOf(thing: PlacedThing): number | null {
-    const own =
-      this.things.groundReachOf(keyOf(thing)) ?? this.helpers.groundReachOf(keyOf(helperOf(thing)));
-    const classic = this.classic?.of(thing) ?? null;
-    return own === null || classic === null ? (own ?? classic) : Math.max(own, classic);
-  }
-
-  // Lays the circles around the things chosen, of the kinds that show.
-  private layCircles(): void {
-    const { shown } = this;
-    const circles = shown.chosen.flatMap((number): Circle[] => {
-      const thing = shown.things.get(number);
-      if (!thing || !shown.layers.kinds.has(thing.kind)) return [];
-      // A type's own size needs no model.
-      const reach = thing.circle > 0 ? null : this.reachOf(thing);
-      return [{ x: thing.x, y: thing.y, across: acrossOf(thing, reach) }];
-    });
-    void this.classic?.bring();
-    this.circles.lay(circles, (x, y) => heightAt(shown, x, y));
-    this.circled = true;
+    return (
+      this.things.groundReachOf(keyOf(thing)) ?? this.helpers.groundReachOf(keyOf(helperOf(thing)))
+    );
   }
 
   // The regions, with those that are dragged where they are by now.
@@ -605,11 +605,11 @@ export class MapRenderer {
   private async load(near: readonly [x: number, y: number]): Promise<void> {
     const start = performance.now();
     const ground = Promise.all([
-      ...this.loadGround(),
+      ...this.textures.ofGround(this.ground),
       this.light(),
-      this.loadRipples(),
+      this.textures.ripples(this.water),
       // The water's first frame with the ground; the rest after, so the models need not wait for them.
-      this.loadWater(0, 1),
+      this.textures.ofWater(this.water, 0, 1),
       ...this.loadDecals(),
     ]);
     // Asked for next, and there after it.
@@ -618,8 +618,8 @@ export class MapRenderer {
     if (this.stopped) return;
     performance.measure("map ground", { start });
     this.asks.changed();
-    void this.loadWater(1);
-    void this.loadCircles();
+    void this.textures.ofWater(this.water, 1);
+    void this.textures.ofCircles(this.circles.layer);
     await models;
     if (this.stopped) return;
     this.loaded = true;
@@ -628,45 +628,10 @@ export class MapRenderer {
     this.asks.changed();
   }
 
-  // Loads the ground's textures that are not there yet.
-  private loadGround(): Promise<unknown>[] {
-    return this.ground.wanted.flatMap((path) => {
-      // Beside an HD texture lie its normal map and its roughness and metal.
-      const { bumps, gloss } = this.beside(path);
-      const kinds: [SheetKind, string][] = [["sheet", path]];
-      if (bumps && gloss) kinds.push(["bumps", bumps], ["gloss", gloss]);
-      return kinds.map(async ([kind, file]) => {
-        const srgb = this.pbr && kind === "sheet";
-        const make: Make = (bytes, texture) => makeGroundTexture(this.gl, bytes, srgb, texture);
-        const sheet = await this.texture(file, make, groundSide);
-        if (sheet) this.ground.setSheet(path, sheet, kind);
-      });
-    });
-  }
-
-  // Where the normal map and the roughness and metal of a texture of the ground are; none beside one of Classic's.
-  private beside(path: string): { bumps?: string; gloss?: string } {
-    const map = (name: string) => path.replace(/_diffuse(\.[a-z]+)$/i, `_${name}$1`);
-    return this.pbr && map("normal") !== path ? { bumps: map("normal"), gloss: map("orm") } : {};
-  }
-
   // Loads what lies on the ground and is not loaded yet.
   private loadDecals(): Promise<void>[] {
     return [this.paving, this.unitShadows, this.waterShadows].flatMap((layer) =>
-      (layer?.wanted ?? []).map(async (path) => {
-        const files = Object.entries({ picture: path, ...this.beside(path) });
-        const textures = await Promise.all(
-          files.map(async ([kind, file]) => {
-            const srgb = this.pbr && kind === "picture";
-            const texture = await this.texture(file, (bytes, texture) =>
-              makeTexture(this.gl, bytes, undefined, srgb, texture),
-            );
-            return [kind, texture] as const;
-          }),
-        );
-        const made = textures.filter((each): each is [DecalKind, WebGLTexture] => each[1] !== null);
-        if (made.length > 0) layer?.take(path, Object.fromEntries(made));
-      }),
+      layer ? this.textures.ofDecals(layer) : [],
     );
   }
 
@@ -674,48 +639,5 @@ export class MapRenderer {
   private light(): Promise<void> {
     const { scene, lights } = this.shown;
     return this.lights.set(scene.lights, lights ?? scene.lights, () => this.asks.redraw());
-  }
-
-  private async loadRipples(): Promise<void> {
-    if (!this.pbr) return;
-    const ripples = await this.texture(ripplesPath, (bytes, texture) =>
-      makeTexture(this.gl, bytes, tiles, false, texture),
-    );
-    if (ripples) this.water.setRipples(ripples);
-  }
-
-  private async loadCircles(): Promise<void> {
-    for (const [index, path] of this.circles.files.entries()) {
-      const picture = await this.texture(path, (bytes) => makeTexture(this.gl, bytes));
-      if (picture) this.circles.take(index, picture);
-    }
-  }
-
-  // The frames of the water's texture from one to before another, one after the other.
-  private async loadWater(from: number, to?: number): Promise<void> {
-    const paths = this.water.framePaths(this.pbr).slice(from, to);
-    for (const [index, path] of paths.entries()) {
-      const frame = await this.texture(path, (bytes, texture) =>
-        makeTexture(this.gl, bytes, tiles, this.pbr, texture),
-      );
-      if (frame) this.water.setFrame(from + index, frame);
-    }
-  }
-
-  // The texture of a file, which then asks to be drawn; null for no file, one that cannot be read, or once stopped.
-  private async texture(path: string, make: Make, side?: number): Promise<WebGLTexture | null> {
-    if (!path) return null;
-    const now: Make = (bytes, texture) => (this.stopped ? null : make(bytes, texture));
-    const made = await loadTexture(this.asks, path, now, () => this.asks.redraw(), side);
-    if (made) this.asks.redraw();
-    return made;
-  }
-
-  private async sky(path: string): Promise<SkyMaps | null> {
-    if (!path) return null;
-    const make = (bytes: Uint8Array) => (this.stopped ? null : makeSky(this.gl, bytes));
-    const made = await this.asks.read(path, make).catch(() => null);
-    if (made) this.asks.redraw();
-    return made;
   }
 }

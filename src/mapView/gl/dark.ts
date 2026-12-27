@@ -16,6 +16,7 @@
  */
 import { groundRules, pathingRules } from "../../bridge/index.ts";
 import type { Terrain } from "../terrain.ts";
+import { bindTexture, type UniformsIn } from "./uniforms.ts";
 
 /** The colour the game's fog of war goes toward, red, green and blue from 0 to 1. */
 const fogColor = [16 / 255, 16 / 255, 32 / 255];
@@ -104,7 +105,13 @@ export function darkCells(
 }
 
 /** The uniforms `darkGlsl` reads. */
-export const darkUniforms = ["darkMap", "darkOrigin", "darkCells", "darkShown", "darkFaint"];
+export const darkUniforms = [
+  "darkMap",
+  "darkOrigin",
+  "darkCells",
+  "darkShown",
+  "darkFaint",
+] as const;
 
 /** The texture unit the cells are bound to, in every program that shades by them. */
 const darkUnit = 10;
@@ -161,15 +168,14 @@ vec3 thingOutside(vec3 light, vec3 world) {
 /** Sets `darkGlsl`'s uniforms on the program in use; null for none. */
 export function setDarkUniforms(
   gl: WebGL2RenderingContext,
-  uniforms: Record<string, WebGLUniformLocation | null>,
+  uniforms: UniformsIn<typeof darkUniforms>,
   dark: Dark | null,
 ): void {
-  gl.uniform1i(uniforms.darkMap ?? null, darkUnit);
-  gl.uniform2f(uniforms.darkShown ?? null, dark?.shadows ? 1 : 0, dark?.outside ? 1 : 0);
-  gl.uniform1i(uniforms.darkFaint ?? null, dark?.faint ? 1 : 0);
+  gl.uniform1i(uniforms.darkMap, darkUnit);
+  gl.uniform2f(uniforms.darkShown, dark?.shadows ? 1 : 0, dark?.outside ? 1 : 0);
+  gl.uniform1i(uniforms.darkFaint, dark?.faint ? 1 : 0);
   if (!dark) return;
-  gl.uniform2f(uniforms.darkOrigin ?? null, ...dark.origin);
-  gl.uniform2f(uniforms.darkCells ?? null, ...dark.cells);
-  gl.activeTexture(gl.TEXTURE0 + darkUnit);
-  gl.bindTexture(gl.TEXTURE_2D, dark.texture);
+  gl.uniform2f(uniforms.darkOrigin, ...dark.origin);
+  gl.uniform2f(uniforms.darkCells, ...dark.cells);
+  bindTexture(gl, darkUnit, dark.texture);
 }
