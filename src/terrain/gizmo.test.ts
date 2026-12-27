@@ -6,6 +6,7 @@ import {
   gripAlong,
   gripOnLevel,
   holdRing,
+  linesOf,
   moveOf,
   type Pivot,
   partAt,
@@ -80,13 +81,29 @@ describe("the gizmo on the view", () => {
     expect(rounded(shapeIn({ ...above, yaw: Math.PI / 2 }).y[1])).toEqual([293, 300]);
   });
 
-  it("points up beside the middle, as the arrow to the north is there, but not at the camera", () => {
+  it("points up from the middle, but not at the camera", () => {
     const [from, to] = shapeIn(game).z;
-    expect(from?.map(Math.round)).toEqual([400 - 34, 300]);
-    expect(to?.[0]).toBeCloseTo(359.5, 1);
-    expect(to?.[1]).toBeLessThan(250);
+    expect(rounded(from)).toEqual([400, 300]);
+    expect(to?.[0]).toBeCloseTo(400);
+    expect(to?.[1]).toBeCloseTo(253, 0);
     expect(shapeIn(above).z).toEqual([]);
     expect(shapeIn(game, { mode: "move", rises: false }).z).toEqual([]);
+  });
+
+  it("has the shorter of two lines on top, so both can be held: the one up over the one to the north", () => {
+    for (const [look, up, north] of [
+      [moves, "z", "y"],
+      [sizes, "sizeZ", "sizeY"],
+    ] as const) {
+      const shape = shapeIn(game, look);
+      expect(linesOf(shape).filter((part) => part === up || part === north)).toEqual([north, up]);
+      // The tip of the arrow, or the end of the handle.
+      const [, end = [0, 0]] = look === moves ? (shape.ends.y ?? []) : shape[north];
+      expect(partAt(shape, [400, 270])).toBe(up);
+      expect(partAt(shape, end)).toBe(north);
+      // All of the head shows past the one of the line up.
+      expect(shape[north][1]?.[1]).toBeLessThan(shape.ends[up]?.[1]?.[1] ?? 0);
+    }
   });
 
   it("has handles along the axes it is given, which grow with what they hold", () => {
@@ -193,14 +210,14 @@ describe("holding a part", () => {
 
   it("follows an arrow along its axis alone, from the game's camera and from the side", () => {
     for (const camera of [game, { ...game, pitch: 0.02, z: 60 }]) {
-      for (const [arrow, way] of [
-        ["x", level[0]],
-        ["z", level[2]],
+      for (const [arrow, way, long] of [
+        ["x", level[0], 1.27],
+        ["z", level[2], 1.27 * 0.7],
       ] as const) {
         const [, far = [0, 0]] = shapeIn(camera)[arrow];
         const ring = 84 * viewOf(camera).unitsPerPixel([0, 0, 0]);
         const to = gripAlong(way, sightOf(camera, ...far), middle) ?? 0;
-        expect(Math.abs(to / ring - 1.27)).toBeLessThan(0.06);
+        expect(Math.abs(to / ring - long)).toBeLessThan(0.06);
       }
     }
   });

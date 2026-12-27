@@ -383,16 +383,15 @@ describe("the gizmo", () => {
     editor.chosen.choose([2]);
     flushSync();
     const shown = ghosts();
-    // To the left of the middle.
-    press(266, 240);
+    press(300, 240);
     expect(editor.gizmo.held).toBe("z");
-    move(266, 200);
+    move(300, 200);
     const [ghost] = shown.mock.calls.at(-1)?.[0] ?? [];
     expect(ghost?.z).toBeCloseTo(40 * unit, -1);
     // In steps.
-    const at = { clientX: 266, clientY: 240 - 44 / unit, ctrlKey: true, shiftKey: false };
+    const at = { clientX: 300, clientY: 240 - 44 / unit, ctrlKey: true, shiftKey: false };
     editor.mouse.moved(at as PointerEvent);
-    release(266, 240 - 44 / unit);
+    release(300, 240 - 44 / unit);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
     expect(desk.sent).toEqual([["lift", { numbers: [2], by: 48 }]]);
   });
@@ -464,9 +463,10 @@ describe("the gizmo", () => {
     release(360 + 100 / unit, 300);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
     await quiet();
-    press(266, 240, { shiftKey: true });
-    move(266, 200);
-    release(266, 200);
+    // Past the arrow to the north, which is shorter from here.
+    press(300, 205, { shiftKey: true });
+    move(300, 165);
+    release(300, 165);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
     const none = expect.closeTo(0);
     expect(desk.sent).toEqual([

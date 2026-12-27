@@ -62,12 +62,14 @@ const head = { length: 24, half: 7.5 };
 /** Half as wide as the box of a handle, and as the one in the middle, in pixels. */
 const box = { end: 5.5, middle: 7 };
 /**
- * How far to the camera's left of the middle the line up stands. The game's camera looks north, where a line up from the middle
- * would hide the one to the north.
+ * How long the line up is to the others. The game's camera looks north, where one as long would end where the one to the north
+ * does, and hide it.
  */
-const aside = 0.4;
+const upright = 0.7;
 /** A line that is shorter on the view than this points at the camera, and is left out. */
 const leastLine = 16;
+/** How much nearer to the mouse one of two lines has to be, in pixels, to be held in place of the one on top. */
+const clearly = 2;
 const sides = 72;
 
 /**
@@ -135,12 +137,9 @@ export function shapeOf(view: Sight, pivot: Pivot, look: GizmoLook): GizmoShape 
   const middle = on([0, 0, 0]);
   const shape: GizmoShape = { ...noParts, ends: {}, middle, around: 0, turned: [] };
   const toward = towardEye(view, pivot);
-  const [right = 0, ahead = 0] = toward;
-  const level = Math.hypot(right, ahead) || 1;
-  const beside: Pivot = [(ahead / level) * aside * far, (-right / level) * aside * far, 0];
-  if (look.mode === "move") addArrows(shape, look.rises, far, beside, on);
+  if (look.mode === "move") addArrows(shape, look.rises, far, on);
   else if (look.mode === "rotate") addRings(shape, look, far, on, toward);
-  else addHandles(shape, look, far, beside, on);
+  else addHandles(shape, look, far, on);
   return whole ? shape : null;
 }
 
@@ -153,24 +152,29 @@ const noParts: Record<GizmoPart, readonly Point[]> = {
 /** Gives where a point from the gizmo's middle is on the view. */
 type On = (at: Pivot) => Point;
 
-/** The point some way along an axis, which starts at the middle or beside it. */
-const pointAlong = (
-  [x, y, z]: Way,
-  far: number,
-  [fromX, fromY, fromZ]: Pivot = [0, 0, 0],
-): Pivot => [fromX + x * far, fromY + y * far, fromZ + z * far];
+/** The point some way along an axis. */
+const pointAlong = ([x, y, z]: Way, far: number): Pivot => [x * far, y * far, z * far];
+
+const longOf = ([from, to]: readonly Point[]): number =>
+  from && to ? Math.hypot(to[0] - from[0], to[1] - from[1]) : 0;
+
+/**
+ * The lines there are, the one on top last: the shorter of two that lie over each other, so that both can be seen and held. The
+ * game's camera looks north, and has the arrow up over the one to the north.
+ */
+export const linesOf = (shape: GizmoShape) =>
+  lines
+    .filter((part) => shape[part].length > 0)
+    .toSorted((one, other) => longOf(shape[other]) - longOf(shape[one]));
 
 /** The line from the middle to a point of the view, if it is long enough to see and to hold. */
 const lineTo = (from: Point, to: Point): readonly Point[] =>
-  Math.hypot(to[0] - from[0], to[1] - from[1]) < leastLine ? [] : [from, to];
+  longOf([from, to]) < leastLine ? [] : [from, to];
 
-function addArrows(shape: GizmoShape, rises: boolean, far: number, beside: Pivot, on: On): void {
+function addArrows(shape: GizmoShape, rises: boolean, far: number, on: On): void {
   for (const arrow of ["x", "y", ...(rises ? (["z"] as const) : [])] as const) {
-    const start = arrow === "z" ? beside : undefined;
-    const [from, to] = lineTo(
-      start ? on(start) : shape.middle,
-      on(pointAlong(ways[arrow], length * far, start)),
-    );
+    const long = length * far * (arrow === "z" ? upright : 1);
+    const [from, to] = lineTo(shape.middle, on(pointAlong(ways[arrow], long)));
     if (!from || !to) continue;
     shape[arrow] = [from, to];
     shape.ends[arrow] = headOf(from, to);
@@ -200,14 +204,13 @@ function addHandles(
   shape: GizmoShape,
   { axes, size = null }: Extract<GizmoLook, { mode: "scale" }>,
   far: number,
-  beside: Pivot,
   on: On,
 ): void {
+  const from = shape.middle;
   for (const handle of ["sizeX", "sizeY", "sizeZ"] as const) {
     const [axis] = sizes[handle];
-    const start = handle === "sizeZ" ? beside : undefined;
-    const from = start ? on(start) : shape.middle;
-    const end = on(pointAlong(axes[axis] ?? ways.x, far * (size?.[axis] ?? 1), start));
+    const long = far * (handle === "sizeZ" ? upright : 1);
+    const end = on(pointAlong(axes[axis] ?? ways.x, long * (size?.[axis] ?? 1)));
     // One that is held goes with the mouse, however near the middle that is.
     const line = size ? [from, end] : lineTo(from, end);
     shape[handle] = line;
@@ -263,14 +266,14 @@ export function partAt(shape: GizmoShape, at: Point): GizmoPart | null {
   const [side] = turns;
   const isIn = Boolean(side) && turns.every((turn) => turn === side);
   if (isIn || farFromAny(edges) <= reach.edge) return "xy";
-  /** The nearest of some parts, if the mouse is near enough to hold it. */
+  /** The nearest of some parts, if the mouse is near enough to hold it. Of those as near the last, which is on top. */
   const nearest = <Part extends GizmoPart>(parts: readonly Part[], far: (part: Part) => number) => {
-    const [first] = parts
-      .map((part) => ({ part, far: far(part) }))
-      .sort((one, other) => one.far - other.far);
-    return first && first.far <= reach.line ? first.part : null;
+    const all = parts.map((part) => ({ part, far: far(part) }));
+    const least = Math.min(Infinity, ...all.map((each) => each.far));
+    if (least > reach.line) return null;
+    return all.findLast((each) => each.far <= least + clearly)?.part ?? null;
   };
-  const line = nearest(lines, (part) => {
+  const line = nearest(linesOf(shape), (part) => {
     const [from, to] = shape[part];
     // An arrow goes on to the tip of its head.
     const tip = (part in ways && ends[part]?.[1]) || to;

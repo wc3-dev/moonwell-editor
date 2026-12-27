@@ -297,8 +297,9 @@ thing (`Kit` is what they share):
 - **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
   Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between
-  several things, and looks as Godot's does. The arrow up is there while nothing but doodads and destructables is chosen, and
-  stands beside the middle: from the game's camera one from the middle would hide the arrow to the north. The two standing rings
+  several things, and looks as Godot's does. The arrow up is there while nothing but doodads and destructables is chosen. It
+  goes up from the middle as the others do (mdlsvensson, 2026-12-27), so from the game's camera it lies over the arrow to the north. It
+  is shorter, and the shorter of two such lines is on top (`linesOf`), so both heads show and can be held. The two standing rings
   tilt doodads and destructables, and are there only in a map whose file has room for that (`Scene.tilts`). The handles of Scale
   lie along the thing's own axes, as its scales do; of several, the first one's.
   `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them

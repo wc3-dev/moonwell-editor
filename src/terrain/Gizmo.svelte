@@ -1,6 +1,6 @@
 <script lang="ts">
 /** The gizmo's parts over the map. They take no mouse: what is under it is worked out (hands/gizmo.svelte.ts). */
-import { type GizmoPart, type GizmoShape, isRing } from "./gizmo.ts";
+import { type GizmoPart, type GizmoShape, isRing, linesOf } from "./gizmo.ts";
 
 type Props = {
   shape: GizmoShape;
@@ -16,20 +16,14 @@ const [east, north, up] = ["#f53352", "#298cf5", "#87d603"];
 
 const all = "#e4e7ec";
 
+const colors: Record<GizmoPart, string> = {
+  ...{ up, east, north },
+  ...{ x: east, y: north, z: up, xy: up },
+  ...{ sizeX: east, sizeY: north, sizeZ: up, size: all },
+};
+
 /** The one on top last. */
-const colors: [GizmoPart, string][] = [
-  ["up", up],
-  ["east", east],
-  ["north", north],
-  ["z", up],
-  ["x", east],
-  ["y", north],
-  ["xy", up],
-  ["sizeZ", up],
-  ["sizeX", east],
-  ["sizeY", north],
-  ["size", all],
-];
+const parts: GizmoPart[] = $derived(["up", "east", "north", ...linesOf(shape), "xy", "size"]);
 
 const lit = $derived(held ?? over);
 </script>
@@ -52,7 +46,8 @@ const lit = $derived(held ?? over);
     />
   {/if}
   <polyline points={shape.turned.join(" ")} stroke="#ffffff" stroke-width="1.5" opacity="0.8" />
-  {#each colors as [part, color] (part)}
+  {#each parts as part (part)}
+    {@const color = colors[part]}
     {#if shape[part].length > 0}
       <g
         class="{lit === part ? 'brightness-135' : ''} {held && held !== part ? 'opacity-35' : ''}"
