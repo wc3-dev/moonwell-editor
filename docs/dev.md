@@ -370,6 +370,8 @@ Every part says which files it names (`IMapPart.FileUses`), and `FileUsers` has 
   use of the one it is made from, and a portrait as one of its model; not for what still has an old path (`FileUsers.OfPath`).
 - **A sound's path stands for one file,** the first that the map has of `FilePaths.OfSound`: that of the very path, then `.wav`, `.mp3`,
   `.ogg` and `.flac`. It follows only that one, and none while the map has the very file for a language or a graphics mode.
+- **A model with variations** is a file for each, with its number before the extension, and the object's field names none of them
+  (`ModelVariations`). The field follows when all of them moved alike, and is told otherwise.
 - **What follows a moved file** is the object data, the lights, the loading screens, the sounds, and the values and variables of
   triggers. All of it is one step to undo.
 - **What only is told:** the user's own code, in triggers and in the script; other models, whose textures are paths in them; and

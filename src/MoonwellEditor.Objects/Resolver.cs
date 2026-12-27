@@ -254,6 +254,14 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
         return LevelsIn(MapValue(field, 0, map) ?? (standard == null ? "" : StandardValue(field, 0, standard)));
     }
 
+    /// <summary>How many variations a doodad or a destructable has, as its field says; 1 for any other object.</summary>
+    internal int Variations(StandardObject? standard, MapObject? map)
+    {
+        var field = ModelVariations.FieldsOf(kind) is { } fields ? _data.Field(fields.Count) : null;
+        var text = field == null ? null : MapValue(field, 0, map) ?? (standard == null ? "" : StandardValue(field, 0, standard));
+        return text == null ? 1 : Math.Max(LevelsIn(text), 1);
+    }
+
     /// <summary>The number of levels that a level count's text gives an object, as <see cref="Levels"/> counts them.</summary>
     internal static int LevelsIn(string text) => Math.Min(CountIn(text), ObjectRules.MostLevels);
 

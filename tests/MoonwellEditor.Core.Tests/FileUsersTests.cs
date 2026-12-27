@@ -38,6 +38,56 @@ public sealed class FileUsersTests
         Assert.Equal("units/Boat.mdl", await Field(map, "umdl"));
     }
 
+    [Theory]
+    [InlineData(@"war3mapImported\Fire, big.blp", "uico")]
+    [InlineData(@"war3mapImported\Fire, big.mdx", "umdl")]
+    public async Task An_object_follows_a_file_with_a_comma_in_its_path(string path, string field)
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, (path, "file"), (@"war3mapImported\Fire.blp", "icon"));
+        await SetUnit(map, (field, path));
+
+        Assert.Single(await Uses(map, path));
+        Assert.Empty(await Uses(map, @"war3mapImported\Fire.blp"));
+        Assert.Empty(await Move(map, (path, @"Other, small" + Path.GetExtension(path))));
+        Assert.Equal("Other, small" + Path.GetExtension(path), await Field(map, field));
+    }
+
+    // A tree of several shapes has a file for each, with its number before the extension.
+    [Theory]
+    [InlineData("1", @"war3mapImported\Oak.mdl", "Oak.mdx")]
+    [InlineData("3", @"war3mapImported\Oak.mdl", "Oak0.mdx", "Oak1.mdx", "Oak2.mdx")]
+    [InlineData("10", @"war3mapImported\Oak", "Oak0.mdx", "Oak1.mdx")]
+    public async Task A_tree_follows_the_models_of_its_variations(string shapes, string model, params string[] files)
+    {
+        using var export = WithVariations();
+        using var archive = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        using var page = await Tree(export, archive, shapes, model, files);
+        var paths = files.Select(file => @"war3mapImported\" + file).ToList();
+
+        foreach (var path in paths)
+        {
+            Assert.Equal(["object B000 Model File"], await Uses(page, path));
+        }
+
+        Assert.Empty(await Move(page, [.. paths.Select(path => (path, path.Replace(@"war3mapImported\Oak", @"Trees\Pine", StringComparison.Ordinal)))]));
+        Assert.Equal(model.Replace(@"war3mapImported\Oak", @"Trees\Pine", StringComparison.Ordinal), await ModelOfTree(page));
+    }
+
+    // No path stands for all of them then.
+    [Theory]
+    [InlineData(@"Trees\Oak1.mdx")]
+    [InlineData(@"war3mapImported\Oak.mdx")]
+    public async Task A_tree_stays_where_only_some_of_its_models_go(string to)
+    {
+        using var export = WithVariations();
+        using var archive = TempMap.OfArchive("we-heavy-archive/ObjectEditorTest.w3x");
+        using var page = await Tree(export, archive, "3", @"war3mapImported\Oak.mdl", "Oak0.mdx", "Oak1.mdx", "Oak2.mdx");
+
+        Assert.Equal(["object B000 Model File"], await Move(page, (@"war3mapImported\Oak1.mdx", to)));
+        Assert.Equal(@"war3mapImported\Oak.mdl", await ModelOfTree(page));
+    }
+
     [Fact]
     public async Task A_file_for_one_graphics_mode_leaves_its_name_to_the_other()
     {
@@ -591,6 +641,36 @@ public sealed class FileUsersTests
     private static async Task<string> Field(ScriptedMap map, string field) =>
         (await map.Page.Ask("objects.object", new { kind = "unit", id = "h000" })).GetProperty("fields").EnumerateArray()
             .Single(each => each.GetProperty("id").GetString() == field).GetProperty("value").GetString()!;
+
+    // The small export leaves out the row for how many variations a destructable has.
+    private static ExportCopy WithVariations()
+    {
+        const string Row = "C;X1;Y10;K\"bvar\"\nC;X2;K\"numVar\"\nC;X3;K\"DestructableData\"\nC;X4;K0\nC;X5;K\"art\"\nC;X8;K\"int\"\nE\n";
+        var export = new ExportCopy();
+        export.Change(
+            "units/destructablemetadata.slk",
+            text => text.Replace("\r", "", StringComparison.Ordinal).Replace("Y9;D0", "Y10;D0", StringComparison.Ordinal).TrimEnd()[..^1] + Row);
+        return export;
+    }
+
+    // A map with models, and a tree of one of them.
+    private static async Task<Page> Tree(ExportCopy export, TempMap map, string shapes, string model, params string[] files)
+    {
+        var page = new Page(Page.OfExport with { GameExport = export.Folder });
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+        var source = Path.Combine(map.Folder, "model.mdx");
+        await File.WriteAllTextAsync(source, "model");
+        await page.Ask("imports.add", new { files = files.Select(file => new { path = @"war3mapImported\" + file, source }), replace = false });
+        await page.Ask("objects.create", new { kind = "destructable", baseId = "LTlt", id = "B000" });
+        object[] values = [new { field = "bvar", level = 0, value = shapes }, new { field = "bfil", level = 0, value = model }];
+        await page.Ask("objects.set", new { kind = "destructable", id = "B000", values });
+        return page;
+    }
+
+    private static async Task<string> ModelOfTree(Page page) =>
+        (await page.Ask("objects.object", new { kind = "destructable", id = "B000" })).GetProperty("fields").EnumerateArray()
+            .Single(each => each.GetProperty("id").GetString() == "bfil").GetProperty("value").GetString()!;
 
     private static MapInfo Info(ScriptedMap map)
     {

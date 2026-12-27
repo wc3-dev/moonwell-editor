@@ -78,26 +78,6 @@ internal sealed class TypeLook
         var path = Text(field);
         return string.IsNullOrWhiteSpace(path)
             ? null
-            : VariationOf(path, variations == null ? 1 : (int)Number(variations, 1f), variation);
-    }
-
-    /// <summary>
-    /// A model's path with its variation's number before the extension when there is more than one, and <c>.mdl</c> when it
-    /// has none of a model's extensions.
-    /// </summary>
-    internal static string VariationOf(string path, int count, int variation)
-    {
-        var extension = Path.GetExtension(path);
-        if (extension.Equals(".mdl", StringComparison.OrdinalIgnoreCase)
-            || extension.Equals(".mdx", StringComparison.OrdinalIgnoreCase))
-        {
-            path = path[..^extension.Length];
-        }
-        else
-        {
-            extension = ".mdl";
-        }
-
-        return count > 1 ? path + variation.ToString(CultureInfo.InvariantCulture) + extension : path + extension;
+            : ModelVariations.PathOf(path, variations == null ? 1 : (int)Number(variations, 1f), variation);
     }
 }
