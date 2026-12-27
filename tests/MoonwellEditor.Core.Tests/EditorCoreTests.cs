@@ -482,13 +482,13 @@ public sealed class EditorCoreTests
         await page.Ask("triggers.setOptions", new { id, options = new { description = "Shows it." } });
         var path = (await page.Ask("triggers.addFunction", new { trigger = id, place = new { }, kind = "action", name = "ShowUnitShow" }))
             .GetString();
-        Assert.Equal("0", path);
-        var choices = await page.Ask("triggers.choices", new { trigger = id, path = "0/p0" });
+        Assert.StartsWith("#", path);
+        var choices = await page.Ask("triggers.choices", new { trigger = id, path = $"{path}/p0" });
         Assert.Contains(choices.GetProperty("functions").EnumerateArray(), each => Text(each, "value") == "GetTriggerUnit");
         Assert.Equal("unit", Text(choices.GetProperty("clicks")[0], "what"));
-        await page.Ask("triggers.setParameter", new { trigger = id, path = "0/p0", kind = "function", value = "GetTriggerUnit" });
+        await page.Ask("triggers.setParameter", new { trigger = id, path = $"{path}/p0", kind = "function", value = "GetTriggerUnit" });
         Assert.Equal("notThere", await page.Refused(
-            "triggers.setParameter", new { trigger = id, path = "0/p0", kind = "value", value = "3" }));
+            "triggers.setParameter", new { trigger = id, path = $"{path}/p0", kind = "value", value = "3" }));
 
         var states = page.Heard("map.changed");
         Assert.Equal(6, states.Count);
