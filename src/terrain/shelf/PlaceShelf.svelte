@@ -43,8 +43,6 @@ const types = $derived(
     : [],
 );
 
-const typeName = $derived(types.find(({ key }) => key === placing.typeId)?.name ?? "");
-
 const scalings: { of: Scaling; name: string }[] = [
   { of: "all", name: t("terrain.scaling.all") },
   { of: "each", name: t("terrain.scaling.each") },
@@ -73,7 +71,7 @@ function useKind(kind: ThingKind): void {
 
 <ShelfParts>
   {#snippet settings()}
-    <Section title={t("terrain.placeKind")} note={typeName || thingLooks[kind].name}>
+    <Section title={t("terrain.placeKind")} heading={false}>
       <!-- A start location has no types to pick again: once Esc lets go of it, its button does that. -->
       <IconChoice
         label={t("terrain.placeKind")}
