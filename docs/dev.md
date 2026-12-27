@@ -223,11 +223,15 @@ The page draws the map from three answers, in one of the game's graphics modes: 
 - `terrain.scene`: textures, cliff models, water, light, bounds, fog, regions, cameras.
 - `/terrain/ground`: the ground's corners and tiles as bytes, which `GroundBytes` lays out.
 - `/terrain/things`: every placed thing with its model (World Editor's for what has none, `EditorModels`), scale, tint and
-  selection circle, from the map's objects as they are now. So it depends on the versions of two parts, `terrain` and `objects`.
+  selection circle, from the map's objects as they are now. So it depends on the versions of three parts: `terrain`, `objects` and
+  `imports`, as models and pathing textures can be the map's own.
   What many things have alike is in it once (`ThingTable`). `terrain.things` answers the same, for when only the objects changed.
 
 The two files are asked for by the number the scene has; the last few are kept. `terrain.lights` has what lights the map at another
 hour of the day than the scene's, which is noon. It depends on the version of a part of its own, `light`.
+
+The scene and its ground go by `imports` too: another texture of the water is found at another path. In Classic the ground has the
+shadows of buildings and trees in it, so there it goes by `objects` as well.
 
 A map may not have the mode asked for: its options list those it has. `MapModes` then picks the one the game shows it in, and
 `scene.mode` says which that is. The things and the files that are asked for next go by that one.
@@ -336,9 +340,10 @@ again so. The mark goes with the first region that is made. Tables are refused, 
 
 The minimap in the file goes with the ground, with what is placed on it, and with how both look: an edit of a placed type, of an
 imported model or picture or of the light makes it old too (`TerrainPart.MinimapIsOld`). The page then makes the picture before the
-save, and the save makes the marks. A picture knows what it was made of, so that an undo or a redo does not leave one of another
-ground. An optimised or protected map has its units in the script alone: one whose units' file lacks a player's start location keeps
-the marks that it has, and only what is placed since adds others (`KeptMarks`).
+save, and the save makes the marks. A save that has to go without one, as the page did not have all of the map yet, leaves the old one,
+and `MinimapIsOld` says so until a later save has another. A picture knows what it was made of, so that an undo or a redo does not
+leave one of another ground. An optimised or protected map has its units in the script alone: one whose units' file lacks a player's
+start location keeps the marks that it has, and only what is placed since adds others (`KeptMarks`).
 
 A name is one line of text (`MarkEdits.NeedOneLine`): the script has some of them in comments, and War3Net writes no NUL. A region
 plays only a sound that the map has.

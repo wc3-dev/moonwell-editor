@@ -376,7 +376,7 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.DoesNotContain("war3mapMap.blp", written);
         var marks = map.Saved("war3map.mmp", reader => reader.ReadMapPreviewIcons()).Icons;
         Assert.Equal(Minimap.MarksOf(map.State).Select(mark => (mark.X, mark.Y)), marks.Select(mark => (mark.X, mark.Y)));
-        Assert.False(map.Terrain.MinimapIsOld());
+        Assert.True(map.Terrain.MinimapIsOld());
         Assert.False(map.Dirty);
 
         map.Stroke(GroundTool.Raise, new Brush(BrushShape.Circle, 3, 1), map.At(80, 80));
@@ -390,6 +390,26 @@ public sealed class WholeMapTests(ITestOutputHelper output)
         Assert.True(map.Map.Undo());
         Assert.NotEqual(height, map.Corner(80, 80).Height);
         Assert.True(map.Terrain.MinimapIsOld());
+    }
+
+    [InstallFact]
+    public void A_picture_made_before_a_type_looked_another_way_is_old_after_the_save_too()
+    {
+        using var map = new EditedMap(InstallMaps.LostTemple);
+        var pixels = new byte[ToolRules.MinimapSize * ToolRules.MinimapSize * 4];
+        var objects = map.Map.Part<ObjectsPart>();
+        var tree = map.State.Things.All.Values.Select(each => each.TypeId.ToRawcode())
+            .First(type => objects.NameOf(ObjectKind.Destructable, type) != null);
+        map.Stroke(GroundTool.Raise, new Brush(BrushShape.Circle, 3, 1), map.At(80, 80));
+        map.Terrain.KeepMinimap(new SetMinimapArgs(pixels));
+
+        objects.Set(ObjectKind.Destructable, tree, [new NewValue("bvcr", 0, "20")]);
+        map.Map.Save();
+        Assert.True(map.Terrain.MinimapIsOld());
+
+        map.Terrain.KeepMinimap(new SetMinimapArgs(pixels));
+        map.Map.Save();
+        Assert.False(map.Terrain.MinimapIsOld());
     }
 
     [InstallFact]
