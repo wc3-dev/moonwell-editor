@@ -93,27 +93,32 @@ public sealed class NewMapSubject(Func<OpenMap, IReadOnlyList<IMapPart>> parts, 
         return place.Path;
     }
 
-    // Windows asks before a map is replaced; where the user types the path, none is.
+    // Windows asks before a map is replaced, by the name the user gave it. Where the user types the path, none is.
     private MapPlace? Place(string? typed)
     {
+        MapPlace? asked = null;
         if (typed == null)
         {
-            return dialogs == null
+            asked = dialogs == null
                 ? throw new RefusedException(DialogError.NoDialogs, Texts.Get("choose.noDialogs"))
                 : dialogs.AskNewMap(Texts.Get("choose.newMap"));
+            if (asked == null)
+            {
+                return null;
+            }
         }
 
         MapPlace place;
         try
         {
-            place = new MapPlace(Path.GetFullPath(typed), Folder: false).Named();
+            place = asked?.Named() ?? new MapPlace(Path.GetFullPath(typed!), Folder: false).Named();
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
         {
             throw new RefusedException(NewMapError.NotWritten, Texts.Get("newMap.notWritten", ("error", e.Message)), e);
         }
 
-        return Path.Exists(place.Path)
+        return place != asked && Path.Exists(place.Path)
             ? throw new RefusedException(NewMapError.MapExists, Texts.Get("map.taken", ("path", place.Path)))
             : place;
     }
