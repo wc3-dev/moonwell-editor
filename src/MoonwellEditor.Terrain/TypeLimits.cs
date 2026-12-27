@@ -37,7 +37,8 @@ public sealed record Footing(float Reach, bool Highest, float MostPitch, float M
 /// <param name="Least">The least of its type: a smaller one counts as this.</param>
 /// <param name="Most">The most of its type.</param>
 /// <param name="Own">The type's own scale in the graphics mode, which it is multiplied by then.</param>
-public sealed record ScaleLimits(float Least, float Most, float Own)
+/// <param name="Classic">The same in Classic, which the page needs where it goes by how large the thing is there.</param>
+public sealed record ScaleLimits(float Least, float Most, float Own, float Classic)
 {
     /// <summary>The scale that counts for one in the map's file.</summary>
     internal float Counted(float scale) => MathF.Max(MathF.Min(scale, Most), Least);

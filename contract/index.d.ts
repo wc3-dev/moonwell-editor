@@ -3069,6 +3069,8 @@ export type ScaleLimits = {
   most: number;
   /** The type's own scale in the graphics mode, which it is multiplied by then. */
   own: number;
+  /** The same in Classic, which the page needs where it goes by how large the thing is there. */
+  classic: number;
 };
 
 /** What the map view draws in a graphics mode, but for the placed things and the ground's corners and tiles, which are files of their own. */

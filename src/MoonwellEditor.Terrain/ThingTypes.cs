@@ -1,6 +1,7 @@
 using System.Numerics;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.Files.Game;
 using MoonwellEditor.MapScript;
 using MoonwellEditor.Objects;
 using MoonwellEditor.TerrainRules;
@@ -281,7 +282,8 @@ internal sealed class ThingTypes(TypeLooks looks)
         return new ScaleLimits(
             look?.Number(prefix + "mis", 0f) ?? 0f,
             look?.Number(prefix + "mas", float.MaxValue) ?? float.MaxValue,
-            look?.Number(prefix + "des", 1f) ?? 1f);
+            look?.Number(prefix + "des", 1f) ?? 1f,
+            look?.Number(prefix + "des", 1f, mode: GraphicsMode.Sd) ?? 1f);
     }
 
     // What a type keeps its things to, and the facing that it has of its own.

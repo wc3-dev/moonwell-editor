@@ -341,6 +341,23 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
         Assert.Equal(placed, thing.Scale);
     }
 
+    // The page makes the selection circle of a doodad without a size of its own as large as in Classic.
+    [InstallTheory]
+    [InlineData("BOth", GraphicsMode.Sd, 0.95f)]
+    [InlineData("BOth", GraphicsMode.De, 1.35f)]
+    [InlineData("LOca", GraphicsMode.De, 1.2f)]
+    public void A_doodad_says_how_large_its_type_makes_it_in_Classic_too(string type, GraphicsMode mode, float own)
+    {
+        using var made = new MadeMap();
+        made.Put(Doodad(type));
+
+        var scales = Assert.Single(made.Things(mode)).Limits?.Scales;
+        var classic = Assert.Single(made.Things(GraphicsMode.Sd)).Limits?.Scales;
+
+        Assert.Equal(own, scales?.Own);
+        Assert.Equal(classic?.Own, scales?.Classic);
+    }
+
     // Seen in 3.0.1 on a gate whose type is 0.9 at the least and at the most.
     [InstallTheory]
     [InlineData(DoodadState.Normal, 0.7f)]
