@@ -3,7 +3,7 @@ import type { TreeItem, TriggerItemKind } from "../bridge/index.ts";
 import { itemOf } from "../scripts/testing.ts";
 import { actedOn, dropPlaceAt, treeDrop, treeRows } from "./tree.ts";
 
-describe("what a rename or a delete acts on", () => {
+describe("what a delete acts on", () => {
   const root = itemOf(0, null, "root", "Map");
   const category = itemOf(1, 0, "category", "Setup");
   const trigger = itemOf(2, 1, "trigger", "Start");

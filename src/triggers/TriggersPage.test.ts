@@ -295,6 +295,21 @@ describe("renaming", () => {
     expect(onCard.closest('[role="group"]')).not.toBeNull();
   });
 
+  it("starts with its key in the tree for the category whose grid shows, which Delete leaves", async () => {
+    const { map, command } = await showCards();
+    await fireEvent.click(await rowOf("Setup"));
+    await fireEvent.pointerDown(await screen.findByRole("application"));
+    expect(command("deleteObject").ready?.()).toBe(false);
+    const rename = command("rename");
+    expect(rename.ready?.()).toBe(true);
+    rename.run();
+    const box = await nameBox();
+    expect(box.closest('[role="treeitem"]')).not.toBeNull();
+    box.value = "Start-up";
+    await fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(map.asked("rename")).toEqual([{ id: 1, name: "Start-up" }]));
+  });
+
   it("starts with its key in a row that did not show, whose category opens", async () => {
     const { command } = await showCards();
     await fireEvent.click(button("Close Setup"));

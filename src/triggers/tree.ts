@@ -5,8 +5,8 @@ import type { TreeItem } from "../bridge/index.ts";
 export type Zone = "tree" | "grid";
 
 /**
- * What a rename or a delete acts on: what is selected, but never the map. On the grid only a card: a category selected there is
- * the one that shows, which a click beside the cards leaves selected.
+ * What a delete acts on: what is selected, but never the map. On the grid only a card: a category selected there is the one that
+ * shows, which a click beside the cards leaves selected.
  */
 export function actedOn(
   item: TreeItem | null,
