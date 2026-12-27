@@ -5,6 +5,7 @@
  * takes the view there.
  */
 import Plus from "@lucide/svelte/icons/plus";
+import { untrack } from "svelte";
 import {
   FilterBox,
   FoldArrow,
@@ -77,21 +78,32 @@ function isChosen(line: Line): boolean {
 let list: LongList<Line> | undefined = $state();
 /** The line picked last, which the arrow keys go on from. */
 let last = $state("");
+/** What is chosen, the last of several, by the key of its own line; "" for nothing. */
+const newest = $derived.by(() => {
+  const mark = chosen.mark ?? chosen.table;
+  const number = chosen.numbers.at(-1);
+  if (mark) return `${mark.kind} ${mark.number}`;
+  return number === undefined ? "" : `thing ${number}`;
+});
+/** What was chosen last by a pick here. */
+let picked = "";
 let menu = $state.raw<OpenMenu | null>(null);
 
 // What is chosen on the map comes into view, unless it was here that it was chosen.
 $effect(() => {
-  const mark = chosen.mark ?? chosen.table;
-  const number = chosen.numbers.at(-1);
-  const key = mark ? `${mark.kind} ${mark.number}` : "";
-  if (number === undefined && !mark) return;
-  const at = mark ? lines.findIndex((line) => line.key === key) : contents.lineOf(number ?? 0);
-  const line = lines[at];
-  if (!line || line.key === last) return;
-  const picked = lines.find((each) => each.key === last);
-  if (picked && isChosen(picked)) return;
-  last = line.key;
-  list?.show(at);
+  const key = newest;
+  untrack(() => {
+    const own = key === picked;
+    picked = "";
+    if (key === "" || own) return;
+    const number = chosen.numbers.at(-1);
+    const at =
+      number === undefined ? lines.findIndex((line) => line.key === key) : contents.lineOf(number);
+    const line = lines[at];
+    if (!line) return;
+    last = line.key;
+    list?.show(at);
+  });
 });
 
 // So does what the user asks for from a menu.
@@ -122,8 +134,13 @@ function numbersTo(line: Line): number[] | null {
  * Chooses what a line stands for. With Ctrl it comes to what is chosen already, or goes from it. With Shift all come from the
  * line picked last to this one.
  */
-function pick(line: Line, { ctrlKey, shiftKey }: Held = {}): void {
+function pick(line: Line, held: Held = {}): void {
   list?.focus();
+  choose(line, held);
+  picked = newest;
+}
+
+function choose(line: Line, { ctrlKey, shiftKey }: Held): void {
   const through = shiftKey ? numbersTo(line) : null;
   if (through) {
     if (line.what === "mark") editor.picks.regions(through);
