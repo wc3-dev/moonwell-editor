@@ -55,7 +55,8 @@ public sealed partial class TriggerCatalog
             entry.Value(1, 7) == "1",
             entry.Value(4, 7) is { Length: > 0 } made ? made : null,
             entry.Key == AnyText || entry.Value(6, 7) == "1",
-            defaults.GetValueOrDefault(entry.Key)))];
+            defaults.GetValueOrDefault(entry.Key),
+            entry.Value(5, 7).Length > 0))];
         Presets = [.. file.Section("TriggerParams").Select(entry => new CatalogPreset(
             entry.Key, entry.Value(1, 4), Label(entry.Value(3, 4)), entry.Value(2, 4)))];
 
@@ -180,7 +181,9 @@ public sealed partial class TriggerCatalog
 
         void AddText(string between, bool more)
         {
-            var pieces = between.Trim(',', '`').Split("\",\"");
+            // A comma alone between two arguments looks like the end of one text and the start of the next.
+            var trimmed = between.Trim(',', '`');
+            var pieces = trimmed == "\",\"" ? [","] : trimmed.Split("\",\"");
             for (var i = 0; i < pieces.Length; i++)
             {
                 var piece = GameText.Unquoted(pieces[i].TrimStart('"')).TrimEnd('"');

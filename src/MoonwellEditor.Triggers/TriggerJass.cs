@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using MoonwellEditor.MapScript;
 using War3Net.Build.Script;
@@ -15,7 +16,7 @@ namespace MoonwellEditor.Triggers;
 /// What a function of a trigger needs in a JASS function of its own goes before the one that uses it. Its name is the way to it:
 /// <c>Trig_Wave_Func002Func001C</c> is the condition of the first action in the second.
 /// </remarks>
-internal sealed class TriggerJass
+internal sealed partial class TriggerJass
 {
     private const string Indent = "    ";
 
@@ -61,16 +62,19 @@ internal sealed class TriggerJass
     public static string Literal(TriggerCatalog catalog, string type, string value) => ParameterTypes.InScript(catalog, type) switch
     {
         "string" => JassLiteral.String(value),
-        "integer" when type != "integer" && !ParameterTypes.IsWhole(value) =>
+        "integer" when type != "integer" && (ParameterTypes.IsObject(type, value) || !ParameterTypes.IsWhole(value)) =>
             type == ParameterTypes.Order ? $"{ParameterTypes.OrderOfName}({JassLiteral.String(value)})"
             : ParameterTypes.IsId(value) ? JassLiteral.FourCC(value)
             : throw new InvalidDataException(Texts.Get("trigger.noPreset", ("name", value))),
         _ => value,
     };
 
-    /// <summary>A named value as the script has it.</summary>
+    /// <summary>
+    /// A named value as the script has it. The game's file has a path with one backslash where the script needs two (Light Gray, a
+    /// texture of the cinematic filters).
+    /// </summary>
     public static string Named(CatalogPreset preset) =>
-        preset.Code is ['`', .. var text, '`'] ? $"\"{text}\"" : preset.Code;
+        preset.Code is ['`', .. var text, '`'] ? $"\"{LoneBackslash().Replace(text, @"\\")}\"" : preset.Code;
 
     /// <summary>Lines one step further in, but for empty ones and those of a custom script's text after its first.</summary>
     public static IEnumerable<string> Indented(IEnumerable<string> lines) =>
@@ -376,7 +380,8 @@ internal sealed class TriggerJass
         };
     }
 
-    // A variable of the user's can be called like a thing on the map in a map from another editor.
-    private string VariableName(string name) =>
-        MapNames.IsThing(name) && _state.VariableOf(name) == null ? name : "udg_" + name;
+    private string VariableName(string name) => _state.IsThing(name) ? name : "udg_" + name;
+
+    [GeneratedRegex(@"(?<!\\)\\(?!\\)")]
+    private static partial Regex LoneBackslash();
 }

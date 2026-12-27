@@ -1,5 +1,8 @@
 using System.Text.Json;
 using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
+using War3Net.Build.Info;
+using War3Net.Build.Script;
 
 namespace MoonwellEditor.Triggers.Tests;
 
@@ -475,5 +478,127 @@ public sealed class FunctionEditTests
             ],
             each => Assert.Equal(
                 TriggersError.NotThere, trial.Refused(edits => edits.SetParameter(id, each.Path, each.Kind, each.Value))));
+    }
+
+    // The skin of a unit is one in the game's list, and its own value there is such an id.
+    [Fact]
+    public void A_whole_number_can_be_an_id_in_single_quotes()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            integer=0,1,1,Integer
+            [TriggerActions]
+            BlzSetUnitSkin=1,integer
+            _BlzSetUnitSkin_Parameters="Set skin to ",~Skin
+            _BlzSetUnitSkin_Defaults='Hamg'
+            """,
+            "native BlzSetUnitSkin takes integer skinId returns nothing"));
+        var trigger = document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), Action, "BlzSetUnitSkin"));
+        Assert.Equal("'Hamg'", Skin());
+
+        document.Edit(edits => edits.SetParameter(trigger, "0/p0", ParameterKind.Value, "'hfoo'"));
+
+        Assert.Equal("'hfoo'", Skin());
+        Assert.Contains("    call BlzSetUnitSkin( 'hfoo' )", document.Code(new MapInfo(MapInfoFormatVersion.v31), out _)!.Functions);
+        Assert.Contains(
+            "BlzSetUnitSkin(FourCC(\"hfoo\"))",
+            document.Code(new MapInfo(MapInfoFormatVersion.v31) { ScriptLanguage = ScriptLanguage.Lua }, out _)!.Functions);
+        Assert.All(["hfoo", "'hfo'", "'hfoo", "''", "'"], value => Assert.Equal(
+            Texts.Get("trigger.notWhole", ("value", value)),
+            Assert.Throws<RefusedException>(
+                () => document.Edit(edits => edits.SetParameter(trigger, "0/p0", ParameterKind.Value, value))).Message));
+
+        string Skin() => document.Trigger(trigger, new NoNames()).Actions[0].Sentence[1].Parameter!.Value;
+    }
+
+    [Theory]
+    [InlineData("1000")]
+    [InlineData("0100")]
+    public void An_object_whose_id_is_all_digits_is_written_by_its_id(string id)
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            unitcode=0,1,1,Unit-Type,integer
+            [TriggerActions]
+            AddUnitToAllStock=1,unitcode
+            """,
+            "native AddUnitToAllStock takes integer unitId returns nothing"));
+        document.Edit(edits =>
+        {
+            var trigger = edits.Add(TriggerItemKind.Trigger, 0);
+            edits.AddFunction(trigger, new FunctionPlace(), Action, "AddUnitToAllStock");
+            edits.SetParameter(trigger, "0/p0", ParameterKind.Value, id);
+            edits.AddVariable(new VariableInput("Kind", "unitcode", false, 1, id), 0);
+        });
+
+        var code = document.Code(new MapInfo(MapInfoFormatVersion.v31), out _)!;
+
+        Assert.Contains($"    call AddUnitToAllStock( '{id}' )", code.Functions);
+        Assert.Contains($"    set udg_Kind = '{id}'", code.InitGlobals);
+    }
+
+    // What is in one is in its blocks, and only a function in a list has those.
+    [Fact]
+    public void A_function_with_blocks_is_no_value()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            boolexpr=0,0,0,Condition
+            [TriggerConditions]
+            AndMultiple=0,nothing
+            IsReady=0,nothing
+            [TriggerActions]
+            Ask=0,boolexpr
+            """));
+        var trigger = document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), Action, "Ask"));
+
+        Assert.Equal("IsReady", Assert.Single(document.Choices(trigger, "0/p0", new NoNames()).Functions).Value);
+        Assert.Throws<RefusedException>(
+            () => document.Edit(edits => edits.SetParameter(trigger, "0/p0", ParameterKind.Function, "AndMultiple")));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), Condition, "AndMultiple"));
+    }
+
+    // An event is made when the map starts, before any unit has triggered something.
+    [Fact]
+    public void A_function_in_an_event_has_no_value_that_an_event_does_not_take()
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            player=0,1,1,X
+            unit=0,1,1,X
+            [TriggerEvents]
+            PlayerWins=0,player
+            _PlayerWins_Parameters=~Player," wins"
+            OwnerWins=0,player
+            _OwnerWins_Defaults=GetOwningPlayer
+            _OwnerWins_Parameters=~Player," wins"
+            [TriggerActions]
+            Win=0,player
+            _Win_Defaults=GetOwningPlayer
+            _Win_Parameters=~Player," wins"
+            [TriggerCalls]
+            GetOwningPlayer=0,1,player,unit
+            _GetOwningPlayer_Defaults=GetTriggerUnit
+            _GetOwningPlayer_Parameters="Owner of ",~Unit
+            GetTriggerUnit=0,0,unit
+            _GetTriggerUnit_Parameters="Triggering unit"
+            """));
+        var trigger = document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), Event, "PlayerWins"));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), Event, "PlayerWins"));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), Action, "Win"));
+
+        document.Edit(edits => edits.SetParameter(trigger, "0/p0", ParameterKind.Function, "GetOwningPlayer"));
+        document.Edit(edits => edits.ChangeFunction(trigger, "1", "OwnerWins"));
+
+        var view = document.Trigger(trigger, new NoNames());
+        Assert.Equal(["(Owner of Unit) wins", "(Owner of Unit) wins"], view.Events.Select(Trial.Sentence));
+        Assert.Equal("(Owner of (Triggering unit)) wins", Trial.Sentence(view.Actions[0]));
     }
 }

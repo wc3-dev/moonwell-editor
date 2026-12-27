@@ -19,7 +19,8 @@ public sealed record FunctionCategory(string Key, string Title, string Icon, boo
 /// <param name="Base">The type of the script it is made of (<c>integer</c>); null when it is one itself.</param>
 /// <param name="AsBase">Whether a parameter of it takes what gives its base type too, as World Editor's String does.</param>
 /// <param name="Default">What a variable of it starts with in the script when the map gives no value; null for nothing.</param>
-internal sealed record CatalogType(string Key, string Title, bool Variable, string? Base, bool AsBase, string? Default)
+/// <param name="OfFiles">Whether its values are the paths of files, which can be the map's own beside those that have a name.</param>
+internal sealed record CatalogType(string Key, string Title, bool Variable, string? Base, bool AsBase, string? Default, bool OfFiles)
 {
     /// <summary>Its type in the script.</summary>
     public string Script => Base ?? Key;

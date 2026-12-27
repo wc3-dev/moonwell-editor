@@ -316,6 +316,7 @@
   "trigger.notNumber": "\"{value}\" is not a number.",
   "trigger.notTaken": "\"{name}\" does not take {value} in the game",
   "trigger.notThere": "The map's triggers do not have that any more, or it does not fit there.",
+  "trigger.notWhole": "\"{value}\" is neither a whole number nor an id in single quotes, such as 'hfoo'.",
   "trigger.notWritten": "\"{trigger}\": {reason}",
   "trigger.oldFormat": "These triggers are in an older format, so they are shown read only.",
   "trigger.unpaired": "The map has {triggers} triggers but {texts} custom texts, so they are shown read only.",

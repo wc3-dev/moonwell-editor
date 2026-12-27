@@ -10,13 +10,16 @@ namespace MoonwellEditor.Triggers;
 internal sealed class FunctionMaker(TriggerCatalog catalog, TriggerState state)
 {
     /// <summary>A new function: its parameters hold what the game's file says.</summary>
+    /// <param name="kind">What it is.</param>
+    /// <param name="name">Its name.</param>
+    /// <param name="inEvent">Whether it is an event or in one, where the game allows fewer functions.</param>
     /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
-    public TriggerFunction Function(FunctionKind kind, string name)
+    public TriggerFunction Function(FunctionKind kind, string name, bool inEvent)
     {
         var known = catalog.Function(kind, name) ?? throw Found.Missing();
         var function = new TriggerFunction { Type = Kinds.Of(kind), Name = name, IsEnabled = true };
         function.Parameters.AddRange(known.Arguments.Select((type, index) =>
-            Default(type, known.Defaults.ElementAtOrDefault(index) ?? "")));
+            Default(type, known.Defaults.ElementAtOrDefault(index) ?? "", inEvent)));
         return function;
     }
 
@@ -24,8 +27,9 @@ internal sealed class FunctionMaker(TriggerCatalog catalog, TriggerState state)
     /// <exception cref="RefusedException">A <see cref="TriggersError"/>.</exception>
     public TriggerFunction Function(FunctionKind kind, string name, IReadOnlyList<GivenValue?> values)
     {
-        var function = Function(kind, name);
-        Fill(function, values, kind == FunctionKind.Event);
+        var inEvent = kind == FunctionKind.Event;
+        var function = Function(kind, name, inEvent);
+        Fill(function, values, inEvent);
         return function;
     }
 
@@ -92,14 +96,14 @@ internal sealed class FunctionMaker(TriggerCatalog catalog, TriggerState state)
     }
 
     // What the game's file says a parameter of a new function holds. In a few places that does not fit, and is left out.
-    private TriggerFunctionParameter Default(string type, string value)
+    private TriggerFunctionParameter Default(string type, string value, bool inEvent)
     {
         var kind = ParameterTypes.KindFor(type);
         if (catalog.Function(kind, value) is { } function)
         {
             // In place of one that is not offered, World Editor has the first value of the type.
             return !function.Offered ? Functions.Typed(catalog.Named(type).FirstOrDefault()?.Value ?? "0")
-                : ParameterTypes.Takes(catalog, type, function, inEvent: false) ? Call(kind, value)
+                : ParameterTypes.Takes(catalog, type, function, inEvent) ? Call(kind, value, inEvent)
                 : Functions.Nothing();
         }
 
@@ -111,24 +115,27 @@ internal sealed class FunctionMaker(TriggerCatalog catalog, TriggerState state)
     }
 
     // World Editor leaves out the name of a condition or an event here.
-    private TriggerFunctionParameter Call(FunctionKind kind, string name) => new()
+    private TriggerFunctionParameter Call(FunctionKind kind, string name, bool inEvent) => new()
     {
         Type = TriggerFunctionParameterType.Function,
         Value = kind is FunctionKind.Condition or FunctionKind.Event ? "" : name,
-        Function = Function(kind, name),
+        Function = Function(kind, name, inEvent),
     };
 
     // World Editor has no other way to name an order.
-    private TriggerFunctionParameter OrderOfName(string name)
+    private TriggerFunctionParameter OrderOfName(string name, bool inEvent)
     {
-        var order = Call(FunctionKind.Call, ParameterTypes.OrderOfName);
+        var order = Call(FunctionKind.Call, ParameterTypes.OrderOfName, inEvent);
         order.Function!.Parameters[0] = Functions.Typed(name);
         return order;
     }
 
-    private static string NoValue(string type, string value) => type is "integer" or "real" or ParameterTypes.Order
-        ? Texts.Get("trigger.notNumber", ("value", value))
-        : Texts.Get("trigger.notId", ("value", value));
+    private static string NoValue(string type, string value) => type switch
+    {
+        "integer" => Texts.Get("trigger.notWhole", ("value", value)),
+        "real" or ParameterTypes.Order => Texts.Get("trigger.notNumber", ("value", value)),
+        _ => Texts.Get("trigger.notId", ("value", value)),
+    };
 
     private TriggerFunctionParameter Parameter(string type, ParameterKind kind, string value, bool inEvent)
     {
@@ -144,7 +151,7 @@ internal sealed class FunctionMaker(TriggerCatalog catalog, TriggerState state)
             case ParameterKind.Function
                 when catalog.Function(ParameterTypes.KindFor(type), value) is { } function
                     && ParameterTypes.Takes(catalog, type, function, inEvent):
-                return Call(function.Kind, value);
+                return Call(function.Kind, value, inEvent);
             case ParameterKind.Variable
                 when MapNames.Takes(type, value)
                     || (state.TypeOf(value) is { } variable && ParameterTypes.TakesVariable(catalog, type, variable, array)):
@@ -156,7 +163,7 @@ internal sealed class FunctionMaker(TriggerCatalog catalog, TriggerState state)
                 };
             case ParameterKind.Value when ParameterTypes.TakesValue(catalog, type):
                 return ParameterTypes.IsValue(catalog, type, value) ? Functions.Typed(ParameterTypes.Stored(catalog, type, value))
-                    : type == ParameterTypes.Order && value.Length > 0 ? OrderOfName(value)
+                    : type == ParameterTypes.Order && value.Length > 0 ? OrderOfName(value, inEvent)
                     : throw new RefusedException(TriggersError.BadTriggerValue, NoValue(type, value));
             default:
                 throw Found.Missing();

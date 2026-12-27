@@ -208,7 +208,7 @@ public sealed class ParameterChoicesTests
         });
 
         Assert.True(parameters > 40_000);
-        Assert.Equal(["Fog Style: Value 0", @"Music Theme: Value war3mapImported\EasterIntro.mp3"], wrong.Distinct().Order());
+        Assert.Equal(["Fog Style: Value 0"], wrong.Distinct().Order());
     }
 
     private static bool IsOffered(ParameterView parameter, ParameterChoices choices) => parameter.Kind switch
@@ -232,4 +232,31 @@ public sealed class ParameterChoicesTests
         .. parameter.Function == null ? [] : AllIn([parameter.Function]),
         .. parameter.Index == null ? [] : AllIn(parameter.Index),
     ];
+
+    // The game's list marks the types that stand for files.
+    [Theory]
+    [InlineData("cinefiltertexture", "Image", @"war3mapImported\Mask.blp")]
+    [InlineData("musictheme", "Sound", @"war3mapImported\Theme.mp3")]
+    [InlineData("skymodelstring", "Model", @"war3mapImported\Sky.mdx")]
+    public void A_type_of_files_takes_the_path_of_one(string type, string import, string path)
+    {
+        var document = TriggerDocument.Read(_ => null, MadeCatalog.Of(
+            $"""
+            [TriggerTypes]
+            {type}=0,0,0,File,string,{import}
+            [TriggerParams]
+            Named=0,{type},`Game\\Own.blp`,The game's own
+            [TriggerActions]
+            Use=0,{type}
+            _Use_Parameters="Use ",~File
+            _Use_Defaults=Named
+            """));
+        var trigger = document.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        document.Edit(edits => edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "Use"));
+        Assert.True(document.Choices(trigger, "0/p0", new NoNames()).Value);
+
+        document.Edit(edits => edits.SetParameter(trigger, "0/p0", ParameterKind.Value, path));
+
+        Assert.Equal(path, document.Trigger(trigger, new NoNames()).Actions[0].Sentence[1].Parameter!.Value);
+    }
 }

@@ -462,8 +462,9 @@ War3Net would not write back to the same bytes are shown and never edited, and s
   and puts the reading first that leaves the least unsaid and the fewest words over. It makes no edit: the page shows what it means,
   and sends the one that the user takes with its values (`GivenValue`), so that all of it is one step to undo.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
-  object. An order is a number there, so the name of one becomes the function `Order(name)`, as World Editor has it. A text can
-  have several lines (`ParameterTypes.HasLines`), with World Editor's line ends in the file.
+  object. A whole number can be an id between single quotes, as that of a skin is. An order is a number there, so the name of one
+  becomes the function `Order(name)`, as World Editor has it. A text can have several lines (`ParameterTypes.HasLines`), with World
+  Editor's line ends in the file.
 - **What an edit would empty is told before it is made** (`TriggerDocument.Emptied`). A variable or trigger that goes, or a variable
   of another type, leaves the parameters that named it without a value, and one such holds all the triggers back from the script. So
   the page asks for the triggers it would be in, and then asks the user.

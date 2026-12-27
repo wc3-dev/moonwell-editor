@@ -137,4 +137,25 @@ public sealed class TriggerCatalogTests
         Assert.StartsWith(
             "The facing angle is expected in degrees", Catalog.Function(FunctionKind.Action, "CreateNUnitsAtLoc")!.Hint);
     }
+
+    // As "Random Item-Type Of Class With Filter" has it.
+    [Fact]
+    public void A_text_of_a_comma_between_two_arguments_is_part_of_the_sentence()
+    {
+        var catalog = MadeCatalog.Of(
+            """
+            [TriggerTypes]
+            integer=0,1,1,Integer
+            [TriggerCalls]
+            RandomItem=1,1,integer,integer,integer
+            _RandomItem_Parameters="Random level ",~Level,", ",~Class,",",~Kind," item-type"
+            """);
+
+        Assert.Equal(
+            [
+                new SentencePart("Random level "), new SentencePart("Level", 0), new SentencePart(", "), new SentencePart("Class", 1),
+                new SentencePart(","), new SentencePart("Kind", 2), new SentencePart(" item-type"),
+            ],
+            catalog.Function(FunctionKind.Call, "RandomItem")!.Sentence);
+    }
 }
