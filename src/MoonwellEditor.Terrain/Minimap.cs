@@ -21,8 +21,9 @@ public sealed record SetMinimapArgs(byte[] Pixels);
 /// <summary>
 /// The minimap's picture (<c>war3mapMap.blp</c>) and the marks on it before the game starts (<c>war3map.mmp</c>), as World Editor
 /// makes them: both show the playable area, with an empty edge when it is not square. The marks are the start locations in their
-/// players' colours, the gold mines, and the neutral buildings whose type says it shows on the minimap (read from the install's
-/// 273 maps, 2026-12-22). A map whose units are in its script alone keeps the marks that it has (<see cref="KeptMarks"/>).
+/// players' colours, the gold mines, and the neutral buildings whose type says it shows on the minimap (all but 3 of some 9,000 marks of
+/// the install's 471 maps, to the pixel, 3.0.1). A map whose units are in its script alone keeps the marks that it has
+/// (<see cref="KeptMarks"/>).
 /// </summary>
 internal static class Minimap
 {
@@ -30,6 +31,10 @@ internal static class Minimap
 
     // World Editor marks the undead's as well, and the map's own types made from either (all 471 of the game's maps, 3.0.1).
     private const string HauntedGoldMine = "ugol";
+
+    // World Editor marks no neutral building of these races, as a Power Generator or a Fountain of Power, though its type asks for it; those
+    // of the naga, the creeps and no race it does (all 145 and 2,732 of them in the same maps).
+    private static readonly string[] Unmarked = ["human", "orc", "undead", "nightelf", "demon"];
 
     // What a minimap is made from: without one of these, a save would lose what the map's own has of it.
     private static readonly string[] Sources = [MapUnits.FileName, MapDoodads.FileName, MapInfo.FileName];
@@ -101,12 +106,14 @@ internal static class Minimap
     /// <summary>A mark as the file has it.</summary>
     public static PreviewIcon IconOf(MinimapMark mark, MapRect bounds)
     {
-        var (scale, across, up) = LieOf(bounds);
+        var (left, bottom, across, up) = LieOf(bounds);
+
+        // One outside the playable area goes toward it, as whole numbers are cut off. The order of these steps tells which pixel it is.
         return new PreviewIcon
         {
             IconType = mark.Kind,
-            X = (int)MathF.Floor(((mark.At.X - bounds.Left) * scale) + across),
-            Y = (int)MathF.Ceiling(ToolRules.MinimapSize - ((mark.At.Y - bounds.Bottom) * scale) - up),
+            X = left + (int)((mark.At.X - bounds.Left) / (bounds.Right - bounds.Left) * across),
+            Y = ToolRules.MinimapSize - bottom - (int)((mark.At.Y - bounds.Bottom) / (bounds.Top - bounds.Bottom) * up),
             Color = Color.FromArgb(255, (mark.Color >> 16) & 255, (mark.Color >> 8) & 255, mark.Color & 255),
         };
     }
@@ -114,9 +121,12 @@ internal static class Minimap
     /// <summary>A mark of a file, in the middle of the pixel that it has there.</summary>
     public static MinimapMark MarkOf(PreviewIcon icon, MapRect bounds)
     {
-        var (scale, across, up) = LieOf(bounds);
+        var (left, bottom, across, up) = LieOf(bounds);
         return new MinimapMark(icon.IconType, icon.Color.ToArgb() & 0xFFFFFF, new Vector2(
-            bounds.Left + ((icon.X + 0.5f - across) / scale), bounds.Bottom + ((ToolRules.MinimapSize - icon.Y + 0.5f - up) / scale)));
+            bounds.Left + (Middle(icon.X - left) / across * (bounds.Right - bounds.Left)),
+            bounds.Bottom + (Middle(ToolRules.MinimapSize - bottom - icon.Y) / up * (bounds.Top - bounds.Bottom))));
+
+        static float Middle(int pixel) => pixel < 0 ? pixel - 0.5f : pixel + 0.5f;
     }
 
     /// <summary>What tells two marks of a file apart.</summary>
@@ -142,12 +152,15 @@ internal static class Minimap
         }
     }
 
-    // How many pixels there are to a unit of length, and how wide the empty edges are left and right, and below and above.
-    private static (float Scale, float Across, float Up) LieOf(MapRect bounds)
+    // How many pixels wide the empty edges are left and right, and below and above, and how many are between them each way.
+    private static (int Left, int Bottom, int Across, int Up) LieOf(MapRect bounds)
     {
         var (width, height) = (bounds.Right - bounds.Left, bounds.Top - bounds.Bottom);
         var scale = ToolRules.MinimapSize / Math.Max(width, height);
-        return (scale, (ToolRules.MinimapSize - (width * scale)) / 2f, (ToolRules.MinimapSize - (height * scale)) / 2f);
+        var (left, bottom) = (Edge(width), Edge(height));
+        return (left, bottom, ToolRules.MinimapSize - (2 * left), ToolRules.MinimapSize - (2 * bottom));
+
+        int Edge(float side) => (int)MathF.Round((ToolRules.MinimapSize - (side * scale)) / 2f);
     }
 
     private static byte[] Bytes(List<PreviewIcon> marks)
@@ -170,7 +183,8 @@ internal static class Minimap
         return unit.IsStart() ? PreviewIconType.PlayerStartLocation
             : state.BaseOf(id) is var type && (type == ThingRules.GoldMine || type == HauntedGoldMine) ? PreviewIconType.GoldMine
             : UnitOwner.Of(unit) >= PlayerRules.NeutralHostile && !unit.IsItem()
-                && state.LooksIn(GraphicsMode.Sd).Find(ObjectKind.Unit, id)?.Text("unbm") == "1" ? PreviewIconType.NeutralBuilding
+                && state.LooksIn(GraphicsMode.Sd).Find(ObjectKind.Unit, id) is { } look
+                && look.Text("unbm") == "1" && !Unmarked.Contains(look.Text("urac")) ? PreviewIconType.NeutralBuilding
             : null;
     }
 }
