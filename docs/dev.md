@@ -405,6 +405,8 @@ itself, and finds itself in a script.
   banner like one of World Editor's too: that is told by the code's text in `war3map.wct`.
 - The custom script items come right after `InitGlobals`, the parts that make things after them, then the map's own script, and
   the triggers right behind it. A map with no trigger on has no part for them.
+- **The `native` lines of the user's own JASS come right behind the globals, one of each name** (`JassNatives`), as World Editor's
+  JassHelper has them: the game takes them only before the first function, and none twice.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only
   something switched off names is declared and never set. A destructable is in the script only while a trigger names it or when
   it drops items.
@@ -421,8 +423,10 @@ it with what World Editor wrote for them. Its versions differ in some natives, s
 The triggers' code (`TriggerCode`) goes in with the parts, as each uses what the other makes: a placed thing has a variable
 because a trigger names it, and a region cannot lose its own while a trigger uses it. Code that cannot go in, such as that of a
 trigger with an empty parameter, leaves the triggers in the script as they were, and the save says why. The trigger files are
-saved all the same. Two more kinds of code stay out:
+saved all the same. Three more kinds of code stay out:
 
+- The user's own JASS when the game cannot read it, or only JassHelper can (`TriggerScript.Check`): the map would not start. vJass is
+  told by its own words, and all else is parsed, with the line in the note.
 - Code that names a region, a camera or a sound the script does not have (`TriggerCode.Needed`), as when that part stayed behind
   before the map was opened: the game would not start the map.
 - Code of a protected map, which has its triggers in the script alone and would lose them. It is told by the names: most of the
@@ -503,6 +507,7 @@ a text does not, and a note says so after the save.
 `TriggerScript` makes what World Editor writes for the triggers, in JASS (`TriggerJass`) and for a Lua map from that. The names of
 helper functions, blank lines and the order are World Editor's too: every map of the install gets its own script back to the
 character, but one, where World Editor wrote a helper nothing uses. So do the campaign maps, but for the few that the test names.
+A trigger that is text may have no `InitTrig_` function: in JASS nothing calls it then, as when JassHelper made the script.
 To compare more Lua maps, put some that World Editor saved in a folder and name it in `MOONWELL_LUA_MAPS`.
 
 ## The AIs

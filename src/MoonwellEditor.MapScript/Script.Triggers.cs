@@ -45,6 +45,11 @@ internal sealed partial class Script
             Lines.InsertRange(GlobalsEnd + 1, ["", .. code.InitGlobals]);
         }
 
+        if (!Lua)
+        {
+            PutNatives(code.Natives);
+        }
+
         PutVariables("gg_trg_", code.TriggerVariables);
         if (Lua)
         {
@@ -170,6 +175,21 @@ internal sealed partial class Script
         }
 
         return true;
+    }
+
+    // JASS has natives before its functions: what stands there is of the user's own code, as all of these are.
+    private void PutNatives(IReadOnlyList<string> written)
+    {
+        var from = GlobalsEnd + 1;
+        for (var at = Lines.FindIndex(from, IsFunction) - 1; at >= from; at--)
+        {
+            if (JassNatives.NameIn(Lines[at]) != null)
+            {
+                Lines.RemoveAt(at);
+            }
+        }
+
+        Lines.InsertRange(from, written);
     }
 
     // The user's variables come first in the globals.
