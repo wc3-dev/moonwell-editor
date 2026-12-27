@@ -19,7 +19,8 @@ function onwheel(event: WheelEvent): void {
 }
 </script>
 
-<div style:width="{cardWidth}px" {onwheel}>
+<!-- Svelte Flow leaves the left button to a card only while cards can be dragged, but a script is to be selected all the same. -->
+<div class="nopan" style:width="{cardWidth}px" {onwheel}>
   <Card
     {card}
     editor={grid.editor}

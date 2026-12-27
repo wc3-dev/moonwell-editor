@@ -121,6 +121,16 @@ describe("the view", () => {
     await isSelected("Start");
   });
 
+  it("stays for a drag over a script, also where nothing can be edited", async () => {
+    // CodeMirror asks where the mouse is in the text, and jsdom has no layout.
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    await showCards({ cards: () => answered(placed) }, { problem: "They are in an older format." });
+    await waitFor(() => expect(viewOf()).toEqual({ x: 230, y: 20, scale: 1 }));
+    const script = within(cardNamed("Spell")).getByRole("textbox", { name: "Script" });
+    await press(script, 0, [400, 100], [500, 130]);
+    expect(viewOf()).toEqual({ x: 230, y: 20, scale: 1 });
+  });
+
   it("goes with the middle button, even on a card", async () => {
     const { map } = await showGrid();
     await press(titleOf("Spell"), 1, [700, 70], [740, 70]);
