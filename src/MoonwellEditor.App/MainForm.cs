@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using MoonwellEditor.Core;
 using MoonwellEditor.Settings;
@@ -60,6 +61,7 @@ internal class MainForm : BareWindow, IWindow
         _core.Told += _page.Post;
         _page.Received += text => _core.Receive(text, _page.Post);
         _page.Titled += title => Text = title;
+        _page.Linked += address => Later(() => OpenInBrowser(address, host.OpenPath));
         // Later, as WebView2 says nothing more while a dialog is open in one of its events.
         _page.Hangs += answers => Later(() => AskHanging(answers));
         _page.Failed += problem => Later(() =>
@@ -358,6 +360,19 @@ internal class MainForm : BareWindow, IWindow
     }
 
     private void ShowAt(int percent) => _page.ZoomTo(percent / 100.0);
+
+    // The computer has a program for the web as it has one for a file.
+    private void OpenInBrowser(string address, Action<string> open)
+    {
+        try
+        {
+            open(address);
+        }
+        catch (Win32Exception exception)
+        {
+            Say(exception.Message);
+        }
+    }
 
     // On the window's thread. The core asks on others.
     private void Later(Action action)

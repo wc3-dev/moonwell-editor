@@ -27,7 +27,8 @@ So the page asks for those in a message to the window, `{"files": [[7, "/assets/
 some are found, `SharedFiles` puts them into memory that the page shares, and says where in it each is.
 
 The bridge can write files and start shells, so only the window's own pages may use it, and the window never leaves them: a link
-to anywhere else, or to a new window, does nothing.
+to anywhere else does nothing. A new window that the page asks for never opens either. When the user clicked for it and it is a page
+on the web (`http` or `https`), such as a link that a program printed in the terminal, it opens in the user's own browser.
 
 ## The title bar
 

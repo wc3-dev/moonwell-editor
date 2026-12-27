@@ -59,6 +59,9 @@ internal sealed class PageView : Control
     /// <summary>Raised with the page's title when it changes.</summary>
     public event Action<string>? Titled;
 
+    /// <summary>Raised with the address of a page on the web, <c>http</c> or <c>https</c>, when the user clicked a link to it.</summary>
+    public event Action<string>? Linked;
+
     /// <summary>
     /// Raised when the page has not answered the user for some time: it hangs, or is only busy. The task ends once it answers
     /// again, or is gone.
@@ -294,7 +297,17 @@ internal sealed class PageView : Control
             e.Cancel = !_origins.Contains(e.Uri);
             Loaded &= e.Cancel;
         };
-        core.NewWindowRequested += (_, e) => e.Handled = true;
+        core.NewWindowRequested += (_, e) =>
+        {
+            e.Handled = true;
+            // What a program prints in the terminal can be a link to anything, and only a click may follow it.
+            if (e.IsUserInitiated
+                && Uri.TryCreate(e.Uri, UriKind.Absolute, out var address)
+                && (address.Scheme == Uri.UriSchemeHttp || address.Scheme == Uri.UriSchemeHttps))
+            {
+                Linked?.Invoke(address.AbsoluteUri);
+            }
+        };
     }
 
     // Only the window's own pages use the bridge.

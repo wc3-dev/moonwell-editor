@@ -57,6 +57,22 @@ public sealed class MainFormTests
     });
 
     [WindowFact]
+    public Task A_link_opens_in_the_program_that_the_computer_has_for_it() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+
+        // A script that a test runs counts as a click.
+        await Desk.Run(window.Page, "window.open('https://example.com/a')");
+        await Desk.Until(() => Task.FromResult(window.User.Opened.Count > 0), "the link");
+        window.User.OnOpened = () => throw new System.ComponentModel.Win32Exception("No program.");
+        await Desk.Run(window.Page, "window.open('https://example.com/b')");
+        await Desk.Until(() => Task.FromResult(window.User.Heard.Count > 0), "the problem");
+
+        Assert.Equal(["https://example.com/a", "https://example.com/b"], window.User.Opened);
+        Assert.Equal(["No program."], window.User.Heard);
+    });
+
+    [WindowFact]
     public Task The_page_maximizes_and_minimizes_it() => Desk.Test(async desk =>
     {
         using var window = await Window.Open(desk);
@@ -498,6 +514,7 @@ public sealed class MainFormTests
                     SettingsFolder = desk.Settings,
                     Map = map,
                     GameExport = Path.Combine(Desk.FixtureOf("war3.w3mod"), "war3.w3mod"),
+                    OpenPath = user.Open,
                 },
                 desk.Source,
                 user,
@@ -584,6 +601,11 @@ public sealed class MainFormTests
         /// <summary>What the window told the user.</summary>
         public List<string> Heard { get; } = [];
 
+        /// <summary>What was to open in another program of the user's.</summary>
+        public List<string> Opened { get; } = [];
+
+        public Action OnOpened { get; set; } = () => { };
+
         public Action OnAsked { get; set; } = () => { };
 
         public UnsavedEdits Edits { get; set; } = UnsavedEdits.Keep;
@@ -591,6 +613,12 @@ public sealed class MainFormTests
         public Func<Task, bool> LoadAgain { get; set; } = _ => false;
 
         public Func<bool?> LoadGone { get; set; } = () => false;
+
+        public void Open(string path)
+        {
+            Opened.Add(path);
+            OnOpened();
+        }
 
         public UnsavedEdits AskUnsaved()
         {

@@ -238,6 +238,43 @@ public sealed class PageViewTests
     });
 
     [WindowFact]
+    public Task A_link_to_a_page_on_the_web_is_told_of_when_the_user_clicked_it() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        var linked = new List<string>();
+        window.Page.Linked += linked.Add;
+        await Desk.Run(window.Page, """
+            window.clicks = 0;
+            window.address = "https://example.com/none";
+            document.addEventListener("click", () => { clicks++; window.open(address, "_blank", "noopener"); });
+            """);
+
+        var clicks = 0;
+        foreach (var address in new[] { "https://example.com/a b?c=\"d\"", "file:///C:/Windows/notepad.exe", "ms-settings:", "http://example.com" })
+        {
+            await Desk.Run(window.Page, $"address = {System.Text.Json.JsonSerializer.Serialize(address)}");
+            await window.Press();
+            await Desk.Until(window.Page, $"clicks === {++clicks}");
+        }
+
+        await Desk.Until(() => Task.FromResult(linked.Count >= 2), "the links");
+
+        // By itself, once no click is a few seconds old. The script that the test runs counts as one too.
+        await Desk.Run(window.Page, """
+            window.alone = false;
+            setInterval(() => {
+              if (alone || navigator.userActivation.isActive) return;
+              alone = true;
+              window.open("https://example.com/unasked");
+            }, 50);
+            """);
+        await Task.Delay(6500);
+        Assert.Equal("true", await Desk.Run(window.Page, "alone"));
+        await Task.Delay(200);
+        Assert.Equal(["https://example.com/a%20b?c=%22d%22", "http://example.com/"], linked);
+    });
+
+    [WindowFact]
     public Task The_page_is_covered_until_it_has_painted() => Desk.Test(async desk =>
     {
         using var window = await Window.Open(desk);
@@ -459,6 +496,17 @@ public sealed class PageViewTests
         {
             const string there = "typeof heard === 'object' && !window.before && document.readyState === 'complete'";
             return Desk.Until(async () => await Desk.Run(Page, there) == "true", there, seconds);
+        }
+
+        /// <summary>Clicks on the page as the user does, which a script cannot.</summary>
+        public async Task Press()
+        {
+            foreach (var type in new[] { "mousePressed", "mouseReleased" })
+            {
+                await Page.Browser!.CallDevToolsProtocolMethodAsync(
+                    "Input.dispatchMouseEvent",
+                    $$"""{ "type": "{{type}}", "x": 20, "y": 20, "button": "left", "clickCount": 1 }""");
+            }
         }
 
         /// <summary>Ends the page's process.</summary>
