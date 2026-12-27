@@ -229,6 +229,59 @@ public sealed class ImportsPartTests : IDisposable
         Assert.Empty(imports.FileUses());
     }
 
+    [Theory]
+    [InlineData(@"war3mapImported\\Gone.mdx", "remove")]
+    [InlineData(@"Textures\", "remove")]
+    [InlineData("war3mapImported\\a?.mdx", "remove")]
+    [InlineData(@"war3mapImported\\Gone.mdx", "rename")]
+    [InlineData(@"war3mapImported\\Gone.mdx", "replace")]
+    public void A_path_that_no_file_can_have_does_not_keep_the_map_from_being_saved(string gone, string how)
+    {
+        Write(ImportList.FileName, ListOf(gone));
+        var (map, imports) = Open();
+
+        switch (how)
+        {
+            case "rename":
+                Move(map, imports, (gone, Sword));
+                break;
+            case "replace":
+                map.Do(imports, edit => imports.Remove(edit, [gone]));
+                Put(map, imports, Sword, [1]);
+                break;
+            default:
+                map.Do(imports, edit => imports.Remove(edit, [gone]));
+                break;
+        }
+
+        map.Copy();
+        map.Save();
+
+        Assert.Equal(how == "remove" ? [] : [Sword], Listed());
+        Assert.Equal(how == "replace" ? [1] : null, OnDisk(Sword));
+    }
+
+    [Theory]
+    [InlineData("Icons", @"Icons\a.blp")]
+    [InlineData(@"Icons\a.blp", "Icons")]
+    [InlineData(@"Icons\Units\a.blp", "Icons")]
+    public void A_folder_and_a_file_can_change_places(string before, string after)
+    {
+        var (map, imports) = Open();
+        Put(map, imports, before, [1]);
+        map.Save();
+
+        Move(map, imports, (before, after));
+        map.Save();
+        Assert.Null(OnDisk(before));
+        Assert.Equal([1], OnDisk(after));
+
+        map.Undo();
+        map.Save();
+        Assert.Equal([1], OnDisk(before));
+        Assert.Null(OnDisk(after));
+    }
+
     [Fact]
     public void A_file_for_one_language_of_the_archive_is_not_replaced()
     {

@@ -53,6 +53,10 @@ internal sealed class MapFiles(IMapStore store)
             StringComparer.OrdinalIgnoreCase);
     });
 
+    /// <summary>The names of the files that the map has on disk now.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
+    public IEnumerable<string> Names() => OnDisk(store.Sizes).Keys;
+
     /// <summary>
     /// Refuses a save when a file held changed on disk since it was read or last saved. One written again with the same bytes,
     /// as a copy or a sync does, did not change.
@@ -180,7 +184,13 @@ internal sealed class MapFiles(IMapStore store)
         // Every file of an archive has the archive's stamp, and RefuseChanged found it to be the held files'.
         var stamp = _held.Values.FirstOrDefault()?.Stamp ?? changes[0].Before.Stamp;
         var map = store.Path;
-        var backup = Backups.Make(map, folder => File.Copy(map, Path.Combine(folder, Path.GetFileName(map) + ".bak")));
+        var backup = Backups.Make(map, folder =>
+        {
+            // A copy is read-only when the map is, and could not be deleted then.
+            var copy = Path.Combine(folder, Path.GetFileName(map) + ".bak");
+            File.Copy(map, copy);
+            File.SetAttributes(copy, FileAttributes.Normal);
+        });
         var note = "";
         try
         {

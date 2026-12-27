@@ -260,6 +260,93 @@ public sealed class FileUsersTests
 
     private static Task Import(Page page, params (string Path, string Text)[] files) => Import(page, replace: false, files);
 
+    [Fact]
+    public async Task Each_file_of_a_list_of_music_is_named_by_it()
+    {
+        using var files = TempMap.Of("we-3.0");
+        MapStore.Open(files.Map).Write(
+        [
+            (@"war3mapImported\One.mp3", [1]), (@"war3mapImported\Two.mp3", [1]), (@"war3mapImported\A;B.mp3", [1]),
+            ("war3mapSkin.txt", Encoding.UTF8.GetBytes(
+                "[Human]\r\nMusic_V1=war3mapImported\\One.mp3;war3mapImported\\Two.mp3\r\nMusic_V0=war3mapImported\\A;B.mp3\r\n")),
+        ]);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+
+        foreach (var name in new[] { "One", "Two", "A;B" })
+        {
+            Assert.Equal(["file war3mapSkin.txt"], await Uses(page, $@"war3mapImported\{name}.mp3"));
+        }
+    }
+
+    [Fact]
+    public async Task An_archive_can_list_a_file_by_a_name_in_other_letters()
+    {
+        const string hero = @"war3mapImported\英雄.mdx";
+        using var map = TempMap.OfArchive();
+        byte[] list = [1, 0, 0, 0, 1, 0, 0, 0, 13, .. Encoding.UTF8.GetBytes(hero), 0];
+        MapStore.Open(map.Map).Write([(ImportList.FileName, list), ("a.txt", [1])]);
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+
+        Assert.Empty(await Uses(page, "a.txt"));
+        await Move(page, ("a.txt", "b.txt"));
+        var folder = Path.Combine(map.Root, "out");
+        Directory.CreateDirectory(folder);
+        var left = (await page.Ask("imports.export", new { paths = new[] { hero, "b.txt" }, folder })).GetProperty("left");
+        Assert.Equal(hero, Assert.Single(left.EnumerateArray()).GetProperty("path").GetString());
+        Assert.True(File.Exists(Path.Combine(folder, "b.txt")));
+
+        // Nothing is in it, so there is nothing to write under its proper name but the list.
+        await Move(page, (hero, @"war3mapImported\Hero.mdx"));
+        await page.Ask("map.save");
+        var saved = MapStore.Open(map.Map);
+        Assert.Equal([1], saved.Read("b.txt"));
+        Assert.Contains(@"war3mapImported\Hero.mdx", ImportList.Paths(saved.Read(ImportList.FileName)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_folder_saved_as_an_archive_lists_the_files_that_lie_in_it(bool edited)
+    {
+        const string sword = @"war3mapImported\Sword.blp";
+        const string attack = @"war3mapImported\攻击.blp";
+        using var files = TempMap.Of("we-3.0");
+        MapStore.Open(files.Map).Write([(sword, [1, 2, 3]), (attack, [1]), ("Заметки.txt", [1]), ("gone.txt", [1])]);
+        var copy = Path.Combine(files.Root, "Copy.w3x");
+        using var page = new Page(Page.OfExport with { Dialogs = new Answers(null, new MapPlace(copy, Folder: false)) });
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        List<string> all = [sword, "late.txt", "SOURCE.md"];
+        if (edited)
+        {
+            await page.Ask("imports.remove", new { paths = new[] { "gone.txt" } });
+        }
+        else
+        {
+            await page.Ask("imports.list");
+            all.Add("gone.txt");
+        }
+
+        // It came after the page had seen the files.
+        MapStore.Open(files.Map).Write([("late.txt", [4])]);
+        var note = (await page.Ask("map.saveAs")).GetProperty("note").GetString();
+
+        var archive = MapStore.Open(copy);
+        Assert.Equal([1, 2, 3], archive.Read(sword));
+        Assert.Equal([4], archive.Read("late.txt"));
+        Assert.Equal(all.Order(), ImportList.Paths(archive.Read(ImportList.FileName)).Order());
+        Assert.Contains(attack, note);
+        Assert.Contains("Заметки.txt", note);
+
+        // The folder is as it was.
+        Assert.Null(MapStore.Open(files.Map).Read(ImportList.FileName));
+        Assert.Equal([1], MapStore.Open(files.Map).Read(attack));
+    }
+
     private static async Task Import(Page page, bool replace, params (string Path, string Text)[] files)
     {
         var given = new List<object>();

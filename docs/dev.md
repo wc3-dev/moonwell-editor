@@ -100,6 +100,7 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - **The copy is an archive in the computer's folder for temporary files.** The game shows its menu for a map that is a folder
   (3.0.1), and waits for ever with one whose path has more than 173 characters. A map with no picture for the minimap gets a
   black one, as the game ends without.
+- **It has the map's name,** and another one when the user has opened such a copy as their map, to have back what was not saved.
 - **It is started with no window mode.** The game would keep it as the player's own.
 - **One game at a time.** It keeps its map open, and two get in each other's way. So one that the editor started ends when the map
   is played again, and one that it did not start is left alone and the map not played.
@@ -136,7 +137,8 @@ open, so a page reads its part again when the version is another one than it has
    imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
    (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
 3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved is deleted
-   (`SaveFiles.Remove`), after everything else is written.
+   (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes first, as a folder on
+   disk cannot have the name of a file.
 4. Back up: the replaced and deleted files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
 5. Write. A folder's files go one by one, each through a temporary file. An archive is written whole, checked, then put in
@@ -144,7 +146,13 @@ open, so a page reads its part again when the version is another one than it has
 
 **A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
 folder, whichever it was. The copy is then opened in its place, so its undo history begins anew. The files of the map it was stay as
-they were. An archive with files of no known name can only be another archive: a folder has nothing to call them.
+they were. An archive with files of no known name can only be another archive: a folder has nothing to call them. A folder that becomes
+an archive goes without the files whose names no archive can have, and the note says which. All others are in its list of imports then
+(`SaveFiles.Packs`).
+
+**A file that cannot be read or named counts as one that is not there** (`MissingFiles`): a map's list of imports can name anything, and one
+such file never keeps the others from being shown, saved or packed. The stores answer so for a name that no file of theirs can have.
+Whoever can do without a file that cannot be read asks by `MissingFiles.OrNull`.
 
 A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`). They are written before the map's own, each through a
 temporary file, and refuse the save as well when they changed on disk.
@@ -303,7 +311,7 @@ The tests have files that World Editor made of the same map (`tests/fixtures/we-
 
 A map's files besides its own are those that World Editor lists in `war3map.imp` and shows in its Asset Manager. `ImportsPart` has
 them, by their paths. Files that lie in the map without being listed are among them, as World Editor takes them too when it opens a
-folder; its save drops them from an archive, so an edit lists them.
+folder; its save drops them from an archive, so an edit lists them, and so does saving a folder as an archive.
 
 - **Undo holds every file, and the memory none.** What is not in the map on disk is in the `Spool`, one file in the computer's folder
   for temporary ones, which Windows deletes when nothing uses it any more. That is a file that is not saved yet, and one that a save

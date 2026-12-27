@@ -237,12 +237,13 @@ public sealed class OpenMap
     public string SaveAs(MapPlace place)
     {
         _files.RefuseChanged();
-        var save = ToSave();
+        var save = ToSave(packs: !Store.IsArchive && !place.Folder);
         var writes = Outside.Writes;
+        string note;
         try
         {
             Outside.Write(save.Outside);
-            MapCopy.Write(Store, [.. save.Changes.Select(change => (change.Name, change.Bytes))], place);
+            note = MapCopy.Write(Store, [.. save.Changes.Select(change => (change.Name, change.Bytes))], place);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
         {
@@ -258,7 +259,7 @@ public sealed class OpenMap
             }
         }
 
-        return NoteOf(save.Notes);
+        return NoteOf(save.Notes.Append(note));
     }
 
     /// <summary>
@@ -282,9 +283,9 @@ public sealed class OpenMap
     private static string NoteOf(IEnumerable<string> notes) =>
         string.Join('\n', notes.Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" ")));
 
-    private SaveFiles ToSave()
+    private SaveFiles ToSave(bool packs = false)
     {
-        var save = new SaveFiles(_files);
+        var save = new SaveFiles(_files) { Packs = packs };
         foreach (var part in Parts)
         {
             part.Write(save);

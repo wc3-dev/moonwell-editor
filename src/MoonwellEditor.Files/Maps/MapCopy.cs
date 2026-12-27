@@ -70,17 +70,18 @@ public static class MapCopy
     /// <param name="map">The map to copy, which is only read.</param>
     /// <param name="changed">The files that are other ones in the copy; those without bytes are not in it.</param>
     /// <param name="place">Where the copy goes, as in <see cref="Make"/>, and not in the map's own folder.</param>
+    /// <returns>What the user should know: the files that an archive cannot have and so were left out. Empty for nothing.</returns>
     /// <exception cref="IOException">
     /// The map cannot be read, or the copy not written there. Or it goes into a folder, which cannot hold one of the archive's files.
     /// </exception>
     /// <exception cref="UnauthorizedAccessException">They may not be.</exception>
     /// <exception cref="MapArchiveException">The archive cannot be read, or not written with the changed files.</exception>
-    public static void Write(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, MapPlace place)
+    public static string Write(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, MapPlace place)
     {
         if (map.IsArchive)
         {
             Make(File.ReadAllBytes(map.Path), place, _ => changed);
-            return;
+            return "";
         }
 
         var path = FreePath(place);
@@ -93,12 +94,18 @@ public static class MapCopy
         if (place.Folder)
         {
             WriteFolder(FilesOf(map.Path, changed), path);
+            return "";
         }
-        else
-        {
-            Pack(map.Path, changed, path);
-        }
+
+        return Pack(map.Path, changed, path) is { Count: > 0 } left
+            ? Texts.Get("map.notInArchive", ("names", string.Join(", ", left)))
+            : "";
     }
+
+    /// <summary>
+    /// Whether an archive can have a file by a name that a folder has it by. A map that is packed goes without any other.
+    /// </summary>
+    public static bool CanPack(string name) => MissingFiles.CanArchiveHold(name);
 
     /// <summary>
     /// Writes an archive with all the files of a map, which can be a folder, for the game to open. An archive that is there is
@@ -107,17 +114,18 @@ public static class MapCopy
     /// <param name="map">The map to copy, which is only read.</param>
     /// <param name="changed">The files that are other ones in the copy; those without bytes are not in it.</param>
     /// <param name="path">Where the copy goes.</param>
+    /// <returns>What the user should know, as <see cref="Write"/> has it.</returns>
     /// <exception cref="IOException">The map cannot be read, or the copy not written.</exception>
     /// <exception cref="UnauthorizedAccessException">They may not be.</exception>
     /// <exception cref="MapArchiveException">The archive cannot be read, or not written with the changed files.</exception>
-    public static void Archive(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
+    public static string Archive(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
     {
         if (!Pictures.Any(name => IsIn(changed, name) || map.Read(name) != null))
         {
             changed = [.. changed, (BlackPicture, BlackTarga())];
         }
 
-        Write(map, changed, new MapPlace(path, Folder: false));
+        return Write(map, changed, new MapPlace(path, Folder: false));
     }
 
     // The full path of a place that is free: an archive there is replaced by another, but nothing else that has something in it.
@@ -180,10 +188,12 @@ public static class MapCopy
         return files;
     }
 
-    private static void Pack(string folder, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
+    // Gives the names of the files that it left out.
+    private static IReadOnlyList<string> Pack(string folder, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
     {
+        var files = FilesOf(folder, changed);
         var builder = new MpqArchiveBuilder();
-        foreach (var (name, bytes) in FilesOf(folder, changed))
+        foreach (var (name, bytes) in files.Where(file => CanPack(file.Key)))
         {
             builder.AddFile(MpqFile.New(new MemoryStream(bytes), name));
         }
@@ -203,6 +213,7 @@ public static class MapCopy
             }
 
             File.Move(making, path, overwrite: true);
+            return [.. files.Keys.Where(name => !CanPack(name))];
         }
         finally
         {

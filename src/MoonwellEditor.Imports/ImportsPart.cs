@@ -227,11 +227,19 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     /// <inheritdoc/>
     public void Write(SaveFiles save)
     {
-        if (!_held || _state is not { } state)
+        if (_held && _state is { } state)
         {
-            return;
+            WriteFiles(save, state);
         }
 
+        if (save.Packs)
+        {
+            ListAll(save);
+        }
+    }
+
+    private static void WriteFiles(SaveFiles save, State state)
+    {
         var (gone, come) = (Others(state.Saved, state.Now), Others(state.Now, state.Saved));
         if (gone.Count + come.Count == 0)
         {
@@ -261,10 +269,29 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         }
 
         // World Editor drops what its list does not have, so a file that lay in the map without being in it is put there too.
+        PutList(save, gone.Select(file => file.Path), state.Now.Keys);
+    }
+
+    // World Editor takes all that lies in a folder, but of an archive only what the list has. So a folder that goes into one has all its
+    // files listed, those too that came since they were read, but for the ones that an archive cannot have.
+    private void ListAll(SaveFiles save)
+    {
+        if (Problem != null)
+        {
+            return;
+        }
+
+        var (now, saved) = _state!;
+        var since = save.NamesOnDisk().Select(ImportPath.Normal)
+            .Where(path => path.Length > 0 && !ImportPath.IsOwn(path) && !saved.ContainsKey(path));
+        var files = now.Keys.Concat(since).ToLookup(MapCopy.CanPack);
+        PutList(save, files[false], files[true]);
+    }
+
+    private static void PutList(SaveFiles save, IEnumerable<string> without, IEnumerable<string> with)
+    {
         var list = ImportList.Changed(
-            save.Read(ImportList.FileName),
-            [.. gone.Select(file => file.Path)],
-            [.. state.Now.Values.Select(file => file.Path).Order(StringComparer.OrdinalIgnoreCase)]);
+            save.Read(ImportList.FileName), [.. without], [.. with.Order(StringComparer.OrdinalIgnoreCase)]);
         if (list != null)
         {
             save.Put(ImportList.FileName, list);

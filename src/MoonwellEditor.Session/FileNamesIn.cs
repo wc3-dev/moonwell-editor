@@ -46,8 +46,8 @@ public static class FileNamesIn
             var name = Encoding.Latin1.GetString(bytes[from..end]).Replace(@"\\", @"\", StringComparison.Ordinal);
             names.Add(name.Trim());
 
-            // Lua can have a text between these too, which a name can have in it.
-            foreach (var mark in new[] { "'", "[[" })
+            // Lua can have a text between the first two, and a list of music has the last between its files. A name can have each in it.
+            foreach (var mark in new[] { "'", "[[", ";" })
             {
                 if (name.LastIndexOf(mark, StringComparison.Ordinal) is >= 0 and var start)
                 {
