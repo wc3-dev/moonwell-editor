@@ -4,7 +4,7 @@
  */
 import { type CornerArea, groundRules, type MapRect } from "../bridge/index.ts";
 
-const { tileSize, layers, quartersAcross, drawn, rampGround, outside } = groundRules;
+const { tileSize, layers, quartersAcross, drawn, rampGround, outside, wet } = groundRules;
 
 /** Bytes before the first corner, those a corner has and those a tile has. */
 const head = 16;
@@ -183,7 +183,22 @@ export function slopes(
  * them (seen in the game, 2026-10-28). A point outside the grid reads its edge.
  */
 export function groundAt(terrain: Terrain, x: number, y: number): number {
-  const { columns, rows, ground } = terrain;
+  return blended(terrain, terrain.ground, x, y);
+}
+
+/** The height of the water's surface at a point; null where there is none, or it is under the ground (TerrainGrid.cs). */
+export function waterAt(terrain: Terrain, x: number, y: number): number | null {
+  const { columns, rows, left, bottom, tiles, water } = terrain;
+  const tile = (at: number, from: number, count: number) =>
+    Math.min(Math.max(Math.floor((at - from) / tileSize), 0), count - 2);
+  const at = tile(y, bottom, rows) * (columns - 1) + tile(x, left, columns);
+  if (((tiles[at] ?? 0) & wet) === 0) return null;
+  const surface = blended(terrain, water, x, y);
+  return surface > groundAt(terrain, x, y) ? surface : null;
+}
+
+function blended(terrain: Terrain, heights: Float32Array, x: number, y: number): number {
+  const { columns, rows } = terrain;
   if (columns === 0 || rows === 0) return 0;
   const u = Math.min(Math.max((x - terrain.left) / tileSize, 0), columns - 1);
   const v = Math.min(Math.max((y - terrain.bottom) / tileSize, 0), rows - 1);
@@ -193,7 +208,7 @@ export function groundAt(terrain: Terrain, x: number, y: number): number {
   const top = Math.min(j + 1, rows - 1);
   const fx = u - i;
   const fy = v - j;
-  const at = (column: number, row: number) => ground[row * columns + column] ?? 0;
+  const at = (column: number, row: number) => heights[row * columns + column] ?? 0;
   return (
     (1 - fy) * ((1 - fx) * at(i, j) + fx * at(right, j)) +
     fy * ((1 - fx) * at(i, top) + fx * at(right, top))

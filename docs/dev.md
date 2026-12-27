@@ -317,8 +317,14 @@ thing (`Kit` is what they share):
   release sends one edit, and the ghosts stay until the view has it. With Shift copies go, and the things stay (`terrain.duplicate`,
   which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike, and by whole
   steps of the grid once one of them keeps to it; the core moves things by the same rules. What a type keeps its things to comes with
-  each of them (`PlacedThing.limits`), and `limits.ts` has what follows from it: which way one faces, where on the grid it stands and
-  how large it is.
+  each of them (`PlacedThing.limits`), and `limits.ts` has what follows from it: which way one faces, where on the grid it stands,
+  how large it is, how high it stands on the ground or the water, and how it leans with a slope. What is dragged, placed and
+  pasted shows by these same functions, so that a click makes what it showed.
+- **An edit goes by what the page has of the map, so it waits for the one before** (`Kit.inTurn`): until that is made and drawn. What
+  it works on is kept from when it was asked for (`Chosen.hold`), and a copy that took its place meanwhile counts for it. Undo and
+  redo wait in the same line, and a save, a reload or a test of the map comes after all of it (`controls/inTurn.ts`). An edit
+  that is made in its turn must not wait for another one: that one's turn never comes. A drag starts from where the last one
+  leaves the things (`Kit.coming`).
 - **Things do not stand in each other** (`room.ts`, the core's rule once more). What is dragged stays where it last had room, and
   what is about to be placed or pasted is red where it has none. Things that are turned together can come to stand in each other
   too. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
@@ -337,7 +343,7 @@ thing (`Kit` is what they share):
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
-  it was hidden. While another page has the user point at something, that page gets it.
+  it was hidden (`TerrainEditor.showKinds`), as when something of it is placed or pasted. While another page has the user point at something, that page gets it.
 - **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before a save.
 - **The map's item tables and random groups** (`Tables`) are in the contents too, where new ones are made, and their values in the
   inspector. They are on no place of the map, so they are only chosen while nothing on it is.

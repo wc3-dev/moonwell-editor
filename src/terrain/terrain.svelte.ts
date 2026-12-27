@@ -5,13 +5,14 @@ import {
   type MapInfo,
   type PlacedThing,
   readGameFile,
+  type ThingKind,
 } from "../bridge/index.ts";
-import { type Shell, sayWhy, t } from "../controls/index.ts";
+import { inTurn, type Shell, sayWhy, t } from "../controls/index.ts";
 import { allLayers, type Layers, MapView, type View } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
 import { viewThrough } from "./aim.ts";
 import { around } from "./change.ts";
-import { Chosen } from "./chosen.svelte.ts";
+import { Chosen, type Held, type Some, someOf } from "./chosen.svelte.ts";
 import { Clip } from "./clip.svelte.ts";
 import { MapContents } from "./contents/contents.svelte.ts";
 import { DrawnMap, type Wanted } from "./drawnMap.svelte.ts";
@@ -168,6 +169,28 @@ export class TerrainEditor implements Kit {
     this.#layers = layers;
   }
 
+  readonly showKinds = (some: readonly ThingKind[]): void => {
+    const { kinds } = this.layers;
+    if (some.every((kind) => kinds.has(kind))) return;
+    this.layers = { ...this.layers, kinds: new Set([...kinds, ...some]) };
+  };
+
+  readonly coming: Some = $derived.by(() => {
+    const ghosts = this.mouse.landing?.ghosts ?? [];
+    if (ghosts.length === 0) return this.chosen;
+    const landing = new Map(ghosts.map((ghost) => [ghost.number, ghost]));
+    return someOf(this.chosen.things.map((thing) => landing.get(thing.number) ?? thing));
+  });
+
+  /** Whether something the user works with stands on the water only where nothing but ships goes, which the pathing says. */
+  readonly #asksPathing: boolean = $derived.by(() => {
+    const placed = this.tools.group === "place" ? this.offers.placeType?.samples : null;
+    const some = [this.chosen.things, this.clip.pasted?.things ?? none, placed ?? none];
+    return some.some((things) =>
+      things.some(({ limits }: PlacedThing) => limits?.floats === "whereShipsGo"),
+    );
+  });
+
   /** Hides the grid or the pathing, or shows the one that showed last. */
   switchLast(layer: "grid" | "pathing"): void {
     const now = this.layers[layer];
@@ -192,6 +215,15 @@ export class TerrainEditor implements Kit {
       sayWhy(this.#shell, error);
       return undefined;
     }
+  };
+
+  readonly inTurn = <Done>(edit: (held: Held) => Promise<Done>): Promise<Done | undefined> => {
+    const held = this.chosen.hold();
+    const map = this.#map;
+    return inTurn(async (waited) => {
+      if (waited || this.drawn.isBehind) await this.drawn.caughtUp();
+      return this.#map === map ? edit(held) : undefined;
+    });
   };
 
   readonly edit = async (edit: () => Promise<unknown>): Promise<boolean> => {
@@ -319,7 +351,7 @@ export class TerrainEditor implements Kit {
   /** The map to draw as it stands now, and how. */
   get wanted(): Wanted | null {
     const { map } = this.#shell;
-    const pathing = this.layers.pathing !== "none";
+    const pathing = this.layers.pathing !== "none" || this.#asksPathing;
     const { hour } = this.sight;
     const files = changedFiles();
     return map && { map, mode: settings.graphicsMode, hour, pathing, files };

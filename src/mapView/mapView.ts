@@ -37,12 +37,13 @@ import {
   heightAt,
   type Mark,
   type Outline,
+  onlyShipsAt,
   type RegionShape,
   type Shown,
   takeOver,
 } from "./shown.ts";
 import { steer } from "./steering.ts";
-import { edgesOf, groundAt, readTerrain, type Terrain } from "./terrain.ts";
+import { edgesOf, groundAt, readTerrain, type Terrain, waterAt } from "./terrain.ts";
 
 /** What the view needs of the page it is in, and what it tells it. */
 export type Host = {
@@ -549,7 +550,17 @@ export class MapView {
     return this.#shown ? groundAt(this.#shown.terrain, x, y) : 0;
   }
 
-  /** The same, or how high the water over it is where that shows. */
+  /** How high the water over the ground is at a point, whether it shows or not; null where there is none. */
+  waterAt(x: number, y: number): number | null {
+    return this.#shown && waterAt(this.#shown.terrain, x, y);
+  }
+
+  /** Whether ships float at a point and nothing walks; nowhere while the pathing is not there (`setPathing`). */
+  onlyShipsAt(x: number, y: number): boolean {
+    return this.#shown !== null && onlyShipsAt(this.#shown, x, y);
+  }
+
+  /** How high the ground is at a point of the map, or the water over it where that shows. */
   surfaceAt(x: number, y: number): number {
     return this.#shown ? heightAt(this.#shown, x, y) : 0;
   }

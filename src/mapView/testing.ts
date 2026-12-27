@@ -1,6 +1,6 @@
 /** For the tests of the drawing: terrains and things made by hand, and a screen of another scale. */
 import { vi } from "vitest";
-import type { CameraMark, PlacedThing, RegionMark } from "../bridge/index.ts";
+import type { CameraMark, PlacedThing, RegionMark, TypeLimits } from "../bridge/index.ts";
 
 /** The bytes before the first corner: which corner that is, and how many there are. */
 const head = 16;
@@ -68,6 +68,14 @@ export function footman(change: Partial<PlacedThing> = {}): PlacedThing {
     fileFacing: null,
     body: null,
     limits: null,
+    ...change,
+  };
+}
+
+/** What a type keeps its things to that keeps them to nothing, but for what `change` says. */
+export function limitsOf(change: Partial<TypeLimits> = {}): TypeLimits {
+  return {
+    ...{ cellsX: 0, cellsY: 0, turns: "freely", scales: null, floats: "never", footing: null },
     ...change,
   };
 }

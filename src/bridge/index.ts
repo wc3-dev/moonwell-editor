@@ -46,6 +46,7 @@ export type {
   FieldView,
   FileUse,
   FileUser,
+  Footing,
   FunctionCategory,
   FunctionChoice,
   FunctionEntry,

@@ -120,7 +120,7 @@ $effect(() => {
         const away = index === 0 ? 0 : 110;
         const x = middle.x + away * Math.cos(turn);
         const y = middle.y + away * Math.sin(turn);
-        return ghostOf(type, spotAt(type, standing, [x, y]), view.groundAt(x, y));
+        return ghostOf(type, spotAt(type, standing, [x, y]), view);
       }).filter((ghost) => ghost !== null);
     }),
   );

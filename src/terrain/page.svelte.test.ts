@@ -255,6 +255,8 @@ describe("the keys on the map", () => {
     const { chosen, tools, use } = await open();
     use("select");
     chosen.choose([1]);
+    void commandWith("F12")?.run();
+    expect(desk.shown).toEqual([["unit", "hfoo"]]);
     for (const id of ["quarterLeft", "quarterRight", "mirrorLeftRight", "mirrorUpDown"])
       void withId(id)?.run();
     await waitFor(() =>
@@ -265,8 +267,6 @@ describe("the keys on the map", () => {
         ["arrange", { numbers: [1], how: "mirrorY" }],
       ]),
     );
-    void commandWith("F12")?.run();
-    expect(desk.shown).toEqual([["unit", "hfoo"]]);
     void withId("placeMore")?.run();
     expect([tools.group, tools.placing.typeId]).toEqual(["place", "hfoo"]);
   });

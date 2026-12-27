@@ -1,26 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PlacedThing, TypeLimits } from "../bridge/index.ts";
-import { footman } from "../mapView/testing.ts";
+import type { MapRect, PlacedThing, TypeLimits } from "../bridge/index.ts";
+import { footman, limitsOf } from "../mapView/testing.ts";
 import { axesOf, type Change, fits, ghostsOf, make, middleAfter, tilted } from "./change.ts";
+import { type Held, someOf } from "./chosen.svelte.ts";
 import type { Kit } from "./kit.ts";
+import { type Land, quarter } from "./limits.ts";
 import { Room } from "./room.ts";
 
 /** A map of 2048 by 2048 around 0, 0 with these things chosen. */
 function kitOf(...places: [x: number, y: number][]) {
-  const things = places.map(([x, y], at): PlacedThing => footman({ number: at + 1, x, y }));
+  return kitWith(places.map(([x, y], at) => footman({ number: at + 1, x, y })));
+}
+
+/** The same with some things chosen, whatever stands beside them, on some ground. */
+function kitWith(things: PlacedThing[], land: Partial<Land> = {}) {
   const edit = vi.fn(async () => true);
-  const view = {
-    edges: { left: -1024, bottom: -1024, right: 1024, top: 1024 },
-    groundAt: () => 0,
+  const edges: MapRect = { left: -1024, bottom: -1024, right: 1024, top: 1024 };
+  const view = { edges, groundAt: () => 0, waterAt: () => null, onlyShipsAt: () => false, ...land };
+  const coming = someOf(things);
+  const kit = {
+    ...{ coming, view, edit, tools: { overlap: false, overlaps: {} }, room: new Room(things) },
+    inTurn: (make: (held: Held) => unknown) => make({ now: coming, become: () => {} }),
   };
-  const chosen = { things, numbers: things.map(({ number }) => number) };
-  const kit = { chosen, view, edit, tools: { overlap: false, overlaps: {} } };
   return kit as unknown as Kit & typeof kit;
 }
 
 const placesAfter = (kit: Kit, change: Change) =>
   ghostsOf(kit, change).map(({ x, y }) => [Math.round(x) + 0, Math.round(y) + 0]);
-const quarter = Math.PI / 2;
 
 describe("things that are moved", () => {
   it("go no further than the outermost of them can, and keep their places to each other", () => {
@@ -74,14 +80,13 @@ describe("things that are turned together", () => {
 
 describe("things with a pathing texture", () => {
   const body = { radius: 0, air: false, across: 4, up: 4, cells: "2".repeat(16) };
-  const limits: TypeLimits = { cellsX: 4, cellsY: 4, turns: "never", scales: null };
+  const limits = limitsOf({ cellsX: 4, cellsY: 4, turns: "never" });
   const tree = footman({ number: 1, kind: "destructable", body, limits });
   /** The tree chosen, and another east of it. */
   const kit = {
-    ...kitOf([0, 0]),
-    chosen: { things: [tree], numbers: [1], doodads: [1] },
+    ...kitWith([tree]),
     room: new Room([tree, footman({ number: 2, x: 256, body })]),
-  } as unknown as Kit;
+  } as Kit;
   const by = (x: number): Change => ({ by: [x, 0], turn: 0 });
 
   it("go by the lines of the grid, as the core puts them there", () => {
@@ -107,34 +112,30 @@ describe("things with a pathing texture", () => {
 
 describe("what a type keeps its things to", () => {
   const south = 1.5 * Math.PI;
-  const limitsOf = (cellsX: number, cellsY: number, change: Partial<TypeLimits> = {}) => ({
-    limits: { cellsX, cellsY, turns: "quarters", scales: null, ...change } satisfies TypeLimits,
+  const cells = (cellsX: number, cellsY: number, change: Partial<TypeLimits> = {}) => ({
+    limits: limitsOf({ cellsX, cellsY, turns: "quarters", ...change }),
   });
-  /** With these things chosen, whatever stands beside them. */
-  const kitWith = (...some: Partial<PlacedThing>[]) => {
-    const things = some.map((each, at) =>
-      footman({ number: at + 1, kind: "doodad", facing: south, ...each }),
+  /** With these doodads chosen. */
+  const kitOfDoodads = (...some: Partial<PlacedThing>[]) =>
+    kitWith(
+      some.map((each, at) => footman({ number: at + 1, kind: "doodad", facing: south, ...each })),
     );
-    const numbers = things.map(({ number }) => number);
-    const chosen = { things, numbers, doodads: numbers };
-    return { ...kitOf([0, 0]), chosen, room: new Room(things) } as unknown as Kit;
-  };
   const turn = (kit: Kit, turn: number) => ghostsOf(kit, { by: [0, 0], turn });
   /** Turns them, one after the other, each from where the one before left them. */
   const turnedBy = (kit: Kit, ...turns: number[]) =>
-    turns.reduce((now, by) => kitWith(...turn(now, by)), kit).chosen.things;
+    turns.reduce((now, by) => kitOfDoodads(...turn(now, by)), kit).coming.things;
   const at = (things: readonly PlacedThing[]) => things.map(({ x, y }) => [x + 0, y + 0]);
 
   it("is a place on the grid, which four quarter turns bring one back to", () => {
-    const granary = kitWith({ x: 0, y: 32, ...limitsOf(8, 6) });
+    const granary = kitOfDoodads({ x: 0, y: 32, ...cells(8, 6) });
     expect(at(turn(granary, quarter))).toEqual([[32, 64]]);
     expect(at(turnedBy(granary, quarter, -quarter))).toEqual([[0, 32]]);
     expect(at(turnedBy(granary, quarter, quarter, quarter, quarter))).toEqual([[0, 32]]);
   });
 
   it("is one that all go to alike, also those that stand anywhere", () => {
-    const never = limitsOf(4, 4, { turns: "never" });
-    const trees = kitWith({ x: 0, ...never }, { x: 192, ...never }, { x: 100, y: 10 });
+    const never = cells(4, 4, { turns: "never" });
+    const trees = kitOfDoodads({ x: 0, ...never }, { x: 192, ...never }, { x: 100, y: 10 });
     // The box is five squares wide and two high, from -64 to 256: it stands upright then.
     expect(at(turn(trees, quarter))).toEqual([
       [128, -64],
@@ -156,7 +157,7 @@ describe("what a type keeps its things to", () => {
   it("is a way to face, by quarters or not at all", () => {
     const facings = (turns: TypeLimits["turns"]) =>
       [40, 50].map((by) => {
-        const [thing] = turn(kitWith(limitsOf(4, 4, { turns })), (by * Math.PI) / 180);
+        const [thing] = turn(kitOfDoodads(cells(4, 4, { turns })), (by * Math.PI) / 180);
         return Math.round(((thing?.facing ?? 0) * 180) / Math.PI);
       });
     expect(facings("freely")).toEqual([310, 320]);
@@ -168,14 +169,14 @@ describe("what a type keeps its things to", () => {
     const tree = footman({
       kind: "destructable",
       facing: south,
-      ...limitsOf(4, 4, { turns: "never" }),
+      ...cells(4, 4, { turns: "never" }),
     });
     const topOf = (thing: PlacedThing) =>
       axesOf(thing)[2].map((each) => Math.round(each * 100) / 100 + 0);
     const twice = tilted(tilted(tree, "east", Math.PI / 4), "north", Math.PI / 4);
     expect([twice.facing, topOf(twice)]).toEqual([south, [0.5, -0.71, 0.5]]);
     expect(topOf(tilted(tree, "east", (100 * Math.PI) / 180))).toEqual([0, -0.98, -0.17]);
-    const [turned] = turn(kitWith(tilted(tree, "east", Math.PI / 6)), quarter);
+    const [turned] = turn(kitOfDoodads(tilted(tree, "east", Math.PI / 6)), quarter);
     expect(turned && topOf(turned)).toEqual([0.5, 0, 0.87]);
   });
 
@@ -186,10 +187,10 @@ describe("what a type keeps its things to", () => {
       scaleY: 2.4,
       scaleZ: 2.4,
       scale: 4,
-      ...limitsOf(0, 0, { scales }),
+      ...cells(0, 0, { scales }),
     };
     const sizes = (thing: Partial<PlacedThing>, x: number, y: number, z: number) =>
-      ghostsOf(kitWith(thing), { by: [0, 0], turn: 0, size: [x, y, z] }).flatMap(
+      ghostsOf(kitOfDoodads(thing), { by: [0, 0], turn: 0, size: [x, y, z] }).flatMap(
         ({ scaleX, scaleY, scaleZ }) => [scaleX, scaleY, scaleZ],
       );
     expect(sizes(lilypad, 2, 0.75, 0.5)).toEqual([2.4, expect.closeTo(1.8), 1.6]);
@@ -199,11 +200,10 @@ describe("what a type keeps its things to", () => {
 
   it("are not turned into each other", () => {
     const body = { radius: 0, air: false, across: 4, up: 4, cells: "2".repeat(16) };
-    const tree = { body, ...limitsOf(4, 4, { turns: "never" }) };
-    const row = kitWith({ x: -128, ...tree }, { x: 0, ...tree }, { x: 128, ...tree });
-    const kit = { ...row, tools: { overlap: false } } as Kit;
-    expect(fits(kit, { by: [0, 0], turn: quarter })).toBe(true);
-    expect(fits(kit, { by: [0, 0], turn: quarter / 2 })).toBe(false);
+    const tree = { body, ...cells(4, 4, { turns: "never" }) };
+    const row = kitOfDoodads({ x: -128, ...tree }, { x: 0, ...tree }, { x: 128, ...tree });
+    expect(fits(row, { by: [0, 0], turn: quarter })).toBe(true);
+    expect(fits(row, { by: [0, 0], turn: quarter / 2 })).toBe(false);
   });
 });
 
@@ -227,8 +227,96 @@ describe("a thing that is tilted", () => {
 
   it("is a doodad or a destructable: units among them stay", async () => {
     const things = [footman(), footman({ number: 2, kind: "doodad" })];
-    const kit = { ...kitOf([0, 0]), chosen: { things, numbers: [1, 2], doodads: [2] } };
+    const kit = kitWith(things);
     const change = { by: [0, 0], turn: 0.5, about: "north" } as const;
-    expect(ghostsOf(kit as unknown as Kit, change).map(({ number }) => number)).toEqual([2]);
+    expect(ghostsOf(kit, change).map(({ number }) => number)).toEqual([2]);
+  });
+});
+
+describe("things on uneven ground and in water", () => {
+  const to = (x: number) => ({ by: [x, 0], turn: 0 }) as const;
+
+  it("float on the water where they are dragged to, whatever is under it", () => {
+    // The ground climbs from -200 to -40 under the water, which is at 0.
+    const land = { groundAt: (x: number) => (x < 0 ? -200 : -40), waterAt: () => 0 };
+    const at = (thing: Partial<PlacedThing>) =>
+      ghostsOf(kitWith([footman({ x: -512, ...thing })], land), to(1024))[0]?.z;
+    const always = limitsOf({ floats: "always" });
+    // A lily pad, a flyer, one that walks, and a doodad whose height is fixed.
+    expect(at({ kind: "doodad", limits: always })).toBe(0);
+    expect(at({ z: 240, limits: always })).toBe(240);
+    expect(at({ z: -200, limits: limitsOf() })).toBe(-40);
+    expect(at({ kind: "doodad", z: -100 })).toBe(60);
+  });
+
+  it("swim only where nothing but ships goes, if they walk too", () => {
+    const land = { groundAt: () => -60, waterAt: () => 0, onlyShipsAt: (x: number) => x > 0 };
+    const naga = footman({ x: -512, z: -60, limits: limitsOf({ floats: "whereShipsGo" }) });
+    const [ghost] = ghostsOf(kitWith([naga], land), to(1024));
+    expect(ghost?.z).toBe(0);
+    expect(ghost && ghostsOf(kitWith([ghost], land), to(-1024))[0]?.z).toBe(-60);
+  });
+
+  // It climbs by half to the east of 0.
+  const slope = { groundAt: (x: number) => Math.max(x, 0) / 2 };
+
+  it("lean with the ground as far as their type lets them", () => {
+    const engineOf = (most: number, thing: Partial<PlacedThing> = {}) => {
+      const footing = { reach: 20, highest: false, mostPitch: most, mostRoll: most };
+      return footman({ x: -512, limits: limitsOf({ footing }), ...thing });
+    };
+    const lean = (thing: PlacedThing, change: Change) => {
+      const [ghost] = ghostsOf(kitWith([thing], slope), change);
+      return [ghost?.pitch, ghost?.roll].map((each) => Math.round((each ?? 9) * 1000) / 1000 + 0);
+    };
+    const half = Math.round(Math.atan(0.5) * 1000) / 1000;
+    expect(lean(engineOf(1), to(1024))).toEqual([-half, 0]);
+    expect(lean(engineOf(0.1), to(1024))).toEqual([-0.1, 0]);
+    const there = engineOf(1, { x: 512, z: 256, pitch: -half });
+    expect(lean(there, { by: [0, 0], turn: quarter })).toEqual([0, -half]);
+    // Back on level ground.
+    expect(lean(there, to(-1024))).toEqual([0, 0]);
+    // A doodad keeps its own.
+    expect(lean(footman({ kind: "doodad", pitch: 0.3 }), to(512))).toEqual([0.3, 0]);
+  });
+
+  it("stand on the highest of the ground around them, as buildings do", () => {
+    const footing = { reach: 50, highest: true, mostPitch: 0, mostRoll: 0 };
+    const farm = footman({ x: -512, limits: limitsOf({ cellsX: 4, cellsY: 4, footing }) });
+    expect(ghostsOf(kitWith([farm], slope), to(1024))[0]).toMatchObject({ x: 512, z: 281 });
+  });
+});
+
+describe("things of a type with a texture", () => {
+  it("that are buildings go to the grid by their cells as they lie, however they face", () => {
+    const limits = limitsOf({ cellsX: 4, cellsY: 6 });
+    const house = footman({ x: 0, y: 32, facing: 0, limits });
+    expect(placesAfter(kitWith([house]), { by: [64, 0], turn: 0 })).toEqual([[64, 32]]);
+  });
+
+  it("go by the lines of the grid too when they take up no room, as bridges and stumps", () => {
+    const limits = limitsOf({ cellsX: 4, cellsY: 4, turns: "never" });
+    const bridge = footman({ kind: "destructable", typeId: "LTbr", body: null, limits });
+    expect(placesAfter(kitWith([bridge]), { by: [40, 0], turn: 0 })).toEqual([[64, 0]]);
+  });
+
+  it("stay on the map between the lines of the grid", () => {
+    const limits = limitsOf({ cellsX: 2, cellsY: 2, turns: "never" });
+    const crate = (at: number) =>
+      footman({ kind: "destructable", x: at, y: at, facing: 3 * quarter, limits });
+    const dragged = (at: number, far: number) =>
+      placesAfter(kitWith([crate(at)]), { by: [far, far], turn: 0 });
+    expect(dragged(928, 200)).toEqual([[992, 992]]);
+    expect(dragged(-928, -200)).toEqual([[-992, -992]]);
+    // One that is off the map goes no further off it.
+    expect(dragged(1056, 64)).toEqual([]);
+  });
+
+  it("stay on the map also when they go by steps that are finer than the grid", () => {
+    const limits = limitsOf({ cellsX: 2, cellsY: 2, turns: "never" });
+    const crate = footman({ kind: "destructable", x: 992, y: -992, limits });
+    // The edge is as near to the place beyond it as to the one inside.
+    const after = placesAfter(kitWith([crate]), { by: [32, -32], turn: 0, step: 32 });
+    expect(after).toEqual([[992, -992]]);
   });
 });

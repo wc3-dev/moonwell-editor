@@ -1,8 +1,25 @@
 import { mat4 } from "gl-matrix";
-import { type PlacedThing, part, type TurnAxis, thingRules } from "../bridge/index.ts";
+import {
+  type MapRect,
+  type PlacedThing,
+  part,
+  type TurnAxis,
+  thingRules,
+} from "../bridge/index.ts";
+import type { Held, Some } from "./chosen.svelte.ts";
 import { mostGhosts, type Point } from "./hands/hand.ts";
 import type { Kit } from "./kit.ts";
-import { type Cells, cellsOf, faced, keepsToGrid, resized, snapped } from "./limits.ts";
+import {
+  type Cells,
+  cellsOf,
+  faced,
+  isDoodad,
+  keepsToGrid,
+  overOf,
+  resized,
+  snapped,
+  stoodAt,
+} from "./limits.ts";
 
 const messages = part("terrain");
 const { grid } = thingRules;
@@ -30,6 +47,11 @@ export type Change = {
   /** Whether copies of them do so, and they stay as they are. */
   copies?: boolean;
 };
+
+/** The things that a change is of, and the map that they stand on. */
+type Ground = Pick<Kit, "coming" | "view">;
+/** What makes a change. */
+type Makes = Pick<Kit, "drawn" | "edit" | "send" | "tools" | "view">;
 
 const degrees = (radians: number) => (radians * 180) / Math.PI;
 const tilts = ({ about = "up" }: Change) => about !== "up";
@@ -118,25 +140,40 @@ function turned(things: readonly PlacedThing[], turn: number) {
   };
 }
 
+/** Whether a thing is one that can be there twice: a player has one start location. */
+export const isNoStart = ({ kind }: PlacedThing): boolean => kind !== "startLocation";
+
+/** The things of a change that go, or whose copies do. */
+const goingOf = ({ things }: Some, { copies }: Change) =>
+  copies ? things.filter(isNoStart) : things;
+
+/** Where things in a box can go: anywhere on the map, and off it no further than they are. */
+const roomFor = (edges: MapRect, box: MapRect): MapRect => ({
+  left: Math.min(edges.left, box.left),
+  bottom: Math.min(edges.bottom, box.bottom),
+  right: Math.max(edges.right, box.right),
+  top: Math.max(edges.top, box.top),
+});
+
 /**
- * A change that keeps the things chosen on the map, as the core has it. They go as far as the outermost of them can, all alike,
+ * A change that keeps the things that go on the map, as the core has it. They go as far as the outermost of them can, all alike,
  * so that they keep their places to each other; what is off the map already goes no further off it.
  */
-function kept({ chosen, view }: Pick<Kit, "chosen" | "view">, change: Change): Change {
+function kept({ coming, view }: Ground, change: Change): Change {
   const { by } = change;
   const turn = tilts(change) ? 0 : change.turn;
   const { edges } = view;
-  if (!edges || chosen.things.length === 0) return change;
-  const step = change.step ?? (chosen.things.some(keepsToGrid) ? grid : 0);
-  const now = around(chosen.things);
-  const then = turn === 0 ? now : around(chosen.things.map(turned(chosen.things, turn)));
+  const things = goingOf(coming, change);
+  if (!edges || things.length === 0) return change;
+  const step = change.step ?? (things.some(keepsToGrid) ? grid : 0);
+  const now = around(things);
+  const then = turn === 0 ? now : around(things.map(turned(things, turn)));
   const within = (far: number, least: number, most: number) => {
     if (step === 0) return Math.max(least, Math.min(most, far));
     const [low, high] = [Math.ceil(least / step), Math.floor(most / step)];
     return Math.max(low, Math.min(high, Math.floor(far / step + 0.5))) * step + 0;
   };
-  const [left, right] = [Math.min(edges.left, now.left), Math.max(edges.right, now.right)];
-  const [bottom, top] = [Math.min(edges.bottom, now.bottom), Math.max(edges.top, now.top)];
+  const { left, bottom, right, top } = roomFor(edges, now);
   return {
     ...change,
     by: [
@@ -147,8 +184,8 @@ function kept({ chosen, view }: Pick<Kit, "chosen" | "view">, change: Change): C
 }
 
 /** Where the middle of the things chosen is after a change. */
-export function middleAfter(kit: Pick<Kit, "chosen" | "view">, change: Change): Point {
-  const { things } = kit.chosen;
+export function middleAfter(kit: Ground, change: Change): Point {
+  const { things } = kit.coming;
   const [x, y] = middleOf(things);
   const step = tilts(change) || change.turn === 0 ? 0 : stepOf(things, change.turn);
   const { by } = kept(kit, change);
@@ -228,90 +265,111 @@ function pointed(thing: PlacedThing, [topX, topY, topZ]: Way): PlacedThing {
 }
 
 /** A thing of another size, within what its type and the core let a scale be. */
-const sized = (thing: PlacedThing, [x, y, z]: Sizing): PlacedThing => ({
+const grown = (thing: PlacedThing, [x, y, z]: Sizing): PlacedThing => ({
   ...thing,
   scaleX: resized(thing, thing.scaleX, x),
   scaleY: resized(thing, thing.scaleY, y),
   scaleZ: resized(thing, thing.scaleZ, z),
 });
 
-const isNoStart = ({ kind }: PlacedThing) => kind !== "startLocation";
-const isDoodad = ({ kind }: PlacedThing) => kind === "doodad" || kind === "destructable";
+/**
+ * Where a thing comes to stand that goes to a point, by its type and the way it faces then (`ThingEdits.Stood`): on the map, or no
+ * further off it than it was.
+ * @param was The thing before that.
+ */
+function stood(
+  edges: MapRect | null,
+  was: PlacedThing,
+  now: PlacedThing,
+  at: Point,
+  down: boolean,
+) {
+  const cells = cellsOf(now);
+  if (!edges) return snapped(at, cells, down);
+  const { left, bottom, right, top } = roomFor(edges, around([was]));
+  const within = (point: number, least: number, most: number) =>
+    Math.max(least, Math.min(point, most));
+  const [x, y] = snapped([within(at[0], left, right), within(at[1], bottom, top)], cells, down);
+  // The place on the grid nearest to the edge can be just over it.
+  const inside = (point: number, least: number, most: number) => {
+    if (point > most) return point - grid;
+    return point < least ? point + grid : point;
+  };
+  return [inside(x, left, right), inside(y, bottom, top)] as const;
+}
 
-/** Some of the things chosen as they are, the first when they are many, and as a change would have them. */
-function both(
-  kit: Pick<Kit, "chosen" | "view">,
-  change: Change,
-): Record<"now" | "after", PlacedThing[]> {
-  const { chosen, view } = kit;
+/**
+ * The things chosen as they are, and as a change would have them.
+ * @param most How many of them at the most, the first ones.
+ */
+function both(kit: Ground, change: Change, most = Infinity) {
+  const { coming, view } = kit;
   const to = kept(kit, change);
   if (isNone(to)) return { now: [], after: [] };
   const { by, turn, about, rise, size } = to;
-  // A player has one start location.
-  const going = change.copies ? chosen.things.filter(isNoStart) : chosen.things;
+  const going = goingOf(coming, change);
   if ((about && tilts(change)) || rise || size) {
-    const now = going.filter(isDoodad).slice(0, mostGhosts);
+    const now = going.filter(isDoodad).slice(0, most);
     const after = now.map((thing) => {
-      if (size) return sized(thing, size);
+      if (size) return grown(thing, size);
       return rise ? { ...thing, z: thing.z + rise } : tilted(thing, about ?? "up", turn);
     });
     return { now, after };
   }
-  const place = turned(chosen.things, turn);
-  const down = stepOf(chosen.things, turn) > 0;
-  const now = going.slice(0, mostGhosts);
+  const place = turned(going, turn);
+  const down = stepOf(going, turn) > 0;
+  const now = going.slice(0, most);
   const after = now.map((thing) => {
-    const at = place(thing);
+    const { x, y } = place(thing);
     const standing = turn === 0 ? thing : tilted(thing, "up", turn);
-    const [x, y] = snapped([at.x + by[0], at.y + by[1]], cellsOf(standing), down);
-    const over = thing.z - view.groundAt(thing.x, thing.y);
-    return { ...standing, x, y, z: view.groundAt(x, y) + over };
+    const at = stood(view.edges, thing, standing, [x + by[0], y + by[1]], down);
+    return stoodAt(view, standing, at, overOf(view, thing));
   });
   return { now, after };
 }
 
-/** The things chosen as a change would have them, each as high over the ground as now; the first of them when they are many. */
-export const ghostsOf = (kit: Pick<Kit, "chosen" | "view">, change: Change): PlacedThing[] =>
-  both(kit, change).after;
+/** The things chosen as a change would have them, each as high over what it stands on as now; the first of them when they are many. */
+export const ghostsOf = (kit: Ground, change: Change): PlacedThing[] =>
+  both(kit, change, mostGhosts).after;
 
 /** Whether the things chosen can be changed so: there is room for them, or they may stand in others. */
-export function fits(
-  kit: Pick<Kit, "chosen" | "room" | "tools" | "view">,
-  change: Change,
-): boolean {
+export function fits(kit: Ground & Pick<Kit, "room" | "tools">, change: Change): boolean {
   // What only rises or grows covers the ground it did.
   if (kit.tools.overlap || change.rise || change.size) return true;
   const { now, after } = both(kit, change);
-  return kit.room.lets(now, after, new Set(change.copies ? [] : kit.chosen.numbers));
+  return kit.room.lets(now, after, new Set(change.copies ? [] : kit.coming.numbers));
 }
 
-/** Puts copies of the things chosen some way from them, which are chosen then. Gives how many. */
+/** Puts copies of the things held some way from them, which are chosen then. Gives how many. */
 export async function duplicate(
-  { chosen, drawn, send, tools }: Pick<Kit, "chosen" | "drawn" | "send" | "tools">,
+  { drawn, send, tools }: Pick<Kit, "drawn" | "send" | "tools">,
+  held: Held,
   [x, y, z]: readonly [number, number, number],
 ): Promise<number> {
-  const numbers = chosen.things.filter(isNoStart).map(({ number }) => number);
+  const numbers = held.now.things.filter(isNoStart).map(({ number }) => number);
   if (numbers.length === 0) return 0;
   const copies = await send(() => messages.duplicate({ numbers, x, y, z, ...tools.overlaps }));
   if (!copies) return 0;
-  chosen.choose(copies);
+  held.become(copies);
   await drawn.caughtUp();
   return copies.length;
 }
 
-/** Changes the things chosen, as one edit. Ends once the view has it. */
-export async function make(
-  kit: Pick<Kit, "chosen" | "drawn" | "edit" | "send" | "tools" | "view">,
-  change: Change,
-) {
-  const { chosen, edit } = kit;
-  const to = kept(kit, change);
+/** Changes the things chosen, as one edit in its turn. Ends once the view has it. */
+export const make = (kit: Makes & Pick<Kit, "inTurn">, change: Change): Promise<void> =>
+  kit.inTurn((held) => makeNow(kit, held, change));
+
+async function makeNow(kit: Makes, held: Held, change: Change): Promise<void> {
+  const { edit, view } = kit;
+  // They may stand elsewhere than when the change was asked for.
+  const chosen = held.now;
+  const to = kept({ coming: chosen, view }, change);
   const { by, turn, about, rise, size } = to;
   const tilt = tilts(change);
   const numbers = tilt || rise || size ? chosen.doodads : chosen.numbers;
   if (numbers.length === 0 || isNone(to)) return;
   const { overlaps } = kit.tools;
-  if (change.copies) await duplicate(kit, [...by, rise ?? 0]);
+  if (change.copies) await duplicate(kit, held, [...by, rise ?? 0]);
   else if (size) {
     const [x, y, z] = size;
     await edit(() => messages.resize({ numbers, x, y, z }));

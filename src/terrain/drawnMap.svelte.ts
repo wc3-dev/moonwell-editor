@@ -108,6 +108,11 @@ export class DrawnMap {
     if (wanted) this.#asking ??= this.#catchUp();
   }
 
+  /** Whether something that is wanted is not drawn yet. */
+  get isBehind(): boolean {
+    return this.#asking !== null;
+  }
+
   /** Ends once the edits made so far are drawn, or could not be. */
   async caughtUp(): Promise<void> {
     // The page learns of an edit before its answer, and shows it with the next tick.
