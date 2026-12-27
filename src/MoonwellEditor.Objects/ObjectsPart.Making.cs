@@ -1,5 +1,6 @@
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
+using MoonwellEditor.Session;
 
 namespace MoonwellEditor.Objects;
 
@@ -63,7 +64,7 @@ public sealed partial class ObjectsPart
                     edit.Did(() => file.Remove(entry), () => file.Insert(index, entry));
                 }
             }
-        });
+        }, about: new EditedObject(kind, id));
     }
 
     /// <summary>
@@ -109,7 +110,7 @@ public sealed partial class ObjectsPart
                     entry.Set(mod.Field, mod.Level, mod.Pointer, Inline(mod.Value));
                 }
             }
-        });
+        }, about: new EditedObject(kind, id));
         return id;
     }
 

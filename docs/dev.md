@@ -122,6 +122,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   steps to that edit. So the triggers go on using a renamed region, and one undo takes back both.
 - `Forget` hears the same way of things that are gone (`OpenMap.Removed`), so that nothing is left that names one: a trigger's
   parameter holds nothing then, and a region has no sound.
+- `Before` and `After` hear of every edit of another part, and of which object when it is one of the object data. `After` adds its
+  steps to that edit. The terrain follows the types of what is placed so, as below.
 - `FileUses` gives every place in it that names a file by its path, and `FollowFiles` hears of the map's files that an edit moved, took
   out or replaced (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
@@ -253,6 +255,15 @@ the map at once. At its end it adds what follows from the change, the same for e
 pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
 players start and whether the map needs the expansion now. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
 
+The pathing has the textures of the doodads and the bridges in it, so it follows their types too. An edit of the objects or of the
+imported files that gives a placed one another texture works the cells out again under both, in the same edit (`TerrainPart.After`).
+It comes from the ground, the doodads, their types and the playable area: while the file of one of the last three cannot be read,
+all cells stay as they are (`TerrainState.PathingLacks`), the scene says so, and the map keeps its size.
+
+A map of another size keeps its coordinates. What stays rises and sinks with its ground, as a ramp that is cut through is none, and
+what lay beside the map already stays there. The doodads that belong to the cliffs (`TerrainState.SpecialDoodads`) are in a list of
+their own in the file, by columns and rows from the map's corner, so they get new ones. Nothing else edits them.
+
 A placed thing, a region or a camera keeps its number as long as the map is open. Ascending numbers are the order in the file.
 
 A region or camera that is renamed gets another name in the script, and so does a thing of another type, as its name has the
@@ -280,13 +291,26 @@ doodads right when the terrain is read, and the next save writes them, whatever 
 In a map from before World Editor 1.29 the neutral players have lower numbers. Only its file of units has those (`TerrainFiles`):
 the edits and the page know the ones of `PlayerRules`.
 
-A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. What needs all that
-such a file holds is refused too: the minimap's marks are made from the units, and a smaller map takes off what falls outside.
+A file that cannot be read, or that this map cannot be written, is never edited: `TerrainError.TerrainFile`. It still shows, if it
+can be read. One that War3Net would not write back as it was counts as one that cannot be written (`TerrainFiles.Lossy`), such as one
+with a name that is not UTF-8: that would be lost with the edit of another. It is looked at when the file is first edited. None of
+some 660 maps has one. A pathing file for a map of another size counts as one that cannot be read. What needs all that
+such a file holds is refused too: the minimap is made from the units, the doodads and the info, and a smaller map takes off what falls
+outside.
 So is what an older map's file has no room for, as a save would leave it out: a skin before 1.32, a camera's local angles before
 1.31, a doodad's tilt before 2.0.4, an item table or a random group in an info older than those. What is pasted there has its type's own skin.
 
 Until World Editor 3.0 the cameras' file does not say which of two layouts it has, so `CamerasFile` goes by the map's info. In the
 wrong one a camera can still be read, with the first letters of its name as angles.
+
+A protected map can have a mark in the place of its regions' number, or an info that ends before its tables, and War3Net writes both
+again so. The mark goes with the first region that is made. Tables are refused, as in a file without room for them.
+
+The minimap in the file goes with the ground, with what is placed on it, and with how both look: an edit of a placed type, of an
+imported model or picture or of the light makes it old too (`TerrainPart.MinimapIsOld`). The page then makes the picture before the
+save, and the save makes the marks. A picture knows what it was made of, so that an undo or a redo does not leave one of another
+ground. An optimised or protected map has its units in the script alone: one whose units' file lacks a player's start location keeps
+the marks that it has, and only what is placed since adds others (`KeptMarks`).
 
 A name is one line of text (`MarkEdits.NeedOneLine`): the script has some of them in comments, and War3Net writes no NUL. A region
 plays only a sound that the map has.

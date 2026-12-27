@@ -48,7 +48,7 @@ public sealed partial class ObjectsPart
                 // One before may have made the object's records, or taken them away.
                 Set(edit, target with { Found = _kinds[kind].Find(id) }, value, references);
             }
-        });
+        }, about: new EditedObject(kind, id));
     }
 
     /// <summary>
@@ -195,7 +195,7 @@ public sealed partial class ObjectsPart
         }
 
         // An entry that something else also shows is not changed under it. What an unreadable file shows is not known.
-        if (_unreadable || references.Any(each => each.Number == number && !ReferenceEquals(each.Mod, shown)) || IsNamedElsewhere(number))
+        if (_unreadable.Count > 0 || references.Any(each => each.Number == number && !ReferenceEquals(each.Mod, shown)) || IsNamedElsewhere(number))
         {
             return false;
         }

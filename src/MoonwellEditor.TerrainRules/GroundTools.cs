@@ -1,3 +1,4 @@
+using MoonwellEditor.MapScript;
 using War3Net.Build.Environment;
 
 namespace MoonwellEditor.TerrainRules;
@@ -22,6 +23,12 @@ public static class GroundTools
 
     // The most levels a tile's corners may differ.
     private const int Spread = 2;
+
+    // Level 2 is at height 0.
+    private const int GroundLevel = 2;
+
+    // How far off the water's height the land can lie that the water was made in, in levels.
+    private const float LandReach = 0.5f;
 
     // How often a painted corner gets each variation, by its number: World Editor's, from its WorldEditData.txt's
     // [TerrainCellRarity]. 16 and 17 are a sheet's two plain pieces.
@@ -96,6 +103,60 @@ public static class GroundTools
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// What a stroke that begins at a corner goes by, but for what the user chose. In water the tools go by the land around it, whatever
+    /// was made of the floor since. Where the ground was raised out of the water, or lifted by a cliff tool that left it, there is none.
+    /// </summary>
+    /// <param name="terrain">The terrain.</param>
+    /// <param name="grid">Its heights.</param>
+    /// <param name="index">The corner's number.</param>
+    public static StrokeStart StartAt(MapEnvironment terrain, TerrainGrid grid, int index)
+    {
+        var corner = terrain.TerrainTiles[index];
+        return grid.Water(index % grid.Columns, index / grid.Columns) == null
+            ? new StrokeStart(-1, corner.Height, corner.CliffLevel, 0)
+            : new StrokeStart(-1, corner.Height, LandAround(terrain, index), 0, Water: corner.WaterHeight);
+    }
+
+    // The cliff level of the land that the water at a corner was made in: that of the nearest corner on its shore as high as the tools
+    // take the land to be by the water, else of the one that comes closest to it, and by the water alone where there is no shore.
+    private static int LandAround(MapEnvironment terrain, int index)
+    {
+        var (columns, corners) = ((int)terrain.Width + 1, terrain.TerrainTiles);
+        var surface = corners[index].WaterHeight;
+        var (level, off) = (Math.Clamp((int)MathF.Round(surface) + GroundLevel, 0, HighestLevel), float.MaxValue);
+        var seen = new HashSet<int> { index };
+        var water = new Queue<int>(seen);
+        while (water.TryDequeue(out var wet))
+        {
+            foreach (var (column, row) in Within(terrain, wet % columns, wet / columns, 1))
+            {
+                var next = (row * columns) + column;
+                if (!seen.Add(next))
+                {
+                    continue;
+                }
+
+                var corner = corners[next];
+                if (corner.IsWater)
+                {
+                    water.Enqueue(next);
+                    continue;
+                }
+
+                var away = MathF.Abs(corner.Height + corner.CliffLevel - GroundLevel - surface);
+                if (away <= LandReach)
+                {
+                    return corner.CliffLevel;
+                }
+
+                (level, off) = away < off ? (corner.CliffLevel, away) : (level, off);
+            }
+        }
+
+        return level;
     }
 
     /// <summary>Uses a tool once at a point of the map, with what the stroke began on.</summary>

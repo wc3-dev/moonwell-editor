@@ -55,13 +55,14 @@ internal sealed class MadeMap : IDisposable
 
     public void Put(MapRegions regions) => Put(MapRegions.FileName, Bytes(writer => writer.Write(regions)));
 
-    /// <summary>Puts units and items, numbered from 1 in their order.</summary>
+    /// <summary>Puts units and items, numbered from 1 in their order. One without a skin has its own type's, as every file has it.</summary>
     public void Put(params UnitData[] units)
     {
         var file = new MapUnits(MapWidgetsFormatVersion.v8, MapWidgetsSubVersion.v11, true);
         foreach (var unit in units)
         {
             unit.CreationNumber = file.Units.Count + 1;
+            unit.SkinId = unit.SkinId == 0 ? unit.TypeId : unit.SkinId;
             file.Units.Add(unit);
         }
 

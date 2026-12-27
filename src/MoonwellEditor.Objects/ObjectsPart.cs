@@ -15,8 +15,8 @@ public sealed partial class ObjectsPart : IMapPart
     private readonly GameData _game;
     private readonly Dictionary<ObjectKind, KindFiles> _kinds = [];
 
-    // True when the map has an object file War3Net cannot read, so what it refers to is not known.
-    private readonly bool _unreadable;
+    // The object files that War3Net cannot read, so what is in them is not known.
+    private readonly List<(ObjectKind Kind, string File)> _unreadable = [];
 
     // The tables the map's game data option reads: the balance set its values come from (null for the base tables) and the
     // one that decides which standard objects exist. A melee map of The Frozen Throne, the one with those two different, has the
@@ -50,8 +50,8 @@ public sealed partial class ObjectsPart : IMapPart
         foreach (var kind in Enum.GetValues<ObjectKind>())
         {
             var ofKind = new List<string>();
-            var main = ReadFile(kind, false, ofKind, read, ref _unreadable);
-            var skin = ReadFile(kind, true, ofKind, read, ref _unreadable);
+            var main = ReadFile(kind, false, ofKind, read);
+            var skin = ReadFile(kind, true, ofKind, read);
             problems.AddRange(ofKind);
             _kinds[kind] = new KindFiles(kind, main, skin, ofKind.Count == 0 ? null : string.Join(" ", ofKind));
         }
@@ -69,6 +69,9 @@ public sealed partial class ObjectsPart : IMapPart
     /// read only.
     /// </summary>
     public IReadOnlyList<string> Problems { get; }
+
+    /// <summary>The names of a kind's files that cannot be read: what the map has changed in its objects is not known then.</summary>
+    public IEnumerable<string> Unreadable(ObjectKind kind) => _unreadable.Where(each => each.Kind == kind).Select(each => each.File);
 
     /// <summary>
     /// How many objects differ from the map as it was opened or last saved: a custom object that is new, deleted or has other
@@ -242,8 +245,7 @@ public sealed partial class ObjectsPart : IMapPart
         ObjectKind kind,
         bool skin,
         List<string> problems,
-        Func<ObjectKind, byte[], string, ObjectFile> read,
-        ref bool unreadable)
+        Func<ObjectKind, byte[], string, ObjectFile> read)
     {
         var name = KindFiles.NameOf(kind, skin);
         ObjectFile? file = null;
@@ -257,7 +259,10 @@ public sealed partial class ObjectsPart : IMapPart
             {
                 problems.Add(e.Message);
                 file = e.Parsed;
-                unreadable |= file == null;
+                if (file == null)
+                {
+                    _unreadable.Add((kind, name));
+                }
             }
         }
 

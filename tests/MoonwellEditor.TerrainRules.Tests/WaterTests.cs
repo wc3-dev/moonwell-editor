@@ -1,4 +1,6 @@
+using System.Text;
 using Moonwell.GameData;
+using MoonwellEditor.Files;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
@@ -71,6 +73,20 @@ public sealed class WaterTests
         Assert.Equal(classic.Frames, reforged.Frames);
     }
 
+    [Theory]
+    [InlineData(GraphicsMode.Sd)]
+    [InlineData(GraphicsMode.Hd)]
+    [InlineData(GraphicsMode.De)]
+    public void A_table_that_the_map_has_does_not_count(GraphicsMode mode)
+    {
+        const string table = "ID;PWXL;N;E\nB;X3;Y2\nC;X1;Y1;K\"waterID\"\nC;X2;Y1;K\"Dmax_R\"\nC;X3;Y1;K\"end\"\n"
+            + "C;X1;Y2;K\"LSha\"\nC;X2;Y2;K7\nC;X3;Y2;K0\nE\n";
+        var terrain = Of(Tileset.LordaeronSummer);
+        var files = new GameAssets(() => new OwnTable(Encoding.ASCII.GetBytes(table)));
+
+        Assert.Equal(Water.Of(terrain, null, new GameAssets(() => null), mode).DeepMax, Water.Of(terrain, null, files, mode).DeepMax);
+    }
+
     [Fact]
     public void The_maps_info_has_its_tint_and_its_settings_for_HD()
     {
@@ -118,5 +134,11 @@ public sealed class WaterTests
         public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => game.List(folder, extension, mode);
 
         public IReadOnlyList<MetaRow>? Table(string path) => game.Table(path);
+    }
+
+    // A map with a table of water among its imports.
+    private sealed class OwnTable(byte[] table) : IMapImports
+    {
+        public byte[]? ReadImport(string path) => path.Replace('/', '\\') == @"TerrainArt\Water.slk" ? table : null;
     }
 }

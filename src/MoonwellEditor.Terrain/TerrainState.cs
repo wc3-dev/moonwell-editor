@@ -63,19 +63,18 @@ internal sealed class TerrainState
         Things = new Numbered<WidgetData>((files.Doodads?.Doodads ?? []).Concat<WidgetData>(files.Units?.Units ?? []));
         Regions = new Numbered<Region>(files.Regions?.Regions ?? []);
         Cameras = new Numbered<Camera>(files.Cameras?.Cameras ?? []);
+        SpecialDoodads = files.Doodads?.SpecialDoodads ?? [];
         if (files.Terrain is { } terrain)
         {
-            // A pathing file of another size is not this terrain's: it is left as it is.
-            var fits = files.Pathing is { } pathing && pathing.Width == terrain.Width * Pathing.CellsAcross
-                && pathing.Height == terrain.Height * Pathing.CellsAcross && pathing.Cells.Count == pathing.Width * pathing.Height;
-            Ground = new Ground(terrain, fits ? [.. files.Pathing!.Cells.Select(cell => (byte)cell)] : null, files.Shadows);
+            Ground = new Ground(terrain, files.Pathing is { } pathing ? [.. pathing.Cells.Select(cell => (byte)cell)] : null, files.Shadows);
         }
 
         Minimap = files.Bytes.GetValueOrDefault(TerrainFiles.MinimapName) is { } picture
             && files.Bytes.GetValueOrDefault(MapPreviewIcons.FileName) is { } marks
                 ? new MinimapFiles(picture, marks)
                 : null;
-        Mended = readOnly(MapDoodads.FileName) == null && Properties.Mend(this);
+        Mended = Properties.Mend(this, () => readOnly(MapDoodads.FileName) == null);
+        MinimapKept = KeptMarks.Of(this, files);
     }
 
     /// <summary>
@@ -99,6 +98,15 @@ internal sealed class TerrainState
     /// <summary>The placed things, those of the doodad file first.</summary>
     public Numbered<WidgetData> Things { get; }
 
+    /// <summary>
+    /// The doodads that belong to the cliffs, such as an entrance to a cave. The file has them in a list of its own, each on a corner by
+    /// its column and row. The view does not show them, and only another size of the map changes them.
+    /// </summary>
+    public IReadOnlyList<SpecialDoodadData> SpecialDoodads { get; set; }
+
+    /// <summary>The minimap's marks that stay as they are, for a map whose file has not all its units; null for any other.</summary>
+    public KeptMarks? MinimapKept { get; }
+
     /// <summary>The regions.</summary>
     public Numbered<Region> Regions { get; }
 
@@ -120,11 +128,27 @@ internal sealed class TerrainState
     /// <summary>Where the water is on a terrain, by its tileset.</summary>
     public MapWater WaterOf(MapEnvironment terrain) => Water.On(terrain, _game);
 
-    /// <summary>The ground, for what cannot be done without one.</summary>
-    /// <exception cref="RefusedException"><see cref="TerrainError.NoTerrain"/>.</exception>
+    /// <summary>
+    /// The files that the pathing is worked out from and that cannot be read: what stands on the map, what those things block, and how
+    /// much of the map is played on. While there is one, the pathing stays as it is.
+    /// </summary>
+    public IReadOnlyList<string> PathingLacks =>
+    [
+        .. new[] { MapDoodads.FileName, MapInfo.FileName }.Where(name => !IsRead(name)),
+        .. _objects.Unreadable(ObjectKind.Doodad), .. _objects.Unreadable(ObjectKind.Destructable),
+    ];
+
+    /// <summary>The ground, for what cannot be done without one. What changes it asks for its file too.</summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="TerrainError.TerrainFile"/>: it cannot be read; <see cref="TerrainError.NoTerrain"/>: there is none.
+    /// </exception>
     public Ground NeedGround()
     {
-        NeedFile(MapEnvironment.FileName);
+        if (Ground == null)
+        {
+            NeedRead(MapEnvironment.FileName);
+        }
+
         return Ground ?? throw new RefusedException(TerrainError.NoTerrain, Texts.Get("terrain.none"));
     }
 
@@ -144,6 +168,19 @@ internal sealed class TerrainState
     public void NeedFile(string name)
     {
         if (_readOnly(name) is { } why)
+        {
+            throw new RefusedException(TerrainError.TerrainFile, why);
+        }
+    }
+
+    /// <summary>Whether a file could be read, or is not there.</summary>
+    public bool IsRead(string name) => !_files.Unreadable.ContainsKey(name);
+
+    /// <summary>Refuses what needs all that a file holds when that could not be read.</summary>
+    /// <exception cref="RefusedException"><see cref="TerrainError.TerrainFile"/>.</exception>
+    public void NeedRead(string name)
+    {
+        if (_files.Unreadable.TryGetValue(name, out var why))
         {
             throw new RefusedException(TerrainError.TerrainFile, why);
         }
@@ -206,6 +243,9 @@ internal sealed class TerrainState
         return looks;
     }
 
+    /// <summary>The standard type that a type of units is made from; the type itself for any other.</summary>
+    public string BaseOf(string unit) => _objects.BaseOf(ObjectKind.Unit, unit);
+
     /// <summary>A placed thing.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.NoThing"/>.</exception>
     public WidgetData Need(int thing) => Things.Find(thing)
@@ -252,6 +292,9 @@ internal sealed class TerrainState
         CliffsChanged();
     }
 
+    /// <summary>Forgets what the types of things look like, for an edit that is being made has changed the objects or their files.</summary>
+    public void TypesChanged() => _looks.Clear();
+
     /// <summary>Forgets the heights, for corners were changed.</summary>
     public void HeightsChanged() => _grid = null;
 
@@ -284,6 +327,7 @@ internal sealed class TerrainState
         Put(Things, step.Things);
         Put(Regions, step.Regions);
         Put(Cameras, step.Cameras);
+        SpecialDoodads = step.SpecialDoodads is { } special ? TerrainStep.Pick(special, after) : SpecialDoodads;
         Info = step.Info is { } info ? TerrainStep.Pick(info, after) : Info;
         Minimap = step.Minimap is { } minimap ? TerrainStep.Pick(minimap, after) : Minimap;
         if (step.Corners.Count > 0 || step.Info != null)

@@ -304,4 +304,177 @@ public sealed class StrokesTests(ITestOutputHelper output)
         broken.Put(MapEnvironment.FileName, [1, 2, 3]);
         Assert.Equal(TerrainError.TerrainFile, Assert.Throws<RefusedException>(() => broken.Terrain.Strokes.Go(stroke)).Code);
     }
+
+    [Fact]
+    public void Cliff_up_goes_up_each_time_where_the_water_is_left()
+    {
+        using var made = Land();
+
+        Click(made, 1, GroundTool.ShallowWater, 5);
+        Click(made, 2, GroundTool.CliffUp, 2, keepWater: true);
+        Assert.Equal((3, null), (LevelAt(made), made.Terrain.State.Grid!.WaterAt(1280, 1280)));
+        Click(made, 3, GroundTool.CliffUp, 2, keepWater: true);
+
+        Assert.Equal(4, LevelAt(made));
+    }
+
+    [Theory]
+    [InlineData(GroundTool.CliffLevel, 1)]
+    [InlineData(GroundTool.CliffUp, 2)]
+    public void Ground_raised_out_of_the_water_is_land(GroundTool tool, int level)
+    {
+        using var made = Land();
+        Click(made, 1, GroundTool.ShallowWater, 5);
+        for (var stroke = 2; made.Terrain.State.Ground!.Terrain.At(10, 10).Height < 1.6f; stroke++)
+        {
+            Click(made, stroke, GroundTool.Raise, 3);
+        }
+
+        Assert.Null(made.Terrain.State.Grid!.WaterAt(1280, 1280));
+        Click(made, 100, tool, 2);
+
+        Assert.Equal(level, LevelAt(made));
+    }
+
+    [Theory]
+    [InlineData(GroundTool.CliffDown, 1)]
+    [InlineData(GroundTool.ShallowWater, 1)]
+    [InlineData(GroundTool.DeepWater, 0)]
+    [InlineData(GroundTool.CliffLevel, 2)]
+    [InlineData(GroundTool.CliffUp, 3)]
+    public void A_stroke_begun_in_a_lake_goes_by_the_level_of_the_land_however_deep_its_floor_is(GroundTool tool, int level)
+    {
+        using var made = Land();
+        Click(made, 1, GroundTool.ShallowWater, 5);
+        foreach (var stroke in Enumerable.Range(2, 5))
+        {
+            Click(made, stroke, GroundTool.Lower, 3);
+        }
+
+        Click(made, 7, tool, 3);
+
+        Assert.Equal(level, LevelAt(made));
+    }
+
+    [Fact]
+    public void Water_begun_in_a_lake_stands_as_high_as_the_lake()
+    {
+        using var made = Land();
+        Click(made, 1, GroundTool.ShallowWater, 6);
+        Click(made, 2, GroundTool.Raise, 4);
+        Click(made, 3, GroundTool.DeepWater, 3);
+
+        Assert.Equal(-89.6f, made.Terrain.State.Grid!.WaterAt(1280, 1280)!.Value, 2);
+    }
+
+    [Theory]
+    [InlineData("war3map.doo", 0xCA)] // under a rock, whose pathing is in the map's
+    [InlineData("war3map.w3i", 0xCE)] // outside the playable area
+    public void A_stroke_keeps_the_pathing_that_comes_from_a_file_that_cannot_be_read(string name, byte cell)
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0)
+        {
+            Width = 128, Height = 128, Cells = [.. Enumerable.Repeat((PathingType)cell, 128 * 128)],
+        });
+        made.Put(name, [1, 2, 3]);
+
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, [new MapPoint(2048, 2048)], new Brush(BrushShape.Circle, 3, 1)));
+
+        Assert.Equal(0, made.Terrain.State.Ground!.Cells!.Count(now => now != cell));
+    }
+
+    [Fact]
+    public void The_bend_of_a_ramp_follows_an_edit_two_corners_away()
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        var ground = Grids.Flat(17, 17);
+        ground.CliffTypes.Add(CliffType.L_Dirt);
+        made.Put(ground);
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0) { Width = 64, Height = 64, Cells = [.. new PathingType[64 * 64]] });
+        var state = made.Terrain.State;
+        Go(1, GroundTool.ShallowWater, 5, 8, 8); // a lake from corner 4, 4 to 12, 12
+        Go(2, GroundTool.Ramp, 1, 3.6f, 3.6f); // down into its corner
+        state.PathingWith([]).All().CopyTo(state.Ground!.Cells!, 0); // the pathing of the whole map
+        var (x, y) = (4 * 128f, 3.5f * 128f);
+        var number = made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Unit, "hfoo", 0, [new PlaceSpot(x, y, Variation: 0)], true)))[0];
+
+        Go(3, GroundTool.DeepWater, 1, 4, 6); // or CliffUp
+
+        Assert.Equal((state.Grid!.GroundAt(x, y), 0), (state.Things.Find(number)!.Position.Z, Wrong()));
+
+        int Wrong() => state.PathingWith([]).All().Zip(state.Ground!.Cells!).Count(cell => cell.First != cell.Second);
+
+        void Go(long stroke, GroundTool with, int size, float across, float up) => made.Terrain.Strokes.Go(new StrokeArgs(
+            stroke, with, [new MapPoint(across * 128f, up * 128f)], new Brush(BrushShape.Square, size, 0)));
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(35)]
+    public void Pathing_and_things_follow_the_ground_whatever_is_done_to_its_cliffs(int seed)
+    {
+        const int Across = 20;
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        var ground = Grids.Flat(Across + 1, Across + 1);
+        ground.CliffTypes.Add(CliffType.L_Dirt);
+        made.Put(ground);
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0)
+        {
+            Width = Across * 4, Height = Across * 4, Cells = [.. Enumerable.Repeat(PathingType.Water, Across * Across * 16)],
+        });
+        var state = made.Terrain.State;
+        var spots = Enumerable.Range(0, Across * 2 * Across * 2)
+            .Select(at => new PlaceSpot(((at % (Across * 2)) + 0.5f) * 64f, ((at / (Across * 2)) + 0.5f) * 64f, Variation: 0)).ToList();
+        made.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, "hfoo", 0, spots, true)));
+        GroundTool[] tools = [GroundTool.CliffUp, GroundTool.CliffDown, GroundTool.Ramp, GroundTool.Ramp, GroundTool.ShallowWater, GroundTool.DeepWater];
+        var random = new Random(seed);
+        for (var stroke = 1; stroke <= 150; stroke++)
+        {
+            var (tool, size) = (tools[random.Next(tools.Length)], random.Next(1, 4));
+            var at = new MapPoint(random.Next(2, Across - 1) * 128f, random.Next(2, Across - 1) * 128f);
+            made.Terrain.Strokes.Go(new StrokeArgs(stroke, tool, [at], new Brush(BrushShape.Square, size, 0)));
+
+            Assert.Equal(state.PathingWith([]).All(), state.Ground!.Cells!);
+            Assert.All(state.Things.All.Values, thing =>
+                Assert.Equal(state.Grid!.GroundAt(thing.Position.X, thing.Position.Y), thing.Position.Z, 0.5f));
+        }
+    }
+
+    // Under a doodad of the map's own type, which nobody can tell any more that it blocks.
+    [Fact]
+    public void A_stroke_keeps_the_pathing_while_the_doodads_own_types_cannot_be_read()
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(new MapPathingMap(MapPathingMapFormatVersion.v0)
+        {
+            Width = 128, Height = 128, Cells = [.. Enumerable.Repeat((PathingType)0xCA, 128 * 128)],
+        });
+        made.Put("war3map.w3d", [99, 0, 0, 0]);
+
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.Raise, [new MapPoint(2048, 2048)], new Brush(BrushShape.Circle, 3, 1)));
+
+        Assert.All(made.Terrain.State.Ground!.Cells!, cell => Assert.Equal(0xCA, cell));
+        Assert.Contains(made.Terrain.Drawn(GraphicsMode.Sd).Scene.Problems, problem => problem.Contains("war3map.w3d"));
+    }
+
+    // Flat land of 20 by 20 tiles.
+    private static MadeMap Land()
+    {
+        var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        var terrain = Grids.Flat(21, 21);
+        terrain.TerrainTypes.Add(TerrainType.L_Dirt);
+        terrain.CliffTypes.Add(CliffType.L_Dirt);
+        made.Put(terrain);
+        return made;
+    }
+
+    // Uses a tool once in the middle of it.
+    private static void Click(MadeMap made, long stroke, GroundTool tool, int size, bool keepWater = false) => made.Terrain.Strokes.Go(
+        new StrokeArgs(stroke, tool, [new MapPoint(1280, 1280)], new Brush(BrushShape.Circle, size, 1), KeepWater: keepWater));
+
+    private static int LevelAt(MadeMap made) => made.Terrain.State.Ground!.Terrain.At(10, 10).CliffLevel;
 }

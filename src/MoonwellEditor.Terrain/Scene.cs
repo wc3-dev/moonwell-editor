@@ -1,6 +1,7 @@
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Info;
+using War3Net.Build.Widget;
 
 namespace MoonwellEditor.Terrain;
 
@@ -124,17 +125,34 @@ public sealed record Scene(
     // The shadows cast on some corners by what stands on them or near them.
     private static IReadOnlyList<CastShadow> CastOn(TerrainState state, TileRect corners)
     {
-        var near = corners.Wider(BakedShadows.Furthest);
-        var things = new PlacedThings(state.LooksIn(GraphicsMode.Sd), state.Grid, state.Ground?.Cells);
+        var looks = state.LooksIn(GraphicsMode.Sd);
+        var things = Placed();
+        var reaches = new Dictionary<(bool Doodad, int Type, int Skin), int?>();
         foreach (var (number, thing) in state.Things.All)
         {
-            var (column, row) = state.Ground!.TileAt(thing.Position.X, thing.Position.Y);
-            if (near.Holds(column, row))
+            var type = (thing is DoodadData, thing.TypeId, thing.SkinId);
+            if (!reaches.TryGetValue(type, out var reach))
+            {
+                // A dead one casts none, but another of its type can.
+                var one = Placed();
+                one.Of(number, thing);
+                reach = one.Cast is [var cast] ? BakedShadows.ReachOf(cast, looks) : null;
+                if (reach != null || thing is not DoodadData { Life: 0 })
+                {
+                    reaches[type] = reach;
+                }
+            }
+
+            // What the game puts on its grid can stand on the tile beside the one that the file has it on.
+            if (reach is { } tiles && state.Ground!.TileAt(thing.Position.X, thing.Position.Y) is var (column, row)
+                && corners.Wider(tiles + 1).Holds(column, row))
             {
                 things.Of(number, thing);
             }
         }
 
         return things.Cast;
+
+        PlacedThings Placed() => new(looks, state.Grid, state.Ground?.Cells);
     }
 }

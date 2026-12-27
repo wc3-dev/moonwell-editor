@@ -157,21 +157,23 @@ internal static class Properties
     /// that neither the map nor the game has can be a destructable, and stays as it is.
     /// </summary>
     /// <returns>Whether there were any.</returns>
-    public static bool Mend(TerrainState state)
+    public static bool Mend(TerrainState state, Func<bool> canWrite)
     {
-        var mended = false;
-        foreach (var doodad in state.Things.All.Values.OfType<DoodadData>().Where(each => ScriptMade.Is(each) && each.Drops()))
+        var wrong = state.Things.All.Values.OfType<DoodadData>()
+            .Where(each => ScriptMade.Is(each) && each.Drops() && state.Placing.IsDoodad(each)).ToList();
+        if (wrong.Count == 0 || !canWrite())
         {
-            if (state.Placing.IsDoodad(doodad))
-            {
-                doodad.MapItemTableId = -1;
-                doodad.ItemTableSets.Clear();
-                Mark(doodad);
-                mended = true;
-            }
+            return false;
         }
 
-        return mended;
+        foreach (var doodad in wrong)
+        {
+            doodad.MapItemTableId = -1;
+            doodad.ItemTableSets.Clear();
+            Mark(doodad);
+        }
+
+        return true;
     }
 
     private static void Set(TerrainEdit edit, DoodadData doodad, ThingValues values, int variations)

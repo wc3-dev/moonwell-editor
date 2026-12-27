@@ -15,9 +15,6 @@ internal sealed record CastShadow(float X, float Y, string Picture);
 /// </summary>
 internal static class BakedShadows
 {
-    /// <summary>How many tiles away what casts a shadow on a tile can stand: the game's largest picture is 64 across.</summary>
-    public const int Furthest = 9;
-
     /// <summary>
     /// The map's own shadows with the ones cast added. <paramref name="baked"/> is <c>war3map.shd</c>; without it, or with one of
     /// another size, nothing else is in shadow.
@@ -59,9 +56,15 @@ internal static class BakedShadows
         }
 
         var (column, row) = ground.TileAt(cast.X, cast.Y);
-        var reach = (Math.Max(picture.Width, picture.Height) / GroundRules.QuartersAcross) + 1;
+        var reach = ReachOf(picture);
         return new TileRect(column - reach, row - reach, column + 1 + reach, row + 1 + reach);
     }
+
+    /// <summary>How many tiles away from the one it stands on something casts a shadow; null when it has none.</summary>
+    public static int? ReachOf(CastShadow cast, TypeLooks looks) => looks.PictureAt(cast.Picture) is { } picture ? ReachOf(picture) : null;
+
+    // The red pixel can be at any edge.
+    private static int ReachOf(Rgba picture) => (Math.Max(picture.Width, picture.Height) / GroundRules.QuartersAcross) + 1;
 
     // The red pixel; the middle one without it.
     private static (int X, int Y) PlaceIn(Rgba picture)

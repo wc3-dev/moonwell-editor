@@ -64,18 +64,20 @@ public sealed class TileLayers
             ReadOnlySpan<byte> held = [Held(corners[0]), Held(corners[1]), Held(corners[2]), Held(corners[3])];
             for (var next = Above(held, -1); next is { } texture; next = Above(held, texture))
             {
-                layers.Add(layers.Count == 0 ? Whole(texture, variation) : new TileLayer(texture, PieceOf(held, texture)));
+                layers.Add(new TileLayer(texture, PieceOf(held, texture)));
             }
+
+            // Four textures and the blight are one more than a tile holds: one that only blight lies over goes.
+            if (blight != 0 && layers.Count == Most)
+            {
+                layers.RemoveAt(layers.FindIndex(layer => (layer.Piece & ~blight) == 0));
+            }
+
+            layers[0] = Whole(layers[0].Texture, variation);
         }
 
         if (blight != 0)
         {
-            // Four textures and the blight are one more than a tile holds: one that only blight lies over goes.
-            if (layers.Count == Most)
-            {
-                layers.RemoveAt(Math.Max(layers.FindIndex(1, layer => (layer.Piece & ~blight) == 0), 1));
-            }
-
             var texture = (byte)_textures.Blight;
             layers.Add(blight == 15 ? Whole(texture, variation) : new TileLayer(texture, (byte)blight));
         }

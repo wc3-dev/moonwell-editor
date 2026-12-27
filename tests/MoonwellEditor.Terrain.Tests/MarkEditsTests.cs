@@ -271,5 +271,48 @@ public sealed class MarkEditsTests
         Assert.False(map.Dirty);
     }
 
+    [Fact]
+    public void A_name_that_is_no_UTF8_stays_when_another_region_is_edited()
+    {
+        using var made = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        made.Put(Grids.Flat(33, 33));
+        made.Put(new MapRegions(MapRegionsFormatVersion.v5)
+        {
+            Regions =
+            {
+                new Region { Name = "S?dost", CreationNumber = 0, Right = 512, Top = 512, AmbientSound = "" },
+                new Region { Name = "Other", CreationNumber = 1, Right = 512, Top = 512, AmbientSound = "" },
+            },
+        });
+        var path = Path.Combine(made.Folder, MapRegions.FileName);
+        File.WriteAllBytes(path, [.. File.ReadAllBytes(path).Select(letter => letter == '?' ? (byte)0xFC : letter)]);
+
+        var refused = Assert.Throws<RefusedException>(() => made.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(2, Color: 0x00FF00))));
+        made.Terrain.Do(edit => MarkEdits.Set(edit, new SetCameraArgs(X: 100, Y: 200)));
+        made.Map.Save();
+
+        Assert.Equal(TerrainError.TerrainFile, refused.Code);
+        Assert.Contains("S\u00FCdost", Encoding.Latin1.GetString(File.ReadAllBytes(path)));
+    }
+
+    [Theory]
+    [InlineData(16, 48)]
+    [InlineData(48, 80)]
+    [InlineData(40, 170)]
+    public void A_region_off_the_grid_keeps_its_size_when_it_moves(float low, float high)
+    {
+        using var map = new MadeMap(TestGame.Export) { GameFiles = new NoGameFiles() };
+        map.Put(Grids.Flat(33, 33));
+        map.Put(new MapRegions(MapRegionsFormatVersion.v5)
+        {
+            Regions = { new Region { Name = "One", Left = low, Bottom = low, Right = high, Top = high, AmbientSound = "" } },
+        });
+
+        map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionsArgs([1], X: 64)));
+
+        var region = map.Terrain.State.Regions.Find(1)!;
+        Assert.Equal((low + 64, low, high + 64, high), (region.Left, region.Bottom, region.Right, region.Top));
+    }
+
     private static MadeMap Small() => new(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
 }

@@ -28,6 +28,9 @@ internal sealed class TerrainStep(int columns)
     /// <summary>The pathing's cells, by their numbers.</summary>
     public Dictionary<int, Swap<byte>> Cells { get; } = [];
 
+    /// <summary>The doodads that belong to the cliffs (<see cref="TerrainState.SpecialDoodads"/>).</summary>
+    public Swap<IReadOnlyList<SpecialDoodadData>>? SpecialDoodads { get; set; }
+
     /// <summary>The placed things, by their numbers; null where there is none.</summary>
     public Dictionary<int, Swap<WidgetData?>> Things { get; } = [];
 
@@ -38,7 +41,7 @@ internal sealed class TerrainStep(int columns)
     public Dictionary<int, Swap<Camera?>> Cameras { get; } = [];
 
     /// <summary>Whether it changes nothing.</summary>
-    public bool Empty => Ground == null && Info == null && Minimap == null
+    public bool Empty => Ground == null && Info == null && Minimap == null && SpecialDoodads == null
         && Corners.Count + Cells.Count + Things.Count + Regions.Count + Cameras.Count == 0;
 
     /// <summary>The rectangle its corners are in; null without any.</summary>
@@ -99,4 +102,8 @@ internal readonly record struct TileRect(int Left, int Bottom, int Right, int To
 /// <summary>The files of the minimap.</summary>
 /// <param name="Picture">Its picture, <c>war3mapMap.blp</c>.</param>
 /// <param name="Marks">Its marks, <c>war3map.mmp</c>.</param>
-internal sealed record MinimapFiles(byte[] Picture, byte[] Marks);
+internal sealed record MinimapFiles(byte[] Picture, byte[] Marks)
+{
+    /// <summary>What the picture was made of (<see cref="TerrainOutputs.ShownNow"/>); null for the one that the map was opened with.</summary>
+    public string? Of { get; init; }
+}

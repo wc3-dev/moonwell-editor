@@ -111,13 +111,20 @@ public sealed class OpenMap
     /// For what the user does as one edit but the page sends bit by bit, such as a brush's stroke: the same for each bit.
     /// They are undone together, unless something was done, undone or saved between them. Null for an edit of its own.
     /// </param>
-    public void Do(IMapPart part, Action<Edit> make, object? joins = null)
+    /// <param name="about">The object that it is about; null for any other edit.</param>
+    public void Do(IMapPart part, Action<Edit> make, object? joins = null, EditedObject? about = null)
     {
         var edit = new Edit(part, joins);
+        var others = Parts.Where(other => other != part).ToList();
         _editing = true;
         try
         {
+            others.ForEach(other => other.Before(part, about));
             make(edit);
+            if (!edit.Empty)
+            {
+                others.ForEach(other => other.After(edit, part, about));
+            }
         }
         catch
         {
