@@ -70,7 +70,7 @@ public static class AiFile
         public AiData Read()
         {
             Expect(Version);
-            var ai = new AiData { Name = String(), Race = (AiRace)Int(), Options = (AiOptions)Int() };
+            var ai = new AiData { Name = String(), Race = Named<AiRace>(), Options = (AiOptions)Int() };
             Expect(RoleCount);
             ai = ai with { GoldWorker = Code(), LumberWorker = Code(), Hall = Code(), Mine = Code() };
 
@@ -82,8 +82,8 @@ public static class AiFile
                 Heroes = List(AiData.HeroCount, Code),
                 Chances = List(AiData.OrderCount, Int),
                 Skills = List(AiData.HeroCount * AiData.HeroCount, () => List(AiData.SkillCount, Code)),
-                Builds = List(Count(), () => Entry(BuildEntry, () => new AiBuild((AiBuildKind)Int(), Code(), Int(), When()))),
-                Harvests = List(Count(), () => Entry(HarvestEntry, () => new AiHarvest((AiResource)Int(), Int(), Int(), When()))),
+                Builds = List(Count(), () => Entry(BuildEntry, () => new AiBuild(Named<AiBuildKind>(), Code(), Int(), When()))),
+                Harvests = List(Count(), () => Entry(HarvestEntry, () => new AiHarvest(Named<AiResource>(), Int(), Int(), When()))),
                 Targets = List(Count(), () => Entry(TargetEntry, Target)),
                 RepeatedWaves = Int(),
                 MinimumForces = Int(),
@@ -98,7 +98,7 @@ public static class AiFile
 
         private AiTarget Target()
         {
-            var kind = (AiTargetKind)Int();
+            var kind = Named<AiTargetKind>();
             var (from, to, flyers) = kind == AiTargetKind.CreepCamp ? (Int(), Int(), Flag()) : default;
             return new AiTarget(kind, When(), from, to, flyers);
         }
@@ -130,6 +130,11 @@ public static class AiFile
         }
 
         private int Int() => reader.ReadInt32();
+
+        // The page gets it by its name, so one without would keep all from being shown.
+        private T Named<T>()
+            where T : struct, Enum =>
+            Int() is var number && Enum.IsDefined(typeof(T), number) ? (T)(object)number : throw Unexpected(number);
 
         private bool Flag() => Int() switch
         {

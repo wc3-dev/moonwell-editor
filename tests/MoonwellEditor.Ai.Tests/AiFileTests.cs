@@ -71,6 +71,25 @@ public sealed class AiFileTests
         static void Refused(byte[] bytes) => Assert.Throws<InvalidDataException>(() => AiFile.Read(bytes, InstallAis.Catalog));
     }
 
+    [Theory]
+    [InlineData("race")]
+    [InlineData("build")]
+    [InlineData("resource")]
+    [InlineData("target")]
+    public void A_number_without_a_name_is_not_read(string which)
+    {
+        var ai = NewAi.Of(AiRace.Human, NoFunctions.Catalog);
+        var file = AiFile.Write(which switch
+        {
+            "race" => ai with { Race = (AiRace)5 },
+            "build" => ai with { Builds = [ai.Builds[0] with { Kind = (AiBuildKind)9 }] },
+            "resource" => ai with { Harvests = [ai.Harvests[0] with { Resource = (AiResource)9 }] },
+            _ => ai with { Targets = [ai.Targets[0] with { Kind = (AiTargetKind)99 }] },
+        });
+
+        Assert.Throws<InvalidDataException>(() => AiFile.Read(file, NoFunctions.Catalog));
+    }
+
     private static byte[] Bytes(string name) => File.ReadAllBytes(Fixtures.PathOf($"we-ai/{name}.wai"));
 
     private static AiData Read(string name) => AiFile.Read(Bytes(name), InstallAis.Catalog);
