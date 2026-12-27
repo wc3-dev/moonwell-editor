@@ -67,8 +67,13 @@ describe("the model that stands for an object", () => {
     expect(pathOf("dfil", "Brazier.mdx", "dvar", "1")).toBe("Brazier.mdx");
   });
 
+  it("is the one without a number where the mode has none for the first variation", () => {
+    const rock = unitOf([model("dfil", "Rock.mdx"), fieldOf({ id: "dvar", value: "3" })]);
+    expect(modelOf(rock)).toEqual({ path: "Rock0.mdx", instead: "Rock.mdx", texture: "" });
+  });
+
   it("has a destructable's own texture", () => {
     const tree = [model("bfil", "Tree.mdl"), fieldOf({ id: "btxf", value: "Bark.blp" })];
-    expect(modelOf(unitOf(tree))).toEqual({ path: "Tree.mdl", texture: "Bark.blp" });
+    expect(modelOf(unitOf(tree))).toEqual({ path: "Tree.mdl", instead: "", texture: "Bark.blp" });
   });
 });

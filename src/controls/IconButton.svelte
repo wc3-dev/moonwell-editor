@@ -13,7 +13,10 @@ type Props = {
   size?: number;
   /** The button itself, such as a panel's anchor. */
   element?: HTMLButtonElement | undefined;
-} & Pick<HTMLButtonAttributes, "title" | "class" | "disabled" | "tabindex" | "onclick">;
+} & Pick<
+  HTMLButtonAttributes,
+  "title" | "class" | "disabled" | "tabindex" | "onclick" | "onmousedown"
+>;
 
 let {
   name,

@@ -123,6 +123,22 @@ describe("a model's preview", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("shows the other model where the mode has none at the path, and says when it has neither", async () => {
+    render(ModelPreview, { path: "Rock0.mdx", instead: "Rock.mdx", size: 240 });
+    await tick();
+    await tell({ status: "notFound" });
+    expect(View.last.shown.map(({ path }) => path)).toEqual(["Rock0.mdx", "Rock.mdx"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(View.last.canvas.getAttribute("aria-label")).toContain("Rock.mdx");
+    await tell({ status: "notFound" });
+    expect(screen.getByRole("alert").textContent?.trim()).toBe("No model at that path");
+    expect(View.last.shown).toHaveLength(2);
+    // Another mode may have the first.
+    settings.graphicsMode = "sd";
+    await tick();
+    expect(View.last.shown.at(-1)).toMatchObject({ path: "Rock0.mdx", mode: "sd" });
+  });
+
   it("can be turned and put down again once the user has moved it", async () => {
     show();
     await tell({});
