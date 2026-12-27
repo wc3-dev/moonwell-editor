@@ -64,6 +64,15 @@ describe("what it lists", () => {
     expect(codes("zzz")).toEqual([]);
   });
 
+  it("is the values of the object whose id is typed, also when that ends in digits", () => {
+    const source = (id: string, name: string): Source => ({ ...claws, ids: [id], name, levels: 3 });
+    const sources = [source("A000", "Blizzard"), source("A001", "Storm of A001")];
+    const listed = (asked: string) => suggest(sources, asked, 1).map(({ code }) => code);
+    expect(listed("A001")).toEqual(["<A001,DataA1>"]);
+    expect(listed("a0002%")).toEqual(["<A000,DataA2,%>"]);
+    expect(listed("A00")).toHaveLength(2);
+  });
+
   it("is a unit's values without a level", () => {
     const footman: Source = {
       ids: ["hfoo"],

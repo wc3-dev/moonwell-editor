@@ -78,6 +78,10 @@ const inSight = (chosen: boolean) => (row: HTMLElement) => {
         trapFocus={false}
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => event.preventDefault()}
+        onmousedown={(event) => {
+          // The text keeps the focus, also when the scroll bar is pressed: without it the list closes.
+          event.preventDefault();
+        }}
         data-popup
         class="z-40 max-h-[280px] w-[380px] overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none"
       >
@@ -100,7 +104,7 @@ const inSight = (chosen: boolean) => (row: HTMLElement) => {
               {@attach inSight(at === chosen)}
             >
               <span class="min-w-0 flex-1 truncate">
-                {#if owner}<span class="text-muted">{owner}: </span>{/if}{name}
+                {#if owner}<span class="text-muted">{`${owner}: `}</span>{/if}{name}
               </span>
               <span class="shrink-0 font-mono text-mono text-faint">{code}</span>
               {#if shown !== undefined}

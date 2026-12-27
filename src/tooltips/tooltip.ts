@@ -135,6 +135,12 @@ export function iconOf(object: ObjectView, level: number): string {
   return (own ?? object.fields.find((field) => field.asset === "icon"))?.value ?? "";
 }
 
+/**
+ * Whether the game shows a buff's long text only up to its first comma: a custom buff's, be it the buff's own or its base's (game
+ * facts, 2026-10-29). Its own buffs it shows whole; whether it does once the map changes one was not measured.
+ */
+export const isCut = ({ kind, baseId }: ObjectView): boolean => kind === "buff" && baseId !== null;
+
 /** The lines of a box as the game shows them. */
 export type ShownBox = { title: Piece[][]; text: Piece[][] };
 
@@ -147,10 +153,11 @@ export function shownBox(object: ObjectView, box: Box, level: number): ShownBox 
   const written = box.title?.value ?? "";
   // The game puts the level it can be learnt to in the place of %d.
   const title = box.name === "learn" ? written.replaceAll("%d", String(level)) : written;
+  const text = box.text?.value ?? "";
   const key = box.hotkey && title ? ` (|cffffcc00${box.hotkey}|r)` : "";
   return {
     title: filledLines(title + key, source),
-    text: filledLines(box.text?.value ?? "", source),
+    text: filledLines(isCut(object) ? (text.split(",")[0] ?? "") : text, source),
   };
 }
 

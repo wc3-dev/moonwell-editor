@@ -11,7 +11,7 @@ export type Piece =
 
 const codes = /\|c([0-9a-f]{8})|\|r|\|n|\r\n?|\n|\|\||<[^,<>]+,[^,<>]+(?:,[%.])?>/gi;
 
-/** The pieces of a text. In one of a single line, such as a title, a line break is a space. */
+/** The pieces of a text. For a place of a single line, such as a title that it is pasted into, a line break is a space. */
 export function piecesOf(markup: string, oneLine = false): Piece[] {
   const pieces: Piece[] = [];
   let color: string | null = null;

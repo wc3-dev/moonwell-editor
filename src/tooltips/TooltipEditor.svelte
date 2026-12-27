@@ -20,7 +20,7 @@ import RichText from "./RichText.svelte";
 import { abilitiesOf, sourceOf } from "./source.ts";
 import { suggest } from "./suggestions.ts";
 import type { TextEditor } from "./textEditor.svelte.ts";
-import { type Box, boxesOf, costsOf, iconOf } from "./tooltip.ts";
+import { type Box, boxesOf, costsOf, iconOf, isCut } from "./tooltip.ts";
 
 type Props = {
   object: ObjectView;
@@ -86,16 +86,13 @@ const named = $derived(hovered ?? entered);
 
 const boxNames = { off: t("tooltipEditor.off"), learn: t("tooltipEditor.learn") };
 
-/**
- * A buff's long text with a comma: the game shows a custom buff's only up to it, be it the buff's own or its base's (game
- * facts, 2026-10-29). Its own buffs it shows whole; whether it does once the map changes one was not measured.
- */
+/** A buff's long text with a comma at which the game cuts it, or may do so: that of one of its own buffs that the map changes. */
 const cut = $derived(
   isBuff
     ? object.fields.filter((field) => {
         const text = drafts.textOf(field);
-        const changed = object.baseId !== null || text !== field.base;
-        return field.id === "fube" && text.includes(",") && changed;
+        const canBeCut = isCut(object) || text !== field.base;
+        return field.id === "fube" && text.includes(",") && canBeCut;
       })
     : [],
 );
