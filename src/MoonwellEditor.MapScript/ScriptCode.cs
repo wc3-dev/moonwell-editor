@@ -5,9 +5,12 @@ namespace MoonwellEditor.MapScript;
 /// <summary>What of a script's text is code.</summary>
 public static partial class ScriptCode
 {
-    /// <summary>Lines of a script, in Lua or else in JASS, without their comments and strings.</summary>
+    /// <summary>
+    /// Lines of a script, in Lua or else in JASS, without their comments and strings. It has as many lines: one that goes on over
+    /// several leaves their ends.
+    /// </summary>
     public static string Of(IEnumerable<string> lines, bool lua) =>
-        (lua ? LuaText() : JassText()).Replace(string.Join('\n', lines), " ");
+        (lua ? LuaText() : JassText()).Replace(string.Join('\n', lines), left => " " + new string('\n', left.ValueSpan.Count('\n')));
 
     // A string can have a line's end in it. What has a string's quote in it, but is none, is an object's id: 'A"00'.
     [GeneratedRegex("""//[^\n]*|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\n]*'""", RegexOptions.Singleline)]

@@ -132,7 +132,8 @@ internal sealed partial class TriggerScript
     [GeneratedRegex(@"at line (\d+)")]
     private static partial Regex AtLine();
 
-    private static string NameOf(VariableDefinition variable) => "udg_" + variable.Name;
+    /// <summary>A variable's name in the script.</summary>
+    public static string NameOf(VariableDefinition variable) => "udg_" + variable.Name;
 
     /// <summary>Whether the script has a trigger's functions: not those of one that is off.</summary>
     public static bool IsWritten(TriggerDefinition trigger) => trigger is { IsEnabled: true, IsComment: false };

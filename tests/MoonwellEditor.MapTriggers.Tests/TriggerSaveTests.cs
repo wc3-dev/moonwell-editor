@@ -165,9 +165,10 @@ public sealed class TriggerSaveTests
 
         var report = map.Map.Save();
 
-        Assert.Equal(["war3map.w3u", "war3map.wtg", "war3map.wct"], report.Written);
+        Assert.Equal(["war3map.w3u", "war3map.wtg", "war3map.wct", Layout, Imports], report.Written);
         Assert.StartsWith(Texts.Get("script.failed", ("reason", "")), report.Note);
         Assert.Equal(script, map.Script);
+        Assert.StartsWith(Texts.Get("script.failed", ("reason", "")), map.Save());
         Assert.False(map.Map.State().Dirty);
         Assert.Equal(MapLanguage.Jass, map.Triggers.Tree.Language);
     }
@@ -527,8 +528,150 @@ public sealed class TriggerSaveTests
         IReadOnlyList<Choice> Regions() => map.Triggers.Document.Choices(trigger, "0/p0", map.Triggers.Names).Variables;
     }
 
+    // As a map that was released so that nobody can read its triggers. The first save gives it trigger files.
+    [Theory]
+    [InlineData("function Mine()\nend", "Mine", false)]
+    [InlineData("function Mine()\nend", "Mine", true)]
+    [InlineData("do\nlocal function Mine() end\nend", "do, local function Mine() end", false)]
+    [InlineData("do\nlocal function Mine() end\nend", "do, local function Mine() end", true)]
+    public void A_map_without_trigger_files_keeps_its_own_code_too(string code, string named, bool opensAgain)
+    {
+        using var map = EditedMap.Small(triggers: false);
+        map.Rewrite(script => script.ReplaceLineEndings("\n").Replace(
+            "function InitCustomPlayerSlots()", $"{code}\n\nfunction InitCustomPlayerSlots()", StringComparison.Ordinal));
+        var before = map.Script;
+        for (var i = 0; i < 2; i++)
+        {
+            map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+
+            Assert.Equal(WouldLose(named), map.Save());
+            Assert.Equal(before, map.Script);
+            if (opensAgain)
+            {
+                map.Reopen();
+            }
+        }
+    }
+
+    [Fact]
+    public void A_map_without_trigger_files_keeps_its_variables_too()
+    {
+        using var map = EditedMap.Small(triggers: false);
+        map.Rewrite(script => "udg_Kills = 0\r\n" + script);
+
+        map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+
+        Assert.Equal(WouldLose("udg_Kills"), map.Save());
+        Assert.Contains("udg_Kills = 0", map.Script);
+    }
+
+    // Beside the user's own, which are known.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_function_put_into_the_script_by_hand_stays_until_the_triggers_have_it(bool opensAgain)
+    {
+        using var map = EditedMap.Small();
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function Known()\nend"));
+        map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        Assert.Equal("", map.Save());
+        map.Rewrite(script => script.ReplaceLineEndings("\n").Replace(
+            "function InitCustomTriggers()", "function Mine()\nend\n\nfunction InitCustomTriggers()", StringComparison.Ordinal));
+
+        AddTrigger(map);
+        Assert.Equal(WouldLose("Mine"), map.Save());
+        Assert.Contains("function Mine()", map.Script);
+        if (opensAgain)
+        {
+            map.Reopen();
+        }
+
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function Known()\nend\n\nfunction Mine()\nend"));
+
+        Assert.Equal("", map.Save());
+        Assert.Equal(1, Regex.Count(map.Script, @"function Mine\(\)"));
+        Assert.Contains("gg_trg_Untitled_Trigger_002", map.Script);
+    }
+
+    // The game would not start the map.
+    [InstallTheory]
+    [InlineData("udg_Target", "udg_Point")]
+    [InlineData("udg_Target", "gg_unit_hfoo_9999")]
+    [InlineData("udg_Target", "gg_trg_Gone")]
+    public void Own_jass_that_names_what_the_map_does_not_have_stays_out(string there, string gone)
+    {
+        using var map = EditedMap.Of(WarChasers);
+        map.Triggers.Edit(edits => edits.AddVariable(new VariableInput("Target", "location", false, 0, ""), 0));
+        var code = map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Script, 0));
+        Use(there);
+        Assert.Equal("", map.Save());
+        var script = map.Script;
+
+        Use(gone);
+        Assert.Equal(Texts.Get("script.triggersKept", ("reason", Texts.Get("script.notDeclared", ("name", gone)))), map.Save());
+        Assert.Equal(script, map.Script);
+        Use(there);
+
+        Assert.Equal("", map.Save());
+
+        void Use(string name) => map.Triggers.Edit(edits => edits.SetCode(
+            code,
+            "function Mine takes unit udg_Parameter returns nothing\n// udg_Comment\nlocal unit udg_Local = udg_Parameter\n"
+            + $"call BJDebugMsg(\"udg_Text\")\ncall DoNothing()\nif {name} == null then\nendif\nendfunction"));
+    }
+
+    [Fact]
+    public void Own_lua_that_makes_a_name_itself_is_not_told_of()
+    {
+        using var map = EditedMap.Small();
+
+        map.Triggers.Edit(edits => edits.SetHeader(null, """
+            udg_Own, udg_Other = 1, 2
+            function Mine(udg_First, udg_Second) return udg_First + udg_Second end
+            local udg_Local
+            for udg_Key, udg_Value in pairs(Mine.udg_Field) do print(udg_Key, udg_Value, udg_Own, udg_Other, udg_Local, "udg_Text") end -- udg_Comment
+            """));
+        Assert.Equal("", map.Save());
+        map.Triggers.Edit(edits => edits.SetHeader(null, "print(udg_Gone == nil, gg_rct_Gone)"));
+
+        var note = Texts.Get("script.namesMissing", ("names", "gg_rct_Gone, udg_Gone"));
+        Assert.Equal(note, map.Save());
+
+        // Some code goes by that: it is told once.
+        map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        Assert.Equal("", map.Save());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Own_code_that_names_a_variable_that_is_gone_is_told(bool delete)
+    {
+        using var map = EditedMap.Small(functions: _ => "[TriggerTypes]\ninteger=0,1,1,Integer\n"u8.ToArray());
+        var variable = map.Triggers.Edit(edits => edits.AddVariable(new VariableInput("Kills", "integer", false, 1, ""), 0));
+        map.Triggers.Edit(edits => edits.SetCode(edits.Add(TriggerItemKind.Script, 0), "function Mine()\nprint(udg_Kills)\nend"));
+        Assert.Equal("", map.Save());
+
+        map.Triggers.Edit(edits =>
+        {
+            if (delete)
+            {
+                edits.Delete(variable);
+            }
+            else
+            {
+                edits.Rename(variable, "Deaths");
+            }
+        });
+
+        Assert.Contains("udg_Kills", map.Save());
+    }
+
     // The World Editor of today puts spaces in some blank lines of JASS.
     private static string Unspaced(string script) => Regex.Replace(script, " +\n", "\n");
+
+    private static string WouldLose(string names) =>
+        Texts.Get("script.triggersKept", ("reason", Texts.Get("script.codeLost", ("names", names))));
 
     private static int AddTrigger(EditedMap map) => map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
 

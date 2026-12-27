@@ -223,7 +223,7 @@ public sealed class OpenMap
     public CopyFiles Copy()
     {
         _files.RefuseChanged();
-        var save = ToSave();
+        var save = ToSave(copies: true);
         return new CopyFiles([.. save.Changes.Select(change => (change.Name, change.Bytes))], NoteOf(save.Notes));
     }
 
@@ -237,7 +237,7 @@ public sealed class OpenMap
     public string SaveAs(MapPlace place)
     {
         _files.RefuseChanged();
-        var save = ToSave(packs: !Store.IsArchive && !place.Folder);
+        var save = ToSave(copies: true, packs: !Store.IsArchive && !place.Folder);
         var writes = Outside.Writes;
         string note;
         try
@@ -266,7 +266,7 @@ public sealed class OpenMap
     /// The files that a save would write now, for a map that is only opened to make another one of it. Nothing is written, and
     /// its edits stay unsaved.
     /// </summary>
-    public IReadOnlyList<(string Name, byte[]? Bytes)> Edited() => [.. ToSave().Changes.Select(change => (change.Name, change.Bytes))];
+    public IReadOnlyList<(string Name, byte[]? Bytes)> Edited() => [.. ToSave(copies: true).Changes.Select(change => (change.Name, change.Bytes))];
 
     /// <summary>
     /// Where the map stands. It has unsaved edits when edits were made since it was opened or last saved and they left
@@ -283,9 +283,9 @@ public sealed class OpenMap
     private static string NoteOf(IEnumerable<string> notes) =>
         string.Join('\n', notes.Where(note => note.Length > 0).Select(note => note.ReplaceLineEndings(" ")));
 
-    private SaveFiles ToSave(bool packs = false)
+    private SaveFiles ToSave(bool copies = false, bool packs = false)
     {
-        var save = new SaveFiles(_files) { Packs = packs };
+        var save = new SaveFiles(_files) { Copies = copies, Packs = packs };
         foreach (var part in Parts)
         {
             part.Write(save);

@@ -15,7 +15,7 @@ internal sealed partial class SoundLengths
     private readonly HashSet<string> _changed;
 
     private SoundLengths(IEnumerable<string> changed) =>
-        _changed = changed.Where(SoundFile.IsNamedSo).Select(GameSounds.PlainOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _changed = changed.Select(GameSounds.PlainOf).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Those of no script.</summary>
     public static SoundLengths None { get; } = new([]);
@@ -55,7 +55,7 @@ internal sealed partial class SoundLengths
             : null;
     }
 
-    [GeneratedRegex(@"^\s*(?:set )?(?<name>gg_snd_\w+) = CreateSound\(\s*""(?<path>(?:[^""\\]|\\.)*)""")]
+    [GeneratedRegex(@"^\s*(?:set )?(?<name>gg_snd_\w+)\s*=\s*CreateSound\(\s*""(?<path>(?:[^""\\]|\\.)*)""")]
     private static partial Regex Made();
 
     [GeneratedRegex(@"^\s*(?:call )?SetSoundDuration\(\s*(?<name>gg_snd_\w+),\s*(?<length>\d+)\s*\)")]

@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace MoonwellEditor.MapScript;
 
 /// <summary>The triggers' code in it, and putting other code in its place.</summary>
@@ -15,14 +17,20 @@ internal sealed partial class Script
     /// when the script is not laid out as World Editor's. On a Lua map with no functions that make things nothing tells the
     /// ranges apart: the first is then empty, and the second has both.
     /// </summary>
-    public (LineRange Items, LineRange Triggers)? TriggerPlaces() => Lua ? LuaTriggerPlaces() : JassTriggerPlaces();
+    public (LineRange Items, LineRange Triggers)? TriggerPlaces() => _unclear ? null : Lua ? LuaTriggerPlaces() : JassTriggerPlaces();
 
     /// <summary>
     /// Puts the triggers' code in the place of what the script has of it. False, with the script half changed, when it is not
-    /// laid out as World Editor's.
+    /// laid out as World Editor's, or would keep something that JassHelper made of the triggers it had.
     /// </summary>
     public bool PutTriggers(TriggerCode code)
     {
+        var functions = Functions();
+        if (!Lua && !PutBackCalls())
+        {
+            return false;
+        }
+
         // From the last place to the first, so that one found stays right.
         var variables = code.Variables.Count + code.Watched.Count > 0;
         if (!HasGlobals || TriggerPlaces() is not var (items, triggers)
@@ -47,7 +55,7 @@ internal sealed partial class Script
 
         if (!Lua)
         {
-            PutNatives(code.Natives);
+            PutNatives(code);
         }
 
         PutVariables("gg_trg_", code.TriggerVariables);
@@ -58,6 +66,123 @@ internal sealed partial class Script
         else
         {
             PutJassUserVariables(code.Variables);
+        }
+
+        // A line of main can call what was among the triggers, such as a library's function.
+        return !functions.Except(Functions()).Intersect(Words(CodeAfterStart())).Any();
+    }
+
+    /// <summary>
+    /// What stands where the triggers' code goes and is not of the triggers that the script has, as what was put there by hand: names of
+    /// functions and variables, and lines of Lua outside functions. Code that goes there would take it away, unless it has the same itself.
+    /// </summary>
+    /// <param name="code">The code, with what is known of the triggers that the script has.</param>
+    public IReadOnlyList<string> LostTo(TriggerCode code)
+    {
+        if (code.Known is not { } known || TriggerPlaces() is not var (items, triggers))
+        {
+            return [];
+        }
+
+        // World Editor calls the functions of a trigger by its name. The editor before this one wrote no u behind one that ends in a _.
+        var names = (code.Before ?? new HashSet<string>()).Concat(Variables("gg_trg_").Select(at => NameIn(Lines[at])))
+            .Select(name => name["gg_trg_".Length..])
+            .SelectMany(name => name.EndsWith("_u", StringComparison.Ordinal) ? [name, name[..^1]] : new[] { name })
+            .ToHashSet(StringComparer.Ordinal);
+        List<string> typed =
+            [.. known.Texts.SelectMany(LineEnds.LinesOf), .. code.Header, .. code.Scripts.SelectMany(item => item.Lines), .. code.Functions];
+        var own = OwnFunction().Matches(ScriptCode.Of(typed, Lua)).Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var plain = typed.Select(Content.Plain).ToHashSet(StringComparer.Ordinal);
+        var variables = code.Variables.Concat(code.Watched).Select(line => UserVariable().Match(line).Value).Concat(known.Variables)
+            .ToHashSet(StringComparer.Ordinal);
+        var others = known.Whole
+            ? Variables("udg_").Select(at => UserVariable().Match(Lines[at]).Value).Where(name => !variables.Contains(name)).ToList()
+            : [];
+        foreach (var range in new[] { items, triggers })
+        {
+            var inCode = ScriptCode.Of(Lines.GetRange(range.From, range.To - range.From), Lua).Split('\n');
+            for (var i = range.From; i < range.To; i++)
+            {
+                if (FunctionIn(Lines[i]) is { } function)
+                {
+                    if (!own.Contains(function) && !IsMade(function))
+                    {
+                        others.Add(function);
+                    }
+
+                    i = Math.Max(EndOf(i), i);
+                }
+                else if (Lua && known.Whole && inCode[i - range.From].Trim().Length > 0 && !plain.Contains(Content.Plain(Lines[i])))
+                {
+                    others.Add(Lines[i].Trim());
+                }
+            }
+        }
+
+        return others;
+
+        bool IsMade(string function)
+        {
+            if (function is "InitCustomTriggers" or "RunInitializationTriggers")
+            {
+                return true;
+            }
+
+            if (function.StartsWith("InitTrig_", StringComparison.Ordinal))
+            {
+                return names.Contains(function["InitTrig_".Length..]);
+            }
+
+            // Trig_Start_Func001C: a trigger's name can have a _ in it.
+            const string Of = "Trig_";
+            return function.StartsWith(Of, StringComparison.Ordinal)
+                && Enumerable.Range(Of.Length, function.Length - Of.Length).Any(at => function[at] == '_' && names.Contains(function[Of.Length..at]));
+        }
+    }
+
+    [GeneratedRegex(@"\bfunction\s+([\w.:]+)")]
+    private static partial Regex OwnFunction();
+
+    [GeneratedRegex(@"(?<!\w)udg_\w+")]
+    private static partial Regex UserVariable();
+
+    // What JassHelper's optimizer wrote in the place of a call of a function with one line.
+    [GeneratedRegex(@"//\s*INLINED!!\s*$")]
+    private static partial Regex Inlined();
+
+    [GeneratedRegex(@"\w+")]
+    private static partial Regex Word();
+
+    private static HashSet<string> Words(string text) => Word().Matches(text).Select(match => match.Value).ToHashSet(StringComparer.Ordinal);
+
+    // The names of the functions it has.
+    private HashSet<string> Functions() => Lines.Select(FunctionIn).OfType<string>().ToHashSet(StringComparer.Ordinal);
+
+    // The lines of main after the call that every script has: World Editor starts the triggers there.
+    private LineRange? AfterStart() =>
+        Function("main") is { } main && CallIn(main, Always) is var always and >= 0 ? new LineRange(always + 1, main.To) : null;
+
+    private string CodeAfterStart() => AfterStart() is var (from, to) ? string.Join('\n', Lines.GetRange(from, to - from)) : "";
+
+    // Takes what JassHelper wrote in the place of World Editor's calls out of main, so that those can be put there again. False when the
+    // script has code before its first part: that is what JassHelper made of a library, and it is called from everywhere.
+    private bool PutBackCalls()
+    {
+        var first = Parts() is [var (_, part), ..] ? part.From : Lines.Count;
+        if (Enumerable.Range(GlobalsEnd, Math.Max(first - GlobalsEnd, 0)).Any(at => FunctionIn(Lines[at]) is { } name && name != "InitGlobals"))
+        {
+            return false;
+        }
+
+        if (AfterStart() is var (from, to))
+        {
+            for (var at = to - 1; at >= from; at--)
+            {
+                if (Inlined().IsMatch(Lines[at]))
+                {
+                    Lines.RemoveAt(at);
+                }
+            }
         }
 
         return true;
@@ -177,19 +302,20 @@ internal sealed partial class Script
         return true;
     }
 
-    // JASS has natives before its functions: what stands there is of the user's own code, as all of these are.
-    private void PutNatives(IReadOnlyList<string> written)
+    // JASS has natives before its functions. Those of the user's code are written again; one that only the script has stays.
+    private void PutNatives(TriggerCode code)
     {
+        var names = code.Natives.Concat(code.Known?.Texts.SelectMany(LineEnds.LinesOf) ?? []).Select(JassNatives.NameIn).ToHashSet(StringComparer.Ordinal);
         var from = GlobalsEnd + 1;
         for (var at = Lines.FindIndex(from, IsFunction) - 1; at >= from; at--)
         {
-            if (JassNatives.NameIn(Lines[at]) != null)
+            if (JassNatives.NameIn(Lines[at]) is { } name && names.Contains(name))
             {
                 Lines.RemoveAt(at);
             }
         }
 
-        Lines.InsertRange(from, written);
+        Lines.InsertRange(from, code.Natives);
     }
 
     // The user's variables come first in the globals.

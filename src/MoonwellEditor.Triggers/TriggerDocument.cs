@@ -213,12 +213,32 @@ public sealed class TriggerDocument
     public TriggerCode? Code(MapInfo info, out string? problem, KeptTriggers? before = null) =>
         Code(State, info, out problem) is not { } code ? null
         : before == null ? code
-        : code with { Before = before.Names, BeforeUnwritten = before.Code == null };
+        : code with
+        {
+            Before = before.Names,
+            BeforeUnwritten = before.Code == null,
+
+            // What a map without triggers puts in a script is known without having them.
+            Known = before.Own
+                ?? (before.Code == Code(TriggerFiles.New().State(), info, out _)?.Hash() ? Own([]) : Own([_opened, State]) with { Whole = false }),
+        };
 
     /// <summary>What is known of the triggers in a script that was made from these as they were at a time.</summary>
     /// <param name="state">What they were then.</param>
-    /// <param name="info">The map's own info.</param>
-    public KeptTriggers Kept(TriggerState state, MapInfo info) => new(state.ScriptNames, Code(state, info, out _)?.Hash());
+    /// <param name="info">The map's own info; null when it cannot be read.</param>
+    public KeptTriggers Kept(TriggerState state, MapInfo? info) =>
+        new(state.ScriptNames, info == null ? null : Code(state, info, out _)?.Hash()) { Own = Own([state]) };
+
+    // What the user wrote of some states, also in what is switched off.
+    private static KnownCode Own(IReadOnlyList<TriggerState> states) => new(
+        [
+            .. from state in states
+               from text in state.WithCode.Select(trigger => state.CodeOf(trigger.Id)).Prepend(ScriptText.Shown(state.HeaderCode))
+                   .Concat(state.Live.OfType<TriggerDefinition>().SelectMany(trigger => Functions.AllCode(trigger.Functions)))
+               where text.Length > 0
+               select text,
+        ],
+        states.SelectMany(state => state.Variables).Select(TriggerScript.NameOf).ToHashSet(StringComparer.Ordinal));
 
     private TriggerCode? Code(TriggerState state, MapInfo info, out string? problem)
     {
