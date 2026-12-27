@@ -2924,7 +2924,7 @@ export type ReloadArgs = {
 
 /** What `light.removePoint` takes. */
 export type RemoveLightPointArgs = {
-  /** Which of its points, by its place. The first one of the day stays. */
+  /** Which of its points, by its place. The one at midnight stays. */
   point: number;
   /** Which light. */
   kind: LightKind;

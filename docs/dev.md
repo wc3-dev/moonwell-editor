@@ -125,7 +125,7 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - `Before` and `After` hear of every edit of another part, and of which object when it is one of the object data. `After` adds its
   steps to that edit. The terrain follows the types of what is placed so, as below.
 - `FileUses` gives every place in it that names a file by its path, and `FollowFiles` hears of the map's files that an edit moved, took
-  out or replaced (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
+  out, replaced or added (`OpenMap.FilesChanged`). It adds its steps to that edit, as `Follow` does. "What uses a file" below says more.
 - `Write` puts its files into a save, and `Saved` hears that all is on disk.
 - `TakeOver` hears after a "Save as" which part of the map before it goes on from, for what the files do not tell.
 
@@ -143,9 +143,9 @@ open, so a page reads its part again when the version is another one than it has
    matters: objects, then strings, then the imported files, then terrain, then the lights, which put theirs in the same list of
    imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
    (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
-3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved is deleted
-   (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes first, as a folder on
-   disk cannot have the name of a file.
+3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved, or a new light's model that
+   was undone, is deleted (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes
+   first, as a folder on disk cannot have the name of a file.
 4. Back up: the replaced and deleted files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
 5. Write. A folder's files go one by one, each through a temporary file. An archive is written whole, checked, then put in
@@ -356,11 +356,24 @@ can have either of its own. `LightDay` works out a lamp's value at an hour as th
 `war3map.imp` lists those that are on. The script names them too (`SurroundingsPart`), so it is written again when `war3map.w3l` is.
 
 - **A light goes on from the one that lit the map**, so to turn it on changes nothing on the screen. One that is turned off keeps
-  its model, and `war3map.w3l` its path, as in World Editor: on again, it is what it was.
+  its model, and `war3map.w3l` its path, as in World Editor: on again, it is what it was. So the model of one that is off is saved too.
+  Only one that is the tileset's still leaves nothing behind.
 - **An edit changes only what it is about.** The models are Moonwell's `LightModel`, which gives a file back byte for byte, but
   for the values that were set. A point that is moved keeps the lines beside it straight where they were, and one that is made
-  leaves the line where it was, also in a curve (`Timelines`).
-- **The first point of a value stays at midnight,** or the value would have none until the first one after it.
+  leaves the line where it was, also in a curve (`Timelines`). For a curved way of the sun no keys do that exactly: the new one meets
+  the old way at the points and at two hours between each two, and is far less than a degree off elsewhere.
+- **A point at midnight stays there,** or the value would have none until the first one after it.
+- **World Editor can write the points of a value in another order** than that of their hours. `LightDay.TrackOf` has them in order for
+  all that shows, changes and lights by them, and the file gets them so with the first edit of the value. What the game makes of such
+  a line was not looked at.
+- **A model with a value that cannot be read is no light** (`LightDay.Read`): it is not imported, and a map that has one is lit in the
+  usual way, with a note.
+- **Until a save only `LightPart` has the changes to a model,** which is an imported file as well. It hands them out by `IMapPart.Now`,
+  so that Files exports and replaces the light as it is. It hears of every file at the path of a light (`FileChanges.IsAt`), also of a
+  new one, and holds each model that it saves: a save is refused once another program has changed it. The model of a new light that is
+  undone after a save goes with the next one.
+- **A map can have a file at the path of the tileset's light,** which counts in place of the game's. An import of one is another version
+  of `light` (`LightPart.After`).
 - **The page has numbers for people** (`LightNumbers`): red, green and blue, where the model has blue first, and for the direction
   the lamp's place in the sky seen from above, where the model has a turn.
 - A light is written as `.mdl` in the map, as World Editor does, and read from `.mdl` or `.mdx`. An `.mdx` has no place for a sky in
@@ -392,9 +405,9 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
 - **A step has only the paths it changed,** never all of them: a save can bring files that no step knows, such as a new light's.
 - **Another part brings its files in through `ImportsPart`:** `Put`, `Move` and `Remove` take the edit that is being made, so one undo
   takes back both. It does not touch the list itself.
-- **`ReadImport` gives a file as it is now,** saved or not, on any thread. `GameAssets` reads the map's files that way, so an icon
-  shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`. A picture of the map is found by a path with another
-  picture's extension too, as the game finds it.
+- **`ReadImport` gives a file as it is now,** saved or not, on any thread, but for the changes to a light's model. `GameAssets` reads
+  the map's files that way, so an icon shows as soon as it is imported. The sounds ask by `OpenMap.ReadImport`. A picture of the map
+  is found by a path with another picture's extension too, as the game finds it.
 - **A path is refused when the game or Windows could not have it** (`ImportPath`), and so is one of the map's own names. World Editor
   takes `war3map.w3i` without a word.
 - A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes

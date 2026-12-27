@@ -1,3 +1,4 @@
+using System.Numerics;
 using Moonwell.ModelFiles;
 using MoonwellEditor.TerrainRules;
 
@@ -6,7 +7,7 @@ namespace MoonwellEditor.Light;
 /// <summary>
 /// What the user does to the points of a value. A line that went straight from point to point still does afterwards, also in the older
 /// lights, whose keys have tangents: those make a straight line too, and World Editor bends it at each point it adds. A curve stays the
-/// same when a point is added to it.
+/// same when a point is added to it, and so does a curved way of the sun but for less than what can be seen.
 /// </summary>
 internal static class Timelines
 {
@@ -29,7 +30,7 @@ internal static class Timelines
         var time = TimeOf(model, hour);
         var all = LightDay.At(value, time) ?? usual;
         var track = LightDay.Changes(value)
-            ? value.Track!
+            ? LightDay.TrackOf(value)!
             : new LightTrack(LightInterpolation.Linear, null, [new LightKey(first, all), new LightKey(last, all)]);
         var keys = track.Keys.ToList();
         var at = keys.FindIndex(key => key.Time >= time);
@@ -64,7 +65,7 @@ internal static class Timelines
             return true;
         }
 
-        var track = value.Track!;
+        var track = LightDay.TrackOf(value)!;
         var keys = track.Keys.ToList();
         if (index < 0 || index >= keys.Count)
         {
@@ -93,7 +94,7 @@ internal static class Timelines
     /// <summary>Takes a point away. The last one that is left is the value all day.</summary>
     public static void Remove(LightModel model, LightValue value, int index)
     {
-        var track = value.Track!;
+        var track = LightDay.TrackOf(value)!;
         var keys = track.Keys.ToList();
         var (before, after) = Straight(track, keys, index);
         keys.RemoveAt(index);
@@ -125,7 +126,8 @@ internal static class Timelines
         }
     }
 
-    private static int TimeOf(LightModel model, float hour) =>
+    /// <summary>The time of a point at an hour: a model has whole ones.</summary>
+    public static int TimeOf(LightModel model, float hour) =>
         (int)MathF.Round(LightDay.TimeAt(model, Math.Clamp(hour, 0, LightRules.HoursInDay)));
 
     private static bool IsTurn(LightValue value) => value.Name == nameof(ModelLight.Rotation);
@@ -144,7 +146,7 @@ internal static class Timelines
 
         if (turn)
         {
-            keys.Insert(at, new LightKey(time, value, value, value));
+            SplitTurn(track, keys, at, new LightKey(time, value, value, value));
             return;
         }
 
@@ -181,6 +183,66 @@ internal static class Timelines
         keys[at - 1] = new LightKey(from.Time, from.Value, from.InTan, leaves);
         keys[at] = new LightKey(to.Time, to.Value, comes, to.OutTan);
         keys.Insert(at, new LightKey(time, value, inTo, outOf));
+    }
+
+    // The same for a way over the sky. The tangent at each end of a part is a turn that pulls the lamp off the shortest way.
+    private static void SplitTurn(LightTrack track, List<LightKey> keys, int at, LightKey point)
+    {
+        // Outside the keys the lamp stands still.
+        var isInside = at > 0 && at < keys.Count;
+        var (comes, leaves) = (point.Value, point.Value);
+        if (at > 0)
+        {
+            var from = keys[at - 1];
+            (var start, comes) = isInside ? Pulls(track, from, point) : (from.Value, point.Value);
+            keys[at - 1] = new LightKey(from.Time, from.Value, from.InTan, start);
+        }
+
+        if (at < keys.Count)
+        {
+            var to = keys[at];
+            (leaves, var end) = isInside ? Pulls(track, point, to) : (point.Value, to.Value);
+            keys[at] = new LightKey(to.Time, to.Value, end, to.OutTan);
+        }
+
+        keys.Insert(at, new LightKey(point.Time, point.Value, comes, leaves));
+    }
+
+    // The tangents with which the lamp goes from one key to another as it does by a track there. No pair makes quite the same way, so
+    // these have it meet that way at a third and at two thirds of it, which each step comes nearer to.
+    private static (float[] Leaves, float[] Comes) Pulls(LightTrack track, LightKey from, LightKey to)
+    {
+        const int Steps = 12;
+        var (leaves, comes) = (TurnOf(from.Value), Beside(TurnOf(to.Value), TurnOf(from.Value)));
+        for (var step = 0; step < Steps; step++)
+        {
+            var (first, second) = (Off(1 / 3f), Off(2 / 3f));
+            leaves = Quaternion.Normalize(leaves + (((first * 2) - second) * (9 / 4f)));
+            comes = Quaternion.Normalize(comes + (((second * 2) - first) * (9 / 4f)));
+        }
+
+        return (NumbersOf(leaves), NumbersOf(comes));
+
+        Quaternion Off(float part)
+        {
+            var time = from.Time + ((to.Time - from.Time) * part);
+            var made = new LightTrack(
+                track.Interpolation,
+                null,
+                [
+                    new LightKey(from.Time, from.Value, from.Value, NumbersOf(leaves)),
+                    new LightKey(to.Time, to.Value, NumbersOf(comes), to.Value),
+                ]);
+            var now = TurnOf(LightDay.At(made, time, turn: true));
+            return Beside(TurnOf(LightDay.At(track, time, turn: true)), now) - now;
+        }
+
+        static Quaternion TurnOf(float[] value) => Quaternion.Normalize(new Quaternion(value[0], value[1], value[2], value[3]));
+
+        static float[] NumbersOf(Quaternion turn) => [turn.X, turn.Y, turn.Z, turn.W];
+
+        // Two numbers make each turn: the one that is nearer to another.
+        static Quaternion Beside(Quaternion turn, Quaternion other) => Quaternion.Dot(turn, other) < 0 ? -turn : turn;
     }
 
     // Whether the line is straight before a point and after it.

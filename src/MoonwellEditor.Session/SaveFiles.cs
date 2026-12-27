@@ -74,7 +74,10 @@ public sealed class SaveFiles
     /// <summary>Puts a file into the save; one equal to the map's is not written.</summary>
     public void Put(string name, byte[] bytes) => Change(name, bytes);
 
-    /// <summary>Has the save take a file from the map: an imported one only, which the user took out or moved.</summary>
+    /// <summary>
+    /// Has the save take a file from the map: an imported one only, which the user took out or moved, or a light's model that an earlier
+    /// save brought and an undo took back.
+    /// </summary>
     public void Remove(string name) => Change(name, null);
 
     /// <summary>Reads files that the save is about to ask for, all at once: an archive is opened for each otherwise.</summary>

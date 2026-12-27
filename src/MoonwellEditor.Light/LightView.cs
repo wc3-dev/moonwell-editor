@@ -76,10 +76,11 @@ public sealed record LightTimeline(LightQuality Quality, IReadOnlyList<LightPoin
             return new LightTimeline(quality, [new LightPoint(0, At(0))], null);
         }
 
-        var straight = quality != LightQuality.Direction && Timelines.IsStraight(value.Track!);
+        var track = LightDay.TrackOf(value)!;
+        var straight = quality != LightQuality.Direction && Timelines.IsStraight(track);
         return new LightTimeline(
             quality,
-            [.. value.Track!.Keys.Select(key => new LightPoint(LightDay.HourAt(model, key.Time), LightNumbers.Shown(quality, key.Value)))],
+            [.. track.Keys.Select(key => new LightPoint(LightDay.HourAt(model, key.Time), LightNumbers.Shown(quality, key.Value)))],
             straight ? null : [.. Enumerable.Range(0, QuartersInDay + 1).Select(quarter => At(quarter * LightDay.Hours / QuartersInDay))]);
     }
 }
