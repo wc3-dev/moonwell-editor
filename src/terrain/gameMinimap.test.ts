@@ -3,7 +3,7 @@ import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { filesChanged } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
-import { anyGl } from "../mapView/gl/testing.ts";
+import { anyGl } from "../mapView/testing.ts";
 import { type Desk, openTerrain } from "./desk.svelte.testing.ts";
 
 vi.mock("../mapView/gl/program.ts", () => ({

@@ -5,7 +5,6 @@ import { answered, FakeCore, mapAt } from "../bridge/testing.ts";
 import { footman } from "../mapView/testing.ts";
 import { currentTheme } from "../settings/index.ts";
 import { themeFileText, useFolder } from "../settings/testing.ts";
-import { takeTheme } from "../settings/themes/themes.svelte.ts";
 import { TypePictures } from "./typePictures.svelte.ts";
 
 vi.mock("../mapView/index.ts", async (original) => ({
@@ -33,12 +32,15 @@ function open() {
 }
 
 it("a picture stands on the theme's colour as it is now", async () => {
-  useFolder({
-    settings: '{"appearance.theme": "mine"}',
-    themes: { mine: themeFileText("Mine", "#101010") },
-  });
+  /** The user's own theme, with this colour in its file. */
+  const wear = (base: string) =>
+    useFolder({
+      settings: '{"appearance.theme": "mine"}',
+      themes: { mine: themeFileText("Mine", base) },
+    });
+  wear("#101010");
   const picture = open();
   expect(await picture()).toBe("56 pixels on 11,11,11");
-  takeTheme("themes/mine.json", themeFileText("Mine", "#f0f0f0"));
+  wear("#f0f0f0");
   expect(await picture()).toBe("56 pixels on 168,168,168");
 });
