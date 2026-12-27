@@ -7,9 +7,9 @@ import type { GraphicsMode } from "../../bridge/index.ts";
 import { type Color, type Part, partsOf } from "./effectParts.ts";
 import { given, type ParsedEmitter } from "./emitters.ts";
 import type { ParsedTexture } from "./layers.ts";
-import type { ParsedModel, ParsedSequence } from "./mdx.ts";
+import type { ParsedModel } from "./mdx.ts";
 import type { ModelNode } from "./nodes.ts";
-import { changes, numberAt } from "./tracks.ts";
+import { changes, type Moment, numberAt } from "./tracks.ts";
 
 /** An effect as a model's file has it: a node with the effect's file, in which sequences it shows, and how much it gives. */
 export type ParsedEffect = ModelNode & {
@@ -45,17 +45,11 @@ export function showsIn(guide: string | undefined, sequence: string): boolean {
 }
 
 /**
- * Whether an effect gives off anything while a sequence plays: a rate its file has at 0 all through it lets nothing show, though
- * its visibility counts for nothing (seen in 3.0.1 on the human towers and the plague cauldron).
+ * Whether an effect gives off anything while a sequence plays that a moment is in, or is held there: a rate its file has at 0 all
+ * through it lets nothing show, though its visibility counts for nothing (seen in 3.0.1 on the human towers and the plague cauldron).
  */
-function givesAny(
-  { EmissionRate }: ParsedEffect,
-  interval: ArrayLike<number> | undefined,
-): boolean {
-  const [from = 0, to = 0] = Array.from(interval ?? []);
-  const moment = { from, to, at: from, held: false, globals: [], time: 0 };
-  return numberAt(EmissionRate, moment, 1) > 0 || changes(EmissionRate, moment);
-}
+const givesAny = ({ EmissionRate }: ParsedEffect, moment: Moment): boolean =>
+  numberAt(EmissionRate, moment, 1) > 0 || changes(EmissionRate, moment);
 
 /** The bits of an emitter's flags: unshaded, going where it goes, and lying flat. */
 const flags = { unshaded: 0x8000, follows: 0x80000, flat: 0x100000 };
@@ -75,15 +69,17 @@ function emitterOf(effect: ParsedEffect, part: Part, texture: number): ParsedEmi
   const colors = isColor(color) ? [color, color, color] : color;
   const pages = part.still ? 1 : grid[0] * grid[1];
   const half = Math.floor(pages / 2);
+  // A ray hangs from its upper end.
+  const rise = up + (tall ?? 0);
   return {
     ObjectId: effect.ObjectId,
     Flags: flags.unshaded | (part.follows ? flags.follows : 0) | (part.flat ? flags.flat : 0),
-    // A ray hangs from its upper end.
-    PivotPoint: [x, y, z + up + (tall ?? 0)],
+    PivotPoint: [x, y, part.along ? z + rise : z],
     TextureID: texture,
     effect: {
       team: part.team ?? false,
       upright: !part.along,
+      rise: part.along ? 0 : rise,
       over: part.over ?? 0,
       beneath: part.beneath ?? false,
     },
@@ -111,10 +107,13 @@ function emitterOf(effect: ParsedEffect, part: Part, texture: number): ParsedEmi
 /**
  * A model with the effects a sequence shows of it: those known as particle emitters of its own, with their pictures among its
  * textures, and as effects only those that are not known.
+ * @param sequence The sequence's name.
+ * @param moment The one it starts at, or is held at.
  */
 export function withEffects(
   model: ParsedModel,
-  sequence: Pick<ParsedSequence, "Name" | "Interval"> | undefined,
+  sequence: string,
+  moment: Moment,
   mode: GraphicsMode = "de",
 ): ParsedModel {
   const { ParticleEmitterPopcorns } = model;
@@ -128,8 +127,8 @@ export function withEffects(
   };
   const emitters: ParsedEmitter[] = [];
   const unknown = ParticleEmitterPopcorns.filter((effect) => {
-    if (!showsIn(effect.AnimVisibilityGuide, sequence?.Name ?? "")) return false;
-    if (!givesAny(effect, sequence?.Interval)) return false;
+    if (!showsIn(effect.AnimVisibilityGuide, sequence)) return false;
+    if (!givesAny(effect, moment)) return false;
     const name = /([^\\/]*?)(\.[a-z]+)?$/i.exec(effect.Path ?? "")?.[1] ?? "";
     const parts = partsOf(name.toLowerCase(), mode);
     for (const part of parts ?? []) emitters.push(emitterOf(effect, part, place(part.picture)));

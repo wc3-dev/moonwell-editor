@@ -1,7 +1,7 @@
 /** What changes the look of a model's parts while an animation plays, and where each part's look is among the model's. */
 import type { ModelLayer } from "./layers.ts";
 import type { ParsedModel } from "./mdx.ts";
-import { isTrack, type Moment, numberAt, valueAt, vectorAt } from "./tracks.ts";
+import { isTrack, type Moment, mostOf, numberAt, valueAt, vectorAt } from "./tracks.ts";
 
 /** What gives a part its look at a moment, some texels of four numbers, and what its file has it go by. */
 export type Look = { values?: unknown[]; at(moment: Moment): readonly number[] };
@@ -32,13 +32,16 @@ export class Looks {
 }
 
 /** The bit of a geoset animation's flags that says it has a colour. */
-const hasColor = 2;
+export const hasColor = 2;
 
 /** What gives a geoset its colour and alpha at a moment: red, green, blue and alpha. */
 export function lookOfGeoset(model: ParsedModel, index: number) {
   const own = model.GeosetAnims.filter((each) => each.GeosetId === index);
   return {
     values: own.flatMap(({ Alpha, Color, Flags }) => (Flags & hasColor ? [Alpha, Color] : [Alpha])),
+    /** At most how much of it is seen while the sequence plays that a moment is in. */
+    most: (moment: Moment): number =>
+      own.reduce((most, { Alpha }) => most * mostOf(Alpha, moment, 1), 1),
     at(moment: Moment): [number, number, number, number] {
       const look: [number, number, number, number] = [1, 1, 1, 1];
       for (const { Alpha, Color, Flags } of own) {

@@ -39,6 +39,8 @@ export type ModelState = {
 export type ModelHost = {
   /** Reads a file of the map or the game. */
   read: ReadFile;
+  /** Whether the user has a touchpad: it tells two fingers that spread as Ctrl with the wheel. */
+  touchpad?(): boolean;
   /** It stands another way. */
   changed(state: ModelState): void;
 };
@@ -68,7 +70,7 @@ type Loaded = { shown: ShownModel; file: ParsedModel; framing: Framing };
 
 /**
  * One model on a canvas of its own, drawn as the map view draws it. It plays the model's Stand and turns slowly, until the
- * user turns it with the mouse. The wheel zooms, and with Ctrl it lifts the model. Another size, animation or team colour does
+ * user turns it with the mouse. The wheel zooms, and with Ctrl it lifts the model, or zooms too on a touchpad. Another size, animation or team colour does
  * not load the model anew.
  */
 export class ModelView {
@@ -275,7 +277,10 @@ export class ModelView {
         event.preventDefault();
         const way = -notchesOf(event);
         const { zoom, lift } = this.#camera;
-        if (event.ctrlKey) {
+        if (event.ctrlKey && this.#host.touchpad?.()) {
+          // It grows as the fingers spread.
+          this.#camera.zoom = between(zoom * Math.exp(event.deltaY / 100), zooms.least, zooms.most);
+        } else if (event.ctrlKey) {
           this.#camera.lift = between(lift - way * lifts.step, -lifts.most, lifts.most);
         } else {
           this.#camera.zoom = between(zoom * zooms.step ** way, zooms.least, zooms.most);

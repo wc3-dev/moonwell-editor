@@ -87,10 +87,13 @@ export function valueAt(track: Track | null | undefined, moment: Moment): number
   const t = (at - start.Frame) / (end.Frame - start.Frame);
   if (start.Vector.length === 4) {
     const [a, b] = [quatOf(start.Vector), quatOf(end.Vector)];
-    const made =
-      line === lines.linear || !start.OutTan || !end.InTan
-        ? quat.slerp(quat.create(), a, b, t)
-        : quat.sqlerp(quat.create(), a, quatOf(start.OutTan), quatOf(end.InTan), b, t);
+    const made = quat.slerp(quat.create(), a, b, t);
+    // The tangents of turns are turns too. One of nothing, as World Editor gives a key it makes, counts for nothing.
+    const [leaves, comes] = [start.OutTan, end.InTan];
+    if (line !== lines.linear && (isSome(leaves) || isSome(comes))) {
+      const [from, to] = [isSome(leaves) ? quatOf(leaves) : a, isSome(comes) ? quatOf(comes) : b];
+      quat.slerp(made, made, quat.slerp(quat.create(), from, to, t), 2 * t * (1 - t));
+    }
     return Array.from(made);
   }
   const [a, b, c, d] = shares(line, t);
@@ -104,8 +107,14 @@ export function valueAt(track: Track | null | undefined, moment: Moment): number
   );
 }
 
-const quatOf = (v: ArrayLike<number>): quat =>
-  quat.fromValues(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 1);
+const isSome = (tangent: ArrayLike<number> | undefined): tangent is ArrayLike<number> =>
+  tangent !== undefined && Array.from(tangent).some((part) => part !== 0);
+
+// A turn as a file has it, brought to length 1; none for one of nothing.
+function quatOf(v: ArrayLike<number>): quat {
+  const turn = quat.fromValues(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0, v[3] ?? 1);
+  return quat.length(turn) > 0 ? quat.normalize(turn, turn) : quat.create();
+}
 
 /** Whether a value has keys. */
 export const isTrack = (value: unknown): value is Track =>
@@ -115,6 +124,23 @@ export const isTrack = (value: unknown): value is Track =>
 export function numberAt(value: unknown, moment: Moment, fallback: number): number {
   if (typeof value === "number") return value;
   return (isTrack(value) ? valueAt(value, moment)?.[0] : undefined) ?? fallback;
+}
+
+/** The same for a number that can only be one of its keys', such as a texture's: the one of the key before, whatever its kind. */
+export const stepAt = (value: unknown, moment: Moment, fallback: number): number =>
+  numberAt(isTrack(value) ? { ...value, LineType: lines.stepped } : value, moment, fallback);
+
+/** At most how much a number that may be keyed gets to while its sequence plays; `fallback` where the file gives none. */
+export function mostOf(value: unknown, moment: Moment, fallback: number): number {
+  if (!isTrack(value) || !changes(value, moment)) return numberAt(value, moment, fallback);
+  const { from, to } = placeOf(value, moment);
+  const keys = value.Keys.filter((key) => key.Frame >= from && key.Frame <= to);
+  // A curve stays among its keys and what bends it.
+  return Math.max(
+    ...keys.flatMap(({ Vector, InTan, OutTan }) =>
+      [Vector, InTan, OutTan].map((part) => part?.[0] ?? Number.NEGATIVE_INFINITY),
+    ),
+  );
 }
 
 /** A vector that may be keyed, at a moment; `fallback` where the file gives none. */
