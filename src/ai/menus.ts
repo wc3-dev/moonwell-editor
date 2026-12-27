@@ -6,7 +6,7 @@ import { raceNames, races } from "./texts.ts";
 
 /** A new AI of each race. */
 export function newMenu(editor: AiEditor): MenuItem[] {
-  return races.map((race) => ({ name: raceNames[race], run: () => editor.create(race) }));
+  return races.map((race) => ({ name: raceNames[race], run: () => editor.files.create(race) }));
 }
 
 export function aiMenu(editor: AiEditor, entry: AiEntryView): MenuItem[] {
@@ -18,20 +18,24 @@ export function aiMenu(editor: AiEditor, entry: AiEntryView): MenuItem[] {
         {
           name: t("ai.removeDo"),
           danger: true,
-          run: () => editor.removeFromMap(entry),
+          run: () => editor.files.removeFromMap(entry),
         },
       ]
-    : ["line", { name: t("ai.close"), run: () => editor.close(entry) }];
+    : ["line", { name: t("ai.close"), run: () => editor.files.close(entry) }];
   const add: MenuItem[] = entry.inMap
     ? []
     : [
-        { name: t("ai.add.map"), note: editor.keyOf("addAi"), run: () => editor.addToMap(entry) },
+        {
+          name: t("ai.add.map"),
+          note: editor.keyOf("addAi"),
+          run: () => editor.files.addToMap(entry),
+        },
         "line",
       ];
   return [
     ...add,
-    { name: t("ai.copy"), note: editor.keyOf("copyAi"), off, run: editor.copy },
-    { name: t("ai.export"), note: editor.keyOf("exportAi"), off, run: editor.exportScript },
+    { name: t("ai.copy"), note: editor.keyOf("copyAi"), off, run: editor.files.copy },
+    { name: t("ai.export"), note: editor.keyOf("exportAi"), off, run: editor.files.exportScript },
     ...more,
   ];
 }
@@ -57,8 +61,9 @@ export function groupMenu(editor: AiEditor, group: number): MenuItem[] {
 }
 
 export function linesMenu(editor: AiEditor): MenuItem[] {
-  const { place, line, lines, list } = editor;
-  const off = !place || lines.length === 0;
+  const { lines, list, place } = editor;
+  const line = lines.one;
+  const off = !place || lines.chosen.length === 0;
   const open: MenuItem[] =
     list === "groups"
       ? [
@@ -76,7 +81,7 @@ export function linesMenu(editor: AiEditor): MenuItem[] {
               name: t("ai.rename"),
               note: editor.keyOf("rename"),
               off: off || line === null,
-              run: () => editor.askName(),
+              run: () => editor.condition.askName(),
             },
             "line",
           ]
@@ -86,20 +91,20 @@ export function linesMenu(editor: AiEditor): MenuItem[] {
     {
       name: t("ai.moveUp"),
       note: editor.keyOf("lineUp"),
-      off: !editor.canMove(-1),
-      run: () => editor.moveBy(-1),
+      off: !lines.canMove(-1),
+      run: () => lines.moveBy(-1),
     },
     {
       name: t("ai.moveDown"),
       note: editor.keyOf("lineDown"),
-      off: !editor.canMove(1),
-      run: () => editor.moveBy(1),
+      off: !lines.canMove(1),
+      run: () => lines.moveBy(1),
     },
     {
       name: t("ai.duplicate"),
       note: editor.keyOf("duplicateLine"),
       off,
-      run: editor.duplicate,
+      run: lines.duplicate,
     },
     "line",
     {
@@ -107,7 +112,7 @@ export function linesMenu(editor: AiEditor): MenuItem[] {
       note: editor.keyOf("deleteObject"),
       danger: true,
       off,
-      run: () => editor.remove(),
+      run: () => lines.remove(),
     },
   ];
 }

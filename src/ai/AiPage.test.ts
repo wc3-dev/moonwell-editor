@@ -176,7 +176,7 @@ describe("the shelf", () => {
       ]),
     );
     await waitFor(() => expect(chosen()).toEqual([1]));
-    editor.select([]);
+    editor.lines.select([]);
     await fireEvent.click(button("Add Iron Forged Swords"));
     await waitFor(() =>
       expect(ais.asked("addBuild").at(-1)).toEqual({
@@ -436,14 +436,14 @@ describe("the AI itself", () => {
   it("is asked about before it leaves the map when something starts it", async () => {
     const { ais, editor, entry } = await showInMap();
     ais.starters = ["Melee Start"];
-    await editor.removeFromMap(entry);
+    await editor.files.removeFromMap(entry);
     await screen.findByText(/finds none afterwards: Melee Start/);
     expect(ais.asked("removeFromMap")).toEqual([]);
     await fireEvent.click(button("Remove from Map"));
     await waitFor(() => expect(ais.asked("removeFromMap")).toHaveLength(1));
 
     ais.starters = [];
-    await editor.removeFromMap(entry);
+    await editor.files.removeFromMap(entry);
     expect(ais.asked("removeFromMap")).toHaveLength(2);
   });
 
@@ -460,13 +460,13 @@ describe("the AI itself", () => {
     await screen.findByRole("treeitem", { name: "General" });
     ais.answers.close = ({ discard }: { discard: boolean }) =>
       discard ? answered() : refused("aiUnsaved");
-    await editor.close(file);
+    await editor.files.close(file);
     await fireEvent.click(await screen.findByRole("button", { name: "Close Without Saving" }));
     await waitFor(() =>
       expect(ais.asked("close")).toEqual([{ discard: false }, { discard: true }]),
     );
     ais.answers.close = () => refused("noAi", "It is gone.");
-    await editor.close(file);
+    await editor.files.close(file);
     expect(ais.said).toEqual([{ text: "It is gone.", warn: true }]);
   });
 });

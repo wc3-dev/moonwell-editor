@@ -23,7 +23,7 @@ const names = $derived(new Names(ai, editor.lists));
 const raceOptions = races.map((of) => ({ of, name: raceNames[of] }));
 
 const { script } = $derived(ai);
-const starters = $derived(editor.starters);
+const starters = $derived(editor.files.starters);
 
 function scriptText({ state, problem }: AiScriptView): string {
   if (state === "other") return t("ai.scriptOther");
@@ -49,7 +49,7 @@ const setRole = (role: AiRole, code: string) =>
       />
       <SelectRow label={t("ai.race")} options={raceOptions} value={ai.entry.race} onpick={askRace} />
       {#if script}
-        <TextRow label={t("ai.file")} value={ai.entry.id} onset={editor.setPath} />
+        <TextRow label={t("ai.file")} value={ai.entry.id} onset={editor.files.setPath} />
       {:else}
         <Row label={t("ai.file")}>
           <span class="font-mono text-mono text-muted wrap-anywhere">{ai.entry.id}</span>
@@ -67,7 +67,7 @@ const setRole = (role: AiRole, code: string) =>
               <p class="m-0 text-warning">{scriptText(script)}</p>
             {/if}
             {#if (script.state === "none" || script.state === "other") && !script.problem}
-              <TextButton onclick={editor.writeScript}>{t("ai.scriptMake")}</TextButton>
+              <TextButton onclick={editor.files.writeScript}>{t("ai.scriptMake")}</TextButton>
             {/if}
           </div>
         </Row>

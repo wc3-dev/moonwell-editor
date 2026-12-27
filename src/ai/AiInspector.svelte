@@ -7,7 +7,8 @@ import LineValues from "./LineValues.svelte";
 
 let { editor }: { editor: AiEditor } = $props();
 
-const { ai, entry, here, line, lines, list, names } = $derived(editor);
+const { ai, entry, here, list, names } = $derived(editor);
+const { chosen: lines, one: line } = $derived(editor.lines);
 </script>
 
 <aside

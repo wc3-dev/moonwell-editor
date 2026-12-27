@@ -2,7 +2,7 @@
 /** The contents of the AI editor: the AIs of the map and of files beside it, and under the one picked its parts. */
 import Bot from "@lucide/svelte/icons/bot";
 import type { AiEntryView } from "../bridge/index.ts";
-import { type Icon, renameBox, t } from "../controls/index.ts";
+import { type Icon, RenameInput, t } from "../controls/index.ts";
 import { type AiEditor, fileOf } from "./editor.svelte.ts";
 import { sectionIcons } from "./looks.ts";
 import { aiMenu, groupMenu } from "./menus.ts";
@@ -147,15 +147,12 @@ function reveal(row: HTMLElement): void {
       >
         {#if RowIcon}<span class="shrink-0 text-muted"><RowIcon size={15} /></span>{:else}<span class="w-[15px] shrink-0"></span>{/if}
         {#if renaming}
-          <input
-            class="min-w-0 flex-1 rounded-ui border border-accent bg-field px-1 py-0 text-normal outline-none"
+          <RenameInput
             value={row.name}
-            aria-label={t("ai.name")}
-            spellcheck="false"
-            {@attach renameBox(
-              (name) => editor.renamed(ai?.groups.findIndex(({ id }) => id === row.group) ?? -1, name),
-              () => tree,
-            )}
+            label={t("ai.name")}
+            onname={(name) =>
+              editor.renamed(ai?.groups.findIndex(({ id }) => id === row.group) ?? -1, name)}
+            next={() => tree}
           />
         {:else}
           <span class="min-w-0 flex-1 truncate">{row.name}</span>

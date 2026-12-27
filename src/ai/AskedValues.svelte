@@ -11,12 +11,13 @@ import { asksText } from "./rows.ts";
 
 let { editor, asks }: { editor: AiEditor; asks: FunctionView } = $props();
 
-const { parameter } = $derived(editor);
+const { condition } = $derived(editor);
+const { parameter } = $derived(condition);
 
 /** Goes back out of a parameter, and from the outermost to its word in the sentence. */
 async function leave(path: string): Promise<void> {
-  editor.leaveParameter();
-  if (editor.parameter) return;
+  condition.leaveParameter();
+  if (condition.parameter) return;
   await tick();
   document.querySelector<HTMLElement>(`[data-word="${path}"]`)?.focus({ preventScroll: true });
 }
@@ -30,14 +31,14 @@ async function leave(path: string): Promise<void> {
     <ParameterValues
       {...parameter}
       lists={editor.lists}
-      choices={editor.choicesOf(path)}
-      problem={editor.choicesProblem(path)}
-      onset={(way, value) => editor.setParameter(path, way, value)}
-      onopen={editor.openParameter}
+      choices={condition.choicesOf(path)}
+      problem={condition.choicesProblem(path)}
+      onset={(way, value) => condition.setParameter(path, way, value)}
+      onopen={condition.openParameter}
       onleave={() => void leave(path)}
-      box={editor.valueBox}
+      box={condition.valueBox}
     />
   {/key}
 {:else}
-  <p class="m-0 text-soft wrap-anywhere"><Words function={asks} onopen={editor.openParameter} /></p>
+  <p class="m-0 text-soft wrap-anywhere"><Words function={asks} onopen={condition.openParameter} /></p>
 {/if}

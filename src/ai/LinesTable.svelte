@@ -15,7 +15,8 @@ type Props = { editor: AiEditor; list: AiList; title: string };
 
 let { editor, list, title }: Props = $props();
 
-const { here, rows, lines, place } = $derived(editor);
+const { here, place } = $derived(editor);
+const { chosen: lines, rows } = $derived(editor.lines);
 const [first, ...others] = $derived(columns[list]);
 const grid = $derived(`40px ${columns[list].map(({ width }) => width).join(" ")}`);
 
@@ -28,7 +29,7 @@ const focus = () => box?.focus({ preventScroll: true });
 
 function click(event: MouseEvent, line: number): void {
   focus();
-  editor.pick(line, { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey });
+  editor.lines.pick(line, { shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey });
 }
 
 function openMenu(x: number, y: number): void {
@@ -38,7 +39,7 @@ function openMenu(x: number, y: number): void {
 function rightClick(event: MouseEvent, line: number): void {
   event.preventDefault();
   focus();
-  if (!lines.includes(line)) editor.pick(line);
+  if (!lines.includes(line)) editor.lines.pick(line);
   openMenu(event.clientX, event.clientY);
 }
 
@@ -62,9 +63,9 @@ function onkeydown(event: KeyboardEvent): void {
   }[event.key];
   // With Alt the arrows move the lines, which is a command.
   if (to !== undefined && !event.altKey && last >= 0) {
-    editor.pick(Math.min(Math.max(to, 0), last), { shift: event.shiftKey && from >= 0 });
-  } else if (event.key === "Enter" && editor.line !== null) {
-    editor.openGroup(editor.line);
+    editor.lines.pick(Math.min(Math.max(to, 0), last), { shift: event.shiftKey && from >= 0 });
+  } else if (event.key === "Enter" && editor.lines.one !== null) {
+    editor.openGroup(editor.lines.one);
   } else {
     return;
   }
@@ -75,7 +76,7 @@ function onkeydown(event: KeyboardEvent): void {
 const end = $derived(lines[0] === here.at ? (lines.at(-1) ?? 0) : (lines[0] ?? 0));
 
 function dragStart(event: DragEvent, line: number): void {
-  if (!lines.includes(line)) editor.pick(line);
+  if (!lines.includes(line)) editor.lines.pick(line);
   dragged = true;
   event.dataTransfer?.setData("text/plain", rows[line]?.look.name ?? "");
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
@@ -97,7 +98,7 @@ function dropped(event: DragEvent): void {
   event.preventDefault();
   const to = drop;
   dragEnd();
-  if (to !== null) void editor.moveTo(to);
+  if (to !== null) void editor.lines.moveTo(to);
 }
 
 function dropLine(line: number): string {
