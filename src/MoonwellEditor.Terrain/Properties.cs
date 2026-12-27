@@ -85,11 +85,15 @@ internal static class Properties
     {
         var types = edit.State.Placing;
         var (kind, id) = (types.KindOf(thing), thing.TypeId.ToRawcode());
-        thing.Rotation = values.Facing is { } facing ? Arrangements.Turned(facing * ThingEdits.Degree) : thing.Rotation;
+        if (values.Facing is { } facing)
+        {
+            ThingEdits.Face(edit, thing, () => thing.Rotation = Arrangements.Turned(facing * ThingEdits.Degree));
+        }
+
         if (values.X != null || values.Y != null)
         {
-            thing.Position = ThingEdits.Stood(
-                edit, thing, new Vector2(values.X ?? thing.Position.X, values.Y ?? thing.Position.Y));
+            var at = types.PlaceOf(thing);
+            thing.Position = ThingEdits.Stood(edit, thing, new Vector2(values.X ?? at.X, values.Y ?? at.Y));
         }
 
         if (values.Skin is { } skin)
@@ -178,8 +182,10 @@ internal static class Properties
 
     private static void Set(TerrainEdit edit, DoodadData doodad, ThingValues values, int variations)
     {
-        doodad.Scale = ThingEdits.Sized(
-            new Vector3(values.ScaleX ?? doodad.Scale.X, values.ScaleY ?? doodad.Scale.Y, values.ScaleZ ?? doodad.Scale.Z));
+        var types = edit.State.Placing;
+        float Sized(float? asked, float now) => asked is { } scale ? types.Sized(doodad, scale) : now;
+        doodad.Scale = new Vector3(
+            Sized(values.ScaleX, doodad.Scale.X), Sized(values.ScaleY, doodad.Scale.Y), Sized(values.ScaleZ, doodad.Scale.Z));
         doodad.Variation = values.Variation is { } variation ? Math.Clamp(variation, 0, variations - 1) : doodad.Variation;
         doodad.Life = (byte)Math.Clamp(values.Life ?? doodad.Life, 0, byte.MaxValue);
         var stays = values.FixedHeight ?? (values.Z != null || doodad.IsFixed());

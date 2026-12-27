@@ -140,6 +140,22 @@ internal sealed record TerrainFiles(
             units.UseNewFormat = HasSkins(units.FormatVersion, skins);
         }
 
+        // An older layout has no room for these, and War3Net then gives 0. In a newer map, where a copy can go, that says something else.
+        if (doodads?.FormatVersion < MapWidgetsFormatVersion.v12)
+        {
+            doodads.Doodads.ForEach(doodad => doodad.GroupId = ThingEdits.NoGroup);
+        }
+
+        if (doodads?.FormatVersion < MapWidgetsFormatVersion.v13)
+        {
+            doodads.Doodads.ForEach(doodad => doodad.Unk1 = ThingEdits.NoUnk1);
+        }
+
+        if (units?.FormatVersion < MapWidgetsFormatVersion.v12)
+        {
+            units.Units.ForEach(unit => unit.GroupId = ThingEdits.NoGroup);
+        }
+
         Renumber(units, info);
         return new TerrainFiles(
             terrain,

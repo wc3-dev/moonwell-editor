@@ -252,7 +252,8 @@ as it is now, with what the game makes of it (heights, cliffs, textures), worked
 changes.
 
 Nothing of the map is changed in place. `TerrainPart.Do` gives a `TerrainEdit`, which hands out copies to change and puts them in
-the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the
+the map at once. At its end it adds what follows from the change, the same for every tool: things rise with the ground, the doodads and
+destructables that come to stand outside the playable area get the mark that World Editor gives them there, and lose it inside, the
 pathing under what changed is worked out again (all other cells keep what World Editor wrote), and the map's info learns where
 players start and whether the map needs the expansion now. What came of it is a `TerrainStep`: every value before and after, which undo and redo put back.
 
@@ -273,16 +274,32 @@ type in it. `TerrainPart` tells the other parts, but not while another region ha
 Things stay on the map. What would be placed off it is left out, a thing that is moved stops at the edge, and things that are
 turned together all move back alike. One that is off the map already goes no further off it.
 
+What has a pathing texture stands on a grid of 64, whatever place its file has. `ThingTypes` says where, which way it faces and how
+large it is (`StandOf`, `LimitsOf`), and every edit starts from there, not from the file. The page has the same rules in
+`terrain/limits.ts` and `terrain/change.ts`, and is told by `TypeLimits` what they go by. Three of them are this editor's own:
+
+- Halfway between two quarters the next one counter-clockwise counts, for what is drawn as for the pathing (`PictureLie.QuartersOf`).
+- Things that move together go as far as those on the grid can, so that they keep their places to each other.
+- Things turn about the middle of all the squares that they cover. When that would leave them between two places of the grid, they go
+  half a square up and to the right as their box comes to stand upright, and back as it comes to lie (`ThingEdits.HalfStep`): so four
+  quarter turns bring them back.
+
+A type can keep a thing from facing the way it is turned. It still leans as asked for: `Tilts.Point` finds the angles for the way that
+its top is to point.
+
+A new thing gets a creation number that none had since the map was opened, and that no trigger and no script names
+(`TerrainState.NextCreation`): the name in the script is made of it, and would come to mean the new thing.
+
 Things take up room (`Body`), as in World Editor (mdlsvensson, 2026-12-25): a building, a doodad or a destructable the cells of its
 pathing texture, a unit its circle. `Crowding` finds what one would stand in. What would be placed or pasted there is left out, and
-to move or turn something into another is refused (`TerrainError.Taken`), unless the page says that they may overlap. What stands in
-something already can be moved on. Numbers typed as a place are taken as they are. The page has the same rule in `terrain/room.ts`,
-to show it before it asks: change both.
+to move or turn something into another is refused (`TerrainError.Taken`), also when both are turned, unless the page says that they may
+overlap. What stands in something already can be moved on. Numbers typed as a place are taken as they are. The page has the same rule in
+`terrain/room.ts`, to show it before it asks: change both.
 
 A thing can name an item table, a random group or, as a waygate, a region. The edit that removes one of those takes it from the
-things too, so none names what is not there: the script would not take such a thing. In another map their numbers mean something
-else. What is pasted there names only what is the very same in both maps, as in two versions of one. Any other waygate leads
-nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
+things too, so none names what is not there: the script would not take such a thing. What was copied before names neither what
+is gone when it is pasted, nor another that has its number by then. In another map their numbers mean something else. What is pasted
+there names only what is the very same in both maps, as in two versions of one. Any other waygate leads nowhere, and what was in a table or a group is the thing's own. A unit whose player the map does not have is neutral passive, and
 one whose type it does not have is pasted as it is.
 
 Only units and destructables drop items. An earlier version gave some to a doodad too when it was selected with a tree, and
@@ -299,7 +316,8 @@ some 660 maps has one. A pathing file for a map of another size counts as one th
 such a file holds is refused too: the minimap is made from the units, the doodads and the info, and a smaller map takes off what falls
 outside.
 So is what an older map's file has no room for, as a save would leave it out: a skin before 1.32, a camera's local angles before
-1.31, a doodad's tilt before 2.0.4, an item table or a random group in an info older than those. What is pasted there has its type's own skin.
+1.31, a doodad's tilt before 2.0.4, an item table or a random group in an info older than those. What is pasted there has its type's own
+skin, and stands upright.
 
 Until World Editor 3.0 the cameras' file does not say which of two layouts it has, so `CamerasFile` goes by the map's info. In the
 wrong one a camera can still be read, with the first letters of its name as angles.

@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Globalization;
 using System.Text;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
@@ -11,6 +12,7 @@ using MoonwellEditor.TerrainRules;
 using War3Net.Build.Audio;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
+using War3Net.Build.Script;
 using War3Net.Build.Widget;
 using MapInfo = War3Net.Build.Info.MapInfo;
 
@@ -69,7 +71,8 @@ public sealed class TerrainPart : IMapPart
                 () => Math.Max(Math.Max(map.VersionOf(objects), map.VersionOf(map.Strings)), map.ImportsVersion),
                 () => map.ImportsVersion,
                 ReadOnly,
-                Sounds);
+                Sounds,
+                Named);
         });
         _outputs = new Lazy<TerrainOutputs>(() => new TerrainOutputs(_files.Value, _state.Value));
         Strokes = new Strokes(this);
@@ -376,7 +379,7 @@ public sealed class TerrainPart : IMapPart
     internal TilesetView TilesetOf(GraphicsMode chosen) => WholeGround.TilesetOf(State, Shown(chosen));
 
     /// <summary>What was copied, as it would look on this map in the graphics mode chosen.</summary>
-    internal ClipView Clip(TerrainClip clip, GraphicsMode chosen) => clip.Shown(State.LooksIn(Shown(chosen)));
+    internal ClipView Clip(TerrainClip clip, GraphicsMode chosen) => clip.Shown(State, Shown(chosen));
 
     /// <summary>
     /// The names of the map's sounds, one of which a region can play; none when their file cannot be read. Music is not among
@@ -398,6 +401,19 @@ public sealed class TerrainPart : IMapPart
         }
 
         return [];
+    }
+
+    // The creation numbers in the names of placed things that the map's triggers and its script have, as they are on disk: whatever they
+    // came to name since was on the map then.
+    private IReadOnlySet<int> Named()
+    {
+        var texts =
+            from file in (IEnumerable<string>)[MapTriggers.FileName, MapCustomTextTriggers.FileName, .. ScriptFile.Names]
+            where _map.Store.IsArchive || !file.Contains('\\')
+            select MissingFiles.OrNull(() => _map.Store.Read(file)) is { } bytes ? Encoding.Latin1.GetString(bytes) : "";
+        return texts.SelectMany(TriggerNames.PlacedIn)
+            .Select(name => int.TryParse(name.AsSpan(name.LastIndexOf('_') + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var number) ? number : -1)
+            .ToHashSet();
     }
 
     /// <summary>What has changed since one of the changes, by its number, and what to draw where that is a whole scene.</summary>

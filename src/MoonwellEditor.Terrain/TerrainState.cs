@@ -23,10 +23,15 @@ internal sealed class TerrainState
     private readonly Func<int> _importsVersion;
     private readonly Func<string, string?> _readOnly;
     private readonly Func<IReadOnlyList<string>> _sounds;
+    private readonly Lazy<IReadOnlySet<int>> _named;
     private readonly Dictionary<GraphicsMode, CliffModels> _cliffModels = [];
     private readonly Dictionary<GraphicsMode, (IReadOnlyList<CliffPiece> Pieces, CliffTiles Tiles)> _cliffs = [];
     private readonly Dictionary<GraphicsMode, TerrainTextures> _textures = [];
     private readonly Dictionary<GraphicsMode, TypeLooks> _looks = [];
+
+    // The highest creation numbers that things have had since the map was opened.
+    private int _lastDoodad = -1;
+    private int _lastUnit = -1;
     private int _looksOf;
     private int _texturesOf;
     private TerrainGrid? _grid;
@@ -42,6 +47,7 @@ internal sealed class TerrainState
     /// <param name="importsVersion">A number that is another one once the map's own files for the game have changed.</param>
     /// <param name="readOnly">Says why a file cannot be written, by its name; null when it can.</param>
     /// <param name="sounds">Gives the names of the sounds that a region can play.</param>
+    /// <param name="named">Gives the numbers of the placed things that the map's triggers and script name, be they there or not.</param>
     public TerrainState(
         TerrainFiles files,
         IGameFiles game,
@@ -49,7 +55,8 @@ internal sealed class TerrainState
         Func<int> looksVersion,
         Func<int> importsVersion,
         Func<string, string?> readOnly,
-        Func<IReadOnlyList<string>> sounds)
+        Func<IReadOnlyList<string>> sounds,
+        Func<IReadOnlySet<int>> named)
     {
         _files = files;
         _game = game;
@@ -58,9 +65,16 @@ internal sealed class TerrainState
         _importsVersion = importsVersion;
         _readOnly = readOnly;
         _sounds = sounds;
+        _named = new Lazy<IReadOnlySet<int>>(named);
         Types = new GameTypes(game);
         Info = files.Info;
         Things = new Numbered<WidgetData>((files.Doodads?.Doodads ?? []).Concat<WidgetData>(files.Units?.Units ?? []));
+        foreach (var thing in Things.All.Values)
+        {
+            ref var last = ref thing is DoodadData ? ref _lastDoodad : ref _lastUnit;
+            last = Math.Max(last, thing.CreationNumber);
+        }
+
         Regions = new Numbered<Region>(files.Regions?.Regions ?? []);
         Cameras = new Numbered<Camera>(files.Cameras?.Cameras ?? []);
         SpecialDoodads = files.Doodads?.SpecialDoodads ?? [];
@@ -261,10 +275,22 @@ internal sealed class TerrainState
     public int? StartOf(int player) => Things.All
         .Where(each => each.Value.IsStart() && ((UnitData)each.Value).OwnerId == player).Select(each => (int?)each.Key).FirstOrDefault();
 
-    /// <summary>The creation number the next new thing gets, which is its own in its file.</summary>
+    /// <summary>
+    /// A creation number for a new thing, which is its own in its file. The thing's name in the script is made of it, so it is none that
+    /// another had since the map was opened, nor one that the triggers or the script name: they would come to mean the new thing.
+    /// </summary>
     /// <param name="doodad">Whether it is a doodad or destructable, else a unit, an item or a start location.</param>
-    public int NextCreation(bool doodad) => Things.All.Values
-        .Where(thing => thing is DoodadData == doodad).Select(thing => thing.CreationNumber).DefaultIfEmpty(-1).Max() + 1;
+    public int NextCreation(bool doodad)
+    {
+        ref var last = ref doodad ? ref _lastDoodad : ref _lastUnit;
+        do
+        {
+            last++;
+        }
+        while (_named.Value.Contains(last));
+
+        return last;
+    }
 
     /// <summary>What works out where units can walk, fly and build on the ground as it is now.</summary>
     /// <param name="stamps">The pathing pictures on it, as many as matter.</param>

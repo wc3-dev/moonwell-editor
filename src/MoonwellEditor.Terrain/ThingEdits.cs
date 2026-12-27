@@ -127,8 +127,11 @@ internal static class ThingEdits
     /// <summary>A degree in radians.</summary>
     public const float Degree = MathF.PI / 180f;
 
-    // What a file says of a thing that is in no group.
-    private const uint NoGroup = uint.MaxValue;
+    /// <summary>What a file says of a thing that is in no group.</summary>
+    public const uint NoGroup = uint.MaxValue;
+
+    /// <summary>What World Editor writes for every doodad of the install's maps; what it stands for is not known.</summary>
+    public const int NoUnk1 = -1;
 
     /// <summary>
     /// Places things, and gives their numbers. What would be off the map is left out, and what would stand in something, one of
@@ -152,7 +155,6 @@ internal static class ThingEdits
         }
 
         var ground = state.NeedGround();
-        var creation = state.NextCreation(args.Kind is ThingKind.Doodad or ThingKind.Destructable);
         var numbers = new List<int>();
         var there = args.Overlap ? null : new Crowding(state, [.. args.Spots.Select(spot => new Vector2(spot.X, spot.Y))]);
         foreach (var spot in args.Spots.Take(args.Kind == ThingKind.StartLocation ? 1 : args.Spots.Count))
@@ -170,7 +172,7 @@ internal static class ThingEdits
                 continue;
             }
 
-            thing.CreationNumber = creation++;
+            thing.CreationNumber = state.NextCreation(thing is DoodadData);
             numbers.Add(edit.Add(thing));
             there?.Add(numbers[^1], thing);
         }
@@ -185,26 +187,42 @@ internal static class ThingEdits
             ? new DoodadData
             {
                 Variation = spot.Variation ?? Random.Shared.Next(types.VariationsOf(kind, typeId)),
-                Scale = Sized(new Vector3(spot.ScaleX, spot.ScaleY, spot.ScaleZ)),
                 State = DoodadState.Normal,
                 Life = kind == ThingKind.Destructable ? (byte)100 : byte.MaxValue,
                 GroupId = NoGroup,
-                Unk1 = -1, // as World Editor writes it for every doodad of the install's maps; what it stands for is not known
+                Unk1 = NoUnk1,
             }
             : NewUnit(kind, owner);
         thing.TypeId = thing.SkinId = typeId.FromRawcode();
         thing.Rotation = Arrangements.Turned(spot.Facing * Degree);
         thing.MapItemTableId = -1;
+        if (thing is DoodadData doodad)
+        {
+            doodad.Scale = new Vector3(types.Sized(doodad, spot.ScaleX), types.Sized(doodad, spot.ScaleY), types.Sized(doodad, spot.ScaleZ));
+        }
+
         return thing;
     }
 
-    /// <summary>Moves things, each to its place on the ground there; one whose height is fixed keeps it over the ground.</summary>
+    /// <summary>
+    /// Moves things, each to its place on the ground there; one whose height is fixed keeps it over the ground. Several that go the same
+    /// way keep their places to each other: all go as far as those that keep to the grid.
+    /// </summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>.</exception>
     public static void Move(TerrainEdit edit, MoveArgs args) => InRoom(edit, args.Things.Select(thing => thing.Number), args.Overlap, () =>
     {
-        foreach (var (number, x, y) in args.Things)
+        // The places cross the bridge as numbers with fewer digits than the page works with.
+        const float Alike = 0.1f;
+        var types = edit.State.Placing;
+        var going = args.Things.Select(spot => (Spot: spot, Thing: edit.Thing(spot.Number))).ToList();
+        var ways = going.Select(each => new Vector2(each.Spot.X, each.Spot.Y) - types.PlaceOf(each.Thing)).ToList();
+        var way = ways.Count > 1 && ways.TrueForAll(each => Vector2.Distance(each, ways[0]) < Alike)
+            ? Stepped(types, going.Select(each => each.Thing), ways[0])
+            : (Vector2?)null;
+        foreach (var (spot, _) in going)
         {
-            Each(edit, [number], thing => thing.Position = Stood(edit, thing, new Vector2(x, y)));
+            Each(edit, [spot.Number], thing => thing.Position = Stood(
+                edit, thing, way is { } by ? types.PlaceOf(thing) + by : new Vector2(spot.X, spot.Y)));
         }
     });
 
@@ -215,21 +233,22 @@ internal static class ThingEdits
     public static IReadOnlyList<int> Duplicate(TerrainEdit edit, DuplicateArgs args)
     {
         var state = edit.State;
-        var by = new Vector2(args.X, args.Y);
+        var types = state.Placing;
+        var goes = (args.X, args.Y) != (0f, 0f);
         var originals = args.Numbers.Distinct().Select(number => (Number: number, Thing: edit.Thing(number)))
             .Where(each => !each.Thing.IsStart()).ToList();
-        var there = args.Overlap || by == Vector2.Zero
+        var by = Stepped(types, originals.Select(each => each.Thing), new Vector2(args.X, args.Y));
+        var there = args.Overlap || !goes
             ? null
             : new Crowding(state, [.. originals.Select(each => PlaceOf(each.Thing)).SelectMany(at => new[] { at, at + by })]);
-        var (doodad, unit) = (state.NextCreation(true), state.NextCreation(false));
         var copies = originals.Select(each =>
         {
             var (number, original) = each;
             var copy = Copies.Of(original);
-            copy.CreationNumber = copy is DoodadData ? doodad++ : unit++;
-            if (by != Vector2.Zero)
+            copy.CreationNumber = state.NextCreation(copy is DoodadData);
+            if (goes)
             {
-                copy.Position = Stood(edit, copy, PlaceOf(original) + by);
+                copy.Position = Stood(edit, copy, types.PlaceOf(original) + by);
             }
 
             if (args.Z != 0)
@@ -255,35 +274,56 @@ internal static class ThingEdits
     /// </exception>
     public static void Turn(TerrainEdit edit, TurnArgs args) => InRoom(edit, args.Numbers, args.Overlap, () =>
     {
-        float Facing(float facing) => Arrangements.Turned(facing + (args.Degrees * Degree));
         if (args.About != TurnAxis.Up)
         {
             Tilts.Tilt(edit, args.Numbers, args.About, args.Degrees * Degree);
             return;
         }
 
+        var turn = ThingTurn.By(args.Degrees);
         if (args.Together)
         {
-            var by = Matrix3x2.CreateRotation(args.Degrees * Degree);
-            AboutMiddle(edit, args.Numbers, away => Vector2.Transform(away, by), Facing);
+            AboutMiddle(edit, args.Numbers, turn);
         }
         else
         {
-            Each(edit, args.Numbers, thing => thing.Rotation = Facing(thing.Rotation));
+            Each(edit, args.Numbers, thing => Face(edit, thing, () => Tilts.Follow(thing, edit.State.Placing, turn)));
         }
     });
 
     /// <summary>Turns things a quarter or mirrors them, about their middle.</summary>
     /// <exception cref="RefusedException"><see cref="TerrainError.Taken"/>.</exception>
-    public static void Arrange(TerrainEdit edit, ArrangeArgs args) => InRoom(edit, args.Numbers, args.Overlap, () => AboutMiddle(
-        edit, args.Numbers, away => Arrangements.Of(away, args.How), facing => Arrangements.Of(facing, args.How), args.How.Mirrors()));
+    public static void Arrange(TerrainEdit edit, ArrangeArgs args) =>
+        InRoom(edit, args.Numbers, args.Overlap, () => AboutMiddle(edit, args.Numbers, ThingTurn.Of(args.How)));
 
-    /// <summary>Gives doodads and destructables another size.</summary>
+    /// <summary>
+    /// Has a thing face another way where it stands. When its pathing texture lies the other way then, it goes to the grid again.
+    /// </summary>
+    /// <param name="edit">The edit.</param>
+    /// <param name="thing">The thing, a copy.</param>
+    /// <param name="turn">Gives it the facing.</param>
+    public static void Face(TerrainEdit edit, WidgetData thing, Action turn)
+    {
+        var types = edit.State.Placing;
+        var (at, lay) = (types.PlaceOf(thing), types.LieOf(thing));
+        turn();
+        if (types.LieOf(thing) != lay && HalfStep(lay.Across / 2, lay.Up / 2) is not 0f and var step)
+        {
+            thing.Position = Stood(edit, thing, at + new Vector2(step));
+        }
+    }
+
+    /// <summary>Gives doodads and destructables another size, within what their types allow, as they are drawn.</summary>
     public static void Resize(TerrainEdit edit, ResizeArgs args) =>
         Each(
             edit,
             args.Numbers.Where(number => edit.Thing(number) is DoodadData),
-            thing => thing.Scale = Sized(thing.Scale * new Vector3(args.X, args.Y, args.Z)));
+            thing =>
+            {
+                var (types, doodad, scale) = (edit.State.Placing, (DoodadData)thing, thing.Scale);
+                thing.Scale = new Vector3(
+                    types.Resized(doodad, scale.X, args.X), types.Resized(doodad, scale.Y, args.Y), types.Resized(doodad, scale.Z, args.Z));
+            });
 
     /// <summary>Moves doodads and destructables up or down from where they are drawn, and fixes their height there.</summary>
     public static void Lift(TerrainEdit edit, LiftArgs args) => Each(edit, args.Numbers, thing => Raise(edit, thing, args.By));
@@ -363,6 +403,7 @@ internal static class ThingEdits
             && (thing.TypeId == from || (args.Swap && thing.TypeId == to))).ToList();
         Each(edit, numbers, thing =>
         {
+            var at = types.PlaceOf(thing);
             var type = thing.TypeId == from ? to : from;
             var count = types.VariationsOf(args.Kind, type.ToRawcode());
             thing.SkinId = thing.SkinId == thing.TypeId || thing.SkinId == 0 ? type : thing.SkinId;
@@ -377,8 +418,7 @@ internal static class ThingEdits
                 ((UnitData)thing).AbilityData.Clear();
             }
 
-            var at = PlaceOf(thing);
-            thing.Position = types.Snapped(thing, at) == at ? thing.Position : Stood(edit, thing, at);
+            thing.Position = types.Snapped(thing, at) == PlaceOf(thing) ? thing.Position : Stood(edit, thing, at);
         });
         return numbers.Count;
     }
@@ -387,10 +427,14 @@ internal static class ThingEdits
     /// Where a thing stands when it is put at a point, by its type and the way it faces. It stops at the map's edge; one that is
     /// off the map already goes no further off it.
     /// </summary>
-    public static Vector3 Stood(TerrainEdit edit, WidgetData thing, Vector2 at)
+    /// <param name="edit">The edit.</param>
+    /// <param name="thing">The thing.</param>
+    /// <param name="at">The point.</param>
+    /// <param name="down">Whether it goes to the lesser of two places of the grid in the middle between them.</param>
+    public static Vector3 Stood(TerrainEdit edit, WidgetData thing, Vector2 at, bool down = false)
     {
         var (least, most) = RoomFor(edit, [PlaceOf(thing)]);
-        var near = edit.State.Placing.Snapped(thing, Vector2.Clamp(at, least, most));
+        var near = edit.State.Placing.Snapped(thing, Vector2.Clamp(at, least, most), down);
         var place = new Vector2(Inside(near.X, least.X, most.X), Inside(near.Y, least.Y, most.Y));
         var over = thing.IsFixed() ? thing.Position.Z - edit.GroundAt(thing.Position.X, thing.Position.Y) : 0;
         return new Vector3(place, edit.GroundAt(place.X, place.Y) + over);
@@ -400,19 +444,15 @@ internal static class ThingEdits
             at > most ? at - ThingRules.Grid : at < least ? at + ThingRules.Grid : at;
     }
 
-    /// <summary>Where a thing is on the map.</summary>
+    /// <summary>Where the map's file has a thing: it can stand beside that (<see cref="ThingTypes.PlaceOf"/>).</summary>
     public static Vector2 PlaceOf(WidgetData thing) => new(thing.Position.X, thing.Position.Y);
 
-    /// <summary>The middle of the box around things.</summary>
-    public static Vector2 MiddleOf(IEnumerable<WidgetData> things)
+    /// <summary>The middle of the box around some places.</summary>
+    public static Vector2 MiddleOf(IEnumerable<Vector2> places)
     {
-        var (least, most) = BoxOf([.. things.Select(PlaceOf)]);
+        var (least, most) = BoxOf([.. places]);
         return (least + most) / 2f;
     }
-
-    /// <summary>A scale within what a doodad or destructable can have.</summary>
-    public static Vector3 Sized(Vector3 scale) =>
-        Vector3.Clamp(scale, new Vector3(ThingRules.LeastScale), new Vector3(ThingRules.MostScale));
 
     /// <summary>Gives a changed copy of each thing its place.</summary>
     public static void Each(TerrainEdit edit, IEnumerable<int> numbers, Action<WidgetData> change)
@@ -437,8 +477,15 @@ internal static class ThingEdits
         }
     }
 
-    // Makes a change of where things stand, and refuses it when one comes to stand in something. Not among those that change:
-    // they keep their places to each other.
+    // How far things go that are to go some way together: by whole steps of the grid when one of them keeps to it, so that they all keep
+    // their places to each other.
+    private static Vector2 Stepped(ThingTypes types, IEnumerable<WidgetData> things, Vector2 by) =>
+        things.Any(thing => types.LieOf(thing) is { Across: > 0, Up: > 0 })
+            ? new Vector2(PlacedThings.Nearest(by.X, 0), PlacedThings.Nearest(by.Y, 0))
+            : by;
+
+    // Makes a change of where things stand, and refuses it when one comes to stand in something, be it another one of them: those that keep
+    // to the grid do not go quite as far as the rest when they are turned.
     private static void InRoom(TerrainEdit edit, IEnumerable<int> numbers, bool overlap, Action change)
     {
         var before = overlap ? null : numbers.Distinct().ToDictionary(number => number, edit.Thing);
@@ -449,15 +496,18 @@ internal static class ThingEdits
         }
     }
 
-    // Puts things elsewhere about their middle, facing another way. At the map's edge they all move back alike, so that they
-    // keep their places to each other.
-    private static void AboutMiddle(
-        TerrainEdit edit, IReadOnlyList<int> numbers, Func<Vector2, Vector2> away, Func<float, float> facing, bool mirrors = false)
+    // Turns or mirrors things about their middle. At the map's edge they all move back alike, so that they keep their places to each other.
+    private static void AboutMiddle(TerrainEdit edit, IReadOnlyList<int> numbers, ThingTurn turn)
     {
+        var types = edit.State.Placing;
         var things = numbers.Select(edit.Thing).ToList();
-        var middle = MiddleOf(things);
-        Vector2 After(WidgetData thing) => middle + away(PlaceOf(thing) - middle);
-        var room = RoomFor(edit, things.Select(PlaceOf));
+        var (from, keepsToGrid) = SquaresOf(types, things);
+        var middle = (from.Least + from.Most) / 2f;
+        var step = keepsToGrid && turn.IsQuarter
+            ? HalfStep((int)(from.Most.X - from.Least.X) / ThingRules.Grid, (int)(from.Most.Y - from.Least.Y) / ThingRules.Grid)
+            : 0f;
+        Vector2 After(WidgetData thing) => middle + turn.Of(types.PlaceOf(thing) - middle) + new Vector2(step);
+        var room = RoomFor(edit, things.Select(types.PlaceOf));
         var box = BoxOf([.. things.Select(After)]);
         var (size, most) = (box.Most - box.Least, room.Most - room.Least);
         if (size.X > most.X || size.Y > most.Y)
@@ -466,17 +516,45 @@ internal static class ThingEdits
         }
 
         var back = Vector2.Max(room.Least - box.Least, Vector2.Zero) + Vector2.Min(room.Most - box.Most, Vector2.Zero);
+        back = keepsToGrid ? new Vector2(Whole(back.X), Whole(back.Y)) : back;
         Each(edit, numbers, thing =>
         {
-            thing.Rotation = facing(thing.Rotation);
-            if (mirrors)
-            {
-                Tilts.Mirror(thing);
-            }
-
-            thing.Position = Stood(edit, thing, After(thing) + back);
+            var at = After(thing) + back;
+            Tilts.Follow(thing, types, turn);
+            thing.Position = Stood(edit, thing, at, down: step > 0);
         });
+
+        // As many steps of the grid as are needed at least.
+        static float Whole(float back) => MathF.CopySign(MathF.Ceiling(MathF.Abs(back) / ThingRules.Grid) * ThingRules.Grid, back);
     }
+
+    // The box around all the squares of the grid that things cover with their pathing textures, or that they are in; and whether one of
+    // them keeps to the grid. Without one it is the box around where they are.
+    private static ((Vector2 Least, Vector2 Most) Box, bool KeepsToGrid) SquaresOf(ThingTypes types, IReadOnlyList<WidgetData> things)
+    {
+        var all = things.Select(thing => (At: types.PlaceOf(thing), Lie: types.LieOf(thing))).ToList();
+        if (all.TrueForAll(each => each.Lie.Across == 0 || each.Lie.Up == 0))
+        {
+            return (BoxOf([.. all.Select(each => each.At)]), false);
+        }
+
+        return (BoxOf([.. all.SelectMany(each =>
+        {
+            var half = new Vector2(each.Lie.Across / 2, each.Lie.Up / 2) * ThingRules.Grid / 2f;
+            return new[] { Lines(each.At - half, MathF.Floor), Lines(each.At + half, MathF.Ceiling) };
+        })]), true);
+
+        // A place on a line of the grid can lie just beside it by the digits that it has.
+        static Vector2 Lines(Vector2 at, Func<float, float> nearest) =>
+            new Vector2(Line(at.X, nearest), Line(at.Y, nearest)) * ThingRules.Grid;
+        static float Line(float at, Func<float, float> nearest) => nearest(MathF.Round(at / ThingRules.Grid, 3));
+    }
+
+    // How far to the right and up a box of so many squares of the grid goes in a quarter turn. When it is an odd number of them wider than
+    // high, or higher than wide, its middle would come to lie between two places of the grid along both axes. It goes to the greater one when
+    // it comes to stand upright and to the lesser when it comes to lie, so that two such turns are a half turn, and four none.
+    private static float HalfStep(int across, int up) =>
+        (across - up) % 2 == 0 ? 0f : across > up ? ThingRules.Grid / 2f : -ThingRules.Grid / 2f;
 
     // Where things at some places can go: anywhere on the map, and off it no further than they are.
     private static (Vector2 Least, Vector2 Most) RoomFor(TerrainEdit edit, IEnumerable<Vector2> places)

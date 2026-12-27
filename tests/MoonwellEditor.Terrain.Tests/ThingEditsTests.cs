@@ -556,7 +556,11 @@ public sealed class ThingEditsTests
     [InlineData("ugol", PreviewIconType.GoldMine)]
     [InlineData("ngol", PreviewIconType.GoldMine, true)]
     [InlineData("hfoo", null)]
-    public void Every_gold_mine_has_its_mark_on_the_minimap(string type, PreviewIconType? mark, bool own = false)
+    [InlineData("ngme", PreviewIconType.NeutralBuilding)]
+    [InlineData("nnfm", PreviewIconType.NeutralBuilding)] // of the naga
+    [InlineData("npgr", null)] // of the orcs
+    [InlineData("nfnp", null)] // of the night elves
+    public void Every_gold_mine_and_shop_has_its_mark_on_the_minimap(string type, PreviewIconType? mark, bool own = false)
     {
         using var made = new MadeMap();
         made.Put(Grids.Flat(33, 33));
@@ -565,6 +569,27 @@ public sealed class ThingEditsTests
         made.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, id, PlayerRules.NeutralPassive, [new PlaceSpot(1024, 1024)], true)));
 
         Assert.Equal(mark == null ? [] : [mark.Value], Minimap.MarksOf(made.Terrain.State).Select(each => each.IconType));
+    }
+
+    // Where World Editor has them in (2)ConcealedHill, in OrcX02_02, above the playable area, and in (8)ChimneyIsles_S2_v1.3.
+    [Theory]
+    [InlineData(-2560, 5056, 76, 20, -5120, -6528, 5120, 6016)]
+    [InlineData(-3328, 6208, 75, -7, -7040, -10624, 7040, 5760)]
+    [InlineData(-6592, 2240, 64, 174, -13312, 768, 13312, 13312)]
+    public void A_mark_is_on_the_pixel_where_World_Editor_has_it(
+        float x, float y, int column, int row, float left, float bottom, float right, float top)
+    {
+        var bounds = new MapRect(left, bottom, right, top);
+
+        var icon = Minimap.IconOf(new MinimapMark(PreviewIconType.GoldMine, 0, new Vector2(x, y)), bounds);
+
+        Assert.Equal((column, row), (icon.X, icon.Y));
+        for (var at = -9; at < 265; at++)
+        {
+            var mark = new PreviewIcon { X = at, Y = at };
+            var again = Minimap.IconOf(Minimap.MarkOf(mark, bounds), bounds);
+            Assert.Equal((at, at), (again.X, again.Y));
+        }
     }
 
     // World Editor adds 0x10000 to the owner's number of a night elf building that is placed uprooted.

@@ -14,6 +14,9 @@ internal sealed class Crowding
     // The side of the squares the things are kept in, so that only those near one are looked at.
     private const float Square = 512f;
 
+    // Units that stand right beside each other come this near by the digits of their places alone, as when they are turned together.
+    private const float Touching = 0.05f;
+
     // No body reaches further than this from where it stands: the largest texture of the game is 32 cells across.
     private const float Furthest = 1024f;
 
@@ -89,8 +92,8 @@ internal sealed class Crowding
     }
 
     /// <summary>
-    /// Whether some things that were changed stand in others now that they did not stand in before. What a map's maker has put into
-    /// each other can be moved on.
+    /// Whether some things that were changed stand in others now that they did not stand in before, be it others that were changed too.
+    /// What a map's maker has put into each other can be moved on.
     /// </summary>
     /// <param name="state">The map's terrain, with the change.</param>
     /// <param name="before">The things as they were, by their numbers.</param>
@@ -99,7 +102,20 @@ internal sealed class Crowding
         var now = before.Keys.ToDictionary(number => number, state.Need);
         var others = new Crowding(
             state, [.. before.Values.Concat(now.Values).Select(ThingEdits.PlaceOf)], before.Keys.ToHashSet());
-        return now.Any(thing => others.Under(thing.Value).Except(others.Under(before[thing.Key])).Any());
+        return now.Any(thing => others.Under(thing.Value).Except(others.Under(before[thing.Key])).Any())
+            || (now.Count > 1 && Pairs(state, now).Except(Pairs(state, before)).Any());
+    }
+
+    // Which of some things stand in each other.
+    private static IEnumerable<(int, int)> Pairs(TerrainState state, IReadOnlyDictionary<int, WidgetData> things)
+    {
+        var all = new Crowding(state, []);
+        foreach (var (number, thing) in things)
+        {
+            all.Add(number, thing);
+        }
+
+        return things.SelectMany(thing => all.Under(thing.Value).Where(under => under > thing.Key).Select(under => (thing.Key, under)));
     }
 
     private static (int X, int Y) SquareOf(float x, float y) => ((int)MathF.Floor(x / Square), (int)MathF.Floor(y / Square));
@@ -110,7 +126,7 @@ internal sealed class Crowding
         (true, false) => Meet(other, Lie(one), one.Body),
         (false, true) => Meet(one, Lie(other), other.Body),
         _ => one.Body.Air == other.Body.Air
-            && Vector2.Distance(new Vector2(one.X, one.Y), new Vector2(other.X, other.Y)) < one.Body.Radius + other.Body.Radius,
+            && Vector2.Distance(new Vector2(one.X, one.Y), new Vector2(other.X, other.Y)) < one.Body.Radius + other.Body.Radius - Touching,
     };
 
     // Two textures.
@@ -147,7 +163,7 @@ internal sealed class Crowding
             {
                 var corner = new Vector2(x, y) * side;
                 if (Cell(lie, body, x, y) == '2'
-                    && Vector2.Distance(at, Vector2.Clamp(at, corner, corner + new Vector2(side))) < radius)
+                    && Vector2.Distance(at, Vector2.Clamp(at, corner, corner + new Vector2(side))) < radius - Touching)
                 {
                     return true;
                 }

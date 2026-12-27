@@ -2816,6 +2816,8 @@ export type PlacedThing = {
   fileFacing: number | null;
   /** The room it takes up; null for a thing that others can stand in. */
   body: Body | null;
+  /** What its type keeps it to; null when it stands anywhere, any way and as large as its file says. */
+  limits: TypeLimits | null;
 };
 
 /** Why the map is not played. */
@@ -3042,6 +3044,16 @@ export type SavedAs = {
 export type ScaleArgs = {
   /** The size of the whole page, one of SettingsRules.Scales. */
   percent: number;
+};
+
+/** What the game makes of the scale that a map has for a doodad, the same along each axis. */
+export type ScaleLimits = {
+  /** The least of its type: a smaller one counts as this. */
+  least: number;
+  /** The most of its type. */
+  most: number;
+  /** The type's own scale in the graphics mode, which it is multiplied by then. */
+  own: number;
 };
 
 /** What the map view draws in a graphics mode, but for the placed things and the ground's corners and tiles, which are files of their own. */
@@ -3714,6 +3726,8 @@ export type ThingLook = {
   under: GroundPicture | null;
   /** The room it takes up; null for none. */
   body: Body | null;
+  /** What its type keeps it to; null when that is nothing. */
+  limits: TypeLimits | null;
 };
 
 /** Everything World Editor's dialog for a placed thing shows. */
@@ -4088,6 +4102,21 @@ export type TurnLightArgs = {
   on: boolean;
   /** The graphics mode the map shows in: a new one starts from the light it has there. */
   mode: GraphicsMode;
+};
+
+/** How the things of a type turn. */
+export type Turning = "freely" | "quarters" | "never";
+
+/** What a thing's type keeps it to, whatever its file or the user says. The page shows by this how a thing will stand before the core has put it there. */
+export type TypeLimits = {
+  /** The cells along x of the pathing texture that it keeps to a grid by, as that lies unturned; 0 for one that stands anywhere. */
+  cellsX: number;
+  /** The same along y. */
+  cellsY: number;
+  /** How it turns. A building faces any way, but its texture always lies the same. */
+  turns: Turning;
+  /** What the game makes of its scale; null for one that is as large as its file says. */
+  scales: ScaleLimits | null;
 };
 
 /** A tile or cliff type the map lists. */
