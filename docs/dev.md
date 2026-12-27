@@ -72,6 +72,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **A place** is something the user looks at, such as an object. The subject hands it to `Shell.visit`, and back and forward go
   there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`). A kind of
   object with none picked in it is a place too.
+- **What the user opened, closed or scrolled on a page** is kept in its editor, where it is to stay: the page's own parts go as soon as
+  another page shows or their area is folded.
 - **A page that has nothing to show** says why (`Page.empty`), and its button in the top bar is off.
 - **A page's icon in the top bar is World Editor's for that editor, drawn anew** (`editorIcons`), in the colour of the button's
   text. The editors that are not there yet have theirs too.
@@ -84,6 +86,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   commands named there, or those that it keeps from any text box when none is.
 - **A dialog and a menu** give the focus back where it was when they close. A key that is held as one opens or closes is one press:
   it does nothing more in what has the focus then (`controls/dialogs.ts`).
+- **A panel under a button** (`Popover`) takes the focus from the button and gives it back. It leaves it in a text or a box that has it,
+  such as the text that a colour is picked for.
 - **The console** (`Console`) has the shelf's place while it is open, on every page and while no map is open. It stays on the page
   while it is hidden, as shells run in it, and has its setting among the general ones.
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).

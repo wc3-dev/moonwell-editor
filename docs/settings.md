@@ -179,7 +179,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `saveAs`           | Save Map As                                                                      | `Ctrl+Shift+S`           |
 | `undo`             | Undo                                                                             | `Ctrl+Z`                 |
 | `redo`             | Redo                                                                             | `Ctrl+Y`, `Ctrl+Shift+Z` |
-| `newObject`        | New object based on this one                                                     | `Ctrl+Shift+N`           |
+| `newObject`        | New object based on the standard one                                             | `Ctrl+Shift+N`           |
 | `copyObject`       | Copy this custom object                                                          | `Ctrl+D`                 |
 | `copy`             | Copy what is selected                                                            | `Ctrl+C`                 |
 | `duplicateThings`  | Duplicate what is chosen on the map                                              | `Ctrl+D`                 |

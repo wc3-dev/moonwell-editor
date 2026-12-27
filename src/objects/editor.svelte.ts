@@ -1,4 +1,4 @@
-import { tick } from "svelte";
+import { tick, untrack } from "svelte";
 import {
   errorText,
   FromMap,
@@ -25,6 +25,10 @@ export class ObjectEditor implements FieldsHost {
   zone = $state.raw<"tree" | "fields">("tree");
   /** The level whose tooltip shows, beside the fields and in its editor. It stays from object to object. */
   level = $state(1);
+  /** Which sections of the inspector are open, from object to object. The last two start closed (mdlsvensson, 2026-10-29). */
+  readonly sections = $state({ model: true, tooltip: true, uses: false, users: false });
+  /** The groups of the trees that the user opened or closed, by their keys. */
+  toggled = $state<Record<string, boolean>>({});
 
   readonly lists: ObjectLists;
   readonly panel: FieldPanel;
@@ -35,6 +39,8 @@ export class ObjectEditor implements FieldsHost {
   // The object last picked of each kind, and the path of the map they are in: another map starts with none.
   #picked = $state.raw<{ map: string; ids: Partial<Record<Kind, string>> }>({ map: "", ids: {} });
   #last: ObjectView | null = null;
+  /** What each object that showed is based on, by its kind and id. */
+  readonly #bases = new Map<string, string | null>();
 
   readonly #ids = $derived.by(() =>
     this.#picked.map === this.#shell.map?.info.path ? this.#picked.ids : {},
@@ -74,6 +80,27 @@ export class ObjectEditor implements FieldsHost {
     this.#users = new FromMap(shell, ["objects"], messages.usedBy);
     this.panel = new FieldPanel(shell, lists, this);
     this.actions = new ObjectActions(shell, lists, this);
+    // An undo takes an object away while another page shows too, so these go on as long as this editor does.
+    $effect.root(() => {
+      $effect(this.#leaveGone);
+      $effect(this.actions.forgetGone);
+    });
+  }
+
+  /** Shows the base of the object picked once an undo or a redo has taken that away, as after a delete. */
+  readonly #leaveGone = (): void => {
+    const { kind, id, object, problem } = this;
+    if (object) this.#bases.set(keyOf(object.kind, object.id), object.baseId);
+    // The core can refuse for another reason too, but not give the list then.
+    if (id === null || !problem || !this.lists.of(kind) || this.lists.find(kind, id)) return;
+    const baseId = this.#bases.get(keyOf(kind, id));
+    if (baseId !== undefined) untrack(() => this.#showBase(kind, baseId));
+  };
+
+  /** Shows the base of an object that is gone, or nothing when the game does not have that. */
+  #showBase(kind: Kind, baseId: string | null): void {
+    if (baseId !== null && this.lists.find(kind, baseId)) this.#show(kind, baseId);
+    else this.#showKind(kind);
   }
 
   /** Shows an object, to which back goes from the next one. */
@@ -116,11 +143,12 @@ export class ObjectEditor implements FieldsHost {
   #placeOf(kind: Kind, id: string): Place {
     let scrolled = 0;
     return {
-      key: `${kind}:${id}`,
+      key: keyOf(kind, id),
       name: () => this.lists.find(kind, id)?.name ?? id,
       note: id,
       leave: () => {
-        scrolled = this.panel.list?.scrollTop ?? scrolled;
+        // Another page may show by now, and the list be gone.
+        scrolled = this.panel.list?.scrollTop ?? this.panel.scrolledOf({ kind, id }) ?? scrolled;
       },
       show: async () => {
         this.#show(kind, id);
@@ -208,3 +236,5 @@ export class ObjectEditor implements FieldsHost {
     else void this.actions.paste();
   };
 }
+
+const keyOf = (kind: Kind, id: string): string => `${kind}:${id}`;

@@ -6,11 +6,11 @@ import type { Piece } from "./markup.ts";
 export const placeholderNode = "placeholder";
 export const colorMark = "color";
 
-/** Pieces as what stands in a line of the document. */
-export function inlineOf(pieces: readonly Piece[]): JSONContent[] {
+/** Pieces as what stands in a line of the document. Those without a colour get the one of the text `around` them. */
+export function inlineOf(pieces: readonly Piece[], around: string | null = null): JSONContent[] {
   return pieces.map((piece): JSONContent => {
     if (piece.type === "break") return { type: "hardBreak" };
-    const { color } = piece;
+    const color = piece.color ?? around;
     const marks = color ? { marks: [{ type: colorMark, attrs: { color } }] } : {};
     return piece.type === "text"
       ? { type: "text", text: piece.text, ...marks }

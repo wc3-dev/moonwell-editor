@@ -1,19 +1,20 @@
-import { Editor } from "@tiptap/core";
+import { type ChainedCommands, Editor } from "@tiptap/core";
 import HardBreak from "@tiptap/extension-hard-break";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import { UndoRedo } from "@tiptap/extensions/undo-redo";
+import type { Transaction } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Chip } from "./chips.ts";
-import { colorMark, documentOf, inlineOf, piecesIn, placeholderNode } from "./document.ts";
-import { lineBreakOf, markupColor, markupOf, piecesOf } from "./markup.ts";
+import { colorMark, documentOf, inlineOf, piecesIn } from "./document.ts";
+import { lineBreakOf, markupColor, markupOf, type Piece, piecesOf } from "./markup.ts";
 import { askedAfterSlash, inPlace, type Suggestion } from "./suggestions.ts";
 import { Color, lineKeys, longest, OneParagraph, placeholder, slashKeys } from "./textParts.ts";
 
 type Host = {
   /** Its name for screen readers. */
   label: string;
-  /** Whether it is of a single line, as a title is: Enter does nothing in it. */
+  /** Whether it is of a single line, as a title is: Enter does nothing in it. One that has more lines already keeps them. */
   oneLine: boolean;
   /** The most characters its markup may have; null for any number. */
   limit: number | null;
@@ -75,7 +76,16 @@ export class TextEditor {
         handlePaste: (_, event) => {
           // An image, or files, have no text: nothing is pasted, as the browser does it.
           const text = event.clipboardData?.getData("text/plain") ?? "";
-          if (text) editor.commands.insertContent(inlineOf(piecesOf(text, oneLine)));
+          if (text) putIn(editor.chain(), piecesOf(text, oneLine)).run();
+          return true;
+        },
+        handleDrop: (view, event) => {
+          // What is dragged within the text is only moved.
+          if (view.dragging) return false;
+          const text = event.dataTransfer?.getData("text/plain") ?? "";
+          const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+          if (!text || !at) return false;
+          putIn(editor.chain().focus(at.pos), piecesOf(text, oneLine)).run();
           return true;
         },
       },
@@ -125,11 +135,8 @@ export class TextEditor {
 
   /** Puts a placeholder in at the cursor. */
   insert(code: string): void {
-    this.#editor
-      ?.chain()
-      .focus(this.#entered ? null : "end")
-      .insertContent({ type: placeholderNode, attrs: { code } })
-      .run();
+    const chain = this.#editor?.chain().focus(this.#entered ? null : "end");
+    if (chain) putIn(chain, [pieceOf(code)]).run();
   }
 
   // The list of a `/`.
@@ -141,8 +148,8 @@ export class TextEditor {
     if (!list || !value) return;
     this.list = null;
     const { from, to } = list;
-    const placeholder = { type: placeholderNode, attrs: { code: value.code } };
-    this.#editor?.chain().focus().insertContentAt({ from, to }, placeholder).run();
+    const chain = this.#editor?.chain().focus().setTextSelection({ from, to });
+    if (chain) putIn(chain, [pieceOf(value.code)]).run();
   }
 
   choose(at: number): void {
@@ -184,28 +191,29 @@ export class TextEditor {
     switch (event.key) {
       case "ArrowDown":
         this.choose((list.chosen + 1) % length);
-        return true;
+        break;
       case "ArrowUp":
         this.choose((list.chosen + length - 1) % length);
-        return true;
+        break;
       case "Enter":
       case "Tab":
         this.pick(list.chosen);
-        return true;
+        break;
       case "Escape":
-        // The dialog under the list stays open.
-        event.stopPropagation();
         this.closeList();
-        return true;
+        break;
       default:
         return false;
     }
+    // The dialog under the list would close at Esc, and at Tab take the cursor out of the text.
+    event.stopPropagation();
+    return true;
   }
 
   // The text.
 
   #content() {
-    return documentOf(piecesOf(this.#markup, this.#host.oneLine));
+    return documentOf(piecesOf(this.#markup));
   }
 
   #markupOf(nodes: Parameters<typeof piecesIn>[0]): string {
@@ -230,4 +238,17 @@ export class TextEditor {
       }),
     ];
   }
+}
+
+const pieceOf = (code: string): Piece => ({ type: "placeholder", code, color: null });
+
+/** Puts pieces in the place of what is selected. Those without a colour get the one that a letter typed there would. */
+function putIn(chain: ChainedCommands, pieces: Piece[]): ChainedCommands {
+  return chain.command(({ tr, commands }) => commands.insertContent(inlineOf(pieces, colorAt(tr))));
+}
+
+function colorAt({ selection, storedMarks }: Transaction): string | null {
+  const { $from: from, $to: to, empty } = selection;
+  const marks = storedMarks ?? (empty ? from.marks() : from.marksAcross(to));
+  return marks?.find(({ type }) => type.name === colorMark)?.attrs.color ?? null;
 }

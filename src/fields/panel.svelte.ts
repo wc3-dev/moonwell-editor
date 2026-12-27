@@ -70,6 +70,8 @@ export class FieldPanel {
   #hidden = $state<Partial<Record<Kind, string[]>>>({});
   #closed = $state<Record<string, boolean>>({});
   #open = $state<Record<string, boolean>>({});
+  /** How far the fields were scrolled last, and of which object they were. */
+  #scrolled = { object: "", top: 0 };
   #selected = $state.raw<{ object: string; key: string } | null>(null);
   /** What was copied last, from whichever object. */
   #copied = $state.raw<Item | null>(null);
@@ -198,6 +200,19 @@ export class FieldPanel {
   /** Whether a row of a category is only shown there: a favourite is edited among the favourites (mdlsvensson, 2026-11-02). */
   standsAside(category: string, id: string): boolean {
     return category !== favouritesKey && this.isFavourite(id) && !this.isHidden(favouritesKey);
+  }
+
+  // How far they are scrolled.
+
+  /** For the list, as it scrolls: it goes with the page. */
+  readonly keepScroll = (): void => {
+    const { list, object } = this;
+    if (list && object) this.#scrolled = { object: objectKey(object), top: list.scrollTop };
+  };
+
+  /** How far the fields of an object were scrolled, when they were the last to show. */
+  scrolledOf(object: Pick<ObjectView, "kind" | "id">): number | undefined {
+    return this.#scrolled.object === objectKey(object) ? this.#scrolled.top : undefined;
   }
 
   // What is selected.
@@ -349,7 +364,7 @@ export class FieldPanel {
   }
 }
 
-const objectKey = ({ kind, id }: ObjectView): string => `${kind}:${id}`;
+const objectKey = ({ kind, id }: Pick<ObjectView, "kind" | "id">): string => `${kind}:${id}`;
 
 /** What an item is called, with its level. */
 export const nameOf = (item: Item): string =>

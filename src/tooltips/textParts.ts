@@ -1,6 +1,7 @@
 /** What a text of a tooltip is made of in TipTap, and what its keys do. */
 import { Extension, Mark, Node } from "@tiptap/core";
 import Document from "@tiptap/extension-document";
+import { isHistoryTransaction } from "@tiptap/pm/history";
 import { Plugin } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import type { Chip } from "./chips.ts";
@@ -25,13 +26,17 @@ export const Color = Mark.create({
   },
 });
 
-/** A placeholder, as a chip that says what `chipOf` has it say. */
+/**
+ * A placeholder, as a chip that says what `chipOf` has it say. It is not selected by itself: the cursor goes past it, and a key
+ * would replace it.
+ */
 export function placeholder(chipOf: (code: string) => Chip) {
   return Node.create({
     name: placeholderNode,
     group: "inline",
     inline: true,
     atom: true,
+    selectable: false,
     addAttributes: () => ({ code: { default: "" } }),
     parseHTML: () => [
       { tag: "span[data-code]", getAttrs: ({ dataset }) => ({ code: dataset.code }) },
@@ -60,7 +65,7 @@ export function lineKeys(oneLine: boolean) {
 
 /**
  * Refuses what would make the markup longer than so many characters; null for any number. World Editor's box takes no more
- * either (mdlsvensson, 2026-10-29). A text that is too long already can be shortened.
+ * either (mdlsvensson, 2026-10-29). A text that is too long already can be shortened, and that undone.
  */
 export function longest(limit: number | null, markupOf: (document: object) => string) {
   const lengthOf = (document: { toJSON: () => unknown }) =>
@@ -70,7 +75,7 @@ export function longest(limit: number | null, markupOf: (document: object) => st
     addProseMirrorPlugins: () => [
       new Plugin({
         filterTransaction: (transaction, { doc }) => {
-          if (!limit || !transaction.docChanged) return true;
+          if (!limit || !transaction.docChanged || isHistoryTransaction(transaction)) return true;
           const length = lengthOf(transaction.doc);
           return length <= limit || length <= lengthOf(doc);
         },

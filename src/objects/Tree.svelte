@@ -32,6 +32,8 @@ type Props = {
   /** The object whose name is in a box to change (mdlsvensson, 2026-10-29); null for none. */
   renaming: string | null;
   filter: string;
+  /** Groups the user opened or closed, by their keys. Of the others only Custom and Standard are open. */
+  toggled?: Record<string, boolean>;
   onpick: (id: string) => void;
   /** An object's menu is asked for. */
   onmenu: (id: string, at: MenuPlace) => void;
@@ -47,6 +49,7 @@ let {
   active,
   renaming,
   filter = $bindable(),
+  toggled = $bindable({}),
   onpick,
   onmenu,
   onrename,
@@ -54,37 +57,53 @@ let {
 
 const rowHeight = 22;
 
-// Groups the user opened or closed. Of the others only Custom and Standard are open.
-let toggled = $state<Record<string, boolean>>({});
 let list: LongList<Line> | undefined = $state();
 
 function isOpen(key: string): boolean {
   return toggled[key] ?? (key === customKey(kind) || key === standardKey(kind));
 }
 
+// Every group is open then, whatever the user does with it.
+const isFiltered = $derived(filter.trim() !== "");
 const lines = $derived(entries ? treeLines(entries, kind, filter, isOpen) : []);
 
 function toggle(key: string): void {
-  toggled[key] = !isOpen(key);
+  if (!isFiltered) toggled[key] = !isOpen(key);
   list?.focus();
 }
 
-// Opens the groups of an object picked elsewhere and scrolls it into view. Only once: a group the user closes afterwards
-// stays closed, and a tree read again after an edit leaves the scroll alone.
+// Opens the groups of an object picked elsewhere and scrolls it into view: when it is picked, goes to other groups, or the whole tree
+// is back in place of a filtered one. Only once: a group the user closes afterwards stays closed, and a tree read again after an
+// edit leaves the scroll alone.
 let revealed = "";
 $effect(() => {
   const entry = entries?.find((each) => each.id === selected);
-  if (entry) untrack(() => reveal(entry));
+  const place = entry ? [entry.id, isFiltered, ...groupKeys(kind, entry)].join("\n") : "";
+  untrack(() => {
+    if (entry && place !== revealed) void reveal(entry);
+    revealed = place;
+  });
 });
 
+// The box of a new name is in the object's row, which has to be there.
+$effect(() => {
+  const entry = entries?.find((each) => each.id === renaming);
+  if (!entry) return;
+  untrack(() => {
+    if (!lines.some((line) => isRowOf(line, entry))) filter = "";
+    void reveal(entry);
+  });
+});
+
+const isRowOf = (line: Line, { id }: TreeEntry): boolean =>
+  line.type === "entry" && line.entry.id === id;
+
 async function reveal(entry: TreeEntry): Promise<void> {
-  if (revealed === `${kind}:${entry.id}`) return;
-  revealed = `${kind}:${entry.id}`;
   for (const key of groupKeys(kind, entry)) {
     if (!isOpen(key)) toggled[key] = true;
   }
   await tick();
-  list?.show(lines.findIndex((line) => line.type === "entry" && line.entry.id === entry.id));
+  list?.show(lines.findIndex((line) => isRowOf(line, entry)));
 }
 
 function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {

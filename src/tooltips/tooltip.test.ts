@@ -55,3 +55,14 @@ it("says when there is none", () => {
   render(Tooltip, { object: unitOf([], { kind: "doodad" }) });
   expect(screen.getByText("No tooltip")).toBeTruthy();
 });
+
+it("shows a custom buff's text up to its first comma, as the game does", async () => {
+  const curse = [text("ftip", "Curse, minor"), text("fube", "Slow, and weak")];
+  const { rerender } = render(Tooltip, {
+    object: unitOf(curse, { kind: "buff", id: "B000", baseId: "Bcrs" }),
+  });
+  expect(screen.getByText(/^Slow/).textContent).toBe("Slow");
+  expect(screen.getByText("Curse, minor")).toBeTruthy();
+  await rerender({ object: unitOf(curse, { kind: "buff", id: "Bcrs" }) });
+  expect(screen.getByText(/^Slow/).textContent).toBe("Slow, and weak");
+});
