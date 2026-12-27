@@ -120,6 +120,81 @@ public sealed class PageViewTests
         Assert.Null(window.Failure);
     });
 
+    // As when Windows is short of memory for a moment.
+    [WindowFact]
+    public Task Files_that_could_not_go_over_are_tried_again_until_the_page_is_gone() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        var browser = window.Page.Browser!;
+        var (fails, tried) = (true, 0);
+        var late = new TaskCompletionSource<PageFile?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var files = new SharedFiles(
+            browser,
+            size =>
+            {
+                tried++;
+                return fails ? throw new System.Runtime.InteropServices.COMException() : browser.Environment.CreateSharedBuffer(size);
+            },
+            address => address == "late" ? late.Task : Task.FromResult<PageFile?>(new PageFile("", [1, 2, 3])));
+        await Desk.Run(window.Page, """
+            window.got = [];
+            chrome.webview.addEventListener("sharedbufferreceived", (event) => got.push(...event.additionalData.map(([number]) => number)));
+            """);
+
+        files.Ask("""{ "files": [[1, "one"]] }""");
+        await Desk.Until(() => Task.FromResult(tried == 1), "a try");
+        fails = false;
+        await Desk.Until(window.Page, "got.join() === '1'");
+
+        files.Ask("""{ "files": [[2, "two"]] }""");
+        await Desk.Until(window.Page, "got.join() === '1,2'");
+        files.Ask("""{ "files": [[3, "late"]] }""");
+        files.Stop();
+        late.SetResult(new PageFile("", [1]));
+        await Task.Delay(300);
+        Assert.Equal(3, tried);
+    });
+
+    [WindowFact]
+    public Task Only_the_page_that_was_begun_last_comes() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        await Desk.Run(window.Page, "window.before = true");
+        for (var wait = 0; wait < 5; wait++)
+        {
+            window.Page.LoadAgain();
+            await Task.Delay(wait * 40);
+        }
+
+        window.Page.LoadAgain();
+        await window.Loaded();
+        await Task.Delay(500);
+
+        Assert.Null(window.Failure);
+        Assert.Single(window.Page.Controls.OfType<WebView2>());
+        window.Page.BackColor = Color.FromArgb(0xe1, 0xe1, 0xe1);
+        Assert.True(window.Page.Loaded);
+    });
+
+    [WindowFact]
+    public Task A_page_on_its_way_when_the_window_closes_comes_no_more() => Desk.Test(async desk =>
+    {
+        foreach (var wait in new[] { 0, 60, 200 })
+        {
+            using var page = new PageView(desk.Source, _ => Task.FromResult<PageFile?>(null));
+            using var form = new Form { Opacity = 0 };
+            form.Controls.Add(page);
+            Desk.Show(form);
+            var start = page.Start();
+            await Task.Delay(wait);
+
+            form.Dispose();
+
+            await start.WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.Empty(page.Controls.OfType<WebView2>());
+        }
+    });
+
     [WindowFact]
     public Task The_window_never_leaves_its_page() => Desk.Test(async desk =>
     {

@@ -35,13 +35,11 @@ internal sealed partial class ConsoleProcess : IConsole
     /// <summary>Starts a program in a new pseudo console (see <see cref="StartConsole"/>).</summary>
     public static IConsole Start(string commandLine, string folder, int columns, int rows)
     {
-        Check(CreatePipe(out var itsInput, out var input, 0, 0));
-        Check(CreatePipe(out var output, out var itsOutput, 0, 0));
-
-        // The console keeps copies of its own ends, so these can go.
-        using (itsInput)
-        using (itsOutput)
+        SafeFileHandle? itsInput = null, input = null, itsOutput = null, output = null;
+        try
         {
+            Check(CreatePipe(out itsInput, out input, 0, 0));
+            Check(CreatePipe(out output, out itsOutput, 0, 0));
             var problem = CreatePseudoConsole(new Size(columns, rows), itsInput, itsOutput, 0, out var console);
             if (problem != 0)
             {
@@ -57,6 +55,18 @@ internal sealed partial class ConsoleProcess : IConsole
                 ClosePseudoConsole(console);
                 throw;
             }
+        }
+        catch
+        {
+            input?.Dispose();
+            output?.Dispose();
+            throw;
+        }
+        finally
+        {
+            // The console keeps copies of its own ends, so these can go.
+            itsInput?.Dispose();
+            itsOutput?.Dispose();
         }
     }
 

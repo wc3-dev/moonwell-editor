@@ -10,7 +10,10 @@ namespace MoonwellEditor.App;
 /// Gives the page files of the core's in memory that both share, many at a time. A web request for each took ten times as long
 /// for the thousand megabytes a map in Definitive Edition has (measured 2026-12-26). Its members are for the window's thread.
 /// </summary>
-internal sealed class SharedFiles(CoreWebView2 core, CoreWebView2Environment environment, Func<string, Task<PageFile?>> find)
+/// <param name="core">The page's browser.</param>
+/// <param name="share">Makes memory of a size that the page can share.</param>
+/// <param name="find">Finds a file by its address; null when there is none.</param>
+internal sealed class SharedFiles(CoreWebView2 core, Func<ulong, CoreWebView2SharedBuffer> share, Func<string, Task<PageFile?>> find)
 {
     // How much goes over at once. Less keeps the page waiting for the first, more keeps it busy for too long with them all.
     private const long Most = 24 << 20;
@@ -18,8 +21,13 @@ internal sealed class SharedFiles(CoreWebView2 core, CoreWebView2Environment env
     // Where one file ends and the next begins: the page reads numbers of four bytes from some.
     private const int Even = 16;
 
+    // How often files are tried again that could not go over, as when Windows is short of memory, and how long after.
+    private const int Tries = 20;
+    private static readonly TimeSpan Pause = TimeSpan.FromMilliseconds(500);
+
     private readonly Channel<Found> _found = Channel.CreateUnbounded<Found>(new UnboundedChannelOptions { SingleReader = true });
     private bool _gives;
+    private bool _stopped;
 
     /// <summary>
     /// Finds files, and gives each to the page as soon as it is there.
@@ -33,6 +41,17 @@ internal sealed class SharedFiles(CoreWebView2 core, CoreWebView2Environment env
         }
 
         Give();
+    }
+
+    /// <summary>Gives nothing more, and lets go of what was found: the page is gone.</summary>
+    public void Stop()
+    {
+        _stopped = true;
+        _found.Writer.TryComplete();
+        while (_found.Reader.TryRead(out _))
+        {
+            // Nobody takes it.
+        }
     }
 
     private async void Find(long number, string address)
@@ -59,27 +78,41 @@ internal sealed class SharedFiles(CoreWebView2 core, CoreWebView2Environment env
         }
 
         _gives = true;
+        while (await _found.Reader.WaitToReadAsync())
+        {
+            var files = new List<Found>();
+            long size = 0;
+            while (size < Most && _found.Reader.TryRead(out var next))
+            {
+                files.Add(next);
+                size += Room(next);
+            }
+
+            for (var left = Tries; left > 0 && !_stopped && !await Gave(files, size); left--)
+            {
+                await Task.Delay(Pause);
+            }
+        }
+    }
+
+    // False when it did not work. The browser may have ended, and its files with it: the next page has another, and asks anew.
+    private async Task<bool> Gave(List<Found> files, long size)
+    {
         try
         {
-            while (await _found.Reader.WaitToReadAsync())
+            using var shared = share((ulong)Math.Max(size, Even));
+            var memory = shared.Buffer;
+            await Task.Run(() => Copy(files, memory));
+            if (!_stopped)
             {
-                var files = new List<Found>();
-                long size = 0;
-                while (size < Most && _found.Reader.TryRead(out var next))
-                {
-                    files.Add(next);
-                    size += Room(next);
-                }
-
-                using var shared = environment.CreateSharedBuffer((ulong)Math.Max(size, Even));
-                var memory = shared.Buffer;
-                await Task.Run(() => Copy(files, memory));
                 core.PostSharedBufferToScript(shared, CoreWebView2SharedBufferAccess.ReadOnly, Places(files));
             }
+
+            return true;
         }
         catch (Exception exception) when (exception is COMException or InvalidOperationException)
         {
-            // The browser ended, and its files with it: the next page has another, and asks anew.
+            return false;
         }
     }
 
