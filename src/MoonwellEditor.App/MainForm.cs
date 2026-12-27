@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using MoonwellEditor.Core;
 using MoonwellEditor.Settings;
 
@@ -9,6 +10,8 @@ namespace MoonwellEditor.App;
 /// </summary>
 internal class MainForm : BareWindow, IWindow
 {
+    private const int AsItWas = 9; // SW_RESTORE
+
     private readonly EditorCore _core;
     private readonly PageView _page;
     private readonly Dialogs _dialogs;
@@ -170,6 +173,26 @@ internal class MainForm : BareWindow, IWindow
         }
     }
 
+    // Windows scales the window in proportion when it says nothing. WinForms would have it keep its size.
+    /// <inheritdoc/>
+    protected override bool OnGetDpiScaledSize(int deviceDpiOld, int deviceDpiNew, ref Size desiredSize) => false;
+
+    /// <summary>The window comes to a screen with another scaling, or its screen gets another one.</summary>
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        // The least size of the old scaling would hold up the new size, and WinForms would scale it in its own way.
+        MinimumSize = Size.Empty;
+        base.OnDpiChanged(e);
+        var room = Screen.FromHandle(Handle).WorkingArea;
+        MinimumSize = LeastSize(room, e.DeviceDpiNew);
+        if (WindowState == FormWindowState.Normal)
+        {
+            // The user puts one that they drag where they want it.
+            var bounds = Fit(Bounds, room);
+            Bounds = IsPlaced || MouseButtons != MouseButtons.None ? new Rectangle(Location, bounds.Size) : bounds;
+        }
+    }
+
     /// <summary>
     /// The page decides whether the window closes: it may hold something typed that it has not sent, and it asks the user about
     /// edits that are not saved. It does not matter who wants the window closed: the user, Windows shutting down, or another
@@ -188,6 +211,18 @@ internal class MainForm : BareWindow, IWindow
 
         // The core waits for a dialog of the system's, and would answer nobody before the user has.
         _dialogs.Cancel();
+        if (_deciding)
+        {
+            // The window decides already, and the user may be asked right now. The page has no more say in it.
+            return;
+        }
+
+        if (_core.Dirty && WindowState == FormWindowState.Minimized)
+        {
+            // The user is asked about the edits, and is to see that.
+            ShowWindow(Handle, AsItWas);
+        }
+
         if (_page.Loaded)
         {
             _decided = false;
@@ -215,12 +250,17 @@ internal class MainForm : BareWindow, IWindow
     private void TakeSize()
     {
         var room = Screen.FromHandle(Handle).WorkingArea;
-        Rectangle Fitted(Size size) => Fit(new Rectangle(Location, size), room);
-        var bounds = Fitted(SizeFromClientSize(LogicalToDeviceUnits(new Size(1400, 860))));
-        // Only one that Windows found a place for is moved. The tests' are off the screen.
-        Bounds = StartPosition == FormStartPosition.Manual ? new Rectangle(Location, bounds.Size) : bounds;
-        MinimumSize = Fitted(LogicalToDeviceUnits(new Size(900, 600))).Size;
+        var bounds = Fit(new Rectangle(Location, SizeFromClientSize(LogicalToDeviceUnits(new Size(1400, 860)))), room);
+        Bounds = IsPlaced ? new Rectangle(Location, bounds.Size) : bounds;
+        MinimumSize = LeastSize(room, DeviceDpi);
     }
+
+    // The smallest that the page is made for, or all of a smaller screen.
+    private static Size LeastSize(Rectangle room, int dpi) =>
+        Fit(new Rectangle(room.Location, new Size(900 * dpi / 96, 600 * dpi / 96)), room).Size;
+
+    // Only a window that Windows found a place for is moved. The tests' are off the screen.
+    private bool IsPlaced => StartPosition == FormStartPosition.Manual;
 
     // There is no page, or it is broken. Only edits that are not saved keep the window open then.
     private async void DecideAlone()
@@ -253,7 +293,12 @@ internal class MainForm : BareWindow, IWindow
 
         try
         {
-            await _core.Save();
+            var note = await _core.Save();
+            if (note != "")
+            {
+                Say(note);
+            }
+
             return true;
         }
         catch (Exception exception)
@@ -335,4 +380,7 @@ internal class MainForm : BareWindow, IWindow
             _questions.Tell(problem);
         }
     }
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(nint window, int how);
 }
