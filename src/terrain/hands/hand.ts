@@ -11,9 +11,14 @@ export type Held = { shiftKey: boolean; ctrlKey: boolean };
 /** Where the mouse is, and which keys are held with it. */
 export type Press = At &
   Held & {
-    /** The ground there; null off the map. */
+    /** The ground there, on which things stand also in water; null off the map. */
     ground: Point | null;
+    /** The same of what shows, on which regions and outlines lie: the ground, or the water over it while that shows. */
+    surface: Point | null;
   };
+
+/** The two points of the map where the mouse is. */
+export type Spot = Pick<Press, "ground" | "surface">;
 
 /** What shows over the map while a tool is in hand, or something is dragged. */
 type Showing = {
@@ -33,8 +38,8 @@ export type Hand = Showing & {
   /** The button goes down. Gives what follows the mouse from then on, if anything does. */
   press(at: Press): Drag | null;
   /**
-   * The wheel turns by some notches, forward above 0, with Ctrl or Shift held. Gives whether that is for the tool: else it
-   * moves the view.
+   * The wheel turns by some notches, forward above 0, with Ctrl or Shift held; by 0 for less than one on a touchpad. Gives whether
+   * that is for the tool: else it moves the view.
    */
   wheel?(notches: number, held: Held): boolean;
 };

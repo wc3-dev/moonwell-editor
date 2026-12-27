@@ -1,5 +1,5 @@
 import type { PlacedThing, ThingKind } from "../bridge/index.ts";
-import type { MapView } from "../mapView/index.ts";
+import type { MapView, Mark } from "../mapView/index.ts";
 import type { Chosen, Held, Some } from "./chosen.svelte.ts";
 import type { Clip } from "./clip.svelte.ts";
 import type { DrawnMap } from "./drawnMap.svelte.ts";
@@ -18,7 +18,7 @@ export type Kit = {
   /** The things chosen as the last drag leaves them, also before the map has them there: another one goes on from that. */
   readonly coming: Some;
   readonly clip: Clip;
-  readonly mouse: Pick<Mouse, "at" | "ground" | "over" | "drag" | "landing" | "shows">;
+  readonly mouse: Pick<Mouse, "at" | "ground" | "surface" | "over" | "drag" | "landing" | "shows">;
   readonly gizmo: Pick<Gizmo, "press">;
   readonly marks: Pick<MarkActions, "move">;
   /** Where there is room on the map. */
@@ -33,6 +33,8 @@ export type Kit = {
   readonly seen: readonly (readonly [x: number, y: number])[];
   /** Has kinds of things show again that were hidden, as something of them was picked or has come to the map. */
   showKinds(kinds: readonly ThingKind[]): void;
+  /** The same for the regions or the cameras. */
+  showMarks(kind: Mark["kind"]): void;
   /** Puts the tools of a group in the user's hand; none for null. */
   use(group: ToolGroup): void;
   /**

@@ -155,7 +155,7 @@ export class Gizmo {
     const follow = this.#follows(part, pivot, at);
     if (this.#kit.chosen.marks.length > 0) {
       const from = [pivot[0], pivot[1]] as const;
-      const carried = this.#marks.carry(from, at);
+      const carried = this.#marks.carry({ ground: from, surface: from }, at);
       return follow && carried && new Guided(part, carried, follow, from);
     }
     const copies = at.shiftKey && !isHandle(part);
@@ -222,7 +222,9 @@ class Guided implements Drag {
   move(to: Press): void {
     const change = this.#follow(to);
     const [x, y] = this.#from;
-    if (change) this.#carried.move({ ...to, ground: [x + change.by[0], y + change.by[1]] });
+    if (!change) return;
+    const at = [x + change.by[0], y + change.by[1]] as const;
+    this.#carried.move({ ...to, ground: at, surface: at });
   }
 
   end(at: Press): unknown {

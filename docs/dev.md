@@ -307,11 +307,19 @@ thing (`Kit` is what they share):
   `caughtUp` ends once the last one shows.
 - **What the user works with** knows nothing of the mouse: the tools and how each is set (`Tools`), what is chosen (`Chosen`),
   what is being pasted (`Clip`), and what the map has to offer them (`Offers`). What does not show is not chosen, nor found by the
-  mouse (`TerrainEditor.shows`): things of a kind that is hidden, and those the user has hidden by themselves. The latter are the
-  page's alone: the core knows nothing of them, they take up room as ever, and the game's minimap has them.
+  mouse: things of a kind that is hidden, and those the user has hidden by themselves (`TerrainEditor.shows`), and regions and
+  cameras while their layer is off. What the user has hidden by themselves is the page's alone: the core knows nothing of that, it
+  takes up room as ever, and the game's minimap has it. A region that is drawn and a camera that is made show their layer again
+  (`showMarks`).
 - **A hand is what the left button does** (`hands/`): it paints, chooses and drags, places, draws regions, pastes. `Mouse` hands
   each press to the one in use, and what that gives back follows the mouse until the button is up. A new tool that drags is a
   new hand. The wheel with Ctrl or Shift is the hand's too, where it has a use for it; else it moves the view.
+- **The mouse is at two points of the map** (`Spot`), which differ over water: on the ground, where things stand and cameras look, and
+  on what shows, where regions and all outlines lie. Each hand goes by the one that what it works on lies on. When the view moves
+  under a still mouse, both are found anew (`Mouse.viewMoved`). Past the map's edge there is neither, so a drag of a region, of a
+  piece of the ground or of a brush goes on by itself up to the edge (`hands/edge.ts`).
+- **What a click would choose** of the regions and cameras is what `MarksHand.at` finds, which the menu and a double click ask too
+  (`TerrainEditor.markUnder`).
 - **A brush tool stands for its opposite too** (`groundTools.ts`), so Raise is Lower with Ctrl, or with the switch on the shelf for
   who does not hold it (mdlsvensson, 2026-12-27). With Shift any tool for the ground's height smooths. What a stroke does is settled
   as the button goes down; the core knows only the tools themselves.
@@ -340,8 +348,8 @@ thing (`Kit` is what they share):
   what is about to be placed or pasted is red where it has none. Things that are turned together can come to stand in each other
   too. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
-  moves it, and the pointer says which. An edge goes to the grid of the core's as it is dragged; a whole region keeps its size, also
-  one that another program put beside that grid. With Shift or Ctrl a drag draws a box, which chooses the regions whose edges it
+  moves it, and the pointer says which. An edge goes to the grid of the core's as it is dragged, and only the edges that were held are
+  sent: the others can be about to change. A whole region keeps its size, also one that another program put beside that grid. With Shift or Ctrl a drag draws a box, which chooses the regions whose edges it
   touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
 - **Select chooses regions and cameras too** (mdlsvensson, 2026-12-27), a region by its border alone, as other things stand in it.
   There are things chosen or marks, never both. The gizmo of Move has a region or camera go along its arrows (`Guided`).

@@ -31,14 +31,15 @@ export type Held = {
 
 /**
  * What the user has chosen on the map: placed things, regions, a camera, a piece of the ground, or a table of the map's. The first three are kept
- * by their numbers, so they are as the map has them now, and what is gone from the map is not chosen. Nor are things that
- * do not show, until they do again. There are things chosen or marks, never both.
+ * by their numbers, so they are as the map has them now, and what is gone from the map is not chosen. Nor is what
+ * does not show, until it does again. There are things chosen or marks, never both.
  *
  * What is typed beside the map is for what is chosen, so it is sent before that is another.
  */
 export class Chosen implements Some {
   readonly #drawn: Pick<DrawnMap, "scene" | "things">;
   readonly #shows: (thing: PlacedThing) => boolean;
+  readonly #showsMarks: (kind: Mark["kind"]) => boolean;
   #numbers = $state.raw<readonly number[]>([]);
   /** Regions, or one camera. */
   #marks = $state.raw<readonly Mark[]>([]);
@@ -59,7 +60,8 @@ export class Chosen implements Some {
 
   /** The regions, in the order they were chosen. */
   readonly regions: readonly RegionMark[] = $derived.by(() => {
-    if (!this.#marks.some(({ kind }) => kind === "region")) return [];
+    if (!this.#marks.some(({ kind }) => kind === "region") || !this.#showsMarks("region"))
+      return [];
     const all = new Map(this.#drawn.scene?.regions.map((region) => [region.number, region]));
     return this.#marks.map(({ number }) => all.get(number)).filter((region) => !!region);
   });
@@ -69,7 +71,7 @@ export class Chosen implements Some {
   );
   readonly camera: CameraMark | null = $derived.by(() => {
     const [mark] = this.#marks;
-    if (mark?.kind !== "camera") return null;
+    if (mark?.kind !== "camera" || !this.#showsMarks("camera")) return null;
     return this.#drawn.scene?.cameras.find(({ number }) => number === mark.number) ?? null;
   });
   /** The regions, or the camera. */
@@ -82,10 +84,23 @@ export class Chosen implements Some {
   /** What edits put in the place of what was chosen, by the list of its numbers. */
   readonly #became = new WeakMap<readonly number[], readonly number[]>();
 
-  /** @param shows Whether a thing shows on the map. */
-  constructor(drawn: Pick<DrawnMap, "scene" | "things">, shows: (thing: PlacedThing) => boolean) {
+  /**
+   * @param shows Whether a thing shows on the map.
+   * @param showsMarks Whether the regions or the cameras do.
+   */
+  constructor(
+    drawn: Pick<DrawnMap, "scene" | "things">,
+    shows: (thing: PlacedThing) => boolean,
+    showsMarks: (kind: Mark["kind"]) => boolean,
+  ) {
     this.#drawn = drawn;
     this.#shows = shows;
+    this.#showsMarks = showsMarks;
+  }
+
+  /** Whether a region or camera is chosen, alone or with others. */
+  has({ kind, number }: Mark): boolean {
+    return this.marks.some((mark) => mark.kind === kind && mark.number === number);
   }
 
   /** Keeps what is chosen now for an edit that may have to wait. */

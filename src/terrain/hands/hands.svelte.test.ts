@@ -534,6 +534,20 @@ describe("the gizmo", () => {
   });
 });
 
+/** The map ends at 1024 both ways, and the page shows it from straight above. */
+function pastTheEdge(): void {
+  const { view } = desk.editor;
+  view.groundUnder = ({ clientX: x, clientY: y }) =>
+    Math.max(Math.abs(x), Math.abs(y)) > 1024 ? null : [x, y, 0];
+  view.ray = ({ clientX, clientY }) => ({ origin: [clientX, clientY, 900], direction: [0, 0, -1] });
+}
+
+/** What shows lies on water, 100 further up the page than the ground under it. */
+const onWater = () => {
+  desk.editor.view.groundUnder = ({ clientX, clientY }) => [clientX, clientY - 100, -166];
+  desk.editor.view.surfaceUnder = ({ clientX, clientY }) => [clientX, clientY, 0];
+};
+
 describe("the tools with a brush", () => {
   it("send a drag as one stroke, with the brush as it is set, and do the opposite with Ctrl", async () => {
     const { editor, move, press, release } = await open();
@@ -598,10 +612,86 @@ describe("the tools with a brush", () => {
     expect(shown.mock.calls.at(-1)?.[0]).toEqual([]);
   });
 
+  it("show what the brush covers where the mouse is, once the view has moved under it", async () => {
+    const { editor, move } = await open();
+    const { tools, view } = editor;
+    // Which ground is at a point of the page goes with the camera.
+    view.groundUnder = ({ clientX, clientY }) => [
+      view.camera.x + clientX,
+      view.camera.y + clientY,
+      0,
+    ];
+    const shown = outlines();
+    editor.use("ground");
+    tools.shape = "square";
+    tools.size = 1;
+    const west = () => shown.mock.lastCall?.[0]?.[0]?.[0]?.[0] ?? Number.NaN;
+    move(10, 10);
+    const before = west();
+    view.move({ ...view.camera, x: view.camera.x + 512 });
+    await new Promise(requestAnimationFrame);
+    flushSync();
+    expect(west()).toBe(before + 512);
+  });
+
+  it("keep the outline of the brush that a stroke was begun with", async () => {
+    const { editor, move, press, release, wheel } = await open();
+    editor.use("ground");
+    editor.tools.take("raise");
+    const drawn = outlines();
+    const across = () => {
+      const xs = (drawn.mock.lastCall?.[0]?.[0] ?? []).map(([x]) => x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    press(0, 0);
+    move(200, 0);
+    const before = across();
+    wheel(2, { shiftKey: true });
+    move(400, 0);
+    const now = across();
+    release(400, 0);
+    await quiet();
+    flushSync();
+    expect([now, across() > before]).toEqual([before, true]);
+  });
+
+  it("paint with the first stroke too, without the shelf", async () => {
+    const tiles = [{ id: "Ldrt", name: "Dirt", inMap: true }];
+    const answers = { "terrain.palette": () => answered({ tiles, cliffs: [] } as never) };
+    const { editor, press, release } = await open({ answers });
+    editor.use("ground");
+    flushSync();
+    // Before the tiles are known there is nothing to paint.
+    press(0, 0);
+    release(0, 0);
+    await quiet();
+    for (let stroke = 0; stroke < 2; stroke++) {
+      press(0, 0);
+      release(0, 0);
+      await quiet();
+    }
+    expect(args<{ tile: string }>().map(({ tile }) => tile)).toEqual(["Ldrt", "Ldrt"]);
+  });
+
+  it("paint up to the edge of the map when the mouse goes past it, and not along it", async () => {
+    const { editor, move, press, release } = await open();
+    pastTheEdge();
+    editor.use("ground");
+    editor.tools.take("raise");
+    press(900, 0);
+    move(1100, 100);
+    move(1100, 500);
+    release(1100, 500);
+    await quiet();
+    const points = args<{ points: { x: number; y: number }[] }>().flatMap((each) => each.points);
+    expect(points.at(-1)).toEqual({ x: 1024, y: expect.closeTo(62) });
+  });
+
   it("say why the core refused, once", async () => {
     const answers = { "terrain.stroke": () => refused("tileCount", "Too many tiles.") };
     const { editor, move, press, release, said } = await open({ answers });
     editor.use("ground");
+    editor.tools.take("raise");
     press(0, 0);
     move(500, 0);
     await quiet();
@@ -832,6 +922,31 @@ describe("the Place tools", () => {
   });
 });
 
+describe("the Select Area tool", () => {
+  it("lets go of the ground chosen with a click that slips by a pixel", async () => {
+    const { editor, move, press, release } = await open();
+    editor.use("selectArea");
+    press(-256, -256);
+    move(256, 256);
+    release(256, 256);
+    expect(editor.chosen.area).toEqual({ left: 6, bottom: 6, right: 10, top: 10 });
+    press(300, 300);
+    move(301, 300);
+    release(301, 300);
+    expect(editor.chosen.area).toBeNull();
+  });
+
+  it("chooses up to the edge of the map when the mouse goes past it", async () => {
+    const { editor, move, press, release } = await open();
+    pastTheEdge();
+    editor.use("selectArea");
+    press(0, 0);
+    move(1500, 256);
+    release(1500, 256);
+    expect(editor.chosen.area).toEqual({ left: 8, bottom: 8, right: 16, top: 10 });
+  });
+});
+
 describe("the Regions tools", () => {
   const answers = { "terrain.setRegion": () => answered(4) };
   const region = regionMark({ left: 0, bottom: 0, right: 512, top: 256 });
@@ -868,7 +983,7 @@ describe("the Regions tools", () => {
     await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
     expect(desk.sent).toEqual([
       ["setRegions", { numbers: [1], x: 64, y: 0 }],
-      ["setRegion", { number: 1, left: 0, bottom: 0, right: 608, top: 416 }],
+      ["setRegion", { number: 1, right: 608, top: 416 }],
     ]);
   });
 
@@ -902,13 +1017,13 @@ describe("the Regions tools", () => {
     move(500, 128);
     expect(editor.cursor).toBe("ns-resize");
     await quiet();
-    const all = { number: 1, left: 0, bottom: 0, right: 512, top: 256 };
+    // Only the edges that are held: another can be on its way.
     expect(args()).toEqual([
-      { ...all, right: 576 },
-      { ...all, bottom: -64 },
-      { ...all, left: -64, bottom: -64 },
-      { ...all, left: -64, top: 352 },
-      { ...all, right: 32 },
+      { number: 1, right: 576 },
+      { number: 1, bottom: -64 },
+      { number: 1, left: -64, bottom: -64 },
+      { number: 1, left: -64, top: 352 },
+      { number: 1, right: 32 },
     ]);
   });
 
@@ -978,7 +1093,7 @@ describe("the Regions tools", () => {
     expect(args()).toEqual([
       { numbers: [1], x: 96, y: 0 },
       { numbers: [1], x: 96, y: 0 },
-      { number: 1, left: 0, bottom: 0, right: 128, top: 96 },
+      { number: 1, right: 128, top: 96 },
     ]);
   });
 
@@ -992,7 +1107,7 @@ describe("the Regions tools", () => {
     move(100, 100);
     release(100, 100);
     await quiet();
-    expect(args()).toEqual([{ number: 1, left: 0, bottom: 0, right: 96, top: 96 }]);
+    expect(args()).toEqual([{ number: 1, right: 96, top: 96 }]);
   });
 
   it("leave one where it is when the mouse slips in a click, however far away it is seen from", async () => {
@@ -1024,7 +1139,90 @@ describe("the Regions tools", () => {
     press(208, 80);
     release(208, 80);
     await quiet();
-    expect(args()).toEqual([{ number: 1, left: 10, bottom: 10, right: 288, top: 170 }]);
+    expect(args()).toEqual([{ number: 1, right: 288 }]);
+  });
+
+  it("keep what the drag before did to the other edges of a region", async () => {
+    const { editor, move, press, release } = await open({ answers, regions: [region] });
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("regions");
+    editor.chosen.mark = { kind: "region", number: 1 };
+    press(505, 128);
+    move(700, 128);
+    release(700, 128);
+    press(256, 250);
+    move(256, 400);
+    release(256, 400);
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
+    expect(args()).toEqual([
+      { number: 1, right: 704 },
+      { number: 1, top: 416 },
+    ]);
+  });
+
+  it("draw one up to the edge of the map when the mouse goes past it", async () => {
+    const { editor, move, press, release } = await open({ answers, regions: [] });
+    pastTheEdge();
+    editor.use("regions");
+    press(0, 0);
+    move(900, 200);
+    // The side that is still on the map follows the mouse.
+    move(1100, 400);
+    release(1100, 400);
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
+    expect(args()).toEqual([{ number: null, left: 0, bottom: 0, right: 1024, top: 416 }]);
+  });
+
+  it("drag a border up to the edge of the map, and a whole one as far as the mouse is on it", async () => {
+    const { editor, move, press, release } = await open({ answers, regions: [region] });
+    pastTheEdge();
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("regions");
+    const drag = (from: readonly [number, number], to: readonly [number, number]) => {
+      press(...from);
+      move(...to);
+      release(...to);
+    };
+    drag([505, 128], [1500, 128]);
+    drag([256, 128], [1500, 128]);
+    await quiet();
+    expect(args()).toEqual([
+      { number: 1, right: 1024 },
+      { numbers: [1], x: 768, y: 0 },
+    ]);
+  });
+
+  it("draw one on the map, also straight along each of its edges", async () => {
+    const { editor, move, press, release } = await open({ answers, regions: [] });
+    editor.use("regions");
+    for (const side of [1, -1]) {
+      press(side * 1016, 0);
+      move(side * 1018, 200);
+      release(side * 1020, 400);
+      press(0, side * 1016);
+      move(200, side * 1018);
+      release(400, side * 1020);
+    }
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(4));
+    const [right, top, left, bottom] = args<Record<"left" | "bottom" | "right" | "top", number>>();
+    expect([right?.left, right?.right].sort()).toEqual([1024, 992]);
+    expect([top?.bottom, top?.top].sort()).toEqual([1024, 992]);
+    expect([left?.left, left?.right].sort()).toEqual([-1024, -992]);
+    expect([bottom?.bottom, bottom?.top].sort()).toEqual([-1024, -992]);
+  });
+
+  it("show the regions again once one is drawn", async () => {
+    const { editor, move, press, release } = await open({ answers, regions: [region] });
+    editor.layers = { ...editor.layers, regions: false };
+    flushSync();
+    editor.use("regions");
+    press(-600, -600);
+    release(-600, -600);
+    expect(editor.layers.regions).toBe(false);
+    press(-600, -600);
+    move(-300, -500);
+    expect(editor.view.layers.regions).toBe(true);
+    release(-300, -500);
   });
 
   it("only choose one with a click", async () => {
@@ -1072,6 +1270,74 @@ describe("the Cameras tools", () => {
     expect(desk.sent[0]).toEqual(["setCamera", { number: 1, x: 300, y: 50 }]);
     press(-900, -900);
     expect([editor.chosen.mark, editor.mouse.drag]).toEqual([null, null]);
+  });
+});
+
+describe("over water", () => {
+  const region = regionMark({ left: 0, bottom: 0, right: 512, top: 512 });
+
+  it("a region is taken by the border that shows, and a camera by its cross on the ground", async () => {
+    const { editor, move, press, release } = await open({
+      regions: [region],
+      cameras: [cameraMark({ x: -500, y: 0 })],
+    });
+    onWater();
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("select");
+    const click = (x: number, y: number) => {
+      press(x, y);
+      release(x, y);
+      return editor.chosen.mark;
+    };
+    expect(click(256, 505)).toEqual({ kind: "region", number: 1 });
+    expect(click(256, 405)).toBeNull();
+    expect(click(-500, 100)).toEqual({ kind: "camera", number: 1 });
+    move(-500, 100);
+    expect(editor.cursor).toBe("move");
+    editor.use("regions");
+    move(256, 505);
+    expect(editor.cursor).toBe("ns-resize");
+    press(256, 505);
+    move(256, 600);
+    release(256, 600);
+    await quiet();
+    expect(args()).toEqual([{ number: 1, top: 608 }]);
+  });
+
+  it("a brush and a piece of the ground are where their outlines show", async () => {
+    const { editor, move, press, release } = await open();
+    onWater();
+    const shown = outlines();
+    editor.use("cliffs");
+    editor.tools.size = 1;
+    editor.tools.shape = "square";
+    flushSync();
+    await quiet();
+    move(256, 256);
+    expect(shown.mock.lastCall?.[0][0]?.[0]).toEqual([192, 192]);
+    press(256, 256);
+    release(256, 256);
+    await quiet();
+    expect(args()).toMatchObject([{ points: [{ x: 256, y: 256 }] }]);
+    editor.use("selectArea");
+    press(0, 0);
+    move(128, 128);
+    release(128, 128);
+    expect(editor.chosen.area).toEqual({ left: 8, bottom: 8, right: 9, top: 9 });
+  });
+
+  it("a paste with ground goes by its outline, and one of things by the ground they stand on", async () => {
+    const { editor, press } = await open();
+    onWater();
+    for (const columns of [2, 0]) {
+      editor.clip.pasted = { columns, rows: columns, things: [footman()] };
+      press(300, 300);
+    }
+    await quiet();
+    expect(args()).toMatchObject([
+      { x: 300, y: 300 },
+      { x: 300, y: 200 },
+    ]);
   });
 });
 

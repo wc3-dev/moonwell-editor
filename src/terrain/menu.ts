@@ -30,7 +30,9 @@ export function menuOf(
   }
   if (!editor.choosesThings) return null;
   const thing = mouse.over?.what === "thing" ? drawn.things.get(mouse.over.number) : undefined;
+  const mark = editor.markUnder;
   if (thing && !chosen.numbers.includes(thing.number)) chosen.choose([thing.number]);
+  if (mark && !chosen.has(mark)) chosen.mark = mark;
   return menuOfThings(editor, shell, lists, thing);
 }
 

@@ -41,9 +41,11 @@ export class MarkActions {
 
   /** Makes a camera that sees what the view does. */
   readonly newCamera = async (): Promise<void> => {
-    const { chosen, send, view } = this.#kit;
+    const { chosen, send, showMarks, view } = this.#kit;
     const number = await send(() => messages.setCamera({ number: null, ...aimOf(view.camera) }));
-    if (number !== undefined) chosen.mark = { kind: "camera", number };
+    if (number === undefined) return;
+    showMarks("camera");
+    chosen.mark = { kind: "camera", number };
   };
 
   /** Has the camera chosen see what the view does. */

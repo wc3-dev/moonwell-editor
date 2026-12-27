@@ -9,42 +9,67 @@ type Send = (points: MapPoint[]) => Promise<unknown>;
 const apart = 32;
 
 /**
- * A brush going over the ground, from the button's press to its release. It sends its points as they come. Held still it does
- * no more, as World Editor's.
+ * A brush going over the ground, from the button's press to its release, or to where the mouse leaves the map. It sends its points
+ * as they come. Held still it does no more, as World Editor's.
  */
 export class Stroke implements Drag {
   readonly #points: Queue<MapPoint>;
+  readonly #edge: (from: Point, to: Press) => Point | null;
+  /** The last point, and where the mouse was last on the map, which can be some way on. */
   #last: Point;
-  /** Whether the mouse has been off the map since the last point. */
+  #at: Point;
+  /** Whether the mouse is off the map. */
   #left = false;
 
-  constructor(from: Point, send: Send) {
+  /** @param edge Where the mouse went over the map's edge, from its last place to one that is off the map; null when that is not known. */
+  constructor(
+    from: Point,
+    send: Send,
+    edge: (from: Point, to: Press) => Point | null = () => null,
+  ) {
     this.#points = new Queue(send);
+    this.#edge = edge;
     this.#last = from;
+    this.#at = from;
     this.#add(from);
   }
 
-  move({ ground }: Press): void {
-    if (!ground) {
-      this.#left = true;
-      return;
+  move(to: Press): void {
+    const { surface } = to;
+    if (surface) {
+      // It does not cross the map from where the mouse left it to where it comes back.
+      if (this.#left) this.#add(surface);
+      else this.#go(surface);
+    } else if (!this.#left) {
+      const edge = this.#edge(this.#at, to);
+      if (edge) this.#go(edge);
+      this.end();
     }
-    const [x, y] = this.#last;
-    const [right, ahead] = [ground[0] - x, ground[1] - y];
-    const steps = Math.floor(Math.hypot(right, ahead) / apart);
-    // The browser tells of a quick mouse at places far apart, and the stroke goes over the ground between them. It does not cross
-    // the map from where the mouse left it to where it comes back.
-    for (let step = this.#left ? Math.max(steps, 1) : 1; step <= steps; step++) {
-      this.#add([x + (right * step) / steps, y + (ahead * step) / steps]);
-    }
-    this.#left = false;
+    this.#left = !surface;
   }
 
-  readonly end = (): void => {};
+  /** What is left of the way since the last point is painted too: the outline is around it. */
+  readonly end = (): void => {
+    const [x, y] = this.#at;
+    if (x !== this.#last[0] || y !== this.#last[1]) this.#add(this.#at);
+  };
   readonly drop = this.end;
+
+  // The browser tells of a quick mouse at places far apart, and the stroke goes over the ground between them.
+  #go(to: Point): void {
+    const [x, y] = this.#last;
+    const [right, ahead] = [to[0] - x, to[1] - y];
+    const steps = Math.floor(Math.hypot(right, ahead) / apart);
+    for (let step = 1; step < steps; step++) {
+      this.#add([x + (right * step) / steps, y + (ahead * step) / steps]);
+    }
+    if (steps > 0) this.#add(to);
+    this.#at = to;
+  }
 
   #add(at: Point): void {
     this.#last = at;
+    this.#at = at;
     this.#points.add({ x: at[0], y: at[1] });
   }
 }

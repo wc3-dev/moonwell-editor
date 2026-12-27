@@ -572,3 +572,60 @@ describe("the inspector", () => {
     expect([name().value, desk.said]).toEqual(["Intro", ["It is taken."]]);
   });
 });
+
+describe("a double click on the map", () => {
+  /** Clicks twice with the mouse at a point. */
+  const clickTwice = async (x: number, y: number) => {
+    desk.move(x, y);
+    await new Promise(requestAnimationFrame);
+    desk.press(x, y);
+    desk.release(x, y);
+    await fireEvent.dblClick(map());
+  };
+  const inName = () =>
+    waitFor(() =>
+      expect(document.activeElement).toBe(inspector().getByRole("textbox", { name: "Name" })),
+    );
+
+  it.each(["select", "regions"] as const)(
+    "goes to the values of a region from the outer side of its border too, with %s",
+    async (group) => {
+      const region = regionMark({ left: 256, bottom: 256, right: 768, top: 768 });
+      const editor = await open({ regions: [region] });
+      editor.use(group);
+      editor.chosen.mark = { kind: "region", number: 1 };
+      // 8 outside its left edge a click still takes its border.
+      await clickTwice(248, 512);
+      expect(editor.chosen.region?.number).toBe(1);
+      await inName();
+    },
+  );
+
+  it("goes to those of a camera from as far away as a click takes it", async () => {
+    const editor = await open({ regions: [], cameras: [cameraMark()] });
+    editor.view.unitsPerPixel = () => 20;
+    editor.use("cameras");
+    await clickTwice(200, 0);
+    expect(editor.chosen.camera?.number).toBe(1);
+    await inName();
+  });
+
+  it("does nothing beside what is chosen", async () => {
+    const editor = await open({ regions: [regionMark()] });
+    editor.use("select");
+    editor.chosen.mark = { kind: "region", number: 1 };
+    await clickTwice(-600, -600);
+    expect(editor.asksValues).toBe(false);
+  });
+});
+
+it("says nothing of the size and the tileset of a map without terrain", async () => {
+  desk = await openTerrain({ scene: { columns: 0, rows: 0, tilesetName: "" } });
+  const { facts, page } = terrain(desk.shell, desk.lists);
+  const { editor } = page.stage.props as { editor: typeof desk.editor };
+  const stop = $effect.root(() => editor.follow());
+  await vi.waitFor(() => expect(editor.drawn.scene).toBeTruthy());
+  const all = facts?.();
+  stop();
+  expect(all).toEqual([]);
+});

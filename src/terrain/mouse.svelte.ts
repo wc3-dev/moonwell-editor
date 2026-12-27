@@ -1,5 +1,5 @@
 import { sendTyped } from "../controls/index.ts";
-import type { At, MapView } from "../mapView/index.ts";
+import type { MapView } from "../mapView/index.ts";
 import { type Found, foundAt } from "./found.ts";
 import type { Drag, Hand, Point, Press } from "./hands/hand.ts";
 
@@ -12,10 +12,12 @@ type Shows = Pick<Drag, "ghosts" | "regions" | "middle">;
  */
 export class Mouse {
   /** Where it is on the page; null while it is not over the map. */
-  at = $state.raw<At | null>(null);
+  at = $state.raw<Press | null>(null);
   /** The ground under it; null off the map. */
   ground = $state.raw<Point | null>(null);
-  /** What it is over, as it was when it last moved with no button down. */
+  /** The same of what shows: the ground, or the water over it. */
+  surface = $state.raw<Point | null>(null);
+  /** What it is over, as it was when it or the view last moved with no button down. */
   over = $state.raw<Found | null>(null);
   /** What follows it while the button is down. */
   drag = $state.raw<Drag | null>(null);
@@ -24,6 +26,8 @@ export class Mouse {
   readonly #view: MapView;
   readonly #hand: () => Hand;
   #frame = 0;
+  /** How far the fingers have gone on a touchpad since the last notch of a wheel. */
+  #turned = 0;
 
   /** @param hand What the button does now. */
   constructor(view: MapView, hand: () => Hand) {
@@ -37,9 +41,10 @@ export class Mouse {
   }
 
   #pressOf({ clientX, clientY, shiftKey, ctrlKey }: MouseAt): Press {
-    const [x, y] = this.#view.groundUnder({ clientX, clientY }) ?? [];
-    const ground = x === undefined || y === undefined ? null : ([x, y] as const);
-    return { clientX, clientY, shiftKey, ctrlKey, ground };
+    const at = { clientX, clientY };
+    const ground = pointOf(this.#view.groundUnder(at));
+    const surface = pointOf(this.#view.surfaceUnder(at));
+    return { ...at, shiftKey, ctrlKey, ground, surface };
   }
 
   readonly down = (event: PointerEvent): void => {
@@ -54,30 +59,61 @@ export class Mouse {
     const at = this.#pressOf(event);
     this.at = at;
     this.ground = at.ground;
-    if (this.drag) {
-      this.drag.move(at);
-      return;
-    }
-    // At most once a frame: finding what is there draws the things once more.
+    this.surface = at.surface;
+    if (this.drag) this.drag.move(at);
+    else this.#find();
+  };
+
+  // At most one of these a frame.
+  #next(does: () => void): void {
     cancelAnimationFrame(this.#frame);
-    this.#frame = requestAnimationFrame(() => {
-      this.over = foundAt(this.#view.under(at));
+    this.#frame = requestAnimationFrame(does);
+  }
+
+  /** Has it know what it is over, with the next frame: finding that draws the things once more. */
+  #find(): void {
+    this.#next(() => {
+      if (this.at && !this.drag) this.over = foundAt(this.#view.under(this.at));
+    });
+  }
+
+  /**
+   * The view has moved, so something else lies under the mouse, though that has not moved. The things are looked for once the view
+   * has stood still for a frame, as a flight moves it with each.
+   */
+  readonly viewMoved = (): void => {
+    this.#next(() => {
+      if (!this.at || this.drag) return;
+      this.at = this.#pressOf(this.at);
+      this.ground = same(this.ground, this.at.ground);
+      this.surface = same(this.surface, this.at.surface);
+      this.#find();
     });
   };
 
   /**
-   * The wheel turns, which moves the view but for what the tool in hand does with Ctrl or Shift held. Not on a touchpad, which
-   * tells two fingers that spread as Ctrl with the wheel. While the right or the middle button is held, all is the camera's.
+   * The wheel turns, which moves the view but for what the tool in hand does with Ctrl or Shift held. Not with Ctrl on a touchpad,
+   * which tells two fingers that spread that way. While the right or the middle button is held, all is the camera's.
    */
   readonly wheel = (event: WheelEvent): void => {
     const { ctrlKey, shiftKey, deltaX, deltaY, buttons } = event;
-    if (ctrlKey === shiftKey || buttons & 6 || this.#view.touchpad) return;
+    const { touchpad } = this.#view;
+    if (ctrlKey === shiftKey || buttons & 6 || (ctrlKey && touchpad)) return;
     // Some browsers turn it sideways with Shift.
-    const notches = -Math.sign(deltaY || deltaX);
-    if (notches === 0 || !this.#hand().wheel?.(notches, { ctrlKey, shiftKey })) return;
+    const turned = -(deltaY || deltaX);
+    const notches = touchpad ? this.#notchesOf(turned) : Math.sign(turned);
+    if (turned === 0 || !this.#hand().wheel?.(notches, { ctrlKey, shiftKey })) return;
     event.preventDefault();
     event.stopPropagation();
   };
+
+  /** The notches of a wheel that two fingers have gone by now: a touchpad tells of many small ways. */
+  #notchesOf(turned: number): number {
+    this.#turned += turned;
+    const notches = Math.trunc(this.#turned / notch);
+    this.#turned -= notches * notch;
+    return notches;
+  }
 
   /**
    * The button is let go. The browser says so once the last button is up, which is another one when two were down, so any
@@ -90,6 +126,7 @@ export class Mouse {
     const landing = { ghosts, regions, middle };
     if (showsAny(landing)) this.landing = landing;
     this.drag = null;
+    this.#find();
     await drag.end(this.#pressOf(event));
     if (this.landing === landing) this.landing = null;
   };
@@ -98,6 +135,7 @@ export class Mouse {
     cancelAnimationFrame(this.#frame);
     this.at = null;
     this.ground = null;
+    this.surface = null;
     this.over = null;
   };
 
@@ -105,6 +143,7 @@ export class Mouse {
   readonly drop = (): boolean => {
     const { drag } = this;
     this.drag = null;
+    if (drag) this.#find();
     drag?.drop?.();
     return drag !== null;
   };
@@ -116,6 +155,16 @@ export class Mouse {
     this.landing = null;
   }
 }
+
+/** How far two fingers go on a touchpad for a notch of the wheel, as the browser tells it. */
+const notch = 100;
+
+const pointOf = (found: readonly [number, number, number] | null): Point | null =>
+  found && [found[0], found[1]];
+
+/** The point there was while the mouse is still at it: the Place tools show nothing where they ended. */
+const same = (before: Point | null, now: Point | null): Point | null =>
+  before && now && before[0] === now[0] && before[1] === now[1] ? before : now;
 
 /** Whether something shows elsewhere than it is. */
 const showsAny = (shows: Shows | null): boolean =>
