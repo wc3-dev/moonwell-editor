@@ -58,6 +58,13 @@ describe("what is typed for a value", () => {
     expect(as({ number: number(false) }, "")).toBeNull();
   });
 
+  it("can be an object's id in single quotes for a whole number", () => {
+    expect(as({ number: number(true) }, "'hfoo' ")).toBe("'hfoo'");
+    expect(as({ number: number(true) }, "hfoo")).toBeNull();
+    expect(as({ number: number(true) }, "'hfo'")).toBeNull();
+    expect(as({ number: number(false) }, "'hfoo'")).toBeNull();
+  });
+
   it("is nothing where none can be typed, or an object is looked for", () => {
     expect(as({ value: false }, "3")).toBeNull();
     expect(as({ object: "unit" }, "hfoo")).toBeNull();

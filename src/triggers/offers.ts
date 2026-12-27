@@ -81,9 +81,12 @@ export function matchOf(text: string, wanted: readonly string[]): number {
   return wanted.length === 0 ? 1 : score / (1 + own.length * 0.06);
 }
 
+/** An object's id as the script has it, which can stand for a whole number: a skin is one. */
+const quotedId = /^'[!-~]{4}'$/;
+
 /**
- * What is typed for a value, as the core gets it: any text, or for a number one or a calculation, from the number that it is. Null
- * for what is only looked for.
+ * What is typed for a value, as the core gets it: any text, or for a number one or a calculation, from the number that it is. A whole
+ * one can be an id in single quotes. Null for what is only looked for.
  */
 export function typedIn(
   { value, object, number }: ParameterChoices,
@@ -92,6 +95,7 @@ export function typedIn(
 ): string | null {
   if (!value || object) return null;
   if (!number) return text;
+  if (number.whole && quotedId.test(text.trim())) return text.trim();
   const typed = pointed(text).trim();
   const result = calculate(typed, Number(now) || 0) ?? (typed === "" ? Number.NaN : Number(typed));
   if (!Number.isFinite(result)) return null;
