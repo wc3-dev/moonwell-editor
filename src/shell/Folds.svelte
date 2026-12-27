@@ -17,6 +17,8 @@ const all: { area: AreaName; command: string; icon: Icon }[] = [
   { area: "inspector", command: "inspectorPanel", icon: PanelRight },
 ];
 const folds = $derived(all.filter(({ area }) => page[area] !== undefined));
+/** Whether an area can be seen. The console lies over the shelf. */
+const shows = (area: AreaName) => !areas.isFolded(area) && !(area === "shelf" && console?.open);
 const look = { size: 15, class: "rounded-ui p-1" };
 </script>
 
@@ -27,8 +29,8 @@ const look = { size: 15, class: "rounded-ui p-1" };
       name={shell.command(command).name}
       title={shell.nameWithKey(command)}
       {icon}
-      pressed={!areas.isFolded(area)}
-      onclick={() => areas.toggle(area)}
+      pressed={shows(area)}
+      onclick={() => shell.toggle(area)}
     />
   {/each}
   {#if console}

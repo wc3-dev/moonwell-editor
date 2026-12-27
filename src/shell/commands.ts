@@ -1,5 +1,5 @@
 import { type AreaName, type Command, t } from "../controls/index.ts";
-import { type Areas, areaNames } from "./areas.svelte.ts";
+import { areaNames } from "./areas.svelte.ts";
 import type { EditorShell, Shown } from "./shell.svelte.ts";
 
 /** The commands that fold an area away and bring it back. They count where the page has that area. */
@@ -16,13 +16,13 @@ const foldKeys: Readonly<Record<AreaName, string>> = {
   inspector: "Ctrl+Alt+B",
 };
 
-export function foldCommands(areas: Areas): Command[] {
+export function foldCommands(shell: EditorShell): Command[] {
   return Object.entries(folds).map(([id, area]) => ({
     id,
     name: t("command.area", { area: areaNames[area] }),
     keys: [foldKeys[area]],
     menu: "view.8",
-    run: () => areas.toggle(area),
+    run: () => shell.toggle(area),
   }));
 }
 

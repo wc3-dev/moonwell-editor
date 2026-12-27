@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { Place } from "../controls/index.ts";
+import type { Place, Subject } from "../controls/index.ts";
 import { History, type Step } from "./history.svelte.ts";
 
 let history: History;
@@ -80,6 +80,35 @@ it("passes a place that has gone, and takes the two visits around it for one", (
   expect(history.move(-1)?.place.key).toBe("a");
   expect(history.move(-1)).toBeUndefined();
   expect(history.move(2)?.place.key).toBe("d");
+});
+
+it("begins with the place seen last while a page without one shows, and tells that once that it is left", () => {
+  const objects = { page: { id: "showObjects" } } as unknown as Subject;
+  const map = { page: { id: "showTerrain" } } as unknown as Subject;
+  for (const key of ["a", "b", "c"]) history.visit({ place: place(key), subject: objects });
+  history.move(-1);
+  left.length = 0;
+  history.shows(map);
+  expect(left).toEqual(["b"]);
+  expect(shown(history.behind)).toEqual([
+    ["b", -1],
+    ["a", -2],
+  ]);
+  expect(shown(history.ahead)).toEqual([["c", 1]]);
+
+  expect(history.move(-1)?.place.key).toBe("b");
+  history.shows(objects);
+  expect(left).toEqual(["b"]);
+  expect(shown(history.behind)).toEqual([["a", -1]]);
+
+  // A place of the other page comes after it.
+  history.shows(map);
+  history.visit({ place: place("d"), subject: map });
+  expect(left).toEqual(["b", "b"]);
+  expect(shown(history.behind)).toEqual([
+    ["b", -1],
+    ["a", -2],
+  ]);
 });
 
 it("is empty after a clear", () => {
