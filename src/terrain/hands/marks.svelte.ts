@@ -134,7 +134,9 @@ export class MarksHand implements Hand {
       });
     }
     chosen.mark = { kind: "region", number: region.number };
-    return this.#shape(held, ground, at);
+    return held.grip.some((side) => side !== 0)
+      ? this.#shape(held, ground, at)
+      : this.#moveRegions(ground, at);
   }
 
   /** Has the regions in a box chosen too; without one, the region that was clicked comes to them or goes from them. */
@@ -195,18 +197,16 @@ export class MarksHand implements Hand {
     });
   }
 
-  /** A drag that moves a region, or the sides of it that are held. */
+  /** A drag that moves the sides of a region that are held. */
   #shape({ region, grip: [across, up] }: Held, from: Point, start: Press): Drag {
     const { number, left, bottom, right, top } = region;
-    const whole = across === 0 && up === 0;
     const edges = (to: Point): Edges => {
       const [x, y] = gridStep(from, to);
-      if (whole) return [left + x, bottom + y, right + x, top + y];
       return [
-        across < 0 ? apart(right, left + x, -1) : left,
-        up < 0 ? apart(top, bottom + y, -1) : bottom,
-        across > 0 ? apart(left, right + x, 1) : right,
-        up > 0 ? apart(bottom, top + y, 1) : top,
+        across < 0 ? apart(right, stepped(left, x), -1) : left,
+        up < 0 ? apart(top, stepped(bottom, y), -1) : bottom,
+        across > 0 ? apart(left, stepped(right, x), 1) : right,
+        up > 0 ? apart(bottom, stepped(top, y), 1) : top,
       ];
     };
     const before = [left, bottom, right, top];
@@ -220,7 +220,7 @@ export class MarksHand implements Hand {
     });
   }
 
-  /** A drag that moves all the regions chosen. */
+  /** A drag that moves all the regions chosen as they are: one can lie beside the grid, as another program put it. */
   #moveRegions(from: Point, start: Press, clicked?: () => void): Drag {
     const { chosen, marks } = this.#kit;
     const { regions } = chosen;
@@ -286,6 +286,9 @@ const shapeOf = (
   { number, color }: Pick<RegionShape, "number" | "color">,
   edges: Edges,
 ): RegionShape => ({ number, color, ...rectBetween(...edges) });
+
+/** An edge that is dragged so far: on the grid, but where it was while it has not moved. */
+const stepped = (edge: number, by: number): number => (by === 0 ? edge : onGrid(edge + by));
 
 /** An edge of a region, kept at least a cell to one side of the edge across from it when both would be one. */
 const apart = (across: number, edge: number, side: number): number =>

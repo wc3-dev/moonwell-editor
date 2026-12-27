@@ -819,9 +819,9 @@ describe("the Regions tools", () => {
     move(600, 400);
     release(600, 400);
     await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
-    expect(args()).toEqual([
-      { number: 1, left: 64, bottom: 0, right: 576, top: 256 },
-      { number: 1, left: 0, bottom: 0, right: 608, top: 416 },
+    expect(desk.sent).toEqual([
+      ["setRegions", { numbers: [1], x: 64, y: 0 }],
+      ["setRegion", { number: 1, left: 0, bottom: 0, right: 608, top: 416 }],
     ]);
   });
 
@@ -929,8 +929,8 @@ describe("the Regions tools", () => {
     drag([68, 68], [128, 96]);
     await quiet();
     expect(args()).toEqual([
-      { number: 1, left: 96, bottom: 0, right: 160, top: 64 },
-      { number: 1, left: 96, bottom: 0, right: 160, top: 64 },
+      { numbers: [1], x: 96, y: 0 },
+      { numbers: [1], x: 96, y: 0 },
       { number: 1, left: 0, bottom: 0, right: 128, top: 96 },
     ]);
   });
@@ -963,7 +963,21 @@ describe("the Regions tools", () => {
     expect([editor.chosen.region?.number, desk.sent]).toEqual([1, []]);
     slip(5);
     await quiet();
-    expect(args()).toEqual([{ number: 1, left: 64, bottom: 0, right: 576, top: 256 }]);
+    expect(args()).toEqual([{ numbers: [1], x: 64, y: 0 }]);
+  });
+
+  it("put only the edge that is dragged on the grid, of one that lies beside it", async () => {
+    const beside = regionMark({ left: 10, bottom: 10, right: 210, top: 170 });
+    const { editor, move, press, release } = await open({ answers, regions: [beside] });
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("regions");
+    press(208, 80);
+    move(258, 80);
+    release(258, 80);
+    press(208, 80);
+    release(208, 80);
+    await quiet();
+    expect(args()).toEqual([{ number: 1, left: 10, bottom: 10, right: 288, top: 170 }]);
   });
 
   it("only choose one with a click", async () => {
