@@ -319,8 +319,9 @@ thing (`Kit` is what they share):
   what is about to be placed or pasted is red where it has none. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as
   soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
-  moves it, and the pointer says which. Edges go to the grid of the core's as they are dragged. With Shift or Ctrl a drag draws a
-  box, which chooses the regions whose edges it touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
+  moves it, and the pointer says which. An edge goes to the grid of the core's as it is dragged; a whole region keeps its size, also
+  one that another program put beside that grid. With Shift or Ctrl a drag draws a box, which chooses the regions whose edges it
+  touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
 - **Select chooses regions and cameras too** (mdlsvensson, 2026-12-27), a region by its border alone, as other things stand in it.
   There are things chosen or marks, never both. The gizmo of Move has a region or camera go along its arrows (`Guided`).
 - **The selection circles** show what is chosen, and are faint under a gizmo.
