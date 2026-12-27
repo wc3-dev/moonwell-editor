@@ -414,7 +414,8 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
 - A file for one graphics mode, for teenagers or for a language is in a folder of its own, such as `_HD.w3mod\`. `ImportPath` takes
   a path apart and puts it together again.
 - A browser does not say where a file that is dropped on the page is. So the page sends what is in it, piece by piece
-  (`imports.upload`), and then imports it by the number it got.
+  (`imports.upload`), and then imports it by the number it got. The pieces go with the map that was open, and one that comes
+  after that is refused: the rest of a file is no file.
 
 A path in a map from elsewhere can lead out of the folder that files are exported to. `ImportPath.IsSafe` sees to that.
 
