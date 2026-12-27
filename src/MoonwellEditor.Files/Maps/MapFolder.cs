@@ -66,6 +66,9 @@ public sealed partial class MapFolder : IMapStore
         }
     }
 
+    /// <inheritdoc />
+    public bool Has(string name) => CanHold(name) && File.Exists(MissingFiles.PathIn(Path, name));
+
     /// <summary>Null: a folder's files may always be written.</summary>
     public string? WriteProblem(string name) => null;
 

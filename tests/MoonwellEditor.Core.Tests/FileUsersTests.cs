@@ -166,6 +166,50 @@ public sealed class FileUsersTests
     }
 
     [Fact]
+    public async Task A_sound_stays_with_the_file_it_plays_when_another_kind_of_it_is_moved()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Horn.mp3", Wave(100)), ("Horn.flac", Wave(200)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "Horn.wav" }, music = false });
+        Assert.Equal("Horn.mp3", (await map.Page.Ask("sounds.file", new { path = "Horn.wav" })).GetProperty("path").GetString());
+
+        Assert.Empty(await Uses(map, "Horn.flac"));
+        await Move(map, ("Horn.flac", "Other.flac"));
+
+        var sound = (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0];
+        Assert.Equal("Horn.wav", sound.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task A_sound_stays_with_the_file_it_plays_whatever_kind_it_names()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, ("Horn.wav", Wave(100)), ("Horn.mp3", Wave(200)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "Horn.ogg" }, music = false });
+
+        await Move(map, ("Horn.mp3", "Other.mp3"));
+        Assert.Equal("Horn.ogg", (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0].GetProperty("path").GetString());
+
+        // With all of them moved it goes with the one that it played.
+        await map.Page.Ask("map.undo");
+        Assert.Empty(await Move(map, ("Horn.mp3", "Other.mp3"), ("Horn.wav", "Mine.wav")));
+        Assert.Equal("Mine.ogg", (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0].GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task A_sound_that_a_language_has_keeps_its_path()
+    {
+        using var map = await ScriptedMap.Open();
+        await Import(map, (@"war3mapImported\Intro.wav", Wave(100)), (@"_Locales\deDE.w3mod\war3mapImported\Intro.mp3", "German"));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "war3mapImported/Intro.mp3" }, music = false });
+
+        await Move(map, (@"war3mapImported\Intro.wav", @"war3mapImported\Old.wav"));
+
+        var sound = (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0];
+        Assert.Equal("war3mapImported/Intro.mp3", sound.GetProperty("path").GetString());
+    }
+
+    [Fact]
     public async Task Music_in_the_place_of_the_games_own_follows_its_file_into_the_script()
     {
         const string Own = @"Sound\Music\mp3Music\Human1.ogg";
@@ -193,6 +237,22 @@ public sealed class FileUsersTests
 
         var line = map.Script.Split('\n').Last(line => line.StartsWith("gg_snd_Human1 = ", StringComparison.Ordinal));
         Assert.Equal("gg_snd_Human1 = \"war3mapImported/Theme.ogg\"", line.Trim());
+    }
+
+    [Theory]
+    [InlineData(@"Icons\BTNSword.blp", @"Icons\DISBTNSword.blp")]
+    [InlineData(Icon, @"ReplaceableTextures\CommandButtonsDisabled\DISBTNSword.blp")]
+    public async Task An_icon_and_its_disabled_one_leave_nothing_behind(string icon, string disabled)
+    {
+        const string Disabled = @"war3mapImported\DISBTNSword.blp";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Icon, "icon"), (Disabled, "icon"));
+        await SetUnit(map, ("uico", Icon));
+
+        var behind = await Move(map, (Icon, icon), (Disabled, disabled));
+
+        Assert.Equal(icon, await Field(map, "uico"));
+        Assert.Empty(behind);
     }
 
     [Theory]

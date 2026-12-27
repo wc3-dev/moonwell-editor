@@ -133,6 +133,7 @@
   "gameData.notInstall": "{folder} is not a Warcraft III install: it has no .build.info. Choose the game's own folder, the one with Warcraft III Launcher.exe.",
   "imports.badPath": "{path} is no path that a file can have.",
   "imports.changedOnDisk": "Another program changed the map's list of imports since this map was opened. Open the map again to edit its files.",
+  "imports.damaged": "{path} cannot be read, so it can only be replaced or removed.",
   "imports.letter": "The path {path} has the character {letter}. The game finds a file only by plain letters, digits and signs.",
   "imports.long": "The path {path} is longer than the {most} characters that the game takes.",
   "imports.noFile": "The map has no file {path}.",

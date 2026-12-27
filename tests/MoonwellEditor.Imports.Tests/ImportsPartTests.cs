@@ -443,6 +443,241 @@ public sealed class ImportsPartTests : IDisposable
         Assert.Equal([2], OnDisk(Shield));
     }
 
+    [Theory]
+    [InlineData(Sword)]
+    [InlineData(Shield)]
+    public void A_removal_that_was_saved_in_part_and_then_undone_loses_no_file(string held)
+    {
+        var store = new Held(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Put(map, imports, Sword, [1]);
+        Put(map, imports, Shield, [2]);
+        map.Save();
+        map.Do(imports, edit => imports.Remove(edit, [Sword, Shield]));
+        store.Name = held;
+        Assert.Equal(MapError.MapFile, Refused(() => map.Save()));
+        store.Name = null;
+
+        map.Undo();
+        map.Save();
+
+        Assert.False(map.State().Dirty);
+        Assert.Equal([1], OnDisk(Sword));
+        Assert.Equal([2], OnDisk(Shield));
+        Assert.Equal([Sword, Shield], Listed().Order());
+    }
+
+    [Theory]
+    [InlineData("undo")]
+    [InlineData("remove")]
+    [InlineData("rename")]
+    public void What_a_failed_save_wrote_is_taken_back_by_the_next(string how)
+    {
+        var store = new Held(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Put(map, imports, Sword, [1]);
+        map.Save();
+        map.Do(imports, edit => imports.Put(edit, Sword, [9, 9], replace: true));
+        Put(map, imports, Shield, [2]);
+        
+        // It is written after the two.
+        store.Name = ImportList.FileName;
+        Assert.Equal(MapError.MapFile, Refused(() => map.Save()));
+        store.Name = null;
+
+        switch (how)
+        {
+            case "undo":
+                map.Undo();
+                map.Undo();
+                break;
+            case "remove":
+                map.Do(imports, edit => imports.Remove(edit, [Shield]));
+                break;
+            default:
+                Move(map, imports, (Shield, "c.blp"));
+                break;
+        }
+
+        map.Save();
+
+        Assert.Equal(how == "undo" ? [1] : [9, 9], OnDisk(Sword));
+        Assert.Null(OnDisk(Shield));
+    }
+
+    [Fact]
+    public void Files_that_changed_places_in_a_failed_save_can_be_put_back_by_hand()
+    {
+        var store = new Held(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Put(map, imports, Sword, [1]);
+        Put(map, imports, Shield, [2]);
+        map.Save();
+        Move(map, imports, (Sword, Shield), (Shield, Sword));
+
+        // It is written after the other one.
+        store.Name = Shield;
+        Assert.Equal(MapError.MapFile, Refused(() => map.Save()));
+        store.Name = null;
+
+        Move(map, imports, (Sword, Shield), (Shield, Sword));
+        map.Save();
+
+        Assert.Equal([1], OnDisk(Sword));
+        Assert.Equal([2], OnDisk(Shield));
+        Assert.Equal([Sword, Shield], Listed().Order());
+    }
+
+    [Fact]
+    public void What_a_failed_save_left_in_the_folder_is_not_there_once_it_is_undone()
+    {
+        var store = new Held(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Put(map, imports, Sword, [1]);
+        store.Name = ImportList.FileName;
+        Assert.Equal(MapError.MapFile, Refused(() => map.Save()));
+
+        map.Undo();
+
+        Assert.Equal([1], OnDisk(Sword));
+        Assert.False(imports.Has(Sword));
+        Assert.Null(imports.ReadImport(Sword));
+        Put(map, imports, Sword, [2]);
+        store.Name = null;
+        map.Save();
+        Assert.Equal([2], OnDisk(Sword));
+    }
+
+    [Fact]
+    public void A_file_that_came_into_the_folder_meanwhile_is_not_written_over_without_a_word()
+    {
+        var (map, imports) = Open();
+        Assert.Empty(Paths(imports));
+        Write(Sword, [7, 7, 7]);
+
+        Assert.Equal(ImportsError.PathTaken, Refused(() => Put(map, imports, Sword, [1])));
+    }
+
+    [Fact]
+    public void The_page_is_told_of_a_file_that_came_into_the_folder_meanwhile()
+    {
+        var (map, imports) = Open();
+        Put(map, imports, Shield, [2]);
+        Write(Sword, [7, 7, 7]);
+        var version = map.VersionOf(imports);
+
+        Assert.Equal(ImportsError.PathTaken, Refused(() => Move(map, imports, (Shield, Sword))));
+
+        Assert.Equal([Sword, Shield], Paths(imports));
+        Assert.NotEqual(version, map.VersionOf(imports));
+        Assert.Equal(1, map.State().Parts["imports"].Changes);
+        map.Do(imports, edit => imports.Put(edit, Sword, [1], replace: true));
+        map.Save();
+        Assert.Equal([1], OnDisk(Sword));
+        map.Undo();
+        map.Save();
+        Assert.Equal([7, 7, 7], OnDisk(Sword));
+    }
+
+    [Fact]
+    public void A_list_that_is_locked_right_after_a_save_does_no_harm()
+    {
+        var store = new LockedOnce(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Put(map, imports, Sword, [1]);
+        Put(map, imports, Shield, [2]);
+        map.Save();
+        map.Do(imports, edit => imports.Remove(edit, [Sword]));
+        store.IsNext = true;
+        map.Save();
+
+        Assert.Null(imports.Problem);
+        Assert.Equal([Shield], Paths(imports));
+    }
+
+    [Fact]
+    public void A_list_that_was_locked_when_it_was_first_read_is_read_again()
+    {
+        Write(ImportList.FileName, ListOf(Sword));
+        Write(Shield, [2]);
+        var store = new LockedOnce(MapStore.Open(_files.Map)) { IsLocked = true };
+        var (map, imports) = Open(store);
+        Assert.Equal([Shield], Paths(imports));
+        var version = map.VersionOf(imports);
+
+        Assert.Null(imports.Problem);
+
+        Assert.Equal([Sword, Shield], Paths(imports));
+        Assert.NotEqual(version, map.VersionOf(imports));
+        Put(map, imports, "c.blp", [3]);
+        map.Save();
+        Assert.Equal([Sword, "c.blp", Shield], Listed());
+    }
+
+    [Fact]
+    public void An_import_in_the_place_of_a_missing_file_can_be_undone_after_a_save()
+    {
+        Write(ImportList.FileName, ListOf(Sword));
+        var (map, imports) = Open();
+        Assert.Null(imports.ReadImport(Sword));
+        map.Do(imports, edit => imports.Put(edit, Sword, [5], replace: true));
+        map.Save();
+
+        map.Undo();
+        Assert.Null(imports.ReadImport(Sword));
+        map.Save();
+        Assert.Null(OnDisk(Sword));
+    }
+
+    [Fact]
+    public void An_empty_file_can_take_the_place_of_a_missing_one()
+    {
+        Write(ImportList.FileName, ListOf(Sword));
+        var (map, imports) = Open();
+
+        map.Do(imports, edit => imports.Put(edit, Sword, [], replace: true));
+        map.Save();
+
+        Assert.Empty(OnDisk(Sword)!);
+    }
+
+    [Fact]
+    public void A_missing_file_does_not_stand_for_the_one_whose_place_it_takes()
+    {
+        Write(ImportList.FileName, ListOf("a.blp"));
+        Write("b.blp", [2]);
+        var (map, imports) = Open();
+
+        Move(map, imports, ("b.blp", "c.blp"), ("a.blp", "b.blp"));
+        map.Save();
+
+        Assert.Null(OnDisk("b.blp"));
+        Assert.Null(imports.ReadImport("b.blp"));
+        Assert.Equal([2], OnDisk("c.blp"));
+        map.Undo();
+        map.Save();
+        Assert.Equal([2], OnDisk("b.blp"));
+        Assert.Null(imports.ReadImport("a.blp"));
+    }
+
+    [Fact]
+    public void Whether_the_folder_has_a_file_is_asked_without_looking_through_it()
+    {
+        Write("war3map.w3i", [1]);
+        Write("loose.mdx", [1]);
+        var store = new Held(MapStore.Open(_files.Map));
+        var (_, imports) = Open(store);
+        Assert.Equal(["loose.mdx"], Paths(imports));
+        var looks = store.Looks;
+
+        Assert.True(imports.Has("war3map.w3i"));
+        Assert.True(imports.Has("Loose.mdx"));
+        Assert.False(imports.Has("Sound/Interface/Warning.flac"));
+        Assert.False(imports.Has("war3mapImported"));
+
+        Assert.Equal(looks, store.Looks);
+    }
+
     [Fact]
     public void The_backup_has_what_was_taken_away_and_a_copy_does_not()
     {
@@ -536,6 +771,69 @@ public sealed class ImportsPartTests : IDisposable
         var file = Path.Combine(_files.Map, path);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllBytes(file, bytes);
+    }
+
+    // A map one of whose files another program holds: it can be read, but not written or deleted.
+    private sealed class Held(IMapStore map) : IMapStore
+    {
+        public string? Name { get; set; }
+        public int Looks { get; private set; }
+        public string Path => map.Path;
+        public bool IsArchive => map.IsArchive;
+        public byte[]? Read(string name) => map.Read(name);
+        public byte[]? ReadImport(string path) => map.ReadImport(path);
+        public bool Has(string name) => map.Has(name);
+        public string? WriteProblem(string name) => map.WriteProblem(name);
+        public string Stamp(string name) => map.Stamp(name);
+
+        public IReadOnlyDictionary<string, long> Sizes()
+        {
+            Looks++;
+            return map.Sizes();
+        }
+
+        public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
+        {
+            if (files.Any(file => file.Name == Name))
+            {
+                throw new IOException("The file is being used by another process.");
+            }
+
+            map.Write(files, stamp);
+        }
+    }
+
+    // A map whose list of imports another program holds once, right after it was written.
+    private sealed class LockedOnce(IMapStore map) : IMapStore
+    {
+        public bool IsLocked { get; set; }
+        public bool IsNext { get; set; }
+        public string Path => map.Path;
+        public bool IsArchive => map.IsArchive;
+        public byte[]? ReadImport(string path) => map.ReadImport(path);
+        public IReadOnlyDictionary<string, long> Sizes() => map.Sizes();
+        public string? WriteProblem(string name) => map.WriteProblem(name);
+        public string Stamp(string name) => map.Stamp(name);
+
+        public byte[]? Read(string name)
+        {
+            if (IsLocked && name == ImportList.FileName)
+            {
+                IsLocked = false;
+                throw new IOException("The process cannot access the file because it is being used by another process.");
+            }
+
+            return map.Read(name);
+        }
+
+        public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
+        {
+            map.Write(files, stamp);
+            if (IsNext && files.Any(file => file.Name == ImportList.FileName))
+            {
+                (IsLocked, IsNext) = (true, false);
+            }
+        }
     }
 
     // Stands in for a part that brings a file of its own into the map.

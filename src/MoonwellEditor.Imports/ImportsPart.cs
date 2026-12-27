@@ -25,9 +25,6 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
     private static readonly IReadOnlyDictionary<string, string> NoMoves = ImmutableDictionary<string, string>.Empty;
 
-    private static readonly ImmutableDictionary<string, Import> None =
-        ImmutableDictionary.Create<string, Import>(StringComparer.OrdinalIgnoreCase);
-
     private readonly Spool _spool = new();
 
     // Null until the files are first asked for. Other threads read it (ReadImport).
@@ -35,6 +32,9 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     private readonly HashSet<string> _touched = new(StringComparer.OrdinalIgnoreCase);
     private byte[]? _list;
     private string? _problem;
+
+    // Whether that is only because another program had the list just then. It is read again with the next question.
+    private bool _unread;
     private bool _held;
 
     /// <inheritdoc/>
@@ -47,10 +47,54 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     public bool ChangedBySave { get; private set; }
 
     /// <summary>Why the files cannot be edited, for the user; null when they can.</summary>
-    public string? Problem => Files.Count >= 0 ? _problem : null;
+    public string? Problem
+    {
+        get
+        {
+            ReadAgain();
+            return _problem;
+        }
+    }
+
+    /// <summary>
+    /// Whether something that can name files could not be read when <see cref="FileUses"/> was asked last, and may be the next time.
+    /// </summary>
+    internal bool MissedUses { get; private set; }
 
     /// <summary>The files as they are now, by their paths.</summary>
-    internal ImmutableDictionary<string, Import> Files => (_state ??= ReadFiles()).Now;
+    internal ImmutableDictionary<string, Import> Files => Current.Now;
+
+    private State Current
+    {
+        get
+        {
+            if (_state == null)
+            {
+                ReadFiles();
+            }
+
+            return _state!;
+        }
+    }
+
+    /// <summary>
+    /// Reads the map's list of imports again when another program had it the last time. That can be over a moment later.
+    /// </summary>
+    internal void ReadAgain()
+    {
+        if (_state == null)
+        {
+            ReadFiles();
+        }
+        else if (_unread)
+        {
+            ReadFiles();
+            if (!_unread)
+            {
+                map.Found(this);
+            }
+        }
+    }
 
     /// <summary>
     /// The files that edits, undo and redo have changed since this was asked last, by the paths that the map's data name them by.
@@ -66,7 +110,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     public bool Has(string path)
     {
         var name = ImportPath.Normal(path);
-        return Files.ContainsKey(name) || (!_state!.Saved.ContainsKey(name) && map.Store.Sizes().ContainsKey(name));
+        return Files.ContainsKey(name) || (!Current.Knows(name) && map.Store.Has(name));
     }
 
     /// <summary>
@@ -96,7 +140,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
         var name = ImportPath.Normal(path);
         return state.Now.TryGetValue(name, out var file) ? file.Content.Read()
-            : state.Saved.ContainsKey(name) ? null
+            : state.Knows(name) ? null
             : map.Store.ReadImport(path);
     }
 
@@ -115,11 +159,12 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         var name = ImportPath.Normal(path);
         if (Files.TryGetValue(name, out var there) && replace)
         {
-            if (!bytes.AsSpan().SequenceEqual(Read(there)))
+            // One that cannot be read has something else in it.
+            if (!FileBytes.Same(MissingFiles.OrNull(there.Content.Read), bytes))
             {
                 RefuseLocalized(there.Path);
                 Change(edit, [new Import(there.Path, New(bytes))]);
-                map.FilesChanged(edit, new FileChanges(NoMoves, [], [NameOf(there.Path)], Has));
+                map.FilesChanged(edit, new FileChanges(NoMoves, [], [NameOf(there.Path)], IsIn(NamesIn(Files))));
             }
 
             return there.Path;
@@ -134,8 +179,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     /// <param name="edit">The edit, of this part or another one.</param>
     /// <param name="paths">The new paths, by those they have.</param>
     /// <exception cref="RefusedException">
-    /// <see cref="ImportsError.NoFile"/>, <see cref="ImportsError.BadPath"/>, <see cref="ImportsError.PathTaken"/> or
-    /// <see cref="ImportsError.ListFile"/>.
+    /// <see cref="ImportsError.NoFile"/>, <see cref="ImportsError.BadPath"/>, <see cref="ImportsError.PathTaken"/>,
+    /// <see cref="ImportsError.ListFile"/>, or <see cref="ImportsError.Disk"/> for a damaged file of an archive.
     /// </exception>
     public void Move(Edit edit, IReadOnlyDictionary<string, string> paths)
     {
@@ -144,6 +189,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             .Select(path => (File: Need(path.Key), To: ImportPath.Normal(path.Value)))
             .Where(move => move.File.Path != move.To)
             .ToList();
+        RefuseToLose([.. moves.Select(move => move.File)]);
+        RefuseDamaged([.. moves.Select(move => move.File)]);
 
         // Two files can change places: a path is free once the file that had it has left.
         var rest = Files.RemoveRange(moves.Select(move => move.File.Path));
@@ -155,7 +202,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
         Change(edit, [.. moves.Select(move => rest[move.To])], [.. moves.Select(move => move.File.Path)]);
 
-        // While another file has the name still, such as the one for another graphics mode, it goes on standing for that.
+        // While another file has the name still, such as the one for another graphics mode or a language, it goes on standing for that.
         var stay = NamesIn(Files.RemoveRange(moves.Select(move => move.To)));
         map.FilesChanged(edit, new FileChanges(
             moves.Select(move => (Before: ImportPath.Of(move.File.Path), Now: NameOf(move.To)))
@@ -165,48 +212,63 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
                 .ToDictionary(move => move.Before.Name, move => move.Now, StringComparer.OrdinalIgnoreCase),
             [],
             [],
-            Has));
+            IsIn(stay)));
     }
 
     /// <summary>Takes imported files out of the map, as a step of an edit.</summary>
     /// <param name="edit">The edit, of this part or another one.</param>
     /// <param name="paths">Their paths.</param>
-    /// <exception cref="RefusedException"><see cref="ImportsError.NoFile"/> or <see cref="ImportsError.ListFile"/>.</exception>
+    /// <exception cref="RefusedException">
+    /// <see cref="ImportsError.NoFile"/>, <see cref="ImportsError.BadPath"/> or <see cref="ImportsError.ListFile"/>.
+    /// </exception>
     public void Remove(Edit edit, IReadOnlyCollection<string> paths)
     {
         Hold();
+        RefuseToLose([.. paths.Select(Need)]);
         var files = paths.Select(path => Need(path).Path).ToList();
         Change(edit, [], files);
         var stay = NamesIn(Files);
         map.FilesChanged(
-            edit, new FileChanges(NoMoves, [.. files.Select(NameOf).Where(name => !stay.Contains(FilePaths.Key(name, null)))], [], Has));
+            edit, new FileChanges(NoMoves, [.. files.Select(NameOf).Where(name => !IsIn(stay)(name))], [], IsIn(stay)));
     }
 
     /// <summary>
     /// What the imported models and texts name, and the texts that say how the game looks in this map. None of them follows a file.
+    /// One that cannot be read names nothing, as far as anybody can tell.
     /// </summary>
     /// <inheritdoc/>
     public IEnumerable<FileUse> FileUses()
     {
+        MissedUses = false;
         var files = Files.Values.Where(file => NamesFiles(file.Path)).ToList();
         var sizes = OnDisk(map.Store.Sizes);
         foreach (var some in files.Where(file => file.Content.Names == null).Chunk(AtOnce))
         {
             // An archive is opened once for all of them. The list can name what the map does not have, by names that no file can have.
-            var inMap = OnDisk(() => map.Store.ReadAll([.. some.Select(file => file.Content.InMapAt).OfType<string>().Where(sizes.ContainsKey)]));
+            var inMap = OnDisk(() => map.Store.ReadReadable(
+                [.. some.Select(file => file.Content.InMapAt).OfType<string>().Where(sizes.ContainsKey)]));
             foreach (var file in some)
             {
-                file.Content.Names = FileNamesIn.Bytes(
-                    (file.Content.InMapAt is { } path ? inMap.GetValueOrDefault(path) : null) ?? OnDisk(file.Content.Read));
+                file.Content.Names = NamesOf(() =>
+                    (file.Content.InMapAt is { } path ? inMap.GetValueOrDefault(path) : null) ?? file.Content.Read());
             }
         }
 
+        var texts = OwnTexts.Select(name => (Path: name, Names: NamesOf(() => map.Store.Read(name)))).ToList();
         return
-            from text in files.Select(file => (file.Path, Names: file.Content.Names!))
-                .Concat(OwnTexts.Select(name => (Path: name, Names: FileNamesIn.Bytes(OnDisk(() => map.Store.Read(name))))))
+            from text in files.Select(file => (file.Path, file.Content.Names)).Concat(texts)
+            where text.Names != null
             from name in text.Names
             where !name.Equals(NameOf(text.Path), StringComparison.OrdinalIgnoreCase)
             select new FileUse(FileUser.File, name, text.Path) { Follows = false };
+
+        // Null for one that could not be read, which is asked again the next time. A damaged one of an archive stays so.
+        IReadOnlyCollection<string>? NamesOf(Func<byte[]?> read)
+        {
+            var isRead = MissingFiles.TryRead(read, out var bytes);
+            MissedUses |= !isRead && !map.Store.IsArchive;
+            return isRead || map.Store.IsArchive ? FileNamesIn.Bytes(bytes) : null;
+        }
     }
 
     /// <inheritdoc/>
@@ -238,38 +300,41 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         }
     }
 
-    private static void WriteFiles(SaveFiles save, State state)
+    private void WriteFiles(SaveFiles save, State state)
     {
-        var (gone, come) = (Others(state.Saved, state.Now), Others(state.Now, state.Saved));
-        if (gone.Count + come.Count == 0)
+        // After a save that failed part way the map has some of what that one wrote, which the user may have undone since. So what was
+        // changed then is gone over again, whether it differs from the last save that worked or not.
+        var gone = Others(state.Saved, state.Now);
+        var changed = gone.Concat(Others(state.Now, state.Saved)).Select(file => file.Path).Concat(map.PartlySaved ? state.Changed : [])
+            .ToImmutableSortedSet(StringComparer.OrdinalIgnoreCase);
+        _state = state with { Changed = changed };
+        if (changed.IsEmpty)
         {
             return;
         }
 
-        save.ReadAhead(gone.Concat(come).Select(file => file.Path));
-        foreach (var file in gone)
+        save.ReadAhead(changed.Concat(changed.Select(state.StoredAs)));
+        foreach (var file in gone.Where(file => !save.IsDamaged(state.StoredAs(file.Path))))
         {
-            if (save.Before(file.Path) is { } bytes)
-            {
-                file.Content.Keep(bytes);
-            }
+            file.Content.Keep(save.Before(state.StoredAs(file.Path)));
         }
 
-        foreach (var file in come)
+        foreach (var path in changed)
         {
-            if (file.Content.Read() is { } bytes)
+            var bytes = state.Now.GetValueOrDefault(path)?.Content.Read();
+            if (bytes != null)
             {
-                save.Put(file.Path, bytes);
+                save.Put(state.Now[path].Path, bytes);
             }
-        }
 
-        foreach (var file in gone.Where(file => !state.Now.ContainsKey(file.Path)))
-        {
-            save.Remove(file.Path);
+            if (bytes == null || state.StoredAs(path) != path)
+            {
+                save.Remove(state.StoredAs(path));
+            }
         }
 
         // World Editor drops what its list does not have, so a file that lay in the map without being in it is put there too.
-        PutList(save, gone.Select(file => file.Path), state.Now.Keys);
+        PutList(save, changed, state.Now.Keys);
     }
 
     // World Editor takes all that lies in a folder, but of an archive only what the list has. So a folder that goes into one has all its
@@ -281,10 +346,9 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             return;
         }
 
-        var (now, saved) = _state!;
         var since = save.NamesOnDisk().Select(ImportPath.Normal)
-            .Where(path => path.Length > 0 && !ImportPath.IsOwn(path) && !saved.ContainsKey(path));
-        var files = now.Keys.Concat(since).ToLookup(MapCopy.CanPack);
+            .Where(path => path.Length > 0 && !ImportPath.IsOwn(path) && !Current.Knows(path));
+        var files = Files.Keys.Concat(since).ToLookup(MapCopy.CanPack);
         PutList(save, files[false], files[true]);
     }
 
@@ -307,16 +371,22 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             return;
         }
 
+        // What was not kept, as it could not be read, is gone for good: its path can be another file's now.
+        foreach (var file in Others(state.Saved, state.Now))
+        {
+            file.Content.Keep(null);
+        }
+
+        state = new State(state.Now, state.Now, state.Names.RemoveRange(state.Changed), State.None.Changed);
         foreach (var file in state.Now.Values)
         {
-            file.Content.Saved(file.Path);
+            file.Content.Saved(state.StoredAs(file.Path));
         }
 
         // Another part may have brought files of its own, as a new light does.
-        var others = ReadFiles().Now.Values.Where(file => !state.Now.ContainsKey(file.Path)).ToList();
-        var now = state.Now.AddRange(others.Select(file => KeyValuePair.Create(file.Path, file)));
-        ChangedBySave = others.Count > 0;
-        _state = new State(now, now);
+        _state = state;
+        ReadFiles();
+        ChangedBySave = _state != state;
     }
 
     /// <inheritdoc/>
@@ -343,8 +413,11 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     // The path that the map's data name a file by.
     private static string NameOf(string path) => ImportPath.Of(path).Name;
 
-    private static HashSet<string> NamesIn(ImmutableDictionary<string, Import> files) =>
+    /// <summary>The keys (<see cref="FilePaths.Key"/>) of the paths that the map's data name files by.</summary>
+    internal static HashSet<string> NamesIn(ImmutableDictionary<string, Import> files) =>
         [.. files.Keys.Select(path => FilePaths.Key(NameOf(path), null))];
+
+    private static Func<string, bool> IsIn(HashSet<string> names) => path => names.Contains(FilePaths.Key(path, null));
 
     private static bool NamesFiles(string path) => ImportedFile.KindOf(path) is ImportKind.Model or ImportKind.Text or ImportKind.AiScript;
 
@@ -375,6 +448,49 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         }
     }
 
+    // An archive can have a file for several languages by one name. All of them would go, and only one could come back.
+    private void RefuseToLose(IReadOnlyList<Import> files)
+    {
+        if (files.Select(file => map.Store.RemoveProblem(Current.StoredAs(file.Path))).FirstOrDefault(each => each != null) is { } problem)
+        {
+            throw new RefusedException(ImportsError.BadPath, problem);
+        }
+    }
+
+    // A save carries a damaged file of an archive over as it is stored, but only under its own name: a renamed one is written anew,
+    // for which it has to be read. The game may still read what War3Net cannot.
+    private void RefuseDamaged(IReadOnlyList<Import> files)
+    {
+        if (!map.Store.IsArchive)
+        {
+            return;
+        }
+
+        var sizes = OnDisk(map.Store.Sizes);
+        foreach (var some in files.Where(file => file.Content.InMapAt is { } path && sizes.ContainsKey(path)).Chunk(AtOnce))
+        {
+            var read = OnDisk(() => map.Store.ReadReadable([.. some.Select(file => file.Content.InMapAt).OfType<string>()]));
+            if (some.FirstOrDefault(file => file.Content.InMapAt is { } path && !read.ContainsKey(path)) is { } damaged)
+            {
+                throw new RefusedException(ImportsError.Disk, Texts.Get("imports.damaged", ("path", damaged.Path)));
+            }
+        }
+    }
+
+    // A file can have come into a folder since that was looked through. It is among the map's files from then on.
+    private bool IsFoundOnDisk(string path)
+    {
+        if (Current.Knows(path) || !map.Store.Has(path))
+        {
+            return false;
+        }
+
+        var file = new Import(path, Content.InMap(map.Store, _spool, path));
+        _state = Current with { Now = Files.Add(path, file), Saved = Current.Saved.Add(path, file) };
+        map.Found(this);
+        return true;
+    }
+
     private void RefusePath(string path, ImmutableDictionary<string, Import> files)
     {
         if (ImportPath.ProblemOf(path) is { } problem)
@@ -386,7 +502,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
         // A folder on disk cannot have the name of a file beside it.
         var inFile = Enumerable.Range(0, path.Length).Any(i => path[i] == '\\' && files.ContainsKey(path[..i]));
-        if (files.ContainsKey(path) || inFile || files.Keys.Any(other => other.StartsWith(path + '\\', StringComparison.OrdinalIgnoreCase)))
+        if (files.ContainsKey(path) || inFile || files.Keys.Any(other => other.StartsWith(path + '\\', StringComparison.OrdinalIgnoreCase))
+            || IsFoundOnDisk(path))
         {
             throw new RefusedException(ImportsError.PathTaken, Texts.Get("imports.taken", ("path", path)));
         }
@@ -444,30 +561,77 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         _held = true;
     }
 
-    private State ReadFiles()
+    // Looks through the map on disk, and takes in the files that are not known yet. A list that cannot be read names none.
+    private void ReadFiles()
     {
         IReadOnlyDictionary<string, long> sizes = new Dictionary<string, long>();
+        byte[]? list = null;
         try
         {
-            _list = map.Store.Read(ImportList.FileName);
             sizes = map.Store.Sizes();
+            _list = list = map.Store.Read(ImportList.FileName);
             _problem = map.Store.WriteProblem(ImportList.FileName)
                 ?? (ImportList.IsKnown(_list) ? null : Texts.Get("imports.unreadable"));
+            _unread = false;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or MapArchiveException)
         {
             _problem = exception.Message;
+            _unread = exception is not MapArchiveException;
         }
 
+        // An archive from elsewhere can have a file by a name that is no tidy path. Beside one that is, that one counts.
+        var names = sizes.Keys.OrderBy(name => ImportPath.Normal(name) != name)
+            .DistinctBy(ImportPath.Normal, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(ImportPath.Normal, StringComparer.OrdinalIgnoreCase);
+
         // The list has the names as the user typed them.
-        var files = ImportList.Paths(_list).Concat(sizes.Keys.Select(ImportPath.Normal))
-            .Where(path => path.Length > 0 && !ImportPath.IsOwn(path))
+        var state = _state ?? State.None;
+        var files = ImportList.Paths(list).Concat(names.Keys)
+            .Where(path => path.Length > 0 && !ImportPath.IsOwn(path) && !state.Knows(path))
             .DistinctBy(path => path, StringComparer.OrdinalIgnoreCase)
-            .Select(path => KeyValuePair.Create(path, new Import(path, Content.InMap(map.Store, _spool, path))));
-        var read = None.AddRange(files);
-        return new State(read, read);
+            .Select(path => KeyValuePair.Create(path, new Import(path, Content.InMap(map.Store, _spool, names.GetValueOrDefault(path, path)))))
+            .ToList();
+        if (_state == null || files.Count > 0)
+        {
+            _state = state with
+            {
+                Now = state.Now.AddRange(files),
+                Saved = state.Saved.AddRange(files),
+                Names = state.Names.AddRange(
+                    from file in files
+                    let name = file.Value.Content.InMapAt!
+                    where !name.Equals(file.Key, StringComparison.OrdinalIgnoreCase)
+                    select KeyValuePair.Create(file.Key, name)),
+            };
+        }
     }
 
-    // The files now, and as they were when the map was opened or last saved.
-    private sealed record State(ImmutableDictionary<string, Import> Now, ImmutableDictionary<string, Import> Saved);
+    /// <summary>The files, and what a save has to know of the map on disk.</summary>
+    /// <param name="Now">The files now.</param>
+    /// <param name="Saved">The files as they were when the map was opened or last saved.</param>
+    /// <param name="Names">What the map on disk calls those that it does not have by their tidy paths.</param>
+    /// <param name="Changed">The paths that a save has put or taken away since the last one that worked: it may have failed.</param>
+    private sealed record State(
+        ImmutableDictionary<string, Import> Now,
+        ImmutableDictionary<string, Import> Saved,
+        ImmutableDictionary<string, string> Names,
+        ImmutableSortedSet<string> Changed)
+    {
+        private static readonly ImmutableDictionary<string, Import> NoFiles =
+            ImmutableDictionary.Create<string, Import>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>No files.</summary>
+        public static State None { get; } = new(
+            NoFiles,
+            NoFiles,
+            ImmutableDictionary.Create<string, string>(StringComparer.OrdinalIgnoreCase),
+            ImmutableSortedSet.Create<string>(StringComparer.OrdinalIgnoreCase));
+
+        /// <summary>Whether what the map has on disk at a path is a file that this knows, or was put there by a save.</summary>
+        public bool Knows(string path) => Now.ContainsKey(path) || Saved.ContainsKey(path) || Changed.Contains(path);
+
+        /// <summary>What the map on disk calls the file at a path.</summary>
+        public string StoredAs(string path) => Names.GetValueOrDefault(path, path);
+    }
 }

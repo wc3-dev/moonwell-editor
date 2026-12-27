@@ -170,5 +170,7 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
   without one are game-proven (every Moonwell map is one). This belongs in milestone 4's check with mdlsvensson's World
   Editor archive save.
 - Files stored under a locale other than neutral, and archives where two files' hashes collide: none of the maps had
-  them knowingly; the check after the save would catch a loss. The app opens an object or strings file under another
-  locale than the neutral one as read only (a save writes the neutral one, so it would add a second copy).
+  them knowingly. War3Net's `RemoveFile` takes out a name under all its locales, which the check after the save does not
+  count as a loss: so the app refuses to remove or move a file that the archive has more than once. Of several it reads
+  the neutral one. The app opens an object or strings file under another locale than the neutral one as read only (a save
+  writes the neutral one, so it would add a second copy).

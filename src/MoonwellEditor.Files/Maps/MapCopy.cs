@@ -120,7 +120,7 @@ public static class MapCopy
     /// <exception cref="MapArchiveException">The archive cannot be read, or not written with the changed files.</exception>
     public static string Archive(IMapStore map, IReadOnlyList<(string Name, byte[]? Bytes)> changed, string path)
     {
-        if (!Pictures.Any(name => IsIn(changed, name) || map.Read(name) != null))
+        if (!Pictures.Any(name => IsIn(changed, name) || map.Has(name)))
         {
             changed = [.. changed, (BlackPicture, BlackTarga())];
         }

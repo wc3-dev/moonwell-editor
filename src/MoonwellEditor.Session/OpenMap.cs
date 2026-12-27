@@ -18,6 +18,10 @@ public sealed class OpenMap
     private readonly Dictionary<IMapPart, (int Version, int Strings, int Changes)> _counted = [];
     private readonly Func<int> _nextVersion;
 
+    // The parts that found something on disk while an edit is made, which are told of once that is over.
+    private readonly HashSet<IMapPart> _found = [];
+    private bool _editing;
+
     /// <summary>Opens a map. Any of its files may be missing.</summary>
     /// <param name="store">The map.</param>
     /// <param name="parts">
@@ -63,6 +67,12 @@ public sealed class OpenMap
     /// <summary>What was wrong with the map's files, and a note when it is a Moonwell project's build output.</summary>
     public IReadOnlyList<string> Problems { get; }
 
+    /// <summary>
+    /// True after a save that failed part way, until one writes everything: the map on disk then has some of what that save wrote,
+    /// which the user may have undone since.
+    /// </summary>
+    public bool PartlySaved => _files.PartlySaved;
+
     /// <summary>The number a part has in <see cref="State"/>: another one after every change to it.</summary>
     public int VersionOf(IMapPart part) => _versions[part];
 
@@ -104,6 +114,7 @@ public sealed class OpenMap
     public void Do(IMapPart part, Action<Edit> make, object? joins = null)
     {
         var edit = new Edit(part, joins);
+        _editing = true;
         try
         {
             make(edit);
@@ -111,14 +122,18 @@ public sealed class OpenMap
         catch
         {
             edit.Undo();
+            _editing = false;
+            TellFound([]);
             throw;
         }
 
+        _editing = false;
         if (!edit.Empty)
         {
             _history.Add(edit);
-            Tell(edit.Parts);
         }
+
+        TellFound(edit.Empty ? [] : edit.Parts);
     }
 
     /// <summary>
@@ -161,6 +176,18 @@ public sealed class OpenMap
         foreach (var part in Parts)
         {
             part.FollowFiles(edit, files);
+        }
+    }
+
+    /// <summary>
+    /// Says that a part has found something else on disk than it showed, which is no edit: whoever shows it has to ask again.
+    /// </summary>
+    public void Found(IMapPart part)
+    {
+        _found.Add(part);
+        if (!_editing)
+        {
+            TellFound([]);
         }
     }
 
@@ -314,6 +341,16 @@ public sealed class OpenMap
 
         Tell(edit.Parts);
         return true;
+    }
+
+    private void TellFound(IEnumerable<IMapPart> changed)
+    {
+        List<IMapPart> parts = [.. changed.Union(_found)];
+        _found.Clear();
+        if (parts.Count > 0)
+        {
+            Tell(parts);
+        }
     }
 
     private void Tell(IEnumerable<IMapPart> changed)
