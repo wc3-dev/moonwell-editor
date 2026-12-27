@@ -229,6 +229,136 @@ public sealed class LightPartTests : IDisposable
         Assert.Empty(light.Shown(GraphicsMode.De).Units.Lamps);
     }
 
+    [Fact]
+    public void World_Editors_points_come_by_their_hours()
+    {
+        var (_, light) = Open();
+        List<float> Hours() => [.. light.Shown(GraphicsMode.De).Units.Lamps[0].Values[(int)LightQuality.Color].Points.Select(point => point.Hour)];
+
+        Assert.Equal(Hours().Order(), Hours());
+    }
+
+    [Theory]
+    [InlineData(6, 11.5f)] // the later one of the two at 11:06
+    [InlineData(12, 21f)] // the last one in time, and the sixth in the file
+    public void A_point_goes_to_the_hour_that_it_is_given(int point, float hour)
+    {
+        var (_, light) = Open();
+        LightEdits.Set(light, new SetLightPointArgs(LightKind.Units, 0, LightQuality.Color, point, hour));
+        var points = light.Shown(GraphicsMode.De).Units.Lamps[0].Values[(int)LightQuality.Color].Points;
+        Assert.Contains(points, each => Math.Abs(each.Hour - hour) < 0.01f);
+    }
+
+    [Fact]
+    public void The_same_all_day_has_the_value_of_the_point_in_a_line_of_steps()
+    {
+        var model = System.Text.Encoding.UTF8.GetString(Fixtures.Bytes($"we-lights/{Terrain}")).ReplaceLineEndings("\n");
+        var steps = System.Text.Encoding.UTF8.GetBytes(model.Replace("Color 11 {\n\t\tLinear", "Color 11 {\n\t\tDontInterp"));
+        var wrong = new List<int>();
+        for (var point = 0; point < 11; point++)
+        {
+            var (_, light) = Open();
+            light.Use(LightKind.Terrain, steps);
+            LightPoint PointOf(int at) => light.Shown(GraphicsMode.De).Terrain.Lamps[0].Values[(int)LightQuality.Color].Points[at];
+            var chosen = PointOf(point);
+            LightEdits.Hold(light, new HoldLightArgs(LightKind.Terrain, 0, LightQuality.Color, chosen.Hour));
+            if (!PointOf(0).Value.SequenceEqual(chosen.Value))
+            {
+                wrong.Add(point);
+            }
+        }
+
+        Assert.Empty(wrong);
+    }
+
+    [Fact]
+    public void What_a_save_that_failed_part_way_wrote_of_a_new_light_goes_once_that_is_undone()
+    {
+        _files.Dispose();
+        _files = TempMap.Of(null);
+        var (map, light) = Open();
+        light.Use(LightKind.Terrain, Fixtures.Bytes("we-lights/classic.mdl"));
+
+        // The model is written first, and nothing can be where a folder is.
+        var inTheWay = Directory.CreateDirectory(Path.Combine(_files.Folder, LightFile.FileName));
+        Assert.Throws<RefusedException>(() => map.Save());
+        Assert.Single(Directory.GetFiles(_files.Folder, "*.mdl"));
+        inTheWay.Delete();
+        map.Undo();
+        map.Save();
+
+        Assert.Empty(Directory.GetFiles(_files.Folder, "*.mdl"));
+        Assert.False(map.State().Dirty);
+    }
+
+    [Fact]
+    public void A_light_that_is_the_tilesets_still_is_nothing_when_it_is_turned_off()
+    {
+        _files.Dispose();
+        _files = TempMap.Of(null);
+        var (map, light) = Open(new OneLight());
+
+        light.Turn(LightKind.Terrain, true, GraphicsMode.De);
+        Assert.True(map.State().Dirty);
+        light.Turn(LightKind.Terrain, false, GraphicsMode.De);
+        Assert.False(map.State().Dirty);
+
+        light.Turn(LightKind.Terrain, true, GraphicsMode.De);
+        LightEdits.Hold(light, new HoldLightArgs(LightKind.Terrain, 0, LightQuality.Color, 12));
+        light.Turn(LightKind.Terrain, false, GraphicsMode.De);
+        Assert.True(map.State().Dirty);
+    }
+
+    [Fact]
+    public void A_light_that_is_off_keeps_its_model_when_the_other_one_had_the_same_file()
+    {
+        var file = LightFile.Read(Saved(LightFile.FileName));
+        file.UnitModelPath = Terrain;
+        Put(LightFile.FileName, file.ToBytes());
+        var (map, light) = Open();
+        light.Turn(LightKind.Units, false, GraphicsMode.De);
+
+        light.Edit(TerrainColor, (model, value) => Timelines.Set(model, value, 1, 4, null));
+        map.Save();
+
+        file = LightFile.Read(Saved(LightFile.FileName));
+        Assert.Equal(Terrain, file.UnitModelPath);
+        Assert.Equal(Fixtures.Bytes($"we-lights/{Terrain}"), Saved(Terrain));
+        Assert.Equal(light.Models.Terrain, Saved(file.TerrainModelPath));
+    }
+
+    [Fact]
+    public void A_first_point_later_than_midnight_can_be_taken_away()
+    {
+        var (_, light) = Open();
+        IReadOnlyList<LightPoint> Points() => light.Shown(GraphicsMode.De).Terrain.Lamps[0].Values[(int)LightQuality.Color].Points;
+        light.Edit(TerrainColor, (_, value) =>
+        {
+            value.SetTrack(new LightTrack(value.Track!.Interpolation, null, [.. value.Track.Keys.Skip(1)]));
+            return true;
+        });
+        var second = Points()[1].Hour;
+
+        LightEdits.Remove(light, new RemoveLightPointArgs(LightKind.Terrain, 0, LightQuality.Color, 0));
+
+        Assert.Equal(second, Points()[0].Hour);
+    }
+
+    [Theory]
+    [InlineData("static ShadowIntensity 0.12,", "static ShadowIntensity ,")]
+    [InlineData("static ShadowIntensity 0.12,", "static ShadowIntensity dark,")]
+    [InlineData("static ShadowIntensity 0.12,", "static ShadowIntensity nan,")]
+    [InlineData("Color 11 {\n\t\tLinear,", "Color 11 {")]
+    [InlineData("Color 11 {\n\t\tLinear,", "Color 11 {\n\t\tHermite,")]
+    public void A_model_with_a_wrong_value_is_no_light(string right, string wrong)
+    {
+        var model = System.Text.Encoding.UTF8.GetString(Fixtures.Bytes($"we-lights/{Terrain}")).ReplaceLineEndings("\n");
+        Assert.Contains(right, model);
+
+        Assert.NotNull(LightDay.Read(System.Text.Encoding.UTF8.GetBytes(model)));
+        Assert.Null(LightDay.Read(System.Text.Encoding.UTF8.GetBytes(model.Replace(right, wrong))));
+    }
+
     [InstallFact]
     public void A_light_starts_from_the_one_that_lit_the_map()
     {
@@ -287,5 +417,21 @@ public sealed class LightPartTests : IDisposable
     {
         using var reader = new BinaryReader(new MemoryStream(Saved(ImportList.FileName)));
         return [.. reader.ReadImportedFiles().Files.Select(file => file.FullPath)];
+    }
+
+    // A game with one light, which every tileset has.
+    private sealed class OneLight : IGameFiles
+    {
+        public byte[]? File(string path, GraphicsMode mode, string? tileset = null) => path == DayLights.DataFile
+            ? System.Text.Encoding.UTF8.GetBytes("[TerrainLights]\nL=\"one.mdl\"\n")
+            : Fixtures.Bytes("we-lights/classic.mdl");
+
+        public bool Has(string path, GraphicsMode mode, string? tileset = null) => true;
+
+        public bool IsMaps(string path) => false;
+
+        public IReadOnlyList<string> List(string folder, string extension, GraphicsMode mode) => [];
+
+        public IReadOnlyList<Moonwell.GameData.MetaRow>? Table(string path) => null;
     }
 }

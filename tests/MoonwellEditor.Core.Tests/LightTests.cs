@@ -7,6 +7,9 @@ public sealed class LightTests
 {
     private const string StockUnits = @"Environment\\DNC\\DNCLordaeron\\DNCLordaeronUnit\\DNCLordaeronUnit.mdl";
 
+    // The terrain's light of the fixture we-lights.
+    private const string Light = "079d2a69-355a-4d2d-ba0a-fe2ce2e17f10.mdl";
+
     [Fact]
     public async Task The_script_names_a_light_of_the_maps_own_while_it_has_one()
     {
@@ -57,6 +60,210 @@ public sealed class LightTests
         Assert.Equal("notALight", await map.Page.Refused("light.import", new { kind = "terrain", path = "nowhere.mdl" }));
         Assert.Equal("noStock", await map.Page.Refused("light.start", new { kind = "terrain", tileset = "?", mode = "sd" }));
         Assert.False((await map.Page.Ask("light.lights", new { mode = "sd" })).GetProperty("terrain").GetProperty("own").GetBoolean());
+    }
+
+    [Fact]
+    public async Task What_was_changed_on_a_light_is_there_when_it_is_turned_on_another_day()
+    {
+        using var files = TempMap.Of("we-lights");
+        using (var page = new Page())
+        {
+            await page.Core.Start();
+            await page.Ask("map.open", new { path = files.Map });
+            await page.Ask("light.setPoint", new { kind = "terrain", lamp = 0, quality = "color", point = 0, value = new[] { 1, 0, 0 } });
+            await page.Ask("light.turn", new { kind = "terrain", on = false, mode = "sd" });
+            await page.Ask("map.save");
+        }
+
+        using var other = new Page();
+        await other.Core.Start();
+        await other.Ask("map.open", new { path = files.Map });
+        await other.Ask("light.turn", new { kind = "terrain", on = true, mode = "sd" });
+        var light = (await other.Ask("light.lights", new { mode = "sd" })).GetProperty("terrain");
+        var first = light.GetProperty("lamps")[0].GetProperty("values")[0].GetProperty("points")[0].GetProperty("value");
+        Assert.Equal("[1,0,0]", first.GetRawText());
+    }
+
+    [Fact]
+    public async Task A_new_light_that_is_turned_off_is_still_a_change()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await page.Ask("light.turn", new { kind = "terrain", on = false, mode = "sd" });
+        Assert.True((await page.Ask("map.current")).GetProperty("state").GetProperty("dirty").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_light_that_another_program_changed_is_not_written_over()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/079d2a69-355a-4d2d-ba0a-fe2ce2e17f10.mdl") });
+        await page.Ask("map.save");
+        var file = Assert.Single(Directory.GetFiles(files.Folder, "*.mdl"));
+        File.WriteAllBytes(file, Fixtures.Bytes("we-lights/classic.mdl"));
+
+        await page.Ask("light.setPoint", new { kind = "terrain", lamp = 0, quality = "color", point = 0, value = new[] { 1, 0, 0 } });
+        Assert.Equal("changedOnDisk", await page.Refused("map.save"));
+    }
+
+    [Fact]
+    public async Task A_light_with_a_number_missing_is_not_taken()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        var light = Path.Combine(files.Root, "light.mdl");
+        var good = File.ReadAllText(Fixtures.PathOf("we-lights/079d2a69-355a-4d2d-ba0a-fe2ce2e17f10.mdl"));
+        File.WriteAllText(light, good.Replace("static ShadowIntensity 0.12,", "static ShadowIntensity ,"));
+
+        Assert.Equal("notALight", await page.Refused("light.import", new { kind = "terrain", path = light }));
+    }
+
+    [Fact]
+    public async Task A_light_that_was_off_has_the_file_that_took_its_place()
+    {
+        using var files = TempMap.Of("we-lights");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.turn", new { kind = "terrain", on = false, mode = "sd" });
+        await page.Ask("imports.add", new { files = new[] { new { path = Light, source = Fixtures.PathOf("we-lights/classic.mdl") } }, replace = true });
+        await page.Ask("light.turn", new { kind = "terrain", on = true, mode = "sd" });
+        await page.Ask("map.save");
+        Assert.Equal(Fixtures.Bytes("we-lights/classic.mdl"), File.ReadAllBytes(Path.Combine(files.Folder, Light)));
+    }
+
+    [Fact]
+    public async Task A_light_that_is_off_is_named_by_the_path_its_file_has()
+    {
+        using var files = TempMap.Of("we-lights");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.turn", new { kind = "terrain", on = false, mode = "sd" });
+        await page.Ask("imports.move", new { files = new[] { new { path = Light, name = "sun.mdl" } } });
+        await page.Ask("map.save");
+        var named = LightFile.Read(File.ReadAllBytes(Path.Combine(files.Folder, "war3map.w3l"))).TerrainModelPath;
+        Assert.Equal("sun.mdl", named);
+    }
+
+    [Fact]
+    public async Task The_file_of_a_light_from_before_its_changes_brings_it_back()
+    {
+        using var files = TempMap.Of("we-lights");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.setPoint", new { kind = "terrain", lamp = 0, quality = "color", point = 0, value = new[] { 1, 0, 0 } });
+        await page.Ask("imports.add", new { files = new[] { new { path = Light, source = Fixtures.PathOf("we-lights/" + Light) } }, replace = true });
+        await page.Ask("map.save");
+        Assert.Equal(Fixtures.Bytes("we-lights/" + Light), File.ReadAllBytes(Path.Combine(files.Folder, Light)));
+    }
+
+    [Fact]
+    public async Task The_only_point_of_a_value_stays_as_the_first_of_several_does()
+    {
+        using var files = TempMap.Of("we-lights");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        var refused = await page.Refused("light.removePoint", new { kind = "terrain", lamp = 0, quality = "shadowIntensity", point = 0 });
+        Assert.Equal("firstPoint", refused);
+    }
+
+    [Fact]
+    public async Task A_file_at_the_path_of_the_tilesets_light_counts_as_another_light()
+    {
+        const string Stock = @"Environment\DNC\DNCLordaeron\DNCLordaeronTerrain\DNCLordaeronTerrain.mdl";
+        using var files = TempMap.Of("small-terrain");
+        var data = Path.Combine(files.Root, "WorldEditData.txt");
+        File.WriteAllText(data, $"[TerrainLights]\nL=\"{Stock}\"\n");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        Task Import(string path, string source) => page.Ask("imports.add", new { files = new[] { new { path, source } } });
+        async Task<string> Color() =>
+            (await page.Ask("terrain.lights", new { mode = "sd", hour = 12 })).GetProperty("terrain").GetProperty("color").GetRawText();
+        async Task<int> Version() =>
+            (await page.Ask("map.current")).GetProperty("state").GetProperty("parts").GetProperty("light").GetProperty("version").GetInt32();
+        await Import(@"UI\WorldEditData.txt", data);
+        var (color, version) = (await Color(), await Version());
+
+        await Import(Stock, Fixtures.PathOf("we-lights/079d2a69-355a-4d2d-ba0a-fe2ce2e17f10.mdl"));
+
+        Assert.NotEqual(color, await Color());
+        Assert.NotEqual(version, await Version());
+    }
+
+    [Fact]
+    public async Task A_new_light_that_is_undone_leaves_no_model_in_the_map()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await page.Ask("map.save");
+        var file = Path.GetFileName(Assert.Single(Directory.GetFiles(files.Folder, "*.mdl")));
+        Assert.Contains(file, await Files());
+
+        await page.Ask("map.undo");
+        await page.Ask("map.save");
+
+        Assert.Empty(Directory.GetFiles(files.Folder, "*.mdl"));
+        Assert.Empty(await Files());
+        await page.Ask("map.redo");
+        await page.Ask("map.save");
+        Assert.Equal([file], await Files());
+
+        async Task<IReadOnlyList<string>> Files() =>
+        [
+            .. (await page.Ask("imports.list")).GetProperty("files").EnumerateArray()
+                .Select(each => each.GetProperty("path").GetString()!).Where(path => path.EndsWith(".mdl", StringComparison.Ordinal)),
+        ];
+    }
+
+    [Fact]
+    public async Task An_export_from_the_files_has_a_light_as_it_is_now()
+    {
+        using var files = TempMap.Of("we-lights");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.setPoint", new { kind = "terrain", lamp = 0, quality = "color", point = 0, value = new[] { 1, 0, 0 } });
+        var (file, light) = (Path.Combine(files.Root, "file.mdl"), Path.Combine(files.Root, "light.mdl"));
+
+        await page.Ask("imports.export", new { paths = new[] { Light }, file });
+        await page.Ask("light.export", new { kind = "terrain", mode = "sd", path = light });
+
+        Assert.Equal(File.ReadAllBytes(light), File.ReadAllBytes(file));
+    }
+
+    [Fact]
+    public async Task A_light_that_cannot_be_read_leaves_the_map_in_the_usual_one()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await page.Ask("map.save");
+        var file = Assert.Single(Directory.GetFiles(files.Folder, "*.mdl"));
+        File.WriteAllText(file, File.ReadAllText(file).Replace("static AmbIntensity 0.2,", "static AmbIntensity ,"));
+        await page.Ask("map.open", new { path = files.Map });
+
+        var light = (await page.Ask("light.lights", new { mode = "sd" })).GetProperty("terrain");
+
+        Assert.Contains("no light that can be read", light.GetProperty("problem").GetString());
+        await page.Ask("terrain.scene", new { mode = "sd" });
+        await page.Ask("light.turn", new { kind = "terrain", on = false, mode = "sd" });
     }
 
     private static string LineOf(string script) =>

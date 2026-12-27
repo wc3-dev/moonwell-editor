@@ -132,17 +132,23 @@ public static class FilePaths
 /// <param name="isThere">
 /// Whether the map has a file by a path before and after the edit, be it only for one graphics mode, teenagers or a language.
 /// </param>
+/// <param name="places">
+/// The paths where the map has another file now, a new one or none any more, each with the folder for its graphics mode, teenagers or
+/// language.
+/// </param>
 public sealed class FileChanges(
     IReadOnlyDictionary<string, string> moved,
     IReadOnlyCollection<string> gone,
     IReadOnlyCollection<string> other,
-    Func<string, bool>? isThere = null)
+    Func<string, bool>? isThere = null,
+    IReadOnlyCollection<string>? places = null)
 {
     private readonly FilePaths<(string Before, string Now)> _moved =
         new(moved.Select(move => KeyValuePair.Create(move.Key, (move.Key, move.Value))), isThere);
 
     private readonly Func<string, bool> _isThere = isThere ?? (_ => false);
 
+    private readonly HashSet<string> _places = new(places ?? [], StringComparer.OrdinalIgnoreCase);
     private readonly FilePaths<bool> _gone = new(gone.Select(path => KeyValuePair.Create(path, true)), isThere);
     private readonly FilePaths<bool> _other = new(other.Select(path => KeyValuePair.Create(path, true)), isThere);
 
@@ -163,4 +169,15 @@ public sealed class FileChanges(
 
     /// <summary>Whether there is something else in the file that a path names.</summary>
     public bool IsOther(string path) => _other.TryFind(path, null, out _);
+
+    /// <summary>Whether another file is at the very path now, a new one, or none any more.</summary>
+    public bool IsAt(string path) => _places.Contains(ImportList.Normal(path));
+
+    /// <summary>The same of any file that the game can take for a path, be it for one graphics mode, teenagers or a language.</summary>
+    public bool IsFor(string path)
+    {
+        var key = FilePaths.Key(path, null);
+        return _places.Select(place => FilePaths.Key(place, null))
+            .Any(place => place == key || place.EndsWith('\\' + key, StringComparison.Ordinal));
+    }
 }

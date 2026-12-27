@@ -160,7 +160,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     public IReadOnlyList<string> ImportsWith(string extension) => [.. With(extension).Select(file => file.Path)];
 
     /// <summary>
-    /// A file of the map's as it is now, saved or not. This may be called on any thread.
+    /// A file of the map's as it is now, saved or not, but for what another part has changed in it and not saved yet
+    /// (<see cref="IMapPart.Now"/>). This may be called on any thread.
     /// </summary>
     /// <inheritdoc/>
     public byte[]? ReadImport(string path)
@@ -192,11 +193,16 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         if (Files.TryGetValue(name, out var there) && replace)
         {
             // One that cannot be read has something else in it.
-            if (!FileBytes.Same(MissingFiles.OrNull(there.Content.Read), bytes))
+            if (!FileBytes.Same(MissingFiles.OrNull(() => BytesOf(there)), bytes))
             {
                 RefuseLocalized(there.Path);
-                Change(edit, [new Import(there.Path, New(bytes))]);
-                map.FilesChanged(edit, new FileChanges(NoMoves, [], [NameOf(there.Path)], IsIn(NamesIn(Files))));
+                if (!FileBytes.Same(MissingFiles.OrNull(there.Content.Read), bytes))
+                {
+                    Change(edit, [new Import(there.Path, New(bytes))]);
+                }
+
+                map.FilesChanged(
+                    edit, new FileChanges(NoMoves, [], [NameOf(there.Path)], IsIn(NamesIn(Files)), places: [there.Path]));
             }
 
             return there.Path;
@@ -204,6 +210,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
         RefusePath(name, Files);
         Change(edit, [new Import(name, New(bytes))]);
+        map.FilesChanged(edit, new FileChanges(NoMoves, [], [], places: [name]));
         return name;
     }
 
@@ -244,7 +251,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
                 .ToDictionary(move => move.Before.Name, move => move.Now, StringComparer.OrdinalIgnoreCase),
             [],
             [],
-            IsIn(stay)));
+            IsIn(stay),
+            [.. moves.SelectMany(move => new[] { move.File.Path, move.To })]));
     }
 
     /// <summary>Takes imported files out of the map, as a step of an edit.</summary>
@@ -261,7 +269,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         Change(edit, [], files);
         var stay = NamesIn(Files);
         map.FilesChanged(
-            edit, new FileChanges(NoMoves, [.. files.Select(NameOf).Where(name => !IsIn(stay)(name))], [], IsIn(stay)));
+            edit, new FileChanges(NoMoves, [.. files.Select(NameOf).Where(name => !IsIn(stay)(name))], [], IsIn(stay), files));
     }
 
     /// <summary>
@@ -438,9 +446,14 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     /// <summary>Bytes that were kept.</summary>
     internal byte[] Read(Kept kept) => OnDisk(() => _spool.Read(kept));
 
-    /// <summary>The bytes of an imported file; null when the map does not have it.</summary>
+    /// <summary>The bytes of an imported file as the map is now; null when it does not have it.</summary>
     /// <exception cref="RefusedException"><see cref="ImportsError.Disk"/>: they cannot be read.</exception>
-    internal static byte[]? Read(Import file) => OnDisk(file.Content.Read);
+    internal byte[]? Read(Import file) => OnDisk(() => BytesOf(file));
+
+    // Another part can have a file with changes that are not saved, as the lights do with their models.
+    private byte[]? BytesOf(Import file) =>
+        map.Parts.Where(part => part != this).Select(part => part.Now(file.Path)).FirstOrDefault(bytes => bytes != null)
+        ?? file.Content.Read();
 
     // The path that the map's data name a file by.
     private static string NameOf(string path) => ImportPath.Of(path).Name;
@@ -598,6 +611,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     {
         IReadOnlyDictionary<string, long> sizes = new Dictionary<string, long>();
         byte[]? list = null;
+        var isRead = false;
         try
         {
             sizes = map.Store.Sizes();
@@ -605,6 +619,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             _problem = map.Store.WriteProblem(ImportList.FileName)
                 ?? (ImportList.IsKnown(_list) ? null : Texts.Get("imports.unreadable"));
             _unread = false;
+            isRead = true;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or MapArchiveException)
         {
@@ -617,9 +632,18 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             .DistinctBy(ImportPath.Normal, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(ImportPath.Normal, StringComparer.OrdinalIgnoreCase);
 
-        // The list has the names as the user typed them.
+        // Another part can have taken a file with the save that it brought, as an undone light's.
         var state = _state ?? State.None;
-        var files = ImportList.Paths(list).Concat(names.Keys)
+        var listed = ImportList.Paths(list);
+        bool IsGone(Import file) => file.Content.InMapAt != null && !names.ContainsKey(file.Path)
+            && !listed.Contains(file.Path, StringComparer.OrdinalIgnoreCase);
+        if (isRead && state.Now.Values.Where(IsGone).Select(file => file.Path).ToList() is { Count: > 0 } gone)
+        {
+            _state = state = state with { Now = state.Now.RemoveRange(gone), Saved = state.Saved.RemoveRange(gone) };
+        }
+
+        // The list has the names as the user typed them.
+        var files = listed.Concat(names.Keys)
             .Where(path => path.Length > 0 && !ImportPath.IsOwn(path) && !state.Knows(path))
             .DistinctBy(path => path, StringComparer.OrdinalIgnoreCase)
             .Select(path => KeyValuePair.Create(path, new Import(path, Content.InMap(map.Store, _spool, names.GetValueOrDefault(path, path)))))

@@ -182,7 +182,7 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         var files = args.Paths.Select(part.Need).ToList();
         if (files is [var only] && args.Folder == null)
         {
-            var bytes = ImportsPart.Read(only) ?? throw new RefusedException(ImportsError.NoFile, Texts.Get("imports.noFile", ("path", only.Path)));
+            var bytes = part.Read(only) ?? throw new RefusedException(ImportsError.NoFile, Texts.Get("imports.noFile", ("path", only.Path)));
             var name = only.Path[(only.Path.LastIndexOf('\\') + 1)..];
             if ((args.File ?? Window.AskNewFile(
                 Texts.Get("choose.export"), Path.GetFileNameWithoutExtension(name), [Path.GetExtension(name)])) is not { } file)
@@ -202,7 +202,7 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         var left = new List<LeftImport>();
         foreach (var file in files)
         {
-            var problem = ImportsPart.Read(file) is { } bytes
+            var problem = part.Read(file) is { } bytes
                 ? DiskFiles.Write(folder, file.Path, bytes)
                 : Texts.Get("imports.noFile", ("path", file.Path));
             if (problem != null)

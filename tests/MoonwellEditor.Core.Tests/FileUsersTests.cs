@@ -138,6 +138,40 @@ public sealed class FileUsersTests
     }
 
     [Fact]
+    public async Task A_light_has_its_missing_model_once_that_is_imported()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.Page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await map.Save();
+        var path = LightFile.Read(map.OnDisk.Read(LightFile.FileName)!).TerrainModelPath;
+        map.OnDisk.Write([(path, null), (ImportList.FileName, null)]);
+        await map.Reopen();
+        Assert.Contains("no such model", await Problem());
+
+        await map.Page.Ask("imports.add", new { files = new[] { new { path, source = Fixtures.PathOf("we-lights/classic.mdl") } } });
+        Assert.Equal("", await Problem());
+        await map.Save();
+        await map.Page.Ask("light.turn", new { kind = "terrain", on = false, mode = "sd" });
+
+        async Task<string> Problem() =>
+            (await map.Page.Ask("light.lights", new { mode = "sd" })).GetProperty("terrain").GetProperty("problem").GetString()!;
+    }
+
+    [Fact]
+    public async Task A_light_whose_model_moved_to_one_graphics_mode_does_not_write_it_back()
+    {
+        using var map = await ScriptedMap.Open();
+        await map.Page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await map.Save();
+        var path = LightFile.Read(map.OnDisk.Read(LightFile.FileName)!).TerrainModelPath;
+
+        await map.Page.Ask("imports.move", new { files = new[] { new { path, mode = "hd" } } });
+        await map.Save();
+
+        Assert.Equal([@"_HD.w3mod\" + path], ImportList.Paths(map.OnDisk.Read(ImportList.FileName)));
+    }
+
+    [Fact]
     public async Task Sounds_follow_down_to_the_script()
     {
         const string Horn = @"war3mapImported\Horn.wav";
