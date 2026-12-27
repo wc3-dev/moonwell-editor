@@ -435,6 +435,23 @@ describe("deleting", () => {
   });
 });
 
+it("a new script is closed in the script editor, though a deleted one with its id was open there", async () => {
+  const { map, scripts } = await showCards();
+  scripts.open(3);
+  expect(scripts.scripts.map(({ name }) => name)).toEqual(["Spell"]);
+  const left = items.filter(({ id }) => id !== 3);
+  map.change({ items: left });
+  await gone("Spell");
+  map.answers.add = () => {
+    map.tree = { ...map.tree, items: [...left, itemOf(3, 1, "script", "New")] };
+    return answered(3);
+  };
+  await fireEvent.click(button("New Custom Script"));
+  await rowOf("New");
+  await aMoment();
+  expect(scripts.scripts.map(({ name }) => name)).toEqual([]);
+});
+
 describe("the menu of a row", () => {
   const entry = (name: string | RegExp) => screen.queryByRole("menuitem", { name });
 

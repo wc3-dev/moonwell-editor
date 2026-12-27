@@ -125,6 +125,15 @@ describe("what happens to a script elsewhere", () => {
     await shows("New", "// New");
   });
 
+  it("does not open a new trigger that gets the id of one deleted", async () => {
+    const others = items.filter(({ id }) => id !== 3);
+    map.change({ items: others });
+    await shows("Third", "// Third");
+    map.change({ items: [...others, itemOf(3, 1, "trigger", "Untitled Trigger 001")] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(names()).toEqual(["First", "Third"]);
+  });
+
   it("leaves one opened meanwhile the one that shows", async () => {
     map.change({ items: items.filter((item) => item.id !== 3) });
     editor.open(2);
@@ -152,6 +161,17 @@ describe("the map", () => {
     expect(names()).toEqual(["Second"]);
     expect(calls.all).toEqual(["closeAll"]);
   });
+});
+
+it("sends nothing to another map that was typed in the one before", async () => {
+  await editor.code();
+  editor.open(2);
+  await shows("First", "// First");
+  map.open("B");
+  // The page goes with the old map, and Monaco lets go of the script that showed.
+  calls.send(2, "// typed in the map before");
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(map.asked("setCode")).toEqual([]);
 });
 
 it("another map has none of the documents of the one before, also when all were closed there", async () => {
@@ -227,6 +247,15 @@ describe("what is typed", () => {
     // But not in another map, which has another script by its id.
     map.open("B");
     editor.open(2);
+    await shows("First", "// First");
+  });
+
+  it("gives way to the map's text once the triggers are others, also after the core refused it", async () => {
+    map.answers.setCode = () => refused("badTriggerText", "Not that.");
+    calls.send(2, "?");
+    await shows("First", "?");
+    await vi.waitFor(() => expect(map.said).toHaveLength(1));
+    map.change();
     await shows("First", "// First");
   });
 

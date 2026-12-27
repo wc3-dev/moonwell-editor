@@ -181,6 +181,7 @@ export {
   connect,
   errorText,
   isRefusal,
+  lastSent,
   on,
   onLost,
   onWaiting,

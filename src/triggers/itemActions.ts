@@ -58,6 +58,7 @@ export class ItemActions {
     delete toggled[id];
     delete commenting[id];
     views.delete(id);
+    this.#editor.scripts.forget(id);
     return id;
   };
 
@@ -120,12 +121,8 @@ export class ItemActions {
     return this.#editor.edit(messages.setOptions({ id, options }));
   }
 
-  setCode(id: number, code: string): Promise<boolean> {
-    return this.#editor.edit(messages.setCode({ id, code }));
-  }
-
-  /** Changes the map's own script, or the comment on it. */
-  setHeader(change: { comment?: string; code?: string }): Promise<boolean> {
-    return this.#editor.edit(messages.setHeader(change));
+  /** Changes the comment on the map's own script. */
+  setComment(comment: string): Promise<boolean> {
+    return this.#editor.edit(messages.setHeader({ comment }));
   }
 }

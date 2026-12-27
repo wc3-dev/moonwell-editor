@@ -2,8 +2,9 @@
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OpenMap } from "../controls/index.ts";
+import { connect, lastSent, part } from "./bridge.ts";
 import { FromMap } from "./fromMap.svelte.ts";
-import { idOf, mapAt } from "./testing.ts";
+import { answered, FakeCore, idOf, mapAt } from "./testing.ts";
 
 type Args = { id: string };
 
@@ -194,6 +195,40 @@ describe("an answer from the map", () => {
 
     expect(texts.problem({ id: "hfoo" })).toBe("");
     expect(shown.at(-1)).toBe("back");
+  });
+
+  it("knows of what the page had sent before it was asked for, also when it is as it was", async () => {
+    connect(new FakeCore(() => answered()));
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    void part("map").undo();
+    const sent = lastSent();
+    let seen = true;
+    const end = $effect.root(() => {
+      $effect(() => {
+        seen = texts.isAfter({ id: "hfoo" }, sent);
+      });
+    });
+    changeTo(2);
+    await settle();
+    expect(seen).toBe(false);
+    answers[1]?.("one");
+    await settle();
+    expect(seen).toBe(true);
+    end();
+  });
+
+  it("that was let go of is not there until it is asked for anew", async () => {
+    await settle();
+    answers[0]?.("one");
+    await settle();
+    texts.forget({ id: "hfoo" });
+    expect(texts.get({ id: "hfoo" })).toBeNull();
+    await settle();
+    answers[1]?.("two");
+    await settle();
+    expect(texts.get({ id: "hfoo" })).toBe("two");
   });
 
   it("can be waited for until it is the one for the map as it is", async () => {

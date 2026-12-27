@@ -23,10 +23,12 @@ export function withClosed({ ids, shown }: Opened, id: number): Opened {
 
 /** Those the map still has. When the one shown is gone, it is as if the user closed it. */
 export function stillThere(opened: Opened, items: ReadonlyMap<number, TreeItem>): Opened {
-  const ids = opened.ids.filter((id) => items.has(id));
+  // An ordinary trigger can have the id of a trigger that was text.
+  const isThere = (id: number) => isScript(items.get(id) ?? { kind: "trigger" });
+  const ids = opened.ids.filter(isThere);
   const { shown } = opened;
-  if (shown === null || items.has(shown)) return { ids, shown };
-  const around = opened.ids.filter((id) => id === shown || items.has(id));
+  if (shown === null || isThere(shown)) return { ids, shown };
+  const around = opened.ids.filter((id) => id === shown || isThere(id));
   return { ids, shown: besideOf(around, shown) };
 }
 

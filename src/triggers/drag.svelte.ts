@@ -14,10 +14,10 @@ import { type DropPlace, dropPlaceAt, type TreeDrop, treeDrop } from "./tree.ts"
 /** How long a drag rests on a closed category before it opens, in milliseconds. */
 const restsFor = 600;
 
-/** Starts the browser's own drag, which wants something to carry. */
-function carry({ dataTransfer }: DragEvent, text: string): void {
+/** Starts the browser's own drag, which wants something to carry. As text, any box under the mouse would take it. */
+function carry({ dataTransfer }: DragEvent): void {
   if (!dataTransfer) return;
-  dataTransfer.setData("text/plain", text);
+  dataTransfer.setData("application/x-moonwell-trigger", "");
   dataTransfer.effectAllowed = "move";
 }
 
@@ -42,7 +42,7 @@ export class TreeDrag {
 
   start(event: DragEvent, item: TreeItem): void {
     this.#dragged = item;
-    carry(event, item.name);
+    carry(event);
   }
 
   over(event: DragEvent, item: TreeItem): void {
@@ -118,7 +118,7 @@ export class FunctionDrag {
 
   start(event: DragEvent, trigger: number, function_: FunctionView): void {
     this.#dragged = { trigger, function: function_ };
-    carry(event, function_.title);
+    carry(event);
   }
 
   /** Over a function's card: before it in the upper half, after it in the lower one. */

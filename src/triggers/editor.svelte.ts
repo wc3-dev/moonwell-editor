@@ -51,8 +51,9 @@ export class TriggerEditor {
   asksFilter = $state(false);
   /** The toolbar's buttons that make something new, under which their menu opens. */
   makers = $state.raw<HTMLElement>();
+  /** The script editor, which knows what was typed last in each script. */
+  readonly scripts: ScriptEditor;
   readonly #shell: Shell;
-  readonly #scripts: ScriptEditor;
   readonly #catalogs: FromMap<object, CatalogView>;
   readonly #cards: FromMap<{ category: number }, CardView[]>;
   readonly #choices: FromMap<{ trigger: number; path: string }, ParameterChoices>;
@@ -85,7 +86,7 @@ export class TriggerEditor {
    */
   readonly item: TreeItem | null = $derived.by(() => {
     const { here } = this;
-    const { items } = this.#scripts;
+    const { items } = this.scripts;
     const selected = items.get(here.selected?.id ?? -1);
     if (selected) {
       here.around = this.#around(selected).map(({ id }) => id);
@@ -162,7 +163,7 @@ export class TriggerEditor {
     this.#shell = shell;
     this.lists = lists;
     this.map = new TriggerMap(this, shell);
-    this.#scripts = scripts;
+    this.scripts = scripts;
     this.#catalogs = new FromMap(shell, [], () => messages.catalog());
     // The sentences have the names of objects, and of what is on the map.
     const parts = ["triggers", "objects", "terrain", "sounds"];
@@ -172,7 +173,7 @@ export class TriggerEditor {
   }
 
   get tree(): TriggerTree | null {
-    return this.#scripts.tree;
+    return this.scripts.tree;
   }
 
   /** Whether the triggers cannot be edited; the tree says why. */
@@ -184,7 +185,7 @@ export class TriggerEditor {
   get problem(): string {
     const { category } = this;
     const cards = category === null ? "" : this.#cards.problem({ category });
-    return this.#scripts.problem || this.#catalogs.problem({}) || cards;
+    return this.scripts.problem || this.#catalogs.problem({}) || cards;
   }
 
   /** Whether what is in a category shows. With a filter it does, whatever the user closed. */
@@ -196,7 +197,7 @@ export class TriggerEditor {
   }
 
   itemOf(id: number): TreeItem | undefined {
-    return this.#scripts.items.get(id);
+    return this.scripts.items.get(id);
   }
 
   /** The categories that an item is in, the nearest first. A damaged file can have one in itself. */
@@ -218,6 +219,17 @@ export class TriggerEditor {
   /** A trigger of the grid that shows; null when it has none. */
   triggerOf(id: number): TriggerView | null {
     return this.cardOf(id)?.trigger ?? null;
+  }
+
+  /** The text of a script's card, as the user left it here or in the script editor. */
+  codeOf(trigger: TriggerView): string {
+    const { id } = trigger;
+    // The grid gives its cards what is new a moment later.
+    const { code } = this.triggerOf(id) ?? trigger;
+    const category = this.shown?.category ?? -1;
+    return this.scripts.newest(id, code ?? "", (message) =>
+      this.#cards.isAfter({ category }, message),
+    );
   }
 
   /** A function's title after its category's, such as `Unit - Kill Unit`. */
@@ -245,7 +257,7 @@ export class TriggerEditor {
 
   /** Opens an item for another page, which may ask before the tree was read. */
   readonly go = async (id: number): Promise<void> => {
-    await this.#scripts.caughtUp();
+    await this.scripts.caughtUp();
     this.open(id);
   };
 
@@ -260,7 +272,7 @@ export class TriggerEditor {
       await edit;
       const { category } = this;
       const cards = category === null ? null : this.#cards.caughtUp({ category });
-      await Promise.all([this.#scripts.caughtUp(), cards]);
+      await Promise.all([this.scripts.caughtUp(), cards]);
       return null;
     } catch (error) {
       return errorText(error);
@@ -399,7 +411,7 @@ export class TriggerEditor {
   }
 
   /** Opens a script in the script editor. */
-  readonly openScript = (id: number): void => this.#scripts.open(id);
+  readonly openScript = (id: number): void => this.scripts.open(id);
 
   // What was copied goes with the map: read again, it has nothing copied.
 

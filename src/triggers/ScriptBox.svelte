@@ -1,7 +1,7 @@
 <script module lang="ts">
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching } from "@codemirror/language";
-import { EditorState, Transaction } from "@codemirror/state";
+import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 
 // The caret and the selection stay the browser's: CodeMirror's own are drawn from sizes that the grid's zoom changes.
@@ -60,30 +60,29 @@ function editing(parent: HTMLElement): () => void {
     () => view.state.doc.toString(),
     (text) => onsend(text),
   );
-  const view = new EditorView({
-    parent,
-    doc: untrack(() => value),
-    extensions: [
-      everyBox,
-      reads,
-      scriptHighlight,
-      EditorState.readOnly.of(locked),
-      EditorView.contentAttributes.of({ "aria-label": t("triggers.code"), spellcheck: "false" }),
-      EditorView.updateListener.of(({ docChanged, transactions }) => {
-        const isTyped = !transactions.some((each) => each.annotation(Transaction.remote));
-        if (docChanged && isTyped) typed.changed();
-      }),
-      EditorView.domEventHandlers({ blur: typed.send }),
-    ],
-  });
-  // The map's text, after an edit elsewhere or an undo.
+  const extensions = [
+    // The browser has one list of what was typed for the whole page, and asks this box to take something back also while the cursor
+    // is in another. The history would do it, so this stands before that.
+    EditorView.domEventHandlers({
+      beforeinput: ({ inputType }, view) => !view.hasFocus && inputType.startsWith("history"),
+      blur: typed.send,
+    }),
+    everyBox,
+    reads,
+    scriptHighlight,
+    EditorState.readOnly.of(locked),
+    EditorView.contentAttributes.of({ "aria-label": t("triggers.code"), spellcheck: "false" }),
+    EditorView.updateListener.of(({ docChanged }) => docChanged && typed.changed()),
+  ];
+  const stateOf = (doc: string) => EditorState.create({ doc, extensions });
+  const view = new EditorView({ parent, state: stateOf(untrack(() => value)) });
+  // The map's text, after an edit elsewhere or an undo. The box's own undo starts anew with it: its steps are from another text.
   $effect(() => {
+    // Read first, so that this runs for the next one also when the box holds something now.
+    const text = value;
     const { state } = view;
-    if (typed.holds() || state.toText(value).eq(state.doc)) return;
-    view.dispatch({
-      changes: { from: 0, to: state.doc.length, insert: value },
-      annotations: [Transaction.remote.of(true), Transaction.addToHistory.of(false)],
-    });
+    if (typed.holds() || state.toText(text).eq(state.doc)) return;
+    view.setState(stateOf(text));
   });
   return () => {
     typed.send();

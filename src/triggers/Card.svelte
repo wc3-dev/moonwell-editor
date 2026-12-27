@@ -192,11 +192,11 @@ function openMenu(event: MouseEvent): void {
     {#if isScript(card)}
       <div class="p-[7px]">
         <ScriptBox
-          value={trigger.code ?? ""}
+          value={editor.codeOf(trigger)}
           language={editor.tree?.language ?? "jass"}
           {readOnly}
           class="min-h-[54px] text-small [&_.cm-editor]:max-h-[262px]"
-          onsend={(code) => editor.items.setCode(id, code)}
+          onsend={(code) => editor.scripts.send(id, code)}
         />
       </div>
     {:else if kind === "trigger"}

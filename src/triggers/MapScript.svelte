@@ -9,6 +9,7 @@ import ScriptBox from "./ScriptBox.svelte";
 
 let { editor, tree }: { editor: TriggerEditor; tree: TriggerTree } = $props();
 
+const { scripts } = $derived(editor);
 const openHere = () => editor.item && editor.openScript(editor.item.id);
 </script>
 
@@ -35,14 +36,14 @@ const openHere = () => editor.item && editor.openScript(editor.item.id);
     value={tree.headerComment}
     disabled={editor.readOnly}
     class="mb-2 max-h-[12lh] min-h-[4lh] shrink-0"
-    onsend={(comment) => editor.items.setHeader({ comment })}
+    onsend={(comment) => editor.items.setComment(comment)}
   />
   <span class="mb-1 text-muted">{t("triggers.code")}</span>
   <ScriptBox
-    value={tree.headerCode}
+    value={scripts.mapScript ?? tree.headerCode}
     language={tree.language}
     readOnly={editor.readOnly}
     class="min-h-[320px] flex-1 text-[12.5px]"
-    onsend={(code) => editor.items.setHeader({ code })}
+    onsend={(code) => editor.item && scripts.send(editor.item.id, code)}
   />
 </section>

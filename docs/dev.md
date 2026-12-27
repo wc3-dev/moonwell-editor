@@ -447,7 +447,7 @@ its own.
 - **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`). The room between two functions
   is theirs, half of it each, so none is let go between them.
 - **A script on a card is in CodeMirror** (`ScriptBox.svelte`), not in Monaco, which puts a click in the wrong place when CSS
-  scales it. JASS has a parser of the page's own there (`jass.ts`).
+  scales it. JASS has a parser of the page's own there (`jass.ts`). Its own undo starts anew when another text comes from the map.
 
 ## The files' page
 
@@ -500,8 +500,11 @@ first one opens, as Monaco is most of the page's size.
 - **All the packages `@codingame/monaco-vscode-…` have one version**, the one that `monaco-languageclient` asks for, and
   `vscode` is another name for one of them. Move them together.
 - **A document is a file** in VS Code's file system, which is in memory. A model made in another way is disposed by VS Code.
-- **What was sent shows until the map has it** (`ScriptEditor.text`). The map's own text is an older one until then, and to put
-  that in the document would move the caret and take the letters typed since.
+  VS Code keeps the undo of one that is closed for the next one at its path, so another map's scripts are in another folder.
+- **What was sent shows until the map has it** (`ScriptEditor.newest`), here and on the script's card alike, as both send through
+  `ScriptEditor.send`. The map's own text is an older one until then, and to put that in the document would move the caret and take
+  the letters typed since. An answer has the new text when it was asked for after that was sent (`FromMap.isAfter`).
+- **Enter takes no word that is offered** (`acceptSuggestionOnEnter`): a line of JASS or Lua mostly ends in one. Tab does.
 
 ## The console
 
