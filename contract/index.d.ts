@@ -245,6 +245,8 @@ export type Bridge = {
       emptiedByDelete: { args: ItemArgs; answer: string[] };
       emptiedBySetVariable: { args: SetVariableArgs; answer: string[] };
       enableFunction: { args: EnableFunctionArgs; answer: null };
+      fillFunction: { args: FillFunctionArgs; answer: null };
+      meanings: { args: MeaningsArgs; answer: Meaning[] };
       move: { args: MoveItemArgs; answer: null };
       moveFunction: { args: MoveFunctionArgs; answer: string };
       pasteFunction: { args: PasteFunctionArgs; answer: string };
@@ -623,6 +625,10 @@ export type AddFunctionArgs = {
   kind: FunctionKind;
   /** Its name. */
   name: string;
+  /** What its parameters hold, in their order; null for one that the game fills in. */
+  values?: (GivenValue | null)[] | null;
+  /** The first condition of an If. */
+  test?: GivenFunction | null;
 };
 
 /** What `imports.add` takes. All of it is one edit. */
@@ -1323,6 +1329,10 @@ export type ChangeFunctionArgs = {
   path: string;
   /** The new one's name. */
   name: string;
+  /** What its parameters hold, in their order; null for one that the game fills in. */
+  values?: (GivenValue | null)[] | null;
+  /** The first condition of an If. */
+  test?: GivenFunction | null;
 };
 
 /** Files of the open map that came, went or have something else in them, as after an import: what the page made of them is not right any more. It is told before `map.changed`. */
@@ -1675,6 +1685,16 @@ export type FileUse = {
 /** What names a file by its path. */
 export type FileUser = "object" | "trigger" | "variable" | "script" | "sound" | "light" | "screen" | "file";
 
+/** What some parameters of a function hold now. */
+export type FillFunctionArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** The function. */
+  path: string;
+  /** What its parameters hold, in their order; null for one that stays as it is. */
+  values: (GivenValue | null)[];
+};
+
 /** What `settings.forgetMap` takes. */
 export type ForgetMapArgs = {
   /** The map's path, as `settings.recentMaps` gave it. */
@@ -1701,6 +1721,18 @@ export type FunctionCategory = {
   shown: boolean;
 };
 
+/** A function that a parameter can be set to. */
+export type FunctionChoice = {
+  /** Its name in the map's file. */
+  value: string;
+  /** Its title after its category's. */
+  text: string;
+  /** Its sentence, with the names of its parameters: `Owner of [Unit]`. */
+  reads: string;
+  /** Whether it gives nothing here, as none of the trigger's events tells what it asks. */
+  empty: boolean;
+};
+
 /** A function a trigger can have. */
 export type FunctionEntry = {
   /** Its name. */
@@ -1715,6 +1747,8 @@ export type FunctionEntry = {
   sentence: SentencePart[];
   /** World Editor's hint; empty for none. */
   hint: string;
+  /** Its place among those of its kind that are used most, from 0; null for any other. */
+  often: number | null;
 };
 
 /** What a function of a trigger is. */
@@ -1777,6 +1811,24 @@ export type GameSound = {
   label: string;
   /** Whether it is music. */
   music: boolean;
+};
+
+/** A function with what its parameters are to hold. */
+export type GivenFunction = {
+  /** Its name. */
+  name: string;
+  /** What they hold, in their order; null for one that has the game's own value. */
+  values: (GivenValue | null)[];
+};
+
+/** What a parameter is to hold, with what is in it. */
+export type GivenValue = {
+  /** What it holds. */
+  kind: ParameterKind;
+  /** The key of a named value, the name of a variable or function, or what was typed. */
+  value: string;
+  /** What the parameters of a function hold, in their order, each null for the game's own value; or the index of an array. Null for all as the game has them. */
+  inside: (GivenValue | null)[] | null;
 };
 
 /** A graphics mode of the game, which has files and some values of its own. */
@@ -2071,6 +2123,16 @@ export type MapBounds = {
   camera: MapRect;
 };
 
+/** What a click on the map gives a parameter. */
+export type MapClick = {
+  /** What is clicked. */
+  what: MapPick;
+  /** The value, whose innermost one has an empty text: the thing's name in the script goes there, or for a typed value the id of its type. Null for a point of the ground (`setPoint`). */
+  value: GivenValue | null;
+  /** What it says, with `{name}` for what the thing is called. */
+  text: string;
+};
+
 /** Why a message about the open map is refused. */
 export type MapError = "noMap" | "unsaved" | "changedOnDisk" | "mapFile" | "placeTaken" | "outsideChanged" | "outsideFile";
 
@@ -2180,6 +2242,52 @@ export type MarksArgs = {
   regions: number[];
   /** The cameras' numbers. */
   cameras: number[];
+};
+
+/** What a line that the user types can mean: a new function, or other values for one that is there. */
+export type Meaning = {
+  /** What the function is. */
+  kind: FunctionKind;
+  /** Its name. */
+  name: string;
+  /** Its title. */
+  title: string;
+  /** Its category's key; empty for none. */
+  category: string;
+  /** Its sentence with those values; that of the condition when it is an If that asks one. */
+  sentence: MeaningPart[];
+  /** What its parameters hold, in their order; null for one that the line says nothing of. */
+  values: (GivenValue | null)[];
+  /** The first condition of an If; null for none. */
+  test: GivenFunction | null;
+  /** The words that mean nothing in it. */
+  unused: string[];
+  /** Whether it changes the function that is there; else it is a new one. */
+  changes: boolean;
+};
+
+/** A piece of what a line means. */
+export type MeaningPart = {
+  /** The text shown. */
+  text: string;
+  /** Whether the line says it; false for a value that it says nothing of, and null for the function's own words. */
+  said: boolean | null;
+};
+
+/** A line that the user types for a trigger. */
+export type MeaningsArgs = {
+  /** The trigger's id. */
+  trigger: number;
+  /** Where a new function goes. */
+  place: FunctionPlace;
+  /** What it is; null for an event, a condition or an action, which goes last in the trigger's list of its kind. */
+  kind: FunctionKind | null;
+  /** The line. */
+  line: string;
+  /** The function that the line changes; null for a new one. */
+  changes?: string | null;
+  /** Things on the map that the line names, by their names in the script. */
+  pointed?: Choice[] | null;
 };
 
 /** What any message can fail with, whatever its subject. */
@@ -2371,6 +2479,18 @@ export type NewValue = {
 /** The water a new map is covered with. */
 export type NewWater = "none" | "shallow" | "deep";
 
+/** What there is to know of a number that a parameter holds. */
+export type NumberRange = {
+  /** Whether it is a whole number. */
+  whole: boolean;
+  /** Whether it is degrees round. */
+  angle: boolean;
+  /** The least it can be; null for no such. */
+  least: number | null;
+  /** The most it can be; null for no such. */
+  most: number | null;
+};
+
 /** An object. */
 export type ObjectArgs = {
   /** Its kind. */
@@ -2453,7 +2573,7 @@ export type ParameterChoices = {
   /** The variables, and the things on the map. */
   variables: Choice[];
   /** The functions, by their titles. */
-  functions: Choice[];
+  functions: FunctionChoice[];
   /** Whether it takes a value that is typed in. */
   value: boolean;
   /** Whether that value can have several lines. */
@@ -2462,8 +2582,12 @@ export type ParameterChoices = {
   object: Kind | null;
   /** The map's files whose path that value can be. */
   files: string[];
-  /** What a click on the map can give it; null for nothing. */
-  pick: MapPick | null;
+  /** The values made of what there is where it stands, the likeliest first. */
+  ready: ReadyValue[];
+  /** What each thing that is clicked on the map gives it. */
+  clicks: MapClick[];
+  /** What there is to know of a number; null for any other value. */
+  number: NumberRange | null;
 };
 
 /** What a parameter holds. */
@@ -2723,6 +2847,21 @@ export type RandomPick = {
   position: number;
   /** Of a list: the types and their chances. */
   list: Chance[];
+};
+
+/** Where a value that is ready to use comes from. */
+export type ReadyFrom = "event" | "action" | "loop" | "region" | "variable";
+
+/** A value made of what there is where it stands: `Owner of (Killing unit)`. */
+export type ReadyValue = {
+  /** The value. */
+  value: GivenValue;
+  /** What it says. */
+  text: string;
+  /** Where it comes from. */
+  from: ReadyFrom;
+  /** Whether it is seldom meant, so that it is to be asked for. */
+  rare: boolean;
 };
 
 /** A map that was opened lately. */
@@ -3123,6 +3262,8 @@ export type SetParameterArgs = {
   kind: ParameterKind;
   /** The key of a named value, the name of a variable or function, or what was typed. */
   value: string;
+  /** What the parameters of a function hold, each null for what the game fills in; or the index of an array. */
+  inside?: (GivenValue | null)[] | null;
 };
 
 /** Where cards were put. */

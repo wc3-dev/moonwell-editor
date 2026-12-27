@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Bridge;
@@ -72,7 +73,8 @@ public sealed partial class TriggerCatalog
             each.Key == FunctionKind.Call && entry.Value(1, 4) != "0",
             entry.Field("ScriptName") is { Length: > 0 } name ? name.Trim() : entry.Key,
             hints.GetValueOrDefault(entry.Key + "Hint", ""),
-            !ai || entry.Field("UseWithAI") == "1" || ofAi.Contains(entry))))];
+            !ai || entry.Field("UseWithAI") == "1" || ofAi.Contains(entry),
+            Limits(entry.Field("Limits")))))];
 
         FunctionsByTitle = [.. Functions.OrderBy(function => function.FullTitle, StringComparer.InvariantCultureIgnoreCase)];
         _functions = Functions.ToDictionary(function => (function.Kind, function.Name));
@@ -139,6 +141,15 @@ public sealed partial class TriggerCatalog
 
     /// <summary>A text of the game's file as World Editor shows it: the key of one of its strings as that string.</summary>
     internal string Label(string text) => _texts.GetValueOrDefault(text) ?? GameText.Unquoted(text);
+
+    // The least and the most of each argument, one after the other: 1,_,0,100.
+    private static List<(double?, double?)> Limits(string text)
+    {
+        return [.. text.Split(',').Select(Number).Chunk(2).Select(pair => (pair[0], pair.ElementAtOrDefault(1)))];
+
+        static double? Number(string text) =>
+            double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
+    }
 
     private FunctionCategory Category(CatalogEntry entry)
     {

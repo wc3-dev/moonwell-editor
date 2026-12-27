@@ -485,7 +485,7 @@ public sealed class EditorCoreTests
         Assert.Equal("0", path);
         var choices = await page.Ask("triggers.choices", new { trigger = id, path = "0/p0" });
         Assert.Contains(choices.GetProperty("functions").EnumerateArray(), each => Text(each, "value") == "GetTriggerUnit");
-        Assert.Equal("unit", Text(choices, "pick"));
+        Assert.Equal("unit", Text(choices.GetProperty("clicks")[0], "what"));
         await page.Ask("triggers.setParameter", new { trigger = id, path = "0/p0", kind = "function", value = "GetTriggerUnit" });
         Assert.Equal("notThere", await page.Refused(
             "triggers.setParameter", new { trigger = id, path = "0/p0", kind = "value", value = "3" }));

@@ -143,20 +143,8 @@ internal static class ParameterTypes
     /// <summary>The extension of the files a type's values are the paths of, where the map's are offered; null for any other type.</summary>
     public static string? FileOf(string type) => type == "aiscript" ? ".ai" : null;
 
-    /// <summary>What a click on the map can give a parameter; null for nothing.</summary>
-    public static MapPick? PickOf(string type) => type switch
-    {
-        "unit" => MapPick.Unit,
-        "item" => MapPick.Item,
-        "destructable" => MapPick.Destructable,
-        "rect" => MapPick.Region,
-        "camerasetup" => MapPick.Camera,
-        "location" => MapPick.Point,
-        _ => null,
-    };
-
-    // Whether a parameter of a type takes a value of another.
-    private static bool Takes(TriggerCatalog catalog, string type, string value) =>
+    /// <summary>Whether a parameter of a type takes a value of another.</summary>
+    public static bool Takes(TriggerCatalog catalog, string type, string value) =>
         value == type
         || (catalog.Type(type) is { AsBase: true } known && value == known.Base)
         || (type == "handle"

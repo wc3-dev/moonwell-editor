@@ -22,19 +22,18 @@ public sealed class ParameterChoicesTests
         var kind = trial.Choices(id, path + "/p1");
         Assert.Equal("Unit-Type", kind.Type);
         Assert.Equal([new Choice("Kind", "Kind")], kind.Variables);
-        Assert.Contains(new Choice("GetUnitTypeId", "Unit-Type Of Unit"), kind.Functions);
-        Assert.Contains(new Choice("GetTrainedUnitType", "Event Response - Trained Unit-Type"), kind.Functions);
-        Assert.Equal((true, ObjectKind.Unit, null), (kind.Value, kind.Object, kind.Pick));
+        Assert.Contains(new FunctionChoice("GetUnitTypeId", "Unit-Type Of Unit", "Unit-type of [Unit]", false), kind.Functions);
+        Assert.Contains(
+            new FunctionChoice("GetTrainedUnitType", "Event Response - Trained Unit-Type", "Trained unit-type", false), kind.Functions);
+        Assert.Equal((true, ObjectKind.Unit), (kind.Value, kind.Object));
 
         var player = trial.Choices(id, path + "/p2");
         Assert.Contains(new Choice("Player00", "Player 1 (Red)"), player.Presets);
         Assert.False(player.Value);
 
         // The place is the centre of a region.
-        Assert.Equal(MapPick.Point, trial.Choices(id, path + "/p3").Pick);
         var region = trial.Choices(id, path + "/p3/p0");
         Assert.Equal([new Choice("Place", "Place"), new Choice("gg_rct_Spawn_Point", "Spawn Point <gen>")], region.Variables);
-        Assert.Equal(MapPick.Region, region.Pick);
     }
 
     [InstallFact]

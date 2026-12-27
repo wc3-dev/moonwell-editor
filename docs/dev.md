@@ -449,6 +449,14 @@ War3Net would not write back to the same bytes are shown and never edited, and s
 - **The core says what fits.** `ParameterTypes` holds what a parameter takes, by the game's types, and `Choices` lists it for one
   parameter: the page has no rules of its own. World Editor saved every value in the install's maps, so a test checks that each
   is offered.
+- **What there is where a parameter stands is ready for it** (`AtHand`, `ReadyValues`): what the events tell, what the actions before
+  it made, and what the loops around it go over, each made into the type that is asked for. The game's file does not say which event
+  tells what, only hints to read, so `EventValues` has it by the events' names. An event that is not there is not known: then nothing
+  is said to be empty. A test checks that each such value can be set.
+- **A line of a few words becomes a function** (`Shorthand`): `add 50 gold killing owner`. It tries the functions whose titles,
+  sentences and other names (`OftenUsed`) have some of the words, gives the rest of the words to their parameters by what each takes,
+  and puts the reading first that leaves the least unsaid and the fewest words over. It makes no edit: the page shows what it means,
+  and sends the one that the user takes with its values (`GivenValue`), so that all of it is one step to undo.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
   object. An order is a number there, so the name of one becomes the function `Order(name)`, as World Editor has it. A text can
   have several lines (`ParameterTypes.HasLines`), with World Editor's line ends in the file.

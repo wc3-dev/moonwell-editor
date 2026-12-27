@@ -45,6 +45,7 @@ internal sealed record CatalogPreset(string Key, string Type, string Title, stri
 /// <param name="ScriptName">Its name in the script.</param>
 /// <param name="Hint">World Editor's hint; empty for none.</param>
 /// <param name="Offered">Whether the user can choose it; a file can have it all the same.</param>
+/// <param name="Limits">The least and the most that each argument can be; null for no such. There may be fewer than arguments.</param>
 internal sealed record CatalogFunction(
     string Name,
     FunctionKind Kind,
@@ -57,8 +58,12 @@ internal sealed record CatalogFunction(
     bool InEvents,
     string ScriptName,
     string Hint,
-    bool Offered)
+    bool Offered,
+    IReadOnlyList<(double? Least, double? Most)> Limits)
 {
     /// <summary>Its name in a list of all categories, as World Editor writes it: Unit - Create Units Facing Angle.</summary>
     public string FullTitle => Category is { Shown: true } ? $"{Category.Title} - {Title}" : Title;
+
+    /// <summary>Its sentence, with the names of its arguments: Owner of [Unit].</summary>
+    public string Reads => string.Concat(Sentence.Select(part => part.Argument == null ? part.Text : $"[{part.Text}]"));
 }

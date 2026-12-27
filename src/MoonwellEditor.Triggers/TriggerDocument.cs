@@ -185,6 +185,21 @@ public sealed class TriggerDocument
     public ParameterChoices Choices(int trigger, string path, IMapNames names) =>
         new ViewMaker(_catalog, State, names).Choices(TriggerOf(trigger), path);
 
+    /// <summary>What a line that the user types for a trigger can mean, the likeliest first.</summary>
+    /// <param name="trigger">The trigger's id.</param>
+    /// <param name="place">Where a new function goes.</param>
+    /// <param name="kind">What it is; null for an event, a condition or an action, which goes last in the trigger's list of its kind.</param>
+    /// <param name="line">The line.</param>
+    /// <param name="changes">The path of the function that the line changes; null for a new one.</param>
+    /// <param name="pointed">Things on the map that the line names, by their names in the script.</param>
+    /// <param name="names">What is on the map.</param>
+    /// <exception cref="RefusedException"><see cref="TriggersError.NotThere"/>.</exception>
+    public IReadOnlyList<Meaning> Meanings(
+        int trigger, FunctionPlace place, FunctionKind? kind, string line, string? changes, IReadOnlyList<Choice> pointed, IMapNames names) =>
+        kind is { } one
+            ? new Shorthand(_catalog, State, names).Read(TriggerOf(trigger), place, one, line, changes, pointed)
+            : Shorthand.ReadAny(_catalog, State, names, TriggerOf(trigger), line, pointed);
+
     /// <summary>
     /// What the triggers put in the map's script; null when they cannot be written there, with why in
     /// <paramref name="problem"/>.

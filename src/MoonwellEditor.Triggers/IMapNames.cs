@@ -14,6 +14,9 @@ public interface IMapNames
 
     /// <summary>The paths of the map's files with an extension, for a value that is one (<c>.ai</c>).</summary>
     IReadOnlyList<string> Files(string extension) => [];
+
+    /// <summary>The objects of a kind that the map can use, by their ids, each with its name.</summary>
+    IReadOnlyList<Choice> Objects(ObjectKind kind) => [];
 }
 
 /// <summary>A thing on the map that a trigger can name.</summary>
