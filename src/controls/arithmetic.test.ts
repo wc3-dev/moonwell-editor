@@ -32,6 +32,13 @@ describe("a calculation", () => {
     expect(results(["-5", "+5", "1.5", "1e-5", "2.5E+3", ".25"])).toEqual(Array(6).fill(null));
   });
 
+  it("is no number whose comma can be that after thousands", () => {
+    expect(results(["1,500*2", "-12,500", "3+1,500", "1,50*2", ",5+1"])).toEqual([
+      ...[null, null, null],
+      ...[3, 1.5],
+    ]);
+  });
+
   it("is no other text, nor a division by 0", () => {
     const texts = ["ten", "abc", "", "5+", "(5", "5)", "5/0", "2 3*4", "()", "*", "1,5"];
     expect(results(texts)).toEqual(Array(texts.length).fill(null));

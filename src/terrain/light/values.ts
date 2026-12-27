@@ -1,6 +1,6 @@
 /** The values of a light over the day, as the page shows them. */
 import type { LightPoint, LightQuality, LightTimeline } from "../../bridge/index.ts";
-import { hexText, numberOf, t } from "../../controls/index.ts";
+import { hexText, numberOf, pointed, t } from "../../controls/index.ts";
 
 /** What a value is: a colour, a strength, or a place in the sky. */
 export type ValueSort = "color" | "number" | "direction";
@@ -26,7 +26,7 @@ export function readClock(text: string): number | null {
   const [, hours = "", minutes = "0"] = /^\s*(\d{1,2})\s*:\s*(\d{1,2})\s*$/.exec(text) ?? [];
   const hour = hours
     ? Number(hours) + Number(minutes) / 60
-    : Number(text.trim().replace(",", ".") || Number.NaN);
+    : Number(pointed(text).trim() || Number.NaN);
   return hour >= 0 && hour <= 24 && Number(minutes) < 60 ? hour : null;
 }
 

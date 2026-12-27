@@ -79,6 +79,12 @@ function sendNow(): void {
   void draft.send();
 }
 
+/** What is typed waits for the user, also right after an arrow. */
+function type(text: string): void {
+  settle();
+  draft.type(text);
+}
+
 function onpressed({ target }: PointerEvent): void {
   if (!box?.contains(target as Node)) sendNow();
 }
@@ -121,7 +127,7 @@ const arrows = [
     aria-label={label}
     aria-invalid={wrong}
     value={draft.text ?? shown}
-    oninput={(event) => draft.type(event.currentTarget.value)}
+    oninput={(event) => type(event.currentTarget.value)}
     {onkeydown}
     onblur={sendNow}
     {...rest}
