@@ -32,28 +32,35 @@ import {
 } from "../gizmo.ts";
 import type { Kit } from "../kit.ts";
 import { type Drag, onView, type Point, type Press } from "./hand.ts";
+import { type MarksHand, middleOfMarks } from "./marks.svelte.ts";
 
 /** What has become of the things with the mouse somewhere; null for no other than before. */
 type Follow = (to: Press) => Change | null;
 
 /**
  * The gizmo that moves, turns or sizes the things chosen (gizmo.ts), by the tool in hand. It has the mouse before what is under
- * it.
+ * it. The regions or the camera chosen can only be moved.
  */
 export class Gizmo {
   readonly #kit: Kit;
   readonly #tool: () => GizmoMode | null;
+  readonly #marks: Pick<MarksHand, "carry">;
 
-  /** @param tool What the tool in hand does with a gizmo; null for one that has none. */
-  constructor(kit: Kit, tool: () => GizmoMode | null) {
+  /**
+   * @param tool What the tool in hand does with a gizmo; null for one that has none.
+   * @param marks What moves the regions and the cameras.
+   */
+  constructor(kit: Kit, tool: () => GizmoMode | null, marks: Pick<MarksHand, "carry">) {
     this.#kit = kit;
     this.#tool = tool;
+    this.#marks = marks;
   }
 
   /** What it does to the things chosen; null while it is not there. Only doodads and destructables have a size to set. */
   readonly #mode: GizmoMode | null = $derived.by(() => {
     const { chosen } = this.#kit;
     const mode = this.#tool();
+    if (mode === "move" && chosen.marks.length > 0) return mode;
     const has = mode === "scale" ? chosen.doodads.length > 0 : chosen.things.length > 0;
     return has ? mode : null;
   });
@@ -65,6 +72,11 @@ export class Gizmo {
     // Where the middle of a model is, is known once it has loaded.
     void pictures;
     const { drag, shows } = mouse;
+    if (chosen.marks.length > 0) {
+      const { camera, regions } = chosen;
+      const [x, y] = shows?.middle ?? (camera ? [camera.x, camera.y] : middleOfMarks(regions));
+      return [x, y, view.groundAt(x, y)];
+    }
     // A ring stays under the mouse, whatever turns in it, and so does a handle.
     if (drag instanceof Pull && (isRing(drag.part) || isHandle(drag.part))) return drag.pivot;
     const ghosts = (shows?.middle && shows.ghosts) || [];
@@ -85,7 +97,7 @@ export class Gizmo {
     switch (this.#mode) {
       case "move":
         // What stands on the ground, such as a unit, does not leave it.
-        return { mode: "move", rises: length === chosen.things.length };
+        return { mode: "move", rises: length > 0 && length === chosen.things.length };
       case "rotate": {
         // Only doodads and destructables can tilt, and only in a map whose file has room for it.
         const tilts = drawn.scene?.tilts === true && length > 0;
@@ -115,7 +127,7 @@ export class Gizmo {
   /** The part that is dragged; null for none. */
   get held(): GizmoPart | null {
     const { drag } = this.#kit.mouse;
-    return drag instanceof Pull ? drag.part : null;
+    return drag instanceof Pull || drag instanceof Guided ? drag.part : null;
   }
 
   /** The part under the mouse; null for none, and while something is dragged. */
@@ -141,6 +153,11 @@ export class Gizmo {
       return held && new Pull(this.#kit, { part, pivot, from: held.from }, follow);
     }
     const follow = this.#follows(part, pivot, at);
+    if (this.#kit.chosen.marks.length > 0) {
+      const from = [pivot[0], pivot[1]] as const;
+      const carried = this.#marks.carry(from, at);
+      return follow && carried && new Guided(part, carried, follow, from);
+    }
     const copies = at.shiftKey && !isHandle(part);
     return follow && new Pull(this.#kit, { part, pivot, copies }, follow);
   }
@@ -172,6 +189,44 @@ export class Gizmo {
       return moveOf(along(from), along(grip), to.ctrlKey);
     };
     return follow;
+  }
+}
+
+/** The regions or the camera chosen are moved by a part of the gizmo: they go as they do by themselves, but only the way it lets. */
+class Guided implements Drag {
+  readonly part: GizmoPart;
+  readonly #carried: Drag;
+  readonly #follow: Follow;
+  readonly #from: Point;
+
+  /** @param from Where the gizmo's middle was when it was taken hold of. */
+  constructor(part: GizmoPart, carried: Drag, follow: Follow, from: Point) {
+    this.part = part;
+    this.#carried = carried;
+    this.#follow = follow;
+    this.#from = from;
+  }
+
+  get outlines() {
+    return this.#carried.outlines ?? [];
+  }
+
+  get regions() {
+    return this.#carried.regions ?? [];
+  }
+
+  get middle() {
+    return this.#carried.middle ?? null;
+  }
+
+  move(to: Press): void {
+    const change = this.#follow(to);
+    const [x, y] = this.#from;
+    if (change) this.#carried.move({ ...to, ground: [x + change.by[0], y + change.by[1]] });
+  }
+
+  end(at: Press): unknown {
+    return this.#carried.end(at);
   }
 }
 

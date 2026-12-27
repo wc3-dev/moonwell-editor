@@ -4,6 +4,7 @@ import type { Chosen } from "./chosen.svelte.ts";
 import type { Clip } from "./clip.svelte.ts";
 import type { DrawnMap } from "./drawnMap.svelte.ts";
 import type { Gizmo } from "./hands/gizmo.svelte.ts";
+import type { MarkActions } from "./markActions.ts";
 import type { Mouse } from "./mouse.svelte.ts";
 import type { Room } from "./room.ts";
 import type { ToolGroup, Tools } from "./tools.svelte.ts";
@@ -17,6 +18,7 @@ export type Kit = {
   readonly clip: Clip;
   readonly mouse: Pick<Mouse, "at" | "ground" | "over" | "drag" | "shows">;
   readonly gizmo: Pick<Gizmo, "press">;
+  readonly marks: Pick<MarkActions, "move">;
   /** Where there is room on the map. */
   readonly room: Room;
   /** The numbers of the things that the user has hidden. They are on the map all the same. */

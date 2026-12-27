@@ -143,6 +143,63 @@ describe("the Select tools", () => {
   });
 });
 
+describe("the Select tools on regions and cameras", () => {
+  const regions = [
+    regionMark({ left: 0, bottom: 0, right: 512, top: 256 }),
+    regionMark({ number: 2, left: 0, bottom: 0, right: 128, top: 128 }),
+  ];
+  const cameras = [cameraMark({ x: -500, y: 0 })];
+
+  it("choose one by its border or its cross, and leave what is in it to the box", async () => {
+    const { editor, press, release } = await open({ things: [], regions, cameras });
+    const { chosen } = editor;
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("select");
+    const click = (x: number, y: number, more?: Partial<PointerEvent>) => {
+      press(x, y, more);
+      release(x, y);
+      return chosen.marks.map(({ kind, number }) => `${kind} ${number}`);
+    };
+    expect(click(510, 100)).toEqual(["region 1"]);
+    expect(click(300, 128)).toEqual([]);
+    // Of two borders the smaller region's.
+    expect(click(60, 2)).toEqual(["region 2"]);
+    expect(click(510, 100, { shiftKey: true })).toEqual(["region 2", "region 1"]);
+    // Nothing is there to come to them.
+    expect(click(-900, -900, { shiftKey: true })).toEqual(["region 2", "region 1"]);
+    expect(click(60, 2, { ctrlKey: true })).toEqual(["region 1"]);
+    expect(click(-490, 10)).toEqual(["camera 1"]);
+    expect(click(-900, -900)).toEqual([]);
+    editor.use("place");
+    expect(click(510, 100)).toEqual([]);
+  });
+
+  it("move those chosen with a drag, but draw a box from one that is not", async () => {
+    const { editor, move, press, release } = await open({ things: [], regions, cameras });
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("select");
+    press(510, 100);
+    move(600, 100);
+    expect(editor.mouse.drag?.box).toBeTruthy();
+    release(600, 100);
+    expect(editor.chosen.marks).toEqual([]);
+    editor.chosen.chooseRegions([1, 2]);
+    move(510, 100);
+    expect(editor.cursor).toBe("move");
+    const shown = vi.spyOn(editor.view, "draft");
+    press(510, 100);
+    move(580, 100);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ left: 64 }, { left: 64 }]);
+    release(580, 100);
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
+    expect(desk.sent).toEqual([["setRegions", { numbers: [1, 2], x: 64, y: 0 }]]);
+    // A click on one of several.
+    press(510, 100);
+    release(510, 100);
+    expect(editor.chosen.region?.number).toBe(1);
+  });
+});
+
 describe("the gizmo", () => {
   /** A tool with these things chosen, in a view of 600 by 600 pixels that looks at them from above, or down by `pitch`. */
   async function choose(
@@ -416,6 +473,43 @@ describe("the gizmo", () => {
       ["duplicate", { numbers: [1], x: expect.closeTo(100, 0), y: none, z: 0 }],
       ["duplicate", { numbers: [1], x: 0, y: 0, z: expect.any(Number) }],
     ]);
+  });
+
+  it("moves the regions or the camera chosen along its arrows, and does nothing else with them", async () => {
+    const regions = [regionMark({ left: -64, bottom: -64, right: 64, top: 64 })];
+    const cameras = [cameraMark({ x: 0, y: 0 })];
+    const given = { regions, cameras };
+    const { editor, move, press, release, unit } = await choose([], [], "move", given);
+    const shown = vi.spyOn(editor.view, "draft");
+    const drag = () => {
+      press(360, 300);
+      move(360 + 100 / unit, 340);
+    };
+    editor.chosen.mark = { kind: "region", number: 1 };
+    flushSync();
+    expect(editor.gizmo.shape?.z).toEqual([]);
+    drag();
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ left: 32, bottom: -64 }]);
+    expect([editor.gizmo.held, editor.gizmo.shape?.middle[0]]).toEqual([
+      "x",
+      expect.closeTo(300 + 96 / unit),
+    ]);
+    release(360 + 100 / unit, 340);
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(1));
+    editor.chosen.mark = { kind: "camera", number: 1 };
+    await quiet();
+    flushSync();
+    drag();
+    release(360 + 100 / unit, 340);
+    await vi.waitFor(() => expect(desk.sent).toHaveLength(2));
+    expect(desk.sent).toEqual([
+      ["setRegions", { numbers: [1], x: 96, y: 0 }],
+      ["setCamera", { number: 1, x: expect.closeTo(100, -1), y: expect.closeTo(0) }],
+    ]);
+    for (const tool of ["rotate", "scale", "select"] as const) {
+      editor.use(tool);
+      expect([editor.gizmo.isThere, editor.chosen.camera?.number]).toEqual([false, 1]);
+    }
   });
 
   it("is there only with a tool that has one, and something chosen", async () => {

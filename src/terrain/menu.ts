@@ -82,9 +82,9 @@ export function menuOfThings(
     {
       name: t("terrain.remove"),
       note: shell.keyOf("deleteObject"),
-      off: none,
+      off: none && chosen.mark === null,
       danger: true,
-      run: things.remove,
+      run: editor.remove,
     },
   ];
 }

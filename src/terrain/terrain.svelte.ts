@@ -7,8 +7,9 @@ import {
   readGameFile,
 } from "../bridge/index.ts";
 import { type Shell, sayWhy, t } from "../controls/index.ts";
-import { allLayers, type Layers, MapView } from "../mapView/index.ts";
+import { allLayers, type Layers, MapView, type View } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
+import { viewThrough } from "./aim.ts";
 import { around } from "./change.ts";
 import { Chosen } from "./chosen.svelte.ts";
 import { Clip } from "./clip.svelte.ts";
@@ -46,6 +47,7 @@ export type Note = { text: string; warn: boolean };
 export type TerrainDialog = "bounds" | "tileset" | "findReplace" | "heights";
 
 const none: never[] = [];
+const viewValues = ["x", "y", "distance", "yaw", "pitch"] as const;
 const nothing: ReadonlySet<number> = new Set();
 
 /** The terrain page: the map in its view, the tools, what is chosen, and what of the map shows. */
@@ -92,6 +94,8 @@ export class TerrainEditor implements Kit {
 
   readonly #shell: Shell;
   readonly #hands;
+  /** What the view was as it last looked through a camera; null before that. */
+  #through = $state.raw<View | null>(null);
   /** The map that what is chosen is of. */
   #map: MapInfo | null = null;
 
@@ -123,14 +127,14 @@ export class TerrainEditor implements Kit {
       () => this.#hand,
       () => this.pointing.what,
     );
-    this.gizmo = new Gizmo(this, () => (this.choosesThings ? this.tools.gizmo : null));
+    const marks = new MarksHand(this);
+    this.gizmo = new Gizmo(this, () => (this.choosesThings ? this.tools.gizmo : null), marks);
     this.typePictures = new TypePictures(shell);
     this.things = new ThingActions(this, shell.say);
     this.marks = new MarkActions(this);
     this.light = new LightTool(this, shell);
     this.gameMinimap = new GameMinimap(this, shell);
-    const things = new ThingsHand(this);
-    const marks = new MarksHand(this);
+    const things = new ThingsHand(this, marks);
     const brush = new BrushHand(this, this.strengthen);
     this.#hands = {
       point: new LookHand(
@@ -244,9 +248,14 @@ export class TerrainEditor implements Kit {
   readonly use = (group: ToolGroup): void => {
     this.tools.group = group;
     this.clip.stop();
-    this.chosen.mark = null;
+    const { camera, regions } = this.chosen;
+    const goesOn =
+      this.tools.selects ||
+      (group === "regions" && regions.length > 0) ||
+      (group === "cameras" && camera !== null);
+    if (!goesOn) this.chosen.mark = null;
     this.chosen.area = null;
-    if (!this.tools.selects && group !== "place") this.chosen.choose([]);
+    if (!goesOn && group !== "place") this.chosen.choose([]);
     this.light.choose(null);
     if (group === "light") this.showHour(this.sight.hour);
   };
@@ -324,6 +333,35 @@ export class TerrainEditor implements Kit {
     return map && { map, mode: settings.graphicsMode, hour, pathing, files };
   }
 
+  /** Whether the arrow keys move what is chosen: things, regions or a camera. */
+  get nudges(): boolean {
+    const { chosen, clip, pointing } = this;
+    if (chosen.marks.length > 0) return !clip.pasting && !pointing.what;
+    return this.choosesThings && chosen.numbers.length > 0;
+  }
+
+  /** Has the view show what the camera chosen sees, between the bars of the game's cinematics. */
+  readonly lookThrough = (): void => {
+    const { camera } = this.chosen;
+    if (!camera) return;
+    this.view.move(viewThrough(camera));
+    this.#through = this.view.camera;
+  };
+
+  /** Whether the view is still as it was when it last looked through a camera. */
+  readonly looksThrough: boolean = $derived.by(() => {
+    // It is another each time the camera moves.
+    void this.seen;
+    const [through, now] = [this.#through, this.view.camera];
+    return through !== null && viewValues.every((value) => through[value] === now[value]);
+  });
+
+  /** Looks as the game's camera does, or through the camera chosen. */
+  readonly snapCamera = (): void => {
+    if (this.chosen.camera) this.lookThrough();
+    else this.view.snap();
+  };
+
   /** Moves the view over what is chosen, else under the mouse. */
   readonly look = (): void => {
     const { regions, camera, things } = this.chosen;
@@ -377,6 +415,7 @@ export class TerrainEditor implements Kit {
   /** Lets go of all that is of the map that was open. */
   #forget(): void {
     this.chosen.clear();
+    this.#through = null;
     this.hidden = nothing;
     this.clip.stop();
     this.tables.forget();

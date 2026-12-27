@@ -201,6 +201,25 @@ describe("what is chosen", () => {
     expect([tools.group, tools.placing.typeId, editor.dialog]).toEqual(["place", "", null]);
   });
 
+  it("stays with the tools that can work on it, and is let go with others", async () => {
+    const { editor } = await open();
+    const { chosen } = editor;
+    editor.use("select");
+    chosen.choose([1]);
+    chosen.mark = { kind: "region", number: 1 };
+    expect(chosen.numbers).toEqual([]);
+    for (const group of ["move", "regions", "select"] as const) editor.use(group);
+    expect(chosen.region?.number).toBe(1);
+    editor.use("cameras");
+    expect(chosen.mark).toBeNull();
+    chosen.mark = { kind: "camera", number: 1 };
+    editor.use("move");
+    chosen.choose([1]);
+    expect(chosen.mark).toBeNull();
+    editor.use("place");
+    expect(chosen.numbers).toEqual([1]);
+  });
+
   it("goes last with Esc, after what is pasted or dragged and the tools in hand", async () => {
     const { editor, move, press } = await open();
     const { chosen, clip, tools } = editor;
@@ -281,8 +300,11 @@ describe("what is picked in a list", () => {
       true,
     ]);
     editor.picks.mark({ kind: "camera", number: 1 });
-    expect([tools.group, chosen.numbers, chosen.camera?.number]).toEqual(["cameras", [], 1]);
+    expect([tools.group, chosen.numbers, chosen.camera?.number]).toEqual(["select", [], 1]);
     expect(editor.layers.cameras).toBe(true);
+    editor.use("water");
+    editor.picks.mark({ kind: "region", number: 1 });
+    expect([tools.group, chosen.region?.number]).toEqual(["regions", 1]);
     // Things are placed and chosen with the same tools.
     editor.use("place");
     editor.picks.things([1]);

@@ -150,6 +150,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | Wheel                                   | Zooms                                                                              |
 | Two fingers, on a touchpad              | Pan, and zoom as they spread                                                       |
 | A click, or a box dragged               | Chooses; with `Ctrl` or `Shift` one more or one less                               |
+| A click on a border or a cross          | Chooses the region or the camera whose it is; a drag then moves it                 |
 | A drag of what is chosen                | Moves it                                                                           |
 | `Shift` and a drag of what is chosen    | Moves a copy of it, also with the arrows of the gizmo                              |
 | `Ctrl` and a drag of a gizmo            | Moves by half a tile, lifts by 16, turns by 15 degrees, or sizes by tenths         |
@@ -234,9 +235,8 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `stopGame`         | Close the game that Play started                                                 | `Shift+F5`               |
 | `frameChosen`      | Look at what is chosen on the map, else at what is under the mouse               | `F`                      |
 | `frameMap`         | See the whole map                                                                | `Home`                   |
-| `snapCamera`       | Give the view the game camera's distance and angles                              | `Ctrl+Shift+C`           |
+| `snapCamera`       | Look as the game's camera does, or through the map's camera that is chosen       | `0`, `Numpad0`           |
 | `limitCamera`      | Keep the view in the map's camera bounds, or not                                 | none                     |
-| `letterbox`        | Show or hide the bars of the game's cinematics over the map                      | `X`                      |
 | `contentsPanel`    | Show or hide Contents                                                            | `Ctrl+B`                 |
 | `shelfPanel`       | Show or hide the Shelf                                                           | `Ctrl+J`                 |
 | `inspectorPanel`   | Show or hide the Inspector                                                       | `Ctrl+Alt+B`             |

@@ -124,18 +124,19 @@ export class ThingActions {
   }
 
   /**
-   * Moves them a step the way an arrow key points on the screen. One at a time: a key held down waits until the last step
+   * Moves them, or the regions or the camera chosen, a step the way an arrow key points on the screen. One at a time: a key held down waits until the last step
    * is drawn.
    */
   async nudge(right: number, ahead: number): Promise<void> {
-    const { view } = this.#kit;
+    const { chosen, marks, view } = this.#kit;
     if (this.#nudging) return;
     this.#nudging = true;
     // The way the camera faces, to the nearest quarter.
     const turned = Math.round(view.camera.yaw / (Math.PI / 2)) * (Math.PI / 2);
     const [sin, cos] = [Math.round(Math.sin(turned)), Math.round(Math.cos(turned))];
     const [x, y] = [(right * cos + ahead * sin) * step, (ahead * cos - right * sin) * step];
-    await make(this.#kit, { by: [x, y], turn: 0, step });
+    if (chosen.marks.length > 0) await marks.move([x, y]);
+    else await make(this.#kit, { by: [x, y], turn: 0, step });
     this.#nudging = false;
   }
 
@@ -187,6 +188,7 @@ export class ThingActions {
     if (copied === null) this.#say(t("terrain.nothingCopied"));
     if (!copied) return;
     this.#takeSelect();
+    this.#kit.chosen.mark = null;
     clip.pasted = copied;
   };
 }

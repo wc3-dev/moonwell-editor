@@ -291,7 +291,7 @@ function brushCommands({ strengthen, tools }: TerrainEditor): Command[] {
 }
 
 /** How the user looks at the map. */
-function sightCommands({ look, sight, view }: TerrainEditor): Command[] {
+function sightCommands({ look, sight, snapCamera, view }: TerrainEditor): Command[] {
   return [
     { id: "frameChosen", menu: "view.6", name: t("command.frameChosen"), keys: ["F"], run: look },
     {
@@ -305,9 +305,8 @@ function sightCommands({ look, sight, view }: TerrainEditor): Command[] {
       id: "snapCamera",
       menu: "view.6",
       name: t("command.snapCamera"),
-      keys: ["Ctrl+Shift+C"],
-      boxHasIt: true,
-      run: () => view.snap(),
+      keys: ["0", "Numpad0"],
+      run: snapCamera,
     },
     {
       id: "limitCamera",
@@ -316,15 +315,6 @@ function sightCommands({ look, sight, view }: TerrainEditor): Command[] {
       keys: [],
       run: () => {
         sight.limited = !sight.limited;
-      },
-    },
-    {
-      id: "letterbox",
-      menu: "view.7",
-      name: t("command.letterbox"),
-      keys: ["X"],
-      run: () => {
-        sight.letterbox = !sight.letterbox;
       },
     },
   ];

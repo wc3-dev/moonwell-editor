@@ -23,6 +23,7 @@ export function gestures(): Gesture[] {
     { does: t("terrain.gesture.turn"), how: t("terrain.gesture.turn.how") },
     { does: t("terrain.gesture.menu"), how: t("terrain.gesture.menu.how") },
     { does: t("terrain.gesture.choose"), how: t("terrain.gesture.choose.how") },
+    { does: t("terrain.gesture.mark"), how: t("terrain.gesture.mark.how") },
     { does: t("terrain.gesture.add"), how: t("terrain.gesture.add.how") },
     { does: t("terrain.gesture.values"), how: t("terrain.gesture.values.how") },
     { does: t("terrain.gesture.move"), how: t("terrain.gesture.move.how") },

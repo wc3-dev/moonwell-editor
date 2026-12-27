@@ -53,7 +53,7 @@ export class Picks {
       return;
     }
     const group = mark.kind === "region" ? "regions" : "cameras";
-    if (tools.group !== group) this.#editor.use(group);
+    if (tools.group !== group && !tools.selects) this.#editor.use(group);
     if (!layers[group]) this.#editor.layers = { ...layers, [group]: true };
     chosen.mark = mark;
   }

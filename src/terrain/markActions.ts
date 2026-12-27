@@ -4,7 +4,8 @@ import {
   type SetRegionArgs,
   type SetRegionsArgs,
 } from "../bridge/index.ts";
-import { aimOf, viewThrough } from "./aim.ts";
+import { aimOf } from "./aim.ts";
+import type { Point } from "./hands/hand.ts";
 import type { Kit } from "./kit.ts";
 
 const messages = part("terrain");
@@ -48,11 +49,17 @@ export class MarkActions {
   /** Has the camera chosen see what the view does. */
   readonly aim = (): Promise<boolean> => this.setCamera(aimOf(this.#kit.view.camera));
 
-  /** Has the view show what the camera chosen sees. */
-  readonly lookThrough = (): void => {
-    const { chosen, view } = this.#kit;
-    if (chosen.camera) view.move(viewThrough(chosen.camera));
-  };
+  /** Moves the regions or the camera so far, all as one edit. Ends once the view has it. */
+  async move([x, y]: Point): Promise<void> {
+    const { chosen, edit } = this.#kit;
+    if (x === 0 && y === 0) return;
+    const { camera } = chosen;
+    if (camera) await this.setCamera({ x: camera.x + x, y: camera.y + y });
+    else if (chosen.regions.length > 0) {
+      const numbers = chosen.regions.map(({ number }) => number);
+      await edit(() => messages.setRegions({ numbers, x, y }));
+    }
+  }
 
   readonly remove = (): void => {
     const { chosen, send } = this.#kit;

@@ -2,7 +2,7 @@
 /**
  * The stage of the terrain page: the map in its view, and over it the minimap and the name of what is chosen or under the
  * mouse. The left button is the tool's in hand, and so is the wheel with Ctrl or Shift (mouse.svelte.ts); the others and the keys move the view (mapView/steering.ts), but
- * for the arrows, which move the things chosen when there are any. As the right button flies the camera, the menu is on it with
+ * for the arrows, which move what is chosen when anything is. As the right button flies the camera, the menu is on it with
  * Ctrl (mdlsvensson, 2026-12-27).
  */
 import { dialogOpen, type OpenMenu, PopMenu, type Shell, t } from "../controls/index.ts";
@@ -23,7 +23,7 @@ let { editor, lists, shell }: Props = $props();
 // svelte-ignore state_referenced_locally
 editor.follow();
 
-const { gizmo, mouse, named, pointing, sight } = $derived(editor);
+const { gizmo, mouse, named, pointing } = $derived(editor);
 const box = $derived(mouse.drag?.box);
 const cursor = $derived.by(() => {
   const part = gizmo.held ?? gizmo.over;
@@ -51,8 +51,15 @@ function oncontextmenu(event: MouseEvent): void {
 
 function ondblclick(): void {
   const { over } = mouse;
-  if (!editor.choosesThings || over?.what !== "thing") return;
-  if (editor.chosen.numbers.includes(over.number)) editor.editValues();
+  const { chosen } = editor;
+  if (over?.what === "thing") {
+    if (editor.choosesThings && chosen.numbers.includes(over.number)) editor.editValues();
+  } else if (over?.what === "mark") {
+    const { kind, number } = over.mark;
+    if (chosen.marks.some((mark) => mark.kind === kind && mark.number === number)) {
+      editor.editValues();
+    }
+  }
 }
 
 const arrows: Record<string, [right: number, ahead: number]> = {
@@ -66,8 +73,7 @@ function onkeydowncapture(event: KeyboardEvent): void {
   if (event.code === "NumpadDecimal") editor.look();
   else {
     const arrow = arrows[event.key];
-    const moves = editor.choosesThings && editor.chosen.numbers.length > 0;
-    if (!arrow || !moves || event.ctrlKey || event.altKey) return;
+    if (!arrow || !editor.nudges || event.ctrlKey || event.altKey) return;
     void editor.things.nudge(...arrow);
   }
   // The view does not get it.
@@ -111,7 +117,7 @@ const room = $state({ width: 0, height: 0 });
     {ondblclick}
     {oncontextmenu}
   ></div>
-  {#if sight.letterbox}<Letterbox />{/if}
+  {#if editor.looksThrough}<Letterbox />{/if}
   {#if gizmo.shape}<Gizmo shape={gizmo.shape} held={gizmo.held} over={gizmo.over} />{/if}
   {#if box}
     <div

@@ -100,7 +100,7 @@ describe("the contents", () => {
     expect(numbers()).toEqual([1]);
     await fireEvent.click(row(/^Gate/));
     await fireEvent.click(row(/^Tower/), { shiftKey: true });
-    expect([numbers(), editor.tools.group]).toEqual([[1, 2, 3], "regions"]);
+    expect([numbers(), editor.tools.group]).toEqual([[1, 2, 3], "select"]);
     // A camera goes with nothing else.
     await fireEvent.click(row(/^Intro/), { ctrlKey: true });
     expect([numbers(), editor.chosen.camera?.name]).toEqual([[], "Intro"]);
@@ -127,8 +127,9 @@ describe("the contents", () => {
     }
   });
 
-  it("take the tools of a region, and the view there with a double click", async () => {
+  it("take the tools of a region from those that do not choose, and the view there with a double click", async () => {
     const editor = await open();
+    editor.use("ground");
     const looks = vi.spyOn(editor.view, "frame");
     await fireEvent.click(row(/^Spawn/));
     await fireEvent.dblClick(row(/^Spawn/));

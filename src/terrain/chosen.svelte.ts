@@ -7,7 +7,7 @@ import type { TableMark } from "./tables.svelte.ts";
 /**
  * What the user has chosen on the map: placed things, regions, a camera, a piece of the ground, or a table of the map's. The first three are kept
  * by their numbers, so they are as the map has them now, and what is gone from the map is not chosen. Nor are things that
- * do not show, until they do again.
+ * do not show, until they do again. There are things chosen or marks, never both.
  *
  * What is typed beside the map is for what is chosen, so it is sent before that is another.
  */
@@ -65,14 +65,18 @@ export class Chosen {
     this.#shows = shows;
   }
 
-  /** Chooses the placed things with these numbers, in place of those chosen before. */
+  /** Chooses the placed things with these numbers, in place of all chosen before. */
   choose(numbers: readonly number[]): void {
     sendTyped();
     this.#numbers = numbers;
+    this.#marks = [];
     this.table = null;
   }
 
-  /** The region or camera chosen, the last of several; null for none. One that is set takes the place of all before. */
+  /**
+   * The region or camera chosen, the last of several; null for none. One that is set takes the place of all before, and null of
+   * the marks alone.
+   */
   get mark(): Mark | null {
     return this.marks.at(-1) ?? null;
   }
@@ -89,6 +93,7 @@ export class Chosen {
   #chooseMarks(marks: readonly Mark[]): void {
     sendTyped();
     this.#marks = marks;
+    if (marks.length > 0) this.#numbers = [];
     this.table = null;
   }
 

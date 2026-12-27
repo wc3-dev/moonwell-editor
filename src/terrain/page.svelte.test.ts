@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Palette } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { entryOf } from "../lists/testing.ts";
-import { fakeScreen, footman, regionMark } from "../mapView/testing.ts";
+import { cameraMark, fakeScreen, footman, regionMark } from "../mapView/testing.ts";
 import { remembered } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { commandsOf } from "./commands.ts";
@@ -130,13 +130,30 @@ describe("how the user looks at the map", () => {
     expect(document.querySelector("[data-part]")).toBeNull();
   });
 
-  it("switches the camera's bounds and the bars", async () => {
+  it("switches the camera's bounds", async () => {
     const { sight } = await open();
-    const bars = () => document.querySelectorAll(".bg-black.inset-x-0").length;
-    expect([sight.limited, bars()]).toEqual([true, 0]);
+    expect(sight.limited).toBe(true);
     void withId("limitCamera")?.run();
-    run("X");
-    expect([sight.limited, bars()]).toEqual([false, 2]);
+    expect(sight.limited).toBe(false);
+  });
+
+  it("looks as the game's camera, or through the one chosen between bars, until it moves on", async () => {
+    const { chosen, view } = await open();
+    const bars = () => {
+      flushSync();
+      return document.querySelectorAll(".bg-black.inset-x-0").length;
+    };
+    view.move({ ...view.camera, distance: 900, yaw: 1 });
+    run("0");
+    expect([view.camera.distance, view.camera.yaw, bars()]).toEqual([1650, 0, 0]);
+    chosen.mark = { kind: "camera", number: 1 };
+    view.move({ ...view.camera, x: 700 });
+    run("Numpad0");
+    expect([view.camera.x, bars()]).toEqual([cameraMark().x, 2]);
+    view.move({ ...view.camera, x: 700 });
+    expect(bars()).toBe(0);
+    run("0");
+    expect(bars()).toBe(2);
   });
 });
 
@@ -187,7 +204,7 @@ describe("the keys on the map", () => {
       ...["regionTools", "cameraTools", "lightTools"],
       ...["nextGrid", "nextPathing", "doodadLayer", "unitLayer"],
       ...["regionLayer", "cameraLayer", "waterLayer", "shadowLayer", "lightLayer", "fogLayer"],
-      ...["boundsLayer", "frameChosen", "frameMap", "snapCamera", "limitCamera", "letterbox"],
+      ...["boundsLayer", "frameChosen", "frameMap", "snapCamera", "limitCamera"],
     ]);
   });
 

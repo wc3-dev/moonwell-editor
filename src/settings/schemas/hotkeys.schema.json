@@ -686,8 +686,8 @@
       "items": {
         "type": "string"
       },
-      "default": ["Ctrl+Shift+C"],
-      "description": "Give the view the game camera's distance and angles"
+      "default": ["0", "Numpad0"],
+      "description": "Look as the game's camera does, or through the map's camera that is chosen"
     },
     "lockCamera": {
       "type": "array",
@@ -710,8 +710,8 @@
       "items": {
         "type": "string"
       },
-      "default": ["X"],
-      "description": "Show or hide the bars of the game's cinematics over the map"
+      "default": [],
+      "description": "No command has it any more. The bars show by themselves in the view through a camera of the map."
     },
     "contentsPanel": {
       "type": "array",

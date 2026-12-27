@@ -226,7 +226,7 @@ describe("the region or camera chosen", () => {
   });
 
   it("is a camera made from the view, aimed at it or looked through", async () => {
-    const { chosen, marks, view } = await open();
+    const { chosen, lookThrough, marks, view } = await open();
     view.move({ ...view.camera, x: 64, y: 32, distance: 1000, yaw: 0, pitch: Math.PI / 4 });
     await marks.newCamera();
     chosen.mark = { kind: "camera", number: 1 };
@@ -236,8 +236,21 @@ describe("the region or camera chosen", () => {
       ["setCamera", { number: null, ...aim }],
       ["setCamera", { number: 1, ...aim }],
     ]);
-    marks.lookThrough();
+    lookThrough();
     expect(view.camera).toMatchObject({ x: 0, y: 0, distance: 1650 });
+  });
+
+  it("goes the way of an arrow key, by half a tile", async () => {
+    const { chosen, things } = await open();
+    chosen.mark = { kind: "region", number: 1 };
+    await things.nudge(1, 0);
+    chosen.mark = { kind: "camera", number: 1 };
+    await things.nudge(0, 1);
+    const { x, y } = cameraMark();
+    expect(await sent()).toEqual([
+      ["setRegions", { numbers: [1], x: 64, y: 0 }],
+      ["setCamera", { number: 1, x, y: y + 64 }],
+    ]);
   });
 
   it("is taken off the map", async () => {
