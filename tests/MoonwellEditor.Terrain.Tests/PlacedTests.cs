@@ -73,7 +73,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_unit_keeps_its_owner_beside_the_colour_it_takes()
+    public void A_unit_whose_type_allows_no_other_colour_has_its_owners()
     {
         using var made = new MadeMap(TestGame.Export);
         var creep = Unit("hfoo");
@@ -83,8 +83,7 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
         var thing = Assert.Single(Plain(made));
 
-        Assert.Equal(3, thing.Player);
-        Assert.Equal(24, thing.Owner);
+        Assert.Equal((24, 24), (thing.Player, thing.Owner));
     }
 
     [Fact]
@@ -740,22 +739,34 @@ public sealed partial class PlacedTests(ITestOutputHelper output)
 
     // World Editor writes it into the map's script, whoever owns the unit (seen on all 743 such units of the game's own maps).
     [InstallFact]
-    public void A_type_with_a_team_color_of_its_own_has_it_unless_the_unit_is_given_another()
+    public void A_type_with_a_team_color_of_its_own_has_it_unless_it_lets_the_unit_be_given_another()
     {
         using var made = new MadeMap();
-        var (tavern, camp, given, footman) = (Unit("ntav"), Unit("nmr3"), Unit("ntav"), Unit("hfoo"));
-        tavern.OwnerId = camp.OwnerId = given.OwnerId = footman.OwnerId = 27;
-        given.CustomPlayerColorId = 5;
-        made.Put(tavern, camp, given, footman);
+        var (tavern, camp, given, footman, gate) = (Unit("ntav"), Unit("nmr3"), Unit("ntav"), Unit("hfoo"), Unit("nwgt"));
+        tavern.OwnerId = camp.OwnerId = given.OwnerId = footman.OwnerId = gate.OwnerId = 27;
+        given.CustomPlayerColorId = gate.CustomPlayerColorId = 5;
+        made.Put(tavern, camp, given, footman, gate);
 
         var things = made.Things();
 
-        Assert.Equal([0, 1, 5, 27], things.Select(thing => thing.Player));
+        Assert.Equal([0, 1, 0, 27, 5], things.Select(thing => thing.Player));
+        Assert.Contains(ThingValue.Color, made.Terrain.Shared([things[4].Number]).Has);
+        Assert.DoesNotContain(ThingValue.Color, made.Terrain.Shared([things[2].Number, things[3].Number]).Has);
         Assert.All(things, thing => Assert.Equal(27, thing.Owner));
 
         made.Objects.Set(ObjectKind.Unit, "hfoo", [new NewValue("utco", 0, "3")]);
 
         Assert.Equal(3, made.Things()[3].Player);
+    }
+
+    // World Editor writes that into the script too.
+    [InstallFact]
+    public void An_item_has_its_types_team_colour_and_one_picked_by_chance_none()
+    {
+        using var made = new MadeMap();
+        made.Put(Item("ratf"), Item("iDNR"));
+
+        Assert.Equal([24, -1], made.Things().Select(thing => thing.Player));
     }
 
     // The picture's own row is in Splats\UberSplatData.slk; its Reforged versions are in the tilesets' files alone.

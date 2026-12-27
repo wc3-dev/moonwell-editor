@@ -220,6 +220,13 @@ internal sealed class TerrainEdit
         _state.SpecialDoodads = doodads;
     }
 
+    /// <summary>Notes that a position was taken out of a random group.</summary>
+    public void PositionGone(RemovePositionArgs position)
+    {
+        var before = _state.PositionsGone;
+        _step.PositionsGone = new(before, _state.PositionsGone = before.Add(position));
+    }
+
     /// <summary>Gives the map another picture and other marks for its minimap.</summary>
     public void SetMinimap(MinimapFiles minimap)
     {

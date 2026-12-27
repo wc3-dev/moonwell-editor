@@ -46,7 +46,7 @@ internal static class Tilts
     /// </summary>
     public static void Follow(WidgetData thing, ThingTypes types, ThingTurn turn)
     {
-        var rotation = thing is DoodadData still && types.TurningOf(still) == Turning.Never ? thing.Rotation : turn.Of(thing.Rotation);
+        var rotation = types.TurningOf(thing) == Turning.Never ? thing.Rotation : turn.Of(thing.Rotation);
         if (thing is not DoodadData doodad || !Leans(doodad))
         {
             thing.Rotation = rotation;

@@ -22,6 +22,11 @@ internal sealed class ThingTypes(TypeLooks looks)
     // By the type and the skin; for a doodad or destructable whether it has the state's first flag too, for others what they are.
     private readonly Dictionary<(int Type, int Skin, bool Marked, ThingKind? Kind), Keeping> _kept = [];
 
+    /// <summary>Which values of its units and items count in the game.</summary>
+    public PlacedRules Rules { get; } = new(
+        (id, field) => looks.Find(field[0] == 'i' ? ObjectKind.Item : ObjectKind.Unit, id)?.Scripted(field),
+        ability => looks.Objects.BaseOf(ObjectKind.Ability, ability));
+
     /// <summary>What a placed thing is. One of a type that neither the map nor the game has counts as a doodad.</summary>
     public ThingKind KindOf(WidgetData thing) => thing switch
     {
@@ -117,8 +122,13 @@ internal sealed class ThingTypes(TypeLooks looks)
         return limits == Free ? null : limits;
     }
 
-    /// <summary>How a doodad or destructable turns, by its type.</summary>
-    public Turning TurningOf(DoodadData thing) => KeepingOf(thing).Limits.Turns;
+    /// <summary>How a thing turns, by what it is and by its type.</summary>
+    public Turning TurningOf(WidgetData thing) => KeepingOf(thing).Limits.Turns;
+
+    /// <summary>
+    /// The values that a thing has, by what it is and by its type. What its file says of any other counts for nothing in the game.
+    /// </summary>
+    public IReadOnlySet<ThingValue> ValuesOf(WidgetData thing) => KeepingOf(thing).Values;
 
     /// <summary>
     /// The scale that a doodad or destructable gets which is asked to have one along an axis: one within its type's limits and within what
@@ -224,13 +234,49 @@ internal sealed class ThingTypes(TypeLooks looks)
             return keeping;
         }
 
-        var footprint = FootprintOf(KindOf(thing), thing.TypeId.ToRawcode());
+        // The game makes an item without a facing, and of a start location only its place counts.
+        var kind = KindOf(thing);
+        var footprint = FootprintOf(kind, thing.TypeId.ToRawcode());
         var facing = doodad == null ? null : looks.FixedFacingOf(doodad);
-        var turns = facing != null ? Turning.Never : doodad != null && footprint is { Even: false } ? Turning.Quarters : Turning.Freely;
+        var turns = facing != null || kind is ThingKind.Item or ThingKind.StartLocation ? Turning.Never
+            : doodad != null && footprint is { Even: false } ? Turning.Quarters
+            : Turning.Freely;
         var limits = new TypeLimits(
             footprint?.Width ?? 0, footprint?.Height ?? 0, turns, doodad == null ? null : ScalesOf(doodad), FloatingOf(thing), FootingOf(thing));
-        return _kept[key] = new Keeping(limits, facing);
+        return _kept[key] = new Keeping(limits, facing, Counting(thing, kind, turns).ToHashSet());
     }
+
+    private IEnumerable<ThingValue> Counting(WidgetData thing, ThingKind kind, Turning turns)
+    {
+        var id = thing.TypeId.ToRawcode();
+        var byChance = kind is ThingKind.Unit or ThingKind.Item && PlacedThings.RandomName(id) != null;
+        return
+        [
+            ThingValue.X, ThingValue.Y,
+            .. When(turns != Turning.Never, ThingValue.Facing),
+            .. When(
+                kind is ThingKind.Doodad or ThingKind.Destructable,
+                ThingValue.Z, ThingValue.FixedHeight, ThingValue.ScaleX, ThingValue.ScaleY, ThingValue.ScaleZ),
+            .. When(VariationsOf(kind, id) > 1, ThingValue.Variation),
+            .. When(kind == ThingKind.Destructable, ThingValue.Life),
+            .. When(kind is ThingKind.Unit or ThingKind.StartLocation, ThingValue.Owner),
+            .. When(kind is ThingKind.Unit or ThingKind.Destructable, ThingValue.Drops),
+            .. When(byChance, ThingValue.Random),
+            .. kind == ThingKind.Unit && !byChance ? CountingOfUnit((UnitData)thing, id) : [],
+        ];
+    }
+
+    // One picked by chance has none of these. The game takes a unit whose id starts with a capital for a hero.
+    private IEnumerable<ThingValue> CountingOfUnit(UnitData unit, string id) =>
+    [
+        ThingValue.Health, ThingValue.Mana, ThingValue.Acquisition, ThingValue.Items, ThingValue.Abilities,
+        .. When(id is [>= 'A' and <= 'Z', ..], ThingValue.Level, ThingValue.Strength, ThingValue.Agility, ThingValue.Intelligence),
+        .. When(Rules.HasGold(unit), ThingValue.Gold),
+        .. When(Rules.TakesColor(unit), ThingValue.Color),
+        .. When(Rules.IsWaygate(unit), ThingValue.Waygate),
+    ];
+
+    private static ThingValue[] When(bool has, params ThingValue[] values) => has ? values : [];
 
     // What hovers, floats or flies does so over the water where there is some, and what both walks and swims, as a naga, where only ships
     // go, however deep it is there (seen in 3.0.1).
@@ -286,6 +332,6 @@ internal sealed class ThingTypes(TypeLooks looks)
             look?.Number(prefix + "des", 1f, mode: GraphicsMode.Sd) ?? 1f);
     }
 
-    // What a type keeps its things to, and the facing that it has of its own.
-    private sealed record Keeping(TypeLimits Limits, float? Facing);
+    // What a type keeps its things to, the facing that it has of its own, and the values that its things have.
+    private sealed record Keeping(TypeLimits Limits, float? Facing, IReadOnlySet<ThingValue> Values);
 }

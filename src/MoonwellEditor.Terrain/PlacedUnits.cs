@@ -43,7 +43,8 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
         Player: placed.OwnerId,
         Owner: placed.OwnerId,
         Tint: White,
-        Variation: placed.Variation);
+        Variation: placed.Variation,
+        Limits: _types.LimitsOf(placed));
 
     private PlacedThing Item(int number, UnitData placed)
     {
@@ -67,12 +68,13 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
             ScaleZ: placed.Scale.Z * scale,
             Model: model ?? NoModel(look, isRandom: random != null),
             Texture: null,
-            Player: -1,
+            Player: random == null ? _types.Rules.ColorOfItem(placed) : -1,
             Owner: -1,
             Tint: TypeLook.TintOf(look, "iclr", "iclg", "iclb"),
             Variation: placed.Variation,
             Shadow: model == null ? null : _itemShadow.Value,
-            Circle: look?.Number("issc", 0f) ?? (random?.Circle ?? 0f) * CircleScale);
+            Circle: look?.Number("issc", 0f) ?? (random?.Circle ?? 0f) * CircleScale,
+            Limits: _types.LimitsOf(placed));
     }
 
     private (PlacedThing Thing, CastShadow? Shadow) Unit(int number, UnitData placed)
@@ -103,7 +105,7 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
             ScaleZ: placed.Scale.Z * scale,
             Model: model ?? NoModel(look, isRandom: random != null),
             Texture: null,
-            Player: ColorOf(placed, look),
+            Player: _types.Rules.ColorOf(placed) is >= 0 and var color ? color : UnitOwner.Of(placed),
             Owner: UnitOwner.Of(placed),
             Tint: TypeLook.TintOf(look, "uclr", "uclg", "uclb"),
             Variation: placed.Variation,
@@ -138,14 +140,6 @@ internal sealed class PlacedUnits(TypeLooks looks, TerrainGrid? grid, byte[]? ce
         : type == null ? (id == ThingRules.RandomUnit ? new Body(32) : null)
         : type.Number("ucol", 0f) is > 0f and var radius ? new Body(radius, type.Text("umvt") == "fly")
         : null;
-
-    // The player whose colour a unit has: the one it is given on the map, else its type's own, as a tavern's and a mercenary
-    // camp's (World Editor writes it into the script, seen in 3.0.1), else its owner.
-    private static int ColorOf(UnitData placed, TypeLook? look)
-    {
-        var own = (int)(look?.Number("utco", -1f) ?? -1f);
-        return placed.CustomPlayerColorId >= 0 ? placed.CustomPlayerColorId : own >= 0 ? own : UnitOwner.Of(placed);
-    }
 
     // The words of the animation a unit stands in: its type's own, and "alternate" for one that has the ability to root, as the
     // ancients do in the ground, where they stand unless they were placed uprooted, and for one that is what an ability of its own turns

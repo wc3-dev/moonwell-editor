@@ -145,6 +145,7 @@ export type Bridge = {
       properties: { args: ThingsArgs; answer: SharedProperties };
       remove: { args: ThingsArgs; answer: null };
       removeMarks: { args: MarksArgs; answer: null };
+      removePosition: { args: RemovePositionArgs; answer: null };
       replaceThings: { args: ReplaceThingsArgs; answer: number };
       replaceTiles: { args: ReplaceTilesArgs; answer: number };
       resetHeights: { args: ResetHeightsArgs; answer: number };
@@ -2949,6 +2950,14 @@ export type RemoveLightPointArgs = {
   quality: LightQuality;
 };
 
+/** A position of a random group to take out of it. */
+export type RemovePositionArgs = {
+  /** The group's number. */
+  group: number;
+  /** Which of its positions, from 0. */
+  position: number;
+};
+
 /** An item's new name. */
 export type RenameItemArgs = {
   /** Its id. */
@@ -3337,7 +3346,7 @@ export type SetPointArgs = {
 export type SetPropertiesArgs = {
   /** Their numbers. */
   numbers: number[];
-  /** What to change. What a thing of a kind does not have is left out for it. */
+  /** What to change. What a thing does not have (ThingValue) is left out for it. */
   values: ThingValues;
 };
 
@@ -3789,7 +3798,7 @@ export type ThingProperties = {
   health: number;
   /** A unit's mana; -1 for its type's. */
   mana: number;
-  /** A gold mine's gold. */
+  /** The gold that a unit has if it is a gold mine. */
   gold: number;
   /** How far a unit sees enemies to fight: -1 as its type, -2 as a camp, else a distance. */
   acquisition: number;
@@ -3801,9 +3810,9 @@ export type ThingProperties = {
   agility: number;
   /** A hero's intelligence; 0 for its type's. */
   intelligence: number;
-  /** The player whose colour a unit has; -1 for its owner's. */
+  /** The player whose colour a unit is given, which counts for a type that allows it; -1 for its type's or its owner's. */
   color: number;
-  /** The creation number of the region a waygate leads to; -1 for none. */
+  /** The creation number of the region that a unit leads to if it is a waygate; -1 for none. */
   waygate: number;
   /** What a unit carries. */
   items: HeldItem[];
@@ -3863,7 +3872,7 @@ export type ThingTable = {
   fileFacing: number[];
 };
 
-/** A value of a placed thing that can be set (ThingValues). */
+/** A value of a placed thing that can be set (ThingValues). A thing has only those that count for it in the game. */
 export type ThingValue = "x" | "y" | "z" | "facing" | "scaleX" | "scaleY" | "scaleZ" | "variation" | "fixedHeight" | "life" | "owner" | "health" | "mana" | "gold" | "acquisition" | "level" | "strength" | "agility" | "intelligence" | "color" | "waygate" | "items" | "abilities" | "drops" | "random";
 
 /** What to change of placed things, as ThingProperties has it; what is null stays as each has it. */

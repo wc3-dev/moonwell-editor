@@ -73,7 +73,11 @@ internal sealed class PlacedFiles
         _sounds = Parsed(MapSounds.FileName, reader => reader.ReadMapSounds());
         _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
         _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
+        Rules = new PlacedRules(sources.Field, sources.BaseOf);
     }
+
+    /// <summary>Which values of the units and items the script has.</summary>
+    public PlacedRules Rules { get; }
 
     public MapInfo Info => _info.Value
         ?? throw new InvalidDataException(Texts.Get("script.noFile", ("name", MapInfo.FileName)));

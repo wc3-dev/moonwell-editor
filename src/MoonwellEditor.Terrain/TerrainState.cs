@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
@@ -117,6 +118,12 @@ internal sealed class TerrainState
     /// its column and row. The view does not show them, and only another size of the map changes them.
     /// </summary>
     public IReadOnlyList<SpecialDoodadData> SpecialDoodads { get; set; }
+
+    /// <summary>
+    /// The positions that were taken out of random groups since the map was opened, one after the other. What was copied before names one
+    /// by the place that it had then.
+    /// </summary>
+    public ImmutableList<RemovePositionArgs> PositionsGone { get; set; } = [];
 
     /// <summary>The minimap's marks that stay as they are, for a map whose file has not all its units; null for any other.</summary>
     public KeptMarks? MinimapKept { get; }
@@ -356,6 +363,7 @@ internal sealed class TerrainState
         SpecialDoodads = step.SpecialDoodads is { } special ? TerrainStep.Pick(special, after) : SpecialDoodads;
         Info = step.Info is { } info ? TerrainStep.Pick(info, after) : Info;
         Minimap = step.Minimap is { } minimap ? TerrainStep.Pick(minimap, after) : Minimap;
+        PositionsGone = step.PositionsGone is { } gone ? TerrainStep.Pick(gone, after) : PositionsGone;
         if (step.Corners.Count > 0 || step.Info != null)
         {
             HeightsChanged();
