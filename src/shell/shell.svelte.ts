@@ -34,7 +34,9 @@ export type Shown = "settings" | "hotkeys" | "about" | "alpha" | "palette" | "ne
  * messages in the status bar. The subjects plug into it (`Subject`), and it knows none of them by name.
  */
 export class EditorShell implements Shell {
-  readonly game = new GameData();
+  readonly game = new GameData((folder, error) =>
+    this.say(t("notice.gameFailed", { folder, error }), { warn: true }),
+  );
   readonly history = new History();
   readonly session: Session;
   readonly frame: Frame;

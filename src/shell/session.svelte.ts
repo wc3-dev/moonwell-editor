@@ -1,4 +1,5 @@
 import {
+  type CurrentMap,
   errorText,
   filesChanged,
   isRefusal,
@@ -76,6 +77,10 @@ export class Session {
     on("map", "changed", (state) => {
       if (this.opening) this.#told = state;
       else this.#state = state;
+    });
+    on("map", "otherGame", ({ map }) => {
+      if (map) this.#readForGame(map);
+      else void this.#askForGame();
     });
   }
 
@@ -174,6 +179,34 @@ export class Session {
       this.#fail(error);
     }
   };
+
+  /** Shows the open map as the core has read it again for the data of another game. */
+  #readForGame({ map, state }: CurrentMap): void {
+    this.#show(map);
+    this.#state = state;
+    this.#say(t("notice.otherGame"));
+  }
+
+  /**
+   * Has the map read again for the data of another game, once the user has said what happens to the edits that are not saved. When
+   * nothing can be asked now it only says so: they go when the map is read again.
+   */
+  async #askForGame(): Promise<void> {
+    const later = () => this.#say(t("notice.otherGameLater"), { warn: true });
+    if (this.busy || this.question || !settings.confirm) {
+      later();
+      return;
+    }
+    try {
+      const done = await this.#leaving(t("ask.beforeOtherGame"), true, (discard) =>
+        this.#messages.reload({ discard }),
+      );
+      if (done) this.#say(t("notice.otherGame"));
+      else later();
+    } catch (error) {
+      this.#fail(error);
+    }
+  }
 
   /** Settles what is not saved before the window closes. False when the user chose to stay, or `#saveToLeave` does. */
   mayClose = async (): Promise<boolean> => (await this.#settled(t("ask.beforeClose"))) !== "stay";
@@ -304,9 +337,7 @@ export class Session {
     try {
       const info = await open();
       if (!info) return false;
-      this.#info = info;
-      mapRead();
-      this.warnings = [];
+      this.#show(info);
       return true;
     } catch (error) {
       if (isRefusal(error, "unsaved")) return false;
@@ -316,6 +347,12 @@ export class Session {
       this.#state = this.#told ?? this.#state;
       this.#told = null;
     }
+  }
+
+  #show(info: MapInfo): void {
+    this.#info = info;
+    mapRead();
+    this.warnings = [];
   }
 
   #askUnsaved(text: string, canSave: boolean): Promise<Choice> {

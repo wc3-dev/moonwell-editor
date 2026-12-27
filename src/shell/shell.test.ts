@@ -18,6 +18,8 @@ import {
 } from "./testing.ts";
 
 const loading: GameDataState = { ...loaded, loaded: false, version: 1, game: null };
+/** Another folder is asked for while the data of the first is in use. */
+const next: GameDataState = { ...loaded, next: "D:\\War3", version: 3 };
 const map = mapAt("A");
 
 let core: FakeCore;
@@ -88,24 +90,24 @@ describe("the game's data", () => {
   });
 
   describe("of a folder the user chose", () => {
-    const other = { ...loading, folder: "D:\\War3", version: 3 };
     let shell: EditorShell;
 
     beforeEach(async () => {
       shell = new EditorShell(() => []);
       tellGame(loaded);
-      answers["gameData.choose"] = () => answered(other);
+      answers["gameData.choose"] = () => answered(next);
       await shell.game.choose();
     });
 
     it("is in the settings once it has loaded, and not before", () => {
       expect(settings.gameFolder).toBeNull();
-      tellGame({ ...other, loaded: true, version: 4 });
+      tellGame({ ...loaded, folder: "D:\\War3", version: 4 });
       expect(settings.gameFolder).toBe("D:\\War3");
     });
 
     it("is not in the settings when it could not be loaded, nor is a later one the core took", () => {
-      tellGame({ ...other, error: "No storage here", version: 4 });
+      tellGame({ ...next, error: "No storage here", version: 4 });
+      expect(settings.gameFolder).toBeNull();
       tellGame({ ...loaded, folder: "E:\\Elsewhere", version: 5 });
       expect(settings.gameFolder).toBeNull();
     });
@@ -113,15 +115,16 @@ describe("the game's data", () => {
 
   it("is in the settings too when it has loaded before the core answers", async () => {
     const shell = new EditorShell(() => []);
-    const other = { ...loading, folder: "D:\\Warcraft III", version: 5 };
+    tellGame(loaded);
+    const other = { ...loaded, folder: "D:\\Warcraft III", version: 6 };
     answers["gameData.choose"] = () => {
-      tellGame({ ...other, loaded: true, version: 6 });
-      return answered(other);
+      tellGame(other);
+      return answered({ ...next, next: other.folder, version: 5 });
     };
     await shell.game.choose();
     expect(settings.gameFolder).toBe("D:\\Warcraft III");
     // A later one that the user did not choose is not.
-    tellGame({ ...other, folder: "E:\\Other", loaded: true, version: 7 });
+    tellGame({ ...other, folder: "E:\\Other", version: 7 });
     expect(settings.gameFolder).toBe("D:\\Warcraft III");
   });
 
@@ -143,6 +146,23 @@ describe("the game's data", () => {
     expect(shell.page).toBeNull();
     tellGame({ ...loading, version: 4 });
     expect(shell.page?.name).toBe("Terrain Editor");
+  });
+
+  it("stays with the map and the pages while another folder loads, and when that fails", async () => {
+    const shell = new EditorShell(() => [aSubject("showTerrain", "Terrain Editor")]);
+    await shell.start();
+    await shell.session.open("A");
+
+    tellGame(next);
+    expect([shell.page?.name, shell.canOpen]).toEqual(["Terrain Editor", true]);
+    expect(shell.notice).toBeNull();
+    tellGame({ ...next, error: "No game here.", version: 4 });
+
+    expect([shell.page?.name, shell.canOpen]).toEqual(["Terrain Editor", true]);
+    expect(shell.notice).toEqual({
+      text: "D:\\War3 did not load, so the game data stays as it was: No game here.",
+      warn: true,
+    });
   });
 });
 

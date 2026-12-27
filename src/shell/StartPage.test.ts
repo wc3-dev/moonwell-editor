@@ -10,7 +10,14 @@ afterEach(cleanup);
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
 const chooseGame = "Choose the Warcraft III folder…";
-const noGame = { folder: null, loaded: false, error: null, version: 1, game: null };
+const noGame = {
+  folder: null,
+  loaded: false,
+  next: null,
+  error: null,
+  version: 1,
+  game: null,
+};
 
 describe("the start page", () => {
   it("names the editor", async () => {

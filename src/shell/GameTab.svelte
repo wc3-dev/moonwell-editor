@@ -8,6 +8,13 @@ let { shell }: { shell: EditorShell } = $props();
 
 const { game } = $derived(shell);
 const state = $derived.by(() => {
+  const next = game.state?.next;
+  if (next) {
+    const { error } = game.state ?? {};
+    return error
+      ? t("settings.data.nextFailed", { folder: next, error })
+      : t("settings.data.nextLoading", { folder: next });
+  }
   if (game.state?.error) return t("settings.data.failed", { error: game.state.error });
   return game.state?.loaded ? t("settings.data.loaded") : t("settings.data.loading");
 });

@@ -19,6 +19,12 @@ const dirty = $derived(map?.state.dirty === true);
 const saved = $derived(dirty ? shell.changed || t("status.unsaved") : t("status.saved"));
 const problems = $derived(shell.problems);
 const folder = $derived(shell.game.state?.folder ?? "");
+/** The folder that loads: the first one, or another while the data of the one before is in use. */
+const coming = $derived.by(() => {
+  const { game } = shell;
+  if (game.view === "loading") return folder;
+  return game.state?.error === null ? game.state.next : null;
+});
 const folderName = $derived(placeOf(folder).name);
 
 // The values come from the tables of the map's data set, as World Editor's do (mdlsvensson, 2026-10-27).
@@ -61,7 +67,7 @@ $effect(() => {
   return () => clearInterval(timer);
 });
 const loading = $derived.by(() => {
-  if (!shell.game.state || shell.game.view === "loading") return t("status.loadingGame");
+  if (!shell.game.state || coming !== null) return t("status.loadingGame");
   if (shell.session.saving) return t("status.saving");
   return working ? t("status.loading") : "";
 });
@@ -105,8 +111,8 @@ const warnings = $derived(shell.warnings);
     {@render counted(tCount("status.problems", problems.length))}
   {/if}
   <span class="ml-auto shrink-0" title={gameTitle}>
-    {#if shell.game.view === "loading"}
-      {t("status.gameLoading", { folder: folderName })}
+    {#if coming !== null}
+      {t("status.gameLoading", { folder: placeOf(coming).name })}
     {:else if shell.game.view === "ready"}
       {t("status.gameReady", { folder: folderName, tables })}
     {:else if shell.game.view === "failed"}

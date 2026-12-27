@@ -270,19 +270,22 @@ describe("the hotkeys", () => {
 
 describe("the page on the game's data", () => {
   it("says where it is read from, and lets the user choose another folder", async () => {
-    const { dialog, asked } = await open(
+    const next = { ...game, next: "D:\\War3", version: 3 };
+    const { dialog, asked, core } = await open(
       "Game data",
       {},
-      {
-        "gameData.choose": () =>
-          answered({ ...game, folder: "D:\\War3", loaded: false, version: 3 }),
-      },
+      { "gameData.choose": () => answered(next) },
     );
     for (const text of ["C:\\Warcraft III", "3.0.1.24371", "Loaded"]) dialog.getByText(text);
     await fireEvent.click(dialog.getByRole("button", { name: "Change folder…" }));
-    await dialog.findByText("Loading…");
-    dialog.getByText("D:\\War3");
+    await dialog.findByText("Loading D:\\War3…");
+    dialog.getByText("C:\\Warcraft III");
     expect(asked("gameData.choose")).toHaveLength(1);
+
+    const failed = { ...next, error: "No game here", version: 4 };
+    core.tell({ event: "gameData.changed", payload: failed });
+    await dialog.findByText("Loaded. D:\\War3 did not load: No game here");
+    dialog.getByText("C:\\Warcraft III");
   });
 
   it("says why it did not load", async () => {
