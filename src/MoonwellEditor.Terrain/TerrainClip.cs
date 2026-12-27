@@ -186,7 +186,7 @@ internal sealed class TerrainClip
             : inside.Select(each => each.Corner.Tile).OfType<string>().Distinct().ToDictionary(id => id, edit.TileOf);
         var terrain = edit.State.NeedGround().Terrain;
         var cliffs = terrain.CliffTypes.Select(GameTypes.IdOf).ToList();
-        var moved = new Queue<int>();
+        var (moved, flooded) = (new Queue<int>(), new List<int>());
         foreach (var (copied, index) in inside)
         {
             var corner = edit.Corner(index);
@@ -209,13 +209,18 @@ internal sealed class TerrainClip
                 moved.Enqueue(index);
             }
 
-            if (parts.Water)
+            if (parts.Water && (corner.IsWater, corner.WaterHeight) != (from.IsWater, from.WaterHeight))
             {
                 (corner.IsWater, corner.WaterHeight) = (from.IsWater, from.WaterHeight);
+                flooded.Add(index);
             }
         }
 
         GroundTools.Follow(terrain, moved, edit.Corner);
+
+        // The dry corners in the piece came with heights of their own.
+        var pasted = inside.Select(each => each.Index).ToHashSet();
+        GroundTools.LevelShore(terrain, flooded, pasted.Contains, edit.Corner);
     }
 
     // Gives the numbers of the new things, and whether one was left out as something else stands there.

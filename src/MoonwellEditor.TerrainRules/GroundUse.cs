@@ -224,23 +224,11 @@ internal sealed class GroundUse(
         });
         if (water)
         {
-            LevelShore(covered, surface);
+            GroundTools.LevelShore(terrain, covered, _ => false, change);
         }
         else
         {
             GiveType(levelled);
-        }
-    }
-
-    // Water is drawn as far as the first dry corners, at the height each of them has for it. So those get the water's too, as in
-    // World Editor's maps (93 of 100 such corners round water that is not level 2's, in the install's 466).
-    private void LevelShore(IEnumerable<int> wet, float surface)
-    {
-        var around = wet.SelectMany(index => GroundTools.Within(terrain, index % _columns, index / _columns, 1))
-            .Select(corner => Number(corner.Column, corner.Row)).Distinct();
-        foreach (var index in around.Where(index => !_corners[index].IsWater && _corners[index].WaterHeight != surface).ToList())
-        {
-            change(index).WaterHeight = surface;
         }
     }
 

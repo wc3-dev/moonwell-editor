@@ -194,6 +194,25 @@ public sealed class PlacedThingsTests
     }
 
     [Fact]
+    public void A_lake_that_is_pasted_has_its_water_drawn_level_as_far_as_the_shore()
+    {
+        using var made = SmallGame.Map();
+        made.Terrain.Do(edit =>
+        {
+            var lake = edit.Corner((10 * 65) + 10);
+            (lake.IsWater, lake.WaterHeight) = (true, 2);
+        });
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([], new CornerArea(10, 10, 10, 10)));
+
+        made.Terrain.Do(edit => { clip.Paste(edit, new PasteArgs(30 * 128, 30 * 128, new PasteParts(true, true, true, true, true))); });
+
+        var grid = made.Terrain.State.Grid!;
+        Assert.All(new[] { (30, 30), (29, 30), (31, 31) }, at => Assert.Equal((2 * 128) - 89.6f, grid.Surface(at.Item1, at.Item2)!.Value, 2));
+        Assert.True(made.Map.Undo());
+        Assert.Null(made.Terrain.State.Grid!.Surface(29, 30));
+    }
+
+    [Fact]
     public void A_tilted_doodad_pasted_into_an_older_map_is_shown_as_it_will_be_saved()
     {
         using var newer = SmallGame.Map();
