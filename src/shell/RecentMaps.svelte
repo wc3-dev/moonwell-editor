@@ -1,5 +1,8 @@
 <script lang="ts">
-/** The maps opened last, the latest first. One that is gone stays until the user takes it off. */
+/** The maps opened last, the latest first, a row for each. One that is gone stays until the user takes it off. */
+import FileArchive from "@lucide/svelte/icons/file-archive";
+import FileQuestionMark from "@lucide/svelte/icons/file-question-mark";
+import Folder from "@lucide/svelte/icons/folder";
 import X from "@lucide/svelte/icons/x";
 import { errorText, type RecentMap } from "../bridge/index.ts";
 import { Dialog, DialogButton, t } from "../controls/index.ts";
@@ -31,28 +34,34 @@ async function forget(map: RecentMap): Promise<void> {
 </script>
 
 {#if maps?.length === 0}
-  <p class="m-0 px-2 py-1 text-muted">{t("start.noRecent")}</p>
+  <p class="m-0 px-2.5 py-1.5 text-muted">{t("start.noRecent")}</p>
 {:else if maps}
   <ul class="m-0 list-none p-0" aria-label={t("start.recent")}>
     {#each maps as map (map.path)}
       {@const { name, folder } = placeOf(map.path)}
-      <li class="group flex min-w-0 items-center rounded-ui pr-1.5 hover:bg-hover">
+      {@const Icon = !map.found ? FileQuestionMark : map.archive ? FileArchive : Folder}
+      <li class="group relative rounded-ui hover:bg-hover">
         <button
           type="button"
-          class="flex min-w-0 flex-1 flex-col px-2 py-1 text-left disabled:opacity-45"
+          class="flex h-[34px] w-full items-center gap-2.5 px-2.5 text-left disabled:opacity-45"
           aria-label={name}
           title={map.found ? map.path : t("start.gone", { path: map.path })}
           disabled={!shell.canOpen}
           onclick={() => open(map)}
         >
-          <span class="max-w-full truncate {map.found ? 'font-semibold text-normal' : 'text-muted'}">{name}</span>
-          <span class="max-w-full truncate font-mono text-[11px] leading-4 {map.found ? 'text-muted/75' : 'text-faint'}">
-            {folder}
+          <span class="shrink-0 {map.found ? 'text-muted' : 'text-faint'}"><Icon size={16} strokeWidth={1.75} /></span>
+          <span class="min-w-0 flex-1 truncate {map.found ? 'font-medium text-normal' : 'text-faint'}">{name}</span>
+          <!-- Of a long path the end says more, so what is cut is its start. -->
+          <span
+            dir="rtl"
+            class="max-w-3/5 truncate font-mono text-[11px] leading-4 group-focus-within:mr-6 group-hover:mr-6 {map.found ? 'text-muted' : 'text-faint'}"
+          >
+            <bdi>{folder}</bdi>
           </span>
         </button>
         <button
           type="button"
-          class="shrink-0 rounded-ui p-0.5 text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-normal"
+          class="absolute top-[7px] right-1.5 rounded-ui p-[3px] text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-normal"
           title={t("start.forget", { name })}
           aria-label={t("start.forget", { name })}
           onclick={() => forget(map)}
@@ -67,7 +76,7 @@ async function forget(map: RecentMap): Promise<void> {
 {#if gone}
   {@const map = gone}
   <Dialog title={t("start.gone.title")} oncancel={() => (gone = null)}>
-    <p class="m-0">{t("start.gone.text", { path: map.path })}</p>
+    <p class="m-0 wrap-anywhere">{t("start.gone.text", { path: map.path })}</p>
     {#snippet actions()}
       <DialogButton onclick={() => (gone = null)}>{t("dialog.cancel")}</DialogButton>
       <DialogButton look="primary" onclick={() => forget(map)}>{t("start.gone.remove")}</DialogButton>

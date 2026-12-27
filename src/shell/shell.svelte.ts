@@ -70,7 +70,7 @@ export class EditorShell implements Shell {
       this.say,
       () => {
         this.history.clear();
-        this.recent.opened(this.map?.info.path);
+        this.recent.opened(this.map?.info);
       },
       () => Promise.all(this.subjects.map(({ beforeSave }) => beforeSave?.())),
     );
