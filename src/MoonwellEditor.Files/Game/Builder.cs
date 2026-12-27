@@ -71,24 +71,16 @@ internal static class Builder
         // A bit the game's own data uses is one of its type's values, and a negative it holds is allowed (as Moonwell).
         var kindsOf = fieldsOf.Keys.Select(kind => (fieldsOf[kind], objectsOf[kind])).ToList();
         var choices = Choices.WithStandardBits(listed, kindsOf);
-        var lists = new SortedDictionary<string, ChoiceList>(StringComparer.Ordinal);
+        var lists = new SortedDictionary<string, ChoiceList>(StringComparer.Ordinal)
+        {
+            ["tilesetList"] = OwnList(tables, true, Tilesets),
+            ["destructableCategory"] = OwnList(tables, false, DestructableCategories),
+            ["doodadCategory"] = OwnList(tables, false, DoodadCategories),
+        };
         foreach (var (type, choice) in choices)
         {
-            lists[type] = new ChoiceList(
-                choice.Flags,
-                StoreOf(choice.Store),
-                choice.Members
-                    .Select(member => new ChoiceEntry(
-                        member.Text,
-                        LabelOf(member),
-                        member.Alternates,
-                        Hidden: member.Name.StartsWith("Unlisted", StringComparison.Ordinal)))
-                    .ToList());
+            lists.TryAdd(type, ChoiceListOf(choice));
         }
-
-        lists["tilesetList"] = OwnList(tables, true, Tilesets);
-        lists["destructableCategory"] = OwnList(tables, false, DestructableCategories);
-        lists["doodadCategory"] = OwnList(tables, false, DoodadCategories);
 
         var kinds = new Dictionary<Kind, KindData>();
         foreach (var kind in Enum.GetValues<Kind>())
@@ -164,38 +156,41 @@ internal static class Builder
         var type = effects || skins ? FieldType.ObjectList
             : ownList ? FieldType.Choice
             : Enum.Parse<FieldType>(field.Type.ToString());
+        var label = field.Rules.Label ?? field.Name;
         return new FieldInfo(
-            field.Id,
-            field.Rules.Label ?? field.Name,
-            Cell(meta, "category"),
-            Cell(meta, "sort"),
-            type,
-            StoreOf(field.Store),
-            effects ? ListOf.Buff : skins ? ListOf.Ability
-                : field.ListOf == null ? null : Enum.Parse<ListOf>(field.ListOf, true),
-            field.PerLevel,
-            field.DataPointer,
-            field.Skin,
-            field.Specific,
-            field.NotSpecific,
-            field.ForUnit,
-            field.ForHero,
-            field.ForBuilding,
-            field.Rules.Min,
-            field.Rules.Max,
-            field.Rules.MaxLength ?? TextSize(Cell(meta, "maxVal"), field.Rules.Label ?? field.Name),
-            field.Rules.MaxEntries,
-            field.Rules.Required,
-            field.Rules.NoNegative,
-            ownList || OfferedLists.Has(metaType) ? metaType : field.Choice?.Type,
-            metaType switch
+            Id: field.Id,
+            Label: label,
+            Category: Cell(meta, "category"),
+            Sort: Cell(meta, "sort"),
+            Type: type,
+            Store: StoreOf(field.Store),
+            ListOf: effects ? ListOf.Buff
+                : skins ? ListOf.Ability
+                : field.ListOf == null ? null
+                : Enum.Parse<ListOf>(field.ListOf, true),
+            PerLevel: field.PerLevel,
+            Pointer: field.DataPointer,
+            Skin: field.Skin,
+            Specific: field.Specific,
+            NotSpecific: field.NotSpecific,
+            ForUnit: field.ForUnit,
+            ForHero: field.ForHero,
+            ForBuilding: field.ForBuilding,
+            Min: field.Rules.Min,
+            Max: field.Rules.Max,
+            MaxLength: field.Rules.MaxLength ?? TextSize(Cell(meta, "maxVal"), label),
+            MaxEntries: field.Rules.MaxEntries,
+            Required: field.Rules.Required,
+            NoNegative: field.Rules.NoNegative,
+            Choice: ownList || OfferedLists.Has(metaType) ? metaType : field.Choice?.Type,
+            Asset: metaType switch
             {
                 "icon" => AssetKind.Icon,
                 "model" or "modelList" => AssetKind.Model,
                 "texture" => AssetKind.Texture,
                 _ => null,
             },
-            metaType);
+            Meta: metaType);
     }
 
     /// <summary>
@@ -232,11 +227,46 @@ internal static class Builder
         Dictionary<string, string>? ui)
     {
         // World Editor files a unit by unitui.slk's own campaign and special, which the skin text may contradict (it
-        // gives the High Elf Archmage, Haah, campaign 0 against the table's 1), and lists a folder's units by its
-        // unitClass (HUnit01, HUnit02...), the classic order (mdlsvensson, 2026-10-27).
+        // gives the High Elf Archmage, Haah, campaign 0 against the table's 1).
         var campaign = ui?.GetValueOrDefault("campaign") is { } inTable ? inTable == "1" : obj.Campaign;
-        var special = (ui?.GetValueOrDefault("special") ?? Clean(Read(rows, "special"))) == "1";
-        var categoryColumn = kind switch
+        var standard = new StandardObject(
+            Id: obj.Id,
+            Name: NameOf(tables, obj, rows, campaign),
+            // Moonwell's suffix is the one World Editor shows: the comma list's first entry, its bracket closed (nvr0's
+            // "(ruined, two story)" is "(ruined)"; mdlsvensson, 2026-10-28), an upgrade's first level's, none for a doodad.
+            Suffix: obj.EditorSuffix,
+            Race: obj.Race,
+            Campaign: campaign,
+            Hero: obj.IsHero,
+            Building: obj.Building,
+            Special: (ui?.GetValueOrDefault("special") ?? Clean(Read(rows, "special"))) == "1",
+            Category: CategoryOf(kind, rows, ui),
+            Hidden: IsHidden(kind, rows, ui),
+            Code: obj.Code,
+            Values: obj.Values,
+            Modes: new Dictionary<string, IReadOnlyDictionary<GraphicsMode, string>>(),
+            Sets: obj.Sets,
+            MissingFrom: obj.MissingFrom,
+            // It files a unit of no playable race by its hostilePal, Neutral Hostile or Passive (its screens, 2026-10-27).
+            Hostile: kind == Kind.Unit && ui?.GetValueOrDefault("hostilePal") == "1",
+            Sort: SortOf(kind, rows),
+            Version: Clean(Read(rows, "version")) ?? "",
+            Own: obj.Own);
+        return standard with { Modes = Modes(obj, standard, kind, infos) };
+    }
+
+    // World Editor shows a campaign hero by its proper name (Haah, the High Elf Archmage, as Kelen the Seeker).
+    private static string NameOf(GameTables tables, MoonwellObject obj, ObjectRows rows, bool campaign)
+    {
+        var properName = Clean(Read(rows, "Propernames"))?.Split(',')[0].Trim();
+        return campaign && obj.IsHero && !string.IsNullOrEmpty(properName) ? Resolved(tables, properName) : obj.Name;
+    }
+
+    // What the object is filed by in its kind's tree. A folder's units are listed by their unitClass (HUnit01, HUnit02...), the
+    // classic order (mdlsvensson, 2026-10-27).
+    private static string CategoryOf(Kind kind, ObjectRows rows, Dictionary<string, string>? ui)
+    {
+        var column = kind switch
         {
             Kind.Item => "class",
             Kind.Destructable or Kind.Doodad => "category",
@@ -244,56 +274,31 @@ internal static class Builder
             Kind.Buff => "isEffect",
             _ => null,
         };
-        var category = kind == Kind.Unit ? ui?.GetValueOrDefault("unitClass") ?? ""
-            : categoryColumn == null ? ""
-            : Clean(Read(rows, categoryColumn)) ?? "";
-        // World Editor leaves out the abilities whose useInEditor is 0 and the units whose hiddenInEditor is 1 (the
-        // Shoveler and Sammy's cube), files a unit of no playable race by its hostilePal (Neutral Hostile or Passive),
-        // and lists a buff folder by sort (hero, then unit) and a destructable or doodad folder by doodClass before
-        // the names (World Editor's screens, 2026-10-27).
-        var hidden = kind switch
-        {
-            Kind.Ability => Clean(Read(rows, "useInEditor")) == "0",
-            Kind.Unit => ui?.GetValueOrDefault("hiddenInEditor") == "1",
-            _ => false,
-        };
-        var hostile = kind == Kind.Unit && ui?.GetValueOrDefault("hostilePal") == "1";
-        var sortColumn = kind switch
+        return kind == Kind.Unit ? ui?.GetValueOrDefault("unitClass") ?? ""
+            : column == null ? ""
+            : Clean(Read(rows, column)) ?? "";
+    }
+
+    // World Editor leaves out the abilities whose useInEditor is 0 and the units whose hiddenInEditor is 1 (the Shoveler and Sammy's
+    // cube; its screens, 2026-10-27).
+    private static bool IsHidden(Kind kind, ObjectRows rows, Dictionary<string, string>? ui) => kind switch
+    {
+        Kind.Ability => Clean(Read(rows, "useInEditor")) == "0",
+        Kind.Unit => ui?.GetValueOrDefault("hiddenInEditor") == "1",
+        _ => false,
+    };
+
+    // World Editor lists a buff folder by sort (hero, then unit) and a destructable or doodad folder by doodClass before the names
+    // (its screens, 2026-10-27). Kept as written: a doodClass of _ (most of them) comes after A and B.
+    private static string SortOf(Kind kind, ObjectRows rows)
+    {
+        var column = kind switch
         {
             Kind.Buff => "sort",
             Kind.Destructable or Kind.Doodad => "doodClass",
             _ => null,
         };
-        // Kept as written: a doodClass of _ (most of them) comes after A and B.
-        var sort = sortColumn == null ? "" : Read(rows, sortColumn)?.Trim() ?? "";
-        // World Editor shows a campaign hero by its proper name (Haah, the High Elf Archmage, as Kelen the Seeker).
-        var properName = Clean(Read(rows, "Propernames"))?.Split(',')[0].Trim();
-        var name = campaign && obj.IsHero && !string.IsNullOrEmpty(properName) ? Resolved(tables, properName) : obj.Name;
-        // Moonwell's suffix is the one World Editor shows: the comma list's first entry, its bracket closed (nvr0's
-        // "(ruined, two story)" is "(ruined)"; mdlsvensson, 2026-10-28), an upgrade's first level's, none for a doodad.
-        var suffix = obj.EditorSuffix;
-
-        var standard = new StandardObject(
-            obj.Id,
-            name,
-            suffix,
-            obj.Race,
-            campaign,
-            obj.IsHero,
-            obj.Building,
-            special,
-            category,
-            hidden,
-            obj.Code,
-            obj.Values,
-            new Dictionary<string, IReadOnlyDictionary<GraphicsMode, string>>(),
-            obj.Sets,
-            obj.MissingFrom,
-            hostile,
-            sort,
-            Version: Clean(Read(rows, "version")) ?? "",
-            Own: obj.Own);
-        return standard with { Modes = Modes(obj, standard, kind, infos) };
+        return column == null ? "" : Read(rows, column)?.Trim() ?? "";
     }
 
     /// <summary>
@@ -349,6 +354,17 @@ internal static class Builder
     }
 
     private static FieldStore StoreOf(string store) => Enum.Parse<FieldStore>(store, true);
+
+    private static ChoiceList ChoiceListOf(ChoiceType choice) => new(
+        choice.Flags,
+        StoreOf(choice.Store),
+        [
+            .. choice.Members.Select(member => new ChoiceEntry(
+                member.Text,
+                LabelOf(member),
+                member.Alternates,
+                Hidden: member.Name.StartsWith("Unlisted", StringComparison.Ordinal))),
+        ]);
 
     /// <summary>A list the editor makes itself, its labels from the World Editor strings.</summary>
     private static ChoiceList OwnList(GameTables tables, bool flags, (string Value, string Key)[] entries) =>
