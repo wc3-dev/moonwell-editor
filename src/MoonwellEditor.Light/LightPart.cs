@@ -31,10 +31,8 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
 
     // What the edit of another part that is being made did to files.
     private readonly List<FileChanges> _followed = [];
-    private MapLights? _now;
-    private MapLights _saved = MapLights.None;
+    private HeldValue<MapLights>? _lights;
     private string? _unreadable;
-    private bool _held;
 
     /// <inheritdoc/>
     public string Name => "light";
@@ -53,15 +51,17 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
     }
 
     /// <summary>The lights as they are now.</summary>
-    internal MapLights Now => _now ??= ReadFiles();
+    internal MapLights Now => Lights.Now;
+
+    private HeldValue<MapLights> Lights => _lights ??= new HeldValue<MapLights>(map, this, ReadFiles, Check);
 
     /// <summary>How many of the two lights are others than on disk.</summary>
-    public int Changes() => _held ? Now.All.Zip(_saved.All).Count(pair => !pair.First.IsSame(pair.Second)) : 0;
+    public int Changes() => Lights.IsHeld ? Now.All.Zip(Lights.Saved.All).Count(pair => !pair.First.IsSame(pair.Second)) : 0;
 
     /// <inheritdoc/>
     public void Write(SaveFiles save)
     {
-        if (!_held)
+        if (!Lights.IsHeld)
         {
             return;
         }
@@ -87,7 +87,7 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         var file = save.Before(LightFile.FileName);
         if (file != null || Changes() > 0)
         {
-            save.Put(LightFile.FileName, Now.FileFrom(file, Now != _saved));
+            save.Put(LightFile.FileName, Now.FileFrom(file, Now != Lights.Saved));
         }
 
         // The map works without its list of imports, so it can stay as it is.
@@ -98,7 +98,7 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
 
         // A model in a folder can be there for something else, so it stays in the list as it stays in the map.
         var on = Now.All.Where(light => light.On).Select(light => ImportList.Normal(light.Path)).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var off = _saved.All.Where(light => light.On && IsInRoot(light.Path) && !on.Contains(light.Path)).Select(light => light.Path);
+        var off = Lights.Saved.All.Where(light => light.On && IsInRoot(light.Path) && !on.Contains(light.Path)).Select(light => light.Path);
         foreach (var path in off.Concat(gone))
         {
             Put(ImportList.Without(save.Read(ImportList.FileName), path));
@@ -119,20 +119,14 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
     }
 
     /// <inheritdoc/>
-    public void Saved()
-    {
-        if (_held)
-        {
-            _saved = Now;
-        }
-    }
+    public void Saved() => Lights.KeepSaved();
 
     /// <summary>The model of a light that is another one than on disk: until a save, no other part has it.</summary>
     /// <inheritdoc/>
     byte[]? IMapPart.Now(string name)
     {
         bool IsIt(OwnLight light) => light.Model != null && ImportList.Normal(light.Path).Equals(name, StringComparison.OrdinalIgnoreCase);
-        return _held && Now.All.FirstOrDefault(IsIt) is { } light && !_saved.All.Any(saved => IsIt(saved) && saved.SameModel(light))
+        return Lights.IsHeld && Now.All.FirstOrDefault(IsIt) is { } light && !Lights.Saved.All.Any(saved => IsIt(saved) && saved.SameModel(light))
             ? light.Model
             : null;
     }
@@ -161,14 +155,14 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
 
         try
         {
-            Hold();
+            Lights.Hold();
         }
         catch (RefusedException)
         {
             return;
         }
 
-        Put(edit, before, after);
+        Lights.Put(edit, after);
         edit.Touch(this);
 
         OwnLight Followed(OwnLight light) =>
@@ -241,7 +235,7 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
 
         if (!on)
         {
-            return lights.With(kind, light.Before is { } before && !_saved.Of(kind).On ? before : light with { On = false });
+            return lights.With(kind, light.Before is { } before && !Lights.Saved.Of(kind).On ? before : light with { On = false });
         }
 
         return lights.With(kind, light.Model is { } had && LightDay.Read(had) != null
@@ -345,38 +339,11 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         return "L";
     }
 
-    private void Do(Func<MapLights, MapLights> make, object? joins = null)
-    {
-        Hold();
-        map.Do(
-            this,
-            edit =>
-            {
-                var before = Now;
-                var after = make(before);
-                if (after != before)
-                {
-                    Put(edit, before, after);
-                }
-            },
-            joins);
-    }
+    private void Do(Func<MapLights, MapLights> make, object? joins = null) => Lights.Do((_, lights) => make(lights), joins);
 
-    private void Put(Edit edit, MapLights before, MapLights after)
+    // Whether the lights can be edited.
+    private void Check()
     {
-        _now = after;
-        edit.Did(() => _now = after, () => _now = before);
-    }
-
-    // From now on a save is refused once a file is another one on disk; and it may be one already.
-    private void Hold()
-    {
-        if (_held)
-        {
-            return;
-        }
-
-        _ = Now;
         if (_unreadable != null)
         {
             throw new RefusedException(LightError.LightFile, _unreadable);
@@ -395,23 +362,20 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
                 throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("light.changedOnDisk", ("name", name)));
             }
         }
-
-        _held = true;
     }
 
     private MapLights ReadFiles()
     {
         try
         {
-            _saved = MapLights.Read(name => _read[name] = MapFile(name));
+            return MapLights.Read(name => _read[name] = MapFile(name));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // An archive may not give a file it lists.
             _unreadable = Texts.Get("light.unreadable", ("name", LightFile.FileName), ("reason", exception.Message));
+            return MapLights.None;
         }
-
-        return _saved;
     }
 
     // The path of a model can have either slash.

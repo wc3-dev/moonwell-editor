@@ -145,7 +145,7 @@ public sealed class TreeEditTests
         Assert.Equal([comment, script, variable, inner], cards.Skip(1).Select(card => card.Id));
         Assert.Equal([true, true, true, false, false], cards.Select(card => card.Trigger != null));
         Assert.Equal(
-            new VariableView(variable, "Owner", "player", "Player", false, 1, "Player00", "Player 1 (Red)", ""),
+            new VariableView(variable, "Owner", "player", "Player", false, 1, "Player00", ""),
             cards[3].Variable);
         Assert.Equal([0, 0, 0, 0, 1], cards.Select(card => card.Count));
     }
@@ -158,13 +158,11 @@ public sealed class TreeEditTests
         trial.Save();
         var before = trial.Triggers.State;
 
-        trial.Edit(edits => edits.SetPlaces([new CardMove(id, 40, 80)]));
-        trial.Edit(edits => edits.SetFolded(id, true));
+        Put(trial.Triggers, (id, new CardPlace(40, 80, true)));
 
         Assert.Equal([CardLayout.FileName, ImportedFiles.MapFileName], trial.Save());
         trial.Reopen();
-        var card = trial.Triggers.Cards(trial.Category, trial).Single(each => each.Id == id);
-        Assert.Equal(new CardPlace(40, 80, true), card.Place);
+        Assert.Equal(new CardPlace(40, 80, true), trial.Triggers.State.Places[id]);
 
         trial.Edit(edits => edits.Delete(id));
         trial.Save();
@@ -172,7 +170,8 @@ public sealed class TreeEditTests
 
         trial.Triggers.State = before;
         trial.Save();
-        Assert.Null(trial.Triggers.Cards(trial.Category, trial).Single(each => each.Id == id).Place);
+        trial.Reopen();
+        Assert.Empty(trial.Triggers.State.Places);
     }
 
     [InstallFact]
@@ -364,7 +363,7 @@ public sealed class TreeEditTests
         Assert.All<Action<TriggerEdits>>(
             [
                 edits => edits.Rename(1, "A"), edits => edits.Delete(trial.Root), edits => edits.SetCode(comment, "A"),
-                edits => edits.Add(TriggerItemKind.Trigger, comment), edits => edits.SetPlaces([new CardMove(1, 0, 0)]),
+                edits => edits.Add(TriggerItemKind.Trigger, comment),
                 edits => edits.AddFunction(comment, new FunctionPlace(), FunctionKind.Action, "DoNothing"),
             ],
             make => Assert.Equal(TriggersError.NotThere, trial.Refused(make)));
@@ -378,20 +377,27 @@ public sealed class TreeEditTests
         var root = document.Tree[0].Id;
         var (one, other) = document.Edit(edits => (edits.Add(TriggerItemKind.Category, root), edits.Add(TriggerItemKind.Category, root)));
         var (id, second) = document.Edit(edits => (edits.Add(TriggerItemKind.Trigger, one), edits.Add(TriggerItemKind.Trigger, one)));
-        document.Edit(edits => edits.SetPlaces([new CardMove(id, 0, 0), new CardMove(second, 60, 180)]));
+        Put(document, (id, new CardPlace(0, 0, false)), (second, new CardPlace(60, 180, false)));
 
         document.Edit(edits => edits.Move(id, one, 1));
-        Assert.Equal(new CardPlace(0, 0, false), PlaceIn(one, id));
+        Assert.Equal(new CardPlace(0, 0, false), PlaceOf(id));
 
         document.Edit(edits => edits.Move(id, other, 0));
-        Assert.Null(PlaceIn(other, id));
+        Assert.Null(PlaceOf(id));
 
         // The grid of a category goes along with it.
         document.Edit(edits => edits.Move(one, other, 0));
-        Assert.Equal(new CardPlace(60, 180, false), PlaceIn(one, second));
+        Assert.Equal(new CardPlace(60, 180, false), PlaceOf(second));
 
-        CardPlace? PlaceIn(int category, int card) => document.Cards(category, new NoNames()).Single(each => each.Id == card).Place;
+        CardPlace? PlaceOf(int card) => document.State.Places.GetValueOrDefault(card);
     }
+
+    // As the file has them of a version of the editor that shows a grid.
+    private static void Put(TriggerDocument document, params (int Id, CardPlace Place)[] cards) =>
+        document.State = document.State with
+        {
+            Places = document.State.Places.SetItems(cards.Select(card => KeyValuePair.Create(card.Id, card.Place))),
+        };
 
     // To clear the uses of each by itself takes seconds in a map with many triggers.
     [Fact]

@@ -41,7 +41,6 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
             item.Id,
             item.Kind,
             item.Name,
-            state.Places.GetValueOrDefault(item.Id),
             items[item.Id] is TriggerDefinition trigger ? Trigger(trigger) : null,
             item.Kind == TriggerItemKind.Variable ? Variable(item.Id) : null,
             Count(item.Id, [])))];
@@ -233,7 +232,6 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
         }
 
         var initial = variable.IsInitialized ? variable.InitialValue : "";
-        var named = Named(variable.Type, initial);
         return new VariableView(
             id,
             variable.Name,
@@ -242,8 +240,7 @@ internal sealed class ViewMaker(TriggerCatalog catalog, TriggerState state, IMap
             variable.IsArray,
             variable.ArraySize,
             initial,
-            named ?? Literal(variable.Type, initial),
-            named == null ? names.Text(initial) : "");
+            Named(variable.Type, initial) == null ? names.Text(initial) : "");
     }
 
     private string TitleOf(string type) => catalog.Type(type)?.Title ?? type;

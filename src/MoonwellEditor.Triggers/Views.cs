@@ -15,16 +15,15 @@ public sealed record TreeItem(int Id, int? Parent, TriggerItemKind Kind, string 
 /// <param name="InText">Whether it names it in a text of the user's, which follows no change.</param>
 public sealed record TriggerUser(int Id, string Name, bool InText);
 
-/// <summary>A card of a category's grid.</summary>
+/// <summary>What is right in a category: one of its items, with all that it is.</summary>
 /// <param name="Id">The item's id.</param>
 /// <param name="Kind">What it is.</param>
 /// <param name="Name">Its name.</param>
-/// <param name="Place">Where it is; null for one that was never moved, which the page places.</param>
 /// <param name="Trigger">A trigger, script or comment; null for the other kinds.</param>
 /// <param name="Variable">A variable; null for the other kinds.</param>
 /// <param name="Count">How many items a category has in it, at any depth; 0 for the other kinds.</param>
 public sealed record CardView(
-    int Id, TriggerItemKind Kind, string Name, CardPlace? Place, TriggerView? Trigger, VariableView? Variable, int Count);
+    int Id, TriggerItemKind Kind, string Name, TriggerView? Trigger, VariableView? Variable, int Count);
 
 /// <summary>A trigger, a script or a comment.</summary>
 /// <param name="Id">Its id.</param>
@@ -113,10 +112,9 @@ public sealed record ParameterView(
 /// <param name="IsArray">Whether it is an array.</param>
 /// <param name="Size">An array's size.</param>
 /// <param name="Initial">What it starts with, as the map's file has it; empty for what its type starts with.</param>
-/// <param name="InitialText">That as shown.</param>
 /// <param name="Typed">A typed one as its box starts: a text of the strings file as that text. Else empty.</param>
 public sealed record VariableView(
-    int Id, string Name, string Type, string TypeTitle, bool IsArray, int Size, string Initial, string InitialText, string Typed);
+    int Id, string Name, string Type, string TypeTitle, bool IsArray, int Size, string Initial, string Typed);
 
 /// <summary>What a parameter can be set to.</summary>
 /// <param name="Type">The name of its type.</param>

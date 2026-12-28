@@ -46,6 +46,10 @@ public sealed class OutsideFiles
     /// <inheritdoc cref="Read"/>
     public static byte[] ReadNow(string path) => OnDisk(path, () => File.ReadAllBytes(path));
 
+    /// <summary>The full path of a file, which the others take, of one that the user or the page gives.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.OutsideFile"/>: it is no path.</exception>
+    public static string FullPath(string path) => OnDisk(path, () => Path.GetFullPath(path));
+
     /// <summary>Writes files that a part has read, one at a time, each through a temporary file. One that is as held is left alone.</summary>
     /// <param name="files">Their paths and new bytes.</param>
     /// <returns>The paths of those it wrote.</returns>

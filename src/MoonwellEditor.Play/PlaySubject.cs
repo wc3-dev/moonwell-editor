@@ -126,7 +126,7 @@ public sealed class PlaySubject : Subject
             }
             catch (Win32Exception e)
             {
-                TryDelete(path);
+                Disk.TryDelete(path);
                 throw new RefusedException(PlayError.NotStarted, Texts.Get("play.notStarted", ("error", e.Message)), e);
             }
         }
@@ -156,19 +156,7 @@ public sealed class PlaySubject : Subject
         foreach (var other in Directory.EnumerateFiles(_folder, "*.w3x")
             .Where(other => !other.Equals(path, StringComparison.OrdinalIgnoreCase) && !IsSame(other, map)))
         {
-            TryDelete(other);
-        }
-    }
-
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            // It goes another time.
+            Disk.TryDelete(other);
         }
     }
 

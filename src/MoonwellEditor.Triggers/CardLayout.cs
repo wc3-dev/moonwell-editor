@@ -6,16 +6,17 @@ using War3Net.Build.Import;
 
 namespace MoonwellEditor.Triggers;
 
-/// <summary>Where a card is on its category's grid.</summary>
+/// <summary>Where a card is on its category's grid, in the versions of the editor that show one.</summary>
 /// <param name="X">Its left edge, in the grid's units.</param>
 /// <param name="Y">Its top edge.</param>
 /// <param name="Folded">Whether it shows only its title bar.</param>
-public sealed record CardPlace(int X, int Y, bool Folded);
+internal sealed record CardPlace(int X, int Y, bool Folded);
 
 /// <summary>
 /// The file with the cards' places, and with what the script has when that is behind the triggers (<see cref="KeptTriggers"/>).
 /// A map's trigger files have no room for those, so they are in a file of the editor's own, which the map lists among its
-/// imports. Nothing else depends on it: a map without it has its cards laid out anew.
+/// imports. Nothing else depends on it. This version has no grid: it keeps the places for those that do, and lets go of one when its
+/// item is deleted or goes to another category.
 /// </summary>
 /// <remarks>
 /// Its form is public: other versions of the editor read and write it. Keys are added, never renamed or taken away.

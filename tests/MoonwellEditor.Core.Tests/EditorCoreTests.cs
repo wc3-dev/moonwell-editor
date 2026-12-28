@@ -509,18 +509,16 @@ public sealed class EditorCoreTests
         Assert.Equal(2, states[^1].GetProperty("parts").GetProperty("triggers").GetProperty("changes").GetInt32());
         var card = Assert.Single((await page.Ask("triggers.cards", new { category })).EnumerateArray());
         Assert.Equal("Café", Text(card, "name"));
-        Assert.Equal(JsonValueKind.Null, card.GetProperty("place").ValueKind);
         var action = Assert.Single(card.GetProperty("trigger").GetProperty("actions").EnumerateArray());
         Assert.Equal("Unhide - Unhide (Triggering unit)", Text(action, "title") + " - " + string.Concat(
             action.GetProperty("sentence").EnumerateArray().Select(part => Text(part, "text"))));
 
         Assert.True((await page.Ask("map.undo")).GetBoolean());
         Assert.True((await page.Ask("map.redo")).GetBoolean());
-        await page.Ask("triggers.setFolded", new { id, folded = true, places = new[] { new { id, x = 40, y = 20 } } });
         var report = await page.Ask("map.save");
 
         Assert.Equal(
-            ["war3map.lua", "war3map.wtg", "war3map.wct", "war3map.triggerlayout.json", "war3map.imp"],
+            ["war3map.lua", "war3map.wtg", "war3map.wct"],
             report.GetProperty("written").EnumerateArray().Select(name => name.GetString()));
         Assert.Equal("", Text(report, "note"));
         var script = Encoding.UTF8.GetString(MapStore.Open(files.Map).Read("war3map.lua")!);
