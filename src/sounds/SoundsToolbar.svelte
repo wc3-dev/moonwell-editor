@@ -3,11 +3,7 @@
  * The toolbar of the sound editor: what makes a sound of the files chosen, what brings the user's own files in, and which files the
  * stage shows.
  */
-import AudioLines from "@lucide/svelte/icons/audio-lines";
-import FileInput from "@lucide/svelte/icons/file-input";
-import Music from "@lucide/svelte/icons/music";
-import Replace from "@lucide/svelte/icons/replace";
-import { FilterBox, nameWithKey, t } from "../controls/index.ts";
+import { FilterBox, icons, nameWithKey, t } from "../controls/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
 import type { Source } from "./here.svelte.ts";
 
@@ -22,22 +18,28 @@ const actions = $derived([
   {
     id: "useAsSound",
     name: t("sounds.useAsSound"),
-    icon: AudioLines,
+    icon: icons.sound,
     off,
     run: () => editor.use(false),
   },
-  { id: "useAsMusic", name: t("sounds.useAsMusic"), icon: Music, off, run: () => editor.use(true) },
+  {
+    id: "useAsMusic",
+    name: t("sounds.useAsMusic"),
+    icon: icons.music,
+    off,
+    run: () => editor.use(true),
+  },
   {
     id: "importFiles",
     name: t("imports.import"),
-    icon: FileInput,
+    icon: icons.fileInput,
     off: !editor.canImport,
     run: editor.import,
   },
   {
     id: "replaceFile",
     name: t("imports.replace"),
-    icon: Replace,
+    icon: icons.replace,
     off: !editor.canReplace,
     run: editor.replace,
   },

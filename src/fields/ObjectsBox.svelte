@@ -3,10 +3,8 @@
  * The objects a value holds, or the one: a click on one opens it, its × takes it out, and + picks another from a search of the
  * kinds it may be.
  */
-import Plus from "@lucide/svelte/icons/plus";
-import X from "@lucide/svelte/icons/x";
 import type { FieldView } from "../bridge/index.ts";
-import { t } from "../controls/index.ts";
+import { icons, t } from "../controls/index.ts";
 import { kindsOf, ObjectPicker } from "../lists/index.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
 import { idsOf } from "./values.ts";
@@ -77,7 +75,7 @@ function add(id: string): void {
           aria-label={t("field.takeOut", { name })}
           onclick={() => change(ids.toSpliced(at, 1))}
         >
-          <X size={12} />
+          <icons.x size={12} />
         </button>
       {/if}
     </span>
@@ -96,7 +94,7 @@ function add(id: string): void {
       bind:this={button}
       onclick={() => (picking = !picking)}
     >
-      <Plus size={13} />
+      <icons.plus size={13} />
     </button>
   {/if}
 </span>

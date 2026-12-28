@@ -19,6 +19,7 @@ export { default as FilterBox } from "./FilterBox.svelte";
 export { default as FoldArrow } from "./FoldArrow.svelte";
 export { default as Heading } from "./Heading.svelte";
 export { default as IconButton } from "./IconButton.svelte";
+export { icons } from "./icons.ts";
 export { default as LongList } from "./LongList.svelte";
 export { default as Menu, type MenuItem, type MenuPlace } from "./Menu.svelte";
 export { default as NumberBox } from "./NumberBox.svelte";

@@ -3,13 +3,7 @@
  * What narrows an object's fields (mdlsvensson, 2026-11-01): a text in their name, id or value, only what the map changes, and
  * by category, each of which shows until its eye is clicked (mdlsvensson, 2026-11-02).
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import Eye from "@lucide/svelte/icons/eye";
-import EyeOff from "@lucide/svelte/icons/eye-off";
-import ListFilter from "@lucide/svelte/icons/list-filter";
-import PencilLine from "@lucide/svelte/icons/pencil-line";
-import X from "@lucide/svelte/icons/x";
-import { IconButton, Popover, t, tCount } from "../controls/index.ts";
+import { IconButton, icons, Popover, t, tCount } from "../controls/index.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
 
 let { panel }: { panel: FieldPanel } = $props();
@@ -42,7 +36,7 @@ const categories = $derived(
   />
   <IconButton
     name={t("fields.changedOnly")}
-    icon={PencilLine}
+    icon={icons.pencil}
     pressed={panel.changedOnly}
     onclick={() => (panel.changedOnly = !panel.changedOnly)}
   />
@@ -57,12 +51,12 @@ const categories = $derived(
     onclick={() => (open = !open)}
   >
     <!-- A small window leaves the room to the filter. -->
-    <ListFilter size={14} class="min-[1041px]:hidden {panel.hiddenCount > 0 ? 'text-accent-text' : ''}" />
+    <icons.filter size={14} class="min-[1041px]:hidden {panel.hiddenCount > 0 ? 'text-accent-text' : ''}" />
     <span class="max-[1040px]:hidden">{categories}</span>
-    <ChevronDown size={12} class="text-faint" />
+    <icons.chevronDown size={12} class="text-faint" />
   </button>
   {#if panel.narrowed}
-    <IconButton name={t("fields.clearFilters")} icon={X} onclick={panel.clearFilters} />
+    <IconButton name={t("fields.clearFilters")} icon={icons.x} onclick={panel.clearFilters} />
   {/if}
 </div>
 
@@ -77,7 +71,7 @@ const categories = $derived(
           aria-pressed={!hidden}
           onclick={() => panel.switchHidden(key)}
         >
-          {#if hidden}<EyeOff size={13} />{:else}<Eye size={13} />{/if}
+          {#if hidden}<icons.eyeOff size={13} />{:else}<icons.eye size={13} />{/if}
           {name}
         </button>
       {/each}

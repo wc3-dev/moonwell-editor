@@ -1,12 +1,10 @@
 <script lang="ts">
 /** The tiles or the cliff types that a tileset lists, to move, take off and add to. */
-import ArrowDown from "@lucide/svelte/icons/arrow-down";
-import ArrowUp from "@lucide/svelte/icons/arrow-up";
-import X from "@lucide/svelte/icons/x";
 import type { TilesetPlan, TilesetView } from "../../bridge/index.ts";
 import {
   Badge,
   IconButton,
+  icons,
   onlyIn,
   Section,
   Select,
@@ -58,7 +56,7 @@ const add = $derived(isTiles ? t("terrain.tileset.addTile") : t("terrain.tileset
         </span>
         <IconButton
           name={t("terrain.tileset.moveUp")}
-          icon={ArrowUp}
+          icon={icons.arrowUp}
           size={13}
           class="rounded-ui p-px"
           disabled={at === 0}
@@ -66,7 +64,7 @@ const add = $derived(isTiles ? t("terrain.tileset.addTile") : t("terrain.tileset
         />
         <IconButton
           name={t("terrain.tileset.moveDown")}
-          icon={ArrowDown}
+          icon={icons.arrowDown}
           size={13}
           class="rounded-ui p-px"
           disabled={at === ids.length - 1}
@@ -74,7 +72,7 @@ const add = $derived(isTiles ? t("terrain.tileset.addTile") : t("terrain.tileset
         />
         <IconButton
           name={t("terrain.takeOut")}
-          icon={X}
+          icon={icons.x}
           size={13}
           class="rounded-ui p-px"
           disabled={ids.length === 1}

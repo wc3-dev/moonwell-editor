@@ -1,11 +1,7 @@
 <script lang="ts">
 /** The maps opened last, the latest first, a row for each. One that is gone stays until the user takes it off. */
-import FileArchive from "@lucide/svelte/icons/file-archive";
-import FileQuestionMark from "@lucide/svelte/icons/file-question-mark";
-import Folder from "@lucide/svelte/icons/folder";
-import X from "@lucide/svelte/icons/x";
 import type { RecentMap } from "../bridge/index.ts";
-import { Dialog, DialogButton, t, tried } from "../controls/index.ts";
+import { Dialog, DialogButton, icons, t, tried } from "../controls/index.ts";
 import { placeOf } from "./names.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
@@ -35,7 +31,7 @@ async function forget(map: RecentMap): Promise<void> {
   <ul class="m-0 list-none p-0" aria-label={t("start.recent")}>
     {#each maps as map (map.path)}
       {@const { name, folder } = placeOf(map.path)}
-      {@const Icon = !map.found ? FileQuestionMark : map.archive ? FileArchive : Folder}
+      {@const Icon = !map.found ? icons.fileMissing : map.archive ? icons.mapFile : icons.folder}
       <li class="group relative rounded-ui hover:bg-hover">
         <button
           type="button"
@@ -45,7 +41,7 @@ async function forget(map: RecentMap): Promise<void> {
           disabled={!shell.canOpen}
           onclick={() => open(map)}
         >
-          <span class="shrink-0 {map.found ? 'text-muted' : 'text-faint'}"><Icon size={16} strokeWidth={1.75} /></span>
+          <span class="shrink-0 {map.found ? 'text-muted' : 'text-faint'}"><Icon size={16} /></span>
           <span class="min-w-0 flex-1 truncate {map.found ? 'font-medium text-normal' : 'text-faint'}">{name}</span>
           <!-- Of a long path the end says more, so what is cut is its start. -->
           <span
@@ -62,7 +58,7 @@ async function forget(map: RecentMap): Promise<void> {
           aria-label={t("start.forget", { name })}
           onclick={() => forget(map)}
         >
-          <X size={14} />
+          <icons.x size={14} />
         </button>
       </li>
     {/each}

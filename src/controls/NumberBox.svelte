@@ -3,12 +3,12 @@
  * The box of a number: one is typed, or a calculation (mdlsvensson, 2026-10-29), and the arrows beside it and those of the
  * keyboard go a step up or down.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronUp from "@lucide/svelte/icons/chevron-up";
+
 import { onDestroy } from "svelte";
 import type { HTMLInputAttributes } from "svelte/elements";
 import { calculate, pointed } from "./arithmetic.ts";
 import { Draft } from "./draft.svelte.ts";
+import { icons } from "./icons.ts";
 import { t } from "./text.ts";
 
 type Props = {
@@ -105,8 +105,8 @@ function onkeydown(event: KeyboardEvent): void {
 }
 
 const arrows = [
-  { steps: 1, icon: ChevronUp, name: t("field.stepUp") },
-  { steps: -1, icon: ChevronDown, name: t("field.stepDown") },
+  { steps: 1, icon: icons.chevronUp, name: t("field.stepUp") },
+  { steps: -1, icon: icons.chevronDown, name: t("field.stepDown") },
 ];
 </script>
 
@@ -140,7 +140,7 @@ const arrows = [
           onmousedown={(event) => event.preventDefault()}
           onclick={() => go(steps)}
         >
-          <Icon size={11} strokeWidth={2.5} />
+          <Icon size={11} />
         </button>
       {/each}
     </span>

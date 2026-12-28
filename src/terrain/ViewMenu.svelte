@@ -3,12 +3,12 @@
  * How the map shows, behind one button: each kind of placed thing, the regions and the cameras, the rest of World Editor's
  * View menu (the terrain, water, light, fog, grid, pathing and minimap), the hour it is lit at, and the graphics mode.
  */
-import Eye from "@lucide/svelte/icons/eye";
 import { Popover } from "bits-ui";
 import type { ThingKind } from "../bridge/index.ts";
 import {
   ColorPicker,
   hexText,
+  icons,
   numberOf,
   Popover as PopoverUnder,
   TextButton,
@@ -85,7 +85,7 @@ let coloring = $state.raw<HTMLElement | null>(null);
     title={t("terrain.layers")}
     aria-label={t("terrain.view")}
   >
-    <Eye size={14} />
+    <icons.eye size={14} />
     <span class="max-[860px]:hidden">{t("terrain.view")}</span>
   </Popover.Trigger>
   <Popover.Portal>

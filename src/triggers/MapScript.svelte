@@ -1,8 +1,7 @@
 <script lang="ts">
 /** The script of the map's own, which goes in its script before the triggers, and the comment on it. */
-import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
 import type { TriggerTree } from "../bridge/index.ts";
-import { IconButton, t } from "../controls/index.ts";
+import { IconButton, icons, t } from "../controls/index.ts";
 import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import ScriptBox from "./ScriptBox.svelte";
@@ -23,7 +22,7 @@ const openHere = () => editor.item && editor.openScript(editor.item.id);
     <h2 class="m-0 text-title font-semibold text-normal">{t("triggers.mapScript")}</h2>
     <IconButton
       name={t("triggers.openScript")}
-      icon={SquareArrowOutUpRight}
+      icon={icons.openElsewhere}
       size={16}
       class="ml-auto rounded-ui p-1.5"
       onclick={openHere}

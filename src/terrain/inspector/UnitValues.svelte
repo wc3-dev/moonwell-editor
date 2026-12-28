@@ -1,11 +1,10 @@
 <script lang="ts">
 /** What units have besides their type: a hero's level and attributes, items, and abilities. */
-import Plus from "@lucide/svelte/icons/plus";
-import X from "@lucide/svelte/icons/x";
 import { type ThingProperties, thingRules } from "../../bridge/index.ts";
 import {
   CheckRow,
   IconButton,
+  icons,
   NumberInput,
   Row,
   Rows,
@@ -85,7 +84,7 @@ const attributes = [
         />
         <IconButton
           name={t("terrain.takeOut")}
-          icon={X}
+          icon={icons.x}
           size={13}
           onclick={() => values.setAbilities(now.abilities.toSpliced(at, 1))}
         />
@@ -114,7 +113,7 @@ const attributes = [
       onclick={() =>
         values.setAbilities([...now.abilities, { id: "", autocast: false, level: 1 }])}
     >
-      <Plus size={12} />{t("terrain.prop.addAbility")}
+      <icons.plus size={12} />{t("terrain.prop.addAbility")}
     </TextButton>
   </div>
 </Section>

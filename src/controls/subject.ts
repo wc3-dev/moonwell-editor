@@ -2,8 +2,8 @@ import type { Component } from "svelte";
 import type { Kind, MapInfo, MapPick, MapState, TriggerUses } from "../bridge/index.ts";
 import { t } from "./text.ts";
 
-/** An icon of the page: Lucide's, or a drawing of ours (`drawings.ts`). */
-export type Icon = Component<{ size?: number }>;
+/** An icon of the page, one of our drawings (`icons.ts`, `drawings.ts`). */
+export type Icon = Component<{ size?: number; class?: string }>;
 
 /**
  * What a subject of the editor, such as the objects, hands the shell. The shell knows nothing else of it, and a subject

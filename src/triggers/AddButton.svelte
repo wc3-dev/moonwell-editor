@@ -1,8 +1,7 @@
 <script lang="ts">
 /** The button at the end of a list's title that adds a function to it. There is none where nothing can be changed. */
-import Plus from "@lucide/svelte/icons/plus";
 import type { FunctionKind, FunctionPlace } from "../bridge/index.ts";
-import { nameWithKey } from "../controls/index.ts";
+import { icons, nameWithKey } from "../controls/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { addCommands, addsName } from "./menus.ts";
 
@@ -30,6 +29,6 @@ const title = $derived(
     aria-label={name}
     onclick={() => editor.functions.askNew(trigger, kind, place)}
   >
-    <Plus size={11} />
+    <icons.plus size={11} />
   </button>
 {/if}

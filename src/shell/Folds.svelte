@@ -1,10 +1,6 @@
 <script lang="ts">
 /** At the right end of the toolbar: a button for each area of the page that folds away, and for the console. */
-import PanelBottom from "@lucide/svelte/icons/panel-bottom";
-import PanelLeft from "@lucide/svelte/icons/panel-left";
-import PanelRight from "@lucide/svelte/icons/panel-right";
-import SquareTerminal from "@lucide/svelte/icons/square-terminal";
-import { type AreaName, type Icon, IconButton, type Page } from "../controls/index.ts";
+import { type AreaName, type Icon, IconButton, icons, type Page } from "../controls/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
 let { shell, page }: { shell: EditorShell; page: Page } = $props();
@@ -12,9 +8,9 @@ let { shell, page }: { shell: EditorShell; page: Page } = $props();
 const { areas, console } = $derived(shell);
 
 const all: { area: AreaName; command: string; icon: Icon }[] = [
-  { area: "contents", command: "contentsPanel", icon: PanelLeft },
-  { area: "shelf", command: "shelfPanel", icon: PanelBottom },
-  { area: "inspector", command: "inspectorPanel", icon: PanelRight },
+  { area: "contents", command: "contentsPanel", icon: icons.panelLeft },
+  { area: "shelf", command: "shelfPanel", icon: icons.panelBottom },
+  { area: "inspector", command: "inspectorPanel", icon: icons.panelRight },
 ];
 const folds = $derived(all.filter(({ area }) => page[area] !== undefined));
 const look = { size: 15, class: "rounded-ui p-1" };
@@ -36,7 +32,7 @@ const look = { size: 15, class: "rounded-ui p-1" };
       {...look}
       name={shell.command("console").name}
       title={shell.nameWithKey("console")}
-      icon={SquareTerminal}
+      icon={icons.terminal}
       pressed={console.open}
       onclick={shell.command("console").run}
     />

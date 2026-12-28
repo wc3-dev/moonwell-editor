@@ -4,11 +4,9 @@
  * there are, which the console lists, and the game's data with the tables the map reads. In the middle a mark while something loads
  * (mdlsvensson, 2026-10-28). It does not say how the editor is used (mdlsvensson, 2026-12-26).
  */
-import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
 import { untrack } from "svelte";
 import { onWaiting } from "../bridge/index.ts";
-import { t, tCount } from "../controls/index.ts";
+import { icons, t, tCount } from "../controls/index.ts";
 import { placeOf, tablesOf } from "./names.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
@@ -76,7 +74,7 @@ const warnings = $derived(shell.warnings);
     title={t("status.showProblems")}
     onclick={() => shell.console?.showProblems()}
   >
-    <TriangleAlert size={13} />
+    <icons.warning size={13} />
     {name}
   </button>
 {/snippet}
@@ -120,7 +118,7 @@ const warnings = $derived(shell.warnings);
     <span
       class="pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 bg-gutter px-2 text-normal"
     >
-      <LoaderCircle size={13} class="animate-spin text-accent-text" />
+      <icons.loading size={13} class="animate-spin text-accent-text" />
       {loading}
     </span>
   {/if}

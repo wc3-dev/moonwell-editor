@@ -16,7 +16,7 @@ export type Option = {
  * opens the list on it, or above it when there is no room below, as one shape (`.dropdown` in base.css). The list takes the
  * arrows, Home, End, Enter, Esc and typed letters.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
+import { icons } from "./icons.ts";
 import { Select } from "bits-ui";
 import type { Snippet } from "svelte";
 import type { HTMLButtonAttributes } from "svelte/elements";
@@ -86,7 +86,7 @@ const shown = $derived(options.find((option) => option.value === value));
       {/if}
     </span>
     <Badge text={shown?.badge} class="ml-auto" />
-    <ChevronDown size={12} class="shrink-0 text-faint" />
+    <icons.chevronDown size={12} class="shrink-0 text-faint" />
   </Select.Trigger>
   <Select.Portal>
     <Select.Content

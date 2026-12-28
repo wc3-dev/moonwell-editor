@@ -3,11 +3,7 @@
  * What shows while no map is open: the well in its own night, whatever the theme, and what to open beside it (mdlsvensson,
  * 2026-12-27). When the game is not found, or did not load, it asks for its folder, and the maps wait for it.
  */
-import FileArchive from "@lucide/svelte/icons/file-archive";
-import FilePlus from "@lucide/svelte/icons/file-plus";
-import FolderOpen from "@lucide/svelte/icons/folder-open";
-import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
-import { type Icon, t } from "../controls/index.ts";
+import { type Icon, icons, t } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import RecentMaps from "./RecentMaps.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
@@ -82,7 +78,7 @@ const pixel = $derived.by(() => {
     <div class="work flex min-h-full flex-col justify-center py-6">
       {#if missing}
         <div class="mb-5 flex gap-3 rounded-ui bg-warning-background px-3.5 py-3 text-normal">
-          <span class="pt-0.5 text-warning"><TriangleAlert size={18} /></span>
+          <span class="pt-0.5 text-warning"><icons.warning size={18} /></span>
           <div class="flex min-w-0 flex-col items-start gap-2.5 wrap-anywhere">
             <p class="m-0">{t("start.noGame")}</p>
             {#if game.state && game.state.error !== null}
@@ -96,7 +92,7 @@ const pixel = $derived.by(() => {
               class="inline-flex items-center gap-2 rounded-ui bg-button px-3 py-1 text-normal hover:brightness-110"
               onclick={game.choose}
             >
-              <FolderOpen size={16} />
+              <icons.folderOpen size={16} />
               {t("start.chooseGame")}
             </button>
           </div>
@@ -108,9 +104,9 @@ const pixel = $derived.by(() => {
       {/if}
 
       <div class="clear" role="group" aria-label={t("start.open")}>
-        {@render action("newMap", FilePlus)}
-        {@render action("openArchive", FileArchive)}
-        {@render action("openFolder", FolderOpen)}
+        {@render action("newMap", icons.filePlus)}
+        {@render action("openArchive", icons.mapFile)}
+        {@render action("openFolder", icons.folderOpen)}
       </div>
 
       <section class="clear mt-5">

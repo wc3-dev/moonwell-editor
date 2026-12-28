@@ -7,10 +7,11 @@
  * it there, where Bits UI had closed it on its own and the page, still thinking it open, could not open it again (mdlsvensson,
  * 2026-10-29).
  */
-import X from "@lucide/svelte/icons/x";
+
 import { Dialog } from "bits-ui";
 import type { Component, Snippet } from "svelte";
 import { dialogOpens } from "./dialogs.ts";
+import { icons } from "./icons.ts";
 import { t } from "./text.ts";
 
 type Props = {
@@ -101,7 +102,7 @@ function focusFirst(event: Event): void {
           aria-label={t("dialog.close")}
           onclick={oncancel}
         >
-          <X size={15} strokeWidth={1.5} />
+          <icons.x size={15} />
         </button>
       </div>
       <div class="text-soft">{@render children()}</div>

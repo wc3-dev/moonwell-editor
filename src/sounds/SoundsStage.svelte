@@ -3,11 +3,7 @@
  * The stage of the sound editor: the files that can become a sound, by their folders. A click chooses one, with Ctrl beside
  * what is chosen already and with Shift up to it, and a double click plays it.
  */
-import AudioLines from "@lucide/svelte/icons/audio-lines";
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
-import Music from "@lucide/svelte/icons/music";
-import { dialogOpen, LongList, Menu, type MenuPlace, t } from "../controls/index.ts";
+import { dialogOpen, icons, LongList, Menu, type MenuPlace, t } from "../controls/index.ts";
 import DeleteSounds from "./DeleteSounds.svelte";
 import type { SoundEditor } from "./editor.svelte.ts";
 import { type FileRow, plainOf, type Row, rowOf } from "./files.ts";
@@ -20,7 +16,7 @@ const { rows } = $derived(files);
 const rowHeight = 22;
 /** The files of the sounds chosen in the contents. */
 const played = $derived(new Set(editor.sounds.map(({ path }) => plainOf(path))));
-const Icon = $derived(here.source === "music" ? Music : AudioLines);
+const Icon = $derived(here.source === "music" ? icons.music : icons.sound);
 
 let list: LongList<Row> | undefined = $state();
 let menu = $state.raw<MenuPlace | null>(null);
@@ -132,7 +128,7 @@ function onescape(event: KeyboardEvent): void {
       >
         {#if row.folder}
           <span class="shrink-0 text-faint">
-            {#if row.open}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
+            {#if row.open}<icons.chevronDown size={13} />{:else}<icons.chevronRight size={13} />{/if}
           </span>
           <span class="truncate">{row.name}</span>
           <span class="ml-auto font-mono text-mono text-faint">{row.count}</span>

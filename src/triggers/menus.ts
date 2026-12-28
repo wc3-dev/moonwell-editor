@@ -1,9 +1,4 @@
 /** The menus of the tree's items, the cards, the grid, and the functions on the cards. */
-import FileCode from "@lucide/svelte/icons/file-code";
-import FolderPlus from "@lucide/svelte/icons/folder-plus";
-import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
-import Plus from "@lucide/svelte/icons/plus";
-import SquareFunction from "@lucide/svelte/icons/square-function";
 import type {
   CardView,
   FunctionKind,
@@ -13,7 +8,7 @@ import type {
   TriggerItemKind,
   TriggerView,
 } from "../bridge/index.ts";
-import { type Icon, type MenuItem, t } from "../controls/index.ts";
+import { type Icon, icons, type MenuItem, t } from "../controls/index.ts";
 import { isScript } from "../scripts/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { spotOf } from "./functions.ts";
@@ -28,31 +23,31 @@ export const newItems: {
   {
     kind: "category",
     name: t("triggers.new.category"),
-    icon: FolderPlus,
+    icon: icons.folderPlus,
     command: "newCategory",
   },
   {
     kind: "trigger",
     name: t("triggers.new.trigger"),
-    icon: Plus,
+    icon: icons.plus,
     command: "newTrigger",
   },
   {
     kind: "script",
     name: t("triggers.new.script"),
-    icon: FileCode,
+    icon: icons.fileCode,
     command: "newScript",
   },
   {
     kind: "comment",
     name: t("triggers.new.comment"),
-    icon: MessageSquarePlus,
+    icon: icons.commentPlus,
     command: "newComment",
   },
   {
     kind: "variable",
     name: t("triggers.new.variable"),
-    icon: SquareFunction,
+    icon: icons.variable,
     command: "newVariable",
   },
 ];

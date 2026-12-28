@@ -1,9 +1,7 @@
 <script lang="ts">
 /** The contents of the trigger editor: the map's categories with what is in them, in World Editor's order. */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { TreeItem } from "../bridge/index.ts";
-import { FilterBox, RenameInput, t } from "../controls/index.ts";
+import { FilterBox, icons, RenameInput, t } from "../controls/index.ts";
 import { nameOf } from "../scripts/index.ts";
 import { TreeDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -144,7 +142,7 @@ function lookOf(item: TreeItem): string {
               editor.toggle(item);
             }}
           >
-            {#if editor.isOpen(item)}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+            {#if editor.isOpen(item)}<icons.chevronDown size={14} />{:else}<icons.chevronRight size={14} />{/if}
           </button>
         {:else}
           <span class="w-[14px] shrink-0"></span>

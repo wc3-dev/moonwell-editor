@@ -1,10 +1,8 @@
 <script lang="ts">
 /** A kind's tree with its filter. */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import { tick, untrack } from "svelte";
 import type { Kind, TreeEntry } from "../bridge/index.ts";
-import { LongList, type MenuPlace, RenameInput, t } from "../controls/index.ts";
+import { icons, LongList, type MenuPlace, RenameInput, t } from "../controls/index.ts";
 import {
   customKey,
   groupKeys,
@@ -161,7 +159,7 @@ function clearOnEscape(event: KeyboardEvent): void {
         >
           {#if line.depth >= 0}
             <span class="flex w-3 shrink-0 text-faint">
-              {#if line.open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+              {#if line.open}<icons.chevronDown size={12} />{:else}<icons.chevronRight size={12} />{/if}
             </span>
           {/if}
           {line.name}

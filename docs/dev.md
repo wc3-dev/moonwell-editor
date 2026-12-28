@@ -493,13 +493,16 @@ the rows of a tree (`LongList`). The one selected is drawn wherever it is: with 
 
 ## Icons
 
-The page's icons are Lucide's, but for the pictures that those who come from World Editor know: its editors, its kinds of object
-and its categories of functions. Those are drawn anew, and stand for the tools and things of the map's page too where one fits
-(`mapIcons`). `controls/drawings/` has each as an SVG with the name of the game's file,
-and `Drawing.svelte` shows one. A buff has a drawing of its own, as World Editor has the ability's for it.
+The page draws its icons itself, each as an SVG that `Drawing.svelte` shows. There are two folders of them in `controls/`:
 
-- **A drawing is 16 units wide, as it shows in 16 pixels.** What it is of is solid, and a thin line is as thick as Lucide's and
-  goes along the middle of a pixel.
+- `drawings/` has the pictures that those who come from World Editor know, drawn anew: its editors (`editorIcons`), its kinds of
+  object (`kindIcons`) and its categories of functions. Each has the name of the game's file. A few stand for something else on
+  the page too (`mapIcons`). A buff has a drawing of its own, as World Editor has the ability's for it.
+- `icons/` has all others (`icons`), in the same style: what the buttons do and what stands in the lists. For a new one, add its
+  SVG there and its name in `icons.ts`. A test fails on one that nothing uses.
+
+- **A drawing is 16 units wide, as it shows in 16 pixels.** What it is of is solid, and a thin line is 1.333 units thick and goes
+  along the middle of a pixel. Look at a new one in 12 pixels too: most lists show them that small.
 - **It is in the theme's colours only**, and a test fails on any other. Where the place has a colour of its own, such as a card's
   title bar or a button, all of it has the colour of the text (`plain`).
 

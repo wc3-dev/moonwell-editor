@@ -1,9 +1,15 @@
 <script lang="ts">
 /** What a random group has: its positions, and its lines, each with a type for each position. */
-import Plus from "@lucide/svelte/icons/plus";
-import X from "@lucide/svelte/icons/x";
 import type { GroupPosition, RandomGroup } from "../../bridge/index.ts";
-import { IconButton, NumberInput, Section, Select, TextButton, t } from "../../controls/index.ts";
+import {
+  IconButton,
+  icons,
+  NumberInput,
+  Section,
+  Select,
+  TextButton,
+  t,
+} from "../../controls/index.ts";
 import type { Listed, ObjectLists } from "../../lists/index.ts";
 import { positionNames } from "../looks.ts";
 import { holding, newLine, withAt, withoutPosition, withPosition } from "../parts/chances.ts";
@@ -42,7 +48,7 @@ const others: Record<GroupPosition, readonly Listed[]> = {
         />
         <IconButton
           name={t("terrain.takeOut")}
-          icon={X}
+          icon={icons.x}
           size={13}
           disabled={positions.length === 1}
           onclick={() => onset(withoutPosition(group, at))}
@@ -50,7 +56,7 @@ const others: Record<GroupPosition, readonly Listed[]> = {
       </div>
     {/each}
     <TextButton onclick={() => onset(withPosition(group))}>
-      <Plus size={12} />{t("terrain.tables.addPosition")}
+      <icons.plus size={12} />{t("terrain.tables.addPosition")}
     </TextButton>
   </div>
 </Section>
@@ -71,7 +77,7 @@ const others: Record<GroupPosition, readonly Listed[]> = {
           />
           <IconButton
             name={t("terrain.takeOut")}
-            icon={X}
+            icon={icons.x}
             size={13}
             onclick={() => onset({ lines: lines.toSpliced(row, 1) })}
           />
@@ -94,7 +100,7 @@ const others: Record<GroupPosition, readonly Listed[]> = {
     {/each}
     <div class="flex items-center">
       <TextButton onclick={() => onset({ lines: [...lines, newLine(group)] })}>
-        <Plus size={12} />{t("terrain.tables.addLine")}
+        <icons.plus size={12} />{t("terrain.tables.addLine")}
       </TextButton>
       <PercentLeft chances={lines} />
     </div>

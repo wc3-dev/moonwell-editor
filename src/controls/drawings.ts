@@ -37,10 +37,22 @@ const drawings = new Map(Object.entries(files).map(([path, svg]) => [nameOf(path
 /** The drawing of a picture by its path in the game; undefined for one that is not drawn. */
 export const drawingOf = (path: string): string | undefined => drawings.get(nameOf(path));
 
-const drawn =
-  (svg: string, plain = true): Icon =>
-  (internals, { size }) =>
-    Drawing(internals, { svg, size, plain });
+/** A drawing as an icon: in the colour of the text beside it, or in its own colours. */
+export function drawn(file: string, plain = true): Icon {
+  // The file's line breaks would count as text of the button or the row that has the icon.
+  const svg = file.replace(/>\s+/g, ">");
+  return (internals, props) =>
+    Drawing(internals, {
+      svg,
+      plain,
+      get size() {
+        return props.size;
+      },
+      get class() {
+        return props.class;
+      },
+    });
+}
 
 /** World Editor's icon of each of its editors, in the colour of the text beside it. That of the scripts is its quests'. */
 export const editorIcons = {

@@ -3,11 +3,10 @@
  * One of the game's models, turning (mdlsvensson, 2026-10-27), as the map draws it in the graphics mode chosen. The mouse turns
  * it, the wheel zooms, and Ctrl with the wheel lifts it. Under it are its animations and the team colour, to pick from.
  */
-import MoveVertical from "@lucide/svelte/icons/move-vertical";
-import RotateCw from "@lucide/svelte/icons/rotate-cw";
 import { readGameFile, readings } from "../bridge/index.ts";
 import {
   IconButton,
+  icons,
   PlayerColors,
   Popover,
   playerColors,
@@ -129,7 +128,7 @@ const color = $derived(playerColors[player]);
         {#if !model.turning}
           <IconButton
             name={t("model.turn")}
-            icon={RotateCw}
+            icon={icons.rotateRight}
             class="rounded-ui bg-panel/70 p-1.5 opacity-70 hover:opacity-100"
             onclick={() => view.turn()}
           />
@@ -137,7 +136,7 @@ const color = $derived(playerColors[player]);
         {#if model.lifted}
           <IconButton
             name={t("model.lower")}
-            icon={MoveVertical}
+            icon={icons.moveVertical}
             class="rounded-ui bg-panel/70 p-1.5 opacity-70 hover:opacity-100"
             onclick={() => view.lower()}
           />

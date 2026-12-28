@@ -3,12 +3,11 @@
  * The contents of the sound editor: the map's sounds, and its music under them. A click chooses one, with Ctrl beside what is
  * chosen already and with Shift up to it, and a double click plays it.
  */
-import AudioLines from "@lucide/svelte/icons/audio-lines";
-import Music from "@lucide/svelte/icons/music";
 import type { SoundView } from "../bridge/index.ts";
 import {
   boxLook,
   FilterBox,
+  icons,
   LongList,
   Menu,
   type MenuPlace,
@@ -91,7 +90,7 @@ function onkeydown(event: KeyboardEvent): void {
       {:else}
         {@const { sound } = line}
         {@const on = here.numbers.includes(sound.number)}
-        {@const Icon = sound.music ? Music : AudioLines}
+        {@const Icon = sound.music ? icons.music : icons.sound}
         <!-- svelte-ignore a11y_click_events_have_key_events (the list has the keys) -->
         <div
           class="flex items-center gap-1.5 pr-2.5 pl-4 whitespace-nowrap {on

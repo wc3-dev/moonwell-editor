@@ -1,8 +1,8 @@
 <script lang="ts">
 /** A section of the inspector, which opens and closes and stays so from object to object. */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
+
 import type { Snippet } from "svelte";
+import { icons } from "../controls/index.ts";
 
 type Props = {
   title: string;
@@ -27,7 +27,7 @@ let { title, open = $bindable(), count, action, children }: Props = $props();
         onclick={() => (open = !open)}
       >
         <span class="flex w-3 shrink-0 text-faint">
-          {#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+          {#if open}<icons.chevronDown size={12} />{:else}<icons.chevronRight size={12} />{/if}
         </span>
         {title}
         {#if count != null}
