@@ -297,6 +297,8 @@ export type Bridge = {
       remove: { args: AiLinesArgs; answer: null };
       removeFromMap: { args: AiArgs; answer: null };
       sameSkills: { args: SameAiSkillsArgs; answer: null };
+      script: { args: AiScriptArgs; answer: AiScriptTextView };
+      scripts: { args: Record<string, never>; answer: string[] };
       setAttack: { args: AiAttackArgs; answer: null };
       setBuild: { args: AiBuildArgs; answer: null };
       setChance: { args: AiChanceArgs; answer: null };
@@ -311,6 +313,7 @@ export type Bridge = {
       setPath: { args: MoveAiArgs; answer: string };
       setRace: { args: AiRaceArgs; answer: null };
       setRole: { args: AiRoleArgs; answer: null };
+      setScript: { args: SetAiScriptArgs; answer: null };
       setSkill: { args: AiSkillArgs; answer: null };
       setTarget: { args: AiTargetArgs; answer: null };
       setUnit: { args: AiUnitArgs; answer: null };
@@ -952,8 +955,24 @@ export type AiRoleArgs = {
   id: string;
 };
 
+/** What `ai.script` takes. */
+export type AiScriptArgs = {
+  /** The path of a script in the map, as `ai.scripts` lists those that no AI is beside. */
+  path: string;
+};
+
 /** What the script of an AI is. */
 export type AiScriptState = "none" | "made" | "old" | "other";
+
+/** An AI script in the map that no AI is beside, as somebody wrote it. */
+export type AiScriptTextView = {
+  /** Its path in the map. */
+  path: string;
+  /** Its text, in JASS whatever the map's own script is in. */
+  text: string;
+  /** Why it cannot be edited; null when it can. */
+  problem: string | null;
+};
 
 /** The script of an AI in the map, which a trigger starts. */
 export type AiScriptView = {
@@ -3197,6 +3216,14 @@ export type SetAiParameterArgs = {
   holder?: number | null;
   /** The AI. */
   id: string;
+};
+
+/** What `ai.setScript` takes. */
+export type SetAiScriptArgs = {
+  /** The path of the script. */
+  path: string;
+  /** All of its text. How its lines end does not matter: they go on as they do in the file. */
+  text: string;
 };
 
 /** New values of an object's fields, set as one edit. */

@@ -17,6 +17,12 @@ public sealed record AiEntryView(string Id, string Name, AiRace Race, bool InMap
 /// <param name="Problem">Why the AI as it is now can have none; null when it can.</param>
 public sealed record AiScriptView(string Path, AiScriptState State, string? Problem);
 
+/// <summary>An AI script in the map that no AI is beside, as somebody wrote it.</summary>
+/// <param name="Path">Its path in the map.</param>
+/// <param name="Text">Its text, in JASS whatever the map's own script is in.</param>
+/// <param name="Problem">Why it cannot be edited; null when it can.</param>
+public sealed record AiScriptTextView(string Path, string Text, string? Problem);
+
 /// <summary>What the script of an AI is.</summary>
 public enum AiScriptState
 {

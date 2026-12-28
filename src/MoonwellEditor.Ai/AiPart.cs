@@ -17,6 +17,7 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
 {
     private readonly Dictionary<string, Outside> _outside = new(StringComparer.OrdinalIgnoreCase);
     private readonly MapAis _inside = new(map, functions);
+    private MapAiScripts? _scripts;
 
     /// <inheritdoc/>
     public string Name => "ai";
@@ -30,6 +31,9 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
         .. _inside.All.Values.Select(Entry),
         .. _outside.Values.Where(ai => ai.Open || IsChanged(ai)).Select(Entry),
     ];
+
+    /// <summary>The scripts in the map that are edited as a text, as no AI is beside them.</summary>
+    internal MapAiScripts Scripts => _scripts ??= new MapAiScripts(map, _inside);
 
     /// <inheritdoc/>
     public int Changes() => _outside.Values.Count(IsChanged);

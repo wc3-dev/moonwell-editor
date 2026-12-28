@@ -51,6 +51,9 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
 
     private ImportsPart Imports => map.Part<ImportsPart>();
 
+    /// <summary>The path of the script of an AI, by that of the AI.</summary>
+    public static string ScriptPath(string path) => Path.ChangeExtension(path, Script);
+
     /// <summary>Changes one, and its script with it.</summary>
     /// <param name="part">The part that makes the edit.</param>
     /// <param name="ai">The AI.</param>
@@ -196,8 +199,6 @@ internal sealed class MapAis(OpenMap map, GameFunctions functions)
     /// The map takes the place of another one in the editor, which was the same: the scripts that were made in that are the editor's here.
     /// </summary>
     public void TakeOver(MapAis from) => _made.UnionWith(from._made);
-
-    private static string ScriptPath(string path) => Path.ChangeExtension(path, Script);
 
     private static string WithExtension(string path) =>
         path.TrimEnd().EndsWith(AiFile.Extension, StringComparison.OrdinalIgnoreCase) ? path : path.TrimEnd() + AiFile.Extension;

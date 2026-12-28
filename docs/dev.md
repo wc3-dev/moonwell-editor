@@ -681,6 +681,9 @@ game runs.
   its script, which follows every edit in the same step. A script that is not the one made of its AI is somebody's own: edits leave it
   until the user has it made anew (`AiScriptState`). While none can be made of the AI, only a script that was made since the map was
   opened is known to be the editor's.
+- **A script that no AI is beside is a text** (`MapAiScripts`), such as those that Blizzard wrote for its campaigns: no list can be made
+  of one. An edit keeps the file's line ends and its encoding (`AiScriptText`), and is refused once the file is another one on disk
+  than the page was given.
 - **Nothing starts an AI by itself,** as in World Editor. A trigger does, with the path of its script, and the trigger editor offers those
   of the map (`ParameterChoices.Files`).
 - **A condition is a function as in a map's triggers** (`LoneCondition`). It takes the functions of the game's `AIEditorData.txt` and

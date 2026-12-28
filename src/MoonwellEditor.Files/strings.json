@@ -17,6 +17,7 @@
   "ai.notExact": "The editor would not write this AI back as it is, so it does not open it.",
   "ai.notWritten": "{path} was not written: {error}",
   "ai.open": "{path} is open already. Close it first, or give another name.",
+  "ai.scriptMissing": "The map lists {path} and does not have it.",
   "ai.unexpected": "it has {number} at byte {at}, where the editor knows nothing of it",
   "ai.unreadable": "The AI cannot be read: {reason}",
   "ai.unsaved": "{name} has changes that are not saved.",
