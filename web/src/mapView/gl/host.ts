@@ -30,7 +30,7 @@ export class GlHost {
   private drop: (() => void) | null = null;
 
   constructor(
-    canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
     private readonly build: Build,
   ) {
     // One sample a pixel: what is drawn has more, and shows on it when it is done (target.ts).
@@ -50,6 +50,19 @@ export class GlHost {
     if (!this.gl || this.gl.isContextLost()) return;
     takeFirstCorner(this.gl);
     this.drop = this.build(this.gl);
+  }
+
+  /** Whether the graphics card has taken the context away and it is not back yet. */
+  get isLost(): boolean {
+    return this.gl?.isContextLost() ?? false;
+  }
+
+  /** Ends once a lost context is back and all is made anew; at once for one that is there. */
+  async back(): Promise<void> {
+    if (!this.isLost) return;
+    await new Promise((resolve) =>
+      this.canvas.addEventListener("webglcontextrestored", resolve, { once: true }),
+    );
   }
 
   /** Drops what was made. */

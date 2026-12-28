@@ -67,8 +67,16 @@ export function planesOf(m: mat4): Float32Array {
   return sides;
 }
 
-/** How far each copy of a model reaches from its place: as far as the model, times the copy's scale. */
-export function radiiOf(instances: Float32Array, count: number, reach: number): Float32Array {
+/**
+ * How far each copy of a model reaches from its place: as far as the model, times the copy's scale.
+ * @param emitted How far its particles do, which are no smaller on a smaller copy.
+ */
+export function radiiOf(
+  instances: Float32Array,
+  count: number,
+  reach: number,
+  emitted = 0,
+): Float32Array {
   const radii = new Float32Array(count);
   for (let copy = 0; copy < count; copy++) {
     let most = 0;
@@ -77,7 +85,8 @@ export function radiiOf(instances: Float32Array, count: number, reach: number): 
       const [x = 0, y = 0, z = 0] = [instances[at], instances[at + 1], instances[at + 2]];
       most = Math.max(most, x * x + y * y + z * z);
     }
-    radii[copy] = reach * Math.sqrt(most);
+    const scale = Math.sqrt(most);
+    radii[copy] = Math.max(reach * scale, emitted * Math.max(scale, 1));
   }
   return radii;
 }

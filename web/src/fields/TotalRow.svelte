@@ -4,9 +4,9 @@
  * 2026-10-29). Its base, number of dice and sides show under it, each as a field of its own, once its arrow is clicked.
  */
 import { Draft, t } from "../controls/index.ts";
+import { typeLook } from "../values/index.ts";
 import { parseRange, rangeOf, rangeText, type Total, valuesFor } from "./dice.ts";
 import FieldRow from "./FieldRow.svelte";
-import { boxLook, typeLook } from "./looks.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
 import Row from "./Row.svelte";
 import { refusals } from "./refusals.svelte.ts";
@@ -27,7 +27,7 @@ const open = $derived(panel.showsDice(total.base.id));
 // Those of its dice stand with them while they show.
 const warned = $derived(open ? undefined : fieldsOf(total).find(({ warning }) => warning !== null));
 const look = $derived(
-  boxLook({
+  typeLook({
     wrong: problem !== "" || warned !== undefined,
     changed: isChanged(total),
     selected: panel.isSelected(total),
@@ -68,7 +68,7 @@ async function send(typed: string): Promise<boolean> {
 >
   {#if panel.editable && !aside}
     <input
-      class="min-w-[8ch] max-w-full px-1.5 field-sizing-content {look} {typeLook}"
+      class="min-w-[8ch] max-w-full px-1.5 field-sizing-content {look}"
       aria-label={total.label}
       aria-invalid={problem !== ""}
       spellcheck="false"

@@ -26,6 +26,12 @@ export class Here {
   renaming = $state.raw<number | null>(null);
   deleting = $state.raw<Deleting | null>(null);
 
+  /** What the user has chosen and what shows: another text once they have gone on to anything else. */
+  get moment(): string {
+    const { numbers, paths, source, filter, fileFilter } = this;
+    return JSON.stringify([numbers, paths, source, filter, fileFilter]);
+  }
+
   /** Lets go of what goes by the number of a sound. */
   forgetNumbers(): void {
     this.numbers = [];

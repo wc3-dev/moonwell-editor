@@ -3,6 +3,7 @@
 import type { Kind } from "../bridge/index.ts";
 import { boxLook } from "../controls/index.ts";
 import { type Listed, ObjectPicker } from "../lists/index.ts";
+import { valueLook } from "../values/index.ts";
 import type { AiEditor } from "./editor.svelte.ts";
 import LookIcon from "./LookIcon.svelte";
 import type { Look } from "./rows.ts";
@@ -15,9 +16,11 @@ type Props = {
   others?: readonly Listed[];
   first?: readonly Listed[];
   onpick: (picked: Listed) => void;
+  /** Whether it is a value in the inspector, and no box of its own. */
+  asValue?: boolean;
 };
 
-let { editor, label, look, kinds, others, first, onpick }: Props = $props();
+let { editor, label, look, kinds, others, first, onpick, asValue = false }: Props = $props();
 
 let button: HTMLButtonElement | undefined = $state();
 let searching = $state(false);
@@ -25,7 +28,9 @@ let searching = $state(false);
 
 <button
   type="button"
-  class="flex w-full min-w-0 items-center gap-1.5 px-1.5 text-left hover:border-muted {boxLook()}"
+  class="flex min-w-0 items-center gap-1.5 px-1.5 text-left {asValue
+    ? `max-w-full py-px ${valueLook()}`
+    : `w-full hover:border-muted ${boxLook()}`}"
   aria-label={label}
   aria-haspopup="dialog"
   aria-expanded={searching}

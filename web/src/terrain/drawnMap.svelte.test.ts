@@ -102,6 +102,44 @@ describe("the map drawn", () => {
     expect(asked("terrain.scene")).toBe(1);
   });
 
+  it("has the scene taken again after an import, which can be of what only the core reads", async () => {
+    show();
+    await vi.waitFor(() => expect(drawn.ready).toBe(true));
+    const shows = vi.spyOn(view, "show");
+    state = { ...state, parts: { ...state.parts, imports: { version: 99, changes: 1 } } };
+    show({ files: ["PathTextures\\4x4Default.tga"] });
+    expect(drawn.ready).toBe(true);
+    await vi.waitFor(() => expect(shows).toHaveBeenCalledOnce());
+    // What has loaded is kept.
+    expect(shows.mock.calls[0]?.[4]).toBe(false);
+    show({ files: ["PathTextures\\4x4Default.tga"] });
+    await quiet();
+    expect([shows.mock.calls.length, asked("terrain.scene"), asked("terrain.changes")]).toEqual([
+      1, 2, 0,
+    ]);
+  });
+
+  it("has the ground taken again in Classic after an object was changed, as shadows are in it", async () => {
+    // The recorded core has a map of another mode, whatever is asked for.
+    const { reply } = core;
+    core.reply = (id, answer) => {
+      const result = answer.result as Partial<Scene> | null | undefined;
+      return reply.call(
+        core,
+        id,
+        result?.mode ? { ...answer, result: { ...result, mode: "sd" } } : answer,
+      );
+    };
+    show();
+    await vi.waitFor(() => expect(drawn.ready).toBe(true));
+    const shows = vi.spyOn(view, "show");
+    state = { ...state, parts: { ...state.parts, objects: { version: 99, changes: 1 } } };
+    show();
+    await vi.waitFor(() => expect(shows).toHaveBeenCalledOnce());
+    await quiet();
+    expect([asked("terrain.scene"), asked("terrain.things")]).toEqual([2, 0]);
+  });
+
   it("gets the pathing when it is needed, once", async () => {
     const paint = vi.spyOn(view, "setPathing");
     show();

@@ -2,8 +2,8 @@ import type { Component } from "svelte";
 import type { Kind, MapInfo, MapPick, MapState, TriggerUses } from "../bridge/index.ts";
 import { t } from "./text.ts";
 
-/** An icon of the page: Lucide's, or a drawing of ours (`drawings.ts`). */
-export type Icon = Component<{ size?: number }>;
+/** An icon of the page, one of our drawings (`icons.ts`, `drawings.ts`). */
+export type Icon = Component<{ size?: number; class?: string }>;
 
 /**
  * What a subject of the editor, such as the objects, hands the shell. The shell knows nothing else of it, and a subject
@@ -20,7 +20,7 @@ export type Subject = {
   gestures?: () => Gesture[];
   /** What of it is changed and not saved, such as `2 objects`; "" for nothing. */
   changed?: (state: MapState) => string;
-  /** What it has to do before the map is saved, such as to bring the minimap's picture up to date. It never fails. */
+  /** What it has to do before the map is saved or played, such as to bring the minimap's picture up to date. It never fails. */
   beforeSave?: () => Promise<void>;
   /** What it knows of the open map as a whole, for the inspector while nothing is selected. */
   facts?: () => Fact[];
@@ -28,6 +28,8 @@ export type Subject = {
   mapBeside?: (beside: MapBeside) => View;
   /** For the subject whose page shows the objects: goes to one of them. */
   showObject?: (kind: Kind, id: string) => void;
+  /** For the subject whose page shows the sounds: goes to one of them, by its number. */
+  showSound?: (number: number) => void;
   /** For the subject that has the triggers. */
   usedBy?: UsedBy;
   /** For the subject that has the map's files: brings some in for the others. */
@@ -203,6 +205,8 @@ export type Command = {
   boxHasIt?: boolean | "typed";
   /** True for what would go past an open menu or panel to the page under it, such as Delete: its keys are the panel's. */
   panelHasIt?: boolean;
+  /** True for what switches something on and off: a key held down does it once. */
+  once?: boolean;
   run: () => unknown;
 };
 
@@ -221,6 +225,8 @@ export type Shell = {
   readonly warnings: readonly string[];
   /** What there is to say of the open map as a whole: what its files say, and what the subjects know. */
   readonly facts: readonly Fact[];
+  /** Has every subject do what it has to before the map is saved or played (`Subject.beforeSave`). */
+  beforeSave(): Promise<unknown>;
   /** Shows a short message in the status bar for a while. */
   say(text: string, options?: Notice): void;
   /** The first of a command's keys as the page shows it, such as `Ctrl C`; "" for none. */
@@ -231,12 +237,16 @@ export type Shell = {
   visit(place: Place): void;
   /** Shows a page, by its id. */
   show(page: string): void;
+  /** Whether a page shows, by its id. */
+  shows(page: string): boolean;
   /** Brings back an area of the page that the user has folded away, as they ask for something in it. */
   unfold(area: AreaName): void;
   /** The map, to show beside the page's own work. Null when no page has one. */
   readonly mapBeside: ((beside: MapBeside) => View) | null;
   /** Goes to an object on the page that shows them. Null when there is no such page. */
   readonly showObject: ((kind: Kind, id: string) => void) | null;
+  /** Goes to one of the map's sounds on the page that shows them. Null when there is no such page. */
+  readonly showSound: ((number: number) => void) | null;
   /** Finds the triggers that use something on the map, and goes to one. Null when no page has the triggers. */
   readonly usedBy: UsedBy | null;
   /** Brings files into the map, with this page still showing. Null when nothing can. */

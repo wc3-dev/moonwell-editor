@@ -2,7 +2,7 @@ import { type ImportedFile, type ImportMode, part } from "../bridge/index.ts";
 import { type Shell, sayWhy, tCount } from "../controls/index.ts";
 import type { FilesTable } from "./filesTable.svelte.ts";
 import type { Questions } from "./questions.svelte.ts";
-import { fileOf, folderOf, inFolder, isIn } from "./table.ts";
+import { fileOf, folderOf, inFolder } from "./table.ts";
 import { onceEach } from "./uses.ts";
 
 const messages = part("imports");
@@ -24,9 +24,9 @@ export class Moving {
     this.#questions = questions;
   }
 
-  /** Gives the file chosen another path, as object data name it. False when it was refused. */
-  setName(file: ImportedFile, name: string): Promise<boolean> {
-    return this.#move([{ path: file.path, name: name.trim() }]);
+  /** Gives a file another name of its own, as it is typed. It stays in its folder. False when it was refused. */
+  setName({ path, name }: ImportedFile, typed: string): Promise<boolean> {
+    return this.#move([{ path, name: inFolder(folderOf(name), typed.trim()) }]);
   }
 
   /** Changes where the files chosen are. They keep their own names. */
@@ -68,32 +68,35 @@ export class Moving {
       return;
     }
     const file = this.#table.files?.find(({ path }) => path === renaming.file);
-    if (file) await this.setName(file, inFolder(folderOf(file.name), typed));
+    if (file) await this.setName(file, typed);
   }
 
   async #renameFolder(folder: string, typed: string): Promise<void> {
-    const { folder: shown } = this.#table;
     const now = inFolder(folderOf(folder), plainFolder(typed));
     const moved = this.#table.allIn(folder).map(({ path, name }) => ({
       path,
       name: now + name.slice(folder.length),
     }));
-    if ((await this.#move(moved, false)) && isIn(`${shown}\\`, folder)) {
-      this.#table.followFolder(now + shown.slice(folder.length));
+    const { map } = this.#shell;
+    if ((await this.#move(moved, false)) && map?.id === this.#shell.map?.id) {
+      this.#table.followFolder(folder, now);
     }
   }
 
+  /** @param follow Whether the page goes to where the files are now, if the user has not gone on meanwhile. */
   async #move(
     files: Parameters<typeof messages.move>[0]["files"],
     follow = true,
   ): Promise<boolean> {
+    const { map } = this.#shell;
+    const { moment } = this.#table;
     try {
       const { paths, behind } = await messages.move({ files });
       // The core gives the new paths in the order it was given the files.
-      void this.#table.followChosen(
-        new Map(files.map(({ path }, at) => [path, paths[at] ?? path])),
-      );
-      if (follow) await this.#table.goTo(paths);
+      const moved = new Map(files.map(({ path }, at) => [path, paths[at] ?? path]));
+      const followed = this.#table.followChosen(moved, follow ? moment : null);
+      if (follow) await followed;
+      if (map?.id !== this.#shell.map?.id) return true;
       if (behind.length > 0) this.#questions.ask({ about: "behind", uses: onceEach(behind) });
       return true;
     } catch (error) {

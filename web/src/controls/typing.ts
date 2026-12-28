@@ -35,6 +35,9 @@ export function typedText(read: () => string, send: (text: string) => void) {
   };
 }
 
+/** Whether a box holds something typed that is not sent yet. */
+export const isTyping = (): boolean => boxes.size > 0;
+
 /** Sends everything typed. It goes before whatever is asked of the core after this. */
 export function sendTyped(): void {
   for (const send of [...boxes]) send();

@@ -132,8 +132,9 @@ public sealed class MainFormTests
         void HasLeast(int width, int height)
         {
             var expected = Room(new Size(width * dpi / 96, height * dpi / 96));
-            Assert.Equal(expected.Width, window.MinimumSize.Width);
-            Assert.InRange(expected.Height - window.MinimumSize.Height, 0, 2); // WinForms takes a little off all of a screen
+            // WinForms takes a little off what is as wide or as high as the screen.
+            Assert.InRange(expected.Width - window.MinimumSize.Width, 0, 2);
+            Assert.InRange(expected.Height - window.MinimumSize.Height, 0, 2);
         }
 
         // 0 has Windows scale it in proportion.

@@ -3,11 +3,7 @@
  * The toolbar of the sound editor: what makes a sound of the files chosen, what brings the user's own files in, and which files the
  * stage shows.
  */
-import AudioLines from "@lucide/svelte/icons/audio-lines";
-import FileInput from "@lucide/svelte/icons/file-input";
-import Music from "@lucide/svelte/icons/music";
-import Replace from "@lucide/svelte/icons/replace";
-import { FilterBox, nameWithKey, t } from "../controls/index.ts";
+import { FilterBox, icons, nameWithKey, t } from "../controls/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
 import type { Source } from "./here.svelte.ts";
 
@@ -22,22 +18,28 @@ const actions = $derived([
   {
     id: "useAsSound",
     name: t("sounds.useAsSound"),
-    icon: AudioLines,
+    icon: icons.sound,
     off,
     run: () => editor.use(false),
   },
-  { id: "useAsMusic", name: t("sounds.useAsMusic"), icon: Music, off, run: () => editor.use(true) },
+  {
+    id: "useAsMusic",
+    name: t("sounds.useAsMusic"),
+    icon: icons.music,
+    off,
+    run: () => editor.use(true),
+  },
   {
     id: "importFiles",
     name: t("imports.import"),
-    icon: FileInput,
+    icon: icons.fileInput,
     off: !editor.canImport,
     run: editor.import,
   },
   {
     id: "replaceFile",
     name: t("imports.replace"),
-    icon: Replace,
+    icon: icons.replace,
     off: !editor.canReplace,
     run: editor.replace,
   },
@@ -56,16 +58,17 @@ const sources: { of: Source; name: string }[] = [
       type="button"
       class={button}
       title={nameWithKey(editor, name, id)}
+      aria-label={name}
       disabled={off}
       onmousedown={(event) => event.preventDefault()}
       onclick={() => void run()}
     >
       <Icon size={14} />
-      {name}
+      <span class="hidden @[620px]:inline">{name}</span>
     </button>
   {/each}
 </div>
-<div class="ml-auto flex min-w-0 max-w-[520px] flex-1 items-center justify-end gap-1">
+<div class="ml-auto flex min-w-0 max-w-[520px] flex-1 basis-[230px] items-center justify-end gap-1">
   <FilterBox class="h-[22px] min-w-0 flex-1 px-2" label={t("sounds.filterFiles")} bind:text={here.fileFilter} />
   <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("sounds.source")}>
     {#each sources as { of, name } (of)}

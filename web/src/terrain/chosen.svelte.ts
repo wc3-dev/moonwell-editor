@@ -2,18 +2,44 @@ import type { CameraMark, CornerArea, PlacedThing, RegionMark } from "../bridge/
 import { sendTyped } from "../controls/index.ts";
 import type { Mark } from "../mapView/index.ts";
 import type { DrawnMap } from "./drawnMap.svelte.ts";
+import { isDoodad } from "./limits.ts";
 import type { TableMark } from "./tables.svelte.ts";
+
+/** Some placed things. */
+export type Some = {
+  readonly things: readonly PlacedThing[];
+  readonly numbers: number[];
+  /** The doodads and destructables among them, whose size and height can be set. */
+  readonly doodads: number[];
+};
+
+const numbersOf = (things: readonly PlacedThing[]) => things.map(({ number }) => number);
+
+export const someOf = (things: readonly PlacedThing[]): Some => ({
+  things,
+  numbers: numbersOf(things),
+  doodads: numbersOf(things.filter(isDoodad)),
+});
+
+/** What was chosen when an edit was asked for, as it is once the edits before that are made. */
+export type Held = {
+  /** The things as the map has them now: those that were chosen, or what the edits before made of them. */
+  readonly now: Some;
+  /** Other things take their place, such as their copies, and are chosen unless the user has chosen anew. */
+  become(numbers: readonly number[]): void;
+};
 
 /**
  * What the user has chosen on the map: placed things, regions, a camera, a piece of the ground, or a table of the map's. The first three are kept
- * by their numbers, so they are as the map has them now, and what is gone from the map is not chosen. Nor are things that
- * do not show, until they do again. There are things chosen or marks, never both.
+ * by their numbers, so they are as the map has them now, and what is gone from the map is not chosen. Nor is what
+ * does not show, until it does again. There are things chosen or marks, never both.
  *
  * What is typed beside the map is for what is chosen, so it is sent before that is another.
  */
-export class Chosen {
+export class Chosen implements Some {
   readonly #drawn: Pick<DrawnMap, "scene" | "things">;
   readonly #shows: (thing: PlacedThing) => boolean;
+  readonly #showsMarks: (kind: Mark["kind"]) => boolean;
   #numbers = $state.raw<readonly number[]>([]);
   /** Regions, or one camera. */
   #marks = $state.raw<readonly Mark[]>([]);
@@ -29,17 +55,13 @@ export class Chosen {
       .filter((thing) => !!thing)
       .filter((thing) => this.#shows(thing)),
   );
-  readonly numbers: number[] = $derived(this.things.map(({ number }) => number));
-  /** The doodads and destructables among them, whose size and height can be set. */
-  readonly doodads: number[] = $derived(
-    this.things
-      .filter(({ kind }) => kind === "doodad" || kind === "destructable")
-      .map(({ number }) => number),
-  );
+  readonly numbers: number[] = $derived(numbersOf(this.things));
+  readonly doodads: number[] = $derived(numbersOf(this.things.filter(isDoodad)));
 
   /** The regions, in the order they were chosen. */
   readonly regions: readonly RegionMark[] = $derived.by(() => {
-    if (!this.#marks.some(({ kind }) => kind === "region")) return [];
+    if (!this.#marks.some(({ kind }) => kind === "region") || !this.#showsMarks("region"))
+      return [];
     const all = new Map(this.#drawn.scene?.regions.map((region) => [region.number, region]));
     return this.#marks.map(({ number }) => all.get(number)).filter((region) => !!region);
   });
@@ -49,7 +71,7 @@ export class Chosen {
   );
   readonly camera: CameraMark | null = $derived.by(() => {
     const [mark] = this.#marks;
-    if (mark?.kind !== "camera") return null;
+    if (mark?.kind !== "camera" || !this.#showsMarks("camera")) return null;
     return this.#drawn.scene?.cameras.find(({ number }) => number === mark.number) ?? null;
   });
   /** The regions, or the camera. */
@@ -59,10 +81,52 @@ export class Chosen {
       : this.regions.map(({ number }) => ({ kind: "region", number })),
   );
 
-  /** @param shows Whether a thing shows on the map. */
-  constructor(drawn: Pick<DrawnMap, "scene" | "things">, shows: (thing: PlacedThing) => boolean) {
+  /** What edits put in the place of what was chosen, by the list of its numbers. */
+  readonly #became = new WeakMap<readonly number[], readonly number[]>();
+
+  /**
+   * @param shows Whether a thing shows on the map.
+   * @param showsMarks Whether the regions or the cameras do.
+   */
+  constructor(
+    drawn: Pick<DrawnMap, "scene" | "things">,
+    shows: (thing: PlacedThing) => boolean,
+    showsMarks: (kind: Mark["kind"]) => boolean,
+  ) {
     this.#drawn = drawn;
     this.#shows = shows;
+    this.#showsMarks = showsMarks;
+  }
+
+  /** Whether a region or camera is chosen, alone or with others. */
+  has({ kind, number }: Mark): boolean {
+    return this.marks.some((mark) => mark.kind === kind && mark.number === number);
+  }
+
+  /** Keeps what is chosen now for an edit that may have to wait. */
+  hold(): Held {
+    const [asked, showed] = [this.#numbers, this.numbers];
+    const last = () => {
+      let numbers = asked;
+      for (let next = this.#became.get(numbers); next; next = this.#became.get(numbers)) {
+        numbers = next;
+      }
+      return numbers;
+    };
+    const drawn = this.#drawn;
+    return {
+      get now() {
+        const numbers = last();
+        const there = numbers === asked ? showed : numbers;
+        return someOf(there.flatMap((number) => drawn.things.get(number) ?? []));
+      },
+      become: (numbers) => {
+        const before = last();
+        const others = [...numbers];
+        this.#became.set(before, others);
+        if (this.#numbers === before) this.choose(others);
+      },
+    };
   }
 
   /** Chooses the placed things with these numbers, in place of all chosen before. */

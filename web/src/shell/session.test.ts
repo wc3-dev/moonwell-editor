@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { part, readings } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
 import type { Notice } from "../controls/index.ts";
-import { typing } from "../controls/index.ts";
+import { inTurn, typing } from "../controls/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { Session } from "./session.svelte.ts";
 import { type Answers, aCore, askedOf, changed, stateOf } from "./testing.ts";
@@ -47,6 +47,69 @@ async function question<About extends string>(about: About) {
   await vi.waitFor(() => expect(session.question?.about).toBe(about));
   return session.question as Extract<Session["question"], { about: About }>;
 }
+
+describe("edits that wait for others", () => {
+  /** Begins an edit that the core has not answered yet. Gives what answers it. */
+  function edit() {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    void inTurn(() => promise);
+    return resolve;
+  }
+  /** What the core is asked for by what is done during such an edit: before the edit is made, and after it. */
+  async function during(does: () => Promise<unknown>, ...commands: string[]) {
+    const count = () => commands.flatMap(asked).length;
+    const made = edit();
+    const done = does();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const before = count();
+    made();
+    await done;
+    return [before, count()];
+  }
+
+  it("are made before an undo, a redo, a save, or reading the map again or another one", async () => {
+    await session.open("A");
+    const saved = { written: [], backup: "", note: "" };
+    Object.assign(answers, {
+      "map.undo": () => answered(true),
+      "map.redo": () => answered(true),
+      "map.save": () => answered(saved),
+      "map.saveAs": () => answered({ map: mapAt("B"), report: saved }),
+      "map.reload": () => answered(mapAt("A"), changed(stateOf(9))),
+    });
+    expect(await during(session.undo, "map.undo")).toEqual([0, 1]);
+    expect(await during(session.redo, "map.redo")).toEqual([0, 1]);
+    // They take nothing.
+    expect([...asked("map.undo"), ...asked("map.redo")]).toEqual([{}, {}]);
+    expect(await during(session.save, "map.save")).toEqual([0, 1]);
+    expect(await during(() => session.saveAs("B"), "map.saveAs")).toEqual([0, 1]);
+    expect(await during(session.reloadAnyway, "map.reload")).toEqual([0, 1]);
+    expect(await during(session.reload, "map.reload")).toEqual([1, 2]);
+    expect(await during(() => session.open("C"), "map.open")).toEqual([1, 2]);
+  });
+
+  it("have nothing else begin meanwhile that would be done with another map", async () => {
+    await session.open("A");
+    const made = edit();
+    const opens = [session.open("B"), session.open("C")];
+    const busy = session.busy;
+    made();
+    await Promise.all(opens);
+    expect([busy, session.busy, session.map?.info.path]).toEqual([true, false, "B"]);
+    expect(asked("map.open")).toHaveLength(2);
+  });
+
+  it("are saved with none of the next map's: a save does nothing while that one waits for them", async () => {
+    await session.open("A");
+    const made = edit();
+    const opens = session.open("B");
+    expect(await session.save()).toBe(false);
+    made();
+    await opens;
+    expect(asked("map.save")).toEqual([]);
+    expect(session.map?.info.path).toBe("B");
+  });
+});
 
 describe("opening a map", () => {
   it("shows what it is and where it stands at once", async () => {

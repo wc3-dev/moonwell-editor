@@ -2,6 +2,7 @@
 /** The inspector of the terrain page: the values of what is chosen on the map, or the map's own. */
 import { type Shell, t } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
+import { Inspector } from "../../values/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import CameraValues from "./CameraValues.svelte";
 import ChosenThings from "./ChosenThings.svelte";
@@ -23,7 +24,7 @@ const { area, camera, regions, things } = $derived(editor.chosen);
 const { itemTable, randomGroup } = $derived(editor.tables);
 </script>
 
-<aside class="min-h-0 overflow-auto rounded-ui bg-panel px-2.5 py-2" aria-label={t("terrain.inspector")}>
+<Inspector label={t("terrain.inspector")}>
   {#if things.length > 0}
     <ChosenThings {editor} {lists} {shell} />
   {:else if regions.length > 0}
@@ -39,6 +40,6 @@ const { itemTable, randomGroup } = $derived(editor.tables);
   {:else if editor.light.chosen}
     <LightPointValues {editor} chosen={editor.light.chosen} />
   {:else}
-    <MapValues {shell} />
+    <MapValues {shell} folding={editor.folding} />
   {/if}
-</aside>
+</Inspector>

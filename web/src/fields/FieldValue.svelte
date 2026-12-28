@@ -5,16 +5,14 @@
  */
 import { untrack } from "svelte";
 import type { FieldView } from "../bridge/index.ts";
-import { Select } from "../controls/index.ts";
+import { NumberBox, Select, TextInput, t } from "../controls/index.ts";
+import { kindsOf } from "../lists/index.ts";
+import { ObjectsBox, Switch, typeLook, valueLook } from "../values/index.ts";
 import FlagsBox from "./FlagsBox.svelte";
-import { boxLook } from "./looks.ts";
-import NumberBox from "./NumberBox.svelte";
-import ObjectsBox from "./ObjectsBox.svelte";
 import type { FieldPanel } from "./panel.svelte.ts";
 import { refusals } from "./refusals.svelte.ts";
-import Switch from "./Switch.svelte";
-import TextBox from "./TextBox.svelte";
-import { entryOf } from "./values.ts";
+import { isExtendedTooltip } from "./rows.ts";
+import { entryOf, idsOf, realText } from "./values.ts";
 
 type Props = {
   panel: FieldPanel;
@@ -32,13 +30,12 @@ const editor = $derived(panel.values.editorOf(field));
 const list = $derived(panel.values.listOf(field));
 const empty = $derived(panel.values.emptyOf(field));
 const text = $derived(panel.values.textOf(field));
-const look = $derived(
-  boxLook({
-    wrong: problem !== "" || field.warning !== null,
-    changed: field.changed,
-    selected: panel.isSelected(field),
-  }),
-);
+const place = $derived(`${field.id}:${field.level}`);
+const box = $derived({
+  wrong: problem !== "" || field.warning !== null,
+  changed: field.changed,
+  selected: panel.isSelected(field),
+});
 
 const refused = refusals(() => panel);
 
@@ -60,7 +57,21 @@ $effect(() => {
 </script>
 
 {#if editor === "objects"}
-  <ObjectsBox {panel} {field} {inCell} set={editable ? set : undefined} />
+  <ObjectsBox
+    lists={panel.lists}
+    label={field.label}
+    kinds={kindsOf(field.listOf)}
+    ids={idsOf(field.value)}
+    one={field.type === "objectRef"}
+    nameOf={(id) => panel.values.nameOf(field, id)}
+    onset={editable ? (ids) => set(ids.join(",")) : undefined}
+    onopen={(kind, id) => panel.open(kind, id)}
+    showIds={panel.showIds}
+    wrong={field.warning !== null}
+    changed={field.changed}
+    {inCell}
+    data-field={place}
+  />
 {:else if !editable}
   <span
     class="block truncate px-1.5 py-px font-mono text-mono {inCell ? 'max-w-56' : 'max-w-full'} {field.changed
@@ -69,9 +80,28 @@ $effect(() => {
     title={text}>{text}</span
   >
 {:else if editor === "number"}
-  <NumberBox {field} {look} {empty} {inCell} {set} {dropped} wrong={problem !== ""} />
+  <NumberBox
+    label={field.label}
+    shown={field.type === "float" ? realText(field.value) : field.value}
+    now={Number(field.value)}
+    whole={field.type === "int"}
+    wide={inCell}
+    class={typeLook(box)}
+    placeholder={empty}
+    data-field={place}
+    wrong={problem !== ""}
+    {set}
+    {dropped}
+  />
 {:else if editor === "switch"}
-  <Switch {field} {look} values={panel.values} {set} />
+  <Switch
+    label={field.label}
+    on={field.value === "1"}
+    says={text}
+    look={valueLook(box)}
+    data-field={place}
+    onset={(on) => set(on ? "1" : "0")}
+  />
 {:else if editor === "choice" && list}
   <Select
     label={field.label}
@@ -79,12 +109,27 @@ $effect(() => {
     value={entryOf(list, field.value)?.value ?? field.value}
     missing={field.value === "" ? empty : field.value}
     snug={!inCell}
-    class={look}
-    data-field="{field.id}:{field.level}"
+    class={valueLook(box)}
+    data-field={place}
     onpick={set}
   />
 {:else if editor === "flags" && list}
-  <FlagsBox {field} {list} {text} {look} {inCell} {set} />
+  <FlagsBox {field} {list} {text} look={valueLook(box)} {inCell} {set} />
 {:else}
-  <TextBox {field} {look} {empty} {inCell} {set} {dropped} wrong={problem !== ""} />
+  <!-- A file shows by the names of the objects that have it, as World Editor shows it, and by its path while it is edited
+       (mdlsvensson, 2026-10-27). -->
+  <TextInput
+    label={field.label}
+    value={field.value}
+    resting={field.fileNames}
+    placeholder={empty || t("field.empty")}
+    lines={isExtendedTooltip(field.id)}
+    maxlength={field.maxLength ?? undefined}
+    spellcheck={field.asset === null}
+    look={() => typeLook(box)}
+    fit={inCell ? "cell" : "text"}
+    data-field={place}
+    onset={set}
+    {dropped}
+  />
 {/if}

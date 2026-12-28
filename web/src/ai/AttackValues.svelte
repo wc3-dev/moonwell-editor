@@ -1,7 +1,8 @@
 <script lang="ts">
 /** How the attacks go as a whole: when the first comes, which come again, and what has to be there before. */
 import { type AiView, aiRules, part } from "../bridge/index.ts";
-import { NumberRow, Rows, Section, SelectRow, t } from "../controls/index.ts";
+import { t } from "../controls/index.ts";
+import { NumberValue, SelectValue, ValueSection } from "../values/index.ts";
 import type { AiEditor } from "./editor.svelte.ts";
 
 let { editor, ai }: { editor: AiEditor; ai: AiView } = $props();
@@ -13,9 +14,9 @@ const forces = $derived([
 ]);
 </script>
 
-<Section title={t("ai.attack")}>
-  <Rows wide>
-    <NumberRow
+<ValueSection title={t("ai.attack")} folding={editor.folding}>
+  <fieldset class="contents" disabled={editor.readOnly}>
+    <NumberValue
       label={t("ai.initialDelay")}
       value={ai.initialDelay}
       least={0}
@@ -23,7 +24,7 @@ const forces = $derived([
       whole
       onset={(initialDelay) => editor.change((id) => setAttack({ id, initialDelay }))}
     />
-    <NumberRow
+    <NumberValue
       label={t("ai.repeatedWaves")}
       value={ai.repeatedWaves}
       least={0}
@@ -31,12 +32,12 @@ const forces = $derived([
       whole
       onset={(repeatedWaves) => editor.change((id) => setAttack({ id, repeatedWaves }))}
     />
-    <SelectRow
+    <SelectValue
       label={t("ai.minimumForces")}
       options={forces}
       value={ai.minimumForces}
       missing={t("ai.firstHeroOnly")}
       onpick={(minimumForces) => editor.change((id) => setAttack({ id, minimumForces }))}
     />
-  </Rows>
-</Section>
+  </fieldset>
+</ValueSection>

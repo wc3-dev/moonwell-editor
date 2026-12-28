@@ -1,8 +1,7 @@
 <script lang="ts">
 /** The sets of items that something drops: the game drops one item of each. */
-import Plus from "@lucide/svelte/icons/plus";
 import type { DropSet } from "../../bridge/index.ts";
-import { TextButton, t } from "../../controls/index.ts";
+import { icons, TextButton, t } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
 import { randomItems } from "../types.ts";
 import Chances from "./Chances.svelte";
@@ -37,6 +36,6 @@ let { lists, sets, onset, onadd = onset }: Props = $props();
     </section>
   {/each}
   <TextButton onclick={() => onadd([...sets, { items: [{ id: "", percent: 100 }] }])}>
-    <Plus size={12} />{t("terrain.drops.add")}
+    <icons.plus size={12} />{t("terrain.drops.add")}
   </TextButton>
 </div>

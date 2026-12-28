@@ -1,9 +1,8 @@
 <script lang="ts">
 /** The type of something: a button with its name, that opens a search of the types there are. */
-import X from "@lucide/svelte/icons/x";
 import { untrack } from "svelte";
 import type { Kind } from "../../bridge/index.ts";
-import { boxLook, IconButton, t } from "../../controls/index.ts";
+import { boxLook, IconButton, icons, t } from "../../controls/index.ts";
 import {
   fullName,
   iconPath,
@@ -69,7 +68,7 @@ const said = $derived(name.startsWith(label) ? name : `${label}: ${name}`);
     {#if entry}<span class="font-mono text-mono text-faint">{value}</span>{/if}
   </button>
   {#if clears && value !== ""}
-    <IconButton name={t("terrain.takeOut")} icon={X} size={13} onclick={() => onpick("")} />
+    <IconButton name={t("terrain.takeOut")} icon={icons.x} size={13} onclick={() => onpick("")} />
   {/if}
 </span>
 {#if open && button}

@@ -3,6 +3,7 @@ import {
   type CliffPatch,
   type PathingPatch,
   type PlacedThing,
+  pathingRules,
   type RegionMark,
   type Scene,
   type SceneLights,
@@ -11,6 +12,8 @@ import {
 } from "../bridge/index.ts";
 import type { Layers } from "./layers.ts";
 import { groundAt, type Patch, patchTerrain, surfaceAt, type Terrain } from "./terrain.ts";
+
+const { cellSize, notWalkable, notFloatable } = pathingRules;
 
 /** The map's pathing (`/terrain/pathing`): a byte a cell, row by row from the bottom left, its bits `pathingRules`'. */
 export type PathingCells = { columns: number; rows: number; cells: Uint8Array };
@@ -75,6 +78,20 @@ export function heightAt(
   y: number,
 ): number {
   return (layers.water ? surfaceAt : groundAt)(terrain, x, y);
+}
+
+/** Whether ships float at a point and nothing walks, as the core has it (PlacedUnits.cs). */
+export function onlyShipsAt(
+  { terrain, pathing }: Pick<Shown, "terrain" | "pathing">,
+  x: number,
+  y: number,
+): boolean {
+  if (!pathing) return false;
+  const column = Math.floor((x - terrain.left) / cellSize);
+  const row = Math.floor((y - terrain.bottom) / cellSize);
+  if (column < 0 || column >= pathing.columns || row < 0 || row >= pathing.rows) return false;
+  const cell = pathing.cells[row * pathing.columns + column] ?? 0;
+  return (cell & (notWalkable | notFloatable)) === notWalkable;
 }
 
 export function byNumber(things: Iterable<PlacedThing>): Map<number, PlacedThing> {

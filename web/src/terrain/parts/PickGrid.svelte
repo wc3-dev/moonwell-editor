@@ -1,11 +1,10 @@
 <script lang="ts">
 /**
  * Many things to pick one of, side by side: a grid of their icons, or of what else shows them. Only the rows in view are drawn.
- * The arrow keys pick the one beside once the grid has the focus.
+ * The arrow keys pick the one beside once the grid has the focus, and Home and End the first and the last.
  */
-import Dices from "@lucide/svelte/icons/dices";
 import type { Snippet } from "svelte";
-import { LongList } from "../../controls/index.ts";
+import { icons, LongList } from "../../controls/index.ts";
 import { type Listing, Picture } from "../../lists/index.ts";
 
 type Props = {
@@ -46,9 +45,13 @@ function onkeydown(event: KeyboardEvent): void {
     ArrowRight: 1,
     ArrowUp: -columns,
     ArrowDown: columns,
+    Home: -items.length,
+    End: items.length,
   };
   const by = steps[event.key];
-  const next = by && items[at < 0 ? 0 : Math.min(Math.max(at + by, 0), items.length - 1)];
+  const next =
+    by &&
+    items[at < 0 && event.key !== "End" ? 0 : Math.min(Math.max(at + by, 0), items.length - 1)];
   if (!next) return;
   event.preventDefault();
   onpick(next.key);
@@ -86,7 +89,7 @@ function onkeydown(event: KeyboardEvent): void {
               onpick(key);
             }}
           >
-            {#if picture}{@render picture(item)}{:else if icon}<Picture path={icon} class="size-9" />{:else}<Dices size={22} />{/if}
+            {#if picture}{@render picture(item)}{:else if icon}<Picture path={icon} class="size-9" />{:else}<icons.dice size={22} />{/if}
           </button>
         {/each}
       </div>

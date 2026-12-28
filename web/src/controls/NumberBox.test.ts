@@ -59,3 +59,15 @@ describe("the arrows beside a number", () => {
     expect(sent).toEqual([]);
   });
 });
+
+it("the arrows send nothing of a number that is typed right after them", async () => {
+  await up();
+  const box = screen.getByRole("textbox", { name: "Width" });
+  await fireEvent.input(box, { target: { value: "1" } });
+  vi.advanceTimersByTime(400);
+  await press(document.body);
+  expect(sent).toEqual([]);
+  await fireEvent.input(box, { target: { value: "120" } });
+  await fireEvent.keyDown(box, { key: "Enter" });
+  expect(sent).toEqual(["120"]);
+});

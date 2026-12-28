@@ -6,6 +6,7 @@ import {
   hotkeysFile,
   remember,
   remembered,
+  rememberInList,
   settings,
   settingsProblems,
   startSettings,
@@ -33,8 +34,8 @@ beforeEach(() => {
   useFolder();
 });
 
-const changed = (file: string, text: string | null) =>
-  core.tell({ event: "settings.changed", payload: { file, text } });
+const changed = (file: string, text: string | null, unreadable = false) =>
+  core.tell({ event: "settings.changed", payload: { file, text, unreadable } });
 
 describe("the start", () => {
   test("reads the settings, the hotkeys, the themes and what the editor remembers", async () => {
@@ -84,13 +85,28 @@ describe("the start", () => {
     await startSettings();
     expect(currentTheme().id).toBe("kanagawa-dragon");
     settings.scale = 120;
-    expect(settings.scale).toBe(120);
+    remember("panel", 300);
+    expect([settings.scale, remembered("panel")]).toEqual([120, 300]);
     expect(core.names).toEqual(["settings.files"]);
   });
 });
 
 describe("a file that changes on disk", () => {
   beforeEach(startSettings);
+
+  test("and is held by another program keeps what it had, and is not written to until it is let go", () => {
+    changed("settings.json", null, true);
+    expect([settings.theme, settingsProblems()]).toEqual(["mine", [{ code: "unreadable" }]]);
+    settings.scale = 120;
+    const written = () =>
+      core.asked.filter(({ args }) => (args as { file?: string }).file === "settings.json");
+    expect(written()).toEqual([]);
+    changed("settings.json", '{"editor.confirm": false}');
+    expect([settings.confirm, settings.scale, settingsProblems()]).toEqual([false, 120, []]);
+    expect(written().map(({ args }) => (args as { text: string }).text)).toEqual([
+      '{"editor.confirm": false, "appearance.uiScale": 120}',
+    ]);
+  });
 
   test("changes the settings, the hotkeys and the themes at once", () => {
     changed("settings.json", '{"appearance.uiScale": 80, "appearance.theme": "mine"}');
@@ -123,6 +139,24 @@ describe("what the editor remembers", () => {
       command: "settings.keep",
       args: { key: "panel", value: 300 },
     });
+  });
+
+  test("goes to no state.json that the core could not read, until its text comes", async () => {
+    answer = () => answered({ ...files, state: null, unreadable: ["state.json"] });
+    await startSettings();
+    const kept = () => core.asked.filter(({ command }) => command.startsWith("settings.keep"));
+    rememberInList(["favourites", "unit"], { add: "ugol" });
+    remember("panel", 300);
+    expect(remembered("favourites")).toEqual({ unit: ["ugol"] });
+    expect(kept()).toEqual([]);
+
+    changed("state.json", '{"favourites": {"unit": ["uhpm"], "item": ["igol"]}, "panel": 200}');
+    expect(remembered("favourites")).toEqual({ unit: ["uhpm", "ugol"], item: ["igol"] });
+    expect(remembered("panel")).toBe(300);
+    expect(kept().map(({ args }) => args)).toEqual([
+      { key: "favourites", within: ["unit"], add: "ugol" },
+      { key: "panel", value: 300 },
+    ]);
   });
 
   test("is nothing when the file cannot be read", () => {

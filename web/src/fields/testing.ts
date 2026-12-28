@@ -132,19 +132,23 @@ export class FakePage implements FieldsHost {
       problems: [],
       warnings: [],
       facts: [],
+      beforeSave: async () => {},
       say: (text, { warn = false } = {}) => this.said.push({ text, warn }),
       keyOf: (command) => ({ copy: "Ctrl C", paste: "Ctrl V" })[command] ?? "",
       hasKey: () => false,
       visit: () => {},
       show: () => {},
+      shows: () => true,
       unfold: () => {},
       showObject: null,
+      showSound: null,
       usedBy: null,
       mapBeside: null,
       importer: null,
     };
     const lists = {
       of: (kind: Kind) => objects[kind] ?? null,
+      find: (kind: Kind, id: string) => objects[kind]?.find((entry) => entry.id === id),
       findIn: (_list: unknown, id: string) =>
         (Object.entries(objects) as [Kind, TreeEntry[]][])
           .flatMap(([kind, entries]) => entries.map((entry) => ({ kind, entry })))

@@ -4,8 +4,9 @@
  */
 import "@xterm/xterm/css/xterm.css";
 import { FitAddon } from "@xterm/addon-fit";
-import { type ITheme, Terminal } from "@xterm/xterm";
+import { type ILinkHandler, type ITheme, Terminal } from "@xterm/xterm";
 import { copyText } from "../controls/index.ts";
+import { widths } from "./widths.ts";
 
 /** A screen's width in characters and its height in lines. */
 export type Size = { columns: number; rows: number };
@@ -39,6 +40,27 @@ const fontSize = 12;
  */
 const windowsPty = { backend: "conpty" } as const;
 
+/** The contrast that text has at least with what is behind it, also where it is selected: VS Code's terminal has the same. */
+const leastContrast = 4.5;
+
+/**
+ * What programs print as a link (OSC 8) opens in the user's own browser, and says where it goes, as its words can say anything.
+ * xterm.js hands over the addresses of web pages alone. The app's window opens none itself (its `PageView`).
+ */
+const linksIn = (element: HTMLElement): ILinkHandler => ({
+  activate: (_, address) => void window.open(address, "_blank", "noopener"),
+  hover: (_, address) => {
+    element.title = address;
+  },
+  leave: () => element.removeAttribute("title"),
+});
+
+/**
+ * The keys as xterm.js itself tells them, by the letters of a Latin keyboard. On a Russian one, whose keys write others, those are
+ * the keys in the same places.
+ */
+const [keyC, keyV] = [67, 86];
+
 /** Opens a screen as large as its element. */
 export async function openScreen(
   element: HTMLElement,
@@ -52,7 +74,13 @@ export async function openScreen(
     cursorBlink: true,
     scrollback: 5000,
     windowsPty,
+    minimumContrastRatio: leastContrast,
+    linkHandler: linksIn(element),
+    // The widths of characters are among what xterm.js may still change.
+    allowProposedApi: true,
   });
+  terminal.unicode.register(widths);
+  terminal.unicode.activeVersion = widths.version;
   const fitting = new FitAddon();
   terminal.loadAddon(fitting);
   terminal.open(element);
@@ -62,15 +90,14 @@ export async function openScreen(
 
   terminal.attachCustomKeyEventHandler((event) => {
     if (event.type !== "keydown" || !event.ctrlKey || event.altKey) return true;
-    const key = event.key.toLowerCase();
     // Ctrl C copies what is selected, and stops what runs when nothing is, as in VS Code.
-    if (key === "c" && terminal.hasSelection()) {
+    if (event.keyCode === keyC && terminal.hasSelection()) {
       void copyText(terminal.getSelection());
       terminal.clearSelection();
       return false;
     }
     // The browser pastes, and xterm.js takes it from there. Not every shell has a key for it.
-    return key !== "v";
+    return event.keyCode !== keyV;
   });
 
   return {

@@ -27,12 +27,11 @@ const none: ReadonlySet<number> = new Set();
 const { drawn, offers, view } = untrack(() => editor);
 untrack(() => editor).followMap();
 
-const before = view.camera;
-const map = view.map;
+const goBack = view.remember();
 onDestroy(() => {
   cancelAnimationFrame(frame);
   beside.over(null);
-  if (view.map === map) view.move(before);
+  goBack();
 });
 
 let found = $state.raw<Found | null>(null);
@@ -120,7 +119,7 @@ $effect(() => {
         const away = index === 0 ? 0 : 110;
         const x = middle.x + away * Math.cos(turn);
         const y = middle.y + away * Math.sin(turn);
-        return ghostOf(type, spotAt(type, standing, [x, y]), view.groundAt(x, y));
+        return ghostOf(type, spotAt(type, standing, [x, y]), view);
       }).filter((ghost) => ghost !== null);
     }),
   );

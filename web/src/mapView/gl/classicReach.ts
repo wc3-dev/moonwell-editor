@@ -21,7 +21,10 @@ export class ClassicReaches {
     private readonly arrived: () => void,
   ) {}
 
-  /** How far the Classic model of a thing reaches at a scale of 1; null until it is known, and for none. */
+  /**
+   * How far the Classic model of a thing reaches at a scale of 1; null until it is known, and for none. Its type can make it another
+   * size in Classic: then as much more or less, as the scale that the thing has is that of the mode which shows.
+   */
   of(thing: PlacedThing): number | null {
     const key = JSON.stringify([thing.model, poseOf(thing)]);
     const reach = this.known.get(key);
@@ -29,7 +32,8 @@ export class ClassicReaches {
       this.known.set(key, null);
       this.wanted.set(key, thing);
     }
-    return reach ?? null;
+    const { own, classic } = thing.limits?.scales ?? { own: 1, classic: 1 };
+    return reach ? reach * (own > 0 ? classic / own : 1) : null;
   }
 
   /** Loads those that were asked for since the last time, all before it says that they are there. */

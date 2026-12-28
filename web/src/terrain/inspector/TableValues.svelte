@@ -1,8 +1,9 @@
 <script lang="ts">
 /** The values of an item table or a random group chosen in the contents. */
 import type { ItemTable, RandomGroup } from "../../bridge/index.ts";
-import { Rows, Section, TextButton, TextRow, t } from "../../controls/index.ts";
+import { TextButton, t } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
+import { TextValue, ValueSection } from "../../values/index.ts";
 import DropSets from "../parts/DropSets.svelte";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { firstValue } from "./firstValue.ts";
@@ -15,30 +16,31 @@ type Props = { editor: TerrainEditor; lists: ObjectLists } & (
 
 let { editor, lists, table, group }: Props = $props();
 
-const { tables } = $derived(editor);
+const { folding, tables } = $derived(editor);
 const title = $derived(table ? t("terrain.table") : t("terrain.group"));
 </script>
 
-<Section {title} class="flex flex-col gap-3">
+<ValueSection {title} {folding}>
   <div {@attach firstValue(editor)}>
-    <Rows>
-      <TextRow
-        label={t("terrain.name")}
-        value={(table ?? group)?.name ?? ""}
-        onset={(name) => (table ? tables.setTable({ name }) : tables.setGroup({ name }))}
-      />
-    </Rows>
-  </div>
-  {#if tables.refused}<p class="m-0 text-warning" role="alert">{tables.refused}</p>{/if}
-  {#if table}
-    <DropSets
-      {lists}
-      sets={table.sets}
-      onadd={tables.wait}
-      onset={(sets) => tables.setTable({ sets })}
+    <TextValue
+      label={t("terrain.name")}
+      value={(table ?? group)?.name ?? ""}
+      onset={(name) => (table ? tables.setTable({ name }) : tables.setGroup({ name }))}
     />
-  {:else if group}
-    <GroupLines {lists} {group} onset={tables.setGroup} />
+  </div>
+  {#if tables.refused}<p class="m-0 px-2 py-1 text-warning" role="alert">{tables.refused}</p>{/if}
+  {#if table}
+    <div class="px-2 pt-1.5">
+      <DropSets
+        {lists}
+        sets={table.sets}
+        onadd={tables.wait}
+        onset={(sets) => tables.setTable({ sets })}
+      />
+    </div>
   {/if}
-  <div><TextButton onclick={tables.remove}>{t("terrain.remove")}</TextButton></div>
-</Section>
+  <div class="px-2 py-1.5"><TextButton onclick={tables.remove}>{t("terrain.remove")}</TextButton></div>
+</ValueSection>
+{#if group}
+  <GroupLines {lists} {group} {folding} onset={tables.setGroup} onremove={tables.removePosition} />
+{/if}

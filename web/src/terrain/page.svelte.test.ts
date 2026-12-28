@@ -90,6 +90,42 @@ describe("the minimap", () => {
     flushSync();
     expect([minimap.width, minimap.height]).toEqual([252, 252]);
   });
+
+  it("has nothing of the map before on it when another one has nothing to draw", async () => {
+    const editor = await open();
+    const minimap = screen.getByLabelText<HTMLCanvasElement>("Minimap");
+    const drawn: string[] = [];
+    vi.spyOn(minimap, "getContext").mockReturnValue({
+      putImageData: () => drawn.push("the map"),
+      clearRect: () => drawn.push("nothing"),
+    } as never);
+    const picture = vi.spyOn(editor.view, "picture").mockResolvedValue({ width: 168 } as ImageData);
+    editor.pictures++;
+    await vi.waitFor(() => expect(drawn).toEqual(["the map"]));
+    // A map whose ground cannot be read has nothing to draw.
+    picture.mockResolvedValue(null);
+    desk.openAnother();
+    await new Promise((done) => setTimeout(done, 800));
+    expect(drawn.at(-1)).toBe("nothing");
+  });
+
+  it("moves the view by a drag that began on it, not by one that comes over it", async () => {
+    const { view } = await open();
+    const minimap = screen.getByLabelText("Minimap");
+    // jsdom has neither of the two.
+    let caught = false;
+    Object.assign(minimap, {
+      setPointerCapture: () => (caught = true),
+      hasPointerCapture: () => caught,
+    });
+    const move = vi.spyOn(view, "moveOver");
+    // The text of a number is being selected in the inspector, and the mouse goes on over the minimap.
+    await fireEvent.pointerMove(minimap, { buttons: 1, clientX: 40, clientY: 40 });
+    expect(move).not.toHaveBeenCalled();
+    await fireEvent.pointerDown(minimap, { buttons: 1, clientX: 40, clientY: 40 });
+    await fireEvent.pointerMove(minimap, { buttons: 1, clientX: 50, clientY: 40 });
+    expect(move).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("the gizmo", () => {
@@ -255,6 +291,8 @@ describe("the keys on the map", () => {
     const { chosen, tools, use } = await open();
     use("select");
     chosen.choose([1]);
+    void commandWith("F12")?.run();
+    expect(desk.shown).toEqual([["unit", "hfoo"]]);
     for (const id of ["quarterLeft", "quarterRight", "mirrorLeftRight", "mirrorUpDown"])
       void withId(id)?.run();
     await waitFor(() =>
@@ -265,8 +303,6 @@ describe("the keys on the map", () => {
         ["arrange", { numbers: [1], how: "mirrorY" }],
       ]),
     );
-    void commandWith("F12")?.run();
-    expect(desk.shown).toEqual([["unit", "hfoo"]]);
     void withId("placeMore")?.run();
     expect([tools.group, tools.placing.typeId]).toEqual(["place", "hfoo"]);
   });
@@ -571,4 +607,61 @@ describe("the inspector", () => {
     await waitFor(() => expect(name().ariaInvalid).toBe("true"));
     expect([name().value, desk.said]).toEqual(["Intro", ["It is taken."]]);
   });
+});
+
+describe("a double click on the map", () => {
+  /** Clicks twice with the mouse at a point. */
+  const clickTwice = async (x: number, y: number) => {
+    desk.move(x, y);
+    await new Promise(requestAnimationFrame);
+    desk.press(x, y);
+    desk.release(x, y);
+    await fireEvent.dblClick(map());
+  };
+  const inName = () =>
+    waitFor(() =>
+      expect(document.activeElement).toBe(inspector().getByRole("textbox", { name: "Name" })),
+    );
+
+  it.each(["select", "regions"] as const)(
+    "goes to the values of a region from the outer side of its border too, with %s",
+    async (group) => {
+      const region = regionMark({ left: 256, bottom: 256, right: 768, top: 768 });
+      const editor = await open({ regions: [region] });
+      editor.use(group);
+      editor.chosen.mark = { kind: "region", number: 1 };
+      // 8 outside its left edge a click still takes its border.
+      await clickTwice(248, 512);
+      expect(editor.chosen.region?.number).toBe(1);
+      await inName();
+    },
+  );
+
+  it("goes to those of a camera from as far away as a click takes it", async () => {
+    const editor = await open({ regions: [], cameras: [cameraMark()] });
+    editor.view.unitsPerPixel = () => 20;
+    editor.use("cameras");
+    await clickTwice(200, 0);
+    expect(editor.chosen.camera?.number).toBe(1);
+    await inName();
+  });
+
+  it("does nothing beside what is chosen", async () => {
+    const editor = await open({ regions: [regionMark()] });
+    editor.use("select");
+    editor.chosen.mark = { kind: "region", number: 1 };
+    await clickTwice(-600, -600);
+    expect(editor.asksValues).toBe(false);
+  });
+});
+
+it("says nothing of the size and the tileset of a map without terrain", async () => {
+  desk = await openTerrain({ scene: { columns: 0, rows: 0, tilesetName: "" } });
+  const { facts, page } = terrain(desk.shell, desk.lists);
+  const { editor } = page.stage.props as { editor: typeof desk.editor };
+  const stop = $effect.root(() => editor.follow());
+  await vi.waitFor(() => expect(editor.drawn.scene).toBeTruthy());
+  const all = facts?.();
+  stop();
+  expect(all).toEqual([]);
 });

@@ -6,6 +6,7 @@ import type { ObjectUser, ObjectView } from "../bridge/index.ts";
 import { fieldOf, unitOf } from "../fields/testing.ts";
 import { entryOf } from "../lists/testing.ts";
 import { useFolder } from "../settings/testing.ts";
+import { Folding } from "../values/index.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
 import ObjectSections from "./ObjectSections.svelte";
 
@@ -23,7 +24,7 @@ vi.mock("../mapView/index.ts", () => ({
 
 const open = vi.fn();
 let users: { found: ObjectUser[] | null; problem: string };
-let sections = $state<ObjectEditor["sections"]>();
+let sections: Folding;
 const editor = () =>
   ({
     open,
@@ -54,7 +55,7 @@ beforeEach(() => {
   shown.length = 0;
   open.mockClear();
   users = { found: null, problem: "" };
-  sections = { model: true, tooltip: true, uses: false, users: false };
+  sections = new Folding(["uses", "users"]);
   // The page lays nothing out here, so the panel is given a width.
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(280);
 });

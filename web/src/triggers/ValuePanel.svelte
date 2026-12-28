@@ -3,9 +3,8 @@
  * What is under the box of an open value: what the value is of, a control that suits it, such as the players' colours or a direction
  * to turn, and the list of everything it can be.
  */
-import Crosshair from "@lucide/svelte/icons/crosshair";
 import type { GivenValue, ParameterChoices } from "../bridge/index.ts";
-import { t } from "../controls/index.ts";
+import { icons, t } from "../controls/index.ts";
 import { ListingLine } from "../lists/index.ts";
 import type { OpenInTrigger, TriggerEditor } from "./editor.svelte.ts";
 import { groupNames, type Offer, type Offers } from "./offers.ts";
@@ -84,7 +83,7 @@ const restOf = (offer: Offer, next: Offer | undefined): number =>
     </span>
     {#if canPoint}
       <span class="ml-auto flex shrink-0 items-center gap-1">
-        <Crosshair size={12} />
+        <icons.pointer size={12} />
         {t("triggers.value.orMap")}
       </span>
     {/if}

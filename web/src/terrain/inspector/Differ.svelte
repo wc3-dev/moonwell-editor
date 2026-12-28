@@ -7,4 +7,4 @@ import type { ChosenValues } from "./chosenValues.svelte.ts";
 let { values, of }: { values: ChosenValues; of: ThingValue } = $props();
 </script>
 
-{#if values.differs(of)}<p class="m-0 mb-1 text-faint">{t("terrain.prop.differ")}</p>{/if}
+{#if values.differs(of)}<p class="m-0 px-2 py-1 text-faint">{t("terrain.prop.differ")}</p>{/if}

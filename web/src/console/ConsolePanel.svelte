@@ -3,12 +3,9 @@
  * The console, which has the shelf's place while it is open: a tab with what is wrong with the map, one with what came of playing
  * it once it was played, one for each shell (mdlsvensson, 2026-11-01), a button for a new one and a list of the shells on the computer.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import Plus from "@lucide/svelte/icons/plus";
-import X from "@lucide/svelte/icons/x";
 import { Tabs } from "bits-ui";
 import { untrack } from "svelte";
-import { IconButton, Menu, type MenuItem, t } from "../controls/index.ts";
+import { IconButton, icons, Menu, type MenuItem, t } from "../controls/index.ts";
 import TerminalScreen from "./TerminalScreen.svelte";
 import type { Tab, Terminals } from "./terminals.svelte.ts";
 
@@ -51,12 +48,13 @@ function onkeydown(event: KeyboardEvent, tab: Tab): void {
 
 /** The arrow keys go to a tab and leave the focus on it. */
 function goTo(key: string): void {
-  terminals.shown =
-    terminals.tabs.find((tab) => tab.key === key) ?? (key === "game" ? "game" : "problems");
+  const shell = terminals.tabs.find((tab) => tab.key === key);
+  terminals.goTo(shell ?? (key === "game" ? "game" : "problems"));
 }
 
+/** Those of the shells get narrower when there are many, and cut their names off. */
 const look = (shows: boolean) =>
-  `flex min-w-0 cursor-default items-center gap-1 px-2 py-0.5 ${shows ? "bg-panel text-normal" : "text-muted hover:text-normal"}`;
+  `flex cursor-default items-center gap-1 px-2 py-0.5 ${shows ? "bg-panel text-normal" : "text-muted hover:text-normal"}`;
 </script>
 
 <section
@@ -72,14 +70,14 @@ const look = (shows: boolean) =>
       <Tabs.List class="flex gap-0.5" aria-label={t("console.label")}>
         <Tabs.Trigger
           value="problems"
-          class="{look(terminals.shown === 'problems')} {terminals.warnings.length > 0 ? 'text-warning' : ''}"
+          class="shrink-0 {look(terminals.shown === 'problems')} {terminals.warnings.length > 0 ? 'text-warning' : ''}"
         >
           {count > 0 ? t("console.problemsCount", { count }) : t("console.problems")}
         </Tabs.Trigger>
         {#if play.lines.length > 0}
           <Tabs.Trigger
             value="game"
-            class="{look(terminals.shown === 'game')} {play.lines.at(-1)?.warn ? 'text-warning' : ''}"
+            class="shrink-0 {look(terminals.shown === 'game')} {play.lines.at(-1)?.warn ? 'text-warning' : ''}"
           >
             {t("play.tab")}
           </Tabs.Trigger>
@@ -92,7 +90,7 @@ const look = (shows: boolean) =>
             onkeydown={(event) => onkeydown(event, tab)}
           >
             {#snippet child({ props })}
-              <div {...props} class={look(tab === terminals.shown)}>
+              <div {...props} class="min-w-0 {look(tab === terminals.shown)}">
                 <span class="truncate">{name}</span>
                 <!-- For the mouse. A tab has only its name for a screen reader, and closes with Delete. -->
                 <button
@@ -106,7 +104,7 @@ const look = (shows: boolean) =>
                     terminals.close(tab);
                   }}
                 >
-                  <X size={12} />
+                  <icons.x size={12} />
                 </button>
               </div>
             {/snippet}
@@ -114,18 +112,18 @@ const look = (shows: boolean) =>
         {/each}
       </Tabs.List>
     </Tabs.Root>
-    <IconButton {...small} name={t("terminal.new")} icon={Plus} onclick={() => terminals.add()} />
+    <IconButton {...small} name={t("terminal.new")} icon={icons.plus} onclick={() => terminals.add()} />
     <IconButton
       {...small}
       name={t("terminal.pickShell")}
-      icon={ChevronDown}
+      icon={icons.chevronDown}
       onclick={(event) => {
         if (menu) menu = null;
         else void listShells(event.currentTarget);
       }}
     />
     <div class="flex-1"></div>
-    <IconButton {...small} name={t("console.hide")} icon={X} onclick={terminals.toggleOpen} />
+    <IconButton {...small} name={t("console.hide")} icon={icons.x} onclick={terminals.toggleOpen} />
   </div>
   <div class="relative m-1 min-h-0 flex-1">
     {#if terminals.shown === "problems"}

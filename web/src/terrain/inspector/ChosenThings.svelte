@@ -1,13 +1,15 @@
 <script lang="ts">
 /** The placed things chosen on the map: which, what is done with all of them at once, and their values. */
-import Boxes from "@lucide/svelte/icons/boxes";
-import Copy from "@lucide/svelte/icons/copy";
-import Locate from "@lucide/svelte/icons/locate";
-import Scissors from "@lucide/svelte/icons/scissors";
-import Similar from "@lucide/svelte/icons/square-dashed-mouse-pointer";
-import Stamp from "@lucide/svelte/icons/stamp";
-import Trash from "@lucide/svelte/icons/trash";
-import { IconButton, Section, type Shell, type Tool, Toolbar, t } from "../../controls/index.ts";
+import {
+  editorIcons,
+  IconButton,
+  icons,
+  Section,
+  type Shell,
+  type Tool,
+  Toolbar,
+  t,
+} from "../../controls/index.ts";
 import { iconPath, type ObjectLists, Picture } from "../../lists/index.ts";
 import { arrangementLooks, choicesOf } from "../looks.ts";
 import { objectOf } from "../menu.ts";
@@ -41,22 +43,27 @@ const tools = $derived<Tool[]>([
     run: () => actions.arrange(of),
   })),
   "line",
-  { name: t("menu.cut"), icon: Scissors, run: actions.cut },
-  { name: t("menu.copy"), icon: Copy, run: actions.copy },
+  { name: t("menu.cut"), icon: icons.cut, run: actions.cut },
+  { name: t("menu.copy"), icon: icons.copy, run: actions.copy },
   "line",
-  { name: t("terrain.lookAt"), icon: Locate, run: editor.look },
+  { name: t("terrain.lookAt"), icon: icons.target, run: editor.look },
   ...(type
     ? [
-        { name: t("terrain.chooseLike"), icon: Similar, run: () => actions.chooseLike(type) },
-        { name: t("terrain.placeMore"), icon: Stamp, run: () => actions.placeMore(type) },
+        {
+          name: t("terrain.chooseLike"),
+          icon: icons.chooseLike,
+          run: () => actions.chooseLike(type),
+        },
+        { name: t("terrain.placeMore"), icon: icons.stamp, run: () => actions.placeMore(type) },
       ]
     : []),
-  { name: t("terrain.remove"), icon: Trash, run: actions.remove },
+  { name: t("terrain.remove"), icon: icons.trash, run: actions.remove },
 ]);
 </script>
 
 {#if first}
   <Section title={t("terrain.chosen")} heading={false}>
+    <div class="border-b border-line-faint px-2 py-1.5">
     {#if things.length > 1}
       <h2 class="m-0 mb-1 text-[length:inherit] font-normal text-normal">
         {t("terrain.chosenMany", { count: things.length })}
@@ -70,15 +77,16 @@ const tools = $derived<Tool[]>([
         {#if kind && shell.showObject}
           <IconButton
             name={t("terrain.showObject")}
-            icon={Boxes}
+            icon={editorIcons.objects}
             size={14}
             onclick={() => shell.showObject?.(kind, type.typeId)}
           />
         {/if}
       </div>
     {/if}
-    <Toolbar label={t("terrain.actions")} {tools} class="mb-2 flex-wrap" />
+    <Toolbar label={t("terrain.actions")} {tools} class="flex-wrap" />
+    </div>
     <!-- What is typed or half made is of these things, and goes with them. -->
-    {#key numbers.join()}<ThingsValues {editor} {lists} />{/key}
+    {#key numbers.join()}<ThingsValues {editor} {lists} onopen={shell.showObject} />{/key}
   </Section>
 {/if}

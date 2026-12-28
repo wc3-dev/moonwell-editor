@@ -20,6 +20,7 @@ export function console(shell: Shell): Console {
         name: t("command.terminal"),
         keys: ["Ctrl+`", "Ctrl+Ö"],
         menu: "view.8",
+        once: true,
         run: terminals.toggle,
       },
       {
@@ -27,6 +28,7 @@ export function console(shell: Shell): Console {
         name: t("command.console"),
         keys: [],
         menu: "view.8",
+        once: true,
         run: terminals.toggleOpen,
       },
       // The top bar has a button for it, and the menus have none (mdlsvensson, 2026-12-26).

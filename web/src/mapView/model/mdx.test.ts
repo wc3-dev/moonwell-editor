@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMDX } from "war3-model";
+import { lookOfGeoset } from "./looks.ts";
 import { BoneSets, readModel, sequenceFor, sequenceNamed, skinOf } from "./mdx.ts";
 
 /** An MDX file from the chunks given, each as its tag and its data bytes. */
@@ -23,17 +24,28 @@ function le(...values: (number | string)[]): number[] {
   );
 }
 
+const zeros = (count: number): number[] => new Array(count).fill(0);
+
 /**
  * A version 1000 geoset of two vertices with a skin chunk whose numbers are `width` bytes each, as the game's files
- * (2) or older Reforged files (1) write it, and tangents unless `tangents` is false; a Classic one without `skin`.
+ * (2) or older Reforged files (1) write it, and tangents unless `tangents` is false; a Classic one without `skin`, whose groups
+ * of bones are `groups`.
  */
-function geoset(skin: number[] | undefined, width: 1 | 2, tangents = true): number[] {
+function geoset(
+  skin: number[] | undefined,
+  width: 1 | 2,
+  tangents = true,
+  groups: number[][] = [],
+): number[] {
+  const bones = groups.flat();
   const data = [
     ...le("VRTX", 2),
     ...new Array(24).fill(0),
     ...le("NRMS", 2),
     ...new Array(24).fill(0),
-    ...le("PTYP", 1, 4, "PCNT", 1, 3, "PVTX", 0, "GNDX", 0, "MTGC", 0, "MATS", 0),
+    ...le("PTYP", 1, 4, "PCNT", 1, 3, "PVTX", 0, "GNDX", 0),
+    ...le("MTGC", groups.length, ...groups.map(({ length }) => length)),
+    ...le("MATS", bones.length, ...bones),
     ...le(0, 0, 0, 0), // material, selection group, flags, level of detail
     ...new Array(80).fill(0), // name
     ...new Array(28).fill(0), // extent
@@ -97,7 +109,7 @@ describe("war3-model", () => {
 describe("readModel", () => {
   it("reads a model whose cameras war3-model cannot", () => {
     const camera = [...le("Portrait"), ...new Array(72).fill(0), ...new Array(36).fill(0)];
-    const unknown = [...camera, ...le("IDUF", 1)];
+    const unknown = [...camera, ...le("ABCD", 1)];
     const chunks: [string, number[]][] = [
       ["VERS", le(1800)],
       ["CAMS", [...le(4 + unknown.length), ...unknown]],
@@ -116,8 +128,112 @@ describe("readModel", () => {
     expect(readModel(memory.subarray(16, 16 + file.length)).Geosets).toHaveLength(1);
   });
 
+  it("comes to an end with a chunk of any size, and keeps what comes before it", () => {
+    const good = mdx(["VERS", le(1000)], ["GEOS", geoset(undefined, 1)]);
+    // -8 led back to the chunk itself, and the others to what is before it.
+    for (const size of [-8, -(good.length - 4), -4, 100, 2147483647]) {
+      const bad = new Uint8Array([...good, ...le("INFO", size)]);
+      expect(readModel(bad).Geosets).toHaveLength(1);
+    }
+  });
+
+  it("reads a model with chunks that the view has no use for, or that its version does not have", () => {
+    // A ribbon: its node, twelve numbers, and one key of its colour.
+    const ribbon = [...le(96), ...zeros(80), ...le(0, -1, 0x4000), ...zeros(52)];
+    const keyed = [...ribbon, ...le("KRCO", 1, 0, -1, 0, 0, 0, 0)];
+    const whole = (more: [string, number[]]) =>
+      readModel(mdx(["VERS", le(800)], more, ["GLBS", le(500)]));
+    for (const more of [
+      ["RIBB", [...le(keyed.length + 4), ...keyed]],
+      ["BPOS", le(0)],
+      ["FAFX", zeros(340)],
+      ["CORN", le(4)],
+    ] as [string, number[]][]) {
+      expect(whole(more).GlobalSequences).toEqual([500]);
+    }
+    // Other nodes may hang on a ribbon.
+    for (const each of [ribbon, keyed]) {
+      const [trail] = whole(["RIBB", [...le(each.length + 4), ...each]]).Nodes;
+      expect(trail?.Flags).toBe(0x4000);
+    }
+  });
+
+  it("keeps the groups of bones after one that has none", () => {
+    const groups = [[], [7], [], [8, 9], []];
+    const file = mdx(["VERS", le(1000)], ["GEOS", geoset(undefined, 1, true, groups)]);
+    expect(readModel(file).Geosets[0]?.Groups).toEqual(groups);
+  });
+
+  it("reads a layer with a track that its version does not have", () => {
+    const glow = le("KMTE", 1, 0, -1, 0, 0);
+    const layer = [...le(28 + glow.length, 0, 0, 0, -1, 0, 0x3f800000), ...glow];
+    const material = [...le(0, 0, "LAYS", 1), ...layer];
+    const file = mdx(["VERS", le(800)], ["MTLS", [...le(material.length + 4), ...material]]);
+    expect(readModel(file).Materials[0]?.Layers).toHaveLength(1);
+  });
+
   it("throws for what is no model", () => {
     expect(() => readModel(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow();
+  });
+});
+
+describe("readModel of MDL text", () => {
+  const read = (text: string) => readModel(new TextEncoder().encode(text));
+  const version = (number: number) => `Version {\n\tFormatVersion ${number},\n}\n`;
+  const sequences = 'Sequences 1 {\n\tAnim "Stand // 1" {\n\t\tInterval { 0, 1000 },\n\t}\n}\n';
+
+  it("keeps all of it, whatever empty lines and comments it has", () => {
+    const text = version(800) + sequences;
+    for (const start of ["", "\n", "// Made by a tool\n\n", '\r\n//\r\n// "\r\n']) {
+      expect(read(start + text).Sequences.map(({ Name }) => Name)).toEqual(["Stand // 1"]);
+    }
+    expect(read(text.replaceAll("\n", " // a note }\n")).Sequences).toHaveLength(1);
+  });
+
+  it("reads the comments World Editor writes behind the matrices of a BindPose", () => {
+    const matrix = "{ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }, // 0";
+    const pose = `BindPose {\n\tMatrices 1 {\n\t\t${matrix}\n\t}\n}\n`;
+    expect(read(version(1800) + pose + sequences).Sequences).toHaveLength(1);
+  });
+
+  it("reads a particle emitter of other models before another node", () => {
+    const { Nodes } = read(
+      [
+        version(800),
+        'ParticleEmitter "Sparks" { ObjectId 0, EmitterUsesMDL, static EmissionRate 1, Particle { static LifeSpan 1, Path "x.mdl", } }',
+        'EventObject "SNDx" { ObjectId 1, EventTrack 1 { 10, } }',
+        "PivotPoints 2 { { 1, 2, 3 }, { 4, 5, 6 }, }",
+      ].join("\n"),
+    );
+    expect(Nodes.map((node) => Array.from(node?.PivotPoint ?? []))).toEqual([
+      [1, 2, 3],
+      [4, 5, 6],
+    ]);
+  });
+
+  it("reads what a node does not take from its parent, one thing or more", () => {
+    const flags = (words: string, kind = "Bone") =>
+      read(`${version(800)}${kind} "Root" { ObjectId 0, DontInherit { ${words} }, }\n`).Nodes[0]
+        ?.Flags;
+    expect(flags("Rotation")).toBe(256 | 2);
+    expect(flags("Rotation, Scaling")).toBe(256 | 2 | 4);
+    expect((flags("Translation, Rotation, Scaling", "ParticleEmitter2") ?? 0) & 7).toBe(7);
+  });
+
+  it("has the colours of its geosets as an MDX file does", () => {
+    const colorOf = (color: string) => {
+      const model = read(`${version(800)}GeosetAnim { static Alpha 1, ${color} GeosetId 0, }\n`);
+      return lookOfGeoset(model, 0).at({
+        ...{ from: 0, to: 1, at: 0 },
+        held: false,
+        globals: [],
+        time: 0,
+      });
+    };
+    // Blue comes first.
+    expect(colorOf("static Color { 0, 0.5, 1 },")).toEqual([1, 0.5, 0, 1]);
+    expect(colorOf("Color 1 { Linear, 0: { 0, 0.5, 1 }, }")).toEqual([1, 0.5, 0, 1]);
+    expect(colorOf("")).toEqual([1, 1, 1, 1]);
   });
 });
 

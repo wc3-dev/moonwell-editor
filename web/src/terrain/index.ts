@@ -47,7 +47,8 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
 /** What there is to say of the ground of the map that is drawn. */
 function factsOf({ drawn }: TerrainEditor): Fact[] {
   const { scene } = drawn;
-  if (!scene) return [];
+  // A map without a terrain file has no corners.
+  if (!scene || scene.columns === 0) return [];
   const { columns, rows } = scene;
   return [
     {

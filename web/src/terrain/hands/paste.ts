@@ -8,8 +8,17 @@ import {
 import { type Corners, sidesOf } from "../choosing.ts";
 import { rectangle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
+import { cellsOf, isOn, snapped, stoodAt } from "../limits.ts";
 import { marked } from "../room.ts";
-import { type Drag, type Hand, type Held, mostGhosts, type Point, type Press } from "./hand.ts";
+import {
+  type Drag,
+  type Hand,
+  type Held,
+  mostGhosts,
+  type Point,
+  type Press,
+  type Spot,
+} from "./hand.ts";
 
 const messages = part("terrain");
 
@@ -36,8 +45,9 @@ export class PasteHand implements Hand {
   /** What is pasted, and where its middle goes; null when it does not show. */
   get #placed(): { clip: ClipView; at: Point } | null {
     const { clip, drawn, mouse } = this.#kit;
-    if (!clip.pasted || !mouse.ground || !drawn.scene) return null;
-    return { clip: clip.pasted, at: middleOf(clip.pasted, mouse.ground, drawn.scene) };
+    const at = clip.pasted && pointFor(clip.pasted, mouse);
+    if (!clip.pasted || !at || !drawn.scene) return null;
+    return { clip: clip.pasted, at: middleOf(clip.pasted, at, drawn.scene) };
   }
 
   get ghosts(): PlacedThing[] {
@@ -45,12 +55,13 @@ export class PasteHand implements Hand {
     const placed = this.#placed;
     if (!placed || !tools.parts.things) return [];
     const [left, bottom] = placed.at;
-    const ghosts = placed.clip.things.slice(0, mostGhosts).map((thing) => {
-      const [x, y] = [left + thing.x, bottom + thing.y];
-      return { ...thing, x, y, z: view.groundAt(x, y) + thing.z };
+    const { edges } = view;
+    // The core leaves out what would be off the map, and what has no room.
+    const ghosts = placed.clip.things.flatMap((thing) => {
+      const [x, y] = snapped([left + thing.x, bottom + thing.y], cellsOf(thing));
+      return edges && !isOn(edges, { x, y }) ? [] : [stoodAt(view, thing, [x, y], thing.z)];
     });
-    // The core leaves out those that have no room.
-    return marked(tools.overlap ? null : room, ghosts);
+    return marked(tools.overlap ? null : room, ghosts.slice(0, mostGhosts));
   }
 
   get outlines() {
@@ -60,23 +71,31 @@ export class PasteHand implements Hand {
     return [rectangle(sidesOf(placed.at, columns, rows))];
   }
 
-  press({ ground, shiftKey }: Press): Drag | null {
-    if (ground) void this.#paste(ground, shiftKey);
+  press(at: Press): Drag | null {
+    const { pasted } = this.#kit.clip;
+    const point = pasted && pointFor(pasted, at);
+    if (point) void this.#paste(pasted, point, at.shiftKey);
     return null;
   }
 
-  async #paste([x, y]: Point, goesOn: boolean): Promise<void> {
-    const { chosen, clip, send, tools } = this.#kit;
+  async #paste({ things }: ClipView, [x, y]: Point, goesOn: boolean): Promise<void> {
+    const { chosen, clip, inTurn, send, showKinds, tools } = this.#kit;
+    const { overlaps, parts } = tools;
     if (!goesOn) clip.stop();
-    const numbers = await send(() =>
-      messages.paste({ x, y, parts: tools.parts, ...tools.overlaps }),
-    );
-    if (!numbers || numbers.length === 0) return;
-    chosen.choose(numbers);
-    // They are what a copy or a cut takes now, and not a piece of the ground that was chosen before.
-    chosen.area = null;
+    await inTurn(async (held) => {
+      const numbers = await send(() => messages.paste({ x, y, parts, ...overlaps }));
+      if (!numbers || numbers.length === 0) return;
+      showKinds(things.map(({ kind }) => kind));
+      held.become(numbers);
+      // They are what a copy or a cut takes now, and not a piece of the ground that was chosen before.
+      chosen.area = null;
+    });
   }
 }
+
+/** Where the mouse has a copy: one with ground goes by its outline, which lies on the water, and things alone stand on the ground. */
+const pointFor = ({ columns }: ClipView, { ground, surface }: Spot): Point | null =>
+  columns > 0 ? surface : ground;
 
 /** Where the middle of a copy goes for the mouse at a point, as the core has it: with ground, the nearest that fits the corners. */
 export function middleOf({ columns, rows }: ClipView, [x, y]: Point, map: Corners): Point {

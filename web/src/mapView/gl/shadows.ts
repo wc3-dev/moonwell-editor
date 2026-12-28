@@ -1,14 +1,30 @@
 /**
  * The sun's shadows in HD and Definitive Edition (World Editor draws them at noon, seen 2026-10-29): how far the
- * ground, cliffs and models are from the sun, drawn into a depth texture around the camera's target before each
+ * ground, cliffs and models are from the sun, drawn into a depth texture around what the camera looks at before each
  * frame; a surface the sun cannot see from there loses the sun's light (see `litGlsl`). Classic draws none this way.
  */
 import { mat4, vec3 } from "gl-matrix";
+import type { View } from "../camera.ts";
 import { smooth } from "./sampling.ts";
 
-/** How far either side of the camera's target the shadows reach: more the further the camera is. */
-export function shadowReach(distance: number): number {
-  return Math.min(Math.max(distance * 1.6, 800), 7000);
+/** How far the shadows reach at least; at most for a camera near the ground, where they would be too coarse else; and at most. */
+const reaches = { least: 800, near: 7000, most: 24_000 };
+
+/** How far either side of its middle the shadows reach: more the further the camera is, to all of the largest map from high over it. */
+export function shadowReach({ distance, pitch }: Pick<View, "distance" | "pitch">): number {
+  const height = distance * Math.sin(Math.max(pitch, 0));
+  const { least, near, most } = reaches;
+  return Math.max(least, Math.min(distance * 1.6, near), Math.min(height * 1.6, most));
+}
+
+/**
+ * The middle of the ground that has shadows: what the camera looks at, or where that is far ahead, as it is from low over the
+ * ground, a point before it that is near enough for what stands by the camera to have its shadow too.
+ */
+export function shadowMiddle(view: View): [x: number, y: number, z: number] {
+  const { x, y, z, distance, yaw, pitch } = view;
+  const back = Math.max(distance * Math.cos(pitch) - shadowReach(view) * 0.9, 0);
+  return [x - Math.sin(yaw) * back, y - Math.cos(yaw) * back, z];
 }
 
 /** How far above the target the sun's view starts, so tall models and cliffs nearer the sun still cast. */

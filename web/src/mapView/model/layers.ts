@@ -1,8 +1,8 @@
 /**
  * The layers of a model's materials as the view draws them. A Classic material is textures laid over each other, each with
  * how it blends; an HD one is a single layer of the HD shader with several maps, which the game's files name in the layer
- * (version 1100) or in six layers of one texture each (version 1000: the normal map second, the ORM third, the emissive
- * map fourth).
+ * (version 1100) or in six layers of one texture each, under a material that names the shader (version 1000: the normal map
+ * second, the ORM third, the emissive map fourth).
  */
 
 /** How a layer goes over what is drawn already: war3-model's FilterMode. */
@@ -126,10 +126,11 @@ function rimOf(layer: ParsedLayer): HdMaps["rim"] {
   };
 }
 
-/** A material's layers, in the order they are drawn, those without a texture left out. */
+/** A material's layers, in the order they are drawn, those without a texture left out; `shader` is the one it names, if any. */
 export function layersOf(
   layers: readonly ParsedLayer[],
   textures: readonly ParsedTexture[],
+  shader = "",
 ): ModelLayer[] {
   const file = (index: unknown) => {
     const texture = textureAt(textures, index);
@@ -155,7 +156,7 @@ export function layersOf(
     ];
   };
   const [first] = layers;
-  if (first && first.ShaderTypeId !== 1 && layers.length === 6) {
+  if (first && first.ShaderTypeId !== 1 && layers.length === 6 && /^shader_hd/i.test(shader)) {
     const map = (layer: number) => file(layers[layer]?.TextureID);
     return read(first, {
       normal: map(1),

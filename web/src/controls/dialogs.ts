@@ -1,21 +1,50 @@
 /** How many dialogs are open. While one is, it has the keys and none of the editor's commands runs. */
 let open = 0;
 
+/** The menus that are open, and the other panels that would lie over a dialog, by how each closes. */
+const menus = new Set<() => void>();
+const panels = new Set<() => void>();
+
 /** Whether no key was pressed since a dialog or a menu opened or closed: one that is held may be what did it. */
 let spent = false;
 
-/** For a dialog: it opens. Returns the function to call when it closes. */
+/** For a dialog: it opens, and what would lie over it closes. Returns the function to call when it closes. */
 export function dialogOpens(): () => void {
   open++;
-  const closes = menuOpens();
+  closeMenus();
+  for (const close of [...panels]) close();
+  const closes = pressOpens();
   return () => {
     open--;
     closes();
   };
 }
 
-/** For a menu: it opens. Returns the function to call when it closes. */
-export function menuOpens(): () => void {
+/** For a menu, with how it closes: it opens. Returns the function to call when it closes. */
+export function menuOpens(close: () => void): () => void {
+  menus.add(close);
+  const closes = pressOpens();
+  return () => {
+    menus.delete(close);
+    closes();
+  };
+}
+
+/** For a panel that would lie over a dialog, with how it closes: it opens. Returns the function to call when it closes. */
+export function panelOpens(close: () => void): () => void {
+  panels.add(close);
+  return () => {
+    panels.delete(close);
+  };
+}
+
+/** Closes the menus that are open, as something else comes. */
+export function closeMenus(): void {
+  for (const close of [...menus]) close();
+}
+
+/** For what the press of a key can open: it opens. Returns the function to call when it closes. */
+export function pressOpens(): () => void {
   const spend = () => {
     spent = true;
     window.addEventListener("keydown", onHeld, true);

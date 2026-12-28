@@ -1,5 +1,11 @@
 import { SvelteMap } from "svelte/reactivity";
-import { part, readGameFile, readings, type ThingKind } from "../bridge/index.ts";
+import {
+  type GraphicsMode,
+  part,
+  readGameFile,
+  readings,
+  type ThingKind,
+} from "../bridge/index.ts";
 import type { Shell } from "../controls/index.ts";
 import { colorBehind, ModelPictures } from "../mapView/index.ts";
 import { currentTheme, settings } from "../settings/index.ts";
@@ -9,13 +15,23 @@ const messages = part("terrain");
 /** How wide and high a picture is, in the page's pixels. */
 const size = 56;
 
-/** One to draw, and how many of the page wait for it. */
-type Wanted = { kind: ThingKind; typeId: string; behind: Element; by: number };
+const scaleNow = (): number => window.devicePixelRatio || 1;
+
+/** One to draw, as it is to be, and how many of the page wait for it. */
+type Wanted = {
+  kind: ThingKind;
+  typeId: string;
+  mode: GraphicsMode;
+  background: ReturnType<typeof colorBehind>;
+  /** How many of the screen's pixels it is wide and high. */
+  pixels: number;
+  by: number;
+};
 
 /**
  * The pictures of the types of doodads and destructables, which have no icons in the game's data. One is drawn once something
- * shows it, and is kept as long as it is right: until another map opens, an object changes, or the
- * user takes another graphics mode or theme.
+ * shows it, and is kept as long as it is right: until another map opens, a file or an object changes, the user takes another
+ * graphics mode, or the colour behind it or the screen's scale is another.
  */
 export class TypePictures {
   readonly #shell: Pick<Shell, "map">;
@@ -24,34 +40,44 @@ export class TypePictures {
   /** Pictures by what is on them, as many types share a model. */
   readonly #models = new Map<string, Promise<string | null>>();
   #pictures: ModelPictures | null = null;
+  #scale = $state(scaleNow());
   #busy = false;
 
   constructor(shell: Pick<Shell, "map">) {
     this.#shell = shell;
   }
 
-  /** What the pictures are right for. */
-  readonly #state: string = $derived.by(() => {
+  /** What the pictures are right for: once it is another, what shows one has to want it again. */
+  readonly rightFor: string = $derived.by(() => {
     const { map } = this.#shell;
     const objects = map?.state.parts.objects?.version ?? 0;
-    return [map?.info.path, readings(), objects, settings.graphicsMode, currentTheme().name].join(
-      "|",
-    );
+    const field = currentTheme().colors["background.field"];
+    return [map?.id, readings(), objects, settings.graphicsMode, field, this.#scale].join("|");
   });
 
-  #key = (kind: ThingKind, typeId: string) => `${this.#state}|${kind}|${typeId}`;
+  /** Is told when the screen that they show on may have another scale. */
+  readonly rescale = (): void => {
+    this.#scale = scaleNow();
+  };
+
+  #key = (kind: ThingKind, typeId: string) => `${this.rightFor}|${kind}|${typeId}`;
 
   /** The address of a type's picture; null for one that cannot be drawn, undefined until it is. */
   get(kind: ThingKind, typeId: string): string | null | undefined {
     return this.#drawn.get(this.#key(kind, typeId));
   }
 
-  /** Has a type's picture drawn, on the colour of an element, unless the function it gives is called before its turn. */
+  /**
+   * Has a type's picture drawn as is right now, on the colour that an element of the page has, unless the function it gives is called
+   * before its turn.
+   */
   want(kind: ThingKind, typeId: string, behind: Element): () => void {
     const key = this.#key(kind, typeId);
     if (this.#drawn.has(key)) return () => {};
     const by = (this.#wanted.get(key)?.by ?? 0) + 1;
-    this.#wanted.set(key, { kind, typeId, behind, by });
+    const mode = settings.graphicsMode;
+    const pixels = Math.round(size * this.#scale);
+    this.#wanted.set(key, { kind, typeId, mode, background: colorBehind(behind), pixels, by });
     void this.#draw();
     return () => {
       const wanted = this.#wanted.get(key);
@@ -77,20 +103,19 @@ export class TypePictures {
 
   #next = (): [string, Wanted] | undefined => this.#wanted.entries().next().value;
 
-  async #pictureOf({ kind, typeId, behind }: Wanted): Promise<string | null> {
-    const mode = settings.graphicsMode;
+  async #pictureOf(wanted: Wanted): Promise<string | null> {
+    const { kind, typeId, mode, background, pixels } = wanted;
     const { samples } = await messages.placeType({ mode, kind, typeId, owner: 0 });
     const [sample] = samples;
     if (!sample?.model) return null;
     const shown = { path: sample.model, texture: sample.texture, mode };
-    const background = colorBehind(behind);
-    const key = [readings(), ...Object.values(shown), ...background].join("|");
+    const key = [readings(), ...Object.values(shown), ...background, pixels].join("|");
     const known = this.#models.get(key);
     if (known) return known;
-    this.#pictures ??= new ModelPictures((path, mode, use, how) =>
-      readGameFile(path, { mode, tileset: null }, use, how),
+    this.#pictures ??= new ModelPictures(
+      (path, mode, use, how) => readGameFile(path, { mode, tileset: null }, use, how),
+      readings,
     );
-    const pixels = Math.round(size * (window.devicePixelRatio || 1));
     const made = this.#pictures.draw(shown, pixels, background);
     this.#models.set(key, made);
     return made;

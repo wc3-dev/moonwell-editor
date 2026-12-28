@@ -7,7 +7,7 @@ import {
   type ThingProperties,
   type ThingValue,
 } from "../../bridge/index.ts";
-import { picked, pickedSets, same, withAt } from "../parts/chances.ts";
+import { keptSets, picked, pickedSets, same, withAt } from "../parts/chances.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 
 const messages = part("terrain");
@@ -30,11 +30,19 @@ const only = (values: Some, names: readonly string[], among: boolean): Some =>
 function wholeOf(values: Some, had: Some): Some {
   const whole = { ...values };
   if (values.drops) whole.drops = pickedSets(values.drops, had.drops ?? []);
-  if (values.random) {
+  if (values.random?.from === "list") {
     const list = picked(values.random.list, had.random?.list ?? []);
     whole.random = { ...values.random, list };
   }
   return whole;
+}
+
+/** What of a value counts for the map: a pick has a level, a group or a list of its own, and a set with nothing in it is none. */
+function counting(name: string, { [name as keyof Some]: value, drops, random }: Some): unknown {
+  if (name === "drops") return drops && keptSets(drops);
+  if (name !== "random" || !random) return value;
+  const { from, level, class: number, group, position, list } = random;
+  return { any: [from, level, number], group: [from, group, position], list: [from, list] }[from];
 }
 
 /**
@@ -42,26 +50,51 @@ function wholeOf(values: Some, had: Some): Some {
  * as an ability whose type is not picked yet, waits here until it is whole.
  */
 export class ChosenValues {
-  readonly #editor: Pick<TerrainEditor, "drawn" | "offers">;
+  readonly #editor: Pick<TerrainEditor, "drawn" | "offers" | "sayWhy">;
   readonly #args: { numbers: number[] };
   /** What was sent, until the core's answer has it: the next change starts from it. */
   #sent = $state.raw<Some>({});
-  #waits = $state.raw<Some>({});
+  /** What is half made, and what the map had of each of its values when it was made. */
+  #waits = $state.raw<{ values: Some; from: Some }>({ values: {}, from: {} });
   #refused = $state.raw<{ names: string[]; why: string } | null>(null);
+  /** Whether they are off the page. */
+  #isGone = false;
 
-  constructor(editor: Pick<TerrainEditor, "drawn" | "offers">, numbers: number[]) {
+  /** Made while the component that shows them starts. */
+  constructor(editor: Pick<TerrainEditor, "drawn" | "offers" | "sayWhy">, numbers: number[]) {
     this.#editor = editor;
     this.#args = { numbers };
+    // It does not come back with a redo.
+    $effect(() => {
+      const [waiting, all] = [this.#waiting, this.#waits.values];
+      if (this.#shared && !same(waiting, all)) this.#letWait({}, {}, []);
+    });
+    $effect(() => () => {
+      this.#isGone = true;
+    });
   }
 
   readonly #shared: SharedProperties | null = $derived.by(() =>
     this.#editor.offers.properties.get(this.#args),
   );
 
+  /** What the map has, or has once the core has taken what was sent. */
+  readonly #had: Some = $derived.by(() => ({ ...this.#shared?.shown, ...this.#sent }));
+
+  /** What waits, but for values of which the map has others by now: those, such as an undo's, take its place. */
+  readonly #waiting: Some = $derived.by(() => {
+    const { values, from } = this.#waits;
+    const others = Object.keys(values).filter(
+      (name) => !same(counting(name, from), counting(name, this.#had)),
+    );
+    const gone = others.some((name) => dropNames.includes(name)) ? dropNames : [];
+    return only(values, [...others, ...gone], false);
+  });
+
   /** What shows: the first of them, but what it does not have is another's. Null until it is known. */
   readonly now: ThingProperties | null = $derived.by(() => {
     const shown = this.#shared?.shown;
-    return shown ? { ...shown, ...this.#sent, ...this.#waits } : null;
+    return shown ? { ...shown, ...this.#sent, ...this.#waiting } : null;
   });
 
   /** Why there is nothing to show; "" when there is. */
@@ -75,10 +108,15 @@ export class ChosenValues {
     return this.#shared?.has.includes(value) ?? false;
   }
 
-  /** Whether they do not all have the same. */
+  /** Whether they do not all have the same. What waits is only on the page, so they still differ. */
   differs(value: ThingValue): boolean {
-    if (value in this.#sent || value in this.#waits) return false;
+    if (value in this.#sent) return false;
     return this.#shared?.differ.includes(value) ?? false;
+  }
+
+  /** Whether they differ in a value, of which nothing is half made: a list shows none of its choices then, so each can be picked. */
+  isOpen(value: ThingValue): boolean {
+    return this.differs(value) && !(value in this.#waiting);
   }
 
   /** What all of them have; null when they differ in it. */
@@ -99,11 +137,10 @@ export class ChosenValues {
   readonly set = (values: Some): Promise<void> => {
     const names = Object.keys(values);
     const along = names.some((name) => dropNames.includes(name)) ? [...names, ...dropNames] : names;
-    const all = { ...only(this.#waits, along, true), ...values };
-    const had: Some = { ...this.#shared?.shown, ...this.#sent };
+    const all = { ...only(this.#waiting, along, true), ...values };
+    const had = this.#had;
     const whole = wholeOf(all, had);
     const waits = !same(whole, all);
-    this.#waits = { ...only(this.#waits, along, false), ...(waits ? all : {}) };
     const isNews = Object.entries(whole).some(
       ([name, value]) => !same(value, had[name as keyof Values]),
     );
@@ -111,16 +148,32 @@ export class ChosenValues {
     const isNothing =
       (whole.drops?.length === 0 && had.drops?.length === 0) ||
       (whole.random?.from === "list" && whole.random.list.length === 0);
-    return waits && (isNothing || !isNews) ? Promise.resolve() : this.#send(whole);
+    const stays = waits && (isNothing || !isNews);
+    const before = this.#waits;
+    this.#letWait(waits ? all : {}, stays ? had : { ...had, ...whole }, along);
+    return stays ? Promise.resolve() : this.#send(whole, before);
   };
 
   /** Shows values that are not whole yet, and sends them with the next change of any of them. */
-  readonly wait = (values: Some): void => {
-    this.#waits = { ...this.#waits, ...values };
-  };
+  readonly wait = (values: Some): void => this.#letWait(values, this.#had, Object.keys(values));
 
-  async #send(values: Some): Promise<void> {
-    const { drawn, offers } = this.#editor;
+  /**
+   * Has values wait in the place of what waits under some names.
+   * @param from What the map has of them, or has once it has what is sent along.
+   */
+  #letWait(values: Some, from: Some, names: readonly string[]): void {
+    const others = only(this.#waiting, names, false);
+    const [mine, theirs] = [Object.keys(values), Object.keys(others)];
+    this.#waits = {
+      values: { ...others, ...values },
+      from: { ...only(this.#waits.from, theirs, true), ...only(from, mine, true) },
+    };
+  }
+
+  /** @param before What waited before these values were changed, which does so again when the core refuses them. */
+  async #send(values: Some, before = this.#waits): Promise<void> {
+    const { drawn, offers, sayWhy } = this.#editor;
+    const waits = this.#waits;
     this.#sent = { ...this.#sent, ...values };
     this.#refused = null;
     try {
@@ -129,6 +182,9 @@ export class ChosenValues {
       await offers.properties.caughtUp(this.#args);
     } catch (error) {
       this.#refused = { names: Object.keys(values), why: errorText(error) };
+      if (this.#waits === waits) this.#waits = before;
+      // There is no value left to say it at.
+      if (this.#isGone) sayWhy(error);
     } finally {
       // What was sent since then for the same value stays.
       const mine = Object.entries(values).filter(
@@ -151,11 +207,11 @@ export class ChosenValues {
 
   /** Gives a unit these abilities. One whose type is not picked yet waits, and does not keep the others. */
   setAbilities(abilities: HeldAbility[]): void {
-    const { abilities: had = [] } = { ...this.#shared?.shown, ...this.#sent };
     const whole = abilities.filter(({ id }) => id !== "");
-    this.#waits = only(this.#waits, ["abilities"], false);
-    if (whole.length < abilities.length) this.wait({ abilities });
-    if (!same(whole, had)) void this.#send({ abilities: whole });
+    const before = this.#waits;
+    const waits = whole.length < abilities.length ? { abilities } : {};
+    this.#letWait(waits, { abilities: whole }, ["abilities"]);
+    if (!same(whole, this.#had.abilities ?? [])) void this.#send({ abilities: whole }, before);
   }
 
   setAbility(at: number, change: Partial<HeldAbility>): void {
@@ -165,7 +221,8 @@ export class ChosenValues {
   /** Changes what one picked by chance is picked from. A list with nothing in it waits for its first type. */
   setRandom(change: Partial<RandomPick>): void {
     if (!this.now?.random) return;
-    const random = { ...this.now.random, ...change };
+    const asked = { ...this.now.random, ...change };
+    const random = { ...asked, list: asked.from === "list" ? asked.list : [] };
     if (random.from === "list" && random.list.length === 0) this.wait({ random });
     else void this.set({ random });
   }
@@ -177,9 +234,11 @@ export class ChosenValues {
     return drops.length > 0 ? "own" : "none";
   });
 
-  /** Has them drop something else. Sets of their own wait for the first item. */
+  /** Has them drop something else. Sets of their own are those that the first has, or wait for the first item. */
   drop(what: Dropping): void {
-    if (what === "own") {
+    if (what === "own" && this.dropping === "own") {
+      void this.set({ dropTable: -1, drops: this.now?.drops ?? [] });
+    } else if (what === "own") {
       this.wait({ dropTable: -1, drops: [{ items: [{ id: "", percent: 100 }] }] });
     } else void this.set({ dropTable: what === "none" ? -1 : what, drops: [] });
   }

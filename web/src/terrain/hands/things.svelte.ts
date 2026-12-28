@@ -25,33 +25,29 @@ export class ThingsHand implements Hand {
     this.#marks = marks;
   }
 
-  /** The region or camera at a point, for the tools that choose. */
-  #markAt(ground: Point | null): Mark | null {
-    return ground && this.#kit.tools.selects ? this.#marks.at(ground) : null;
-  }
-
-  #isChosen({ kind, number }: Mark): boolean {
-    return this.#kit.chosen.marks.some((mark) => mark.kind === kind && mark.number === number);
+  /** The region or camera where the mouse is, for the tools that choose. */
+  #markAt(at: Press | null): Mark | null {
+    return this.#kit.tools.selects ? this.#marks.at(at) : null;
   }
 
   /** The pointer says where a drag moves the regions or the camera chosen: their borders are narrow. */
   get cursor(): string {
     const { chosen, mouse } = this.#kit;
     if (chosen.marks.length === 0 || mouse.over?.what === "thing") return "";
-    const mark = this.#markAt(mouse.ground);
-    return mark && this.#isChosen(mark) ? "move" : "";
+    const mark = this.#markAt(mouse.at);
+    return mark && chosen.has(mark) ? "move" : "";
   }
 
   press(at: Press): Drag | null {
-    const { gizmo, view } = this.#kit;
+    const { chosen, gizmo, view } = this.#kit;
     const pull = gizmo.press(at);
     if (pull) return pull;
     const thing = view.under(at)?.thing;
     if (thing) return this.pressThing(thing, at);
-    const mark = this.#markAt(at.ground);
-    if (mark && at.ground && !at.shiftKey && !at.ctrlKey && this.#isChosen(mark)) {
-      return this.#marks.carry(at.ground, at, () => {
-        this.#kit.chosen.mark = mark;
+    const mark = this.#markAt(at);
+    if (mark && !at.shiftKey && !at.ctrlKey && chosen.has(mark)) {
+      return this.#marks.carry(at, () => {
+        chosen.mark = mark;
       });
     }
     return new Boxing(view, at, (box) => this.#choose(at, box));
@@ -81,9 +77,10 @@ export class ThingsHand implements Hand {
    * Chooses the things in a box, or without one the region or camera that was clicked, or none; with Shift or Ctrl beside
    * those chosen before.
    */
-  #choose({ ground, shiftKey, ctrlKey }: Press, box: Box | null): void {
+  #choose(at: Press, box: Box | null): void {
+    const { shiftKey, ctrlKey } = at;
     const { chosen, drawn, shows, view } = this.#kit;
-    const mark = box ? null : this.#markAt(ground);
+    const mark = box ? null : this.#markAt(at);
     if (mark) {
       const regions = chosen.regions.map(({ number }) => number);
       if (mark.kind === "region" && (shiftKey || ctrlKey)) {
@@ -91,10 +88,11 @@ export class ThingsHand implements Hand {
       } else chosen.mark = mark;
       return;
     }
-    // Nothing comes to those chosen.
-    if (!box && (shiftKey || ctrlKey)) return;
+    const adds = shiftKey || ctrlKey;
     const found = box ? thingsInBox(drawn.things.values(), box, shows, view.onCanvas()) : [];
-    const before = shiftKey || ctrlKey ? chosen.numbers : [];
+    // Nothing comes to those chosen.
+    if (adds && found.length === 0) return;
+    const before = adds ? chosen.numbers : [];
     chosen.choose([...new Set([...before, ...found])]);
   }
 }

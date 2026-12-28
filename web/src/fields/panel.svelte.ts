@@ -17,6 +17,7 @@ import {
   t,
 } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
+import { Folding } from "../values/index.ts";
 import { fits, pasted, settable } from "./clip.ts";
 import { rangeOf, rangeText, totalsOf } from "./dice.ts";
 import { favourites, switchFavourite } from "./favourites.ts";
@@ -66,9 +67,11 @@ export class FieldPanel {
   filterBox = $state.raw<HTMLInputElement | undefined>();
   list = $state.raw<HTMLElement | undefined>();
 
-  // The categories the user hid, by kind, as each has its own; those closed; and the totals whose dice show.
+  /** Which categories are open. */
+  readonly folding = new Folding();
+
+  // The categories the user hid, by kind, as each has its own, and the totals whose dice show.
   #hidden = $state<Partial<Record<Kind, string[]>>>({});
-  #closed = $state<Record<string, boolean>>({});
   #open = $state<Record<string, boolean>>({});
   /** How far the fields were scrolled last, and of which object they were. */
   #scrolled = { object: "", top: 0 };
@@ -158,20 +161,12 @@ export class FieldPanel {
     if (this.object) this.#hidden[this.object.kind] = [];
   };
 
-  isClosed(category: string): boolean {
-    return this.#closed[category] ?? false;
-  }
-
-  switchClosed(category: string): void {
-    this.#closed[category] = !this.isClosed(category);
-  }
-
   readonly closeAll = (): void => {
-    for (const { key } of this.categories) this.#closed[key] = true;
+    for (const { key } of this.categories) this.folding.set(key, false);
   };
 
   readonly openAll = (): void => {
-    this.#closed = {};
+    this.folding.openAll();
   };
 
   /** Whether a total shows the dice it is rolled from. At first none does (mdlsvensson, 2026-10-28). */
@@ -233,7 +228,7 @@ export class FieldPanel {
     await tick();
     if (!find()) {
       this.clearFilters();
-      this.#closed[this.isFavourite(field.id) ? favouritesKey : field.category] = false;
+      this.folding.set(this.isFavourite(field.id) ? favouritesKey : field.category, true);
       await tick();
     }
     const box = find();

@@ -43,6 +43,7 @@ export function aCore(own: Answers = {}): { core: FakeCore; answers: Answers } {
     "settings.recentMaps": () => answered([]),
     "settings.write": () => answered(),
     "settings.keep": () => answered(),
+    "settings.keepInList": () => answered(),
     "map.current": () => answered(null),
     "map.startup": () => answered(null),
     "map.open": ({ path }: { path: string }) => answered(mapAt(path), changed(stateOf(++version))),

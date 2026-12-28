@@ -1,5 +1,5 @@
 import { FromMap, type ImportedFile, type ImportMode, part } from "../bridge/index.ts";
-import { clicked, type Held, type Shell, sendTyped, t } from "../controls/index.ts";
+import { clicked, type Held, isTyping, type Shell, sendTyped, t } from "../controls/index.ts";
 import {
   type Column,
   type FolderLine,
@@ -26,8 +26,14 @@ export class FilesTable {
   #place = $state("");
   readonly #list: FromMap<Record<string, never>, { files: ImportedFile[]; problem: string | null }>;
   #closed = $state.raw<ReadonlySet<string>>(new Set());
-  // The paths chosen, and the number of the map they are in: another map starts with none.
-  #picked = $state.raw<{ map: number; paths: readonly string[] }>({ map: 0, paths: [] });
+  // The paths chosen, and the number of the map they are in: another map starts with none. While files are moved, they are the old
+  // paths and the new ones.
+  #picked = $state.raw<{ map: number; paths: readonly string[]; moving?: boolean }>({
+    map: 0,
+    paths: [],
+  });
+  /** How often other files were chosen. Those that only got other paths are the same ones still. */
+  choices = $state(0);
   /** The one picked last without Shift, which Shift goes on from. */
   #last = $state("");
   /** The one picked last, which the arrows go on from. */
@@ -60,9 +66,11 @@ export class FilesTable {
     () => new Set(this.#picked.map === this.#map ? this.#picked.paths : []),
   );
   /** The files chosen, among those that show: nothing is done with one that the user does not see. */
-  readonly chosen: ImportedFile[] = $derived.by(() =>
-    this.rows.filter(({ path }) => this.#paths.has(path)),
-  );
+  readonly chosen: ImportedFile[] = $derived.by(() => {
+    // One that was moved shows a moment after the list has it.
+    const files = this.#picked.moving ? (this.files ?? []) : this.rows;
+    return files.filter(({ path }) => this.#paths.has(path));
+  });
 
   constructor(shell: Shell) {
     this.#shell = shell;
@@ -83,7 +91,21 @@ export class FilesTable {
     return (this.files ?? []).filter(({ name }) => isIn(name, folder));
   }
 
+  /**
+   * Asks for the files again while they cannot be edited: another program may only have had the list for a moment. The core then
+   * says that they are others.
+   */
+  readonly lookAgain = (): void => {
+    if (this.problem) messages.list().catch(() => {});
+  };
+
   // What shows.
+
+  /** Where the user is: another text once they have chosen, opened or filtered anything else. */
+  get moment(): string {
+    const { choices, filter, kind, mode, locale } = this;
+    return JSON.stringify([this.#map, choices, this.#place, filter, kind, mode, locale]);
+  }
 
   get narrowed(): boolean {
     return this.filter !== "" || this.kind !== null || this.mode !== null || this.locale !== null;
@@ -111,40 +133,67 @@ export class FilesTable {
 
   /** Shows the files of a folder, to which back goes from the next one. */
   readonly openFolder = (folder: string): void => {
-    const show = () => {
-      this.chooseNone();
-      this.#place = folder;
-    };
+    this.#visit(folder);
+    this.#show(folder);
+  };
+
+  #visit(folder: string): void {
     this.#shell.visit({
       key: folder.toLowerCase(),
       name: () => folder || t("imports.all"),
       note: "",
-      show,
+      show: () => this.#show(folder),
     });
-    show();
-  };
+  }
 
-  /** Goes on showing the folder that shows, which has another path now. */
-  followFolder(path: string): void {
-    this.#place = path;
+  #show(folder: string): void {
+    this.chooseNone();
+    this.#place = folder;
+  }
+
+  /** Goes on showing the folder that the user went to, where it or one around it has another path now. */
+  followFolder(before: string, now: string): void {
+    if (isIn(`${this.#place}\\`, before)) this.#place = now + this.#place.slice(before.length);
+  }
+
+  /** Shows files where they are if the folder open does not have them, and what is typed anywhere stays as it is. */
+  #reveal(files: readonly ImportedFile[]): void {
+    if (!files.every(({ name }) => isIn(name, this.folder))) {
+      const [first = ""] = files.map(({ name }) => folderOf(name));
+      const folder = files.every(({ name }) => isIn(name, first)) ? first : "";
+      // A place of another page's would not lead here.
+      if (this.#shell.shows("showFiles")) this.#visit(folder);
+      this.#place = folder;
+    }
+    if (files.some((file) => !this.rows.includes(file))) this.clearFilters();
+  }
+
+  #filesAt(paths: readonly string[]): ImportedFile[] {
+    return (this.files ?? []).filter(({ path }) => paths.includes(path));
   }
 
   // What is chosen.
 
   /** Whether a file is chosen. */
-  isChosen({ path }: ImportedFile): boolean {
-    return this.#paths.has(path);
-  }
+  readonly isChosen = ({ path }: ImportedFile): boolean => this.#paths.has(path);
 
   /** The row picked last; -1 for none. */
   get at(): number {
     return this.rows.findIndex(({ path }) => path === this.#cursor);
   }
 
-  /** Chooses files by their paths. Shift and the arrows go on from the last one given. */
+  /** Chooses files by their paths, as the user does. Shift and the arrows go on from the last one given. */
   choose(paths: readonly string[], last?: string): void {
     // What is typed is for what is chosen still.
     sendTyped();
+    this.#choose(paths, last);
+  }
+
+  #choose(paths: readonly string[], last?: string): void {
+    const { chosen } = this;
+    if (paths.length !== chosen.length || !chosen.every(({ path }) => paths.includes(path))) {
+      this.choices++;
+    }
     this.#picked = { map: this.#map, paths };
     if (last !== undefined) this.#last = this.#cursor = last;
   }
@@ -152,20 +201,28 @@ export class FilesTable {
   /**
    * Has the files chosen stay so where some got other paths, by the new path of each old one: by the old ones too, until the list has
    * the new ones. Ends once it has them.
+   * @param since The `moment` at which the user moved the files, to show them where they are now, unless the user has gone on by then.
+   * Null to leave what shows.
    */
-  async followChosen(moved: ReadonlyMap<string, string>): Promise<void> {
+  async followChosen(moved: ReadonlyMap<string, string>, since: string | null): Promise<void> {
     const now = (path: string) => moved.get(path) ?? path;
     const map = this.#map;
     const before = this.chosen.map(({ path }) => path);
     const after = before.map(now);
-    const both = { map, paths: [...before, ...after] };
+    const both = { map, paths: [...before, ...after], moving: true };
     if (before.length > 0) this.#picked = both;
     await this.caughtUp();
     if (map !== this.#map) return;
     // Others may have been chosen meanwhile.
-    if (this.#picked === both) this.#picked = { map, paths: after };
+    if (this.#picked === both) {
+      this.#picked = { map, paths: after };
+    } else if (!this.#picked.moving) {
+      // They may have been chosen by the paths that the list had still.
+      this.#picked = { map, paths: this.#picked.paths.map(now) };
+    }
     this.#last = now(this.#last);
     this.#cursor = now(this.#cursor);
+    if (since === this.moment) this.#reveal(this.#filesAt([...moved.values()]));
   }
 
   /** Chooses a file: with Ctrl beside those chosen already, or no more, and with Shift all from the one picked last. */
@@ -184,7 +241,7 @@ export class FilesTable {
   /** Picks the file some rows down from the one picked last, or up for less than 0. It gives its row; -1 when there is none. */
   step(by: number, shiftKey: boolean): number {
     const { at, rows } = this;
-    const next = at < 0 ? 0 : Math.min(Math.max(at + by, 0), rows.length - 1);
+    const next = Math.min(Math.max(at + by, 0), rows.length - 1);
     const file = rows[next];
     if (!file) return -1;
     this.pick(file, { shiftKey });
@@ -199,17 +256,22 @@ export class FilesTable {
     this.choose([]);
   };
 
-  /** Chooses files that were just brought in or moved, and shows them where they are if the folder open does not have them. */
-  async goTo(paths: readonly string[]): Promise<void> {
+  /**
+   * Chooses files that were just brought in, and shows them where they are. The user may have gone on meanwhile, or be typing: then
+   * all stays as it is.
+   * @param since The `moment` at which they had the files brought in.
+   */
+  async goTo(paths: readonly string[], since: string): Promise<void> {
     await this.caughtUp();
     const [first] = paths;
-    const files = (this.files ?? []).filter(({ path }) => paths.includes(path));
-    if (first === undefined || files.length === 0) return;
-    if (!files.every(({ name }) => isIn(name, this.folder))) {
-      const [folder = ""] = files.map(({ name }) => folderOf(name));
-      this.openFolder(files.every(({ name }) => isIn(name, folder)) ? folder : "");
-    }
-    if (files.some((file) => !this.rows.includes(file))) this.clearFilters();
-    this.choose(paths, first);
+    const files = this.#filesAt(paths);
+    if (first === undefined || files.length === 0 || since !== this.moment || isTyping()) return;
+    this.#reveal(files);
+    this.#choose(paths, first);
+  }
+
+  /** Chooses the file that comes to the place of some that were taken out, or none, unless the user has gone on since a `moment`. */
+  goOnTo(file: ImportedFile | undefined, since: string): void {
+    if (since === this.moment) this.#choose(file ? [file.path] : [], file?.path ?? "");
   }
 }

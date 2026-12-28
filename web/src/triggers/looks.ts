@@ -1,24 +1,16 @@
 /** The icons of the tree's items and their cards, and the colours of the cards' title bars. */
-import Braces from "@lucide/svelte/icons/braces";
-import CirclePlay from "@lucide/svelte/icons/circle-play";
-import CircleQuestionMark from "@lucide/svelte/icons/circle-question-mark";
-import FileCode from "@lucide/svelte/icons/file-code";
-import Flag from "@lucide/svelte/icons/flag";
-import Folder from "@lucide/svelte/icons/folder";
-import MessageSquare from "@lucide/svelte/icons/message-square";
-import Workflow from "@lucide/svelte/icons/workflow";
 import type { FunctionView, TriggerItemKind } from "../bridge/index.ts";
-import { type Icon, t } from "../controls/index.ts";
+import { type Icon, icons, t } from "../controls/index.ts";
 import type { ListKind } from "./here.svelte.ts";
 
-export const itemIcons: Record<TriggerItemKind, typeof Folder> = {
-  root: FileCode,
-  category: Folder,
-  trigger: Workflow,
-  custom: FileCode,
-  script: FileCode,
-  comment: MessageSquare,
-  variable: Braces,
+export const itemIcons: Record<TriggerItemKind, Icon> = {
+  root: icons.fileCode,
+  category: icons.folder,
+  trigger: icons.trigger,
+  custom: icons.fileCode,
+  script: icons.fileCode,
+  comment: icons.comment,
+  variable: icons.variable,
 };
 
 /** The title bar of an item's card. */
@@ -48,7 +40,7 @@ export const listNames: Record<ListKind, string> = {
 
 /** World Editor has a flag, a question mark and an arrow for them too. */
 export const functionIcons: readonly [kind: ListKind, icon: Icon][] = [
-  ["event", Flag],
-  ["condition", CircleQuestionMark],
-  ["action", CirclePlay],
+  ["event", icons.flag],
+  ["condition", icons.condition],
+  ["action", icons.action],
 ];

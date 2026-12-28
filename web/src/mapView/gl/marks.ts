@@ -4,15 +4,16 @@
  * chosen in white; the edges of the playable area and of the camera's bounds; and in white what a brush covers.
  */
 import type { mat4 } from "gl-matrix";
-import type { CameraMark, MapRect } from "../../bridge/index.ts";
+import { type CameraMark, groundRules, type MapRect } from "../../bridge/index.ts";
 import type { Outline, Shown } from "../shown.ts";
-import { groundAt, surfaceAt, type Terrain } from "../terrain.ts";
+import { drawnAt, groundAt, type Terrain } from "../terrain.ts";
 import type { Rgb } from "./color.ts";
 import { Corners, FlatPass } from "./flat.ts";
 
-/** How far apart a line follows the ground, and how high above it. */
-const step = 32;
+/** How high above the ground a line is. */
 const lift = 6;
+
+const { tileSize } = groundRules;
 
 const colors = {
   chosen: [1, 1, 1],
@@ -20,6 +21,9 @@ const colors = {
   playable: [1, 0.55, 0.1],
   cameraBounds: [0.25, 0.75, 1],
 } satisfies Record<string, Rgb>;
+
+/** What lines lie on: the ground, or the water over it while that shows. */
+type Land = Pick<Shown, "terrain" | "layers">;
 
 /** What is drawn of the marks. */
 type Part = "cameras" | "bounds";
@@ -32,7 +36,8 @@ export class MarksLayer {
   }
 
   /** Draws a map's cameras and bounds, in place of those it drew. */
-  mark({ scene, terrain, marked }: Pick<Shown, "scene" | "terrain" | "marked">): void {
+  mark(shown: Land & Pick<Shown, "scene" | "marked">): void {
+    const { scene, terrain, marked } = shown;
     const isMarked = ({ number }: CameraMark) =>
       marked.some((mark) => mark.kind === "camera" && mark.number === number);
     const cameras = new Corners();
@@ -44,16 +49,16 @@ export class MarksLayer {
 
     const bounds = new Corners();
     if (scene.bounds) {
-      addLoop(bounds, terrain, edgesOf(scene.bounds.playable), colors.playable);
-      addLoop(bounds, terrain, edgesOf(scene.bounds.camera), colors.cameraBounds);
+      addLoop(bounds, shown, edgesOf(scene.bounds.playable), colors.playable);
+      addLoop(bounds, shown, edgesOf(scene.bounds.camera), colors.cameraBounds);
     }
     this.pass.set("bounds", bounds);
   }
 
-  /** Draws these lines, in place of those it drew. */
-  outline(outlines: readonly Outline[], terrain: Terrain): void {
+  /** Draws the outlines, in place of those it drew. */
+  outline(shown: Land & Pick<Shown, "outlines">): void {
     const corners = new Corners();
-    for (const outline of outlines) addLoop(corners, terrain, outline, colors.chosen);
+    for (const outline of shown.outlines) addLoop(corners, shown, outline, colors.chosen);
     this.pass.set("outlines", corners);
   }
 
@@ -74,20 +79,42 @@ const edgesOf = ({ left, bottom, right, top }: MapRect): Outline => [
   [left, top],
 ];
 
-/** The lines from each point to the next and back to the first, along the ground. */
-export function addLoop(to: Corners, terrain: Terrain, points: Outline, color: Rgb): void {
-  points.forEach(([fromX, fromY], index) => {
-    const [toX, toY] = points[(index + 1) % points.length] ?? [fromX, fromY];
-    const steps = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toY - fromY) / step));
-    const add = (share: number) => {
-      const [x, y] = [fromX + (toX - fromX) * share, fromY + (toY - fromY) * share];
-      to.add(x, y, surfaceAt(terrain, x, y) + lift, color);
-    };
-    for (let at = 0; at < steps; at++) {
-      add(at / steps);
-      add((at + 1) / steps);
+/** The lines from each point to the next and back to the first, along what shows of the map, as it is drawn. */
+export function addLoop(to: Corners, land: Land, points: Outline, color: Rgb): void {
+  points.forEach((from, index) => {
+    const next = points[(index + 1) % points.length] ?? from;
+    const places = bends(land.terrain, from, next).map((share): [number, number] => [
+      from[0] + (next[0] - from[0]) * share,
+      from[1] + (next[1] - from[1]) * share,
+    ]);
+    const add = ([x, y]: Outline[number]) =>
+      to.add(x, y, drawnAt(land.terrain, x, y, land.layers.water) + lift, color);
+    for (const [at, place] of places.slice(0, -1).entries()) {
+      add(place);
+      add(places[at + 1] ?? place);
     }
   });
+}
+
+/**
+ * How far along a line, from 0 to 1, it can bend with the ground: its two ends, and where it crosses an edge of a tile or the one
+ * between a tile's two triangles.
+ */
+function bends(terrain: Terrain, from: Outline[number], to: Outline[number]): number[] {
+  const { left, bottom, columns, rows } = terrain;
+  const inTiles = ([x, y]: Outline[number]) => [(x - left) / tileSize, (y - bottom) / tileSize];
+  const [[u = 0, v = 0], [toU = 0, toV = 0]] = [inTiles(from), inTiles(to)];
+  const shares = [0, 1];
+  // Off the map nothing bends, so of a line that goes far out only what is near it counts.
+  const cross = (start: number, end: number, last: number) => {
+    const [low, high] = [Math.max(Math.min(start, end), 0), Math.min(Math.max(start, end), last)];
+    for (let line = Math.ceil(low); line <= high && start !== end; line++)
+      shares.push((line - start) / (end - start));
+  };
+  cross(u, toU, columns - 1);
+  cross(v, toV, rows - 1);
+  cross(u + v, toU + toV, columns + rows - 2);
+  return [...new Set(shares)].sort((a, b) => a - b);
 }
 
 function addCamera(to: Corners, terrain: Terrain, camera: CameraMark, color: Rgb): void {

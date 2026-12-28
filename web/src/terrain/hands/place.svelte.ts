@@ -1,6 +1,7 @@
 import { type PlacedThing, type PlaceType, part } from "../../bridge/index.ts";
 import type { Kit } from "../kit.ts";
-import { crowded, ghostOf, isOn, type Spot, seeded, spotsUnder } from "../placing.ts";
+import { isOn } from "../limits.ts";
+import { crowded, ghostOf, type Spot, seeded, spotsUnder } from "../placing.ts";
 import { marked, Room } from "../room.ts";
 import { type Drag, type Hand, type Held, mostGhosts, type Point, type Press } from "./hand.ts";
 import { Queue } from "./queue.ts";
@@ -52,7 +53,7 @@ export class PlaceHand implements Hand {
     const brush = { ...spread, size: this.#size };
     return spotsUnder(type, standing, at, brush, seeded(this.#seed)).flatMap((spot) => {
       if (edges && !isOn(edges, spot)) return [];
-      const ghost = ghostOf(type, spot, view.groundAt(spot.x, spot.y));
+      const ghost = ghostOf(type, spot, view);
       return ghost ? [{ spot, ghost }] : [];
     });
   }
@@ -146,6 +147,7 @@ class Trail implements Drag {
         messages.place({ kind, typeId, owner, spots, overlap, trail }),
       );
       this.#numbers.push(...(numbers ?? []));
+      if (numbers && numbers.length > 0) kit.showKinds([kind]);
       void this.#drawn(planted);
       return numbers;
     });
@@ -172,11 +174,13 @@ class Trail implements Drag {
   }
 
   async end(): Promise<void> {
-    const { chosen, drawn } = this.#kit;
+    const { drawn, inTurn } = this.#kit;
     this.#plants.ended();
-    await this.#queue.done();
-    if (this.#numbers.length > 0) chosen.choose(this.#numbers);
-    await drawn.caughtUp();
+    await inTurn(async (held) => {
+      await this.#queue.done();
+      if (this.#numbers.length > 0) held.become(this.#numbers);
+      await drawn.caughtUp();
+    });
   }
 
   #plant(at: Point): void {

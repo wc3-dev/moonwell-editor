@@ -11,19 +11,16 @@ import {
   aiRules,
   part,
 } from "../bridge/index.ts";
-import {
-  CheckRow,
-  NumberRow,
-  Row,
-  Rows,
-  Section,
-  SelectRow,
-  TextButton,
-  TextRow,
-  t,
-  tCount,
-} from "../controls/index.ts";
+import { TextButton, t, tCount } from "../controls/index.ts";
 import type { Listed } from "../lists/index.ts";
+import {
+  NumberValue,
+  SelectValue,
+  SwitchValue,
+  TextValue,
+  ValueRow,
+  ValueSection,
+} from "../values/index.ts";
 import AskedValues from "./AskedValues.svelte";
 import type { AiEditor } from "./editor.svelte.ts";
 import { expansionPick, newTarget, typePicks } from "./offers.ts";
@@ -133,19 +130,22 @@ const asking = $derived([
 ]);
 </script>
 
-<Section
+<ValueSection
   title={own?.name ?? condition?.name ?? t("ai.line", { number: index + 1 })}
   note={build
     ? `${t("ai.column.total")}: ${build.count}`
     : condition
       ? `${t("ai.used")} ${tCount("ai.uses", condition.uses)}`
       : ""}
+  folding={editor.folding}
+  key="line"
 >
-  <Rows>
+  <fieldset class="contents" disabled={editor.readOnly}>
     {#if build}
       {@const { line } = build}
-      <Row label={t("ai.type")}>
+      <ValueRow label={t("ai.type")}>
         <TypeButton
+          asValue
           {editor}
           label={t("ai.type")}
           look={line.kind === "expansion" ? names.expansion() : names.of(line.kind, line.code)}
@@ -153,8 +153,8 @@ const asking = $derived([
           {...picks}
           onpick={(picked) => pickBuild(line, picked)}
         />
-      </Row>
-      <SelectRow
+      </ValueRow>
+      <SelectValue
         label={t("ai.town")}
         options={towns}
         value={line.town}
@@ -162,20 +162,20 @@ const asking = $derived([
       />
     {:else if harvest}
       {@const { line } = harvest}
-      <SelectRow
+      <SelectValue
         label={t("ai.resource")}
         options={resources}
         value={line.resource}
         onpick={(resource) => setHarvest(line, { resource })}
       />
-      <SelectRow
+      <SelectValue
         label={t("ai.workers")}
         options={workerWays}
         value={line.workers < 0 ? line.workers : 1}
         onpick={(workers) => (workers < 0 || line.workers < 0) && setHarvest(line, { workers })}
       />
       {#if line.workers >= 0}
-        <NumberRow
+        <NumberValue
           label={t("ai.count")}
           value={line.workers}
           least={0}
@@ -184,7 +184,7 @@ const asking = $derived([
           onset={(workers) => setHarvest(line, { workers })}
         />
       {/if}
-      <SelectRow
+      <SelectValue
         label={t("ai.town")}
         options={towns}
         value={line.town}
@@ -192,14 +192,14 @@ const asking = $derived([
       />
     {:else if target}
       {@const { line } = target}
-      <SelectRow
+      <SelectValue
         label={t("ai.kind")}
         options={kinds}
         value={line.kind}
         onpick={(kind) => setTarget(line, newTarget(kind))}
       />
       {#if line.kind === "creepCamp"}
-        <NumberRow
+        <NumberValue
           label={t("ai.from")}
           value={line.from}
           least={0}
@@ -207,7 +207,7 @@ const asking = $derived([
           whole
           onset={(from) => setTarget(line, (now) => ({ from, to: Math.max(from, now.to) }))}
         />
-        <NumberRow
+        <NumberValue
           label={t("ai.to")}
           value={line.to}
           least={0}
@@ -215,19 +215,18 @@ const asking = $derived([
           whole
           onset={(to) => setTarget(line, (now) => ({ to, from: Math.min(to, now.from) }))}
         />
-        <Row label="">
-          <CheckRow
-            name={t("ai.flyers")}
-            on={line.flyers}
-            onchange={(flyers) => setTarget(line, { flyers })}
-          />
-        </Row>
+        <SwitchValue
+          label={t("ai.flyers")}
+          on={line.flyers}
+          onset={(flyers) => setTarget(line, { flyers })}
+        />
       {/if}
     {:else if inGroup}
       {@const { line } = inGroup}
       {@const quantity = quantityOf(line)}
-      <Row label={t("ai.type")}>
+      <ValueRow label={t("ai.type")}>
         <TypeButton
+          asValue
           {editor}
           label={t("ai.type")}
           look={names.of("unit", line.code)}
@@ -235,15 +234,15 @@ const asking = $derived([
           {...picks}
           onpick={({ entry }) => void setUnit(line, { code: entry.id })}
         />
-      </Row>
-      <SelectRow
+      </ValueRow>
+      <SelectValue
         label={t("ai.quantity")}
         options={ways}
         value={quantity}
         onpick={(way) => way !== quantity && setUnit(line, (now) => quantityFrom(now, way))}
       />
       {#if quantity === "fixed"}
-        <NumberRow
+        <NumberValue
           label={t("ai.count")}
           value={line.min}
           least={0}
@@ -253,7 +252,7 @@ const asking = $derived([
         />
       {:else}
         {#if quantity === "atLeast" || quantity === "range"}
-          <NumberRow
+          <NumberValue
             label={t("ai.min")}
             value={line.min}
             least={0}
@@ -263,7 +262,7 @@ const asking = $derived([
           />
         {/if}
         {#if quantity === "range"}
-          <NumberRow
+          <NumberValue
             label={t("ai.max")}
             value={line.max}
             least={line.min + 1}
@@ -272,7 +271,7 @@ const asking = $derived([
             onset={(max) => setUnit(line, { max })}
           />
         {:else if quantity === "allBut"}
-          <NumberRow
+          <NumberValue
             label={t("ai.count")}
             value={line.max}
             least={0}
@@ -284,14 +283,14 @@ const asking = $derived([
       {/if}
     {:else if wave}
       {@const { line } = wave}
-      <SelectRow
+      <SelectValue
         label={t("ai.group")}
         options={groups}
         value={line.group}
         missing={t("ai.noGroup")}
         onpick={(group) => setWave(line, { group })}
       />
-      <NumberRow
+      <NumberValue
         label={t("ai.delay")}
         value={line.delay}
         least={0}
@@ -300,16 +299,16 @@ const asking = $derived([
         onset={(delay) => setWave(line, { delay })}
       />
     {:else if own}
-      <TextRow
+      <TextValue
         label={t("ai.name")}
         value={own.name}
         onset={(name) => setName(name, (id) => messages.setGroupName({ id, index, name }))}
       />
-      <Row label={t("ai.column.units")}>
+      <ValueRow label={t("ai.column.units")}>
         <TextButton onclick={() => editor.openGroup(index)}>{t("ai.openGroup")}</TextButton>
-      </Row>
+      </ValueRow>
     {:else if condition}
-      <TextRow
+      <TextValue
         label={t("ai.name")}
         value={condition.name}
         onset={(name) => setName(name, (id) => messages.setConditionName({ id, index, name }))}
@@ -317,7 +316,7 @@ const asking = $derived([
       />
     {/if}
     {#if when}
-      <SelectRow
+      <SelectValue
         label={t("ai.when")}
         options={whens}
         value={when.condition}
@@ -325,7 +324,7 @@ const asking = $derived([
       />
     {/if}
     {#if asked}
-      <SelectRow
+      <SelectValue
         label={t("ai.asks")}
         options={asking}
         value={asked.asks?.name ?? ""}
@@ -333,11 +332,11 @@ const asking = $derived([
         onpick={editor.condition.setFunction}
       />
     {/if}
-  </Rows>
-  {#if named}<p class="m-0 mt-2 text-muted wrap-anywhere">{asksText(named.asks)}</p>{/if}
-</Section>
+    {#if named}<p class="m-0 px-2 py-1.5 text-muted wrap-anywhere">{asksText(named.asks)}</p>{/if}
+  </fieldset>
+</ValueSection>
 {#if asked?.asks}
-  <div class="mt-3 flex min-h-[240px] flex-1 flex-col">
+  <div class="flex min-h-[240px] flex-1 flex-col px-2 pt-2">
     <AskedValues {editor} asks={asked.asks} />
   </div>
 {/if}

@@ -2,16 +2,23 @@
  * A model's animation, sampled for the graphics card: the pose of each bone, and the colour, alpha and texture movement
  * of each geoset and layer, at a fixed rate over a loop, so the view can play it on every copy of the model at once, each
  * copy at its own point (the game starts each unit's Stand at its own time). At `sampleRate` the steps do not show; a loop
- * too long for `mostFrames` at that rate is sampled less often, and then the card goes evenly through each frame, from how it
- * starts to how it ends: not to the start of the next one where something comes round in between, or it would be seen going back.
+ * too long for `usualFrames` at that rate is sampled less often, down to `leastRate`, and then the card goes evenly through each
+ * frame, from how it starts to how it ends: not to the start of the next one where something comes round in between, or it would be
+ * seen going back.
  */
 import { facing, facingOf, type Nodes, type Pose, posesAt, withParents } from "./nodes.ts";
 import { type Moment, roundIn } from "./tracks.ts";
 
 /** Frames a second the view samples an animation at. */
 export const sampleRate = 30;
-/** The most frames kept of one animation (four seconds at `sampleRate`). */
-const mostFrames = 120;
+/** The most frames kept of one animation (four seconds at `sampleRate`), unless they would come too seldom. */
+const usualFrames = 120;
+/**
+ * The fewest frames a second: between two that are half a turn apart a part would shrink to nothing. And the most frames there are for
+ * that, which are a hundred seconds.
+ */
+const leastRate = 10;
+const mostFrames = 1000;
 
 /** An animation as the shaders read it: the poses and the looks each in rows, or in one row where they never change. */
 export type Animation = {
@@ -62,8 +69,9 @@ export function momentIn({ from, to, hold, globals }: Loop, time: number, step =
 
 /** How far a loop may be from a whole number of rounds of a global sequence, in milliseconds. */
 const near = 40;
-/** The most rounds of its sequence a loop has. */
+/** The most rounds of its sequence a loop has, and how long, in milliseconds, no more are added to it. */
 const mostRounds = 8;
+const longEnough = 30_000;
 
 /**
  * How long to sample a sequence of `length` beside the global sequences `globals` that a model goes by: once round, or as
@@ -79,10 +87,11 @@ export function loopLength(length: number, moves: boolean, globals: readonly num
       const over = (length * rounds) % global;
       return Math.min(over, global - over) <= near;
     });
-  for (let rounds = 1; rounds <= mostRounds; rounds++) {
+  const most = Math.min(Math.max(Math.floor(longEnough / length), 1), mostRounds);
+  for (let rounds = 1; rounds <= most; rounds++) {
     if (comesRound(rounds)) return length * rounds;
   }
-  return length * Math.min(Math.ceil(longest / length), mostRounds);
+  return length * Math.min(Math.ceil(longest / length), most);
 }
 
 /** What sampling needs of a model: its loop, its nodes, the sets of them that move its vertices, and what else changes. */
@@ -127,11 +136,13 @@ function alignTurns(poses: Float32Array, size: number): void {
 /** How many frames a loop is sampled in, and how many of them play a second. */
 export function framesOf({ length }: Pick<Loop, "length">): { frames: number; rate: number } {
   const wanted = Math.max(Math.ceil((length * sampleRate) / 1000), 1);
-  const frames = Math.min(wanted, mostFrames);
-  return { frames, rate: wanted > mostFrames ? (frames * 1000) / length : sampleRate };
+  if (wanted <= usualFrames) return { frames: wanted, rate: sampleRate };
+  const least = Math.ceil((length * leastRate) / 1000);
+  const frames = Math.min(Math.max(usualFrames, least), mostFrames);
+  return { frames, rate: (frames * 1000) / length };
 }
 
-/** Samples a model's loop from its start, `sampleRate` frames a second or, over a long one, `mostFrames`. */
+/** Samples a model's loop from its start, in the frames that `framesOf` says. */
 export function sampleAnimation({ loop, nodes, bones, looks, look }: Sampled): Animation {
   const { frames, rate } = framesOf(loop);
   const ways = [...withParents(nodes, bones.flat())].map((id) => facingOf(nodes[id]));
@@ -224,12 +235,4 @@ export function isStill(numbers: Float32Array, frames: number): boolean {
     if (Math.abs((numbers[i] ?? 0) - (numbers[i % size] ?? 0)) > 1e-4) return false;
   }
   return true;
-}
-
-/** The most a look's fourth number, a geoset's alpha, is over an animation's frames. */
-export function mostAlpha({ looks, values }: Animation, look: number): number {
-  let most = 0;
-  for (let at = look * 4 + 3; at < values.length; at += looks * 4)
-    most = Math.max(most, values[at] ?? 0);
-  return most;
 }

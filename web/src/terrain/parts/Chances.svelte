@@ -1,9 +1,7 @@
 <script lang="ts">
 /** Types and their chances in percent: a set of drops, or what a thing picked by chance is picked from. */
-import Plus from "@lucide/svelte/icons/plus";
-import X from "@lucide/svelte/icons/x";
 import type { Chance, Kind } from "../../bridge/index.ts";
-import { IconButton, NumberInput, TextButton, t } from "../../controls/index.ts";
+import { IconButton, icons, NumberInput, TextButton, t } from "../../controls/index.ts";
 import type { Listed, ObjectLists } from "../../lists/index.ts";
 import { percentLeft, withAt } from "./chances.ts";
 import PercentLeft from "./PercentLeft.svelte";
@@ -41,8 +39,11 @@ function add(): void {
         {others}
         value={id}
         none={t("terrain.nothing")}
-        asks={at === added}
-        onpick={(id) => onset(withAt(chances, at, { id }))}
+        asks={at === added && id === ""}
+        onpick={(id) => {
+          added = -1;
+          onset(withAt(chances, at, { id }));
+        }}
       />
       <NumberInput
         label={t("terrain.chance")}
@@ -54,14 +55,14 @@ function add(): void {
       />
       <IconButton
         name={t("terrain.takeOut")}
-        icon={X}
+        icon={icons.x}
         size={13}
         onclick={() => onset(chances.toSpliced(at, 1))}
       />
     </div>
   {/each}
   <div class="flex items-center">
-    <TextButton onclick={add}><Plus size={12} />{t("terrain.addType")}</TextButton>
+    <TextButton onclick={add}><icons.plus size={12} />{t("terrain.addType")}</TextButton>
     <PercentLeft {chances} />
   </div>
 </div>

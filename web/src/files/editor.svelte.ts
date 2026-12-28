@@ -1,5 +1,6 @@
 import {
   type FileUse,
+  type FileUser,
   FromMap,
   type ImportedFile,
   type ImportUses,
@@ -8,6 +9,7 @@ import {
 } from "../bridge/index.ts";
 import { copyText, type Fact, type Shell, sayWhy, t, tCount, tried } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
+import { Folding } from "../values/index.ts";
 import { FilesTable } from "./filesTable.svelte.ts";
 import { Importing } from "./importing.svelte.ts";
 import { Moving } from "./moving.svelte.ts";
@@ -17,12 +19,23 @@ import { onceEach } from "./uses.ts";
 
 const messages = part("imports");
 
+/** The pages that show what names a file, where there is no way to the very thing. */
+const pages: { [user in FileUser]?: string } = {
+  trigger: "showTriggers",
+  variable: "showTriggers",
+  script: "showTriggers",
+  sound: "showSounds",
+  light: "showTerrain",
+};
+
 /** The files of the map: the table that shows them, what is asked about them, and what is done with them. */
 export class FilesEditor {
   readonly table: FilesTable;
   readonly questions: Questions;
   readonly importing: Importing;
   readonly moving: Moving;
+  /** Which sections of the inspector are open. */
+  readonly folding = new Folding();
   readonly #shell: Shell;
   readonly #uses: FromMap<{ paths: string[] }, ImportUses[]>;
 
@@ -30,8 +43,8 @@ export class FilesEditor {
     this.#shell = shell;
     this.table = new FilesTable(shell);
     this.questions = new Questions(shell);
-    this.importing = new Importing(shell, this.table, this.questions);
     this.moving = new Moving(shell, this.table, this.questions);
+    this.importing = new Importing(shell, this.table, this.questions, this.moving);
     const everyVersion = () =>
       Object.values(shell.map?.state.parts ?? {})
         .map(({ version }) => version)
@@ -100,8 +113,7 @@ export class FilesEditor {
   }
 
   readonly remove = async (files: readonly ImportedFile[]): Promise<void> => {
-    this.questions.close();
-    const { rows, at } = this.table;
+    const { rows, at, moment } = this.table;
     const paths = files.map(({ path }) => path);
     if (!(await tried(this.#shell, () => messages.remove({ paths })))) return;
     const key = this.#shell.keyOf("undo");
@@ -112,7 +124,7 @@ export class FilesEditor {
     );
     // The next one down has its place, so that Delete can be pressed again.
     const next = rows.slice(Math.max(at, 0)).find(({ path }) => !paths.includes(path));
-    this.table.choose(next ? [next.path] : [], next?.path ?? "");
+    this.table.goOnTo(next, moment);
   };
 
   /** Copies the paths of the files chosen, as object data name them. */
@@ -133,11 +145,13 @@ export class FilesEditor {
 
   /** Goes to what names a file, where a page shows that; null when none does. */
   wayTo({ user, kind, id }: FileUse): (() => void) | null {
-    const { showObject } = this.#shell;
+    const { showObject, showSound, usedBy } = this.#shell;
     if (user === "object" && kind && id && showObject) return () => showObject(kind, id);
-    if (["trigger", "variable", "script"].includes(user))
-      return () => this.#shell.show("showTriggers");
-    return user === "light" ? () => this.#shell.show("showTerrain") : null;
+    if ((user === "trigger" || user === "variable") && id && usedBy)
+      return () => usedBy.show(Number(id));
+    if (user === "sound" && id && showSound) return () => showSound(Number(id));
+    const page = pages[user];
+    return page ? () => this.#shell.show(page) : null;
   }
 
   readonly facts = (): Fact[] => {

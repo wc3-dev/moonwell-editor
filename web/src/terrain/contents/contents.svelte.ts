@@ -1,6 +1,7 @@
 import type { ThingKind } from "../../bridge/index.ts";
 import type { Mark } from "../../mapView/index.ts";
 import { thingLooks } from "../looks.ts";
+import { tableName } from "../parts/chances.ts";
 import type { TableKind, TableMark } from "../tables.svelte.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { type Groups, groupsOf, type TypeGroup } from "./groups.ts";
@@ -104,13 +105,13 @@ export class MapContents {
   }
 
   #tableLines(kind: TableKind, tables: readonly Numbered[]): Line[] {
-    const shown = tables.filter(({ name }) => this.#finds(name));
+    const shown = tables.filter((table) => this.#finds(tableName(table)));
     return this.#under(kind, shown.length, () =>
-      shown.map(({ number, name }) => ({
-        ...lineOf(kind, number),
+      shown.map((table) => ({
+        ...lineOf(kind, table.number),
         what: "table",
-        table: { kind, number },
-        name: name || `${number + 1}`,
+        table: { kind, number: table.number },
+        name: tableName(table),
       })),
     );
   }
@@ -129,10 +130,11 @@ export class MapContents {
     this.asked = of;
   }
 
-  /** Opens or closes a heading or a type. */
+  /** Opens or closes a heading or a type. All headings are open while something is sought for. */
   toggle(line: Line): void {
-    if (line.what === "heading") this.#closed = switched(this.#closed, line.of);
-    else if (line.what === "type") this.#open = switched(this.#open, line.key);
+    if (line.what === "heading") {
+      if (this.#sought === "") this.#closed = switched(this.#closed, line.of);
+    } else if (line.what === "type") this.#open = switched(this.#open, line.key);
   }
 
   /** The line that stands for a thing on the map: its own, or while that is closed its type's or its kind's; -1 for none. */

@@ -290,13 +290,37 @@ export function eyeKeptIn(view: View, before: View, { left, bottom, right, top }
   return { ...view, x: view.x + x - at[0], y: view.y + y - at[1] };
 }
 
-/** The view looking at the middle of a rectangle from far enough to see all of it, its angles kept (Blender's Home). */
-export function framed(view: View, { left, bottom, right, top }: MapRect): View {
-  const size = Math.max(right - left, top - bottom);
+/** The furthest that a rectangle is looked at from: the largest map in a view half as wide as high. */
+const furthestFramed = 150_000;
+
+/**
+ * The view looking at the middle of a rectangle from far enough to see all of it, its angles kept (Blender's Home).
+ * @param aspect How many times as wide as high the view is.
+ */
+export function framed(view: View, { left, bottom, right, top }: MapRect, aspect: number): View {
+  const { forward, up } = axes(view);
+  const side = vec3.cross(vec3.create(), forward, up);
+  const high = Math.tan(fieldOfView / 2);
+  const [across, along] = [(right - left) / 2, (top - bottom) / 2];
+  const corners = [
+    [-across, -along],
+    [across, -along],
+    [across, along],
+    [-across, along],
+  ] as const;
+  const needed = corners.map(([x, y]) => {
+    const corner = vec3.fromValues(x, y, 0);
+    const [aside, above] = [vec3.dot(corner, side), vec3.dot(corner, up)].map(Math.abs) as [
+      number,
+      number,
+    ];
+    // One on the near side needs more: it is that much closer to the camera than the middle.
+    return Math.max(aside / (high * aspect), above / high) - vec3.dot(corner, forward);
+  });
   return {
     ...view,
     x: (left + right) / 2,
     y: (bottom + top) / 2,
-    distance: Math.min((size / 2 / Math.tan(fieldOfView / 2)) * 1.1, 60000),
+    distance: Math.min(Math.max(...needed) * 1.1, furthestFramed),
   };
 }

@@ -1,6 +1,13 @@
 import { type Gesture, t } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 
+/** What a touchpad has no way for: it tells two fingers that spread as Ctrl with the wheel. */
+const withCtrlAndWheel = (): Gesture[] => [
+  { does: t("terrain.gesture.brushStrength"), how: t("terrain.gesture.brushStrength.how") },
+  { does: t("terrain.gesture.turnNext"), how: t("terrain.gesture.turnNext.how") },
+  { does: t("terrain.gesture.turnPasted"), how: t("terrain.gesture.turnPasted.how") },
+];
+
 /** What the mouse and the number pad do on the map, for the list of all hotkeys. `mapView/steering.ts` and `hands/` do it. */
 export function gestures(): Gesture[] {
   const touchpad = settings.cameraControls === "touchpad";
@@ -32,10 +39,8 @@ export function gestures(): Gesture[] {
     { does: t("terrain.gesture.opposite"), how: t("terrain.gesture.opposite.how") },
     { does: t("terrain.gesture.smooth"), how: t("terrain.gesture.smooth.how") },
     { does: t("terrain.gesture.brushSize"), how: t("terrain.gesture.brushSize.how") },
-    { does: t("terrain.gesture.brushStrength"), how: t("terrain.gesture.brushStrength.how") },
     { does: t("terrain.gesture.take"), how: t("terrain.gesture.take.how") },
-    { does: t("terrain.gesture.turnNext"), how: t("terrain.gesture.turnNext.how") },
-    { does: t("terrain.gesture.turnPasted"), how: t("terrain.gesture.turnPasted.how") },
+    ...(touchpad ? [] : withCtrlAndWheel()),
     { does: t("terrain.gesture.pasteMore"), how: t("terrain.gesture.pasteMore.how") },
   ];
 }

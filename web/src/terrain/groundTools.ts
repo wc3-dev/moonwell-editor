@@ -1,5 +1,11 @@
 /** What the tools for the ground, the cliffs and the water do, and what a brush covers. */
-import { type Brush, type GroundTool, groundRules, type Scene } from "../bridge/index.ts";
+import {
+  type Brush,
+  type BrushShape,
+  type GroundTool,
+  groundRules,
+  type Scene,
+} from "../bridge/index.ts";
 import type { Outline } from "../mapView/index.ts";
 
 /** The groups of tools that work with a brush. */
@@ -13,6 +19,9 @@ export const groupTools: Record<BrushGroup, readonly GroundTool[]> = {
   cliffs: ["cliffUp", "cliffUpTwo", "cliffLevel", "ramp"],
   water: ["shallowWater", "deepWater"],
 };
+
+/** The shapes a brush is offered in. Which of the two round ones the ground gets is a setting (`Tools.brush`). */
+export type OfferedShape = Exclude<BrushShape, "worldEditorCircle">;
 
 type Facts = {
   /** The tool that undoes what it does, into which it turns while Ctrl is held. */
@@ -58,8 +67,9 @@ export function toolWith(
 }
 
 /**
- * What a brush covers at a point of the map: the squares around its corners, those at most size − 1 from the nearest one, or
- * as many columns and rows for a square brush. A ramp goes on the tile there, whatever the brush.
+ * What a brush covers at a point of the map: size − 1 corners each way from the nearest one, and half a tile more. World Editor's
+ * round brush is the squares around its corners, those at most size − 1 from the nearest one. A ramp goes on the tile there,
+ * whatever the brush.
  */
 export function brushOutline(
   { shape, size }: Pick<Brush, "shape" | "size">,
@@ -80,6 +90,9 @@ export function brushOutline(
   if (shape === "square") {
     const wide = reach + 0.5;
     return rectangle([...at(middle - wide, level - wide), ...at(middle + wide, level + wide)]);
+  }
+  if (shape === "circle") {
+    return circle(at(middle, level), (reach + 0.5) * tileSize, Math.max(32, size * 8));
   }
   // Up the right side, a step at each row, and down the left.
   const steps = Array.from({ length: 2 * reach + 1 }, (_, index) => {

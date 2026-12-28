@@ -5,7 +5,7 @@
  */
 import { mat4 } from "gl-matrix";
 import { rowOf } from "../matrix.ts";
-import { type Loop, momentIn } from "./animation.ts";
+import { type Animation, type Loop, momentIn } from "./animation.ts";
 import { blends, type LayerTexture, type ParsedTexture, textureAt } from "./layers.ts";
 import { type ModelNode, type Nodes, type Pose, posesAt } from "./nodes.ts";
 import { changes, globalOf, type Moment, numberAt, type Track } from "./tracks.ts";
@@ -14,8 +14,9 @@ import { changes, globalOf, type Moment, numberAt, type Track } from "./tracks.t
 export type EffectLook = {
   /** Whether its texture is grey and takes the team's colour. */
   team: boolean;
-  /** Whether its particles go up however it turns. */
+  /** Whether its particles go up however it turns, and how high over it they start then. */
   upright: boolean;
+  rise: number;
   /** How much nearer the camera than they are they count as being. */
   over: number;
   /** Whether they count as lying on the ground, where they are seen. */
@@ -139,7 +140,8 @@ export function birthsOf(
   const life = emitter.LifeSpan ?? 0;
   const start = momentIn(loop, 0);
   if (isEven(emitter, start)) {
-    const rate = rateAt(emitter, start);
+    // One that would have more of them alive at once gives them off more slowly: each lives its time.
+    const rate = Math.min(rateAt(emitter, start), mostBirths / life);
     if (rate <= 0 || life <= 0) return { births: new Float32Array(), round: 1 };
     const count = Math.min(Math.max(Math.ceil(rate * life), 1), mostBirths);
     return {
@@ -150,8 +152,14 @@ export function birthsOf(
   const own = emitter.Squirt ? bursts(emitter, loop, period) : flow(emitter, loop, period);
   // A round is as many loops as a particle lives through.
   const loops = Math.max(Math.ceil(life / Math.max(period, 0.001)), 1);
-  const all = Array.from({ length: loops }, (_, i) => own.map((at) => at + i * period)).flat();
-  return { births: Float32Array.from(all.slice(0, mostBirths)), round: loops * period };
+  // Of more than it may have it gives as many less all through its round.
+  const all = own.length * loops;
+  const count = Math.min(all, mostBirths);
+  const births = Float32Array.from({ length: count }, (_, place) => {
+    const at = Math.floor((place * all) / count);
+    return (own[at % own.length] ?? 0) + Math.floor(at / own.length) * period;
+  });
+  return { births, round: loops * period };
 }
 
 /**
@@ -173,14 +181,18 @@ export function keyedOf(emitter: ParsedEmitter): unknown[] {
   return [EmissionRate, Visibility, Width, Length, Speed, Latitude, Variation, Gravity];
 }
 
-// The times an emitter's rate has brought forth another particle, over one loop.
+// The times an emitter's rate has brought forth another particle, over one loop; of too many as many less at each of them.
 function flow(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
   const steps = Math.max(Math.ceil(period * 120), 1);
   const step = period / steps;
+  const rates = Array.from({ length: steps }, (_, i) =>
+    rateAt(emitter, momentIn(loop, ((i + 0.5) / steps) * loop.length)),
+  );
+  const share = Math.min(mostBirths / (rates.reduce((all, rate) => all + rate, 0) * step), 1);
   const births: number[] = [];
   let sum = 0.5;
-  for (let i = 0; i < steps; i++) {
-    const more = rateAt(emitter, momentIn(loop, ((i + 0.5) / steps) * loop.length)) * step;
+  for (const [i, rate] of rates.entries()) {
+    const more = rate * share * step;
     for (let next = Math.floor(sum) + 1; next <= sum + more; next++) {
       births.push((i + (next - sum) / more) * step);
     }
@@ -189,28 +201,30 @@ function flow(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
   return births;
 }
 
-// The times of an emitter that gives as many at once as its rate says, each time it comes to one of its keys.
+// The times of an emitter that gives as many at once as its rate says, each time it comes to one of its keys: in every round of the
+// sequence that they are in.
 function bursts(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
+  const { EmissionRate, Visibility } = emitter;
   const steps = Math.max(Math.ceil(period * 60), 1);
-  const keys = (emitter.EmissionRate as Track | undefined)?.Keys ?? [];
+  const keys = (EmissionRate as Track | undefined)?.Keys ?? [];
+  const global = loop.globals[globalOf(EmissionRate) ?? -1];
+  const [from, length] = global === undefined ? [loop.from, loop.to - loop.from] : [0, global];
   const births: number[] = [];
-  const last = (moment: Moment) => {
-    const { GlobalSeqId } = emitter.EmissionRate as Track;
-    const length = typeof GlobalSeqId === "number" ? moment.globals[GlobalSeqId] : undefined;
-    const at = length === undefined ? moment.at : length > 0 ? moment.time % length : 0;
-    const from = length === undefined ? moment.from : 0;
-    return keys.findLastIndex(({ Frame }) => Frame <= at && Frame >= from);
-  };
-  let before = -1;
+  let before = "";
   for (let i = 0; i < steps; i++) {
     const moment = momentIn(loop, (i / steps) * loop.length);
-    const key = keys.length > 0 ? last(moment) : 0;
-    if (key !== before && key >= 0 && numberAt(emitter.Visibility, moment, 1) > 0) {
+    const gone = length > 0 ? moment.time % length : 0;
+    const at = global === undefined ? moment.at : gone;
+    const key =
+      keys.length > 0 ? keys.findLastIndex(({ Frame }) => Frame <= at && Frame >= from) : 0;
+    const now = `${Math.round(moment.time - gone)} ${key}`;
+    if (now !== before && key >= 0 && numberAt(Visibility, moment, 1) > 0) {
       const count =
-        keys.length > 0 ? (keys[key]?.Vector[0] ?? 0) : numberAt(emitter.EmissionRate, moment, 0);
-      for (let n = 0; n < Math.round(count); n++) births.push((i / steps) * period);
+        keys.length > 0 ? (keys[key]?.Vector[0] ?? 0) : numberAt(EmissionRate, moment, 0);
+      const many = Math.min(Math.round(count), mostBirths);
+      for (let n = 0; n < many; n++) births.push((i / steps) * period);
     }
-    before = key;
+    before = now;
   }
   return births;
 }
@@ -254,19 +268,27 @@ export function posing(nodes: Nodes): (moment: Moment) => (id: number) => Pose {
   };
 }
 
-// How far from the model's origin its particles get, by what it gives as a loop starts.
-function reachOf(
-  emitter: ParsedEmitter,
-  look: readonly number[],
-  sizes: readonly number[],
+/** How far from its model's origin an emitter's particles get, by all that it gives and where it is in the model's animation. */
+export function emittedReach(
+  { look, life, sizes, tail, tailLength, effect }: Omit<MapEmitter, "reach">,
+  { values, looks }: Pick<Animation, "values" | "looks">,
 ): number {
-  const [width = 0, length = 0, speed = 0, , variation = 0, gravity = 0] = look.slice(12);
-  const life = emitter.LifeSpan ?? 0;
-  const from =
-    Math.hypot(look[3] ?? 0, look[7] ?? 0, look[11] ?? 0) + Math.hypot(width, length) / 2;
-  const flies =
-    Math.abs(speed) * (1 + Math.abs(variation)) * life + (Math.abs(gravity) * life ** 2) / 2;
-  return from + flies + Math.max(...sizes) * 1.5;
+  let most = 0;
+  for (let at = look * 4; at < values.length; at += looks * 4) {
+    const of = (place: number) => values[at + place] ?? 0;
+    const [width, length, speed, variation, gravity] = [of(12), of(13), of(14), of(16), of(17)];
+    const grown = Math.max(
+      ...[0, 1, 2].map((axis) => Math.hypot(of(axis), of(4 + axis), of(8 + axis))),
+    );
+    // Its trail may lie behind where it started.
+    const flies =
+      Math.abs(speed) * (1 + Math.abs(variation)) * Math.max(life, tail ? tailLength : 0) +
+      (Math.abs(gravity) * life ** 2) / 2;
+    const own =
+      Math.hypot(width, length) / 2 + (effect?.rise ?? 0) + flies + Math.max(...sizes) * 1.5;
+    most = Math.max(most, Math.hypot(of(3), of(7), of(11)) + grown * own);
+  }
+  return most;
 }
 
 /**
@@ -282,17 +304,17 @@ export function emittersOf(
   loop: Loop,
   period: number,
   place: (look: ReturnType<typeof lookOfEmitter>) => number,
-): MapEmitter[] {
+): Omit<MapEmitter, "reach">[] {
   const poseAt = posing(model.Nodes);
   const start = momentIn(loop, 0);
-  return (model.ParticleEmitters2 ?? []).flatMap((emitter): MapEmitter[] => {
+  return (model.ParticleEmitters2 ?? []).flatMap((emitter): Omit<MapEmitter, "reach">[] => {
     const texture = pictureOf(emitter, model.Textures);
     const sizes = three(emitter.ParticleScaling, 0);
     const alphas = three(emitter.Alpha, 255);
     if (!texture || Math.max(...sizes) <= 0 || Math.max(...alphas) <= 0) return [];
     const { births, round } = birthsOf(emitter, loop, period);
     if (births.length === 0) return [];
-    const look = lookOfEmitter(emitter, poseAt);
+    const [x, y, z] = three(emitter.PivotPoint, 0);
     return [
       {
         ...waysOf(emitter),
@@ -307,13 +329,12 @@ export function emittersOf(
         ]),
         sizes,
         priority: emitter.PriorityPlane ?? 0,
-        middle: three(emitter.PivotPoint, 0),
+        middle: [x, y, z + (emitter.effect?.rise ?? 0)],
         births,
         round,
         apart: isEven(emitter, start),
         chance: 1,
-        look: place(look),
-        reach: reachOf(emitter, look.at(start), sizes),
+        look: place(lookOfEmitter(emitter, poseAt)),
       },
     ];
   });

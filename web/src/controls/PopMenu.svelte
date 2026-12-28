@@ -24,8 +24,7 @@ onDestroy(() => {
 });
 </script>
 
-{#if menu}
-  {#key menu}
-    <Menu {label} items={menu.items} at={menu.at} onclose={() => (menu = null)} />
-  {/key}
-{/if}
+<!-- One menu or none: as a row of a list it keeps its place, which Bits UI may still ask for once it has closed. -->
+{#each menu ? [menu] : [] as shown (shown)}
+  <Menu {label} items={shown.items} at={shown.at} onclose={() => (menu = null)} />
+{/each}

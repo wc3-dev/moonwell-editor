@@ -1,6 +1,6 @@
 import { vec3, vec4 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
-import { shadowReach, sunView } from "./shadows.ts";
+import { shadowMiddle, shadowReach, sunView } from "./shadows.ts";
 
 /** Where `sunView` puts a world point, as x, y and depth from 0 to 1. */
 function onMap(matrix: ReturnType<typeof sunView>, point: [number, number, number]): number[] {
@@ -40,8 +40,25 @@ describe("sunView", () => {
 
 describe("shadowReach", () => {
   it("grows with the camera's distance, within bounds", () => {
-    expect(shadowReach(1000)).toBeGreaterThan(shadowReach(500));
-    expect(shadowReach(10)).toBe(shadowReach(100));
-    expect(shadowReach(1e6)).toBe(shadowReach(1e7));
+    const from = (distance: number, pitch = 1) => shadowReach({ distance, pitch });
+    expect(from(1000)).toBeGreaterThan(from(500));
+    expect(from(10)).toBe(from(100));
+    expect(from(1e6)).toBe(from(1e7));
+    // From low over the ground they are not to be coarse.
+    expect(from(9500, 0.06)).toBeLessThan(from(9500));
+  });
+});
+
+describe("shadowMiddle", () => {
+  const view = { x: 100, y: 200, z: 50, distance: 1650, yaw: 0, pitch: 1 };
+
+  it("is what the camera looks at, but where that is far ahead a point nearer to it", () => {
+    expect(shadowMiddle(view)).toEqual([100, 200, 50]);
+    const far = { ...view, distance: 9500, pitch: 0.06 };
+    const [x, y] = shadowMiddle(far);
+    expect(x).toBe(100);
+    // The camera is some 9480 to the south of what it looks at.
+    expect(y).toBeLessThan(200 - 9480 + shadowReach(far));
+    expect(y).toBeGreaterThan(200 - 9480);
   });
 });

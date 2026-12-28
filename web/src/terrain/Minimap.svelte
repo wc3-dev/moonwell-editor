@@ -26,14 +26,18 @@ function follow(canvas: HTMLCanvasElement): () => void {
   return () => sized.disconnect();
 }
 
-// Drawn a moment after the last change: while a map loads, one follows another.
+// Drawn a moment after the last change: while a map loads, one follows another. One with nothing to draw has none on it.
 $effect(() => {
   void editor.pictures;
+  void editor.drawn.scene;
   const wide = pixels;
   let late = false;
   const timer = setTimeout(async () => {
     const picture = await editor.view.picture(wide);
-    if (picture && !late) canvas.getContext("2d")?.putImageData(picture, 0, 0);
+    if (late) return;
+    const context = canvas.getContext("2d");
+    if (picture) context?.putImageData(picture, 0, 0);
+    else context?.clearRect(0, 0, wide, wide);
   }, 300);
   return () => {
     late = true;
@@ -49,11 +53,11 @@ const outline = $derived.by(() => {
 });
 
 function look(event: PointerEvent): void {
-  const { edges, camera } = editor.view;
+  const { edges } = editor.view;
   if (!(event.buttons & 1) || !edges) return;
   const box = canvas.getBoundingClientRect();
   const [x, y] = fromPicture(edges, size, event.clientX - box.left, event.clientY - box.top);
-  editor.view.move({ ...camera, x, y });
+  editor.view.moveOver(x, y);
 }
 </script>
 
@@ -73,7 +77,10 @@ function look(event: PointerEvent): void {
       canvas.setPointerCapture(event.pointerId);
       look(event);
     }}
-    onpointermove={look}
+    onpointermove={(event) => {
+      // Not for a drag that began elsewhere.
+      if (canvas.hasPointerCapture(event.pointerId)) look(event);
+    }}
   ></canvas>
   <svg class="pointer-events-none absolute inset-0" width={size} height={size} aria-hidden="true">
     <polygon points={outline} fill="none" stroke="white" stroke-width="1" />

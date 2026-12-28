@@ -1,8 +1,6 @@
 /** What the shelf of the AI editor offers for the list on the stage. */
-import FlagTriangleRight from "@lucide/svelte/icons/flag-triangle-right";
-import Users from "@lucide/svelte/icons/users";
 import { type AiResource, aiRules, part } from "../bridge/index.ts";
-import { t } from "../controls/index.ts";
+import { icons, t } from "../controls/index.ts";
 import type { AiEditor } from "./editor.svelte.ts";
 import { newTarget, type OfferGroup, type TypeOf, typesFor } from "./offers.ts";
 import { conditionSign, type Look, resourceIcons, resourceNames } from "./rows.ts";
@@ -86,14 +84,14 @@ function target(kind: (typeof targets)[number], names: Names): Button {
 
 const newGroup: Button = {
   key: "new",
-  look: { name: t("ai.offer.newGroup"), icon: "", sign: Users },
+  look: { name: t("ai.offer.newGroup"), icon: "", sign: icons.unitGroup },
   add: (id, index) => messages.addGroup({ id, index }),
 };
 
 function wave({ id: group, name }: { id: number; name: string }): Button {
   return {
     key: `${group}`,
-    look: { name, icon: "", sign: FlagTriangleRight },
+    look: { name, icon: "", sign: icons.flag },
     add: (id, index) => messages.addWave({ id, index, line: { group, delay: newDelay } }),
   };
 }

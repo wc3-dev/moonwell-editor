@@ -2,8 +2,8 @@
 /** The row of a field without levels. */
 import type { FieldView } from "../bridge/index.ts";
 import { Picture } from "../lists/index.ts";
+import { doubleClick } from "../values/index.ts";
 import CommandCard from "./CommandCard.svelte";
-import { doubleClick } from "./doubleClick.ts";
 import FieldValue from "./FieldValue.svelte";
 import FilePicker from "./FilePicker.svelte";
 import type { FieldPanel } from "./panel.svelte.ts";

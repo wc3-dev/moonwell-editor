@@ -77,4 +77,15 @@ describe("GlHost", () => {
     canvas.restore();
     expect(made).toEqual([1]);
   });
+
+  it("says when all is there again, at once for a context that is not lost", async () => {
+    const { canvas, host, made } = hosted();
+    host.make();
+    await host.back();
+    canvas.lose();
+    const count = host.back().then(() => made.length);
+    expect(host.isLost).toBe(true);
+    canvas.restore();
+    expect([await count, host.isLost]).toEqual([2, false]);
+  });
 });

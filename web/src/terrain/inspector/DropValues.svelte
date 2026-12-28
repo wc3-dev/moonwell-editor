@@ -1,38 +1,39 @@
 <script lang="ts">
 /** What units and destructables drop when they die: nothing, from a table of the map's, or from sets of their own. */
-import { Rows, Section, SelectRow, t } from "../../controls/index.ts";
+import { t } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
+import { type Folding, SelectValue, ValueSection } from "../../values/index.ts";
 import type { Offers } from "../offers.svelte.ts";
+import { tableName } from "../parts/chances.ts";
 import DropSets from "../parts/DropSets.svelte";
 import type { ChosenValues, Dropping } from "./chosenValues.svelte.ts";
 import Differ from "./Differ.svelte";
-import Refused from "./Refused.svelte";
 
-type Props = { values: ChosenValues; offers: Offers; lists: ObjectLists };
+type Props = { values: ChosenValues; offers: Offers; lists: ObjectLists; folding: Folding };
 
-let { values, offers, lists }: Props = $props();
+let { values, offers, lists, folding }: Props = $props();
 
 const { now } = $derived(values);
 const options = $derived<{ of: Dropping; name: string }[]>([
   { of: "none", name: t("terrain.nothing") },
-  ...(offers.tables.get({})?.items.map(({ number, name }) => ({ of: number, name })) ?? []),
+  ...(offers.tables.get({})?.items.map((table) => ({ of: table.number, name: tableName(table) })) ??
+    []),
   { of: "own", name: t("terrain.prop.ownDrops") },
 ]);
 </script>
 
-<Section title={t("terrain.prop.drops")}>
+<ValueSection title={t("terrain.prop.drops")} {folding}>
   <Differ {values} of="drops" />
-  <Rows>
-    <SelectRow
-      label={t("terrain.type")}
-      {options}
-      value={values.dropping}
-      onpick={(what) => values.drop(what)}
-    />
-    <Refused {values} of={["drops"]} />
-  </Rows>
+  <SelectValue
+    label={t("terrain.type")}
+    {options}
+    value={values.isOpen("drops") ? null : values.dropping}
+    missing={values.isOpen("drops") ? t("terrain.prop.several") : undefined}
+    problem={values.refusal("drops")}
+    onpick={(what) => values.drop(what)}
+  />
   {#if values.dropping === "own" && now}
-    <div class="mt-1.5">
+    <div class="px-2 py-1.5">
       <DropSets
         {lists}
         sets={now.drops}
@@ -41,4 +42,4 @@ const options = $derived<{ of: Dropping; name: string }[]>([
       />
     </div>
   {/if}
-</Section>
+</ValueSection>

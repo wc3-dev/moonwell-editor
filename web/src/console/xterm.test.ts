@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { Terminal } from "@xterm/xterm";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openScreen } from "./xterm.ts";
 
 const made = vi.hoisted(() => ({ terminals: [] as Terminal[] }));
@@ -17,9 +17,7 @@ vi.mock("@xterm/xterm", async (original) => {
   };
 });
 
-afterEach(() => vi.unstubAllGlobals());
-
-it("keeps its lines when it grows, with the empty ones below, as Windows' console has them", async () => {
+beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({
     addEventListener() {},
     removeEventListener() {},
@@ -27,14 +25,24 @@ it("keeps its lines when it grows, with the empty ones below, as Windows' consol
     removeListener() {},
   }));
   Object.assign(document, { fonts: { load: async () => [] } });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+/** A screen, with xterm.js's own terminal and what is typed in it. */
+async function open() {
   const element = document.body.appendChild(document.createElement("div"));
-  const screen = await openScreen(element, { ontype: () => {}, onresize: () => {} });
-  const [terminal] = made.terminals;
-  if (!terminal) throw new Error("No terminal.");
+  const typed: string[] = [];
+  const ontype = (text: string) => void typed.push(text);
+  const screen = await openScreen(element, { ontype, onresize: () => {} });
+  const terminal = made.terminals.at(-1) as Terminal;
+  const print = (text: string) => new Promise<void>((done) => terminal.write(text, done));
+  return { element, screen, terminal, typed, print };
+}
+
+it("keeps its lines when it grows, with the empty ones below, as Windows' console has them", async () => {
+  const { screen, terminal, print } = await open();
   terminal.resize(20, 3);
-  await new Promise<void>((done) => {
-    terminal.write(["1", "2", "3", "4", "5"].join("\r\n"), done);
-  });
+  await print(["1", "2", "3", "4", "5"].join("\r\n"));
 
   terminal.resize(20, 6);
 
@@ -45,4 +53,65 @@ it("keeps its lines when it grows, with the empty ones below, as Windows' consol
   expect(lines).toEqual(["1", "2", "3", "4", "5", "", "", ""]);
   expect(active.baseY).toBe(2);
   screen.dispose();
+});
+
+it.each([
+  ["v", "c"],
+  ["м", "с"], // Russian
+  ["ω", "ψ"], // Greek
+])("pastes with the V key and copies with the C key, whose letters are %s and %s", async (v, c) => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  const { terminal, typed, print } = await open();
+  await print("built");
+  terminal.select(0, 0, 5);
+  const press = (key: string, code: string, keyCode: number) =>
+    terminal.textarea?.dispatchEvent(
+      new KeyboardEvent("keydown", { key, code, keyCode, ctrlKey: true, cancelable: true }),
+    );
+  press(c, "KeyC", 67);
+  const pastes = press(v, "KeyV", 86); // The browser pastes when nobody prevents it.
+  expect({ copied: writeText.mock.calls, pastes, typed }).toEqual({
+    copied: [["built"]],
+    pastes: true,
+    typed: [],
+  });
+  press(c, "KeyC", 67);
+  expect(typed).toEqual(["\x03"]);
+});
+
+it("moves text that cannot be read on what is behind it, as VS Code's terminal does", async () => {
+  const { terminal } = await open();
+  expect(terminal.options.minimumContrastRatio).toBe(4.5);
+});
+
+it("opens a link in another window without a question, and says where it goes", async () => {
+  const opens = vi.fn();
+  vi.stubGlobal("open", opens);
+  const { element, terminal } = await open();
+  const { linkHandler } = terminal.options;
+  const range = { start: { x: 1, y: 1 }, end: { x: 8, y: 1 } };
+  const at = new MouseEvent("click");
+  linkHandler?.hover?.(at, "https://example.com/docs", range);
+  expect(element.title).toBe("https://example.com/docs");
+  linkHandler?.leave?.(at, "https://example.com/docs", range);
+  expect(element.title).toBe("");
+  linkHandler?.activate(at, "https://example.com/docs", range);
+  expect(opens.mock.calls).toEqual([["https://example.com/docs", "_blank", "noopener"]]);
+  // Only web pages: xterm.js leaves out all others.
+  expect(linkHandler?.allowNonHttpProtocols).toBeFalsy();
+});
+
+it.each([
+  ["🚀✅❌✨⚡", 10],
+  ["漢字かな한글，", 14],
+  ["é–│█►", 5],
+  ["e\u0301👍🏽", 5], // An accent of its own, and a hand with a colour: the shell has the two apart.
+  ["❤\ufe0f", 1], // No emoji without the sign after it.
+  ["🇸🇪", 2],
+])("gives the characters of %s the columns that the shell counts", async (text, columns) => {
+  const { terminal, print } = await open();
+  await print(text);
+  expect(terminal.buffer.active.cursorX).toBe(columns);
+  expect(terminal.buffer.active.getLine(0)?.translateToString(true)).toBe(text);
 });

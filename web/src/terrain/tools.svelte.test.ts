@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { GroundTile, Palette } from "../bridge/index.ts";
+import { useFolder } from "../settings/testing.ts";
 import { Tools } from "./tools.svelte.ts";
 
 const tile = (id: string, inMap: boolean): GroundTile => ({
@@ -15,6 +16,8 @@ const cliff = { id: "CLdi", name: "", texture: "", groundTile: "", modes: [] };
 const plain = { ctrlKey: false, shiftKey: false };
 
 describe("the tools", () => {
+  beforeEach(() => useFolder());
+
   it("have each group with brushes keep the one it had last", () => {
     const tools = new Tools(() => null);
     expect(tools.tool).toBeNull();
@@ -51,6 +54,20 @@ describe("the tools", () => {
       [false, null],
       [false, null],
     ]);
+  });
+
+  it("have a true circle for a round brush, and World Editor's by a setting, but one square", () => {
+    const tools = new Tools(() => null);
+    tools.group = "ground";
+    tools.take("blight");
+    const shape = () => tools.stroke(plain)?.brush.shape;
+    expect([tools.brush.shape, shape()]).toEqual(["circle", "circle"]);
+    useFolder({ settings: '{ "terrain.worldEditorCircle": true }' });
+    expect([tools.brush.shape, shape()]).toEqual(["worldEditorCircle", "worldEditorCircle"]);
+    // It is still the round one that the shelf shows.
+    expect(tools.shape).toBe("circle");
+    tools.shape = "square";
+    expect(shape()).toBe("square");
   });
 
   it("give the ground the tile chosen only where they are to", () => {
@@ -114,6 +131,26 @@ describe("the tools", () => {
     expect(tools.cliffType).toBe(1);
     cliffs = [cliff];
     expect(new Tools(() => ({ tiles: [], cliffs })).cliffType).toBe(0);
+  });
+
+  it("keep the cliff type that was picked when the map lists its types in another order", () => {
+    const cliffs = [cliff, { ...cliff, id: "CLgr" }];
+    let palette: Palette | null = $state.raw({ tiles: [], cliffs });
+    const tools = new Tools(() => palette);
+    tools.useCliffType(1);
+    const type = () => palette?.cliffs[tools.cliffType]?.id;
+    palette = { tiles: [], cliffs: cliffs.toReversed() };
+    expect(type()).toBe("CLgr");
+    // It is the first in a map that does not list it, but for one that does again.
+    palette = { tiles: [], cliffs: [cliff] };
+    expect(type()).toBe("CLdi");
+    palette = { tiles: [], cliffs };
+    expect(type()).toBe("CLgr");
+    // Which one that is, is not known yet.
+    tools.group = "cliffs";
+    expect(tools.stroke(plain)?.cliffType).toBe(1);
+    palette = null;
+    expect(tools.stroke(plain)).toBeNull();
   });
 
   it("forget the type to place in another map, but not that it is a start location", () => {

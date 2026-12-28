@@ -68,6 +68,11 @@ describe("ddsInfo", () => {
     expect([info?.width, info?.height]).toEqual([512, 256]);
   });
 
+  it("is null for a header that counts more images than any texture has, as in the core", () => {
+    expect(ddsInfo(dds(4, 4, "DXT1", 32))).not.toBeNull();
+    expect(ddsInfo(dds(4, 4, "DXT1", 33))).toBeNull();
+  });
+
   it("is null for bytes that are not a DDS", () => {
     expect(ddsInfo(new Uint8Array([66, 76, 80, 49, 0, 0, 0, 0]))).toBeNull();
   });
@@ -150,6 +155,42 @@ describe("decodedImage", () => {
     const file = dds(4, 4, "DXT1");
     file.set([0x00, 0xf8, 0, 0, 0, 0, 0, 0], 128); // red all over
     expect(Array.from(decodedImage(file)?.data.subarray(0, 4) ?? [])).toEqual([255, 0, 0, 255]);
+  });
+
+  it("a JPEG BLP whose header says that it has no alpha is opaque, as in the core", () => {
+    // One colour, 8 by 8, whose fourth part is 0.
+    const jpeg = Uint8Array.from(
+      atob(
+        "/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwACAQEBAQECAQEBAgICAgIEAwICAgIFBAQDBAYFBgYGBQYGBgcJCAYHCQcGBggLCAkKCgoKCgYICwwLCgwJCgoK/8AAFAgACAAIBEMRAE0RAFkRAEsRAP/EABYAAQEBAAAAAAAAAAAAAAAAAAkGCv/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAOBEMATQBZAEsAAD8AE9PnAZ/3/9k=",
+      ),
+      (letter) => letter.charCodeAt(0),
+    );
+    const file = new Uint8Array(160 + jpeg.length);
+    const view = new DataView(file.buffer);
+    file.set(new TextEncoder().encode("BLP1"));
+    // A JPEG, no alpha, 8 by 8, no other mipmaps, and where the image starts.
+    for (const [at, value] of [0, 0, 8, 8, 5, 0, 160].entries())
+      view.setUint32(4 + at * 4, value, true);
+    view.setUint32(92, jpeg.length, true);
+    file.set(jpeg, 160);
+    expect([...(decodedImage(file)?.data.subarray(0, 4) ?? [])]).toEqual([240, 120, 20, 255]);
+  });
+
+  it("reads a palette BLP's alpha from each byte's lowest bits on, as the core does", () => {
+    const firstAlphas = (alphaBits: number, firstByte: number) => {
+      const file = new Uint8Array(156 + 1024 + 64 + 8 * alphaBits);
+      const view = new DataView(file.buffer);
+      file.set(new TextEncoder().encode("BLP1"));
+      // A palette, the bits, 8 by 8, no other mipmaps, and where the image starts.
+      for (const [at, value] of [1, alphaBits, 8, 8, 5, 0, 1180].entries())
+        view.setUint32(4 + at * 4, value, true);
+      view.setUint32(92, 64 + 8 * alphaBits, true);
+      file[1180 + 64] = firstByte;
+      return [...(decodedImage(file)?.data ?? [])].filter((_, at) => at % 4 === 3).slice(0, 8);
+    };
+    expect.soft(firstAlphas(8, 7)).toEqual([7, 0, 0, 0, 0, 0, 0, 0]);
+    expect.soft(firstAlphas(1, 0b0000_0001)).toEqual([255, 0, 0, 0, 0, 0, 0, 0]);
+    expect.soft(firstAlphas(4, 0x0f)).toEqual([255, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it("is null for bytes that are no image it reads", () => {

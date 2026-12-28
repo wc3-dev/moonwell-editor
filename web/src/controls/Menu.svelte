@@ -17,14 +17,17 @@ export type MenuItem =
 
 /** Where a menu opens: under a button, or at a point of the page. */
 export type MenuPlace = HTMLElement | { x: number; y: number };
+
+/** What had the focus before a menu took it. A menu that comes in the place of another is made while that one has it. */
+let before: Element | null = null;
 </script>
 
 <script lang="ts">
 /**
  * The menu of a button, or of what the user clicked with the right button (mdlsvensson, 2026-10-27), on Bits UI's dropdown
- * menu (mdlsvensson, 2026-10-28). The arrow keys and typed letters move between its entries, and Enter runs one. A click
- * outside it or Esc closes it. Its button closes it itself. The focus goes back where it was when it closes, unless what
- * closed it has moved it.
+ * menu (mdlsvensson, 2026-10-28). The arrow keys and typed letters move between its entries, and Enter runs one. A press
+ * outside it or Esc closes it, and the press does what it does there. Its button closes it itself. The focus goes back where
+ * it was when it closes, unless what closed it has moved it.
  */
 import { DropdownMenu } from "bits-ui";
 import { menuOpens } from "./dialogs.ts";
@@ -43,7 +46,11 @@ type Props = {
 
 let { label, items, at, joined = false, onbeside, onclose }: Props = $props();
 
+let box = $state<HTMLElement | null>(null);
+
 function onkeydown(event: KeyboardEvent): void {
+  // The focus would go on from the menu, which stays.
+  if (event.key === "Tab") event.preventDefault();
   const by = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : null;
   if (by && onbeside) onbeside(by);
 }
@@ -55,9 +62,14 @@ const anchor = $derived.by(() => {
   return { getBoundingClientRect: () => new DOMRect(x, y, 0, 0) };
 });
 
-const before = document.activeElement;
+if (!document.activeElement?.closest("[role='menu']")) before = document.activeElement;
 
-$effect(menuOpens);
+$effect(() => menuOpens(() => onclose()));
+
+/** Bits UI goes by the left button alone. Another one may be about to open a menu elsewhere. */
+function onpointerdowncapture({ button, target }: PointerEvent): void {
+  if (button !== 0 && !(target instanceof Node && box?.contains(target))) onclose();
+}
 
 /** The focus is still in the menu, or nowhere once that is off the page. */
 function giveBack(event: Event): void {
@@ -68,13 +80,17 @@ function giveBack(event: Event): void {
 }
 </script>
 
+<svelte:window {onpointerdowncapture} />
+
 <DropdownMenu.Root open onOpenChange={(open) => !open && onclose()}>
   <DropdownMenu.Portal>
     <DropdownMenu.Content
+      bind:ref={box}
       customAnchor={anchor}
       side="bottom"
       align="start"
       collisionPadding={4}
+      preventScroll={false}
       onCloseAutoFocus={giveBack}
       onInteractOutside={(event) => {
         if (event.target instanceof Node && button?.contains(event.target)) event.preventDefault();

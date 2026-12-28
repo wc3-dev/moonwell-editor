@@ -1,9 +1,7 @@
 <script lang="ts">
 /** The contents of the trigger editor: the map's categories with what is in them, in World Editor's order. */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { TreeItem } from "../bridge/index.ts";
-import { FilterBox, RenameInput, t } from "../controls/index.ts";
+import { FilterBox, icons, RenameInput, t } from "../controls/index.ts";
 import { nameOf } from "../scripts/index.ts";
 import { TreeDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -38,9 +36,10 @@ function onkeydown(event: KeyboardEvent): void {
   if (event.target !== tree || event.altKey || event.ctrlKey) return;
   const at = rows.findIndex(({ item }) => item === editor.item);
   const step = beside[event.key];
+  const end = { Home: rows[0], End: rows.at(-1) }[event.key];
   const row = rows[at];
-  if (step !== undefined) {
-    const next = rows[at < 0 ? 0 : at + step];
+  if (step !== undefined || end) {
+    const next = end ?? rows[at < 0 ? 0 : at + (step ?? 0)];
     if (next) editor.select(next.item.id, true);
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     const opens = event.key === "ArrowRight";
@@ -58,8 +57,11 @@ function menuByKey(event: MouseEvent): void {
   const { item } = editor;
   if (event.button === 2 || event.target !== tree || !item) return;
   event.preventDefault();
-  const row = tree?.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-  if (row) openMenu(item, row.left + 28, row.bottom);
+  const row = tree?.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!row) return;
+  reveal(row);
+  const { left, bottom } = row.getBoundingClientRect();
+  openMenu(item, left + 28, bottom);
 }
 
 /** What is selected, here or on the grid, is in view, also once the filter has others come or go above it. */
@@ -145,7 +147,7 @@ function lookOf(item: TreeItem): string {
               editor.toggle(item);
             }}
           >
-            {#if editor.isOpen(item)}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+            {#if editor.isOpen(item)}<icons.chevronDown size={14} />{:else}<icons.chevronRight size={14} />{/if}
           </button>
         {:else}
           <span class="w-[14px] shrink-0"></span>

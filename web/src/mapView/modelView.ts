@@ -1,4 +1,4 @@
-import { fitToScreen } from "./canvasSize.ts";
+import { fitToScreen, watchSize } from "./canvasSize.ts";
 import { singleBatch } from "./gl/batches.ts";
 import { teamColor } from "./gl/color.ts";
 import { GlHost } from "./gl/host.ts";
@@ -18,6 +18,7 @@ import {
 import type { Framing } from "./model/bounds.ts";
 import { type ParsedModel, sequenceFor } from "./model/mdx.ts";
 import type { MapModel, Pose } from "./model/model.ts";
+import { notchesOf } from "./wheel.ts";
 
 /** How a model view stands. */
 export type ModelState = {
@@ -38,6 +39,8 @@ export type ModelState = {
 export type ModelHost = {
   /** Reads a file of the map or the game. */
   read: ReadFile;
+  /** Whether the user has a touchpad: it tells two fingers that spread as Ctrl with the wheel. */
+  touchpad?(): boolean;
   /** It stands another way. */
   changed(state: ModelState): void;
 };
@@ -67,7 +70,7 @@ type Loaded = { shown: ShownModel; file: ParsedModel; framing: Framing };
 
 /**
  * One model on a canvas of its own, drawn as the map view draws it. It plays the model's Stand and turns slowly, until the
- * user turns it with the mouse. The wheel zooms, and with Ctrl it lifts the model. Another size, animation or team colour does
+ * user turns it with the mouse. The wheel zooms, and with Ctrl it lifts the model, or zooms too on a touchpad. Another size, animation or team colour does
  * not load the model anew.
  */
 export class ModelView {
@@ -99,13 +102,11 @@ export class ModelView {
 
   /** Shows the view in an element of the page, which it fills, until the function it gives is called; then it is done for. */
   readonly attach = (holder: HTMLElement): (() => void) => {
-    const sized = new ResizeObserver(() => this.#fit());
     holder.prepend(this.canvas);
-    // Its size in the screen's pixels: on a screen of another scale nothing else is another.
-    sized.observe(this.canvas, { box: "device-pixel-content-box" });
+    const unwatch = watchSize(this.canvas, (size) => this.#fit(size));
     this.#fit();
     return () => {
-      sized.disconnect();
+      unwatch();
       this.#close();
     };
   };
@@ -274,9 +275,12 @@ export class ModelView {
       "wheel",
       (event) => {
         event.preventDefault();
-        const way = Math.sign(event.deltaY);
+        const way = -notchesOf(event);
         const { zoom, lift } = this.#camera;
-        if (event.ctrlKey) {
+        if (event.ctrlKey && this.#host.touchpad?.()) {
+          // It grows as the fingers spread.
+          this.#camera.zoom = between(zoom * Math.exp(event.deltaY / 100), zooms.least, zooms.most);
+        } else if (event.ctrlKey) {
           this.#camera.lift = between(lift - way * lifts.step, -lifts.most, lifts.most);
         } else {
           this.#camera.zoom = between(zoom * zooms.step ** way, zooms.least, zooms.most);
@@ -288,8 +292,8 @@ export class ModelView {
     );
   }
 
-  #fit(): void {
-    if (!fitToScreen(this.canvas)) return;
+  #fit(size?: ResizeObserverSize): void {
+    if (!fitToScreen(this.canvas, size)) return;
     // At once: another size has emptied the canvas.
     this.#draw(performance.now());
   }

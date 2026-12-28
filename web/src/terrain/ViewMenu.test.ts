@@ -49,3 +49,10 @@ it("says nothing of it when the map shows in the mode chosen", async () => {
   await open("de");
   expect(screen.queryByText(/The game shows this map/)).toBeNull();
 });
+
+it("has the keys that are pressed in it", async () => {
+  await open("de");
+  const box = screen.getByRole("checkbox", { name: "Units" });
+  // By this the window knows whose they are.
+  expect(box.closest("[data-popup]")).not.toBeNull();
+});

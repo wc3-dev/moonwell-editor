@@ -5,7 +5,7 @@ import { lineOfKey, type Problem, parseObject, setKey } from "./jsonc.ts";
  * A file that people edit by hand too, as `settings.json` and `hotkeys.json` are (mdlsvensson, 2026-11-02). A change made
  * on the page is edited into the file's latest text, so its comments and order stay. A file that cannot be read is not
  * written to: a person's half-saved edit is never written over, and the page keeps the values it has until a text comes
- * that reads.
+ * that reads. Of one that another program holds, what was changed on the page meanwhile is written then.
  */
 export class EditedFile {
   readonly #name: string;
@@ -17,6 +17,8 @@ export class EditedFile {
   #text = $state.raw<string | null>(null);
   // The texts the page wrote and has not heard come back yet, oldest first.
   #ours: string[] = [];
+  // What was changed since the core could not read it; null while it can, or knows of a mistake in it.
+  #waiting: Record<string, unknown> | null = null;
 
   constructor(name: string) {
     this.#name = name;
@@ -41,15 +43,19 @@ export class EditedFile {
       ? { root: {}, problems: [{ code: "unreadable" } as Problem] }
       : parseObject(text);
     this.broken = problems[0] ?? null;
+    const waiting = this.#waiting;
+    this.#waiting = unreadable ? (waiting ?? {}) : null;
     if (this.broken) return;
     this.#text = text;
     this.values = root;
+    if (waiting) this.change(waiting);
   }
 
   /** Sets keys, and takes those out whose value is undefined. All of them are one write. */
   change(changes: Record<string, unknown>): void {
     const values = Object.entries({ ...this.values, ...changes });
     this.values = Object.fromEntries(values.filter(([, value]) => value !== undefined));
+    if (this.#waiting) Object.assign(this.#waiting, changes);
     if (this.broken) return;
     const before = this.#text ?? this.#newText();
     const after = Object.entries(changes).reduce(

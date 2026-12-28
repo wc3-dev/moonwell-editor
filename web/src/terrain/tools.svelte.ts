@@ -1,6 +1,5 @@
 import {
   type Brush,
-  type BrushShape,
   type GroundTool,
   type Palette,
   type PasteParts,
@@ -9,8 +8,15 @@ import {
   thingRules,
   toolRules,
 } from "../bridge/index.ts";
+import { settings } from "../settings/index.ts";
 import type { GizmoMode } from "./gizmo.ts";
-import { type BrushGroup, groundTools, groupTools, toolWith } from "./groundTools.ts";
+import {
+  type BrushGroup,
+  groundTools,
+  groupTools,
+  type OfferedShape,
+  toolWith,
+} from "./groundTools.ts";
 import type { Standing } from "./placing.ts";
 
 /**
@@ -35,6 +41,9 @@ export type Placing = {
   owner: number;
 };
 
+/** A brush as the user sets it. */
+type Shaped = { shape: OfferedShape; size: number };
+
 /** The groups with a gizmo on what is chosen. */
 const gizmos: readonly string[] = ["move", "rotate", "scale"] satisfies GizmoMode[];
 
@@ -55,7 +64,7 @@ export class Tools {
   /** Whether the tool in hand does the opposite, for who does not hold Ctrl. Another tool does what it is for. */
   turned = $state(false);
 
-  shape = $state.raw<BrushShape>("circle");
+  shape = $state.raw<OfferedShape>("circle");
   size = $state(3);
   /** How strong a raise, a lower and noise are: 1 for World Editor's. */
   strength = $state(1);
@@ -64,7 +73,8 @@ export class Tools {
   /** Whether the tools for cliffs leave the water. */
   keepWater = $state(false);
   #tile = $state("");
-  #cliffType = $state(0);
+  /** The cliff type picked: its place in the map's list, and its id, by which it is found once the list is another; "" until one is. */
+  #cliffType = $state.raw({ at: 0, id: "" });
 
   placing = $state.raw<Placing>({ kind: "unit", typeId: "", owner: 0 });
   standing = $state.raw<Standing>({
@@ -75,7 +85,7 @@ export class Tools {
     variation: null,
   });
   /** The brush that doodads are placed with, whose size is 1 for one of them. */
-  spread = $state.raw<Pick<Brush, "shape" | "size">>({ shape: "circle", size: 1 });
+  spread = $state.raw<Shaped>({ shape: "circle", size: 1 });
 
   /** Whether what is moved, turned, placed or pasted may come to stand in other things. */
   overlap = $state(false);
@@ -155,13 +165,21 @@ export class Tools {
     this.#tile = id;
   }
 
-  /** The cliff type chosen, by its place in the map's list. */
-  readonly cliffType: number = $derived.by(() =>
-    this.#cliffType < (this.#palette()?.cliffs.length ?? 0) ? this.#cliffType : 0,
-  );
+  /** The cliff type chosen, by its place in the map's list: the first until another is, and where the map does not list that. */
+  readonly cliffType: number = $derived.by(() => {
+    const cliffs = this.#palette()?.cliffs ?? [];
+    const { at, id } = this.#cliffType;
+    // A map can list one twice.
+    return cliffs[at]?.id === id
+      ? at
+      : Math.max(
+          cliffs.findIndex((type) => type.id === id),
+          0,
+        );
+  });
 
   useCliffType(number: number): void {
-    this.#cliffType = number;
+    this.#cliffType = { at: number, id: this.#palette()?.cliffs[number]?.id ?? "" };
   }
 
   /** Whether the tool in hand gives the ground the tile chosen. */
@@ -200,13 +218,24 @@ export class Tools {
     this.placeAnother({ kind, typeId, owner: Math.max(owner, 0) });
   }
 
-  /** What a stroke with the tool in hand does with the keys held; null with none in hand. */
+  /** The brush for the ground. Its round one is a true circle, or by a setting World Editor's (mdlsvensson, 2026-12-27). */
+  get brush(): Brush {
+    const { shape, size, strength } = this;
+    const isStepped = shape === "circle" && settings.worldEditorCircle;
+    return { shape: isStepped ? "worldEditorCircle" : shape, size, strength };
+  }
+
+  /**
+   * What a stroke with the tool in hand does with the keys held; null with none in hand, and until it is known which tile or cliff
+   * type it is to make.
+   */
   stroke(held: { ctrlKey: boolean; shiftKey: boolean }) {
-    const { tool, shape, size, strength, cliffType, keepWater } = this;
-    if (tool === null) return null;
+    const { tool, brush, cliffType, keepWater } = this;
+    const knows = this.brushes === "cliffs" ? this.#palette() !== null : !this.paints || this.tile;
+    if (tool === null || !knows) return null;
     return {
       tool: toolWith(tool, held),
-      brush: { shape, size, strength },
+      brush,
       tile: this.paints ? this.tile : null,
       cliffType,
       keepWater,
@@ -221,7 +250,7 @@ export class Tools {
   }
 
   /** Gives the brush of the tools in hand another size or shape. */
-  setBrush(change: Partial<Pick<Brush, "shape" | "size">>): void {
+  setBrush(change: Partial<Shaped>): void {
     if (this.group === "place") this.spread = { ...this.spread, ...change };
     else {
       this.shape = change.shape ?? this.shape;

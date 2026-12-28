@@ -2,6 +2,7 @@
 /** A text of a tooltip that is edited as it looks. A `/` lists the values it can show (mdlsvensson, 2026-10-29). */
 import { Popover } from "bits-ui";
 import { untrack } from "svelte";
+import { panelOpens } from "../controls/index.ts";
 import type { Chip } from "./chips.ts";
 import type { Suggestion } from "./suggestions.ts";
 import { TextEditor } from "./textEditor.svelte.ts";
@@ -56,6 +57,8 @@ $effect(() => editor.show(markup));
 $effect(() => editor.describe(chipOf));
 
 const list = $derived(editor.list);
+const hasList = $derived(list !== null);
+$effect(() => (hasList ? panelOpens(() => editor.closeList()) : undefined));
 
 /** Keeps the value chosen in sight. */
 const inSight = (chosen: boolean) => (row: HTMLElement) => {
@@ -83,7 +86,7 @@ const inSight = (chosen: boolean) => (row: HTMLElement) => {
           event.preventDefault();
         }}
         data-popup
-        class="z-40 max-h-[280px] w-[380px] overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none"
+        class="z-40 max-h-[min(280px,max(200px,var(--bits-popover-content-available-height)))] w-[380px] overflow-auto rounded-ui border border-line bg-panel p-0.5 text-soft outline-none"
       >
         <div role="listbox" aria-label={label}>
           {#each values as { code, name, owner, shown }, at (code)}

@@ -143,6 +143,31 @@ export function areaOutline(corners: Corners, area: CornerArea): Outline {
   return rectangle(sidesOfArea(corners, area));
 }
 
+/** The rectangle of an area, from its outermost corners. */
+export const areaRect = ({ left, bottom }: Corners, area: CornerArea): MapRect => ({
+  left: left + area.left * tileSize,
+  bottom: bottom + area.bottom * tileSize,
+  right: left + area.right * tileSize,
+  top: bottom + area.top * tileSize,
+});
+
+/** The same piece of the ground once the map has other corners, as far as it is still there; null when none of it is. */
+export function areaAfter(area: CornerArea, before: Corners, now: Corners): CornerArea | null {
+  const [across, up] = [
+    Math.round((before.left - now.left) / tileSize),
+    Math.round((before.bottom - now.bottom) / tileSize),
+  ];
+  const [left, right] = [
+    Math.max(area.left + across, 0),
+    Math.min(area.right + across, now.columns - 1),
+  ];
+  const [bottom, top] = [Math.max(area.bottom + up, 0), Math.min(area.top + up, now.rows - 1)];
+  const same =
+    left === area.left && right === area.right && bottom === area.bottom && top === area.top;
+  if (same) return area;
+  return left > right || bottom > top ? null : { left, bottom, right, top };
+}
+
 /** The numbers of the things that stand on an area. */
 export function thingsOn(
   things: Iterable<PlacedThing>,

@@ -1,6 +1,16 @@
+<script lang="ts" module>
+/** How wide a box of one line is: as its place, as its text, or as its cell in a table and at least as its text. */
+const widths = {
+  place: "w-full min-w-0",
+  text: "min-w-[8ch] max-w-full field-sizing-content",
+  cell: "w-full min-w-[6em] field-sizing-content",
+};
+</script>
+
 <script lang="ts">
-/** A text to type. One that can have several lines gets a box as tall as they are. */
+/** A text to type. One that can have several lines gets a box for them. */
 import type { Attachment } from "svelte/attachments";
+import type { HTMLInputAttributes } from "svelte/elements";
 import { boxLook } from "./box.ts";
 import { Draft } from "./draft.svelte.ts";
 import { t } from "./text.ts";
@@ -8,8 +18,10 @@ import { t } from "./text.ts";
 type Props = {
   label: string;
   value: string;
+  /** What it shows in place of its value until it has the cursor; null for the value. */
+  resting?: string | null;
   /** What stands in the empty box. */
-  placeholder?: string;
+  placeholder?: string | undefined;
   /** Whether it can have several lines. */
   lines?: boolean;
   /** Takes another; gives false when it was refused. */
@@ -18,13 +30,34 @@ type Props = {
   dropped?: () => void;
   /** Gets the box itself, as it comes. */
   box?: Attachment<HTMLInputElement | HTMLTextAreaElement>;
-};
+  /** How it looks, by whether what was typed is refused. */
+  look?: (wrong: boolean) => string;
+  /** How wide it is. In its place, one of several lines is also as tall as they are; else it is three lines tall. */
+  fit?: keyof typeof widths;
+} & Pick<HTMLInputAttributes, "maxlength" | "spellcheck"> & { "data-field"?: string };
 
-let { label, value, placeholder, lines = false, onset, dropped, box }: Props = $props();
+let {
+  label,
+  value,
+  resting = null,
+  placeholder,
+  lines = false,
+  onset,
+  dropped,
+  box,
+  look = boxLook,
+  fit = "place",
+  spellcheck = false,
+  ...rest
+}: Props = $props();
 
+let focused = $state(false);
+// One with several lines stays while it has the cursor, though the text has one line by then: another box would not have it.
+let kept = $state(false);
 // A box of one line drops line ends, and one of several has its own.
-const several = $derived(lines || /[\r\n]/.test(value));
+const several = $derived(kept || lines || /[\r\n]/.test(value));
 const shown = $derived(value.replace(/\r\n?/g, "\n"));
+const instead = $derived(focused ? null : resting);
 
 let wrong = $state(false);
 const draft = new Draft({
@@ -43,22 +76,42 @@ const shared = $derived({
   "aria-label": label,
   "aria-invalid": wrong,
   placeholder,
-  spellcheck: false,
-  value: draft.text ?? shown,
+  spellcheck,
   oninput: (event: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) =>
     draft.type(event.currentTarget.value),
   onkeydown: (event: KeyboardEvent) => draft.key(event, several),
-  onblur: draft.send,
+  onfocus: (event: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => {
+    focused = true;
+    // By the box itself: it can get the cursor back while what it is a value of goes, and its value cannot be read then.
+    kept = event.currentTarget instanceof HTMLTextAreaElement;
+  },
+  onblur: () => {
+    focused = false;
+    kept = false;
+    void draft.send();
+  },
+  ...rest,
 });
 </script>
 
 {#if several}
   <textarea
     {...shared}
-    class="block max-h-80 min-h-[4.5em] w-full min-w-0 resize-none px-1.5 [field-sizing:content] {boxLook(wrong)}"
+    class="block min-h-[4.5em] w-full min-w-0 resize-none px-1.5 {fit === 'place'
+      ? 'max-h-80 [field-sizing:content]'
+      : ''} {look(wrong)}"
+    rows={fit === "place" ? undefined : 3}
     title={t("field.lines")}
+    value={draft.text ?? shown}
     {@attach box}
   ></textarea>
 {:else}
-  <input {...shared} class="w-full min-w-0 px-1.5 {boxLook(wrong)}" autocomplete="off" {@attach box} />
+  <input
+    {...shared}
+    class="px-1.5 {widths[fit]} {look(wrong)}"
+    autocomplete="off"
+    title={instead === null ? undefined : value}
+    value={draft.text ?? instead ?? shown}
+    {@attach box}
+  />
 {/if}

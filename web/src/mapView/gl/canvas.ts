@@ -41,3 +41,10 @@ vec3 onCanvas(vec3 rgb) {
   return rgb;
 #endif
 }`;
+
+/** `vec3 srgbOf(vec3 c)`: a linear colour as sRGB. */
+export const srgbGlsl = `
+vec3 srgbOf(vec3 c) {
+  c = clamp(c, 0.0, 1.0);
+  return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}`;

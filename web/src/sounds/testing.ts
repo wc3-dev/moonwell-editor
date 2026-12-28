@@ -41,9 +41,12 @@ export function soundOf(number: number, name: string, more: Partial<SoundView> =
   };
 }
 
+/** What the map names a file by, whatever language or graphics mode that is for. */
+const nameOf = (path: string): string => path.replace(/^.*\.w3mod\\/, "");
+
 const importedAt = (path: string): ImportedFile => ({
   path,
-  name: path,
+  name: nameOf(path),
   mode: "any",
   teen: false,
   locale: "",
@@ -120,7 +123,7 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
         return answered({ files: imported.map(importedAt), problem: null });
       case "sounds.file": {
         const { path } = args as { path: string };
-        const own = imported.find((file) => plainOf(file) === plainOf(path));
+        const own = imported.find((file) => plainOf(nameOf(file)) === plainOf(path));
         const known = { format: "flac", milliseconds: 64_830 };
         return answered({ ...known, imported: own !== undefined, path: own ?? path });
       }
@@ -171,6 +174,11 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
   const chosen: string[] = [];
   const brought: (readonly string[])[] = [];
   const replaced: string[] = [];
+  /** What of the map's files is another one now, as an undo or the files' page has it. */
+  const moveFile = (path: string, to?: string) => {
+    imported.splice(imported.indexOf(path), 1, ...(to === undefined ? [] : [to]));
+    change(list);
+  };
   open();
   const shell: Shell = {
     get map() {
@@ -180,13 +188,16 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     problems: [],
     warnings: [],
     facts: [],
+    beforeSave: async () => {},
     say: (text) => said.push(text),
     keyOf: (command) => ({ undo: "Ctrl Z" })[command] ?? "",
     hasKey: () => false,
     visit: (place) => visited.push(place),
     show: () => {},
+    shows: () => true,
     unfold: () => {},
     showObject: null,
+    showSound: null,
     usedBy: {
       find: async (names) => {
         const found = names.flatMap((name) => uses[name] ?? []);
@@ -227,6 +238,11 @@ export function showSounds(all: SoundView[], uses: Record<string, TriggerUses> =
     /** The files that another was put in the place of. */
     replaced,
     open,
+    /** Takes a file from the map. */
+    unimport: (path: string) => moveFile(path),
+    moveFile,
+    /** Goes to a sound from another page. */
+    showSound: async (number: number) => subject.showSound?.(number),
     command: (id: string) => subject.commands.find((each) => each.id === id) as Command,
     asked: (message: string) =>
       core.asked

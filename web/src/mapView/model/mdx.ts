@@ -7,7 +7,7 @@ import type { ParsedEffect } from "./effects.ts";
 import type { ParsedEmitter } from "./emitters.ts";
 import type { ParsedLayer, ParsedTexture } from "./layers.ts";
 import type { Nodes } from "./nodes.ts";
-import type { Track } from "./tracks.ts";
+import { isTrack, type Track } from "./tracks.ts";
 
 /** A geoset as war3-model parses it, in what the view reads of it. */
 export type ParsedGeoset = {
@@ -45,7 +45,11 @@ export type ParsedModel = {
   Sequences: readonly ParsedSequence[];
   GlobalSequences?: ArrayLike<number>;
   Textures: readonly ParsedTexture[];
-  Materials: readonly { PriorityPlane?: number; Layers: readonly ParsedLayer[] }[];
+  Materials: readonly {
+    PriorityPlane?: number;
+    Shader?: string;
+    Layers: readonly ParsedLayer[];
+  }[];
   TextureAnims?: readonly { Translation?: Track; Rotation?: Track; Scaling?: Track }[];
   Geosets: readonly ParsedGeoset[];
   GeosetAnims: readonly {
@@ -63,35 +67,50 @@ export type ParsedModel = {
   Cameras?: readonly unknown[];
 };
 
-/** A file without its chunks of a tag. */
-function without(bytes: Uint8Array, tag: string): ArrayBuffer {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const kept: Uint8Array[] = [bytes.subarray(0, 4)];
+/**
+ * An MDX file without its cameras, which the view has no use for: war3-model refuses a whole file for a track of one that it does
+ * not know (LSwm's windmill and IOt0's throne had such).
+ */
+function withoutCameras(bytes: Uint8Array): ArrayBuffer {
+  const sizes = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const kept: Uint8Array[] = [];
+  let from = 0;
   for (let at = 4; at + 8 <= bytes.length; ) {
-    const end = at + 8 + view.getUint32(at + 4, true);
-    const name = String.fromCharCode(...bytes.subarray(at, at + 4));
-    if (name !== tag) kept.push(bytes.subarray(at, end));
+    const end = Math.min(at + 8 + sizes.getUint32(at + 4, true), bytes.length);
+    if (String.fromCharCode(...bytes.subarray(at, at + 4)) === "CAMS") {
+      kept.push(bytes.subarray(from, at));
+      from = end;
+    }
     at = end;
   }
-  const out = new Uint8Array(kept.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
+  kept.push(bytes.subarray(from));
+  const out = new Uint8Array(kept.reduce((sum, { length }) => sum + length, 0));
+  let length = 0;
   for (const part of kept) {
-    out.set(part, at);
-    at += part.length;
+    out.set(part, length);
+    length += part.length;
   }
   return out.buffer;
 }
 
-/**
- * A model from its file, MDX or MDL; throws for one that cannot be read. An MDX's cameras are left out: the view has no use
- * for them, and war3-model cannot read those of some models (LSwm's windmill, IOt0's throne).
- */
+/** MDL text's model with the colours of its geosets as an MDX file has them: their keys have blue first. */
+function colored(model: ReturnType<typeof parseMDL>): typeof model {
+  for (const anim of model.GeosetAnims) {
+    if (!isTrack(anim.Color)) continue;
+    for (const { Vector, InTan, OutTan } of anim.Color.Keys) {
+      for (const color of [Vector, InTan, OutTan]) color?.reverse();
+    }
+  }
+  return model;
+}
+
+/** A model from its file, MDX or MDL, in what the view reads of it; throws for one that cannot be read. */
 export function readModel(bytes: Uint8Array): ParsedModel {
   if (new TextDecoder().decode(bytes.subarray(0, 4)) === "MDLX")
-    return parseMDX(without(bytes, "CAMS")) as unknown as ParsedModel;
-  const written = new TextDecoder().decode(bytes);
-  if (!/^\s*(?:\/\/|Version\b)/.test(written)) throw new Error("It is neither MDX nor MDL.");
-  return parseMDL(written) as unknown as ParsedModel;
+    return parseMDX(withoutCameras(bytes)) as unknown as ParsedModel;
+  const text = new TextDecoder().decode(bytes);
+  if (!/\bVersion\b/.test(text)) throw new Error("It is neither MDX nor MDL.");
+  return colored(parseMDL(text)) as unknown as ParsedModel;
 }
 
 /** The sets of bones that move a model's vertices, each once: a vertex moves by the mean of a set's bones. */

@@ -13,6 +13,9 @@
  * mirrored on top, and what stands by the water where the picture shows it. Two sizes of the game's water normal map
  * drift over it both ways, and the larger lifts its corners.
  * The map's HD water settings say how much of each.
+ * Only its upper side is drawn, so where it dips under a lake it shows through it from some sides alone, and there over the tiles drawn
+ * before only. They are drawn by blocks: in Classic the farthest first, in HD and Definitive Edition row by row from the map's bottom
+ * left (all seen in 3.0.1, from sixteen sides).
  */
 import type { mat4 } from "gl-matrix";
 import { type CornerArea, groundRules, type HdWater, type WaterLook } from "../../bridge/index.ts";
@@ -87,6 +90,50 @@ export function surfaceOf(
     }
   }
   return corners;
+}
+
+/** Some of the tiles with water, by their numbers from the lowest, and the middle of the block they are in. */
+export type WaterBlock = { x: number; y: number; tiles: number[] };
+
+/** How many tiles a block has across and up. */
+const blockTiles = 4;
+
+/** The tiles with water at one of their corners, by the blocks they are in; the blocks row by row from the bottom left. */
+export function waterBlocks({
+  columns,
+  left,
+  bottom,
+  tiles,
+}: Pick<Terrain, "columns" | "left" | "bottom" | "tiles">): WaterBlock[] {
+  const across = columns - 1;
+  const blocksAcross = Math.ceil(across / blockTiles);
+  const middle = (block: number, from: number) => from + (block + 0.5) * blockTiles * tileSize;
+  const blocks: WaterBlock[] = [];
+  for (const [tile, flags] of tiles.entries()) {
+    if ((flags & wet) === 0) continue;
+    const column = Math.floor((tile % across) / blockTiles);
+    const row = Math.floor(tile / across / blockTiles);
+    const at = row * blocksAcross + column;
+    blocks[at] ??= { x: middle(column, left), y: middle(row, bottom), tiles: [] };
+    blocks[at].tiles.push(tile);
+  }
+  return blocks.filter(Boolean);
+}
+
+/** The blocks as Classic draws them, the farthest from the eye first. */
+export function farFirst(blocks: readonly WaterBlock[], eyeX: number, eyeY: number): WaterBlock[] {
+  return blocks
+    .map((block) => ({ block, far: (block.x - eyeX) ** 2 + (block.y - eyeY) ** 2 }))
+    .sort((one, other) => other.far - one.far)
+    .map(({ block }) => block);
+}
+
+/** The numbers of the blocks' tiles, one block after the other. */
+export function tilesOf(blocks: readonly WaterBlock[]): Uint32Array<ArrayBuffer> {
+  const numbers = new Uint32Array(blocks.reduce((sum, { tiles }) => sum + tiles.length, 0));
+  let at = 0;
+  for (const { tiles } of blocks) for (const tile of tiles) numbers[at++] = tile;
+  return numbers;
 }
 
 /** The uniforms `waterColorGlsl` has. */
@@ -169,7 +216,7 @@ void main() {
   if (!pbr && !unlit && !keepsColor) tint.rgb = vertexLit(tint.rgb, vec3(0.0, 0.0, 1.0));
   seen = here.y;
   world = vec3(origin + vec2(c) * ${tileSize}.0, z);
-  uv = world.xy / ${tileSize}.0;
+  uv = vec2(c); // the waves too go by tiles from the map's bottom left (measured in 3.0.1)
   if (pbr) {
     float drift = fract(time * 0.0035);
     world.z += rise * (lean(uv * 0.014 + drift) + lean((uv + vec2(-0.5, 0.5)) * 0.014 - drift));
@@ -178,7 +225,8 @@ void main() {
   gl_Position = viewProjection * vec4(world, 1.0);
 }`;
 
-const fragment = `#version 300 es
+/** Its fragment shader. */
+export const waterFragment = `#version 300 es
 precision highp float;
 in vec2 uv;
 in vec4 tint;
@@ -202,38 +250,50 @@ vec3 wave(vec2 at) {
   vec2 xy = texture(ripples, at).rg * 2.0 - 1.0;
   return normalize(vec3(xy.x, -xy.y, sqrt(max(1.0 - dot(xy, xy), 0.0))));
 }
-// The way the surface faces: two sizes of waves, each drifting both ways.
-vec3 waves() {
+// The way the surface faces: two sizes of waves, each drifting both ways; and their slope on the texture.
+vec3 waves(out vec2 slope) {
   vec4 drift = fract(time * vec4(0.0035, 0.0035, 0.03, 0.03));
   vec2 aside = uv + vec2(-0.5, 0.5);
   vec3 n = (wave(uv * 0.014 + drift.xy) + wave(aside * 0.014 - drift.xy)) * 0.5;
   n.xy += (wave(uv * 0.12 + drift.zw) + wave(aside * 0.12 - drift.zw)).xy * 0.5;
+  n = normalize(n);
+  slope = n.xy;
   float strong = clamp(min(tint.a * tint.a + 0.4, 1.0) * finish.y, 0.0, 1.0);
-  n = normalize(mix(vec3(0.0, 0.0, 1.0), normalize(n), strong));
+  n = normalize(mix(vec3(0.0, 0.0, 1.0), n, strong));
   return normalize(vec3(n.y, n.x, n.z)); // the texture's right is the north, its bottom the west
 }
-vec3 deepWater() {
-  vec3 n = waves();
+// The water's own colour: the map's, or its texture's, which the table's deepest colour, as it is, keeps from being brighter.
+vec3 ownWater(vec3 body) {
+  return ownColor.a > 0.5 ? body : min(body, deepMax.rgb);
+}
+// How far aside of a wave the shadow on it is looked up, in the shadows' picture, whose top is the north: over shallow
+// water a slope toward the sun's right or its bottom so falls into the shadow of the ground (seen in 3.0.1).
+vec3 shadowAside(vec2 slope) {
+  vec3 sunward = -normalize(vec3(shadowMatrix[0].z, shadowMatrix[1].z, shadowMatrix[2].z));
+  vec3 right = normalize(cross(vec3(0.0, 1.0, 0.0), sunward));
+  return (right * slope.x - cross(sunward, right) * slope.y) * 460.0 * finish.y;
+}
+vec3 deepWater(vec3 body) {
+  vec2 slope;
+  vec3 n = waves(slope);
   vec3 v = normalize(eye - world);
   vec2 at = gl_FragCoord.xy / vec2(textureSize(behindColor, 0));
   float through = past(at, world);
   // What lies behind is seen a little aside, the more the deeper, but never anything in front of the water.
   vec3 bent = refract(v, n, 0.75188) - v;
-  vec2 aside = vec2(dot(bent, lookRight) * 0.02, dot(bent, lookUp) * 0.004) * clamp(through / 45.0, 0.0, 1.0);
+  // The game's 0.02 and 0.004 of its canvas, as an angle, so no canvas changes it.
+  vec2 aside = (viewProjection * vec4(bent, 0.0)).xy * vec2(0.0144, 0.00162) * clamp(through / 45.0, 0.0, 1.0);
   if (past(at + aside, world) < 0.0) aside = vec2(0.0);
   vec3 behind = behindAt(at + aside);
   float bentThrough = past(at + aside, world);
 
-  bool own = ownColor.a > 0.5;
-  vec3 body = own ? ownColor.rgb : textureLod(frame, vec2(0.0), 16.0).rgb;
-  float sun = max(dot(n, lightToward), 0.0) * sunlit(world);
+  float sun = max(dot(n, lightToward), 0.0) * sunlit(world + shadowAside(slope));
   vec3 light = lightOn(n, sun) * body + mirrorOn(vec3(0.0), 0.1675, n, v, sun);
   // Outside the playable area what it mirrors goes dark, its own colour by as much again, and what lies behind it stays as dark
   // as it was (measured in 3.0.1).
   vec3 left = waterOutside(vec3(1.0), world);
-  light = keepsColor ? vec3(0.0) : min(light, own ? vec3(1.0) : linearOf(tint.rgb)) * left * left;
-  // The table's deepest colour, as it is, keeps the texture's from being brighter.
-  vec3 full = light * (own ? body : min(body, deepMax.rgb));
+  light = keepsColor ? vec3(0.0) : min(light, ownColor.a > 0.5 ? vec3(1.0) : linearOf(tint.rgb)) * left * left;
+  vec3 full = light * ownWater(body);
 
   float edge = smoothstep(0.0, 1.0, clamp(through / depths.y, 0.0, 1.0) / max(finish.x, 1e-4));
   vec2 deep = clamp(bentThrough * 0.55 / depths.yx, 0.0, 1.0);
@@ -253,17 +313,22 @@ vec3 deepWater() {
   }
   return rgb + body * opacity.w * edge * left;
 }
+// How much of its light Classic's water has, by its corners: all of it where the dark outside is not to show.
+float cornerLight(float seen, float dark) {
+  return 1.0 + (seen - 1.0) * dark;
+}
 void main() {
   if (pbr) {
-    vec3 rgb = unlit ? linearOf(tint.rgb) : deepWater();
+    vec3 body = ownColor.a > 0.5 ? ownColor.rgb : textureLod(frame, vec2(0.0), 16.0).rgb;
+    vec3 rgb = unlit ? ownWater(body) : deepWater(body);
     color = vec4(onCanvas(overlaid(shownPlain(rgb, world), world)), unlit ? tint.a : 1.0);
     return;
   }
   vec4 flow = texture(frame, uv, -0.5) * tint;
-  color = vec4(overlaid(mix(flow.rgb * seen, fogColor, fogHere(world)), world), flow.a);
+  color = vec4(overlaid(mix(flow.rgb * cornerLight(seen, darkShown.y), fogColor, fogHere(world)), world), flow.a);
 }`;
 
-const sources = shaders(vertex, fragment);
+const sources = shaders(vertex, waterFragment);
 
 /** The uniforms of its program. */
 const waterUniforms = [
@@ -291,6 +356,9 @@ export class WaterLayer {
   private readonly corners: WebGLBuffer;
   private readonly tiles: WebGLBuffer;
   private count = 0;
+  private blocks: WaterBlock[] = [];
+  /** The eye that Classic's blocks are in order for, null while they lie row by row. */
+  private orderedFor: { x: number; y: number } | null = null;
   private readonly uniforms: UniformsIn<typeof waterUniforms>;
   /** The water texture's frames, as they load; the plain white stands in for one not loaded. */
   private readonly frames: (WebGLTexture | null)[];
@@ -303,6 +371,7 @@ export class WaterLayer {
     private readonly gl: WebGL2RenderingContext,
     private readonly land: Land,
     private readonly look: WaterLook,
+    private readonly pbr: boolean,
   ) {
     this.program = program(gl, sources);
     this.uniforms = uniformsOf(gl, this.program, waterUniforms);
@@ -323,17 +392,26 @@ export class WaterLayer {
   /** Has it lie on the tiles with water at one of their corners, as they are now. */
   fill(): void {
     const { gl } = this;
-    const { terrain } = this.land;
-    const tiles: number[] = [];
-    for (const [tile, flags] of terrain.tiles.entries()) if ((flags & wet) !== 0) tiles.push(tile);
+    this.blocks = waterBlocks(this.land.terrain);
+    this.orderedFor = null;
+    const tiles = tilesOf(this.blocks);
     this.count = tiles.length;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.tiles);
-    gl.bufferData(gl.ARRAY_BUFFER, new Uint32Array(tiles), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, tiles, gl.DYNAMIC_DRAW);
+  }
+
+  // Has the blocks drawn in Classic's order for an eye there.
+  private order(x: number, y: number): void {
+    if (this.orderedFor?.x === x && this.orderedFor.y === y) return;
+    const { gl } = this;
+    this.orderedFor = { x, y };
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.tiles);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, tilesOf(farFirst(this.blocks, x, y)));
   }
 
   /** The water texture's frames the view fetches (see waterFramePaths). */
-  framePaths(pbr: boolean): string[] {
-    return waterFramePaths(this.look, this.count > 0, pbr);
+  get framePaths(): string[] {
+    return waterFramePaths(this.look, this.count > 0, this.pbr);
   }
 
   setFrame(index: number, frame: WebGLTexture): void {
@@ -347,9 +425,9 @@ export class WaterLayer {
     return this.count > 0;
   }
 
-  /** Whether the water changes from frame to frame (there is water, and it plays frames or ripples). */
+  /** Whether the water changes from frame to frame: there is some, and it plays its frames, or in HD and Definitive Edition has ripples. */
   get moving(): boolean {
-    return this.count > 0 && this.frames.length > 1;
+    return this.count > 0 && (this.pbr || this.frames.length > 1);
   }
 
   // The frame to show now: the one the clock is at, else the nearest loaded before it, else white.
@@ -372,6 +450,8 @@ export class WaterLayer {
   draw(viewProjection: mat4, light: Lighting, behind: Target | null): void {
     if (this.count === 0) return;
     const { gl, uniforms } = this;
+    // Classic alone, whose water reads nothing from behind it, goes by the eye.
+    if (!behind) this.order(light.eye[0] ?? 0, light.eye[1] ?? 0);
     gl.useProgram(this.program);
     gl.bindVertexArray(this.vao);
     gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
@@ -384,7 +464,9 @@ export class WaterLayer {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
+    gl.enable(gl.CULL_FACE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+    gl.disable(gl.CULL_FACE);
     gl.depthMask(true);
     gl.bindVertexArray(null);
   }

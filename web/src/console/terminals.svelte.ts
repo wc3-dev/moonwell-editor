@@ -113,7 +113,7 @@ export class Terminals {
 
   /**
    * Another map is open: where shells are in use, a new one starts there, and the others run on. While no shell shows, the new
-   * one starts once one is to show.
+   * one starts once one is to show, unless the user goes to one of the others before that.
    */
   follow(map: string | undefined): void {
     if (map === undefined || map === this.#map) return;
@@ -136,10 +136,17 @@ export class Terminals {
     else this.toggle();
   };
 
+  /** Goes to a tab, and leaves the cursor where it is. */
+  goTo(tab: Shown): void {
+    this.shown = tab;
+    if (!(tab instanceof Tab)) return;
+    this.#last = tab;
+    this.#late = false;
+  }
+
   /** Shows a tab, with the cursor in its shell when it has one. */
   show = (tab: Shown): void => {
-    this.shown = tab;
-    if (tab instanceof Tab) this.#last = tab;
+    this.goTo(tab);
     this.open = true;
     void this.focus();
   };
@@ -148,7 +155,6 @@ export class Terminals {
   add(shell = settings.terminalShell ?? ""): void {
     const tab = new Tab(shell);
     this.tabs = [...this.tabs, tab];
-    this.#late = false;
     this.show(tab);
   }
 
