@@ -49,7 +49,7 @@ export const toolLooks: Record<GroundTool, Look> = {
   cliffDownTwo: { name: t("terrain.tool.cliffDownTwo"), icon: icons.cliffDownTwo },
   cliffLevel: { name: t("terrain.tool.cliffLevel"), icon: icons.cliffLevel },
   ramp: { name: t("terrain.tool.ramp"), icon: icons.ramp },
-  shallowWater: { name: t("terrain.tool.shallowWater"), icon: icons.droplet },
+  shallowWater: { name: t("terrain.tool.shallowWater"), icon: icons.water },
   deepWater: { name: t("terrain.tool.deepWater"), icon: icons.deepWater },
 };
 

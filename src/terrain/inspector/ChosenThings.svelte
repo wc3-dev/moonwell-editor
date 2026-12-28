@@ -46,7 +46,7 @@ const tools = $derived<Tool[]>([
   { name: t("menu.cut"), icon: icons.cut, run: actions.cut },
   { name: t("menu.copy"), icon: icons.copy, run: actions.copy },
   "line",
-  { name: t("terrain.lookAt"), icon: icons.lookAt, run: editor.look },
+  { name: t("terrain.lookAt"), icon: icons.target, run: editor.look },
   ...(type
     ? [
         {

@@ -208,7 +208,7 @@ export function rowsOf(
       }));
     case "waves":
       return ai.waves.map(({ line, repeated }) => ({
-        look: { name: names.group(line.group), icon: "", sign: icons.pennant },
+        look: { name: names.group(line.group), icon: "", sign: icons.flag },
         cells: [t("ai.seconds", { seconds: line.delay }), repeated ? t("ai.repeats") : ""],
       }));
     default:

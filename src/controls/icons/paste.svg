@@ -1,4 +1,4 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true" color="var(--text-soft)" fill="none" stroke="currentColor" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round">
-  <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M3 2.5h1.7v1.8h6.6V2.5H13a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1zM5 6.8h6V8H5zM5 9.2h6v1.2H5zM5 11.6h4v1.2H5z"/>
-  <path fill="currentColor" stroke="none" d="M5.8 1h4.4v2.2H5.8z"/>
+  <path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4.11 2.46h.03a.29 .29 0 0 1 .29.29V4.31a.86 .86 0 0 0 .86.86h5.42a.86 .86 0 0 0 .86-.86V2.75a.29 .29 0 0 1 .29-.29h.03a1.65 1.65 0 0 1 1.65 1.65v8.57a2.09 2.09 0 0 1 -2.09 2.09H4.55A2.09 2.09 0 0 1 2.46 12.68V4.11A1.65 1.65 0 0 1 4.11 2.46zM5.54 7.38h4.92a.62 .62 0 0 1 0 1.24H5.54a.62 .62 0 0 1 0-1.24zM5.54 9.85H8.62a.62 .62 0 0 1 0 1.23H5.54a.62 .62 0 0 1 0-1.23z"/>
+  <path fill="currentColor" stroke="none" d="M6.65.98h2.7a1.11 1.11 0 0 1 1.11 1.11v.86A1.11 1.11 0 0 1 9.35 4.06H6.65A1.11 1.11 0 0 1 5.54 2.95V2.09A1.11 1.11 0 0 1 6.65.98z"/>
 </svg>

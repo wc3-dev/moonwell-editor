@@ -33,11 +33,9 @@ import commandCard from "./icons/commandCard.svg?raw";
 import comment from "./icons/comment.svg?raw";
 import commentPlus from "./icons/commentPlus.svg?raw";
 import copy from "./icons/copy.svg?raw";
-import crosshair from "./icons/crosshair.svg?raw";
 import cut from "./icons/cut.svg?raw";
 import deepWater from "./icons/deepWater.svg?raw";
 import dice from "./icons/dice.svg?raw";
-import droplet from "./icons/droplet.svg?raw";
 import duplicate from "./icons/duplicate.svg?raw";
 import eraser from "./icons/eraser.svg?raw";
 import expandAll from "./icons/expandAll.svg?raw";
@@ -64,7 +62,6 @@ import leaf from "./icons/leaf.svg?raw";
 import loading from "./icons/loading.svg?raw";
 import lock from "./icons/lock.svg?raw";
 import lockOpen from "./icons/lockOpen.svg?raw";
-import lookAt from "./icons/lookAt.svg?raw";
 import lower from "./icons/lower.svg?raw";
 import map from "./icons/map.svg?raw";
 import mapFile from "./icons/mapFile.svg?raw";
@@ -85,7 +82,6 @@ import panelRight from "./icons/panelRight.svg?raw";
 import paste from "./icons/paste.svg?raw";
 import paw from "./icons/paw.svg?raw";
 import pencil from "./icons/pencil.svg?raw";
-import pennant from "./icons/pennant.svg?raw";
 import pickaxe from "./icons/pickaxe.svg?raw";
 import plateau from "./icons/plateau.svg?raw";
 import play from "./icons/play.svg?raw";
@@ -151,11 +147,9 @@ export const icons = {
   commentPlus: drawn(commentPlus),
   condition: drawn(condition),
   copy: drawn(copy),
-  crosshair: drawn(crosshair),
   cut: drawn(cut),
   deepWater: drawn(deepWater),
   dice: drawn(dice),
-  droplet: drawn(droplet),
   duplicate: drawn(duplicate),
   eraser: drawn(eraser),
   expandAll: drawn(expandAll),
@@ -184,7 +178,6 @@ export const icons = {
   loading: drawn(loading),
   lock: drawn(lock),
   lockOpen: drawn(lockOpen),
-  lookAt: drawn(lookAt),
   lower: drawn(lower),
   map: drawn(map),
   mapFile: drawn(mapFile),
@@ -205,7 +198,6 @@ export const icons = {
   paste: drawn(paste),
   paw: drawn(paw),
   pencil: drawn(pencil),
-  pennant: drawn(pennant),
   pickaxe: drawn(pickaxe),
   plateau: drawn(plateau),
   play: drawn(play),

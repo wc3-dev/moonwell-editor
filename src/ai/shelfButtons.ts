@@ -91,7 +91,7 @@ const newGroup: Button = {
 function wave({ id: group, name }: { id: number; name: string }): Button {
   return {
     key: `${group}`,
-    look: { name, icon: "", sign: icons.pennant },
+    look: { name, icon: "", sign: icons.flag },
     add: (id, index) => messages.addWave({ id, index, line: { group, delay: newDelay } }),
   };
 }

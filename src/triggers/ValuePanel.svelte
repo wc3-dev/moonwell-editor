@@ -83,7 +83,7 @@ const restOf = (offer: Offer, next: Offer | undefined): number =>
     </span>
     {#if canPoint}
       <span class="ml-auto flex shrink-0 items-center gap-1">
-        <icons.crosshair size={12} />
+        <icons.pointer size={12} />
         {t("triggers.value.orMap")}
       </span>
     {/if}

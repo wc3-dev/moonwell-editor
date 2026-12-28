@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true" color="var(--text-soft)" fill="none" stroke="currentColor" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round">
-  <path fill="currentColor" stroke="none" d="M1 3.2l4.2-1.7v11.5L1 14.7zM10.8 3l4.2-1.7v6.3h-4.2z"/>
-  <path fill="currentColor" stroke="none" opacity=".7" d="M6.2 1.5L9.8 3v4.6L8 9.4V13.7L6.2 13z"/>
-  <path stroke-width="2" d="M12 9.3v5.4M9.3 12h5.4"/>
+  <path fill="currentColor" stroke="none" d="M1.57 3.37l2.2-.88A.9 .9 0 0 1 5 3.33v8.76a.9 .9 0 0 1 -.57.84l-2.2.88A.9 .9 0 0 1 1 12.97V4.21a.9 .9 0 0 1 .57-.84zM11.57 3.37l2.2-.88A.9 .9 0 0 1 15 3.33V7.1a.9 .9 0 0 1 -.9.9H11.9A.9 .9 0 0 1 11 7.1V4.21a.9 .9 0 0 1 .57-.84z"/>
+  <path fill="currentColor" stroke="none" opacity=".6" d="M7.23 2.49l2.2.88a.9 .9 0 0 1 .57.84V7.1A.9 .9 0 0 1 9.1 8H8.4A.41 .41 0 0 0 8 8.4v3.77a.9 .9 0 0 1 -1.23.84l-.2-.08A.9 .9 0 0 1 6 12.09V3.33a.9 .9 0 0 1 1.23-.84z"/>
+  <path stroke-width="2" d="M12 9.9v4.2M9.9 12h4.2"/>
 </svg>

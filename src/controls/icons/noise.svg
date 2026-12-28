@@ -1,3 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true" color="var(--text-soft)" fill="none" stroke="currentColor" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round">
-  <path fill="currentColor" stroke="none" d="M.8 15V9.5h2.4v2h2.4V5h2.4v4.5h2.4V2.5h2.4v5h2.4V15z"/>
+  <path fill="currentColor" stroke="none" d="M2.2 12H13.8A1.2 1.2 0 0 1 15 13.2v.6A1.2 1.2 0 0 1 13.8 15H2.2A1.2 1.2 0 0 1 1 13.8v-.6A1.2 1.2 0 0 1 2.2 12z"/>
+  <circle fill="currentColor" stroke="none" cx="3" cy="3" r="1.12"/>
+  <circle fill="currentColor" stroke="none" cx="6" cy="6" r="1.12"/>
+  <circle fill="currentColor" stroke="none" cx="3" cy="9" r="1.12"/>
+  <circle fill="currentColor" stroke="none" cx="9" cy="3" r="1.12"/>
+  <circle fill="currentColor" stroke="none" cx="8" cy="9" r="1.12"/>
+  <circle fill="currentColor" stroke="none" cx="12" cy="6" r="1.12"/>
+  <circle fill="currentColor" stroke="none" cx="14" cy="2" r="1.12"/>
+  <circle fill="currentColor" stroke="none" cx="13" cy="9" r="1.12"/>
 </svg>
