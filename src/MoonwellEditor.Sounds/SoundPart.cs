@@ -18,11 +18,9 @@ namespace MoonwellEditor.Sounds;
 public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
 {
     private byte[]? _read;
-    private ImmutableList<OwnSound>? _now;
     private ImmutableList<OwnSound> _original = [];
-    private ImmutableList<OwnSound> _saved = [];
+    private HeldValue<ImmutableList<OwnSound>>? _sounds;
     private int _last;
-    private bool _held;
 
     // The file as an edit left it, for as long as nothing else is edited.
     private (ImmutableList<OwnSound> Of, byte[] Bytes)? _written;
@@ -37,7 +35,9 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     internal string? Problem { get; private set; }
 
     /// <summary>The sounds as they are now, in the file's order.</summary>
-    internal ImmutableList<OwnSound> Now => _now ??= ReadFile();
+    internal ImmutableList<OwnSound> Now => Sounds.Now;
+
+    private HeldValue<ImmutableList<OwnSound>> Sounds => _sounds ??= new HeldValue<ImmutableList<OwnSound>>(map, this, ReadFile, Check);
 
     /// <summary>The game's own sounds.</summary>
     internal GameSounds Game => game;
@@ -45,38 +45,32 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     /// <summary>How many sounds are other ones than on disk, or not there.</summary>
     public int Changes()
     {
-        if (!_held || ReferenceEquals(Now, _saved))
+        if (!Sounds.IsHeld || ReferenceEquals(Now, Sounds.Saved))
         {
             return 0;
         }
 
-        var saved = _saved.ToDictionary(sound => sound.Number);
+        var saved = Sounds.Saved.ToDictionary(sound => sound.Number);
         var there = Now.Select(sound => sound.Number).ToHashSet();
         return Now.Count(sound => !saved.TryGetValue(sound.Number, out var before) || !sound.IsSame(before))
-            + _saved.Count(sound => !there.Contains(sound.Number));
+            + Sounds.Saved.Count(sound => !there.Contains(sound.Number));
     }
 
     /// <inheritdoc/>
     public void Write(SaveFiles save)
     {
-        if (_held && (save.Before(MapSounds.FileName) != null || Now.Count > 0))
+        if (Sounds.IsHeld && (save.Before(MapSounds.FileName) != null || Now.Count > 0))
         {
             save.Put(MapSounds.FileName, Bytes());
         }
     }
 
     /// <inheritdoc/>
-    public void Saved()
-    {
-        if (_held)
-        {
-            _saved = Now;
-        }
-    }
+    public void Saved() => Sounds.KeepSaved();
 
     /// <inheritdoc/>
     byte[]? IMapPart.Now(string name) =>
-        _held && name.Equals(MapSounds.FileName, StringComparison.OrdinalIgnoreCase) ? Bytes() : null;
+        Sounds.IsHeld && name.Equals(MapSounds.FileName, StringComparison.OrdinalIgnoreCase) ? Bytes() : null;
 
     /// <inheritdoc/>
     public IEnumerable<FileUse> FileUses()
@@ -102,7 +96,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
 
         try
         {
-            Hold();
+            Sounds.Hold();
         }
         catch (RefusedException)
         {
@@ -110,7 +104,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
             return;
         }
 
-        Put(edit, Now.ConvertAll(sound => To(sound) is { } path ? sound.At(path, game) : sound));
+        Sounds.Put(edit, Now.ConvertAll(sound => To(sound) is { } path ? sound.At(path, game) : sound));
         edit.Touch(this);
 
         string? To(OwnSound sound) => sound.Data.FilePath is { } path ? files.Renamed(path) : null;
@@ -136,7 +130,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     {
         var made = new List<OwnSound>();
         var files = Files;
-        Do((_, sounds) =>
+        Sounds.Do((_, sounds) =>
         {
             var names = sounds.Select(sound => sound.Name).ToHashSet(StringComparer.Ordinal);
             foreach (var path in paths)
@@ -150,7 +144,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     }
 
     // Changes sounds, all or none of them.
-    private void Set(IReadOnlyList<int> numbers, Func<OwnSound, OwnSound> change) => Do((_, sounds) =>
+    private void Set(IReadOnlyList<int> numbers, Func<OwnSound, OwnSound> change) => Sounds.Do((_, sounds) =>
     {
         foreach (var index in IndexesOf(sounds, numbers))
         {
@@ -165,7 +159,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     internal void Change(SetSoundsArgs args) => Set(args.Numbers, sound => sound.With(data => SoundValues.Set(data, args)));
 
     /// <summary>Gives a sound another name, which triggers and regions follow.</summary>
-    internal void Rename(int number, string name) => Do((edit, sounds) =>
+    internal void Rename(int number, string name) => Sounds.Do((edit, sounds) =>
     {
         var index = IndexesOf(sounds, [number]).Single();
         var (before, now) = (sounds[index].Name, TriggerNames.Sound(name));
@@ -198,7 +192,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
             SoundError.NoGameValues, Texts.Get("sound.noGameValues", ("name", sound.Name))));
 
     /// <summary>Takes sounds from the map. What named one in triggers and regions holds nothing then.</summary>
-    internal void Remove(IReadOnlyList<int> numbers) => Do((edit, sounds) =>
+    internal void Remove(IReadOnlyList<int> numbers) => Sounds.Do((edit, sounds) =>
     {
         var indexes = IndexesOf(sounds, numbers).ToHashSet();
         var after = sounds.RemoveAll(sound => numbers.Contains(sound.Number));
@@ -243,35 +237,9 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
         : files.Find(path) != null ? OwnSound.OfMap(++_last, name, path, music)
         : throw new RefusedException(SoundError.NoSoundFile, Texts.Get("sound.noFile", ("path", path)));
 
-    private void Do(Func<Edit, ImmutableList<OwnSound>, ImmutableList<OwnSound>> make)
+    // Whether the sounds can be edited.
+    private void Check()
     {
-        Hold();
-        map.Do(this, edit =>
-        {
-            var after = make(edit, Now);
-            if (after != Now)
-            {
-                Put(edit, after);
-            }
-        });
-    }
-
-    private void Put(Edit edit, ImmutableList<OwnSound> after)
-    {
-        var before = Now;
-        _now = after;
-        edit.Did(() => _now = after, () => _now = before);
-    }
-
-    // From now on a save is refused once the file is another one on disk; and it may be one already.
-    private void Hold()
-    {
-        if (_held)
-        {
-            return;
-        }
-
-        _ = Now;
         if ((Problem ?? map.Store.WriteProblem(MapSounds.FileName)) is { } problem)
         {
             throw new RefusedException(SoundError.SoundFile, problem);
@@ -281,8 +249,6 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
         {
             throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("sound.changedOnDisk", ("name", MapSounds.FileName)));
         }
-
-        _held = true;
     }
 
     private ImmutableList<OwnSound> ReadFile()
@@ -310,7 +276,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
             Problem = Texts.Get("sound.unreadable", ("name", MapSounds.FileName), ("reason", exception.Message));
         }
 
-        return _saved = _original;
+        return _original;
     }
 
     private byte[] Bytes()
