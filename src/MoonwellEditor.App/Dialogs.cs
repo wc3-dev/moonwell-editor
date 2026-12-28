@@ -20,20 +20,23 @@ internal sealed class Dialogs(Form window) : IDialogs
     public async void Cancel()
     {
         // One that asks whether to replace a file takes nothing before that question is closed.
-        for (var shown = _shown; _open != 0 && shown == _shown;)
+        const int maxTries = 50;
+        for (var (shown, tries) = (_shown, 0);
+            _open != 0 && shown == _shown && tries < maxTries && !window.IsDisposed && !window.Disposing;
+            tries++)
         {
             Close();
             await Task.Delay(100);
         }
     }
 
-    public string? AskFolder(string text) => window.Invoke(() =>
+    public string? AskFolder(string text) => Ask(() =>
     {
         using var dialog = new FolderBrowserDialog { Description = text, UseDescriptionForTitle = true };
         return Show(dialog) ? dialog.SelectedPath : null;
     });
 
-    public string? AskArchive(string text) => window.Invoke(() =>
+    public string? AskArchive(string text) => Ask(() =>
     {
         using var dialog = new OpenFileDialog
         {
@@ -45,7 +48,7 @@ internal sealed class Dialogs(Form window) : IDialogs
     });
 
     // A folder map is called as an archive is, as World Editor calls those it saves.
-    public MapPlace? AskNewMap(string text, MapPlace? like = null) => window.Invoke(() =>
+    public MapPlace? AskNewMap(string text, MapPlace? like = null) => Ask(() =>
     {
         var (folder, name) = PartsOf(like?.Path);
         using var dialog = new SaveFileDialog
@@ -63,13 +66,13 @@ internal sealed class Dialogs(Form window) : IDialogs
             : null;
     });
 
-    public string? AskFile(string text, IReadOnlyList<string> extensions) => window.Invoke(() =>
+    public string? AskFile(string text, IReadOnlyList<string> extensions) => Ask(() =>
     {
         using var dialog = new OpenFileDialog { Title = text, Filter = KindsOf(extensions), RestoreDirectory = true };
         return Show(dialog) ? dialog.FileName : null;
     });
 
-    public IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions) => window.Invoke(() =>
+    public IReadOnlyList<string>? AskFiles(string text, IReadOnlyList<string>? extensions) => Ask(() =>
     {
         using var dialog = new OpenFileDialog
         {
@@ -81,18 +84,35 @@ internal sealed class Dialogs(Form window) : IDialogs
         return Show(dialog) ? dialog.FileNames : null;
     });
 
-    public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => window.Invoke(() =>
+    public string? AskNewFile(string text, string name, IReadOnlyList<string> extensions) => Ask(() =>
     {
         using var dialog = new SaveFileDialog
         {
             Title = text,
             FileName = name,
             Filter = string.Join('|', extensions.Select(extension => $"*{extension}|*{extension}")),
-            DefaultExt = extensions[0].TrimStart('.'),
+            DefaultExt = extensions.Count > 0 ? extensions[0].TrimStart('.') : "",
             RestoreDirectory = true,
         };
         return Show(dialog) ? dialog.FileName : null;
     });
+
+    private T? Ask<T>(Func<T?> action) where T : class
+    {
+        if (window.IsDisposed || window.Disposing)
+        {
+            return null;
+        }
+
+        try
+        {
+            return window.Invoke(action);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>The folder a map is in and what it is called, also of a folder map whose path ends with a slash; empty for no map.</summary>
     internal static (string Folder, string Name) PartsOf(string? map)
