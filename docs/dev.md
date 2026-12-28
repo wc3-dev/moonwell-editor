@@ -233,8 +233,8 @@ Definitive Edition light and blend in linear colour (`gl/canvas.ts`), and there 
 its colour, for the dark where surfaces meet. How the game draws was measured in its own pictures: the comments say in which
 version, and which numbers are read from its files.
 
-The package `war3-model` reads the files. `mapView/model/mdx.ts` takes out of them before that what the view has no use for, and mends
-what the package cannot read: one part of a model that is wrong must not keep the rest from being drawn.
+The package `war3-model` reads the files. `mapView/model/mdx.ts` takes the cameras out of them before that, as the package
+refuses a whole file for a camera's track that it does not know, and the view has no use for them.
 
 What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where its
 bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
