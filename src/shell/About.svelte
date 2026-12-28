@@ -22,7 +22,6 @@ const libraries: [string, string][] = [
   ["UnoCSS", "MIT"],
   ["TipTap", "MIT"],
   ["ProseMirror", "MIT"],
-  ["Svelte Flow", "MIT"],
   ["CodeMirror", "MIT"],
   ["Monaco Editor", "MIT"],
   ["monaco-vscode-api", "MIT"],
