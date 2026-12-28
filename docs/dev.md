@@ -633,12 +633,19 @@ The page draws its icons itself, each as an SVG that `Drawing.svelte` shows. The
 
 - `drawings/` has the pictures that those who come from World Editor know, drawn anew: its editors (`editorIcons`), its kinds of
   object (`kindIcons`) and its categories of functions. Each has the name of the game's file. A few stand for something else on
-  the page too (`mapIcons`). A buff has a drawing of its own, as World Editor has the ability's for it.
-- `icons/` has all others (`icons`), in the same style: what the buttons do and what stands in the lists. For a new one, add its
+  the page too (`mapIcons`). A buff has a drawing of its own, as World Editor has the ability's for it, and a comment among the
+  functions has the speech bubble of one among the triggers.
+- `icons/` has all others (`icons`), in the same style: what the buttons do and what stands in the lists. See first whether one
+  that is there will do, in either folder: what is the same thing has the same icon wherever it shows. For a new one, add its
   SVG there and its name in `icons.ts`. A test fails on one that nothing uses.
 
 - **A drawing is 16 units wide, as it shows in 16 pixels.** What it is of is solid, and a thin line is 1.333 units thick and goes
-  along the middle of a pixel. Look at a new one in 12 pixels too: most lists show them that small.
+  along the middle of a pixel. One of `icons/` that only shows smaller, such as in 14 pixels, has its edges on those pixels
+  instead.
+- **Look at a new one in the sizes of its places, on a screen at 100 %**: most lists show them in 12 or 13 pixels. A gap or
+  something cut out that is less than a pixel wide there turns grey, so leave out what does not fit.
+- **The corners of `icons/` are round**: by 1 to 2 units on a large shape, and by about half a unit on a small one or an
+  arrowhead.
 - **It is in the theme's colours only**, and a test fails on any other. Where the place has a colour of its own, such as a card's
   title bar or a button, all of it has the colour of the text (`plain`).
 

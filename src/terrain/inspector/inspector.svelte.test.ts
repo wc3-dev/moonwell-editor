@@ -419,6 +419,19 @@ describe("asking for the values", () => {
   });
 });
 
+it("looks at a region, or takes it off the map, with the buttons a thing has for it", async () => {
+  await show({}, [], { regions: [regionMark()] });
+  desk.editor.picks.mark({ kind: "region", number: 1 });
+  flushSync();
+  const { camera } = desk.editor.view;
+  expect([camera.x, camera.y]).not.toEqual([256, 256]);
+  await press("Look at it");
+  expect([desk.editor.view.camera.x, desk.editor.view.camera.y]).toEqual([256, 256]);
+  await press("Delete");
+  await waitFor(() => expect(desk.sent).toHaveLength(1));
+  expect(desk.sent).toEqual([["removeMarks", { regions: [1], cameras: [] }]]);
+});
+
 describe("the values of several regions", () => {
   it("are those that all can have, which one change gives to all of them", async () => {
     const rain = { id: "RAhr", name: "Rain" };

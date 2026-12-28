@@ -36,7 +36,7 @@ let choosing = $state(false);
   {@render button(t("ai.open"), "openAi", icons.folderOpen, files.open)}
   {@render button(t("ai.add.map"), "addAi", icons.mapPlus, () => files.addToMap(), !files.isBeside)}
   {@render button(t("ai.copy"), "copyAi", icons.saveCopy, files.copy, ai === null)}
-  {@render button(t("ai.export"), "exportAi", icons.fileCode, files.exportScript, ai === null)}
+  {@render button(t("ai.export"), "exportAi", icons.fileOutput, files.exportScript, ai === null)}
 </div>
 <span class="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>
 <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("ai.stage")}>

@@ -7,6 +7,7 @@ import item from "./drawings/Actions-Item.svg?raw";
 import playerGroup from "./drawings/Actions-PlayerGroup.svg?raw";
 import scripts from "./drawings/Actions-Quest.svg?raw";
 import region from "./drawings/Actions-Region.svg?raw";
+import sound from "./drawings/Actions-Sound.svg?raw";
 import area from "./drawings/Actions-UnitSelection.svg?raw";
 import campaign from "./drawings/Editor-Campaign.svg?raw";
 import triggers from "./drawings/Editor-Script.svg?raw";
@@ -14,7 +15,6 @@ import terrain from "./drawings/Editor-Terrain.svg?raw";
 import ai from "./drawings/Editor-Toolbar-AIEditor.svg?raw";
 import assets from "./drawings/Editor-Toolbar-ImportManager.svg?raw";
 import objectManager from "./drawings/Editor-Toolbar-ObjectManager.svg?raw";
-import sound from "./drawings/Editor-Toolbar-SoundEditor.svg?raw";
 import objects from "./drawings/Editor-Unit.svg?raw";
 import light from "./drawings/LightEditor-Light.svg?raw";
 import ability from "./drawings/ObjectEditor-CustomAbility.svg?raw";
@@ -54,7 +54,10 @@ export function drawn(file: string, plain = true): Icon {
     });
 }
 
-/** World Editor's icon of each of its editors, in the colour of the text beside it. That of the scripts is its quests'. */
+/**
+ * World Editor's icon of each of its editors, in the colour of the text beside it. That of the scripts is its quests', and that
+ * of the sounds is the one of their functions.
+ */
 export const editorIcons = {
   terrain: drawn(terrain),
   triggers: drawn(triggers),

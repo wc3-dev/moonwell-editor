@@ -1,7 +1,7 @@
 <script lang="ts">
 /** The values of the regions chosen on the map: of one all of them, of several those that all can share. */
 import { type RegionMark, toolRules } from "../../bridge/index.ts";
-import { hexText, numberOf, TextButton, t } from "../../controls/index.ts";
+import { hexText, icons, numberOf, type Tool, Toolbar, t } from "../../controls/index.ts";
 import {
   ColorValue,
   NumberValue,
@@ -39,6 +39,12 @@ const edges = [
 const none = { of: "", name: t("terrain.none") };
 const weathers = $derived([none, ...offers.weathers.map(({ id, name }) => ({ of: id, name }))]);
 const sounds = $derived([none, ...offers.sounds.map((name) => ({ of: name, name }))]);
+
+const tools = $derived<Tool[]>([
+  { name: t("terrain.lookAt"), icon: icons.target, run: editor.look },
+  "line",
+  { name: t("terrain.remove"), icon: icons.trash, run: marks.remove },
+]);
 </script>
 
 <ValueSection
@@ -46,6 +52,7 @@ const sounds = $derived([none, ...offers.sounds.map((name) => ({ of: name, name 
   folding={editor.folding}
   key="regions"
 >
+  <Toolbar label={t("terrain.actions")} {tools} class="px-1.5 py-1" />
   <div {@attach firstValue(editor)}>
     {#if region}
       {#key region.number}
@@ -79,9 +86,5 @@ const sounds = $derived([none, ...offers.sounds.map((name) => ({ of: name, name 
       missing={shared("sound") ?? t("terrain.regionsDiffer")}
       onpick={(sound) => set({ sound })}
     />
-  </div>
-  <div class="flex flex-wrap gap-1 px-2 py-1.5">
-    <TextButton onclick={editor.look}>{t("terrain.lookAt")}</TextButton>
-    <TextButton onclick={marks.remove}>{t("terrain.remove")}</TextButton>
   </div>
 </ValueSection>

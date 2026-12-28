@@ -1,3 +1,3 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true" color="var(--text-soft)" fill="none" stroke="currentColor" stroke-width="1.333" stroke-linecap="round" stroke-linejoin="round">
-  <path fill="currentColor" stroke="none" d="M.8 14.5L10 4.5h5.2v10z"/>
+  <path fill="currentColor" stroke="none" d="M1 13.9v-.69a1.1 1.1 0 0 1 .39-.84l7.3-6.11A1.1 1.1 0 0 1 9.4 6h4.5A1.1 1.1 0 0 1 15 7.1v6.8A1.1 1.1 0 0 1 13.9 15H2.1A1.1 1.1 0 0 1 1 13.9z"/>
 </svg>

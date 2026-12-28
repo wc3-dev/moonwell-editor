@@ -45,7 +45,7 @@ const views = $derived<Tool[]>([
         title={nameWithKey(shell, t("details.copyMore"), "copyObject")}
         onclick={actions.copyNow}
       >
-        <icons.copy size={13} />
+        <icons.duplicate size={14} />
         {t("details.copy")}
       </button>
     {/if}
