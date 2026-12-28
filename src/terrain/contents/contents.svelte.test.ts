@@ -69,15 +69,41 @@ describe("the contents", () => {
     ]);
   });
 
-  it("choose all of a type with a click, one more with Ctrl, and one thing once it is open", async () => {
+  it("open and close a type with a click, which leaves what is chosen as it is", async () => {
     const editor = await open();
+    editor.chosen.choose([2]);
+    const looks = vi.spyOn(editor.view, "frame");
     await fireEvent.click(row(/^Footman/));
+    expect([rows().length, editor.chosen.numbers]).toEqual([13, [2]]);
+    await fireEvent.click(row(/^Footman/));
+    expect([rows().length, editor.chosen.numbers]).toEqual([11, [2]]);
+    await fireEvent.dblClick(row(/^Footman/));
+    expect(looks).not.toHaveBeenCalled();
+  });
+
+  it("choose all of a type from its menu, and only then have the menu of what is chosen", async () => {
+    const editor = await open();
+    await fireEvent.contextMenu(row(/^Footman/));
+    expect(editor.chosen.numbers).toEqual([]);
+    const names = () => screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
+    await screen.findByRole("menu");
+    expect(names()).toEqual(["Select all", "Place more of these", "Show in the Object Editor"]);
+    await fireEvent.click(screen.getByRole("menuitem", { name: "Select all" }));
     expect(editor.chosen.numbers).toEqual([1, 3]);
     expect(chosen()).toEqual([expect.stringMatching(/^Footman/)]);
+    await fireEvent.contextMenu(row(/^Footman/));
+    await screen.findByRole("menuitem", { name: /^Cut/ });
+    expect(editor.chosen.numbers).toEqual([1, 3]);
+  });
+
+  it("choose all of a type with Ctrl and the arrow keys, and one thing once it is open", async () => {
+    const editor = await open();
+    await fireEvent.click(row(/^Footman/), { ctrlKey: true });
+    expect(editor.chosen.numbers).toEqual([1, 3]);
     await fireEvent.click(row(/^Knight/), { ctrlKey: true });
     expect(editor.chosen.numbers).toEqual([1, 3, 2]);
-    await fireEvent.keyDown(contents().getByRole("tree"), { key: "ArrowRight" });
-    await fireEvent.click(row(/^Footman/));
+    await fireEvent.keyDown(contents().getByRole("tree"), { key: "ArrowUp" });
+    expect(editor.chosen.numbers).toEqual([1, 3]);
     await fireEvent.keyDown(contents().getByRole("tree"), { key: "ArrowRight" });
     await fireEvent.keyDown(contents().getByRole("tree"), { key: "ArrowDown" });
     expect(editor.chosen.numbers).toEqual([1]);
@@ -96,7 +122,7 @@ describe("the contents", () => {
 
   it("leave the keys of back and forward to the window", async () => {
     await open();
-    await fireEvent.click(row(/^Footman/));
+    await fireEvent.click(row(/^Footman/), { ctrlKey: true });
     const tree = contents().getByRole("tree");
     // True when nothing took the key.
     expect(await fireEvent.keyDown(tree, { key: "ArrowRight", altKey: true })).toBe(true);
@@ -125,7 +151,6 @@ describe("the contents", () => {
     expect([numbers(), editor.chosen.camera?.name]).toEqual([[], "Intro"]);
 
     await fireEvent.click(row(/^Footman/));
-    await fireEvent.keyDown(contents().getByRole("tree"), { key: "ArrowRight" });
     await fireEvent.keyDown(contents().getByRole("tree"), { key: "ArrowDown" });
     expect(editor.chosen.numbers).toEqual([1]);
     const second = contents()
@@ -246,6 +271,7 @@ describe("the contents", () => {
 
   it("have the menu of the things on the map", async () => {
     const editor = await open();
+    await fireEvent.click(row(/^Knight/), { ctrlKey: true });
     await fireEvent.contextMenu(row(/^Knight/));
     expect(editor.chosen.numbers).toEqual([2]);
     await fireEvent.click(await screen.findByRole("menuitem", { name: /^Place more/ }));

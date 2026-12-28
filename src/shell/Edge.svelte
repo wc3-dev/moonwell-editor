@@ -1,5 +1,8 @@
 <script lang="ts">
-/** The edge of an area on the side of the stage, in the gap between them: a drag gives it another size, a double click its usual one. */
+/**
+ * The edge of an area on the side of the stage, in the gap between them: a drag gives it another size, in
+ * steps, a double click its usual one.
+ */
 import { type AreaName, t } from "../controls/index.ts";
 import { type Areas, areaNames } from "./areas.svelte.ts";
 

@@ -12,7 +12,7 @@ import ValueBox from "./ValueBox.svelte";
 type Props = {
   /** The trigger it is in. */
   trigger: number;
-  /** The function on the card, or on the line, that it is in. */
+  /** The function that it is in, whose line this is. */
   function: FunctionView;
   parameter: ParameterView;
   editor: TriggerEditor;
@@ -53,16 +53,6 @@ const first = $derived(parts?.findIndex((part) => !part.parameter && isWord(part
 
 const show = () => editor.functions.openParameter(trigger, function_, parameter.path);
 
-/** Has the focus again once its box is gone, on a card: the opened trigger has the keys of its lines. */
-function rest(word: HTMLElement): void {
-  $effect(() => {
-    if (editor.opened || editor.here.rests !== parameter.path || editor.item?.id !== trigger)
-      return;
-    editor.here.rests = null;
-    word.focus({ preventScroll: true });
-  });
-}
-
 const look = $derived(
   inner
     ? `rounded-[3px] px-px ${isMissing ? "text-warning" : ""} underline decoration-dotted decoration-muted underline-offset-3 enabled:hover:bg-hover`
@@ -94,14 +84,12 @@ const look = $derived(
           aria-label={at === first ? text : undefined}
           aria-hidden={at === first ? undefined : "true"}
           data-parameter={at === first ? `${trigger} ${parameter.path}` : undefined}
-          onclick={show}
-          {@attach at === first && rest}>{part.text}</button
+          onclick={show}>{part.text}</button
         >{/if}{/each}</span
   >{:else}<button
     type="button"
     class="max-w-full text-left {look}"
     disabled={editor.readOnly}
     data-parameter="{trigger} {parameter.path}"
-    onclick={show}
-    {@attach rest}>{text}</button
+    onclick={show}>{text}</button
   >{/if}

@@ -5,12 +5,10 @@
 
 /* The theme's colours are variables too, which the settings put on the page before anything shows. */
 :root {
-  /* Google Sans (mdlsvensson, 2026-11-01); ids and values are in JetBrains Mono, and the game's tooltips in Inter, as are the
-     cards of the trigger editor (mdlsvensson, 2026-12-27). */
+  /* Google Sans (mdlsvensson, 2026-11-01); ids and values are in JetBrains Mono, and the game's tooltips in Inter. */
   --font-ui: "Google Sans Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
   --font-tooltip: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-cards: var(--font-tooltip);
   --radius-ui: 3px;
   /* How deep the top bar's edge and a pressed button go. */
   --top-bar-depth: 45%;

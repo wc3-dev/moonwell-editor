@@ -34,6 +34,26 @@ const modules: Record<string, string[]> = {
   shell: ["controls", "bridge", "settings"],
 };
 
+/**
+ * Whose messages each module sends (docs/dev.md, "The bridge"): all those of its own subjects, and of another's those named here, which
+ * only read. A module that is not here sends none.
+ */
+const messages: Record<string, { own?: string[]; reads?: Record<string, string[]> }> = {
+  settings: { own: ["settings"] },
+  lists: { reads: { objects: ["tree"] } },
+  fields: { reads: { gameData: ["choices"], assets: ["list"], imports: ["list"] } },
+  objects: { own: ["objects"] },
+  files: { own: ["imports"], reads: { map: ["current"] } },
+  // A script is one of the map's triggers.
+  scripts: { own: ["triggers"] },
+  triggers: { own: ["triggers"] },
+  sounds: { own: ["sounds"], reads: { imports: ["list"] } },
+  terrain: { own: ["terrain", "light"] },
+  ai: { own: ["ai"], reads: { imports: ["uses"] } },
+  console: { own: ["terminal", "play"] },
+  shell: { own: ["map", "newMap", "window", "gameData", "settings"] },
+};
+
 type Import = { file: string; from: string; module: string | undefined };
 
 const src = import.meta.dirname;
@@ -61,6 +81,28 @@ function importsOf(file: string): Import[] {
   }));
 }
 
+type Message = { file: string; module: string | undefined; subject: string; message: string };
+
+/** The messages that a file sends, as `part("map").open` or by a name for the part; `*` where it does something else with that. */
+function messagesOf(file: string): Message[] {
+  const code = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
+  const module = moduleOf(file);
+  const parts = [...code.matchAll(/(?:([#\w]+)\s*=\s*)?\bpart\("(\w+)"\)(?:\s*\.(\w+))?/g)];
+  const told = [...code.matchAll(/\btell\(\s*"(\w+)",\s*"(\w+)"/g)];
+  return [
+    ...parts.flatMap(([, name, subject = "", direct]) => {
+      if (direct || !name) return [{ file, module, subject, message: direct ?? "*" }];
+      const uses = [
+        ...code.matchAll(
+          new RegExp(`(?<![\\w#"])(?<!(?<!this)\\.)${name}\\b(?!"|\\s*[=:])(?:\\.(\\w+))?`, "g"),
+        ),
+      ];
+      return uses.map(([, message = "*"]) => ({ file, module, subject, message }));
+    }),
+    ...told.map(([, subject = "", message = ""]) => ({ file, module, subject, message })),
+  ];
+}
+
 const imports = filesIn(src).flatMap(importsOf);
 const isTest = (file: string) => file.endsWith(".test.ts") || file.endsWith("testing.ts");
 const shown = ({ file, from }: Import) => `${relative(src, file)} imports ${from}`;
@@ -85,6 +127,50 @@ describe("the modules", () => {
       return !doors.some((door) => target === join(src, other, door));
     });
     expect(wrong.map(shown)).toEqual([]);
+  });
+
+  it("go in no circle, but for the controls and the bridge", () => {
+    const reached = (from: string, seen = new Set<string>()): Set<string> => {
+      for (const next of modules[from] ?? []) {
+        if (seen.has(next)) continue;
+        seen.add(next);
+        reached(next, seen);
+      }
+      return seen;
+    };
+    const inCircle = Object.keys(modules).filter((module) => reached(module).has(module));
+    // The two are to come apart: what of the controls needs the bridge goes to a module over both.
+    expect(inCircle).toEqual(["controls", "bridge"]);
+  });
+
+  it("send the messages of their own subjects, and of others only what reads", () => {
+    const sent = filesIn(src)
+      .filter((file) => !isTest(file) && moduleOf(file) !== "bridge")
+      .flatMap(messagesOf);
+    const wrong = sent.filter(({ module = "", subject, message }) => {
+      const { own = [], reads = {} } = messages[module] ?? {};
+      return !own.includes(subject) && !reads[subject]?.includes(message);
+    });
+    expect(
+      wrong.map(
+        ({ file, subject, message }) => `${relative(src, file)} sends ${subject}.${message}`,
+      ),
+    ).toEqual([]);
+    // What is allowed and not done is taken off the list.
+    const does = (of: string, by: string, message?: string) =>
+      sent.some(
+        (each) =>
+          each.module === by &&
+          each.subject === of &&
+          (message === undefined || each.message === message),
+      );
+    const idle = Object.entries(messages).flatMap(([module, { own = [], reads = {} }]) => [
+      ...own.filter((subject) => !does(subject, module)).map((subject) => [module, subject]),
+      ...Object.entries(reads).flatMap(([subject, names]) =>
+        names.filter((name) => !does(subject, module, name)).map((name) => [module, subject, name]),
+      ),
+    ]);
+    expect(idle).toEqual([]);
   });
 
   it("leave the bridge package to the bridge", () => {

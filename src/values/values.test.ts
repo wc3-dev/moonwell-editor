@@ -2,12 +2,22 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { createRawSnippet } from "svelte";
 import { afterEach, expect, it, vi } from "vitest";
-import { Folding, NumberValue, SwitchValue, ValueSection } from "./index.ts";
+import { Folding, NumberValue, SwitchValue, sharedBy, ValueSection } from "./index.ts";
 
 afterEach(cleanup);
 
 const word = () => screen.getByRole("button", { name: "Looping" });
 const row = () => screen.getByRole("group", { name: "Looping" });
+
+it("shares what all things have, and nothing when they differ or there are none", () => {
+  const things = [
+    { name: "a", on: false },
+    { name: "b", on: false },
+  ];
+  expect(sharedBy(things, ({ on }) => on)).toBe(false);
+  expect(sharedBy(things, ({ name }) => name)).toBeNull();
+  expect(sharedBy([], () => "a")).toBeNull();
+});
 
 it("turns what is true or false by its word, and by a double click anywhere on its row", async () => {
   const onset = vi.fn();

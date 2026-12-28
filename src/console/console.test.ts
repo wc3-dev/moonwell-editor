@@ -184,12 +184,8 @@ describe("the terminal", () => {
   it("leaves the shell every key but the palette's, its own and those to the pages", async () => {
     await open();
     const taking = fake.screens[0]?.box.closest("[data-leaves-keys]");
-    const left = taking?.getAttribute("data-leaves-keys")?.split(" ") ?? [];
-    expect(left.slice(0, 4)).toEqual(["commandPalette", "terminal", "nextPage", "previousPage"]);
-    // Every page of the editor: they are in the order of the Top Bar.
-    expect(left.slice(4)).toEqual([
-      ...["showTerrain", "showTriggers", "showObjects", "showSounds"],
-      ...["showScripts", "showFiles", "showAi"],
+    expect(taking?.getAttribute("data-leaves-keys")?.split(" ")).toEqual([
+      ...["commandPalette", "terminal", "nextPage", "previousPage", "pages"],
     ]);
   });
 

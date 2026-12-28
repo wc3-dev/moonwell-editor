@@ -22,7 +22,7 @@ export const game: GameDataState = {
   version: 2,
   game: "3.0.1.24371",
 };
-export const about = { version: "1.2.3", dotNet: "10.0.1", browser: null };
+export const about = { version: "1.2.3", dotNet: "10.0.1", browser: null, hasLog: true };
 
 export const stateOf = (version: number, dirty = false): MapState => ({
   dirty,

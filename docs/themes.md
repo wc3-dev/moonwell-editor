@@ -91,16 +91,16 @@ amount is given in brackets.
 
 ### Backgrounds
 
-| Key                    | Colours                                                                                                                                             | Left out                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `background.base`      | **Required.** The theme's deepest background: the trigger cards' bodies, and text on the accent colour. The gaps and fields are worked out from it. | none                                                                                            |
-| `background.panel`     | **Required.** The panels.                                                                                                                           | none                                                                                            |
-| `background.gutter`    | The gaps between panels, and the status bar.                                                                                                        | `background.base`, 22% toward black (light: 7%)                                                 |
-| `background.raised`    | The top bar, in shades of it; rows, headers, cards and buttons inside a panel; the trigger canvas.                                                  | `background.panel`, 9% toward `text.normal`                                                     |
-| `background.hover`     | Under the pointer.                                                                                                                                  | `background.raised`                                                                             |
-| `background.field`     | Text boxes, dropdowns and checkboxes.                                                                                                               | `background.base`, 30% toward black (light: 3%)                                                 |
-| `background.selection` | The selected row or item.                                                                                                                           | `accent.normal` 32% into `background.panel`, lightness at most 0.44 (light: 28%, at least 0.84) |
-| `background.button`    | A dialog's main button.                                                                                                                             | `accent.normal` 40% into `background.raised`, lightness at most 0.44 (light: 34%, at least 0.8) |
+| Key                    | Colours                                                                                                                                                                  | Left out                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| `background.base`      | **Required.** The theme's deepest background: the boxes that a trigger's values are typed in, and text on the accent colour. The gaps and fields are worked out from it. | none                                                                                            |
+| `background.panel`     | **Required.** The panels.                                                                                                                                                | none                                                                                            |
+| `background.gutter`    | The gaps between panels, and the status bar.                                                                                                                             | `background.base`, 22% toward black (light: 7%)                                                 |
+| `background.raised`    | The top bar, in shades of it; rows, headers, cards and buttons inside a panel.                                                                                           | `background.panel`, 9% toward `text.normal`                                                     |
+| `background.hover`     | Under the pointer.                                                                                                                                                       | `background.raised`                                                                             |
+| `background.field`     | Text boxes, dropdowns and checkboxes.                                                                                                                                    | `background.base`, 30% toward black (light: 3%)                                                 |
+| `background.selection` | The selected row or item.                                                                                                                                                | `accent.normal` 32% into `background.panel`, lightness at most 0.44 (light: 28%, at least 0.84) |
+| `background.button`    | A dialog's main button.                                                                                                                                                  | `accent.normal` 40% into `background.raised`, lightness at most 0.44 (light: 34%, at least 0.8) |
 
 ### Lines
 
@@ -148,8 +148,7 @@ The icon and name of each kind of object, and the icons of the functions on the 
 | `kind.buff`         | Dialog, Command Card, Visibility                                        | `#bc3fbc`, `#bc05bc`                            |
 | `kind.upgrade`      | Player Group, with three of the others                                  | `#cd3131`, `#cd3131`                            |
 
-The other functions' icons are in `text.muted`, and Melee Game's is in `text.soft`. On a card's coloured title bar an icon is
-white, as the title is.
+The other functions' icons are in `text.muted`, and Melee Game's is in `text.soft`.
 
 ### Terminal
 
@@ -182,8 +181,7 @@ the colour of `terminal.background`, or white or black where that would not read
 ### What a theme doesn't reach
 
 - The tooltip previews and the map view stay dark, as they copy the game.
-- The trigger canvas's colours follow the theme through the same names; its shapes, corners and fonts stay.
-- Scripts (the Script Editor, and the script boxes on trigger cards) follow the code theme.
+- Scripts (the Script Editor, and the script boxes of the trigger page) follow the code theme.
 
 ## Checking a theme
 

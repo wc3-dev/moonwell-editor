@@ -1,5 +1,7 @@
 <script lang="ts">
-/** The inspector of the sound editor: the values of the map's sounds that are chosen, or what the file chosen is. */
+/**
+ * The inspector of the sound editor: what is done with the sounds or the file chosen, and their values, or what the file is.
+ */
 import { IconButton, icons, nameWithKey, t } from "../controls/index.ts";
 import { Inspector, InspectorHead } from "../values/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
@@ -22,6 +24,16 @@ const title = $derived.by(() => {
   {#snippet head()}
     {#if sounds.length > 0 || paths.length > 0}
       <InspectorHead {title}>
+        {#if editor.canReplace}
+          <!-- A press leaves the focus where it is, so that Space plays what is chosen and does not press the button again. -->
+          <IconButton
+            name={t("imports.replace")}
+            title={nameWithKey(editor, t("imports.replace"), "replaceFile")}
+            icon={icons.replace}
+            onmousedown={(event) => event.preventDefault()}
+            onclick={() => void editor.replace()}
+          />
+        {/if}
         {#if sounds.length > 0 && editor.editable}
           <IconButton
             name={t("sounds.deleteTitle")}

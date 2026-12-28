@@ -1,5 +1,5 @@
 import { type AiScriptTextView, FromMap, part } from "../bridge/index.ts";
-import { type Shell, sayWhy, sendTyped } from "../controls/index.ts";
+import { type Place, type Shell, sayWhy, sendTyped } from "../controls/index.ts";
 import { type Script, SentTexts, type SharedCode } from "../scripts/index.ts";
 import { type AiEditor, fileOf } from "./editor.svelte.ts";
 
@@ -62,14 +62,19 @@ export class AiScripts {
     // What is typed is for the AI that shows still.
     sendTyped();
     this.#editor.here.script = path;
-    this.#shell.visit({
+    this.#shell.visit(this.placeOf(path));
+  };
+
+  /** A script as a place to go back to. */
+  placeOf(path: string): Place {
+    return {
       key: `ai:${path}`,
       name: () => fileOf(path),
       note: "",
       there: () => this.paths === null || this.paths.includes(path),
       show: () => this.show(path),
-    });
-  };
+    };
+  }
 
   /** Sends the text that the user typed. What the core refuses shows until the map's files are others, and why is said. */
   async #send(path: string, text: string): Promise<void> {

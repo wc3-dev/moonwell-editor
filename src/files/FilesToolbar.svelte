@@ -1,5 +1,5 @@
 <script lang="ts">
-/** The toolbar of the files' page: what brings files in and writes them out, and which of them show. */
+/** The toolbar of the files' page: what brings files in, and which of them show. */
 import type { ImportKind, ImportMode } from "../bridge/index.ts";
 import {
   FilterBox,
@@ -9,6 +9,7 @@ import {
   type Option,
   Select,
   type Shell,
+  ToolbarButton,
   t,
 } from "../controls/index.ts";
 import type { FilesEditor } from "./editor.svelte.ts";
@@ -19,8 +20,6 @@ let { editor, shell }: { editor: FilesEditor; shell: Pick<Shell, "keyOf"> } = $p
 /** The choice that leaves none out. */
 const every = "*";
 
-const button =
-  "flex h-[22px] shrink-0 items-center gap-1 rounded-ui px-1.5 text-soft hover:bg-hover hover:text-normal disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-soft";
 const actions = $derived([
   {
     id: "importFiles",
@@ -35,13 +34,6 @@ const actions = $derived([
     icon: icons.folderInput,
     off: editor.table.problem !== "",
     run: editor.importing.folder,
-  },
-  {
-    id: "exportFiles",
-    name: t("imports.export"),
-    icon: icons.fileOutput,
-    off: editor.table.chosen.length === 0,
-    run: editor.export,
   },
 ]);
 
@@ -99,18 +91,15 @@ const locales = $derived(
 </script>
 
 <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("imports.actions")}>
-  {#each actions as { id, name, icon: Icon, off, run } (id)}
-    <button
-      type="button"
-      class={button}
+  {#each actions as { id, name, icon, off, run } (id)}
+    <ToolbarButton
+      {name}
+      {icon}
+      named="@[480px]:inline"
       title={nameWithKey(shell, name, id)}
-      aria-label={name}
       disabled={off}
       onclick={run}
-    >
-      <Icon size={14} />
-      <span class="hidden @[480px]:inline">{name}</span>
-    </button>
+    />
   {/each}
 </div>
 <div class="ml-auto flex min-w-0 max-w-[620px] flex-1 items-center gap-1">

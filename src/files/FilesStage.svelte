@@ -3,6 +3,7 @@
 import { onMount } from "svelte";
 import type { ImportedFile } from "../bridge/index.ts";
 import {
+  goByKey,
   icons,
   LongList,
   type MenuPlace,
@@ -100,18 +101,12 @@ function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void 
     return;
   }
   const page = Math.max(1, Math.floor(event.currentTarget.clientHeight / rowHeight) - 1);
-  const by = {
-    ArrowUp: -1,
-    ArrowDown: 1,
-    PageUp: -page,
-    PageDown: page,
-    Home: -rows.length,
-    End: rows.length,
-  }[event.key];
-  if (by === undefined || event.ctrlKey || event.altKey) return;
+  const to = goByKey(event, { at: editor.table.at, count: rows.length, page });
+  if (to === null) return;
   event.preventDefault();
-  const next = editor.table.step(by, event.shiftKey);
-  if (next >= 0) list?.show(next);
+  const file = rows[to];
+  if (file) editor.table.pick(file, event);
+  list?.show(to);
 }
 
 function drag(event: DragEvent, file: ImportedFile): void {

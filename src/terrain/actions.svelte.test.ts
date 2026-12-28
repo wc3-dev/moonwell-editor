@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered } from "../bridge/testing.ts";
-import { allMade, inTurn } from "../controls/index.ts";
+import { allMade, inTurn, type Place } from "../controls/index.ts";
 import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
 import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
 
@@ -35,6 +35,48 @@ const sent = async () => {
   await quiet();
   return desk.sent;
 };
+
+describe("a view of the map", () => {
+  it("is a place, which comes back as it was left after a jump to something else", async () => {
+    desk = await openTerrain({ things: some, cameras: [cameraMark({ z: 500 })] });
+    const { editor, shell } = desk;
+    const { chosen, view } = editor;
+    const places: Place[] = [editor.placeNow()];
+    vi.spyOn(shell, "visit").mockImplementation((place) => {
+      places.at(-1)?.leave?.();
+      places.push(place);
+    });
+    view.move({ ...view.camera, x: 64, y: 32, distance: 1000 });
+    const first = view.camera;
+    editor.use("select");
+    chosen.choose([2]);
+    editor.look();
+    expect(view.camera).toMatchObject({ x: 200 });
+    chosen.mark = { kind: "camera", number: 1 };
+    editor.lookThrough();
+    editor.lookAtAll();
+    expect(places.map((place) => place.name())).toEqual([
+      "Terrain Editor",
+      expect.stringContaining("hfoo"),
+      cameraMark().name,
+      "Whole map",
+    ]);
+    expect(editor.placeNow()).toBe(places.at(-1));
+
+    places[0]?.show();
+    expect(view.camera).toEqual(first);
+    places[2]?.show();
+    expect([view.aloft, view.eye[2]]).toEqual([true, expect.closeTo(1868, 0)]);
+  });
+
+  it("is the same place while there is nothing to jump to", async () => {
+    desk = await openTerrain();
+    const visit = vi.spyOn(desk.shell, "visit");
+    desk.editor.look();
+    desk.editor.lookThrough();
+    expect(visit).not.toHaveBeenCalled();
+  });
+});
 
 describe("the things chosen", () => {
   it("are turned and mirrored about their middle", async () => {

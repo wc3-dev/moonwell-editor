@@ -439,8 +439,9 @@ describe("the files", () => {
     await fireEvent.click(await fileRow(/Hint\.flac/));
     await fireEvent.click(await fileRow(/GruntYes1/), { ctrlKey: true });
     expect(command("replaceFile").ready?.()).toBe(false);
+    expect(values().queryByRole("button", { name: "Replace" })).toBeNull();
     await fireEvent.click(await fileRow(/GruntYes1/));
-    await fireEvent.click(screen.getByRole("button", { name: "Replace" }));
+    await fireEvent.click(values().getByRole("button", { name: "Replace" }));
     await waitFor(() => values().getByText(/Takes the place of the game's file/));
 
     // The map can have it under another name than the sound says.

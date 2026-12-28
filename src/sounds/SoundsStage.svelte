@@ -3,7 +3,16 @@
  * The stage of the sound editor: the files that can become a sound, by their folders. A click chooses one, with Ctrl beside
  * what is chosen already and with Shift up to it, and a double click plays it.
  */
-import { dialogOpen, icons, LongList, Menu, type MenuPlace, t } from "../controls/index.ts";
+import {
+  dialogOpen,
+  foldByKey,
+  goByKey,
+  icons,
+  LongList,
+  Menu,
+  type MenuPlace,
+  t,
+} from "../controls/index.ts";
 import DeleteSounds from "./DeleteSounds.svelte";
 import type { SoundEditor } from "./editor.svelte.ts";
 import { type FileRow, plainOf, type Row, rowOf } from "./files.ts";
@@ -59,22 +68,19 @@ function openMenu(row: FileRow, place: MenuPlace): void {
 }
 
 function onkeydown(event: KeyboardEvent): void {
-  if (!rows || event.altKey || event.ctrlKey) return;
+  if (!rows) return;
   const index = rows.findIndex(({ path }) => path === at);
-  const row = rows[index];
-  const last = rows.length - 1;
-  const to = { ArrowUp: index < 0 ? 0 : index - 1, ArrowDown: index + 1, Home: 0, End: last }[
-    event.key
-  ];
-  if (to !== undefined) {
-    const next = rows[to];
-    if (next) {
-      at = next.path;
-      if (!next.folder) files.pick(next.path);
-      list?.show(rows.indexOf(next));
+  const to = goByKey(event, { at: index, count: rows.length });
+  const opens = foldByKey(event);
+  const row = rows[to ?? index];
+  if (to !== null) {
+    if (row && to !== index) {
+      at = row.path;
+      if (!row.folder) files.pick(row.path);
+      list?.show(to);
     }
-  } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    if (row?.folder && row.open !== (event.key === "ArrowRight")) files.toggle(row.path);
+  } else if (opens !== null) {
+    if (row?.folder && row.open !== opens) files.toggle(row.path);
   } else {
     return;
   }

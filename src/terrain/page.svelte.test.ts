@@ -46,6 +46,23 @@ describe("the toolbar's tools", () => {
     expect([editor.tools.group, button("Select").ariaPressed]).toEqual(["selectArea", "false"]);
     shelf().getByRole("button", { name: "Paste" });
   });
+
+  it("have one button for Select and Move, which shows the one in hand", async () => {
+    const editor = await open();
+    expect(screen.queryByRole("button", { name: "Move" })).toBeNull();
+    expect(button("Select").title).toContain("Again: Move");
+    await fireEvent.click(button("Select"));
+    expect([editor.tools.group, button("Move").ariaPressed]).toEqual(["move", "true"]);
+    expect(screen.queryByRole("button", { name: "Select" })).toBeNull();
+    await fireEvent.click(button("Move"));
+    expect([editor.tools.group, button("Select").ariaPressed]).toEqual(["select", "true"]);
+    // From another tool it is Select first, whichever of the two was in hand last.
+    editor.use("move");
+    await fireEvent.click(button("Rotate"));
+    expect(button("Select").ariaPressed).toBe("false");
+    await fireEvent.click(button("Select"));
+    expect(editor.tools.group).toBe("select");
+  });
 });
 
 it("the shelf's choices leave the keys of back and forward to the window", async () => {
@@ -176,7 +193,7 @@ describe("how the user looks at the map", () => {
     editor.chosen.choose([1, 2]);
     flushSync();
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([false, [[1, 2], false]]);
-    run("W");
+    run("Q");
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([true, [[1, 2], true]]);
     run("Q");
     expect([editor.gizmo.isThere, circles.mock.lastCall]).toEqual([false, [[1, 2], false]]);
@@ -273,6 +290,7 @@ describe("the keys on the map", () => {
         "paste",
         "selectAll",
         "overlap",
+        "selectThings",
         "moveThings",
         "rotateThings",
         "scaleThings",
@@ -361,10 +379,12 @@ describe("the keys on the map", () => {
       void commandWith(key)?.run();
       return tools.group;
     };
-    expect([..."QWERT1234567"].map(taken)).toEqual([
-      ...["select", "move", "rotate", "scale", "selectArea"],
+    expect([..."ERTQQQ1234567"].map(taken)).toEqual([
+      ...["rotate", "scale", "selectArea", "select", "move", "select"],
       ...["ground", "cliffs", "water", "place", "regions", "cameras", "light"],
     ]);
+    // The camera flies with it, so no tool is on it.
+    expect(commandWith("W")).toBeUndefined();
     // The brush that was in hand last.
     expect(taken("B")).toBe("water");
     editor.use("place");

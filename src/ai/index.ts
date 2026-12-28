@@ -23,6 +23,7 @@ export function ai(shell: Shell, lists: ObjectLists, code: SharedCode): Subject 
       name: t("ai.page"),
       short: t("ai.pageShort"),
       icon: editorIcons.ai,
+      place: editor.placeNow,
       toolbar: view(AiToolbar, { editor }),
       contents: view(AiContents, { editor }),
       stage: view(AiStage, { editor }),

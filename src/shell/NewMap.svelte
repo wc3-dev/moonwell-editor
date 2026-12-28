@@ -107,7 +107,7 @@ async function make(): Promise<void> {
   </div>
 {/snippet}
 
-<Dialog title={t("newMap.title")} oncancel={cancel} focus={false} wide>
+<Dialog title={t("newMap.title")} oncancel={cancel} busy={making} focus={false} wide>
   <div class="flex flex-col gap-2">
     {#snippet size()}
       <div class="flex items-center gap-1.5">
@@ -213,7 +213,6 @@ async function make(): Promise<void> {
     {#if problem}<p class="m-0 text-warning" role="alert">{problem}</p>{/if}
   </div>
   {#snippet actions()}
-    <DialogButton disabled={making} onclick={cancel}>{t("dialog.cancel")}</DialogButton>
     <DialogButton look="primary" disabled={!ready} onclick={make}>
       {making ? t("newMap.making") : t("newMap.make")}
     </DialogButton>

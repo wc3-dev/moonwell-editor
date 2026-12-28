@@ -2,14 +2,13 @@
 /** A kind's tree with its filter. */
 import { tick, untrack } from "svelte";
 import type { Kind, TreeEntry } from "../bridge/index.ts";
-import { icons, LongList, type MenuPlace, RenameInput, t } from "../controls/index.ts";
+import { goByKey, icons, LongList, type MenuPlace, RenameInput, t } from "../controls/index.ts";
 import {
   customKey,
   groupKeys,
   iconPath,
   kindLooks,
   type Line,
-  nextObject,
   Picture,
   standardKey,
   treeLines,
@@ -107,15 +106,16 @@ async function reveal(entry: TreeEntry): Promise<void> {
 function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
   // Those in the box of a new name are not for the tree.
   if (event.target !== event.currentTarget) return;
-  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+  const idOf = (line: Line | undefined) => (line?.type === "entry" ? line.entry.id : null);
+  const to = goByKey(event, {
+    at: selected === null ? -1 : lines.findIndex((line) => idOf(line) === selected),
+    count: lines.length,
+    passes: (index) => idOf(lines[index]) === null,
+  });
+  if (to === null) return;
   event.preventDefault();
-  const next = {
-    ArrowDown: nextObject(lines, selected, 1),
-    ArrowUp: nextObject(lines, selected, -1),
-    Home: nextObject(lines, null, 1),
-    End: nextObject(lines.toReversed(), null, 1),
-  }[event.key];
-  if (next && next !== selected) onpick(next);
+  const id = idOf(lines[to]);
+  if (id !== null && id !== selected) onpick(id);
 }
 
 /** The key for a menu goes to the list, which has the focus, and opens the menu of the object selected at its row. */

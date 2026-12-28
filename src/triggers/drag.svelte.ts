@@ -95,7 +95,7 @@ export class TreeDrag {
 }
 
 /**
- * Dragging a function from its card to another place, within its trigger or in another one. A drag event goes from the innermost
+ * Dragging a function to another place of its trigger. A drag event goes from the innermost
  * place under the mouse outwards, and the first that takes the function has it.
  */
 export class FunctionDrag {
@@ -121,7 +121,7 @@ export class FunctionDrag {
     carry(event);
   }
 
-  /** Over a function's card: before it in the upper half, after it in the lower one. */
+  /** Over a function: before it in the upper half, after it in the lower one. */
   overFunction(event: DragEvent, trigger: TriggerView, target: FunctionView): void {
     const dragged = this.#dragged;
     if (dragged?.trigger === trigger.id && dragged.function.path === target.path) {
@@ -150,8 +150,8 @@ export class FunctionDrag {
     if (this.#fits(event, trigger, kind, "")) this.#take(event, trigger, kind, {});
   }
 
-  /** Over the grid, when nothing on it took the function. */
-  overGrid(event: DragEvent): void {
+  /** Over the stage, when nothing on it took the function. */
+  overStage(event: DragEvent): void {
     if (!event.defaultPrevented) this.left();
   }
 

@@ -16,6 +16,7 @@ export function sounds(shell: Shell): Subject {
       name: t("sounds.page"),
       short: t("sounds.pageShort"),
       icon: editorIcons.sound,
+      place: editor.placeNow,
       toolbar: view(SoundsToolbar, { editor }),
       contents: view(SoundsContents, { editor }),
       stage: view(SoundsStage, { editor }),

@@ -1,3 +1,4 @@
+import { untrack } from "svelte";
 import { errorText, onLost } from "../bridge/index.ts";
 import type {
   AreaName,
@@ -66,7 +67,10 @@ export class EditorShell implements Shell {
     this.session = new Session(
       this.say,
       (another) => {
-        if (another) this.history.clear();
+        if (another) {
+          this.history.clear();
+          if (this.current) this.#arrive(this.current);
+        }
         this.recent.opened(this.map?.info);
       },
       this.beforeSave,
@@ -88,6 +92,13 @@ export class EditorShell implements Shell {
     onLost(() => {
       this.problem = t("error.lost");
     });
+    // What a page shows can be there only once the core has answered.
+    $effect.root(() => {
+      $effect(() => {
+        const place = this.history.isBare ? this.page?.place?.() : null;
+        if (place) untrack(() => this.history.settle(place));
+      });
+    });
   }
 
   #showing = (subject: Subject): Command => ({
@@ -99,11 +110,31 @@ export class EditorShell implements Shell {
     run: () => this.#go(subject),
   });
 
-  /** Shows a subject's page, once what is typed on the one that shows is sent: its boxes go with it. */
-  #go(subject: Subject | undefined): void {
-    if (subject !== this.current) sendTyped();
-    this.history.shows(subject);
+  /**
+   * Shows a subject's page, to which back goes from the next one.
+   * @param passing Whether the user is on the way to something on it, which will be the place.
+   */
+  #go(subject: Subject | undefined, passing = false): void {
+    if (!subject || subject === this.current) return;
+    sendTyped();
+    this.#arrive(subject, passing);
     this.current = subject;
+  }
+
+  /** What a page shows is a place that the user is at now; the page itself where that is nothing in particular. */
+  #arrive(subject: Subject, passing = false): void {
+    if (!this.map) return;
+    const { page } = subject;
+    const shown = page.place?.();
+    const place = shown ?? {
+      key: page.id,
+      name: () => page.name,
+      note: "",
+      there: () => !page.empty?.(),
+      show: () => {},
+    };
+    const standing = passing ? "passing" : shown ? undefined : "bare";
+    this.history.visit({ place, subject, ...(standing && { standing }) });
   }
 
   get map() {
@@ -222,7 +253,7 @@ export class EditorShell implements Shell {
     const shows = this.subjects.find((subject) => subject.showObject);
     if (!shows) return null;
     return (kind, id) => {
-      this.#go(shows);
+      this.#go(shows, true);
       shows.showObject?.(kind, id);
     };
   }
@@ -231,7 +262,7 @@ export class EditorShell implements Shell {
     const shows = this.subjects.find((subject) => subject.showSound);
     if (!shows) return null;
     return (number) => {
-      this.#go(shows);
+      this.#go(shows, true);
       shows.showSound?.(number);
     };
   }
@@ -243,7 +274,7 @@ export class EditorShell implements Shell {
     return {
       find: usedBy.find,
       show: (trigger) => {
-        this.#go(has);
+        this.#go(has, true);
         usedBy.show(trigger);
       },
     };
@@ -257,7 +288,9 @@ export class EditorShell implements Shell {
   walk = (by: number): void => {
     const visit = this.history.move(by);
     if (!visit) return;
-    this.#go(visit.subject);
+    // Its boxes go with the page that shows.
+    if (visit.subject !== this.current) sendTyped();
+    this.current = visit.subject;
     void visit.place.show();
   };
 

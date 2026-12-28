@@ -7,6 +7,7 @@ import type { SoundView } from "../bridge/index.ts";
 import {
   boxLook,
   FilterBox,
+  goByKey,
   icons,
   LongList,
   Menu,
@@ -59,12 +60,11 @@ function openMenu(sound: SoundView, at: MenuPlace): void {
 
 function onkeydown(event: KeyboardEvent): void {
   const at = editor.found.findIndex(({ number }) => number === here.last);
-  const last = editor.found.length - 1;
-  const to = { ArrowUp: at < 0 ? 0 : at - 1, ArrowDown: at + 1, Home: 0, End: last }[event.key];
-  if (to === undefined) return;
+  const to = goByKey(event, { at, count: editor.found.length });
+  if (to === null) return;
   event.preventDefault();
-  const next = editor.found[to];
-  if (next) editor.pick(next.number);
+  const sound = editor.found[to];
+  if (sound) editor.pick(sound.number);
 }
 </script>
 

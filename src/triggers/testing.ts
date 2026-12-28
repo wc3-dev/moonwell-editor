@@ -1,12 +1,10 @@
 /**
- * For the tests of the trigger page: the page over a core with a few triggers, and functions, parameters and cards, of which a
+ * For the tests of the trigger page: the page over a core with a few triggers, and functions and parameters, of which a
  * test gives only what it cares about.
  */
-import { createEvent, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
-import { expect } from "vitest";
+import { fireEvent, screen } from "@testing-library/svelte";
 import type {
   BlockView,
-  CardMove,
   CardView,
   CatalogView,
   FunctionChoice,
@@ -32,11 +30,10 @@ export function blockOf(branch: number, title: string, functions: FunctionView[]
   return { branch, title, kind: "action", functions };
 }
 
-/** The card of a trigger, a script or a comment. */
+/** What the core has of a trigger, a script or a comment. */
 export function cardOf(id: number, name: string, more: Partial<TriggerView> = {}): CardView {
   const trigger = triggerOf(id, { name, ...more });
-  const place = { x: 0, y: 0, folded: false };
-  return { id, kind: trigger.kind, name, place, trigger, variable: null, count: 0 };
+  return { id, kind: trigger.kind, name, trigger, variable: null, count: 0 };
 }
 
 export function entryOf(name: string, more: Partial<FunctionEntry> = {}): FunctionEntry {
@@ -127,10 +124,12 @@ export const items = [
   itemOf(7, 6, "trigger", "Old"),
 ];
 
-/** The cards of its first category; the others have none. */
+export const spell = cardOf(3, "Spell", { kind: "custom", code: "// spell" });
+
+/** What the core has of some of its first category; it has nothing of the others. */
 export const cards = [
   cardOf(2, "Start", { actions: [functionOf("0", "Create Unit"), functionOf("1", "Kill Unit")] }),
-  cardOf(3, "Spell", { kind: "custom", code: "// spell" }),
+  spell,
 ];
 
 /** Sizes, which jsdom's pages have none of: every element is `width` by `height`, in a window of 800 by 600. */
@@ -154,16 +153,8 @@ export function fakeLayout(width = 340, height = 100): void {
     unobserve(): void {}
     disconnect(): void {}
   };
-  globalThis.DOMMatrixReadOnly = class {
-    readonly m22: number;
-
-    constructor(transform = "") {
-      this.m22 = Number(/scale\(([\d.]+)\)/.exec(transform)?.[1] ?? 1);
-    }
-  } as unknown as typeof DOMMatrixReadOnly;
   window.matchMedia = (media) =>
     ({ matches: false, media, addEventListener() {}, removeEventListener() {} }) as never;
-  Element.prototype.setPointerCapture = () => {};
 }
 
 /** Has the panels show: one hides while what it is under is out of view, as everything is where nothing has a place. */
@@ -194,13 +185,16 @@ export async function showTriggers(answers: Answers = {}, tree: Partial<TriggerT
   return { map, scripts, subject, command };
 }
 
+/** The heading of an item once the stage shows it. */
+export const onStage = (name: string) => screen.findByRole("heading", { name });
+
 export const rowOf = (name: string) => screen.findByRole("treeitem", { name });
 
-/** The page with its first category's cards, one of which is selected in the tree. */
-export async function showCards(answers: Answers = {}, tree: Partial<TriggerTree> = {}) {
+/** The page with the first trigger selected in the tree, which the stage shows. */
+export async function showStart(answers: Answers = {}, tree: Partial<TriggerTree> = {}) {
   const shown = await showTriggers(answers, tree);
   await fireEvent.click(await rowOf("Start"));
-  await screen.findByRole("group", { name: "Start" });
+  await onStage("Start");
   return shown;
 }
 
@@ -225,104 +219,9 @@ export async function drag(
   await fireEvent(element, new MouseEvent(type, { bubbles: true, cancelable: true, clientY }));
 }
 
-export type Point = [number, number];
+/** A function of the trigger that shows. */
+export const functionNamed = (name: string) => screen.getByRole("group", { name });
 
-export const [start, spell] = cards as [CardView, CardView];
-
-/** A card at a place. */
-export const at = (card: CardView, x: number, y: number): CardView => ({
-  ...card,
-  place: { x, y, folded: false },
-});
-
-/** Two cards beside each other. */
-export const placed = [at(start, 0, 0), at(spell, 380, 40)];
-
-export const cardNamed = (name: string) => screen.getByRole("group", { name });
-export const titleOf = (name: string) => within(cardNamed(name)).getByText(name);
-export const grid = () => screen.getByRole("application");
-export const emptyGrid = () => grid().querySelector(".svelte-flow__pane") as Element;
-
-/** The grid with some cards of its first category, and Start, which is selected in the tree, at the top middle. */
-export async function showGrid(shown = placed, answers: Answers = {}) {
-  let kept = shown;
-  const page = await showCards({
-    cards: ({ category }: { category: number }) => answered(category === 1 ? kept : []),
-    setPlaces: ({ places }: { places: CardMove[] }) => {
-      kept = kept.map((card, index) => at(card, places[index]?.x ?? 0, places[index]?.y ?? 0));
-      return answered();
-    },
-    ...answers,
-  });
-  await waitFor(() => expect(viewOf()).toEqual({ x: 230, y: 20, scale: 1 }));
-  return page;
-}
-
-/**
- * Sends an event with the window as its view, where a drag goes on. jsdom refuses Vitest's window among the event's options,
- * so the view is set after.
- */
-export function send(
-  name: keyof typeof createEvent,
-  target: Element,
-  options: Record<string, unknown>,
-): Promise<boolean> {
-  const event = createEvent[name](target, { bubbles: true, cancelable: true, ...options });
-  Object.defineProperty(event, "view", { value: window });
-  return fireEvent(target, event);
-}
-
-/**
- * A press of `button` at `from`, moved to `to` and let go, with the events a browser sends for it, and a moment after. The
- * mouse moves 5 pixels first, as a real one passes a drag's threshold a pixel or two at a time.
- */
-export async function press(target: Element, button: number, from: Point, to: Point = from) {
-  const at = ([clientX, clientY]: Point, held = true) => ({
-    button,
-    buttons: held ? [1, 4, 2][button] : 0,
-    clientX,
-    clientY,
-    pointerId: 1,
-  });
-  await send("pointerDown", target, at(from));
-  await send("mouseDown", target, at(from));
-  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-  if (length > 0) {
-    const along = (part: number): Point => [
-      from[0] + (to[0] - from[0]) * part,
-      from[1] + (to[1] - from[1]) * part,
-    ];
-    for (const point of [along(Math.min(1, 5 / length)), along(0.5), to]) {
-      await send("pointerMove", target, at(point));
-      await send("mouseMove", target, at(point));
-    }
-  }
-  await send("pointerUp", target, at(to, false));
-  await send("mouseUp", target, at(to, false));
-  if (button === 0) await send("click", target, at(to, false));
-  if (button === 2) await send("contextMenu", target, at(to, false));
-  // A pan swallows clicks until its timer clears. A person's next click comes later.
-  await aMoment();
-}
-
-export const wheel = (target: Element, deltaY: number, [clientX, clientY]: Point) =>
-  send("wheel", target, { deltaY, clientX, clientY });
-
-/** Where the grid's origin is on screen, and its scale. */
-export function viewOf(): { x: number; y: number; scale: number } {
-  for (const { style } of grid().querySelectorAll<HTMLElement>("*")) {
-    const found = /translate\((-?[\d.]+)px, (-?[\d.]+)px\) scale\(([\d.]+)\)/.exec(style.transform);
-    if (found) return { x: Number(found[1]), y: Number(found[2]), scale: Number(found[3]) };
-  }
-  throw new Error("The grid shows no view.");
-}
-
-/** Where a card stands on the grid. */
-export function placeOf(name: string): Point {
-  let element: HTMLElement | null = cardNamed(name);
-  for (; element; element = element.parentElement) {
-    const found = /^translate\((-?[\d.]+)px, (-?[\d.]+)px\)$/.exec(element.style.transform);
-    if (found) return [Number(found[1]), Number(found[2])];
-  }
-  throw new Error(`${name} has no place.`);
-}
+/** Its line, which it is dragged by. */
+export const lineOf = (name: string) =>
+  functionNamed(name).querySelector("[data-line]") as HTMLElement;

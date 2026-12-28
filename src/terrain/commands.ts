@@ -239,20 +239,33 @@ function typeCommands(editor: TerrainEditor, shell: Shell, lists: ObjectLists): 
 }
 
 /**
- * Taking tools in hand. Those that choose are on the letters by the left hand, as in most editors of today, and the rest on the
- * digits, in the order of the toolbar.
+ * Taking tools in hand. Those that choose are on the letters by the left hand, and the rest on the digits, in the order of the
+ * toolbar. One key has Select and Move, as W is for the flight alone: it is often down before the right button is (mdlsvensson,
+ * 2026-12-28).
  */
-function toolCommands({ tools, use }: TerrainEditor): Command[] {
-  const takes = (id: string, name: string, key: string, group: () => ToolGroup): Command => ({
+function toolCommands(editor: TerrainEditor): Command[] {
+  const { tools, use } = editor;
+  const takes = (
+    id: string,
+    name: string,
+    key: string | null,
+    group: () => ToolGroup,
+  ): Command => ({
     id,
     name,
-    keys: [key],
+    keys: key === null ? [] : [key],
     ready: () => tools.group !== group(),
     run: () => use(group()),
   });
   return [
-    takes("selectThings", t("command.selectThings"), "Q", () => "select"),
-    takes("moveThings", t("command.moveThings"), "W", () => "move"),
+    {
+      id: "selectThings",
+      name: t("command.selectThings"),
+      keys: ["Q"],
+      once: true,
+      run: () => editor.toggle("select"),
+    },
+    takes("moveThings", t("command.moveThings"), null, () => "move"),
     takes("rotateThings", t("command.rotateThings"), "E", () => "rotate"),
     takes("scaleThings", t("command.scaleThings"), "R", () => "scale"),
     takes("selectArea", t("command.selectArea"), "T", () => "selectArea"),
@@ -295,9 +308,9 @@ function brushCommands({ strengthen, tools }: TerrainEditor): Command[] {
 function sightCommands({
   filterContents,
   look,
+  lookAtAll,
   sight,
   snapCamera,
-  view,
 }: TerrainEditor): Command[] {
   return [
     {
@@ -313,7 +326,7 @@ function sightCommands({
       menu: "view.6",
       name: t("command.frameMap"),
       keys: ["Home"],
-      run: () => view.frameMap(),
+      run: lookAtAll,
     },
     {
       id: "snapCamera",

@@ -191,14 +191,14 @@
         "type": "string"
       },
       "default": ["Q"],
-      "description": "Choose things on the map (the Terrain Editor's Select tool)"
+      "description": "The Terrain Editor's Select tool, and its Move tool when pressed again"
     },
     "moveThings": {
       "type": "array",
       "items": {
         "type": "string"
       },
-      "default": ["W"],
+      "default": [],
       "description": "Move what is chosen on the map (the Terrain Editor's Move tool)"
     },
     "rotateThings": {

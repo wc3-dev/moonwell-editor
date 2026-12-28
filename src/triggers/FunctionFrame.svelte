@@ -10,18 +10,16 @@ type Props = {
   function: FunctionView;
   editor: TriggerEditor;
   class: string;
-  /** How far it is from those beside it. That is its own too, so nothing is let go between two of them. */
-  apart?: string;
   children: Snippet;
 };
 
-let { trigger, function: function_, editor, class: look, apart = "", children }: Props = $props();
+let { trigger, function: function_, editor, class: look, children }: Props = $props();
 
 const { drag } = $derived(editor);
 const { path, title, enabled } = $derived(function_);
 </script>
 
-<div class={apart} role="presentation" ondragover={(event) => drag.overFunction(event, trigger, function_)}>
+<div role="presentation" ondragover={(event) => drag.overFunction(event, trigger, function_)}>
   <div
     class={look}
     class:opacity-50={!enabled}

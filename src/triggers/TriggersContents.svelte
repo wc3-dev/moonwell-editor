@@ -1,7 +1,7 @@
 <script lang="ts">
 /** The contents of the trigger editor: the map's categories with what is in them, in World Editor's order. */
 import type { TreeItem } from "../bridge/index.ts";
-import { FilterBox, icons, RenameInput, t } from "../controls/index.ts";
+import { FilterBox, foldByKey, goByKey, icons, RenameInput, t } from "../controls/index.ts";
 import { nameOf } from "../scripts/index.ts";
 import { TreeDrag } from "./drag.svelte.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -21,7 +21,7 @@ function focusTree(): void {
 
 function pick(item: TreeItem): void {
   focusTree();
-  editor.select(item.id, true);
+  editor.select(item.id);
 }
 
 function openMenu(item: TreeItem, x: number, y: number): void {
@@ -30,21 +30,17 @@ function openMenu(item: TreeItem, x: number, y: number): void {
   here.menu = { items: itemMenu(editor, item), at: { x, y } };
 }
 
-const beside: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
-
 function onkeydown(event: KeyboardEvent): void {
-  if (event.target !== tree || event.altKey || event.ctrlKey) return;
+  if (event.target !== tree) return;
   const at = rows.findIndex(({ item }) => item === editor.item);
-  const step = beside[event.key];
-  const end = { Home: rows[0], End: rows.at(-1) }[event.key];
-  const row = rows[at];
-  if (step !== undefined || end) {
-    const next = end ?? rows[at < 0 ? 0 : at + (step ?? 0)];
-    if (next) editor.select(next.item.id, true);
-  } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    const opens = event.key === "ArrowRight";
+  const to = goByKey(event, { at, count: rows.length });
+  const opens = foldByKey(event);
+  const row = rows[to ?? at];
+  if (to !== null) {
+    if (row) editor.select(row.item.id);
+  } else if (opens !== null) {
     if (row?.children && editor.isOpen(row.item) !== opens) editor.toggle(row.item);
-  } else if (event.key === "Enter" && row) {
+  } else if (event.key === "Enter" && row && !event.altKey && !event.ctrlKey) {
     editor.open(row.item.id);
   } else {
     return;
@@ -64,7 +60,7 @@ function menuByKey(event: MouseEvent): void {
   openMenu(item, left + 28, bottom);
 }
 
-/** What is selected, here or on the grid, is in view, also once the filter has others come or go above it. */
+/** What is selected is in view, also once the filter has others come or go above it. */
 function reveal(row: HTMLElement): void {
   void here.filter;
   row.scrollIntoView({ block: "nearest" });

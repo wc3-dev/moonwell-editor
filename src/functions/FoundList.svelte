@@ -5,7 +5,7 @@
  */
 import type { Snippet } from "svelte";
 import type { Attachment } from "svelte/attachments";
-import { boxLook, LongList } from "../controls/index.ts";
+import { boxLook, goByKey, LongList } from "../controls/index.ts";
 import { type Listing, ListingLine } from "../lists/index.ts";
 
 type Props = {
@@ -22,10 +22,6 @@ type Props = {
   chosen?: string;
   ontake: (key: string) => void;
   onclick: (key: string) => void;
-  ondblclick?: (key: string) => void;
-  /** Has the rows be dragged. */
-  ondragstart?: (event: DragEvent, item: Item) => void;
-  ondragend?: () => void;
   /** What it says when nothing is found. */
   none: string;
   box?: Attachment<HTMLInputElement>;
@@ -42,9 +38,6 @@ let {
   chosen,
   ontake,
   onclick,
-  ondblclick,
-  ondragstart,
-  ondragend,
   none,
   box,
   picture,
@@ -70,8 +63,8 @@ $effect(() => {
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.isComposing) return;
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (step !== undefined) at = items[index + step]?.key ?? at;
+  const to = goByKey(event, { at: index, count: items.length, underBox: true });
+  if (to !== null) at = items[to]?.key ?? at;
   else if (event.key === "Enter" && lit !== undefined) ontake(lit);
   else return;
   event.preventDefault();
@@ -114,15 +107,8 @@ function onkeydown(event: KeyboardEvent): void {
             : 'text-soft hover:bg-hover'}"
         style:height="{rowHeight}px"
         title={name}
-        draggable={ondragstart !== undefined}
-        onpointerdown={(event) => {
-          // A press that may become a drag has to go through.
-          if (!ondragstart) event.preventDefault();
-        }}
+        onpointerdown={(event) => event.preventDefault()}
         onclick={() => onclick(key)}
-        ondblclick={() => ondblclick?.(key)}
-        ondragstart={(event) => ondragstart?.(event, item)}
-        {ondragend}
       >
         <ListingLine of={item} {picture} />
       </button>

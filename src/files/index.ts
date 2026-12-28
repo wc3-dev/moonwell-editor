@@ -17,6 +17,7 @@ export function files(shell: Shell): Subject {
       name: t("imports.page"),
       short: t("imports.pageShort"),
       icon: editorIcons.assets,
+      place: editor.table.placeNow,
       toolbar: view(FilesToolbar, { editor, shell }),
       contents: view(FilesContents, { editor }),
       stage: view(FilesStage, { editor }),

@@ -2,8 +2,8 @@
 /**
  * A small dialog over the page: a title bar with a close button, its text and its buttons, on Bits UI's dialog (mdlsvensson,
  * 2026-10-28). It scrolls when it is taller than the window, between its title and its buttons. The window's own buttons are over the
- * veil and work as ever. The close button, Esc or a click on the veil cancels; the first input, else the first button, gets the
- * focus when it opens, Tab stays inside it, and the focus goes back where it was when it closes. It stays open until
+ * veil and work as ever. The close button, Esc or a click on the veil cancels. The first input, else the primary button, else
+ * the one that leaves it, gets the focus when it opens: Enter takes nothing away in a dialog with a red button. Tab stays inside it, and the focus goes back where it was when it closes. It stays open until
  * the page takes it away: a cancel the page does not act on (the settings' Esc while a hotkey is being pressed) leaves
  * it there, where Bits UI had closed it on its own and the page, still thinking it open, could not open it again (mdlsvensson,
  * 2026-10-29).
@@ -11,6 +11,7 @@
 
 import { Dialog } from "bits-ui";
 import type { Component, Snippet } from "svelte";
+import DialogButton from "./DialogButton.svelte";
 import { dialogOpens } from "./dialogs.ts";
 import { icons } from "./icons.ts";
 import { t } from "./text.ts";
@@ -19,8 +20,17 @@ type Props = {
   title: string;
   oncancel: () => void;
   children: Snippet;
-  /** What stands at the bottom right; a dialog that only closes has none (mdlsvensson, 2026-11-02). */
+  /**
+   * The buttons at the bottom right, the main one first. The one that leaves the dialog comes after them and is the dialog's own, so
+   * that it is last in all of them (mdlsvensson, 2026-12-28). A dialog that only closes has none (mdlsvensson, 2026-11-02).
+   */
   actions?: Snippet;
+  /** What the button that leaves it is called, if not Cancel; without `actions` it is there only when this is given. */
+  leave?: string;
+  /** Whether it cannot be left for now. */
+  busy?: boolean;
+  /** What stands at the bottom left. */
+  status?: Snippet;
   /** A wider dialog (the settings). */
   wide?: boolean;
   /** A short text beside the title, in the ids' type (an object's id). */
@@ -38,6 +48,9 @@ let {
   oncancel,
   children,
   actions,
+  leave,
+  busy = false,
+  status,
   wide = false,
   note,
   large = false,
@@ -47,6 +60,8 @@ let {
 
 let box: HTMLDivElement | null = $state(null);
 let open = $state(true);
+const leaves = $derived(leave ?? (actions && t("dialog.cancel")));
+const bottom = $derived(leaves !== undefined || status !== undefined);
 
 $effect(dialogOpens);
 
@@ -61,7 +76,7 @@ function onInteractOutside(event: PointerEvent): void {
   if (target instanceof Element && target.closest("[data-window-buttons]")) event.preventDefault();
 }
 
-// The first input (its text selected), else the button marked primary, else the first button; or the dialog itself.
+// The first input (its text selected), else the primary button, else the one that leaves it, else the first; or the dialog itself.
 function focusFirst(event: Event): void {
   event.preventDefault();
   if (!focus) {
@@ -71,6 +86,7 @@ function focusFirst(event: Event): void {
   const first =
     box?.querySelector<HTMLElement>("input, select, textarea") ??
     box?.querySelector<HTMLElement>("[data-primary]") ??
+    box?.querySelector<HTMLElement>("[data-leaves] button") ??
     box?.querySelector<HTMLElement>("button:not([tabindex='-1'])") ??
     box;
   first?.focus();
@@ -112,10 +128,16 @@ function focusFirst(event: Event): void {
           <icons.x size={15} />
         </button>
       </div>
-      <div class="text-soft {actions ? '' : 'pb-2.5'}">{@render children()}</div>
-      {#if actions}
+      <div class="text-soft {bottom ? '' : 'pb-2.5'}">{@render children()}</div>
+      {#if bottom}
         <div class="sticky bottom-0 z-10 -mx-2.5 flex justify-end gap-1.5 bg-panel p-2.5">
-          {@render actions()}
+          {@render status?.()}
+          {@render actions?.()}
+          {#if leaves !== undefined}
+            <div class="contents" data-leaves>
+              <DialogButton look={actions ? "plain" : "primary"} disabled={busy} onclick={oncancel}>{leaves}</DialogButton>
+            </div>
+          {/if}
         </div>
       {/if}
     </Dialog.Content>

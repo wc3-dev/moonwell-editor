@@ -37,9 +37,8 @@ const close = $derived(editor.questions.close);
     <p class="m-0">{tCount("imports.taken", question.paths.length)}</p>
     {@render paths(question.paths.map((path) => ({ path })))}
     {#snippet actions()}
-      <DialogButton onclick={close}>{t("dialog.cancel")}</DialogButton>
-      <DialogButton onclick={() => answer(false)}>{t("imports.taken.keep")}</DialogButton>
       <DialogButton look="primary" onclick={() => answer(true)}>{t("imports.taken.replace")}</DialogButton>
+      <DialogButton onclick={() => answer(false)}>{t("imports.taken.keep")}</DialogButton>
     {/snippet}
   </Dialog>
 {:else if question.about === "remove"}
@@ -62,19 +61,13 @@ const close = $derived(editor.questions.close);
     {/if}
   </Confirm>
 {:else if question.about === "left"}
-  <Dialog title={question.title} oncancel={close}>
+  <Dialog title={question.title} oncancel={close} leave={t("dialog.close")}>
     <p class="m-0">{tCount("imports.left", question.left.length)}</p>
     {@render paths(question.left.map(({ path, reason }) => ({ path, note: reason })))}
-    {#snippet actions()}
-      <DialogButton look="primary" onclick={close}>{t("dialog.close")}</DialogButton>
-    {/snippet}
   </Dialog>
 {:else}
-  <Dialog title={t("imports.behind.title")} oncancel={close}>
+  <Dialog title={t("imports.behind.title")} oncancel={close} leave={t("dialog.close")}>
     <p class="m-0">{t("imports.behind.text")}</p>
     <div class="mt-2 max-h-60 overflow-auto"><UseList {editor} uses={question.uses} links={false} /></div>
-    {#snippet actions()}
-      <DialogButton look="primary" onclick={close}>{t("dialog.close")}</DialogButton>
-    {/snippet}
   </Dialog>
 {/if}

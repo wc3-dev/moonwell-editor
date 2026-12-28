@@ -1,5 +1,13 @@
 import { FromMap, type ImportedFile, type ImportMode, part } from "../bridge/index.ts";
-import { clicked, type Held, isTyping, type Shell, sendTyped, t } from "../controls/index.ts";
+import {
+  clicked,
+  type Held,
+  isTyping,
+  type Place,
+  type Shell,
+  sendTyped,
+  t,
+} from "../controls/index.ts";
 import {
   type Column,
   type FolderLine,
@@ -133,17 +141,20 @@ export class FilesTable {
 
   /** Shows the files of a folder, to which back goes from the next one. */
   readonly openFolder = (folder: string): void => {
-    this.#visit(folder);
+    this.#shell.visit(this.#placeOf(folder));
     this.#show(folder);
   };
 
-  #visit(folder: string): void {
-    this.#shell.visit({
+  /** The folder that shows, as a place to go back to. */
+  readonly placeNow = (): Place => this.#placeOf(this.#place);
+
+  #placeOf(folder: string): Place {
+    return {
       key: folder.toLowerCase(),
       name: () => folder || t("imports.all"),
       note: "",
       show: () => this.#show(folder),
-    });
+    };
   }
 
   #show(folder: string): void {
@@ -162,7 +173,7 @@ export class FilesTable {
       const [first = ""] = files.map(({ name }) => folderOf(name));
       const folder = files.every(({ name }) => isIn(name, first)) ? first : "";
       // A place of another page's would not lead here.
-      if (this.#shell.shows("showFiles")) this.#visit(folder);
+      if (this.#shell.shows("showFiles")) this.#shell.visit(this.#placeOf(folder));
       this.#place = folder;
     }
     if (files.some((file) => !this.rows.includes(file))) this.clearFilters();
@@ -236,16 +247,6 @@ export class FilesTable {
     } else {
       this.choose(paths, path);
     }
-  }
-
-  /** Picks the file some rows down from the one picked last, or up for less than 0. It gives its row; -1 when there is none. */
-  step(by: number, shiftKey: boolean): number {
-    const { at, rows } = this;
-    const next = Math.min(Math.max(at + by, 0), rows.length - 1);
-    const file = rows[next];
-    if (!file) return -1;
-    this.pick(file, { shiftKey });
-    return next;
   }
 
   readonly chooseAll = (): void => {

@@ -1,22 +1,6 @@
 /** The rows of the trigger tree, and where one of them goes that is dragged. */
 import type { TreeItem } from "../bridge/index.ts";
 
-/** Where the user is: in the tree at the side, or on the stage, with its grid of cards or one trigger. */
-export type Zone = "tree" | "grid";
-
-/**
- * What a delete acts on: what is selected, but never the map. On the grid only a card: a category selected there is the one that
- * shows, which a click beside the cards leaves selected.
- */
-export function actedOn(
-  item: TreeItem | null,
-  zone: Zone,
-  category: number | null,
-): TreeItem | null {
-  if (!item || item.kind === "root") return null;
-  return zone === "grid" && item.id === category ? null : item;
-}
-
 /** One row of the tree. */
 export type TreeRow = { item: TreeItem; depth: number; children: boolean };
 

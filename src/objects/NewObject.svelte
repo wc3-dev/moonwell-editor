@@ -52,7 +52,6 @@ async function make(): Promise<void> {
     <p class="mt-2 mb-0 text-warning" role="alert">{problem}</p>
   {/if}
   {#snippet actions()}
-    <DialogButton onclick={closeDialog}>{t("dialog.cancel")}</DialogButton>
     <DialogButton look="primary" onclick={make}>
       {making.copies ? t("newObject.pasteIt") : t("newObject.make")}
     </DialogButton>

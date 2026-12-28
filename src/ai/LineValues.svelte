@@ -131,7 +131,7 @@ const asking = $derived([
 </script>
 
 <ValueSection
-  title={own?.name ?? condition?.name ?? t("ai.line", { number: index + 1 })}
+  title={t("ai.inspector")}
   note={build
     ? `${t("ai.column.total")}: ${build.count}`
     : condition

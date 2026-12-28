@@ -760,7 +760,8 @@ describe("taking files out", () => {
   it("writes them to where the user says", async () => {
     await fireEvent.click(row(sword));
     await fireEvent.click(row(shield), { ctrlKey: true });
-    await run("exportFiles");
+    await press(screen.getByRole("complementary", { name: "File" }), "Export");
+    await waitFor(() => expect(said).not.toEqual([]));
     expect(imports.asked("imports.export")).toEqual([{ paths: [shield, sword], folder: null }]);
     expect(said.at(-1)?.[0]).toBe("Exported 2 files to C:\\Out\\2");
   });

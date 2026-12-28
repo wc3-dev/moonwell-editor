@@ -29,7 +29,7 @@
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "Required. The theme's deepest background: the trigger cards' bodies, and text on the accent colour. The gaps and fields are worked out from it."
+          "description": "Required. The theme's deepest background: the boxes that a trigger's values are typed in, and text on the accent colour. The gaps and fields are worked out from it."
         },
         "background.panel": {
           "type": "string",
@@ -47,7 +47,7 @@
           "type": "string",
           "format": "color-hex",
           "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
-          "description": "The top bar, in shades of it; rows, headers, cards and buttons inside a panel; the trigger canvas. Left out: background.panel, 9% toward text.normal."
+          "description": "The top bar, in shades of it; rows, headers, cards and buttons inside a panel. Left out: background.panel, 9% toward text.normal."
         },
         "background.hover": {
           "type": "string",

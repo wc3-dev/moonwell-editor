@@ -69,11 +69,6 @@ export class FieldValues {
     return this.#say(field, field.base, field.baseFileNames);
   }
 
-  /** What one of a field's values would say. */
-  textFor(field: Holds, value: string): string {
-    return this.#say(field, value, null);
-  }
-
   /** What it says when it holds nothing. */
   emptyOf(field: Holds): string {
     const list = this.listOf(field);

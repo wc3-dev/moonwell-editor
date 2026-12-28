@@ -108,6 +108,8 @@ describe("the scripts that are beside no AI", () => {
     expect(places.map((place) => place.name())).toEqual(["u03_teal.ai", "Rush · General"]);
     places[0]?.show();
     expect(editor.scripts.shown).toBe(teal);
+    // Also when the user comes to the page by its button.
+    expect(editor.placeNow()?.key).toBe(places[0]?.key);
     ais.scripts = { [blue]: "// blue" };
     ais.change();
     await waitFor(() => expect(places[0]?.there?.()).toBe(false));

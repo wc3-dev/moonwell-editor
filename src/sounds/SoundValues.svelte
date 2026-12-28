@@ -7,6 +7,7 @@ import {
   SelectValue,
   ShownValue,
   SwitchValue,
+  sharedBy,
   TextValue,
   ValueSection,
 } from "../values/index.ts";
@@ -24,10 +25,7 @@ const uses = $derived(editor.usesOf(sounds));
 const { folding } = $derived(editor);
 
 /** What all of them have; null when they differ. */
-function shared<Name extends keyof SoundView>(name: Name): SoundView[Name] | null {
-  const [first, ...rest] = new Set(sounds.map((each) => each[name]));
-  return first === undefined || rest.length > 0 ? null : first;
-}
+const shared = <Name extends keyof SoundView>(name: Name) => sharedBy(sounds, (each) => each[name]);
 /** The props of a number's row. */
 const number = (name: keyof NewValues & keyof SoundView, most: number) => ({
   value: shared(name) as number | null,

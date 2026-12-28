@@ -205,7 +205,7 @@ async function close(): Promise<void> {
     <p class="mt-3 mb-0 text-warning" role="alert">{drafts.problem}</p>
   {/if}
 
-  {#snippet actions()}
+  {#snippet status()}
     <span class="mr-auto h-4 min-w-0 truncate text-muted">
       {#if named}
         {@const { label, id, level, maxLength } = named}
