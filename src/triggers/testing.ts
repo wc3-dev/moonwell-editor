@@ -33,7 +33,7 @@ export function blockOf(branch: number, title: string, functions: FunctionView[]
 /** What the core has of a trigger, a script or a comment. */
 export function cardOf(id: number, name: string, more: Partial<TriggerView> = {}): CardView {
   const trigger = triggerOf(id, { name, ...more });
-  return { id, kind: trigger.kind, name, place: null, trigger, variable: null, count: 0 };
+  return { id, kind: trigger.kind, name, trigger, variable: null, count: 0 };
 }
 
 export function entryOf(name: string, more: Partial<FunctionEntry> = {}): FunctionEntry {

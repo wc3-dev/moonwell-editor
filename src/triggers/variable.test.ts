@@ -26,7 +26,7 @@ const panel = () => within(screen.getByRole("region", { name: "Variable" }));
 const question = () => document.querySelector<HTMLElement>("[role=dialog]:not([data-popup])");
 
 describe("a variable", () => {
-  const noPlace = { place: null, trigger: null, count: 0 };
+  const noCard = { trigger: null, count: 0 };
   const count = {
     id: 5,
     name: "Count",
@@ -35,7 +35,6 @@ describe("a variable", () => {
     isArray: false,
     size: 1,
     initial: "3",
-    initialText: "3",
     typed: "3",
   };
 
@@ -48,7 +47,7 @@ describe("a variable", () => {
   /** Selects it. The core keeps what it is given. */
   async function showVariable(variable = count, more = {}) {
     let kept = variable;
-    const card = { ...noPlace, id: 5, kind: "variable", name: variable.name };
+    const card = { ...noCard, id: 5, kind: "variable", name: variable.name };
     const page = await showStart({
       cards: () => answered([cardOf(2, "Start"), { ...card, variable: kept }]),
       setVariable: (given: { variable: Partial<typeof count> }) => {
@@ -162,7 +161,7 @@ describe("a variable", () => {
   it("gets what is typed for it, also when another one is selected", async () => {
     const cardWith = (id: number, name: string) => {
       const variable = { ...count, id, name };
-      return { ...noPlace, id, kind: "variable", name, variable };
+      return { ...noCard, id, kind: "variable", name, variable };
     };
     const { map } = await showStart(
       {
@@ -183,7 +182,7 @@ describe("a variable", () => {
   });
 
   it("cannot be changed while the triggers cannot be", async () => {
-    const card = { ...noPlace, id: 5, kind: "variable", name: "Count", variable: count };
+    const card = { ...noCard, id: 5, kind: "variable", name: "Count", variable: count };
     await showStart(
       { cards: () => answered([cardOf(2, "Start"), card]) },
       { problem: "They are damaged." },
@@ -194,8 +193,7 @@ describe("a variable", () => {
 
   it("shows the text that it starts with, and not its key in the strings file", async () => {
     const text = { type: "string", typeTitle: "String", initial: "TRIGSTR_001" };
-    const shown = { initialText: "Player 1", typed: "Player 1" };
-    const { sent } = await showVariable({ ...count, ...text, ...shown });
+    const { sent } = await showVariable({ ...count, ...text, typed: "Player 1" });
     expect(box("Initial value").value).toBe("Player 1");
     // Another change leaves the key as it is.
     await type("Name", "Greeting");
@@ -209,7 +207,7 @@ describe("a variable", () => {
     const kind = { value: true, lines: false, object: null };
     const catalog = catalogOf();
     catalog.variableTypes.push({ key: "real", title: "Real", presets, ...kind });
-    const real = { type: "real", typeTitle: "Real", initial: "RealPi", initialText: "Pi" };
+    const real = { type: "real", typeTitle: "Real", initial: "RealPi" };
     const { sent } = await showVariable(
       { ...count, ...real, typed: "" },
       { catalog: () => answered(catalog) },
@@ -407,7 +405,6 @@ describe("a variable", () => {
       type: "unitcode",
       typeTitle: "Unit-Type",
       initial: "hpea",
-      initialText: "Peasant",
       typed: "hpea",
     };
     const { sent } = await showVariable(
