@@ -72,6 +72,7 @@ export { default as TextInput } from "./TextInput.svelte";
 export { default as TextRow } from "./TextRow.svelte";
 export { default as TilePicture } from "./TilePicture.svelte";
 export { default as Toolbar, type Tool } from "./Toolbar.svelte";
+export { default as ToolbarButton } from "./ToolbarButton.svelte";
 export { type TextKey, t, tCount } from "./text.ts";
 export { isTyping, sendTyped, typedText, typing } from "./typing.ts";
 export { default as UsedByTriggers } from "./UsedByTriggers.svelte";

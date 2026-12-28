@@ -3,7 +3,7 @@
  * The toolbar of the sound editor: which files the stage shows, what makes a sound of those chosen, and what brings the user's own
  * files in.
  */
-import { FilterBox, icons, nameWithKey, t } from "../controls/index.ts";
+import { FilterBox, icons, nameWithKey, ToolbarButton, t } from "../controls/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
 import type { Source } from "./here.svelte.ts";
 
@@ -12,8 +12,6 @@ let { editor }: { editor: SoundEditor } = $props();
 const { here } = $derived(editor);
 const off = $derived(!editor.editable || editor.paths.length === 0);
 
-const button =
-  "flex h-[22px] shrink-0 items-center gap-1 rounded-ui px-1.5 text-soft hover:bg-hover hover:text-normal disabled:opacity-45 disabled:hover:bg-transparent disabled:hover:text-soft";
 const actions = $derived([
   {
     id: "useAsSound",
@@ -61,19 +59,16 @@ const sources: { of: Source; name: string }[] = [
 <span class="mx-0.5 h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>
 <!-- A press leaves the focus where it is, so that Space plays what is chosen and does not press the button again. -->
 <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("sounds.new")}>
-  {#each actions as { id, name, icon: Icon, off, run } (id)}
-    <button
-      type="button"
-      class={button}
+  {#each actions as { id, name, icon, off, run } (id)}
+    <ToolbarButton
+      {name}
+      {icon}
+      named="@[620px]:inline"
       title={nameWithKey(editor, name, id)}
-      aria-label={name}
       disabled={off}
       onmousedown={(event) => event.preventDefault()}
       onclick={() => void run()}
-    >
-      <Icon size={14} />
-      <span class="hidden @[620px]:inline">{name}</span>
-    </button>
+    />
   {/each}
 </div>
 <div class="ml-auto flex min-w-0 max-w-[340px] flex-1 basis-[120px] items-center justify-end">

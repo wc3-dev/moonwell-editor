@@ -1,6 +1,14 @@
 <script lang="ts">
 /** The toolbar of the object editor: the kinds of object, what makes a new object, and which of the fields show and how. */
-import { icons, nameWithKey, type Shell, type Tool, Toolbar, t } from "../controls/index.ts";
+import {
+  icons,
+  nameWithKey,
+  type Shell,
+  type Tool,
+  Toolbar,
+  ToolbarButton,
+  t,
+} from "../controls/index.ts";
 import { FilterBar } from "../fields/index.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
 import KindsBar from "./KindsBar.svelte";
@@ -11,8 +19,6 @@ const { actions, object, panel } = $derived(editor);
 const editable = $derived(object !== null && object.readOnly === null);
 const own = $derived(object !== null && object.baseId !== null);
 
-const button =
-  "flex h-[22px] shrink-0 items-center gap-1 rounded-ui px-1.5 text-soft hover:bg-hover hover:text-normal";
 const views = $derived<Tool[]>([
   {
     name: nameWithKey(shell, t("details.fieldIds"), "fieldIds"),
@@ -32,27 +38,21 @@ const views = $derived<Tool[]>([
 {#if editable}
   <span class="mx-0.5 h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>
   <div class="flex shrink-0 gap-0.5" role="group" aria-label={t("details.object")}>
-    <button
-      type="button"
-      class={button}
+    <ToolbarButton
+      name={t("details.new")}
+      icon={icons.plus}
+      named="@[560px]:inline"
       title={nameWithKey(shell, own ? t("details.newOfBase") : t("details.newOfThis"), "newObject")}
-      aria-label={t("details.new")}
       onclick={actions.startNew}
-    >
-      <icons.plus size={14} />
-      <span class="hidden @[560px]:inline">{t("details.new")}</span>
-    </button>
+    />
     {#if own}
-      <button
-        type="button"
-        class={button}
+      <ToolbarButton
+        name={t("details.copy")}
+        icon={icons.duplicate}
+        named="@[560px]:inline"
         title={nameWithKey(shell, t("details.copyMore"), "copyObject")}
-        aria-label={t("details.copy")}
         onclick={actions.copyNow}
-      >
-        <icons.duplicate size={14} />
-        <span class="hidden @[560px]:inline">{t("details.copy")}</span>
-      </button>
+      />
     {/if}
   </div>
 {/if}
