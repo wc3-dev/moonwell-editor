@@ -249,16 +249,6 @@ export class FilesTable {
     }
   }
 
-  /** Picks the file some rows down from the one picked last, or up for less than 0. It gives its row; -1 when there is none. */
-  step(by: number, shiftKey: boolean): number {
-    const { at, rows } = this;
-    const next = Math.min(Math.max(at + by, 0), rows.length - 1);
-    const file = rows[next];
-    if (!file) return -1;
-    this.pick(file, { shiftKey });
-    return next;
-  }
-
   readonly chooseAll = (): void => {
     this.choose(this.rows.map(({ path }) => path));
   };

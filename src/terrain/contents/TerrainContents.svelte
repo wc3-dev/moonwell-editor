@@ -8,6 +8,8 @@ import { untrack } from "svelte";
 import {
   FilterBox,
   FoldArrow,
+  foldByKey,
+  goByKey,
   type Held,
   IconButton,
   icons,
@@ -196,24 +198,19 @@ function openMenu(line: Line, at: MenuPlace): void {
 }
 
 function onkeydown(event: KeyboardEvent): void {
-  if (event.altKey || event.ctrlKey) return;
   const at = lines.findIndex(({ key }) => key === last);
-  const line = lines[at];
-  // From before the first line and after the last one.
-  const end = { Home: -1, End: lines.length }[event.key];
-  const step = { ArrowUp: -1, ArrowDown: 1, Home: 1, End: -1 }[event.key];
-  if (step !== undefined) {
-    // The headings only stand between what can be chosen.
-    let next = end === undefined && at < 0 ? 0 : (end ?? at) + step;
-    while (lines[next]?.what === "heading") next += step;
-    const beside = lines[next];
-    if (beside) {
-      if (beside.what === "type") pickAll(beside);
-      else pick(beside);
-      list?.show(next);
+  // The headings only stand between what can be chosen.
+  const passes = (index: number) => lines[index]?.what === "heading";
+  const to = goByKey(event, { at, count: lines.length, passes });
+  const opens = foldByKey(event);
+  const line = lines[to ?? at];
+  if (to !== null) {
+    if (line && line.what !== "heading") {
+      if (line.what === "type") pickAll(line);
+      else pick(line);
+      list?.show(to);
     }
-  } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    const opens = event.key === "ArrowRight";
+  } else if (opens !== null) {
     if (line && "open" in line && line.open !== opens) contents.toggle(line);
   } else {
     return;

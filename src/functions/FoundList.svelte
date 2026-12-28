@@ -5,7 +5,7 @@
  */
 import type { Snippet } from "svelte";
 import type { Attachment } from "svelte/attachments";
-import { boxLook, LongList } from "../controls/index.ts";
+import { boxLook, goByKey, LongList } from "../controls/index.ts";
 import { type Listing, ListingLine } from "../lists/index.ts";
 
 type Props = {
@@ -63,8 +63,8 @@ $effect(() => {
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.isComposing) return;
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (step !== undefined) at = items[index + step]?.key ?? at;
+  const to = goByKey(event, { at: index, count: items.length, underBox: true });
+  if (to !== null) at = items[to]?.key ?? at;
   else if (event.key === "Enter" && lit !== undefined) ontake(lit);
   else return;
   event.preventDefault();

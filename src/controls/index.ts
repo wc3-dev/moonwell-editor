@@ -22,6 +22,7 @@ export { default as IconButton } from "./IconButton.svelte";
 export { icons } from "./icons.ts";
 export { allMade, inTurn } from "./inTurn.ts";
 export { default as LongList } from "./LongList.svelte";
+export { foldByKey, goByKey } from "./listKeys.ts";
 export { default as Menu, type MenuItem, type MenuPlace } from "./Menu.svelte";
 export { default as NumberBox } from "./NumberBox.svelte";
 export { default as NumberInput } from "./NumberInput.svelte";

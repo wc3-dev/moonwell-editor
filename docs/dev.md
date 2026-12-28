@@ -112,7 +112,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **What a save warns of stays** (`Session.warnings`), such as that the map's script is not up to date: whole in the console, and
   as a number in the status bar until a save has nothing to warn of. A map that is saved to be left stays open then, or
   nobody would read it. A message (`say`) is gone after a moment, so nothing that the user has to act on goes there.
-- **Home and End** go to the first and the last row of a list or a tree, on every page.
+- **The keys of a list or a tree** are the same on every page, as each asks `goByKey` which row a key goes to: Home and End to the
+  first and the last. `foldByKey` says whether one opens or closes a row.
 - **A key with Alt or Ctrl** is no key of a list or a tree: Alt and Left go back. Bits UI's radio groups take the arrows whatever is
   held, so those have `passOn`.
 - **What takes every key it gets**, such as an editor of code, has `data-leaves-keys` around it. The window keeps the keys of the

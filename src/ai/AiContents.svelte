@@ -1,7 +1,7 @@
 <script lang="ts">
 /** The contents of the AI editor: the AIs of the map and of files beside it, and under the one picked its parts. */
 import type { AiEntryView } from "../bridge/index.ts";
-import { editorIcons, type Icon, RenameInput, t } from "../controls/index.ts";
+import { editorIcons, goByKey, type Icon, RenameInput, t } from "../controls/index.ts";
 import { type AiEditor, fileOf } from "./editor.svelte.ts";
 import { sectionIcons } from "./looks.ts";
 import { aiMenu, groupMenu } from "./menus.ts";
@@ -88,19 +88,13 @@ function openMenu(row: TreeRow, x: number, y: number): void {
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.target !== tree) return;
-  const end = { Home: rows[0], End: rows.at(-1) }[event.key];
-  if (end) {
-    event.preventDefault();
-    pick(end);
-    return;
-  }
-  const by = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (by === undefined) return;
+  // The AI above its first part shows that part, so the keys pass it.
+  const passes = (index: number) => index !== picked && rows[index]?.entry === entry;
+  const to = goByKey(event, { at: picked, count: rows.length, passes });
+  if (to === null) return;
   event.preventDefault();
-  const next = rows[picked + by];
-  // The AI above its first part shows that part, so the arrow goes on to the AI before.
-  const to = next?.entry === entry && by < 0 ? rows[picked + 2 * by] : next;
-  if (to) pick(to);
+  const row = rows[to];
+  if (row) pick(row);
 }
 
 /** The key for a menu goes to the tree, and opens the menu of the row picked. */
