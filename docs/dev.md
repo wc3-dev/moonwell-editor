@@ -22,10 +22,10 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge, settings, values                                         |
 | `terrain`      | The terrain page: the map in its view, and the tools that change it         | Controls, bridge, settings, lists, values, map view                        |
 | `files`        | The files' page: the map's imported files in a table, and what names them   | Controls, bridge, settings, lists, values, model preview                   |
-| `scripts`      | The script editor: the scripts that are open, in Monaco                     | Controls, bridge, settings                                                 |
+| `scripts`      | The script editor: the scripts that are open, in Monaco, which others share | Controls, bridge, settings                                                 |
 | `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                                    |
 | `triggers`     | The trigger page: the tree, a category's cards on a grid, and dialogs       | Controls, bridge, settings, lists, functions, scripts                      |
-| `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions                       |
+| `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions, scripts              |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
@@ -573,6 +573,9 @@ condition that shows in `Condition`.
   which AI is open, and the places for back and forward. When the one that is open goes, the one before it shows, with its first part.
 - **What is selected is of one list of one AI** (`Selected.spot`), and goes along with its lines when an undo or a redo moves them
   (`selection.ts`). Lines have no ids: they are told apart by what is in them.
+- **A script that no AI is beside is a text** (`AiScripts`), as somebody wrote it: it stands after the AIs in the contents, and shows in
+  the script editor's Monaco. While one shows no AI does (`AiEditor.entry`), so nothing of what is done with those can be done with
+  it. To rename, replace or remove one is for the Files page.
 - **One thing at a time is done to the lines** (`Lines.#inTurn`), as their places are right only once the last edit shows. A line that is
   added waits for the one before it. A move does not wait, it is left out: so a key held down goes on when the last step shows.
 
@@ -581,13 +584,16 @@ condition that shows in `Condition`.
 The scripts that the user opened from the trigger page, in one Monaco editor with a document for each. It is loaded when the
 first one opens, as Monaco is most of the page's size.
 
+- **A page can start Monaco only once,** so the AI page has the same one (`SharedCode`). `CodeArea` is a stage with a script in it. Each
+  script says what it is of and where its text goes (`Script`), and the first one of another map closes the documents of the one
+  before.
 - **It runs on VS Code's own services** (monaco-languageclient's extended mode), so a language server can join later. JASS and the
   code themes go in as extensions (`scripts/monaco/setup.ts`).
 - **All the packages `@codingame/monaco-vscode-…` have one version**, the one that `monaco-languageclient` asks for, and
   `vscode` is another name for one of them. Move them together.
 - **A document is a file** in VS Code's file system, which is in memory. A model made in another way is disposed by VS Code.
   VS Code keeps the undo of one that is closed for the next one at its path, so another map's scripts are in another folder.
-- **What was sent shows until the map has it** (`ScriptEditor.newest`), here and on the script's card alike, as both send through
+- **What was sent shows until the map has it** (`SentTexts`), here and on the script's card alike, as both send through
   `ScriptEditor.send`. The map's own text is an older one until then, and to put that in the document would move the caret and take
   the letters typed since. An answer has the new text when it was asked for after that was sent (`FromMap.isAfter`).
 - **Enter takes no word that is offered** (`acceptSuggestionOnEnter`): a line of JASS or Lua mostly ends in one. Tab does.

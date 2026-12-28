@@ -7,7 +7,7 @@ import { showPage } from "../controls/testing.ts";
 import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { ScriptEditor } from "./editor.svelte.ts";
-import { scripts } from "./index.ts";
+import { SharedCode, scripts } from "./index.ts";
 import type { Script } from "./monaco/codeEditor.ts";
 import { FakeTriggers, itemOf, triggerOf } from "./testing.ts";
 
@@ -30,7 +30,6 @@ vi.mock("./monaco/codeEditor.ts", () => ({
         show: async (script: Script) => monaco.shown.push(script),
         wear: async (theme: { id: string }) => monaco.worn.push(theme.id),
         close: async () => {},
-        closeAll: async () => {},
       };
     },
   },
@@ -47,7 +46,7 @@ beforeEach(() => {
     itemOf(1, 0, "script", "First"),
     itemOf(2, 0, "script", "Second"),
   ]);
-  editor = new ScriptEditor(map.shell);
+  editor = new ScriptEditor(map.shell, new SharedCode());
 });
 
 afterEach(cleanup);
@@ -67,8 +66,8 @@ describe("the page", () => {
     editor.open(1);
     editor.open(2);
     showPage(scripts(editor).page);
-    const script = { id: 2, text: "// Second", language: "jass", readOnly: false };
-    await waitFor(() => expect(last()).toEqual(script));
+    const script = { of: "triggers", id: 2, text: "// Second", language: "jass", readOnly: false };
+    await waitFor(() => expect(last()).toMatchObject(script));
     expect(monaco.attached).toBe(1);
     expect((await button("Second")).ariaCurrent ?? "true").toBe("true");
     expect(screen.getByRole("button", { current: true }).textContent).toContain("Second");

@@ -22,7 +22,7 @@ import type { Command } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { functionOf, parameterOf } from "../functions/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
-import { ScriptEditor } from "../scripts/index.ts";
+import { ScriptEditor, SharedCode } from "../scripts/index.ts";
 import { type Answers, FakeTriggers, itemOf, triggerOf } from "../scripts/testing.ts";
 import { triggers } from "./index.ts";
 
@@ -186,7 +186,7 @@ export async function showTriggers(answers: Answers = {}, tree: Partial<TriggerT
     ...answers,
   });
   map.tree = { ...map.tree, headerComment: "Top", headerCode: "// head", ...tree };
-  const scripts = new ScriptEditor(map.shell);
+  const scripts = new ScriptEditor(map.shell, new SharedCode());
   const subject = triggers(map.shell, new ObjectLists(map.shell), scripts);
   showPage(subject.page);
   await screen.findByRole("treeitem", { name: "Map Script" });

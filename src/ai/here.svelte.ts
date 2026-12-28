@@ -9,6 +9,8 @@ export class Here {
   readonly numbers = new AiNumbers();
   /** The AIs that were picked, by their numbers, the last one at the end. When that is gone, the one before it shows. */
   ais = $state.raw<readonly number[]>([]);
+  /** The path of the script that was picked and is beside no AI; null while an AI is picked. */
+  script = $state.raw<string | null>(null);
   section = $state.raw<Section>("general");
   /** The group that is opened, by its number; null for the list of them. */
   group = $state.raw<number | null>(null);

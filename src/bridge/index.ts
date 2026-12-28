@@ -11,6 +11,7 @@ export type {
   AiRace,
   AiResource,
   AiRole,
+  AiScriptTextView,
   AiScriptView,
   AiTargetKind,
   AiTargetLine,

@@ -1,5 +1,5 @@
 <script lang="ts">
-/** The contents of the AI editor: the AIs of the map and of files beside it, and under the one picked its parts. */
+/** The contents of the AI editor: the AIs of the map and of files beside it, under the one picked its parts, and the map's own scripts. */
 import type { AiEntryView } from "../bridge/index.ts";
 import { editorIcons, type Icon, RenameInput, t } from "../controls/index.ts";
 import { type AiEditor, fileOf } from "./editor.svelte.ts";
@@ -9,9 +9,9 @@ import { type Section, sectionNames, sections } from "./texts.ts";
 
 let { editor }: { editor: AiEditor } = $props();
 
-const { ai, entries, entry, here, shown } = $derived(editor);
+const { ai, entries, entry, here, scripts, shown } = $derived(editor);
 
-/** A row: an AI, a part of the one picked, or a group of it. */
+/** A row: an AI, a part of the one picked, a group of it, or a script that is beside no AI. */
 type TreeRow = {
   key: string | number;
   depth: number;
@@ -20,12 +20,14 @@ type TreeRow = {
   note: string;
   title: string;
   entry?: AiEntryView;
+  /** The path of a script. */
+  script?: string;
   section: Section;
   group: number | null;
 };
 
-const rows = $derived.by(() =>
-  (entries ?? []).flatMap((each): TreeRow[] => {
+const rows = $derived.by(() => [
+  ...(entries ?? []).flatMap((each): TreeRow[] => {
     const own: TreeRow = {
       key: here.numbers.of(each.id),
       depth: 0,
@@ -40,7 +42,21 @@ const rows = $derived.by(() =>
     if (each !== entry || !ai || each !== shown) return [own];
     return [own, ...sections.flatMap(partsOf)];
   }),
-);
+  // They wait for the AIs, which stand before them.
+  ...((entries && scripts.paths) ?? []).map(
+    (path): TreeRow => ({
+      key: `script ${path}`,
+      depth: 0,
+      icon: editorIcons.ai,
+      name: fileOf(path),
+      note: t("ai.script"),
+      title: path,
+      script: path,
+      section: "general",
+      group: null,
+    }),
+  ),
+]);
 
 function partsOf(section: Section): TreeRow[] {
   const row = { depth: 1, note: countOf(section), title: "", section, group: null };
@@ -64,6 +80,7 @@ function countOf(section: Section): string {
 
 /** The row of the part that shows, or of the AI while it has none: it is still loading, or cannot be read. */
 const picked = $derived.by(() => {
+  if (scripts.shown !== null) return rows.findIndex(({ script }) => script === scripts.shown);
   const group = editor.group?.id ?? null;
   const part = rows.findIndex(
     (row) => row.depth > 0 && row.section === editor.section && row.group === group,
@@ -75,6 +92,10 @@ let tree: HTMLDivElement | undefined = $state();
 
 function pick(row: TreeRow): void {
   tree?.focus({ preventScroll: true });
+  if (row.script !== undefined) {
+    scripts.show(row.script);
+    return;
+  }
   // A click on an AI that shows already goes to its first part.
   editor.show(row.section, row.group, row.entry?.id);
 }

@@ -29,7 +29,7 @@ const modules: Record<string, string[]> = {
   functions: ["controls", "bridge", "lists"],
   triggers: ["controls", "bridge", "settings", "lists", "functions", "scripts"],
   terrain: ["controls", "bridge", "settings", "lists", "values", "mapView"],
-  ai: ["controls", "bridge", "settings", "lists", "values", "functions"],
+  ai: ["controls", "bridge", "settings", "lists", "values", "functions", "scripts"],
   console: ["controls", "bridge", "settings"],
   shell: ["controls", "bridge", "settings"],
 };

@@ -2,23 +2,13 @@
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { CardView, TriggerView } from "../bridge/index.ts";
 import { answered } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import type { FakeTriggers } from "../scripts/testing.ts";
 import { aMoment, cardNamed, placed, showCards, showGrid, showTriggers } from "./testing.ts";
-
-const monaco = vi.hoisted(() => ({ send: (_id: number, _text: string) => {} }));
-vi.mock("../scripts/monaco/codeEditor.ts", () => ({
-  CodeEditor: {
-    start: async (send: typeof monaco.send) => {
-      monaco.send = send;
-      return { close() {}, closeAll() {} };
-    },
-  },
-}));
 
 afterEach(cleanup);
 
@@ -140,9 +130,8 @@ describe("a script that is open in the script editor too", () => {
   it("shows what was typed there on the card, also while the core is at a save", async () => {
     const { map, scripts } = await showGrid();
     scripts.open(3);
-    await scripts.code();
     const goOn = atSave(map);
-    monaco.send(3, "// spell and more");
+    void scripts.send(3, "// spell and more");
     await aMoment();
     expect(textIn(viewOf(onCard()))).toBe("// spell and more");
     goOn();
@@ -151,9 +140,8 @@ describe("a script that is open in the script editor too", () => {
   it("shows it also when the core had it before the save, and the card was not there", async () => {
     const { map, scripts, subject } = await showGrid();
     scripts.open(3);
-    await scripts.code();
     cleanup();
-    monaco.send(3, "// spell and more");
+    void scripts.send(3, "// spell and more");
     await aMoment();
     const goOn = atSave(map);
     showPage(subject.page);
@@ -165,10 +153,9 @@ describe("a script that is open in the script editor too", () => {
   it("does so for the map's own script", async () => {
     const { map, scripts } = await showTriggers();
     scripts.open(0);
-    await scripts.code();
     const script = await screen.findByRole("textbox", { name: "Script" });
     const goOn = atSave(map);
-    monaco.send(0, "// there");
+    void scripts.send(0, "// there");
     await aMoment();
     expect(textIn(viewOf(script))).toBe("// there");
     typesIn(viewOf(script), 0, "// here\n");

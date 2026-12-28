@@ -3,24 +3,20 @@ import { flushSync } from "svelte";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
 import { nameOf, ScriptEditor } from "./editor.svelte.ts";
+import { SharedCode } from "./sharedCode.ts";
 import { FakeTriggers, itemOf, triggerOf } from "./testing.ts";
 
 const calls = vi.hoisted(() => ({
   all: [] as string[],
   /** Why Monaco does not start; "" when it does. */
   fails: "",
-  send: (_id: number, _text: string) => {},
 }));
 
 vi.mock("./monaco/codeEditor.ts", () => ({
   CodeEditor: {
-    start: async (send: typeof calls.send) => {
+    start: async () => {
       if (calls.fails) throw new Error(calls.fails);
-      calls.send = send;
-      return {
-        close: (id: number) => calls.all.push(`close ${id}`),
-        closeAll: () => calls.all.push("closeAll"),
-      };
+      return { close: (_of: string, id: number) => calls.all.push(`close ${id}`) };
     },
   },
 }));
@@ -48,7 +44,7 @@ beforeEach(() => {
   calls.fails = "";
   map = new FakeTriggers(items);
   map.tree.headerCode = "// top";
-  editor = new ScriptEditor(map.shell);
+  editor = new ScriptEditor(map.shell, new SharedCode());
 });
 
 describe("the scripts opened", () => {
@@ -113,9 +109,9 @@ describe("what happens to a script elsewhere", () => {
   });
 
   it("leaves nothing of one that is deleted for a new one by its id", async () => {
-    await editor.code();
+    await editor.code.start();
     map.answers.setCode = () => refused("badTriggerText", "Not that.");
-    calls.send(3, "?");
+    void editor.send(3, "?");
     await shows("Second", "?");
     map.change({ items: items.filter((item) => item.id !== 3) });
     await shows("Third", "// Third");
@@ -149,59 +145,47 @@ describe("the map", () => {
     await shows("First", "// First");
   });
 
-  it("another has none open, and its first closes the documents of the one before", async () => {
-    await editor.code();
+  it("another has none open", async () => {
     editor.open(2);
     await shows("First", "// First");
     map.open("B");
     expect(editor.empty).toBe(true);
-    expect(calls.all).toEqual([]);
     editor.open(3);
     await shows("Second", "// Second");
     expect(names()).toEqual(["Second"]);
-    expect(calls.all).toEqual(["closeAll"]);
   });
 });
 
 it("sends nothing to another map that was typed in the one before", async () => {
-  await editor.code();
   editor.open(2);
   await shows("First", "// First");
+  const { script } = editor;
   map.open("B");
   // The page goes with the old map, and Monaco lets go of the script that showed.
-  calls.send(2, "// typed in the map before");
+  script?.send("// typed in the map before");
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(map.asked("setCode")).toEqual([]);
 });
 
-it("another map has none of the documents of the one before, also when all were closed there", async () => {
-  await editor.code();
-  editor.open(2);
-  editor.close(2);
-  map.open("B");
-  editor.open(2);
-  await vi.waitFor(() => expect(calls.all).toEqual(["close 2", "closeAll"]));
-});
-
 it("Monaco is started again once it did not", async () => {
   calls.fails = "No workers.";
-  await expect(editor.code()).rejects.toThrow("No workers.");
-  await expect(editor.code()).rejects.toThrow("No workers.");
+  await expect(editor.code.start()).rejects.toThrow("No workers.");
+  await expect(editor.code.start()).rejects.toThrow("No workers.");
   calls.fails = "";
-  await expect(editor.code()).resolves.toBeDefined();
+  await expect(editor.code.start()).resolves.toBeDefined();
 });
 
 describe("what is typed", () => {
   beforeEach(async () => {
-    await editor.code();
+    await editor.code.start();
     editor.open(0);
     editor.open(2);
     await shows("First", "// First");
   });
 
   it("goes to the map: the map's own script by itself, without its comment", async () => {
-    calls.send(0, "// new top");
-    calls.send(2, "// new");
+    void editor.send(0, "// new top");
+    void editor.send(2, "// new");
     await vi.waitFor(() => expect(map.asked("setCode")).toEqual([{ id: 2, code: "// new" }]));
     expect(map.asked("setHeader")).toEqual([{ code: "// new top" }]);
   });
@@ -221,17 +205,17 @@ describe("what is typed", () => {
     });
     const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
     flushSync();
-    calls.send(2, "// new");
+    void editor.send(2, "// new");
     flushSync();
     // Before the core has answered.
-    calls.send(2, "// newer");
+    void editor.send(2, "// newer");
     flushSync();
     await settled();
     expect(seen).toEqual(["// First", "// new", "// newer"]);
     stop();
 
     // While nothing shows it.
-    calls.send(2, "// newest");
+    void editor.send(2, "// newest");
     await settled();
     expect(editor.text).toBe("// newest");
     code = "// undone";
@@ -241,7 +225,7 @@ describe("what is typed", () => {
 
   it("is said when the core refuses it, and stays", async () => {
     map.answers.setCode = () => refused("badTriggerText", "Not that.");
-    calls.send(2, "?");
+    void editor.send(2, "?");
     await vi.waitFor(() => expect(map.said).toEqual([{ text: "Not that.", warn: true }]));
     expect(editor.text).toBe("?");
     // But not in another map, which has another script by its id.
@@ -252,7 +236,7 @@ describe("what is typed", () => {
 
   it("gives way to the map's text once the triggers are others, also after the core refused it", async () => {
     map.answers.setCode = () => refused("badTriggerText", "Not that.");
-    calls.send(2, "?");
+    void editor.send(2, "?");
     await shows("First", "?");
     await vi.waitFor(() => expect(map.said).toHaveLength(1));
     map.change();

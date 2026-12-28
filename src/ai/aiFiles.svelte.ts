@@ -130,10 +130,11 @@ export class AiFiles {
 
   // Their scripts.
 
-  /** The names of what starts the AI's script, as triggers do; null until that is there, and outside the map. */
+  /** The names of what starts the script that shows, or that of the AI, as triggers do; null until that is there, and outside the map. */
   get starters(): string[] | null {
-    const script = this.#editor.ai?.script;
-    const uses = script ? this.#uses.get({ paths: [script.path] }) : null;
+    const { ai, scripts } = this.#editor;
+    const path = scripts.shown ?? ai?.script?.path;
+    const uses = path === undefined ? null : this.#uses.get({ paths: [path] });
     return uses && namesOf(uses);
   }
 
