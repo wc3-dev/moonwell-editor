@@ -256,11 +256,9 @@ export type Bridge = {
       pasteFunction: { args: PasteFunctionArgs; answer: string };
       rename: { args: RenameItemArgs; answer: null };
       setCode: { args: SetCodeArgs; answer: null };
-      setFolded: { args: SetFoldedArgs; answer: null };
       setHeader: { args: SetHeaderArgs; answer: null };
       setOptions: { args: SetOptionsArgs; answer: null };
       setParameter: { args: SetParameterArgs; answer: null };
-      setPlaces: { args: SetPlacesArgs; answer: null };
       setPoint: { args: SetPointArgs; answer: null };
       setVariable: { args: SetVariableArgs; answer: null };
       tree: { args: Record<string, never>; answer: TriggerTree };
@@ -1257,27 +1255,7 @@ export type CameraMark = {
   localRoll: number;
 };
 
-/** Where a card is put. */
-export type CardMove = {
-  /** The item's id. */
-  id: number;
-  /** Its left edge. */
-  x: number;
-  /** Its top edge. */
-  y: number;
-};
-
-/** Where a card is on its category's grid. */
-export type CardPlace = {
-  /** Its left edge, in the grid's units. */
-  x: number;
-  /** Its top edge. */
-  y: number;
-  /** Whether it shows only its title bar. */
-  folded: boolean;
-};
-
-/** A card of a category's grid. */
+/** What is right in a category: one of its items, with all that it is. */
 export type CardView = {
   /** The item's id. */
   id: number;
@@ -1285,8 +1263,6 @@ export type CardView = {
   kind: TriggerItemKind;
   /** Its name. */
   name: string;
-  /** Where it is; null for one that was never moved, which the page places. */
-  place: CardPlace | null;
   /** A trigger, script or comment; null for the other kinds. */
   trigger: TriggerView | null;
   /** A variable; null for the other kinds. */
@@ -3271,16 +3247,6 @@ export type SetCodeArgs = {
   code: string;
 };
 
-/** A card folded or unfolded. */
-export type SetFoldedArgs = {
-  /** Its item's id. */
-  id: number;
-  /** Whether it shows only its title bar. */
-  folded: boolean;
-  /** Where the grid's cards are: a card has to have a place to be folded. */
-  places: CardMove[];
-};
-
 /** The map's own script; what is left out stays. */
 export type SetHeaderArgs = {
   /** The comment on it. */
@@ -3335,12 +3301,6 @@ export type SetParameterArgs = {
   inside?: (GivenValue | null)[] | null;
   /** The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for whichever is there. */
   holder?: number | null;
-};
-
-/** Where cards were put. */
-export type SetPlacesArgs = {
-  /** The cards. */
-  places: CardMove[];
 };
 
 /** A point of the ground for a parameter that holds one. */
@@ -4258,8 +4218,6 @@ export type VariableView = {
   size: number;
   /** What it starts with, as the map's file has it; empty for what its type starts with. */
   initial: string;
-  /** That as shown. */
-  initialText: string;
   /** A typed one as its box starts: a text of the strings file as that text. Else empty. */
   typed: string;
 };

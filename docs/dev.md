@@ -583,7 +583,8 @@ they were before that save, and the next one starts from those, as if none had f
 ## The triggers
 
 `TriggerDocument` is what a map's trigger files hold: `war3map.wtg` (the tree, the variables, the functions), `war3map.wct` (the
-scripts) and `war3map.triggerlayout.json` (where the cards are, the editor's own). It is read whole and written whole. Files that
+scripts) and `war3map.triggerlayout.json` (the editor's own: what the script kept, below, and where the cards are in versions of the
+editor that have those on a grid, which this one only keeps). It is read whole and written whole. Files that
 War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31. So are
 all of a map's when one of them is text and `war3map.wct` is missing: the script alone has that text then.
 Items of another program's file that share an id each get one of their own as it is read (`TriggerFiles.NumberTwins`), since

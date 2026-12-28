@@ -58,13 +58,6 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
                 args.Trigger, args.Path, new GivenValue(args.Kind, args.Value, args.Inside), args.Holder))),
         Command.Do<SetPointArgs>(
             "setPoint", args => Triggers.Edit(edits => edits.SetPoint(args.Trigger, args.Path, args.X, args.Y, args.Holder))),
-
-        Command.Do<SetPlacesArgs>("setPlaces", args => Triggers.Edit(edits => edits.SetPlaces(args.Places))),
-        Command.Do<SetFoldedArgs>("setFolded", args => Triggers.Edit(edits =>
-        {
-            edits.SetPlaces(args.Places);
-            edits.SetFolded(args.Id, args.Folded);
-        })),
     ];
 
     /// <inheritdoc/>
@@ -204,13 +197,3 @@ public sealed record SetParameterArgs(
 /// <param name="Y">How far north.</param>
 /// <param name="Holder">The number of the function whose parameter it is, as in <see cref="SetParameterArgs"/>.</param>
 public sealed record SetPointArgs(int Trigger, string Path, double X, double Y, int? Holder = null);
-
-/// <summary>Where cards were put.</summary>
-/// <param name="Places">The cards.</param>
-public sealed record SetPlacesArgs(IReadOnlyList<CardMove> Places);
-
-/// <summary>A card folded or unfolded.</summary>
-/// <param name="Id">Its item's id.</param>
-/// <param name="Folded">Whether it shows only its title bar.</param>
-/// <param name="Places">Where the grid's cards are: a card has to have a place to be folded.</param>
-public sealed record SetFoldedArgs(int Id, bool Folded, IReadOnlyList<CardMove> Places);

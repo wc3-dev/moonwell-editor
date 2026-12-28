@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Bridge;
 using MoonwellEditor.Files;
@@ -125,32 +126,30 @@ public sealed class TriggerSaveTests
         Assert.Empty(map.Map.Save().Written);
     }
 
-    [InstallFact]
-    public void A_moved_card_saves_its_place_in_the_map_and_lists_the_file_in_the_imports_once()
+    // Another version of the editor has the cards on a grid, and puts them there.
+    [Fact]
+    public void The_cards_places_stay_in_the_map_and_the_imports_list_their_file_once()
     {
-        using var map = EditedMap.Of(WarChasers);
-        var imported = ImportsOf(map);
-        var trigger = map.Triggers.Tree.Items.First(item => item.Kind == TriggerItemKind.Trigger);
+        using var map = EditedMap.Small();
+        var (one, other) = (AddTrigger(map), AddTrigger(map));
+        map.Save();
+        PutCards(map, one, other);
+        var places = LayoutOf(map);
 
-        map.Triggers.Edit(edits => edits.SetPlaces([new CardMove(trigger.Id, 120, 60)]));
+        map.Triggers.Edit(edits => edits.Rename(one, "Another Name"));
+        Assert.DoesNotContain(Layout, map.Map.Save().Written);
+        Assert.Equal(places, LayoutOf(map));
+        Assert.Single(ImportsOf(map), Layout);
 
-        Assert.True(map.Map.State().Dirty);
-        Assert.Equal([Layout, Imports], map.Map.Save().Written);
-        Assert.False(map.Map.State().Dirty);
-        Assert.Equal([.. imported, Layout], ImportsOf(map));
-
-        map.Reopen();
-        Assert.Equal(new CardPlace(120, 60, false), PlaceOf(map, trigger));
-        map.Triggers.Edit(edits => edits.SetPlaces([new CardMove(trigger.Id, 200, 80)]));
-
-        Assert.Equal([Layout], map.Map.Save().Written);
-        Assert.Equal([.. imported, Layout], ImportsOf(map));
+        map.Triggers.Edit(edits => edits.Delete(other));
+        Assert.Contains(Layout, map.Map.Save().Written);
+        Assert.Contains($"\"{one}\"", LayoutOf(map));
+        Assert.DoesNotContain($"\"{other}\"", LayoutOf(map));
 
         Assert.True(map.Map.Undo());
-        Assert.True(map.Map.State().Dirty);
-        Assert.Equal([Layout], map.Map.Save().Written);
-        map.Reopen();
-        Assert.Equal(new CardPlace(120, 60, false), PlaceOf(map, trigger));
+        map.Map.Save();
+        Assert.Contains($"\"{other}\"", LayoutOf(map));
+        Assert.Single(ImportsOf(map), Layout);
     }
 
     [InstallFact]
@@ -343,14 +342,16 @@ public sealed class TriggerSaveTests
     public void The_file_with_the_cards_comes_into_the_imports_after_a_save_that_failed_at_those()
     {
         using var map = EditedMap.Small();
-        var id = AddTrigger(map);
-        map.Triggers.Edit(edits => edits.SetPlaces([new CardMove(id, 40, 20)]));
+        var (one, other) = (AddTrigger(map), AddTrigger(map));
+        map.Save();
+        PutCards(map, one, other);
+        map.Triggers.Edit(edits => edits.Delete(other));
 
         // A folder of this name keeps the list from being written, as another program that has it open does.
         var inTheWay = Directory.CreateDirectory(Path.Combine(map.Location, Imports + ".writing"));
         Assert.Throws<RefusedException>(map.Map.Save);
         inTheWay.Delete();
-        Assert.NotNull(map.OnDisk(Layout));
+        Assert.DoesNotContain($"\"{other}\"", LayoutOf(map));
         Assert.DoesNotContain(Layout, ImportsOf(map));
 
         map.Save();
@@ -685,8 +686,15 @@ public sealed class TriggerSaveTests
         });
     }
 
-    private static CardPlace? PlaceOf(EditedMap map, TreeItem item) =>
-        map.Triggers.Document.Cards(item.Parent!.Value, map.Triggers.Names).Single(card => card.Id == item.Id).Place;
+    /// <summary>Puts the cards of items at places, as a version of the editor with a grid does, and opens the map again.</summary>
+    private static void PutCards(EditedMap map, params int[] ids)
+    {
+        var cards = ids.Select(id => $"\"{id}\": {{ \"x\": 40, \"y\": 20, \"folded\": true }}");
+        map.Map.Store.Write([(Layout, Encoding.UTF8.GetBytes($"{{ \"version\": 1, \"cards\": {{ {string.Join(", ", cards)} }} }}"))]);
+        map.Reopen();
+    }
+
+    private static string LayoutOf(EditedMap map) => Encoding.UTF8.GetString(map.OnDisk(Layout)!);
 
     private static List<string> ImportsOf(EditedMap map)
     {
