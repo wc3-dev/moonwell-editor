@@ -71,6 +71,9 @@ internal sealed class PageView : Control
     /// <summary>Raised when the page stopped and is not loaded again, with why.</summary>
     public event Action<string>? Failed;
 
+    /// <summary>Raised with what went wrong in the browser, for a log: a process of its own that ended, or a page that could not be loaded.</summary>
+    public event Action<string>? Broke;
+
     /// <summary>The version of the computer's WebView2; null when it has none.</summary>
     public static string? BrowserVersion
     {
@@ -167,6 +170,7 @@ internal sealed class PageView : Control
         }
         catch (Exception exception)
         {
+            Broke?.Invoke($"{exception}");
             Failed?.Invoke(Texts.Stopped(exception.Message));
         }
     }
@@ -268,7 +272,11 @@ internal sealed class PageView : Control
         core.DocumentTitleChanged += (_, _) => Titled?.Invoke(core.DocumentTitle);
         core.AddWebResourceRequestedFilter(FilesAddress + "*", CoreWebView2WebResourceContext.All);
         core.WebResourceRequested += (_, e) => Serve(environment, e);
-        core.ProcessFailed += (_, e) => OnProcessFailed(e.ProcessFailedKind);
+        core.ProcessFailed += (_, e) =>
+        {
+            Broke?.Invoke($"{e.ProcessFailedKind}: {e.Reason}, exit code 0x{e.ExitCode:X8} {e.ProcessDescription}");
+            OnProcessFailed(e.ProcessFailedKind);
+        };
         if (_source.Server == null)
         {
             core.SetVirtualHostNameToFolderMapping(

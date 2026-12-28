@@ -46,6 +46,9 @@ internal sealed class Desk : IDisposable
     /// <summary>The settings of the test's editor. It is not made yet.</summary>
     public string Settings => Path.Combine(_folder, "settings");
 
+    /// <summary>The folder of the log of the test's editor. It is not made before something goes wrong.</summary>
+    public string Log => Path.Combine(_folder, "log");
+
     /// <summary>Runs a test on a thread of its own that a window can live on.</summary>
     public static async Task Test(Func<Desk, Task> test)
     {
