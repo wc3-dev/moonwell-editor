@@ -28,15 +28,24 @@ const zeros = (count: number): number[] => new Array(count).fill(0);
 
 /**
  * A version 1000 geoset of two vertices with a skin chunk whose numbers are `width` bytes each, as the game's files
- * (2) or older Reforged files (1) write it, and tangents unless `tangents` is false; a Classic one without `skin`.
+ * (2) or older Reforged files (1) write it, and tangents unless `tangents` is false; a Classic one without `skin`, whose groups
+ * of bones are `groups`.
  */
-function geoset(skin: number[] | undefined, width: 1 | 2, tangents = true): number[] {
+function geoset(
+  skin: number[] | undefined,
+  width: 1 | 2,
+  tangents = true,
+  groups: number[][] = [],
+): number[] {
+  const bones = groups.flat();
   const data = [
     ...le("VRTX", 2),
     ...new Array(24).fill(0),
     ...le("NRMS", 2),
     ...new Array(24).fill(0),
-    ...le("PTYP", 1, 4, "PCNT", 1, 3, "PVTX", 0, "GNDX", 0, "MTGC", 0, "MATS", 0),
+    ...le("PTYP", 1, 4, "PCNT", 1, 3, "PVTX", 0, "GNDX", 0),
+    ...le("MTGC", groups.length, ...groups.map(({ length }) => length)),
+    ...le("MATS", bones.length, ...bones),
     ...le(0, 0, 0, 0), // material, selection group, flags, level of detail
     ...new Array(80).fill(0), // name
     ...new Array(28).fill(0), // extent
@@ -100,7 +109,7 @@ describe("war3-model", () => {
 describe("readModel", () => {
   it("reads a model whose cameras war3-model cannot", () => {
     const camera = [...le("Portrait"), ...new Array(72).fill(0), ...new Array(36).fill(0)];
-    const unknown = [...camera, ...le("IDUF", 1)];
+    const unknown = [...camera, ...le("ABCD", 1)];
     const chunks: [string, number[]][] = [
       ["VERS", le(1800)],
       ["CAMS", [...le(4 + unknown.length), ...unknown]],
@@ -142,9 +151,25 @@ describe("readModel", () => {
     ] as [string, number[]][]) {
       expect(whole(more).GlobalSequences).toEqual([500]);
     }
-    // Other nodes may hang on a ribbon, so one that can be read stays.
-    const [trail] = whole(["RIBB", [...le(ribbon.length + 4), ...ribbon]]).Nodes;
-    expect(trail?.Flags).toBe(0x4000);
+    // Other nodes may hang on a ribbon.
+    for (const each of [ribbon, keyed]) {
+      const [trail] = whole(["RIBB", [...le(each.length + 4), ...each]]).Nodes;
+      expect(trail?.Flags).toBe(0x4000);
+    }
+  });
+
+  it("keeps the groups of bones after one that has none", () => {
+    const groups = [[], [7], [], [8, 9], []];
+    const file = mdx(["VERS", le(1000)], ["GEOS", geoset(undefined, 1, true, groups)]);
+    expect(readModel(file).Geosets[0]?.Groups).toEqual(groups);
+  });
+
+  it("reads a layer with a track that its version does not have", () => {
+    const glow = le("KMTE", 1, 0, -1, 0, 0);
+    const layer = [...le(28 + glow.length, 0, 0, 0, -1, 0, 0x3f800000), ...glow];
+    const material = [...le(0, 0, "LAYS", 1), ...layer];
+    const file = mdx(["VERS", le(800)], ["MTLS", [...le(material.length + 4), ...material]]);
+    expect(readModel(file).Materials[0]?.Layers).toHaveLength(1);
   });
 
   it("throws for what is no model", () => {

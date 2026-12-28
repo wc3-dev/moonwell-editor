@@ -6,7 +6,6 @@ import { parseMDL, parseMDX } from "war3-model";
 import type { ParsedEffect } from "./effects.ts";
 import type { ParsedEmitter } from "./emitters.ts";
 import type { ParsedLayer, ParsedTexture } from "./layers.ts";
-import { hasColor } from "./looks.ts";
 import type { Nodes } from "./nodes.ts";
 import { isTrack, type Track } from "./tracks.ts";
 
@@ -69,65 +68,34 @@ export type ParsedModel = {
 };
 
 /**
- * Whether the view has no use for a chunk that war3-model cannot read in some files: cameras (LSwm's windmill, IOt0's throne), and
- * the pose of the bones, the file for the face and Reforged's effects in a file from before version 900. Nor for ribbons, but other
- * nodes hang on those of some models (the spirit of vengeance), so only those go whose colour has keys.
+ * An MDX file without its cameras, which the view has no use for: war3-model refuses a whole file for a track of one that it does
+ * not know (LSwm's windmill and IOt0's throne had such).
  */
-function isUnused(tag: string, chunk: Uint8Array, version: number): boolean {
-  if (tag === "CORN") return version < 900;
-  if (tag === "RIBB") return new TextDecoder("latin1").decode(chunk).includes("KRCO");
-  return ["CAMS", "BPOS", "FAFX"].includes(tag);
-}
-
-/**
- * An MDX file without the chunks that the view has no use for. No chunk is said to be longer than what is left of the file:
- * war3-model goes back in it by a size with its highest bit set, and may do so for ever.
- */
-function trimmed(bytes: Uint8Array): ArrayBuffer {
-  const out = new Uint8Array(bytes.length);
-  const [from, to] = [bytes, out].map(
-    (each) => new DataView(each.buffer, each.byteOffset, each.byteLength),
-  ) as [DataView, DataView];
-  out.set(bytes.subarray(0, 4));
-  let length = 4;
-  let version = 800;
+function withoutCameras(bytes: Uint8Array): ArrayBuffer {
+  const sizes = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const kept: Uint8Array[] = [];
+  let from = 0;
   for (let at = 4; at + 8 <= bytes.length; ) {
-    const size = Math.min(from.getUint32(at + 4, true), bytes.length - at - 8);
-    const tag = String.fromCharCode(...bytes.subarray(at, at + 4));
-    if (tag === "VERS" && size >= 4) version = from.getUint32(at + 8, true);
-    if (!isUnused(tag, bytes.subarray(at + 8, at + 8 + size), version)) {
-      out.set(bytes.subarray(at, at + 8 + size), length);
-      to.setUint32(length + 4, size, true);
-      length += 8 + size;
+    const end = Math.min(at + 8 + sizes.getUint32(at + 4, true), bytes.length);
+    if (String.fromCharCode(...bytes.subarray(at, at + 4)) === "CAMS") {
+      kept.push(bytes.subarray(from, at));
+      from = end;
     }
-    at += 8 + size;
+    at = end;
   }
-  return out.buffer.slice(0, length);
+  kept.push(bytes.subarray(from));
+  const out = new Uint8Array(kept.reduce((sum, { length }) => sum + length, 0));
+  let length = 0;
+  for (const part of kept) {
+    out.set(part, length);
+    length += part.length;
+  }
+  return out.buffer;
 }
 
-/**
- * MDL text as war3-model can read it: without comments, which World Editor writes behind the matrices of a BindPose too, and what
- * is empty before its first word. What a node does not take from its parent is there one by one, and an emitter of other models
- * has a node before it, as war3-model keeps none for it and then finds none of its number.
- */
-function plainText(written: string): string {
-  return written
-    .replace(/"[^"]*"|\/\/[^\n]*/g, (part) => (part.startsWith("/") ? "" : part))
-    .trimStart()
-    .replace(/\bDontInherit\s*\{([^{},]*,[^{}]*)\}/g, (_, words: string) =>
-      (words.match(/\w+/g) ?? []).map((word) => `DontInherit { ${word} }`).join(", "),
-    )
-    .replace(
-      /\bParticleEmitter\s*(?:"[^"]*"\s*)?\{[^{}]*?\bObjectId\s+(\d+)/g,
-      (emitter, id: string) => `Helper "" { ObjectId ${id}, }\n${emitter}`,
-    );
-}
-
-/** MDL text's model with the colours of its geosets as an MDX file has them: a flag says that there is one, and its keys have blue first. */
+/** MDL text's model with the colours of its geosets as an MDX file has them: their keys have blue first. */
 function colored(model: ReturnType<typeof parseMDL>): typeof model {
   for (const anim of model.GeosetAnims) {
-    if (!anim.Color) continue;
-    anim.Flags |= hasColor;
     if (!isTrack(anim.Color)) continue;
     for (const { Vector, InTan, OutTan } of anim.Color.Keys) {
       for (const color of [Vector, InTan, OutTan]) color?.reverse();
@@ -139,9 +107,9 @@ function colored(model: ReturnType<typeof parseMDL>): typeof model {
 /** A model from its file, MDX or MDL, in what the view reads of it; throws for one that cannot be read. */
 export function readModel(bytes: Uint8Array): ParsedModel {
   if (new TextDecoder().decode(bytes.subarray(0, 4)) === "MDLX")
-    return parseMDX(trimmed(bytes)) as unknown as ParsedModel;
-  const text = plainText(new TextDecoder().decode(bytes));
-  if (!/^Version\b/.test(text)) throw new Error("It is neither MDX nor MDL.");
+    return parseMDX(withoutCameras(bytes)) as unknown as ParsedModel;
+  const text = new TextDecoder().decode(bytes);
+  if (!/\bVersion\b/.test(text)) throw new Error("It is neither MDX nor MDL.");
   return colored(parseMDL(text)) as unknown as ParsedModel;
 }
 
