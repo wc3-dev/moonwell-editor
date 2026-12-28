@@ -286,9 +286,10 @@ export class TerrainEditor implements Kit {
     return found && describe(found, this.drawn);
   });
 
-  /** Puts the tools of a group in the user's hand, or the Select tool when they have them already. */
+  /** Puts the tools of a group in the user's hand, or the Select tool when they have them already, and Move when that is it. */
   toggle(group: ToolGroup): void {
-    this.use(this.tools.group === group ? "select" : group);
+    const other = group === "select" ? "move" : "select";
+    this.use(this.tools.group === group ? other : group);
   }
 
   readonly use = (group: ToolGroup): void => {

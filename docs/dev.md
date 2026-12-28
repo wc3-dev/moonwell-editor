@@ -371,6 +371,8 @@ thing (`Kit` is what they share):
   2026-12-27). The core has each by its name (`BrushShape`) and says which corners it covers; `brushOutline` draws the same.
 - **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
   Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
+  Select and Move have one key and one button, and each press takes the other of the two. `W` is no command's: the camera flies with
+  it, and it is often down before the right button is (mdlsvensson, 2026-12-28).
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between
   several things, and looks as Godot's does. The arrow up is there while nothing but doodads and destructables is chosen. It
   goes up from the middle as the others do (mdlsvensson, 2026-12-27), so from the game's camera it lies over the arrow to the north. It

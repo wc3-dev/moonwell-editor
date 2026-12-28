@@ -198,8 +198,8 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `hideThings`       | Hide what is chosen on the map                                                   | `H`                      |
 | `hideOthers`       | Hide all but what is chosen on the map                                           | `Alt+H`                  |
 | `showHiddenThings` | Show what was hidden on the map                                                  | `Shift+H`                |
-| `selectThings`     | Choose things on the map (the Terrain Editor's Select tool)                      | `Q`                      |
-| `moveThings`       | Move what is chosen on the map (the Terrain Editor's Move tool)                  | `W`                      |
+| `selectThings`     | The Terrain Editor's Select tool, and its Move tool when pressed again           | `Q`                      |
+| `moveThings`       | Move what is chosen on the map (the Terrain Editor's Move tool)                  | none                     |
 | `rotateThings`     | Turn what is chosen on the map (the Terrain Editor's Rotate tool)                | `E`                      |
 | `scaleThings`      | Size the doodads chosen on the map (the Terrain Editor's Scale tool)             | `R`                      |
 | `selectArea`       | Choose an area of the map with all in it (the Terrain Editor's Select Area tool) | `T`                      |
