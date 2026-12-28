@@ -21,6 +21,9 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
     /// <summary>Raised once the data of another folder has taken the place of the data in use, on the thread that loaded it.</summary>
     public event Action? Replaced;
 
+    /// <summary>Raised with why the data of a folder could not be loaded, for a log. The page has the message alone.</summary>
+    public event Action<Exception>? Broke;
+
     /// <inheritdoc/>
     public override bool TouchesMap => false;
 
@@ -95,6 +98,7 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
             catch (Exception exception)
             {
                 error = exception.Message;
+                Broke?.Invoke(exception);
             }
 
             bool replaced;

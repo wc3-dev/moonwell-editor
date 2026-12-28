@@ -89,6 +89,22 @@ The window closes only when the page says so. It tells the page that the user wa
 `window.hold` at once, asks the user about unsaved edits if there are any, and then sends `window.closeNow`, or nothing when the
 user stays. A page that does not answer within three seconds is gone, and the window decides for itself.
 
+## The log of errors
+
+What goes wrong in the code itself is written to `errors.log` in `%LOCALAPPDATA%\MoonwellEditor\log`, with where it happened
+(`ErrorLog`, mdlsvensson, 2026-12-28). A program that hands over no log (`EditorHost.Log`) writes nowhere: the tests, the tools and the
+development host.
+
+- **Only faults are in it**: whatever a message throws that is no `RefusedException` (`MessageRunner.Broke`), what the core does by itself
+  behind the messages (`EditorCore.InBackground`), and why the game's data could not be loaded. A refusal is an answer, and the user has
+  read it. Only of a command that is told is a refusal written down, as nobody hears of it.
+- **The page sends its own** (`window.fault`), and the window adds those of its process and of the browser's.
+- **It is made to be sent to somebody.** Each run names the versions once. The user's own folder is `%USERPROFILE%` in it. The paths of a
+  map can be in it, but never the arguments of a message.
+- **It stays small.** A fault that comes with every frame is written the 1st, the 10th, the 100th time. A run writes 500 at most. At 1 MB
+  the file becomes `errors.old.log`.
+- **`window.showLog` opens the folder**, from the page about the editor.
+
 ## The terminal
 
 A shell runs in a console (`IConsole`), and only Windows has one: the program hands over how to start one

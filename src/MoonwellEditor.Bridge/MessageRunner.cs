@@ -53,6 +53,12 @@ public sealed class MessageRunner : IDisposable
     public event Action<string>? Told;
 
     /// <summary>
+    /// Raised with what threw that should not have, for a log: the message or the file's address, and what was thrown. A refused command is
+    /// none, unless it was only told: its page never hears of it. It can come on any thread.
+    /// </summary>
+    public event Action<string, Exception>? Broke;
+
+    /// <summary>
     /// Takes a message and returns at once. Every failure becomes an error reply.
     /// </summary>
     /// <param name="message">The request, as the page sent it.</param>
@@ -86,7 +92,7 @@ public sealed class MessageRunner : IDisposable
 
         void Answer()
         {
-            var answer = Run(found.Command, id, Get(request, "args") ?? default);
+            var answer = Run(name.GetString()!, found.Command, id, Get(request, "args") ?? default);
             if (!found.Command.Told)
             {
                 reply(answer);
@@ -109,8 +115,18 @@ public sealed class MessageRunner : IDisposable
     /// <summary>The file at an address of the page's (<c>/assets/icon?path=...</c>); null when there is none.</summary>
     /// <param name="path">The address's path.</param>
     /// <param name="query">What follows it, with or without its <c>?</c>.</param>
-    public Task<PageFile?> File(string path, string query) =>
-        _files.TryGetValue(path, out var file) ? file.Find(query) : Task.FromResult<PageFile?>(null);
+    public async Task<PageFile?> File(string path, string query)
+    {
+        try
+        {
+            return _files.TryGetValue(path, out var file) ? await file.Find(query) : null;
+        }
+        catch (Exception exception) when (exception is not RefusedException)
+        {
+            Broke?.Invoke($"file {path}", exception);
+            throw;
+        }
+    }
 
     /// <summary>
     /// Does something to the map that no page asked for, behind all messages received so far that touch it. It fails as
@@ -154,10 +170,15 @@ public sealed class MessageRunner : IDisposable
     {
         var line = new OrderedLine();
         _lines.Add(line);
+
+        // It should never: nothing that comes after is done.
+        line.Ended.ContinueWith(
+            ended => Broke?.Invoke("a line of messages", ended.Exception!),
+            CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         return line;
     }
 
-    private static string Run(Command command, JsonElement? id, JsonElement args)
+    private string Run(string name, Command command, JsonElement? id, JsonElement args)
     {
         var ran = false;
         try
@@ -168,15 +189,22 @@ public sealed class MessageRunner : IDisposable
         }
         catch (RefusedException exception)
         {
+            if (command.Told)
+            {
+                Broke?.Invoke($"message {name}", exception);
+            }
+
             return Failed(id, exception.Code, exception.Message);
         }
         catch (JsonException exception) when (!ran)
         {
             // Not for an answer that cannot be written: that is no mistake of the message.
+            Broke?.Invoke($"message {name}", exception);
             return Failed(id, MessageError.BadRequest, exception.Message);
         }
         catch (Exception exception)
         {
+            Broke?.Invoke($"message {name}", exception);
             return Failed(id, MessageError.Failed, exception.Message);
         }
     }

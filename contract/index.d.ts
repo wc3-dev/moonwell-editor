@@ -32,15 +32,18 @@ export type Bridge = {
       minimize: { args: Record<string, never>; answer: null };
       painted: { args: Record<string, never>; answer: null };
       scale: { args: ScaleArgs; answer: null };
+      showLog: { args: Record<string, never>; answer: null };
       state: { args: Record<string, never>; answer: WindowState | null };
     };
-    tells: Record<never, never>;
+    tells: {
+      fault: PageFault;
+    };
     events: {
       changed: WindowState;
       closing: Record<string, never>;
     };
     files: Record<never, never>;
-    errors: never;
+    errors: WindowError;
   };
   /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. While another folder loads, the data in use stays, and for good when that folder has none. */
   gameData: {
@@ -607,6 +610,8 @@ export type About = {
   dotNet: string;
   /** Of the WebView2 that shows the page; null when it is not known. */
   browser: string | null;
+  /** Whether faults are written down, in a folder that `window.showLog` opens. */
+  hasLog: boolean;
 };
 
 /** What `ai.addToMap` takes: an AI goes into the map as it is now, with the script made of it, and gives the id it has there. */
@@ -2577,6 +2582,14 @@ export type OwnArgs = {
   owner: number;
 };
 
+/** What `window.fault` takes: something that went wrong in the page's own code, for the log. */
+export type PageFault = {
+  /** What the page was doing, or how it came out. */
+  where: string;
+  /** What went wrong, and where in the code. */
+  text: string;
+};
+
 /** What the tools for the ground offer. */
 export type Palette = {
   /** The tiles of the map's tileset, then the map's others. */
@@ -4269,6 +4282,9 @@ export type WindowColors = {
   /** The panels' border, for the window's frame. */
   border: string;
 };
+
+/** Why a message about the window is refused. */
+export type WindowError = "noLog";
 
 /** How the window is. */
 export type WindowState = {
