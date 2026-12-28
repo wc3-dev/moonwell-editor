@@ -29,8 +29,9 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
-`src/modules.test.ts` has the same list, and fails on any other import. `src/editor.ts` is the one file that uses everything:
-it lists the subjects, and hands the shell its console. `src/main.ts` picks the connection and starts it.
+`src/modules.test.ts` has the same list, and fails on any other import, on a new circle of modules, and on a message that is
+another module's to send (see "The bridge"). `src/editor.ts` is the one file that uses everything: it lists the subjects, and hands
+the shell its console. `src/main.ts` picks the connection and starts it.
 
 The modules of the pages are laid out alike, as far as each has these parts:
 
@@ -112,7 +113,7 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **A key with Alt or Ctrl** is no key of a list or a tree: Alt and Left go back. Bits UI's radio groups take the arrows whatever is
   held, so those have `passOn`.
 - **What takes every key it gets**, such as an editor of code, has `data-leaves-keys` around it. The window keeps the keys of the
-  commands named there, or those that it keeps from any text box when none is.
+  commands named there (`pages` for all that show one), or those that it keeps from any text box when none is.
 - **A dialog and a menu** give the focus back where it was when they close. A key that is held as one opens or closes is one press:
   it does nothing more in what has the focus then (`controls/dialogs.ts`).
 - **The buttons of a dialog** go from the main one to the one that leaves it. `Dialog` has that last one itself, called Cancel unless
@@ -133,16 +134,16 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 Every page has the same areas, each in one place and for one thing (mdlsvensson, 2026-12-26). `Page` names those it has, and
 `shell/Workspace.svelte` lays them out.
 
-| Area       | Where           | What is in it                                                             |
-| ---------- | --------------- | ------------------------------------------------------------------------- |
-| Top Bar    | The first row   | Back and forward, the menus, the pages, the map's name                    |
-| Contents   | Left            | What the map has, to pick from                                            |
-| Toolbar    | Over the stage  | Left: the tools, and what makes something new. Right: how the stage shows |
-| Stage      | Middle          | The work itself, and over it only what belongs to a place on it           |
-| Shelf      | Under the stage | How the tool in hand is set, and what the next click makes                |
-| Inspector  | Right           | The values of what is selected                                            |
-| Console    | Over the shelf  | Text that comes out of something: problems, warnings, shells              |
-| Status Bar | The last row    | One line of how things are now                                            |
+| Area       | Where           | What is in it                                                            |
+| ---------- | --------------- | ------------------------------------------------------------------------ |
+| Top Bar    | The first row   | Back and forward, the menus, the pages, the map's name                   |
+| Contents   | Left            | What the map has, to pick from                                           |
+| Toolbar    | Over the stage  | What the page is about, the tools and what makes something new, the view |
+| Stage      | Middle          | The work itself, and over it only what belongs to a place on it          |
+| Shelf      | Under the stage | How the tool in hand is set, and what the next click makes               |
+| Inspector  | Right           | The values of what is selected                                           |
+| Console    | Over the shelf  | Text that comes out of something: problems, warnings, shells             |
+| Status Bar | The last row    | One line of how things are now                                           |
 
 What the map has already is in the inspector, and what it does not have yet is on the shelf. For something new, the first yes is
 its place:
@@ -150,16 +151,19 @@ its place:
 1. A preference that is set once: the settings.
 2. It has to be finished or cancelled first: a dialog, opened from a menu.
 3. It acts on the whole map or the whole program: a menu.
-4. It changes only what the user sees: the toolbar, right.
-5. It chooses the tool, or makes something new: the toolbar, left.
-6. It says what the next click makes: the shelf.
-7. The map has it, and it can be picked: the contents.
-8. It is a value of what is selected, or is done to it: the inspector.
-9. It is text that came out of something: the console.
-10. One line says it: the status bar.
+4. It says which things the page is about, such as the kind of object or where sound files come from: the toolbar, first at the left.
+5. It chooses the tool, or makes something new: the toolbar, after that.
+6. It changes only how these show, or filters them: the toolbar, right.
+7. It says what the next click makes: the shelf.
+8. The map has it, and it can be picked: the contents.
+9. It is a value of what is selected, or is done to it, such as to delete, move or export it: the inspector.
+10. It is text that came out of something: the console.
+11. One line says it: the status bar.
 
 - **A control is in one area.** Menus, keys, the palette and a right click are other ways to it, and a right click is never the
   only one.
+- **What is done to what is selected** stands at the top of the inspector (`InspectorHead`). A page without an inspector has it on the
+  thing itself.
 - **A toolbar's texts go before its buttons do.** A page leaves them out by the width that the toolbar has (`@container`), and a button
   without its text has it as its name still. What does not fit then goes on to a second row.
 - **No area opens, closes or changes size by itself.** The user folds them and drags their edges, in steps, and `Areas` keeps that for each
@@ -201,8 +205,12 @@ the background of the last theme (`shell/appearance.ts` keeps it) until the page
 ## The bridge
 
 `part("objects").tree({ kind: "unit" })` sends `objects.tree` and gives the core's answer. A refused message throws a
-`Refusal`, whose `code` says why and whose message can be shown. A page module sends only its own subject's messages. What
-comes too often to be answered, such as what is typed in a terminal, is told instead (`tell`).
+`Refusal`, whose `code` says why and whose message can be shown. What comes too often to be answered, such as what is typed in a
+terminal, is told instead (`tell`).
+
+**A module edits only what is its own.** It sends the messages of its own subjects, and of another's only those that read
+something, such as the list of the map's files. `src/modules.test.ts` names both for each module. What a page needs done by another
+one it asks the shell for (`Shell.importer`).
 
 The types come from the core's bridge package, which `package.json` links to in the repository beside this one, so a new
 message is there as soon as the core has written it. Only the `bridge` module imports the package.

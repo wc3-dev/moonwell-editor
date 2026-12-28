@@ -128,7 +128,7 @@ export type Page = {
   icon: Icon;
   /** Why there is nothing on it to show now, for the tooltip of its button, which is off then; "" when there is. */
   empty?: () => string;
-  /** The work itself: the map, an object's fields, the cards, the code. */
+  /** The work itself: the map, an object's fields, a trigger's lines, the code. */
   stage: View;
   /** Over the stage: the tools or what makes something new at its left, and how the stage shows at its right. */
   toolbar?: View;

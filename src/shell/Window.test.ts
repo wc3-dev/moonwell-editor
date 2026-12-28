@@ -374,6 +374,22 @@ describe("a key", () => {
       remove();
     });
 
+    it("is the window's for every page's command where it names the pages", async () => {
+      const sounds = aSubject("showSounds", "Sound Editor");
+      sounds.page.keys = ["Ctrl+4"];
+      const { shell } = await showWindow({}, undefined, [
+        aSubject("showObjects", "Object Editor"),
+        sounds,
+      ]);
+      await shell.session.open("A");
+      const { seen, remove } = taker("pages");
+      await press("4", ctrl);
+      expect(shell.page?.id).toBe("showSounds");
+      await press("s", ctrl);
+      expect(seen).toEqual(["s"]);
+      remove();
+    });
+
     it("is its own while a dialog is open", async () => {
       const { shell } = await showWindow();
       shell.dialog = "about";

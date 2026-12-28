@@ -68,6 +68,11 @@ function run(event: KeyboardEvent, command: Command): void {
   void command.run();
 }
 
+/** Whether a command is among those named by what leaves their keys to the window. */
+const isLeft = ({ id }: Command, left: string[]): boolean =>
+  left.includes(id) ||
+  (left.includes("pages") && shell.subjects.some(({ page }) => page.id === id));
+
 /** What takes every key, such as a terminal, sees only those that are not the window's. */
 function onkeydowncapture(event: KeyboardEvent): void {
   // It sends what was typed. In a text it starts a line, which is typed right after.
@@ -75,7 +80,7 @@ function onkeydowncapture(event: KeyboardEvent): void {
   const left = leftKeys(event.target);
   if (left === null || dialogOpen()) return;
   const command = commandOf(event);
-  if (!command || (left && !left.split(" ").includes(command.id))) return;
+  if (!command || (left && !isLeft(command, left.split(" ")))) return;
   event.stopPropagation();
   run(event, command);
 }

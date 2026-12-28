@@ -84,8 +84,8 @@ export function isTextBox(target: EventTarget | null): boolean {
 
 /**
  * The commands whose keys are the window's, where what has the focus takes every key it gets, such as an editor of code or a
- * terminal. It says so with `data-leaves-keys` around it: the commands by their ids, or nothing for those a text box
- * leaves too. Null for anything else.
+ * terminal. It says so with `data-leaves-keys` around it: the commands by their ids, with `pages` for those that show a page, or nothing
+ * for those a text box leaves too. Null for anything else.
  */
 export function leftKeys(target: EventTarget | null): string | null {
   const taking = target instanceof Element ? target.closest("[data-leaves-keys]") : null;
