@@ -860,4 +860,21 @@ public sealed class ImportsPartTests : IDisposable
         {
         }
     }
+
+    [Fact]
+    public void Redoing_a_new_import_refuses_to_overwrite_a_file_that_appeared_on_disk()
+    {
+        var (map, imports) = Open(archive: false);
+        Put(map, imports, Sword, [1, 2, 3]);
+        Assert.True(map.Undo());
+
+        var path = Path.Combine(_files.Map, Sword);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllBytes(path, [9, 9, 9]);
+
+        Assert.True(map.Redo());
+        var refused = Assert.Throws<RefusedException>(() => map.Save());
+        Assert.Equal(MapError.ChangedOnDisk, refused.Code);
+        Assert.Equal([9, 9, 9], File.ReadAllBytes(path));
+    }
 }
