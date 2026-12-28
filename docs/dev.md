@@ -20,7 +20,7 @@ file is the list of what a module may use.
 | Sounds | The open map's sounds and music, and the game's and the map's files that can become one | Session, Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects and Light (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
-| AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
+| AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects and Imports (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
 | Play | The open map played in the game, as a copy of it | Session, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
