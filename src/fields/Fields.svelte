@@ -1,9 +1,7 @@
 <script lang="ts">
 /** An object's fields by category, each of which opens and closes. */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import { onMount } from "svelte";
-import { PopMenu, t, tCount } from "../controls/index.ts";
+import { icons, PopMenu, t, tCount } from "../controls/index.ts";
 import ChangeMarks from "./ChangeMarks.svelte";
 import FieldRow from "./FieldRow.svelte";
 import LevelGrid from "./LevelGrid.svelte";
@@ -71,7 +69,7 @@ const none = $derived.by(() => {
               data-changed={(changed && !open) || undefined}
               onclick={() => panel.switchClosed(key)}
             >
-              {#if open}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+              {#if open}<icons.chevronDown size={12} />{:else}<icons.chevronRight size={12} />{/if}
               {name}
               <span class="ml-auto font-normal text-faint">
                 {tCount("fields.count", countOf(rows))}

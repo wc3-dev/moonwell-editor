@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
+import { type Icon, icons } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import { Recent } from "./recent.svelte.ts";
 import { type Answers, aCore, game, showWindow } from "./testing.ts";
@@ -130,10 +131,12 @@ describe("the recent maps", () => {
     const folder = { path: "D:\\Maps\\Folder.w3x", found: true, archive: false };
     await recent([troll, folder, gone]);
     await screen.findByRole("button", { name: "Folder.w3x" });
-    const icon = (name: string) => button(name).querySelector("svg")?.classList;
-    expect(icon("Troll Valley.w3x")).toContain("lucide-file-archive");
-    expect(icon("Folder.w3x")).toContain("lucide-folder");
-    expect(icon("Gone")).toContain("lucide-file-question-mark");
+    const drawing = (place: Element) => place.querySelector("svg")?.innerHTML;
+    const icon = (name: string) => drawing(button(name));
+    const of = (icon: Icon) => drawing(render(icon).container);
+    expect(icon("Troll Valley.w3x")).toBe(of(icons.mapFile));
+    expect(icon("Folder.w3x")).toBe(of(icons.folder));
+    expect(icon("Gone")).toBe(of(icons.fileMissing));
   });
 
   it("have a line that says where they will be while there are none", async () => {

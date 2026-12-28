@@ -1,9 +1,7 @@
 <script lang="ts">
 /** The map's size, dragged on the map from above or typed, and how much of it at each side is not played on. */
-import Lock from "@lucide/svelte/icons/lock";
-import LockOpen from "@lucide/svelte/icons/lock-open";
 import { part, type SetBoundsArgs, toolRules } from "../../bridge/index.ts";
-import { IconButton, NumberRow, Rows, Section, t } from "../../controls/index.ts";
+import { IconButton, icons, NumberRow, Rows, Section, t } from "../../controls/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { Asking } from "./asking.svelte.ts";
 import { boundsOf, resized, sizeAfter } from "./bounds.ts";
@@ -83,7 +81,7 @@ async function apply(): Promise<void> {
             </div>
             <IconButton
               name={t("terrain.bounds.lock")}
-              icon={ratio === null ? LockOpen : Lock}
+              icon={ratio === null ? icons.lockOpen : icons.lock}
               pressed={ratio !== null}
               size={15}
               class="rounded-ui p-1.5"

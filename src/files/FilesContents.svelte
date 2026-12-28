@@ -3,10 +3,9 @@
  * The contents of the files' page: the folders of the map's files. A click shows what is in one. Files dropped on a folder go
  * into it, from outside the editor and from the table.
  */
-import Files from "@lucide/svelte/icons/files";
-import Folder from "@lucide/svelte/icons/folder";
 import {
   FoldArrow,
+  icons,
   LongList,
   type MenuPlace,
   type OpenMenu,
@@ -153,7 +152,7 @@ function drop(event: DragEvent, line: FolderLine): void {
           }}
         />
         <span class="shrink-0 text-faint">
-          {#if line.key === ""}<Files size={13} />{:else}<Folder size={13} />{/if}
+          {#if line.key === ""}<icons.files size={13} />{:else}<icons.folder size={13} />{/if}
         </span>
         {#if line.key !== "" && line.path === renamed}
           <RenameInput

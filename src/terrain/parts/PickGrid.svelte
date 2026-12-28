@@ -3,9 +3,8 @@
  * Many things to pick one of, side by side: a grid of their icons, or of what else shows them. Only the rows in view are drawn.
  * The arrow keys pick the one beside once the grid has the focus, and Home and End the first and the last.
  */
-import Dices from "@lucide/svelte/icons/dices";
 import type { Snippet } from "svelte";
-import { LongList } from "../../controls/index.ts";
+import { icons, LongList } from "../../controls/index.ts";
 import { type Listing, Picture } from "../../lists/index.ts";
 
 type Props = {
@@ -90,7 +89,7 @@ function onkeydown(event: KeyboardEvent): void {
               onpick(key);
             }}
           >
-            {#if picture}{@render picture(item)}{:else if icon}<Picture path={icon} class="size-9" />{:else}<Dices size={22} />{/if}
+            {#if picture}{@render picture(item)}{:else if icon}<Picture path={icon} class="size-9" />{:else}<icons.dice size={22} />{/if}
           </button>
         {/each}
       </div>

@@ -4,13 +4,13 @@
  * click chooses it, on a type all of it, with Ctrl beside what is chosen already and with Shift up to it, and a double click
  * takes the view there.
  */
-import Plus from "@lucide/svelte/icons/plus";
 import { untrack } from "svelte";
 import {
   FilterBox,
   FoldArrow,
   type Held,
   IconButton,
+  icons,
   LongList,
   type MenuPlace,
   type OpenMenu,
@@ -267,7 +267,7 @@ const place = (x: number, y: number) => `${Math.round(x)}, ${Math.round(y)}`;
           {#if made}
             <IconButton
               name={made.name}
-              icon={Plus}
+              icon={icons.plus}
               size={13}
               tabindex={-1}
               onclick={(event) => {

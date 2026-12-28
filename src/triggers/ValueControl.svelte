@@ -1,14 +1,12 @@
 <script lang="ts">
 /** The quick way to a value of some types: the players' colours, the icons of objects, a direction to turn, or a number to step. */
-import Minus from "@lucide/svelte/icons/minus";
-import Plus from "@lucide/svelte/icons/plus";
 import {
   type GivenValue,
   type ParameterChoices,
   type ParameterView,
   playerRules,
 } from "../bridge/index.ts";
-import { IconButton, PlayerColors, t } from "../controls/index.ts";
+import { IconButton, icons, PlayerColors, t } from "../controls/index.ts";
 import { fullName, iconPath, Picture } from "../lists/index.ts";
 import Dial from "./Dial.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -110,8 +108,8 @@ function step(by: number): void {
   </div>
 {:else if number}
   <div class="flex items-center gap-1 px-1.5 pb-1.5">
-    <IconButton name={t("triggers.value.less")} icon={Minus} size={13} class="rounded-ui bg-raised p-1" onclick={() => step(-1)} />
-    <IconButton name={t("triggers.value.moreOf")} icon={Plus} size={13} class="rounded-ui bg-raised p-1" onclick={() => step(1)} />
+    <IconButton name={t("triggers.value.less")} icon={icons.minus} size={13} class="rounded-ui bg-raised p-1" onclick={() => step(-1)} />
+    <IconButton name={t("triggers.value.moreOf")} icon={icons.plus} size={13} class="rounded-ui bg-raised p-1" onclick={() => step(1)} />
     {#if number.least !== null && number.most !== null}
       <input
         type="range"

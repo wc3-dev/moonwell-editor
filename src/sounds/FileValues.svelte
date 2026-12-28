@@ -1,8 +1,6 @@
 <script lang="ts">
 /** What a sound's file is, and playing it. */
-import Play from "@lucide/svelte/icons/play";
-import Square from "@lucide/svelte/icons/square";
-import { IconButton, nameWithKey, Section, t } from "../controls/index.ts";
+import { IconButton, icons, nameWithKey, Section, t } from "../controls/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
 
 let { editor, path }: { editor: SoundEditor; path: string } = $props();
@@ -24,7 +22,7 @@ function lengthOf(milliseconds: number): string {
     <IconButton
       name={plays ? t("sounds.stop") : t("sounds.play")}
       title={nameWithKey(editor, plays ? t("sounds.stop") : t("sounds.play"), "playSound")}
-      icon={plays ? Square : Play}
+      icon={plays ? icons.square : icons.play}
       pressed={plays}
       class="rounded-ui p-1"
       onclick={() => void editor.playing.play()}

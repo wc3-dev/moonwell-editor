@@ -3,11 +3,9 @@
  * The row of a field or of a total of dice: a bar when the map changes it, its name, its value, and ↺ to put it back to the
  * standard. A favourite is edited among the favourites, and only shown where it usually is (mdlsvensson, 2026-11-02).
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { Snippet } from "svelte";
 import type { HTMLAttributes } from "svelte/elements";
-import { t } from "../controls/index.ts";
+import { icons, t } from "../controls/index.ts";
 import type { FieldPanel } from "./panel.svelte.ts";
 import ResetButton from "./ResetButton.svelte";
 import { type Item, isChanged, isTotal } from "./rows.ts";
@@ -84,7 +82,7 @@ const select = () => panel.select(item);
       aria-expanded={open}
       onclick={onswitch}
     >
-      {#if open}<ChevronDown size={10} />{:else}<ChevronRight size={10} />{/if}
+      {#if open}<icons.chevronDown size={10} />{:else}<icons.chevronRight size={10} />{/if}
     </button>
   {/if}
   <button

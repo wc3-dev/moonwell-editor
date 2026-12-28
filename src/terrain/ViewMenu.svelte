@@ -3,9 +3,16 @@
  * How the map shows, behind one button: each kind of placed thing, the regions and the cameras, the rest of World Editor's
  * View menu (the terrain, water, light, fog, grid, pathing and minimap), the hour it is lit at, and the graphics mode.
  */
-import Eye from "@lucide/svelte/icons/eye";
 import type { ThingKind } from "../bridge/index.ts";
-import { ColorPicker, hexText, numberOf, Popover, TextButton, t } from "../controls/index.ts";
+import {
+  ColorPicker,
+  hexText,
+  icons,
+  numberOf,
+  Popover,
+  TextButton,
+  t,
+} from "../controls/index.ts";
 import { graphicsModes, settings } from "../settings/index.ts";
 import { noon } from "./drawnMap.svelte.ts";
 import { grids, kindsSwitched, pathings, type Switch, switched } from "./layers.ts";
@@ -84,7 +91,7 @@ function close(): void {
   bind:this={button}
   onclick={() => (open ? close() : (open = true))}
 >
-  <Eye size={14} />
+  <icons.eye size={14} />
   <span class="hidden @[390px]:inline">{t("terrain.view")}</span>
 </button>
 {#if open && button}

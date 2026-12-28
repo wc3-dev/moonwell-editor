@@ -1,7 +1,6 @@
 <script lang="ts">
 /** The toolbar of the terrain page: the groups of tools, one of which is in hand, and how the map shows. */
-import Clock from "@lucide/svelte/icons/clock";
-import { nameWithKey, type Shell, t } from "../controls/index.ts";
+import { icons, nameWithKey, type Shell, t } from "../controls/index.ts";
 import { noon } from "./drawnMap.svelte.ts";
 import { clock } from "./light/values.ts";
 import { choicesOf, groupLooks } from "./looks.ts";
@@ -54,7 +53,7 @@ const commands: Record<ToolGroup, string> = {
     title={t("terrain.hour.backToNoon")}
     onclick={() => editor.showHour(noon)}
   >
-    <Clock size={12} />{clock(editor.sight.hour)}
+    <icons.clock size={12} />{clock(editor.sight.hour)}
   </button>
 {/if}
 <ViewMenu {editor} />

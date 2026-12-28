@@ -1,11 +1,6 @@
 <script lang="ts">
 /** The toolbar of the object editor: what makes a new object, and which of the fields show and how. */
-import ChevronsDownUp from "@lucide/svelte/icons/chevrons-down-up";
-import ChevronsUpDown from "@lucide/svelte/icons/chevrons-up-down";
-import Copy from "@lucide/svelte/icons/copy";
-import Hash from "@lucide/svelte/icons/hash";
-import Plus from "@lucide/svelte/icons/plus";
-import { nameWithKey, type Shell, type Tool, Toolbar, t } from "../controls/index.ts";
+import { icons, nameWithKey, type Shell, type Tool, Toolbar, t } from "../controls/index.ts";
 import { FilterBar } from "../fields/index.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
 
@@ -20,15 +15,15 @@ const button =
 const views = $derived<Tool[]>([
   {
     name: nameWithKey(shell, t("details.fieldIds"), "fieldIds"),
-    icon: Hash,
+    icon: icons.number,
     on: panel.showIds,
     run: () => {
       panel.showIds = !panel.showIds;
     },
   },
   "line",
-  { name: t("details.collapseAll"), icon: ChevronsDownUp, run: panel.closeAll },
-  { name: t("details.expandAll"), icon: ChevronsUpDown, run: panel.openAll },
+  { name: t("details.collapseAll"), icon: icons.collapseAll, run: panel.closeAll },
+  { name: t("details.expandAll"), icon: icons.expandAll, run: panel.openAll },
 ]);
 </script>
 
@@ -40,7 +35,7 @@ const views = $derived<Tool[]>([
       title={nameWithKey(shell, own ? t("details.newOfBase") : t("details.newOfThis"), "newObject")}
       onclick={actions.startNew}
     >
-      <Plus size={14} />
+      <icons.plus size={14} />
       {t("details.new")}
     </button>
     {#if own}
@@ -50,7 +45,7 @@ const views = $derived<Tool[]>([
         title={nameWithKey(shell, t("details.copyMore"), "copyObject")}
         onclick={actions.copyNow}
       >
-        <Copy size={13} />
+        <icons.copy size={13} />
         {t("details.copy")}
       </button>
     {/if}

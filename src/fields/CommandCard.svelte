@@ -3,8 +3,7 @@
  * Where a button is on the game's command card, four wide and three high (mdlsvensson, 2026-10-27): a click on a place sets
  * its X and Y as one edit. Any other place, such as -11 for a button that does not show, is typed in the fields.
  */
-import LayoutGrid from "@lucide/svelte/icons/layout-grid";
-import { IconButton, Popover, t } from "../controls/index.ts";
+import { IconButton, icons, Popover, t } from "../controls/index.ts";
 import type { ButtonPlace } from "./rows.ts";
 
 type Props = {
@@ -26,7 +25,7 @@ const name = $derived(place.x.label.replace(/\s*\(X\)$/, ""));
 <IconButton
   name={t("card.pick", { field: name })}
   title={t("card.pickTitle")}
-  icon={LayoutGrid}
+  icon={icons.commandCard}
   {open}
   bind:element={button}
   onclick={() => (open = !open)}

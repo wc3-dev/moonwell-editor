@@ -3,9 +3,8 @@
  * The sections of the inspector (mdlsvensson, 2026-10-27): the object's model turning, its tooltip as the game shows it, the
  * objects its fields name, and those whose fields name it.
  */
-import PencilLine from "@lucide/svelte/icons/pencil-line";
 import type { ObjectView } from "../bridge/index.ts";
-import { t } from "../controls/index.ts";
+import { icons, t } from "../controls/index.ts";
 import { ModelPreview } from "../modelPreview/index.ts";
 import { hasTooltip, Tooltip } from "../tooltips/index.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
@@ -49,7 +48,7 @@ const open = $derived(editor.sections);
           title={t("inspector.editTooltip")}
           onclick={() => editor.actions.editTooltip(object.kind, object.id)}
         >
-          <PencilLine size={13} />
+          <icons.pencil size={13} />
           {t("inspector.edit")}
         </button>
       {/if}

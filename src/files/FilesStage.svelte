@@ -1,10 +1,9 @@
 <script lang="ts">
 /** The stage of the files' page: the files of the folder open as a table, which takes files and folders dropped on it. */
-import ArrowDown from "@lucide/svelte/icons/arrow-down";
-import ArrowUp from "@lucide/svelte/icons/arrow-up";
 import { onMount } from "svelte";
 import type { ImportedFile } from "../bridge/index.ts";
 import {
+  icons,
   LongList,
   type MenuPlace,
   type OpenMenu,
@@ -172,7 +171,7 @@ function drop(event: DragEvent): void {
           <span class="truncate">{name}</span>
           {#if on}
             <span class="shrink-0 text-faint">
-              {#if editor.table.order.down}<ArrowDown size={11} />{:else}<ArrowUp size={11} />{/if}
+              {#if editor.table.order.down}<icons.arrowDown size={11} />{:else}<icons.arrowUp size={11} />{/if}
             </span>
           {/if}
         </button>

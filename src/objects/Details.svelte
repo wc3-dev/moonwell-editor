@@ -1,8 +1,7 @@
 <script lang="ts">
 /** One object: its name, where it comes from, and its fields, which alone scroll. */
-import Lock from "@lucide/svelte/icons/lock";
 import type { ObjectView } from "../bridge/index.ts";
-import { t, tCount } from "../controls/index.ts";
+import { icons, t, tCount } from "../controls/index.ts";
 import { Fields } from "../fields/index.ts";
 import { kindLooks } from "../lists/index.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
@@ -44,7 +43,7 @@ const changed = $derived(
     </div>
     {#if object.readOnly !== null}
       <p class="mt-2 mb-0 flex items-center gap-1.5 text-warning">
-        <Lock size={14} class="shrink-0" />
+        <icons.lock size={14} class="shrink-0" />
         {t("details.readOnly", { reason: object.readOnly })}
       </p>
     {/if}

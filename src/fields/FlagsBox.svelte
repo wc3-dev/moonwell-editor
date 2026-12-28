@@ -3,9 +3,8 @@
  * The flags a value holds: a button with their labels, which opens all of them to tick (mdlsvensson, 2026-10-27). Each tick is
  * sent at once. A bit World Editor does not list is not offered, and stays in the value (mdlsvensson, 2026-10-28).
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
 import type { ChoiceList, FieldView } from "../bridge/index.ts";
-import { Popover, t } from "../controls/index.ts";
+import { icons, Popover, t } from "../controls/index.ts";
 import { flagsOf, flagsValue } from "./values.ts";
 
 type Props = {
@@ -71,7 +70,7 @@ async function tick(flag: string, on: boolean): Promise<void> {
       {/each}
     {/if}
   </span>
-  <ChevronDown size={12} class="shrink-0 text-faint" />
+  <icons.chevronDown size={12} class="shrink-0 text-faint" />
 </button>
 
 {#if open && button}

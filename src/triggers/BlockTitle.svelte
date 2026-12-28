@@ -1,8 +1,8 @@
 <script lang="ts">
 /** The title of a block of a function, such as an If's conditions. It closes the block, and has a button that adds to it. */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
+
 import type { BlockView, FunctionView } from "../bridge/index.ts";
+import { icons } from "../controls/index.ts";
 import AddButton from "./AddButton.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { blockPlace } from "./functionActions.ts";
@@ -37,7 +37,7 @@ const closed = $derived(editor.isClosed(function_, block));
     aria-expanded={!closed}
     onclick={() => editor.toggleBlock(function_, block)}
   >
-    {#if closed}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
+    {#if closed}<icons.chevronRight size={12} />{:else}<icons.chevronDown size={12} />{/if}
     {title}
   </button>
   <AddButton {editor} {trigger} {kind} {place} />

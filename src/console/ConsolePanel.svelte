@@ -3,12 +3,9 @@
  * The console, which has the shelf's place while it is open: a tab with what is wrong with the map, one with what came of playing
  * it once it was played, one for each shell (mdlsvensson, 2026-11-01), a button for a new one and a list of the shells on the computer.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import Plus from "@lucide/svelte/icons/plus";
-import X from "@lucide/svelte/icons/x";
 import { Tabs } from "bits-ui";
 import { untrack } from "svelte";
-import { IconButton, Menu, type MenuItem, t } from "../controls/index.ts";
+import { IconButton, icons, Menu, type MenuItem, t } from "../controls/index.ts";
 import TerminalScreen from "./TerminalScreen.svelte";
 import type { Tab, Terminals } from "./terminals.svelte.ts";
 
@@ -107,7 +104,7 @@ const look = (shows: boolean) =>
                     terminals.close(tab);
                   }}
                 >
-                  <X size={12} />
+                  <icons.x size={12} />
                 </button>
               </div>
             {/snippet}
@@ -115,18 +112,18 @@ const look = (shows: boolean) =>
         {/each}
       </Tabs.List>
     </Tabs.Root>
-    <IconButton {...small} name={t("terminal.new")} icon={Plus} onclick={() => terminals.add()} />
+    <IconButton {...small} name={t("terminal.new")} icon={icons.plus} onclick={() => terminals.add()} />
     <IconButton
       {...small}
       name={t("terminal.pickShell")}
-      icon={ChevronDown}
+      icon={icons.chevronDown}
       onclick={(event) => {
         if (menu) menu = null;
         else void listShells(event.currentTarget);
       }}
     />
     <div class="flex-1"></div>
-    <IconButton {...small} name={t("console.hide")} icon={X} onclick={terminals.toggleOpen} />
+    <IconButton {...small} name={t("console.hide")} icon={icons.x} onclick={terminals.toggleOpen} />
   </div>
   <div class="relative m-1 min-h-0 flex-1">
     {#if terminals.shown === "problems"}

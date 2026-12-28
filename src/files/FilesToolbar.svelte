@@ -1,13 +1,10 @@
 <script lang="ts">
 /** The toolbar of the files' page: what brings files in and writes them out, and which of them show. */
-import FileInput from "@lucide/svelte/icons/file-input";
-import FileOutput from "@lucide/svelte/icons/file-output";
-import FolderInput from "@lucide/svelte/icons/folder-input";
-import X from "@lucide/svelte/icons/x";
 import type { ImportKind, ImportMode } from "../bridge/index.ts";
 import {
   FilterBox,
   IconButton,
+  icons,
   nameWithKey,
   type Option,
   Select,
@@ -28,21 +25,21 @@ const actions = $derived([
   {
     id: "importFiles",
     name: t("imports.importFiles"),
-    icon: FileInput,
+    icon: icons.fileInput,
     off: editor.table.problem !== "",
     run: editor.importing.files,
   },
   {
     id: "importFolder",
     name: t("imports.importFolder"),
-    icon: FolderInput,
+    icon: icons.folderInput,
     off: editor.table.problem !== "",
     run: editor.importing.folder,
   },
   {
     id: "exportFiles",
     name: t("imports.export"),
-    icon: FileOutput,
+    icon: icons.fileOutput,
     off: editor.table.chosen.length === 0,
     run: editor.export,
   },
@@ -152,6 +149,6 @@ const locales = $derived(
     />
   {/if}
   {#if editor.table.narrowed}
-    <IconButton name={t("fields.clearFilters")} icon={X} onclick={editor.table.clearFilters} />
+    <IconButton name={t("fields.clearFilters")} icon={icons.x} onclick={editor.table.clearFilters} />
   {/if}
 </div>

@@ -1,10 +1,10 @@
 <script lang="ts">
 /** The inspector of the files' page: where the files chosen are and for whom, and of one what it looks like and what names it. */
-import Trash from "@lucide/svelte/icons/trash-2";
 import { type ImportedFile, importRules } from "../bridge/index.ts";
 import {
   CheckRow,
   IconButton,
+  icons,
   nameWithKey,
   Row,
   Rows,
@@ -57,7 +57,7 @@ let width = $state(0);
         <IconButton
           name={t("imports.remove")}
           title={nameWithKey(shell, t("imports.remove"), "deleteObject")}
-          icon={Trash}
+          icon={icons.trash}
           class="ml-auto rounded-ui p-[3px]"
           onclick={editor.askRemove}
         />

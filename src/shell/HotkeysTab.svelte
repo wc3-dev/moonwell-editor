@@ -3,8 +3,7 @@
  * What the mouse does on the stages, and the keys of every command: a click on a command's keys and then a key press gives it
  * another.
  */
-import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-import { type Command, t } from "../controls/index.ts";
+import { type Command, icons, t } from "../controls/index.ts";
 import { hasOwnKeys, hotkeyProblems, keysOf, resetKeys, setKeys } from "./hotkeys.ts";
 import { keysOfPress, shownKey } from "./keys.ts";
 import { ofHotkeys } from "./problems.ts";
@@ -94,7 +93,7 @@ function listen(event: KeyboardEvent): void {
           disabled={!own}
           onclick={() => resetKeys([command])}
         >
-          <RotateCcw size={13} />
+          <icons.rotateLeft size={13} />
         </button>
       </li>
     {/each}

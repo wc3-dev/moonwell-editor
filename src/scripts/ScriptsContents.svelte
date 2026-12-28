@@ -1,8 +1,6 @@
 <script lang="ts">
 /** The contents of the script editor: the scripts opened from the trigger editor (mdlsvensson, 2026-10-31). */
-import FileCode from "@lucide/svelte/icons/file-code";
-import X from "@lucide/svelte/icons/x";
-import { t } from "../controls/index.ts";
+import { icons, t } from "../controls/index.ts";
 import { nameOf, type ScriptEditor } from "./editor.svelte.ts";
 
 let { editor }: { editor: ScriptEditor } = $props();
@@ -27,7 +25,7 @@ const { scripts, shown } = $derived(editor);
           aria-current={active ? "true" : undefined}
           onclick={() => editor.show(script.id)}
         >
-          <FileCode size={15} class="shrink-0 text-muted" />
+          <icons.fileCode size={15} class="shrink-0 text-muted" />
           <span class="truncate">{name}</span>
         </button>
         <button
@@ -39,7 +37,7 @@ const { scripts, shown } = $derived(editor);
           aria-label={t("scripts.close", { name })}
           onclick={() => editor.close(script.id)}
         >
-          <X size={13} />
+          <icons.x size={13} />
         </button>
       </div>
     {/each}

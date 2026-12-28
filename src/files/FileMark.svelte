@@ -1,29 +1,23 @@
 <script lang="ts">
 /** What stands before a file's name: a picture shows itself, and others an icon of their type. */
-import Bot from "@lucide/svelte/icons/bot";
-import Box from "@lucide/svelte/icons/box";
-import File from "@lucide/svelte/icons/file";
-import FileText from "@lucide/svelte/icons/file-text";
-import Image from "@lucide/svelte/icons/image";
-import Music from "@lucide/svelte/icons/music";
 import type { ImportedFile, ImportKind } from "../bridge/index.ts";
-import type { Icon as AnyIcon } from "../controls/index.ts";
+import { type Icon as AnyIcon, editorIcons, icons } from "../controls/index.ts";
 import { pictureAddress } from "./pictures.ts";
 
 let { file }: { file: ImportedFile } = $props();
 
-const icons: Record<ImportKind, AnyIcon> = {
-  model: Box,
-  picture: Image,
-  sound: Music,
-  aiScript: Bot,
-  aiData: Bot,
-  text: FileText,
-  preload: FileText,
-  other: File,
+const marks: Record<ImportKind, AnyIcon> = {
+  model: editorIcons.objectManager,
+  picture: icons.image,
+  sound: icons.music,
+  aiScript: editorIcons.ai,
+  aiData: editorIcons.ai,
+  text: icons.fileText,
+  preload: icons.fileText,
+  other: icons.file,
 };
 
-const Icon = $derived(icons[file.kind]);
+const Icon = $derived(marks[file.kind]);
 const source = $derived(
   file.kind === "picture" && file.size !== null ? pictureAddress(file.path) : "",
 );

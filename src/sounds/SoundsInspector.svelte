@@ -1,7 +1,6 @@
 <script lang="ts">
 /** The inspector of the sound editor: the values of the map's sounds that are chosen, or what the file chosen is. */
-import Trash from "@lucide/svelte/icons/trash-2";
-import { IconButton, nameWithKey, t } from "../controls/index.ts";
+import { IconButton, icons, nameWithKey, t } from "../controls/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
 import FileValues from "./FileValues.svelte";
 import { lastOf } from "./files.ts";
@@ -26,7 +25,7 @@ const title = $derived.by(() => {
         <IconButton
           name={t("sounds.deleteTitle")}
           title={nameWithKey(editor, t("sounds.deleteTitle"), "deleteObject")}
-          icon={Trash}
+          icon={icons.trash}
           class="ml-auto rounded-ui p-[3px]"
           onclick={() => void editor.askDelete()}
         />

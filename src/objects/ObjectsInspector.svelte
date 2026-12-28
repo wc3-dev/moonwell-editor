@@ -1,7 +1,6 @@
 <script lang="ts">
 /** The inspector of the object editor: the object picked as the game shows it, and what it has to do with others. */
-import Trash from "@lucide/svelte/icons/trash-2";
-import { IconButton, nameWithKey, type Shell, t } from "../controls/index.ts";
+import { IconButton, icons, nameWithKey, type Shell, t } from "../controls/index.ts";
 import type { ObjectEditor } from "./editor.svelte.ts";
 import ObjectSections from "./ObjectSections.svelte";
 
@@ -19,7 +18,7 @@ const { actions, object } = $derived(editor);
         <IconButton
           name={t("details.delete")}
           title={nameWithKey(shell, t("details.deleteMore"), "deleteObject")}
-          icon={Trash}
+          icon={icons.trash}
           class="ml-auto rounded-ui p-[3px]"
           onclick={actions.askDelete}
         />

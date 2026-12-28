@@ -1,8 +1,7 @@
 <script lang="ts">
 /** The contents of the AI editor: the AIs of the map and of files beside it, and under the one picked its parts. */
-import Bot from "@lucide/svelte/icons/bot";
 import type { AiEntryView } from "../bridge/index.ts";
-import { type Icon, RenameInput, t } from "../controls/index.ts";
+import { editorIcons, type Icon, RenameInput, t } from "../controls/index.ts";
 import { type AiEditor, fileOf } from "./editor.svelte.ts";
 import { sectionIcons } from "./looks.ts";
 import { aiMenu, groupMenu } from "./menus.ts";
@@ -30,7 +29,7 @@ const rows = $derived.by(() =>
     const own: TreeRow = {
       key: here.numbers.of(each.id),
       depth: 0,
-      icon: Bot,
+      icon: editorIcons.ai,
       name: each.name || fileOf(each.id),
       note: each.inMap ? t("ai.inMap") : fileOf(each.id),
       title: each.id,

@@ -4,10 +4,8 @@
  * map's first, the icons as a grid and the models as a list beside one of them turning. A field with a list of models gets the
  * one picked in place of its first, and keeps the others. Any other path is typed in the box.
  */
-import Box from "@lucide/svelte/icons/box";
-import Image from "@lucide/svelte/icons/image";
 import { type AssetKind, errorText, type FieldView, part } from "../bridge/index.ts";
-import { IconButton, Popover, t } from "../controls/index.ts";
+import { editorIcons, IconButton, icons, Popover, t } from "../controls/index.ts";
 import { Picture } from "../lists/index.ts";
 import { ModelPreview } from "../modelPreview/index.ts";
 import { settings } from "../settings/index.ts";
@@ -109,7 +107,7 @@ function pick(path: string): void {
 <IconButton
   name={t("files.pickFor", { field: field.label })}
   title={isIcon ? t("files.pickIcon") : t("files.pickModel")}
-  icon={isIcon ? Image : Box}
+  icon={isIcon ? icons.image : editorIcons.objectManager}
   {open}
   bind:element={button}
   onmousedown={(event) => {
