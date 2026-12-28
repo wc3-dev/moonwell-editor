@@ -127,13 +127,10 @@ function onkeydown(event: KeyboardEvent): void {
 function begin(input: HTMLInputElement): void {
   box = input;
   input.focus({ preventScroll: true });
-  // On a card the grid brings it into view.
-  const lines = input.closest("[data-lines]");
-  if (!lines) return;
   input.scrollIntoView?.({ block: "nearest" });
   // The panel goes under it, and not over the lines that were just written.
   const under = window.innerHeight - input.getBoundingClientRect().bottom;
-  if (under < panelHeight) lines.scrollBy?.(0, panelHeight - under);
+  if (under < panelHeight) input.closest("[data-lines]")?.scrollBy?.(0, panelHeight - under);
 }
 
 // A name that was clicked on the map is in the line, and the user types on.
@@ -143,7 +140,7 @@ $effect(() => {
 </script>
 
 <input
-  class="nodrag nopan block w-full scroll-mt-24 rounded-[4px] border bg-deep px-2 py-[3px] text-normal outline-none placeholder:text-faint {refused
+  class="block w-full scroll-mt-24 rounded-[4px] border bg-deep px-2 py-[3px] text-normal outline-none placeholder:text-faint {refused
     ? 'border-warning'
     : 'border-accent'}"
   role="combobox"

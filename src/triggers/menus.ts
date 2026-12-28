@@ -1,6 +1,5 @@
-/** The menus of the tree's items, the cards, the grid, and the functions on the cards. */
+/** The menus of the tree's items and of a trigger's functions. */
 import type {
-  CardView,
   FunctionKind,
   FunctionPlace,
   FunctionView,
@@ -71,12 +70,11 @@ function making(editor: TriggerEditor): MenuItem[] {
   }));
 }
 
-/** The menu of an item, in the tree or, with its card, on the grid. */
-export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView): MenuItem[] {
+/** The menu of an item, in the tree or at the top of the stage. */
+export function itemMenu(editor: TriggerEditor, item: TreeItem): MenuItem[] {
   const off = editor.readOnly;
-  const opens = isScript(item) || (item.kind === "trigger" && editor.opened?.id !== item.id);
-  const name = t(isScript(item) ? "triggers.openScript" : "triggers.openTrigger");
-  const open: MenuItem[] = opens ? [{ name, run: () => editor.open(item.id) }, "line"] : [];
+  const inEditor = { name: t("triggers.openScript"), run: () => editor.openScript(item.id) };
+  const open: MenuItem[] = isScript(item) ? [inEditor, "line"] : [];
   if (item.kind === "root") return [...open, ...making(editor)];
   return [
     ...open,
@@ -88,7 +86,6 @@ export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView)
       off,
       run: () => editor.items.startRename(item),
     },
-    ...(card?.trigger ? ofTrigger(editor, card, card.trigger) : []),
     {
       name: t("triggers.delete"),
       note: editor.keyOf("deleteObject"),
@@ -99,35 +96,8 @@ export function itemMenu(editor: TriggerEditor, item: TreeItem, card?: CardView)
   ];
 }
 
-/** What only the card of a trigger offers. */
-function ofTrigger(
-  editor: TriggerEditor,
-  { place }: CardView,
-  { id, kind, runOnInit }: TriggerView,
-): MenuItem[] {
-  const off = editor.readOnly;
-  const comment: MenuItem = {
-    name: t("triggers.comment"),
-    off,
-    run: () => {
-      const { here, places } = editor;
-      here.commenting[id] = true;
-      here.asksComment = id;
-      if (place?.folded) void places.fold(id, false, [{ id, x: place.x, y: place.y }]);
-    },
-  };
-  const atStart: MenuItem = {
-    name: t("triggers.runOnInit"),
-    note: runOnInit ? "✓" : "",
-    off,
-    run: () => editor.items.setOptions(id, { runOnInit: !runOnInit }),
-  };
-  if (kind === "custom") return [comment, atStart];
-  return kind === "trigger" ? [comment] : [];
-}
-
-/** The menu of the grid beside its cards, and of the key that makes something new. */
-export function gridMenu(editor: TriggerEditor): MenuItem[] {
+/** The menu of the key that makes something new. */
+export function newMenu(editor: TriggerEditor): MenuItem[] {
   const [category, ...others] = making(editor);
   return category ? [...others, category] : others;
 }

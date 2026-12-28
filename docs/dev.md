@@ -24,7 +24,7 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `files`        | The files' page: the map's imported files in a table, and what names them   | Controls, bridge, settings, lists, values, model preview                   |
 | `scripts`      | The script editor: the scripts that are open, in Monaco                     | Controls, bridge, settings                                                 |
 | `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                                    |
-| `triggers`     | The trigger page: the tree, a category's cards on a grid, and dialogs       | Controls, bridge, settings, lists, functions, scripts                      |
+| `triggers`     | The trigger page: the tree, what is selected in it, and dialogs             | Controls, bridge, settings, lists, functions, scripts                      |
 | `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions                       |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
@@ -168,8 +168,8 @@ its place:
 - **The shelf follows the tool in hand,** never the other way round.
 - **There is one selection.** Contents, stage and inspector show the same.
 - **Esc goes one step back,** and what the next click would make goes first (mdlsvensson, 2026-12-26): it stops a paste or a drag,
-  then lets go of the type to place, then takes the Select tool, then lets go of what is selected. On the Triggers page it first
-  closes the value that is open or the line that is written, then goes from the trigger opened back to the grid.
+  then lets go of the type to place, then takes the Select tool, then lets go of what is selected. On the Triggers page it
+  closes the value that is open or the line that is written.
 
 ## Settings
 
@@ -184,7 +184,7 @@ they mean is written here only. [settings.md](settings.md) and [themes.md](theme
 - **A theme needs four colours.** `themes/fill.ts` works out the others. `themes/page.ts` puts them on the page as the CSS
   variables that the classes' colours are made of.
 - **A code theme is VS Code's own file**, from the package `tm-themes` (`settings/codeThemes/`). Monaco reads it as it is. The
-  script boxes on the trigger cards have one colour per kind of word from it, in the CSS variables `--code-…`.
+  script boxes of the trigger page have one colour per kind of word from it, in the CSS variables `--code-…`.
 - **What the editor remembers by itself** is in `state.json` (`remember`), and never in the user's files. Another window of the
   editor changes that file too, and this page does not hear of it. So of a value with much in it, such as the favourites, only what
   changed is sent (`rememberInList`, or `remember` with the keys to it): the rest would be as it was when this page started.
@@ -478,32 +478,27 @@ sounds, its music, or the map's own files.
 ## The trigger page
 
 `TriggerEditor` (`triggers/editor.svelte.ts`) is what the page shows. What is done with the items of the tree is in `ItemActions`,
-with the functions of a trigger in `FunctionActions`, and with the places of the cards in `CardPlaces`. The core sends each card
-with its sentences written and its names looked up, and what a parameter can be set to, so the page has no rule about functions of
-its own.
+and with the functions of a trigger in `FunctionActions`. The core sends what is in a category (`CardView`) with its sentences
+written and its names looked up, and what a parameter can be set to, so the page has no rule about functions of its own.
 
-- **One thing is selected**, in the tree and on the grid. `zone` says where the user is: the selection shows strong there and
-  faint on the other side, and the keys act there.
-- **What the page keeps of a map** (the selection, the filter, which blocks are closed, how each grid was left) is in `here`, and
-  starts anew with another map. Nothing of it is in the map but where the cards stand and which are folded, in
-  `war3map.triggerlayout.json`. The core gives the id of an item whose making was undone to a new one, which starts with nothing
-  of the other's.
-- **A category has a grid of its own and can be a card on another's.** A press on its card selects it and leaves the grid; a click in the
-  tree or a double click goes into it (`Here.selected.entered`).
+- **What is selected in the tree has the whole stage** (mdlsvensson, 2026-12-28): a trigger its lines (`OpenTrigger.svelte`), a script,
+  a comment or a variable what can be changed of it (`OpenItem.svelte`), and a category a list of what is in it
+  (`CategoryItems.svelte`). There was a grid of cards before, which is on the branch `trigger-canvas`. The core still keeps where
+  the cards stood, in `war3map.triggerlayout.json`, and the page asks for none of it.
+- **`zone` says where the user is,** in the tree or on the stage: the selection shows strong in the tree only while they are there,
+  and a name is typed where they are.
+- **What the page keeps of a map** (the selection, the filter, which blocks are closed) is in `here`, and starts anew with another
+  map. Nothing of it is in the map. The core gives the id of an item whose making was undone to a new one, which starts with
+  nothing of the other's.
 - **What was selected can go,** with a delete or an undo. The nearest category that it was in at last is selected then (`Here.around`).
 - **A function is named by the path that the core gave it,** in every message: it begins with the function's number, so it is right
   whatever was edited since the page was drawn. Where one goes is named by the function that it is before (`placeBeside`). A value is
   sent with the id of the function that it is one of (`holder`), as the way to it does not say which that is.
 - **What goes into a closed block opens it,** and those around it (`FunctionActions`): a line that is written, one that is pasted, and
   one that is dragged.
-- **The grid is Svelte Flow**, which pans, zooms and drags. `layout.ts` says where the cards go: one that was never moved stands
-  in a column, and stays in it when another grows. Moving one card keeps the places of all, so nothing else jumps.
-- **A trigger that is opened has the whole stage** (`OpenTrigger.svelte`; mdlsvensson, 2026-12-26), by a double click on its row or
-  its card: its events, conditions and actions as lines below each other, as those who come from World Editor know them. Another
-  trigger that is selected then takes its place, and anything else brings the grid back. A line and a card on the grid are made
-  of the same parts (`Sentence.svelte`, `FunctionList.svelte`, `BlockTitle.svelte`), and values, new lines and a drag work alike on
-  both. Its lines have keys of their own (`OpenTrigger.svelte`), so that a trigger can be written without the mouse.
-- **What the stage shows is a place** for back and forward: a grid, a trigger that is opened, or the map's own script.
+- **A trigger is lines below each other** (mdlsvensson, 2026-12-26): its events, conditions and actions, as those who come from World
+  Editor know them. The lines have keys of their own, so that a trigger can be written without the mouse.
+- **What the stage shows is a place** for back and forward.
 - **A value is changed in its sentence** (`Value.svelte`; mdlsvensson, 2026-12-27). A click turns its word into a box
   (`ValueBox.svelte`) with a panel under it: a quick control for some types, and a list of all that it can be. `offers.ts` says what
   is in the list and what the typed text finds. `TriggerEditor.parameter` is the one that is open with those around it. When an undo
@@ -519,14 +514,12 @@ its own.
   gives a value is the core's answer too (`ParameterChoices.clicks`), with an empty place in it for what is clicked.
 - **The icon of a category of functions is World Editor's picture drawn anew** (`CategoryIcon.svelte`), or the picture itself for
   one that is not drawn.
-- **A variable's values are in a panel under its card** (`VariableButton.svelte`). What it starts with is in its box as text (`typed`)
-  and goes back as the file has it (`initial`) with every other change.
+- **What a variable starts with** is in its box as text (`typed`) and goes back as the file has it (`initial`) with every other change.
 - **A change that would hold the map's script back is asked about** first (`controls/Emptied.svelte`): a delete, and a variable's other type.
   The core says which triggers it would leave without a value (`emptiedByDelete`, `emptiedBySetVariable`).
 - **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`). The room between two functions
   is theirs, half of it each, so none is let go between them.
-- **A script on a card is in CodeMirror** (`ScriptBox.svelte`), not in Monaco, which puts a click in the wrong place when CSS
-  scales it. JASS has a parser of the page's own there (`jass.ts`). Its own undo starts anew when another text comes from the map.
+- **A script here is in CodeMirror** (`ScriptBox.svelte`), and in Monaco only in the script editor. JASS has a parser of the page's own there (`jass.ts`). Its own undo starts anew when another text comes from the map.
 
 ## The files' page
 
@@ -587,7 +580,7 @@ first one opens, as Monaco is most of the page's size.
   `vscode` is another name for one of them. Move them together.
 - **A document is a file** in VS Code's file system, which is in memory. A model made in another way is disposed by VS Code.
   VS Code keeps the undo of one that is closed for the next one at its path, so another map's scripts are in another folder.
-- **What was sent shows until the map has it** (`ScriptEditor.newest`), here and on the script's card alike, as both send through
+- **What was sent shows until the map has it** (`ScriptEditor.newest`), here and on the trigger page alike, as both send through
   `ScriptEditor.send`. The map's own text is an older one until then, and to put that in the document would move the caret and take
   the letters typed since. An answer has the new text when it was asked for after that was sent (`FromMap.isAfter`).
 - **Enter takes no word that is offered** (`acceptSuggestionOnEnter`): a line of JASS or Lua mostly ends in one. Tab does.
@@ -646,8 +639,8 @@ The page draws its icons itself, each as an SVG that `Drawing.svelte` shows. The
   something cut out that is less than a pixel wide there turns grey, so leave out what does not fit.
 - **The corners of `icons/` are round**: by 1 to 2 units on a large shape, and by about half a unit on a small one or an
   arrowhead.
-- **It is in the theme's colours only**, and a test fails on any other. Where the place has a colour of its own, such as a card's
-  title bar or a button, all of it has the colour of the text (`plain`).
+- **It is in the theme's colours only**, and a test fails on any other. Where the place has a colour of its own, such as a
+  button, all of it has the colour of the text (`plain`).
 
 ## Texts
 
@@ -670,5 +663,5 @@ They run without a core. `bridge/testing.ts` has two stand-ins:
 is its place on the map (`openTerrain`). `controls/testing.ts` shows every area of a page without the window (`showPage`).
 
 A test of anything that shows needs `// @vitest-environment jsdom` as its first line. jsdom has no layout, no WebGL, no Monaco
-and no xterm.js: how the map, the grid of cards and the script editor look and feel is to be tried in a browser, and the terminal
+and no xterm.js: how the map and the script editor look and feel is to be tried in a browser, and the terminal
 in the app's window.

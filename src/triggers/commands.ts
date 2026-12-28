@@ -1,7 +1,7 @@
 import { type Command, t } from "../controls/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import type { ListKind } from "./here.svelte.ts";
-import { addCommands, addsName, gridMenu, newItems } from "./menus.ts";
+import { addCommands, addsName, newItems, newMenu } from "./menus.ts";
 
 /** The page's commands. */
 export function commandsOf(editor: TriggerEditor): Command[] {
@@ -20,10 +20,10 @@ export function commandsOf(editor: TriggerEditor): Command[] {
       menu: "edit.3",
       name: t("command.delete"),
       keys: ["Delete"],
-      ready: () => items.acted !== null,
+      ready: () => items.named !== null,
       boxHasIt: true,
       panelHasIt: true,
-      run: () => items.acted && items.askDelete(items.acted),
+      run: () => items.named && items.askDelete(items.named),
     },
     ...newItemCommands(editor),
     ...newFunctionCommands(editor),
@@ -60,7 +60,7 @@ function newItemCommands(editor: TriggerEditor): Command[] {
       keys: ["Ctrl+Shift+N"],
       ready,
       panelHasIt: true,
-      run: () => editor.openMakers(gridMenu(editor)),
+      run: () => editor.openMakers(newMenu(editor)),
     },
     ...newItems.map(({ kind, name, command }) => ({
       id: command,

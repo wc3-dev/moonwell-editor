@@ -21,7 +21,7 @@ function focusTree(): void {
 
 function pick(item: TreeItem): void {
   focusTree();
-  editor.select(item.id, true);
+  editor.select(item.id);
 }
 
 function openMenu(item: TreeItem, x: number, y: number): void {
@@ -40,7 +40,7 @@ function onkeydown(event: KeyboardEvent): void {
   const row = rows[at];
   if (step !== undefined || end) {
     const next = end ?? rows[at < 0 ? 0 : at + (step ?? 0)];
-    if (next) editor.select(next.item.id, true);
+    if (next) editor.select(next.item.id);
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     const opens = event.key === "ArrowRight";
     if (row?.children && editor.isOpen(row.item) !== opens) editor.toggle(row.item);
@@ -64,7 +64,7 @@ function menuByKey(event: MouseEvent): void {
   openMenu(item, left + 28, bottom);
 }
 
-/** What is selected, here or on the grid, is in view, also once the filter has others come or go above it. */
+/** What is selected is in view, also once the filter has others come or go above it. */
 function reveal(row: HTMLElement): void {
   void here.filter;
   row.scrollIntoView({ block: "nearest" });

@@ -11,9 +11,8 @@ import {
   choicesOf,
   functionOf,
   parameterOf,
-  rowOf,
-  showCards,
   showPanels,
+  showStart,
 } from "./testing.ts";
 
 showPanels();
@@ -42,14 +41,12 @@ async function showOpened(clicks: ParameterChoices["clicks"] = [], answers: Answ
     text: "Knight",
   });
   const kill = functionOf("0", "Kill", { parameters: [held] });
-  const page = await showCards({
+  const page = await showStart({
     cards: () => answered([cardOf(2, "Start", { actions: [kill] })]),
     choices: () => answered(choicesOf({ clicks })),
     meanings: () => answered([]),
     ...answers,
   });
-  await fireEvent.dblClick(await rowOf("Start"));
-  await screen.findByRole("heading", { name: "Start" });
   const ask = async () => {
     await fireEvent.click(screen.getByRole("button", { name: "Knight" }));
     await waitFor(() => expect(box()).not.toBeNull());

@@ -1,31 +1,29 @@
 <script lang="ts">
 /**
- * One trigger over the whole stage (mdlsvensson, 2026-12-26): what it is, its comment, and its events, conditions and actions
+ * What the stage shows of a trigger (mdlsvensson, 2026-12-26): what it is, its comment, and its events, conditions and actions
  * below each other as World Editor has them. It can be written with the keys alone: the arrows go along the lines, Tab goes into
  * the values of one, Enter begins a line under it, and what is typed on one changes it or is a new one.
  */
 import { tick } from "svelte";
-import type { FunctionView, TriggerView } from "../bridge/index.ts";
-import { CheckRow, dialogOpen, icons, nameWithKey, RenameInput, t } from "../controls/index.ts";
+import type { FunctionView, TreeItem, TriggerView } from "../bridge/index.ts";
+import { icons, t } from "../controls/index.ts";
 import { parametersOf } from "../functions/index.ts";
 import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionLine from "./FunctionLine.svelte";
 import FunctionList from "./FunctionList.svelte";
 import { placeBeside, spotOf } from "./functions.ts";
+import ItemHeader from "./ItemHeader.svelte";
 import { isLetter, linesOf } from "./lines.ts";
 import { functionIcons, listNames } from "./looks.ts";
-import { addsName, itemMenu, listMenu } from "./menus.ts";
+import { addsName, listMenu } from "./menus.ts";
 
-type Props = { trigger: TriggerView; editor: TriggerEditor };
+type Props = { item: TreeItem; trigger: TriggerView; editor: TriggerEditor };
 
-let { trigger, editor }: Props = $props();
+let { item, trigger, editor }: Props = $props();
 
 const { drag, functions, here, readOnly } = $derived(editor);
-const { id, name, enabled, initiallyOn, description } = $derived(trigger);
-const item = $derived(editor.itemOf(id));
-const category = $derived(editor.itemOf(item?.parent ?? -1)?.name ?? "");
-const renaming = $derived(here.renaming?.id === id && here.renaming.zone === "grid");
+const { id, description } = $derived(trigger);
 const lists = $derived({
   event: trigger.events,
   condition: trigger.conditions,
@@ -48,17 +46,10 @@ $effect(() => {
 
 // The lines have the keys once a box in them is gone.
 $effect(() => {
-  if (here.rests === null) return;
-  here.rests = null;
+  if (!here.rests) return;
+  here.rests = false;
   element?.focus({ preventScroll: true });
 });
-
-/** Esc goes back to the grid, unless a box or a dialog has its own use for it. */
-function onkeydown(event: KeyboardEvent): void {
-  if (event.key !== "Escape" || event.defaultPrevented || dialogOpen()) return;
-  event.preventDefault();
-  editor.showGrid();
-}
 
 /** The keys of the lines, while no box or button in them has the focus. */
 function onlinekey(event: KeyboardEvent): void {
@@ -112,8 +103,6 @@ function move(line: FunctionView, by: number): boolean {
 }
 </script>
 
-<svelte:window {onkeydown} />
-
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions (the arrow keys go along its lines) -->
 <div
   bind:this={element}
@@ -123,52 +112,11 @@ function move(line: FunctionView, by: number): boolean {
   aria-label={t("triggers.lines")}
   tabindex="0"
   onkeydown={onlinekey}
-  ondragover={(event) => drag.overGrid(event)}
+  ondragover={(event) => drag.overStage(event)}
   ondrop={drag.drop}
   ondragend={drag.end}
 >
-  <header
-    class="mb-2 flex items-center gap-4"
-    role="presentation"
-    oncontextmenu={(event) => item && editor.openMenu(event, itemMenu(editor, item))}
-  >
-    <button
-      type="button"
-      class="flex shrink-0 items-center gap-1 rounded-ui bg-raised px-2 py-0.5 text-soft hover:bg-hover hover:text-normal"
-      title={t("triggers.backTo", { name: category })}
-      aria-label={t("triggers.backTo", { name: category })}
-      onclick={editor.showGrid}
-    >
-      <icons.arrowLeft size={14} />
-      <span class="max-w-[200px] truncate">{category}</span>
-    </button>
-    {#if renaming}
-      <RenameInput
-        value={name}
-        label={t("triggers.name")}
-        onname={(name) => editor.items.renamed(id, name)}
-        class="text-title font-semibold"
-      />
-    {:else}
-      <h2 class="m-0 min-w-0 truncate text-title font-semibold text-normal">{name}</h2>
-    {/if}
-    <fieldset class="m-0 ml-auto flex shrink-0 gap-4 border-0 p-0" disabled={readOnly}>
-      <span title={nameWithKey(editor, t("triggers.enabled"), "enableTrigger")}>
-        <CheckRow
-          name={t("triggers.enabled")}
-          on={enabled}
-          onchange={(enabled) => void editor.items.setOptions(id, { enabled })}
-        />
-      </span>
-      <span title={nameWithKey(editor, t("triggers.initiallyOn"), "initiallyOn")}>
-        <CheckRow
-          name={t("triggers.initiallyOn")}
-          on={initiallyOn}
-          onchange={(initiallyOn) => void editor.items.setOptions(id, { initiallyOn })}
-        />
-      </span>
-    </fieldset>
-  </header>
+  <ItemHeader {editor} {item} {trigger} />
   <CommentBox
     value={description}
     disabled={readOnly}

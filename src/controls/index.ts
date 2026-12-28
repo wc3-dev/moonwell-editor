@@ -38,7 +38,6 @@ export { default as Row } from "./Row.svelte";
 export { default as Rows } from "./Rows.svelte";
 export { sayWhy, tried } from "./refusals.ts";
 export { renameBox } from "./renameBox.ts";
-export { RightPress } from "./rightPress.ts";
 export { default as Section } from "./Section.svelte";
 export { default as Select, type Option } from "./Select.svelte";
 export { default as SelectInput } from "./SelectInput.svelte";

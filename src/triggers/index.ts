@@ -7,7 +7,7 @@ import TriggersContents from "./TriggersContents.svelte";
 import TriggersStage from "./TriggersStage.svelte";
 import TriggersToolbar from "./TriggersToolbar.svelte";
 
-/** The map's triggers as a subject: their tree, the cards of a category on a grid, and one of them over the whole stage. */
+/** The map's triggers as a subject: their tree, and what is selected in it over the whole stage. */
 export function triggers(shell: Shell, lists: ObjectLists, scripts: ScriptEditor): Subject {
   const editor = new TriggerEditor(shell, lists, scripts);
   return {

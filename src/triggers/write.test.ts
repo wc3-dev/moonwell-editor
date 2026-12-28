@@ -16,8 +16,8 @@ import {
   meaningOf,
   parameterOf,
   pickFromMenu,
-  showCards,
   showPanels,
+  showStart,
 } from "./testing.ts";
 
 showPanels();
@@ -57,18 +57,18 @@ const option = (name: string | RegExp) =>
   within(screen.getByRole("listbox")).findByRole("option", { name });
 const key = (key: string) => fireEvent.keyDown(box() as Element, { key });
 const type = (value: string) => fireEvent.input(box() as Element, { target: { value } });
-/** The + of a list on the first card, or of its first block that has one. */
+/** The button that adds to a list, or to its first block that has one. */
 const add = (name = "New Action", at = 0) =>
   fireEvent.click(screen.getAllByRole("button", { name })[at] as Element);
 
-/** The first category's grid with a card that has some actions. A line means what the test says, and what is added comes last. */
+/** The first trigger with some actions. A line means what the test says, and what is added comes last. */
 async function showLines(
   actions: FunctionView[] = [],
   meanings: Meaning[] = [],
   answers: Answers = {},
 ) {
   let shown = actions;
-  const page = await showCards({
+  const page = await showStart({
     catalog: () => answered(catalog),
     cards: () => answered([cardOf(2, "Start", { actions: shown })]),
     choices: () => answered(choicesOf()),
@@ -262,7 +262,7 @@ describe("a line that is written", () => {
   });
 
   it("is not there to begin in triggers that cannot be edited", async () => {
-    await showCards({ catalog: () => answered(catalog) }, { problem: "They are damaged." });
+    await showStart({ catalog: () => answered(catalog) }, { problem: "They are damaged." });
     expect(screen.queryByRole("button", { name: "New Action" })).toBeNull();
     await aMoment();
     expect(box()).toBeNull();

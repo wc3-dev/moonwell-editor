@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/svelte";
+import { cleanup, fireEvent, render, screen } from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { connect } from "../bridge/index.ts";
 import { answered, FakeCore } from "../bridge/testing.ts";
 import { iconAddress } from "../lists/index.ts";
 import CategoryIcon from "./CategoryIcon.svelte";
-import { cardNamed, catalogOf, entryOf, rowOf, showCards, showPanels } from "./testing.ts";
+import { catalogOf, entryOf, showPanels, showStart } from "./testing.ts";
 
 showPanels();
 beforeEach(() => connect(new FakeCore(() => answered())));
@@ -27,22 +27,19 @@ describe("the icon of a category", () => {
     expect(shown("")).toEqual({ drawn: false, picture: undefined });
   });
 
-  it("is drawn for a line that is written, on a card and in a trigger that is opened", async () => {
+  it("is drawn for a line that is written, and in the trigger", async () => {
     const catalog = catalogOf(entryOf("KillUnit", { title: "Unit - Kill", often: 0 }));
     const categories = catalog.categories.map((each) => ({
       ...each,
       icon: pathOf("Actions-Unit"),
     }));
-    await showCards({ catalog: () => answered({ ...catalog, categories }) });
+    await showStart({ catalog: () => answered({ ...catalog, categories }) });
     const isDrawn = (element: Element) =>
       expect(element.querySelector('svg[viewBox="0 0 16 16"]')).not.toBeNull();
     await fireEvent.click(screen.getAllByRole("button", { name: "New Action" })[0] as Element);
     isDrawn(await screen.findByRole("option", { name: "KillUnit" }));
     isDrawn(screen.getByRole("button", { name: "Unit" }));
     await fireEvent.keyDown(screen.getByRole("combobox"), { key: "Escape" });
-    isDrawn(within(cardNamed("Start")).getByRole("group", { name: "Kill Unit" }));
-    await fireEvent.dblClick(await rowOf("Start"));
-    await screen.findByRole("heading", { name: "Start" });
     isDrawn(screen.getByRole("group", { name: "Kill Unit" }));
   });
 });

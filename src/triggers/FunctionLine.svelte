@@ -1,6 +1,6 @@
 <script lang="ts">
 /**
- * An event, a condition or an action of the trigger that has the whole stage: a line with its category's icon and its sentence.
+ * An event, a condition or an action of the trigger: a line with its category's icon and its sentence.
  * What it holds, such as the actions of an If, is in blocks under it. A double click changes it for another function.
  */
 import type { FunctionView, TriggerView } from "../bridge/index.ts";

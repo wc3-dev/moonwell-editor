@@ -26,8 +26,6 @@ export type {
   Brush,
   BrushShape,
   CameraMark,
-  CardMove,
-  CardPlace,
   CardView,
   CatalogView,
   Chance,
