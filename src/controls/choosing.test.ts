@@ -11,5 +11,7 @@ describe("choosing from a list", () => {
     expect(clicked(list, [4], 4, 2, { shiftKey: true })).toEqual([2, 3, 4]);
     // The one picked last may be filtered out.
     expect(clicked(list, [9], 9, 2, { shiftKey: true })).toEqual([2]);
+    // Or the clicked key may not be in the list.
+    expect(clicked(list, [2], 2, 9, { shiftKey: true })).toEqual([9]);
   });
 });
