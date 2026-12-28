@@ -14,7 +14,7 @@ import {
   type TriggerUses,
   type TriggerView,
 } from "../bridge/index.ts";
-import { type MenuItem, type Shell, sendTyped } from "../controls/index.ts";
+import { type MenuItem, type Place, type Shell, sendTyped } from "../controls/index.ts";
 import { type OpenParameter, openIn } from "../functions/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { isScript, nameOf, type ScriptEditor } from "../scripts/index.ts";
@@ -303,17 +303,23 @@ export class TriggerEditor {
 
   /** What the stage shows is a place to go back to. */
   visit(): void {
+    const place = this.placeNow();
+    if (place) this.#shell.visit(place);
+  }
+
+  /** That place; null until the triggers are there. */
+  readonly placeNow = (): Place | null => {
     const { item } = this;
-    if (!item) return;
+    if (!item) return null;
     const { id } = item;
-    this.#shell.visit({
+    return {
       key: `triggers:${id}`,
       name: () => nameOf(this.itemOf(id) ?? item),
       note: "",
       there: () => this.itemOf(id) !== undefined,
       show: () => this.select(id),
-    });
-  }
+    };
+  };
 
   /** What was open of the item selected, or asked for in it, is not when the user comes back to it. */
   #leave(): void {

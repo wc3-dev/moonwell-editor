@@ -84,6 +84,25 @@ describe("the scripts opened", () => {
     await shows(undefined, null);
   });
 
+  it("are places to go back to, for as long as they are open", async () => {
+    editor.open(2);
+    await shows("First", "// First");
+    const visit = vi.spyOn(map.shell, "visit");
+    editor.open(3);
+    await shows("Second", "// Second");
+    editor.show(2);
+    editor.open(4);
+    await shows("Third", "// Third");
+    editor.close(4);
+    const places = visit.mock.calls.map(([place]) => place);
+    expect(places.map((place) => place.key)).toEqual([
+      ...["scripts:3", "scripts:2", "scripts:4", "scripts:3"],
+    ]);
+    expect(places.map((place) => place.there?.())).toEqual([true, true, false, true]);
+    places[1]?.show();
+    await shows("First", "// First");
+  });
+
   it("ask nothing of the core while there are none", async () => {
     expect([editor.empty, editor.scripts, editor.shown]).toEqual([true, [], null]);
     await new Promise((resolve) => setTimeout(resolve, 5));

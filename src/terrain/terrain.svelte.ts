@@ -8,7 +8,7 @@ import {
   readGameFile,
   type ThingKind,
 } from "../bridge/index.ts";
-import { inTurn, type Shell, sayWhy, t } from "../controls/index.ts";
+import { inTurn, type Place, type Shell, sayWhy, t } from "../controls/index.ts";
 import { allLayers, type Layers, MapView, type Mark, type View } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
 import { Folding } from "../values/index.ts";
@@ -105,6 +105,8 @@ export class TerrainEditor implements Kit {
   readonly #marksHand: MarksHand;
   /** The camera that the view last looked through, and what the view was then; null before that. */
   #through = $state.raw<{ camera: CameraMark; view: View } | null>(null);
+  /** The place on the map that the user is at, and the number of that map. */
+  #at: { map: number | undefined; place: Place } | null = null;
   /** The map that what is chosen is of. */
   #map: MapInfo | null = null;
   /** Where the corners are by which the piece of the ground chosen goes. */
@@ -401,10 +403,48 @@ export class TerrainEditor implements Kit {
     return this.choosesThings && chosen.numbers.length > 0;
   }
 
+  /**
+   * Where the view is, as a place to go back to: it is as the user left it then, however they moved it there. They come to another
+   * when it jumps to something, and when they fly, or go over the minimap, they stay at the same one.
+   */
+  readonly placeNow = (): Place => {
+    const map = this.#shell.map?.id;
+    if (!this.#at || this.#at.map !== map)
+      this.#at = { map, place: this.#placeOf("", t("terrain.page")) };
+    return this.#at.place;
+  };
+
+  #placeOf(key: string, name: string): Place {
+    let back = () => {};
+    return {
+      key: `terrain:${key}`,
+      name: () => name,
+      note: "",
+      leave: () => {
+        back = this.view.remember();
+      },
+      show: () => back(),
+    };
+  }
+
+  /** Comes to another place, as the view is about to jump there. */
+  #jump(key: string, name: string): void {
+    const place = this.#placeOf(key, name);
+    this.#shell.visit(place);
+    this.#at = { map: this.#shell.map?.id, place };
+  }
+
+  /** Moves the view so far from the map that all of it shows. */
+  readonly lookAtAll = (): void => {
+    this.#jump("all", t("terrain.wholeMap"));
+    this.view.frameMap();
+  };
+
   /** Has the view show what the camera chosen sees, between the bars of the game's cinematics. */
   readonly lookThrough = (): void => {
     const { camera } = this.chosen;
     if (!camera) return;
+    this.#jump(`through ${camera.number}`, camera.name);
     this.view.look(viewThrough(camera), camera.z);
     this.#through = { camera, view: this.view.camera };
   };
@@ -435,19 +475,22 @@ export class TerrainEditor implements Kit {
     const { scene } = this.drawn;
     const { over } = this.mouse;
     const under = over && describe(over, this.drawn);
-    if (regions.length > 0) {
-      this.view.frame(
-        around(
-          regions.flatMap(({ left, bottom, right, top }) => [
-            { x: left, y: bottom },
-            { x: right, y: top },
-          ]),
-        ),
-      );
-    } else if (camera) this.view.frame(around([camera]));
-    else if (things.length > 0) this.view.frame(around(things));
-    else if (area && scene) this.view.frame(areaRect(scene, area));
-    else if (under) this.view.frame(around([under]));
+    const corners = regions.flatMap(({ left, bottom, right, top }) => [
+      { x: left, y: bottom },
+      { x: right, y: top },
+    ]);
+    const [points = []] = [corners, camera ? [camera] : [], things].filter(
+      ({ length }) => length > 0,
+    );
+    const rect =
+      points.length > 0
+        ? around(points)
+        : area && scene
+          ? areaRect(scene, area)
+          : under && around([under]);
+    if (!rect) return;
+    this.#jump(Object.values(rect).join(" "), this.named?.text ?? t("terrain.page"));
+    this.view.frame(rect);
   };
 
   /** Keeps the view in step with the map, while the component that calls it shows. */

@@ -9,7 +9,7 @@ import {
   FromMap,
   part,
 } from "../bridge/index.ts";
-import { type Shell, sendTyped, tried } from "../controls/index.ts";
+import { type Place, type Shell, sendTyped, tried } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
 import { Folding } from "../values/index.ts";
 import { AiFiles } from "./aiFiles.svelte.ts";
@@ -231,10 +231,18 @@ export class AiEditor {
     here.group = group;
     here.finds = "";
     this.lines.select([]);
-    if (ai !== null) this.#visit(section, group, ai);
+    if (ai !== null) this.#shell.visit(this.#placeOf(section, group, ai));
   }
 
-  #visit(section: Section, group: number | null, ai: number): void {
+  /** The part of an AI that shows, as a place to go back to; null while there is no AI. */
+  readonly placeNow = (): Place | null => {
+    const { entry, here, section } = this;
+    if (!entry) return null;
+    const group = section === "groups" ? here.group : null;
+    return this.#placeOf(section, group, here.numbers.of(entry.id));
+  };
+
+  #placeOf(section: Section, group: number | null, ai: number): Place {
     let opened: string | undefined;
     // The groups of the AI that shows are all that the page knows: of another one it is the name from before.
     const nameOfGroup = () => {
@@ -243,7 +251,7 @@ export class AiEditor {
       return opened;
     };
     nameOfGroup();
-    this.#shell.visit({
+    return {
       key: `ai:${ai}:${section}:${group ?? ""}`,
       name: () => {
         const entry = this.#entryOf(ai);
@@ -253,7 +261,7 @@ export class AiEditor {
       note: "",
       there: () => this.entries === null || this.#entryOf(ai) !== null,
       show: () => this.#show(section, group, ai),
-    });
+    };
   }
 
   // Groups.

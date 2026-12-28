@@ -82,33 +82,53 @@ it("passes a place that has gone, and takes the two visits around it for one", (
   expect(history.move(2)?.place.key).toBe("d");
 });
 
-it("begins with the place seen last while a page without one shows, and tells that once that it is left", () => {
-  const objects = { page: { id: "showObjects" } } as unknown as Subject;
-  const map = { page: { id: "showTerrain" } } as unknown as Subject;
-  for (const key of ["a", "b", "c"]) history.visit({ place: place(key), subject: objects });
-  history.move(-1);
-  left.length = 0;
-  history.shows(map);
-  expect(left).toEqual(["b"]);
-  expect(shown(history.behind)).toEqual([
-    ["b", -1],
-    ["a", -2],
-  ]);
-  expect(shown(history.ahead)).toEqual([["c", 1]]);
+const objects = { page: { id: "showObjects" } } as unknown as Subject;
+const map = { page: { id: "showTerrain" } } as unknown as Subject;
 
-  expect(history.move(-1)?.place.key).toBe("b");
-  history.shows(objects);
-  expect(left).toEqual(["b"]);
+it("takes places of two pages by the same key for two", () => {
+  history.visit({ place: place("a"), subject: objects });
+  history.visit({ place: place("a"), subject: map });
+  expect(shown(history.behind)).toEqual([["a", -1]]);
+});
+
+it("has the first place on a page that showed none take over from the page, and one on another page come after it", () => {
+  history.visit({ place: place("a"), subject: objects });
+  history.visit({ place: place("map"), subject: map, standing: "bare" });
+  expect(history.isBare).toBe(true);
+  history.visit({ place: place("b"), subject: map });
+  expect(history.isBare).toBe(false);
   expect(shown(history.behind)).toEqual([["a", -1]]);
 
-  // A place of the other page comes after it.
-  history.shows(map);
-  history.visit({ place: place("d"), subject: map });
-  expect(left).toEqual(["b", "b"]);
+  history.visit({ place: place("page"), subject: objects, standing: "bare" });
+  history.visit({ place: place("c"), subject: map });
   expect(shown(history.behind)).toEqual([
-    ["b", -1],
-    ["a", -2],
+    ["page", -1],
+    ["b", -2],
+    ["a", -3],
   ]);
+});
+
+it("has what a page shows once it is there take over from the page, and keeps what lies ahead", () => {
+  history.visit({ place: place("page"), subject: map, standing: "bare" });
+  history.visit({ place: place("a"), subject: objects });
+  history.move(-1);
+  history.settle(place("b"));
+  expect(history.isBare).toBe(false);
+  expect(shown(history.ahead)).toEqual([["a", 1]]);
+  history.move(1);
+  expect(shown(history.behind)).toEqual([["b", -1]]);
+});
+
+it("leaves out what the user only came through", () => {
+  history.visit({ place: place("a"), subject: map });
+  history.visit({ place: place("b"), subject: objects, standing: "passing" });
+  history.visit({ place: place("c"), subject: objects });
+  expect(shown(history.behind)).toEqual([["a", -1]]);
+  // Also when it is what they were on the way to.
+  history.visit({ place: place("d"), subject: map, standing: "passing" });
+  history.visit({ place: place("d"), subject: map });
+  history.visit({ place: place("e"), subject: map });
+  expect(shown(history.behind).map(([key]) => key)).toEqual(["d", "c", "a"]);
 });
 
 it("is empty after a clear", () => {

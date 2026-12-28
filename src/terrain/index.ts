@@ -22,6 +22,7 @@ export function terrain(shell: Shell, lists: ObjectLists): Subject {
       name: t("terrain.page"),
       short: t("terrain.pageShort"),
       icon: editorIcons.terrain,
+      place: editor.placeNow,
       toolbar: view(TerrainToolbar, { editor, shell }),
       contents: view(TerrainContents, { editor, lists, shell }),
       stage: view(TerrainStage, { editor, lists, shell }),

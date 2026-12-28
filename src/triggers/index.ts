@@ -17,6 +17,7 @@ export function triggers(shell: Shell, lists: ObjectLists, scripts: ScriptEditor
       name: t("triggers.page"),
       short: t("triggers.pageShort"),
       icon: editorIcons.triggers,
+      place: editor.placeNow,
       toolbar: view(TriggersToolbar, { editor }),
       contents: view(TriggersContents, { editor }),
       stage: view(TriggersStage, { editor }),

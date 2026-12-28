@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { flushSync } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameDataState } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
@@ -408,9 +410,11 @@ describe("back and forward", () => {
     await shell.start();
     await shell.session.open("A");
     shell.visit(first);
-    shell.current = shell.subjects[1];
+    shell.show("showObjects");
     shell.visit(second);
   });
+
+  const behind = () => shell.history.behind.map(({ visit }) => visit.place.name());
 
   it("show a place again on the page it was seen on", () => {
     void shell.command("back").run();
@@ -424,16 +428,61 @@ describe("back and forward", () => {
     expect(shell.command("forward").ready?.()).toBe(false);
   });
 
-  it("go back to what was seen last from a page that has no places", () => {
+  it("go to the pages themselves, also where nothing on them is a place", () => {
     shell.subjects.push(aSubject("showScripts", "Script Editor"));
     shell.show("showScripts");
+    shell.show("showTerrain");
+    expect(behind()).toEqual(["Script Editor", "b", "a"]);
     void shell.command("back").run();
-    expect(first.show).not.toHaveBeenCalled();
+    expect(shell.page?.name).toBe("Script Editor");
+    void shell.command("back").run();
     expect(second.show).toHaveBeenCalledOnce();
     expect(shell.page?.name).toBe("Object Editor");
+    void shell.command("forward").run();
+    void shell.command("forward").run();
+    expect(shell.page?.name).toBe("Terrain Editor");
     expect(shell.command("forward").ready?.()).toBe(false);
-    void shell.command("back").run();
-    expect(first.show).toHaveBeenCalledOnce();
+  });
+
+  it("pass a page that has nothing to show any more", () => {
+    let empty = "";
+    const scripts = aSubject("showScripts", "Script Editor");
+    shell.subjects.push({ ...scripts, page: { ...scripts.page, empty: () => empty } });
+    shell.show("showScripts");
+    shell.show("showTerrain");
+    empty = "No script is open";
+    expect(behind()).toEqual(["b", "a"]);
+  });
+
+  it("go to what a page showed as the user came to it by its button", () => {
+    const { page } = shell.subjects[0] as Subject;
+    page.place = () => place("c");
+    shell.show("showTerrain");
+    shell.show("showObjects");
+    expect(behind()).toEqual(["c", "b", "a"]);
+  });
+
+  it("go to what a page shows only once the core has answered", () => {
+    const there = new SvelteSet<string>();
+    const { page } = shell.subjects[0] as Subject;
+    page.place = () => (there.has("c") ? place("c") : null);
+    shell.show("showTerrain");
+    flushSync();
+    there.add("c");
+    flushSync();
+    shell.show("showObjects");
+    expect(behind()).toEqual(["c", "b", "a"]);
+  });
+
+  it("leave out what a page showed when the user is sent there for something else", () => {
+    const { page } = shell.subjects[1] as Subject;
+    page.place = () => place("before");
+    const showObject = vi.fn(() => shell.visit(place("asked for")));
+    Object.assign(shell.subjects[1] as Subject, { showObject });
+    shell.show("showTerrain");
+    shell.showObject?.("unit", "hfoo");
+    shell.show("showTerrain");
+    expect(behind()).toEqual(["asked for", "Terrain Editor", "b", "a"]);
   });
 
   it("start anew in another map, and stay when it is read again", async () => {
@@ -523,6 +572,7 @@ it("keeps the places visited when the map is saved as another one, but not when 
   const place = (key: string): Place => ({ key, name: () => key, note: key, show: vi.fn() });
   shell.visit(place("a"));
   shell.visit(place("b"));
+  expect(shell.history.behind).toHaveLength(1);
   answers["map.saveAs"] = () => answered({ map: mapAt("A 2"), note: "" }, changed(stateOf(9)));
   await shell.session.saveAs();
   expect(shell.command("back").ready?.()).toBe(true);

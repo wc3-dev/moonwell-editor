@@ -97,8 +97,11 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   do it says so in its `Subject`; the types stand with the controls, so neither imports the other.
 - **A place** is something the user looks at, such as an object. The subject hands it to `Shell.visit`, and back and forward go
   there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`). A kind of
-  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not. From a
-  page that has no places, such as the terrain's, back goes to the last place that was shown.
+  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not.
+- **Every page counts for back and forward** (mdlsvensson, 2026-12-28), so the shell visits the one the user goes to: what it shows
+  then (`Page.place`), or the page itself where that is nothing in particular. The first place on such a page takes over from it.
+  On the terrain a place is a view of the map, which comes back as it was left. A jump, such as to what is chosen, comes to another.
+  To fly or to use the minimap does not, as to scroll does not elsewhere.
 - **What the user opened, closed or scrolled on a page** is kept in its editor, where it is to stay: the page's own parts go as soon as
   another page shows or their area is folded.
 - **A page that has nothing to show** says why (`Page.empty`), and its button in the top bar is off.

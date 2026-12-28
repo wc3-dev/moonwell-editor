@@ -12,6 +12,7 @@ import {
   clicked,
   type Held,
   isTyping,
+  type Place,
   type Shell,
   sayWhy,
   sendTyped,
@@ -168,14 +169,22 @@ export class SoundEditor {
     if (first) this.files.reveal(first);
   }
 
-  /** A sound is a place to go back to. */
   #visit(number: number): void {
     // The user may have gone to another page, whose place this is not.
-    if (!this.#shell.shows("showSounds")) return;
+    if (this.#shell.shows("showSounds")) this.#shell.visit(this.#placeOf(number));
+  }
+
+  /** The sound that is chosen, as a place to go back to; null for none or several. */
+  readonly placeNow = (): Place | null => {
+    const [sound, ...more] = this.sounds;
+    return sound && more.length === 0 ? this.#placeOf(sound.number) : null;
+  };
+
+  #placeOf(number: number): Place {
     const map = this.#shell.map?.info;
     const now = () => this.all?.find((sound) => sound.number === number);
     let name = now()?.name ?? "";
-    this.#shell.visit({
+    return {
       key: `sounds:${number}`,
       name: () => {
         name = now()?.name ?? name;
@@ -188,7 +197,7 @@ export class SoundEditor {
         this.#choose([number]);
         this.here.last = number;
       },
-    });
+    };
   }
 
   /** Goes one step back: what plays stops, or what is chosen is let go. */

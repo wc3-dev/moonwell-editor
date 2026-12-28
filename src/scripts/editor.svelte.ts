@@ -8,7 +8,7 @@ import {
   type TriggerTree,
   type TriggerView,
 } from "../bridge/index.ts";
-import { type Shell, sayWhy, t } from "../controls/index.ts";
+import { type Place, type Shell, sayWhy, t } from "../controls/index.ts";
 import type { CodeEditor } from "./monaco/codeEditor.ts";
 import { type Opened, stillThere, withClosed, withOpened } from "./opened.ts";
 
@@ -147,16 +147,40 @@ export class ScriptEditor {
     }
     this.#opened = { ...withOpened(before === map ? this.#open : none, id), map };
     this.#shell.show(pageId);
+    this.#visit();
   };
 
   /** Shows a script that is open. */
   readonly show = (id: number): void => {
     this.#opened = { ...this.#opened, shown: id };
+    this.#visit();
   };
 
   readonly close = (id: number): void => {
+    const { shown } = this.#open;
     this.#withCode((code) => code.close(id));
     this.#opened = { ...this.#opened, ...withClosed(this.#open, id) };
+    // The one beside it shows then.
+    if (shown === id) this.#visit();
+  };
+
+  #visit(): void {
+    const place = this.placeNow();
+    if (place) this.#shell.visit(place);
+  }
+
+  /** The script that shows, as a place to go back to for as long as it is open; null for none. */
+  readonly placeNow = (): Place | null => {
+    const { shown } = this;
+    if (!shown) return null;
+    const { id } = shown;
+    return {
+      key: `scripts:${id}`,
+      name: () => nameOf(this.items.get(id) ?? shown),
+      note: "",
+      there: () => this.#open.ids.includes(id),
+      show: () => this.show(id),
+    };
   };
 
   /** Monaco, which this editor has one of as long as the page is open. */

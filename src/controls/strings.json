@@ -1396,6 +1396,7 @@
   "terrain.variation": "Variation",
   "terrain.view": "View",
   "terrain.weather": "Weather",
+  "terrain.wholeMap": "Whole map",
   "theme.copy": "Copy as new theme",
   "theme.copyMore": "Save this theme, with every colour written, as a new file in the themes folder, use it, and open the file",
   "theme.file.kept": "{file} has a mistake, so the last version that loaded is still in use:",

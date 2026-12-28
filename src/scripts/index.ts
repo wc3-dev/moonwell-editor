@@ -16,6 +16,7 @@ export function scripts(editor: ScriptEditor): Subject {
       name: t("scripts.page"),
       short: t("scripts.pageShort"),
       icon: editorIcons.scripts,
+      place: editor.placeNow,
       empty: () => (editor.empty ? t("scripts.noneOpen") : ""),
       toolbar: view(ScriptsToolbar, { editor }),
       contents: view(ScriptsContents, { editor }),

@@ -308,9 +308,9 @@ function brushCommands({ strengthen, tools }: TerrainEditor): Command[] {
 function sightCommands({
   filterContents,
   look,
+  lookAtAll,
   sight,
   snapCamera,
-  view,
 }: TerrainEditor): Command[] {
   return [
     {
@@ -326,7 +326,7 @@ function sightCommands({
       menu: "view.6",
       name: t("command.frameMap"),
       keys: ["Home"],
-      run: () => view.frameMap(),
+      run: lookAtAll,
     },
     {
       id: "snapCamera",
