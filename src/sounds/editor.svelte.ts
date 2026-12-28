@@ -69,9 +69,9 @@ export class SoundEditor {
     return [...all.filter(({ music }) => !music), ...all.filter(({ music }) => music)];
   });
 
-  /** Those that are chosen. */
+  /** Those that are chosen and visible under the current filter. */
   readonly sounds: SoundView[] = $derived.by(() =>
-    (this.all ?? []).filter(({ number }) => this.here.numbers.includes(number)),
+    this.found.filter(({ number }) => this.here.numbers.includes(number)),
   );
 
   /** The files chosen: those of the stage, or the ones that the sounds chosen play. */
