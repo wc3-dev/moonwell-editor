@@ -37,14 +37,21 @@ const wrong = $derived(asking.refused || problem);
 
 {#snippet buttons()}
   {#if action}
-    <DialogButton onclick={onclose}>{stays ? t("dialog.close") : t("dialog.cancel")}</DialogButton>
     <DialogButton look="primary" disabled={asking.busy || !action.ready} onclick={() => void action.run()}>
       {action.name}
     </DialogButton>
   {/if}
 {/snippet}
 
-<Dialog {title} {note} {large} focus={false} oncancel={onclose} actions={action && buttons}>
+<Dialog
+  {title}
+  {note}
+  {large}
+  focus={false}
+  oncancel={onclose}
+  actions={action && buttons}
+  leave={action && stays ? t("dialog.close") : undefined}
+>
   {@render children()}
   {#if wrong}<p class="mt-2 mb-0 text-warning" role="alert">{wrong}</p>{/if}
   {#if asking.done}<p class="mt-2 mb-0 text-normal" role="status">{asking.done}</p>{/if}

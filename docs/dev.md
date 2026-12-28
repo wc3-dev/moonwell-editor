@@ -115,6 +115,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   commands named there, or those that it keeps from any text box when none is.
 - **A dialog and a menu** give the focus back where it was when they close. A key that is held as one opens or closes is one press:
   it does nothing more in what has the focus then (`controls/dialogs.ts`).
+- **The buttons of a dialog** go from the main one to the one that leaves it. `Dialog` has that last one itself, called Cancel unless
+  `leave` says otherwise, and `actions` has only the others. A dialog with a red button opens with the focus on Cancel.
 - **A panel under a button** (`Popover`) takes the focus from the button and gives it back. It leaves it in a text or a box that has it,
   such as the text that a colour is picked for.
 - **What is open over the page closes for what comes.** A command, by its key too, closes the menus and the lists of choices before it
