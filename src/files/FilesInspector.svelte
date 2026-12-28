@@ -11,6 +11,7 @@ import {
   SelectValue,
   ShownValue,
   SwitchValue,
+  sharedBy,
   TextValue,
   ValueSection,
 } from "../values/index.ts";
@@ -32,16 +33,11 @@ const locales = [
     .sort((a, b) => a.name.localeCompare(b.name)),
 ];
 
-/** What all the files chosen have; undefined when they differ. */
-function same<Value>(of: (file: ImportedFile) => Value): Value | undefined {
-  const [first, ...others] = chosen.map(of);
-  return others.every((other) => other === first) ? first : undefined;
-}
-
-const folder = $derived(same(({ name }) => folderOf(name)));
-const mode = $derived(same((file) => file.mode));
-const teen = $derived(same((file) => file.teen));
-const locale = $derived(same((file) => file.locale));
+// Null when the files chosen differ.
+const folder = $derived(sharedBy(chosen, ({ name }) => folderOf(name)));
+const mode = $derived(sharedBy(chosen, (file) => file.mode));
+const teen = $derived(sharedBy(chosen, (file) => file.teen));
+const locale = $derived(sharedBy(chosen, (file) => file.locale));
 
 let width = $state(0);
 </script>
@@ -87,27 +83,27 @@ let width = $state(0);
           <TextValue
             label={t("imports.column.folder")}
             value={folder ?? ""}
-            placeholder={folder === undefined ? t("imports.differ") : undefined}
+            placeholder={folder === null ? t("imports.differ") : undefined}
             onset={(folder) => editor.moving.setPlace(chosen, { folder })}
           />
           <SelectValue
             label={t("imports.column.mode")}
             options={modes}
-            value={mode ?? null}
+            value={mode}
             missing={t("imports.differ")}
             onpick={(mode) => editor.moving.setPlace(chosen, { mode })}
           />
           <SelectValue
             label={t("imports.column.locale")}
             options={locales}
-            value={locale ?? null}
+            value={locale}
             missing={t("imports.differ")}
             onpick={(locale) => editor.moving.setPlace(chosen, { locale })}
           />
           <SwitchValue
             label={t("imports.column.teen")}
             hint={t("imports.teenOnly")}
-            on={teen ?? null}
+            on={teen}
             mixed={t("imports.differ")}
             onset={(teen) => editor.moving.setPlace(chosen, { teen })}
           />

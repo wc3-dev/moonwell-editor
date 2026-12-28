@@ -6,6 +6,7 @@ import {
   ColorValue,
   NumberValue,
   SelectValue,
+  sharedBy,
   TextValue,
   ValueSection,
 } from "../../values/index.ts";
@@ -21,10 +22,7 @@ const { marks, offers } = $derived(editor);
 const region = $derived(regions.length === 1 ? (regions[0] ?? null) : null);
 const colors = $derived([...new Set(regions.map(({ color }) => hexText(color)))]);
 /** What all of them have; null when they differ. */
-const shared = (of: "weather" | "sound"): string | null => {
-  const [first, ...rest] = new Set(regions.map((each) => each[of]));
-  return first === undefined || rest.length > 0 ? null : first;
-};
+const shared = (of: "weather" | "sound") => sharedBy(regions, (each) => each[of]);
 /** With one region this is the same undo as its other values. */
 const set = (values: { color?: number; weather?: string; sound?: string }): void =>
   void (region ? marks.setRegion(values) : marks.setRegions(values));
