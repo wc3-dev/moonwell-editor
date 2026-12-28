@@ -4,6 +4,7 @@ import { type RegionMark, toolRules } from "../../bridge/index.ts";
 import {
   ColorPicker,
   hexText,
+  icons,
   NumberRow,
   numberOf,
   Popover,
@@ -11,8 +12,9 @@ import {
   Rows,
   Section,
   SelectRow,
-  TextButton,
   TextRow,
+  type Tool,
+  Toolbar,
   t,
 } from "../../controls/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
@@ -47,11 +49,18 @@ const none = { of: "", name: t("terrain.none") };
 const weathers = $derived([none, ...offers.weathers.map(({ id, name }) => ({ of: id, name }))]);
 const sounds = $derived([none, ...offers.sounds.map((name) => ({ of: name, name }))]);
 
+const tools = $derived<Tool[]>([
+  { name: t("terrain.lookAt"), icon: icons.target, run: editor.look },
+  "line",
+  { name: t("terrain.remove"), icon: icons.trash, run: marks.remove },
+]);
+
 /** The button of the colour, while its picker is open. */
 let coloring = $state.raw<HTMLElement | null>(null);
 </script>
 
 <Section title={region ? t("terrain.regionChosen") : t("terrain.regionsChosen", { count: regions.length })}>
+  <Toolbar label={t("terrain.actions")} {tools} class="mb-2" />
   <div {@attach firstValue(editor)}><Rows>
     {#if region}
       {#key region.number}
@@ -93,10 +102,6 @@ let coloring = $state.raw<HTMLElement | null>(null);
       onpick={(sound) => set({ sound })}
     />
   </Rows></div>
-  <div class="mt-1.5 flex flex-wrap gap-1">
-    <TextButton onclick={editor.look}>{t("terrain.lookAt")}</TextButton>
-    <TextButton onclick={marks.remove}>{t("terrain.remove")}</TextButton>
-  </div>
 </Section>
 {#if coloring}
   <Popover label={t("terrain.color")} anchor={coloring} onclose={() => (coloring = null)}>

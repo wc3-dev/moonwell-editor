@@ -9,7 +9,7 @@ let { file }: { file: ImportedFile } = $props();
 const marks: Record<ImportKind, AnyIcon> = {
   model: editorIcons.objectManager,
   picture: icons.image,
-  sound: icons.music,
+  sound: icons.sound,
   aiScript: editorIcons.ai,
   aiData: editorIcons.ai,
   text: icons.fileText,

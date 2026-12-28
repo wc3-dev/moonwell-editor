@@ -10,5 +10,5 @@ export const sectionIcons: Record<Section, Icon> = {
   targets: icons.target,
   groups: icons.unitGroup,
   waves: icons.flag,
-  conditions: icons.split,
+  conditions: icons.condition,
 };

@@ -1,5 +1,6 @@
 /** The page's own icons: what its buttons do and what stands in its lists. Those of World Editor are in `drawings.ts`. */
 
+import comment from "./drawings/Actions-Comment.svg?raw";
 import hero from "./drawings/Actions-Hero.svg?raw";
 import condition from "./drawings/Actions-Logical.svg?raw";
 import variable from "./drawings/Actions-SetVariables.svg?raw";
@@ -30,7 +31,6 @@ import cliffUp from "./icons/cliffUp.svg?raw";
 import cliffUpTwo from "./icons/cliffUpTwo.svg?raw";
 import collapseAll from "./icons/collapseAll.svg?raw";
 import commandCard from "./icons/commandCard.svg?raw";
-import comment from "./icons/comment.svg?raw";
 import commentPlus from "./icons/commentPlus.svg?raw";
 import copy from "./icons/copy.svg?raw";
 import cut from "./icons/cut.svg?raw";
@@ -101,7 +101,6 @@ import shovel from "./icons/shovel.svg?raw";
 import skull from "./icons/skull.svg?raw";
 import sliders from "./icons/sliders.svg?raw";
 import smooth from "./icons/smooth.svg?raw";
-import split from "./icons/split.svg?raw";
 import square from "./icons/square.svg?raw";
 import stamp from "./icons/stamp.svg?raw";
 import swords from "./icons/swords.svg?raw";
@@ -218,7 +217,6 @@ export const icons = {
   sliders: drawn(sliders),
   smooth: drawn(smooth),
   sound: drawn(sound),
-  split: drawn(split),
   square: drawn(square),
   stamp: drawn(stamp),
   swords: drawn(swords),

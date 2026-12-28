@@ -617,7 +617,8 @@ The page draws its icons itself, each as an SVG that `Drawing.svelte` shows. The
 
 - `drawings/` has the pictures that those who come from World Editor know, drawn anew: its editors (`editorIcons`), its kinds of
   object (`kindIcons`) and its categories of functions. Each has the name of the game's file. A few stand for something else on
-  the page too (`mapIcons`). A buff has a drawing of its own, as World Editor has the ability's for it.
+  the page too (`mapIcons`). A buff has a drawing of its own, as World Editor has the ability's for it, and a comment among the
+  functions has the speech bubble of one among the triggers.
 - `icons/` has all others (`icons`), in the same style: what the buttons do and what stands in the lists. See first whether one
   that is there will do, in either folder: what is the same thing has the same icon wherever it shows. For a new one, add its
   SVG there and its name in `icons.ts`. A test fails on one that nothing uses.

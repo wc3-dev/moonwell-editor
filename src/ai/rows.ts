@@ -102,7 +102,7 @@ export const columns: Record<AiList, Column[]> = {
 };
 
 /** The icon of a condition. */
-export const conditionSign: Icon = icons.split;
+export const conditionSign: Icon = icons.condition;
 
 /** What a condition asks, in words. One that asks nothing always holds. */
 export const asksText = (asks: FunctionView | null): string =>
