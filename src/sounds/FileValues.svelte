@@ -2,7 +2,8 @@
 /** What a sound's file is, and playing it. */
 import Play from "@lucide/svelte/icons/play";
 import Square from "@lucide/svelte/icons/square";
-import { IconButton, nameWithKey, Section, t } from "../controls/index.ts";
+import { IconButton, nameWithKey, t } from "../controls/index.ts";
+import { ValueSection } from "../values/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
 
 let { editor, path }: { editor: SoundEditor; path: string } = $props();
@@ -18,7 +19,7 @@ function lengthOf(milliseconds: number): string {
 }
 </script>
 
-<Section title={t("sounds.file")}>
+<ValueSection title={t("sounds.file")} folding={editor.folding} padded>
   <p class="m-0 font-mono text-mono break-all text-soft select-text">{path}</p>
   <div class="mt-1 flex items-center gap-2">
     <IconButton
@@ -44,4 +45,4 @@ function lengthOf(milliseconds: number): string {
   {:else if ofGame?.label}
     <p class="m-0 mt-1 text-muted">{t("sounds.label", { label: ofGame.label })}</p>
   {/if}
-</Section>
+</ValueSection>

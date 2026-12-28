@@ -11,6 +11,7 @@ import {
 import { type Place, type Shell, sendTyped, t } from "../controls/index.ts";
 import { FieldPanel, type FieldsHost, inMode } from "../fields/index.ts";
 import { kindLooks, type ObjectLists } from "../lists/index.ts";
+import { Folding } from "../values/index.ts";
 import { type Asked, nameField, ObjectActions } from "./actions.svelte.ts";
 
 const messages = part("objects");
@@ -26,7 +27,7 @@ export class ObjectEditor implements FieldsHost {
   /** The level whose tooltip shows, beside the fields and in its editor. It stays from object to object. */
   level = $state(1);
   /** Which sections of the inspector are open, from object to object. The last two start closed (mdlsvensson, 2026-10-29). */
-  readonly sections = $state({ model: true, tooltip: true, uses: false, users: false });
+  readonly sections = new Folding(["uses", "users"]);
   /** The groups of the trees that the user opened or closed, by their keys. */
   toggled = $state<Record<string, boolean>>({});
 

@@ -607,7 +607,7 @@ describe("the inspector", () => {
     await waitFor(() => expect(lines()).toHaveLength(1));
     await line(0);
     const box = await screen.findByRole("textbox", { name: "Strength from" });
-    const flyers = screen.getByRole("checkbox", { name: "Camps with flyers too" });
+    const flyers = button("Camps with flyers too");
     void fireEvent.input(box, { target: { value: "12" } });
     sendTyped();
     void fireEvent.click(flyers);

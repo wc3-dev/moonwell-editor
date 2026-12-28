@@ -19,6 +19,10 @@ type Props = {
   placeholder?: string;
   /** The number that an empty box is for; without it the box cannot be emptied. */
   empty?: number;
+  /** How it looks, by whether what was typed is refused. */
+  look?: (wrong: boolean) => string;
+  /** Whether it is as wide as its number, and does not fill its place. */
+  snug?: boolean;
 };
 
 let {
@@ -32,6 +36,8 @@ let {
   disabled = false,
   placeholder,
   empty,
+  look = (wrong) => `font-mono text-mono ${boxLook(wrong)}`,
+  snug = false,
 }: Props = $props();
 
 let wrong = $state(false);
@@ -62,6 +68,6 @@ async function set(typed: string): Promise<boolean> {
   {wrong}
   {set}
   dropped={() => (wrong = false)}
-  wide
-  class="font-mono text-mono {boxLook(wrong)}"
+  wide={!snug}
+  class={look(wrong)}
 />

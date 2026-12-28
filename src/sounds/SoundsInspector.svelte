@@ -2,6 +2,7 @@
 /** The inspector of the sound editor: the values of the map's sounds that are chosen, or what the file chosen is. */
 import Trash from "@lucide/svelte/icons/trash-2";
 import { IconButton, nameWithKey, t } from "../controls/index.ts";
+import { Inspector, InspectorHead } from "../values/index.ts";
 import type { SoundEditor } from "./editor.svelte.ts";
 import FileValues from "./FileValues.svelte";
 import { lastOf } from "./files.ts";
@@ -17,28 +18,26 @@ const title = $derived.by(() => {
 });
 </script>
 
-<aside class="flex min-h-0 flex-col overflow-hidden rounded-ui bg-panel" aria-label={t("sounds.inspector")}>
-  {#if sounds.length > 0 || here.paths.length > 0}
-    <div class="flex shrink-0 items-center gap-2 px-2.5 py-1">
-      <span class="min-w-0 truncate font-semibold text-normal">{title}</span>
-      {#if sounds.length > 0 && editor.editable}
-        <IconButton
-          name={t("sounds.deleteTitle")}
-          title={nameWithKey(editor, t("sounds.deleteTitle"), "deleteObject")}
-          icon={Trash}
-          class="ml-auto rounded-ui p-[3px]"
-          onclick={() => void editor.askDelete()}
-        />
-      {/if}
-    </div>
-    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-2.5 pb-2">
-      {#if sounds.length > 0}
-        <SoundValues {editor} {sounds} />
-      {:else if here.paths.length === 1}
-        <FileValues {editor} path={here.paths[0] ?? ""} />
-      {/if}
-    </div>
-  {:else}
-    <p class="mx-2.5 mt-1.5 text-muted">{t("sounds.pick")}</p>
+<Inspector label={t("sounds.inspector")}>
+  {#snippet head()}
+    {#if sounds.length > 0 || here.paths.length > 0}
+      <InspectorHead {title}>
+        {#if sounds.length > 0 && editor.editable}
+          <IconButton
+            name={t("sounds.deleteTitle")}
+            title={nameWithKey(editor, t("sounds.deleteTitle"), "deleteObject")}
+            icon={Trash}
+            onclick={() => void editor.askDelete()}
+          />
+        {/if}
+      </InspectorHead>
+    {/if}
+  {/snippet}
+  {#if sounds.length > 0}
+    <SoundValues {editor} {sounds} />
+  {:else if here.paths.length === 1}
+    <FileValues {editor} path={here.paths[0] ?? ""} />
+  {:else if here.paths.length === 0}
+    <p class="mx-2 mt-1.5 text-muted">{t("sounds.pick")}</p>
   {/if}
-</aside>
+</Inspector>

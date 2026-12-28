@@ -9,6 +9,7 @@ import {
 import { type Shell, sayWhy, t } from "../controls/index.ts";
 import { allLayers, type Layers, MapView, type View } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
+import { Folding } from "../values/index.ts";
 import { viewThrough } from "./aim.ts";
 import { around } from "./change.ts";
 import { Chosen } from "./chosen.svelte.ts";
@@ -81,6 +82,8 @@ export class TerrainEditor implements Kit {
   /** Whether the minimap shows. */
   minimap = $state(true);
   dialog = $state.raw<TerrainDialog | null>(null);
+  /** Which sections of the inspector are open. */
+  readonly folding = new Folding();
   /** Whether the user asks for the values of what is chosen, which may not be there yet to type in. */
   asksValues = $state(false);
   /** The ground at the view's corners. */

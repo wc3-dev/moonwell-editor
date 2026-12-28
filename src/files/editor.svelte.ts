@@ -8,6 +8,7 @@ import {
 } from "../bridge/index.ts";
 import { copyText, type Fact, type Shell, sayWhy, t, tCount, tried } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
+import { Folding } from "../values/index.ts";
 import { FilesTable } from "./filesTable.svelte.ts";
 import { Importing } from "./importing.svelte.ts";
 import { Moving } from "./moving.svelte.ts";
@@ -23,6 +24,8 @@ export class FilesEditor {
   readonly questions: Questions;
   readonly importing: Importing;
   readonly moving: Moving;
+  /** Which sections of the inspector are open. */
+  readonly folding = new Folding();
   readonly #shell: Shell;
   readonly #uses: FromMap<{ paths: string[] }, ImportUses[]>;
 

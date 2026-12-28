@@ -169,7 +169,7 @@ let coloring = $state.raw<HTMLElement | null>(null);
         <PopoverUnder label={t("terrain.gridColor")} anchor={coloring} onclose={() => (coloring = null)}>
           <ColorPicker
             color={gridColor}
-            action={t("terrain.setColor")}
+            action={t("colorPicker.set")}
             onpick={(picked) => {
               coloring = null;
               sight.gridColor = numberOf(picked);

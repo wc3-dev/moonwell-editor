@@ -1,7 +1,8 @@
 <script lang="ts">
 /** The values of a camera chosen on the map. */
 import type { CameraMark } from "../../bridge/index.ts";
-import { NumberRow, Rows, Section, TextButton, TextRow, t } from "../../controls/index.ts";
+import { TextButton, t } from "../../controls/index.ts";
+import { NumberValue, TextValue, ValueSection } from "../../values/index.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import { firstValue } from "./firstValue.ts";
 
@@ -26,12 +27,12 @@ const values = [
 ] as const;
 </script>
 
-<Section title={t("terrain.cameraChosen")}>
-  <div {@attach firstValue(editor)}><Rows>
+<ValueSection title={t("terrain.cameraChosen")} folding={editor.folding}>
+  <div {@attach firstValue(editor)}>
     {#key camera.number}
-      <TextRow label={t("terrain.name")} value={camera.name} onset={(name) => marks.setCamera({ name })} />
+      <TextValue label={t("terrain.name")} value={camera.name} onset={(name) => marks.setCamera({ name })} />
       {#each values as { value, name, step } (value)}
-        <NumberRow
+        <NumberValue
           label={name}
           value={camera[value]}
           {step}
@@ -39,10 +40,10 @@ const values = [
         />
       {/each}
     {/key}
-  </Rows></div>
-  <div class="mt-1.5 flex flex-wrap gap-1">
+  </div>
+  <div class="flex flex-wrap gap-1 px-2 py-1.5">
     <TextButton onclick={marks.aim}>{t("terrain.cameraAim")}</TextButton>
     <TextButton onclick={editor.lookThrough}>{t("terrain.cameraLook")}</TextButton>
     <TextButton onclick={marks.remove}>{t("terrain.remove")}</TextButton>
   </div>
-</Section>
+</ValueSection>

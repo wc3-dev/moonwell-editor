@@ -1,14 +1,14 @@
 <script lang="ts">
 /** Whose the things chosen are, where they stand, how large they are, and how much life they have. */
 import { type PlacedThing, playerRules, thingRules } from "../../bridge/index.ts";
-import { CheckRow, NumberInput, Row, Rows, SelectRow, t } from "../../controls/index.ts";
+import { t } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
+import { NumberValue, SelectValue, SwitchValue, ValueRow } from "../../values/index.ts";
 import PlayerRow from "../parts/PlayerRow.svelte";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import type { ChosenValues } from "./chosenValues.svelte.ts";
-import Refused from "./Refused.svelte";
-import ValueInput from "./ValueInput.svelte";
-import ValueRow from "./ValueRow.svelte";
+import ThingNumber from "./ThingNumber.svelte";
+import ThingNumberBox from "./ThingNumberBox.svelte";
 
 type Props = {
   editor: TerrainEditor;
@@ -69,120 +69,122 @@ const acquisition = $derived(values.one("acquisition"));
 const missing = t("terrain.prop.several");
 </script>
 
-<Rows>
-  {#if values.has("owner")}
-    <PlayerRow {players} value={values.one("owner")} onpick={(owner) => set({ owner })} />
-    <Refused {values} of={["owner"]} />
+{#if values.has("owner")}
+  <PlayerRow
+    {players}
+    value={values.one("owner")}
+    problem={values.refusal("owner")}
+    onpick={(owner) => set({ owner })}
+  />
+{/if}
+{#if values.has("color")}
+  <PlayerRow
+    label={t("terrain.prop.color")}
+    players={offers.players}
+    value={values.one("color")}
+    none={t("terrain.prop.ownersColor")}
+    problem={values.refusal("color")}
+    onpick={(color) => set({ color })}
+  />
+{/if}
+{#if values.has("facing")}
+  <ThingNumber {values} of="facing" label={t("terrain.facing")} step={15} />
+{/if}
+{#if !several}
+  <ValueRow label={t("terrain.prop.position")} problem={values.refusal("x", "y")}>
+    <span class="flex min-w-0 flex-wrap gap-1">
+      <ThingNumberBox {values} of="x" label={t("terrain.prop.x")} step={32} />
+      <ThingNumberBox {values} of="y" label={t("terrain.prop.y")} step={32} />
+    </span>
+  </ValueRow>
+{/if}
+{#if values.has("scaleX")}
+  <NumberValue
+    label={t("terrain.scale")}
+    value={scale}
+    least={leastScale}
+    most={mostScale}
+    step={0.05}
+    placeholder={missing}
+    onset={(to) => set({ scaleX: to, scaleY: to, scaleZ: to })}
+  />
+  <ValueRow
+    label={t("terrain.prop.scales")}
+    inset
+    problem={values.refusal("scaleX", "scaleY", "scaleZ")}
+  >
+    <span class="flex min-w-0 flex-wrap gap-1">
+      {#each scales as { of, name } (of)}
+        <ThingNumberBox {values} {of} narrow label={name} least={leastScale} most={mostScale} step={0.05} />
+      {/each}
+    </span>
+  </ValueRow>
+{/if}
+{#if values.oneType && values.has("variation") && now}
+  <SelectValue
+    label={t("terrain.variation")}
+    options={Array.from({ length: now.variations }, (_, at) => ({ of: at, name: `${at + 1}` }))}
+    value={values.one("variation")}
+    {missing}
+    problem={values.refusal("variation")}
+    onpick={(variation) => set({ variation })}
+  />
+{/if}
+{#if values.has("fixedHeight")}
+  <!-- One that is given a height keeps it. -->
+  <ThingNumber {values} of="z" label={t("terrain.prop.z")} step={16} />
+  <SwitchValue
+    label={t("terrain.prop.fixedHeight")}
+    inset
+    on={values.one("fixedHeight")}
+    mixed={missing}
+    problem={values.refusal("fixedHeight")}
+    onset={(fixedHeight) => set({ fixedHeight })}
+  />
+{/if}
+{#if values.has("life")}
+  <ThingNumber {values} of="life" label={t("terrain.prop.life")} least={0} most={100} whole />
+{/if}
+{#if values.has("health")}
+  <ThingNumber
+    {values}
+    of="health"
+    label={t("terrain.prop.life")}
+    least={1}
+    most={100}
+    whole
+    empty={-1}
+    placeholder={t("terrain.prop.itsTypes")}
+  />
+  <ThingNumber
+    {values}
+    of="mana"
+    label={t("terrain.prop.mana")}
+    least={1}
+    whole
+    empty={-1}
+    placeholder={t("terrain.prop.itsTypes")}
+  />
+  <SelectValue
+    label={t("terrain.prop.acquisition")}
+    options={acquisitions}
+    value={acquisition === null ? null : Math.min(acquisition, 0)}
+    {missing}
+    problem={values.refusal("acquisition")}
+    onpick={(kind) => set({ acquisition: kind === 0 ? 500 : kind })}
+  />
+  {#if acquisition !== null && acquisition >= 0}
+    <ThingNumber {values} of="acquisition" label={t("terrain.prop.range")} inset least={0} step={50} />
   {/if}
-  {#if values.has("color")}
-    <PlayerRow
-      label={t("terrain.prop.color")}
-      players={offers.players}
-      value={values.one("color")}
-      none={t("terrain.prop.ownersColor")}
-      onpick={(color) => set({ color })}
-    />
+  {#if areMines}
+    <ThingNumber {values} of="gold" label={t("terrain.prop.gold")} least={0} step={500} whole />
   {/if}
-  {#if values.has("facing")}
-    <ValueRow {values} of="facing" label={t("terrain.facing")} step={15} />
-  {/if}
-  {#if !several}
-    <Row label={t("terrain.prop.position")}>
-      <div class="grid grid-cols-2 gap-1">
-        <ValueInput {values} of="x" label={t("terrain.prop.x")} step={32} />
-        <ValueInput {values} of="y" label={t("terrain.prop.y")} step={32} />
-      </div>
-    </Row>
-    <Refused {values} of={["x", "y"]} />
-  {/if}
-  {#if values.has("scaleX")}
-    <Row label={t("terrain.scale")}>
-      <NumberInput
-        label={t("terrain.scale")}
-        value={scale}
-        least={leastScale}
-        most={mostScale}
-        step={0.05}
-        placeholder={t("terrain.prop.several")}
-        onset={(to) => set({ scaleX: to, scaleY: to, scaleZ: to })}
-      />
-    </Row>
-    <Row label={t("terrain.prop.scales")}>
-      <div class="grid grid-cols-3 gap-1">
-        {#each scales as { of, name } (of)}
-          <ValueInput {values} {of} narrow label={name} least={leastScale} most={mostScale} step={0.05} />
-        {/each}
-      </div>
-    </Row>
-    <Refused {values} of={["scaleX", "scaleY", "scaleZ"]} />
-  {/if}
-  {#if values.oneType && values.has("variation") && now}
-    <SelectRow
-      label={t("terrain.variation")}
-      options={Array.from({ length: now.variations }, (_, at) => ({ of: at, name: `${at + 1}` }))}
-      value={values.one("variation")}
-      {missing}
-      onpick={(variation) => set({ variation })}
-    />
-  {/if}
-  {#if values.has("fixedHeight")}
-    <Row label={t("terrain.prop.z")}>
-      <div class="flex items-center gap-2">
-        <div class="min-w-0 flex-1">
-          <!-- One that is given a height keeps it. -->
-          <ValueInput {values} of="z" label={t("terrain.prop.z")} step={16} />
-        </div>
-        <CheckRow
-          name={t("terrain.prop.fixedHeight")}
-          on={values.one("fixedHeight")}
-          onchange={(fixedHeight) => set({ fixedHeight })}
-        />
-      </div>
-    </Row>
-    <Refused {values} of={["z", "fixedHeight"]} />
-  {/if}
-  {#if values.has("life")}
-    <ValueRow {values} of="life" label={t("terrain.prop.life")} least={0} most={100} whole />
-  {/if}
-  {#if values.has("health")}
-    <ValueRow
-      {values}
-      of="health"
-      label={t("terrain.prop.life")}
-      least={1}
-      most={100}
-      whole
-      empty={-1}
-      placeholder={t("terrain.prop.itsTypes")}
-    />
-    <ValueRow
-      {values}
-      of="mana"
-      label={t("terrain.prop.mana")}
-      least={1}
-      whole
-      empty={-1}
-      placeholder={t("terrain.prop.itsTypes")}
-    />
-    <SelectRow
-      label={t("terrain.prop.acquisition")}
-      options={acquisitions}
-      value={acquisition === null ? null : Math.min(acquisition, 0)}
-      {missing}
-      onpick={(kind) => set({ acquisition: kind === 0 ? 500 : kind })}
-    />
-    {#if acquisition !== null && acquisition >= 0}
-      <ValueRow {values} of="acquisition" label={t("terrain.prop.range")} least={0} step={50} />
-    {/if}
-    {#if areMines}
-      <ValueRow {values} of="gold" label={t("terrain.prop.gold")} least={0} step={500} whole />
-    {/if}
-    <SelectRow
-      label={t("terrain.prop.waygate")}
-      options={waygates}
-      value={values.one("waygate")}
-      {missing}
-      onpick={(waygate) => set({ waygate })}
-    />
-  {/if}
-</Rows>
+  <SelectValue
+    label={t("terrain.prop.waygate")}
+    options={waygates}
+    value={values.one("waygate")}
+    {missing}
+    problem={values.refusal("waygate")}
+    onpick={(waygate) => set({ waygate })}
+  />
+{/if}

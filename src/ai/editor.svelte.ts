@@ -11,6 +11,7 @@ import {
 } from "../bridge/index.ts";
 import { type Shell, sendTyped, tried } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
+import { Folding } from "../values/index.ts";
 import { AiFiles } from "./aiFiles.svelte.ts";
 import { Condition } from "./condition.svelte.ts";
 import { Here } from "./here.svelte.ts";
@@ -26,6 +27,8 @@ export class AiEditor {
   readonly files: AiFiles;
   readonly lines = new Lines(this);
   readonly condition: Condition;
+  /** Which sections of the inspector are open. */
+  readonly folding = new Folding();
   readonly #shell: Shell;
   readonly #entries: FromMap<object, AiEntryView[]>;
   readonly #views: FromMap<{ id: string }, AiView>;

@@ -9,6 +9,7 @@ import {
   type TriggerUses,
 } from "../bridge/index.ts";
 import { clicked, type Held, type Shell, sayWhy, sendTyped, t, tried } from "../controls/index.ts";
+import { Folding } from "../values/index.ts";
 import { plainOf } from "./files.ts";
 import { Here } from "./here.svelte.ts";
 import { Playing } from "./playing.svelte.ts";
@@ -26,6 +27,8 @@ export class SoundEditor {
   /** The files that can become a sound. */
   readonly files: SoundFiles;
   readonly playing: Playing;
+  /** Which sections of the inspector are open. */
+  readonly folding = new Folding();
   readonly #shell: Shell;
   readonly #list: FromMap<object, SoundsView>;
   readonly #uses: FromMap<{ names: string[] }, TriggerUses>;

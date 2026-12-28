@@ -57,6 +57,7 @@ const tools = $derived<Tool[]>([
 
 {#if first}
   <Section title={t("terrain.chosen")} heading={false}>
+    <div class="border-b border-line-faint px-2 py-1.5">
     {#if things.length > 1}
       <h2 class="m-0 mb-1 text-[length:inherit] font-normal text-normal">
         {t("terrain.chosenMany", { count: things.length })}
@@ -77,8 +78,9 @@ const tools = $derived<Tool[]>([
         {/if}
       </div>
     {/if}
-    <Toolbar label={t("terrain.actions")} {tools} class="mb-2 flex-wrap" />
+    <Toolbar label={t("terrain.actions")} {tools} class="flex-wrap" />
+    </div>
     <!-- What is typed or half made is of these things, and goes with them. -->
-    {#key numbers.join()}<ThingsValues {editor} {lists} />{/key}
+    {#key numbers.join()}<ThingsValues {editor} {lists} onopen={shell.showObject} />{/key}
   </Section>
 {/if}

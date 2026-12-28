@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MapTables, SharedProperties, ThingProperties } from "../../bridge/index.ts";
@@ -103,6 +103,44 @@ describe("the values of the things chosen", () => {
     const list = [{ id: "nmrk", percent: 100 }];
     const sent = { numbers: [1], values: { random: { ...random, list } } };
     await waitFor(() => expect(desk.sent).toEqual([["setProperties", sent]]));
+  });
+
+  it("show an item as a field of an object does: it opens, and is taken out", async () => {
+    const objects = { item: [entryOf("ratf", "Claws of Attack")] };
+    await show({ items: [{ slot: 1, id: "ratf" }] }, [1], { objects });
+    const slot = (number: number) =>
+      within(inspector().getByRole("group", { name: `Slot ${number}` }));
+    await waitFor(() => slot(2).getByText("Claws of Attack"));
+    expect(slot(1).queryByText("Claws of Attack")).toBeNull();
+    await press("Claws of Attack");
+    expect(desk.shown).toEqual([["item", "ratf"]]);
+    await press("Take Claws of Attack out");
+    const sent = { numbers: [1], values: { items: [] } };
+    await waitFor(() => expect(desk.sent).toEqual([["setProperties", sent]]));
+  });
+
+  it("have abilities, one of which waits for its type and can be left out until then", async () => {
+    const abilities = [{ id: "Adef", autocast: false, level: 1 }];
+    await show({ abilities }, [1], { objects: { ability: [entryOf("Adef", "Defend")] } });
+    await press("Add an ability");
+    await screen.findByPlaceholderText(/^Search abilities/);
+    inspector().getByRole("group", { name: "Ability 2" });
+    await press("Take out");
+    expect(inspector().queryByRole("group", { name: "Ability 2" })).toBeNull();
+    expect(desk.sent).toEqual([]);
+    await press("Autocast");
+    const values = { abilities: [{ id: "Adef", autocast: true, level: 1 }] };
+    await waitFor(() => expect(desk.sent).toEqual([["setProperties", { numbers: [1], values }]]));
+  });
+
+  it("stay closed where the user closed them, from one thing to the next", async () => {
+    await show({}, [1]);
+    await press("Items carried");
+    expect(inspector().queryByRole("group", { name: "Slot 1" })).toBeNull();
+    desk.editor.chosen.choose([2]);
+    flushSync();
+    const heading = await inspector().findByRole("button", { name: "Items carried" });
+    expect(heading.ariaExpanded).toBe("false");
   });
 
   it("have a hero's level and attributes", async () => {

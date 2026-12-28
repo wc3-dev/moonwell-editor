@@ -263,7 +263,7 @@ describe("a file chosen", () => {
   it("gets another name, folder, mode and language in the inspector, and stays chosen", async () => {
     await fireEvent.click(row(sword));
     const type = async (label: string, value: string) => {
-      const box = screen.getByLabelText(label);
+      const box = screen.getByRole("textbox", { name: label });
       await fireEvent.input(box, { target: { value } });
       await fireEvent.keyDown(box, { key: "Enter" });
     };
@@ -271,7 +271,9 @@ describe("a file chosen", () => {
     await waitFor(() => expect(chosen()).toEqual(["war3mapImported\\BTNAxe.blp"]));
     await type("Folder", "/Icons/New/");
     await waitFor(() => expect(chosen()).toEqual(["Icons\\New\\BTNAxe.blp"]));
-    await fireEvent.click(screen.getByLabelText("Only the teen version"));
+    await fireEvent.click(
+      within(screen.getByRole("group", { name: "Teen" })).getByRole("button", { name: "Teen" }),
+    );
     await waitFor(() =>
       expect(imports.asked("imports.move")).toEqual([
         { files: [{ path: sword, name: "war3mapImported\\BTNAxe.blp" }] },
@@ -283,7 +285,7 @@ describe("a file chosen", () => {
 
   it("keeps the text that was refused, and says why", async () => {
     await fireEvent.click(row(sword));
-    const box = screen.getByLabelText("Name");
+    const box = screen.getByRole("textbox", { name: "Name" });
     await fireEvent.input(box, { target: { value: "BTNShield.blp" } });
     await fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(box.getAttribute("aria-invalid")).toBe("true"));

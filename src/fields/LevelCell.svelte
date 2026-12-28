@@ -2,7 +2,7 @@
 /** The cell of a field at one level, in the table of the levels. */
 import type { FieldView } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
-import { doubleClick } from "./doubleClick.ts";
+import { doubleClick } from "../values/index.ts";
 import FieldValue from "./FieldValue.svelte";
 import type { FieldPanel } from "./panel.svelte.ts";
 import ResetButton from "./ResetButton.svelte";

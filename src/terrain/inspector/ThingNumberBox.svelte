@@ -11,6 +11,7 @@ export type NumberName = {
 /** The box of a number that the things chosen have. It is empty when they do not all have the same. */
 import type { ComponentProps } from "svelte";
 import { t, NumberInput } from "../../controls/index.ts";
+import { typeLook } from "../../values/index.ts";
 import type { ChosenValues } from "./chosenValues.svelte.ts";
 
 type Props = {
@@ -20,7 +21,7 @@ type Props = {
   narrow?: boolean;
 } & Omit<
   ComponentProps<typeof NumberInput>,
-  "value" | "onset"
+  "value" | "onset" | "look" | "snug"
 >;
 
 let { values, of, narrow = false, placeholder, ...rest }: Props = $props();
@@ -30,5 +31,7 @@ let { values, of, narrow = false, placeholder, ...rest }: Props = $props();
   {...rest}
   value={values.one(of)}
   placeholder={values.differs(of) ? (narrow ? "…" : t("terrain.prop.several")) : placeholder}
+  look={(wrong) => typeLook({ wrong: wrong || values.refusal(of) !== "" })}
+  snug
   onset={(to) => values.set({ [of]: to })}
 />

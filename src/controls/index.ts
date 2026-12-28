@@ -39,6 +39,7 @@ export { renameBox } from "./renameBox.ts";
 export { RightPress } from "./rightPress.ts";
 export { default as Section } from "./Section.svelte";
 export { default as Select, type Option } from "./Select.svelte";
+export { default as SelectInput } from "./SelectInput.svelte";
 export { default as SelectRow } from "./SelectRow.svelte";
 export {
   type AreaName,

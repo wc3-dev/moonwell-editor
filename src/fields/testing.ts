@@ -145,6 +145,7 @@ export class FakePage implements FieldsHost {
     };
     const lists = {
       of: (kind: Kind) => objects[kind] ?? null,
+      find: (kind: Kind, id: string) => objects[kind]?.find((entry) => entry.id === id),
       findIn: (_list: unknown, id: string) =>
         (Object.entries(objects) as [Kind, TreeEntry[]][])
           .flatMap(([kind, entries]) => entries.map((entry) => ({ kind, entry })))

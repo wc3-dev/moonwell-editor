@@ -7,26 +7,27 @@ Svelte 5 and TypeScript, built with Vite. The classes in the markup are UnoCSS's
 
 Each folder in `src/` is a module. What another module may use of it is what its `index.ts` exports.
 
-| Module         | What it is                                                                  | May also use                                                       |
-| -------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `controls`     | Dialogs, menus, boxes, the page's texts, how a subject plugs into the shell | The bridge's types                                                 |
-| `bridge`       | The connection to the core, and a function for each message                 | Controls                                                           |
-| `settings`     | The user's settings, hotkeys and themes, as the files in `.moonwell` say    | Controls, bridge                                                   |
-| `lists`        | Every object's name, icon and folder, by kind, and a panel to pick one      | Controls, bridge, settings                                         |
-| `mapView`      | Draws the map and what stands on it                                         | Bridge                                                             |
-| `modelPreview` | One of the game's models, turning                                           | Controls, bridge, settings, map view                               |
-| `fields`       | An object's fields: what each is, and the boxes that edit them              | Controls, bridge, settings, lists, model preview                   |
-| `tooltips`     | An object's tooltip as the game shows it, and the editor of its texts       | Controls, bridge, settings, lists, fields                          |
-| `objects`      | The object page: the tree, one object, and what is done with whole ones     | Controls, bridge, settings, lists, fields, model preview, tooltips |
-| `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge                                                   |
-| `terrain`      | The terrain page: the map in its view, and the tools that change it         | Controls, bridge, settings, lists, map view                        |
-| `files`        | The files' page: the map's imported files in a table, and what names them   | Controls, bridge, settings, lists, model preview                   |
-| `scripts`      | The script editor: the scripts that are open, in Monaco                     | Controls, bridge, settings                                         |
-| `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                            |
-| `triggers`     | The trigger page: the tree, a category's cards on a grid, and dialogs       | Controls, bridge, settings, lists, functions, scripts              |
-| `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, lists, functions                                 |
-| `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                         |
-| `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                         |
+| Module         | What it is                                                                  | May also use                                                               |
+| -------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `controls`     | Dialogs, menus, boxes, the page's texts, how a subject plugs into the shell | The bridge's types                                                         |
+| `bridge`       | The connection to the core, and a function for each message                 | Controls                                                                   |
+| `settings`     | The user's settings, hotkeys and themes, as the files in `.moonwell` say    | Controls, bridge                                                           |
+| `lists`        | Every object's name, icon and folder, by kind, and a panel to pick one      | Controls, bridge, settings                                                 |
+| `mapView`      | Draws the map and what stands on it                                         | Bridge                                                                     |
+| `modelPreview` | One of the game's models, turning                                           | Controls, bridge, settings, map view                                       |
+| `values`       | The rows and boxes of values, for the fields and the inspectors             | Controls, bridge, lists                                                    |
+| `fields`       | An object's fields: what each is, and the boxes that edit them              | Controls, bridge, settings, lists, values, model preview                   |
+| `tooltips`     | An object's tooltip as the game shows it, and the editor of its texts       | Controls, bridge, settings, lists, fields                                  |
+| `objects`      | The object page: the tree, one object, and what is done with whole ones     | Controls, bridge, settings, lists, values, fields, model preview, tooltips |
+| `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge, values                                                   |
+| `terrain`      | The terrain page: the map in its view, and the tools that change it         | Controls, bridge, settings, lists, values, map view                        |
+| `files`        | The files' page: the map's imported files in a table, and what names them   | Controls, bridge, settings, lists, values, model preview                   |
+| `scripts`      | The script editor: the scripts that are open, in Monaco                     | Controls, bridge, settings                                                 |
+| `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                                    |
+| `triggers`     | The trigger page: the tree, a category's cards on a grid, and dialogs       | Controls, bridge, settings, lists, functions, scripts                      |
+| `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, lists, values, functions                                 |
+| `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
+| `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
 `src/modules.test.ts` has the same list, and fails on any other import. `src/editor.ts` is the one file that uses everything:
 it lists the subjects, and hands the shell its console. `src/main.ts` picks the connection and starts it.
@@ -44,6 +45,20 @@ The modules of the pages are laid out alike, as far as each has these parts:
 What two pages need is in `controls`: the question whether to go on (`Confirm`), the box for a path where the core has no window
 to ask in (`PathDialog`), the menu of a right click (`PopMenu`), the box of a new name (`RenameInput`) and of a filter
 (`FilterBox`), and what a refusal says in the status bar (`sayWhy`, `tried`).
+
+## Values
+
+An object's fields and every inspector show a value the same way (mdlsvensson, 2026-12-27), and `values` has the parts of both.
+The object editor's fields say how they look: what changes in one is changed in `values`, for all of them.
+
+- **A value is a row** (`ValueRow`): its name, and its value right after the names. `NumberValue`, `TextValue`, `SelectValue`,
+  `SwitchValue`, `ColorValue`, `ObjectValue` and `ShownValue` are a row with the box of one kind of value. The names are as wide as
+  the CSS variable `--names` says, which the list around them sets.
+- **A box has no edge of its own** until the mouse or the cursor is on it (`valueLook`, `typeLook`).
+- **Rows stand in sections that fold** (`ValueSection`). Each page has one `Folding`, so what was closed stays closed when something
+  else is selected.
+- **The boxes themselves are in `controls`**, as `NumberInput` and `TextInput`. The rows of the dialogs and the shelves are there
+  too, and their boxes have an edge.
 
 ## Subjects and the shell
 
@@ -374,7 +389,8 @@ thing (`Kit` is what they share):
   `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has no ground near by, as when it looks at the horizon, that is a point in the
   air (`MapView.aloft`), and the camera keeps its height until it looks at the ground again.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
-  and **the dialogs** (`dialogs/`) are for what changes the whole map. All are made of the rows in `controls/` and `parts/`.
+  and **the dialogs** (`dialogs/`) are for what changes the whole map. The shelf and the dialogs are made of the rows in `controls/`
+  and `parts/`, and the inspector of those in `values/`.
 - **The values of the things chosen** (`ChosenValues`) are for all of them at once. The core says which values they have and in
   which they differ (`terrain.properties`), as it would take a message for each otherwise. A change is sent at once, is one undo,
   and shows before the core has answered, so that two quick ones do not undo each other. What is half made, such as an ability

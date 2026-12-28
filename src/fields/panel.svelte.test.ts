@@ -234,12 +234,12 @@ describe("what shows of the fields", () => {
 
   it("closes and opens all at once, and stays for the next object", () => {
     page.panel.closeAll();
-    page.panel.switchClosed("move");
+    page.panel.folding.set("move", true);
     page.object = unitOf(footman, { id: "hkni" });
-    const closed = () => ["stats", "combat", "move"].map((key) => page.panel.isClosed(key));
-    expect(closed()).toEqual([true, true, false]);
+    const open = () => ["stats", "combat", "move"].map((key) => page.panel.folding.isOpen(key));
+    expect(open()).toEqual([false, false, true]);
     page.panel.openAll();
-    expect(closed()).toEqual([false, false, false]);
+    expect(open()).toEqual([true, true, true]);
   });
 });
 

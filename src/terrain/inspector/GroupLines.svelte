@@ -3,8 +3,9 @@
 import Plus from "@lucide/svelte/icons/plus";
 import X from "@lucide/svelte/icons/x";
 import type { GroupPosition, RandomGroup } from "../../bridge/index.ts";
-import { IconButton, NumberInput, Section, Select, TextButton, t } from "../../controls/index.ts";
+import { IconButton, NumberInput, SelectInput, TextButton, t } from "../../controls/index.ts";
 import type { Listed, ObjectLists } from "../../lists/index.ts";
+import { type Folding, ValueRow, ValueSection, valueLook } from "../../values/index.ts";
 import { positionNames } from "../looks.ts";
 import { holding, newLine, withAt, withoutPosition, withPosition } from "../parts/chances.ts";
 import PercentLeft from "../parts/PercentLeft.svelte";
@@ -14,14 +15,18 @@ import { randomCreeps, randomItems } from "../types.ts";
 type Props = {
   lists: ObjectLists;
   group: RandomGroup;
+  folding: Folding;
   onset: (change: Partial<RandomGroup>) => unknown;
 };
 
-let { lists, group, onset }: Props = $props();
+let { lists, group, folding, onset }: Props = $props();
 
 const { positions, lines } = $derived(group);
 
-const kinds = Object.entries(positionNames).map(([value, label]) => ({ value, label }));
+const kinds = (Object.keys(positionNames) as GroupPosition[]).map((of) => ({
+  of,
+  name: positionNames[of],
+}));
 const others: Record<GroupPosition, readonly Listed[]> = {
   unit: randomCreeps,
   building: [],
@@ -29,32 +34,34 @@ const others: Record<GroupPosition, readonly Listed[]> = {
 };
 </script>
 
-<Section title={t("terrain.tables.positions")}>
-  <div class="flex flex-col items-start gap-1">
-    {#each positions as held, at (at)}
-      <div class="grid w-full grid-cols-[14px_minmax(0,1fr)_20px] items-center gap-1">
-        <span class="text-right text-small text-faint">{at + 1}</span>
-        <Select
-          label={t("terrain.tables.position", { number: at + 1 })}
-          options={kinds}
-          value={held}
-          onpick={(picked) => onset(holding(group, at, picked as GroupPosition))}
-        />
-        <IconButton
-          name={t("terrain.takeOut")}
-          icon={X}
-          size={13}
-          disabled={positions.length === 1}
-          onclick={() => onset(withoutPosition(group, at))}
-        />
-      </div>
-    {/each}
+<ValueSection title={t("terrain.tables.positions")} {folding}>
+  {#each positions as held, at (at)}
+    {@const label = t("terrain.tables.position", { number: at + 1 })}
+    <ValueRow {label}>
+      <SelectInput
+        {label}
+        options={kinds}
+        value={held}
+        snug
+        class={valueLook()}
+        onpick={(picked) => onset(holding(group, at, picked))}
+      />
+      <IconButton
+        name={t("terrain.takeOut")}
+        icon={X}
+        size={13}
+        disabled={positions.length === 1}
+        onclick={() => onset(withoutPosition(group, at))}
+      />
+    </ValueRow>
+  {/each}
+  <div class="px-2 py-1.5">
     <TextButton onclick={() => onset(withPosition(group))}>
       <Plus size={12} />{t("terrain.tables.addPosition")}
     </TextButton>
   </div>
-</Section>
-<Section title={t("terrain.tables.lines")}>
+</ValueSection>
+<ValueSection title={t("terrain.tables.lines")} {folding} padded>
   <div class="flex flex-col items-start gap-1.5">
     {#each lines as line, row (row)}
       {@const name = t("terrain.tables.line", { number: row + 1 })}
@@ -99,4 +106,4 @@ const others: Record<GroupPosition, readonly Listed[]> = {
       <PercentLeft chances={lines} />
     </div>
   </div>
-</Section>
+</ValueSection>
