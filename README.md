@@ -9,5 +9,5 @@ An editor for Warcraft III maps, for Windows. This repository is for its
 | [moonwell-editor-web](https://github.com/wc3-dev/moonwell-editor-web) | The page it shows |
 | [moonwell-editor-core](https://github.com/wc3-dev/moonwell-editor-core) | The open map, and the bridge the page talks to it over |
 
-The releases up to 0.2.2 are of the editor before it was rewritten. Its code is in this repository's
+The code of the editor before it was rewritten, up to 0.2.2, is in this repository's
 [history](https://github.com/wc3-dev/moonwell-editor/tree/v0.2.2).
