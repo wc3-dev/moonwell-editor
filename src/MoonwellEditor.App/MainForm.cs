@@ -108,19 +108,36 @@ internal class MainForm : BareWindow, IWindow
 
     void IWindow.SetColors(WindowColors colors) => Later(() => Wear(colors));
 
-    bool IWindow.Hold() => Invoke(() =>
+    bool IWindow.Hold()
     {
-        _unheard.Stop();
-        return !_decided;
-    });
+        if (IsDisposed || Disposing || !IsHandleCreated)
+        {
+            return false;
+        }
+
+        try
+        {
+            return Invoke(() =>
+            {
+                _unheard.Stop();
+                return !_decided;
+            });
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException)
+        {
+            return false;
+        }
+    }
 
     void IWindow.CloseNow() => Later(async () =>
     {
-        if (_decided)
+        if (_decided || _deciding)
         {
             return;
         }
 
+        _unheard.Stop();
+        _deciding = true;
         await _core.Idle();
         if (!_decided)
         {
