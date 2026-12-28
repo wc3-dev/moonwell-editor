@@ -49,7 +49,6 @@ export {
   type Fact,
   type Gesture,
   type Icon,
-  type Importer,
   type MapBeside,
   type MapGhost,
   type MapPick,
@@ -64,7 +63,6 @@ export {
   type Pointed,
   type Shell,
   type Subject,
-  type UsedBy,
   type View,
   view,
 } from "./subject.ts";

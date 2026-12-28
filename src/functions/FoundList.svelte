@@ -22,10 +22,6 @@ type Props = {
   chosen?: string;
   ontake: (key: string) => void;
   onclick: (key: string) => void;
-  ondblclick?: (key: string) => void;
-  /** Has the rows be dragged. */
-  ondragstart?: (event: DragEvent, item: Item) => void;
-  ondragend?: () => void;
   /** What it says when nothing is found. */
   none: string;
   box?: Attachment<HTMLInputElement>;
@@ -42,9 +38,6 @@ let {
   chosen,
   ontake,
   onclick,
-  ondblclick,
-  ondragstart,
-  ondragend,
   none,
   box,
   picture,
@@ -114,15 +107,8 @@ function onkeydown(event: KeyboardEvent): void {
             : 'text-soft hover:bg-hover'}"
         style:height="{rowHeight}px"
         title={name}
-        draggable={ondragstart !== undefined}
-        onpointerdown={(event) => {
-          // A press that may become a drag has to go through.
-          if (!ondragstart) event.preventDefault();
-        }}
+        onpointerdown={(event) => event.preventDefault()}
         onclick={() => onclick(key)}
-        ondblclick={() => ondblclick?.(key)}
-        ondragstart={(event) => ondragstart?.(event, item)}
-        {ondragend}
       >
         <ListingLine of={item} {picture} />
       </button>
