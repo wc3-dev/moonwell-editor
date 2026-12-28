@@ -209,7 +209,10 @@ function under(event: PointerEvent): Found | null {
   const { takes } = beside;
   if (takes.length === 0) return null;
   const only = event.shiftKey && takes.includes("point") ? (["point"] as const) : takes;
-  return foundAt(view.under(event), only);
+  const picked = view.under(event);
+  if (!picked) return null;
+  const surface = view.surfaceUnder(event);
+  return foundAt(surface ? { ...picked, ground: surface } : picked, only);
 }
 
 function onpointermove(event: PointerEvent): void {
