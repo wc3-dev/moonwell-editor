@@ -910,9 +910,9 @@ describe("the areas", () => {
     };
     resize(1500);
     expect(beside()).toEqual([270, 290]);
-    areas.resize("contents", 300);
+    areas.resize("contents", 310);
     resize(900);
-    expect(beside()).toEqual([300, 225]);
+    expect(beside()).toEqual([310, 225]);
     areas.reset("contents");
     expect(beside()).toEqual([243, 225]);
     resize(wide);
@@ -924,17 +924,37 @@ describe("the areas", () => {
     edge.setPointerCapture = () => {};
     const at = (clientX: number) => ({ clientX, pointerId: 1 });
     await fireEvent.pointerDown(edge, at(270));
+    // In steps from the usual size.
+    await fireEvent.pointerMove(edge, at(279));
+    expect(shell.areas.size("contents")).toBe(270);
     await fireEvent.pointerMove(edge, at(320));
-    expect(shell.areas.size("contents")).toBe(320);
+    expect(shell.areas.size("contents")).toBe(330);
     const keptAreas = () =>
       (asked("settings.keep") as { key: string }[]).filter(({ key }) => key === "areas");
     expect(keptAreas()).toEqual([]);
     await fireEvent.pointerUp(edge, at(320));
     await fireEvent.pointerMove(edge, at(400));
     const within = ["showTerrain", "sizes", "contents"];
-    expect(keptAreas()).toEqual([{ key: "areas", within, value: 320 }]);
+    expect(keptAreas()).toEqual([{ key: "areas", within, value: 330 }]);
     await fireEvent.dblClick(edge);
     expect(shell.areas.size("contents")).toBe(270);
+  });
+
+  it("have sizes on the same steps, within what the window has room for, also those kept from before", async () => {
+    const kept = { showTerrain: { sizes: { contents: 283, inspector: 201 } } };
+    const { shell } = await withMap({}, folder({ areas: kept }), twoPages());
+    const { areas } = shell;
+    expect([areas.size("contents"), areas.size("inspector")]).toEqual([290, 210]);
+    areas.resize("inspector", 283);
+    expect(areas.size("inspector")).toBe(areas.size("contents"));
+    areas.resize("contents", 5000);
+    const most = window.innerWidth - 500;
+    expect(areas.size("contents")).toBeLessThanOrEqual(most);
+    expect(areas.size("contents")).toBeGreaterThan(most - 20);
+    for (const area of ["contents", "shelf", "inspector"] as const) areas.resize(area, 0);
+    expect([areas.size("contents"), areas.size("shelf"), areas.size("inspector")]).toEqual([
+      170, 110, 210,
+    ]);
   });
 
   it("are as usual when what was kept of them is odd", async () => {

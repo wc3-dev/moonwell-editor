@@ -162,7 +162,7 @@ its place:
   only one.
 - **A toolbar's texts go before its buttons do.** A page leaves them out by the width that the toolbar has (`@container`), and a button
   without its text has it as its name still. What does not fit then goes on to a second row.
-- **No area opens, closes or changes size by itself.** The user folds them and drags their edges, and `Areas` keeps that for each
+- **No area opens, closes or changes size by itself.** The user folds them and drags their edges, in steps, and `Areas` keeps that for each
   page in `state.json`.
 - **The Triggers page has no shelf and no inspector** (mdlsvensson, 2026-12-27): a trigger is a text, and what is in it is written
   and changed where it stands (see "The trigger page"). The map beside it comes only while the user points at something for an open
