@@ -163,6 +163,11 @@ internal sealed class PageView : Control
     /// </summary>
     public async void LoadAgain()
     {
+        if (IsDisposed || Disposing || !IsHandleCreated)
+        {
+            return;
+        }
+
         Drop();
         try
         {
@@ -209,6 +214,11 @@ internal sealed class PageView : Control
     /// </summary>
     internal void OnProcessFailed(CoreWebView2ProcessFailedKind kind)
     {
+        if (IsDisposed || Disposing || !IsHandleCreated)
+        {
+            return;
+        }
+
         switch (kind)
         {
             case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
@@ -265,7 +275,18 @@ internal sealed class PageView : Control
     {
         SetRules(core.Settings);
         KeepWithin(core);
-        _files = new SharedFiles(core, environment.CreateSharedBuffer, address => _find(new Uri(new Uri(FilesAddress), address)));
+        core.PermissionRequested += (_, e) =>
+        {
+            if (e.PermissionKind == CoreWebView2PermissionKind.ClipboardRead && _origins.Contains(e.Uri))
+            {
+                e.State = CoreWebView2PermissionState.Allow;
+            }
+        };
+        _files = new SharedFiles(
+            core,
+            environment.CreateSharedBuffer,
+            address => _find(new Uri(new Uri(FilesAddress), address)),
+            broke: text => Broke?.Invoke(text));
         Hear(core, _files);
         var web = _web;
         core.NavigationCompleted += (_, e) => OnLoaded(web, e.IsSuccess);
@@ -359,21 +380,28 @@ internal sealed class PageView : Control
         {
             file = await _find(new Uri(e.Request.Uri));
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // One that cannot be read is as good as none.
+            Broke?.Invoke($"file request failed ({e.Request.Uri}): {exception}");
             file = null;
         }
 
-        Try(() =>
+        try
         {
-            const string anyPage = "Access-Control-Allow-Origin: *";
-            e.Response = file == null
-                ? environment.CreateWebResourceResponse(null, 404, "Not Found", anyPage)
-                : environment.CreateWebResourceResponse(
-                    new MemoryStream(file.Bytes), 200, "OK", $"Content-Type: {file.Type}\r\nCache-Control: no-store\r\n{anyPage}");
-            deferral.Complete();
-        });
+            Try(() =>
+            {
+                const string anyPage = "Access-Control-Allow-Origin: *";
+                e.Response = file == null
+                    ? environment.CreateWebResourceResponse(null, 404, "Not Found", anyPage)
+                    : environment.CreateWebResourceResponse(
+                        new MemoryStream(file.Bytes), 200, "OK", $"Content-Type: {file.Type}\r\nCache-Control: no-store\r\n{anyPage}");
+            });
+        }
+        finally
+        {
+            Try(deferral.Complete);
+        }
     }
 
     // The page took no click or key for 16 s. WebView2 says so once, and never that it is over (measured, 159). A page that is only

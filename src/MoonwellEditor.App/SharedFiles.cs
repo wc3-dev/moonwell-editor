@@ -17,7 +17,7 @@ namespace MoonwellEditor.App;
 /// longer with each try. The page waits for them for as long as it is there.
 /// </param>
 internal sealed class SharedFiles(
-    CoreWebView2 core, Func<ulong, CoreWebView2SharedBuffer> share, Func<string, Task<PageFile?>> find, int pause = 500)
+    CoreWebView2 core, Func<ulong, CoreWebView2SharedBuffer> share, Func<string, Task<PageFile?>> find, int pause = 500, Action<string>? broke = null)
 {
     // How much goes over at once. Less keeps the page waiting for the first, more keeps it busy for too long with them all.
     private const long Most = 24 << 20;
@@ -38,9 +38,33 @@ internal sealed class SharedFiles(
     /// <param name="message">What the page asked for: <c>{"files":[[7,"/assets/file?path=..."]]}</c>, each with a number.</param>
     public void Ask(string message)
     {
-        foreach (var file in JsonSerializer.Deserialize<JsonElement>(message).GetProperty("files").EnumerateArray())
+        JsonElement root;
+        try
         {
-            Find(file[0].GetInt64(), file[1].GetString()!);
+            root = JsonSerializer.Deserialize<JsonElement>(message);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("files", out var files)
+            || files.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var file in files.EnumerateArray())
+        {
+            if (file.ValueKind == JsonValueKind.Array
+                && file.GetArrayLength() >= 2
+                && file[0].TryGetInt64(out var number)
+                && file[1].ValueKind == JsonValueKind.String
+                && file[1].GetString() is { } address)
+            {
+                Find(number, address);
+            }
         }
 
         Give();
@@ -64,9 +88,10 @@ internal sealed class SharedFiles(
         {
             bytes = (await find(address).ConfigureAwait(false))?.Bytes;
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // One that cannot be read is as good as none.
+            broke?.Invoke($"shared file request failed ({address}): {exception}");
             bytes = null;
         }
 
