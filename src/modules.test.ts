@@ -25,11 +25,11 @@ const modules: Record<string, string[]> = {
   ],
   files: ["controls", "bridge", "settings", "lists", "values", "modelPreview"],
   scripts: ["controls", "bridge", "settings"],
-  sounds: ["controls", "bridge", "values"],
+  sounds: ["controls", "bridge", "settings", "values"],
   functions: ["controls", "bridge", "lists"],
   triggers: ["controls", "bridge", "settings", "lists", "functions", "scripts"],
   terrain: ["controls", "bridge", "settings", "lists", "values", "mapView"],
-  ai: ["controls", "bridge", "lists", "values", "functions"],
+  ai: ["controls", "bridge", "settings", "lists", "values", "functions"],
   console: ["controls", "bridge", "settings"],
   shell: ["controls", "bridge", "settings"],
 };

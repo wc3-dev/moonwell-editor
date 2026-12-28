@@ -70,6 +70,8 @@ const table = {
     "mouse",
     oneOf(["mouse", "touchpad"]),
   ),
+  /** Whether the round brush is World Editor's, and not a true circle (mdlsvensson, 2026-12-27). */
+  worldEditorCircle: setting<boolean>("terrain.worldEditorCircle", false, flag),
   /** Whose colour a model shows in where no player owns it, by the colour's id (mdlsvensson, 2026-10-29). */
   teamColor: setting<string>("objects.teamColor", "red", oneOf(playerColors.map(({ id }) => id))),
   /** Whether the objects World Editor does not show are listed. */
@@ -119,11 +121,19 @@ for (const [name, { key, fallback, read }] of Object.entries(table) as [
   });
 }
 
+/** Whether a setting has its default only because the value in the file cannot be used. */
+export function standsIn(name: keyof Settings): boolean {
+  const { key, read } = table[name];
+  const written = settingsFile.values[key];
+  return written !== undefined && read(written) === undefined;
+}
+
 /** What is wrong with `settings.json`: why it cannot be read, else each value that cannot be used. */
 export function settingsProblems(): Problem[] {
-  const { broken, values } = settingsFile;
+  const { broken } = settingsFile;
   if (broken) return [broken];
-  return Object.values(table)
-    .filter(({ key, read }) => values[key] !== undefined && read(values[key]) === undefined)
-    .map(({ key }) => ({ code: "badValue", key, line: settingsFile.lineOf(key) }));
+  return (Object.keys(table) as (keyof Settings)[])
+    .filter(standsIn)
+    .map((name) => table[name].key)
+    .map((key) => ({ code: "badValue", key, line: settingsFile.lineOf(key) }));
 }

@@ -1,13 +1,10 @@
 <script lang="ts">
 /** The toolbar of the files' page: what brings files in and writes them out, and which of them show. */
-import FileInput from "@lucide/svelte/icons/file-input";
-import FileOutput from "@lucide/svelte/icons/file-output";
-import FolderInput from "@lucide/svelte/icons/folder-input";
-import X from "@lucide/svelte/icons/x";
 import type { ImportKind, ImportMode } from "../bridge/index.ts";
 import {
   FilterBox,
   IconButton,
+  icons,
   nameWithKey,
   type Option,
   Select,
@@ -15,7 +12,7 @@ import {
   t,
 } from "../controls/index.ts";
 import type { FilesEditor } from "./editor.svelte.ts";
-import { kindNames, languageName, modes } from "./table.ts";
+import { kindNames, languageName, modeNames } from "./table.ts";
 
 let { editor, shell }: { editor: FilesEditor; shell: Pick<Shell, "keyOf"> } = $props();
 
@@ -28,39 +25,45 @@ const actions = $derived([
   {
     id: "importFiles",
     name: t("imports.importFiles"),
-    icon: FileInput,
+    icon: icons.fileInput,
     off: editor.table.problem !== "",
     run: editor.importing.files,
   },
   {
     id: "importFolder",
     name: t("imports.importFolder"),
-    icon: FolderInput,
+    icon: icons.folderInput,
     off: editor.table.problem !== "",
     run: editor.importing.folder,
   },
   {
     id: "exportFiles",
     name: t("imports.export"),
-    icon: FileOutput,
+    icon: icons.fileOutput,
     off: editor.table.chosen.length === 0,
     run: editor.export,
   },
 ]);
 
-/** The choices of a filter: only what the map's files have, and what is chosen. None when that is all the same. */
+/**
+ * The choices of a filter: only what the map's files have, and what is chosen. None when that is all the same. `none` is what a file
+ * has that is for all: it comes before the others, under a name that tells it from the choice of every file.
+ */
 function choices<Value extends string>(
   all: string,
   has: Iterable<Value>,
   chosen: Value | null,
   name: (value: Value) => string,
+  none?: Option,
 ): Option[] {
   const values = new Set(has);
   if (chosen !== null) values.add(chosen);
   if (values.size < 2 && chosen === null) return [];
+  const others = [...values].filter((value) => value !== none?.value);
   return [
     { value: every, label: all },
-    ...[...values]
+    ...(none && others.length < values.size ? [none] : []),
+    ...others
       .map((value) => ({ value, label: name(value) }))
       .sort((a, b) => a.label.localeCompare(b.label)),
   ];
@@ -80,7 +83,8 @@ const shownModes = $derived(
     t("imports.everyMode"),
     files.map(({ mode }) => mode),
     editor.table.mode,
-    (mode) => modes.find(({ of }) => of === mode)?.name ?? mode,
+    (mode) => modeNames[mode],
+    { value: "any", label: t("imports.mode.none") },
   ),
 );
 const locales = $derived(
@@ -88,7 +92,8 @@ const locales = $derived(
     t("imports.everyLocale"),
     files.map(({ locale }) => locale),
     editor.table.locale,
-    (locale) => (locale ? languageName(locale) : t("imports.locale.any")),
+    languageName,
+    { value: "", label: t("imports.locale.none") },
   ),
 );
 </script>
@@ -104,7 +109,7 @@ const locales = $derived(
       onclick={run}
     >
       <Icon size={14} />
-      <span class="max-[1040px]:hidden">{name}</span>
+      <span class="hidden @[480px]:inline">{name}</span>
     </button>
   {/each}
 </div>
@@ -144,6 +149,6 @@ const locales = $derived(
     />
   {/if}
   {#if editor.table.narrowed}
-    <IconButton name={t("fields.clearFilters")} icon={X} onclick={editor.table.clearFilters} />
+    <IconButton name={t("fields.clearFilters")} icon={icons.x} onclick={editor.table.clearFilters} />
   {/if}
 </div>

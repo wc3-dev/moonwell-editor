@@ -3,6 +3,7 @@ import {
   bytes,
   connect,
   part,
+  pathingRules,
   type Scene,
   type TerrainChanges,
   thingsOf,
@@ -10,7 +11,7 @@ import {
 } from "../bridge/index.ts";
 import { editTheTerrain } from "../bridge/testing.ts";
 import { allLayers } from "./layers.ts";
-import { byNumber, type Shown, takeOver } from "./shown.ts";
+import { byNumber, onlyShipsAt, type Shown, takeOver } from "./shown.ts";
 import { groundAt, readTerrain } from "./terrain.ts";
 import { cameraMark, footman, regionMark, terrainBytes } from "./testing.ts";
 
@@ -121,7 +122,7 @@ describe("takeOver", () => {
     const raised = takeOver(shown, await terrain.changes({ since: 0, mode: "de" }));
     expect(groundAt(shown.terrain, 0, 0)).toBe(before + 64);
     expect(raised.ground).toMatchObject({
-      area: { left: 7, bottom: 5, right: 9, top: 7 },
+      area: { left: 6, bottom: 4, right: 10, top: 8 },
       tiles: false,
     });
     expect(raised.things).toBe(true);
@@ -143,4 +144,19 @@ describe("takeOver", () => {
     expect(shown.scene.cliffs).toHaveLength(pieces);
     expect(core.unanswered).toEqual([]);
   });
+});
+
+it("knows where ships float and nothing walks, once the pathing is there", () => {
+  const { notWalkable, notBuildable, notFloatable } = pathingRules;
+  // Deep water, shallow water that is walked in, and a cliff.
+  const cells = Uint8Array.of(notWalkable | notBuildable, notBuildable, notWalkable | notFloatable);
+  const at = (x: number, pathing: Shown["pathing"]) => onlyShipsAt(shownNow({ pathing }), x, 10);
+  const row = { columns: 3, rows: 1, cells };
+  expect([at(10, row), at(40, row), at(80, row), at(200, row)]).toEqual([
+    true,
+    false,
+    false,
+    false,
+  ]);
+  expect(at(10, null)).toBe(false);
 });

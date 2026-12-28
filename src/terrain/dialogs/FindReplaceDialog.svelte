@@ -12,7 +12,7 @@ import type { TerrainEditor } from "../terrain.svelte.ts";
 import { randomOf } from "../types.ts";
 import { Asking } from "./asking.svelte.ts";
 import EditDialog from "./EditDialog.svelte";
-import { type TypeList, typesOf } from "./tilesetPlan.ts";
+import { type TypeList, typesOf, usesIn } from "./tilesetPlan.ts";
 
 type Props = { editor: TerrainEditor; lists: ObjectLists; onclose: () => void };
 
@@ -57,7 +57,7 @@ const view = $derived(list && offers.tileset.get({ mode }));
 const types = $derived.by(() => {
   if (!view || !list) return [];
   const all = typesOf(view, list);
-  return view[list].map(({ id, corners }) => ({
+  return [...usesIn(view, list)].map(([id, corners]) => ({
     of: id,
     name: `${all.get(id)?.name ?? id} · ${tCount("terrain.corners", corners)}`,
     badge: onlyIn(all.get(id)?.modes ?? []),

@@ -44,13 +44,13 @@ type Follow = (to: Press) => Change | null;
 export class Gizmo {
   readonly #kit: Kit;
   readonly #tool: () => GizmoMode | null;
-  readonly #marks: Pick<MarksHand, "carry">;
+  readonly #marks: Pick<MarksHand, "guide">;
 
   /**
    * @param tool What the tool in hand does with a gizmo; null for one that has none.
    * @param marks What moves the regions and the cameras.
    */
-  constructor(kit: Kit, tool: () => GizmoMode | null, marks: Pick<MarksHand, "carry">) {
+  constructor(kit: Kit, tool: () => GizmoMode | null, marks: Pick<MarksHand, "guide">) {
     this.#kit = kit;
     this.#tool = tool;
     this.#marks = marks;
@@ -67,7 +67,7 @@ export class Gizmo {
 
   /** Its middle, that of the things, with which it goes while they are moved; null while it is not there. */
   readonly #pivot: Pivot | null = $derived.by(() => {
-    const { chosen, mouse, pictures, view } = this.#kit;
+    const { chosen, coming, mouse, pictures, view } = this.#kit;
     if (!this.#mode) return null;
     // Where the middle of a model is, is known once it has loaded.
     void pictures;
@@ -75,15 +75,16 @@ export class Gizmo {
     if (chosen.marks.length > 0) {
       const { camera, regions } = chosen;
       const [x, y] = shows?.middle ?? (camera ? [camera.x, camera.y] : middleOfMarks(regions));
-      return [x, y, view.groundAt(x, y)];
+      // At a camera's cross, which can be over the ground.
+      return view.crossOf({ x, y, z: camera?.z ?? 0 });
     }
     // A ring stays under the mouse, whatever turns in it, and so does a handle.
     if (drag instanceof Pull && (isRing(drag.part) || isHandle(drag.part))) return drag.pivot;
     const ghosts = (shows?.middle && shows.ghosts) || [];
-    const things = ghosts.length > 0 ? ghosts : chosen.things;
+    const things = ghosts.length > 0 ? ghosts : coming.things;
     const [first] = things;
-    if (first && chosen.things.length === 1) return view.middleOf(first);
-    return [...(shows?.middle ?? middleOf(chosen.things)), heightOf(view, things)];
+    if (first && coming.things.length === 1) return view.middleOf(first);
+    return [...(shows?.middle ?? middleOf(coming.things)), heightOf(view, things)];
   });
 
   /** Whether it is on what is chosen. */
@@ -91,7 +92,7 @@ export class Gizmo {
 
   /** Its parts, and how they are; null while it is not there. */
   readonly #look: GizmoLook | null = $derived.by(() => {
-    const { chosen, drawn, mouse } = this.#kit;
+    const { chosen, coming, drawn, mouse } = this.#kit;
     const drag = mouse.drag instanceof Pull ? mouse.drag : null;
     const { length } = chosen.doodads;
     switch (this.#mode) {
@@ -105,7 +106,7 @@ export class Gizmo {
       }
       case "scale": {
         // Each has axes of its own; the first one's show.
-        const first = chosen.things.find(({ number }) => chosen.doodads.includes(number));
+        const first = coming.things.find(({ number }) => chosen.doodads.includes(number));
         return { mode: "scale", axes: first ? axesOf(first) : [], size: drag?.size ?? null };
       }
       default:
@@ -155,7 +156,7 @@ export class Gizmo {
     const follow = this.#follows(part, pivot, at);
     if (this.#kit.chosen.marks.length > 0) {
       const from = [pivot[0], pivot[1]] as const;
-      const carried = this.#marks.carry(from, at);
+      const carried = this.#marks.guide(from, at);
       return follow && carried && new Guided(part, carried, follow, from);
     }
     const copies = at.shiftKey && !isHandle(part);
@@ -222,7 +223,9 @@ class Guided implements Drag {
   move(to: Press): void {
     const change = this.#follow(to);
     const [x, y] = this.#from;
-    if (change) this.#carried.move({ ...to, ground: [x + change.by[0], y + change.by[1]] });
+    if (!change) return;
+    const at = [x + change.by[0], y + change.by[1]] as const;
+    this.#carried.move({ ...to, ground: at, surface: at });
   }
 
   end(at: Press): unknown {
@@ -287,8 +290,10 @@ class Pull implements Drag {
     return { ring: this.part, from: this.#from, to: this.#from + this.#change.turn };
   }
 
-  get ghosts(): PlacedThing[] {
-    return ghostsOf(this.#kit, this.#change);
+  get ghosts(): readonly PlacedThing[] {
+    const ghosts = ghostsOf(this.#kit, this.#change);
+    // Before they go anywhere they are where the last drag left them.
+    return ghosts.length > 0 ? ghosts : (this.#kit.mouse.landing?.ghosts ?? ghosts);
   }
 
   get middle(): Point {

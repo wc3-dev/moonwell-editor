@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { connect } from "../bridge/index.ts";
 import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import type { OpenMap, Shell } from "../controls/index.ts";
-import { settings, themeWith } from "../settings/index.ts";
+import { allThemes, legible, settings, themeWith } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { console } from "./index.ts";
 import type { openScreen, Screen, Size } from "./xterm.ts";
@@ -207,7 +207,22 @@ describe("the terminal", () => {
     settings.theme = "dracula";
     flushSync();
     expect(fake.screens[0]?.colors).toMatchObject(colors("dracula"));
-    expect(Object.keys(fake.screens[0]?.colors ?? {})).toHaveLength(20);
+    expect(Object.keys(fake.screens[0]?.colors ?? {})).toHaveLength(21);
+  });
+
+  it("writes the letter under the cursor so that it reads, in every theme", async () => {
+    await open(1);
+    for (const { id, colors } of allThemes()) {
+      settings.theme = id;
+      flushSync();
+      const { cursor = "", cursorAccent = "" } = fake.screens[0]?.colors ?? {};
+      expect(cursor, id).toBe(colors["terminal.cursor"]);
+      expect(legible(cursorAccent, cursor), id).toBe(cursorAccent);
+    }
+    // The terminal's own background, where that reads.
+    settings.theme = "light-plus";
+    flushSync();
+    expect(fake.screens[0]?.colors.cursorAccent).toBe("#ffffff");
   });
 });
 
@@ -316,6 +331,25 @@ describe("the tabs", () => {
     await waitFor(() => expect(cursor()).toBe(1));
   });
 
+  it("show again as they were left, also when an arrow key went to one", async () => {
+    const { toggle, toggleConsole } = await open(2);
+    tabs()[1]?.focus();
+    await fireEvent.keyDown(tabs()[1] as Element, { key: "ArrowLeft" });
+    await waitFor(() => expect(chosen()).toBe(0));
+    toggleConsole();
+    toggleConsole();
+    expect(chosen()).toBe(0);
+    toggle();
+    toggle();
+    expect([shows(), chosen()]).toEqual([true, 0]);
+  });
+
+  it("of what there is only one of each keep their names whole when there are many shells", async () => {
+    await open(2);
+    expect(problems().classList.contains("shrink-0")).toBe(true);
+    for (const tab of tabs()) expect(tab.classList.contains("min-w-0")).toBe(true);
+  });
+
   it("start any shell of the computer from the list beside them", async () => {
     const { sent } = await open();
     await click("Pick a shell for a new terminal");
@@ -401,6 +435,16 @@ describe("the shell of the settings", () => {
     expect(settings.terminalShell).toBe("bash");
   });
 
+  it("that is not on the computer any more shows the one that runs, which can be picked", async () => {
+    const { setting } = show({}, { settings: '{"terminal.shell": "zsh"}' });
+    render(setting.component, setting.props);
+    const box = await screen.findByRole("combobox", { name: "Terminal" });
+    expect(box.textContent?.trim()).toBe("PowerShell 7");
+    await fireEvent.keyDown(box, { key: "Enter" });
+    await fireEvent.pointerUp(await screen.findByRole("option", { name: "PowerShell 7" }));
+    expect(settings.terminalShell).toBe("pwsh");
+  });
+
   it("is not asked for on a computer without any", async () => {
     const { core, setting } = show({ shells: () => answered([]) });
     render(setting.component, setting.props);
@@ -441,6 +485,23 @@ describe("another map", () => {
     toggle();
     toggle();
     expect([shows(), tabs().length]).toEqual([true, 2]);
+  });
+
+  it.each([
+    ["a click", () => fireEvent.click(tabs()[0] as Element)],
+    ["an arrow key", () => fireEvent.keyDown(problems(), { key: "ArrowRight" })],
+  ])("gets none once the user goes to an older one with %s", async (_, go) => {
+    const { console, openMap, sent, toggle } = await open();
+    console.showProblems();
+    flushSync();
+    openMap("C:\\Maps\\Arena");
+    problems().focus();
+    await go();
+    await waitFor(() => expect(chosen()).toBe(0));
+    toggle();
+    toggle();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect([shows(), names().length, sent("start").length]).toEqual([true, 1, 1]);
   });
 
   it("does not open the console when none runs", () => {

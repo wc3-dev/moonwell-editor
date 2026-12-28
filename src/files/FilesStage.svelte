@@ -1,9 +1,9 @@
 <script lang="ts">
 /** The stage of the files' page: the files of the folder open as a table, which takes files and folders dropped on it. */
-import ArrowDown from "@lucide/svelte/icons/arrow-down";
-import ArrowUp from "@lucide/svelte/icons/arrow-up";
+import { onMount } from "svelte";
 import type { ImportedFile } from "../bridge/index.ts";
 import {
+  icons,
   LongList,
   type MenuPlace,
   type OpenMenu,
@@ -39,8 +39,9 @@ const columns: { of: Column; name: string }[] = [
   { of: "locale", name: t("imports.column.locale") },
   { of: "size", name: t("imports.column.size") },
 ];
+// No row is narrower than its columns, so that the headings and the rows are as wide as each other and scroll as far.
 const grid =
-  "grid grid-cols-[minmax(140px,3fr)_minmax(80px,2fr)_72px_104px_40px_minmax(56px,1fr)_64px] items-center gap-x-2 px-2 whitespace-nowrap";
+  "grid min-w-[620px] grid-cols-[minmax(140px,3fr)_minmax(80px,2fr)_72px_104px_40px_minmax(56px,1fr)_64px] items-center gap-x-2 px-2 whitespace-nowrap";
 
 const { chosen, files, rows } = $derived(editor.table);
 const { renaming } = $derived(editor.moving);
@@ -55,10 +56,17 @@ let list: LongList<ImportedFile> | undefined = $state();
 let menu = $state.raw<OpenMenu | null>(null);
 /** Whether files from outside are dragged over it. */
 let over = $state(false);
+let headings: HTMLDivElement | undefined = $state();
+
+onMount(() => editor.table.lookAgain());
 
 // What is chosen comes into view, such as what was just brought in.
 $effect(() => {
   if (editor.table.at >= 0) list?.show(editor.table.at);
+});
+// So does the box of a new name, which is in its row.
+$effect(() => {
+  if (renamed !== null) list?.show(rows.findIndex(({ path }) => path === renamed));
 });
 
 function pick(file: ImportedFile, held?: { ctrlKey: boolean; shiftKey: boolean }): void {
@@ -76,11 +84,10 @@ function openMenu(file: ImportedFile, at: MenuPlace): void {
 function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
   if (event.button === 2 || event.target !== event.currentTarget || chosen.length === 0) return;
   event.preventDefault();
-  const row = event.currentTarget.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-  menu = {
-    items: filesMenu(editor),
-    at: row ? { x: row.left + 28, y: row.bottom } : { x: event.clientX, y: event.clientY },
-  };
+  const { at, isChosen } = editor.table;
+  const last = rows[at];
+  const row = last && isChosen(last) ? at : rows.findIndex(isChosen);
+  if (list) menu = { items: filesMenu(editor), at: list.menuPlaceOf(row) };
 }
 
 function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
@@ -108,6 +115,8 @@ function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void 
 }
 
 function drag(event: DragEvent, file: ImportedFile): void {
+  // The press of the mouse gave the focus to the row, and no click follows.
+  list?.focus();
   if (!editor.table.isChosen(file)) editor.table.pick(file);
   carry(event, editor.table.chosen);
 }
@@ -132,6 +141,8 @@ function drop(event: DragEvent): void {
 }
 </script>
 
+<svelte:window onfocus={editor.table.lookAgain} />
+
 <section
   class="relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-ui bg-panel"
   aria-label={t("imports.table")}
@@ -139,7 +150,12 @@ function drop(event: DragEvent): void {
   ondragleave={dragLeave}
   ondrop={drop}
 >
-  <div class="overflow-hidden border-b border-line [scrollbar-gutter:stable]">
+  <!-- The two scroll sideways together: the focus can bring a heading into view too. -->
+  <div
+    class="overflow-hidden border-b border-line [scrollbar-gutter:stable]"
+    bind:this={headings}
+    onscroll={() => headings && list?.scrollSideways(headings.scrollLeft)}
+  >
     <div class="{grid} h-6" role="group" aria-label={t("imports.sort")}>
       {#each columns as { of, name } (of)}
         {@const on = editor.table.order.by === of}
@@ -155,7 +171,7 @@ function drop(event: DragEvent): void {
           <span class="truncate">{name}</span>
           {#if on}
             <span class="shrink-0 text-faint">
-              {#if editor.table.order.down}<ArrowDown size={11} />{:else}<ArrowUp size={11} />{/if}
+              {#if editor.table.order.down}<icons.arrowDown size={11} />{:else}<icons.arrowUp size={11} />{/if}
             </span>
           {/if}
         </button>
@@ -181,6 +197,9 @@ function drop(event: DragEvent): void {
     keyOf={({ path }) => path}
     {rowHeight}
     class="min-h-0 flex-1 [scrollbar-gutter:stable]"
+    onsideways={(left) => {
+      if (headings) headings.scrollLeft = left;
+    }}
     bind:this={list}
     {onkeydown}
     oncontextmenu={menuByKey}

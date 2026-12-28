@@ -1,8 +1,7 @@
 <script lang="ts">
 /** A section of values under a heading, which opens and closes. */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { Snippet } from "svelte";
+import { icons } from "../controls/index.ts";
 import type { Folding } from "./folding.svelte.ts";
 
 type Props = {
@@ -46,7 +45,7 @@ const open = $derived(folding.isOpen(key));
         data-changed={(changed && !open) || undefined}
         onclick={() => folding.set(key, !open)}
       >
-        {#if open}<ChevronDown size={12} class="shrink-0" />{:else}<ChevronRight size={12} class="shrink-0" />{/if}
+        {#if open}<icons.chevronDown size={12} class="shrink-0" />{:else}<icons.chevronRight size={12} class="shrink-0" />{/if}
         <span class="truncate">{title}</span>
         {#if note}
           <!-- At the right end, as the tree has its counts (mdlsvensson, 2026-10-29). -->

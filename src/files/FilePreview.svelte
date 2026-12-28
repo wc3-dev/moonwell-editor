@@ -1,6 +1,6 @@
 <script lang="ts">
 /** A file as it is: the picture, the turning model, the sound to play, or the start of the text. */
-import { address, type ImportedFile, readings } from "../bridge/index.ts";
+import { address, type ImportedFile, readingsOf } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
 import { ModelPreview } from "../modelPreview/index.ts";
 import { pictureAddress } from "./pictures.ts";
@@ -14,7 +14,9 @@ const texts = ["text", "aiScript", "preload"];
 // Each a value of its own, so that nothing is loaded anew while another file is edited.
 const path = $derived(file.path);
 const kind = $derived(file.kind);
-const source = $derived(`${address("assets", "file", { path, exact: true })}&read=${readings()}`);
+const source = $derived(
+  `${address("assets", "file", { path, exact: true })}&read=${readingsOf(file.name)}`,
+);
 const picture = $derived(kind === "picture" ? pictureAddress(path) : "");
 
 let pixels = $state("");

@@ -4,14 +4,15 @@
  * the window's buttons. The window treats a drag region as its caption: dragging and snapping it, a double click to maximize, its
  * menu on a right click. In a browser there is no window, and no buttons for it.
  */
-import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-import ArrowRight from "@lucide/svelte/icons/arrow-right";
-import Copy from "@lucide/svelte/icons/copy";
-import Minus from "@lucide/svelte/icons/minus";
-import Play from "@lucide/svelte/icons/play";
-import Square from "@lucide/svelte/icons/square";
-import X from "@lucide/svelte/icons/x";
-import { IconButton, Menu, type MenuName, menuNames, nameWithKey, t } from "../controls/index.ts";
+import {
+  IconButton,
+  icons,
+  Menu,
+  type MenuName,
+  menuNames,
+  nameWithKey,
+  t,
+} from "../controls/index.ts";
 import type { Step } from "./history.svelte.ts";
 import { titleOf } from "./names.ts";
 import type { EditorShell } from "./shell.svelte.ts";
@@ -43,9 +44,22 @@ const titles: Record<MenuName, HTMLElement | undefined> = $state({
 });
 /** The menu that is open. */
 let open = $state.raw<MenuName | null>(null);
+/** The menu that opened under the mouse, in the place of another. The click that follows is for it to be open. */
+let hovered: MenuName | null = null;
 $effect(() => {
   if (open === "file") void shell.recent.load();
 });
+
+function clickMenu(name: MenuName): void {
+  open = open === name && hovered !== name ? null : name;
+  hovered = null;
+}
+
+function enterMenu(name: MenuName): void {
+  if (open === null || open === name) return;
+  open = name;
+  hovered = name;
+}
 
 /** The menu beside the open one, round the ends. */
 function goBeside(by: 1 | -1): void {
@@ -83,7 +97,7 @@ const button =
 </script>
 
 {#snippet arrow(way: Way)}
-  {@const Icon = way === "back" ? ArrowLeft : ArrowRight}
+  {@const Icon = way === "back" ? icons.arrowLeft : icons.arrowRight}
   <button
     type="button"
     class="{button} w-7"
@@ -96,7 +110,7 @@ const button =
     onclick={() => release(way)}
     oncontextmenu={(event) => (listing = { way, arrow: event.currentTarget })}
   >
-    <Icon size={14} strokeWidth={1.75} />
+    <Icon size={14} />
   </button>
 {/snippet}
 
@@ -115,8 +129,8 @@ const button =
           aria-haspopup="menu"
           aria-expanded={open === name}
           bind:this={titles[name]}
-          onclick={() => (open = open === name ? null : name)}
-          onpointerenter={() => open && (open = name)}
+          onclick={() => clickMenu(name)}
+          onpointerenter={() => enterMenu(name)}
         >
           {names[name]}
         </button>
@@ -164,7 +178,7 @@ const button =
           <IconButton
             name={shell.command("stopGame").name}
             title={shell.nameWithKey("stopGame")}
-            icon={Square}
+            icon={icons.square}
             size={12}
             class="rounded-ui p-1.5"
             onclick={() => shell.command("stopGame").run()}
@@ -178,47 +192,55 @@ const button =
           disabled={!play.ready?.()}
           onclick={() => play.run()}
         >
-          <Play size={14} />
+          <icons.play size={14} />
           <span class="max-[1040px]:hidden">{play.name}</span>
         </button>
       </div>
     {/if}
     {#if window}
       {@const maximizing = window.maximized ? t("topBar.restore") : t("topBar.maximize")}
-      <button
-        type="button"
-        class="{button} w-[42px] shrink-0"
-        tabindex="-1"
-        title={t("topBar.minimize")}
-        aria-label={t("topBar.minimize")}
-        onclick={shell.frame.minimize}
+      <!-- Over the veil of a dialog. A press on them leaves the focus where it is. -->
+      <div
+        class="pointer-events-auto relative z-45 flex shrink-0 self-stretch"
+        role="presentation"
+        data-window-buttons
+        onmousedown={(event) => event.preventDefault()}
       >
-        <Minus size={14} strokeWidth={1.5} />
-      </button>
-      <button
-        type="button"
-        class="{button} w-[42px] shrink-0"
-        tabindex="-1"
-        title={maximizing}
-        aria-label={maximizing}
-        onclick={shell.frame.maximize}
-      >
-        {#if window.maximized}
-          <Copy size={11} strokeWidth={1.5} class="-scale-x-100" />
-        {:else}
-          <Square size={11} strokeWidth={1.5} />
-        {/if}
-      </button>
-      <button
-        type="button"
-        class="{button} w-[42px] shrink-0"
-        tabindex="-1"
-        title={t("topBar.close")}
-        aria-label={t("topBar.close")}
-        onclick={shell.frame.close}
-      >
-        <X size={15} strokeWidth={1.5} />
-      </button>
+        <button
+          type="button"
+          class="{button} w-[42px] shrink-0"
+          tabindex="-1"
+          title={t("topBar.minimize")}
+          aria-label={t("topBar.minimize")}
+          onclick={shell.frame.minimize}
+        >
+          <icons.windowMinimize size={14} />
+        </button>
+        <button
+          type="button"
+          class="{button} w-[42px] shrink-0"
+          tabindex="-1"
+          title={maximizing}
+          aria-label={maximizing}
+          onclick={shell.frame.maximize}
+        >
+          {#if window.maximized}
+            <icons.windowRestore size={11} />
+          {:else}
+            <icons.windowMaximize size={11} />
+          {/if}
+        </button>
+        <button
+          type="button"
+          class="{button} w-[42px] shrink-0"
+          tabindex="-1"
+          title={t("topBar.close")}
+          aria-label={t("topBar.close")}
+          onclick={shell.frame.close}
+        >
+          <icons.windowClose size={15} />
+        </button>
+      </div>
     {/if}
   </div>
   <!-- The window's top edge, which resizes it, over the buttons too: it is last, so their regions do not cut it. -->

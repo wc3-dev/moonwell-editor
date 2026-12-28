@@ -10,13 +10,7 @@ import { bindTexture, type UniformsIn } from "./uniforms.ts";
 export const depthUniforms = ["behindDepth", "behindBack"] as const;
 
 /** The uniforms `behindGlsl` reads. */
-export const behindUniforms = [
-  ...depthUniforms,
-  "behindColor",
-  "lookRight",
-  "lookUp",
-  "lookAlong",
-] as const;
+export const behindUniforms = [...depthUniforms, "behindColor", "lookAlong"] as const;
 
 /** The texture units the picture and its depth are bound to, in every program that reads them. */
 const units = { color: 4, depth: 5 };
@@ -46,15 +40,16 @@ const steepest = 24;
  * `vec3 behindAt(vec2 at)`: the picture's linear colour at a point of the canvas, 0 to 1 from its bottom left;
  * `float past(vec2 at, vec3 world)`: how much farther along the camera's look than `world` what lies there is;
  * `vec4 mirroredAt(vec3 from, vec3 way, mat4 viewProjection)`: the picture's linear colour where a ray from a point first
- * meets something in it, and how much it counts, none where it meets nothing. The ray is as long as the game's, meets
- * what it passes by no more than the game's 2 units behind, and counts less the farther it goes across the picture and
- * near its edges, as in the game (read in its shader in 3.0.1); it goes in coarse steps, halved where it meets something.
+ * meets something in it, and how much it counts, none where it meets nothing. The ray goes as far across the picture as
+ * the game's, half of it, meets what it passes by no more than the game's 2 units behind, and at its vanishing point
+ * whatever is seen there, be it the empty beyond the map; it counts less the farther it goes and near the picture's edges,
+ * and not at all where 500 units of it are less than a 64th of the picture, as in the game (read in its shader in 3.0.1).
+ * It goes in coarse steps, halved where it meets something. `gameWide(mat4)`: how much of the game's canvas, at 16:9, one
+ * of this one shows as large as this one.
  */
 export const behindGlsl = `
 ${depthGlsl}
 uniform sampler2D behindColor;
-uniform vec3 lookRight;
-uniform vec3 lookUp;
 uniform vec3 lookAlong;
 vec3 behindAt(vec2 at) {
   vec3 rgb = texelFetch(behindColor, clamp(ivec2(at * vec2(textureSize(behindColor, 0))),
@@ -77,6 +72,15 @@ float hiddenBy(vec2 at, float nearness) {
   float depth = texelFetch(behindDepth, clamp(ivec2(at * vec2(size)), ivec2(0), size - 1), 0).r;
   return 1.0 / nearness - 1.0 / (behindBack[2][3] * (depth * 2.0 - 1.0) + behindBack[3][3]);
 }
+vec2 gameWide(mat4 viewProjection) {
+  mat4 rows = transpose(viewProjection);
+  return vec2(1.389, 2.469) / vec2(length(rows[0].xyz), length(rows[1].xyz));
+}
+vec4 mirroredFrom(vec2 start, vec2 at, vec2 wide) {
+  vec2 rim = min(at, 1.0 - at);
+  return vec4(behindAt(at), min(1.0 - smoothstep(0.0, 0.6, length((at - start) * wide)),
+    smoothstep(0.0, 0.08, min(rim.x, rim.y))));
+}
 vec4 mirroredAt(vec3 from, vec3 way, mat4 viewProjection) {
   vec4 a = viewProjection * vec4(from, 1.0);
   vec4 b = viewProjection * vec4(from + way * 500.0, 1.0);
@@ -85,18 +89,22 @@ vec4 mirroredAt(vec3 from, vec3 way, mat4 viewProjection) {
   // On the picture, one over the distance goes evenly.
   vec3 start = vec3(a.xy / a.w * 0.5 + 0.5, 1.0 / a.w);
   vec3 go = vec3(b.xy / b.w * 0.5 + 0.5, 1.0 / b.w) - start;
-  vec2 across = abs(go.xy) * vec2(textureSize(behindDepth, 0));
-  float pixels = max(across.x, across.y);
-  if (pixels < 1.0) return vec4(0.0);
-  float steps = min(ceil(pixels), 64.0);
+  vec2 wide = gameWide(viewProjection);
+  vec2 across = abs(go.xy) * wide;
+  if (max(across.x, across.y) * 64.0 < 1.0) return vec4(0.0);
+  float vanishes = go.z < 0.0 ? start.z / -go.z : 1e9;
+  float furthest = 0.5 / (across.x + across.y);
+  float end = min(vanishes, furthest);
+  vec2 pixels = abs(go.xy) * end * vec2(textureSize(behindDepth, 0));
+  float steps = clamp(ceil(max(pixels.x, pixels.y)), 1.0, 96.0);
   bool before = true;
   for (float i = 1.0; i <= steps; i++) {
-    float to = i / steps;
+    float to = end * i / steps;
     vec3 p = start + go * to;
-    if (any(lessThan(p.xy, vec2(0.0))) || any(greaterThan(p.xy, vec2(1.0)))) break;
+    if (any(lessThan(p.xy, vec2(0.0))) || any(greaterThan(p.xy, vec2(1.0)))) return vec4(0.0);
     bool passed = hiddenBy(p.xy, p.z) > 0.0;
     if (passed && before) {
-      float since = (i - 1.0) / steps;
+      float since = end * (i - 1.0) / steps;
       for (int k = 0; k < 5; k++) {
         float mid = (since + to) * 0.5;
         vec3 q = start + go * mid;
@@ -107,31 +115,21 @@ vec4 mirroredAt(vec3 from, vec3 way, mat4 viewProjection) {
       vec3 q = start + go * since;
       // A steep wall comes many units nearer from one pixel to the next; past an edge the ray goes on behind it.
       float behind = hiddenBy(p.xy, p.z);
-      if (behind <= 2.0 || behind - hiddenBy(q.xy, q.z) < ${steepest}.0) {
-        vec2 rim = min(p.xy, 1.0 - p.xy);
-        return vec4(behindAt(p.xy), min(1.0 - smoothstep(0.0, 0.6, length(p.xy - start.xy)),
-          smoothstep(0.0, 0.08, min(rim.x, rim.y))));
-      }
+      if (behind <= 2.0 || behind - hiddenBy(q.xy, q.z) < ${steepest}.0) return mirroredFrom(start.xy, p.xy, wide);
     }
     before = !passed;
   }
-  return vec4(0.0);
+  return vanishes <= furthest ? mirroredFrom(start.xy, start.xy + go.xy * vanishes, wide) : vec4(0.0);
 }`;
 
-/** The rows of a view-projection matrix that point right, up and along the camera's look, as unit vectors. */
-export function looks(viewProjection: mat4): { right: number[]; up: number[]; along: number[] } {
+/** The way a view-projection matrix's camera looks, as a unit vector. */
+function lookOf(viewProjection: mat4): number[] {
   const row = (at: number) => [0, 4, 8].map((column) => viewProjection[column + at] ?? 0);
-  const unit = (v: number[]) => {
-    const length = Math.hypot(...v) || 1;
-    return v.map((part) => part / length);
-  };
   // Without perspective the last row is empty, and the depth's points along.
   const last = row(3);
-  return {
-    right: unit(row(0)),
-    up: unit(row(1)),
-    along: unit(Math.hypot(...last) < 1e-6 ? row(2) : last),
-  };
+  const along = Math.hypot(...last) < 1e-6 ? row(2) : last;
+  const length = Math.hypot(...along) || 1;
+  return along.map((part) => part / length);
 }
 
 /** Sets `depthGlsl`'s uniforms on the program in use, for what this view-projection matrix drew into `target`. */
@@ -147,6 +145,16 @@ export function setDepth(
   gl.uniformMatrix4fv(uniforms.behindBack, false, back);
 }
 
+/** Has the program in use read the copy of the colours drawn into `target` as `behindColor`. */
+export function setDrawn(
+  gl: WebGL2RenderingContext,
+  uniforms: UniformsIn<readonly ["behindColor"]>,
+  target: Pick<Target, "color">,
+): void {
+  gl.uniform1i(uniforms.behindColor, units.color);
+  bindTexture(gl, units.color, target.color);
+}
+
 /** Sets `behindGlsl`'s uniforms on the program in use. */
 export function setBehind(
   gl: WebGL2RenderingContext,
@@ -155,10 +163,6 @@ export function setBehind(
   viewProjection: mat4,
 ): void {
   setDepth(gl, uniforms, target, viewProjection);
-  gl.uniform1i(uniforms.behindColor, units.color);
-  bindTexture(gl, units.color, target.color);
-  const { right, up, along } = looks(viewProjection);
-  gl.uniform3fv(uniforms.lookRight, right);
-  gl.uniform3fv(uniforms.lookUp, up);
-  gl.uniform3fv(uniforms.lookAlong, along);
+  setDrawn(gl, uniforms, target);
+  gl.uniform3fv(uniforms.lookAlong, lookOf(viewProjection));
 }

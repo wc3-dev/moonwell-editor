@@ -8,7 +8,17 @@ import {
   soundRules,
   type TriggerUses,
 } from "../bridge/index.ts";
-import { clicked, type Held, type Shell, sayWhy, sendTyped, t, tried } from "../controls/index.ts";
+import {
+  clicked,
+  type Held,
+  isTyping,
+  type Shell,
+  sayWhy,
+  sendTyped,
+  t,
+  tried,
+} from "../controls/index.ts";
+import { settings } from "../settings/index.ts";
 import { Folding } from "../values/index.ts";
 import { plainOf } from "./files.ts";
 import { Here } from "./here.svelte.ts";
@@ -65,8 +75,8 @@ export class SoundEditor {
 
   /** The files chosen: those of the stage, or the ones that the sounds chosen play. */
   readonly paths: string[] = $derived.by(() => {
-    const { paths } = this.here;
-    return paths.length > 0 ? paths : [...new Set(this.sounds.map(({ path }) => path))];
+    const { chosen } = this.files;
+    return chosen.length > 0 ? chosen : [...new Set(this.sounds.map(({ path }) => path))];
   });
 
   /** What of the game's and the map's files the map's sounds play, by `plainOf` their paths. */
@@ -91,7 +101,10 @@ export class SoundEditor {
     $effect.root(() => {
       $effect(() => {
         void this.#info;
-        untrack(() => this.here.forgetNumbers());
+        untrack(() => {
+          this.here.forgetNumbers();
+          this.playing.stopSound();
+        });
       });
     });
   }
@@ -124,9 +137,25 @@ export class SoundEditor {
     const { here } = this;
     const list = this.found.map((sound) => sound.number);
     const last = typeof here.last === "number" ? here.last : null;
-    this.#choose(clicked(list, here.numbers, last, number, held));
-    if (!held?.shiftKey) here.last = number;
+    const chosen = this.sounds.map((sound) => sound.number);
+    this.#choose(clicked(list, chosen, last, number, held));
+    if (!held?.shiftKey || last === null || !list.includes(last)) here.last = number;
     if (here.numbers.length === 1) this.#visit(here.numbers[0] ?? number);
+  };
+
+  /** Goes to one of the map's sounds, for another page. */
+  readonly open = async (number: number): Promise<void> => {
+    const { here } = this;
+    const { map } = this.#shell;
+    const { moment } = here;
+    await this.#list.caughtUp({});
+    if (map?.info !== this.#shell.map?.info || moment !== here.moment) return;
+    const sound = this.all?.find((each) => each.number === number);
+    if (!sound) return;
+    if (!this.found.includes(sound)) here.filter = "";
+    this.#choose([number]);
+    here.last = number;
+    this.#visit(number);
   };
 
   #choose(numbers: number[]): void {
@@ -141,17 +170,20 @@ export class SoundEditor {
 
   /** A sound is a place to go back to. */
   #visit(number: number): void {
+    // The user may have gone to another page, whose place this is not.
+    if (!this.#shell.shows("showSounds")) return;
     const map = this.#shell.map?.info;
-    let name = "";
+    const now = () => this.all?.find((sound) => sound.number === number);
+    let name = now()?.name ?? "";
     this.#shell.visit({
       key: `sounds:${number}`,
       name: () => {
-        name = this.all?.find((sound) => sound.number === number)?.name ?? name;
+        name = now()?.name ?? name;
         return name;
       },
       note: "",
       // Read again, or saved as another one, the map has other numbers.
-      there: () => this.#shell.map?.info === map,
+      there: () => this.#shell.map?.info === map && (this.all === null || now() !== undefined),
       show: () => {
         this.#choose([number]);
         this.here.last = number;
@@ -180,16 +212,17 @@ export class SoundEditor {
     });
   }
 
-  /** Makes a sound or music of each file chosen, and chooses the new ones. */
+  /** Makes a sound or music of each file chosen, and chooses the new ones, unless the user has gone on meanwhile. */
   readonly use = async (music: boolean): Promise<void> => {
     const { here, paths } = this;
     const { map } = this.#shell;
     if (paths.length === 0 || !this.editable) return;
+    const { moment } = here;
     const adding = messages.add({ paths, music });
     if (!(await this.#edit(adding))) return;
     const numbers = await adding;
     // Another map may have been opened meanwhile, whose sounds have the same numbers, or this one read again.
-    if (map?.info !== this.#shell.map?.info) return;
+    if (map?.info !== this.#shell.map?.info || moment !== here.moment || isTyping()) return;
     here.filter = "";
     this.#choose(numbers);
     here.last = numbers.at(-1) ?? null;
@@ -211,8 +244,9 @@ export class SoundEditor {
   /** Imports sounds that the user chooses, and chooses them on the stage, to make sounds or music of. */
   readonly import = async (): Promise<void> => {
     const { here } = this;
+    const { moment } = here;
     const added = (await this.#shell.importer?.bring(soundRules.extensions)) ?? [];
-    await this.files.choose(added, here);
+    await this.files.choose(added, here, moment);
   };
 
   /**
@@ -232,7 +266,8 @@ export class SoundEditor {
 
   /** Sets values of the sounds chosen, as one edit. */
   readonly set = async (values: NewValues): Promise<void> => {
-    await this.#edit(messages.set({ numbers: this.here.numbers, ...values }));
+    const numbers = this.sounds.map(({ number }) => number);
+    if (numbers.length > 0) await this.#edit(messages.set({ numbers, ...values }));
   };
 
   /** Gives the sounds chosen the game's own values. */
@@ -266,11 +301,12 @@ export class SoundEditor {
   readonly rename = (number: number, name: string): Promise<boolean> =>
     this.#edit(messages.rename({ number, name: name.trim() }));
 
-  /** Deletes the sounds chosen, and asks first when triggers use them. */
+  /** Deletes the sounds chosen, and asks first when triggers use them, unless the settings have it ask nothing. */
   readonly askDelete = async (): Promise<void> => {
     const { here, sounds } = this;
     const { map } = this.#shell;
     if (sounds.length === 0 || !this.editable) return;
+    if (!settings.confirm) return this.delete(sounds);
     try {
       const uses = await this.#shell.usedBy?.find(sounds.map(({ scriptName }) => scriptName));
       // The numbers are of other sounds in another map, or in this one once it is read again.

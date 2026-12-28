@@ -72,7 +72,7 @@ export class LayerTextures {
 
   /** The frames of the water from one to before another, one after the other. */
   async ofWater(water: WaterLayer, from: number, to?: number): Promise<void> {
-    const paths = water.framePaths(this.pbr).slice(from, to);
+    const paths = water.framePaths.slice(from, to);
     for (const [index, path] of paths.entries()) {
       const make: Make = (bytes, texture) => makeTexture(this.gl, bytes, tiles, this.pbr, texture);
       await this.give((frame) => water.setFrame(from + index, frame), path, make);
@@ -88,7 +88,7 @@ export class LayerTextures {
 
   async ofCircles(circles: CircleLayer): Promise<void> {
     for (const [index, path] of circles.files.entries()) {
-      const make: Make = (bytes) => makeTexture(this.gl, bytes);
+      const make: Make = (bytes, texture) => makeTexture(this.gl, bytes, undefined, false, texture);
       await this.give((picture) => circles.take(index, picture), path, make);
     }
   }

@@ -1,8 +1,7 @@
 <script lang="ts">
 /** The inspector of the files' page: where the files chosen are and for whom, and of one what it looks like and what names it. */
-import Trash from "@lucide/svelte/icons/trash-2";
 import { type ImportedFile, importRules } from "../bridge/index.ts";
-import { IconButton, nameWithKey, type Shell, t, tCount } from "../controls/index.ts";
+import { IconButton, icons, nameWithKey, type Shell, t, tCount } from "../controls/index.ts";
 import {
   Inspector,
   InspectorHead,
@@ -14,16 +13,7 @@ import {
 } from "../values/index.ts";
 import type { FilesEditor } from "./editor.svelte.ts";
 import FilePreview from "./FilePreview.svelte";
-import {
-  fileOf,
-  folderOf,
-  inFolder,
-  kindNames,
-  languageName,
-  modes,
-  sizeOf,
-  sizeText,
-} from "./table.ts";
+import { fileOf, folderOf, kindNames, languageName, modes, sizeOf, sizeText } from "./table.ts";
 import UseList from "./UseList.svelte";
 
 let { editor, shell }: { editor: FilesEditor; shell: Pick<Shell, "keyOf"> } = $props();
@@ -65,7 +55,7 @@ let width = $state(0);
           <IconButton
             name={t("imports.remove")}
             title={nameWithKey(shell, t("imports.remove"), "deleteObject")}
-            icon={Trash}
+            icon={icons.trash}
             onclick={editor.askRemove}
           />
         {/if}
@@ -76,41 +66,44 @@ let width = $state(0);
     <div class="mx-2" bind:clientWidth={width}></div>
     {#if !editor.table.problem}
       <ValueSection title={t("imports.place")} {folding}>
-        {#if one}
+        <!-- What is typed for a file and refused does not stay for the next one. -->
+        {#key editor.table.choices}
+          {#if one}
+            <TextValue
+              label={t("imports.column.name")}
+              value={fileOf(one.name)}
+              onset={(name) => editor.moving.setName(one, name)}
+            />
+          {/if}
           <TextValue
-            label={t("imports.column.name")}
-            value={fileOf(one.name)}
-            onset={(name) => editor.moving.setName(one, inFolder(folderOf(one.name), name))}
+            label={t("imports.column.folder")}
+            value={folder ?? ""}
+            placeholder={folder === undefined ? t("imports.differ") : undefined}
+            onset={(folder) => editor.moving.setPlace(chosen, { folder })}
           />
-        {/if}
-        <TextValue
-          label={t("imports.column.folder")}
-          value={folder ?? ""}
-          placeholder={folder === undefined ? t("imports.differ") : undefined}
-          onset={(folder) => editor.moving.setPlace(chosen, { folder })}
-        />
-        <SelectValue
-          label={t("imports.column.mode")}
-          options={modes}
-          value={mode ?? null}
-          missing={t("imports.differ")}
-          onpick={(mode) => editor.moving.setPlace(chosen, { mode })}
-        />
-        <SelectValue
-          label={t("imports.column.locale")}
-          options={locales}
-          value={locale ?? null}
-          missing={t("imports.differ")}
-          onpick={(locale) => editor.moving.setPlace(chosen, { locale })}
-        />
-        <SwitchValue
-          label={t("imports.column.teen")}
-          hint={t("imports.teenOnly")}
-          on={teen ?? null}
-          mixed={t("imports.differ")}
-          onset={(teen) => editor.moving.setPlace(chosen, { teen })}
-        />
-        {#if one}<ShownValue label={t("imports.column.kind")} value={kindNames[one.kind]} />{/if}
+          <SelectValue
+            label={t("imports.column.mode")}
+            options={modes}
+            value={mode ?? null}
+            missing={t("imports.differ")}
+            onpick={(mode) => editor.moving.setPlace(chosen, { mode })}
+          />
+          <SelectValue
+            label={t("imports.column.locale")}
+            options={locales}
+            value={locale ?? null}
+            missing={t("imports.differ")}
+            onpick={(locale) => editor.moving.setPlace(chosen, { locale })}
+          />
+          <SwitchValue
+            label={t("imports.column.teen")}
+            hint={t("imports.teenOnly")}
+            on={teen ?? null}
+            mixed={t("imports.differ")}
+            onset={(teen) => editor.moving.setPlace(chosen, { teen })}
+          />
+          {#if one}<ShownValue label={t("imports.column.kind")} value={kindNames[one.kind]} />{/if}
+        {/key}
       </ValueSection>
     {/if}
 

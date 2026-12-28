@@ -1,9 +1,7 @@
 <script lang="ts">
 /** What units have besides their type: a hero's level and attributes, items, and abilities. */
-import Plus from "@lucide/svelte/icons/plus";
-import X from "@lucide/svelte/icons/x";
 import { type ThingProperties, thingRules } from "../../bridge/index.ts";
-import { IconButton, type Shell, TextButton, t } from "../../controls/index.ts";
+import { IconButton, icons, type Shell, TextButton, t } from "../../controls/index.ts";
 import type { ObjectLists } from "../../lists/index.ts";
 import {
   type Folding,
@@ -80,7 +78,7 @@ const attributes = [
       onpick={(id) => (id ? values.setAbility(at, { id }) : takeOut())}
     >
       {#if id === ""}
-        <IconButton name={t("terrain.takeOut")} icon={X} size={13} onclick={takeOut} />
+        <IconButton name={t("terrain.takeOut")} icon={icons.x} size={13} onclick={takeOut} />
       {/if}
     </ObjectValue>
     <NumberValue
@@ -105,7 +103,7 @@ const attributes = [
       onclick={() =>
         values.setAbilities([...now.abilities, { id: "", autocast: false, level: 1 }])}
     >
-      <Plus size={12} />{t("terrain.prop.addAbility")}
+      <icons.plus size={12} />{t("terrain.prop.addAbility")}
     </TextButton>
   </div>
 </ValueSection>

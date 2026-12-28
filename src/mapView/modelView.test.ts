@@ -191,8 +191,8 @@ describe("a model's view", () => {
     expect(turned.view.pitch - before.pitch).toBeCloseTo(0.2);
     expect(view.state.turning).toBe(false);
 
-    wheel(1);
-    wheel(1, true);
+    wheel(100);
+    wheel(100, true);
     const far = await picture();
     expect(far.view.distance).toBeCloseTo(before.distance * 1.12);
     expect(far.view.z).toBeLessThan(50);
@@ -204,9 +204,32 @@ describe("a model's view", () => {
     expect([view.state.lifted, view.state.turning]).toEqual([false, true]);
   });
 
+  it("zooms by as much as a wheel with fine steps turns, or two fingers on a touchpad", async () => {
+    await view.show(shown);
+    const before = (await picture()).view.distance;
+    for (let part = 0; part < 12; part++) wheel(3);
+    expect((await picture()).view.distance / before).toBeCloseTo(1.12 ** 0.36);
+  });
+
+  it("zooms as two fingers spread, which a touchpad tells as Ctrl with the wheel", async () => {
+    detach();
+    const pad = { read: readFile, changed: () => {}, touchpad: () => true };
+    view = new ModelView(pad);
+    detach = view.attach(document.createElement("div"));
+    await view.show(shown);
+    const before = (await picture()).view;
+    for (let part = 0; part < 10; part++) wheel(-5, true);
+    const spread = (await picture()).view;
+    expect(spread.distance / before.distance).toBeCloseTo(Math.exp(-0.5));
+    expect([spread.z, view.state.lifted]).toEqual([before.z, false]);
+    // Two that slide zoom too, by parts of a notch.
+    wheel(50);
+    expect((await picture()).view.distance / spread.distance).toBeCloseTo(1.12 ** 0.5);
+  });
+
   it("starts anew with another model", async () => {
     await view.show(shown);
-    wheel(1, true);
+    wheel(100, true);
     await view.show({ ...shown, path: "Knight.mdl", mode: "sd" });
     expect(drawers.map(({ mode, gone }) => [mode, gone])).toEqual([
       ["de", true],

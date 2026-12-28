@@ -78,6 +78,16 @@ describe("mapModel", () => {
     expect(mapModel(alpha(0.6)).geosets[0]?.solid).toBe(false);
   });
 
+  it("does not count as solid what fades, but what only comes and goes", () => {
+    const fades = track([0, [1]], [1000, [0]]);
+    expect(mapModel(alpha(fades)).geosets[0]?.solid).toBe(false);
+    expect(mapModel(layered({ FilterMode: 0, TextureID: 0, Alpha: fades })).geosets[0]?.solid).toBe(
+      false,
+    );
+    const comes = { ...track([0, [1]], [300, [0]], [600, [1]]), LineType: 0 };
+    expect(mapModel(alpha(comes)).geosets[0]?.solid).toBe(true);
+  });
+
   it("reads a plain colour red first, and one with keys blue first", () => {
     expect(lookOf(mapModel(alpha(1, [1, 0.5, 0], 2)))).toEqual([1, 0.5, 0, 1]);
     const red = track([0, [0, 0.5, 1]], [1000, [0, 0.5, 1]]);
@@ -101,6 +111,24 @@ describe("mapModel", () => {
       parsed({ Geosets: [triangle, { ...triangle, LevelOfDetail: 1 }] }),
     );
     expect(geosets).toHaveLength(1);
+  });
+
+  it("draws a geoset that is for no level of detail", () => {
+    const drawn = (LevelOfDetail: number) =>
+      mapModel(parsed({ Geosets: [{ ...triangle, LevelOfDetail }] })).geosets.length;
+    expect([drawn(0), drawn(-1)]).toEqual([1, 1]);
+    const levels = (...all: number[]) =>
+      mapModel(parsed({ Geosets: all.map((LevelOfDetail) => ({ ...triangle, LevelOfDetail })) }))
+        .geosets.length;
+    expect(levels(-1, 0, 1)).toBe(2);
+    // One of coarser levels alone has the finest of those.
+    expect(levels(3, 1, 2, 1)).toBe(2);
+  });
+
+  it("draws a geoset that has fewer normals than vertices", () => {
+    const Normals = new Float32Array([0, 1, 0]);
+    const { geosets } = mapModel(parsed({ Geosets: [{ ...triangle, Normals }] }));
+    expect(Array.from(geosets[0]?.normals ?? [])).toEqual([0, 1, 0, 0, 0, 1, 0, 0, 1]);
   });
 
   it("gives a geoset its colour and its alpha", () => {
@@ -146,6 +174,23 @@ describe("mapModel", () => {
     expect(pageAt(layer, model.loop, 200).name).toBe("A00.blp");
     expect(pageAt(layer, model.loop, 1700).name).toBe("A01.blp");
     expect(mapModel(parsed()).geosets[0]?.layers[0]?.pages).toBeNull();
+  });
+
+  it("shows a texture of its keys until the next, whatever kind of keys they are", () => {
+    const TextureID = track([0, [0]], [250, [1]], [500, [2]], [750, [3]]);
+    const Textures = ["A00.blp", "A01.blp", "A02.blp", "A03.blp"].map((Image) => ({ Image }));
+    const model = mapModel({ ...layered({ FilterMode: 0, TextureID }), Textures });
+    const layer = model.geosets[0]?.layers[0];
+    if (!layer) throw new Error("no layer");
+    const shown = [0, 200, 300, 500, 600, 990].map((time) => pageAt(layer, model.loop, time).name);
+    expect(shown).toEqual(["A00.blp", "A00.blp", "A01.blp", "A02.blp", "A02.blp", "A03.blp"]);
+  });
+
+  it("takes six layers for one of Reforged's only where the material names its shader", () => {
+    const Layers = Array.from({ length: 6 }, () => ({ FilterMode: 0, TextureID: 0 }));
+    const read = (more: object) =>
+      mapModel(parsed({ Materials: [{ Layers, ...more }] })).geosets[0]?.layers.length;
+    expect([read({}), read({ Shader: "Shader_HD_DefaultUnit" })]).toEqual([6, 1]);
   });
 
   it("stores a model that keeps still as it stands, so the card need not move it", () => {
@@ -312,6 +357,48 @@ describe("a loop longer than four seconds", () => {
   });
 });
 
+describe("a part that turns fast", () => {
+  const turned = (degrees: number): [number, number[]] => {
+    const half = (degrees * Math.PI) / 360;
+    return [(degrees * 1000) / 360, [0, 0, Math.sin(half), Math.cos(half)]];
+  };
+  const Rotation = { ...track(...[0, 90, 180, 270, 360].map(turned)), GlobalSeqId: 0 };
+  const slow = { ...track([0, [0, 0, 0]], [60000, [0, 0, 10]]), GlobalSeqId: 1 };
+  const beside = (change: Partial<ParsedModel>) =>
+    mapModel(
+      parsed({
+        GlobalSequences: [1000, 60000],
+        Nodes: [bone({ Rotation }), bone({ ObjectId: 1, Translation: slow })],
+        Geosets: [triangle, { ...triangle, Groups: [[1]] }],
+        ...change,
+      }),
+    );
+
+  it("keeps its size beside a slow global sequence", () => {
+    const { rate, bones, boneTexels, poses, stride } = beside({}).animation;
+    const of = (row: number, texel: number) => poses[(row * bones * boneTexels + texel) * 4] ?? 0;
+    // Its x axis as the card mixes the rows of the frame that it is in (gl/posed.ts).
+    for (let at = 0; at < rate; at += 0.25) {
+      const [row, share] = [Math.floor(at) * stride, at % 1];
+      const axis = [0, 1].map((texel) => of(row, texel) * (1 - share) + of(row + 1, texel) * share);
+      expect(Math.hypot(...axis)).toBeGreaterThan(0.95);
+    }
+  });
+
+  it("goes by a loop of its own where the slow part never shows", () => {
+    const GeosetAnims = [{ GeosetId: 1, Alpha: 0, Color: null, Flags: 0 }];
+    expect(beside({ GeosetAnims }).loop.length).toBe(1000);
+    const hidden = { FilterMode: 3, TextureID: 0, Alpha: 0, TVertexAnimId: 0 };
+    const { loop, geosets } = beside({
+      Nodes: [bone({ Rotation })],
+      Geosets: [triangle],
+      Materials: [{ Layers: [{ FilterMode: 0, TextureID: 0 }, hidden] }],
+      TextureAnims: [{ Translation: slow }],
+    });
+    expect([loop.length, geosets[0]?.layers.length]).toEqual([1000, 1]);
+  });
+});
+
 it("is none of a file that is not a model", () => {
   expect(modelOf(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toBeNull();
 });
@@ -364,6 +451,56 @@ describe("a model's emitters", () => {
     expect(emitters[0]?.round).toBeCloseTo(1, 5);
     // Half of forty a second for a second, nine tenths of it given.
     expect(emitters[0]?.births.length).toBe(18);
+  });
+
+  it("squirt each time the stand comes round, whatever else goes round in the model", () => {
+    const Rotation = {
+      ...track([0, [0, 0, 0, 1]], [500, [0, 0, 1, 0]], [1000, [0, 0, 0, 1]]),
+      GlobalSeqId: 0,
+    };
+    const squirts = (key: number) => {
+      const { loop, emitters } = mapModel(
+        smoking(
+          { Squirt: true, EmissionRate: track([key, [20]]) },
+          {
+            Sequences: [{ Name: "Stand", Interval: [0, 5000] }],
+            GlobalSequences: [1000],
+            Nodes: [bone({ Rotation }), bone({ ObjectId: 1 })],
+          },
+        ),
+      );
+      return [loop.length, emitters[0]?.births.length, emitters[0]?.births[0]];
+    };
+    expect(squirts(0)).toEqual([5000, 20, 0]);
+    expect(squirts(3000)).toEqual([5000, 20, expect.closeTo(3, 1)]);
+  });
+
+  it("reach as far as their bone takes them in the animation", () => {
+    const reach = (more: Partial<ModelNode>) =>
+      mapModel(
+        smoking(
+          { PivotPoint: [0, 0, 0] },
+          { Nodes: [bone(more), bone({ ObjectId: 1, Parent: 0 })] },
+        ),
+      ).emitters[0]?.reach ?? 0;
+    const still = reach({});
+    expect(
+      reach({ Scaling: track([0, [1, 1, 1]], [500, [5, 5, 5]], [1000, [1, 1, 1]]) }),
+    ).toBeCloseTo(still * 5);
+    const away = track([0, [0, 0, 0]], [500, [2000, 0, 0]], [1000, [0, 0, 0]]);
+    expect(reach({ Translation: away })).toBeCloseTo(still + 2000);
+  });
+
+  it("stand for no effect of a dead thing whose rate has ended at 0", () => {
+    const EmissionRate = track([0, [1]], [2000, [1]], [2100, [0]], [3000, [0]]);
+    const Path = "SharedFX/Fire_Brazier.pkfx";
+    const burning = parsed({
+      ParticleEmitterPopcorns: [{ ObjectId: 0, PivotPoint: [0, 0, 60], Path, EmissionRate }],
+    });
+    expect(mapModel(burning).emitters.length).toBeGreaterThan(0);
+    expect(mapModel(burning, "death").emitters).toEqual([]);
+    // One that is asked for goes round.
+    expect(mapModel(burning, { name: "Death" }).emitters.length).toBeGreaterThan(0);
   });
 
   it("are left out when the pose gives off nothing", () => {

@@ -1,18 +1,21 @@
 import { untrack } from "svelte";
 import {
+  type CameraMark,
   changedFiles,
   type GraphicsMode,
   type MapInfo,
   type PlacedThing,
   readGameFile,
+  type ThingKind,
 } from "../bridge/index.ts";
-import { type Shell, sayWhy, t } from "../controls/index.ts";
-import { allLayers, type Layers, MapView, type View } from "../mapView/index.ts";
+import { inTurn, type Shell, sayWhy, t } from "../controls/index.ts";
+import { allLayers, type Layers, MapView, type Mark, type View } from "../mapView/index.ts";
 import { settings } from "../settings/index.ts";
 import { Folding } from "../values/index.ts";
 import { viewThrough } from "./aim.ts";
 import { around } from "./change.ts";
-import { Chosen } from "./chosen.svelte.ts";
+import { areaAfter, areaRect, type Corners } from "./choosing.ts";
+import { Chosen, type Held, type Some, someOf } from "./chosen.svelte.ts";
 import { Clip } from "./clip.svelte.ts";
 import { MapContents } from "./contents/contents.svelte.ts";
 import { DrawnMap, type Wanted } from "./drawnMap.svelte.ts";
@@ -46,7 +49,11 @@ export type Note = { text: string; warn: boolean };
 export type TerrainDialog = "bounds" | "tileset" | "findReplace" | "heights";
 
 const none: never[] = [];
-const viewValues = ["x", "y", "distance", "yaw", "pitch"] as const;
+const viewValues = ["x", "y", "z", "distance", "yaw", "pitch"] as const;
+/** What of a camera the view through it goes by. */
+const lookValues = ["x", "y", "z", "distance", "rotation", "angleOfAttack"] as const;
+/** The layer that the regions and the cameras are in. */
+const layerOf = { region: "regions", camera: "cameras" } as const;
 const nothing: ReadonlySet<number> = new Set();
 
 /** The terrain page: the map in its view, the tools, what is chosen, and what of the map shows. */
@@ -95,10 +102,13 @@ export class TerrainEditor implements Kit {
 
   readonly #shell: Shell;
   readonly #hands;
-  /** What the view was as it last looked through a camera; null before that. */
-  #through = $state.raw<View | null>(null);
+  readonly #marksHand: MarksHand;
+  /** The camera that the view last looked through, and what the view was then; null before that. */
+  #through = $state.raw<{ camera: CameraMark; view: View } | null>(null);
   /** The map that what is chosen is of. */
   #map: MapInfo | null = null;
+  /** Where the corners are by which the piece of the ground chosen goes. */
+  #corners: Corners | null = null;
 
   constructor(shell: Shell) {
     this.#shell = shell;
@@ -106,6 +116,7 @@ export class TerrainEditor implements Kit {
       read: readGameFile,
       moved: () => {
         this.seen = this.view.seen;
+        this.mouse.viewMoved();
       },
       changed: () => {
         this.pictures++;
@@ -122,9 +133,10 @@ export class TerrainEditor implements Kit {
     this.drawn = new DrawnMap(this.view);
     this.tools = new Tools(() => this.offers.palette);
     this.offers = new Offers(shell, this.drawn, () => this.tools);
-    this.chosen = new Chosen(this.drawn, this.shows);
+    this.chosen = new Chosen(this.drawn, this.shows, (kind) => this.layers[layerOf[kind]]);
     this.mouse = new Mouse(this.view, () => this.#hand);
     const marks = new MarksHand(this);
+    this.#marksHand = marks;
     this.gizmo = new Gizmo(this, () => (this.choosesThings ? this.tools.gizmo : null), marks);
     this.typePictures = new TypePictures(shell);
     this.things = new ThingActions(this, shell.say);
@@ -171,6 +183,33 @@ export class TerrainEditor implements Kit {
     this.#layers = layers;
   }
 
+  readonly showKinds = (some: readonly ThingKind[]): void => {
+    const { kinds } = this.layers;
+    if (some.every((kind) => kinds.has(kind))) return;
+    this.layers = { ...this.layers, kinds: new Set([...kinds, ...some]) };
+  };
+
+  readonly showMarks = (kind: Mark["kind"]): void => {
+    const layer = layerOf[kind];
+    if (!this.layers[layer]) this.layers = { ...this.layers, [layer]: true };
+  };
+
+  readonly coming: Some = $derived.by(() => {
+    const ghosts = this.mouse.landing?.ghosts ?? [];
+    if (ghosts.length === 0) return this.chosen;
+    const landing = new Map(ghosts.map((ghost) => [ghost.number, ghost]));
+    return someOf(this.chosen.things.map((thing) => landing.get(thing.number) ?? thing));
+  });
+
+  /** Whether something the user works with stands on the water only where nothing but ships goes, which the pathing says. */
+  readonly #asksPathing: boolean = $derived.by(() => {
+    const placed = this.tools.group === "place" ? this.offers.placeType?.samples : null;
+    const some = [this.chosen.things, this.clip.pasted?.things ?? none, placed ?? none];
+    return some.some((things) =>
+      things.some(({ limits }: PlacedThing) => limits?.floats === "whereShipsGo"),
+    );
+  });
+
   /** Hides the grid or the pathing, or shows the one that showed last. */
   switchLast(layer: "grid" | "pathing"): void {
     const now = this.layers[layer];
@@ -192,9 +231,21 @@ export class TerrainEditor implements Kit {
     try {
       return await edit();
     } catch (error) {
-      sayWhy(this.#shell, error);
+      this.sayWhy(error);
       return undefined;
     }
+  };
+
+  /** Shows in the status bar why the core refused something. */
+  readonly sayWhy = (error: unknown): void => sayWhy(this.#shell, error);
+
+  readonly inTurn = <Done>(edit: (held: Held) => Promise<Done>): Promise<Done | undefined> => {
+    const held = this.chosen.hold();
+    const map = this.#map;
+    return inTurn(async (waited) => {
+      if (waited || this.drawn.isBehind) await this.drawn.caughtUp();
+      return this.#map === map ? edit(held) : undefined;
+    });
   };
 
   readonly edit = async (edit: () => Promise<unknown>): Promise<boolean> => {
@@ -220,15 +271,19 @@ export class TerrainEditor implements Kit {
     return this.drawn.scene?.mode ?? settings.graphicsMode;
   }
 
-  /** What the line at the foot of the map says: what is chosen, else under the mouse. */
+  /** What the line at the foot of the map says: what is chosen on the map, else what is under the mouse. */
   readonly named: { text: string; owner: string } | null = $derived.by(() => {
-    const [thing, ...more] = this.chosen.things;
+    const { mark, regions, things } = this.chosen;
+    const [thing, ...more] = things;
     if (more.length > 0) {
       return { text: t("terrain.chosenMany", { count: more.length + 1 }), owner: "" };
     }
     if (thing) return describeThing(thing);
-    const { over } = this.mouse;
-    return over && describe(over, this.drawn);
+    if (regions.length > 1) {
+      return { text: t("terrain.regionsChosen", { count: regions.length }), owner: "" };
+    }
+    const found = mark ? ({ what: "mark", mark } as const) : this.mouse.over;
+    return found && describe(found, this.drawn);
   });
 
   /** Puts the tools of a group in the user's hand, or the Select tool when they have them already. */
@@ -266,6 +321,16 @@ export class TerrainEditor implements Kit {
   get choosesThings(): boolean {
     const { group, selects } = this.tools;
     return !this.clip.pasting && (group === "place" || selects);
+  }
+
+  /**
+   * The region or camera that a click chooses where the mouse is; null for none, also where the tool in hand takes the thing that is
+   * there. It can be another one than the mouse is over: a click takes a region by its border, also from a little outside.
+   */
+  get markUnder(): Mark | null {
+    const { mouse } = this;
+    const takesThing = mouse.over?.what === "thing" && this.choosesThings;
+    return takesThing ? null : this.#marksHand.at(mouse.at);
   }
 
   /**
@@ -322,7 +387,7 @@ export class TerrainEditor implements Kit {
   /** The map to draw as it stands now, and how. */
   get wanted(): Wanted | null {
     const { map } = this.#shell;
-    const pathing = this.layers.pathing !== "none";
+    const pathing = this.layers.pathing !== "none" || this.#asksPathing;
     const { hour } = this.sight;
     const files = changedFiles();
     return map && { map, mode: settings.graphicsMode, hour, pathing, files };
@@ -339,16 +404,22 @@ export class TerrainEditor implements Kit {
   readonly lookThrough = (): void => {
     const { camera } = this.chosen;
     if (!camera) return;
-    this.view.look(viewThrough(camera));
-    this.#through = this.view.camera;
+    this.view.look(viewThrough(camera), camera.z);
+    this.#through = { camera, view: this.view.camera };
   };
 
-  /** Whether the view is still as it was when it last looked through a camera. */
+  /** Whether the view and the camera are still as they were when it last looked through one. */
   readonly looksThrough: boolean = $derived.by(() => {
     // It is another each time the camera moves.
     void this.seen;
-    const [through, now] = [this.#through, this.view.camera];
-    return through !== null && viewValues.every((value) => through[value] === now[value]);
+    if (!this.#through) return false;
+    const { camera, view } = this.#through;
+    const now = this.drawn.scene?.cameras.find(({ number }) => number === camera.number);
+    return (
+      now !== undefined &&
+      lookValues.every((value) => camera[value] === now[value]) &&
+      viewValues.every((value) => view[value] === this.view.camera[value])
+    );
   });
 
   /** Looks as the game's camera does, or through the camera chosen. */
@@ -359,7 +430,8 @@ export class TerrainEditor implements Kit {
 
   /** Moves the view over what is chosen, else under the mouse. */
   readonly look = (): void => {
-    const { regions, camera, things } = this.chosen;
+    const { area, regions, camera, things } = this.chosen;
+    const { scene } = this.drawn;
     const { over } = this.mouse;
     const under = over && describe(over, this.drawn);
     if (regions.length > 0) {
@@ -373,6 +445,7 @@ export class TerrainEditor implements Kit {
       );
     } else if (camera) this.view.frame(around([camera]));
     else if (things.length > 0) this.view.frame(around(things));
+    else if (area && scene) this.view.frame(areaRect(scene, area));
     else if (under) this.view.frame(around([under]));
   };
 
@@ -389,6 +462,17 @@ export class TerrainEditor implements Kit {
       });
     });
     $effect(() => {
+      const { scene } = drawn;
+      untrack(() => {
+        const { area } = this.chosen;
+        // Columns and rows count from the lower left corner, which is another one when tiles came or went there.
+        if (area && scene && this.#corners) {
+          this.chosen.area = areaAfter(area, this.#corners, scene);
+        }
+        this.#corners = scene;
+      });
+    });
+    $effect(() => {
       view.limited = this.sight.limited;
     });
     $effect(() => {
@@ -401,8 +485,13 @@ export class TerrainEditor implements Kit {
     const { chosen, mouse, view } = this;
     this.followMap();
     this.light.follow();
+    this.tables.follow();
     $effect(() => {
       view.layers = { ...this.layers, gridColor: this.sight.gridColor };
+    });
+    $effect(() => {
+      // The first stroke has to know the tile or cliff type that it makes, also with the shelf folded away.
+      if (this.tools.tool) void this.offers.palette;
     });
     $effect(() => view.hide(this.hidden));
     $effect(() => view.choose(chosen.numbers, this.gizmo.isThere));

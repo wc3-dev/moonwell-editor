@@ -152,7 +152,7 @@ export function editTheTerrain(): FakeCore {
 }
 
 /** What the page may keep in the user's settings at any time. It changes nothing the page is told of. */
-const kept = ["settings.write", "settings.keep"];
+const kept = ["settings.write", "settings.keep", "settings.keepInList"];
 
 /**
  * A core that answers as the real one did in a recorded conversation (the bridge package's `samples/`), so a test sees what

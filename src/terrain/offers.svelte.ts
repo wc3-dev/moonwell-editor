@@ -33,13 +33,13 @@ export class Offers {
     this.#tools = tools;
     // Another list of tiles comes with a whole new scene.
     this.#palettes = new FromMap(shell, () => drawn.scenes, messages.palette);
-    this.#types = new FromMap(shell, ["objects"], messages.placeType);
+    this.#types = new FromMap(shell, ["objects", "imports"], messages.placeType);
     this.#playersOf = new FromMap(shell, [], () => messages.players());
     this.#weathersOf = new FromMap(shell, [], () => messages.weathers());
     this.#soundsOf = new FromMap(shell, ["sounds"], () => messages.sounds());
-    this.tileset = new FromMap(shell, ["terrain"], messages.tileset);
+    this.tileset = new FromMap(shell, ["terrain", "imports"], messages.tileset);
     this.tables = new FromMap(shell, ["terrain"], () => messages.tables());
-    this.properties = new FromMap(shell, ["terrain", "objects"], messages.properties);
+    this.properties = new FromMap(shell, ["terrain", "objects", "imports"], messages.properties);
   }
 
   /** The tiles and cliff types there are; null until they are known. */

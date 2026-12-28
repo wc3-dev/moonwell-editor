@@ -20,7 +20,6 @@ const libraries: [string, string][] = [
   ["Svelte", "MIT"],
   ["Bits UI", "MIT"],
   ["UnoCSS", "MIT"],
-  ["Lucide", "ISC"],
   ["TipTap", "MIT"],
   ["ProseMirror", "MIT"],
   ["Svelte Flow", "MIT"],

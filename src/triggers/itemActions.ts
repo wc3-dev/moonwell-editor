@@ -6,6 +6,7 @@ import {
   type TriggerOptions,
   type VariableInput,
 } from "../bridge/index.ts";
+import { settings } from "../settings/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { actedOn } from "./tree.ts";
 
@@ -96,7 +97,9 @@ export class ItemActions {
       await this.#editor.edit(messages.rename({ id, name: typed }));
   }
 
+  /** Asks whether to delete an item, unless the settings have it ask nothing. */
   async askDelete(item: TreeItem): Promise<void> {
+    if (!settings.confirm) return this.delete(item);
     const { here } = this.#editor;
     try {
       const emptied = await messages.emptiedByDelete({ id: item.id });

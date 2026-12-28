@@ -101,14 +101,13 @@ export class RegionTextures {
 const float = (value: number) => value.toFixed(4);
 
 /**
- * `vec3 withRegions(vec3 rgb, uvec4 here, vec2 at)`: a colour with the regions `here` over it, at a point from the map's corner.
+ * `vec3 withRegions(vec3 rgb, uvec4 here, vec2 at, vec2 across, vec2 down)`: a colour with the regions `here` over it, at a point
+ * from the map's corner that goes so far from a pixel to those beside it.
  * Each edge goes evenly over a pixel, and from far away the border stays wide enough to see.
  */
 export const regionsGlsl = `
 uniform highp sampler2D regionList;
-vec3 withRegions(vec3 rgb, uvec4 here, vec2 at) {
-  vec2 across = dFdx(at);
-  vec2 down = dFdy(at);
+vec3 withRegions(vec3 rgb, uvec4 here, vec2 at, vec2 across, vec2 down) {
   vec2 pixel = max(vec2(length(vec2(across.x, down.x)), length(vec2(across.y, down.y))), 1e-3);
   for (int depth = 0; depth < ${deepest}; depth++) {
     if (here[depth] == 0u) break;

@@ -77,13 +77,16 @@ export class FakeTriggers {
       problems: [],
       warnings: [],
       facts: [],
+      beforeSave: async () => {},
       say: (text, { warn = false } = {}) => void this.said.push({ text, warn }),
       keyOf: (command) => ({ rename: "F2", deleteObject: "Delete" })[command] ?? "",
       hasKey: ({ key, shiftKey }) => shiftKey && key === "A",
       visit: (_place: Place) => {},
       show: (page) => void this.shown.push(page),
+      shows: () => true,
       unfold: () => {},
       showObject: null,
+      showSound: null,
       usedBy: null,
       mapBeside: (beside) => {
         this.beside = beside;

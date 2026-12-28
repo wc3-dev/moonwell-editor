@@ -6,6 +6,7 @@ import { answered, refused } from "../bridge/testing.ts";
 import { sendTyped } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { itemOf } from "../scripts/testing.ts";
+import { settings } from "../settings/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import {
   aMoment,
@@ -95,6 +96,32 @@ describe("the tree", () => {
     await isSelected("Start");
     await fireEvent.keyDown(tree, { key: "ArrowUp" });
     await isSelected("Setup");
+  });
+
+  it("goes to its first and its last row with Home and End", async () => {
+    await showTriggers();
+    const tree = screen.getByRole("tree");
+    await rowOf("Setup");
+    const rows = screen.getAllByRole("treeitem");
+    await fireEvent.keyDown(tree, { key: "End" });
+    expect(rows.at(-1)?.ariaSelected).toBe("true");
+    await fireEvent.keyDown(tree, { key: "Home" });
+    expect(rows[0]?.ariaSelected).toBe("true");
+  });
+
+  it("opens the menu by the key where the row is in sight", async () => {
+    await showTriggers();
+    await fireEvent.click(await rowOf("Setup"));
+    const row = await rowOf("Setup");
+    const done: string[] = [];
+    row.scrollIntoView = () => done.push("scrolled to");
+    row.getBoundingClientRect = () => {
+      done.push("measured");
+      return new DOMRect();
+    };
+    await fireEvent.contextMenu(screen.getByRole("tree"));
+    await screen.findByRole("menu");
+    expect(done).toEqual(["scrolled to", "measured"]);
   });
 
   it("goes to the category of what was selected when that is gone, else to the map's script", async () => {
@@ -415,6 +442,18 @@ describe("deleting", () => {
     expect(dialog.getByRole("listitem").textContent).toBe("Old");
     expect(map.asked("emptiedByDelete")).toEqual([{ id: 2 }]);
     expect(map.asked("delete")).toEqual([]);
+  });
+
+  it("is not asked about when the settings have it ask nothing", async () => {
+    const { map, command } = await showCards();
+    settings.confirm = false;
+    try {
+      command("deleteObject").run();
+      await waitFor(() => expect(map.asked("delete")).toEqual([{ id: 2 }]));
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      settings.confirm = true;
+    }
   });
 
   it("says that all of a category goes", async () => {

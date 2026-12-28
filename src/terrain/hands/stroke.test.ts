@@ -14,8 +14,8 @@ const send = (points: { x: number; y: number }[]) => {
     answer = resolve;
   });
 };
-const at = (x: number, y = 0) => ({ ground: [x, y] }) as unknown as Press;
-const off = { ground: null } as Press;
+const at = (x: number, y = 0) => ({ surface: [x, y] }) as unknown as Press;
+const off = { surface: null } as Press;
 const answered = async (to: unknown) => {
   answer(to);
   await vi.advanceTimersByTimeAsync(0);
@@ -70,7 +70,25 @@ describe("a stroke", () => {
     stroke.move(at(564));
     stroke.end();
     sendTyped();
-    expect(sent.flat().map(([x]) => x)).toEqual([0, 500, 532, 564]);
+    expect(sent.flat().map(([x]) => x)).toEqual([0, 10, 500, 532, 564]);
+  });
+
+  it("goes to where the button is let go", () => {
+    const stroke = new Stroke([0, 0], send);
+    for (const x of [30, 60, 90]) stroke.move(at(x));
+    stroke.end();
+    sendTyped();
+    expect(sent.flat().map(([x]) => x)).toEqual([0, 60, 90]);
+  });
+
+  it("goes on to the map's edge when the mouse leaves it, and no further", () => {
+    const stroke = new Stroke([0, 0], send, ([x, y]) => [x + 50, y]);
+    stroke.move(at(10));
+    stroke.move(off);
+    stroke.move(off);
+    stroke.end();
+    sendTyped();
+    expect(sent.flat().map(([x]) => x)).toEqual([0, 60]);
   });
 
   it("does no more while the button is held still", async () => {

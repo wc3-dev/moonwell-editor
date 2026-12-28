@@ -156,9 +156,19 @@ describe("the tree", () => {
     await fireEvent.keyDown(tree(), { key: "ArrowDown" });
     await change({ selected: "u001" });
     await fireEvent.keyDown(tree(), { key: "ArrowUp" });
-    await fireEvent.keyDown(tree(), { key: "Home" });
-
     expect(picked).toEqual(["u000", "u001", "u000"]);
+  });
+
+  it("goes to its first and its last object with Home and End", async () => {
+    const { picked, change } = show({ selected: "u001" });
+    await tick();
+    const all = () => screen.getAllByRole("treeitem").map((row) => row.textContent ?? "");
+    await fireEvent.keyDown(tree(), { key: "Home" });
+    await change({ selected: "u000" });
+    await fireEvent.keyDown(tree(), { key: "Home" });
+    expect([picked, all()[0]]).toEqual([["u000"], expect.stringContaining("u000")]);
+    await fireEvent.keyDown(tree(), { key: "End" });
+    expect(picked).toHaveLength(2);
   });
 
   it("filters by name or id, and Esc clears it", async () => {
@@ -193,10 +203,22 @@ describe("the tree", () => {
     });
     await fireEvent.contextMenu(tree(), { button: 2 });
     await fireEvent.contextMenu(tree());
+    // The rows are 22 high, and it is the fourth of them.
     expect(menus).toEqual([
       ["ogru", { x: 5, y: 6 }],
-      ["ogru", { x: 28, y: 0 }],
+      ["ogru", { x: 28, y: 88 }],
     ]);
+  });
+
+  it("opens the menu by the key where the object is in sight", async () => {
+    const { menus } = show({ selected: "ogru" });
+    await tick();
+    const list = tree();
+    vi.spyOn(list, "clientHeight", "get").mockReturnValue(66);
+    list.scrollTop = 2200;
+    await fireEvent.contextMenu(list);
+    expect(list.scrollTop).toBeLessThan(88);
+    expect(menus).toEqual([["ogru", { x: 28, y: 88 - list.scrollTop }]]);
   });
 
   it("renames an object in its row, once: with Enter or by leaving the box, and not with Esc", async () => {

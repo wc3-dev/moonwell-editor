@@ -12,11 +12,11 @@ import {
   type Loop,
   loopLength,
   momentIn,
-  mostAlpha,
   sampleAnimation,
 } from "./animation.ts";
 import { withEffects } from "./effects.ts";
 import {
+  emittedReach,
   emittersOf,
   emitterTexels,
   givesIn,
@@ -39,7 +39,7 @@ import {
 } from "./mdx.ts";
 import { motionOf, posesAt, withParents } from "./nodes.ts";
 import { settled } from "./settled.ts";
-import { changes, globalOf, type Moment, numberAt } from "./tracks.ts";
+import { changes, globalOf, type Moment, mostOf, numberAt, stepAt } from "./tracks.ts";
 
 /** A layer of a geoset, with the place of its look (see `lookOfLayer`) among the model's. */
 export type MapLayer = ModelLayer & {
@@ -119,18 +119,35 @@ function pagesOf(model: ParsedModel, { source }: ModelLayer): MapLayer["pages"] 
 
 /** The texture a layer shows, `time` milliseconds after its model's loop began. */
 export function pageAt(layer: MapLayer, loop: Loop, time: number): LayerTexture {
-  const number = numberAt(layer.source.TextureID, momentIn(loop, time), -1);
-  return layer.pages?.get(number) ?? layer.texture;
+  if (!layer.pages) return layer.texture;
+  const number = stepAt(layer.source.TextureID, momentIn(loop, time), -1);
+  return layer.pages.get(number) ?? layer.texture;
 }
 
 /** Whether a layer shows another texture as its model's loop goes on. */
 export const turnsPages = ({ pages, source }: MapLayer, loop: Loop): boolean =>
   pages !== null && changes(source.TextureID, momentIn(loop, 0));
 
+// Whether each of a model's geosets is of the most detailed level that it has. One that is for none, which newer files say by -1,
+// counts as of the finest.
+function finestOf({ Geosets }: ParsedModel): boolean[] {
+  const levels = Geosets.map(({ LevelOfDetail = 0 }) => Math.max(LevelOfDetail, 0));
+  const finest = Math.min(...levels);
+  return levels.map((level) => level === finest);
+}
+
+// A geoset's normals, one for each vertex: some files have fewer. Those they lack point up.
+function normalsOf({ Vertices, Normals }: ParsedGeoset): Float32Array {
+  const normals = Float32Array.from({ length: Vertices.length }, (_, at) => (at % 3 === 2 ? 1 : 0));
+  normals.set(Array.from(Normals).slice(0, Vertices.length));
+  return normals;
+}
+
 // Whether all of a model's geosets show nothing at a moment.
 function isUnseen(model: ParsedModel, moment: Moment): boolean {
+  const finest = finestOf(model);
   return model.Geosets.every((geoset, index) => {
-    if ((geoset.LevelOfDetail ?? 0) !== 0) return true;
+    if (!finest[index]) return true;
     const alpha = lookOfGeoset(model, index).at(moment)[3];
     const { Layers = [] } = model.Materials[geoset.MaterialID] ?? {};
     return Layers.every((layer) => alpha * numberAt(layer.Alpha, moment, 1) < seen);
@@ -181,7 +198,7 @@ function rareEmitters(
   { sequence, dead, chosen }: Played,
   usual: readonly ParsedEmitter[],
   place: Parameters<typeof emittersOf>[3],
-): MapEmitter[] {
+): Omit<MapEmitter, "reach">[] {
   if (model.Geosets.length > 0 || !sequence || dead || chosen) return [];
   const lengthOf = ({ Interval }: ParsedSequence) => (Interval[1] ?? 0) - (Interval[0] ?? 0);
   const rare = model.Sequences.filter(({ Name, Rarity = 0 }) => Rarity > 0 && isStand(Name));
@@ -222,16 +239,17 @@ function linksOf(model: ParsedModel, loop: Loop): ModelLink[] {
 /** What the view draws of a parsed model in a pose, leaving out what the pose never shows. */
 export function mapModel(file: ParsedModel, pose: Pose = [], mode: GraphicsMode = "de"): MapModel {
   const played = playedIn(file, pose);
-  const model = withEffects(file, played.sequence, mode);
-  const loop = loopOf(model, pose, played);
+  const loop = loopOf(file, pose, played);
   const start = momentIn(loop, 0);
+  const model = withEffects(file, played.sequence?.Name ?? "", start, mode);
   const [sets, looks] = [new BoneSets(), new Looks()];
-  const found = geosetsOf(model, sets, looks);
+  const found = geosetsOf(model, start, sets, looks);
   const giving = (model.ParticleEmitters2 ?? []).filter((emitter) => givesIn(emitter, start));
   const flips = found.flatMap(({ layers }) => layers.map((layer) => layer.source.TextureID));
   const keyed = [...looks.values, ...giving.flatMap(keyedOf), ...flips];
   const stand = giving.map(({ ObjectId }) => ObjectId);
-  loop.length = lengthOf(model, loop, [...sets.list.flat(), ...stand], keyed);
+  const bursting = giving.filter(({ Squirt }) => Squirt).map(({ EmissionRate }) => EmissionRate);
+  loop.length = lengthOf(model, loop, [...sets.list.flat(), ...stand], keyed, bursting);
 
   const { frames, rate } = framesOf(loop);
   const place = (look: Look) => looks.place(look, emitterTexels);
@@ -249,23 +267,36 @@ export function mapModel(file: ParsedModel, pose: Pose = [], mode: GraphicsMode 
   const geosets = shownOf(found, animation);
   const links = linksOf(model, loop);
   const effects = (model.ParticleEmitterPopcorns ?? []).length > 0;
-  return settled({ geosets, links, emitters, effects, animation, loop });
+  return settled({
+    geosets,
+    links,
+    emitters: emitters.map((each) => ({ ...each, reach: emittedReach(each, animation) })),
+    effects,
+    animation,
+    loop,
+  });
 }
 
-// The geosets of the most detailed level that have layers, with the bones and looks they go by put in `sets` and `looks`.
-function geosetsOf(model: ParsedModel, sets: BoneSets, looks: Looks): MapGeoset[] {
+// The geosets of the most detailed level that have layers, with the bones and looks they go by put in `sets` and `looks`. What the
+// sequence that starts at a moment never shows of them is left out: it does not count for how long the loop is.
+function geosetsOf(model: ParsedModel, start: Moment, sets: BoneSets, looks: Looks): MapGeoset[] {
+  const finest = finestOf(model);
   return model.Geosets.flatMap((geoset, index) => {
     const material = model.Materials[geoset.MaterialID];
-    if ((geoset.LevelOfDetail ?? 0) !== 0 || !material) return [];
-    const layers = layersOf(material.Layers, model.Textures);
+    if (!finest[index] || !material) return [];
+    const own = lookOfGeoset(model, index);
+    if (own.most(start) < seen) return [];
+    const layers = layersOf(material.Layers, model.Textures, material.Shader).filter(
+      ({ source }) => mostOf(source.Alpha, start, 1) >= seen,
+    );
     if (layers.length === 0) return [];
-    const look = looks.place(lookOfGeoset(model, index), 1);
+    const look = looks.place(own, 1);
     const count = geoset.Vertices.length / 3;
     const sized = geoset.TVertices.filter((set) => set.length === count * 2);
     const tangents = layers.some((layer) => layer.hd) && geoset.Tangents?.length === count * 4;
     const drawn: MapGeoset = {
       positions: Float32Array.from(geoset.Vertices),
-      normals: Float32Array.from(geoset.Normals),
+      normals: normalsOf(geoset),
       tangents: tangents ? Float32Array.from(geoset.Tangents ?? []) : null,
       coordinates:
         sized.length > 0
@@ -287,12 +318,18 @@ function geosetsOf(model: ParsedModel, sets: BoneSets, looks: Looks): MapGeoset[
   });
 }
 
-// How long a loop is until all that moves in it is as it was: the nodes with these numbers, and `keyed`, what else its file
-// may key.
-function lengthOf(model: ParsedModel, loop: Loop, nodes: number[], keyed: unknown[]): number {
+// How long a loop is until all that moves in it is as it was: the nodes with these numbers, `keyed`, what else its file may key,
+// and `bursting`, the rates of emitters that give all at once each time their sequence comes round, whether they change or not.
+function lengthOf(
+  model: ParsedModel,
+  loop: Loop,
+  nodes: number[],
+  keyed: unknown[],
+  bursting: unknown[],
+): number {
   const start = momentIn(loop, 0);
   const motion = motionOf(model.Nodes, withParents(model.Nodes, nodes), start);
-  const moving = keyed.filter((value) => changes(value, start)).map(globalOf);
+  const moving = [...keyed.filter((value) => changes(value, start)), ...bursting].map(globalOf);
   for (const global of moving) if (global !== null) motion.globals.add(global);
   const plays = motion.own || moving.includes(null);
   const rounds = [...motion.globals].map((global) => loop.globals[global] ?? 0);
@@ -302,22 +339,26 @@ function lengthOf(model: ParsedModel, loop: Loop, nodes: number[], keyed: unknow
 // The geosets that an animation ever shows, with the layers it does.
 function shownOf(found: readonly MapGeoset[], animation: Animation): MapGeoset[] {
   return found.flatMap((geoset) => {
-    const alpha = mostAlpha(animation, geoset.look);
-    const layers = geoset.layers.filter(({ look }) => alpha * mostOf(animation, look) >= seen);
+    const layers = geoset.layers.filter(({ look }) =>
+      alphasOf(animation, geoset.look, look).some((alpha) => alpha >= seen),
+    );
     const [first] = layers;
     if (!first) return [];
     const covers = first.blend === blends.none || first.blend === blends.key;
-    const solid = covers && alpha * mostOf(animation, first.look) >= full;
+    // One that only comes and goes is whole in each frame that shows it.
+    const isWhole = (alpha: number) => alpha < seen || alpha >= full;
+    const solid = covers && alphasOf(animation, geoset.look, first.look).every(isWhole);
     return [{ ...geoset, layers, solid }];
   });
 }
 
-/** The most a layer's alpha, its look's first number, is over an animation's frames. */
-function mostOf({ values, looks }: Animation, look: number): number {
-  let most = 0;
-  for (let at = look * 4; at < values.length; at += looks * 4)
-    most = Math.max(most, values[at] ?? 0);
-  return most;
+// How much of a layer is seen in each of an animation's frames: its own alpha is its look's first number, its geoset's the fourth.
+function alphasOf({ values, looks }: Animation, geoset: number, layer: number): number[] {
+  return Array.from(
+    { length: values.length / (looks * 4) },
+    (_, frame) =>
+      (values[(frame * looks + geoset) * 4 + 3] ?? 0) * (values[(frame * looks + layer) * 4] ?? 0),
+  );
 }
 
 /** What the view draws of a model's file in a pose; null when it cannot be read. */

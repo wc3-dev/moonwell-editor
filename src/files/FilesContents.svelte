@@ -3,10 +3,9 @@
  * The contents of the files' page: the folders of the map's files. A click shows what is in one. Files dropped on a folder go
  * into it, from outside the editor and from the table.
  */
-import Files from "@lucide/svelte/icons/files";
-import Folder from "@lucide/svelte/icons/folder";
 import {
   FoldArrow,
+  icons,
   LongList,
   type MenuPlace,
   type OpenMenu,
@@ -59,12 +58,13 @@ function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void 
   if (event.target !== event.currentTarget || event.altKey || event.ctrlKey) return;
   const at = lines.findIndex(({ key }) => key === shown);
   const line = lines[at];
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (step !== undefined) {
-    const beside = lines[at + step];
+  const last = lines.length - 1;
+  const to = { ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: last }[event.key];
+  if (to !== undefined) {
+    const beside = lines[to];
     if (beside) {
       open(beside);
-      list?.show(at + step);
+      list?.show(to);
     }
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     if (line && line.open !== null && line.open !== (event.key === "ArrowRight"))
@@ -79,9 +79,9 @@ function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void 
 function menuByKey(event: MouseEvent & { currentTarget: HTMLElement }): void {
   if (event.button === 2 || event.target !== event.currentTarget) return;
   event.preventDefault();
-  const line = lines.find(({ key }) => key === shown);
-  const row = event.currentTarget.querySelector('[aria-selected="true"]')?.getBoundingClientRect();
-  if (line && row) openMenu(line, { x: row.left + 28, y: row.bottom });
+  const at = lines.findIndex(({ key }) => key === shown);
+  const line = lines[at];
+  if (line && list) openMenu(line, list.menuPlaceOf(at));
 }
 
 /** Whether what is dragged can be dropped on a folder. The map's own files are somewhere already, so not on every file. */
@@ -101,7 +101,7 @@ function drop(event: DragEvent, line: FolderLine): void {
   if (!takes(event, line) || !event.dataTransfer) return;
   event.preventDefault();
   event.stopPropagation();
-  if (hasFiles(event)) void editor.importing.drop(event.dataTransfer, line.path || undefined);
+  if (hasFiles(event)) void editor.importing.drop(event.dataTransfer, line.path);
   else void editor.moving.into(line.path);
 }
 </script>
@@ -152,7 +152,7 @@ function drop(event: DragEvent, line: FolderLine): void {
           }}
         />
         <span class="shrink-0 text-faint">
-          {#if line.key === ""}<Files size={13} />{:else}<Folder size={13} />{/if}
+          {#if line.key === ""}<icons.files size={13} />{:else}<icons.folder size={13} />{/if}
         </span>
         {#if line.key !== "" && line.path === renamed}
           <RenameInput

@@ -7,18 +7,18 @@ import { Player, type Tuning } from "./player.svelte.ts";
 export class Playing {
   readonly player = new Player();
   readonly #shell: Shell;
-  readonly #editor: Pick<SoundEditor, "all" | "files" | "here" | "sounds">;
+  readonly #editor: Pick<SoundEditor, "all" | "files" | "sounds">;
   // The number of the map's sound that plays; null for a file by itself.
   #played = $state.raw<number | null>(null);
 
-  constructor(shell: Shell, editor: Pick<SoundEditor, "all" | "files" | "here" | "sounds">) {
+  constructor(shell: Shell, editor: Pick<SoundEditor, "all" | "files" | "sounds">) {
     this.#shell = shell;
     this.#editor = editor;
   }
 
   /** The one that a press of play is for: the first of those chosen. */
   get #next(): { path: string; number: number | null } | null {
-    const [path] = this.#editor.here.paths;
+    const [path] = this.#editor.files.chosen;
     if (path !== undefined) return { path, number: null };
     const [sound] = this.#editor.sounds;
     return sound ? { path: sound.path, number: sound.number } : null;
@@ -44,10 +44,14 @@ export class Playing {
     }
     this.#played = next.number;
     try {
-      await this.player.play(next.path, this.#tuning, async () => {
-        const file = await this.#editor.files.now(next.path);
-        return file?.path ?? next.path;
-      });
+      await this.player.play(
+        next.path,
+        () => this.#tuning,
+        async () => {
+          const file = await this.#editor.files.now(next.path);
+          return file?.path ?? next.path;
+        },
+      );
     } catch {
       this.#shell.say(t("sounds.cannotPlay", { path: next.path }), { warn: true });
     }
@@ -70,6 +74,13 @@ export class Playing {
       : { volume: 1, pitch: 1, looping: false };
   }
 
-  /** Has what plays follow its values. For an `$effect`. */
-  readonly follow = (): void => this.player.tune(this.#tuning);
+  /** Has what plays follow its values, and stop once an undo takes it from the map. For an `$effect`. */
+  readonly follow = (): void => {
+    const { all } = this.#editor;
+    if (all && this.#played !== null && !all.some(({ number }) => number === this.#played)) {
+      this.player.stop();
+    } else {
+      this.player.tune(this.#tuning);
+    }
+  };
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  framesOf,
   isStill,
   type Loop,
   loopLength,
   momentIn,
-  mostAlpha,
   type Sampled,
   sampleAnimation,
   sampleRate,
@@ -86,22 +86,27 @@ describe("sampleAnimation", () => {
     const animation = sampleAnimation(model(loop(0, 100)));
     expect(Array.from(animation.values.subarray(0, 4))).toEqual([1, 0.5, 0, 1]);
     expect(animation.values.at(-1)).toBe(0);
-    expect(mostAlpha(animation, 0)).toBe(1);
   });
 
-  it("samples a sequence of no length once, and a long one at most 120 times, spread over all of it", () => {
+  it("samples a sequence of no length once, and a long one less often, spread over all of it", () => {
     expect(sampleAnimation(model(loop(5, 5))).frames).toBe(1);
-    const sampled = model(loop(0, 20000));
+    const sampled = model(loop(0, 10000));
     const long = sampleAnimation(sampled);
     expect(long.frames).toBe(120);
-    expect(long.rate).toBeCloseTo(6, 6); // 120 frames over 20 seconds
+    expect(long.rate).toBeCloseTo(12, 6); // 120 frames over 10 seconds
     // The last frame's start, and its end after it, which is not the first one's start again.
-    expect(sampled.moments.at(-2)?.at).toBeCloseTo(20000 - 1000 / 6, 3);
-    expect(sampled.moments.at(-1)?.at).toBe(20000);
+    expect(sampled.moments.at(-2)?.at).toBeCloseTo(10000 - 1000 / 12, 3);
+    expect(sampled.moments.at(-1)?.at).toBe(10000);
     expect([long.stride, long.poseFrames, long.values.length]).toEqual([1, 121, 121 * 4]);
     const short = sampleAnimation(model(loop(0, 100)));
     expect(short.rate).toBe(sampleRate);
     expect([short.stride, short.poseFrames]).toEqual([0, 3]);
+  });
+
+  it("samples one ten times a second at least, up to a hundred seconds", () => {
+    const framesIn = (seconds: number) => framesOf({ length: seconds * 1000 });
+    expect(framesIn(60)).toEqual({ frames: 600, rate: 10 });
+    expect(framesIn(200)).toEqual({ frames: 1000, rate: 5 });
   });
 
   it("keeps how each frame ends of a long loop in which something comes round", () => {
@@ -168,6 +173,9 @@ describe("loopLength", () => {
   it("covers the longest one where they never do, eight rounds at most", () => {
     expect(loopLength(1000, true, [2371, 1713])).toBe(3000);
     expect(loopLength(1000, true, [60111])).toBe(8000);
+    // Nor more of them than half a minute has.
+    expect(loopLength(7000, true, [60111])).toBe(28000);
+    expect(loopLength(50000, true, [60111])).toBe(50000);
   });
 
   it("is the longest global one's where the sequence keeps still", () => {

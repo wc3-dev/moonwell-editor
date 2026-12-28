@@ -35,6 +35,17 @@ describe("groundPoint", () => {
     expect(groundPoint(slope, [-1, 192, 100_000], [0, 0, -1])).toBeNull();
   });
 
+  it("finds none in front of the map, where the ray goes under its edge", () => {
+    const flat = readTerrain(
+      terrainBytes(5, 5, () => 0),
+      0,
+      0,
+    );
+    // It is as low as the ground 200 south of the map already.
+    expect(groundPoint(flat, [256, -700, 500], [0, Math.SQRT1_2, -Math.SQRT1_2])).toBeNull();
+    expect(groundPoint(flat, [256, -300, 500], [0, Math.SQRT1_2, -Math.SQRT1_2])).not.toBeNull();
+  });
+
   it("is null for a ray that misses the map", () => {
     expect(groundPoint(slope, [0, 0, 500], [0, 0, 1])).toBeNull();
     expect(groundPoint(slope, [-1000, -1000, 100], [-1, 0, 0])).toBeNull();

@@ -51,14 +51,11 @@ function oncontextmenu(event: MouseEvent): void {
 function ondblclick(): void {
   const { over } = mouse;
   const { chosen } = editor;
-  if (over?.what === "thing") {
-    if (editor.choosesThings && chosen.numbers.includes(over.number)) editor.editValues();
-  } else if (over?.what === "mark") {
-    const { kind, number } = over.mark;
-    if (chosen.marks.some((mark) => mark.kind === kind && mark.number === number)) {
-      editor.editValues();
-    }
-  }
+  const mark = editor.markUnder;
+  const isChosen = mark
+    ? chosen.has(mark)
+    : over?.what === "thing" && editor.choosesThings && chosen.numbers.includes(over.number);
+  if (isChosen) editor.editValues();
 }
 
 const arrows: Record<string, [right: number, ahead: number]> = {

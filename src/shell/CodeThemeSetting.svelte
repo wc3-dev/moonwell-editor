@@ -7,8 +7,10 @@ import {
   currentCodeTheme,
   loadCodeThemes,
   settings,
+  standsIn,
 } from "../settings/index.ts";
 
+const theme = $derived(currentCodeTheme());
 const options = codeThemes.map(({ id, name }) => ({ value: id, label: name }));
 // The colours a theme is known by in the list.
 const swatch = ["bg", "fg", "keyword", "function", "string", "number", "comment"] as const;
@@ -22,7 +24,7 @@ void loadCodeThemes().then((all) => {
 {#snippet leading(id: string)}
   <span class="mr-1 flex shrink-0 overflow-hidden rounded-ui border border-line">
     {#each swatch as token (token)}
-      <span class="h-4 w-2.5" style:background={colors.get(id)?.[token]}></span>
+      <span class="h-4 w-2.5" style:background={colors.get(id || theme.id)?.[token]}></span>
     {/each}
   </span>
 {/snippet}
@@ -31,7 +33,8 @@ void loadCodeThemes().then((all) => {
   <Select
     label={t("settings.codeTheme")}
     {options}
-    value={currentCodeTheme().id}
+    value={standsIn("codeTheme") ? "" : theme.id}
+    missing={theme.name}
     onpick={(id) => (settings.codeTheme = id)}
     {leading}
   />

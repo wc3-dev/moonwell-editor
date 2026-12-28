@@ -1,6 +1,8 @@
-import { part } from "../../bridge/index.ts";
+import { type Brush, type GroundTool, part } from "../../bridge/index.ts";
+import type { Outline } from "../../mapView/index.ts";
 import { brushOutline } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
+import { crossing, pastEdge } from "./edge.ts";
 import type { Drag, Hand, Held, Press } from "./hand.ts";
 import { Stroke } from "./stroke.ts";
 
@@ -33,17 +35,40 @@ export class BrushHand implements Hand {
   }
 
   get outlines() {
-    const { drawn, mouse, tools } = this.#kit;
-    if (!drawn.scene || !mouse.ground || !tools.tool) return [];
-    return [brushOutline(tools, tools.tool, mouse.ground, drawn.scene)];
+    const { tools } = this.#kit;
+    return tools.tool ? this.#around(tools.brush, tools.tool) : [];
+  }
+
+  /** What a brush covers where the mouse is. */
+  #around(brush: Pick<Brush, "shape" | "size">, tool: GroundTool): Outline[] {
+    const { drawn, mouse } = this.#kit;
+    if (!drawn.scene || !mouse.surface) return [];
+    return [brushOutline(brush, tool, mouse.surface, drawn.scene)];
   }
 
   press(at: Press): Drag | null {
-    const { ground } = at;
-    const { send, tools } = this.#kit;
+    const { surface } = at;
+    const { send, tools, view } = this.#kit;
     const does = tools.stroke(at);
-    if (!ground || !does) return null;
-    const stroke = ++strokes;
-    return new Stroke(ground, (points) => send(() => messages.stroke({ stroke, ...does, points })));
+    if (!surface || !does) return null;
+    const number = ++strokes;
+    const stroke = new Stroke(
+      surface,
+      (points) => send(() => messages.stroke({ stroke: number, ...does, points })),
+      (from, to) => {
+        const past = pastEdge(view, from, to);
+        return past && view.edges && crossing(view.edges, from, past);
+      },
+    );
+    const around = () => this.#around(does.brush, does.tool);
+    return {
+      // The brush can be set otherwise meanwhile, which counts from the next stroke on.
+      get outlines() {
+        return around();
+      },
+      move: (to) => stroke.move(to),
+      end: stroke.end,
+      drop: stroke.drop,
+    };
   }
 }

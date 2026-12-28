@@ -28,7 +28,7 @@ const { now } = $derived(values);
 {#if values.problem}<p class="m-0 px-2 py-1 text-warning" role="alert">{values.problem}</p>{/if}
 {#if now}
   <div {@attach firstValue(editor)}>
-    <StandingValues {editor} {lists} {values} things={chosen.things} />
+    <StandingValues {editor} {values} things={chosen.things} />
     {#if now.random && values.oneType}
       <RandomValues
         {values}

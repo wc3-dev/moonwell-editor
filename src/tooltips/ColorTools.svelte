@@ -3,10 +3,8 @@
  * The colours for what is selected in a text: those the game's own tooltips use, none, and the user's own. A click on one of
  * those colours, + adds one with the picker, and a right click changes one or removes it (mdlsvensson, 2026-11-02).
  */
-import Eraser from "@lucide/svelte/icons/eraser";
-import Plus from "@lucide/svelte/icons/plus";
-import { ColorPicker, Menu, type MenuPlace, Popover, t } from "../controls/index.ts";
-import { keepColors, mostColors, ownColors } from "./ownColors.ts";
+import { ColorPicker, icons, Menu, type MenuPlace, Popover, t } from "../controls/index.ts";
+import { changeColors, mostColors, ownColors } from "./ownColors.ts";
 
 /** Gives what is selected a colour, or none. */
 let { oncolor }: { oncolor: (color: string | null) => void } = $props();
@@ -32,7 +30,7 @@ let menu = $state.raw<{ at: number; button: HTMLElement; place: MenuPlace } | nu
 
 function pick(color: string): void {
   const at = picking?.at ?? null;
-  keepColors(at === null ? [...own, color] : own.with(at, color));
+  changeColors({ remove: at === null ? undefined : own[at], add: color });
   if (at === null) oncolor(color);
   picking = null;
 }
@@ -60,7 +58,7 @@ const keepFocus = (event: PointerEvent) => event.preventDefault();
   onpointerdown={keepFocus}
   onclick={() => oncolor(null)}
 >
-  <Eraser size={12} />
+  <icons.eraser size={12} />
 </button>
 <span class="mx-1 h-4 w-px bg-line" aria-hidden="true"></span>
 {#each own as color, at (at)}
@@ -96,7 +94,7 @@ const keepFocus = (event: PointerEvent) => event.preventDefault();
       picking = picking?.at === null ? null : { at: null, button: currentTarget };
     }}
   >
-    <Plus size={12} />
+    <icons.plus size={12} />
   </button>
 {/if}
 
@@ -121,7 +119,7 @@ const keepFocus = (event: PointerEvent) => event.preventDefault();
     at={place}
     items={[
       { name: t("tooltipColor.change"), run: () => (picking = { at, button }) },
-      { name: t("tooltipColor.remove"), danger: true, run: () => keepColors(own.toSpliced(at, 1)) },
+      { name: t("tooltipColor.remove"), danger: true, run: () => changeColors({ remove: own[at] }) },
     ]}
     onclose={() => (menu = null)}
   />

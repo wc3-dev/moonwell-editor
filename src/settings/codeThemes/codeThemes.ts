@@ -15,7 +15,16 @@ const files = import.meta.glob<string>(
 const fileOf = (id: string) => `/node_modules/tm-themes/themes/${id}.json`;
 
 /** A code theme's name and kind; `loadCodeTheme` gives its colours. */
-export type CodeTheme = { id: string; name: string; type: "dark" | "light" };
+export type CodeTheme = {
+  id: string;
+  name: string;
+  type: "dark" | "light";
+  /**
+   * Whether it is one of VS Code's kind for high contrast, in which selected text has a colour of its own. Its file does not say so:
+   * the extension that it is from does.
+   */
+  highContrast: boolean;
+};
 
 /** A code theme with what is in its file. */
 export type LoadedCodeTheme = CodeTheme & {
@@ -29,7 +38,12 @@ export type LoadedCodeTheme = CodeTheme & {
 /** Every code theme, the dark ones first, as the page is dark. */
 export const codeThemes: readonly CodeTheme[] = themes
   .filter(({ name }) => fileOf(name) in files)
-  .map(({ name, displayName, type }) => ({ id: name, name: displayName, type }))
+  .map(({ name, displayName, type }) => ({
+    id: name,
+    name: displayName,
+    type,
+    highContrast: name.endsWith("-high-contrast"),
+  }))
   .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name));
 
 // The ids of two themes from before scripts had VS Code's, which a `settings.json` can still have.
@@ -69,6 +83,7 @@ export const codeTokens = [
   "fg",
   "gutter",
   "selection",
+  "selected",
   "keyword",
   "type",
   "string",
@@ -81,7 +96,10 @@ export const codeTokens = [
 
 export type CodeToken = (typeof codeTokens)[number];
 
-/** A theme's colours for a script box. What a file leaves out is VS Code's default for its kind of theme. */
+/**
+ * A theme's colours for a script box. What a file leaves out is VS Code's default for its kind of theme. Selected text keeps the
+ * colour of each word but in a theme of high contrast.
+ */
 export function codeColors(theme: LoadedCodeTheme): Record<CodeToken, string> {
   const { colors, tokenColors } = theme;
   const dark = theme.type === "dark";
@@ -92,6 +110,7 @@ export function codeColors(theme: LoadedCodeTheme): Record<CodeToken, string> {
     fg,
     gutter: colors["editorLineNumber.foreground"] ?? (dark ? "#858585" : "#237893"),
     selection: colors["editor.selectionBackground"] ?? (dark ? "#264f78" : "#add6ff"),
+    selected: (theme.highContrast && colors["editor.selectionForeground"]) || "currentcolor",
     keyword: of("keyword.control"),
     type: of("support.type"),
     string: of("string.quoted.double"),

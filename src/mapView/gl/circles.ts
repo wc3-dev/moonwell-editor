@@ -4,10 +4,14 @@
  * large one's line is not a band.
  */
 import type { mat4 } from "gl-matrix";
-import type { PlacedThing } from "../../bridge/index.ts";
+import { groundRules, type PlacedThing } from "../../bridge/index.ts";
+import { drawnCorner, type Terrain } from "../terrain.ts";
 import { canvasGlsl } from "./canvas.ts";
 import { program, shaders } from "./program.ts";
 import { dropTexture } from "./textures.ts";
+import { tileTriangles } from "./tileStrips.ts";
+
+const { tileSize } = groundRules;
 
 /** The pictures, each with how far across the largest circle is that has it (UI\MiscData.txt, [SelectionCircle]). */
 const pictures = [
@@ -26,8 +30,6 @@ const lift = 5;
  * `whole` it goes round all of the model, whose own body would hide it else.
  */
 const sizes = { unknown: 80, least: 56, whole: 112, most: 1280 };
-/** How much of its middle, from there out, is empty in all three pictures. */
-const empty = 0.42;
 
 /** A circle on the ground, by its middle. */
 export type Circle = { x: number; y: number; across: number };
@@ -52,82 +54,40 @@ export function acrossOf(
   return Math.min(Math.max(across, sizes.least), sizes.most);
 }
 
-/** The net of cells a circle is laid with. */
-type Net = {
-  /** Where its corners are in the picture, from 0 to 1. */
-  corners: readonly (readonly [u: number, v: number])[];
-  /** The numbers of the corners of its triangles. */
-  triangles: readonly number[];
-};
-
-/** The nets by how many cells they have each way. */
-const nets = new Map<number, Net>();
-
-/** The net of so many cells each way, but for those in the empty middle. */
-function netOf(cells: number): Net {
-  const made = nets.get(cells);
-  if (made) return made;
-  const corners: [number, number][] = [];
-  const triangles: number[] = [];
-  const numbers = new Map<number, number>();
-  const cornerAt = (column: number, row: number): number => {
-    const place = row * (cells + 1) + column;
-    const number = numbers.get(place) ?? corners.length;
-    if (number === corners.length) corners.push([column / cells, row / cells]);
-    numbers.set(place, number);
-    return number;
-  };
-  const far = (cell: number) =>
-    Math.max(Math.abs(cell - cells / 2), Math.abs(cell + 1 - cells / 2));
-  for (let row = 0; row < cells; row++) {
-    for (let column = 0; column < cells; column++) {
-      if (Math.hypot(far(column), far(row)) < empty * cells) continue;
-      const [from, across] = [cornerAt(column, row), cornerAt(column + 1, row + 1)];
-      triangles.push(
-        from,
-        cornerAt(column + 1, row),
-        across,
-        from,
-        across,
-        cornerAt(column, row + 1),
-      );
-    }
-  }
-  const net = { corners, triangles };
-  nets.set(cells, net);
-  return net;
-}
-
 /** How many numbers a corner has: its place, and where it is in the picture. */
 const cornerFloats = 5;
 
-/** The corners of some circles, each as high as `heightAt` says it is there, and the numbers of their triangles' corners. */
-export function netsOf(
+/**
+ * The corners of the triangles that some circles are drawn on: those of the tiles under each, as the ground has them (see
+ * `drawnAt`), a bit higher.
+ * @param water Whether they lie on the water where there is some.
+ */
+export function circleCorners(
   circles: readonly Circle[],
-  heightAt: (x: number, y: number) => number,
-): { corners: Float32Array; triangles: Uint32Array } {
-  // Cells small enough to follow the ground.
-  const laid = circles.map((circle) => ({
-    ...circle,
-    net: netOf(Math.min(Math.max(Math.ceil(circle.across / 48), 4), 24)),
-  }));
-  const count = (part: keyof Net) => laid.reduce((sum, { net }) => sum + net[part].length, 0);
-  const corners = new Float32Array(count("corners") * cornerFloats);
-  const triangles = new Uint32Array(count("triangles"));
-  let [at, next] = [0, 0];
-  for (const { x, y, across, net } of laid) {
-    const first = at / cornerFloats;
-    for (const [u, v] of net.corners) {
-      const [cornerX, cornerY] = [x + (u - 0.5) * across, y + (v - 0.5) * across];
-      corners[at++] = cornerX;
-      corners[at++] = cornerY;
-      corners[at++] = heightAt(cornerX, cornerY) + lift;
-      corners[at++] = u;
-      corners[at++] = 1 - v;
+  terrain: Terrain,
+  water: boolean,
+): Float32Array {
+  const { left, bottom } = terrain;
+  const numbers: number[] = [];
+  for (const { x, y, across } of circles) {
+    const [west, south] = [x - across / 2, y - across / 2];
+    const [firstColumn, firstRow] = [(west - left) / tileSize, (south - bottom) / tileSize];
+    const tiles = across / tileSize;
+    for (let row = Math.floor(firstRow); row < firstRow + tiles; row++) {
+      for (let column = Math.floor(firstColumn); column < firstColumn + tiles; column++) {
+        for (const [right, above] of tileTriangles) {
+          const [cornerX, cornerY] = [
+            left + (column + right) * tileSize,
+            bottom + (row + above) * tileSize,
+          ];
+          const z = drawnCorner(terrain, column + right, row + above, water) + lift;
+          const [u, v] = [(cornerX - west) / across, 1 - (cornerY - south) / across];
+          numbers.push(cornerX, cornerY, z, u, v);
+        }
+      }
     }
-    for (const corner of net.triangles) triangles[next++] = first + corner;
   }
-  return { corners, triangles };
+  return Float32Array.from(numbers);
 }
 
 const vertex = `#version 300 es
@@ -149,7 +109,10 @@ uniform float strength;
 out vec4 color;
 ${canvasGlsl}
 void main() {
-  color = vec4(onCanvas(vec3(0.0, 1.0, 0.0)), texture(picture, uv).a * strength);
+  float alpha = texture(picture, uv).a;
+  // Its triangles go on to the edges of their tiles.
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) discard;
+  color = vec4(onCanvas(vec3(0.0, 1.0, 0.0)), alpha * strength);
 }`;
 
 const sources = shaders(vertex, fragment);
@@ -158,7 +121,6 @@ const sources = shaders(vertex, fragment);
 type Laid = {
   vao: WebGLVertexArrayObject;
   corners: WebGLBuffer;
-  triangles: WebGLBuffer;
   /** How many corners its triangles have. */
   count: number;
   picture: WebGLTexture | null;
@@ -178,16 +140,15 @@ export class CircleLayer {
     this.strength = gl.getUniformLocation(this.program, "strength");
     this.laid = pictures.map((): Laid => {
       const vao = gl.createVertexArray();
-      const [corners, triangles] = [gl.createBuffer(), gl.createBuffer()];
+      const corners = gl.createBuffer();
       gl.bindVertexArray(vao);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
       gl.bindBuffer(gl.ARRAY_BUFFER, corners);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0, 3, gl.FLOAT, false, cornerFloats * 4, 0);
       gl.enableVertexAttribArray(1);
       gl.vertexAttribPointer(1, 2, gl.FLOAT, false, cornerFloats * 4, 12);
       gl.bindVertexArray(null);
-      return { vao, corners, triangles, count: 0, picture: null };
+      return { vao, corners, count: 0, picture: null };
     });
   }
 
@@ -200,19 +161,16 @@ export class CircleLayer {
     if (laid) laid.picture = picture;
   }
 
-  /** Lays circles in place of those it laid before, each corner as high as `heightAt` says it is there. */
-  lay(circles: readonly Circle[], heightAt: (x: number, y: number) => number): void {
+  /** Lays circles on the ground, or with `water` on that where there is some, in place of those it laid before. */
+  lay(circles: readonly Circle[], terrain: Terrain, water: boolean): void {
     const { gl } = this;
     this.laid.forEach((laid, index) => {
       const own = circles.filter(({ across }) => pictureFor(across) === index);
       if (own.length === 0 && laid.count === 0) return;
-      const { corners, triangles } = netsOf(own, heightAt);
+      const corners = circleCorners(own, terrain, water);
       gl.bindBuffer(gl.ARRAY_BUFFER, laid.corners);
       gl.bufferData(gl.ARRAY_BUFFER, corners, gl.DYNAMIC_DRAW);
-      gl.bindVertexArray(laid.vao);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.DYNAMIC_DRAW);
-      gl.bindVertexArray(null);
-      laid.count = triangles.length;
+      laid.count = corners.length / cornerFloats;
     });
   }
 
@@ -232,7 +190,7 @@ export class CircleLayer {
     for (const { vao, count, picture } of laid) {
       gl.bindTexture(gl.TEXTURE_2D, picture);
       gl.bindVertexArray(vao);
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_INT, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, count);
     }
     gl.bindVertexArray(null);
     gl.depthMask(true);
@@ -241,10 +199,9 @@ export class CircleLayer {
 
   dispose(): void {
     const { gl } = this;
-    for (const { vao, corners, triangles, picture } of this.laid) {
+    for (const { vao, corners, picture } of this.laid) {
       dropTexture(gl, picture);
       gl.deleteBuffer(corners);
-      gl.deleteBuffer(triangles);
       gl.deleteVertexArray(vao);
     }
   }

@@ -39,6 +39,7 @@ type Taken = {
   terrain: number;
   objects: number;
   light: number;
+  imports: number;
   /** The hour it is lit at. */
   hour: number;
   pathing: boolean;
@@ -108,6 +109,11 @@ export class DrawnMap {
     if (wanted) this.#asking ??= this.#catchUp();
   }
 
+  /** Whether something that is wanted is not drawn yet. */
+  get isBehind(): boolean {
+    return this.#asking !== null;
+  }
+
   /** Ends once the edits made so far are drawn, or could not be. */
   async caughtUp(): Promise<void> {
     // The page learns of an edit before its answer, and shows it with the next tick.
@@ -152,6 +158,7 @@ export class DrawnMap {
   async #take(wanted: Wanted): Promise<void> {
     const taken = this.#isTaken(wanted) ? this.#taken : await this.#takeWhole(wanted);
     if (!taken) return;
+    if (!(await this.#takeLooks(wanted, taken))) return;
     if (!(await this.#takeEdits(wanted, taken))) return;
     if (!(await this.#takeObjects(wanted, taken))) return;
     if (!(await this.#takeLight(wanted, taken))) return;
@@ -190,6 +197,22 @@ export class DrawnMap {
     this.graphics = this.#view.graphics;
     this.scenes++;
     this.#cast++;
+    return true;
+  }
+
+  /**
+   * The scene again, when the core may have made it of other files: only it knows which it reads, such as the pathing textures. In
+   * Classic the types of what is placed are in it too, as their shadows are a part of its ground.
+   */
+  async #takeLooks(wanted: Wanted, taken: Taken): Promise<boolean> {
+    const now = versions(wanted.map.state);
+    const hasShadows = this.#view.scene?.mode === "sd";
+    const isSame = taken.imports === now.imports && (!hasShadows || taken.objects === now.objects);
+    if (isSame) return true;
+    const scene = await messages.scene({ mode: wanted.mode });
+    if (!(await this.#showScene(wanted, scene))) return false;
+    Object.assign(taken, { ...now, number: scene.number, hour: wanted.hour, pathing: false });
+    this.#changes++;
     return true;
   }
 
@@ -262,7 +285,14 @@ function isAnotherCast(
 }
 
 /** The versions of the parts of a map it is drawn from. */
-function versions({ parts }: OpenMap["state"]): Pick<Taken, "terrain" | "objects" | "light"> {
+function versions({
+  parts,
+}: OpenMap["state"]): Pick<Taken, "terrain" | "objects" | "light" | "imports"> {
   const of = (part: string) => parts[part]?.version ?? 0;
-  return { terrain: of("terrain"), objects: of("objects"), light: of("light") };
+  return {
+    terrain: of("terrain"),
+    objects: of("objects"),
+    light: of("light"),
+    imports: of("imports"),
+  };
 }

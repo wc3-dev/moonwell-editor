@@ -5,13 +5,15 @@
  * card. A double click opens what a card is of. The grid moves a card by its title bar, marked `data-grip`, except by what is
  * `nodrag` on it.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
-import Play from "@lucide/svelte/icons/play";
-import Power from "@lucide/svelte/icons/power";
-import SquareArrowOutUpRight from "@lucide/svelte/icons/square-arrow-out-up-right";
 import type { CardView, FunctionView, TriggerView } from "../bridge/index.ts";
-import { nameWithKey, renameBox, t, tCount } from "../controls/index.ts";
+import {
+  type Icon as AnyIcon,
+  icons,
+  nameWithKey,
+  renameBox,
+  t,
+  tCount,
+} from "../controls/index.ts";
 import { isScript } from "../scripts/index.ts";
 import AddButton from "./AddButton.svelte";
 import CommentBox from "./CommentBox.svelte";
@@ -70,7 +72,7 @@ function openMenu(event: MouseEvent): void {
 }
 </script>
 
-{#snippet tool(name: string, Icon: typeof Power, act: () => unknown, on?: boolean)}
+{#snippet tool(name: string, Icon: AnyIcon, act: () => unknown, on?: boolean)}
   <button
     type="button"
     class="nodrag rounded-[4px] p-0.5 enabled:hover:bg-white/15 {on === false ? 'text-white/40' : 'text-white'}"
@@ -128,7 +130,7 @@ function openMenu(event: MouseEvent): void {
         aria-expanded={!folded}
         onclick={() => onfold(!folded)}
       >
-        {#if folded}<ChevronRight size={13} />{:else}<ChevronDown size={13} />{/if}
+        {#if folded}<icons.chevronRight size={13} />{:else}<icons.chevronDown size={13} />{/if}
       </button>
     {/if}
     <Icon size={13} class="shrink-0" />
@@ -148,21 +150,21 @@ function openMenu(event: MouseEvent): void {
       <span class="ml-auto flex shrink-0 gap-1">
         {@render tool(
           nameWithKey(editor, t("triggers.enabled"), "enableTrigger"),
-          Power,
+          icons.power,
           () => editor.items.setOptions(id, { enabled: !enabled }),
           enabled,
         )}
         {#if kind !== "script"}
           {@render tool(
             nameWithKey(editor, t("triggers.initiallyOn"), "initiallyOn"),
-            Play,
+            icons.play,
             () => editor.items.setOptions(id, { initiallyOn: !initiallyOn }),
             initiallyOn,
           )}
         {/if}
         {@render tool(
           t(isScript(card) ? "triggers.openScript" : "triggers.openTrigger"),
-          SquareArrowOutUpRight,
+          icons.openElsewhere,
           () => editor.open(id),
         )}
       </span>

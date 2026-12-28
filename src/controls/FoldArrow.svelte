@@ -1,7 +1,6 @@
 <script lang="ts">
 /** The arrow before a row of a tree that closes and opens it, or the room of one before a row that holds nothing. */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
+import { icons } from "./icons.ts";
 
 /** `open` is null for a row that holds nothing. */
 let { open, onclick }: { open: boolean | null; onclick: () => void } = $props();
@@ -21,6 +20,6 @@ let { open, onclick }: { open: boolean | null; onclick: () => void } = $props();
     }}
     ondblclick={(event) => event.stopPropagation()}
   >
-    {#if open}<ChevronDown size={13} />{:else}<ChevronRight size={13} />{/if}
+    {#if open}<icons.chevronDown size={13} />{:else}<icons.chevronRight size={13} />{/if}
   </button>
 {/if}

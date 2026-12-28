@@ -34,7 +34,7 @@ function move(event: PointerEvent): void {
 function end(): void {
   if (!drag) return;
   drag = null;
-  areas.keep();
+  areas.keep(area);
 }
 </script>
 

@@ -4,11 +4,9 @@
  * below each other as World Editor has them. It can be written with the keys alone: the arrows go along the lines, Tab goes into
  * the values of one, Enter begins a line under it, and what is typed on one changes it or is a new one.
  */
-import ArrowLeft from "@lucide/svelte/icons/arrow-left";
-import Plus from "@lucide/svelte/icons/plus";
 import { tick } from "svelte";
 import type { FunctionView, TriggerView } from "../bridge/index.ts";
-import { CheckRow, dialogOpen, nameWithKey, RenameInput, t } from "../controls/index.ts";
+import { CheckRow, dialogOpen, icons, nameWithKey, RenameInput, t } from "../controls/index.ts";
 import { parametersOf } from "../functions/index.ts";
 import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -141,7 +139,7 @@ function move(line: FunctionView, by: number): boolean {
       aria-label={t("triggers.backTo", { name: category })}
       onclick={editor.showGrid}
     >
-      <ArrowLeft size={14} />
+      <icons.arrowLeft size={14} />
       <span class="max-w-[200px] truncate">{category}</span>
     </button>
     {#if renaming}
@@ -201,7 +199,7 @@ function move(line: FunctionView, by: number): boolean {
             tabindex="-1"
             onclick={() => functions.askNew(id, kind)}
           >
-            <Plus size={14} class="mx-px" />{addsName(kind)}
+            <icons.plus size={14} class="mx-px" />{addsName(kind)}
           </button>
         {/if}
       </div>

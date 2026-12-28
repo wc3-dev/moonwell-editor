@@ -53,7 +53,6 @@ export function mapCommands(editor: TerrainEditor, shell: Shell, pageId: string)
       ready,
       run: async () => {
         await showMap();
-        await editor.drawn.caughtUp();
         await editor.gameMinimap.make();
       },
     },
@@ -93,7 +92,8 @@ function clipCommands(editor: TerrainEditor): Command[] {
       menu: "edit.3",
       name: t("command.copy"),
       keys: ["Ctrl+C"],
-      ready: () => things.canCopy,
+      // With start locations alone it says why it copies nothing.
+      ready: () => things.canCopy || chosen.numbers.length > 0,
       boxHasIt: true,
       panelHasIt: true,
       run: things.copy,
@@ -183,6 +183,7 @@ function standingCommands(editor: TerrainEditor): Command[] {
       menu: "edit.4",
       name: t("command.overlap"),
       keys: ["O"],
+      once: true,
       run: things.switchOverlap,
     },
     {
@@ -326,6 +327,7 @@ function sightCommands({
       menu: "view.7",
       name: t("command.limitCamera"),
       keys: [],
+      once: true,
       run: () => {
         sight.limited = !sight.limited;
       },
@@ -335,6 +337,7 @@ function sightCommands({
       menu: "view.7",
       name: t("command.lockCamera"),
       keys: [],
+      once: true,
       run: () => {
         sight.locked = !sight.locked;
       },
@@ -344,6 +347,7 @@ function sightCommands({
       menu: "view.7",
       name: t("command.letterbox"),
       keys: [],
+      once: true,
       run: () => {
         sight.letterbox = !sight.letterbox;
       },
@@ -358,6 +362,7 @@ function layerCommands(editor: TerrainEditor): Command[] {
     menu: "view.5",
     name,
     keys,
+    once: true,
     run,
   });
   const shows = (id: string, name: string, next: (now: Layers) => Layers) =>

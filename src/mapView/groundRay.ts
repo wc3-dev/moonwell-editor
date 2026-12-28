@@ -9,11 +9,13 @@ const step = 16;
 /**
  * The first point where the ray from `origin` along `direction` (of length 1) goes below the ground inside the map,
  * found to within a hundredth; null when it meets none.
+ * @param heightAt How high what it is to meet is at a point of the map: the ground, unless something else is.
  */
 export function groundPoint(
   terrain: Terrain,
   origin: ArrayLike<number>,
   direction: ArrayLike<number>,
+  heightAt = (x: number, y: number) => groundAt(terrain, x, y),
 ): [number, number, number] | null {
   const { left, bottom, right, top } = edgesOf(terrain);
   const at = (t: number): [number, number, number] => [
@@ -21,14 +23,15 @@ export function groundPoint(
     (origin[1] ?? 0) + t * (direction[1] ?? 0),
     (origin[2] ?? 0) + t * (direction[2] ?? 0),
   ];
-  const below = (point: [number, number, number]) =>
-    point[2] <= groundAt(terrain, point[0], point[1]);
+  const below = ([x, y, z]: [number, number, number]) => z <= heightAt(x, y);
 
   // Where it is over the map.
   const across = between(origin[0] ?? 0, direction[0] ?? 0, left, right);
   const along = between(origin[1] ?? 0, direction[1] ?? 0, bottom, top);
   const from = Math.max(0, across[0], along[0]);
   const to = Math.min(reach, across[1], along[1]);
+  // It went under the map's edge, in front of the map.
+  if (from > 0 && below(at(from))) return null;
 
   let before = from;
   for (let t = from; t <= to; t = t < to ? Math.min(t + step, to) : Number.POSITIVE_INFINITY) {

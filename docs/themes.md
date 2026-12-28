@@ -17,7 +17,7 @@ Your own themes are the `.json` files in the `themes` folder of the editor's `.m
 `C:\Users\<name>\.moonwell\themes\`. In **Preferences**, under the theme, **Open themes folder** opens it (and makes it if it
 is not there yet). The files are listed by their id, which is the file's name without `.json`: `my-theme.json` is the
 theme `my-theme`, and a file called `Warm Dusk.json` is the theme `Warm Dusk`. The id is what `appearance.theme` in
-[`settings.json`](settings.md) holds.
+[`settings.json`](settings.md) holds. Capitals make no difference in it, as they make none in a file's name.
 
 A theme file with the id of one of the editor's own themes (`nord.json`) is used **in its place**, and Preferences says so.
 Delete the file and the editor's own theme is back.
@@ -59,12 +59,12 @@ A file the editor writes has a `$schema` line, which gives Rider and VS Code sug
 editor writes the schema to `.moonwell\schemas\theme.schema.json` at every start, so it matches the version you have.
 Keep the line.
 
-| Key       | Required | What it is                                                                                                                                                                                                    |
-| --------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `$schema` | no       | Where the schema is, for suggestions in the program you edit in. The editor ignores it.                                                                                                                       |
-| `name`    | yes      | The name Preferences shows.                                                                                                                                                                                   |
-| `type`    | yes      | `"dark"` or `"light"`. Sets the top bar's shading, the scroll bars and number boxes, the defaults for colours left out, and the code theme used when none is chosen (Dark Plus, or Light Plus for `"light"`). |
-| `colors`  | yes      | The colours, below.                                                                                                                                                                                           |
+| Key       | Required | What it is                                                                                                                                                                                                                          |
+| --------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `$schema` | no       | Where the schema is, for suggestions in the program you edit in. The editor ignores it.                                                                                                                                             |
+| `name`    | yes      | The name Preferences shows.                                                                                                                                                                                                         |
+| `type`    | yes      | `"dark"` or `"light"`. Sets the top bar's shading, what the browser draws, such as the menu of a text box, the defaults for colours left out, and the code theme used when none is chosen (Dark Plus, or Light Plus for `"light"`). |
+| `colors`  | yes      | The colours, below.                                                                                                                                                                                                                 |
 
 ## Colour values
 
@@ -81,9 +81,10 @@ Dotted names that say what each colour is for. **Four are required: `background.
 `text.normal` and `accent.normal`.** Every other colour is worked out from those when you leave it out, so a theme can
 be four lines, and a colour added in a later version is worked out in a file written before it.
 
-A colour you set is used exactly as written. A colour that is worked out is moved toward the normal text until it reads
-on the panel (a terminal colour, on `terminal.background`), by the WCAG contrast measure: 4.5 for `text.soft`, 3 for
-`text.muted`, `accent.text`, the states, the kinds and the terminal's colours, 2 for `text.faint`.
+A colour you set is used exactly as written, but for text in the terminal that could not be read (see [Terminal](#terminal)). A
+colour that is worked out is moved toward the normal text until it reads on the panel, by the WCAG contrast measure: 4.5 for
+`text.soft`, 3 for `text.muted`, `accent.text`, the states and the kinds, 2 for `text.faint`. A terminal colour is moved until it
+has 3 on `terminal.background`, but for black and bright black, which are left as they are.
 
 "X, 22% toward Y" below means 22% of the way from X to Y. Where a light theme works a colour out differently, the light
 amount is given in brackets.
@@ -93,9 +94,9 @@ amount is given in brackets.
 | Key                    | Colours                                                                                                                                             | Left out                                                                                        |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `background.base`      | **Required.** The theme's deepest background: the trigger cards' bodies, and text on the accent colour. The gaps and fields are worked out from it. | none                                                                                            |
-| `background.panel`     | **Required.** The panels, and the window's frame.                                                                                                   | none                                                                                            |
-| `background.gutter`    | The gaps between panels, the top bar and the status bar.                                                                                            | `background.base`, 22% toward black (light: 7%)                                                 |
-| `background.raised`    | Rows, headers, cards and buttons inside a panel; the trigger canvas.                                                                                | `background.panel`, 9% toward `text.normal`                                                     |
+| `background.panel`     | **Required.** The panels.                                                                                                                           | none                                                                                            |
+| `background.gutter`    | The gaps between panels, and the status bar.                                                                                                        | `background.base`, 22% toward black (light: 7%)                                                 |
+| `background.raised`    | The top bar, in shades of it; rows, headers, cards and buttons inside a panel; the trigger canvas.                                                  | `background.panel`, 9% toward `text.normal`                                                     |
 | `background.hover`     | Under the pointer.                                                                                                                                  | `background.raised`                                                                             |
 | `background.field`     | Text boxes, dropdowns and checkboxes.                                                                                                               | `background.base`, 30% toward black (light: 3%)                                                 |
 | `background.selection` | The selected row or item.                                                                                                                           | `accent.normal` 32% into `background.panel`, lightness at most 0.44 (light: 28%, at least 0.84) |
@@ -153,25 +154,30 @@ white, as the title is.
 ### Terminal
 
 The terminal panel's colours come from the editor theme, not the code theme. A terminal colour that is worked out is
-made readable on `terminal.background`, which is the panel's colour unless the theme sets it.
+made readable on `terminal.background`, which is the panel's colour unless the theme sets it: it is moved toward
+`terminal.foreground`, or toward white or black where that does not read itself.
 
-| Key                                                                                                                                           | Left out                                                               |
-| --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `terminal.background`                                                                                                                         | `background.panel`                                                     |
-| `terminal.foreground`                                                                                                                         | `text.normal`                                                          |
-| `terminal.cursor`                                                                                                                             | `text.normal`                                                          |
-| `terminal.selection`                                                                                                                          | `background.selection`                                                 |
-| `terminal.black`                                                                                                                              | `background.base`                                                      |
-| `terminal.red`                                                                                                                                | `state.warning`                                                        |
-| `terminal.green`                                                                                                                              | `kind.destructable`                                                    |
-| `terminal.yellow`                                                                                                                             | `state.changed`                                                        |
-| `terminal.blue`                                                                                                                               | `kind.unit`                                                            |
-| `terminal.magenta`                                                                                                                            | `kind.buff`                                                            |
-| `terminal.cyan`                                                                                                                               | `kind.ability`                                                         |
-| `terminal.white`                                                                                                                              | `text.soft`                                                            |
-| `terminal.brightBlack`                                                                                                                        | `text.faint`                                                           |
-| `terminal.brightRed`, `terminal.brightGreen`, `terminal.brightYellow`, `terminal.brightBlue`, `terminal.brightMagenta`, `terminal.brightCyan` | the normal colour (`terminal.red` and so on), 20% toward `text.normal` |
-| `terminal.brightWhite`                                                                                                                        | `text.normal`                                                          |
+As it draws, the terminal moves the colour of each text until it has a contrast of 4.5 with what is behind it, as VS Code's does.
+So what a program prints in white can be read in a light theme, and so can text that is selected. The letter under the cursor has
+the colour of `terminal.background`, or white or black where that would not read on `terminal.cursor`.
+
+| Key                                                                                                                                           | Left out                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `terminal.background`                                                                                                                         | `background.panel`                                                             |
+| `terminal.foreground`                                                                                                                         | `text.normal`, or white or black where that does not read                      |
+| `terminal.cursor`                                                                                                                             | `text.normal`                                                                  |
+| `terminal.selection`                                                                                                                          | `background.selection`                                                         |
+| `terminal.black`                                                                                                                              | `background.base`                                                              |
+| `terminal.red`                                                                                                                                | `state.warning`                                                                |
+| `terminal.green`                                                                                                                              | `kind.destructable`                                                            |
+| `terminal.yellow`                                                                                                                             | `state.changed`                                                                |
+| `terminal.blue`                                                                                                                               | `kind.unit`                                                                    |
+| `terminal.magenta`                                                                                                                            | `kind.buff`                                                                    |
+| `terminal.cyan`                                                                                                                               | `kind.ability`                                                                 |
+| `terminal.white`                                                                                                                              | `text.soft`                                                                    |
+| `terminal.brightBlack`                                                                                                                        | `text.faint`                                                                   |
+| `terminal.brightRed`, `terminal.brightGreen`, `terminal.brightYellow`, `terminal.brightBlue`, `terminal.brightMagenta`, `terminal.brightCyan` | the normal colour (`terminal.red` and so on), 20% toward `terminal.foreground` |
+| `terminal.brightWhite`                                                                                                                        | `text.normal`                                                                  |
 
 ### What a theme doesn't reach
 
@@ -188,8 +194,8 @@ The editor never stops starting over a theme file, and never shows a broken page
   colour). Preferences lists the file with the reason and the line of the mistake.
 - **A key the editor doesn't know, or a colour that isn't a hex colour,** is a warning. That key is ignored (the colour
   is worked out instead) and the rest of the theme loads. Preferences lists the warnings under the theme.
-- **A file the editor could not open at start** (another program holds it) is listed as unreadable and left out until a
-  save of the file brings its text.
+- **A file the editor cannot open** (another program holds it) is listed as unreadable until it can be read, which the editor
+  goes on trying. Until then it is left out, or keeps the last version that loaded.
 - **If the chosen theme can't be loaded** (no theme has the id, or its file is left out) the editor uses the default
   theme, and Preferences says why. The id stays in `settings.json`, and the theme comes back when a file with that id loads.
 

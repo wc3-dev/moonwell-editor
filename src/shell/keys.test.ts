@@ -40,6 +40,18 @@ describe("a key", () => {
     expect(keysOfPress(press("g"))).toEqual(["G"]);
   });
 
+  it("of a letter goes by its place where the keyboard has no Latin letters, and only there", () => {
+    expect(keysOfPress({ ...press("ы", { ctrl: true }), code: "KeyS" })).toEqual([
+      "Ctrl+Ы",
+      "Ctrl+S",
+    ]);
+    expect(keysOfPress({ ...press("σ"), code: "KeyS" })).toEqual(["Σ", "S"]);
+    // As French and Swedish keyboards have them.
+    expect(keysOfPress({ ...press("a"), code: "KeyQ" })).toEqual(["A"]);
+    expect(keysOfPress({ ...press("ö"), code: "Semicolon" })).toEqual(["Ö"]);
+    expect(keysOfPress({ ...press("Enter"), code: "Enter" })).toEqual(["Enter"]);
+  });
+
   it("is none for a modifier, a dead key, an input method's or Caps Lock alone", () => {
     for (const key of ["Shift", "AltGraph", "Dead", "Process", "Unidentified", "CapsLock"]) {
       expect(keyOf(press(key, { ctrl: true, alt: true }))).toBeNull();
@@ -101,6 +113,17 @@ describe("a key that is for what has the focus", () => {
     for (const key of ["ArrowLeft", "PageUp", "Home", "End"])
       expect(isOwn(slider, key), key).toBe(true);
     for (const key of ["T", "Delete", "Ctrl+PageUp"]) expect(isOwn(slider, key), key).toBe(false);
+  });
+
+  it("is each that goes to an end of a list or a tree, or a page on in it", () => {
+    for (const role of ["tree", "listbox"]) {
+      const list = made("div");
+      list.setAttribute("role", role);
+      const row = list.appendChild(made("div"));
+      for (const key of ["Home", "End", "PageUp", "Shift+PageDown"])
+        expect([isOwn(list, key), isOwn(row, key)], key).toEqual([true, true]);
+      for (const key of ["Ctrl+Home", "Delete", "T"]) expect(isOwn(list, key), key).toBe(false);
+    }
   });
 
   it("is each that writes or edits in a box, and in a popup those too", () => {

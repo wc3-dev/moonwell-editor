@@ -14,13 +14,14 @@ export type Option = {
 /**
  * A dropdown in the page's colours (mdlsvensson, 2026-10-27), on Bits UI's select (mdlsvensson, 2026-10-28): a button that
  * opens the list on it, or above it when there is no room below, as one shape (`.dropdown` in base.css). The list takes the
- * arrows, Home, End, Enter, Esc and typed letters.
+ * arrows, Home, End, Enter, Esc and typed letters. The button alone takes no letters: they are the page's.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
+import { icons } from "./icons.ts";
 import { Select } from "bits-ui";
 import type { Snippet } from "svelte";
 import type { HTMLButtonAttributes } from "svelte/elements";
 import Badge from "./Badge.svelte";
+import { menuOpens } from "./dialogs.ts";
 
 type Props = {
   /** Its name for screen readers. */
@@ -58,14 +59,21 @@ let {
 let open = $state(false);
 
 const shown = $derived(options.find((option) => option.value === value));
+
+$effect(() => {
+  if (!open) return;
+  return menuOpens(() => {
+    open = false;
+  });
+});
 </script>
 
-<!-- It has the value it is given: what is picked and not taken over can be picked again. -->
+<!-- It has the value it is given: what is picked and not taken over can be picked again. With `items`, Bits UI would have any key
+     that is pressed on the closed button pick a choice by its first letters, whatever else the key does. -->
 <Select.Root
   type="single"
   bind:value={() => value, (picked) => picked !== value && onpick(picked)}
   bind:open
-  items={options}
   {disabled}
 >
   <Select.Trigger
@@ -86,7 +94,7 @@ const shown = $derived(options.find((option) => option.value === value));
       {/if}
     </span>
     <Badge text={shown?.badge} class="ml-auto" />
-    <ChevronDown size={12} class="shrink-0 text-faint" />
+    <icons.chevronDown size={12} class="shrink-0 text-faint" />
   </Select.Trigger>
   <Select.Portal>
     <Select.Content
@@ -96,7 +104,7 @@ const shown = $derived(options.find((option) => option.value === value));
       data-popup
       class="dropdown-list z-40 w-max max-w-[360px] rounded-ui border border-line bg-panel p-0.5 text-soft outline-none"
     >
-      <Select.Viewport class="max-h-[306px]">
+      <Select.Viewport class="max-h-[min(306px,calc(max(200px,var(--bits-select-content-available-height))_-_6px))]">
         <!-- By their place: one value can be under two headings. -->
         {#each options as option, index (index)}
           {#if option.group && option.group !== options[index - 1]?.group}

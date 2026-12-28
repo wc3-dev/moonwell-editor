@@ -3,12 +3,11 @@
  * The contents of the sound editor: the map's sounds, and its music under them. A click chooses one, with Ctrl beside what is
  * chosen already and with Shift up to it, and a double click plays it.
  */
-import AudioLines from "@lucide/svelte/icons/audio-lines";
-import Music from "@lucide/svelte/icons/music";
 import type { SoundView } from "../bridge/index.ts";
 import {
   boxLook,
   FilterBox,
+  icons,
   LongList,
   Menu,
   type MenuPlace,
@@ -39,8 +38,12 @@ let menu = $state.raw<MenuPlace | null>(null);
 const lineOf = (number: number | string | null) =>
   lines.findIndex((line) => "sound" in line && line.sound.number === number);
 
-// What was chosen elsewhere, such as by using a file, comes into view.
-$effect(() => list?.show(lineOf(here.renaming ?? here.last)));
+// What was chosen elsewhere, such as by using a file, comes into view, and so does the box of a new name. Only once: an edit makes
+// new lines, and leaves the scroll alone.
+const lastLine = $derived(lineOf(here.last));
+const renamedLine = $derived(lineOf(here.renaming));
+$effect(() => list?.show(lastLine));
+$effect(() => list?.show(renamedLine));
 
 function pick(sound: SoundView, event?: MouseEvent): void {
   list?.focus();
@@ -49,15 +52,18 @@ function pick(sound: SoundView, event?: MouseEvent): void {
 
 function openMenu(sound: SoundView, at: MenuPlace): void {
   if (!here.numbers.includes(sound.number)) pick(sound);
+  // The press gave the focus to the row, which would keep Space for itself.
+  list?.focus();
   menu = at;
 }
 
 function onkeydown(event: KeyboardEvent): void {
-  const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
-  if (step === undefined) return;
-  event.preventDefault();
   const at = editor.found.findIndex(({ number }) => number === here.last);
-  const next = editor.found[at < 0 ? 0 : at + step];
+  const last = editor.found.length - 1;
+  const to = { ArrowUp: at < 0 ? 0 : at - 1, ArrowDown: at + 1, Home: 0, End: last }[event.key];
+  if (to === undefined) return;
+  event.preventDefault();
+  const next = editor.found[to];
   if (next) editor.pick(next.number);
 }
 </script>
@@ -91,7 +97,7 @@ function onkeydown(event: KeyboardEvent): void {
       {:else}
         {@const { sound } = line}
         {@const on = here.numbers.includes(sound.number)}
-        {@const Icon = sound.music ? Music : AudioLines}
+        {@const Icon = sound.music ? icons.music : icons.sound}
         <!-- svelte-ignore a11y_click_events_have_key_events (the list has the keys) -->
         <div
           class="flex items-center gap-1.5 pr-2.5 pl-4 whitespace-nowrap {on

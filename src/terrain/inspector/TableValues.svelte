@@ -41,4 +41,6 @@ const title = $derived(table ? t("terrain.table") : t("terrain.group"));
   {/if}
   <div class="px-2 py-1.5"><TextButton onclick={tables.remove}>{t("terrain.remove")}</TextButton></div>
 </ValueSection>
-{#if group}<GroupLines {lists} {group} {folding} onset={tables.setGroup} />{/if}
+{#if group}
+  <GroupLines {lists} {group} {folding} onset={tables.setGroup} onremove={tables.removePosition} />
+{/if}

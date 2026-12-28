@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CameraMark } from "../bridge/index.ts";
 import { answered, refused } from "../bridge/testing.ts";
 import { cameraMark, footman, regionMark } from "../mapView/testing.ts";
+import { areaOutline } from "./choosing.ts";
 import { type Desk, type Given, openTerrain } from "./desk.svelte.testing.ts";
 import { kindsSwitched } from "./layers.ts";
 
@@ -290,6 +292,66 @@ describe("what is chosen", () => {
     expect(view.camera.x).toBe(0);
   });
 
+  /** Leaves the page for another, and comes back. Gives what leaves it again. */
+  const away = () => {
+    desk.stop();
+    const stop = $effect.root(() => desk.editor.follow());
+    flushSync();
+    return stop;
+  };
+
+  it("is seen from where the view was once the user is back from another page", async () => {
+    await open();
+    const { view } = desk.editor;
+    view.fly({ ...view.camera, z: 800, distance: 1000, pitch: 0 });
+    const before = view.eye;
+    const stop = away();
+    const now = view.eye;
+    stop();
+    expect(now).toEqual(before);
+  });
+
+  it("is looked through still, with the view locked, once the user is back from another page", async () => {
+    await open({ cameras: [cameraMark({ distance: 1200 })] });
+    const { chosen, lookThrough, sight, view } = desk.editor;
+    sight.locked = true;
+    flushSync();
+    chosen.mark = { kind: "camera", number: 1 };
+    lookThrough();
+    const stop = away();
+    const [{ distance }, looks] = [view.camera, desk.editor.looksThrough];
+    stop();
+    expect([distance, looks]).toEqual([1200, true]);
+  });
+
+  it("has no bars any more once the camera looked through is another, or gone", async () => {
+    const camera = cameraMark({ x: 128, y: 64 });
+    const { editor } = await open({ cameras: [camera] });
+    editor.chosen.mark = { kind: "camera", number: 1 };
+    editor.lookThrough();
+    const looksAt = async (...cameras: CameraMark[]) => {
+      await desk.changed({ cameras });
+      return editor.looksThrough;
+    };
+    // Its name is nothing that shows.
+    expect(await looksAt({ ...camera, name: "Outro" })).toBe(true);
+    for (const change of [{ x: 640 }, { z: 200 }, { distance: 3000 }, { angleOfAttack: 310 }]) {
+      expect(await looksAt({ ...camera, ...change })).toBe(false);
+    }
+    // An undo brings it back.
+    expect(await looksAt(camera)).toBe(true);
+    expect(await looksAt()).toBe(false);
+  });
+
+  it("has no bars any more once the view has gone straight up", async () => {
+    const { editor } = await open({ cameras: [cameraMark({ z: 900, angleOfAttack: 350 })] });
+    editor.chosen.mark = { kind: "camera", number: 1 };
+    editor.lookThrough();
+    expect(editor.looksThrough).toBe(true);
+    editor.view.fly({ ...editor.view.camera, z: editor.view.camera.z + 100 });
+    expect(editor.looksThrough).toBe(false);
+  });
+
   it("is circled or marked, and not what is under the mouse", async () => {
     const { editor } = await open({ things: [footman(), footman({ number: 2 })] });
     const [circles, marks] = [vi.spyOn(editor.view, "choose"), vi.spyOn(editor.view, "mark")];
@@ -338,5 +400,120 @@ describe("the pathing", () => {
     await vi.waitFor(() => expect(paint).toHaveBeenCalledOnce());
     expect(reads()).toContain("/terrain/pathing");
     expect(editor.view.layers.pathing).toBe("ground");
+  });
+});
+
+describe("a piece of the ground that is chosen", () => {
+  const choose = async () => {
+    const { editor } = await open();
+    editor.use("selectArea");
+    desk.press(-256, -256);
+    desk.move(256, 256);
+    desk.release(256, 256);
+    return editor;
+  };
+
+  it("stays where it is when the map gets tiles at its left, and is let go of when it goes", async () => {
+    const { chosen, drawn } = await choose();
+    const outline = () => drawn.scene && chosen.area && areaOutline(drawn.scene, chosen.area);
+    const before = outline();
+    const { scene } = drawn;
+    // 16 tiles more at the left, as Map Size makes them.
+    const wider = scene && { ...scene, columns: 33, left: scene.left - 16 * 128 };
+    await desk.changed({ scene: wider });
+    expect(outline()).toEqual(before);
+    await desk.changed({ scene });
+    expect(outline()).toEqual(before);
+    // Without the tiles up to 128, and then without all it was on.
+    await desk.changed({ scene: scene && { ...scene, left: 128 } });
+    expect(chosen.area).toEqual({ left: 0, bottom: 6, right: 1, top: 10 });
+    await desk.changed({ scene: scene && { ...scene, left: 512 } });
+    expect(chosen.area).toBeNull();
+  });
+
+  it("is what the view goes to", async () => {
+    const editor = await choose();
+    const frame = vi.spyOn(editor.view, "frame");
+    editor.look();
+    const area = { left: -256, bottom: -256, right: 256, top: 256 };
+    expect(frame.mock.lastCall?.[0]).toEqual(area);
+  });
+});
+
+describe("a region or camera that is chosen", () => {
+  it("is what the line at the foot of the map names", async () => {
+    const { editor } = await open({ regions: [regionMark(), regionMark({ number: 2 })] });
+    const { chosen } = editor;
+    await desk.hover(0);
+    expect(editor.named?.text).toMatch(/^Point/);
+    chosen.mark = { kind: "region", number: 1 };
+    expect(editor.named?.text).toMatch(/^Spawn/);
+    chosen.chooseRegions([1, 2]);
+    expect(editor.named?.text).toBe("2 regions");
+    chosen.mark = { kind: "camera", number: 1 };
+    expect(editor.named?.text).toMatch(/^Intro/);
+  });
+
+  it("is let go of while those do not show", async () => {
+    const { editor } = await open();
+    for (const [kind, layer] of [
+      ["region", "regions"],
+      ["camera", "cameras"],
+    ] as const) {
+      editor.chosen.mark = { kind, number: 1 };
+      editor.layers = { ...editor.layers, [layer]: false };
+      flushSync();
+      editor.remove();
+      expect([editor.chosen.mark, desk.sent]).toEqual([null, []]);
+      editor.layers = { ...editor.layers, [layer]: true };
+      expect(editor.chosen.mark).toEqual({ kind, number: 1 });
+    }
+  });
+
+  it("ends a paste when it is picked in the contents", async () => {
+    const { editor } = await open();
+    const { clip, picks } = editor;
+    for (const pick of [
+      () => picks.mark({ kind: "region", number: 1 }),
+      () => picks.regions([]),
+      () => picks.mark({ kind: "camera", number: 1 }),
+    ]) {
+      clip.pasted = { columns: 0, rows: 0, things: [footman()] };
+      pick();
+      expect(clip.pasting).toBe(false);
+    }
+  });
+
+  it("shows once it is made, though its kind was hidden", async () => {
+    const { editor } = await open({ answers: { "terrain.setCamera": () => answered(1) } });
+    editor.layers = { ...editor.layers, cameras: false };
+    await editor.marks.newCamera();
+    expect([editor.layers.cameras, editor.chosen.camera?.number]).toEqual([true, 1]);
+  });
+});
+
+describe("the things under a still mouse", () => {
+  it("are looked for once the view stands still, and after a drag", async () => {
+    const { editor, hover, move, press, release, under } = await open();
+    const { mouse, view } = editor;
+    const frame = () => new Promise(requestAnimationFrame);
+    await hover(0);
+    const looks = vi.spyOn(view, "under");
+    // As a flight does, the view moves with each frame.
+    for (let step = 1; step <= 5; step++) {
+      view.move({ ...view.camera, x: step * 10 });
+      await frame();
+    }
+    expect(looks).not.toHaveBeenCalled();
+    await frame();
+    expect(looks).toHaveBeenCalledOnce();
+
+    editor.use("select");
+    press(500, 500);
+    move(600, 600);
+    under.number = 1;
+    release(600, 600);
+    await frame();
+    expect(mouse.over).toEqual({ what: "thing", number: 1 });
   });
 });

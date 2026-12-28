@@ -16,6 +16,8 @@ type Props = {
   /** How high a row is, in pixels. Each has to be exactly that. */
   rowHeight: number;
   row: Snippet<[Item]>;
+  /** Told how far it is scrolled sideways, for headings over it. */
+  onsideways?: (left: number) => void;
 } & Pick<HTMLAttributes<HTMLDivElement>, "class" | "onkeydown" | "oncontextmenu">;
 
 let {
@@ -25,6 +27,7 @@ let {
   keyOf,
   rowHeight,
   row,
+  onsideways,
   class: more = "min-h-0 flex-1",
   ...rest
 }: Props = $props();
@@ -51,6 +54,22 @@ export function show(at: number): void {
     scroller.scrollTop = Math.max(0, top - scroller.clientHeight / 2);
   }
 }
+
+export function scrollSideways(left: number): void {
+  if (scroller) scroller.scrollLeft = left;
+}
+
+function onscroll(): void {
+  scrollTop = scroller?.scrollTop ?? 0;
+  onsideways?.(scroller?.scrollLeft ?? 0);
+}
+
+/** Where a row's menu opens for the key that asks for one: under the start of it, once it is in view. */
+export function menuPlaceOf(at: number): { x: number; y: number } {
+  show(at);
+  const { left = 0, top = 0 } = scroller?.getBoundingClientRect() ?? {};
+  return { x: left + 28, y: top + (at + 1) * rowHeight - (scroller?.scrollTop ?? 0) };
+}
 </script>
 
 <!-- Both roles are for what the arrow keys move through, so it takes the focus. -->
@@ -62,7 +81,7 @@ export function show(at: number): void {
   tabindex="0"
   bind:this={scroller}
   bind:clientHeight={height}
-  onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}
+  {onscroll}
   {...rest}
 >
   <div class="relative" style:height="{items.length * rowHeight}px">

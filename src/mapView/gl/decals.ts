@@ -18,6 +18,7 @@ import {
 } from "./lighting.ts";
 import { program, shaders } from "./program.ts";
 import { dropTexture } from "./textures.ts";
+import { tileTriangles } from "./tileStrips.ts";
 import { bindTexture, type UniformsIn, uniformsOf } from "./uniforms.ts";
 import { setWaterColor, waterColorGlsl, waterColorUniforms } from "./water.ts";
 
@@ -68,16 +69,6 @@ export function pavingOf(things: readonly PlacedThing[]): Decal[] {
 /** How many numbers a corner has: its column and row, and where it lies in the picture (right and down, 0 to 1). */
 const cornerFloats = 4;
 
-/** A tile's corners in the order of its two triangles, which the ground splits from its lower right to its upper left. */
-const triangles = [
-  [0, 0],
-  [1, 0],
-  [0, 1],
-  [0, 1],
-  [1, 0],
-  [1, 1],
-] as const;
-
 /** The corners of the tiles under each picture that have a flag, by picture: the ground's as it is drawn, or the water's. */
 export function decalCorners(
   decals: readonly Decal[],
@@ -98,7 +89,7 @@ export function decalCorners(
     for (let row = lowest; row < highest; row++) {
       for (let column = first; column < last; column++) {
         if (((terrain.tiles[row * across + column] ?? 0) & flag) === 0) continue;
-        for (const [right, above] of triangles) {
+        for (const [right, above] of tileTriangles) {
           const x = terrain.left + (column + right) * tileSize;
           const y = terrain.bottom + (row + above) * tileSize;
           corners.push(column + right, row + above, (x - left) / width, 1 - (y - bottom) / height);
@@ -295,6 +286,8 @@ export class DecalLayer {
     // Over the ground, whose triangles these are.
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(-1, -1);
+    // The water has no underside for them to lie on.
+    if (this.water) gl.enable(gl.CULL_FACE);
     for (const { picture, vao, count } of this.laid) {
       const textures = this.loaded.get(picture);
       if (!textures?.picture) continue;
@@ -306,6 +299,7 @@ export class DecalLayer {
       gl.bindVertexArray(vao);
       gl.drawArrays(gl.TRIANGLES, 0, count);
     }
+    gl.disable(gl.CULL_FACE);
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.depthMask(true);
     gl.disable(gl.BLEND);

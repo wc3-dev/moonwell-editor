@@ -3,10 +3,9 @@
  * The row of a value: a bar when the map changes it, its name, and its value, which starts right after the names as World Editor
  * has it (mdlsvensson, 2026-10-27). The names are as wide as `--names` says, which the list that it is in sets.
  */
-import ChevronDown from "@lucide/svelte/icons/chevron-down";
-import ChevronRight from "@lucide/svelte/icons/chevron-right";
 import type { Snippet } from "svelte";
 import type { HTMLAttributes } from "svelte/elements";
+import { icons } from "../controls/index.ts";
 
 type Props = {
   label: string;
@@ -86,7 +85,7 @@ const look = $derived.by(() => {
       aria-expanded={open}
       onclick={onswitch}
     >
-      {#if open}<ChevronDown size={10} />{:else}<ChevronRight size={10} />{/if}
+      {#if open}<icons.chevronDown size={10} />{:else}<icons.chevronRight size={10} />{/if}
     </button>
   {/if}
   <svelte:element

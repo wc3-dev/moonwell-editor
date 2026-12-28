@@ -19,13 +19,13 @@ Each folder in `src/` is a module. What another module may use of it is what its
 | `fields`       | An object's fields: what each is, and the boxes that edit them              | Controls, bridge, settings, lists, values, model preview                   |
 | `tooltips`     | An object's tooltip as the game shows it, and the editor of its texts       | Controls, bridge, settings, lists, fields                                  |
 | `objects`      | The object page: the tree, one object, and what is done with whole ones     | Controls, bridge, settings, lists, values, fields, model preview, tooltips |
-| `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge, values                                                   |
+| `sounds`       | The sound page: the map's sounds, the files that can become one, playing    | Controls, bridge, settings, values                                         |
 | `terrain`      | The terrain page: the map in its view, and the tools that change it         | Controls, bridge, settings, lists, values, map view                        |
 | `files`        | The files' page: the map's imported files in a table, and what names them   | Controls, bridge, settings, lists, values, model preview                   |
 | `scripts`      | The script editor: the scripts that are open, in Monaco                     | Controls, bridge, settings                                                 |
 | `functions`    | A function in words, and what a parameter of it can be set to               | Controls, bridge, lists                                                    |
 | `triggers`     | The trigger page: the tree, a category's cards on a grid, and dialogs       | Controls, bridge, settings, lists, functions, scripts                      |
-| `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, lists, values, functions                                 |
+| `ai`           | The AI page: the parts of an AI, its lists, and what can be added to them   | Controls, bridge, settings, lists, values, functions                       |
 | `console`      | What is wrong with the map, and the shells, in xterm.js                     | Controls, bridge, settings                                                 |
 | `shell`        | Everything around the pages (below)                                         | Controls, bridge, settings                                                 |
 
@@ -75,6 +75,7 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **The keys are those that most editors of maps and games share** (mdlsvensson, 2026-12-27), and not World Editor's. What a
   button, a value in the inspector or a drag on the map does well has none. An id whose command is gone stays in the schema, which
   says so, as a user's file may have it.
+- **A key that is held** runs its command again and again, but for what switches something on and off (`Command.once`).
 - **What the mouse does on a stage** is in the list of hotkeys too (`Subject.gestures`).
 - **The menus are made of the commands** (`Command.menu`). A test fails on a command that is in none, but for those that only set
   the tool in hand. What changes the whole map counts on every page (`Subject.everywhere`).
@@ -89,13 +90,14 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   know (`Subject.facts`). The terrain page shows it while nothing is chosen.
 - **What one subject needs of another** it asks the shell for. `Shell.mapBeside` is the map, to show beside the page's own
   work: the page says what can be clicked there and what stands out, and gets what the user points at (`MapBeside`).
-  `Shell.showObject` goes to an object. `Shell.usedBy` finds the triggers that use something on the map by its name in the
+  `Shell.showObject` goes to an object, and `Shell.showSound` to one of the map's sounds. `Shell.usedBy` finds the triggers that use something on the map by its name in the
   script, and goes to one (`UsedByTriggers.svelte` shows them). `Shell.importer` brings the user's files into the map, or puts
   one in the place of another, while the page stays: what there is to ask shows over it (`Subject.dialogs`). A subject that can
   do it says so in its `Subject`; the types stand with the controls, so neither imports the other.
 - **A place** is something the user looks at, such as an object. The subject hands it to `Shell.visit`, and back and forward go
   there again. What is to be as the user left it, such as how far it was scrolled, the place keeps itself (`leave`). A kind of
-  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not.
+  object with none picked in it is a place too. One that can go says whether it is `there`, and is passed when it is not. From a
+  page that has no places, such as the terrain's, back goes to the last place that was shown.
 - **What the user opened, closed or scrolled on a page** is kept in its editor, where it is to stay: the page's own parts go as soon as
   another page shows or their area is folded.
 - **A page that has nothing to show** says why (`Page.empty`), and its button in the top bar is off.
@@ -106,6 +108,7 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **What a save warns of stays** (`Session.warnings`), such as that the map's script is not up to date: whole in the console, and
   as a number in the status bar until a save has nothing to warn of. A map that is saved to be left stays open then, or
   nobody would read it. A message (`say`) is gone after a moment, so nothing that the user has to act on goes there.
+- **Home and End** go to the first and the last row of a list or a tree, on every page.
 - **A key with Alt or Ctrl** is no key of a list or a tree: Alt and Left go back. Bits UI's radio groups take the arrows whatever is
   held, so those have `passOn`.
 - **What takes every key it gets**, such as an editor of code, has `data-leaves-keys` around it. The window keeps the keys of the
@@ -114,6 +117,10 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   it does nothing more in what has the focus then (`controls/dialogs.ts`).
 - **A panel under a button** (`Popover`) takes the focus from the button and gives it back. It leaves it in a text or a box that has it,
   such as the text that a colour is picked for.
+- **What is open over the page closes for what comes.** A command, by its key too, closes the menus and the lists of choices before it
+  runs; a dialog also closes the panels that would lie over it. A panel of the page itself stays under the dialog.
+- **The window's buttons** are over the veil of a dialog, and a press on them leaves it open: the window can be moved out of the way,
+  and closed.
 - **The console** (`Console`) has the shelf's place while it is open, on every page and while no map is open. It stays on the page
   while it is hidden, as shells run in it, and has its setting among the general ones.
 - **The window** has no title bar of its own: the page draws it, and works the window through the core (`shell/frame.svelte.ts`).
@@ -151,6 +158,8 @@ its place:
 
 - **A control is in one area.** Menus, keys, the palette and a right click are other ways to it, and a right click is never the
   only one.
+- **A toolbar's texts go before its buttons do.** A page leaves them out by the width that the toolbar has (`@container`), and a button
+  without its text has it as its name still. What does not fit then goes on to a second row.
 - **No area opens, closes or changes size by itself.** The user folds them and drags their edges, and `Areas` keeps that for each
   page in `state.json`.
 - **The Triggers page has no shelf and no inspector** (mdlsvensson, 2026-12-27): a trigger is a text, and what is in it is written
@@ -176,7 +185,13 @@ they mean is written here only. [settings.md](settings.md) and [themes.md](theme
   variables that the classes' colours are made of.
 - **A code theme is VS Code's own file**, from the package `tm-themes` (`settings/codeThemes/`). Monaco reads it as it is. The
   script boxes on the trigger cards have one colour per kind of word from it, in the CSS variables `--code-…`.
-- **What the editor remembers by itself** is in `state.json` (`remember`), and never in the user's files.
+- **What the editor remembers by itself** is in `state.json` (`remember`), and never in the user's files. Another window of the
+  editor changes that file too, and this page does not hear of it. So of a value with much in it, such as the favourites, only what
+  changed is sent (`rememberInList`, or `remember` with the keys to it): the rest would be as it was when this page started.
+- **A file that another program holds** is told as unreadable, and again once it can be read. What was changed meanwhile goes to
+  the file then.
+- **A control has no value while the file's cannot be used** (`standsIn`), though the default shows: to pick the default is a change
+  then, which takes the other out of the file.
 
 Nothing flashes at the start. The page mounts nothing before it has the settings, and the theme is among them. The window shows
 the background of the last theme (`shell/appearance.ts` keeps it) until the page says that it has painted (`Frame.appear`).
@@ -207,7 +222,8 @@ message is there as soon as the core has written it. Only the `bridge` module im
   `readGameFile` is for the files of the map and the game. What the browser shows by itself, such as an icon, has an `address`.
 
 The connection is handed to the page: WebView2 in the app, a WebSocket to the core's development host in a browser
-(`VITE_CORE=localhost:6000` for another address than `localhost:5174`).
+(`VITE_CORE=localhost:6000` for another address than `localhost:5174`). A browser refuses to read a file once some thousands wait, so
+the page asks the development host for few at a time.
 
 ## The map view
 
@@ -232,6 +248,9 @@ Definitive Edition light and blend in linear colour (`gl/canvas.ts`), and there 
 its colour, for the dark where surfaces meet. How the game draws was measured in its own pictures: the comments say in which
 version, and which numbers are read from its files.
 
+The package `war3-model` reads the files. `mapView/model/mdx.ts` takes out of them before that what the view has no use for, and mends
+what the package cannot read: one part of a model that is wrong must not keep the rest from being drawn.
+
 What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where its
 bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
 with `modelStore.ts` for what is on the card, `dressed.ts` for the textures of its layers, `modelPass.ts` for the geosets,
@@ -249,11 +268,14 @@ and picked by (`helperOf` in `gl/batches.ts`): one whose model is missing, canno
 that show, where Classic has nothing to show for it either. Most fires and smokes are only particles, and are picked by those.
 Around what is chosen lies the game's selection circle (`gl/chosenCircles.ts`), as large as the thing's type says, or as its model
 is where the type says nothing. HD's and Definitive Edition's are at least as large as Classic's then (`gl/classicReach.ts`): many
-of their trees are narrower.
+of their trees are narrower. A type can have another scale in Classic, which the core tells with its limits.
 
 A region is painted on the ground, the cliffs and the water (`gl/regions.ts`): see-through in its colour, with a border half a cell
 wide and a stronger mark at each corner (`regionParts.ts`), which the mouse goes by too. A texture says which regions are in each
-cell of the map, and another where each one's edges are, so the surfaces' shaders draw the edges smooth from any distance.
+cell of the map, and another where each one's edges are, so the shaders draw the edges smooth from any distance. In Classic each
+surface paints the regions, the pathing and the grid itself. In Reforged and Definitive Edition the fog is a pass of its own, and the
+water shows what is behind it, so there the ground and the cliffs are painted after the fog (`gl/overlayPass.ts`), where the target
+has marked that one of them is what is seen (`Target.paintable`).
 
 `ModelView` (`mapView/modelView.ts`) shows one model by itself on a small canvas, for the pages that let the user pick or look at
 one. It draws with the same `ModelLayer`, so a model looks as it does on the map. A page may have only so many WebGL contexts:
@@ -261,7 +283,7 @@ one. It draws with the same `ModelLayer`, so a model looks as it does on the map
 
 `ModelPictures` (`mapView/modelPictures.ts`) draws small pictures of models the same way, one after another on one canvas, for
 the lists of doodads and destructables, which have no icons in the game's data. `TypePictures` (`terrain/typePictures.svelte.ts`)
-asks for those in view and keeps them.
+asks for those in view and keeps them as long as they are right (`TypePictures.rightFor`): what shows one asks again once they are not.
 
 The effects of Reforged and Definitive Edition (fires, runes, glows) are files of another program, PopcornFX, whose format
 is closed. `model/effectParts.ts` describes those most used anew, as particles fitted to pictures of Definitive Edition, by the
@@ -282,7 +304,9 @@ A texture unit belongs to one thing, so a pass does not undo another's:
 | 11, 12 | The sky's two cube maps                                                        |
 | 13     | The table of how much a surface mirrors                                        |
 | 14, 15 | A model's copies, and the list of those a view sees                            |
+| 16, 17 | The regions of each cell, and the list of them                                 |
 
+A shader may read sixteen textures at least, but from any of the units, of which WebGL2 has at least thirty-two.
 WebGL refuses to draw into a texture that a program in use could read, so passes read the target's copies.
 
 A whole map in Definitive Edition is ten million triangles a frame. What makes that slow is seldom the graphics card, but what
@@ -318,18 +342,31 @@ The browser's performance timeline has how long it took: `map ground` until the 
 thing (`Kit` is what they share):
 
 - **`DrawnMap` keeps the view in step with the core.** It asks for the whole map once, and after an edit, an undo or a redo for
-  what has changed since. It asks for one thing at a time, so edits that come faster than they are drawn are drawn together.
+  what has changed since. After an import it asks for the scene again, as only the core knows what it was made of, and in Classic after
+  an edit of the objects too, whose shadows are in the ground; the view keeps what it has loaded, unless it shows a file that changed.
+  It asks for one thing at a time, so edits that come faster than they are drawn are drawn together.
   `caughtUp` ends once the last one shows.
 - **What the user works with** knows nothing of the mouse: the tools and how each is set (`Tools`), what is chosen (`Chosen`),
   what is being pasted (`Clip`), and what the map has to offer them (`Offers`). What does not show is not chosen, nor found by the
-  mouse (`TerrainEditor.shows`): things of a kind that is hidden, and those the user has hidden by themselves. The latter are the
-  page's alone: the core knows nothing of them, they take up room as ever, and the game's minimap has them.
+  mouse: things of a kind that is hidden, and those the user has hidden by themselves (`TerrainEditor.shows`), and regions and
+  cameras while their layer is off. What the user has hidden by themselves is the page's alone: the core knows nothing of that, it
+  takes up room as ever, and the game's minimap has it. A region that is drawn and a camera that is made show their layer again
+  (`showMarks`).
 - **A hand is what the left button does** (`hands/`): it paints, chooses and drags, places, draws regions, pastes. `Mouse` hands
   each press to the one in use, and what that gives back follows the mouse until the button is up. A new tool that drags is a
   new hand. The wheel with Ctrl or Shift is the hand's too, where it has a use for it; else it moves the view.
+- **The mouse is at two points of the map** (`Spot`), which differ over water: on the ground, where things stand and cameras look, and
+  on what shows, where regions and all outlines lie. Each hand goes by the one that what it works on lies on. When the view moves
+  under a still mouse, both are found anew (`Mouse.viewMoved`). A camera is found by where its cross is on the view, as that can be
+  drawn high over the ground (`MapView.cameraUnder`), and dragged on the level of that. Past the map's edge there is neither point,
+  so a drag of a region, of a piece of the ground or of a brush goes on by itself up to the edge (`hands/edge.ts`).
+- **What a click would choose** of the regions and cameras is what `MarksHand.at` finds, which the menu and a double click ask too
+  (`TerrainEditor.markUnder`).
 - **A brush tool stands for its opposite too** (`groundTools.ts`), so Raise is Lower with Ctrl, or with the switch on the shelf for
   who does not hold it (mdlsvensson, 2026-12-27). With Shift any tool for the ground's height smooths. What a stroke does is settled
   as the button goes down; the core knows only the tools themselves.
+- **There are two round brushes for the ground:** a true circle, and by a setting World Editor's (`Tools.brush`; mdlsvensson,
+  2026-12-27). The core has each by its name (`BrushShape`) and says which corners it covers; `brushOutline` draws the same.
 - **Move, Rotate and Scale put a gizmo on the things chosen,** which takes a press before what is under it (`hands/gizmo.svelte.ts`).
   Each has its own parts, and Select has none (mdlsvensson, 2026-12-27); else the four are the same tool.
   It is at the middle of a thing's body by its mass (`MapView.middleOf`), so a spear or a banner hardly moves it, or between
@@ -343,30 +380,40 @@ thing (`Kit` is what they share):
   release sends one edit, and the ghosts stay until the view has it. With Shift copies go, and the things stay (`terrain.duplicate`,
   which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike, and by whole
   steps of the grid once one of them keeps to it; the core moves things by the same rules. What a type keeps its things to comes with
-  each of them (`PlacedThing.limits`), and `limits.ts` has what follows from it: which way one faces, where on the grid it stands and
-  how large it is.
+  each of them (`PlacedThing.limits`), and `limits.ts` has what follows from it: which way one faces, where on the grid it stands,
+  how large it is, how high it stands on the ground or the water, and how it leans with a slope. What is dragged, placed and
+  pasted shows by these same functions, so that a click makes what it showed.
+- **An edit goes by what the page has of the map, so it waits for the one before** (`Kit.inTurn`): until that is made and drawn. What
+  it works on is kept from when it was asked for (`Chosen.hold`), and a copy that took its place meanwhile counts for it. Undo and
+  redo wait in the same line, and a save, a reload or a test of the map comes after all of it (`controls/inTurn.ts`). An edit
+  that is made in its turn must not wait for another one: that one's turn never comes. A drag starts from where the last one
+  leaves the things (`Kit.coming`).
 - **Things do not stand in each other** (`room.ts`, the core's rule once more). What is dragged stays where it last had room, and
   what is about to be placed or pasted is red where it has none. Things that are turned together can come to stand in each other
   too. A switch on the shelf lets them (`Tools.overlap`). A drag with a type in hand places another as soon as there is room (`hands/place.svelte.ts`), and sends each at once; the core makes one edit of them.
 - **A region is dragged by what is painted of it** (`hands/marks.svelte.ts`): its border or a corner gives it another size, the rest
-  moves it, and the pointer says which. An edge goes to the grid of the core's as it is dragged; a whole region keeps its size, also
-  one that another program put beside that grid. With Shift or Ctrl a drag draws a box, which chooses the regions whose edges it
+  moves it, and the pointer says which. An edge goes to the grid of the core's as it is dragged, and only the edges that were held are
+  sent: the others can be about to change. A whole region keeps its size, also one that another program put beside that grid. With Shift or Ctrl a drag draws a box, which chooses the regions whose edges it
   touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
 - **Select chooses regions and cameras too** (mdlsvensson, 2026-12-27), a region by its border alone, as other things stand in it.
   There are things chosen or marks, never both. The gizmo of Move has a region or camera go along its arrows (`Guided`).
 - **The selection circles** show what is chosen, and are faint under a gizmo.
 - **How the user looks at the map** is in `Sight`, whatever map is open: whether the camera stays by its bounds, how fast it flies, the
   colour of the grid, and the hour it is lit at, which is noon whenever the editor starts. The bars of the game's cinematics show
-  by themselves while the view is the one through a camera of the map (`TerrainEditor.looksThrough`), and have a switch for every
-  other view. While the camera is locked at the game camera's distance and angles (`MapView.locked`), it only goes over the ground,
-  but for a look through a camera of the map (`MapView.look`), which lasts until the next move (mdlsvensson, 2026-12-27).
+  by themselves while the view is the one through a camera of the map, as that is now (`TerrainEditor.looksThrough`), and have a
+  switch for every other view. While the camera is locked at the game camera's distance and angles (`MapView.locked`), it only goes
+  over the ground, but for a look through a camera of the map (`MapView.look`), which lasts until the next move (mdlsvensson,
+  2026-12-27).
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
-  it was hidden. While another page has the user point at something, that page gets it.
-- **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before a save.
+  it was hidden (`TerrainEditor.showKinds`), as when something of it is placed or pasted. While another page has the user point at something, that page gets it.
+- **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before the map is saved or
+  played. It waits until all of the map has loaded (`MapView.allLoaded`), a save no longer than a few seconds: without a picture then,
+  the core has the next save ask for one.
 - **The map's item tables and random groups** (`Tables`) are in the contents too, where new ones are made, and their values in the
-  inspector. They are on no place of the map, so they are only chosen while nothing on it is.
+  inspector. They are on no place of the map, so they are only chosen while nothing on it is. The page sends all of them with each
+  change. Only a position that is taken out of a group goes by a message of its own: things name one by its place.
 - **The map's lights** are the Light tool's (`light/`). What it works on is no place of the map but an hour, so its lines are on the
   shelf, and the mouse does nothing on the map. The point chosen is in the inspector, and the map shows at its hour
   (`LightTool`). A drag of a point, and a colour while it is picked, show on the map at once and are one undo: the page sends the
@@ -386,15 +433,23 @@ thing (`Kit` is what they share):
   on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
 - **The camera looks at a point of the ground,** by which it pans, zooms and turns. What moves it goes through `MapView.move`: it
   looks no further than a bit outside the map's camera bounds, unless the user lets it (`MapView.limited`). A flight goes through
-  `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has no ground near by, as when it looks at the horizon, that is a point in the
-  air (`MapView.aloft`), and the camera keeps its height until it looks at the ground again.
+  `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has
+  no ground near by, as when it looks at the horizon, that is a point in the air (`MapView.aloft`), and the camera keeps its height
+  until it looks at the ground again. A look through a camera of the map can be at such a point too, and `MapView.over` is how high it
+  is. What moves the camera elsewhere from there (`frame`, `frameMap`, `moveOver`) has it look down again. A map that is drawn anew
+  and another page leave it where it is (`MapView.remember`).
+- **A notch of the wheel** is what Chromium says it is (`mapView/wheel.ts`): some wheels turn by parts of one, and how far the page is
+  to scroll for one goes by the page's scale and by a setting of Windows.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
   and **the dialogs** (`dialogs/`) are for what changes the whole map. The shelf and the dialogs are made of the rows in `controls/`
   and `parts/`, and the inspector of those in `values/`.
 - **The values of the things chosen** (`ChosenValues`) are for all of them at once. The core says which values they have and in
-  which they differ (`terrain.properties`), as it would take a message for each otherwise. A change is sent at once, is one undo,
-  and shows before the core has answered, so that two quick ones do not undo each other. What is half made, such as an ability
-  with no type yet, waits until it is whole. What the core refuses says why at the value.
+  which they differ (`terrain.properties`), as it would take a message for each otherwise. It names only values that count in the
+  game, such as the gold of a unit that is a mine, so a row shows by `values.has` and asks for no type. A change is sent at once, is
+  one undo, and shows before the core has answered, so that two quick ones do not undo each other. What is half made, such as an
+  ability with no type yet, waits until it is whole, here and in the map's tables. It lies over what the map has, so it goes as soon
+  as the map has another value than it was made from, as after an undo. What the core refuses says why at the value, or in the status
+  bar when that is off the page by then.
 - **A dialog keeps what the user changed and nothing else**, and shows the map's own values for the rest. It sends all of it in
   one message, so it is one undo, and stays open with what is wrong when the core refuses it.
 
@@ -412,7 +467,13 @@ sounds, its music, or the map's own files.
 - **`Player` plays one sound at a time** with the browser's own `<audio>`, which plays all four kinds of file (tried in WebView2,
   2026-12-26). One of the map's sounds plays with its volume, pitch and looping, also while they change. Where it stands, its
   channel and its effect are the game's alone. It stops with the page.
-- **A delete asks only when a trigger uses the sound**, as an undo brings it back.
+- **A delete asks only when a trigger uses the sound**, as an undo brings it back, and not at all when the settings have it ask
+  nothing.
+- **What is chosen can go**, with an undo or on the files' page. `SoundEditor.sounds` and `SoundFiles.chosen` leave out what the map
+  does not have any more, and all that is done with what is chosen goes by them, not by `Here`.
+- **What the user did last stays**, as on the files' page: what became a sound or came in is chosen only while they are where they were
+  when it began (`Here.moment`), and are not typing.
+- **A file is offered by the name that the map has for it**, without the folder for its graphics mode or language, and once.
 
 ## The trigger page
 
@@ -477,14 +538,21 @@ shows and what is chosen in it (`FilesTable`), the dialogs (`Questions`), what c
   folder in the map too, and shows as a column.
 - **Nothing is done with a file that does not show.** What is chosen and then filtered out is not deleted with the rest.
 - **A file is chosen by its path,** which a move changes. So both paths are chosen until the list has the new one.
+- **What the user did last stays.** The core can answer late, so a move, a delete or an import goes to its files only while the user is
+  where they were when it began (`FilesTable.moment`), and never sends what is typed. An import does not while something is typed at
+  all. The inspector's boxes are made anew when other files are chosen (`choices`), and not when those chosen get other paths.
 - **Files dropped on the page have no path on the computer.** `dropped.ts` hands the core what is in them, in pieces, and then they are
   imported as any other. The browser forgets a drop once its event is over, so its entries are taken at once.
+- **An import ends with its map** (`Importing`): the core has nothing of the pieces any more once another map is open, or this one is
+  read again or saved as another one.
+- **Two windows of the editor** can have a map each, and files can be dragged from one to the other. So what a drag carries has a type
+  of the page's own, and no other page takes it.
 - **Pictures and models show by the file's whole path,** folder for its graphics mode and all: that is this very file whatever mode the
   user has chosen.
 - **A field of an object is offered them before the game's** (`fields/FilePicker.svelte`): the pictures and models that show in the
   graphics mode the user has chosen, but for those that the game finds by another's name, such as a portrait.
 - **What an edit leaves behind it says in a dialog,** as the user has to act on it: files that were not imported or written, and
-  places that still have a moved file's old path.
+  places that still have a moved file's old path. What comes while one is open waits for its turn (`Questions`).
 
 ## The AI page
 
@@ -532,14 +600,19 @@ terminal. A shell is run by the core, and has a screen, which is xterm.js's and 
 - **A shell starts once its screen is there** (`Terminals.start`), as it has to know how wide that is. What it prints before the
   core has answered is kept until then.
 - **It runs until its tab closes,** also while the console is hidden or another map opens. That map gets a shell of its own, once
-  a shell shows. A page that is loaded again ends those of the page before, as it has no tabs for them.
+  a shell shows, unless the user goes to one of the others before. A page that is loaded again ends those of the page before, as
+  it has no tabs for them.
 - **The screen knows that Windows' console prints to it** (`windowsPty` in `xterm.ts`). Both have to take a larger console alike, or
   lines that were printed are lost.
+- **Its text can always be read.** xterm.js moves a colour that cannot be told from what is behind it (`minimumContrastRatio`), as in
+  VS Code's terminal, whose themes the editor's are made of.
+- **A character is as wide as the shell counts it** (`widths.ts`): two columns for an emoji, which xterm.js by itself gives one.
+- **A link that a program prints** opens as a new window, which the app hands to the user's own browser.
 - **Only the app's window has shells.** In a browser the core says so.
 
 ## What is typed
 
-A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). A save, an undo, opening
+A box keeps what is typed into it in a `Draft` until it is sent, and registers itself for as long (`typing`). Every command, opening
 another map, going to another page, a press on the map and choosing another thing call `sendTyped` first, so nothing typed is
 lost, or goes to what is chosen next. The arrows beside a number leave the focus where it is, so a `NumberBox` that they changed
 sends once anything else is pressed. An editor of code registers itself with `typedText`, which also sends when it is left, and
@@ -556,12 +629,16 @@ The first level and the last are always drawn too, as Tab goes from one row's la
 
 ## Icons
 
-The page's icons are Lucide's, but for the pictures that those who come from World Editor know: its editors, its kinds of object
-and its categories of functions. Those are drawn anew. `controls/drawings/` has each as an SVG with the name of the game's file,
-and `Drawing.svelte` shows one. A buff has a drawing of its own, as World Editor has the ability's for it.
+The page draws its icons itself, each as an SVG that `Drawing.svelte` shows. There are two folders of them in `controls/`:
 
-- **A drawing is 16 units wide, as it shows in 16 pixels.** What it is of is solid, and a thin line is as thick as Lucide's and
-  goes along the middle of a pixel.
+- `drawings/` has the pictures that those who come from World Editor know, drawn anew: its editors (`editorIcons`), its kinds of
+  object (`kindIcons`) and its categories of functions. Each has the name of the game's file. A few stand for something else on
+  the page too (`mapIcons`). A buff has a drawing of its own, as World Editor has the ability's for it.
+- `icons/` has all others (`icons`), in the same style: what the buttons do and what stands in the lists. For a new one, add its
+  SVG there and its name in `icons.ts`. A test fails on one that nothing uses.
+
+- **A drawing is 16 units wide, as it shows in 16 pixels.** What it is of is solid, and a thin line is 1.333 units thick and goes
+  along the middle of a pixel. Look at a new one in 12 pixels too: most lists show them that small.
 - **It is in the theme's colours only**, and a test fails on any other. Where the place has a colour of its own, such as a card's
   title bar or a button, all of it has the colour of the text (`plain`).
 

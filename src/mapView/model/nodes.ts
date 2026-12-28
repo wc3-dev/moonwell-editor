@@ -68,25 +68,32 @@ export function posesAt(nodes: Nodes, moment: Moment): (id: number) => Pose {
     const parent = typeof parentId === "number" && nodes[parentId] ? poseOf(parentId) : null;
     const own = node.Flags ?? 0;
     const pivot = vec3.fromValues(...three(node.PivotPoint, 0));
-    const move = three(valueAt(node.Translation, moment), 0);
+    const move = vec3.fromValues(...three(valueAt(node.Translation, moment), 0));
     const turn = quat.fromValues(...four(valueAt(node.Rotation, moment)));
     const scale = vec3.fromValues(...three(valueAt(node.Scaling, moment), 1));
-    if (parent) {
-      if (own & flags.apartTurn) quat.multiply(turn, quat.invert(quat.create(), parent.turn), turn);
-      if (own & flags.apartScale) vec3.divide(scale, scale, parent.scale);
-      quat.multiply(made.turn, parent.turn, turn);
-      vec3.multiply(made.scale, parent.scale, scale);
+    const apartTurn = (own & flags.apartTurn) !== 0;
+    const apartScale = (own & flags.apartScale) !== 0;
+    if (parent && !apartTurn) quat.multiply(made.turn, parent.turn, turn);
+    else quat.copy(made.turn, turn);
+    if (parent && !apartScale) vec3.multiply(made.scale, parent.scale, scale);
+    else vec3.copy(made.scale, scale);
+    if (parent && apartScale) {
+      // Its pivot goes where its parent takes it, and the rest is by the turn alone: a scale of 0 could not be taken out again.
+      vec3.add(move, pivot, move);
+      vec3.subtract(move, vec3.transformMat4(move, move, parent.matrix), pivot);
+      mat4.fromRotationTranslationScaleOrigin(made.matrix, made.turn, move, scale, pivot);
     } else {
-      quat.copy(made.turn, turn);
-      vec3.copy(made.scale, scale);
+      const inParent = quat.clone(turn);
+      if (parent && apartTurn)
+        quat.multiply(inParent, quat.invert(quat.create(), parent.turn), turn);
+      mat4.fromRotationTranslationScaleOrigin(made.matrix, inParent, move, scale, pivot);
+      if (parent) mat4.multiply(made.matrix, parent.matrix, made.matrix);
     }
-    mat4.fromRotationTranslationScaleOrigin(made.matrix, turn, move, scale, pivot);
-    if (parent) mat4.multiply(made.matrix, parent.matrix, made.matrix);
     made.facing = facingOf(node);
     if (made.facing !== facing.none) {
       vec3.transformMat4(made.about, pivot, made.matrix);
-      if (made.facing === facing.full && parent) {
-        // It keeps its own turn, but not its parents'.
+      // It keeps its own turn, but not its parents', if it took that.
+      if (made.facing === facing.full && parent && !apartTurn) {
         const back = mat4.fromQuat(mat4.create(), quat.invert(quat.create(), parent.turn));
         const at = mat4.fromTranslation(mat4.create(), made.about);
         mat4.multiply(at, at, back);

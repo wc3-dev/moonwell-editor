@@ -20,9 +20,10 @@ export function useFolder({
   state = null,
   themes = {},
 }: Files = {}): void {
-  // First none, or a text the page wrote before would be taken for that one coming back.
-  for (const text of [null, settings]) settingsFile.take(text);
-  for (const text of [null, hotkeys]) hotkeysFile.take(text);
+  // First one with a mistake and none, or what was changed before while there was no text would be written now, and a text the page
+  // wrote before be taken for that one coming back.
+  for (const text of ["{", null, settings]) settingsFile.take(text);
+  for (const text of ["{", null, hotkeys]) hotkeysFile.take(text);
   loadMemory(state);
   forgetThemes();
   for (const [id, text] of Object.entries(themes)) takeTheme(`themes/${id}.json`, text);

@@ -1,15 +1,4 @@
 /** The lines of an AI's lists as the stage shows them: what each is of, and what stands in its columns. */
-import Castle from "@lucide/svelte/icons/castle";
-import Crown from "@lucide/svelte/icons/crown";
-import FlagTriangleRight from "@lucide/svelte/icons/flag-triangle-right";
-import Handshake from "@lucide/svelte/icons/handshake";
-import House from "@lucide/svelte/icons/house";
-import HousePlus from "@lucide/svelte/icons/house-plus";
-import PawPrint from "@lucide/svelte/icons/paw-print";
-import Plane from "@lucide/svelte/icons/plane";
-import Split from "@lucide/svelte/icons/split";
-import Swords from "@lucide/svelte/icons/swords";
-import Users from "@lucide/svelte/icons/users";
 import {
   type AiGroupView,
   type AiList,
@@ -21,7 +10,7 @@ import {
   type FunctionView,
   type Kind,
 } from "../bridge/index.ts";
-import { type Icon, t, tCount } from "../controls/index.ts";
+import { type Icon, icons, t, tCount } from "../controls/index.ts";
 import { textOf } from "../functions/index.ts";
 import { fullName, iconPath, type ObjectLists } from "../lists/index.ts";
 import {
@@ -63,13 +52,13 @@ export const resourceIcons = {
 };
 
 const targetSigns: Record<AiTargetKind, Icon> = {
-  alliance: Handshake,
-  expansion: HousePlus,
-  majorAssault: Swords,
-  enemyExpansion: House,
-  anyTown: Castle,
-  creepCamp: PawPrint,
-  purchaseZeppelin: Plane,
+  alliance: icons.alliance,
+  expansion: icons.housePlus,
+  majorAssault: icons.swords,
+  enemyExpansion: icons.house,
+  anyTown: icons.castle,
+  creepCamp: icons.paw,
+  purchaseZeppelin: icons.zeppelin,
 };
 
 /** The columns of each list, after the number of the line. The first is what the line is of. */
@@ -113,7 +102,7 @@ export const columns: Record<AiList, Column[]> = {
 };
 
 /** The icon of a condition. */
-export const conditionSign: Icon = Split;
+export const conditionSign: Icon = icons.split;
 
 /** What a condition asks, in words. One that asks nothing always holds. */
 export const asksText = (asks: FunctionView | null): string =>
@@ -132,7 +121,7 @@ export class Names {
   /** A type by its id, or a hero by the order it is trained in. */
   of(kind: Kind, code: string): Look {
     const hero = heroNames[code];
-    if (hero) return { name: hero, icon: "", sign: Crown };
+    if (hero) return { name: hero, icon: "", sign: icons.hero };
     if (code === "") return { name: t("ai.none"), icon: "" };
     const entry = this.#lists.find(kind, code);
     if (entry) return { name: fullName(entry), icon: iconPath(entry) };
@@ -142,7 +131,11 @@ export class Names {
 
   /** A hero with what it is now, where the AI is sure of it. */
   expansion(): Look {
-    return { name: t("ai.expansion"), icon: this.of("unit", this.#ai.hall).icon, sign: HousePlus };
+    return {
+      name: t("ai.expansion"),
+      icon: this.of("unit", this.#ai.hall).icon,
+      sign: icons.housePlus,
+    };
   }
 
   target({ kind, from, to, flyers }: AiTargetLine): Look {
@@ -202,7 +195,7 @@ export function rowsOf(
       }));
     case "groups":
       return ai.groups.map(({ name, units, waves }) => ({
-        look: { name, icon: "", sign: Users },
+        look: { name, icon: "", sign: icons.unitGroup },
         cells: [
           units.map(({ line }) => names.of("unit", line.code).name).join(", ") || t("ai.noUnits"),
           `${waves}`,
@@ -215,7 +208,7 @@ export function rowsOf(
       }));
     case "waves":
       return ai.waves.map(({ line, repeated }) => ({
-        look: { name: names.group(line.group), icon: "", sign: FlagTriangleRight },
+        look: { name: names.group(line.group), icon: "", sign: icons.pennant },
         cells: [t("ai.seconds", { seconds: line.delay }), repeated ? t("ai.repeats") : ""],
       }));
     default:

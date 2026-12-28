@@ -32,6 +32,17 @@ beforeEach(() => {
 
 const tellGame = (state: GameDataState) => core.tell({ event: "gameData.changed", payload: state });
 
+it("has every subject do what it has to before the map is saved or played", async () => {
+  const done: string[] = [];
+  const one = (id: string) => ({
+    ...aSubject(id, id),
+    beforeSave: async () => void done.push(id),
+  });
+  const shell = new EditorShell(() => [one("terrain"), aSubject("objects", "Objects"), one("ai")]);
+  await shell.beforeSave();
+  expect(done).toEqual(["terrain", "ai"]);
+});
+
 describe("the start", () => {
   it("opens the map the program was given once the game's data is there", async () => {
     answers["gameData.state"] = () => answered(loading);
@@ -250,6 +261,7 @@ describe("the commands", () => {
     const stop = typing(() => typed.push(shell.page?.name));
     void shell.command("showObjects").run();
     shell.show("showObjects");
+    expect([shell.shows("showObjects"), shell.shows("showTerrain")]).toEqual([true, false]);
     shell.show("showTerrain");
     stop();
     expect(typed).toEqual(["Terrain Editor", "Object Editor"]);
@@ -353,6 +365,15 @@ describe("a page", () => {
     expect(showObject).toHaveBeenCalledWith("unit", "hfoo");
   });
 
+  it("goes to a sound on the page that has them, if there is one", async () => {
+    expect((await on(terrain)).showSound).toBeNull();
+    const showSound = vi.fn();
+    const shell = await on(terrain, { ...objects, showSound });
+    shell.showSound?.(3);
+    expect(shell.page?.name).toBe("Object Editor");
+    expect(showSound).toHaveBeenCalledWith(3);
+  });
+
   it("goes to a trigger that uses something on the map, on the page that has them", async () => {
     expect((await on(terrain)).usedBy).toBeNull();
     const usedBy = { find: vi.fn(async () => ({ users: [], emptied: [] })), show: vi.fn() };
@@ -403,6 +424,18 @@ describe("back and forward", () => {
     expect(shell.command("forward").ready?.()).toBe(false);
   });
 
+  it("go back to what was seen last from a page that has no places", () => {
+    shell.subjects.push(aSubject("showScripts", "Script Editor"));
+    shell.show("showScripts");
+    void shell.command("back").run();
+    expect(first.show).not.toHaveBeenCalled();
+    expect(second.show).toHaveBeenCalledOnce();
+    expect(shell.page?.name).toBe("Object Editor");
+    expect(shell.command("forward").ready?.()).toBe(false);
+    void shell.command("back").run();
+    expect(first.show).toHaveBeenCalledOnce();
+  });
+
   it("start anew in another map, and stay when it is read again", async () => {
     answers["map.reload"] = () => answered(map, changed(stateOf(9)));
     await shell.session.reloadAnyway();
@@ -410,6 +443,26 @@ describe("back and forward", () => {
     await shell.session.open("B");
     expect(shell.command("back").ready?.()).toBe(false);
   });
+});
+
+it("a page that has nothing to show any more is followed by the one beside it", async () => {
+  const names = ["Terrain", "Sounds", "Scripts", "Files", "Ai"];
+  const pages = names.map((name) => aSubject(`show${name}`, name));
+  let why = "";
+  const [, , scripts] = pages;
+  if (scripts) scripts.page.empty = () => why;
+  const shell = new EditorShell(() => pages);
+  await shell.start();
+  await shell.session.open("A");
+  const from = (id: string) => {
+    why = "";
+    shell.show("showScripts");
+    // The user closes the last script.
+    why = "No script is open";
+    void shell.command(id).run();
+    return shell.page?.name;
+  };
+  expect(["nextPage", "previousPage"].map(from)).toEqual(["Files", "Sounds"]);
 });
 
 describe("what a subject asks of another page", () => {

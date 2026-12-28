@@ -87,8 +87,11 @@ function textOf(bytes: Blob): Promise<string> {
   });
 }
 
-/** What a drag of the map's own files carries, from the table to a folder. */
-const own = "application/x-moonwell-files";
+/**
+ * What a drag of the map's own files carries, from the table to a folder. Another window of the editor has another map, and can have
+ * files dragged here too, so each page has a type of its own.
+ */
+const own = `application/x-moonwell-files-${Math.random().toString(36).slice(2)}`;
 
 export function carry(event: DragEvent, files: readonly ImportedFile[]): void {
   if (!event.dataTransfer) return;

@@ -1,7 +1,7 @@
 /** The selection circles around the things chosen, as large as their types say, or else as far as their models reach. */
 import type { mat4 } from "gl-matrix";
 import type { PlacedThing } from "../../bridge/index.ts";
-import { heightAt, type Shown } from "../shown.ts";
+import type { Shown } from "../shown.ts";
 import { acrossOf, type Circle, CircleLayer } from "./circles.ts";
 import type { ClassicReaches } from "./classicReach.ts";
 
@@ -51,7 +51,7 @@ export class ChosenCircles {
       return [{ x: thing.x, y: thing.y, across: acrossOf(thing, reach) }];
     });
     void this.classic?.bring();
-    this.layer.lay(circles, (x, y) => heightAt(shown, x, y));
+    this.layer.lay(circles, shown.terrain, shown.layers.water);
     this.laid = true;
   }
 

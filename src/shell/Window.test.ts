@@ -4,8 +4,16 @@ import { flushSync } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, mapAt, refused } from "../bridge/testing.ts";
-import { Heading, NumberInput, typing, view } from "../controls/index.ts";
-import { settings } from "../settings/index.ts";
+import {
+  allMade,
+  Heading,
+  NumberInput,
+  Select,
+  sendTyped,
+  typing,
+  view,
+} from "../controls/index.ts";
+import { remembered, settings } from "../settings/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 import { aSubject, changed, command, game, press, showWindow, stateOf } from "./testing.ts";
 
@@ -76,6 +84,18 @@ describe("the window", () => {
   });
 });
 
+it("leaves the browser's menu to a box and to all of a terminal, and has none elsewhere", async () => {
+  await showWindow();
+  const terminal = document.body.appendChild(document.createElement("div"));
+  terminal.dataset.leavesKeys = "terminal";
+  const text = terminal.appendChild(document.createElement("span"));
+  const box = document.body.appendChild(document.createElement("input"));
+  const comes = [text, terminal, box, document.body].map((at) => fireEvent.contextMenu(at));
+  expect(await Promise.all(comes)).toEqual([true, true, true, false]);
+  terminal.remove();
+  box.remove();
+});
+
 describe("a key", () => {
   it("runs its command, and the browser does nothing with it", async () => {
     const { shell } = await showWindow();
@@ -93,6 +113,59 @@ describe("a key", () => {
     expect(smaller.run).toHaveBeenCalledOnce();
     await press("Ä", { code: "BracketLeft", shiftKey: true });
     expect([smaller.run, own.run].map((run) => vi.mocked(run).mock.calls.length)).toEqual([1, 1]);
+  });
+
+  it("goes by its place where the keyboard has no Latin letter there", async () => {
+    const { shell, asked } = await showWindow({ "map.save": () => refused("failed") });
+    await shell.session.open("A");
+    await press("ы", { ctrlKey: true, code: "KeyS" });
+    expect(asked("map.save")).toHaveLength(1);
+  });
+
+  it("sends what is typed before it runs its command, once", async () => {
+    const done: string[] = [];
+    const copies = {
+      ...command("duplicateThings", "Ctrl+D"),
+      run: () => {
+        sendTyped();
+        done.push("copied");
+      },
+    };
+    const off = { ...command("nextGrid", "Ctrl+G"), ready: () => false };
+    const { shell } = await showWindow({}, undefined, [
+      aSubject("showTerrain", "Terrain Editor", copies, off),
+    ]);
+    await shell.session.open("A");
+    flushSync();
+    const stop = typing(() => {
+      stop();
+      done.push("sent");
+    });
+    await press("g", { ctrlKey: true });
+    expect(done).toEqual([]);
+    await press("d", { ctrlKey: true });
+    expect(done).toEqual(["sent", "copied"]);
+  });
+
+  it("that is held down switches something once, and does anything else as long as it is held", async () => {
+    const [play, undo] = [{ ...command("playSound", "Space"), once: true }, command("more", "F8")];
+    const subject = aSubject("showSounds", "Sound Editor", play, undo);
+    subject.page.contents = subject.page.stage;
+    const { shell } = await showWindow({}, undefined, [subject]);
+    await shell.session.open("A");
+    flushSync();
+    for (const key of [" ", "F8"]) {
+      expect(await press(key)).toBe(false);
+      expect(await press(key, { repeat: true })).toBe(false);
+    }
+    expect(play.run).toHaveBeenCalledOnce();
+    expect(undo.run).toHaveBeenCalledTimes(2);
+
+    const isFolded = () => shell.areas.isFolded("contents");
+    const before = isFolded();
+    await press("b", { ctrlKey: true });
+    await press("b", { ctrlKey: true, repeat: true });
+    expect(isFolded()).toBe(!before);
   });
 
   it("does nothing while its command cannot run, and is the browser's when it has none", async () => {
@@ -161,6 +234,82 @@ describe("a key", () => {
     expect(paste.run).toHaveBeenCalledOnce();
     panel.remove();
     box.remove();
+  });
+
+  describe("with a dropdown", () => {
+    async function withDropdown(...labels: string[]) {
+      const pathing = command("nextPathing", "P");
+      const remove = { ...command("deleteObject", "Delete"), panelHasIt: true };
+      const copies = command("duplicateThings", "Ctrl+D");
+      const subject = aSubject("showTerrain", "Terrain Editor", pathing, remove, copies);
+      const onpick = vi.fn();
+      const options = labels.map((label, at) => ({ value: `${at}`, label }));
+      subject.page.inspector = view(Select, { label: "Player", options, value: "0", onpick });
+      const { shell } = await showWindow({}, undefined, [subject]);
+      await shell.session.open("A");
+      flushSync();
+      const box = screen.getByRole("combobox", { name: "Player" });
+      box.focus();
+      return { box, pathing, remove, copies, onpick };
+    }
+
+    it("that was used last changes nothing there", async () => {
+      const { pathing, onpick } = await withDropdown("Neutral Hostile", "Player 1");
+      await press("p");
+      expect(pathing.run).toHaveBeenCalledOnce();
+      expect(onpick).not.toHaveBeenCalled();
+    });
+
+    it("that is open is for its list, and the list closes for one that is a command's", async () => {
+      const { box, pathing, remove, copies } = await withDropdown("Neutral Hostile", "Player 1");
+      await press("Enter");
+      const choice = await screen.findByRole("option", { name: "Player 1", hidden: true });
+      await press("p");
+      expect(choice.hasAttribute("data-highlighted")).toBe(true);
+      await press("Delete");
+      expect(pathing.run).not.toHaveBeenCalled();
+      expect(remove.run).not.toHaveBeenCalled();
+      await press("d", { ctrlKey: true });
+      expect(copies.run).toHaveBeenCalledOnce();
+      expect(box.ariaExpanded).toBe("false");
+    });
+  });
+
+  it("that goes to an end of a list is for the tree that has the focus", async () => {
+    const drop = command("dropToGround", "End");
+    const { shell } = await showWindow({}, undefined, [
+      aSubject("showTerrain", "Terrain Editor", drop),
+    ]);
+    await shell.session.open("A");
+    flushSync();
+    const tree = document.body.appendChild(document.createElement("div"));
+    tree.setAttribute("role", "tree");
+    tree.tabIndex = 0;
+    tree.focus();
+    await press("End");
+    expect(drop.run).not.toHaveBeenCalled();
+    tree.remove();
+    await press("End");
+    expect(drop.run).toHaveBeenCalledOnce();
+  });
+
+  it("of a copy is the page's once the mouse was pressed beside the text that is selected", async () => {
+    const copy = command("copy", "Ctrl+C");
+    const { shell } = await showWindow({}, undefined, [
+      aSubject("showTerrain", "Terrain Editor", copy),
+    ]);
+    await shell.session.open("A");
+    const text = document.body.appendChild(document.createElement("p"));
+    text.textContent = "The game did not start.";
+    await fireEvent.pointerDown(text);
+    getSelection()?.selectAllChildren(text);
+    await press("c", { ctrlKey: true });
+    expect(copy.run).not.toHaveBeenCalled();
+    // The browser keeps what is selected where the text pressed on cannot be.
+    await fireEvent.pointerDown(button("File"));
+    await press("c", { ctrlKey: true });
+    expect(copy.run).toHaveBeenCalledOnce();
+    text.remove();
   });
 
   it("of a copy is the browser's while text is selected", async () => {
@@ -271,7 +420,11 @@ describe("saving, undo and redo", () => {
       const [box, other] = ["textarea", "input"].map((tag) =>
         document.body.appendChild(document.createElement(tag)),
       ) as [HTMLTextAreaElement, HTMLInputElement];
-      const undo = () => press("z", { ctrlKey: true });
+      const undo = async () => {
+        const left = await press("z", { ctrlKey: true });
+        await allMade();
+        return left;
+      };
       /** The user types, or the browser takes something back. */
       const has = (value: string, inputType = "insertText", of: HTMLElement = box) => {
         (of as HTMLInputElement).value = value;
@@ -555,6 +708,61 @@ describe("the menus", () => {
     await fireEvent.click(await item(/^About/));
     await dialog("About");
   });
+
+  const menu = () => document.querySelector("[role='menu']");
+  const menuHasFocus = () => waitFor(() => expect(document.activeElement).toBe(menu()));
+
+  it("change under the mouse, and the click that comes with it leaves the new one open", async () => {
+    await showWindow();
+    await fireEvent.pointerEnter(button("Edit"));
+    expect(menu()).toBeNull();
+    await fireEvent.click(button("File"));
+    await fireEvent.pointerEnter(button("Edit"));
+    await fireEvent.click(button("Edit"));
+    await waitFor(() => expect(menu()?.ariaLabel).toBe("Edit"));
+    await fireEvent.click(button("Edit"));
+    await waitFor(() => expect(menu()).toBeNull());
+  });
+
+  it("give the focus back also after an arrow went to the next one", async () => {
+    const { shell } = await showWindow();
+    await shell.session.open("A");
+    button("File").focus();
+    await fireEvent.click(button("File"));
+    await menuHasFocus();
+    const first = menu();
+    await press("ArrowRight");
+    await waitFor(() => expect(menu()).not.toBe(first));
+    await menuHasFocus();
+    await press("Escape");
+    await waitFor(() => expect(menu()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button("File")));
+  });
+
+  it("close once the open map asks something, which is not to be under them", async () => {
+    const { shell } = await showWindow();
+    await shell.session.open("A");
+    await fireEvent.click(button("Edit"));
+    await menuHasFocus();
+    shell.session.question = { about: "reload" };
+    await screen.findByRole("dialog");
+    await waitFor(() => expect(menu()).toBeNull());
+    expect(shell.session.question).toEqual({ about: "reload" });
+  });
+
+  it("close for a key that runs a command, and what had the focus before gets it back", async () => {
+    await showWindow();
+    button("File").focus();
+    await fireEvent.click(button("File"));
+    await menuHasFocus();
+    await press(",", { ctrlKey: true });
+    await dialog("Preferences");
+    expect(menu()).toBeNull();
+    await waitFor(() => expect(document.activeElement?.closest("[role='dialog']")).toBeTruthy());
+    await press("Escape");
+    await noDialog();
+    await waitFor(() => expect(document.activeElement).toBe(button("File")));
+  });
 });
 
 describe("the pages", () => {
@@ -650,8 +858,15 @@ describe("the areas", () => {
     expect(shown()).toEqual(["Brushes", "Units"]);
     await press("j", { ctrlKey: true });
     expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
-    const kept = { showTerrain: { sizes: {}, folded: ["inspector"] } };
-    expect(asked("settings.keep").at(-1)).toEqual({ key: "areas", value: kept });
+    const kept = { showTerrain: { folded: ["inspector"] } };
+    expect(remembered("areas")).toEqual(kept);
+    // Only what changed goes to the file, where another window may have changed the rest.
+    const place = { key: "areas", within: ["showTerrain", "folded"] };
+    expect(asked("settings.keepInList")).toEqual([
+      { ...place, add: "shelf" },
+      { ...place, add: "inspector" },
+      { ...place, remove: "shelf" },
+    ]);
     cleanup();
     await withMap({}, folder({ areas: kept }), twoPages());
     expect(shown()).toEqual(["Brushes", "Units", "Tiles"]);
@@ -716,8 +931,8 @@ describe("the areas", () => {
     expect(keptAreas()).toEqual([]);
     await fireEvent.pointerUp(edge, at(320));
     await fireEvent.pointerMove(edge, at(400));
-    const kept = { showTerrain: { sizes: { contents: 320 }, folded: [] } };
-    expect(keptAreas()).toEqual([{ key: "areas", value: kept }]);
+    const within = ["showTerrain", "sizes", "contents"];
+    expect(keptAreas()).toEqual([{ key: "areas", within, value: 320 }]);
     await fireEvent.dblClick(edge);
     expect(shell.areas.size("contents")).toBe(270);
   });
@@ -756,6 +971,38 @@ describe("the console", () => {
     await fireEvent.click(button("Object Editor"));
     expect(screen.getByText("A shell")).toBe(shown);
   });
+
+  it.each(["its button", "its key"])(
+    "gives way to the shelf that is asked for with %s",
+    async (way) => {
+      const terrain = aSubject("showTerrain", "Terrain Editor");
+      terrain.page.shelf = view(Heading, { text: "Tiles" });
+      const state = new SvelteMap([["open", true]]);
+      const { shell } = await showWindow({}, undefined, [terrain], {
+        get open() {
+          return state.get("open") === true;
+        },
+        commands: [command("console"), ...plays()],
+        playing: false,
+        close: () => state.set("open", false),
+        showProblems: () => {},
+        view: view(Heading, { text: "A shell" }),
+        setting: view(Heading, { text: "Its setting" }),
+      });
+      await shell.session.open("A");
+      flushSync();
+      const shelf = button("Show or hide the Shelf");
+      const ask = () =>
+        way === "its key" ? press("j", { ctrlKey: true }) : fireEvent.click(shelf);
+      expect(shelf.ariaPressed).toBe("false");
+      await ask();
+      expect(state.get("open")).toBe(false);
+      expect(screen.getByText("Tiles").closest(".hidden")).toBeNull();
+      expect(shelf.ariaPressed).toBe("true");
+      await ask();
+      expect(screen.queryByText("Tiles")).toBeNull();
+    },
+  );
 
   it("covers the shelf, which is there again behind it", async () => {
     const terrain = aSubject("showTerrain", "Terrain Editor");
@@ -860,6 +1107,22 @@ describe("the top bar", () => {
     cleanup();
     await showWindow();
     expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+  });
+
+  it("has the window's buttons work while a dialog is open, which stays", async () => {
+    const { asked } = await showWindow({ ...inWindow, "window.minimize": () => answered() });
+    await press(",", { ctrlKey: true });
+    const settings = await dialog("Preferences");
+    await waitFor(() => expect(settings.contains(document.activeElement)).toBe(true));
+    const minimize = screen.getByRole("button", { name: "Minimize", hidden: true });
+    // Bits UI takes a press outside a dialog for one that closes it, after a moment.
+    await fireEvent.pointerDown(minimize, { button: 0, clientX: 1 });
+    await new Promise((done) => setTimeout(done, 50));
+    await fireEvent.click(minimize);
+    expect(asked("window.minimize")).toHaveLength(1);
+    expect(screen.queryByRole("dialog")).toBe(settings);
+    await fireEvent.pointerDown(document.body, { button: 0, clientX: 1 });
+    await noDialog();
   });
 
   describe("walks through the places visited", () => {
@@ -1035,6 +1298,8 @@ describe("the status bar", () => {
     expect(mark(100)).toBe(true);
     focus.mockReturnValue(false);
     expect(mark(100)).toBe(false);
+    // What is done after it waits for it.
+    for (const [answer] of later.mock.calls) (answer as () => void)();
     later.mockRestore();
     focus.mockRestore();
     vi.useRealTimers();
@@ -1058,4 +1323,15 @@ describe("reading the map again", () => {
     expect(asked("map.reload")).toEqual([{ discard: true }]);
     await noDialog();
   });
+});
+
+it("the palette is closed by its own key, also when that goes by its place", async () => {
+  const hotkeys = '{"commandPalette": ["Ctrl+Shift+1"]}';
+  await showWindow({}, { settings: '{"editor.alphaNotice": false}', hotkeys });
+  const key = { ctrlKey: true, shiftKey: true, code: "Digit1" };
+  await press("!", key);
+  const palette = await screen.findByRole("dialog");
+  await waitFor(() => expect(palette.contains(document.activeElement)).toBe(true));
+  await press("!", key);
+  await noDialog();
 });

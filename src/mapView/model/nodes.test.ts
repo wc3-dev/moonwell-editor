@@ -63,6 +63,38 @@ describe("posesAt", () => {
     expect(at(0)).toEqual([0, 2, 0]);
     expect(at(4)).toEqual([0, 1, 0]);
     expect(at(2)).toEqual([2, 0, 0]);
+    expect(at(6)).toEqual([1, 0, 0]);
+  });
+
+  it("goes where its parent takes it without the scale of its parent, also where that is 0", () => {
+    const at = (scale: number) => {
+      const nodes = [
+        node(0, { Rotation: still(quarter), Scaling: still([scale, scale, scale]) }),
+        node(1, { Parent: 0, PivotPoint: [10, 0, 0], Translation: still([2, 0, 0]), Flags: 4 }),
+        node(2, { Parent: 1, PivotPoint: [11, 0, 0] }),
+      ];
+      const pose = posesAt(nodes, moment(0));
+      return [moved(pose(1).matrix, [11, 0, 0]), moved(pose(2).matrix, [11, 0, 0])];
+    };
+    // Its pivot is 12 along its parent's x, times the parent's scale, and 1 is left of it.
+    expect(at(2)).toEqual([
+      [0, 25, 0],
+      [0, 25, 0],
+    ]);
+    expect(at(0)).toEqual([
+      [0, 1, 0],
+      [0, 1, 0],
+    ]);
+  });
+
+  it("faces the camera also where it does not take its parent's turn", () => {
+    const nodes = [
+      node(0, { Rotation: still(quarter) }),
+      node(1, { Parent: 0, PivotPoint: [10, 0, 0], Flags: 8 | 2 }),
+      node(2, { Parent: 0, PivotPoint: [10, 0, 0], Flags: 8 | 2 | 4 }),
+    ];
+    const pose = posesAt(nodes, moment(0));
+    for (const id of [1, 2]) expect(moved(pose(id).matrix, [11, 0, 0])).toEqual([1, 10, 0]);
   });
 
   it("gives a node that faces the camera without its parent's turn, and the point it turns about", () => {

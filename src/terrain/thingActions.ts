@@ -1,8 +1,9 @@
-import { type Arrangement, type PlacedThing, part } from "../bridge/index.ts";
+import { type Arrangement, type CornerArea, type PlacedThing, part } from "../bridge/index.ts";
 import { type Shell, t, tCount } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
-import { duplicate, make } from "./change.ts";
+import { duplicate, isNoStart, make } from "./change.ts";
 import { thingsOn } from "./choosing.ts";
+import type { Held } from "./chosen.svelte.ts";
 import type { Kit } from "./kit.ts";
 
 const messages = part("terrain");
@@ -26,10 +27,14 @@ export class ThingActions {
     return this.#kit.tools.group === "selectArea";
   }
 
-  /** Whether there is something chosen to copy. */
+  /** The piece of the ground that the user has chosen; null for none. */
+  get #area(): CornerArea | null {
+    return this.#choosesGround ? this.#kit.chosen.area : null;
+  }
+
+  /** Whether there is something chosen to copy: a piece of the ground, or what can be there twice. */
   get canCopy(): boolean {
-    const { chosen } = this.#kit;
-    return (this.#choosesGround && chosen.area !== null) || chosen.numbers.length > 0;
+    return this.#area !== null || this.canDuplicate;
   }
 
   // Choosing.
@@ -94,9 +99,13 @@ export class ThingActions {
 
   // Changing those chosen.
 
-  /** Sends an edit of the things chosen, or of the doodads and destructables among them; not when there are none. */
-  #edit(numbers: number[], edit: (numbers: number[]) => Promise<unknown>): void {
-    if (numbers.length > 0) void this.#kit.send(() => edit(numbers));
+  /** Makes an edit of the things chosen, or of the doodads and destructables among them; not when there are none. */
+  #edit(of: "numbers" | "doodads", edit: (numbers: number[]) => Promise<unknown>): void {
+    const { inTurn, send } = this.#kit;
+    void inTurn(async ({ now }) => {
+      const numbers = now[of];
+      if (numbers.length > 0) await send(() => edit(numbers));
+    });
   }
 
   /** Whether what is moved may stand in others, from now on. */
@@ -108,19 +117,19 @@ export class ThingActions {
 
   /** Puts the doodads and destructables on the ground, which they follow from then on. */
   readonly drop = (): void => {
-    this.#edit(this.#kit.chosen.doodads, (numbers) => messages.settle({ numbers }));
+    this.#edit("doodads", (numbers) => messages.settle({ numbers }));
   };
 
   /** Turns or mirrors them about their middle; or what is being pasted. */
   async arrange(how: Arrangement): Promise<void> {
-    const { chosen, clip, send, tools } = this.#kit;
+    const { clip, inTurn, send, tools } = this.#kit;
+    const { overlaps } = tools;
     if (!clip.pasting) {
-      this.#edit(chosen.numbers, (numbers) =>
-        messages.arrange({ numbers, how, ...tools.overlaps }),
-      );
-    } else if ((await clip.ask(() => send(() => messages.arrangeClip({ how })))) !== undefined) {
-      await this.paste();
+      this.#edit("numbers", (numbers) => messages.arrange({ numbers, how, ...overlaps }));
+      return;
     }
+    const arranged = await clip.ask(() => inTurn(() => send(() => messages.arrangeClip({ how }))));
+    if (arranged !== undefined) await this.paste();
   }
 
   /**
@@ -141,52 +150,81 @@ export class ThingActions {
   }
 
   readonly remove = (): void => {
-    this.#edit(this.#kit.chosen.numbers, (numbers) => messages.remove({ numbers }));
+    this.#edit("numbers", (numbers) => messages.remove({ numbers }));
   };
 
   // Copying.
 
   /** Copies the things chosen, or the piece of the ground with what stands on it. Gives whether it did. */
   readonly copy = async (): Promise<boolean> => {
-    const { chosen, drawn, send } = this.#kit;
-    if (!this.canCopy) return false;
-    const { scene, things } = drawn;
-    const area = this.#choosesGround ? chosen.area : null;
-    const numbers = area && scene ? thingsOn(things.values(), scene, area) : chosen.numbers;
-    return (await send(() => messages.copy({ numbers, area }))) !== undefined;
+    const { chosen, inTurn } = this.#kit;
+    const area = this.#area;
+    if (this.canCopy) return this.#anew(() => inTurn((held) => this.#copy(held, area)));
+    // Nothing but start locations: what was copied before stays.
+    if (chosen.numbers.length > 0) this.#say(t("terrain.startLocationOnce"));
+    return false;
   };
+
+  async #copy({ now }: Held, area: CornerArea | null): Promise<boolean> {
+    const { drawn, send } = this.#kit;
+    const { scene, things } = drawn;
+    const numbers = area && scene ? thingsOn(things.values(), scene, area) : now.numbers;
+    return (await send(() => messages.copy({ numbers, area }))) !== undefined;
+  }
+
+  /**
+   * Copies something else, which then follows the mouse in the place of what did: a click puts down what was copied last. Gives
+   * whether it was copied.
+   */
+  async #anew(copy: () => Promise<boolean | undefined>): Promise<boolean> {
+    const { clip } = this.#kit;
+    if (!clip.pasting) return (await copy()) === true;
+    clip.stop();
+    const copied = await clip.ask(async () => (await copy()) === true);
+    if (copied !== undefined) await this.paste();
+    return copied === true;
+  }
 
   /** Whether there is something chosen to have twice: a player has one start location. */
   get canDuplicate(): boolean {
-    return this.#kit.chosen.things.some(({ kind }) => kind !== "startLocation");
+    return this.#kit.chosen.things.some(isNoStart);
   }
 
   /** Puts a copy of each right where it is, and chooses the copies. What was copied to be pasted stays. */
   readonly duplicate = async (): Promise<void> => {
-    const count = await duplicate(this.#kit, [0, 0, 0]);
+    const { inTurn } = this.#kit;
+    const count = await inTurn((held) => duplicate(this.#kit, held, [0, 0, 0]));
     // They look like one.
-    if (count > 0) this.#say(tCount("terrain.duplicated", count));
+    if (count) this.#say(tCount("terrain.duplicated", count));
   };
 
   /** Copies them and takes them off the map, but for start locations: those are in no copy, so a paste could not bring them back. */
   readonly cut = async (): Promise<void> => {
-    const { things } = this.#kit.chosen;
-    const numbers = things
-      .filter(({ kind }) => kind !== "startLocation")
-      .map(({ number }) => number);
-    if (numbers.length < things.length) this.#say(t("terrain.startLocationStays"));
-    // Nothing but start locations: what was copied before stays.
-    if (things.length > 0 && numbers.length === 0) return;
-    if (await this.copy()) this.#edit(numbers, (cut) => messages.remove({ numbers: cut }));
+    const { chosen, inTurn, send } = this.#kit;
+    if (!chosen.things.every(isNoStart)) this.#say(t("terrain.startLocationStays"));
+    if (!this.canCopy) return;
+    const area = this.#area;
+    // In one go: an undo that is asked for meanwhile takes back all of it.
+    await this.#anew(() =>
+      inTurn(async (held) => {
+        const numbers = held.now.things.filter(isNoStart).map(({ number }) => number);
+        const copied = await this.#copy(held, area);
+        if (copied && numbers.length > 0) await send(() => messages.remove({ numbers }));
+        return copied;
+      }),
+    );
   };
 
   /** Has what was copied follow the mouse until a click puts it down. */
   readonly paste = async (): Promise<void> => {
-    const { clip, send } = this.#kit;
+    const { clip, inTurn, send } = this.#kit;
     const mode = settings.graphicsMode;
-    const copied = await clip.ask(() => send(() => messages.clip({ mode })));
-    if (copied === null) this.#say(t("terrain.nothingCopied"));
-    if (!copied) return;
+    const copied = await clip.ask(() => inTurn(() => send(() => messages.clip({ mode }))));
+    if (copied === undefined) return;
+    if (!copied || (copied.columns === 0 && copied.things.length === 0)) {
+      this.#say(t("terrain.nothingCopied"));
+      return;
+    }
     this.#takeSelect();
     this.#kit.chosen.mark = null;
     clip.pasted = copied;

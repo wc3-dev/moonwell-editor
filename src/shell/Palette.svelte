@@ -9,7 +9,7 @@
 import { Command as List } from "bits-ui";
 import { untrack } from "svelte";
 import { type Command, dialogOpens, t } from "../controls/index.ts";
-import { keyOf } from "./keys.ts";
+import { keysOfPress } from "./keys.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
 let { shell }: { shell: EditorShell } = $props();
@@ -38,8 +38,8 @@ function choose(command: Command): void {
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.key === "Tab") event.preventDefault();
-  const key = keyOf(event);
-  if (event.key !== "Escape" && !(key && shell.commandOf(key)?.id === "commandPalette")) return;
+  const isOwn = keysOfPress(event).some((key) => shell.commandOf(key)?.id === "commandPalette");
+  if (event.key !== "Escape" && !isOwn) return;
   event.preventDefault();
   event.stopPropagation();
   close();

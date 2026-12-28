@@ -1,6 +1,8 @@
 /** For the tests of the drawing: terrains and things made by hand, and a screen of another scale. */
 import { vi } from "vitest";
-import type { CameraMark, PlacedThing, RegionMark } from "../bridge/index.ts";
+import type { CameraMark, PlacedThing, RegionMark, TypeLimits } from "../bridge/index.ts";
+
+export { anyGl } from "./gl/testing.ts";
 
 /** The bytes before the first corner: which corner that is, and how many there are. */
 const head = 16;
@@ -72,6 +74,14 @@ export function footman(change: Partial<PlacedThing> = {}): PlacedThing {
   };
 }
 
+/** What a type keeps its things to that keeps them to nothing, but for what `change` says. */
+export function limitsOf(change: Partial<TypeLimits> = {}): TypeLimits {
+  return {
+    ...{ cellsX: 0, cellsY: 0, turns: "freely", scales: null, floats: "never", footing: null },
+    ...change,
+  };
+}
+
 /** A region of four by four tiles from the origin, but for what `change` says. */
 export function regionMark(change: Partial<RegionMark> = {}): RegionMark {
   return {
@@ -120,12 +130,17 @@ export function cameraMark(change: Partial<CameraMark> = {}): CameraMark {
 export function fakeScreen(): (scale: number) => void {
   const told: (() => void)[] = [];
   class Observer {
-    readonly #tell: () => void;
-    constructor(tell: () => void) {
+    readonly #tell: (entries: object[]) => void;
+    constructor(tell: (entries: object[]) => void) {
       this.#tell = tell;
     }
-    observe(_: Element, { box }: ResizeObserverOptions = {}): void {
-      if (box === "device-pixel-content-box") told.push(this.#tell);
+    observe({ clientWidth, clientHeight }: Element, { box }: ResizeObserverOptions = {}): void {
+      if (box !== "device-pixel-content-box") return;
+      told.push(() => {
+        const inScreen = (length: number) => Math.round(length * devicePixelRatio);
+        const size = { inlineSize: inScreen(clientWidth), blockSize: inScreen(clientHeight) };
+        this.#tell([{ devicePixelContentBoxSize: [size] }]);
+      });
     }
     unobserve(): void {}
     disconnect(): void {}

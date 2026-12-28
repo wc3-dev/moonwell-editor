@@ -46,9 +46,26 @@ export function writeFile(file: string, text: string): Promise<boolean> {
   return tried(`write ${file}`, () => messages.write({ file, text }), notSaved);
 }
 
+/** Where a value is in `state.json`: its key, and the keys to it within the value of that one. */
+export type Place = readonly [key: string, ...within: string[]];
+
+/** What becomes of a list of texts: one goes, and another comes in its place, or at the end when none goes. */
+export type ListChange = { remove?: string | undefined; add?: string | undefined };
+
+const inState = ([key, ...within]: Place) => (within.length > 0 ? { key, within } : { key });
+
 /** Keeps one value of `state.json`. */
-export function keepValue(key: string, value: unknown): Promise<boolean> {
-  return tried("write state.json", () => messages.keep({ key, value }), notSaved);
+export function keepValue(place: Place, value: unknown): Promise<boolean> {
+  return tried("write state.json", () => messages.keep({ ...inState(place), value }), notSaved);
+}
+
+/** Changes a list in `state.json`. */
+export function keepInList(place: Place, change: ListChange): Promise<boolean> {
+  return tried(
+    "write state.json",
+    () => messages.keepInList({ ...inState(place), ...change }),
+    notSaved,
+  );
 }
 
 /** Opens a file, `themes`, or without a place the folder itself, in the program the computer has for it. */

@@ -4,10 +4,8 @@
  * map's first, the icons as a grid and the models as a list beside one of them turning. A field with a list of models gets the
  * one picked in place of its first, and keeps the others. Any other path is typed in the box.
  */
-import Box from "@lucide/svelte/icons/box";
-import Image from "@lucide/svelte/icons/image";
 import { type AssetKind, errorText, type FieldView, part } from "../bridge/index.ts";
-import { IconButton, Popover, t } from "../controls/index.ts";
+import { editorIcons, IconButton, icons, Popover, t } from "../controls/index.ts";
 import { Picture } from "../lists/index.ts";
 import { ModelPreview } from "../modelPreview/index.ts";
 import { settings } from "../settings/index.ts";
@@ -41,6 +39,8 @@ let paths = $state.raw<{ map: string[]; game: string[] } | null>(null);
 let problem = $state("");
 /** The model last under the mouse, which stays in the preview when the mouse leaves the list (mdlsvensson, 2026-10-29). */
 let pointed = $state<string | null>(null);
+/** In a low window the list is as high as there is room under the box to search in. */
+const listHeight = "max-h-[min(300px,calc(var(--panel-room)_-_52px))]";
 
 const isIcon = $derived(kind === "icon");
 const values = $derived(
@@ -107,7 +107,7 @@ function pick(path: string): void {
 <IconButton
   name={t("files.pickFor", { field: field.label })}
   title={isIcon ? t("files.pickIcon") : t("files.pickModel")}
-  icon={isIcon ? Image : Box}
+  icon={isIcon ? icons.image : editorIcons.objectManager}
   {open}
   bind:element={button}
   onmousedown={(event) => {
@@ -138,7 +138,7 @@ function pick(path: string): void {
       {/if}
 
       {#if isIcon}
-        <div class="flex max-h-[300px] flex-col gap-2 overflow-auto pr-1" role="listbox" aria-label={name}>
+        <div class="flex {listHeight} flex-col gap-2 overflow-auto pr-1" role="listbox" aria-label={name}>
           {#each groups as group (group.name)}
             <div role="group" aria-label={group.name}>
               {@render heading(group.name)}
@@ -165,7 +165,7 @@ function pick(path: string): void {
       {:else}
         <div class="flex gap-2">
           <div
-            class="flex max-h-[300px] min-w-0 flex-1 flex-col gap-2 overflow-auto pr-1"
+            class="flex {listHeight} min-w-0 flex-1 flex-col gap-2 overflow-auto pr-1"
             role="listbox"
             aria-label={name}
           >

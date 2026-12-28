@@ -1,7 +1,6 @@
 <script lang="ts">
 /** A button that lists the object's own values, and puts the one clicked into the text at the cursor. */
-import Plus from "@lucide/svelte/icons/plus";
-import { Choice, Popover, t } from "../controls/index.ts";
+import { Choice, icons, Popover, t } from "../controls/index.ts";
 import { codeOf, formsFor, type NumberForm, shownAs } from "./placeholders.ts";
 import { numberAt, type Source } from "./source.ts";
 
@@ -53,7 +52,7 @@ const keepFocus = (event: PointerEvent) => event.preventDefault();
   onpointerdown={keepFocus}
   onclick={() => (open = !open)}
 >
-  <Plus size={13} />
+  <icons.plus size={13} />
   {t("insertValue.title")}
 </button>
 

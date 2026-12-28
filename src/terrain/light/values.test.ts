@@ -20,7 +20,7 @@ describe("an hour", () => {
     expect([" 6:30", "18.25", "18,25", "7", "24"].map(readClock)).toEqual([
       6.5, 18.25, 18.25, 7, 24,
     ]);
-    expect(["", "25", "-1", "6:75", "noon"].map(readClock)).toEqual([null, null, null, null, null]);
+    expect(["", "25", "-1", "6:75", "noon", "1,500"].map(readClock)).toEqual(Array(6).fill(null));
   });
 });
 

@@ -8,6 +8,7 @@ import {
   part,
 } from "../bridge/index.ts";
 import { type Shell, sayWhy, sendTyped, t, tried } from "../controls/index.ts";
+import { settings } from "../settings/index.ts";
 import type { AiEditor } from "./editor.svelte.ts";
 
 const messages = part("ai");
@@ -67,12 +68,12 @@ export class AiFiles {
     return this.#moving;
   }
 
-  /** Takes an AI from the map, with its script. One that something starts is asked about first. */
+  /** Takes an AI from the map, with its script. One that something starts is asked about first, unless the settings have it ask nothing. */
   readonly removeFromMap = async (entry: AiEntryView, sure = false): Promise<void> => {
     const { here } = this.#editor;
     sendTyped();
     here.removing = null;
-    if (!sure) {
+    if (!sure && settings.confirm) {
       const starters = await this.#startersOf(entry.id);
       // Another map may have been opened meanwhile, which can have an AI at the same path.
       if (here !== this.#editor.here) return;

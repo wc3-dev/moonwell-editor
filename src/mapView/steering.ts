@@ -17,6 +17,7 @@ import {
   type Way,
   zoomed,
 } from "./camera.ts";
+import { notchesOf } from "./wheel.ts";
 
 /** What the mouse and the keys move. */
 export type Steered = {
@@ -80,6 +81,8 @@ class Flight {
   readonly #steered: Steered;
   readonly #ended: () => void;
   readonly #held = new Set<string>();
+  /** Every key that is down, by its place. */
+  readonly #down = new Set<string>();
   readonly #stop = new AbortController();
   #hurries = false;
   #frame = 0;
@@ -145,6 +148,8 @@ class Flight {
     event.preventDefault();
     event.stopPropagation();
     this.#hurries = event.shiftKey;
+    if (event.type === "keyup") this.#down.delete(event.code);
+    else this.#down.add(event.code);
     if (event.key === "Escape") this.end();
     if (!flights[event.code]) return;
     if (event.type === "keyup") this.#held.delete(event.code);
@@ -181,6 +186,7 @@ class Flight {
   readonly end = (): void => {
     if (this.#stop.signal.aborted) return;
     this.#stop.abort();
+    takeRepeats(this.#down);
     cancelAnimationFrame(this.#frame);
     this.#unlock();
     this.#ended();
@@ -191,23 +197,52 @@ class Flight {
   }
 }
 
+/**
+ * Keeps keys that are still down from the commands until they are let go: a key that is held is pressed again and again, and what
+ * it was pressed for is over.
+ */
+function takeRepeats(down: Set<string>): void {
+  if (down.size === 0) return;
+  const done = new AbortController();
+  const hears = (event: KeyboardEvent) => {
+    if (!down.has(event.code)) return;
+    if (event.type === "keydown" && event.repeat) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    down.delete(event.code);
+    if (down.size === 0) done.abort();
+  };
+  const how = { capture: true, signal: done.signal };
+  window.addEventListener("keydown", hears, how);
+  window.addEventListener("keyup", hears, how);
+}
+
 /** What a drag does with the view: with the middle button, or with the left one and Alt. */
-type Drag = { turns: boolean; x: number; y: number };
+type Drag = {
+  turns: boolean;
+  /** Its button, as `MouseEvent.buttons` has it. */
+  held: number;
+  x: number;
+  y: number;
+};
 
 const dragOf = ({ button, altKey, clientX: x, clientY: y }: MouseEvent): Drag | null => {
-  if (button === 1) return { turns: false, x, y };
-  return button === 0 && altKey ? { turns: true, x, y } : null;
+  if (button === 1) return { turns: false, held: 4, x, y };
+  return button === 0 && altKey ? { turns: true, held: 1, x, y } : null;
 };
 
 /** Lets the mouse and the keys on a canvas move the camera. */
 export function steer(canvas: HTMLCanvasElement, steered: Steered): void {
   let drag: Drag | null = null;
   let flight: Flight | null = null;
-  // A view that looks at no ground stays as high as it is.
-  const go = (to: View) => (steered.aloft ? steered.fly(to) : steered.move(to));
+  // A view that looks at no ground stays as high as it is, unless it is locked: that ends with the first move.
+  const flies = () => steered.aloft && !steered.locked;
+  const go = (to: View) => (flies() ? steered.fly(to) : steered.move(to));
   const zoom = (steps: number) => {
-    const { aloft, camera } = steered;
-    if (aloft) steered.fly(advanced(camera, steps));
+    const { camera } = steered;
+    if (flies()) steered.fly(advanced(camera, steps));
     else steered.move(zoomed(camera, steps));
   };
   const pan = (dx: number, dy: number) => {
@@ -235,8 +270,10 @@ export function steer(canvas: HTMLCanvasElement, steered: Steered): void {
     if (!drag && !flight) return;
     // Nothing else follows the mouse meanwhile.
     event.stopPropagation();
-    // Another button is down still: the browser only says that the last one is up.
+    // Another button is down still: the browser only says that the last one is up. And it says so elsewhere while the canvas is
+    // out of the page.
     if (flight && !(event.buttons & 2)) flight.end();
+    if (drag && !(event.buttons & drag.held)) drag = null;
     flight?.look(event);
     if (!drag) return;
     const [dx, dy] = [event.clientX - drag.x, event.clientY - drag.y];
@@ -260,9 +297,8 @@ export function steer(canvas: HTMLCanvasElement, steered: Steered): void {
     (event) => {
       event.preventDefault();
       const { deltaX, deltaY } = event;
-      const notches = -Math.sign(deltaY);
-      if (flight) flight.hasten(steered.touchpad ? -deltaY / 100 : notches);
-      else if (!steered.touchpad) zoom(notches);
+      if (flight) flight.hasten(notchesOf(event));
+      else if (!steered.touchpad) zoom(notchesOf(event));
       // A touchpad tells two fingers that spread as Ctrl with the wheel, in many small parts, and the map grows as they do.
       else if (event.ctrlKey) zoom(-deltaY / 12.8);
       else pan(-deltaX, -deltaY);

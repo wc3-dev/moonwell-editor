@@ -66,10 +66,10 @@ const arrows: Record<string, [number, number]> = {
   ArrowUp: [0, 1],
   ArrowDown: [0, -1],
 };
-/** The arrow keys go one step, and with Shift a few. */
+/** The arrow keys go one step, and with Shift a few. With Alt or Ctrl they are the page's. */
 const steps = (by: (x: number, y: number, far: boolean) => void) => (event: KeyboardEvent) => {
   const arrow = arrows[event.key];
-  if (!arrow) return;
+  if (!arrow || event.altKey || event.ctrlKey) return;
   event.preventDefault();
   by(...arrow, event.shiftKey);
 };

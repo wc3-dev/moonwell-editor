@@ -20,7 +20,10 @@ export class Recent {
 
   /** Asks the core for them, and which of them are there: a drive can come and go, as can a map. */
   async load(): Promise<void> {
-    await this.#take(messages.recentMaps().catch(() => this.maps ?? []));
+    const asked = ++this.#asked;
+    this.#opened = [];
+    const maps = await messages.recentMaps().catch(() => this.maps ?? []);
+    if (asked === this.#asked) this.maps = this.#opened.reduce(withFirst, maps);
   }
 
   /** Whether one is there now. */
@@ -40,14 +43,9 @@ export class Recent {
 
   /** Takes one off. */
   async forget({ path }: RecentMap): Promise<void> {
-    await this.#take(messages.forgetMap({ path }));
-  }
-
-  async #take(answer: Promise<readonly RecentMap[]>): Promise<void> {
-    const asked = ++this.#asked;
-    this.#opened = [];
-    const maps = await answer;
-    if (asked === this.#asked) this.maps = this.#opened.reduce(withFirst, maps);
+    await messages.forgetMap({ path });
+    this.maps = this.maps?.filter((map) => !isSamePath(map.path, path)) ?? null;
+    await this.load();
   }
 }
 
