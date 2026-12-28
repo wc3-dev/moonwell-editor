@@ -96,7 +96,11 @@ export class TypePictures {
     for (let next = this.#next(); next; next = this.#next()) {
       const [key, wanted] = next;
       this.#wanted.delete(key);
-      this.#drawn.set(key, await this.#pictureOf(wanted).catch(() => null));
+      try {
+        this.#drawn.set(key, await this.#pictureOf(wanted));
+      } catch {
+        // Leave it uncached so a transient load error can retry later.
+      }
     }
     this.#busy = false;
   }
@@ -118,6 +122,9 @@ export class TypePictures {
     );
     const made = this.#pictures.draw(shown, pixels, background);
     this.#models.set(key, made);
+    made.catch(() => {
+      if (this.#models.get(key) === made) this.#models.delete(key);
+    });
     return made;
   }
 }
