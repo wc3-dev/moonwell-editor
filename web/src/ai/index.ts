@@ -1,5 +1,6 @@
 import { editorIcons, type Shell, type Subject, t, view } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
+import type { SharedCode } from "../scripts/index.ts";
 import AiContents from "./AiContents.svelte";
 import AiInspector from "./AiInspector.svelte";
 import AiShelf from "./AiShelf.svelte";
@@ -8,9 +9,12 @@ import AiToolbar from "./AiToolbar.svelte";
 import { commandsOf } from "./commands.ts";
 import { AiEditor } from "./editor.svelte.ts";
 
-/** The computer players' AIs as a subject: those in the map and in files of World Editor's AI Editor (.wai). */
-export function ai(shell: Shell, lists: ObjectLists): Subject {
-  const editor = new AiEditor(shell, lists);
+/**
+ * The computer players' AIs as a subject: those in the map and in files of World Editor's AI Editor (.wai), and the map's scripts (.ai)
+ * that were made of none.
+ */
+export function ai(shell: Shell, lists: ObjectLists, code: SharedCode): Subject {
+  const editor = new AiEditor(shell, lists, code);
   const shelf = view(AiShelf, { editor });
   return {
     page: {
@@ -19,6 +23,7 @@ export function ai(shell: Shell, lists: ObjectLists): Subject {
       name: t("ai.page"),
       short: t("ai.pageShort"),
       icon: editorIcons.ai,
+      place: editor.placeNow,
       toolbar: view(AiToolbar, { editor }),
       contents: view(AiContents, { editor }),
       stage: view(AiStage, { editor }),

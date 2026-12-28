@@ -119,11 +119,20 @@ export class ObjectEditor implements FieldsHost {
     const id = this.#ids[kind];
     if (id) this.open(kind, id);
     else {
-      const show = () => this.#showKind(kind);
-      this.#shell.visit({ key: kind, name: () => kindLooks[kind].name, note: "", show });
-      show();
+      this.#shell.visit(this.#placeOfKind(kind));
+      this.#showKind(kind);
     }
   };
+
+  /** What shows now, as a place to go back to. */
+  readonly placeNow = (): Place =>
+    this.id === null ? this.#placeOfKind(this.kind) : this.#placeOf(this.kind, this.id);
+
+  /** A kind's tree with nothing picked in it, as a place to go back to. */
+  #placeOfKind(kind: Kind): Place {
+    const show = () => this.#showKind(kind);
+    return { key: kind, name: () => kindLooks[kind].name, note: "", show };
+  }
 
   /** Shows a kind's tree with nothing picked in it. */
   #showKind(kind: Kind): void {

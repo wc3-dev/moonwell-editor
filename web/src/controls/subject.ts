@@ -126,9 +126,14 @@ export type Page = {
   /** What the switch between the pages calls it: its name in one word. */
   short?: string;
   icon: Icon;
+  /**
+   * What it shows now, as a place to go back to. Null while that is nothing in particular: the page itself is the place then, as one
+   * without this always is.
+   */
+  place?: () => Place | null;
   /** Why there is nothing on it to show now, for the tooltip of its button, which is off then; "" when there is. */
   empty?: () => string;
-  /** The work itself: the map, an object's fields, the cards, the code. */
+  /** The work itself: the map, an object's fields, a trigger's lines, the code. */
   stage: View;
   /** Over the stage: the tools or what makes something new at its left, and how the stage shows at its right. */
   toolbar?: View;
@@ -233,7 +238,7 @@ export type Shell = {
   keyOf(command: string): string;
   /** Whether a key press runs a command now, for what takes the other keys as something typed. */
   hasKey(press: KeyboardEvent): boolean;
-  /** The user is at another place now. Back and forward go to it, on the page that shows now. */
+  /** The user is at another place on the page that shows now. Back and forward go to it. The pages themselves the shell visits. */
   visit(place: Place): void;
   /** Shows a page, by its id. */
   show(page: string): void;

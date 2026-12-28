@@ -4,7 +4,7 @@ import { bracketMatching } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 
-// The caret and the selection stay the browser's: CodeMirror's own are drawn from sizes that the grid's zoom changes.
+// The caret and the selection are the browser's.
 const look = EditorView.theme(
   {
     "&": { height: "100%", backgroundColor: "var(--code-bg)", color: "var(--code-fg)" },

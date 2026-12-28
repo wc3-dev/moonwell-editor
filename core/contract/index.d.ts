@@ -32,15 +32,18 @@ export type Bridge = {
       minimize: { args: Record<string, never>; answer: null };
       painted: { args: Record<string, never>; answer: null };
       scale: { args: ScaleArgs; answer: null };
+      showLog: { args: Record<string, never>; answer: null };
       state: { args: Record<string, never>; answer: WindowState | null };
     };
-    tells: Record<never, never>;
+    tells: {
+      fault: PageFault;
+    };
     events: {
       changed: WindowState;
       closing: Record<string, never>;
     };
     files: Record<never, never>;
-    errors: never;
+    errors: WindowError;
   };
   /** The game's standard data, loaded in the background from the Warcraft III folder. A map can be opened once it is there. While another folder loads, the data in use stays, and for good when that folder has none. */
   gameData: {
@@ -256,11 +259,9 @@ export type Bridge = {
       pasteFunction: { args: PasteFunctionArgs; answer: string };
       rename: { args: RenameItemArgs; answer: null };
       setCode: { args: SetCodeArgs; answer: null };
-      setFolded: { args: SetFoldedArgs; answer: null };
       setHeader: { args: SetHeaderArgs; answer: null };
       setOptions: { args: SetOptionsArgs; answer: null };
       setParameter: { args: SetParameterArgs; answer: null };
-      setPlaces: { args: SetPlacesArgs; answer: null };
       setPoint: { args: SetPointArgs; answer: null };
       setVariable: { args: SetVariableArgs; answer: null };
       tree: { args: Record<string, never>; answer: TriggerTree };
@@ -297,6 +298,8 @@ export type Bridge = {
       remove: { args: AiLinesArgs; answer: null };
       removeFromMap: { args: AiArgs; answer: null };
       sameSkills: { args: SameAiSkillsArgs; answer: null };
+      script: { args: AiScriptArgs; answer: AiScriptTextView };
+      scripts: { args: Record<string, never>; answer: string[] };
       setAttack: { args: AiAttackArgs; answer: null };
       setBuild: { args: AiBuildArgs; answer: null };
       setChance: { args: AiChanceArgs; answer: null };
@@ -311,6 +314,7 @@ export type Bridge = {
       setPath: { args: MoveAiArgs; answer: string };
       setRace: { args: AiRaceArgs; answer: null };
       setRole: { args: AiRoleArgs; answer: null };
+      setScript: { args: SetAiScriptArgs; answer: null };
       setSkill: { args: AiSkillArgs; answer: null };
       setTarget: { args: AiTargetArgs; answer: null };
       setUnit: { args: AiUnitArgs; answer: null };
@@ -609,6 +613,8 @@ export type About = {
   dotNet: string;
   /** Of the WebView2 that shows the page; null when it is not known. */
   browser: string | null;
+  /** Whether faults are written down, in a folder that `window.showLog` opens. */
+  hasLog: boolean;
 };
 
 /** What `ai.addToMap` takes: an AI goes into the map as it is now, with the script made of it, and gives the id it has there. */
@@ -952,8 +958,24 @@ export type AiRoleArgs = {
   id: string;
 };
 
+/** What `ai.script` takes. */
+export type AiScriptArgs = {
+  /** The path of a script in the map, as `ai.scripts` lists those that no AI is beside. */
+  path: string;
+};
+
 /** What the script of an AI is. */
 export type AiScriptState = "none" | "made" | "old" | "other";
+
+/** An AI script in the map that no AI is beside, as somebody wrote it. */
+export type AiScriptTextView = {
+  /** Its path in the map. */
+  path: string;
+  /** Its text, in JASS whatever the map's own script is in. */
+  text: string;
+  /** Why it cannot be edited; null when it can. */
+  problem: string | null;
+};
 
 /** The script of an AI in the map, which a trigger starts. */
 export type AiScriptView = {
@@ -1257,27 +1279,7 @@ export type CameraMark = {
   localRoll: number;
 };
 
-/** Where a card is put. */
-export type CardMove = {
-  /** The item's id. */
-  id: number;
-  /** Its left edge. */
-  x: number;
-  /** Its top edge. */
-  y: number;
-};
-
-/** Where a card is on its category's grid. */
-export type CardPlace = {
-  /** Its left edge, in the grid's units. */
-  x: number;
-  /** Its top edge. */
-  y: number;
-  /** Whether it shows only its title bar. */
-  folded: boolean;
-};
-
-/** A card of a category's grid. */
+/** What is right in a category: one of its items, with all that it is. */
 export type CardView = {
   /** The item's id. */
   id: number;
@@ -1285,8 +1287,6 @@ export type CardView = {
   kind: TriggerItemKind;
   /** Its name. */
   name: string;
-  /** Where it is; null for one that was never moved, which the page places. */
-  place: CardPlace | null;
   /** A trigger, script or comment; null for the other kinds. */
   trigger: TriggerView | null;
   /** A variable; null for the other kinds. */
@@ -2601,6 +2601,14 @@ export type OwnArgs = {
   owner: number;
 };
 
+/** What `window.fault` takes: something that went wrong in the page's own code, for the log. */
+export type PageFault = {
+  /** What the page was doing, or how it came out. */
+  where: string;
+  /** What went wrong, and where in the code. */
+  text: string;
+};
+
 /** What the tools for the ground offer. */
 export type Palette = {
   /** The tiles of the map's tileset, then the map's others. */
@@ -3199,6 +3207,14 @@ export type SetAiParameterArgs = {
   id: string;
 };
 
+/** What `ai.setScript` takes. */
+export type SetAiScriptArgs = {
+  /** The path of the script. */
+  path: string;
+  /** All of its text. How its lines end does not matter: they go on as they do in the file. */
+  text: string;
+};
+
 /** New values of an object's fields, set as one edit. */
 export type SetArgs = {
   /** The object's kind. */
@@ -3271,16 +3287,6 @@ export type SetCodeArgs = {
   code: string;
 };
 
-/** A card folded or unfolded. */
-export type SetFoldedArgs = {
-  /** Its item's id. */
-  id: number;
-  /** Whether it shows only its title bar. */
-  folded: boolean;
-  /** Where the grid's cards are: a card has to have a place to be folded. */
-  places: CardMove[];
-};
-
 /** The map's own script; what is left out stays. */
 export type SetHeaderArgs = {
   /** The comment on it. */
@@ -3335,12 +3341,6 @@ export type SetParameterArgs = {
   inside?: (GivenValue | null)[] | null;
   /** The number of the function whose parameter it is, as the user saw it: when another has taken its place since, it is refused. Null for whichever is there. */
   holder?: number | null;
-};
-
-/** Where cards were put. */
-export type SetPlacesArgs = {
-  /** The cards. */
-  places: CardMove[];
 };
 
 /** A point of the ground for a parameter that holds one. */
@@ -4258,8 +4258,6 @@ export type VariableView = {
   size: number;
   /** What it starts with, as the map's file has it; empty for what its type starts with. */
   initial: string;
-  /** That as shown. */
-  initialText: string;
   /** A typed one as its box starts: a text of the strings file as that text. Else empty. */
   typed: string;
 };
@@ -4311,6 +4309,9 @@ export type WindowColors = {
   /** The panels' border, for the window's frame. */
   border: string;
 };
+
+/** Why a message about the window is refused. */
+export type WindowError = "noLog";
 
 /** How the window is. */
 export type WindowState = {

@@ -3,7 +3,6 @@ export {
   codeColors,
   codeThemes,
   codeTokens,
-  type LoadedCodeTheme,
   loadCodeThemes,
 } from "./codeThemes/codeThemes.ts";
 export { currentCodeTheme, putOnCode } from "./codeThemes/current.ts";

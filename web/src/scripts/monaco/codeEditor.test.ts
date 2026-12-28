@@ -88,11 +88,14 @@ vi.mock("@codingame/monaco-vscode-api/monaco", () => ({
 
 let code: CodeEditor;
 let sent: [id: number, text: string][] = [];
-const script = (id: number, text: string, more: Partial<Script> = {}): Script => ({
+const script = (id: number, text: string, more: Partial<Script> = {}) => ({
+  of: "triggers" as const,
   id,
+  map: 1,
   text,
-  language: "jass",
+  language: "jass" as const,
   readOnly: false,
+  send: (typed: string) => void sent.push([id, typed]),
   ...more,
 });
 const last = () => monaco.shown.at(-1) as Model;
@@ -107,18 +110,17 @@ beforeEach(async () => {
     reverts: async () => {},
   });
   sent = [];
-  code = await CodeEditor.start((id, text) => void sent.push([id, text]));
+  code = await CodeEditor.start();
 });
 
 describe("the documents of the scripts", () => {
   it("are other ones for the scripts of another map by the same ids", async () => {
     await code.show(script(2, "// A"));
     const first = last();
-    // The page has the one go and shows the other without waiting.
-    void code.closeAll();
-    await code.show(script(2, "// B"));
+    await code.show(script(2, "// B", { map: 2 }));
     expect(last()).not.toBe(first);
-    expect([first.isGone, last().isGone, last().getValue()]).toEqual([true, false, "// B"]);
+    await vi.waitFor(() => expect(first.isGone).toBe(true));
+    expect([last().isGone, last().getValue()]).toEqual([false, "// B"]);
     expect([first.edits, last().edits]).toEqual([[], []]);
   });
 
@@ -131,7 +133,7 @@ describe("the documents of the scripts", () => {
     const showing = code.show(script(2, "// A"));
     await vi.waitFor(() => expect(come).not.toBeUndefined());
     await Promise.resolve();
-    const closing = code.close(2);
+    const closing = code.close("triggers", 2);
     come();
     await Promise.all([showing, closing]);
     expect(monaco.shown).toEqual([]);
@@ -143,9 +145,9 @@ describe("the documents of the scripts", () => {
     await expect(code.show(script(2, "// A"))).rejects.toThrow("No room.");
     monaco.opens = async () => {};
     await code.show(script(2, "// A"));
-    expect([...monaco.files.keys()]).toEqual(["/map-1/script-2.j"]);
+    expect([...monaco.files.keys()]).toEqual(["/map-1/triggers-2.j"]);
     await code.show(script(2, "-- A", { language: "lua" }));
-    await vi.waitFor(() => expect([...monaco.files.keys()]).toEqual(["/map-1/script-2.lua"]));
+    await vi.waitFor(() => expect([...monaco.files.keys()]).toEqual(["/map-1/triggers-2.lua"]));
     expect(last().getValue()).toBe("-- A");
   });
 
@@ -161,19 +163,19 @@ describe("the documents of the scripts", () => {
 
   it("are other files for another map and for what follows a deleted script, as VS Code keeps their undo", async () => {
     const paths: string[] = [];
-    const shows = async () => {
-      await code.show(script(2, "// A"));
+    const shows = async (map = 1) => {
+      await code.show(script(2, "// A", { map }));
       paths.push(...monaco.files.keys());
     };
     await shows();
     // One that the user closes and opens again is the same.
-    await code.close(2);
+    await code.close("triggers", 2);
     await shows();
     expect(paths[1]).toBe(paths[0]);
-    await code.closeAll();
-    await shows();
-    await code.close(2, true);
-    await shows();
+    await code.close("triggers", 2);
+    await shows(2);
+    await code.close("triggers", 2, true);
+    await shows(2);
     expect(new Set(paths).size).toBe(3);
   });
 
@@ -188,11 +190,26 @@ describe("the documents of the scripts", () => {
 describe("the editor", () => {
   it("measures itself in the page before the caret gets the focus, which the browser scrolls to", async () => {
     await code.show(script(2, "// A"));
-    const detach = code.attach(document.createElement("div"));
+    const detach = code.attach(document.createElement("div"), "triggers");
     detach();
     monaco.done.length = 0;
-    code.attach(document.createElement("div"));
+    code.attach(document.createElement("div"), "triggers");
     expect(monaco.done).toEqual(["layout", "focus"]);
+  });
+
+  it("shows nothing of another page's, whose scripts stay as they were left", async () => {
+    await code.show(script(2, "// A"));
+    const first = last();
+    first.pushEditOperations(null, [{ text: "// typed" }]);
+    code.attach(document.createElement("div"), "ai");
+    expect(last()).toBeNull();
+    expect(sent).toEqual([[2, "// typed"]]);
+    const own = { of: "ai" as const, id: "ais\\rush.ai" };
+    await code.show({ ...script(2, "// AI"), ...own });
+    expect([...monaco.files.keys()]).toEqual(["/map-1/triggers-2.j", "/map-1/ai-ais/rush.ai.j"]);
+    await code.show(script(2, "// typed"));
+    expect(last()).toBe(first);
+    expect(first.edits).toEqual(["// typed"]);
   });
 
   it("sends what was typed when the text is left, and what was replaced when all of it is", async () => {

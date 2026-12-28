@@ -5,18 +5,28 @@ import { answered, refused } from "../bridge/testing.ts";
 import { entryOf as objectOf } from "../lists/testing.ts";
 import { itemOf } from "../scripts/testing.ts";
 import { useFolder } from "../settings/testing.ts";
-import { aMoment, cardOf, catalogOf, items, rowOf, showCards, showPanels } from "./testing.ts";
+import {
+  aMoment,
+  cardOf,
+  catalogOf,
+  items,
+  onStage,
+  rowOf,
+  showPanels,
+  showStart,
+} from "./testing.ts";
 
 showPanels();
 afterEach(cleanup);
 
-/** The panel with the values, under the card's button. */
-const panel = () => within(screen.getByRole("dialog", { name: "Values" }));
+/** The variable's values on the stage. */
+const panel = () => within(screen.getByRole("region", { name: "Variable" }));
 
 /** What it asks before a change; null while it asks nothing. */
 const question = () => document.querySelector<HTMLElement>("[role=dialog]:not([data-popup])");
 
 describe("a variable", () => {
+  const noCard = { trigger: null, count: 0 };
   const count = {
     id: 5,
     name: "Count",
@@ -25,16 +35,20 @@ describe("a variable", () => {
     isArray: false,
     size: 1,
     initial: "3",
-    initialText: "3",
     typed: "3",
   };
 
-  /** Shows its card and selects it. The core keeps what it is given. */
+  /** Selects it in the tree, and waits until its values show. */
+  async function selects() {
+    await fireEvent.click(await rowOf("Variable_001"));
+    await screen.findByRole("textbox", { name: "Name" });
+  }
+
+  /** Selects it. The core keeps what it is given. */
   async function showVariable(variable = count, more = {}) {
     let kept = variable;
-    const place = { x: 0, y: 0, folded: false };
-    const card = { id: 5, kind: "variable", name: variable.name, place, trigger: null, count: 0 };
-    const page = await showCards({
+    const card = { ...noCard, id: 5, kind: "variable", name: variable.name };
+    const page = await showStart({
       cards: () => answered([cardOf(2, "Start"), { ...card, variable: kept }]),
       setVariable: (given: { variable: Partial<typeof count> }) => {
         const { initial = "" } = given.variable;
@@ -43,12 +57,7 @@ describe("a variable", () => {
       },
       ...more,
     });
-    await fireEvent.click(
-      screen.getByRole("button", { name: new RegExp(`^${variable.typeTitle}`) }),
-    );
-    await within(await screen.findByRole("dialog", { name: "Values" })).findByRole("textbox", {
-      name: "Name",
-    });
+    await selects();
     const sent = () =>
       page.map.asked("setVariable").map((each) => (each as { variable: unknown }).variable);
     return { ...page, shown: panel(), sent };
@@ -71,9 +80,9 @@ describe("a variable", () => {
   const { name, isArray, size, initial } = count;
   const integer = { name, type: "integer", isArray, size, initial };
 
-  it("has its values, with the cursor in its name once the user asks for them on its card", async () => {
+  it("has its values on the stage, and leaves the keys to the tree", async () => {
     await showVariable();
-    await waitFor(() => expect(document.activeElement).toBe(box("Name")));
+    expect(document.activeElement).toBe(screen.getByRole("tree"));
     expect(box("Name").value).toBe("Count");
     expect(box("Initial value").value).toBe("3");
   });
@@ -140,56 +149,51 @@ describe("a variable", () => {
     await screen.findByText("Score is taken.");
     await fireEvent.click(await rowOf("Start"));
     await waitFor(() => expect(map.said).toEqual([said]));
-    await fireEvent.click(screen.getByRole("button", { name: /^Integer/ }));
+    await selects();
     await waitFor(() => expect(box("Name").value).toBe("Count"));
     expect(screen.queryByRole("alert")).toBeNull();
     // The answer can come after they have gone.
     await fireEvent.input(box("Name"), { target: { value: "Score" } });
-    await fireEvent.pointerDown(screen.getByRole("group", { name: "Start" }));
+    await fireEvent.click(await rowOf("Start"));
     await waitFor(() => expect(map.said).toEqual([said, said]));
   });
 
-  it("gets what is typed for it, also when the card of another one is pressed", async () => {
-    const place = { x: 0, y: 0, folded: false };
+  it("gets what is typed for it, also when another one is selected", async () => {
     const cardWith = (id: number, name: string) => {
       const variable = { ...count, id, name };
-      return { id, kind: "variable", name, place, trigger: null, count: 0, variable };
+      return { ...noCard, id, kind: "variable", name, variable };
     };
-    const { map } = await showCards(
+    const { map } = await showStart(
       {
         cards: () =>
           answered([cardOf(2, "Start"), cardWith(5, "Variable_001"), cardWith(8, "Beta")]),
       },
       { items: [...items, itemOf(8, 1, "variable", "Beta")] },
     );
-    const card = within(screen.getByRole("group", { name: "Variable_001" }));
-    await fireEvent.click(card.getByRole("button", { name: /^Integer/ }));
-    await waitFor(() => expect(box("Name").value).toBe("Variable_001"));
+    await selects();
     const name = box("Name");
+    expect(name.value).toBe("Variable_001");
     await fireEvent.input(name, { target: { value: "Gamma" } });
-    await fireEvent.pointerDown(screen.getByRole("group", { name: "Beta" }));
+    await fireEvent.click(await rowOf("Beta"));
     // Chromium does this as the box is taken out of the page; jsdom does not.
     await fireEvent.blur(name);
     expect(map.asked("setVariable")).toMatchObject([{ id: 5, variable: { name: "Gamma" } }]);
+    await waitFor(() => expect(box("Name").value).toBe("Beta"));
   });
 
-  it("has nothing open that a deleted one with its number had", async () => {
-    const { map, command } = await showVariable(count, { addVariable: () => answered(5) });
-    map.change({ items: items.filter(({ id }) => id !== 5) });
-    await waitFor(() =>
-      expect(screen.queryByRole("treeitem", { name: "Variable_001" })).toBeNull(),
+  it("cannot be changed while the triggers cannot be", async () => {
+    const card = { ...noCard, id: 5, kind: "variable", name: "Count", variable: count };
+    await showStart(
+      { cards: () => answered([cardOf(2, "Start"), card]) },
+      { problem: "They are damaged." },
     );
-    map.tree = { ...map.tree, items };
-    await command("newVariable").run();
-    await rowOf("Variable_001");
-    await aMoment();
-    expect(screen.queryByRole("dialog", { name: "Values" })).toBeNull();
+    await selects();
+    expect(box("Name").closest("fieldset")?.disabled).toBe(true);
   });
 
   it("shows the text that it starts with, and not its key in the strings file", async () => {
     const text = { type: "string", typeTitle: "String", initial: "TRIGSTR_001" };
-    const shown = { initialText: "Player 1", typed: "Player 1" };
-    const { sent } = await showVariable({ ...count, ...text, ...shown });
+    const { sent } = await showVariable({ ...count, ...text, typed: "Player 1" });
     expect(box("Initial value").value).toBe("Player 1");
     // Another change leaves the key as it is.
     await type("Name", "Greeting");
@@ -203,7 +207,7 @@ describe("a variable", () => {
     const kind = { value: true, lines: false, object: null };
     const catalog = catalogOf();
     catalog.variableTypes.push({ key: "real", title: "Real", presets, ...kind });
-    const real = { type: "real", typeTitle: "Real", initial: "RealPi", initialText: "Pi" };
+    const real = { type: "real", typeTitle: "Real", initial: "RealPi" };
     const { sent } = await showVariable(
       { ...count, ...real, typed: "" },
       { catalog: () => answered(catalog) },
@@ -386,8 +390,8 @@ describe("a variable", () => {
       map.open("B");
       await aMoment();
       await fireEvent.click(await rowOf("Start"));
-      await screen.findByRole("group", { name: "Start" });
-      await fireEvent.click(screen.getByRole("button", { name: /^Integer/ }));
+      await onStage("Start");
+      await selects();
       await answer();
       expect(question()).toBeNull();
       const array = panel().getByRole<HTMLInputElement>("checkbox", { name: "Array" });
@@ -401,7 +405,6 @@ describe("a variable", () => {
       type: "unitcode",
       typeTitle: "Unit-Type",
       initial: "hpea",
-      initialText: "Peasant",
       typed: "hpea",
     };
     const { sent } = await showVariable(

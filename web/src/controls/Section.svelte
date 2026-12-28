@@ -8,23 +8,14 @@ type Props = {
   note?: string;
   /** Whether its heading shows, or is only for screen readers. */
   heading?: boolean;
-  /** Whether it has a frame, as what is chosen on the map does. */
-  framed?: boolean;
   children: Snippet;
   class?: string;
 };
 
-let {
-  title,
-  note = "",
-  heading = true,
-  framed = false,
-  children,
-  class: more = "",
-}: Props = $props();
+let { title, note = "", heading = true, children, class: more = "" }: Props = $props();
 </script>
 
-<section aria-label={title} class="{framed ? 'rounded-ui border border-line px-2 py-1.5' : ''} {more}">
+<section aria-label={title} class={more}>
   {#if heading}
     <h2 class="m-0 mb-1.5 flex justify-between gap-2 text-small font-normal tracking-wider text-faint uppercase">
       <!-- The user may have named it, so it can be long. -->

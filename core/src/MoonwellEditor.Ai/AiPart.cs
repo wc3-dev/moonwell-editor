@@ -17,6 +17,7 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
 {
     private readonly Dictionary<string, Outside> _outside = new(StringComparer.OrdinalIgnoreCase);
     private readonly MapAis _inside = new(map, functions);
+    private MapAiScripts? _scripts;
 
     /// <inheritdoc/>
     public string Name => "ai";
@@ -30,6 +31,9 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
         .. _inside.All.Values.Select(Entry),
         .. _outside.Values.Where(ai => ai.Open || IsChanged(ai)).Select(Entry),
     ];
+
+    /// <summary>The scripts in the map that are edited as a text, as no AI is beside them.</summary>
+    internal MapAiScripts Scripts => _scripts ??= new MapAiScripts(map, _inside);
 
     /// <inheritdoc/>
     public int Changes() => _outside.Values.Count(IsChanged);
@@ -140,7 +144,7 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
     /// </exception>
     internal string Open(string path)
     {
-        path = FullPath(path);
+        path = OutsideFiles.FullPath(path);
         if (InFolder(path) is { } name)
         {
             return _inside.Open(this, name, path);
@@ -171,7 +175,7 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
     /// </exception>
     internal string Make(string path, AiData ai)
     {
-        path = FullPath(path);
+        path = OutsideFiles.FullPath(path);
         if (InFolder(path) is { } name)
         {
             return _inside.Save(this, ai, name);
@@ -234,7 +238,7 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
     /// <exception cref="RefusedException"><see cref="AiError.AiNotWritten"/>, or what <c>MapAis.Put</c> refuses.</exception>
     internal string Export(string path, byte[] script)
     {
-        path = FullPath(path);
+        path = OutsideFiles.FullPath(path);
         return InFolder(path) is { } name ? _inside.Put(this, name, script) : WriteFile(path, script);
     }
 
@@ -267,19 +271,6 @@ public sealed class AiPart(OpenMap map, GameFunctions functions) : IMapPart
     }
 
     private static RefusedException NoAi(string id) => new(AiError.NoAi, Texts.Get("ai.none", ("path", id)));
-
-    private static string FullPath(string path)
-    {
-        try
-        {
-            return Path.GetFullPath(path);
-        }
-        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or IOException)
-        {
-            throw new RefusedException(
-                MapError.OutsideFile, Texts.Get("save.outside", ("path", path), ("error", exception.Message)), exception);
-        }
-    }
 
     // The path in the map of a file in its folder; null for one elsewhere, and for a map that is an archive.
     private string? InFolder(string path)

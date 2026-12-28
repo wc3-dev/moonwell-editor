@@ -445,6 +445,22 @@ public sealed class MainFormTests
         Assert.Equal(2, window.User.Asked);
     });
 
+    [WindowFact]
+    public Task What_breaks_in_the_page_s_process_and_the_core_is_in_the_log() => Desk.Test(async desk =>
+    {
+        using var window = await Window.Open(desk);
+        Assert.False(Directory.Exists(desk.Log));
+        await Desk.Run(window.Page, "ask(4, 'window.scale', { percent: 33 })");
+        await Desk.Until(window.Page, "answer(4)?.ok === false");
+        await window.EndPage();
+        await window.Closed();
+
+        var log = File.ReadAllText(Path.Combine(desk.Log, ErrorLog.FileName));
+        Assert.Contains("message window.scale", log);
+        Assert.Contains("the browser", log);
+        Assert.Contains("RenderProcessExited: ", log);
+    });
+
     // The close closes the question that is open, and asks its own.
     [WindowFact]
     public Task A_close_while_the_user_is_asked_about_a_page_that_is_gone_takes_the_question_s_place() => Desk.Test(async desk =>
@@ -516,6 +532,7 @@ public sealed class MainFormTests
                     Map = map,
                     GameExport = Path.Combine(Desk.FixtureOf("war3.w3mod"), "war3.w3mod"),
                     OpenPath = user.Open,
+                    Log = new ErrorLog(desk.Log, "Moonwell Editor"),
                 },
                 desk.Source,
                 user,

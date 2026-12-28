@@ -59,6 +59,40 @@ public sealed class MessageRunnerTests
     }
 
     [Fact]
+    public async Task What_breaks_is_told_for_a_log_and_what_is_refused_only_when_its_page_never_hears_of_it()
+    {
+        using var runner = new MessageRunner([new Sample()]);
+        var broke = new ConcurrentQueue<string>();
+        runner.Broke += (where, exception) => broke.Enqueue($"{where}: {exception.GetType().Name}");
+
+        await Ask(runner, """{"id":1,"command":"sample.greet","args":{"name":"nobody"}}""");
+        Assert.Empty(broke);
+        await Ask(runner, """{"id":2,"command":"sample.greet","args":{"name":"boom"}}""");
+        await Ask(runner, """{"id":3,"command":"sample.greet"}""");
+        runner.Receive("""{"command":"sample.type","args":{"name":"boom"}}""", _ => { });
+        runner.Receive("""{"command":"sample.type","args":{"name":"nobody"}}""", _ => { });
+        await runner.Idle();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => runner.File("/sample/portrait", "?name=boom"));
+        await Assert.ThrowsAsync<RefusedException>(() => runner.File("/sample/portrait", "?name=away"));
+        Assert.Equal(
+            [
+                "message sample.greet: InvalidOperationException", "message sample.greet: JsonException",
+                "message sample.type: InvalidOperationException", "message sample.type: RefusedException",
+                "file /sample/portrait: InvalidOperationException",
+            ],
+            broke);
+
+        // A reply that cannot be sent ends its line, after which nothing in it is done.
+        runner.Receive("""{"id":4,"command":"sample.nothing"}""", _ => throw new InvalidOperationException("No way back."));
+        for (var wait = 0; broke.Count < 6 && wait < 500; wait++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal("a line of messages: AggregateException", broke.Last());
+    }
+
+    [Fact]
     public async Task An_event_comes_before_the_reply_to_what_caused_it()
     {
         using var runner = new MessageRunner([new Sample()]);
@@ -222,16 +256,25 @@ public sealed class MessageRunnerTests
             Command.Do("nothing", () => { }),
             Command.Do<Greeting>("shout", args => _shouted.Send(args)),
             Command.Tell<Greeting>("type", args =>
-                Typed += args.Name == "boom" ? throw new InvalidOperationException("It broke.") : args.Name),
+                Typed += args.Name switch
+                {
+                    "boom" => throw new InvalidOperationException("It broke."),
+                    "nobody" => throw new RefusedException(SampleError.NotHome, "Nobody is home."),
+                    _ => args.Name,
+                }),
         ];
 
         public override IReadOnlyList<Event> Events => [_shouted];
 
         public override IReadOnlyList<FileAddress> Files =>
         [
-            FileAddress.Of<Portrait>("portrait", args => Task.FromResult(args.Name == "nobody"
-                ? null
-                : new PageFile("text/plain", System.Text.Encoding.UTF8.GetBytes($"{args.Name}, {args.Size}{(args.Age is { } age ? $", {age}" : "")}")))),
+            FileAddress.Of<Portrait>("portrait", args => Task.FromResult(args.Name switch
+            {
+                "nobody" => null,
+                "boom" => throw new InvalidOperationException("It broke."),
+                "away" => throw new RefusedException(SampleError.NotHome, "Nobody is home."),
+                _ => new PageFile("text/plain", System.Text.Encoding.UTF8.GetBytes($"{args.Name}, {args.Size}{(args.Age is { } age ? $", {age}" : "")}")),
+            })),
         ];
     }
 

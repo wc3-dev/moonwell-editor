@@ -108,14 +108,3 @@ function groupOf(name: string, key: string): Group {
 function matches(entry: TreeEntry, wanted: string): boolean {
   return [entry.id, fullName(entry)].some((text) => text.toLowerCase().includes(wanted));
 }
-
-/**
- * The object below (1) or above (-1) `selected` among the rows, skipping groups; the first object when `selected` is not
- * among them. Undefined past either end.
- */
-export function nextObject(lines: Line[], selected: string | null, by: 1 | -1): string | undefined {
-  const objects = lines.filter((line) => line.type === "entry");
-  const at = objects.findIndex((line) => line.entry.id === selected);
-  const next = at < 0 ? objects[0] : objects[at + by];
-  return next?.entry.id;
-}

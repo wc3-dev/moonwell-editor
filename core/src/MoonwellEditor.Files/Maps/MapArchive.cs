@@ -146,11 +146,11 @@ public sealed class MapArchive : IMapStore
         // the replace. Its stamp is taken once more, just before.
         if (stamp is not null && MapFolder.StampOf(Path) != stamp)
         {
-            Delete(saving);
+            Disk.TryDelete(saving);
             throw MapArchiveException.Changed(Path);
         }
 
-        Delete(replacing);
+        Disk.TryDelete(replacing);
         try
         {
             ReplaceFile(saving, Path, replacing);
@@ -160,7 +160,7 @@ public sealed class MapArchive : IMapStore
             throw AfterFailedReplace(e, saving, replacing);
         }
 
-        Delete(replacing);
+        Disk.TryDelete(replacing);
     }
 
     // A backup left by an earlier save cut short is stale: the map itself was just read. One that cannot be
@@ -202,12 +202,12 @@ public sealed class MapArchive : IMapStore
         }
         catch (MapArchiveException)
         {
-            Delete(saving);
+            Disk.TryDelete(saving);
             throw;
         }
         catch (Exception e)
         {
-            Delete(saving);
+            Disk.TryDelete(saving);
             throw NotSaved(e);
         }
     }
@@ -238,8 +238,8 @@ public sealed class MapArchive : IMapStore
                 ("path", Path), ("error", e.Message), ("replacing", replacing), ("saving", saving)));
         }
 
-        Delete(saving);
-        Delete(replacing);
+        Disk.TryDelete(saving);
+        Disk.TryDelete(replacing);
         return saved == true
             ? MapArchiveException.SavedWithError(
                 Path, e, Texts.Get("archive.savedWithError", ("path", Path), ("error", e.Message)))
@@ -267,18 +267,6 @@ public sealed class MapArchive : IMapStore
 
     private MapArchiveException NotSaved(Exception e) =>
         IsLocked(e) ? MapArchiveException.Locked(Path, e) : MapArchiveException.NotSaved(Path, e.Message, e);
-
-    // Deletes a file when it can; a failed save reports why it failed, not that its new file could not be deleted.
-    private static void Delete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
 
     // Whether an exception says another program holds the file: a sharing or lock violation, a mapped view, or
     // File.Replace unable to remove the map (which leaves both files as they were).

@@ -102,7 +102,7 @@ function takeLit(way: Way): void {
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.isComposing) return;
-  // The keys are the box's: neither the lines nor the grid under it get them.
+  // The keys are the box's: the lines under it get none of them.
   if (!event.ctrlKey && !event.metaKey) event.stopPropagation();
   const { key } = event;
   if (key === "Escape") {
@@ -124,8 +124,7 @@ function onkeydown(event: KeyboardEvent): void {
 function begin(input: HTMLInputElement | HTMLTextAreaElement): void {
   box = input;
   input.focus({ preventScroll: true });
-  // A card stands where the grid has it.
-  if (input.closest("[data-lines]")) input.scrollIntoView?.({ block: "nearest" });
+  input.scrollIntoView?.({ block: "nearest" });
 }
 
 // What stands there at first is chosen, so that typing replaces it.
@@ -162,7 +161,7 @@ const shared = $derived({
   oninput: ({ currentTarget }: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) =>
     type(currentTarget.value),
   onkeydown,
-  class: `nodrag nopan mx-px inline-block max-w-full min-w-16 rounded-[4px] border bg-deep px-[5px] align-baseline text-mono leading-[16px] text-normal outline-none [field-sizing:content] placeholder:text-muted ${
+  class: `mx-px inline-block max-w-full min-w-16 rounded-[4px] border bg-deep px-[5px] align-baseline text-mono leading-[16px] text-normal outline-none [field-sizing:content] placeholder:text-muted ${
     refused ? "border-warning" : "border-accent"
   }`,
 } as const);

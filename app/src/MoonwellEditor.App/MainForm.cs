@@ -17,6 +17,7 @@ internal class MainForm : BareWindow, IWindow
     private readonly PageView _page;
     private readonly Dialogs _dialogs;
     private readonly IQuestions _questions;
+    private readonly ErrorLog? _log;
     private readonly int _wait;
 
     // Runs from the moment the user closes the window until the page says that it has heard.
@@ -49,6 +50,7 @@ internal class MainForm : BareWindow, IWindow
         EditorHost host, PageSource source, IQuestions? questions = null, int patience = 3000, int wait = 30_000)
     {
         _questions = questions ?? new Questions(this);
+        _log = host.Log;
         _wait = wait;
         _unheard = new() { Interval = patience };
         _unheard.Tick += (_, _) => DecideAlone();
@@ -62,6 +64,7 @@ internal class MainForm : BareWindow, IWindow
         _page.Received += text => _core.Receive(text, _page.Post);
         _page.Titled += title => Text = title;
         _page.Linked += address => Later(() => OpenInBrowser(address, host.OpenPath));
+        _page.Broke += problem => _log?.Write("the browser", problem);
         // Later, as WebView2 says nothing more while a dialog is open in one of its events.
         _page.Hangs += answers => Later(() => AskHanging(answers));
         _page.Failed += problem => Later(() =>
@@ -158,6 +161,7 @@ internal class MainForm : BareWindow, IWindow
         catch (Exception exception)
         {
             // Without the page there is nothing to show.
+            _log?.Write("loading the page", exception);
             Say(Texts.NotLoaded(exception.Message));
             Close();
         }

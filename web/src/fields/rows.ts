@@ -191,7 +191,3 @@ export function buttonOf(field: FieldView, fields: FieldView[]): ButtonPlace | n
 const extendedTooltips = new Set(["utub", "aub1", "auu1", "arut", "gub1", "fube"]);
 
 export const isExtendedTooltip = (id: string): boolean => extendedTooltips.has(id);
-
-/** Whether a field's box has several lines. */
-export const isLong = ({ id, value }: FieldView): boolean =>
-  isExtendedTooltip(id) || value.includes("\n");

@@ -12,6 +12,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
+    "trace": "node tools/trace.ts",
     "check": "biome check . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "devDependencies": {
@@ -45,7 +46,6 @@
     "@wc3-dev/moonwell-editor-bridge": "file:../moonwell-editor-core/contract",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
-    "@xyflow/svelte": "1.7.0",
     "bits-ui": "2.20.4",
     "dds-parser": "1.0.1",
     "gl-matrix": "3.3.0",

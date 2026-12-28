@@ -78,9 +78,7 @@ export class FunctionActions {
     // What is typed in the value that is open goes to that.
     sendTyped();
     this.close();
-    // A folded card has no place to write in.
-    if (this.#editor.cardOf(trigger)?.place?.folded) this.#editor.open(trigger);
-    else this.#editor.select(trigger);
+    this.#editor.select(trigger);
     const last = { any: false, parent: null, branch: 0, after: null, on: null, replaces: false };
     here.writing = new Writing({ ...last, trigger, kind, ...place }, text);
     here.reveals = "writing";
@@ -102,7 +100,7 @@ export class FunctionActions {
     const { here } = this.#editor;
     if (!here.writing) return;
     here.writing = null;
-    here.rests = "";
+    here.rests = true;
   };
 
   /** What a line can mean. */
@@ -126,7 +124,7 @@ export class FunctionActions {
     const at = this.#pathOf(trigger, on);
     if (at !== null && changes) {
       const refused = await this.#editor.done(messages.fillFunction({ trigger, path: at, values }));
-      if (refused === null) this.#rest(at);
+      if (refused === null) this.#rest();
       return refused;
     }
     const making =
@@ -166,7 +164,7 @@ export class FunctionActions {
     const block = function_.blocks.find(({ functions }) => functions.length === 0);
     if (block) this.askNew(trigger, block.kind, blockPlace(function_, block));
     else if (more) this.askUnder(trigger, function_);
-    else this.#rest(function_.path);
+    else this.#rest();
   }
 
   #placeOf({ trigger, parent, branch, after }: WritingPlace): FunctionPlace {
@@ -225,7 +223,7 @@ export class FunctionActions {
 
   // Parameters. One is open at a time, in place of its word.
 
-  /** Opens a parameter of a function on a card, as the user asks for it. */
+  /** Opens a parameter of a function, as the user asks for it. */
   openParameter(trigger: number, function_: FunctionView, parameter: string): void {
     const { here } = this.#editor;
     // What is typed in the one that is open goes to that.
@@ -245,7 +243,7 @@ export class FunctionActions {
     };
   }
 
-  /** Opens another parameter of the same function on the card, such as the one around the one that is open. */
+  /** Opens another parameter of the same line, such as the one around the one that is open. */
   readonly openBeside = (parameter: string): void => {
     const { here } = this.#editor;
     const function_ = this.#holder;
@@ -254,7 +252,7 @@ export class FunctionActions {
     this.#open(here.parameter.trigger, function_, parameter);
   };
 
-  /** The function on the card that has the open parameter. */
+  /** The function whose line has the open parameter. */
   get #holder(): FunctionView | null {
     const open = this.#editor.here.parameter;
     const trigger = open && this.#editor.triggerOf(open.trigger);
@@ -266,20 +264,18 @@ export class FunctionActions {
     this.#editor.here.filling = null;
   }
 
-  /** Closes the parameter that is open. Its line, or its word on a card, has the keys again. */
+  /** Closes the parameter that is open. The lines have the keys again. */
   readonly closeParameter = (): void => {
-    const function_ = this.#holder;
-    const { parameter } = this.#editor.here;
+    const isThere = this.#holder !== null;
     this.close();
-    if (function_ && parameter) {
-      this.#rest(`${function_.path}/${parameter.path.split("/")[0]}`);
-    }
+    if (isThere) this.#rest();
   };
 
-  #rest(path: string): void {
+  /** The lines have the keys again. */
+  #rest(): void {
     const { here } = this.#editor;
     here.writing = null;
-    here.rests = path;
+    here.rests = true;
   }
 
   /**

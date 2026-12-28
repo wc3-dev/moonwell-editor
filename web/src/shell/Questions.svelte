@@ -16,13 +16,12 @@ const close = () => (session.question = null);
   <Dialog title={t("dialog.unsaved.title")} oncancel={() => answer("cancel")}>
     <p class="m-0">{t("dialog.unsaved.text", { question: text })}</p>
     {#snippet actions()}
-      <DialogButton onclick={() => answer("cancel")}>{t("dialog.cancel")}</DialogButton>
-      <DialogButton look={canSave ? "plain" : "danger"} onclick={() => answer("discard")}>
-        {t("dialog.unsaved.discard")}
-      </DialogButton>
       {#if canSave}
         <DialogButton look="primary" onclick={() => answer("save")}>{t("dialog.unsaved.save")}</DialogButton>
       {/if}
+      <DialogButton look={canSave ? "plain" : "danger"} onclick={() => answer("discard")}>
+        {t("dialog.unsaved.discard")}
+      </DialogButton>
     {/snippet}
   </Dialog>
 {:else if session.question?.about === "changedOnDisk"}

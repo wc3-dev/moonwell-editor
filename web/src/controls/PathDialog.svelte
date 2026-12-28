@@ -2,7 +2,6 @@
 /** A dialog that asks for the path of a file, such as where the core has no window to ask in. */
 import Dialog from "./Dialog.svelte";
 import DialogButton from "./DialogButton.svelte";
-import { t } from "./text.ts";
 
 type Props = {
   title: string;
@@ -41,7 +40,6 @@ function give(event?: SubmitEvent): void {
   </form>
   {#if hint}<p class="mt-1.5 mb-0 text-muted">{hint}</p>{/if}
   {#snippet actions()}
-    <DialogButton onclick={oncancel}>{t("dialog.cancel")}</DialogButton>
     <DialogButton look="primary" onclick={give}>{action}</DialogButton>
   {/snippet}
 </Dialog>

@@ -7,11 +7,7 @@ import type { Tab, Terminals } from "./terminals.svelte.ts";
 let { terminals, tab }: { terminals: Terminals; tab: Tab } = $props();
 
 /** The commands whose keys a shell does not get: the palette's, the terminal's own, and those to the pages. */
-const leaves = [
-  ...["commandPalette", "terminal", "nextPage", "previousPage"],
-  ...["showTerrain", "showTriggers", "showObjects", "showSounds"],
-  ...["showScripts", "showFiles", "showAi"],
-].join(" ");
+const leaves = "commandPalette terminal nextPage previousPage pages";
 
 function attach(element: HTMLElement): () => void {
   const sized = new ResizeObserver(() => tab.screen?.fit());

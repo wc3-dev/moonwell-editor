@@ -17,6 +17,7 @@ import { showPage } from "../controls/testing.ts";
 import { functionOf, parameterOf } from "../functions/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { entryOf } from "../lists/testing.ts";
+import { SharedCode } from "../scripts/index.ts";
 import AiShelf from "./AiShelf.svelte";
 import type { AiEditor } from "./editor.svelte.ts";
 import { ai } from "./index.ts";
@@ -139,7 +140,16 @@ const objects: Partial<Record<Kind, ReturnType<typeof entryOf>[]>> = {
   upgrade: [entryOf("Rhme", "Iron Forged Swords")],
 };
 
-const reading = ["list", "view", "types", "functions", "choices", "exportScript"];
+const reading = [
+  "list",
+  "scripts",
+  "script",
+  "view",
+  "types",
+  "functions",
+  "choices",
+  "exportScript",
+];
 
 const choices: ParameterChoices = {
   type: "Integer",
@@ -171,6 +181,8 @@ const choices: ParameterChoices = {
 /** The AIs at the other end of the bridge. The page is connected, and the shell has the map open. */
 export class FakeAis {
   views: AiView[] = [viewOf(file), viewOf(inMap)];
+  /** The scripts that are beside no AI, by their paths. */
+  scripts: Record<string, string> = {};
   /** The triggers that start the script of an AI in the map. */
   starters: string[] = [];
   /** What the test answers in place of this, by the message. */
@@ -263,8 +275,17 @@ export class FakeAis {
     return { path, uses, ofGame: false };
   }
 
-  #usual(message: string, { id }: { id: string }): Answer {
+  #usual(message: string, args: { id: string; path?: string; text?: string }): Answer {
+    const { id, path = "", text = "" } = args;
     if (message === "list") return answered(this.views.map(({ entry }) => entry));
+    if (message === "scripts") return answered(Object.keys(this.scripts));
+    if (message === "script") {
+      const there = this.scripts[path];
+      return there === undefined
+        ? refused("noAi", `No ${path}.`)
+        : answered({ path, text: there, problem: null });
+    }
+    if (message === "setScript") this.scripts = { ...this.scripts, [path]: text };
     if (message === "types") {
       return answered({
         heroes: ["Hpal"],
@@ -295,7 +316,7 @@ export class FakeAis {
 /** Shows the AI editor, every area of it. */
 export function showAi() {
   const ais = new FakeAis();
-  const subject = ai(ais.shell, new ObjectLists(ais.shell));
+  const subject = ai(ais.shell, new ObjectLists(ais.shell), new SharedCode());
   const { page } = subject;
   const { editor } = page.stage.props as { editor: AiEditor };
   showPage(page);

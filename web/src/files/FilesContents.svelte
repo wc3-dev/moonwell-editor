@@ -5,6 +5,8 @@
  */
 import {
   FoldArrow,
+  foldByKey,
+  goByKey,
   icons,
   LongList,
   type MenuPlace,
@@ -55,20 +57,16 @@ function openMenu(line: FolderLine, at: MenuPlace): void {
 
 function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
   // Those in the box of a new name are not for the tree.
-  if (event.target !== event.currentTarget || event.altKey || event.ctrlKey) return;
+  if (event.target !== event.currentTarget) return;
   const at = lines.findIndex(({ key }) => key === shown);
-  const line = lines[at];
-  const last = lines.length - 1;
-  const to = { ArrowUp: at - 1, ArrowDown: at + 1, Home: 0, End: last }[event.key];
-  if (to !== undefined) {
-    const beside = lines[to];
-    if (beside) {
-      open(beside);
-      list?.show(to);
-    }
-  } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-    if (line && line.open !== null && line.open !== (event.key === "ArrowRight"))
-      editor.table.toggle(line);
+  const to = goByKey(event, { at, count: lines.length });
+  const opens = foldByKey(event);
+  const line = lines[to ?? at];
+  if (to !== null) {
+    if (line) open(line);
+    list?.show(to);
+  } else if (opens !== null) {
+    if (line && line.open !== null && line.open !== opens) editor.table.toggle(line);
   } else {
     return;
   }

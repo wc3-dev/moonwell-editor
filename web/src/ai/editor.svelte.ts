@@ -9,10 +9,12 @@ import {
   FromMap,
   part,
 } from "../bridge/index.ts";
-import { type Shell, sendTyped, tried } from "../controls/index.ts";
+import { type Place, type Shell, sendTyped, tried } from "../controls/index.ts";
 import type { ObjectLists } from "../lists/index.ts";
+import type { SharedCode } from "../scripts/index.ts";
 import { Folding } from "../values/index.ts";
 import { AiFiles } from "./aiFiles.svelte.ts";
+import { AiScripts } from "./aiScripts.svelte.ts";
 import { Condition } from "./condition.svelte.ts";
 import { Here } from "./here.svelte.ts";
 import { Lines } from "./lines.svelte.ts";
@@ -25,6 +27,7 @@ const messages = part("ai");
 export class AiEditor {
   readonly lists: ObjectLists;
   readonly files: AiFiles;
+  readonly scripts: AiScripts;
   readonly lines = new Lines(this);
   readonly condition: Condition;
   /** Which sections of the inspector are open. */
@@ -50,10 +53,10 @@ export class AiEditor {
     return entries;
   });
 
-  /** The one that is picked, or was before when that is gone, or the first; null for none. */
+  /** The one that is picked, or was before when that is gone, or the first; null for none, and while a script shows. */
   readonly entry: AiEntryView | null = $derived.by(() => {
     const { entries, here } = this;
-    if (!entries) return null;
+    if (!entries || this.scripts.shown !== null) return null;
     const picked = here.ais.findLast((ai) => this.#entryOf(ai) !== null) ?? here.numbers.first;
     return this.#entryOf(picked);
   });
@@ -113,10 +116,11 @@ export class AiEditor {
     return [shown && here.numbers.of(shown.id), section, group?.id].join(" ");
   });
 
-  constructor(shell: Shell, lists: ObjectLists) {
+  constructor(shell: Shell, lists: ObjectLists, code: SharedCode) {
     this.#shell = shell;
     this.lists = lists;
     this.files = new AiFiles(this, shell);
+    this.scripts = new AiScripts(this, shell, code);
     // The abilities of its heroes are those of the map's objects, and the AIs in the map are among its imported files. A save
     // leaves the version, and nothing changed.
     const now = () => {
@@ -227,14 +231,24 @@ export class AiEditor {
     const before = entry ? [here.numbers.of(entry.id)] : [];
     const picked = ai === null ? before : [...before, ai];
     here.ais = [...here.ais.filter((each) => !picked.includes(each)), ...new Set(picked)];
+    here.script = null;
     here.section = section;
     here.group = group;
     here.finds = "";
     this.lines.select([]);
-    if (ai !== null) this.#visit(section, group, ai);
+    if (ai !== null) this.#shell.visit(this.#placeOf(section, group, ai));
   }
 
-  #visit(section: Section, group: number | null, ai: number): void {
+  /** The script or the part of an AI that shows, as a place to go back to; null while there is neither. */
+  readonly placeNow = (): Place | null => {
+    const { entry, here, scripts, section } = this;
+    if (scripts.shown !== null) return scripts.placeOf(scripts.shown);
+    if (!entry) return null;
+    const group = section === "groups" ? here.group : null;
+    return this.#placeOf(section, group, here.numbers.of(entry.id));
+  };
+
+  #placeOf(section: Section, group: number | null, ai: number): Place {
     let opened: string | undefined;
     // The groups of the AI that shows are all that the page knows: of another one it is the name from before.
     const nameOfGroup = () => {
@@ -243,7 +257,7 @@ export class AiEditor {
       return opened;
     };
     nameOfGroup();
-    this.#shell.visit({
+    return {
       key: `ai:${ai}:${section}:${group ?? ""}`,
       name: () => {
         const entry = this.#entryOf(ai);
@@ -253,7 +267,7 @@ export class AiEditor {
       note: "",
       there: () => this.entries === null || this.#entryOf(ai) !== null,
       show: () => this.#show(section, group, ai),
-    });
+    };
   }
 
   // Groups.

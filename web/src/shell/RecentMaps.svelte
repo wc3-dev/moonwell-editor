@@ -73,7 +73,6 @@ async function forget(map: RecentMap): Promise<void> {
   <Dialog title={t("start.gone.title")} oncancel={() => (gone = null)}>
     <p class="m-0 wrap-anywhere">{t("start.gone.text", { path: map.path })}</p>
     {#snippet actions()}
-      <DialogButton onclick={() => (gone = null)}>{t("dialog.cancel")}</DialogButton>
       <DialogButton look="primary" onclick={() => forget(map)}>{t("start.gone.remove")}</DialogButton>
     {/snippet}
   </Dialog>

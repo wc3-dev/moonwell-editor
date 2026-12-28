@@ -20,7 +20,7 @@ file is the list of what a module may use.
 | Sounds | The open map's sounds and music, and the game's and the map's files that can become one | Session, Map script, Files, War3Net |
 | Terrain | The open map's terrain and placed things, and the scene the page draws. New maps | Session, Objects and Light (to read), Terrain rules, Map script, Files |
 | Map triggers | Ties the triggers and the map's script to the open map: a save that changed what the script is made from writes it again | Session, Objects (to read), Triggers, Map script, Files |
-| AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
+| AI | The AIs of World Editor's AI Editor: their files, and the script that the game runs, made from one | Session, Objects and Imports (to read), Triggers, Map script, Files, the moonwell packages, War3Net |
 | Terminal | The shells of the terminal, each in a console that the program hands over | Files, for its texts and the map's place |
 | Play | The open map played in the game, as a copy of it | Session, Files |
 | Core | Lists the subjects, and has the window's. The app and the development host use this one | All of them |
@@ -88,6 +88,22 @@ The window starts in the colours of the last theme, and shows the page once that
 The window closes only when the page says so. It tells the page that the user wants it to (`window.closing`). The page answers
 `window.hold` at once, asks the user about unsaved edits if there are any, and then sends `window.closeNow`, or nothing when the
 user stays. A page that does not answer within three seconds is gone, and the window decides for itself.
+
+## The log of errors
+
+What goes wrong in the code itself is written to `errors.log` in `%LOCALAPPDATA%\MoonwellEditor\log`, with where it happened
+(`ErrorLog`, mdlsvensson, 2026-12-28). A program that hands over no log (`EditorHost.Log`) writes nowhere: the tests, the tools and the
+development host.
+
+- **Only faults are in it**: whatever a message throws that is no `RefusedException` (`MessageRunner.Broke`), what the core does by itself
+  behind the messages (`EditorCore.InBackground`), and why the game's data could not be loaded. A refusal is an answer, and the user has
+  read it. Only of a command that is told is a refusal written down, as nobody hears of it.
+- **The page sends its own** (`window.fault`), and the window adds those of its process and of the browser's.
+- **It is made to be sent to somebody.** Each run names the versions once. The user's own folder is `%USERPROFILE%` in it. The paths of a
+  map can be in it, but never the arguments of a message.
+- **It stays small.** A fault that comes with every frame is written the 1st, the 10th, the 100th time. A run writes 500 at most. At 1 MB
+  the file becomes `errors.old.log`.
+- **`window.showLog` opens the folder**, from the page about the editor.
 
 ## The terminal
 
@@ -583,7 +599,8 @@ they were before that save, and the next one starts from those, as if none had f
 ## The triggers
 
 `TriggerDocument` is what a map's trigger files hold: `war3map.wtg` (the tree, the variables, the functions), `war3map.wct` (the
-scripts) and `war3map.triggerlayout.json` (where the cards are, the editor's own). It is read whole and written whole. Files that
+scripts) and `war3map.triggerlayout.json` (the editor's own: what the script kept, below, and where the cards are in versions of the
+editor that have those on a grid, which this one only keeps). It is read whole and written whole. Files that
 War3Net would not write back to the same bytes are shown and never edited, and so is a format from before World Editor 1.31. So are
 all of a map's when one of them is text and `war3map.wct` is missing: the script alone has that text then.
 Items of another program's file that share an id each get one of their own as it is read (`TriggerFiles.NumberTwins`), since
@@ -681,6 +698,9 @@ game runs.
   its script, which follows every edit in the same step. A script that is not the one made of its AI is somebody's own: edits leave it
   until the user has it made anew (`AiScriptState`). While none can be made of the AI, only a script that was made since the map was
   opened is known to be the editor's.
+- **A script that no AI is beside is a text** (`MapAiScripts`), such as those that Blizzard wrote for its campaigns: no list can be made
+  of one. An edit keeps the file's line ends and its encoding (`AiScriptText`), and is refused once the file is another one on disk
+  than the page was given.
 - **Nothing starts an AI by itself,** as in World Editor. A trigger does, with the path of its script, and the trigger editor offers those
   of the map (`ParameterChoices.Files`).
 - **A condition is a function as in a map's triggers** (`LoneCondition`). It takes the functions of the game's `AIEditorData.txt` and

@@ -17,6 +17,7 @@ export function objects(shell: Shell, lists: ObjectLists): Subject {
       name: t("objects.page"),
       short: t("objects.pageShort"),
       icon: editorIcons.objects,
+      place: editor.placeNow,
       toolbar: view(ObjectsToolbar, { editor, shell }),
       contents: view(ObjectsContents, { editor }),
       stage: view(ObjectsStage, { editor }),

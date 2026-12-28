@@ -37,6 +37,10 @@ public sealed class AiSubject(MapSubject map, GameFunctions functions, IDialogs?
         Command.OfNullable<CopyAiArgs, string>("exportScript", Export),
         Command.Do<CloseAiArgs>("close", args => Part.Close(args.Id, args.Discard)),
 
+        Command.Of<IReadOnlyList<string>>("scripts", () => Part.Scripts.Paths),
+        Command.Of<AiScriptArgs, AiScriptTextView>("script", args => Part.Scripts.View(args.Path)),
+        Command.Do<SetAiScriptArgs>("setScript", args => Part.Scripts.Edit(Part, args.Path, args.Text)),
+
         Edit<NameAiArgs>("setName", (ai, args) => AiEdits.Name(ai, args.Name)),
         Edit<AiOptionArgs>("setOption", (ai, args) => AiEdits.Option(ai, args.Option, args.On)),
         Edit<AiRaceArgs>("setRace", (ai, args) => AiEdits.Race(ai, NewAi.Of(args.Race, functions.Need()))),
@@ -151,6 +155,15 @@ public sealed record CopyAiArgs(string Id, string? Path = null);
 /// <param name="Id">The AI, which is in a file outside the map.</param>
 /// <param name="Discard">Whether edits that are not saved are dropped, which undo brings back.</param>
 public sealed record CloseAiArgs(string Id, bool Discard = false);
+
+/// <summary>What <c>ai.script</c> takes.</summary>
+/// <param name="Path">The path of a script in the map, as <c>ai.scripts</c> lists those that no AI is beside.</param>
+public sealed record AiScriptArgs(string Path);
+
+/// <summary>What <c>ai.setScript</c> takes.</summary>
+/// <param name="Path">The path of the script.</param>
+/// <param name="Text">All of its text. How its lines end does not matter: they go on as they do in the file.</param>
+public sealed record SetAiScriptArgs(string Path, string Text);
 
 /// <summary>What <c>ai.setName</c> takes.</summary>
 /// <param name="Id">The AI.</param>

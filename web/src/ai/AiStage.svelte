@@ -1,6 +1,7 @@
 <script lang="ts">
 /** The stage of the AI editor: the part of the AI that is picked, as a form or as a list. */
 import { dialogOpen, PopMenu, TextButton, t } from "../controls/index.ts";
+import { CodeArea } from "../scripts/index.ts";
 import AddToMap from "./AddToMap.svelte";
 import ChangeRace from "./ChangeRace.svelte";
 import CloseFile from "./CloseFile.svelte";
@@ -14,7 +15,7 @@ import { raceNames, races, sectionNames } from "./texts.ts";
 
 let { editor }: { editor: AiEditor } = $props();
 
-const { ai, entries, entry, here, list, group, section, spot } = $derived(editor);
+const { ai, entries, entry, here, list, group, scripts, section, spot } = $derived(editor);
 const title = $derived(group?.name ?? sectionNames[section]);
 
 let stage: HTMLElement | undefined = $state();
@@ -41,7 +42,15 @@ function onescape(event: KeyboardEvent): void {
 
 <svelte:window onkeydown={onescape} />
 
-{#if entries?.length === 0}
+{#if scripts.shown !== null}
+  <CodeArea
+    label={t("ai.script")}
+    code={scripts.code}
+    of="ai"
+    script={scripts.script}
+    problem={scripts.problem}
+  />
+{:else if entries?.length === 0 && scripts.paths}
   <div class="flex flex-col items-start gap-2 rounded-ui bg-panel p-4">
     <p class="m-0 text-muted">{t("ai.empty")}</p>
     <div class="flex flex-wrap gap-1">
@@ -51,8 +60,8 @@ function onescape(event: KeyboardEvent): void {
       <TextButton onclick={editor.files.open}>{t("ai.open")}</TextButton>
     </div>
   </div>
-{:else if editor.problem}
-  <div class="rounded-ui bg-panel p-4"><p class="m-0 text-warning">{editor.problem}</p></div>
+{:else if editor.problem || scripts.problem}
+  <div class="rounded-ui bg-panel p-4"><p class="m-0 text-warning">{editor.problem || scripts.problem}</p></div>
 {:else if !ai || !entry}
   <div class="rounded-ui bg-panel p-4"><p class="m-0 text-muted">{t("ai.loading")}</p></div>
 {:else}

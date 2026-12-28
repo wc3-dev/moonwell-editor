@@ -596,6 +596,40 @@ describe("the shelf", () => {
 });
 
 describe("the inspector", () => {
+  const inspector = () => within(screen.getByRole("complementary", { name: "Values" }));
+  const inHead = (name: string) => inspector().getByRole<HTMLButtonElement>("button", { name });
+
+  it("has at its top what is done with the lines selected", async () => {
+    const { ais } = await showBuilds();
+    expect(inspector().queryByRole("button", { name: "Delete" })).toBeNull();
+    const place = { list: "builds", group: 0 };
+    await line(0);
+    inspector().getByText("Line 1");
+    expect(inHead("Move Up").disabled).toBe(true);
+    await fireEvent.click(inHead("Move Down"));
+    await waitFor(() => expect(ais.asked("move")).toEqual([{ place, indexes: [0], to: 2 }]));
+    await waitFor(() => expect(chosen()).toEqual([1]));
+
+    await line(2, { shiftKey: true });
+    inspector().getByText("2 lines");
+    await fireEvent.click(inHead("Duplicate"));
+    await waitFor(() => expect(ais.asked("duplicate")).toEqual([{ place, indexes: [1, 2] }]));
+    await line(3);
+    await fireEvent.click(inHead("Delete"));
+    await waitFor(() => expect(ais.asked("remove")).toEqual([{ place, indexes: [3] }]));
+  });
+
+  it("does nothing with the lines of an AI that cannot be edited", async () => {
+    const { editor } = showAi();
+    await fireEvent.click(await screen.findByRole("treeitem", { name: "Old In the map" }));
+    await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
+    await part("Building 4");
+    await waitFor(() => expect(lines()).toHaveLength(4));
+    await line(1);
+    inspector().getByText("Line 2");
+    expect(inspector().queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+
   it("changes a line and keeps the rest of it", async () => {
     const { ais } = await showBuilds();
     await line(2);

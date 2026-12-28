@@ -2,7 +2,7 @@
 
 | File | What it does |
 |---|---|
-| `Program.cs` | Reads the map to open from the arguments, and opens the window |
+| `Program.cs` | Reads the map to open from the arguments, opens the window, and has what nothing caught written down |
 | `MainForm.cs` | The window: joins the page to the core, does what the page asks of it, and closes when nothing is lost |
 | `BareWindow.cs` | The window's frame, without a title bar |
 | `Questions.cs` | What the window asks the user itself, when no page can |
@@ -82,6 +82,16 @@ what is being typed is lost, and what runs in the terminal ends.
 - **A page that does not answer** may only be busy, and nobody can know which. WebView2 says so once, 16 seconds after the first
   click or key it did not take, and never says that it is over. So the window asks the user whether to wait or to load the page
   again, and asks once more after a while. A script that waits in the page ends when it is free, and the question goes with it.
+
+## The log of errors
+
+The program makes the log (`ErrorLog`, in the core) and hands it to the core: `errors.log` in `%LOCALAPPDATA%\MoonwellEditor\log`. The core
+and the page write their own faults. The window adds what is only known here:
+
+- **what nothing in the program caught** (`Program.Follow`). It asks the user whether to go on, as WinForms does by itself;
+- **a process of the browser's that ended or hangs**, with its reason and exit code (`PageView.Broke`), and a page that could not be loaded.
+
+It is there with a program that is only tried out too, as it goes by none of the variables below.
 
 ## The terminal
 

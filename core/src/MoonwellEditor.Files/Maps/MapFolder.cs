@@ -106,7 +106,8 @@ public sealed partial class MapFolder : IMapStore
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                TryDelete(temporary);
+                // What went wrong is what the user should hear of, and not that this one cannot be deleted either.
+                Disk.TryDelete(temporary);
                 throw;
             }
         }
@@ -131,18 +132,6 @@ public sealed partial class MapFolder : IMapStore
     {
         var file = new FileInfo(path);
         return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}:{file.Length}" : Missing;
-    }
-
-    // One that cannot be deleted either is left: what went wrong before is what the user should hear of.
-    private static void TryDelete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-        }
     }
 
     // The folders of the map's that a deleted file leaves empty, up to the map's own. One that cannot be deleted is left.

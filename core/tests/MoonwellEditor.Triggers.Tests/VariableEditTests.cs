@@ -261,8 +261,8 @@ public sealed class VariableEditTests
         trial.AddVariable("F", "ordercode", "851971");
         Assert.Equal(6, trial.Written().Variables.Count);
         Assert.Equal(
-            ["5", "True", "Footman", "any text", "Player 1 (Red)", "851971"],
-            trial.Triggers.Cards(trial.Category, trial).Select(card => card.Variable?.InitialText).OfType<string>());
+            ["5", "true", "hfoo", "any text", "Player00", "851971"],
+            trial.Triggers.Cards(trial.Category, trial).Select(card => card.Variable?.Initial).OfType<string>());
     }
 
     [InstallFact]
@@ -313,14 +313,10 @@ public sealed class VariableEditTests
             document.Edit(edits => edits.AddVariable(new VariableInput($"V{document.Tree.Count}", type, false, 1, initial), 0)), new OneText());
 
         var text = Starting("string", "TRIGSTR_001");
-        Assert.Equal(("TRIGSTR_001", "Player 1", "Player 1"), (text.Initial, text.InitialText, text.Typed));
+        Assert.Equal(("TRIGSTR_001", "Player 1"), (text.Initial, text.Typed));
         var named = Starting("real", "RealPi");
-        Assert.Equal(("RealPi", "Pi", ""), (named.Initial, named.InitialText, named.Typed));
-
-        // The card shows a number with two decimals, and its box all of it.
-        var number = Starting("real", "1.125");
-        Assert.Equal("1.125", number.Typed);
-        Assert.NotEqual("1.125", number.InitialText);
+        Assert.Equal(("RealPi", ""), (named.Initial, named.Typed));
+        Assert.Equal("1.125", Starting("real", "1.125").Typed);
     }
 
     private sealed class OneText : IMapNames

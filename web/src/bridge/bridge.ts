@@ -6,6 +6,7 @@
 import type { Bridge, ErrorCode } from "@wc3-dev/moonwell-editor-bridge";
 import { t } from "../controls/index.ts";
 import type { Connection } from "./connection.ts";
+import { faultText } from "./faults.ts";
 import type { Use, When } from "./sharedFiles.ts";
 
 type SubjectName = keyof Bridge;
@@ -38,8 +39,12 @@ export function isRefusal(error: unknown, code: ErrorCode): error is Refusal {
   return error instanceof Refusal && error.code === code;
 }
 
-/** What an error says, to show. */
+/**
+ * What an error says, to show. The core refuses with a `Refusal`, so any other is a fault of the page's own, which the log gets with
+ * where in the code it came from.
+ */
 export function errorText(error: unknown): string {
+  if (!(error instanceof Refusal)) logFault("shown", error);
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -177,6 +182,15 @@ export function tell<S extends SubjectName, M extends keyof Bridge[S]["tells"] &
   args: Bridge[S]["tells"][M],
 ): void {
   theLine().tell(`${subject}.${message}`, args);
+}
+
+/**
+ * Writes down something that went wrong in the page's own code, in the core's log of errors. Nothing can come of it: the page may have
+ * no core yet, or any more.
+ * @param where How it came out.
+ */
+export function logFault(where: string, error: unknown): void {
+  line?.tell("window.fault", { where, text: faultText(error) });
 }
 
 /** Listens to what a subject tells. Returns the function that stops it. */

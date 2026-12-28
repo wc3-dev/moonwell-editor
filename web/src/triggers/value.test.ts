@@ -15,8 +15,8 @@ import {
   functionOf,
   parameterOf,
   rowOf,
-  showCards,
   showPanels,
+  showStart,
 } from "./testing.ts";
 
 showPanels();
@@ -58,7 +58,7 @@ const click = (name: string | RegExp) => fireEvent.click(list().getByRole("optio
 /** A press beside everything. The panel, which has no size here, counts one at 0, 0 as its own. */
 const pressOutside = () => fireEvent.pointerDown(document.body, { clientX: 700, clientY: 500 });
 
-/** A card whose only action has some values, one of them open, or none for "". The core keeps what it is given. */
+/** A trigger whose only action has some values, one of them open, or none for "". The core keeps what it is given. */
 async function showValues(
   parameters = [nothing],
   given: Partial<ParameterChoices> = units,
@@ -71,7 +71,7 @@ async function showValues(
     cardOf(2, "Start", {
       actions: [functionOf("0", "Kill", { id: 900, parameters: shown })],
     });
-  const page = await showCards({
+  const page = await showStart({
     cards: () => answered([card(), cardOf(3, "Other")]),
     choices: () => answered(choicesOf(given)),
     ...answers,
@@ -113,7 +113,8 @@ describe("a value that is open", () => {
     await key("Enter");
     await waitFor(() => expect(box()).toBeNull());
     expect(sent()).toEqual([]);
-    expect(document.activeElement).toBe(word("Hero"));
+    word("Hero");
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Lines" }));
   });
 
   it("is found by a few letters, and set with Enter", async () => {
@@ -148,7 +149,8 @@ describe("a value that is open", () => {
     await key("Escape");
     await waitFor(() => expect(box()).toBeNull());
     expect(sent()).toEqual([]);
-    expect(document.activeElement).toBe(word("2.00"));
+    word("2.00");
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Lines" }));
   });
 
   it("goes to the next with Tab, back with Shift Tab, and to a new line after the last", async () => {
@@ -211,7 +213,7 @@ describe("a value that is open", () => {
     expect(box()?.value).toBe("soon");
   });
 
-  it("has the status bar say why, once another value or another card was pressed", async () => {
+  it("has the status bar say why, once another value or another item was pressed", async () => {
     const no = () => refused("badTriggerValue", "Not a number.");
     const speed = { ...number, path: "0/p1", name: "Speed", text: "300.00", typed: "300" };
     const { map } = await showValues([number, speed], { value: true }, "2.00", {
@@ -223,7 +225,7 @@ describe("a value that is open", () => {
     await waitFor(() => expect(map.said).toEqual([said]));
     expect(box()?.getAttribute("aria-label")).toBe("Speed");
     await type("late");
-    await fireEvent.pointerDown(screen.getByRole("group", { name: "Other" }));
+    await fireEvent.click(await rowOf("Note"));
     await waitFor(() => expect(map.said).toEqual([said, said]));
     expect(box()).toBeNull();
     expect(map.asked("setParameter")).toMatchObject([
@@ -340,9 +342,9 @@ describe("a value that is open", () => {
     expect(listed()).toEqual(["Color of it"]);
   });
 
-  it("closes when another card is selected, and stays with its function when others come before it", async () => {
+  it("closes when another item is selected, and stays with its function when others come before it", async () => {
     let actions = [functionOf("0", "Kill", { parameters: [parameterOf("0/p0")] })];
-    const { map } = await showCards({
+    const { map } = await showStart({
       cards: () => answered([cardOf(2, "Start", { actions }), cardOf(3, "Other")]),
       choices: () => answered(choicesOf(units)),
     });

@@ -11,12 +11,13 @@ import type { TriggerEditor } from "./editor.svelte.ts";
 import {
   aMoment,
   cardOf,
-  cards,
   drag,
+  functionOf,
   items,
+  onStage,
   pickFromMenu,
   rowOf,
-  showCards,
+  showStart,
   showTriggers,
 } from "./testing.ts";
 
@@ -37,8 +38,8 @@ describe("the tree", () => {
     expect(screen.getByRole("textbox", { name: "Script" }).textContent).toBe("// head");
   });
 
-  it("shows the cards of the category that what is selected is in", async () => {
-    const { map } = await showCards();
+  it("asks the core once for all that is in a category", async () => {
+    const { map } = await showStart();
     within(screen.getByRole("group", { name: "Kill Unit" })).getByTitle("Unit - Kill Unit");
     expect(map.asked("cards")).toEqual([{ category: 1 }]);
     await fireEvent.click(await rowOf("Note"));
@@ -125,17 +126,17 @@ describe("the tree", () => {
   });
 
   it("goes to the category of what was selected when that is gone, else to the map's script", async () => {
-    const { map } = await showCards();
+    const { map } = await showStart();
     map.change({ items: items.filter(({ id }) => id !== 2) });
     await waitFor(() => isSelected("Setup"));
-    screen.getByRole("group", { name: "Spell" });
+    await onStage("Setup");
     map.change({ items: items.filter(({ id, parent }) => id !== 1 && parent !== 1) });
     await waitFor(() => isSelected("Map Script"));
     await screen.findByRole("heading", { name: "Map Script" });
   });
 
   it("goes to the category around one that is gone", async () => {
-    const { map } = await showCards();
+    const { map } = await showStart();
     map.change({ items: [...items, itemOf(8, 1, "category", "Inner")] });
     await fireEvent.click(await rowOf("Inner"));
     await isSelected("Inner");
@@ -145,7 +146,7 @@ describe("the tree", () => {
   });
 
   it("goes to the category that what was selected was in at last", async () => {
-    const { map } = await showCards();
+    const { map } = await showStart();
     const moved = items.map((each) => (each.id === 2 ? { ...each, parent: 6 } : each));
     map.change({ items: moved });
     await waitFor(() => expect(map.asked("cards").at(-1)).toEqual({ category: 6 }));
@@ -191,7 +192,7 @@ describe("the tree", () => {
   });
 
   it("is as the user left it when the page comes back, and anew for another map", async () => {
-    const { map, subject } = await showCards();
+    const { map, subject } = await showStart();
     const { editor } = subject.page.stage.props as { editor: { item: { name: string } } };
     map.open("A");
     await waitFor(() => expect(editor.item?.name).toBe("Start"));
@@ -202,7 +203,7 @@ describe("the tree", () => {
 
 describe("making", () => {
   it("puts a new item in the category selected, and selects it", async () => {
-    const { map } = await showCards();
+    const { map } = await showStart();
     map.answers.add = () => {
       map.tree = { ...map.tree, items: [...items, { ...items[2], id: 9, name: "New" } as never] };
       return answered(9);
@@ -232,12 +233,11 @@ describe("making", () => {
   });
 
   it("starts a trigger anew though a deleted one had its id", async () => {
-    let shown = cards;
-    const { map } = await showCards({ cards: () => answered(shown) });
+    let shown = [cardOf(2, "Start", { actions: [functionOf("0", "Loop", { id: 1 })] })];
+    const { map } = await showStart({ cards: () => answered(shown) });
     const left = items.filter(({ id }) => id !== 2);
-    await fireEvent.contextMenu(screen.getByRole("group", { name: "Start" }));
-    await pickFromMenu("Comment");
-    await screen.findByRole("textbox", { name: "Comment" });
+    await fireEvent.click(button("New Action"));
+    await screen.findByRole("combobox");
     // It is deleted, and the core gives its id to the next one.
     shown = [];
     map.change({ items: left });
@@ -248,29 +248,9 @@ describe("making", () => {
       return answered(2);
     };
     await fireEvent.click(button("New Trigger"));
-    await screen.findByRole("group", { name: "New" });
-    expect(screen.queryByRole("textbox", { name: "Comment" })).toBeNull();
-  });
-
-  it("puts a trigger on the grid though one with its id had the whole stage", async () => {
-    let shown = cards;
-    const { map } = await showCards({ cards: () => answered(shown) });
-    await fireEvent.dblClick(await rowOf("Start"));
-    await screen.findByRole("heading", { name: "Start" });
-    // An undo takes it away, and the core gives its id to the next one.
-    const left = items.filter(({ id }) => id !== 2);
-    shown = [];
-    map.change({ items: left });
-    await screen.findByRole("application");
-    map.answers.add = () => {
-      shown = [cardOf(2, "New")];
-      map.tree = { ...map.tree, items: [...left, itemOf(2, 1, "trigger", "New")] };
-      return answered(2);
-    };
-    await fireEvent.click(button("New Trigger"));
-    await rowOf("New");
+    await onStage("New");
     await aMoment();
-    expect(screen.queryByRole("heading", { name: "New" })).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 
   it("says why the core refused", async () => {
@@ -308,37 +288,22 @@ describe("renaming", () => {
     expect(map.asked("rename")).toEqual([]);
   });
 
-  it("starts with its key where the user is: in the row, or on the card", async () => {
-    const { command } = await showCards();
+  it("starts with its key where the user is: in the row, or on the stage", async () => {
+    const { command } = await showStart();
     const rename = command("rename");
     expect(rename.ready?.()).toBe(true);
     rename.run();
     const inRow = await nameBox();
     expect(inRow.closest('[role="treeitem"]')).not.toBeNull();
     await fireEvent.keyDown(inRow, { key: "Escape" });
-    await fireEvent.pointerDown(screen.getByRole("group", { name: "Start" }));
+    await fireEvent.pointerDown(await onStage("Start"));
     rename.run();
-    const onCard = await nameBox();
-    expect(onCard.closest('[role="group"]')).not.toBeNull();
-  });
-
-  it("starts with its key in the tree for the category whose grid shows, which Delete leaves", async () => {
-    const { map, command } = await showCards();
-    await fireEvent.click(await rowOf("Setup"));
-    await fireEvent.pointerDown(await screen.findByRole("application"));
-    expect(command("deleteObject").ready?.()).toBe(false);
-    const rename = command("rename");
-    expect(rename.ready?.()).toBe(true);
-    rename.run();
-    const box = await nameBox();
-    expect(box.closest('[role="treeitem"]')).not.toBeNull();
-    box.value = "Start-up";
-    await fireEvent.keyDown(box, { key: "Enter" });
-    await waitFor(() => expect(map.asked("rename")).toEqual([{ id: 1, name: "Start-up" }]));
+    const inHeader = await nameBox();
+    expect(inHeader.closest('[role="treeitem"]')).toBeNull();
   });
 
   it("starts with its key in a row that did not show, whose category opens", async () => {
-    const { command } = await showCards();
+    const { command } = await showStart();
     await fireEvent.click(button("Close Setup"));
     await gone("Start");
     command("rename").run();
@@ -347,7 +312,7 @@ describe("renaming", () => {
 
   it("brings the contents back, which can be folded away", async () => {
     const unfolded: string[] = [];
-    const { map, command } = await showCards();
+    const { map, command } = await showStart();
     map.shell.unfold = (area) => void unfolded.push(area);
     command("rename").run();
     await nameBox();
@@ -355,7 +320,7 @@ describe("renaming", () => {
   });
 
   it("starts with its key in a row that the filter left out, which is cleared", async () => {
-    const { command } = await showCards();
+    const { command } = await showStart();
     const filter = screen.getByRole<HTMLInputElement>("textbox", { name: "Filter triggers" });
     await fireEvent.input(filter, { target: { value: "old" } });
     await gone("Start");
@@ -370,7 +335,7 @@ describe("the keys that make things", () => {
     const { map, command } = await showTriggers();
     expect(command("newEvent").ready?.()).toBe(false);
     await fireEvent.click(await rowOf("Start"));
-    await screen.findByRole("group", { name: "Start" });
+    await onStage("Start");
     for (const [id, name] of [
       ["newEvent", "New Event"],
       ["newCondition", "New Condition"],
@@ -389,8 +354,8 @@ describe("the keys that make things", () => {
     ]);
   });
 
-  it("switch the trigger or script selected on and off, as its card does", async () => {
-    const { map, command } = await showCards();
+  it("switch the trigger or script selected on and off, as the stage does", async () => {
+    const { map, command } = await showStart();
     await fireEvent.click(await rowOf("Start"));
     await command("enableTrigger").run();
     await command("initiallyOn").run();
@@ -411,7 +376,7 @@ describe("the keys that make things", () => {
       expect(command("newAction").ready?.(), name).toBe(false);
     }
     cleanup();
-    const locked = await showCards({}, { problem: "They cannot be read." });
+    const locked = await showStart({}, { problem: "They cannot be read." });
     expect(locked.command("newAction").ready?.()).toBe(false);
     expect(locked.command("newTrigger").ready?.()).toBe(false);
     expect(locked.command("enableTrigger").ready?.()).toBe(false);
@@ -420,7 +385,7 @@ describe("the keys that make things", () => {
 
 describe("deleting", () => {
   it("asks first", async () => {
-    const { map, command } = await showCards();
+    const { map, command } = await showStart();
     command("deleteObject").run();
     const dialog = within(await screen.findByRole("dialog"));
     dialog.getByText("Delete Start?");
@@ -434,7 +399,7 @@ describe("deleting", () => {
   });
 
   it("names the triggers that would have a value missing", async () => {
-    const { map, command } = await showCards({ emptiedByDelete: () => answered(["Old"]) });
+    const { map, command } = await showStart({ emptiedByDelete: () => answered(["Old"]) });
     command("deleteObject").run();
     const dialog = within(await screen.findByRole("dialog"));
     dialog.getByText("Delete Start?");
@@ -445,7 +410,7 @@ describe("deleting", () => {
   });
 
   it("is not asked about when the settings have it ask nothing", async () => {
-    const { map, command } = await showCards();
+    const { map, command } = await showStart();
     settings.confirm = false;
     try {
       command("deleteObject").run();
@@ -463,19 +428,17 @@ describe("deleting", () => {
     await screen.findByText("Delete Other and everything in it?");
   });
 
-  it("has nothing to do with the map's own script, nor on the grid with no card selected", async () => {
+  it("has nothing to do with the map's own script", async () => {
     const { command } = await showTriggers();
     const { ready } = command("deleteObject");
     expect(ready?.()).toBe(false);
     await fireEvent.click(await rowOf("Setup"));
     expect(ready?.()).toBe(true);
-    await fireEvent.pointerDown(await screen.findByRole("region", { name: "Cards" }));
-    expect(ready?.()).toBe(false);
   });
 });
 
 it("a new script is closed in the script editor, though a deleted one with its id was open there", async () => {
-  const { map, scripts } = await showCards();
+  const { map, scripts } = await showStart();
   scripts.open(3);
   expect(scripts.scripts.map(({ name }) => name)).toEqual(["Spell"]);
   const left = items.filter(({ id }) => id !== 3);
@@ -527,30 +490,16 @@ describe("triggers that cannot be edited", () => {
   const problem = "They have functions the game does not know.";
 
   it("say why, and nothing can be made, renamed, moved or deleted", async () => {
-    const { command } = await showCards({}, { problem });
+    const { command } = await showStart({}, { problem });
     screen.getByText(problem);
-    for (const name of ["New Trigger", "New Variable", "Initially on"]) {
-      expect(screen.getAllByRole<HTMLButtonElement>("button", { name })[0]?.disabled).toBe(true);
-    }
+    for (const name of ["New Trigger", "New Variable"]) expect(button(name).disabled).toBe(true);
+    const switches = screen.getByRole("checkbox", { name: "Initially on" }).closest("fieldset");
+    expect(switches?.disabled).toBe(true);
     expect(command("deleteObject").ready?.()).toBe(false);
     expect((await rowOf("Start")).getAttribute("draggable")).toBe("false");
     await fireEvent.contextMenu(await rowOf("Start"));
     const rename = await screen.findByRole("menuitem", { name: /^Rename/ });
     expect(rename.hasAttribute("data-disabled")).toBe(true);
-  });
-
-  it("have cards that fold, which nothing is sent for", async () => {
-    const { map } = await showCards({}, { problem });
-    const card = (name: string) => within(screen.getByRole("group", { name }));
-    for (const name of ["Start", "Spell"]) {
-      await fireEvent.click(card(name).getByRole("button", { name: "Fold" }));
-    }
-    await aMoment();
-    expect(map.asked("setFolded")).toEqual([]);
-    card("Start").getByRole("button", { name: "Unfold" });
-    await fireEvent.click(card("Spell").getByRole("button", { name: "Unfold" }));
-    card("Spell").getByRole("button", { name: "Fold" });
-    card("Start").getByRole("button", { name: "Unfold" });
   });
 
   it("show their scripts, which can be selected and not typed in", async () => {
@@ -684,12 +633,12 @@ describe("the page", () => {
   });
 
   it("has no menu open when it comes back", async () => {
-    const { subject } = await showCards();
-    await fireEvent.contextMenu(screen.getByRole("group", { name: "Start" }));
+    const { subject } = await showStart();
+    await fireEvent.contextMenu(await onStage("Start"));
     await screen.findByRole("menu");
     cleanup();
     showPage(subject.page);
-    await screen.findByRole("group", { name: "Start" });
+    await onStage("Start");
     await aMoment();
     expect(screen.queryByRole("menu")).toBeNull();
   });

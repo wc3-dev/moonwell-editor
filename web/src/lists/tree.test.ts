@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TreeEntry } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
-import { groupKeys, type Line, nextObject, treeLines } from "./tree.ts";
+import { groupKeys, type Line, treeLines } from "./tree.ts";
 
 function entry(id: string, path: string[], name = id): TreeEntry {
   return {
@@ -143,32 +143,5 @@ describe("the tree's rows", () => {
       "[-] Human 1",
       "h000",
     ]);
-  });
-});
-
-describe("↑ and ↓", () => {
-  const lines = treeLines(entries, "unit", "", allOpen);
-
-  it("move to the next or previous object, over group rows", () => {
-    expect(nextObject(lines, "ogru", 1)).toBe("h000");
-    expect(nextObject(lines, "hkni", 1)).toBe("Hpal");
-    expect(nextObject(lines, "Hpal", -1)).toBe("hkni");
-  });
-
-  it("go all the way down the list, one object at a time", () => {
-    const seen: string[] = [];
-    let at: string | null = null;
-    for (let step = 0; step < 10; step++) {
-      const next = nextObject(lines, at, 1);
-      if (!next) break;
-      seen.push(next);
-      at = next;
-    }
-    expect(seen).toEqual(["hfoo", "hkni", "Hpal", "ogru", "h000", "h001"]);
-  });
-
-  it("stop at either end", () => {
-    expect(nextObject(lines, "h001", 1)).toBeUndefined();
-    expect(nextObject(lines, "hfoo", -1)).toBeUndefined();
   });
 });

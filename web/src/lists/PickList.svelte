@@ -13,7 +13,7 @@ export type Listing = {
 <script lang="ts">
 /** A list of things by their names, one of which is picked: with a click, or the arrow keys once the list has the focus. */
 import type { Snippet } from "svelte";
-import { LongList } from "../controls/index.ts";
+import { LongList, goByKey } from "../controls/index.ts";
 import ListingLine from "./ListingLine.svelte";
 
 type Props = {
@@ -40,8 +40,8 @@ const at = $derived(items.findIndex(({ key }) => key === picked));
 $effect(() => list?.show(at));
 
 function onkeydown(event: KeyboardEvent): void {
-  const by = { ArrowDown: 1, ArrowUp: -1, Home: -items.length, End: items.length }[event.key];
-  const next = by && items[Math.min(Math.max(at + by, 0), items.length - 1)];
+  const to = goByKey(event, { at, count: items.length });
+  const next = to === null ? undefined : items[to];
   if (!next) return;
   event.preventDefault();
   onpick(next.key);

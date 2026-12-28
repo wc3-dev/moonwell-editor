@@ -156,14 +156,21 @@ public sealed class ReopenedTests
     {
         using var map = WithTrigger(out var trigger);
         KillUnit(map, trigger, "gg_unit_hfoo_0000");
-        map.Triggers.Edit(edits => edits.SetPlaces([new CardMove(trigger, 40, 80)]));
         Assert.Equal(NoUnit, map.Save());
-        map.Map.Store.Write([(Layout, Encoding.UTF8.GetBytes(LayoutOf(map).Replace("\"kept\": {", "\"kept\": 3, \"was\": {", StringComparison.Ordinal)))]);
+        var place = $"\"{trigger}\": {{";
+        var nonsense = LayoutOf(map)
+            .Replace("\"kept\": {", "\"kept\": 3, \"was\": {", StringComparison.Ordinal)
+            .Replace("\"cards\": {}", $"\"cards\": {{ {place} \"x\": 40, \"y\": 80, \"folded\": false }} }}", StringComparison.Ordinal);
+        Assert.Contains(place, nonsense);
+        map.Map.Store.Write([(Layout, Encoding.UTF8.GetBytes(nonsense))]);
 
         map.Reopen();
 
-        Assert.Equal("", map.Save());
-        Assert.Equal(new CardPlace(40, 80, false), map.Triggers.Document.Cards(Category(map), map.Triggers.Names).Single(card => card.Id == trigger).Place);
+        // With an edit the file is written anew.
+        KillUnit(map, trigger, "gg_unit_hpea_0000");
+        map.Save();
+        Assert.DoesNotContain("\"was\"", LayoutOf(map));
+        Assert.Contains(place, LayoutOf(map));
     }
 
     [Fact]

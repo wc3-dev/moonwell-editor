@@ -14,12 +14,6 @@ namespace MoonwellEditor.Triggers;
 public sealed record TriggerOptions(
     bool? Enabled = null, bool? InitiallyOn = null, bool? RunOnInit = null, string? Description = null);
 
-/// <summary>Where a card is put.</summary>
-/// <param name="Id">The item's id.</param>
-/// <param name="X">Its left edge.</param>
-/// <param name="Y">Its top edge.</param>
-public sealed record CardMove(int Id, int X, int Y);
-
 /// <summary>A function that was copied.</summary>
 /// <param name="Function">The function.</param>
 /// <param name="From">The triggers as they were then: they say what the variables it names were, and what was not renamed yet.</param>
@@ -229,25 +223,6 @@ public sealed partial class TriggerEdits
         {
             OwnVariable(id).ParentId = parent;
         }
-    }
-
-    /// <summary>Puts cards at places.</summary>
-    public void SetPlaces(IReadOnlyList<CardMove> moves)
-    {
-        foreach (var move in moves)
-        {
-            _ = Find<TriggerItem>(move.Id);
-            var folded = State.Places.GetValueOrDefault(move.Id)?.Folded ?? false;
-            State = State with { Places = State.Places.SetItem(move.Id, new CardPlace(move.X, move.Y, folded)) };
-        }
-    }
-
-    /// <summary>Folds a card to its title bar, or unfolds it.</summary>
-    public void SetFolded(int id, bool folded)
-    {
-        _ = Find<TriggerItem>(id);
-        var place = State.Places.GetValueOrDefault(id) ?? new CardPlace(0, 0, false);
-        State = State with { Places = State.Places.SetItem(id, place with { Folded = folded }) };
     }
 
     private static bool SameInScript(string one, string other) =>

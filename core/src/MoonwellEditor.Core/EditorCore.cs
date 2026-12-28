@@ -53,15 +53,16 @@ public sealed class EditorCore : IDisposable
         _map = new MapSubject(map => PartsOf(map, _assets), host.Dialogs, FirstMap);
         _map.Opened += _assets.MapChanged;
         _map.Opened += Remember;
-        _map.Opened += () => _ = DrawAhead(_map.Need());
+        _map.Opened += () => InBackground("drawing ahead", DrawAhead(_map.Need()));
         _map.Changed += Follow;
-        _game.Replaced += () => _ = _runner!.Do(_map.ReadForGame);
+        _game.Replaced += () => InBackground("reading the map for another game folder", _runner!.Do(_map.ReadForGame));
+        _game.Broke += exception => _host.Log?.Write("loading the game's data", exception);
         _terrain = new TerrainSubject(_map);
         _terminal = new TerminalSubject(host.Console, () => _map.Current?.Store);
         Subjects =
         [
             new SettingsSubject(_settings, host.OpenPath),
-            new WindowSubject(host.Window, AboutOf(host)),
+            new WindowSubject(host.Window, AboutOf(host), host.Log, host.OpenPath),
             _game,
             new AssetsSubject(_assets),
             _map,
@@ -77,6 +78,7 @@ public sealed class EditorCore : IDisposable
             new PlaySubject(_map, () => _game.State.Folder, host.Warcraft, host.PlayFolder),
         ];
         _runner = new MessageRunner(Subjects);
+        _runner.Broke += (where, exception) => _host.Log?.Write(where, exception);
     }
 
     /// <summary>Raised with each text the core tells the page on its own (see <see cref="MessageRunner.Told"/>).</summary>
@@ -106,7 +108,7 @@ public sealed class EditorCore : IDisposable
         {
             _game.Load(folder);
             // Not on the thread this is called on: the window's may have ended once the data is there.
-            _ = Task.Run(ReadAhead);
+            InBackground("reading the first map ahead", Task.Run(ReadAhead));
         }
 
         return _game.Loading;
@@ -128,7 +130,16 @@ public sealed class EditorCore : IDisposable
     public async Task<string> Save()
     {
         var note = "";
-        await _runner.Do(() => note = _map.Need().Save().Note);
+        try
+        {
+            await _runner.Do(() => note = _map.Need().Save().Note);
+        }
+        catch (Exception exception) when (exception is not RefusedException)
+        {
+            _host.Log?.Write("saving for the window", exception);
+            throw;
+        }
+
         return note;
     }
 
@@ -147,7 +158,24 @@ public sealed class EditorCore : IDisposable
     private static About AboutOf(EditorHost host)
     {
         var version = host.Version ?? typeof(EditorCore).Assembly.GetName().Version!.ToString(3);
-        return new About(version, Environment.Version.ToString(), host.Browser);
+        return new About(version, Environment.Version.ToString(), host.Browser, host.Log != null);
+    }
+
+    // Nobody waits for it, so what goes wrong in it is only in the log. What is refused, the page is told of when it asks for the same.
+    private async void InBackground(string what, Task work)
+    {
+        try
+        {
+            await work.ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is RefusedException or ObjectDisposedException)
+        {
+            // Or the editor closes.
+        }
+        catch (Exception exception)
+        {
+            _host.Log?.Write(what, exception);
+        }
     }
 
     // The page takes about as long to load as the first map to be read and drawn, so neither waits for the other.

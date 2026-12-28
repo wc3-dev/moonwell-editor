@@ -20,6 +20,18 @@ export const least: Readonly<Record<AreaName, number>> = {
   shelf: 100,
   inspector: 200,
 };
+/**
+ * What a drag changes a size by (mdlsvensson, 2026-12-28). The steps go from the usual sizes, which are a number of steps apart, so
+ * that two areas can be made the same size.
+ */
+const step = 20;
+
+/** The size nearest to one that is a number of steps from the usual one, from the least up to `most`. */
+function stepped(area: AreaName, size: number, most = Number.POSITIVE_INFINITY): number {
+  const from = usual[area];
+  const steps = Math.min(Math.round((size - from) / step), Math.floor((most - from) / step));
+  return from + Math.max(steps, Math.ceil((least[area] - from) / step)) * step;
+}
 
 /**
  * How the user has the areas of the window, for each editor on its own. `state.json` keeps it, and another window of the editor may
@@ -59,12 +71,11 @@ export class Areas {
     return this.#now.folded.includes(area);
   }
 
-  /** Gives an area another size, which is not kept until `keep`. The stage has some room always. */
+  /** Gives an area the size that is a step nearest to one, not kept until `keep`. The stage has some room always. */
   resize(area: AreaName, size: number): void {
     const { sizes, folded } = this.#now;
     const most = area === "shelf" ? window.innerHeight - 200 : window.innerWidth - 500;
-    const fits = Math.round(Math.max(least[area], Math.min(size, most)));
-    this.#now = { sizes: { ...sizes, [area]: fits }, folded };
+    this.#now = { sizes: { ...sizes, [area]: stepped(area, size, most) }, folded };
   }
 
   /** Gives an area its usual size again. */
@@ -110,7 +121,7 @@ export class Areas {
   }
 }
 
-/** What was kept. The file is the editor's own, but what is odd in it is left out all the same. */
+/** What was kept, with its sizes on the steps. The file is the editor's own, but what is odd in it is left out all the same. */
 function read(): Record<string, Kept> {
   const kept = remembered("areas");
   if (typeof kept !== "object" || kept === null) return {};
@@ -121,7 +132,9 @@ function readOne(areas: unknown): Kept {
   const { sizes, folded } = (areas ?? {}) as { sizes?: Record<string, unknown>; folded?: unknown };
   const sized = names.flatMap((name) => {
     const size = sizes?.[name];
-    return typeof size === "number" && size >= least[name] ? [[name, size] as const] : [];
+    return typeof size === "number" && size >= least[name]
+      ? [[name, stepped(name, size)] as const]
+      : [];
   });
   return {
     sizes: Object.fromEntries(sized),

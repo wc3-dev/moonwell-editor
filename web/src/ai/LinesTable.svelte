@@ -5,7 +5,7 @@
  */
 
 import type { AiList } from "../bridge/index.ts";
-import { t } from "../controls/index.ts";
+import { goByKey, t } from "../controls/index.ts";
 import type { AiEditor } from "./editor.svelte.ts";
 import LookIcon from "./LookIcon.svelte";
 import { linesMenu } from "./menus.ts";
@@ -56,17 +56,12 @@ function menuByKey(event: MouseEvent): void {
 
 function onkeydown(event: KeyboardEvent): void {
   if (event.target !== box) return;
-  const last = rows.length - 1;
-  const from = lines.length === 0 ? -1 : event.shiftKey ? end : selected.at;
-  const to = {
-    ArrowDown: from + 1,
-    ArrowUp: from < 0 ? last : from - 1,
-    Home: 0,
-    End: last,
-  }[event.key];
+  const { shiftKey } = event;
+  const at = lines.length === 0 ? -1 : shiftKey ? end : selected.at;
   // With Alt the arrows move the lines, which is a command.
-  if (to !== undefined && !event.altKey && last >= 0) {
-    editor.lines.pick(Math.min(Math.max(to, 0), last), { shift: event.shiftKey && from >= 0 });
+  const to = goByKey(event, { at, count: rows.length });
+  if (to !== null) {
+    if (to >= 0) editor.lines.pick(to, { shift: shiftKey && at >= 0 });
   } else if (event.key === "Enter" && editor.lines.one !== null) {
     editor.openGroup(editor.lines.one);
   } else {

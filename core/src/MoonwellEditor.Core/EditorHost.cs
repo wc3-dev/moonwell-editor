@@ -52,6 +52,9 @@ public sealed record EditorHost
     /// </summary>
     public string? GameExport { get; init; }
 
+    /// <summary>Where faults are written down; null for nowhere, as for a test or a tool.</summary>
+    public ErrorLog? Log { get; init; }
+
     /// <summary>The program's version; null for the core's own.</summary>
     public string? Version { get; init; }
 

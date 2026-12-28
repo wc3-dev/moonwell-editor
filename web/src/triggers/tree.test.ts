@@ -1,30 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TreeItem, TriggerItemKind } from "../bridge/index.ts";
 import { itemOf } from "../scripts/testing.ts";
-import { actedOn, dropPlaceAt, treeDrop, treeRows } from "./tree.ts";
-
-describe("what a delete acts on", () => {
-  const root = itemOf(0, null, "root", "Map");
-  const category = itemOf(1, 0, "category", "Setup");
-  const trigger = itemOf(2, 1, "trigger", "Start");
-
-  it("is what is selected in the tree, a category too", () => {
-    expect(actedOn(trigger, "tree", 1)).toBe(trigger);
-    expect(actedOn(category, "tree", 1)).toBe(category);
-  });
-
-  it("is a card on the grid, and not the category that shows when no card is selected", () => {
-    expect(actedOn(trigger, "grid", 1)).toBe(trigger);
-    expect(actedOn(category, "grid", 1)).toBeNull();
-    const inner = itemOf(3, 1, "category", "Inner");
-    expect(actedOn(inner, "grid", 1)).toBe(inner);
-  });
-
-  it("is never the map, or nothing", () => {
-    expect(actedOn(root, "tree", null)).toBeNull();
-    expect(actedOn(null, "tree", null)).toBeNull();
-  });
-});
+import { dropPlaceAt, treeDrop, treeRows } from "./tree.ts";
 
 describe("the rows of the tree", () => {
   const items = [

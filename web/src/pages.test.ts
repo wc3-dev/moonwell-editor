@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MapState } from "./bridge/index.ts";
 import { answered, mapAt } from "./bridge/testing.ts";
 import { ObjectLists } from "./lists/index.ts";
-import { ScriptEditor, scripts } from "./scripts/index.ts";
+import { ScriptEditor, SharedCode, scripts } from "./scripts/index.ts";
 import type { Script } from "./scripts/monaco/codeEditor.ts";
 import { triggerOf } from "./scripts/testing.ts";
+import type { Step } from "./shell/history.svelte.ts";
 import { aSubject, changed, press, showWindow } from "./shell/testing.ts";
 import { triggers } from "./triggers/index.ts";
 import { cardOf, catalogOf, fakeLayout, items, pickFromMenu, rowOf } from "./triggers/testing.ts";
@@ -18,24 +19,19 @@ const monaco = vi.hoisted(() => ({
   /** How often it was put in the page. */
   attached: 0,
   shown: [] as Script[],
-  send: (_id: number, _text: string) => {},
 }));
 
 vi.mock("./scripts/monaco/codeEditor.ts", () => ({
   CodeEditor: {
-    start: async (send: typeof monaco.send) => {
-      monaco.send = send;
-      return {
-        attach: () => {
-          monaco.attached++;
-          return () => {};
-        },
-        show: async (script: Script) => monaco.shown.push(script),
-        wear: async () => {},
-        close: async () => {},
-        closeAll: async () => {},
-      };
-    },
+    start: async () => ({
+      attach: () => {
+        monaco.attached++;
+        return () => {};
+      },
+      show: async (script: Script) => monaco.shown.push(script),
+      wear: async () => {},
+      close: async () => {},
+    }),
   },
 }));
 
@@ -85,13 +81,36 @@ async function open() {
   const empty = aSubject("showTerrain", "Terrain Editor");
   empty.page.keys = ["F3"];
   const page = await showWindow(own, undefined, (shell) => {
-    const editor = new ScriptEditor(shell);
+    const editor = new ScriptEditor(shell, new SharedCode());
     return [triggers(shell, new ObjectLists(shell), editor), empty, scripts(editor)];
   });
   await page.shell.session.open("A");
   await screen.findByRole("treeitem", { name: "Map Script" });
   return page;
 }
+
+it("are walked through with back and forward, each as it was", async () => {
+  const { shell } = await open();
+  const names = (steps: Step[]) => steps.map(({ visit }) => visit.place.name());
+  shell.show("showTerrain");
+  shell.show("showTriggers");
+  await fireEvent.click(await screen.findByRole("treeitem", { name: "Start" }));
+  await fireEvent.click(await screen.findByRole("treeitem", { name: "Spell" }));
+  await fireEvent.contextMenu(await rowOf("Spell"));
+  await pickFromMenu("Open in Script Editor");
+  flushSync();
+  shell.show("showTerrain");
+  expect(names(shell.history.behind)).toEqual([
+    ...["Spell", "Spell", "Start", "Map Script", "Terrain Editor", "Map Script"],
+  ]);
+  for (const page of ["showScripts", "showTriggers", "showTriggers", "showTriggers"]) {
+    shell.walk(-1);
+    expect(shell.shows(page)).toBe(true);
+  }
+  shell.walk(-1);
+  expect(shell.shows("showTerrain")).toBe(true);
+  expect(shell.history.ahead).toHaveLength(5);
+});
 
 /** A browser takes the focus from a box in the middle of taking it off the page, which jsdom does not. */
 function blurOnRemoval(): void {
