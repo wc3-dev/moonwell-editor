@@ -1,6 +1,6 @@
 import { mount } from "svelte";
 import { ai } from "./ai/index.ts";
-import { type Connection, connect } from "./bridge/index.ts";
+import { type Connection, connect, followFaults, logFault } from "./bridge/index.ts";
 import { console } from "./console/index.ts";
 import type { Shell, Subject } from "./controls/index.ts";
 import { files } from "./files/index.ts";
@@ -37,6 +37,7 @@ export async function startEditor(
   target: HTMLElement,
 ): Promise<Record<string, unknown>> {
   connect(connection);
+  followFaults(logFault);
   await startSettings();
   const shell = new EditorShell(subjects, console);
   void shell.start();

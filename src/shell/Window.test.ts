@@ -15,7 +15,16 @@ import {
 } from "../controls/index.ts";
 import { remembered, settings } from "../settings/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
-import { aSubject, changed, command, game, press, showWindow, stateOf } from "./testing.ts";
+import {
+  aSubject,
+  askedOf,
+  changed,
+  command,
+  game,
+  press,
+  showWindow,
+  stateOf,
+} from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -723,6 +732,15 @@ describe("the menus", () => {
     });
     await fireEvent.click(await item(/^About/));
     await dialog("About");
+  });
+
+  it("lead to the folder of the error log", async () => {
+    const { core } = await showWindow();
+    await fireEvent.click(button("Help"));
+    await fireEvent.click(await item(/^About/));
+    await dialog("About");
+    await fireEvent.click(button("Open folder"));
+    expect(askedOf(core, "window.showLog")).toHaveLength(1);
   });
 
   const menu = () => document.querySelector("[role='menu']");

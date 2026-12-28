@@ -170,6 +170,7 @@ export {
   errorText,
   isRefusal,
   lastSent,
+  logFault,
   on,
   onLost,
   onWaiting,
@@ -178,6 +179,7 @@ export {
   tell,
 } from "./bridge.ts";
 export { type Connection, toApp, toDevelopmentHost } from "./connection.ts";
+export { followFaults } from "./faults.ts";
 export { FromMap } from "./fromMap.svelte.ts";
 export { type Reading, readGameFile } from "./gameFiles.ts";
 export { keepSame } from "./keepSame.ts";

@@ -44,6 +44,8 @@ export class Frame {
   /** Fills the screen, or not any more. */
   maximize = (): void => quietly(this.#messages.maximize());
   close = (): void => quietly(this.#messages.close());
+  /** Opens the folder of the log of errors. */
+  showLog = (): Promise<unknown> => this.#messages.showLog();
 
   /** Makes the whole page as large as the settings say, in percent. */
   scale(percent: number): void {

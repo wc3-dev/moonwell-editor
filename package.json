@@ -12,6 +12,7 @@
     "dev": "vite",
     "build": "vite build",
     "test": "vitest run",
+    "trace": "node tools/trace.ts",
     "check": "biome check . && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "devDependencies": {

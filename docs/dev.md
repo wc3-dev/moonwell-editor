@@ -212,6 +212,12 @@ the background of the last theme (`shell/appearance.ts` keeps it) until the page
 `Refusal`, whose `code` says why and whose message can be shown. What comes too often to be answered, such as what is typed in a
 terminal, is told instead (`tell`).
 
+**What goes wrong in the page's own code goes to the core's log of errors** (`logFault`, mdlsvensson, 2026-12-28), which the page about
+the editor opens the folder of. That is what nothing catches (`followFaults`), and what is shown to the user and is no refusal of the
+core's (`errorText`). So an error that a `catch` neither shows nor expects is passed to `logFault` there. The built page's code is
+packed, and the places in the log are of that. `npm run trace -- errors.log` prints the log with the files and lines of `src` in their
+stead, in a checkout of the commit that the editor was built from.
+
 **A module edits only what is its own.** It sends the messages of its own subjects, and of another's only those that read
 something, such as the list of the map's files. `src/modules.test.ts` names both for each module. What a page needs done by another
 one it asks the shell for (`Shell.importer`).
