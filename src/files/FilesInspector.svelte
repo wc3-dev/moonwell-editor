@@ -1,5 +1,8 @@
 <script lang="ts">
-/** The inspector of the files' page: where the files chosen are and for whom, and of one what it looks like and what names it. */
+/**
+ * The inspector of the files' page: what is done with the files chosen, where they are and for whom, and of one what it looks like and
+ * what names it.
+ */
 import { type ImportedFile, importRules } from "../bridge/index.ts";
 import { IconButton, icons, nameWithKey, type Shell, t, tCount } from "../controls/index.ts";
 import {
@@ -51,6 +54,12 @@ let width = $state(0);
         hint={one?.path}
         note={sizeText(sizeOf(chosen))}
       >
+        <IconButton
+          name={t("imports.export")}
+          title={nameWithKey(shell, t("imports.export"), "exportFiles")}
+          icon={icons.fileOutput}
+          onclick={editor.export}
+        />
         {#if !editor.table.problem}
           <IconButton
             name={t("imports.remove")}

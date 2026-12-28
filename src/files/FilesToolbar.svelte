@@ -1,5 +1,5 @@
 <script lang="ts">
-/** The toolbar of the files' page: what brings files in and writes them out, and which of them show. */
+/** The toolbar of the files' page: what brings files in, and which of them show. */
 import type { ImportKind, ImportMode } from "../bridge/index.ts";
 import {
   FilterBox,
@@ -35,13 +35,6 @@ const actions = $derived([
     icon: icons.folderInput,
     off: editor.table.problem !== "",
     run: editor.importing.folder,
-  },
-  {
-    id: "exportFiles",
-    name: t("imports.export"),
-    icon: icons.fileOutput,
-    off: editor.table.chosen.length === 0,
-    run: editor.export,
   },
 ]);
 
