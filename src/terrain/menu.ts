@@ -36,6 +36,46 @@ export function menuOf(
   return menuOfThings(editor, shell, lists, thing);
 }
 
+/** Has a click on the map place more of what a thing is. */
+const placesMore = ({ things }: TerrainEditor, thing: PlacedThing) => ({
+  name: t("terrain.placeMore"),
+  run: () => things.placeMore(thing),
+});
+
+/** Goes to the object that a thing is one of. */
+function showsObject(
+  { showObject }: Pick<Shell, "showObject">,
+  lists: ObjectLists,
+  thing: PlacedThing,
+) {
+  const objects = objectOf(thing, lists);
+  return {
+    name: t("terrain.showObject"),
+    off: !objects || !showObject,
+    run: () => objects && showObject?.(objects, thing.typeId),
+  };
+}
+
+/**
+ * The menu of a type of thing that is not chosen, or not all of it.
+ * @param thing One of the type.
+ * @param selectAll Chooses all of it.
+ */
+export function menuOfType(
+  editor: TerrainEditor,
+  shell: Pick<Shell, "showObject">,
+  lists: ObjectLists,
+  thing: PlacedThing | undefined,
+  selectAll: () => void,
+): MenuItem[] {
+  return [
+    { name: t("terrain.selectAll"), run: selectAll },
+    ...(thing
+      ? (["line", placesMore(editor, thing), showsObject(shell, lists, thing)] as const)
+      : []),
+  ];
+}
+
 /**
  * The menu of the things chosen.
  * @param thing The one that was clicked, for what is asked of one alone.
@@ -48,23 +88,12 @@ export function menuOfThings(
 ): MenuItem[] {
   const { chosen, things } = editor;
   const none = chosen.numbers.length === 0;
-  const { showObject } = shell;
-  const objects = thing && objectOf(thing, lists);
   const about: MenuItem[] = thing
     ? [
         { name: t("terrain.properties"), run: editor.editValues },
-        {
-          name: t("terrain.placeMore"),
-          note: shell.keyOf("placeMore"),
-          run: () => things.placeMore(thing),
-        },
+        { ...placesMore(editor, thing), note: shell.keyOf("placeMore") },
         { name: t("terrain.chooseLike"), run: () => things.chooseLike(thing) },
-        {
-          name: t("terrain.showObject"),
-          note: shell.keyOf("showThingObject"),
-          off: !objects || !showObject,
-          run: () => objects && showObject?.(objects, thing.typeId),
-        },
+        { ...showsObject(shell, lists, thing), note: shell.keyOf("showThingObject") },
         "line",
       ]
     : [];

@@ -409,7 +409,8 @@ thing (`Kit` is what they share):
   over the ground, but for a look through a camera of the map (`MapView.look`), which lasts until the next move (mdlsvensson,
   2026-12-27).
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
-  anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them.
+  anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them. A click on a type only
+  opens or closes it (mdlsvensson, 2026-12-28): its menu, a click with Ctrl and the arrow keys choose all of it.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
   it was hidden (`TerrainEditor.showKinds`), as when something of it is placed or pasted. While another page has the user point at something, that page gets it.
 - **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before the map is saved or

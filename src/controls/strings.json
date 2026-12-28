@@ -1316,6 +1316,7 @@
   "terrain.scaling.height": "By chance, height only",
   "terrain.scaling.set": "Set",
   "terrain.scaling.width": "By chance, width only",
+  "terrain.selectAll": "Select all",
   "terrain.severalPlayers": "Several",
   "terrain.shape": "Shape",
   "terrain.shape.circle": "Round brush",

@@ -1,8 +1,8 @@
 <script lang="ts">
 /**
  * The contents of the terrain page: all that stands on the map by its kind and type, the regions and cameras, and the tables. A
- * click chooses it, on a type all of it, with Ctrl beside what is chosen already and with Shift up to it, and a double click
- * takes the view there.
+ * click chooses it, with Ctrl beside what is chosen already and with Shift up to it, and a double click takes the view there. On a
+ * type it only opens or closes that (mdlsvensson, 2026-12-28): its menu, a click with Ctrl and the arrow keys choose all of it.
  */
 import { untrack } from "svelte";
 import {
@@ -22,7 +22,7 @@ import { iconPath, type ObjectLists, Picture } from "../../lists/index.ts";
 import { toggled } from "../choosing.ts";
 import { describeThing } from "../found.ts";
 import { groupLooks, objectKindOf, thingLooks } from "../looks.ts";
-import { menuOfThings } from "../menu.ts";
+import { menuOfThings, menuOfType } from "../menu.ts";
 import type { TableKind } from "../tables.svelte.ts";
 import type { TerrainEditor } from "../terrain.svelte.ts";
 import type { Heading, Line } from "./contents.svelte.ts";
@@ -140,6 +140,14 @@ function pick(line: Line, held: Held = {}): void {
   picked = newest;
 }
 
+/** Chooses all of a type. */
+function pickAll(line: Line & { what: "type" }): void {
+  list?.focus();
+  last = line.key;
+  editor.picks.things(line.numbers);
+  picked = newest;
+}
+
 function choose(line: Line, { ctrlKey, shiftKey }: Held): void {
   const through = shiftKey ? numbersTo(line) : null;
   if (through) {
@@ -148,7 +156,7 @@ function choose(line: Line, { ctrlKey, shiftKey }: Held): void {
     return;
   }
   last = line.key;
-  if (line.what === "heading") contents.toggle(line);
+  if (line.what === "heading" || (line.what === "type" && !ctrlKey)) contents.toggle(line);
   else if (line.what === "mark") {
     const { kind, number } = line.mark;
     if (!ctrlKey || kind !== "region") editor.picks.mark(line.mark);
@@ -176,8 +184,14 @@ function openMenu(line: Line, at: MenuPlace): void {
     };
   }
   if (line.what !== "thing" && line.what !== "type") return;
-  if (!isChosen(line)) pick(line);
   const thing = drawn.things.get(line.what === "thing" ? line.number : (line.numbers[0] ?? 0));
+  if (line.what === "type" && !isChosen(line)) {
+    list?.focus();
+    last = line.key;
+    menu = { items: menuOfType(editor, shell, lists, thing, () => pickAll(line)), at };
+    return;
+  }
+  if (!isChosen(line)) pick(line);
   menu = { items: menuOfThings(editor, shell, lists, thing), at };
 }
 
@@ -194,7 +208,8 @@ function onkeydown(event: KeyboardEvent): void {
     while (lines[next]?.what === "heading") next += step;
     const beside = lines[next];
     if (beside) {
-      pick(beside);
+      if (beside.what === "type") pickAll(beside);
+      else pick(beside);
       list?.show(next);
     }
   } else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -248,7 +263,7 @@ const place = (x: number, y: number) => `${Math.round(x)}, ${Math.round(y)}`;
         aria-expanded={"open" in line ? line.open : undefined}
         tabindex="-1"
         onclick={(event) => pick(line, event)}
-        ondblclick={() => (line.what === "table" ? editor.editValues() : line.what !== "heading" && editor.look())}
+        ondblclick={() => (line.what === "table" ? editor.editValues() : !("open" in line) && editor.look())}
         oncontextmenu={(event) => {
           event.preventDefault();
           openMenu(line, { x: event.clientX, y: event.clientY });
