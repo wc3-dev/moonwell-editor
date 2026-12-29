@@ -12,6 +12,13 @@ public static partial class ScriptCode
     public static string Of(IEnumerable<string> lines, bool lua) =>
         (lua ? LuaText() : JassText()).Replace(string.Join('\n', lines), left => " " + new string('\n', left.ValueSpan.Count('\n')));
 
+    /// <summary>The names of the functions that some lines of a script have.</summary>
+    public static HashSet<string> FunctionsIn(IEnumerable<string> lines, bool lua) =>
+        Function().Matches(Of(lines, lua)).Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+
+    [GeneratedRegex(@"\bfunction\s+([\w.:]+)")]
+    private static partial Regex Function();
+
     // A string can have a line's end in it. What has a string's quote in it, but is none, is an object's id: 'A"00'.
     [GeneratedRegex("""//[^\n]*|"[^"\\]*(?:\\.[^"\\]*)*"|'[^'\n]*'""", RegexOptions.Singleline)]
     private static partial Regex JassText();

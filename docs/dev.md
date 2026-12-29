@@ -680,6 +680,8 @@ beside `version` and `cards`:
 - `triggers`: the variables of the triggers that the map's files had when the script was made.
 - `code`: the SHA-256 of what those put in it, so triggers that were changed back are not behind; `null` when they could not go in
   either.
+- `functions`: the names of the user's own functions that those put in it, so one that the user renamed or deleted since does not pass for
+  somebody else's. Only there when there are some; without it, or when it is no list of names, none are known.
 
 The form of that file is public, as other versions of the editor read it: keys are added, never renamed or taken away.
 

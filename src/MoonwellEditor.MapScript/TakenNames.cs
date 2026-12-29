@@ -48,7 +48,8 @@ internal static partial class TakenNames
     [GeneratedRegex(@"(?<![\w.:])(?:globals\s*\.\s*)?((?:udg|gg)_\w+)")]
     private static partial Regex Variable();
 
-    [GeneratedRegex(@"\blocal\s[^=\n]*|\btakes\b.*?\breturns\b")]
+    // The name of a function can be like a variable's.
+    [GeneratedRegex(@"\blocal\s[^=\n]*|\b\w+\s+takes\b.*?\breturns\b")]
     private static partial Regex MadeInJass();
 
     // Several can get values at once: a, b = 1, 2.

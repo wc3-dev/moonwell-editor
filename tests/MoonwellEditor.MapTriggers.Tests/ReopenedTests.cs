@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
 using MoonwellEditor.Triggers;
 using War3Net.Build.Environment;
@@ -252,6 +253,92 @@ public sealed class ReopenedTests
 
         Assert.Equal("", map.Save());
         Assert.DoesNotContain("print(1)", map.Script);
+    }
+
+    // The user knows of their own, whether the map was opened again or not.
+    [Theory]
+    [InlineData(false, "")]
+    [InlineData(true, "")]
+    [InlineData(true, "function New()\nend")]
+    public void A_function_that_went_while_the_triggers_were_kept_out_leaves_the_script(bool opensAgain, string now)
+    {
+        using var map = WithTrigger(out var trigger);
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function Gone()\nend"));
+        Assert.Equal("", map.Save());
+        KillUnit(map, trigger, null);
+        map.Triggers.Edit(edits => edits.SetHeader(null, now));
+        var kept = map.Save();
+        Assert.Contains(Texts.Get("trigger.noValue"), kept);
+        Assert.Contains("\"functions\": [\n      \"Gone\"\n    ]", LayoutOf(map).ReplaceLineEndings("\n"));
+        for (var i = 0; opensAgain && i < 2; i++)
+        {
+            map.Reopen();
+            Assert.Equal(kept, map.Save());
+        }
+
+        map.Triggers.Edit(edits => edits.DeleteFunction(trigger, "1"));
+
+        Assert.Equal("", map.Save());
+        Assert.DoesNotContain("Gone", map.Script);
+        Assert.Contains(now, map.Script);
+    }
+
+    // The editor has not written those as the user's: one that somebody put into the script, and one that is in a script which is off. So it is
+    // for a file that a version wrote which did not say what is the user's.
+    [Theory]
+    [InlineData("Theirs", false)]
+    [InlineData("Off", false)]
+    [InlineData("Mine", true)]
+    public void A_function_that_is_not_known_as_the_users_stays_in_the_script(string name, bool older)
+    {
+        using var map = WithTrigger(out var trigger);
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function Mine()\nend"));
+        var off = map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Script, 0));
+        map.Triggers.Edit(edits => edits.SetCode(off, "function Off()\nend"));
+        map.Triggers.Edit(edits => edits.SetOptions(off, new TriggerOptions(Enabled: false)));
+        Assert.Equal("", map.Save());
+        if (!older)
+        {
+            map.Rewrite(script => script.ReplaceLineEndings("\n").Replace(
+                "function InitCustomTriggers()", $"function {name}()\nend\n\nfunction InitCustomTriggers()", StringComparison.Ordinal));
+        }
+
+        KillUnit(map, trigger, null);
+        map.Triggers.Edit(edits => edits.SetHeader(null, ""));
+        map.Triggers.Edit(edits => edits.Delete(off));
+        map.Save();
+        if (older)
+        {
+            var layout = Regex.Replace(LayoutOf(map), @",\s*""functions"": \[[^]]*\]", "");
+            Assert.DoesNotContain("functions", layout);
+            map.Map.Store.Write([(Layout, Encoding.UTF8.GetBytes(layout))]);
+        }
+
+        map.Reopen();
+        map.Triggers.Edit(edits => edits.DeleteFunction(trigger, "1"));
+
+        Assert.Equal(Texts.Get("script.triggersKept", ("reason", Texts.Get("script.codeLost", ("names", name)))), map.Save());
+        Assert.Contains($"function {name}()", map.Script);
+    }
+
+    // Only in the script, as only that has its comments and strings when it is looked at.
+    [Theory]
+    [InlineData("--[[\nfunction Gone()\nend\n]]")]
+    [InlineData("Text = [==[\nfunction Gone()\nend\n]==]")]
+    public void A_function_in_a_comment_or_a_string_is_nobodys(string own)
+    {
+        using var map = WithTrigger(out var trigger);
+        map.Triggers.Edit(edits => edits.SetHeader(null, own + "\nfunction Mine()\nend"));
+        Assert.Equal("", map.Save());
+        map.Reopen();
+
+        map.Triggers.Edit(edits => edits.Rename(trigger, "New"));
+        Assert.Equal("", map.Save());
+        Assert.Contains("gg_trg_New = CreateTrigger()", map.Script);
+
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function Mine()\nend"));
+        Assert.Equal("", map.Save());
+        Assert.DoesNotContain("Gone", map.Script);
     }
 
     // The small map with a trigger "Old" in its files and in its script, opened anew.
