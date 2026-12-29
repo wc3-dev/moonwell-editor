@@ -78,8 +78,11 @@ function isChosen(line: Line): boolean {
 }
 
 let list: LongList<Line> | undefined = $state();
-/** The line picked last, which the arrow keys go on from. */
-let last = $state("");
+/** The line picked last, which the arrow keys go on from, and the lines there were then. */
+let last = $state.raw<{ key: string; among: readonly Line[] }>({ key: "", among: [] });
+const goOnFrom = ({ key }: Line) => {
+  last = { key, among: lines };
+};
 /** What is chosen, the last of several, by the key of its own line; "" for nothing. */
 const newest = $derived.by(() => {
   const mark = chosen.mark ?? chosen.table;
@@ -103,15 +106,17 @@ $effect(() => {
       number === undefined ? lines.findIndex((line) => line.key === key) : contents.lineOf(number);
     const line = lines[at];
     if (!line) return;
-    last = line.key;
+    goOnFrom(line);
     list?.show(at);
   });
 });
 
-// So does what the user asks for from a menu.
+// So does what the user asks for from a menu, and the keys go on from there.
 $effect(() => {
   const at = lines.findIndex(({ key }) => key === contents.asked);
-  if (at < 0 || !list) return;
+  const line = lines[at];
+  if (!line || !list) return;
+  goOnFrom(line);
   // With as much under it as there is room for.
   list.show(Math.min(at + 8, lines.length - 1));
   list.show(at);
@@ -121,7 +126,7 @@ $effect(() => {
 
 /** The things or regions from the line picked last to this one; null when there is no such line of the same sort. */
 function numbersTo(line: Line): number[] | null {
-  const [from, to] = [last, line.key].map((of) => lines.findIndex(({ key }) => key === of));
+  const [from, to] = [last.key, line.key].map((of) => lines.findIndex(({ key }) => key === of));
   if (from === undefined || to === undefined || from < 0) return null;
   const between = lines.slice(Math.min(from, to), Math.max(from, to) + 1);
   const all = between.flatMap((each) => {
@@ -145,7 +150,7 @@ function pick(line: Line, held: Held = {}): void {
 /** Chooses all of a type. */
 function pickAll(line: Line & { what: "type" }): void {
   list?.focus();
-  last = line.key;
+  goOnFrom(line);
   editor.picks.things(line.numbers);
   picked = newest;
 }
@@ -157,7 +162,7 @@ function choose(line: Line, { ctrlKey, shiftKey }: Held): void {
     else editor.picks.things(through);
     return;
   }
-  last = line.key;
+  goOnFrom(line);
   if (line.what === "heading" || (line.what === "type" && !ctrlKey)) contents.toggle(line);
   else if (line.what === "mark") {
     const { kind, number } = line.mark;
@@ -189,7 +194,7 @@ function openMenu(line: Line, at: MenuPlace): void {
   const thing = drawn.things.get(line.what === "thing" ? line.number : (line.numbers[0] ?? 0));
   if (line.what === "type" && !isChosen(line)) {
     list?.focus();
-    last = line.key;
+    goOnFrom(line);
     menu = { items: menuOfType(editor, shell, lists, thing, () => pickAll(line)), at };
     return;
   }
@@ -197,21 +202,49 @@ function openMenu(line: Line, at: MenuPlace): void {
   menu = { items: menuOfThings(editor, shell, lists, thing), at };
 }
 
+/**
+ * The index of the line picked last, or of the one that it was folded into; below 0 for none. Once it is gone, as after a delete, it is
+ * between two: half a line before the next one that is still there.
+ */
+function whereLast(): number {
+  const { key, among } = last;
+  const now = lines.findIndex((line) => line.key === key);
+  const was = among.findIndex((line) => line.key === key);
+  if (now >= 0 || was < 0) return now;
+  const indexes = new Map(lines.map((line, index) => [line.key, index]));
+  let depth = among[was]?.depth ?? 0;
+  for (const above of among.slice(0, was).reverse()) {
+    if (above.depth >= depth) continue;
+    depth = above.depth;
+    const at = indexes.get(above.key) ?? -1;
+    const line = lines[at];
+    if (line && "open" in line && !line.open) return at;
+  }
+  const next = among.slice(was + 1).find((line) => indexes.has(line.key));
+  return (indexes.get(next?.key ?? "") ?? lines.length) - 0.5;
+}
+
 function onkeydown(event: KeyboardEvent): void {
-  const at = lines.findIndex(({ key }) => key === last);
+  const from = whereLast();
+  const at = event.key === "ArrowUp" ? Math.ceil(from) : Math.floor(from);
   // The headings only stand between what can be chosen.
   const passes = (index: number) => lines[index]?.what === "heading";
   const to = goByKey(event, { at, count: lines.length, passes });
   const opens = foldByKey(event);
   const line = lines[to ?? at];
   if (to !== null) {
-    if (line && line.what !== "heading") {
+    // There can be none further on from where one was that is gone.
+    const stays = to === at && at !== from;
+    if (line && line.what !== "heading" && !stays) {
       if (line.what === "type") pickAll(line);
       else pick(line);
       list?.show(to);
     }
   } else if (opens !== null) {
-    if (line && "open" in line && line.open !== opens) contents.toggle(line);
+    if (line && "open" in line && line.open !== opens) {
+      goOnFrom(line);
+      contents.toggle(line);
+    }
   } else {
     return;
   }

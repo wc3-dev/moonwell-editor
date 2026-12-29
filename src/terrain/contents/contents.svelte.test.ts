@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, screen } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { answered } from "../../bridge/testing.ts";
 import { cameraMark, footman, regionMark } from "../../mapView/testing.ts";
 import { areas, type Desk, openTerrain, showAreas } from "../desk.svelte.testing.ts";
 import { groupsOf } from "./groups.ts";
@@ -267,6 +268,83 @@ describe("the contents", () => {
     list.filter = "";
     flushSync();
     expect(isOpen()).toBe("true");
+  });
+
+  // Six Footmen, whose type is open, and a Knight after them.
+  async function openSix() {
+    const things = [...six, footman({ number: 7, ...knight })];
+    desk = await openTerrain({ things, regions: [], cameras: [] });
+    showAreas(desk);
+    const { chosen, contents: list } = desk.editor;
+    const type = list.lines.find(({ key }) => key === "unit hfoo");
+    if (type) list.toggle(type);
+    flushSync();
+    const press = async (key: string) => {
+      await fireEvent.keyDown(contents().getByRole("tree"), { key });
+      flushSync();
+      return chosen.numbers;
+    };
+    const click = (number: number, held = {}) =>
+      fireEvent.click(contents().getAllByRole("treeitem")[number + 1] as Element, held);
+    const remove = async (...gone: number[]) => {
+      chosen.choose([]);
+      await desk.changed({ gone });
+      flushSync();
+    };
+    return { list, type, press, click, remove };
+  }
+
+  it.each([
+    ["ArrowDown", 3, [3], [4]],
+    ["ArrowUp", 3, [3], [2]],
+    ["ArrowDown", 5, [2, 3, 4, 5], [6]],
+    ["ArrowUp", 5, [2, 3, 4, 5], [1]],
+    // All of the next type, as there is none left of this one.
+    ["ArrowDown", 6, [6], [7]],
+  ])("go on with %s from where thing %i was", async (key, clicked, gone, expected) => {
+    const { press, click, remove } = await openSix();
+    await click(clicked);
+    await remove(...gone);
+    expect(await press(key)).toEqual(expected);
+  });
+
+  it("go on from the last line once all behind it is gone", async () => {
+    const { press, remove } = await openSix();
+    await press("End");
+    expect(desk.editor.chosen.numbers).toEqual([7]);
+    await remove(7);
+    expect(await press("ArrowDown")).toEqual([]);
+    expect(await press("ArrowUp")).toEqual([6]);
+  });
+
+  it("go on from the type or the heading that a thing was folded into", async () => {
+    const { list, type, press, click } = await openSix();
+    await click(3);
+    if (type) list.toggle(type);
+    flushSync();
+    expect(await press("ArrowDown")).toEqual([7]);
+    await press("ArrowUp");
+    await press("ArrowRight");
+    expect(await press("ArrowDown")).toEqual([1]);
+    const heading = list.lines[0];
+    if (heading) list.toggle(heading);
+    flushSync();
+    await press("ArrowRight");
+    expect(await press("ArrowDown")).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it("go on from the heading that was asked for", async () => {
+    const tables = { items: [{ number: 0, name: "Loot", sets: [] }], groups: [] };
+    const answers = { "terrain.tables": () => answered(tables) };
+    desk = await openTerrain({ things: six, answers });
+    showAreas(desk);
+    desk.editor.showTables("itemTable");
+    flushSync();
+    const tree = contents().getByRole("tree");
+    expect(document.activeElement).toBe(tree);
+    await fireEvent.keyDown(tree, { key: "ArrowDown" });
+    expect(desk.editor.chosen.table).toEqual({ kind: "itemTable", number: 0 });
+    expect(desk.editor.chosen.numbers).toEqual([]);
   });
 
   it("have the menu of the things on the map", async () => {
