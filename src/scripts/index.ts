@@ -11,7 +11,7 @@ export { isScript } from "./opened.ts";
 export { SentTexts } from "./sentTexts.svelte.ts";
 export { SharedCode } from "./sharedCode.ts";
 
-/** The scripts of the map's triggers as a subject, each at full size. The trigger editor opens them. */
+/** The map's own script and those of its triggers as a subject, each at full size. The trigger editor opens the others. */
 export function scripts(editor: ScriptEditor): Subject {
   return {
     page: {
@@ -21,7 +21,6 @@ export function scripts(editor: ScriptEditor): Subject {
       short: t("scripts.pageShort"),
       icon: editorIcons.scripts,
       place: editor.placeNow,
-      empty: () => (editor.empty ? t("scripts.noneOpen") : ""),
       toolbar: view(ScriptsToolbar, { editor }),
       contents: view(ScriptsContents, { editor }),
       stage: view(ScriptsStage, { editor }),

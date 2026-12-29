@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { TreeItem } from "../bridge/index.ts";
-import { isScript, stillThere, withClosed, withOpened } from "./opened.ts";
+import { isScript, stillThere, withClosed, withOpened, withRoot } from "./opened.ts";
 
 describe("a script", () => {
   it("is the map's own, a custom script and a trigger that is text, and nothing else", () => {
@@ -18,6 +18,14 @@ describe("opening", () => {
 
   it("goes to one that is open where it is", () => {
     expect(withOpened({ ids: [1, 2], shown: 2 }, 1)).toEqual({ ids: [1, 2], shown: 1 });
+  });
+});
+
+describe("the map's own script", () => {
+  it("is always open, before the others, and shows while no other does", () => {
+    expect(withRoot({ ids: [], shown: null }, 0)).toEqual({ ids: [0], shown: 0 });
+    expect(withRoot({ ids: [1, 2], shown: 2 }, 0)).toEqual({ ids: [0, 1, 2], shown: 2 });
+    expect(withRoot({ ids: [1, 0], shown: 0 }, 0)).toEqual({ ids: [0, 1], shown: 0 });
   });
 });
 

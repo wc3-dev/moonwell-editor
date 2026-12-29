@@ -818,28 +818,6 @@ describe("the pages", () => {
       "true",
     ]);
   });
-
-  it("that have nothing to show have a button that is off and says why, and stay if they show", async () => {
-    const scripts = aSubject("showScripts", "Script Editor");
-    const why = new SvelteMap([["scripts", "No script is open"]]);
-    scripts.page.empty = () => why.get("scripts") ?? "";
-    const { shell } = await showWindow({}, undefined, [
-      aSubject("showTerrain", "Terrain"),
-      scripts,
-    ]);
-    await shell.session.open("A");
-    flushSync();
-    expect(button("Script Editor")).toMatchObject({ disabled: true, title: "No script is open" });
-    expect(shell.offers().map(({ id }) => id)).not.toContain("showScripts");
-    why.clear();
-    flushSync();
-    expect(button("Script Editor")).toMatchObject({ disabled: false, title: "Script Editor" });
-    await fireEvent.click(button("Script Editor"));
-    why.set("scripts", "No script is open");
-    flushSync();
-    expect(button("Script Editor")).toMatchObject({ disabled: true, ariaPressed: "true" });
-    expect(shell.page).toBe(scripts.page);
-  });
 });
 
 it("a page's button sends what is typed first", async () => {

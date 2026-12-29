@@ -8,7 +8,7 @@ import {
 } from "../bridge/index.ts";
 import { type Place, type Shell, sayWhy, t } from "../controls/index.ts";
 import type { Script } from "./monaco/codeEditor.ts";
-import { type Opened, stillThere, withClosed, withOpened } from "./opened.ts";
+import { type Opened, stillThere, withClosed, withOpened, withRoot } from "./opened.ts";
 import { SentTexts } from "./sentTexts.svelte.ts";
 import type { SharedCode } from "./sharedCode.ts";
 
@@ -21,7 +21,7 @@ export const pageId = "showScripts";
 
 /**
  * The script editor (mdlsvensson, 2026-10-31): a script at full size in Monaco, and those opened beside it. They stay open
- * while the map does, each as the user left it.
+ * while the map does, each as the user left it. The map's own script is always one of them (mdlsvensson, 2026-12-29).
  */
 export class ScriptEditor {
   readonly code: SharedCode;
@@ -43,20 +43,21 @@ export class ScriptEditor {
     () => new Map(this.tree?.items.map((item) => [item.id, item])),
   );
 
+  readonly #root: TreeItem | undefined = $derived.by(() =>
+    this.tree?.items.find(({ kind }) => kind === "root"),
+  );
+
   readonly #open: Opened = $derived.by(() => {
-    if (this.#opened.map !== this.#shell.map?.id || this.#opened.ids.length === 0) return none;
-    return this.tree ? stillThere(this.#opened, this.items) : this.#opened;
+    const opened = this.#opened.map === this.#map ? this.#opened : none;
+    return this.#root ? withRoot(stillThere(opened, this.items), this.#root.id) : opened;
   });
 
-  /** Whether no script is open. */
-  readonly empty: boolean = $derived.by(() => this.#open.ids.length === 0);
-
-  /** The scripts opened, in the order they were. One that is renamed or deleted elsewhere is so here too. */
+  /** The map's own script, and those opened in the order they were. One that is renamed or deleted elsewhere is so here too. */
   readonly scripts: TreeItem[] = $derived.by(() =>
     this.#open.ids.flatMap((id) => this.items.get(id) ?? []),
   );
 
-  /** The one that shows; null for none. */
+  /** The one that shows; null until it is there. */
   readonly shown: TreeItem | null = $derived.by(() => {
     const { shown } = this.#open;
     return shown === null ? null : (this.items.get(shown) ?? null);
@@ -65,9 +66,10 @@ export class ScriptEditor {
   /** The text of the map's own script; null until it is there. */
   readonly mapScript: string | null = $derived.by(() => {
     const { tree } = this;
-    const root = tree?.items.find(({ kind }) => kind === "root");
-    if (!tree || !root) return null;
-    return this.newest(root.id, tree.headerCode, (message) => this.#trees.isAfter({}, message));
+    if (!tree || !this.#root) return null;
+    return this.newest(this.#root.id, tree.headerCode, (message) =>
+      this.#trees.isAfter({}, message),
+    );
   });
 
   /** Its text as the map has it, or will have it; null until it is there. */
@@ -136,11 +138,7 @@ export class ScriptEditor {
 
   /** Opens a script, or goes to it when it is open, on this editor's page. */
   readonly open = (id: number): void => {
-    const map = this.#shell.map?.id ?? 0;
-    const { map: before } = this.#opened;
-    // Another map has other scripts by the same ids.
-    if (before !== 0 && before !== map) this.#sent.clear();
-    this.#opened = { ...withOpened(before === map ? this.#open : none, id), map };
+    this.#opened = { ...withOpened(this.#open, id), map: this.#map };
     this.#shell.show(pageId);
     this.#visit();
   };
@@ -164,7 +162,7 @@ export class ScriptEditor {
     if (place) this.#shell.visit(place);
   }
 
-  /** The script that shows, as a place to go back to for as long as it is open; null for none. */
+  /** The script that shows, as a place to go back to for as long as it is open; null until it is there. */
   readonly placeNow = (): Place | null => {
     const { shown } = this;
     if (!shown) return null;

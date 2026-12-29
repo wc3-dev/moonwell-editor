@@ -441,7 +441,7 @@ describe("deleting", () => {
 it("a new script is closed in the script editor, though a deleted one with its id was open there", async () => {
   const { map, scripts } = await showStart();
   scripts.open(3);
-  expect(scripts.scripts.map(({ name }) => name)).toEqual(["Spell"]);
+  expect(scripts.scripts.map(({ id }) => id)).toEqual([0, 3]);
   const left = items.filter(({ id }) => id !== 3);
   map.change({ items: left });
   await gone("Spell");
@@ -452,7 +452,7 @@ it("a new script is closed in the script editor, though a deleted one with its i
   await fireEvent.click(button("New Custom Script"));
   await rowOf("New");
   await aMoment();
-  expect(scripts.scripts.map(({ name }) => name)).toEqual([]);
+  expect(scripts.scripts.map(({ id }) => id)).toEqual([0]);
 });
 
 describe("the menu of a row", () => {
@@ -468,9 +468,9 @@ describe("the menu of a row", () => {
   });
 
   it("opens a script, as a double click on it does, and nothing else", async () => {
-    const { scripts } = await showTriggers();
+    const { map, scripts } = await showTriggers();
     await fireEvent.dblClick(await rowOf("Start"));
-    expect(scripts.empty).toBe(true);
+    expect(map.shown).toEqual([]);
     await fireEvent.dblClick(await rowOf("Spell"));
     expect(scripts.shown?.id).toBe(3);
     await fireEvent.contextMenu(await rowOf("Start"));

@@ -131,8 +131,6 @@ export type Page = {
    * without this always is.
    */
   place?: () => Place | null;
-  /** Why there is nothing on it to show now, for the tooltip of its button, which is off then; "" when there is. */
-  empty?: () => string;
   /** The work itself: the map, an object's fields, a trigger's lines, the code. */
   stage: View;
   /** Over the stage: the tools or what makes something new at its left, and how the stage shows at its right. */

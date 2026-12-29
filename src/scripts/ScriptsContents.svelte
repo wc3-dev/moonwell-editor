@@ -1,5 +1,5 @@
 <script lang="ts">
-/** The contents of the script editor: the scripts opened from the trigger editor (mdlsvensson, 2026-10-31). */
+/** The contents of the script editor: the map's own script, and those opened from the trigger editor (mdlsvensson, 2026-10-31). */
 import { icons, t } from "../controls/index.ts";
 import { nameOf, type ScriptEditor } from "./editor.svelte.ts";
 
@@ -28,18 +28,23 @@ const { scripts, shown } = $derived(editor);
           <icons.fileCode size={15} class="shrink-0 text-muted" />
           <span class="truncate">{name}</span>
         </button>
-        <button
-          type="button"
-          class="shrink-0 rounded-ui p-0.5 text-muted hover:bg-hover hover:text-normal focus:opacity-100 {active
-            ? ''
-            : 'opacity-0 group-hover:opacity-100'}"
-          title={t("scripts.close", { name })}
-          aria-label={t("scripts.close", { name })}
-          onclick={() => editor.close(script.id)}
-        >
-          <icons.x size={13} />
-        </button>
+        {#if script.kind !== "root"}
+          <button
+            type="button"
+            class="shrink-0 rounded-ui p-0.5 text-muted hover:bg-hover hover:text-normal focus:opacity-100 {active
+              ? ''
+              : 'opacity-0 group-hover:opacity-100'}"
+            title={t("scripts.close", { name })}
+            aria-label={t("scripts.close", { name })}
+            onclick={() => editor.close(script.id)}
+          >
+            <icons.x size={13} />
+          </button>
+        {/if}
       </div>
     {/each}
+    {#if scripts.length === 1}
+      <p class="m-0 px-2 py-1 text-faint">{t("scripts.others")}</p>
+    {/if}
   </div>
 </aside>

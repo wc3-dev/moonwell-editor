@@ -38,8 +38,4 @@ export class SentTexts<Id> {
   forget(id: Id): void {
     this.#sent.delete(id);
   }
-
-  clear(): void {
-    this.#sent.clear();
-  }
 }
