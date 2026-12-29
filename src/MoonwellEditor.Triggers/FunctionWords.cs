@@ -1,0 +1,48 @@
+namespace MoonwellEditor.Triggers;
+
+/// <summary>The words that a typed line names a function by.</summary>
+internal sealed class FunctionWords
+{
+    /// <summary>Takes a function's texts apart.</summary>
+    /// <param name="function">The function.</param>
+    public FunctionWords(CatalogFunction function)
+    {
+        var sentence = function.Sentence;
+        var texts = sentence.Where(part => part.Argument == null).Select(part => part.Text).ToList();
+        var title = Words.In(function.Title);
+        Own = texts.SelectMany(Words.Typed).Select(word => word.Text).ToHashSet();
+        Named = [.. title, .. texts.SelectMany(Words.In)];
+        Title = title.Where(IsLarge).ToHashSet();
+        Telling = [.. Own.Where(word => IsLarge(word) && !Word.IsSignText(word))];
+        AlsoCalled = Words.In(OftenUsed.AlsoCalled.GetValueOrDefault(function.Name, ""));
+        Verb = sentence is [{ Argument: null } start, ..] ? Words.In(start.Text).FirstOrDefault() : null;
+        Places = [.. function.Arguments.Select((_, index) => sentence.Index().FirstOrDefault(part => part.Item.Argument == index).Index)];
+        Leads = [.. Places.Select(at => at > 0 && sentence[at - 1] is { Argument: null } before ? Words.Typed(before.Text).LastOrDefault()?.Text : null)];
+
+        static bool IsLarge(string word) => !Word.IsSmall(word);
+    }
+
+    /// <summary>The words of its sentence that are no value's, with the signs: "Set X = Y".</summary>
+    public IReadOnlySet<string> Own { get; }
+
+    /// <summary>Those of them that say what it does, without the small ones and the signs.</summary>
+    public IReadOnlyList<string> Telling { get; }
+
+    /// <summary>The words of its title, without the small ones.</summary>
+    public IReadOnlySet<string> Title { get; }
+
+    /// <summary>The words of its title and then those of its sentence, in their order.</summary>
+    public string[] Named { get; }
+
+    /// <summary>What else people call it.</summary>
+    public string[] AlsoCalled { get; }
+
+    /// <summary>The word that its sentence begins with; null when that is a value.</summary>
+    public string? Verb { get; }
+
+    /// <summary>Where in its sentence each value stands.</summary>
+    public IReadOnlyList<int> Places { get; }
+
+    /// <summary>The word before each value in its sentence; null for none.</summary>
+    public IReadOnlyList<string?> Leads { get; }
+}

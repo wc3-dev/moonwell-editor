@@ -50,6 +50,12 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
     // The condition that asks a yes or a no.
     private const string Asks = "OperatorCompareBoolean";
 
+    // What a value loses that stands on the wrong side of another: more than one is likelier than another.
+    private const double Crossed = 12;
+
+    // Its value has no words of its own but "=".
+    private const string SetVariable = "SetVariable";
+
     // Words for a type. They are said beside a value and are none alone.
     private static readonly HashSet<string> OfTypes = ["unit", "units", "player", "point", "position", "region", "type", "group"];
 
@@ -308,8 +314,24 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
         var known = catalog.Function(Kinds.Of(function.Type), function.Name) ?? throw Found.Missing();
         var types = function.Parameters.Select((_, index) => ParameterTypes.Of(catalog, state, function, index)).ToList();
         var change = Spread(known, types, 0, 0, line);
+        if (IsComparison(known) && Kinds.Of(function.Parameters[0].Type) != ParameterKind.None
+            && !change.Values.ContainsKey(2) && change.Values.TryGetValue(0, out var only) && IsCompared(known, only))
+        {
+            // One value alone is what the left side is compared with, unless it is typed in front of the comparison.
+            var right = Spread(known, types, 0, 0, line, hasLeft: true);
+            change = change.Score - right.Score < Crossed / 2 ? right : change;
+        }
+
         return known.Name == Asks && Denied(0, line) is { } denied && denied.Score > change.Score ? denied : change;
     }
+
+    // Whether a value can be what the left side of a comparison is compared with. "Boss is dead" is asked, and only a yes or a no is
+    // compared with that.
+    private static bool IsCompared(CatalogFunction comparison, GivenValue value) =>
+        comparison.Name != Asks || value.Kind == ParameterKind.Preset;
+
+    // Whether it is a condition that compares two values.
+    private static bool IsComparison(CatalogFunction function) => function.Kind == FunctionKind.Condition && function.Arguments.Count == 3;
 
     /// <summary>What the words from one on mean for a new function.</summary>
     private IReadOnlyList<Reading> New(FunctionKind kind, int from, string line)
@@ -325,7 +347,7 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
         foreach (var (function, taken, score) in Candidates(kind, from))
         {
             var types = function.Arguments;
-            if (function.Name == "SetVariable" && taken < _words.Count)
+            if (function.Name == SetVariable && taken < _words.Count)
             {
                 if (VariableOf(_words[taken]) is not { } variable)
                 {
@@ -338,7 +360,12 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
             var got = Spread(function, types, from, taken, line);
 
             // One that does a single function is the old form of the one with a list of them.
-            var total = score + got.Score + (function.Name == "SetVariable" ? 8 : 0) - (types.Contains("code") ? 12 : 0);
+            var total = score + got.Score + (function.Name == SetVariable ? 8 : 0) - (types.Contains("code") ? 12 : 0);
+            if (taken > from)
+            {
+                total -= UnsaidOf(function, got);
+            }
+
             if (!best.TryGetValue(function, out var other) || total > other.Score)
             {
                 best[function] = got with { Score = total };
@@ -352,6 +379,23 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
         }
 
         return [.. best.Values.OrderByDescending(reading => reading.Score)];
+    }
+
+    // A little for what a function has and the line says nothing of: "hide boss" does not hide the hero glow of it.
+    private double UnsaidOf(CatalogFunction function, Reading reading)
+    {
+        var words = catalog.WordsOf(function);
+
+        // Who says its whole title means it, and leaves the rest of its sentence out. A title of one word is only the verb.
+        var title = words.Title.Where(own => !OfTypes.Contains(own)).ToList();
+        if (title.Count > 1 && title.TrueForAll(IsSaid))
+        {
+            return title.Count * -2;
+        }
+
+        // "Disable" stands for a word of "turn off".
+        var unsaid = words.Telling.Count(own => !IsSaid(own)) - words.AlsoCalled.Count(IsSaid);
+        return (Math.Max(0, unsaid) * 2) + ((function.Arguments.Count - reading.Values.Count) * 0.5);
     }
 
     // "Boss is not dead" is one value that is False, and not two that differ. Null for a line that does not say so.
@@ -391,10 +435,8 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
         var late = new List<(CatalogFunction Function, int Taken, double Score)>();
         foreach (var function in catalog.Functions.Where(each => each.Kind == kind && each.Offered))
         {
-            var own = Words.In(string.Join(' ', function.Sentence.Where(part => part.Argument == null)
-                .Select(part => part.Text).Prepend(function.Title)));
-            var also = Words.In(OftenUsed.AlsoCalled.GetValueOrDefault(function.Name, ""));
-            var verb = function.Sentence is [{ Argument: null } start, ..] ? Words.In(start.Text).FirstOrDefault() : null;
+            var words = catalog.WordsOf(function);
+            var (own, also, verb) = (words.Named, words.AlsoCalled, words.Verb);
             var isOften = often.Contains(function.Name);
             var score = isOften ? 5.0 : 0;
             for (var at = from; at < _words.Count && _words[at] is { Quote: null, Point: null } word; at++)
@@ -407,7 +449,7 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
                 var place = Array.FindIndex(own, each => each.StartsWith(word.Text, StringComparison.Ordinal));
                 if (place >= 0)
                 {
-                    score += (own[place] == word.Text ? 13 : 9) - Math.Min(place, 4) + (at == from && word.Text == verb ? 4 : 0);
+                    score += (own[place] == word.Text ? 13 : 9) - Math.Min(place, 3) + (at == from && word.Text == verb ? 4 : 0);
                 }
                 else if (Array.Exists(also, each => each.StartsWith(word.Text, StringComparison.Ordinal)))
                 {
@@ -423,7 +465,7 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
 
             // Nobody names a comparison, and a line can begin with a value: a unit that something is to happen to, or the player in
             // "player 1 leaves the game", whose other words say what it is.
-            var compares = kind == FunctionKind.Condition && function.Arguments.Count == 3;
+            var compares = IsComparison(function);
             var later = isVerb || compares ? null : Later(function, from);
             if (isOften || compares || later != null)
             {
@@ -431,7 +473,8 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
             }
         }
 
-        return all.OrderByDescending(each => each.Score).Take(MostCandidates)
+        // Of the many that "set" names, those come first that have more words of the line: "set boss mana".
+        return all.OrderByDescending(each => each.Score + (catalog.WordsOf(each.Function).Telling.Count(IsSaid) * 10)).Take(MostCandidates)
             .Concat(late.OrderByDescending(each => each.Score).Take(MostCandidates));
     }
 
@@ -446,8 +489,9 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
     // when they have none, nor one of its title. That one can be a value too: "boss unpause".
     private double? Later(CatalogFunction function, int from)
     {
-        var said = OwnWords(function.Sentence).Where(word => !Word.IsSmall(word)).Distinct().Select(Said).ToList();
-        return said.Exists(each => each > 0) || Words.In(function.Title).Any(word => !Word.IsSmall(word) && Said(word) > 0)
+        var words = catalog.WordsOf(function);
+        var said = words.Telling.Select(Said).ToList();
+        return said.Exists(each => each > 0) || words.Title.Any(word => Said(word) > 0)
             ? said.Sum(each => each > 0 ? each : -3)
             : null;
 
@@ -455,10 +499,6 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
             each.Text != word && (each.Text.Length < 3 || !Words.Begins(word, each.Text)) ? 0
                 : OfTypes.Contains(word) ? 2 : each.Text == word ? 16 : (double?)9) ?? 0;
     }
-
-    // The words of a sentence that are no value's, with the signs: "Set X = Y".
-    private static IEnumerable<string> OwnWords(IEnumerable<SentencePart> sentence) =>
-        sentence.Where(part => part.Argument == null).SelectMany(part => Words.Typed(part.Text)).Select(word => word.Text);
 
     // The type of the variable that a word names: the one of that name before one that only begins so.
     private string? VariableOf(Word word) => state.Variables
@@ -472,16 +512,15 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
     /// <param name="first">The first word that is about it.</param>
     /// <param name="from">The first word behind those that name it.</param>
     /// <param name="line">The line.</param>
-    private Reading Spread(CatalogFunction function, IReadOnlyList<string> types, int first, int from, string line)
+    /// <param name="hasLeft">Whether the first parameter keeps what it has.</param>
+    private Reading Spread(
+        CatalogFunction function, IReadOnlyList<string> types, int first, int from, string line, bool hasLeft = false)
     {
-        var own = OwnWords(function.Sentence).ToHashSet();
-        var leads = types.Select((_, index) =>
-        {
-            var at = function.Sentence.Index().FirstOrDefault(part => part.Item.Argument == index).Index;
-            return at > 0 && function.Sentence[at - 1] is { Argument: null } before ? Words.Typed(before.Text).LastOrDefault()?.Text : null;
-        }).ToList();
+        var words = catalog.WordsOf(function);
+        var own = words.Own;
+        var compares = IsComparison(function);
         var known = new Dictionary<(int, int), Step>();
-        var steps = Walk(from, 0).All().ToList();
+        var steps = Walk(from, hasLeft ? 1 : 0).All().ToList();
         var used = steps.SelectMany(step => _words.Take(step.Words)).ToHashSet();
         var values = steps.Where(step => step.Value != null).ToDictionary(step => step.Index, step => step.Value!);
         var unused = steps.Where(step => step.Unused >= 0).Select(step => _words[step.Unused]).ToList();
@@ -491,7 +530,7 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
         var free = _words.Skip(first).Except(used).Except(unused).ToList();
         foreach (var (index, type) in types.Index())
         {
-            if (!values.ContainsKey(index) && Named(type, free) is { } named)
+            if (IsFree(index) && Named(type, free) is { } named)
             {
                 values[index] = named.Value;
                 free.RemoveAll(named.Words.Contains);
@@ -499,7 +538,7 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
         }
 
         // What is left is the text, where the function still wants one.
-        var text = types.Index().Where(each => !values.ContainsKey(each.Index) && TakesText(each.Item))
+        var text = types.Index().Where(each => IsFree(each.Index) && TakesText(each.Item))
             .Select(each => each.Index).FirstOrDefault(-1);
         if (text >= 0 && unused.Count > 0 && !_words.Any(word => word.Quote != null))
         {
@@ -512,8 +551,24 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
 
         return new Reading(function, values) { Score = score, Unused = [.. unused.Select(word => word.Quote ?? word.Text)] };
 
+        bool IsFree(int index) => !values.ContainsKey(index) && (index > 0 || !hasLeft);
+
         // In "wave + 1" the 1 is no value of its own.
         bool IsAdded(int at) => at > from && _words[at - 1].IsSum;
+
+        // "Facing 90": the word before a value says which it is. A variable is set "to" its value too.
+        bool IsLed(int at, int index) => at > from && words.Leads[index] is { } lead
+            && (_words[at - 1].Text == lead || (function.Name == SetVariable && index == 1 && _words[at - 1].Text == "to"));
+
+        // "Order triggering unit to attack boss": of two values that could each be the other, the first is what the sentence has first.
+        // "Greater than 10": what is typed behind a comparison is its right side, though it could be the left one.
+        bool IsCrossed(int at, int end, int index, GivenValue value, int filled, Step rest) =>
+            (compares && IsCompared(function, value)
+                && ((index == 0 && (filled & 2) != 0) || (index == 2 && rest.All().Any(step => step.Index == 1))))
+            || rest.All().Any(step => step.Value != null
+                && words.Places[step.Index] < words.Places[index]
+                && Best(types[step.Index], at, end) != null
+                && Best(types[index], step.Words.Start.Value, step.Words.End.Value - 1) != null);
 
         Step Walk(int at, int filled)
         {
@@ -531,7 +586,7 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
             var skipped = Walk(at + 1, filled);
             var isAdded = IsAdded(at);
             top = word.Small || own.Contains(word.Text)
-                ? new Step(skipped.Score, skipped)
+                ? new Step(skipped.Score + (at > from && words.Telling.Contains(word.Text) ? 10 : 0), skipped)
                 : new Step(skipped.Score - (isAdded ? 0 : 9), skipped, Unused: at);
             for (var index = 0; index < types.Count && !word.Small && !isAdded; index++)
             {
@@ -553,8 +608,7 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
                         break;
                     }
 
-                    // "Facing 90": the word before a value says which it is.
-                    var led = leads[index] != null && at > from && _words[at - 1].Text == leads[index] ? 14 : 0;
+                    var led = IsLed(at, index) ? 14 : 0;
                     isVague = isVague && (own.Contains(_words[end].Text) || OfTypes.Contains(_words[end].Text));
                     var vague = isVague ? 10 : 0;
 
@@ -562,6 +616,11 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
                     var torn = at > from && _words[at - 1].Text == "of" ? 15 : 0;
                     var rest = Walk(end + 1, filled | (1 << index));
                     var score = best.Score - vague - torn + led - (index * 0.03 * (_words.Count - at)) + rest.Score;
+                    if (score > top.Score && IsCrossed(at, end, index, best.Value, filled, rest))
+                    {
+                        score -= Crossed;
+                    }
+
                     if (score > top.Score)
                     {
                         top = new Step(score, rest, index, best.Value, at..(end + 1));
@@ -604,26 +663,29 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
     private (GivenValue Value, double Score)? Best(string type, IReadOnlyList<Word> span)
     {
         var first = span[0];
-        if (first.Quote != null || first.Point != null)
+        if (first.Quote is { } quote)
         {
-            return span.Count > 1 ? null
-                : first.Quote is { } quote && TakesText(type) ? (new GivenValue(ParameterKind.Value, quote, null), 25)
-                : first.Point is { } point && type == "location" && !_inEvent ? (Point(point.X, point.Y), 25)
-                : null;
+            return span.Count == 1 && TakesText(type) ? (new GivenValue(ParameterKind.Value, quote, null), 25) : null;
         }
 
-        if (first.Number is { } number)
+        if (first.Point is { } point && (type == "location" || first.Digits == null))
+        {
+            return span.Count == 1 && type == "location" && !_inEvent ? (Point(point.X, point.Y), first.Digits == null ? 25 : 20) : null;
+        }
+
+        if (first.Digits is { } digits)
         {
             // The number of a thing comes after its name.
             return span.Count > 1 || type is not ("integer" or "real") ? null
-                : (new GivenValue(ParameterKind.Value, type == "integer" ? Whole(number) : first.Text.TrimEnd('%').TrimStart('+'), null), 13);
+                : (new GivenValue(ParameterKind.Value, type == "integer" ? Whole(digits) : digits, null), 13);
         }
 
         return type is "Null" or "code" || span.Any(word => word.Quote != null || word.Point != null) ? null
             : OptionsOf(type).Best(span) is { } best ? (best.Option.Value, best.Score)
             : null;
 
-        static string Whole(double number) => Math.Round(number).ToString("0", CultureInfo.InvariantCulture);
+        static string Whole(string digits) =>
+            Math.Round(double.Parse(digits, CultureInfo.InvariantCulture)).ToString("0", CultureInfo.InvariantCulture);
     }
 
     private static GivenValue Point(double x, double y) => new(ParameterKind.Function, "Location",
@@ -704,8 +766,12 @@ internal sealed class Shorthand(TriggerCatalog catalog, TriggerState state, IMap
             if (!_empty.Contains(function.Name) && !here.Contains(function.Name))
             {
                 var place = often.Index().Where(each => each.Item == function.Name).Select(each => each.Index).FirstOrDefault(-1);
+
+                // Nobody says "trigger" of another one.
                 yield return Of(
-                    new GivenValue(ParameterKind.Function, function.Name, null), $"{function.Reads} {function.Title}", place < 0 ? 0 : 16 - place);
+                    new GivenValue(ParameterKind.Function, function.Name, null),
+                    $"{function.Reads} {function.Title}",
+                    function.Name == "GetTriggeringTrigger" ? 60 : place < 0 ? 0 : 16 - place);
             }
         }
     }
