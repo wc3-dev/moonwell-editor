@@ -354,4 +354,22 @@ public sealed class SaveTests
         Fail();
         Assert.Equal(1, told);
     }
+
+    [Fact]
+    public void Save_files_treats_order_names_without_regard_to_case()
+    {
+        using var files = TextMap.Folder("Foo.txt", "Bar.txt");
+        var save = new SaveFiles(new MapFiles(MapStore.Open(files.Map)));
+
+        save.Put("Foo.txt", "new"u8.ToArray());
+        save.Put("Bar.txt", "bar"u8.ToArray());
+        save.PutAhead("bar.txt", "again"u8.ToArray());
+        Assert.Equal(["Bar.txt", "Foo.txt"], save.Written);
+        Assert.Equal(["Bar.txt", "Foo.txt"], save.Changes.Select(change => change.Name));
+
+        // Reverting under different casing removes the entry from both _changes and _order.
+        save.Put("FOO.TXT", "old"u8.ToArray());
+        Assert.Equal(["Bar.txt"], save.Written);
+        Assert.Equal(["Bar.txt"], save.Changes.Select(change => change.Name));
+    }
 }

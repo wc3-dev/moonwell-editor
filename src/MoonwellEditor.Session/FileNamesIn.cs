@@ -17,12 +17,19 @@ public static class FileNamesIn
 
     private static readonly int LongestExtension = Extensions.Max(extension => extension.Length);
 
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     /// <summary>The names in a text, each once. It can have the backslashes of a path doubled, as a script does.</summary>
-    public static IReadOnlyCollection<string> Text(string text) => Bytes(Encoding.Latin1.GetBytes(text));
+    public static IReadOnlyCollection<string> Text(string text) => Bytes(Encoding.UTF8.GetBytes(text));
 
     /// <summary>The names in a file, each once: a text, or a model, which has them among its numbers.</summary>
     public static IReadOnlyCollection<string> Bytes(ReadOnlySpan<byte> bytes)
     {
+        if (bytes.StartsWith(Encoding.UTF8.Preamble))
+        {
+            bytes = bytes[Encoding.UTF8.Preamble.Length..];
+        }
+
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var at = 0; bytes[at..].IndexOf((byte)'.') is >= 0 and var next; at++)
         {
@@ -46,6 +53,12 @@ public static class FileNamesIn
 
             var name = NameIn(bytes[from..end]);
             names.Add(name.Trim());
+            var nonAscii = bytes[from..at].LastIndexOfAnyInRange((byte)0x80, byte.MaxValue);
+            if (nonAscii >= 0)
+            {
+                names.Add(NameIn(bytes[(from + nonAscii + 1)..end]).Trim());
+            }
+
             if (BetweenQuotes(bytes, at, end) is var start and >= 0 && start < from)
             {
                 names.Add(NameIn(bytes[start..end]).Trim());
@@ -69,8 +82,20 @@ public static class FileNamesIn
     public static bool IsPath(string text) =>
         text.AsSpan().ContainsAny('/', '\\') || Extensions.Contains(Path.GetExtension(text).TrimStart('.'));
 
+    private static string Decode(ReadOnlySpan<byte> bytes)
+    {
+        try
+        {
+            return StrictUtf8.GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            return Encoding.Latin1.GetString(bytes);
+        }
+    }
+
     private static string NameIn(ReadOnlySpan<byte> bytes) =>
-        Encoding.Latin1.GetString(bytes).Replace(@"\\", @"\", StringComparison.Ordinal);
+        Decode(bytes).Replace(@"\\", @"\", StringComparison.Ordinal);
 
     // Where a name starts that is a whole text of a script. It can have a comma or an equals sign, which end any other. -1 when the quote
     // behind the name has none before it.
@@ -124,7 +149,7 @@ public static class FileNamesIn
                 if (Part(thing[4..], from: 0, before: 4) is { } common && thing.Length >= 4 + common + numbers + longest)
                 {
                     var path = thing.Slice(4 + common + numbers, longest);
-                    names.Add(Encoding.Latin1.GetString(path.IndexOf((byte)0) is >= 0 and var end ? path[..end] : path).Trim());
+                    names.Add(Decode(path.IndexOf((byte)0) is >= 0 and var end ? path[..end] : path).Trim());
                 }
             }
         }
@@ -136,5 +161,6 @@ public static class FileNamesIn
             BinaryPrimitives.TryReadUInt32LittleEndian(bytes, out var size) && size >= before && size <= bytes.Length - from ? (int)size : null;
     }
 
-    private static bool IsOfName(byte letter) => letter is >= (byte)' ' and <= (byte)'~' && !"<>:\"|?*=,".Contains((char)letter);
+    private static bool IsOfName(byte letter) =>
+        (letter is >= (byte)' ' and <= (byte)'~' || letter >= 0x80) && !"<>:\"|?*=,".Contains((char)letter);
 }
