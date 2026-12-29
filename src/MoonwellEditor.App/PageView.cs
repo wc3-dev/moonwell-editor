@@ -282,11 +282,7 @@ internal sealed class PageView : Control
                 e.State = CoreWebView2PermissionState.Allow;
             }
         };
-        _files = new SharedFiles(
-            core,
-            environment.CreateSharedBuffer,
-            address => _find(new Uri(new Uri(FilesAddress), address)),
-            broke: text => Broke?.Invoke(text));
+        _files = new SharedFiles(core, environment.CreateSharedBuffer, address => _find(new Uri(new Uri(FilesAddress), address)));
         Hear(core, _files);
         var web = _web;
         core.NavigationCompleted += (_, e) => OnLoaded(web, e.IsSuccess);
@@ -380,10 +376,9 @@ internal sealed class PageView : Control
         {
             file = await _find(new Uri(e.Request.Uri));
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            // One that cannot be read is as good as none.
-            Broke?.Invoke($"file request failed ({e.Request.Uri}): {exception}");
+            // One that cannot be read is as good as none. The core logs faults itself.
             file = null;
         }
 

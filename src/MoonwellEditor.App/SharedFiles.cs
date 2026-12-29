@@ -17,7 +17,7 @@ namespace MoonwellEditor.App;
 /// longer with each try. The page waits for them for as long as it is there.
 /// </param>
 internal sealed class SharedFiles(
-    CoreWebView2 core, Func<ulong, CoreWebView2SharedBuffer> share, Func<string, Task<PageFile?>> find, int pause = 500, Action<string>? broke = null)
+    CoreWebView2 core, Func<ulong, CoreWebView2SharedBuffer> share, Func<string, Task<PageFile?>> find, int pause = 500)
 {
     // How much goes over at once. Less keeps the page waiting for the first, more keeps it busy for too long with them all.
     private const long Most = 24 << 20;
@@ -59,6 +59,7 @@ internal sealed class SharedFiles(
         {
             if (file.ValueKind == JsonValueKind.Array
                 && file.GetArrayLength() >= 2
+                && file[0].ValueKind == JsonValueKind.Number
                 && file[0].TryGetInt64(out var number)
                 && file[1].ValueKind == JsonValueKind.String
                 && file[1].GetString() is { } address)
@@ -88,10 +89,9 @@ internal sealed class SharedFiles(
         {
             bytes = (await find(address).ConfigureAwait(false))?.Bytes;
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            // One that cannot be read is as good as none.
-            broke?.Invoke($"shared file request failed ({address}): {exception}");
+            // One that cannot be read is as good as none. The core logs faults itself.
             bytes = null;
         }
 
