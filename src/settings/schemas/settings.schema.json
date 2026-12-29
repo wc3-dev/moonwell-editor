@@ -153,7 +153,7 @@
     "editor.alphaNotice": {
       "type": "boolean",
       "default": true,
-      "description": "Show the alpha notice when the editor starts."
+      "description": "Show the beta notice when the editor starts."
     },
     "editor.experimental": {
       "type": "boolean",

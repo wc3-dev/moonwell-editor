@@ -36,7 +36,7 @@ afterEach(() => {
 async function openTheMap(conversation = editAUnit()): Promise<void> {
   await startOn(conversation);
   // What the editor opens with until the settings turn it off.
-  const notice = await screen.findByRole("dialog", { name: /alpha software/ });
+  const notice = await screen.findByRole("dialog", { name: /beta software/ });
   await fireEvent.click(within(notice).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(button("Open Folder…").disabled).toBe(false));
   await fireEvent.click(button("Open Folder…"));

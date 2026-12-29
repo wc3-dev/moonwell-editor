@@ -52,7 +52,7 @@ describe("the general settings", () => {
     await fireEvent.click(dialog.getByRole("radio", { name: "120%" }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /^Round terrain brush/ }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /^Confirm before reloading/ }));
-    await fireEvent.click(dialog.getByRole("checkbox", { name: /^Show alpha notice/ }));
+    await fireEvent.click(dialog.getByRole("checkbox", { name: /^Show beta notice/ }));
     await fireEvent.click(dialog.getByRole("checkbox", { name: /objects hidden in World Editor/ }));
     await fireEvent.click(dialog.getByRole("radio", { name: "Player 2: Blue" }));
     expect(written("settings.json").at(-1)).toEqual({
