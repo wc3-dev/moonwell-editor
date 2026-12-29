@@ -28,14 +28,9 @@ public sealed class ArchiveSaveTests
             before.Where(file => !report.Written.Contains(file.Key)),
             file => Assert.True(file.Value.AsSpan().SequenceEqual(after[file.Key]), $"{file.Key} changed"));
 
-        // Nothing is left beside the map but its backups; a save with nothing to write makes none.
-        Assert.Equal(
-            ["Sample.w3x", "Sample.w3x.backup"],
-            Directory.GetFileSystemEntries(files.Folder).Select(Path.GetFileName).Order());
-        var empty = map.Save();
-        Assert.Empty(empty.Written);
-        Assert.Equal("", empty.Backup);
-        Assert.Single(Directory.GetDirectories(files.Map + ".backup"));
+        // Nothing is left beside the map.
+        Assert.Equal(["Sample.w3x"], Directory.GetFileSystemEntries(files.Folder).Select(Path.GetFileName));
+        Assert.Empty(map.Save().Written);
 
         // The archive changed on disk (World Editor saved it): the save is refused.
         map.Text(Units).Set("three");
@@ -44,7 +39,7 @@ public sealed class ArchiveSaveTests
     }
 
     [Fact]
-    public void A_refused_save_of_a_read_only_map_leaves_no_backup()
+    public void A_refused_save_of_a_read_only_map_leaves_nothing_beside_it()
     {
         using var files = TempMap.OfArchive();
         var map = TextMap.Open(files, Units);
@@ -54,7 +49,7 @@ public sealed class ArchiveSaveTests
         {
             Assert.Equal(MapError.MapFile, TextMap.Refused(() => map.Save()));
 
-            Assert.Empty(Directory.GetDirectories(files.Map + ".backup"));
+            Assert.Equal(["Sample.w3x"], Directory.GetFileSystemEntries(files.Folder).Select(Path.GetFileName));
         }
         finally
         {
@@ -87,38 +82,6 @@ public sealed class ArchiveSaveTests
     }
 
     [Fact]
-    public void The_backup_holds_the_previous_archive_and_five_are_kept()
-    {
-        using var files = TempMap.OfArchive();
-        var backups = files.Map + ".backup";
-        var oldest = Path.Combine(backups, "2000-01-01 00-00-00");
-        Directory.CreateDirectory(oldest);
-        var map = TextMap.Open(files, Units);
-
-        // Seven saves, many in the same second: each backup holds the whole archive as it was before that save, named
-        // with .bak after the map's own name.
-        var made = new List<string>();
-        for (var i = 0; i < 7; i++)
-        {
-            map.Text(Units).Set($"save {i}");
-            var previous = File.ReadAllBytes(files.Map);
-            var report = map.Save();
-            Assert.Equal(backups, Path.GetDirectoryName(report.Backup));
-            var copy = Assert.Single(Directory.GetFiles(report.Backup));
-            Assert.Equal("Sample.w3x.bak", Path.GetFileName(copy));   // not a map the game's list shows
-            Assert.Equal(previous, File.ReadAllBytes(copy));
-            made.Add(report.Backup);
-        }
-
-        Assert.Equal(7, made.Distinct().Count());
-        Assert.Equal(5, Directory.GetDirectories(backups).Length);
-        Assert.False(Directory.Exists(oldest));
-        Assert.False(Directory.Exists(made[0]));
-        Assert.False(Directory.Exists(made[1]));
-        Assert.All(made.Skip(2), folder => Assert.True(Directory.Exists(folder), folder));
-    }
-
-    [Fact]
     public void Saved_although_the_replace_reported_an_error_is_a_save_with_a_note()
     {
         // Win32's ReplaceFile fails half way with the map gone (1176): the checked new archive is put in its place.
@@ -136,7 +99,6 @@ public sealed class ArchiveSaveTests
 
         Assert.Equal([Units], report.Written);
         Assert.Contains("was saved", report.Note);
-        Assert.True(Directory.Exists(report.Backup));
         Assert.False(map.Dirty());
         Assert.Equal("one", TextMap.Open(files, Units).Text(Units).Text);
 
@@ -168,42 +130,36 @@ public sealed class ArchiveSaveTests
 
         Assert.True(map.Dirty());
         Assert.Equal(bytes, File.ReadAllBytes(files.Map));
-
-        // The backup of a save that left the map as it was is not kept (it would push out the older ones).
-        Assert.Empty(Directory.GetDirectories(files.Map + ".backup"));
+        Assert.Equal(["Sample.w3x"], Directory.GetFileSystemEntries(files.Folder).Select(Path.GetFileName));
 
         // Once it is closed there, the save goes through.
         Assert.Equal([Units], map.Save().Written);
         Assert.False(map.Dirty());
-        Assert.Single(Directory.GetDirectories(files.Map + ".backup"));
         Assert.Equal("one", TextMap.Open(files, Units).Text(Units).Text);
     }
 
     [Fact]
-    public void A_failed_save_keeps_its_backup_unless_the_map_is_known_to_be_as_it_was()
+    public void A_save_after_a_failed_one_goes_through_only_when_the_map_is_as_it_was()
     {
-        // The save fails, and then the map cannot be read: whether it is as it was is not known, so the backup stays.
+        // The save fails, and then the map cannot be read: whether it is as it was is not known.
         using var files = TempMap.OfArchive();
         var store = new FailingStore(MapArchive.Open(files.Map));
         var map = TextMap.Open(store, Units);
         map.Text(Units).Set("one");
         store.FailWrite = () => store.FailStamp = true;
         Assert.Equal(MapError.MapFile, TextMap.Refused(() => map.Save()));
-        Assert.Single(Directory.GetDirectories(files.Map + ".backup"));
         Assert.True(map.Dirty());
 
         // Readable again and as it was: the next save goes through.
         store.FailStamp = false;
         store.FailWrite = null;
         Assert.Equal([Units], map.Save().Written);
-        Assert.Equal(2, Directory.GetDirectories(files.Map + ".backup").Length);
 
-        // The save fails and the map on disk is not as it was (another program wrote it meanwhile): the backup stays, and
-        // the next save is refused as changed on disk.
+        // The save fails and the map on disk is not as it was (another program wrote it meanwhile): the next save is refused as
+        // changed on disk.
         map.Text(Units).Set("two");
         store.FailWrite = () => SavedElsewhere(files, Units);
         Assert.Equal(MapError.MapFile, TextMap.Refused(() => map.Save()));
-        Assert.Equal(3, Directory.GetDirectories(files.Map + ".backup").Length);
         store.FailWrite = null;
         Assert.Equal(MapError.ChangedOnDisk, TextMap.Refused(() => map.Save()));
     }

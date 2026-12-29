@@ -679,7 +679,7 @@ public sealed class ImportsPartTests : IDisposable
     }
 
     [Fact]
-    public void The_backup_has_what_was_taken_away_and_a_copy_does_not()
+    public void A_file_taken_away_is_on_the_disk_until_the_save_and_not_in_a_copy()
     {
         var (map, imports) = Open();
         Put(map, imports, Shield, [2]);
@@ -689,8 +689,8 @@ public sealed class ImportsPartTests : IDisposable
         var copy = Assert.Single(map.Copy().Files, file => file.Name == Shield);
         Assert.Null(copy.Bytes);
         Assert.Equal([2], OnDisk(Shield));
-        var report = map.Save();
-        Assert.Equal([2], File.ReadAllBytes(Path.Combine(report.Backup, Shield)));
+        map.Save();
+        Assert.Null(OnDisk(Shield));
     }
 
     [Fact]

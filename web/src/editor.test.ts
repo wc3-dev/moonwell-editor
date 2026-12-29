@@ -138,7 +138,7 @@ describe("the editor", () => {
     await waitFor(() => expect(life().value).toBe("500"));
 
     await ctrl("s");
-    await waitFor(() => expect(status()).toMatch(/^Saved 1 file · backup in Sample.backup\\/));
+    await waitFor(() => expect(status()).toBe("Saved 1 file"));
     expect(screen.getByTitle("No unsaved changes")).toBeTruthy();
   });
 

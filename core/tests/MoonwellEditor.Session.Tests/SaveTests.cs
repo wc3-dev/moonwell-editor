@@ -32,24 +32,8 @@ public sealed class SaveTests
         Assert.Equal(Old, File.GetLastWriteTimeUtc(files.File("b")));
         Assert.Equal(Old, File.GetLastWriteTimeUtc(files.File("c")));
 
-        // The backup sits beside the map and holds the replaced file as it was.
-        Assert.Equal(files.Folder + ".backup", Path.GetDirectoryName(report.Backup));
-        var backedUp = Assert.Single(Directory.GetFiles(report.Backup));
-        Assert.Equal(("a", "old"), (Path.GetFileName(backedUp), File.ReadAllText(backedUp)));
-    }
-
-    [Fact]
-    public void A_save_of_new_files_only_has_nothing_to_back_up()
-    {
-        using var files = TextMap.Folder();
-        var map = TextMap.Open(files, "a");
-        map.Text("a").Set("made");
-
-        var report = map.Save();
-
-        Assert.Equal(["a"], report.Written);
-        Assert.Equal("", report.Backup);
-        Assert.False(Directory.Exists(files.Folder + ".backup"));
+        // Nothing is left beside the map.
+        Assert.Equal([files.Folder], Directory.GetFileSystemEntries(files.Root));
     }
 
     [Fact]
@@ -78,54 +62,6 @@ public sealed class SaveTests
     }
 
     [Fact]
-    public void Backup_keeps_ten()
-    {
-        using var files = TextMap.Folder("a");
-        var backups = files.Folder + ".backup";
-        var oldest = Path.Combine(backups, "2000-01-01 00-00-00");
-        var notes = Path.Combine(backups, "notes");
-        Directory.CreateDirectory(oldest);
-        Directory.CreateDirectory(notes);
-        var map = TextMap.Open(files, "a");
-
-        // Twelve saves, many in the same second.
-        var made = new List<string>();
-        for (var i = 0; i < 12; i++)
-        {
-            map.Text("a").Set($"save {i}");
-            made.Add(map.Save().Backup);
-        }
-
-        Assert.Equal(12, made.Distinct().Count());
-        Assert.Equal(11, Directory.GetDirectories(backups).Length);   // the newest ten, and notes
-        Assert.True(Directory.Exists(notes));
-        Assert.False(Directory.Exists(oldest));
-        Assert.False(Directory.Exists(made[0]));
-        Assert.False(Directory.Exists(made[1]));
-        Assert.All(made.Skip(2), folder => Assert.True(Directory.Exists(folder), folder));
-        Assert.Equal("save 10", File.ReadAllText(Path.Combine(made[^1], "a")));
-    }
-
-    [Fact]
-    public void Backup_just_made_is_kept_when_later_ones_exist()
-    {
-        // Ten backups named later than now (the clock was set back since): the save's own backup still stays.
-        using var files = TextMap.Folder("a");
-        var backups = files.Folder + ".backup";
-        var later = Enumerable.Range(1, 10).Select(i => Path.Combine(backups, $"2999-01-{i:00} 00-00-00")).ToList();
-        later.ForEach(folder => Directory.CreateDirectory(folder));
-        var map = TextMap.Open(files, "a");
-
-        map.Text("a").Set("new");
-        var report = map.Save();
-
-        Assert.Equal("old", File.ReadAllText(Path.Combine(report.Backup, "a")));
-        Assert.Equal(10, Directory.GetDirectories(backups).Length);   // the new one and the newest nine
-        Assert.False(Directory.Exists(later[0]));
-        Assert.All(later.Skip(1), folder => Assert.True(Directory.Exists(folder), folder));
-    }
-
-    [Fact]
     public void Save_refuses_when_a_file_a_part_read_changed_on_disk()
     {
         using var files = TextMap.Folder("a", "b");
@@ -137,7 +73,6 @@ public sealed class SaveTests
         Assert.Equal(MapError.ChangedOnDisk, TextMap.Refused(() => map.Save()));
         Assert.Equal("old", File.ReadAllText(files.File("a")));
         Assert.Equal("another tool's", File.ReadAllText(files.File("b")));
-        Assert.False(Directory.Exists(files.Folder + ".backup"));
         Assert.True(map.Dirty());
 
         // One it made where the map had none, and one it deleted, count too.
@@ -297,7 +232,7 @@ public sealed class SaveTests
             var refused = Assert.Throws<RefusedException>(() => map.Save());
             Assert.Equal(MapError.MapFile, refused.Code);
             Assert.Contains("b could not be written: ", refused.Message);
-            Assert.Contains($"could not be put back: a. What they were before is in {files.Folder}.backup", refused.Message);
+            Assert.Contains("could not be put back: a. Save again once", refused.Message);
         });
 
         Assert.Equal(1, told);
@@ -333,20 +268,6 @@ public sealed class SaveTests
         Assert.Equal(["a"], map.Save().Written);
     }
 
-    [Fact]
-    public void Nothing_is_written_when_no_backup_can_be_made()
-    {
-        using var files = TextMap.Folder("a");
-        File.WriteAllText(files.Folder + ".backup", "a file where the backups go");
-        var map = TextMap.Open(files, "a");
-        map.Text("a").Set("new");
-
-        Assert.Equal(MapError.MapFile, TextMap.Refused(() => map.Save()));
-
-        Assert.Equal("old", File.ReadAllText(files.File("a")));
-        Assert.True(map.Dirty());
-    }
-
     // As an AI's: it is saved then, and the page shows how much is not.
     [Theory]
     [InlineData(true)]
@@ -356,7 +277,7 @@ public sealed class SaveTests
         using var files = TextMap.Folder("a");
         var outside = Path.Combine(files.Root, "outside.txt");
         File.WriteAllText(outside, "old");
-        File.WriteAllText(files.Folder + ".backup", "a file where the backups go");
+        using var held = HalfSave.Hold(files.File("a"));
         var map = new OpenMap(MapStore.Open(files.Map), map => [new TextPart(map, "a", save => save.PutOutside(outside, "new"u8.ToArray())), map.Strings]);
         map.Outside.Read(outside);
         map.Text("a").Set("new");

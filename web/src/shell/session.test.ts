@@ -69,7 +69,7 @@ describe("edits that wait for others", () => {
 
   it("are made before an undo, a redo, a save, or reading the map again or another one", async () => {
     await session.open("A");
-    const saved = { written: [], backup: "", note: "" };
+    const saved = { written: [], note: "" };
     Object.assign(answers, {
       "map.undo": () => answered(true),
       "map.redo": () => answered(true),
@@ -143,7 +143,7 @@ describe("opening a map", () => {
     expect(core.names.filter((name) => /save|reload/i.test(name))).toEqual([]);
     expect(asked("map.open")).toHaveLength(2);
     // And no map is opened while one is saved.
-    answers["map.save"] = () => answered({ written: [], removed: [], backup: "", note: "" });
+    answers["map.save"] = () => answered({ written: [], removed: [], note: "" });
     const save = session.save();
     expect(session.busy).toBe(true);
     await session.open("D");
@@ -163,7 +163,7 @@ describe("opening a map", () => {
   it("sends what was typed meanwhile before the core is asked once more", async () => {
     await editA();
     answers["map.save"] = () =>
-      answered({ written: ["a"], removed: [], backup: "", note: "" }, changed(stateOf(7)));
+      answered({ written: ["a"], removed: [], note: "" }, changed(stateOf(7)));
     answers["map.undo"] = () => answered(true);
     const open = session.open("B");
     const { answer } = await question("unsaved");
@@ -193,7 +193,7 @@ describe("opening a map", () => {
   it("opens the one that was picked when a save began before the dialog was there", async () => {
     await session.open("A");
     answers["map.ask"] = () => answered("B");
-    answers["map.save"] = () => answered({ written: [], removed: [], backup: "", note: "" });
+    answers["map.save"] = () => answered({ written: [], removed: [], note: "" });
     await Promise.all([session.ask(true), session.save()]);
     expect(session.map?.info.path).toBe("B");
   });
@@ -275,10 +275,7 @@ describe("edits that are not saved", () => {
 
   it("are saved and the map stays when that has something new to warn of, until it is left again", async () => {
     answers["map.save"] = () =>
-      answered(
-        { written: ["a"], removed: [], backup: "", note: "Mind this." },
-        changed(stateOf(7)),
-      );
+      answered({ written: ["a"], removed: [], note: "Mind this." }, changed(stateOf(7)));
     const open = session.open("B");
     (await question("unsaved")).answer("save");
     await open;
@@ -290,10 +287,7 @@ describe("edits that are not saved", () => {
 
   it("are saved first when the user says so", async () => {
     answers["map.save"] = () =>
-      answered(
-        { written: ["war3map.w3u"], removed: [], backup: "", note: "" },
-        changed(stateOf(7)),
-      );
+      answered({ written: ["war3map.w3u"], removed: [], note: "" }, changed(stateOf(7)));
     const open = session.open("B");
     (await question("unsaved")).answer("save");
     await open;
@@ -310,7 +304,7 @@ describe("edits that are not saved", () => {
         done = resolve;
       }),
     );
-    answers["map.save"] = () => answered({ written: [], removed: [], backup: "", note: "" });
+    answers["map.save"] = () => answered({ written: [], removed: [], note: "" });
     const saved = session.save();
     await vi.waitFor(() => expect(beforeSave).toHaveBeenCalledOnce());
     expect([session.saving, asked("map.save")]).toEqual([true, []]);
@@ -408,7 +402,7 @@ describe("another game's data", () => {
     beforeEach(async () => {
       await editA();
       answers["map.save"] = () =>
-        answered({ written: ["a"], removed: [], backup: "", note: "" }, changed(stateOf(8)));
+        answered({ written: ["a"], removed: [], note: "" }, changed(stateOf(8)));
       answers["map.reload"] = ({ discard }: { discard: boolean }) =>
         discard || !session.map?.state.dirty
           ? answered(mapAt("A"), changed(stateOf(9)))
@@ -481,8 +475,7 @@ describe("closing the window", () => {
 
   it("does not happen while the save has something new to warn of, which nobody could read then", async () => {
     isDirty(true);
-    answers["map.save"] = () =>
-      answered({ written: ["a"], removed: [], backup: "", note: "Mind this." });
+    answers["map.save"] = () => answered({ written: ["a"], removed: [], note: "Mind this." });
     const closes = async () => {
       const closing = session.mayClose();
       (await question("unsaved")).answer("save");
@@ -531,7 +524,7 @@ describe("closing the window", () => {
     const saves = (note = "") => {
       answers["map.save"] = () => {
         isDirty(false);
-        return answered({ written: ["a"], removed: [], backup: "", note });
+        return answered({ written: ["a"], removed: [], note });
       };
     };
 
@@ -546,7 +539,7 @@ describe("closing the window", () => {
 
     it("asks about an edit that came after it", async () => {
       answers["map.save"] = () =>
-        answered({ written: ["a"], removed: [], backup: "", note: "" }, changed(stateOf(9, true)));
+        answered({ written: ["a"], removed: [], note: "" }, changed(stateOf(9, true)));
       const closes = session.mayClose();
       drawn();
       (await question("unsaved")).answer("discard");
@@ -584,12 +577,11 @@ describe("closing the window", () => {
 describe("a save", () => {
   beforeEach(() => session.open("A"));
 
-  it("says what it wrote and where the backup is", async () => {
+  it("says what it wrote", async () => {
     answers["map.save"] = () =>
       answered({
         written: ["war3map.w3u", "war3map.wts"],
         removed: [],
-        backup: "C:\\Maps\\A.backup\\2026-12-23 12-00-00",
         note: "",
       });
 
@@ -597,15 +589,15 @@ describe("a save", () => {
 
     expect(said).toEqual([
       {
-        text: "Saved 2 files · backup in A.backup\\2026-12-23 12-00-00",
-        more: "war3map.w3u\nwar3map.wts\nBackup: C:\\Maps\\A.backup\\2026-12-23 12-00-00",
+        text: "Saved 2 files",
+        more: "war3map.w3u\nwar3map.wts",
       },
     ]);
   });
 
   it("keeps what the core warns of until another writes something and has less to warn of", async () => {
     const saves = async (written: string[], note: string) => {
-      answers["map.save"] = () => answered({ written, removed: [], backup: "", note });
+      answers["map.save"] = () => answered({ written, removed: [], note });
       await session.save();
       return session.warnings;
     };
@@ -622,15 +614,14 @@ describe("a save", () => {
   });
 
   it("has nothing more to warn of once another map is open", async () => {
-    answers["map.save"] = () =>
-      answered({ written: ["a"], removed: [], backup: "", note: "Mind this." });
+    answers["map.save"] = () => answered({ written: ["a"], removed: [], note: "Mind this." });
     await session.save();
     await session.open("B");
     expect(session.warnings).toEqual([]);
   });
 
   it("does not start while another runs", async () => {
-    answers["map.save"] = () => answered({ written: [], removed: [], backup: "", note: "" });
+    answers["map.save"] = () => answered({ written: [], removed: [], note: "" });
     const first = session.save();
     expect(await session.save()).toBe(false);
     expect(await first).toBe(true);
@@ -640,7 +631,7 @@ describe("a save", () => {
   it("runs once more when that was asked for while it ran and something was edited since", async () => {
     let dirty = true;
     answers["map.current"] = () => answered({ map: mapAt("A"), state: stateOf(3, dirty) });
-    answers["map.save"] = () => answered({ written: ["a"], removed: [], backup: "", note: "" });
+    answers["map.save"] = () => answered({ written: ["a"], removed: [], note: "" });
     answers["map.undo"] = () => answered(true);
     const first = session.save();
     const box = vi.fn(() => void part("map").undo());
@@ -660,7 +651,7 @@ describe("a save", () => {
 
   it("says what it took out of the map, also when it wrote nothing", async () => {
     const saves = async (written: string[], removed: string[]) => {
-      answers["map.save"] = () => answered({ written, removed, backup: "", note: "" });
+      answers["map.save"] = () => answered({ written, removed, note: "" });
       await session.save();
       return said.at(-1);
     };
@@ -675,16 +666,15 @@ describe("a save", () => {
   });
 
   it("that only took a file out has no warning of an earlier one any more", async () => {
-    answers["map.save"] = () =>
-      answered({ written: ["a"], removed: [], backup: "", note: "Mind this." });
+    answers["map.save"] = () => answered({ written: ["a"], removed: [], note: "Mind this." });
     await session.save();
-    answers["map.save"] = () => answered({ written: [], removed: ["b"], backup: "", note: "" });
+    answers["map.save"] = () => answered({ written: [], removed: ["b"], note: "" });
     await session.save();
     expect(session.warnings).toEqual([]);
   });
 
   it("comes after what is still in a box", async () => {
-    answers["map.save"] = () => answered({ written: [], removed: [], backup: "", note: "" });
+    answers["map.save"] = () => answered({ written: [], removed: [], note: "" });
     answers["map.undo"] = () => answered(true);
     const stop = typing(() => void part("map").undo());
     await session.save();

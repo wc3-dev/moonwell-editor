@@ -62,7 +62,6 @@ public sealed class EditorCoreTests
 
         var report = await page.Ask("map.save");
         Assert.Equal("war3map.w3u", Assert.Single(report.GetProperty("written").EnumerateArray()).GetString());
-        Assert.StartsWith(files.Map + ".backup", Text(report, "backup"));
         Assert.False(page.Core.Dirty);
 
         // A page loaded again shows the open map with where it stands.

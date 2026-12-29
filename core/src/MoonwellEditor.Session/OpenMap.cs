@@ -212,8 +212,8 @@ public sealed class OpenMap
     public bool Redo() => Walked(_history.Redo());
 
     /// <summary>
-    /// Saves the edits: writes each file the parts put that differs from the map's, after a backup, and takes away only the
-    /// imported ones that the user took out. Afterwards nothing is unsaved, and undo still works.
+    /// Saves the edits: writes each file the parts put that differs from the map's, and takes away only the imported ones that
+    /// the user took out. Afterwards nothing is unsaved, and undo still works.
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk; nothing was written.

@@ -146,4 +146,4 @@ use:
 $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9333"; $env:WEBVIEW2_USER_DATA_FOLDER = "$env:TEMP\moonwell-try"; $env:MOONWELL_EDITOR_HOME = "$env:TEMP\moonwell-try\.moonwell"
 ```
 
-A save writes a backup beside the map first. Still, try things out on a copy.
+A save keeps nothing of what the map was before, so try things out on a copy.

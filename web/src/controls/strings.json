@@ -719,8 +719,6 @@
   "newObject.paste": "Paste {name}",
   "newObject.pasteIt": "Paste",
   "newObject.taken": "{id} is taken by {name}.",
-  "notice.backup": "Backup: {backup}",
-  "notice.backupIn": "backup in {folder}",
   "notice.copiedName": "Copied the name: {name}",
   "notice.gameFailed": "{folder} did not load, so the game data stays as it was: {error}",
   "notice.notCopied": "The clipboard could not be written to.",
