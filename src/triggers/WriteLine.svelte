@@ -5,11 +5,12 @@
  * game's functions are there by their category.
  */
 import { tick, untrack } from "svelte";
-import type { Meaning } from "../bridge/index.ts";
+import type { FunctionKind, Meaning } from "../bridge/index.ts";
 import { errorText } from "../bridge/index.ts";
 import { Popover, t } from "../controls/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import { isOf, listKinds, type Taken, type Way } from "./functionActions.ts";
+import { giveWay } from "./giveWay.ts";
 import type { Writing } from "./here.svelte.ts";
 import { addsName } from "./menus.ts";
 import WritePanel from "./WritePanel.svelte";
@@ -39,17 +40,20 @@ const panelHeight = 400;
 
 let box: HTMLInputElement | undefined = $state();
 let meanings = $state.raw<Meaning[]>([]);
-/** Whether those are of the text that is typed now. */
-let reading: Promise<void> = Promise.resolve();
+/** What the text that is typed now means: none when the core cannot say. */
+let reading: Promise<Meaning[]> = Promise.resolve([]);
+/** Whether those are the ones that show. */
+let isRead = true;
 let refused = $state("");
-/** The category whose functions show; "" for those that are used most. */
-let category = $state("");
-/** The place of the one that is lit. */
-let at = $state(0);
+/** Whether one was taken, until the core has answered. */
 let busy = false;
 
-const isTyping = $derived(writing.text.trim() !== "");
-
+/** The function that another one is to take the place of. The lists start on it, so that Enter changes nothing. */
+const changed = untrack(() => (replaces ? functions.changedBy(writing) : null));
+const isChanged = (each: { kind: FunctionKind; name: string } | undefined): boolean =>
+  each !== undefined && each.kind === changed?.kind && each.name === changed.name;
+/** The category whose functions show; "" for those that are used most. */
+let category = $state(untrack(() => catalog?.functions.find(isChanged)?.category ?? ""));
 /** The functions to pick from while nothing is typed. */
 const offered = $derived.by(() => {
   const all = (catalog?.functions ?? []).filter((each) => isOf(each, kind));
@@ -66,6 +70,12 @@ const offered = $derived.by(() => {
         (one.often ?? 0) - (other.often ?? 0),
     );
 });
+/** The place of the one that is lit. */
+let at = $state(0);
+/** Whether the user has gone to one in the lists. */
+let hasGone = false;
+
+const isTyping = $derived(writing.text.trim() !== "");
 const count = $derived(isTyping ? meanings.length : offered.length);
 const lit = $derived(Math.min(at, Math.max(count - 1, 0)));
 
@@ -75,17 +85,23 @@ $effect(() => {
   refused = "";
   if (text.trim() === "") {
     meanings = [];
+    if (!hasGone) at = untrack(() => Math.max(offered.findIndex(isChanged), 0));
     return;
   }
   let isLast = true;
+  isRead = false;
   reading = untrack(() => functions.meanings(writing)).then(
     (found) => {
-      if (!isLast) return;
-      meanings = found;
-      at = 0;
+      if (isLast) {
+        meanings = found;
+        at = 0;
+        isRead = true;
+      }
+      return found;
     },
     (error: unknown) => {
       if (isLast) refused = errorText(error);
+      return [];
     },
   );
   return () => {
@@ -93,14 +109,29 @@ $effect(() => {
   };
 });
 
-async function take(index: number, way: Way): Promise<void> {
+/** The one in the list at a place. */
+const listed = (index: number): Taken | undefined => (isTyping ? meanings[index] : bareOf(index));
+
+/** Takes the one that is lit. What is typed last may not have been read yet: then it is the best that this can mean. */
+function takeLit(way: Way): void {
+  const picked = !isTyping || isRead ? listed(lit) : reading.then(([best]) => best);
+  const isSame = replaces && !isTyping && (!hasGone || isChanged(offered[lit]));
+  if (isSame && way === "enter") functions.stopWriting();
+  else void take(picked, way);
+}
+
+async function take(
+  picked: Taken | undefined | Promise<Taken | undefined>,
+  way: Way,
+): Promise<void> {
   if (busy) return;
   busy = true;
-  // What is typed last may not have been read yet.
-  await reading;
-  const taken = isTyping ? meanings[index] : bareOf(index);
+  const putBack = box && giveWay(box);
+  const taken = await picked;
   if (taken) refused = (await functions.take(writing, taken, way)) ?? "";
   busy = false;
+  writing.next = null;
+  void putBack?.();
 }
 
 function bareOf(index: number): Taken | undefined {
@@ -108,20 +139,30 @@ function bareOf(index: number): Taken | undefined {
   return entry && { kind: entry.kind, name: entry.name, values: [], test: null, changes: false };
 }
 
+function go(index: number): void {
+  at = index;
+  hasGone = true;
+}
+
 function onkeydown(event: KeyboardEvent): void {
   if (event.isComposing) return;
   const { key } = event;
   if (key === "Escape") functions.stopWriting();
-  else if (key === "Enter") void take(lit, "enter");
-  else if (key === "Tab" && !event.shiftKey) void take(lit, "tab");
-  else if (key === "ArrowDown") at = Math.min(lit + 1, count - 1);
-  else if (key === "ArrowUp") at = Math.max(lit - 1, 0);
+  else if (key === "Enter") takeLit("enter");
+  else if (key === "Tab" && !event.shiftKey) takeLit("tab");
+  else if (key === "ArrowDown") go(Math.min(lit + 1, count - 1));
+  else if (key === "ArrowUp") go(Math.max(lit - 1, 0));
   else {
     if (!event.ctrlKey && !event.metaKey) event.stopPropagation();
     return;
   }
   event.preventDefault();
   event.stopPropagation();
+}
+
+function type(text: string): void {
+  if (busy) writing.next = text;
+  else writing.text = text;
 }
 
 function begin(input: HTMLInputElement): void {
@@ -152,7 +193,7 @@ $effect(() => {
   spellcheck="false"
   autocomplete="off"
   data-write-line
-  bind:value={writing.text}
+  bind:value={() => writing.next ?? writing.text, type}
   {onkeydown}
   {@attach begin}
 />
@@ -161,6 +202,7 @@ $effect(() => {
     label={name}
     anchor={box}
     large
+    waits
     has={(target) => target.closest("[data-map-beside]") !== null}
     onclose={() => !busy && functions.stopWriting()}
   >
@@ -172,9 +214,9 @@ $effect(() => {
       meanings={isTyping ? meanings : null}
       {offered}
       bind:category
-      bind:at={() => lit, (index) => (at = index)}
+      bind:at={() => lit, go}
       {refused}
-      ontake={(index) => void take(index, "click")}
+      ontake={(index) => void take(listed(index), "click")}
     />
   </Popover>
 {/if}

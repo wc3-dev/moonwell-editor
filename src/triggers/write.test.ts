@@ -18,9 +18,11 @@ import {
   onStage,
   parameterOf,
   pickFromMenu,
+  press,
   rowOf,
   showPanels,
   showStart,
+  typeOn,
 } from "./testing.ts";
 
 showPanels();
@@ -262,6 +264,31 @@ describe("a line that is written", () => {
     await waitFor(() => expect(box()?.getAttribute("aria-label")).toBe("Unit"));
   });
 
+  it("starts on the one that is changed, so that Enter changes nothing", async () => {
+    const nothing = functionOf("0", "Nothing", { name: "DoNothing", category: "TC_NOTHING" });
+    const { map } = await showLines([nothing, functionOf("1", "Lost", { name: "Unknown" })]);
+    const change = async (name: string) => {
+      await fireEvent.dblClick(
+        screen.getByRole("group", { name }).querySelector("[data-line]") as Element,
+      );
+      await waitFor(() => expect(box()?.ariaLabel).toBe("Change function"));
+    };
+    const lit = () => screen.getByRole("option", { selected: true }).textContent?.trim();
+    await change("Nothing");
+    expect(lit()).toBe("DoNothing");
+    await key("Enter");
+    await waitFor(() => expect(box()).toBeNull());
+    // Nor does it for one that the game's data does not have.
+    await change("Lost");
+    await key("Enter");
+    await waitFor(() => expect(box()).toBeNull());
+    expect(map.asked("changeFunction")).toEqual([]);
+    await change("Lost");
+    await key("ArrowDown");
+    await key("Enter");
+    await waitFor(() => expect(map.asked("changeFunction")).toMatchObject([{ name: "KillUnit" }]));
+  });
+
   it("says why the core refused it, and stays", async () => {
     const no = () => refused("badPlace", "Not there.");
     await showLines([], [meaningOf("AddGold")], { addFunction: no });
@@ -270,6 +297,89 @@ describe("a line that is written", () => {
     await key("Enter");
     await screen.findByText("Not there.");
     expect(box()?.value).toBe("gold");
+    // Typed on, it is mended.
+    await typeOn(box() as HTMLInputElement, "s");
+    expect(box()?.value).toBe("golds");
+  });
+
+  it("stays until a press on a value over it is over, so that this gets its click", async () => {
+    const held = parameterOf("0/p0", { name: "Number", text: "2" });
+    await showLines([functionOf("0", "One", { parameters: [held] })]);
+    await add();
+    await aMoment();
+    const value = screen.getByRole("button", { name: "2" });
+    await fireEvent.pointerDown(value, { clientX: 700, clientY: 500 });
+    await aMoment();
+    expect(box()?.ariaLabel).toBe("New Action");
+    await fireEvent.pointerUp(value);
+    await fireEvent.click(value);
+    await aMoment();
+    expect(box()?.ariaLabel).toBe("Number");
+  });
+
+  it("is what its words mean when Enter is pressed, whatever showed before or is typed since", async () => {
+    const means: Record<string, Meaning[]> = {
+      "5": [meaningOf("Wait")],
+      kill: [meaningOf("One"), meaningOf("Two"), meaningOf("Three")],
+      "kill hero": [meaningOf("Best"), meaningOf("Second"), meaningOf("Third")],
+    };
+    const page = await showLines([], [], {
+      meanings: ({ line }: { line: string }) => answered(means[line] ?? [meaningOf("AddGold")]),
+      addFunction: () => {
+        page.becomes(functionOf("0", "Added"));
+        return answered("0");
+      },
+    });
+    const added = () => page.map.asked("addFunction").at(-1);
+    await add();
+    await type("5");
+    await option("Wait");
+    await type("50 gold");
+    await key("Enter");
+    await typeOn(box() as HTMLInputElement, "k");
+    await waitFor(() => expect(added()).toMatchObject({ name: "AddGold" }));
+    await waitFor(() => expect(screen.getByRole("group", { name: "Added" })).toBeDefined());
+    // That is the next line's.
+    await waitFor(() => expect(box()?.value).toBe("k"));
+    await aMoment();
+
+    await type("kill");
+    await option("One");
+    await key("ArrowDown");
+    await key("ArrowDown");
+    await type("kill hero");
+    await key("Enter");
+    await waitFor(() => expect(added()).toMatchObject({ name: "Best" }));
+  });
+
+  it("is the one that was clicked, though the words are read anew meanwhile", async () => {
+    const { map } = await showLines([], [], {
+      meanings: ({ line }: { line: string }) =>
+        answered(line === "kill" ? [meaningOf("One"), meaningOf("Two")] : [meaningOf("Best")]),
+    });
+    await add();
+    await type("kill");
+    const two = await option("Two");
+    await type("kill hero");
+    await fireEvent.click(two);
+    await waitFor(() => expect(map.asked("addFunction")).toMatchObject([{ name: "Two" }]));
+  });
+
+  it("has what is typed after it was taken go to the value that is asked for", async () => {
+    const page = await showLines([], [meaningOf("CreateUnits")], {
+      addFunction: () => {
+        const count = parameterOf("0/p0", { name: "Number", text: "1", kind: "none" });
+        page.becomes(functionOf("0", "Create", { parameters: [count] }));
+        return answered("0");
+      },
+      choices: () => answered(choicesOf({ value: true })),
+    });
+    await add();
+    await type("create");
+    await key("Tab");
+    await typeOn(box() as HTMLInputElement, "7");
+    await waitFor(() => expect(box()?.ariaLabel).toBe("Number"));
+    expect(box()?.value).toBe("7");
   });
 
   const lines = () => screen.getByRole("group", { name: "Lines" });
@@ -280,8 +390,7 @@ describe("a line that is written", () => {
       await add();
       await aMoment();
       const other = screen.getByRole("textbox", { name });
-      await fireEvent.pointerDown(other, { clientX: 700, clientY: 500 });
-      other.focus();
+      await press(other);
       await waitFor(() => expect(box()).toBeNull());
       await aMoment();
       expect(document.activeElement).toBe(other);

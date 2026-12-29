@@ -184,7 +184,7 @@ export const offerOfObject = ({ entry }: Listed): Offer => ({
 
 /** A text that is empty on purpose: one that holds nothing yet keeps the triggers out of the script. */
 const emptyText: Offer = {
-  key: "typed",
+  key: "empty text",
   group: "typed",
   text: t("triggers.value.emptyText"),
   value: typedValue(""),
@@ -208,9 +208,15 @@ export function offersOf(
 ): Offers {
   const known = knownOf(choices);
   const wanted = wordsOf(text);
-  if (text.trim() === "") return browsed(held, choices, known, touched);
+  const value = text === "" ? null : typedIn(choices, text, held.typed);
+  if (text.trim() === "") {
+    const all = browsed(held, choices, known, touched);
+    // A space between two texts, say. Quoted, or nobody would see it.
+    const spaces = { key: "typed", group: "typed", text: `“${text}”` } as const;
+    if (value !== null) all.offers.unshift({ ...spaces, value: typedValue(value) });
+    return all;
+  }
 
-  const value = typedIn(choices, text, held.typed);
   const typed: Offer[] =
     value === null ? [] : [{ key: "typed", group: "typed", text: value, value: typedValue(value) }];
   const found = known

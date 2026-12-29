@@ -236,6 +236,12 @@ export class TriggerEditor {
     return this.#choices.get({ trigger, path });
   }
 
+  /** The same once it is there; null when the core cannot say. */
+  async choicesFor(trigger: number, path: string): Promise<ParameterChoices | null> {
+    await this.#choices.caughtUp({ trigger, path });
+    return this.choicesOf(trigger, path);
+  }
+
   /** Why the core cannot say what it can be set to; "" when it can. */
   choicesProblem(trigger: number, path: string): string {
     return this.#choices.problem({ trigger, path });

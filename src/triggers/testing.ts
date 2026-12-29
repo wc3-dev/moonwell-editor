@@ -232,6 +232,23 @@ export function holdBack({ core }: FakeTriggers): () => Promise<void> {
 /** A moment, for what is not to happen. */
 export const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20));
 
+/** An ordinary press beside everything, or on something. A panel, which has no size here, counts one at 0, 0 as its own. */
+export async function press(on: Element = document.body): Promise<void> {
+  await fireEvent.pointerDown(on, { clientX: 700, clientY: 500 });
+  if (on instanceof HTMLElement) on.focus();
+  await aMoment();
+  await fireEvent.pointerUp(on);
+  // The browser clicks only what is still there.
+  if (on.isConnected) await fireEvent.click(on);
+}
+
+/** Types behind what stands in a box, or in place of what is selected in it, as the keys do. */
+export async function typeOn(box: HTMLInputElement, text: string): Promise<void> {
+  const { selectionStart: from, selectionEnd: to } = box;
+  box.setRangeText(text, from ?? box.value.length, to ?? box.value.length, "end");
+  await fireEvent.input(box);
+}
+
 /** An event of a drag at a height of an element that is `height` tall, as is the one it stands in. */
 export async function drag(
   element: Element,

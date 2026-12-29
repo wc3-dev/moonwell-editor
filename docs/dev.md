@@ -535,6 +535,10 @@ written and its names looked up, and what a parameter can be set to, so the page
 - **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. The core reads what is typed and
   says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it. The next line or value
   opens only when this one is still the one that is written once the core has answered.
+- **What is typed after a value or a line was taken** is for the box that opens next, as the core can take a moment: the box selects its
+  text, so that the keys replace it, and hands on what they made (`Writing.next`, `Here.ahead`).
+- **A press beside the open box closes it only once it is over** (`Popover.waits`). The lines move as the box goes, and the browser clicks
+  nothing that has moved away from under the mouse.
 - **`setVariable` has all of a variable in it,** its name too. So each change of one goes through `ChosenVariable.set`, a new name typed
   in the tree or the heading as well: it knows what is on its way.
 - **The core says what is ready for a value** (`ParameterChoices.ready`): what the events tell, what the actions before made, and what
@@ -657,7 +661,8 @@ refused value in it, as when another object is picked: the status bar says the r
 for a value of a trigger, a variable or an AI's condition.
 
 Until the page has what was sent, the control shows an older value. So what is set next goes by the last one sent (`Underway`): to set
-the old value again is a change, and `*2` starts from the new one. `onset` and `onpick` give the promise of their edit for that.
+the old value again is a change, and `*2` starts from the new one. `onset`, `onpick` and `onchange` give the promise of their edit for
+that.
 
 A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
 the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.

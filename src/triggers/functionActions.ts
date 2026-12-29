@@ -6,6 +6,7 @@ import {
   type GivenValue,
   type Meaning,
   type MeaningsArgs,
+  type ParameterChoices,
   part,
 } from "../bridge/index.ts";
 import { sendTyped } from "../controls/index.ts";
@@ -48,8 +49,13 @@ export class FunctionActions {
   // Lines. One is written at a time, in the trigger itself.
 
   /** Has the user write a new function, in a list of the trigger's own or in a block of one. */
-  askNew(trigger: number, kind: FunctionKind, { parent, branch = 0 }: FunctionPlace = {}): void {
-    this.#write(trigger, kind, { parent: this.#idAt(trigger, parent), branch });
+  askNew(
+    trigger: number,
+    kind: FunctionKind,
+    { parent, branch = 0 }: FunctionPlace = {},
+    text = "",
+  ): void {
+    this.#write(trigger, kind, { parent: this.#idAt(trigger, parent), branch }, text);
   }
 
   /** Has the user write an event, a condition or an action, which goes last in the trigger's list of its kind. */
@@ -115,6 +121,11 @@ export class FunctionActions {
     this.#rest();
   }
 
+  /** The function that a line is to put another in the place of, or fill; null for none. */
+  changedBy({ place: { trigger, on } }: Writing): FunctionView | null {
+    return this.#at(trigger, this.#pathOf(trigger, on) ?? "");
+  }
+
   /** What a line can mean. */
   meanings({ place, text, pointed }: Writing): Promise<Meaning[]> {
     const asks: MeaningsArgs = {
@@ -143,7 +154,9 @@ export class FunctionActions {
       at !== null && replaces
         ? messages.changeFunction({ trigger, path: at, name, values, test })
         : messages.addFunction({ trigger, kind, place, name, values, test });
-    return this.#took(writing, making, (path) => this.#goOn(trigger, path, taken, way));
+    return this.#took(writing, making, (path) =>
+      this.#goOn(trigger, path, taken, way, writing.next ?? ""),
+    );
   }
 
   /** Waits for what a line became, and goes on from there while it is still the one that is written. */
@@ -167,8 +180,9 @@ export class FunctionActions {
   /**
    * After a function was put in a trigger: it asks for the values that nothing was said of, when one of them is missing or the user
    * goes on with Tab. Else the next line is written, in the function's block when it has one.
+   * @param text What was typed meanwhile, for the box that opens.
    */
-  #goOn(trigger: number, path: string, { values, test }: Taken, way: Way): void {
+  #goOn(trigger: number, path: string, { values, test }: Taken, way: Way, text: string): void {
     const { here } = this.#editor;
     const function_ = this.#at(trigger, path);
     here.writing = null;
@@ -182,16 +196,16 @@ export class FunctionActions {
       (way !== "enter" || known.length === 0 || unknown.some(({ kind }) => kind === "none"));
     if (asks && !test) {
       const first = way === "enter" ? unknown.find(({ kind }) => kind === "none") : undefined;
-      this.#open(trigger, function_, (first ?? unknown[0])?.path ?? "");
+      this.#open(trigger, function_, (first ?? unknown[0])?.path ?? "", text);
       here.filling = { known, within: null };
-    } else this.#after(trigger, function_, way !== "click");
+    } else this.#after(trigger, function_, way !== "click", text);
   }
 
   /** After the last value of a function: into its first block that is empty, else a line under it, or nothing more. */
-  #after(trigger: number, function_: FunctionView, more: boolean): void {
+  #after(trigger: number, function_: FunctionView, more: boolean, text = ""): void {
     const block = function_.blocks.find(({ functions }) => functions.length === 0);
-    if (block) this.askNew(trigger, block.kind, blockPlace(function_, block));
-    else if (more) this.askUnder(trigger, function_);
+    if (block) this.askNew(trigger, block.kind, blockPlace(function_, block), text);
+    else if (more) this.askUnder(trigger, function_, text);
     else this.#rest();
   }
 
@@ -263,21 +277,19 @@ export class FunctionActions {
     this.#open(trigger, function_, parameter);
   }
 
-  #open(trigger: number, { id, path }: FunctionView, parameter: string): void {
-    this.#editor.here.parameter = {
-      trigger,
-      function: id,
-      path: parameter.slice(path.length + 1),
-    };
+  #open(trigger: number, { id, path }: FunctionView, parameter: string, text = ""): void {
+    const { here } = this.#editor;
+    here.parameter = { trigger, function: id, path: parameter.slice(path.length + 1) };
+    here.ahead = text;
   }
 
   /** Opens another parameter of the same line, such as the one around the one that is open. */
-  readonly openBeside = (parameter: string): void => {
+  readonly openBeside = (parameter: string, text = ""): void => {
     const { here } = this.#editor;
     const function_ = this.#holder;
     if (!function_ || !here.parameter) return;
     sendTyped();
-    this.#open(here.parameter.trigger, function_, parameter);
+    this.#open(here.parameter.trigger, function_, parameter, text);
   };
 
   /** The function whose line has the open parameter. */
@@ -306,6 +318,11 @@ export class FunctionActions {
     here.rests = true;
   }
 
+  /** What a parameter can be set to, once the core has said; null when it cannot. */
+  choices(trigger: number, path: string): Promise<ParameterChoices | null> {
+    return this.#editor.choicesFor(trigger, path);
+  }
+
   /**
    * Has a parameter hold something, whatever shows.
    * @param holder The id of the function that it is one of: another one can have taken that one's place since.
@@ -322,10 +339,15 @@ export class FunctionActions {
   /**
    * Has the open parameter hold something, or stay as it is for null. The values inside a function are asked for then, and while they
    * are filled in one after the other the next one opens. Gives why the core refused it, or null.
+   * @param since What was typed since, for the box that opens then.
    */
-  set(value: GivenValue | null, way: Way): Promise<string | null> {
-    return this.#setOpen(value, way, async ({ trigger, held, function: { id } }) =>
-      value ? this.send(trigger, held.path, id, value) : null,
+  set(value: GivenValue | null, way: Way, since = () => ""): Promise<string | null> {
+    return this.#setOpen(
+      value,
+      way,
+      async ({ trigger, held, function: { id } }) =>
+        value ? this.send(trigger, held.path, id, value) : null,
+      since,
     );
   }
 
@@ -340,6 +362,7 @@ export class FunctionActions {
     value: GivenValue | null,
     way: Way,
     send: (open: OpenInTrigger) => Promise<string | null>,
+    since = () => "",
   ): Promise<string | null> {
     const { here, parameter: open } = this.#editor;
     const function_ = this.#holder;
@@ -351,7 +374,7 @@ export class FunctionActions {
     const asked = here.parameter;
     const refused = await send(open);
     if (this.#editor.here.parameter === asked && this.#editor.parameter) {
-      if (refused === null) this.#setDone(value, way);
+      if (refused === null) this.#setDone(value, way, since());
       return refused;
     }
     // The user went on, and its box is gone.
@@ -359,34 +382,35 @@ export class FunctionActions {
     return null;
   }
 
-  #setDone(value: GivenValue | null, way: Way): void {
+  #setDone(value: GivenValue | null, way: Way, text: string): void {
     const { here, parameter: open } = this.#editor;
     if (!open || !here.parameter) return;
     const { held } = open;
-    const asksInside = value !== null && value.inside === null;
+    // What is typed is all there is to say, also where the core makes a function of it, as of the name of an order.
+    const asksInside = value !== null && value.kind !== "value" && value.inside === null;
     const inside = held.function ? parametersOf(held.function)[0] : held.index;
     if (way === "tab") here.filling = { known: here.filling?.known ?? [], within: null };
     if (asksInside && inside) {
       here.filling ??= { known: [], within: here.parameter.path };
-      this.openBeside(inside.path);
-    } else if (here.filling && way !== "away") this.step(1, way);
+      this.openBeside(inside.path, text);
+    } else if (here.filling && way !== "away") this.step(1, way, text);
     else this.closeParameter();
   }
 
   /** Goes to the value before or after the one that is open. After the last comes a new line. */
-  step(by: 1 | -1, way: Way = "tab"): void {
+  step(by: 1 | -1, way: Way = "tab", text = ""): void {
     const { here } = this.#editor;
     const function_ = this.#holder;
     const open = here.parameter;
     if (!function_ || !open) return;
     if (way === "tab") here.filling = { known: here.filling?.known ?? [], within: null };
     const next = this.#beside(function_, open.path, by);
-    if (next) this.openBeside(next);
+    if (next) this.openBeside(next, text);
     else if (by < 0) return;
     else if (here.filling?.within === null) {
       sendTyped();
       this.close();
-      this.#after(open.trigger, function_, way === "tab");
+      this.#after(open.trigger, function_, way === "tab", text);
     } else this.closeParameter();
   }
 
