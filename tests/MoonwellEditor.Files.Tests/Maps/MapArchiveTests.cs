@@ -342,7 +342,7 @@ public sealed class MapArchiveTests : IDisposable
         var refused = Assert.Throws<IOException>(() => MapCopy.Write(map, [], new MapPlace(folder, Folder: true)));
         MapCopy.Write(map, [], new MapPlace(Path.Combine(_folder, "Copy.w3x"), Folder: false));
 
-        Assert.Contains(" 1 ", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Files of the map that a folder cannot hold: 1.", refused.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(folder));
         Assert.Equal(War3NetReads(Sample, unlisted), War3NetReads(Path.Combine(_folder, "Copy.w3x"), unlisted));
         Assert.Equal(["Copy.w3x", "unlisted.w3x"], Directory.GetFileSystemEntries(_folder).Select(Path.GetFileName).Order());

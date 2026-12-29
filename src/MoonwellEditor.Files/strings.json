@@ -171,7 +171,7 @@
   "map.noFolder": "There is no folder at {path}.",
   "map.notArchive": "Not a map: {path} is a file, but not a .w3x or .w3m map archive.",
   "map.notInArchive": "Left out, as an archive cannot have files by such names: {names}",
-  "map.notInFolder": "The map has {count} files that a folder cannot hold, as their names are not known or not allowed there. Save it as an archive.",
+  "map.notInFolder": "Files of the map that a folder cannot hold: {count}. Their names are not known or not allowed there. Save the map as an archive.",
   "map.nothingAt": "There is no map folder or archive at {path}.",
   "map.setCount": "The record of {id} in {file} has a set count of {count}; only a set count of 1 can be edited.",
   "map.stringsReadOnly": "{problem} Edited text goes into the object files instead.",
