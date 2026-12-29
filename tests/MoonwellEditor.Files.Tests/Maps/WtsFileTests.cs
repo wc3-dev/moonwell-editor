@@ -125,4 +125,21 @@ public class WtsFileTests
     {
         Assert.Equal(expected, WtsFile.TriggerString(value));
     }
+
+    // Each look-up went through all entries before that one: a map with tens of thousands of them took a second for every edit.
+    [Fact]
+    public void Texts_are_found_as_soon_in_a_large_file()
+    {
+        const int Count = 100_000;
+        var file = WtsFile.Read(System.Text.Encoding.UTF8.GetBytes(string.Concat(
+            Enumerable.Range(0, Count).Select(number => $"STRING {number}\r\n{{\r\nText {number}\r\n}}\r\n\r\n"))));
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var number = 0; number < Count; number++)
+        {
+            Assert.Equal($"Text {number}", file.Get(number));
+        }
+
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
+    }
 }
