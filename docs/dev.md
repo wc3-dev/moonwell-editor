@@ -640,7 +640,8 @@ terminal. A shell is run by the core, and has a screen, which is xterm.js's and 
   a shell shows, unless the user goes to one of the others before. A page that is loaded again ends those of the page before, as
   it has no tabs for them.
 - **The screen knows that Windows' console prints to it** (`windowsPty` in `xterm.ts`). Both have to take a larger console alike, or
-  lines that were printed are lost.
+  lines that were printed are lost. The core says which build of Windows it is as a shell starts (`Screen.runsOn`): the console of
+  Windows 10 ends each row of a long line as a line of its own, which xterm.js puts together again.
 - **Its text can always be read.** xterm.js moves a colour that cannot be told from what is behind it (`minimumContrastRatio`), as in
   VS Code's terminal, whose themes the editor's are made of.
 - **A character is as wide as the shell counts it** (`widths.ts`): two columns for an emoji, which xterm.js by itself gives one.

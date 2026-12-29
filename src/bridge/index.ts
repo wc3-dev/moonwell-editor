@@ -127,6 +127,7 @@ export type {
   SoundView,
   StockLight,
   TerminalShell,
+  TerminalStarted,
   TerrainChanges,
   TerrainTexture,
   ThingKind,

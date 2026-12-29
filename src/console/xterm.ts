@@ -17,6 +17,11 @@ export type Screen = {
   readonly focused: boolean;
   /** Takes the room its element has now; nothing while that does not show. */
   fit(): void;
+  /**
+   * Takes the build of Windows whose console prints to it. That of Windows 10 ends each row of a long line as a line, which
+   * xterm.js puts right.
+   */
+  runsOn(windowsBuild: number): void;
   /** Shows what a shell prints, with its colour codes. */
   write(text: string): void;
   focus(): void;
@@ -38,7 +43,7 @@ const fontSize = 12;
  * What Windows' console does with a screen that grows, which xterm.js has to do too: the new lines are empty ones below. Without
  * it xterm.js brings older lines back, over which the console then writes its empty ones.
  */
-const windowsPty = { backend: "conpty" } as const;
+const backend = "conpty";
 
 /** The contrast that text has at least with what is behind it, also where it is selected: VS Code's terminal has the same. */
 const leastContrast = 4.5;
@@ -73,7 +78,7 @@ export async function openScreen(
     fontSize,
     cursorBlink: true,
     scrollback: 5000,
-    windowsPty,
+    windowsPty: { backend },
     minimumContrastRatio: leastContrast,
     linkHandler: linksIn(element),
     // The widths of characters are among what xterm.js may still change.
@@ -108,6 +113,9 @@ export async function openScreen(
       return element.contains(document.activeElement);
     },
     fit: () => fitting.fit(),
+    runsOn: (buildNumber) => {
+      terminal.options.windowsPty = { backend, buildNumber };
+    },
     write: (text) => terminal.write(text),
     focus: () => terminal.focus(),
     wear: (colors) => {
