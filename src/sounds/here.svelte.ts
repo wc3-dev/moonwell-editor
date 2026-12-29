@@ -24,6 +24,8 @@ export class Here {
   toggled = $state<Record<string, boolean>>({});
   /** The number of the sound that is renamed in the contents; null for none. */
   renaming = $state.raw<number | null>(null);
+  /** The sound that got another name last, and what the contents were filtered by then: that finds it still while it is chosen. */
+  renamed = $state.raw<{ number: number; filter: string } | null>(null);
   deleting = $state.raw<Deleting | null>(null);
 
   /** What the user has chosen and what shows: another text once they have gone on to anything else. */
@@ -37,6 +39,7 @@ export class Here {
     this.numbers = [];
     if (typeof this.last === "number") this.last = null;
     this.renaming = null;
+    this.renamed = null;
     this.deleting = null;
   }
 }

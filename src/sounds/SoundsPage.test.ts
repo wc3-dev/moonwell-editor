@@ -294,6 +294,29 @@ describe("the map's sounds", () => {
     await waitFor(() => expect(asked("set")).toEqual([{ numbers: [1], volume: 40 }]));
   });
 
+  it("stay chosen when the filter does not find their new name, until something else is chosen", async () => {
+    const hornets = soundOf(3, "Hornets");
+    const { command } = showSounds([soundOf(1, "Horn", { path: "Sound/a.flac" }), hornets]);
+    const filter = screen.getByRole("textbox", { name: "Filter sounds" });
+    await fireEvent.input(filter, { target: { value: "horn" } });
+    await fireEvent.click(await sound("Horn"));
+    const name = number("Name");
+    name.focus();
+    await type(name, "Trumpet");
+    await sound("Trumpet");
+    expect(chosen(contents())).toEqual(["Trumpet"]);
+    expect(number("Volume").value).toBe("127");
+    expect(document.activeElement).toBe(number("Name"));
+
+    await command("rename").run();
+    await type(await within(contents()).findByRole("textbox", { name: "Name" }), "Tuba");
+    await sound("Tuba");
+    expect(chosen(contents())).toEqual(["Tuba"]);
+
+    await fireEvent.click(await sound("Hornets"));
+    expect(screen.queryByRole("option", { name: "Tuba" })).toBeNull();
+  });
+
   it("have only a name and a file when they are music", async () => {
     showSounds([war]);
     await fireEvent.click(await sound("War"));
