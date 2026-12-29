@@ -21,6 +21,18 @@ public sealed class ShorthandTests
         _trial.AddFunction(_id, FunctionKind.Action, "CreateNUnitsAtLoc");
     }
 
+    // A number is never read as another one.
+    [Theory]
+    [InlineData("wait 1.5s", "wait", "1.5s")]
+    [InlineData("every 0.03sec", "every", "0.03sec")]
+    [InlineData("wait 2s", "wait", "2s")]
+    [InlineData("add +1.5 -2 7% 5. x2", "add", "+1.5", "-2", "7%", "5", "x2")]
+    public void A_number_with_letters_behind_it_is_one_word(string line, params string[] words)
+    {
+        Assert.Equal(words, Words.Typed(line).Select(word => word.Text));
+        Assert.Equal(words.Select(word => word.TrimEnd('%')), Words.In(line));
+    }
+
     // What the line says is between < and >, and what the game fills in between ( and ).
     [InstallTheory]
     [InlineData("add 50 gold killing owner", "Add <50> to <Owner of (Killing unit)>.<Current gold>")]
@@ -33,6 +45,7 @@ public sealed class ShorthandTests
         "Create <2> <Footman> for <Owner of (Killing unit)> at <Position of (Triggering unit)> facing <90.00> degrees")]
     [InlineData("pick every unit in graveyard", "Pick every unit in <Units in Graveyard <gen>> and do (Actions).")]
     [InlineData("wait 2", "Wait <2.00> seconds")]
+    [InlineData("wait 1.5", "Wait <1.50> seconds")]
     [InlineData("set wave 5", "Set <Wave> = <5>")]
     [InlineData("set boss last created", "Set <Boss> = <Last created unit>")]
     [InlineData("kill triggering", "Kill <Triggering unit>")]
