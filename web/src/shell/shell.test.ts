@@ -295,13 +295,14 @@ describe("the commands", () => {
 
   it("are offered when they can run where the user is", async () => {
     expect(offered()).toEqual([
-      ...["settings", "showHotkeys", "newMap", "openArchive", "openFolder", "about"],
+      ...["settings", "showHotkeys", "newMap", "openArchive", "openFolder"],
+      ...["openErrorLog", "about"],
     ]);
     await shell.session.open("A");
     expect(offered()).toEqual([
       ...["save", "saveAs", "undo", "redo", "copyObject", "deleteObject", "nextGrid"],
       ...["stageOnly", "settings", "showHotkeys", "newMap", "openArchive", "openFolder"],
-      ...["reload", "about", "showObjects", "nextPage", "previousPage"],
+      ...["reload", "openErrorLog", "about", "showObjects", "nextPage", "previousPage"],
     ]);
   });
 

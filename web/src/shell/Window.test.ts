@@ -16,6 +16,7 @@ import {
 import { remembered, settings } from "../settings/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 import {
+  about,
   aSubject,
   askedOf,
   changed,
@@ -81,15 +82,15 @@ describe("the window", () => {
     expect(asked("window.colors")).toHaveLength(2);
   });
 
-  it("has the colours of the theme scripts are drawn in, and follows the settings", async () => {
+  it("has the background of the theme scripts are drawn in, and follows the settings", async () => {
     await showWindow(inWindow, {
       settings: '{"editor.alphaNotice": false, "appearance.codeTheme": "dracula"}',
     });
-    const keyword = () => variable("--code-keyword").toLowerCase();
-    await waitFor(() => expect(keyword()).toBe("#ff79c6"));
+    const background = () => variable("--code-bg").toLowerCase();
+    await waitFor(() => expect(background()).toBe("#282a36"));
     settings.codeTheme = "nord";
     flushSync();
-    await waitFor(() => expect(keyword()).toBe("#81a1c1"));
+    await waitFor(() => expect(background()).toBe("#2e3440"));
   });
 });
 
@@ -737,10 +738,14 @@ describe("the menus", () => {
   it("lead to the folder of the error log", async () => {
     const { core } = await showWindow();
     await fireEvent.click(button("Help"));
-    await fireEvent.click(await item(/^About/));
-    await dialog("About");
-    await fireEvent.click(button("Open folder"));
+    await fireEvent.click(await item(/^Open error log folder/));
     expect(askedOf(core, "window.showLog")).toHaveLength(1);
+  });
+
+  it("have that folder off where nothing is written down", async () => {
+    await showWindow({ "window.about": () => answered({ ...about, hasLog: false }) });
+    await fireEvent.click(button("Help"));
+    expect(await isOff(/^Open error log folder/)).toBe(true);
   });
 
   const menu = () => document.querySelector("[role='menu']");

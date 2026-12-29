@@ -181,7 +181,7 @@ the colour of `terminal.background`, or white or black where that would not read
 ### What a theme doesn't reach
 
 - The tooltip previews and the map view stay dark, as they copy the game.
-- Scripts (the Script Editor, and the script boxes of the trigger page) follow the code theme.
+- Scripts, in the Script Editor and wherever else they show, follow the code theme.
 
 ## Checking a theme
 

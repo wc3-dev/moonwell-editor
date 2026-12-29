@@ -2,7 +2,8 @@
  * For the tests of the trigger page: the page over a core with a few triggers, and functions and parameters, of which a
  * test gives only what it cares about.
  */
-import { fireEvent, screen } from "@testing-library/svelte";
+import { fireEvent, screen, waitFor } from "@testing-library/svelte";
+import { expect } from "vitest";
 import type {
   BlockView,
   CardView,
@@ -20,8 +21,8 @@ import type { Command } from "../controls/index.ts";
 import { showPage } from "../controls/testing.ts";
 import { functionOf, parameterOf } from "../functions/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
-import { ScriptEditor, SharedCode } from "../scripts/index.ts";
-import { type Answers, FakeTriggers, itemOf, triggerOf } from "../scripts/testing.ts";
+import { ScriptEditor } from "../scripts/index.ts";
+import { type Answers, FakeCode, FakeTriggers, itemOf, triggerOf } from "../scripts/testing.ts";
 import { triggers } from "./index.ts";
 
 export { functionOf, parameterOf };
@@ -177,18 +178,31 @@ export async function showTriggers(answers: Answers = {}, tree: Partial<TriggerT
     ...answers,
   });
   map.tree = { ...map.tree, headerComment: "Top", headerCode: "// head", ...tree };
-  const scripts = new ScriptEditor(map.shell, new SharedCode());
+  const code = new FakeCode();
+  const scripts = new ScriptEditor(map.shell, code);
   const subject = triggers(map.shell, new ObjectLists(map.shell), scripts);
   showPage(subject.page);
   await screen.findByRole("treeitem", { name: "Map Script" });
   const command = (id: string) => subject.commands.find((each) => each.id === id) as Command;
-  return { map, scripts, subject, command };
+  return { map, code, scripts, subject, command };
 }
 
 /** The heading of an item once the stage shows it. */
 export const onStage = (name: string) => screen.findByRole("heading", { name });
 
 export const rowOf = (name: string) => screen.findByRole("treeitem", { name });
+
+/** The box with the script on the stage, once it has a text. */
+export async function scriptWith(text: string): Promise<HTMLTextAreaElement> {
+  const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Script" });
+  await waitFor(() => expect(box.value).toBe(text));
+  return box;
+}
+
+/** Types a text in that box in place of the one it has. */
+export async function typesIn(box: HTMLTextAreaElement, value: string): Promise<void> {
+  await fireEvent.input(box, { target: { value } });
+}
 
 /** The page with the first trigger selected in the tree, which the stage shows. */
 export async function showStart(answers: Answers = {}, tree: Partial<TriggerTree> = {}) {

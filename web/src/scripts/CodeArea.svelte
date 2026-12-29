@@ -1,5 +1,5 @@
 <script lang="ts">
-/** A stage with a script at full size, in Monaco (mdlsvensson, 2026-10-31). */
+/** A script in Monaco (mdlsvensson, 2026-10-31), over a whole stage or in a part of one. */
 import { errorText } from "../bridge/index.ts";
 import { currentCodeTheme } from "../settings/index.ts";
 import type { CodeEditor, Script, ScriptOf } from "./monaco/codeEditor.ts";
@@ -13,10 +13,22 @@ type Props = {
   /** The one that shows; null until all of it is there. */
   script: Script | null;
   /** What is wrong with it, such as why it cannot be edited; "" for nothing. */
-  problem: string;
+  problem?: string;
+  /** Whether it has the caret as it shows. Not where the user goes from one to the next in a list, which keeps the keys. */
+  takesFocus?: boolean;
+  /** Its height, and what is around it. */
+  class?: string;
 };
 
-let { label, code, of, script, problem }: Props = $props();
+let {
+  label,
+  code,
+  of,
+  script,
+  problem = "",
+  takesFocus = true,
+  class: look = "min-h-0",
+}: Props = $props();
 
 let failed = $state("");
 
@@ -35,7 +47,7 @@ function attach(element: HTMLElement): () => void {
   let detach: (() => void) | null = null;
   let gone = false;
   withCode((code) => {
-    if (!gone) detach = code.attach(element, of);
+    if (!gone) detach = code.attach(element, of, takesFocus);
   });
   return () => {
     gone = true;
@@ -54,7 +66,7 @@ $effect(() => {
 </script>
 
 <section
-  class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-ui bg-[var(--code-bg)]"
+  class="flex min-w-0 flex-col overflow-hidden rounded-ui bg-[var(--code-bg)] {look}"
   aria-label={label}
 >
   {#if failed || problem}

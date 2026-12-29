@@ -1,39 +1,29 @@
 // @vitest-environment jsdom
 /** The pages in the window: what they hold while the map changes, and what becomes of it once another one shows. */
-import { EditorView } from "@codemirror/view";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { flushSync } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MapState } from "./bridge/index.ts";
 import { answered, mapAt } from "./bridge/testing.ts";
 import { ObjectLists } from "./lists/index.ts";
-import { ScriptEditor, SharedCode, scripts } from "./scripts/index.ts";
-import type { Script } from "./scripts/monaco/codeEditor.ts";
-import { triggerOf } from "./scripts/testing.ts";
+import { ScriptEditor, scripts } from "./scripts/index.ts";
+import { FakeCode, triggerOf } from "./scripts/testing.ts";
 import type { Step } from "./shell/history.svelte.ts";
 import { aSubject, changed, press, showWindow } from "./shell/testing.ts";
 import { triggers } from "./triggers/index.ts";
-import { cardOf, catalogOf, fakeLayout, items, pickFromMenu, rowOf } from "./triggers/testing.ts";
+import {
+  aMoment,
+  cardOf,
+  catalogOf,
+  fakeLayout,
+  items,
+  pickFromMenu,
+  rowOf,
+  scriptWith,
+  typesIn,
+} from "./triggers/testing.ts";
 
-const monaco = vi.hoisted(() => ({
-  /** How often it was put in the page. */
-  attached: 0,
-  shown: [] as Script[],
-}));
-
-vi.mock("./scripts/monaco/codeEditor.ts", () => ({
-  CodeEditor: {
-    start: async () => ({
-      attach: () => {
-        monaco.attached++;
-        return () => {};
-      },
-      show: async (script: Script) => monaco.shown.push(script),
-      wear: async () => {},
-      close: async () => {},
-    }),
-  },
-}));
+let code: FakeCode;
 
 /** What the map has: its own script and the comment on it, the text of Spell and the comment on Start. */
 let map: { code: string; comment: string; spell: string; start: string };
@@ -81,7 +71,7 @@ async function open() {
   const empty = aSubject("showTerrain", "Terrain Editor");
   empty.page.keys = ["F3"];
   const page = await showWindow(own, undefined, (shell) => {
-    const editor = new ScriptEditor(shell, new SharedCode());
+    const editor = new ScriptEditor(shell, code);
     return [triggers(shell, new ObjectLists(shell), editor), empty, scripts(editor)];
   });
   await page.shell.session.open("A");
@@ -129,7 +119,7 @@ beforeEach(() => {
   fakeLayout();
   blurOnRemoval();
   map = { code: "// head", comment: "Top", spell: "// spell", start: "Old" };
-  Object.assign(monaco, { attached: 0, shown: [] });
+  code = new FakeCode();
 });
 afterEach(() => {
   cleanup();
@@ -140,22 +130,17 @@ const status = () => screen.getByRole("status").textContent?.trim();
 const shows = (name: string) => waitFor(() => screen.getByRole("button", { name, pressed: true }));
 
 describe("what is typed in the trigger editor", () => {
-  const comment = () => screen.findByRole("textbox", { name: "Comment" });
-  const typesIn = async (box: HTMLElement, value: string) => {
+  const comment = () => screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Comment" });
+  const typesNew = async (box: HTMLTextAreaElement) => {
     box.focus();
-    await fireEvent.input(box, { target: { value } });
-  };
-  const typesInScript = async (insert: string) => {
-    const box = await screen.findByRole("textbox", { name: "Script" });
-    box.focus();
-    EditorView.findFromDOM(box)?.dispatch({ changes: { from: 0, insert } });
+    await typesIn(box, "New");
   };
 
   it.each([
-    ["the comment on the map's own script", "", async () => typesIn(await comment(), "New")],
-    ["the map's own script", "", () => typesInScript("New")],
-    ["a trigger's comment", "Start", async () => typesIn(await comment(), "New")],
-    ["a trigger that is text", "Spell", () => typesInScript("New")],
+    ["the comment on the map's own script", "", async () => typesNew(await comment())],
+    ["the map's own script", "", async () => typesNew(await scriptWith("// head"))],
+    ["a trigger's comment", "Start", async () => typesNew(await comment())],
+    ["a trigger that is text", "Spell", async () => typesNew(await scriptWith("// spell"))],
   ])("is sent when a key goes to another page: %s", async (_, row, types) => {
     const { asked } = await open();
     if (row) await fireEvent.click(await rowOf(row));
@@ -177,19 +162,21 @@ describe("the script editor", () => {
     const page = await open();
     await fireEvent.click(await rowOf("Spell"));
     await fireEvent.click(await screen.findByRole("button", { name: "Open in Script Editor" }));
-    await waitFor(() => expect(monaco.shown).toHaveLength(1));
+    // It has the caret on this page only.
+    await waitFor(() => expect(code.attached.at(-1)).toBe(true));
+    expect(page.shell.shows("showScripts")).toBe(true);
+    await aMoment();
     return page;
   }
 
   it("stays where it is while the map changes", async () => {
     const { core } = await openSpell();
-    expect(monaco.attached).toBe(1);
+    const before = [code.attached.length, code.shown.length];
     version++;
     core.tell(changed(state(true)));
     flushSync();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(monaco.attached).toBe(1);
-    expect(monaco.shown).toHaveLength(1);
+    await aMoment();
+    expect([code.attached.length, code.shown.length]).toEqual(before);
   });
 });
 

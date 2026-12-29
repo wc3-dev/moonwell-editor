@@ -2,14 +2,14 @@
 /** The script of the map's own, which goes in its script before the triggers, and the comment on it. */
 import type { TriggerTree } from "../bridge/index.ts";
 import { IconButton, icons, t } from "../controls/index.ts";
+import { CodeArea } from "../scripts/index.ts";
 import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
-import ScriptBox from "./ScriptBox.svelte";
 
 let { editor, tree }: { editor: TriggerEditor; tree: TriggerTree } = $props();
 
-const { scripts } = $derived(editor);
-const openHere = () => editor.item && editor.openScript(editor.item.id);
+const { item, scripts } = $derived(editor);
+const openHere = () => item && editor.openScript(item.id);
 </script>
 
 <section
@@ -38,11 +38,12 @@ const openHere = () => editor.item && editor.openScript(editor.item.id);
     onsend={(comment) => editor.items.setComment(comment)}
   />
   <span class="mb-1 text-muted">{t("triggers.code")}</span>
-  <ScriptBox
-    value={scripts.mapScript ?? tree.headerCode}
-    language={tree.language}
-    readOnly={editor.readOnly}
-    class="min-h-[320px] flex-1 text-[12.5px]"
-    onsend={(code) => editor.item && scripts.send(editor.item.id, code)}
+  <CodeArea
+    label={t("triggers.code")}
+    code={scripts.code}
+    of="triggers"
+    script={item && scripts.forMonaco(item.id, scripts.mapScript)}
+    takesFocus={false}
+    class="min-h-[320px] flex-1 border border-line focus-within:border-accent"
   />
 </section>

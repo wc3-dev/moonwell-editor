@@ -11,14 +11,14 @@ export function currentCodeTheme(): CodeTheme {
   return codeThemeWith(settings.codeTheme ?? usual) as CodeTheme;
 }
 
-/** Puts the colours of a code theme on the page once they are loaded. Returns the function that no longer has it done. */
+/**
+ * Puts the background of a code theme on the page once it is loaded, as `--code-bg`: it is behind a script until Monaco has started,
+ * which knows the theme itself. Returns the function that no longer has it done.
+ */
 export function putOnCode(theme: CodeTheme): () => void {
   let wanted = true;
   void loadCodeTheme(theme).then((loaded) => {
-    if (!wanted) return;
-    for (const [token, color] of Object.entries(codeColors(loaded))) {
-      document.documentElement.style.setProperty(`--code-${token}`, color);
-    }
+    if (wanted) document.documentElement.style.setProperty("--code-bg", codeColors(loaded).bg);
   });
   return () => {
     wanted = false;

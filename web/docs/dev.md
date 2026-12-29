@@ -194,7 +194,7 @@ they mean is written here only. [settings.md](settings.md) and [themes.md](theme
 - **A theme needs four colours.** `themes/fill.ts` works out the others. `themes/page.ts` puts them on the page as the CSS
   variables that the classes' colours are made of.
 - **A code theme is VS Code's own file**, from the package `tm-themes` (`settings/codeThemes/`). Monaco reads it as it is. The
-  script boxes of the trigger page have one colour per kind of word from it, in the CSS variables `--code-…`.
+  page has only its background, in the CSS variable `--code-bg`, for a script that Monaco has yet to show.
 - **What the editor remembers by itself** is in `state.json` (`remember`), and never in the user's files. Another window of the
   editor changes that file too, and this page does not hear of it. So of a value with much in it, such as the favourites, only what
   changed is sent (`rememberInList`, or `remember` with the keys to it): the rest would be as it was when this page started.
@@ -212,8 +212,8 @@ the background of the last theme (`shell/appearance.ts` keeps it) until the page
 `Refusal`, whose `code` says why and whose message can be shown. What comes too often to be answered, such as what is typed in a
 terminal, is told instead (`tell`).
 
-**What goes wrong in the page's own code goes to the core's log of errors** (`logFault`, mdlsvensson, 2026-12-28), which the page about
-the editor opens the folder of. That is what nothing catches (`followFaults`), and what is shown to the user and is no refusal of the
+**What goes wrong in the page's own code goes to the core's log of errors** (`logFault`, mdlsvensson, 2026-12-28), whose
+folder the Help menu opens. That is what nothing catches (`followFaults`), and what is shown to the user and is no refusal of the
 core's (`errorText`). So an error that a `catch` neither shows nor expects is passed to `logFault` there. The built page's code is
 packed, and the places in the log are of that. `npm run trace -- errors.log` prints the log with the files and lines of `src` in their
 stead, in a checkout of the commit that the editor was built from.
@@ -268,8 +268,8 @@ Definitive Edition light and blend in linear colour (`gl/canvas.ts`), and there 
 its colour, for the dark where surfaces meet. How the game draws was measured in its own pictures: the comments say in which
 version, and which numbers are read from its files.
 
-The package `war3-model` reads the files. `mapView/model/mdx.ts` takes out of them before that what the view has no use for, and mends
-what the package cannot read: one part of a model that is wrong must not keep the rest from being drawn.
+The package `war3-model` reads the files. `mapView/model/mdx.ts` takes the cameras out of them before that, as the package
+refuses a whole file for a camera's track that it does not know, and the view has no use for them.
 
 What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where its
 bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
@@ -542,7 +542,9 @@ written and its names looked up, and what a parameter can be set to, so the page
   The core says which triggers it would leave without a value (`emptiedByDelete`, `emptiedBySetVariable`).
 - **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`). The room between two functions
   is theirs, half of it each, so none is let go between them.
-- **A script here is in CodeMirror** (`ScriptBox.svelte`), and in Monaco only in the script editor. JASS has a parser of the page's own there (`jass.ts`). Its own undo starts anew when another text comes from the map.
+- **A script here is in the script editor's Monaco** (`CodeArea`; mdlsvensson, 2026-12-29), and is the same document there: its undo, its
+  caret and its place go along. Here it takes no focus as it shows (`takesFocus`), as the user may be going through the tree. The map's
+  own script is what the page opens on, so Monaco starts with the page.
 
 ## The files' page
 
@@ -598,11 +600,11 @@ condition that shows in `Condition`.
 ## The script editor
 
 The scripts that the user opened from the trigger page, in one Monaco editor with a document for each. It is loaded when the
-first one opens, as Monaco is most of the page's size.
+first script shows on any page, as Monaco is most of the page's size.
 
-- **A page can start Monaco only once,** so the AI page has the same one (`SharedCode`). `CodeArea` is a stage with a script in it. Each
-  script says what it is of and where its text goes (`Script`), and the first one of another map closes the documents of the one
-  before.
+- **A page can start Monaco only once,** so the trigger page and the AI page have the same one (`SharedCode`). `CodeArea` is where a
+  script shows. Each script says what it is of and where its text goes (`Script`), and the first one of another map closes the
+  documents of the one before.
 - **It runs on VS Code's own services** (monaco-languageclient's extended mode), so a language server can join later. JASS and the
   code themes go in as extensions (`scripts/monaco/setup.ts`).
 - **All the packages `@codingame/monaco-vscode-…` have one version**, the one that `monaco-languageclient` asks for, and

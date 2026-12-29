@@ -103,7 +103,7 @@ development host.
   map can be in it, but never the arguments of a message.
 - **It stays small.** A fault that comes with every frame is written the 1st, the 10th, the 100th time. A run writes 500 at most. At 1 MB
   the file becomes `errors.old.log`.
-- **`window.showLog` opens the folder**, from the page about the editor.
+- **`window.showLog` opens the folder**, from the Help menu.
 
 ## The terminal
 

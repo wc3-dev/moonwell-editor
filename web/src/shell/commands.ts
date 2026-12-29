@@ -1,4 +1,4 @@
-import { type AreaName, type Command, t } from "../controls/index.ts";
+import { type AreaName, type Command, t, tried } from "../controls/index.ts";
 import { areaNames } from "./areas.svelte.ts";
 import type { EditorShell, Shown } from "./shell.svelte.ts";
 
@@ -167,6 +167,14 @@ export function ownCommands(shell: EditorShell): Command[] {
       keys: [],
       ready: mapStays,
       run: session.askReload,
+    },
+    {
+      id: "openErrorLog",
+      menu: "help.2",
+      name: t("command.openErrorLog"),
+      keys: [],
+      ready: () => shell.frame.about?.hasLog === true,
+      run: () => tried(shell, shell.frame.showLog),
     },
     { id: "about", menu: "help.2", name: t("command.about"), keys: [], run: shows("about") },
   ];

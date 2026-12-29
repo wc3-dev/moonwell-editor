@@ -3,7 +3,16 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { answered } from "../bridge/testing.ts";
 import { itemOf } from "../scripts/testing.ts";
-import { cardOf, items, onStage, pickFromMenu, rowOf, showTriggers, spell } from "./testing.ts";
+import {
+  cardOf,
+  items,
+  onStage,
+  pickFromMenu,
+  rowOf,
+  scriptWith,
+  showTriggers,
+  spell,
+} from "./testing.ts";
 
 afterEach(cleanup);
 
@@ -32,7 +41,7 @@ const switches = () =>
 describe("on the stage", () => {
   it("a trigger that is text has its script, its comment and its switches", async () => {
     const { map } = await show("Spell");
-    expect(text("Script")?.textContent).toBe("// spell");
+    await scriptWith("// spell");
     expect(text("Comment")).not.toBeNull();
     expect(switches()).toEqual(["Enabled", "Initially on", "Run on map initialization"]);
     await fireEvent.click(screen.getByRole("checkbox", { name: "Run on map initialization" }));
@@ -42,7 +51,7 @@ describe("on the stage", () => {
 
   it("a script that is no trigger is only on or off", async () => {
     await show("Library");
-    expect(text("Script")?.textContent).toBe("// library");
+    await scriptWith("// library");
     expect(text("Comment")).toBeNull();
     expect(switches()).toEqual(["Enabled"]);
   });

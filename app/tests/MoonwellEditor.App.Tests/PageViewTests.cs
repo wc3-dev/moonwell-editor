@@ -233,7 +233,7 @@ public sealed class PageViewTests
         await Desk.Run(window.Page, "location.href = 'https://example.com/'");
 
         Assert.Equal(CoreWebView2WebErrorStatus.OperationCanceled, await stayed.Task.WaitAsync(TimeSpan.FromSeconds(20)));
-        Assert.Equal("\"https://app.moonwelleditor/index.html\"", await Desk.Run(window.Page, "location.href"));
+        Assert.Equal("\"https://app.moonwelleditor.localhost/index.html\"", await Desk.Run(window.Page, "location.href"));
         Assert.True(window.Page.Loaded);
     });
 

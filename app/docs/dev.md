@@ -17,8 +17,9 @@ What the page asks of the window itself, such as to be maximized, it asks the co
 
 ## The two addresses
 
-- `https://app.moonwelleditor/` is the built page: the files of `moonwell-editor-web/dist`, copied to `wwwroot` beside the
-  program.
+- `https://app.moonwelleditor.localhost/` is the built page: the files of `moonwell-editor-web/dist`, copied to `wwwroot` beside the
+  program. It ends in `localhost` as the browser would look for any other name on the network first, and show the page two seconds
+  later.
 - `https://game.moonwelleditor/` is the core's files, such as icons. Each request is answered by the core; one it has no file
   for gets a 404.
 

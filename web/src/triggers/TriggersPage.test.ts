@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { EditorView } from "@codemirror/view";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
@@ -17,8 +16,10 @@ import {
   onStage,
   pickFromMenu,
   rowOf,
+  scriptWith,
   showStart,
   showTriggers,
+  typesIn,
 } from "./testing.ts";
 
 afterEach(cleanup);
@@ -35,7 +36,7 @@ describe("the tree", () => {
     await showTriggers();
     await isSelected("Map Script");
     await screen.findByRole("heading", { name: "Map Script" });
-    expect(screen.getByRole("textbox", { name: "Script" }).textContent).toBe("// head");
+    await scriptWith("// head");
   });
 
   it("asks the core once for all that is in a category", async () => {
@@ -504,8 +505,7 @@ describe("triggers that cannot be edited", () => {
 
   it("show their scripts, which can be selected and not typed in", async () => {
     await showTriggers({}, { problem });
-    const script = await screen.findByRole("textbox", { name: "Script" });
-    expect(EditorView.findFromDOM(script)?.state.readOnly).toBe(true);
+    expect((await scriptWith("// head")).readOnly).toBe(true);
     expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment" }).disabled).toBe(
       true,
     );
@@ -575,8 +575,8 @@ describe("the map's own script", () => {
     const { map } = await showTriggers();
     await fireEvent.blur(await typesComment("New top"));
     await waitFor(() => expect(map.asked("setHeader")).toEqual([{ comment: "New top" }]));
-    const script = screen.getByRole("textbox", { name: "Script" });
-    EditorView.findFromDOM(script)?.dispatch({ changes: { from: 0, insert: "// new\n" } });
+    const script = await scriptWith("// head");
+    await typesIn(script, "// new\n// head");
     await fireEvent.blur(script);
     await waitFor(() => expect(map.asked("setHeader")[1]).toEqual({ code: "// new\n// head" }));
   });
@@ -601,22 +601,14 @@ describe("the map's own script", () => {
 
   it("shows what an undo made of it, which is no edit", async () => {
     const { map } = await showTriggers();
-    const script = await screen.findByRole("textbox", { name: "Script" });
+    await scriptWith("// head");
     map.change({ headerCode: "// undone", headerComment: "Older" });
-    // In the same editor, which has the cursor where it was.
-    await waitFor(() => expect(script.textContent).toBe("// undone"));
+    await scriptWith("// undone");
     expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Comment" }).value).toBe(
       "Older",
     );
     sendTyped();
     expect(map.asked("setHeader")).toEqual([]);
-  });
-
-  it("leaves the window's keys to the window, though its editor has a use for some", async () => {
-    await showTriggers();
-    const box = await screen.findByRole("textbox", { name: "Script" });
-    // Without names, as the window then keeps all that it keeps from any text box.
-    expect(box.closest("[data-leaves-keys]")?.getAttribute("data-leaves-keys")).toBe("");
   });
 
   it("opens in the Script Editor", async () => {

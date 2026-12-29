@@ -1105,6 +1105,14 @@
       "default": [],
       "description": "Reload Map from Disk"
     },
+    "openErrorLog": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "default": [],
+      "description": "Open error log folder"
+    },
     "about": {
       "type": "array",
       "items": {

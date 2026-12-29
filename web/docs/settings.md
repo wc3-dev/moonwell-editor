@@ -294,6 +294,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `openArchive`      | Open Map                                                                         | `Ctrl+O`                 |
 | `openFolder`       | Open Folder                                                                      | `Ctrl+Shift+O`           |
 | `reload`           | Reload Map from Disk                                                             | none                     |
+| `openErrorLog`     | Open error log folder                                                            | none                     |
 | `about`            | About Moonwell Editor                                                            | none                     |
 | `showTerrain`      | Show the Terrain Editor                                                          | `Ctrl+1`                 |
 | `showTriggers`     | Show the Trigger Editor                                                          | `Ctrl+2`                 |

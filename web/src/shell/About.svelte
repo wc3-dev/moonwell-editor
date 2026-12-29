@@ -3,7 +3,7 @@
  * The page about the editor (mdlsvensson, 2026-10-29): its version and those of what it runs on, for a bug report, and what
  * it is built with.
  */
-import { Dialog, TextButton, t, tried } from "../controls/index.ts";
+import { Dialog, t } from "../controls/index.ts";
 import Row from "./Row.svelte";
 import type { EditorShell } from "./shell.svelte.ts";
 
@@ -22,7 +22,6 @@ const libraries: [string, string][] = [
   ["UnoCSS", "MIT"],
   ["TipTap", "MIT"],
   ["ProseMirror", "MIT"],
-  ["CodeMirror", "MIT"],
   ["Monaco Editor", "MIT"],
   ["monaco-vscode-api", "MIT"],
   ["monaco-languageclient", "MIT"],
@@ -54,12 +53,6 @@ const libraries: [string, string][] = [
   {#if about}
     <Row label={t("about.dotNet")} value={about.dotNet} mono />
     <Row label={t("about.webView")} value={about.browser ?? t("about.unknown")} mono />
-  {/if}
-  {#if about?.hasLog}
-    <div class="flex items-center gap-3 py-0.5">
-      <span class="w-32 shrink-0 text-muted">{t("about.log")}</span>
-      <TextButton onclick={() => void tried(shell, shell.frame.showLog)}>{t("about.openLog")}</TextButton>
-    </div>
   {/if}
 
   <h3 class="m-0 mt-2.5 mb-[3px] font-semibold text-normal">{t("about.builtWith")}</h3>

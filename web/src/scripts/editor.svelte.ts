@@ -30,7 +30,7 @@ export class ScriptEditor {
   readonly #triggers: FromMap<{ id: number }, TriggerView>;
   // What the user opened, and the number of the map it is in: another map starts with none.
   #opened = $state.raw<Opened & { map: number }>({ ...none, map: 0 });
-  // What was typed last in each script, here or on its card.
+  // What was typed last in each script, here or on the trigger page.
   readonly #sent: SentTexts<number>;
 
   readonly #map: number = $derived.by(() => this.#shell.map?.id ?? 0);
@@ -82,18 +82,9 @@ export class ScriptEditor {
   });
 
   /** The one that shows, for Monaco; null until all of it is there. */
-  readonly script: Script | null = $derived.by(() => {
-    const { shown, text, tree } = this;
-    if (!tree || !shown || text === null) return null;
-    const { id } = shown;
-    const map = this.#map;
-    const send = (typed: string) => {
-      // What Monaco has is of the map that it was opened in.
-      if (map === this.#shell.map?.id) void this.send(id, typed);
-    };
-    const { language, problem } = tree;
-    return { of: "triggers", id, map, text, language, readOnly: problem !== null, send };
-  });
+  readonly script: Script | null = $derived.by(
+    () => this.shown && this.forMonaco(this.shown.id, this.text),
+  );
 
   constructor(shell: Shell, code: SharedCode) {
     this.#shell = shell;
@@ -187,11 +178,27 @@ export class ScriptEditor {
     };
   };
 
-  /** The text of a script as the user left it (`SentTexts.newest`): this editor and the script's card show the same. */
+  /** The text of a script as the user left it (`SentTexts.newest`): this editor and the trigger page show the same. */
   newest(id: number, text: string, isAfter: (message: number) => boolean): string;
   newest(id: number, text: string | null, isAfter: (message: number) => boolean): string | null;
   newest(id: number, text: string | null, isAfter: (message: number) => boolean): string | null {
     return this.#sent.newest(id, text, isAfter);
+  }
+
+  /**
+   * A script for Monaco, here or on the trigger page: both show one document.
+   * @param text What it has, as the user left it; null until that is there.
+   */
+  forMonaco(id: number, text: string | null): Script | null {
+    const { tree } = this;
+    if (!tree || text === null) return null;
+    const map = this.#map;
+    const send = (typed: string) => {
+      // What Monaco has is of the map that it was opened in.
+      if (map === this.#shell.map?.id) void this.send(id, typed);
+    };
+    const { language, problem } = tree;
+    return { of: "triggers", id, map, text, language, readOnly: problem !== null, send };
   }
 
   /** Sends the text of a script that the user typed. What the core refuses shows until the triggers are others, and why is said. */
