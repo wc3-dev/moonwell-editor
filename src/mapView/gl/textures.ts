@@ -2,10 +2,11 @@
  * Textures: the game's DDS files go to the graphics card still compressed where WebGL takes their
  * compression (DXT1, DXT3, DXT5 through WEBGL_compressed_texture_s3tc; ATI2, an HD normal map's two channels, through
  * EXT_texture_compression_rgtc), with the mipmaps the file holds; where the card takes none they are decoded here, and
- * so is a BLP (war3-model's decoder). dds-parser decodes only those four, so an uncompressed or DX10 DDS is not drawn.
+ * so are a BLP (war3-model's decoder) and a TGA. dds-parser decodes only those four, so an uncompressed or DX10 DDS is not drawn.
  */
 import { type DdsFormat, decodeDds } from "dds-parser";
 import { blp, decodeBLP, getBLPImageData } from "war3-model";
+import { decodedTga } from "./tga.ts";
 
 /** The textures that were dropped. The card says of none that it is gone without waiting for all it has been given to do. */
 const dropped = new WeakSet<WebGLTexture>();
@@ -231,8 +232,8 @@ export function plainArray(
 }
 
 /**
- * The largest image of a DDS or of a BLP, as pixels, for a texture the graphics card cannot take compressed; null when
- * it reads as neither. An ATI2 normal map comes as a card samples one, red and green with blue 0: war3-model's HD
+ * The largest image of a DDS, a BLP or a TGA, as pixels, for a texture the graphics card cannot take compressed; null when
+ * it reads as none of them. An ATI2 normal map comes as a card samples one, red and green with blue 0: war3-model's HD
  * shader turns the normal round, so a full blue would light it from inside.
  */
 export function decodedImage(
@@ -259,10 +260,10 @@ export function decodedImage(
       putAlphas(file, pixels);
       return { width, height, data: pixels };
     }
+    return decodedTga(bytes);
   } catch {
     return null;
   }
-  return null;
 }
 
 // Puts right the alphas that war3-model reads another way than the core. A JPEG's fourth channel means nothing where the header
