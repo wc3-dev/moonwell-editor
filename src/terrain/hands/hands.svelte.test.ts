@@ -937,7 +937,7 @@ describe("the Place tools", () => {
     expect(editor.tools.placing.typeId).toBe("hfoo");
     under.number = 1;
     press(0, 0, { ctrlKey: true });
-    expect(editor.tools.placing).toEqual({ kind: "item", typeId: "ratf", owner: 0 });
+    expect(editor.tools.placing).toEqual({ kind: "item", typeId: "ratf", owner: 3 });
     expect([editor.chosen.numbers, desk.sent]).toEqual([[], []]);
   });
 
