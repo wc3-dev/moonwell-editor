@@ -96,9 +96,11 @@ public sealed class SaveFiles
     public void PutAhead(string name, byte[] bytes)
     {
         Put(name, bytes);
-        if (_order.Remove(name))
+        if (OrderIndex(name) is >= 0 and var index)
         {
-            _order.Insert(0, name);
+            var existing = _order[index];
+            _order.RemoveAt(index);
+            _order.Insert(0, existing);
         }
     }
 
@@ -114,19 +116,31 @@ public sealed class SaveFiles
     private static bool IsBelow(string name, string folder) =>
         name.Length > folder.Length && name[folder.Length] == '\\' && name.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
 
+    private int OrderIndex(string name) =>
+        _order.FindIndex(existing => existing.Equals(name, StringComparison.OrdinalIgnoreCase));
+
     private void Change(string name, byte[]? bytes)
     {
         var before = BeforeOf(name);
         if (!before.Damaged && FileBytes.Same(before.Bytes, bytes))
         {
             _changes.Remove(name);
-            _order.Remove(name);
+            if (OrderIndex(name) is >= 0 and var index)
+            {
+                _order.RemoveAt(index);
+            }
+
             return;
         }
 
-        if (!_changes.ContainsKey(name))
+        var existing = OrderIndex(name);
+        if (existing < 0)
         {
             _order.Add(name);
+        }
+        else
+        {
+            name = _order[existing];
         }
 
         _changes[name] = new FileChange(name, before, bytes);

@@ -361,13 +361,28 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
         foreach (var path in changed)
         {
-            var bytes = state.Now.GetValueOrDefault(path)?.Content.Read();
-            if (bytes != null)
+            if (state.Now.TryGetValue(path, out var file))
             {
-                save.Put(state.Now[path].Path, bytes);
-            }
+                // A file that was not in the map at the last save (for instance after undo and redo) must not silently overwrite one
+                // that appeared on disk meanwhile.
+                if (!state.Saved.ContainsKey(path) && !(map.PartlySaved && state.Changed.Contains(path))
+                    && (save.Before(file.Path) != null || save.IsDamaged(file.Path)))
+                {
+                    throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("imports.fileChangedOnDisk", ("path", file.Path)));
+                }
 
-            if (bytes == null || state.StoredAs(path) != path)
+                var bytes = file.Content.Read();
+                if (bytes != null)
+                {
+                    save.Put(file.Path, bytes);
+                }
+
+                if (bytes == null || state.StoredAs(path) != path)
+                {
+                    save.Remove(state.StoredAs(path));
+                }
+            }
+            else
             {
                 save.Remove(state.StoredAs(path));
             }

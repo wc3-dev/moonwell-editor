@@ -70,22 +70,39 @@ public sealed class GameSounds(IGameFiles game)
         "DialogueUndeadBase",
     ];
 
-    private readonly Lazy<Read> _read = new(() => ReadAll(game));
+    private readonly Lock _lock = new();
+    private Read? _read;
+
+    private Read Loaded
+    {
+        get
+        {
+            if (Volatile.Read(ref _read) is { } read)
+            {
+                return read;
+            }
+
+            lock (_lock)
+            {
+                return _read ??= ReadAll(game);
+            }
+        }
+    }
 
     /// <summary>Every sound and piece of music, by path.</summary>
-    public IReadOnlyList<GameSound> All => _read.Value.All;
+    public IReadOnlyList<GameSound> All => Loaded.All;
 
     /// <summary>The values of a row of the tables; null when there is none of the name.</summary>
-    public SoundLabel? Label(string name) => _read.Value.Labels.GetValueOrDefault(name);
+    public SoundLabel? Label(string name) => Loaded.Labels.GetValueOrDefault(name);
 
     /// <summary>Whether the game's tables are there at all.</summary>
-    public bool HasLabels => _read.Value.Labels.Count > 0;
+    public bool HasLabels => Loaded.Labels.Count > 0;
 
     /// <summary>
     /// The game's sound at a path; null when it has none. Its files are often of another kind than the path says, so the
     /// extension does not count.
     /// </summary>
-    public GameSound? Find(string path) => _read.Value.ByPath.GetValueOrDefault(PlainOf(path));
+    public GameSound? Find(string path) => Loaded.ByPath.GetValueOrDefault(PlainOf(path));
 
     /// <summary>
     /// What a sound's file is and how long it plays, by its path in a map: the map's own file first, then the game's in Definitive

@@ -38,9 +38,34 @@ internal sealed class SharedFiles(
     /// <param name="message">What the page asked for: <c>{"files":[[7,"/assets/file?path=..."]]}</c>, each with a number.</param>
     public void Ask(string message)
     {
-        foreach (var file in JsonSerializer.Deserialize<JsonElement>(message).GetProperty("files").EnumerateArray())
+        JsonElement root;
+        try
         {
-            Find(file[0].GetInt64(), file[1].GetString()!);
+            root = JsonSerializer.Deserialize<JsonElement>(message);
+        }
+        catch (JsonException)
+        {
+            return;
+        }
+
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("files", out var files)
+            || files.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var file in files.EnumerateArray())
+        {
+            if (file.ValueKind == JsonValueKind.Array
+                && file.GetArrayLength() >= 2
+                && file[0].ValueKind == JsonValueKind.Number
+                && file[0].TryGetInt64(out var number)
+                && file[1].ValueKind == JsonValueKind.String
+                && file[1].GetString() is { } address)
+            {
+                Find(number, address);
+            }
         }
 
         Give();
@@ -66,7 +91,7 @@ internal sealed class SharedFiles(
         }
         catch (Exception)
         {
-            // One that cannot be read is as good as none.
+            // One that cannot be read is as good as none. The core logs faults itself.
             bytes = null;
         }
 
