@@ -8,11 +8,13 @@ import { settings } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { ScriptEditor } from "./editor.svelte.ts";
 import { SharedCode, scripts } from "./index.ts";
-import type { Script } from "./monaco/codeEditor.ts";
-import { FakeTriggers, itemOf, triggerOf } from "./testing.ts";
+import type { Script, ToCome } from "./monaco/codeEditor.ts";
+import { FakeTriggers, holdBack, itemOf, triggerOf } from "./testing.ts";
 
 const monaco = vi.hoisted(() => ({
   shown: [] as Script[],
+  /** What was to come each time that no script showed. */
+  left: [] as (ToCome | null)[],
   worn: [] as string[],
   attached: 0,
   starts: () => {},
@@ -28,6 +30,7 @@ vi.mock("./monaco/codeEditor.ts", () => ({
           return () => monaco.attached--;
         },
         show: async (script: Script) => monaco.shown.push(script),
+        showNone: (_of: string, awaited: ToCome | null) => monaco.left.push(awaited),
         wear: async (theme: { id: string }) => monaco.worn.push(theme.id),
         close: async () => {},
       };
@@ -40,7 +43,7 @@ let editor: ScriptEditor;
 
 beforeEach(() => {
   useFolder();
-  Object.assign(monaco, { shown: [], worn: [], attached: 0, starts: () => {} });
+  Object.assign(monaco, { shown: [], left: [], worn: [], attached: 0, starts: () => {} });
   map = new FakeTriggers([
     itemOf(0, null, "root", "Arena"),
     itemOf(1, 0, "script", "First"),
@@ -133,6 +136,23 @@ describe("a script", () => {
     editor.open(2);
     await waitFor(() => expect(last()).toMatchObject({ id: 2, text: "" }));
     expect(monaco.shown.map(({ text }) => text)).not.toContain("// Second");
+  });
+
+  it("gives way at once to the one that is picked, and to those of another map", async () => {
+    editor.open(1);
+    showPage(scripts(editor).page);
+    await waitFor(() => expect(last()?.text).toBe("// First"));
+    const { map: before } = last() as Script;
+    const release = holdBack(map);
+    monaco.left.length = 0;
+    editor.open(2);
+    await waitFor(() => expect(monaco.left).toEqual([{ map: before, id: 2 }]));
+    await release();
+    await waitFor(() => expect(last()?.text).toBe("// Second"));
+    monaco.left.length = 0;
+    map.open("B");
+    await waitFor(() => expect(monaco.left[0]).toEqual({ map: editor.awaited().map, id: null }));
+    expect(editor.awaited().map).not.toBe(before);
   });
 
   it("is drawn in the code theme the settings say", async () => {

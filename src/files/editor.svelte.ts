@@ -104,12 +104,23 @@ export class FilesEditor {
     if (files.length === 0) return;
     if (!settings.confirm) return this.remove(files);
     try {
-      const uses = await messages.uses({ paths: files.map(({ path }) => path) });
-      const places = onceEach(uses.flatMap((each) => each.uses));
-      this.questions.ask({ about: "remove", files, uses: places });
+      const found = await messages.uses({ paths: files.map(({ path }) => path) });
+      const uses = onceEach(
+        found.filter((each) => !this.#isThereWithout(each, files)).flatMap((each) => each.uses),
+      );
+      const findsAnother = uses.length === 0 && found.some((each) => each.uses.length > 0);
+      this.questions.ask({ about: "remove", files, uses, findsAnother });
     } catch (error) {
       sayWhy(this.#shell, error);
     }
+  }
+
+  /** Whether what names a file finds one still without some: the game's, or the map's for another mode or language. */
+  #isThereWithout({ path, ofGame }: ImportUses, gone: readonly ImportedFile[]): boolean {
+    const paths = new Set(gone.map((file) => file.path));
+    const all = this.table.files ?? [];
+    const name = all.find((file) => file.path === path)?.name.toLowerCase();
+    return ofGame || all.some((file) => !paths.has(file.path) && file.name.toLowerCase() === name);
   }
 
   readonly remove = async (files: readonly ImportedFile[]): Promise<void> => {

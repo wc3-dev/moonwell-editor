@@ -12,6 +12,7 @@ import {
   cardOf,
   drag,
   functionOf,
+  holdBack,
   items,
   onStage,
   pickFromMenu,
@@ -55,6 +56,9 @@ describe("the tree", () => {
     await isSelected("Map Script");
     await fireEvent.click(button("Open Setup"));
     await rowOf("Start");
+    // Nor do two quick clicks.
+    await fireEvent.dblClick(button("Close Setup"));
+    await isSelected("Map Script");
   });
 
   it("has what the filter matches, until Esc", async () => {
@@ -289,6 +293,22 @@ describe("renaming", () => {
     expect(map.asked("rename")).toEqual([]);
   });
 
+  it("is taken back by the old name, though the core has yet to answer", async () => {
+    const { map } = await showTriggers();
+    const release = holdBack(map);
+    for (const name of ["Begin", "Start"]) {
+      const box = await renames("Start");
+      box.value = name;
+      await fireEvent.keyDown(box, { key: "Enter" });
+    }
+    await release();
+    const names = [
+      { id: 2, name: "Begin" },
+      { id: 2, name: "Start" },
+    ];
+    await waitFor(() => expect(map.asked("rename")).toEqual(names));
+  });
+
   it("starts with its key where the user is: in the row, or on the stage", async () => {
     const { command } = await showStart();
     const rename = command("rename");
@@ -358,6 +378,8 @@ describe("the keys that make things", () => {
   it("switch the trigger or script selected on and off, as the stage does", async () => {
     const { map, command } = await showStart();
     await fireEvent.click(await rowOf("Start"));
+    // A key that is held turns it once.
+    expect(["enableTrigger", "initiallyOn"].map((id) => command(id).once)).toEqual([true, true]);
     await command("enableTrigger").run();
     await command("initiallyOn").run();
     expect(map.asked("setOptions")).toEqual([

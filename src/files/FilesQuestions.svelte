@@ -42,7 +42,8 @@ const close = $derived(editor.questions.close);
     {/snippet}
   </Dialog>
 {:else if question.about === "remove"}
-  {@const { files, uses } = question}
+  {@const { files, uses, findsAnother } = question}
+  {@const unused = findsAnother ? t("imports.remove.findsAnother") : t("imports.remove.unused")}
   <Confirm
     title={files.length === 1
       ? t("imports.remove.title", { name: fileOf(files[0]?.path ?? "") })
@@ -55,7 +56,7 @@ const close = $derived(editor.questions.close);
     }}
     oncancel={close}
   >
-    <p class="m-0">{uses.length > 0 ? tCount("imports.remove.used", uses.length) : t("imports.remove.unused")}</p>
+    <p class="m-0">{uses.length > 0 ? tCount("imports.remove.used", uses.length) : unused}</p>
     {#if uses.length > 0}
       <div class="mt-2 max-h-60 overflow-auto"><UseList {editor} {uses} links={false} /></div>
     {/if}

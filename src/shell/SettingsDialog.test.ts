@@ -40,6 +40,21 @@ async function open(
 }
 
 describe("the general settings", () => {
+  it.each([
+    ["General", "settings.json", "preferences"],
+    ["Hotkeys", "hotkeys.json", "hotkeys"],
+  ] as const)(
+    "under %s are kept while another program holds %s, which is said",
+    async (tab, file, what) => {
+      const { dialog, core } = await open(tab, { own: { "appearance.uiScale": 120 } });
+      core.tell({ event: "settings.changed", payload: { file, text: null, unreadable: true } });
+      await dialog.findByText(
+        new RegExp(`^${file} could not be read, so the editor goes on with the ${what} it has`),
+      );
+      expect(settings.scale).toBe(120);
+    },
+  );
+
   it("are in settings.json as soon as they are changed", async () => {
     const { dialog, written } = await open("General");
     await fireEvent.click(dialog.getByRole("radio", { name: "Classic" }));

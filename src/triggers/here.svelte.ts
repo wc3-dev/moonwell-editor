@@ -30,6 +30,8 @@ export class Writing {
   text = $state("");
   /** The things on the map that it names, by their names in the script, as the user clicked them. */
   pointed = $state.raw<readonly Choice[]>([]);
+  /** What is typed after it was taken, for the box that opens next; null for nothing. */
+  next = $state<string | null>(null);
   /** Whether what it means is on its way into the trigger, which can take away the function that it stands in place of. */
   isTaken = $state(false);
 
@@ -103,6 +105,8 @@ export class Here {
   line = $state.raw<number | null>(null);
   /** The parameter that is open: the function whose line it is in, by its id, and the path from there. Null for none. */
   parameter = $state.raw<{ trigger: number; function: number; path: string } | null>(null);
+  /** What was typed for that before it opened, until its box has it. */
+  ahead = "";
   /** Null while a value that is taken closes. */
   filling = $state.raw<Filling | null>(null);
   /** Whether a box in the lines has gone, until they have the focus. */

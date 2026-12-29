@@ -18,7 +18,7 @@ let { editor, item, trigger = null }: Props = $props();
 const { here, readOnly } = $derived(editor);
 const { id, kind, name } = $derived(item);
 const renaming = $derived(here.renaming?.id === id && here.renaming.zone === "stage");
-const set = (options: TriggerOptions) => void editor.items.setOptions(id, options);
+const set = (options: TriggerOptions) => editor.items.setOptions(id, options);
 </script>
 
 <header
@@ -28,7 +28,7 @@ const set = (options: TriggerOptions) => void editor.items.setOptions(id, option
 >
   {#if renaming}
     <RenameInput
-      value={name}
+      value={editor.items.nameOf(item)}
       label={t("triggers.name")}
       onname={(name) => editor.items.renamed(id, name)}
       class="text-title font-semibold"

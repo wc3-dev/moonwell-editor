@@ -61,9 +61,10 @@ let headings: HTMLDivElement | undefined = $state();
 
 onMount(() => editor.table.lookAgain());
 
-// What is chosen comes into view, such as what was just brought in.
+// What is chosen comes into view, such as what was just brought in. Only once: an edit makes new rows, and leaves the scroll alone.
+const at = $derived(editor.table.at);
 $effect(() => {
-  if (editor.table.at >= 0) list?.show(editor.table.at);
+  if (at >= 0) list?.show(at);
 });
 // So does the box of a new name, which is in its row.
 $effect(() => {

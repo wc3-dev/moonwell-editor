@@ -628,6 +628,18 @@ describe("a file chosen", () => {
     expect(names()).toContain("war3mapImported\\BTNAxe.blp");
   });
 
+  it("comes into view once, and not with each edit of other files", async () => {
+    imports.files = Array.from({ length: 300 }, (_, at) => fileAt(`many\\a${1000 + at}.txt`));
+    imports.rename("many", "many"); // The page hears that the files are others.
+    await waitFor(() => expect(names()[0]).toBe("many\\a1000.txt"));
+    await fireEvent.click(row("many\\a1001.txt"));
+    table().scrollTop = 4000;
+    await fireEvent.scroll(table());
+    imports.rename("many\\a1200", "many\\b1200");
+    await wait(80);
+    expect(table().scrollTop).toBe(4000);
+  });
+
   it("shows the box of its new name when it is scrolled out of view", async () => {
     imports.files = Array.from({ length: 300 }, (_, at) => fileAt(`many\\a${1000 + at}.txt`));
     imports.rename("many", "many"); // The page hears that the files are others.
@@ -725,6 +737,28 @@ describe("taking files out", () => {
     await waitFor(() => expect(names()).toEqual([shield, hello, note]));
     expect(said.at(-1)?.[0]).toBe("Removed 1 file · Ctrl Z brings it back");
     expect(chosen()).toEqual([hello]);
+  });
+
+  it("names only what finds no other file at the path", async () => {
+    const [hd, icon] = [`_HD.w3mod\\${sword.toUpperCase()}`, "Icons\\BTNFootman.blp"];
+    imports.files = [hello, shield, sword, hd, icon].map((path) => fileAt(path));
+    imports.rename("many", "many"); // The page hears that the files are others.
+    await waitFor(() => expect(names()).toContain(hd));
+    imports.uses[sword] = imports.uses[hd] = [useOf()];
+    imports.uses[icon] = [useOf({ name: "Knight" })];
+    imports.ofGame.add(icon);
+    const ask = async (...paths: string[]) => {
+      for (const path of paths) await fireEvent.click(row(path), { ctrlKey: path !== paths[0] });
+      run("deleteObject");
+      const asks = await dialog(/^Remove /);
+      const text = asks.querySelector("p")?.textContent;
+      await press(asks, "Cancel");
+      return text;
+    };
+    const another = "What names it in the map finds another file at that path still.";
+    expect([await ask(hd), await ask(icon), await ask(hd, icon)]).toEqual(Array(3).fill(another));
+    expect(await ask(hd, sword, icon)).toMatch(/^1 place names/);
+    expect(await ask(shield)).toBe("Nothing in the map names it by its path.");
   });
 
   it("asks once when the key was pressed twice before the dialog was there", async () => {
@@ -882,6 +916,17 @@ describe("a folder", () => {
     imports.rename("Icons\\", "war3mapImported\\");
     await waitFor(() => expect(names()).toHaveLength(4));
     expect(folder(/All files/).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("is no place to go back to once no file is in it", async () => {
+    for (const name of [/war3mapImported/, /Notes/, /All files/])
+      await fireEvent.click(folder(name));
+    const there = () => visited.map((place) => place.there?.() ?? true);
+    expect(there()).toEqual([true, true, true]);
+    imports.rename("war3mapImported\\Notes", "war3mapImported\\Texts");
+    await waitFor(() => expect(there()).toEqual([true, false, true]));
+    imports.rename("war3mapImported\\Texts", "war3mapImported\\Notes");
+    await waitFor(() => expect(there()).toEqual([true, true, true]));
   });
 });
 

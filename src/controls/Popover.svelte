@@ -30,6 +30,11 @@ type Props = {
   align?: "start" | "end";
   /** Whether something else on the page belongs to it too: a click there does not close it. */
   has?: (target: Element) => boolean;
+  /**
+   * Whether a press elsewhere closes it only once it is over, with the click it ends in: for one whose element goes with it, or what
+   * was pressed would move away from the mouse and get no click.
+   */
+  waits?: boolean;
 };
 
 let {
@@ -42,6 +47,7 @@ let {
   dropdown = false,
   align = "start",
   has,
+  waits = false,
 }: Props = $props();
 
 // One of the page itself is under a dialog that opens then; one of a dialog, or of another panel, is over that.
@@ -63,6 +69,39 @@ function moveFocus(event: Event): void {
   if (first) first()?.focus();
   else if (button && document.activeElement === button) controls()[0]?.focus();
 }
+
+/** Whether a button of the mouse is held, for one that waits; and what closes it then. */
+let isHeld = false;
+let closing: ReturnType<typeof setTimeout> | undefined;
+let isAsked = false;
+
+function close(): void {
+  if (isHeld) isAsked = true;
+  else onclose();
+}
+
+$effect(() => {
+  if (!waits) return;
+  const onpress = () => {
+    isHeld = true;
+  };
+  const onrelease = () => {
+    isHeld = false;
+    // The click comes right after, and can take it away.
+    if (isAsked) closing = setTimeout(() => onclose());
+    isAsked = false;
+  };
+  const listeners = [
+    ["pointerdown", onpress],
+    ["pointerup", onrelease],
+    ["pointercancel", onrelease],
+  ] as const;
+  for (const [name, listener] of listeners) window.addEventListener(name, listener, true);
+  return () => {
+    for (const [name, listener] of listeners) window.removeEventListener(name, listener, true);
+    clearTimeout(closing);
+  };
+});
 
 /** What in it Tab stops at. */
 function controls(): HTMLElement[] {
@@ -107,7 +146,7 @@ function giveBack(event: Event): void {
 
 <!-- It is there until its parent takes it away, which can keep it, as for a value that is refused. It is no higher than there is room
      for on its side of the element, but where that is little: then it goes to the other side, also once more comes into it. -->
-<Popover.Root bind:open={() => true, (open) => !open && onclose()}>
+<Popover.Root bind:open={() => true, (open) => !open && close()}>
   <Popover.Portal>
     <Popover.Content
       bind:ref={box}

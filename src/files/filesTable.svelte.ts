@@ -153,6 +153,8 @@ export class FilesTable {
       key: folder.toLowerCase(),
       name: () => folder || t("imports.all"),
       note: "",
+      there: () =>
+        folder === "" || this.files === null || this.files.some(({ name }) => isIn(name, folder)),
       show: () => this.#show(folder),
     };
   }

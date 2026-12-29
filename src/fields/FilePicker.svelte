@@ -10,8 +10,10 @@ import { Picture } from "../lists/index.ts";
 import { ModelPreview } from "../modelPreview/index.ts";
 import { settings } from "../settings/index.ts";
 import {
+  asVariations,
   buttonsFirst,
   byList,
+  hasVariations,
   mapPaths,
   modelFile,
   modelsFor,
@@ -46,24 +48,36 @@ const isIcon = $derived(kind === "icon");
 const values = $derived(
   (field.meta === "modelList" ? field.value.split(",") : [field.value]).map((path) => path.trim()),
 );
-const has = (path: string) => values.some((value) => valueKey(value, kind) === pathKey(path));
+const has = (path: string) =>
+  values.some((value) => valueKey(value, kind) === valueKey(path, kind));
 const order = $derived.by(() => {
   if (isIcon) return byList(panel.kindIcons);
   return panel.object ? modelsFor(panel.object.kind, field) : () => 0;
+});
+const fields = $derived(panel.object?.fields ?? []);
+/** The same by the paths that the field gets. */
+const offered = $derived.by(() => {
+  if (!paths || !hasVariations(field, fields)) return paths;
+  const { map, game } = paths;
+  const named = asVariations([...map, ...game]);
+  const own = new Map(map.map((path) => [pathKey(named(path)), named(path)]));
+  const others = new Map(game.map((path) => [pathKey(named(path)), named(path)]));
+  for (const key of own.keys()) others.delete(key);
+  return { map: [...own.values()], game: [...others.values()] };
 });
 const most = $derived(isIcon ? 240 : 300);
 const groups = $derived(
   [
     {
       name: t("files.ofMap"),
-      found: searchPaths(paths?.map ?? [], text, most, isIcon ? buttonsFirst : () => 0),
+      found: searchPaths(offered?.map ?? [], text, most, isIcon ? buttonsFirst : () => 0),
     },
-    { name: t("files.ofGame"), found: searchPaths(paths?.game ?? [], text, most, order) },
+    { name: t("files.ofGame"), found: searchPaths(offered?.game ?? [], text, most, order) },
   ].filter(({ found }) => found.length > 0),
 );
 const previewed = $derived.by(() => {
-  if (pointed !== null) return { path: pointed, instead: "" };
-  return values[0] ? modelFile(values[0], field, panel.object?.fields ?? []) : null;
+  const path = pointed ?? values[0];
+  return path ? modelFile(path, field, fields) : null;
 });
 /** The path of the model that shows. */
 let shown = $state("");

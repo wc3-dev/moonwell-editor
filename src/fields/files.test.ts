@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { buttonsFirst, byList, mapPaths, modelsFor, pathKey, searchPaths } from "./files.ts";
+import {
+  asVariations,
+  buttonsFirst,
+  byList,
+  mapPaths,
+  modelsFor,
+  pathKey,
+  searchPaths,
+} from "./files.ts";
 import { fieldOf, importOf } from "./testing.ts";
 
 const models = [
@@ -75,6 +83,23 @@ describe("the map's own files", () => {
     ];
     expect(mapPaths(versions, "icon", "hd")).toEqual([icon, "BTNOfHd.blp"]);
     expect(mapPaths(versions, "icon", "sd")).toEqual(["btna.blp"]);
+  });
+});
+
+describe("the models of a kind with variations", () => {
+  const named = (...paths: string[]) => paths.map(asVariations(paths));
+
+  it("are named once, without number and extension, and others by their paths", () => {
+    expect(named("A\\Oak0.mdl", "A\\oak1.MDX", "A\\Oak.mdl", "B\\Oak1.mdl", "B\\Rock.mdl")).toEqual(
+      [...["A\\Oak", "A\\oak", "A\\Oak", "B\\Oak1.mdl", "B\\Rock.mdl"]],
+    );
+  });
+
+  it("have numbers of two digits, and digits in their names", () => {
+    const [first = "", ...others] = ["0", "1", "10", "11"].map((at) => `Oak${at}.mdl`);
+    expect(named(first, ...others)).toEqual(["Oak", "Oak", "Oak", "Oak"]);
+    expect(named("Oak20.mdl", "Oak21.mdl", "Oak2.mdl")).toEqual(["Oak2", "Oak2", "Oak2"]);
+    expect(named("Oak00.mdl", "Oak01.mdl")).toEqual(["Oak0", "Oak0"]);
   });
 });
 

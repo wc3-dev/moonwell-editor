@@ -235,10 +235,11 @@ describe("the object editor", () => {
   it("has the new value once an edit is done, or says why it was refused", async () => {
     editor.open("unit", "hfoo");
     await shows("Footman hfoo");
-    expect(await editor.set(life("500"))).toBeNull();
+    const footman = { kind: "unit", id: "hfoo" } as const;
+    expect(await editor.setOf(footman, life("500"))).toBeNull();
     expect(editor.object?.fields[1]?.value).toBe("500");
     core.refuses = refused("notNumber", "No number.");
-    expect(await editor.set(life("lots"))).toBe("No number.");
+    expect(await editor.setOf(footman, life("lots"))).toBe("No number.");
   });
 });
 
@@ -699,7 +700,7 @@ describe("an object's menu", () => {
     ];
     expect(await off("h001")).toEqual([false, false]);
     expect(await off("hkni")).toEqual([true, true]);
-    await editor.set(life("9"));
+    await editor.setOf({ kind: "unit", id: "hkni" }, life("9"));
     await vi.waitFor(() => expect(editor.lists.find("unit", "hkni")?.changed).toBe(true));
     expect(await off("hkni")).toEqual([false, true]);
   });
@@ -707,7 +708,7 @@ describe("an object's menu", () => {
   it("has the core put back all that the map changes, and says how many fields that were", async () => {
     editor.open("unit", "h001");
     await shows("Captain h001");
-    await editor.set(life("9"));
+    await editor.setOf({ kind: "unit", id: "h001" }, life("9"));
     await (await item("h001", "Reset to defaults"))?.run();
     expect(asked("objects.reset")).toEqual([{ kind: "unit", id: "h001" }]);
     await (await item("h001", "Reset to defaults"))?.run();

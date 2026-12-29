@@ -3,19 +3,27 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/sv
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { answered, refused } from "../bridge/testing.ts";
 import type { Place } from "../controls/index.ts";
-import type { Script } from "../scripts/index.ts";
+import type { Script, ToCome } from "../scripts/index.ts";
 import { file, inMap, showAi, viewOf } from "./testing.ts";
 
-const monaco = vi.hoisted(() => ({ shown: [] as Script[], attached: [] as string[] }));
+const monaco = vi.hoisted(() => ({
+  shown: [] as Script[],
+  /** What was to come each time that no script showed. */
+  left: [] as (ToCome | null)[],
+  attached: [] as string[],
+  takesFocus: true,
+}));
 
 vi.mock("../scripts/monaco/codeEditor.ts", () => ({
   CodeEditor: {
     start: async () => ({
-      attach: (_element: HTMLElement, of: string) => {
+      attach: (_element: HTMLElement, of: string, takesFocus: boolean) => {
         monaco.attached.push(of);
+        monaco.takesFocus = takesFocus;
         return () => monaco.attached.pop();
       },
       show: async (script: Script) => monaco.shown.push(script),
+      showNone: (_of: string, awaited: ToCome | null) => monaco.left.push(awaited),
       wear: async () => {},
       close: async () => {},
     }),
@@ -26,7 +34,7 @@ const blue = "war3mapImported\\u03_blue.ai";
 const teal = "war3mapImported\\u03_teal.ai";
 
 beforeEach(() => {
-  Object.assign(monaco, { shown: [], attached: [] });
+  Object.assign(monaco, { shown: [], left: [], attached: [], takesFocus: true });
 });
 afterEach(cleanup);
 
@@ -81,6 +89,9 @@ describe("the scripts that are beside no AI", () => {
     expect(editor.scripts.shown).toBe(teal);
     await fireEvent.keyDown(tree, { key: "ArrowUp" });
     expect(editor.scripts.shown).toBe(blue);
+    // The list keeps the keys.
+    await waitFor(() => expect(monaco.attached).toEqual(["ai"]));
+    expect(monaco.takesFocus).toBe(false);
     await fireEvent.keyDown(tree, { key: "ArrowUp" });
     expect([editor.scripts.shown, editor.entry?.id]).toEqual([null, inMap.id]);
     await waitFor(() => expect(editor.ai?.entry.id).toBe(inMap.id));
@@ -175,6 +186,21 @@ describe("a script", () => {
     ais.change();
     await screen.findByText("For one language.");
     expect(last()?.readOnly).toBe(true);
+  });
+
+  it("that cannot be read does not show the one before in its place", async () => {
+    const { ais } = showScripts();
+    await waitFor(() => expect(last()?.id).toBe(blue));
+    const { script } = ais.answers;
+    ais.answers.script = (args) =>
+      (args as { path: string }).path === teal
+        ? refused("aiUnreadable", "Another program has it.")
+        : (script?.(args) ?? answered({ path: blue, text: "// blue", problem: null }));
+    monaco.left.length = 0;
+    await fireEvent.click(await row("u03_teal.ai Script"));
+    await waitFor(() => expect(monaco.left[0]).toEqual({ map: last()?.map, id: teal }));
+    await screen.findByText("Another program has it.");
+    await waitFor(() => expect(monaco.left.at(-1)).toBeNull());
   });
 
   it("that cannot be read says why", async () => {

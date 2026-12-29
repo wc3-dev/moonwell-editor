@@ -170,6 +170,16 @@ describe("the map", () => {
     await shows("First", "// First");
   });
 
+  it("read again gets what was typed in its own script before its triggers are there anew", async () => {
+    await shows("Map Script", "// top");
+    const { script } = editor;
+    map.open("A");
+    expect(editor.tree).toBeNull();
+    script?.send("// typed");
+    await vi.waitFor(() => expect(map.asked("setHeader")).toEqual([{ code: "// typed" }]));
+    expect(map.asked("setCode")).toEqual([]);
+  });
+
   it("another has only its own open", async () => {
     editor.open(2);
     await shows("First", "// First");

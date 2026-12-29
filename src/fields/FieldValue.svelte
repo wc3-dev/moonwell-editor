@@ -12,7 +12,7 @@ import FlagsBox from "./FlagsBox.svelte";
 import type { FieldPanel } from "./panel.svelte.ts";
 import { refusals } from "./refusals.svelte.ts";
 import { isExtendedTooltip } from "./rows.ts";
-import { entryOf, idsOf, realText } from "./values.ts";
+import { entryOf, idsOf, realText, turned } from "./values.ts";
 
 type Props = {
   panel: FieldPanel;
@@ -38,10 +38,12 @@ const box = $derived({
 });
 
 const refused = refusals(() => panel);
+// Its box can send what is typed as it goes, when another object shows already.
+const of = untrack(() => panel.object);
 
 /** Sends a value. True once the field has it. */
 async function set(value: string): Promise<boolean> {
-  problem = refused((await panel.set([{ field, value }])) ?? "");
+  problem = refused((await panel.set([{ field, value }], of)) ?? "");
   return problem === "";
 }
 const dropped = () => {
@@ -100,7 +102,7 @@ $effect(() => {
     says={text}
     look={valueLook(box)}
     data-field={place}
-    onset={(on) => set(on ? "1" : "0")}
+    onset={() => set(turned(panel.newest(field)))}
   />
 {:else if editor === "choice" && list}
   <Select

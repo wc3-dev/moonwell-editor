@@ -55,14 +55,45 @@ export type ModelFile = { path: string; instead: string };
  * extension, and the field names none of them: the first is given. Where the mode does not have it, all variations are the one
  * without a number, as on the map (`TypeLooks.ModelOf` in the core).
  */
-export function modelFile(
-  path: string,
-  { id }: FieldView,
-  fields: readonly FieldView[],
-): ModelFile {
-  const count = fields.find((field) => field.id === variations[id]);
-  if (!(Number(count?.value) > 1)) return { path, instead: "" };
+export function modelFile(path: string, field: FieldView, fields: readonly FieldView[]): ModelFile {
+  if (!hasVariations(field, fields)) return { path, instead: "" };
   return { path: path.replace(/(\.md[lx])?$/i, "0$1"), instead: path };
+}
+
+/** Whether a field names the model of several variations, each of which has a file of its own. */
+export const hasVariations = ({ id }: FieldView, fields: readonly FieldView[]): boolean =>
+  Number(fields.find((field) => field.id === variations[id])?.value) > 1;
+
+/**
+ * How such a field names each of some models: those with a number before the extension, from 0 on, are the variations of one, which
+ * is named without number and extension, as the game's data do. The others keep their paths.
+ */
+export function asVariations(paths: readonly string[]): (path: string) => string {
+  const partsOf = (path: string) => /^(.*?)(0|[1-9]\d*)\.md[lx]$/i.exec(path);
+  const stems = new Set<string>();
+  // The shorter first: of `Tree0` to `Tree10` the last is no first one of `Tree1`.
+  const firsts = paths.filter((path) => /0\.md[lx]$/i.test(path));
+  for (const path of firsts.toSorted((one, other) => one.length - other.length)) {
+    const stem = path.replace(/0\.md[lx]$/i, "");
+    if (!stemOf(path)) stems.add(pathKey(stem));
+  }
+
+  /** What is before the number of a variation; "" for a model that is none. */
+  function stemOf(path: string): string {
+    const [, before = "", number = ""] = partsOf(path) ?? [];
+    // Digits before the last ones can be the name's own, as in `Tree2` with `Tree20`.
+    for (let at = 0; at < number.length; at++) {
+      const isNumber = number[at] !== "0" || at === number.length - 1;
+      const stem = before + number.slice(0, at);
+      if (isNumber && stems.has(pathKey(stem))) return stem;
+    }
+    return "";
+  }
+
+  return (path) => {
+    const alone = path.replace(/\.md[lx]$/i, "");
+    return stemOf(path) || (stems.has(pathKey(alone)) ? alone : path);
+  };
 }
 
 /** The button of a command, by its file's name as the game's are called. The game finds one that is off by the one that is on. */

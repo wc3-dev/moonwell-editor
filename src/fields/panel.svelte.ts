@@ -37,12 +37,18 @@ import {
 } from "./rows.ts";
 import { FieldValues } from "./values.ts";
 
+/** An object by its kind and id. */
+type Named = Pick<ObjectView, "kind" | "id">;
+
+/** A value for a field; null for its standard. */
+type FieldValue = { field: FieldView; value: string | null };
+
 /** What the fields need of the page they are on. */
 export type FieldsHost = {
   /** The object whose fields show, as the graphics mode has it; null for none. */
   readonly object: ObjectView | null;
-  /** Sets fields of that object as one edit. Gives why it was refused, or null once the object has the values. */
-  set(values: NewValue[]): Promise<string | null>;
+  /** Sets fields of an object as one edit. Gives why it was refused, or null once the object has the values. */
+  setOf(object: Named, values: NewValue[]): Promise<string | null>;
   /** Shows another object. */
   open(kind: Kind, id: string): void;
 };
@@ -78,6 +84,8 @@ export class FieldPanel {
   #selected = $state.raw<{ object: string; key: string } | null>(null);
   /** What was copied last, from whichever object. */
   #copied = $state.raw<Item | null>(null);
+  /** The values on their way to the core, each edit's with the object that it is of. */
+  #sent: { object: string; values: FieldValue[] }[] = [];
 
   readonly #all = $derived.by(() => categoriesOf(this.object?.fields ?? []));
 
@@ -206,7 +214,7 @@ export class FieldPanel {
   };
 
   /** How far the fields of an object were scrolled, when they were the last to show. */
-  scrolledOf(object: Pick<ObjectView, "kind" | "id">): number | undefined {
+  scrolledOf(object: Named): number | undefined {
     return this.#scrolled.object === objectKey(object) ? this.#scrolled.top : undefined;
   }
 
@@ -247,11 +255,43 @@ export class FieldPanel {
     this.#host.open(kind, id);
   }
 
-  /** Sets fields as one edit. Gives why it was refused, or null once the fields have the values. */
-  set(values: { field: FieldView; value: string | null }[]): Promise<string | null> {
-    return this.#host.set(
-      values.map(({ field, value }) => ({ field: field.id, level: field.level, value })),
-    );
+  /**
+   * Sets fields as one edit. Gives why it was refused, or null once the fields have the values.
+   * @param object The one that they are of. A box that sends as it goes says so, as another one can show by then.
+   */
+  async set(values: FieldValue[], object: Named | null = this.object): Promise<string | null> {
+    if (!object) return null;
+    const edit = { object: objectKey(object), values };
+    this.#sent.push(edit);
+    const given = values.map(({ field, value }) => ({
+      field: field.id,
+      level: field.level,
+      value,
+    }));
+    try {
+      return await this.#host.setOf(object, given);
+    } finally {
+      this.#sent = this.#sent.filter((each) => each !== edit);
+    }
+  }
+
+  /** The values on their way to a field of an object, the last at the end. */
+  #sentTo(field: FieldView, of: Named | null): FieldValue[] {
+    const key = of && objectKey(of);
+    return this.#sent
+      .filter(({ object }) => object === key)
+      .flatMap(({ values }) => values.filter((each) => keyOf(each.field) === keyOf(field)));
+  }
+
+  /** The value that a field of the object that shows gets, which it does not show before the core has answered. */
+  newest(field: FieldView): string {
+    const last = this.#sentTo(field, this.object).at(-1);
+    return last ? (last.value ?? field.base) : field.value;
+  }
+
+  /** Whether an item gets other values than it shows, or some of it does. */
+  isSetting(item: Item, object: Named | null = this.object): boolean {
+    return fieldsOf(item).some((field) => this.#sentTo(field, object).length > 0);
   }
 
   /** Puts what the map changes of an item back to the standard. */
@@ -291,7 +331,7 @@ export class FieldPanel {
     }
     const names = { from: from.label, to: into.label };
     if (!this.#fits(from, into)) return this.#say(t("fields.doesNotFit", names), { warn: true });
-    const values = pasted(from, into, this.#listOf(from));
+    const values = pasted(from, into, this.#listOf(from), this.isSetting(into));
     const refused = values.length === 0 ? null : await this.set(values);
     this.#say(refused ?? t("fields.pasted", names), { warn: refused !== null });
   }
@@ -323,6 +363,9 @@ export class FieldPanel {
     // time an entry is picked.
     const panel = this;
     const now = () => panel.selected ?? item;
+    // Another object can come while the menu is open. What was copied is not for that.
+    const { object } = this;
+    const shows = () => panel.object?.kind === object?.kind && panel.object?.id === object?.id;
     this.menu = {
       at,
       items: [
@@ -332,7 +375,7 @@ export class FieldPanel {
           name: from ? t("menu.pasteNamed", { name: from.label }) : t("menu.paste"),
           note: this.#shell.keyOf("paste"),
           get off() {
-            return !from || !panel.editable || !panel.#fits(from, now());
+            return !from || !shows() || !panel.editable || !panel.#fits(from, now());
           },
           run: () => this.paste(now()),
         },
@@ -359,7 +402,7 @@ export class FieldPanel {
   }
 }
 
-const objectKey = ({ kind, id }: Pick<ObjectView, "kind" | "id">): string => `${kind}:${id}`;
+const objectKey = ({ kind, id }: Named): string => `${kind}:${id}`;
 
 /** What an item is called, with its level. */
 export const nameOf = (item: Item): string =>

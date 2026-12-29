@@ -544,6 +544,10 @@ written and its names looked up, and what a parameter can be set to, so the page
 - **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. The core reads what is typed and
   says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it. The next line or value
   opens only when this one is still the one that is written once the core has answered.
+- **What is typed after a value or a line was taken** is for the box that opens next, as the core can take a moment: the box selects its
+  text, so that the keys replace it, and hands on what they made (`Writing.next`, `Here.ahead`).
+- **A press beside the open box closes it only once it is over** (`Popover.waits`). The lines move as the box goes, and the browser clicks
+  nothing that has moved away from under the mouse.
 - **`setVariable` has all of a variable in it,** its name too. So each change of one goes through `ChosenVariable.set`, a new name typed
   in the tree or the heading as well: it knows what is on its way.
 - **The core says what is ready for a value** (`ParameterChoices.ready`): what the events tell, what the actions before made, and what
@@ -622,7 +626,7 @@ loaded when the first script shows on any page, as Monaco is most of the page's 
   page always has something to show, and that is what shows while no other script is open (`withRoot`).
 - **A page can start Monaco only once,** so the trigger page and the AI page have the same one (`SharedCode`). `CodeArea` is where a
   script shows. Each script says what it is of and where its text goes (`Script`), and the first one of another map closes the
-  documents of the one before.
+  documents of the one before. While the one to show is not there, none does (`awaited`), or what is typed would go to the one before.
 - **It runs on VS Code's own services** (monaco-languageclient's extended mode), so a language server can join later. JASS and the
   code themes go in as extensions (`scripts/monaco/setup.ts`).
 - **All the packages `@codingame/monaco-vscode-…` have one version**, the one that `monaco-languageclient` asks for, and
@@ -645,7 +649,8 @@ terminal. A shell is run by the core, and has a screen, which is xterm.js's and 
   a shell shows, unless the user goes to one of the others before. A page that is loaded again ends those of the page before, as
   it has no tabs for them.
 - **The screen knows that Windows' console prints to it** (`windowsPty` in `xterm.ts`). Both have to take a larger console alike, or
-  lines that were printed are lost.
+  lines that were printed are lost. The core says which build of Windows it is as a shell starts (`Screen.runsOn`): the console of
+  Windows 10 ends each row of a long line as a line of its own, which xterm.js puts together again.
 - **Its text can always be read.** xterm.js moves a colour that cannot be told from what is behind it (`minimumContrastRatio`), as in
   VS Code's terminal, whose themes the editor's are made of.
 - **A character is as wide as the shell counts it** (`widths.ts`): two columns for an emoji, which xterm.js by itself gives one.
@@ -666,7 +671,9 @@ refused value in it, as when another object is picked: the status bar says the r
 for a value of a trigger, a variable or an AI's condition.
 
 Until the page has what was sent, the control shows an older value. So what is set next goes by the last one sent (`Underway`): to set
-the old value again is a change, and `*2` starts from the new one. `onset` and `onpick` give the promise of their edit for that.
+the old value again is a change, and `*2` starts from the new one. `onset`, `onpick` and `onchange` give the promise of their edit for
+that. What else sets an object's field, such as a double click on its row, asks `FieldPanel.newest`. The box of a field says which object
+it is of: it can send what is typed as it is taken away, when the next object is there already.
 
 A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
 the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.

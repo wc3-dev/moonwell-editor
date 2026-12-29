@@ -16,7 +16,7 @@ import {
   typedText,
   type View,
 } from "../controls/index.ts";
-import type { CodeEditor, Script } from "./monaco/codeEditor.ts";
+import type { CodeEditor, Script, ScriptOf, ToCome } from "./monaco/codeEditor.ts";
 import { SharedCode } from "./sharedCode.ts";
 
 type Answer = ReturnType<typeof answered>;
@@ -76,6 +76,14 @@ export class FakeCode extends SharedCode {
       this.#script = script;
       this.#box.readOnly = script.readOnly;
       if (!this.#typed.holds()) this.#box.value = script.text;
+    },
+    showNone: (of: ScriptOf, awaited: ToCome | null) => {
+      const script = this.#script;
+      const isOfMap = script?.of === of && awaited?.map === script.map;
+      if (isOfMap && (awaited.id === null || script.id === awaited.id)) return;
+      this.#typed.send();
+      this.#script = null;
+      this.#box.value = "";
     },
     wear: async () => {},
     close: async () => {},
@@ -198,3 +206,18 @@ export class FakeTriggers {
     return answered(triggerOf(id, { kind, name, code: `// ${name}` }));
   }
 }
+
+/** Has the core get nothing, as while it is at a save, until the function that this gives is called. */
+export function holdBack({ core }: FakeTriggers): () => Promise<void> {
+  const send = core.send.bind(core);
+  const waiting: string[] = [];
+  core.send = (text) => void waiting.push(text);
+  return async () => {
+    core.send = send;
+    for (const text of waiting) send(text);
+    await aMoment();
+  };
+}
+
+/** A moment, for what is not to happen. */
+export const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20));

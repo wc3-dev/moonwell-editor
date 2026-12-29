@@ -195,6 +195,24 @@ describe("a field's box", () => {
     expect(third()?.value).toBe("Runed Swords");
   });
 
+  it("sends what is typed to its own object, also as it goes for the next one", async () => {
+    const page = await show([
+      life,
+      ...["Base", "Dice", "Sides"].map((part) =>
+        fieldOf({ id: `ua1${part[0]?.toLowerCase()}`, label: `Damage ${part}`, value: "2" }),
+      ),
+    ]);
+    const boxes = [box(), box("Damage")];
+    await type("500");
+    await type("20 - 30", "Damage");
+    page.object = unitOf([life], { id: "hkni", name: "Knight" });
+    await tick();
+    // The browser tells a box with the cursor so when it is taken away.
+    for (const gone of boxes) gone.dispatchEvent(new FocusEvent("blur"));
+    expect(sent(page)).toEqual(["uhpm 500", "ua1b 18, ua1s 6"]);
+    expect(page.edited).toEqual(["hfoo", "hfoo"]);
+  });
+
   it("has the status bar say why a value was refused once the user has gone on", async () => {
     const page = await show([life]);
     const answer = wait(page);
@@ -334,6 +352,21 @@ describe("a field's other editors", () => {
     expect(sent(page)).toEqual(["uhos 1", "uhos 0"]);
   });
 
+  it("turn True or False back while the first turn is on its way", async () => {
+    const bool = { type: "bool", value: "0" } as const;
+    const page = await show([
+      fieldOf({ id: "uhos", label: "Hostile", ...bool }),
+      fieldOf({ id: "Hhb1", label: "Heals", level: 1, ...bool }),
+    ]);
+    wait(page);
+    await doubleClick(row("Hostile"));
+    await doubleClick(row("Hostile"));
+    await fireEvent.click(editor("uhos"));
+    await doubleClick(screen.getByRole("cell", { name: /./ }));
+    await doubleClick(screen.getByRole("cell", { name: /./ }));
+    expect(sent(page)).toEqual(["uhos 1", "uhos 0", "uhos 1", "Hhb1:1 1", "Hhb1:1 0"]);
+  });
+
   it("turn True or False once by a double click on the word", async () => {
     const page = await show([fieldOf({ id: "uhos", label: "Hostile", type: "bool", value: "0" })]);
     await doubleClick(editor("uhos"));
@@ -450,6 +483,22 @@ describe("the game's files", () => {
     expect(sent(page)).toEqual(["umdl B.mdl"]);
     await settled();
     expect(document.activeElement).toBe(button("Pick the Art"));
+  });
+
+  it("are picked by the name of all their variations for a kind with more than one", async () => {
+    const trees = ["Oak0.mdl", "Oak1.mdl", "Ash0.mdl", "Ash1.mdl", "Rock.mdl"];
+    const count = fieldOf({ id: "bvar", label: "Variations", value: "2" });
+    const page = await show([model("bfil", "Oak"), count], { files: () => trees });
+    await fireEvent.click(button("Pick the Art"));
+    expect((await option("Oak")).ariaSelected).toBe("true");
+    expect(trees.slice(0, 4).map(optionNow)).toEqual(Array(4).fill(undefined));
+    await option("Rock.mdl");
+    await fireEvent.click(await option("Ash"));
+    expect(sent(page)).toEqual(["bfil Ash"]);
+    page.change([{ field: "bvar", level: 0, value: "1" }]);
+    await tick();
+    await fireEvent.click(button("Pick the Art"));
+    await option("Ash0.mdl");
   });
 
   it("have the value's own marked where its path has no extension", async () => {

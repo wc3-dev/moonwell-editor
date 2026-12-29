@@ -1,5 +1,5 @@
 import { tick } from "svelte";
-import { errorText, on, part, tell } from "../bridge/index.ts";
+import { errorText, on, part, type TerminalStarted, tell } from "../bridge/index.ts";
 import { type Shell, t } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import { Play } from "./play.svelte.ts";
@@ -33,9 +33,10 @@ export class Tab {
   };
 
   /** Its shell runs now. It started at a size, and has printed something already. */
-  started(id: number, name: string, size: Size, printed: string): void {
+  started({ id, name, windowsBuild }: TerminalStarted, size: Size, printed: string): void {
     this.id = id;
     this.name = name;
+    this.screen?.runsOn(windowsBuild);
     const now = this.screen?.size ?? size;
     if (now.columns !== size.columns || now.rows !== size.rows) this.resize(now);
     if (printed) this.screen?.write(printed);
@@ -184,11 +185,11 @@ export class Terminals {
       tab.screen = screen;
       if (tab === this.shown) void this.focus();
       const { size } = screen;
-      const { id, name, printed, over } = await this.#startShell(tab.shell, size);
+      const { started, printed, over } = await this.#startShell(tab.shell, size);
       if (gone()) {
-        if (!over) tell("terminal", "close", { id });
+        if (!over) tell("terminal", "close", { id: started.id });
       } else if (over) this.#remove(tab);
-      else tab.started(id, name, size, printed);
+      else tab.started(started, size, printed);
     } catch (error) {
       if (gone()) return;
       this.#shell.say(t("terminal.failed", { error: errorText(error) }), { warn: true });
@@ -200,10 +201,11 @@ export class Terminals {
   async #startShell(shell: string, size: Size) {
     this.#starting++;
     try {
-      const { id, name } = await core.start({ shell, ...size });
+      const started = await core.start({ shell, ...size });
+      const { id } = started;
       const printed = this.#early.get(id) ?? "";
       this.#early.delete(id);
-      return { id, name, printed, over: this.#over.has(id) };
+      return { started, printed, over: this.#over.has(id) };
     } finally {
       if (--this.#starting === 0) this.#over.clear();
     }

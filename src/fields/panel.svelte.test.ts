@@ -102,6 +102,15 @@ describe("a field's value", () => {
     expect(said()?.warn).toBe(false);
   });
 
+  it("is a whole range for a total that gets another one still", () => {
+    // The core does not answer.
+    page.reply = () => new Promise(() => {});
+    void page.panel.set([{ field: item("ua2s") as FieldView, value: "9" }]);
+    page.panel.copy(item("ua1b"));
+    void page.panel.paste(item("ua2b"));
+    expect(page.sent.at(-1)?.map(({ value }) => value)).toEqual(["11", "1", "2"]);
+  });
+
   it("goes back to the standard, a total's changed parts as one edit", async () => {
     page.change([
       { field: "ua1b", level: 0, value: "5" },
@@ -134,6 +143,13 @@ describe("a field's menu", () => {
     page.object = unitOf(footman, { readOnly: "damaged" });
     open("unam");
     expect(entry("Reset to default")?.off).toBe(true);
+  });
+
+  it("pastes nothing into another object that came while it was open", () => {
+    page.panel.copy(item("umvs"));
+    open("uhpm");
+    page.object = unitOf(footman, { id: "hkni" });
+    expect([entry("Paste Speed")?.off, entry("Reset to default")?.off]).toEqual([true, true]);
   });
 
   it("is not needed to put the field selected back, for which there is a key", async () => {

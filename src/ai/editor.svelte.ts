@@ -57,15 +57,15 @@ export class AiEditor {
   readonly entry: AiEntryView | null = $derived.by(() => {
     const { entries, here } = this;
     if (!entries || this.scripts.shown !== null) return null;
-    const picked = here.ais.findLast((ai) => this.#entryOf(ai) !== null) ?? here.numbers.first;
-    return this.#entryOf(picked);
+    const picked = here.ais.findLast((ai) => this.entryOf(ai) !== null) ?? here.numbers.first;
+    return this.entryOf(picked);
   });
 
   /** The part of it that is picked. Of another one than was picked, as that is gone, it is the first. */
   readonly section: Section = $derived.by(() => {
     const { ais, section } = this.here;
     const picked = ais.at(-1);
-    const isGone = this.entries !== null && picked !== undefined && !this.#entryOf(picked);
+    const isGone = this.entries !== null && picked !== undefined && !this.entryOf(picked);
     return isGone ? "general" : section;
   });
 
@@ -146,10 +146,11 @@ export class AiEditor {
   get shown(): AiEntryView | null {
     if (!this.ai) return this.entry;
     // It can have another path since.
-    return this.#entryOf(this.#view?.number ?? null) ?? this.ai.entry;
+    return this.entryOf(this.#view?.number ?? null) ?? this.ai.entry;
   }
 
-  #entryOf(number: number | null): AiEntryView | null {
+  /** The AI with a number (`Here.numbers`), whatever its path is by now. */
+  entryOf(number: number | null): AiEntryView | null {
     return this.entries?.find(({ id }) => this.here.numbers.of(id) === number) ?? null;
   }
 
@@ -197,11 +198,7 @@ export class AiEditor {
   /** Changes the AI that shows. */
   async change(make: (id: string) => Promise<unknown>): Promise<boolean> {
     let { shown } = this;
-    if (shown && this.files.moving) {
-      const number = this.here.numbers.of(shown.id);
-      await this.files.moving;
-      shown = this.#entryOf(number);
-    }
+    if (shown && this.files.moving) shown = await this.files.moved(shown);
     return shown !== null && this.edit(make(shown.id));
   }
 
@@ -252,7 +249,7 @@ export class AiEditor {
     let opened: string | undefined;
     // The groups of the AI that shows are all that the page knows: of another one it is the name from before.
     const nameOfGroup = () => {
-      const shows = this.shown === this.#entryOf(ai);
+      const shows = this.shown === this.entryOf(ai);
       if (this.ai && shows) opened = this.ai.groups.find(({ id }) => id === group)?.name;
       return opened;
     };
@@ -260,12 +257,12 @@ export class AiEditor {
     return {
       key: `ai:${ai}:${section}:${group ?? ""}`,
       name: () => {
-        const entry = this.#entryOf(ai);
+        const entry = this.entryOf(ai);
         const name = entry?.name || fileOf(entry?.id ?? "");
         return `${name} · ${nameOfGroup() ?? sectionNames[section]}`;
       },
       note: "",
-      there: () => this.entries === null || this.#entryOf(ai) !== null,
+      there: () => this.entries === null || this.entryOf(ai) !== null,
       show: () => this.#show(section, group, ai),
     };
   }

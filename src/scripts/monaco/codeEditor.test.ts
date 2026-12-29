@@ -254,6 +254,40 @@ describe("the editor", () => {
     ]);
   });
 
+  it("shows no script while another one or one of another map is yet to come, and gets nothing typed then", async () => {
+    await code.show(script(2, "// A"));
+    const first = last();
+    // The same one stays, as while its map is read again.
+    code.showNone("triggers", { map: 1, id: 2 });
+    code.showNone("triggers", { map: 1, id: null });
+    expect(last()).toBe(first);
+    first.pushEditOperations(null, [{ text: "// typed" }]);
+    code.showNone("triggers", { map: 1, id: 3 });
+    expect(last()).toBeNull();
+    expect(sent).toEqual([[2, "// typed"]]);
+    for (const none of [{ map: 2, id: null }, null]) {
+      await code.show(script(2, "// typed"));
+      expect(last()).toBe(first);
+      code.showNone("triggers", none);
+      expect(last()).toBeNull();
+    }
+  });
+
+  it("does not show one that opened too late", async () => {
+    let come = () => {};
+    monaco.opens = () =>
+      new Promise((resolve) => {
+        come = resolve;
+      });
+    const showing = code.show(script(2, "// A"));
+    await Promise.resolve();
+    await Promise.resolve();
+    code.showNone("triggers", { map: 1, id: 3 });
+    come();
+    await showing;
+    expect(monaco.shown).toEqual([]);
+  });
+
   it("starts a new line with Enter, whatever word it offers", () => {
     expect(monaco.options.acceptSuggestionOnEnter).toBe("off");
   });
@@ -265,5 +299,16 @@ describe("the editor", () => {
   it("has no headings in the minimap, where JASS folds by its functions and blocks", () => {
     expect(new RegExp(jass.folding.markers.start).test("function Foo takes nothing")).toBe(true);
     expect(monaco.options.minimap).toEqual({ showRegionSectionHeaders: false });
+  });
+
+  it("folds a constant function as any other, and indents what is in it", () => {
+    const patterns = [jass.folding.markers.start, jass.indentationRules.increaseIndentPattern];
+    const has = (line: string) => patterns.map((pattern) => new RegExp(pattern).test(line));
+    expect(has("constant function Damage takes nothing returns integer")).toEqual([true, true]);
+    expect(has("    constant integer DAMAGE = 5")).toEqual([false, false]);
+    expect(has("constant native GetUnitX takes unit whichUnit returns real")).toEqual([
+      false,
+      false,
+    ]);
   });
 });

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { connect } from "../bridge/index.ts";
 import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
 import type { OpenMap, Shell } from "../controls/index.ts";
-import { allThemes, legible, settings, themeWith } from "../settings/index.ts";
+import { allThemes, legible, settings, standsIn, themeWith } from "../settings/index.ts";
 import { useFolder } from "../settings/testing.ts";
 import { console } from "./index.ts";
 import type { openScreen, Screen, Size } from "./xterm.ts";
@@ -15,6 +15,8 @@ import type { openScreen, Screen, Size } from "./xterm.ts";
 type FakeScreen = Screen & {
   readonly box: HTMLTextAreaElement;
   written: string;
+  /** The build of Windows it was told of, and what was written by then. */
+  runs: [number, string] | null;
   colors: Parameters<Screen["wear"]>[0];
   gone: boolean;
   type(text: string): void;
@@ -31,9 +33,13 @@ vi.mock("./xterm.ts", () => ({
       box,
       size: { columns: 100, rows: 24 },
       written: "",
+      runs: null,
       colors: {},
       gone: false,
       fit: () => {},
+      runsOn: (build) => {
+        made.runs = [build, made.written];
+      },
       write: (text) => {
         made.written += text;
       },
@@ -80,7 +86,7 @@ function show(answers: Answers = {}, folder: Parameters<typeof useFolder>[0] = {
     start: ({ shell }: { shell: string }) => {
       const { id, name } = shells.find((each) => each.id === shell) ??
         shells[0] ?? { id: "", name: "" };
-      return answered({ id: ++lastId, shell: id, name });
+      return answered({ id: ++lastId, shell: id, name, windowsBuild: 19045 });
     },
     ...answers,
   };
@@ -237,6 +243,14 @@ describe("a shell", () => {
     expect(fake.screens.map((each) => each.written)).toEqual(["early one", "two"]);
   });
 
+  it("has its screen told of the build of Windows before anything is written", async () => {
+    const { tell, toggle } = show();
+    toggle();
+    tell("output", { id: 1, text: "early" });
+    await waitFor(() => expect(fake.screens[0]?.written).toBe("early"));
+    expect(fake.screens[0]?.runs).toEqual([19045, ""]);
+  });
+
   it("gets what is typed in order, also what was typed before it had started", async () => {
     const { sent, toggle } = show();
     toggle();
@@ -283,7 +297,7 @@ describe("a shell", () => {
     const { sent, toggle } = show({
       start: () =>
         answered(
-          { id: 7, shell: "pwsh", name: "PowerShell 7" },
+          { id: 7, shell: "pwsh", name: "PowerShell 7", windowsBuild: 22631 },
           { event: "terminal.output", payload: { id: 7, text: "no such folder" } },
           { event: "terminal.exit", payload: { id: 7, code: 1 } },
         ),
@@ -402,7 +416,7 @@ describe("the tabs", () => {
   it("closed while its shell starts ends it once it has", async () => {
     const start = () => {
       screen.getByTitle("Close Terminal").click();
-      return answered({ id: 7, shell: "pwsh", name: "PowerShell 7" });
+      return answered({ id: 7, shell: "pwsh", name: "PowerShell 7", windowsBuild: 22631 });
     };
     const { sent, toggle } = show({ start });
     toggle();
@@ -450,6 +464,16 @@ describe("the shell of the settings", () => {
     await fireEvent.keyDown(box, { key: "Enter" });
     await fireEvent.pointerUp(await screen.findByRole("option", { name: "PowerShell 7" }));
     expect(settings.terminalShell).toBe("pwsh");
+  });
+
+  it("can be the one that runs in place of a value that is none", async () => {
+    const { setting } = show({}, { settings: '{"terminal.shell": 5}' });
+    render(setting.component, setting.props);
+    const box = await screen.findByRole("combobox", { name: "Terminal" });
+    expect([box.textContent?.trim(), standsIn("terminalShell")]).toEqual(["PowerShell 7", true]);
+    await fireEvent.keyDown(box, { key: "Enter" });
+    await fireEvent.pointerUp(await screen.findByRole("option", { name: "PowerShell 7" }));
+    expect([settings.terminalShell, standsIn("terminalShell")]).toEqual(["pwsh", false]);
   });
 
   it("is not asked for on a computer without any", async () => {

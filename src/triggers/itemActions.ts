@@ -6,6 +6,7 @@ import {
   type TriggerOptions,
   type VariableInput,
 } from "../bridge/index.ts";
+import { Underway } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
 
@@ -14,6 +15,8 @@ const messages = part("triggers");
 /** What the user does with the items of the tree: the categories, triggers, scripts, comments and variables. */
 export class ItemActions {
   readonly #editor: TriggerEditor;
+  /** The new names on their way to the core, by the item's id. */
+  readonly #names = new Map<number, Underway<string>>();
 
   constructor(editor: TriggerEditor) {
     this.#editor = editor;
@@ -73,17 +76,27 @@ export class ItemActions {
     here.renaming = { id: item.id, zone: here.zone };
   }
 
+  /** The name that an item was given last, which the map may not have yet. */
+  readonly nameOf = ({ id, name }: TreeItem): string => {
+    const { now } = this.#editor.variable;
+    return now?.id === id ? now.name : (this.#names.get(id)?.last(name) ?? name);
+  };
+
   /** Gives the item renamed the name typed; null when the user gave it up. */
   async renamed(id: number, name: string | null): Promise<void> {
     if (this.#editor.here.renaming?.id !== id) return;
     this.#editor.here.renaming = null;
     const typed = name?.trim();
-    const { variable } = this.#editor;
-    const { now } = variable;
-    if (!typed || typed === (now?.id === id ? now.name : this.#editor.itemOf(id)?.name)) return;
+    const item = this.#editor.itemOf(id);
+    if (!typed || (item && typed === this.nameOf(item))) return;
     // Each change of a variable has its name with it, so those on their way have to know this one.
-    if (this.#editor.cardOf(id)?.variable) await variable.set(id, { name: typed });
-    else await this.#editor.edit(messages.rename({ id, name: typed }));
+    if (this.#editor.cardOf(id)?.variable) await this.#editor.variable.set(id, { name: typed });
+    else {
+      const names = this.#names.get(id) ?? new Underway<string>();
+      this.#names.set(id, names);
+      await names.send(typed, (name) => this.#editor.edit(messages.rename({ id, name })));
+      if (!names.any) this.#names.delete(id);
+    }
   }
 
   /** Asks whether to delete an item, unless the settings have it ask nothing. */
