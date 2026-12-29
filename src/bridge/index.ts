@@ -187,5 +187,5 @@ export { type Reading, readGameFile } from "./gameFiles.ts";
 export { keepSame } from "./keepSame.ts";
 export { changedFiles, filesChanged, mapRead, readings, readingsOf } from "./readings.svelte.ts";
 export type { Use } from "./sharedFiles.ts";
-export { inSystemDialog, systemDialogOpen } from "./systemDialog.svelte.ts";
+export { inSystemDialog, noSystemDialog, systemDialogOpen } from "./systemDialog.svelte.ts";
 export { readThings, thingsOf } from "./thingTable.ts";
