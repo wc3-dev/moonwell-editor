@@ -211,7 +211,7 @@ describe("the map's sounds", () => {
     await fireEvent.click(await sound("Bell"));
     await fireEvent.click(await sound("Horn"));
     const filter = screen.getByRole<HTMLInputElement>("textbox", {
-      name: "Filter the map's sounds",
+      name: "Filter sounds",
     });
     await fireEvent.input(filter, { target: { value: "horn" } });
 
@@ -240,7 +240,7 @@ describe("the map's sounds", () => {
     await fireEvent.click(await sound("Bell"));
     await fireEvent.click(await sound("Horn"), { ctrlKey: true });
     const filter = screen.getByRole<HTMLInputElement>("textbox", {
-      name: "Filter the map's sounds",
+      name: "Filter sounds",
     });
     await fireEvent.input(filter, { target: { value: "horn" } });
     flushSync();
@@ -257,7 +257,7 @@ describe("the map's sounds", () => {
     await fireEvent.click(await sound("Bell"));
     await fireEvent.click(await sound("Horn"), { ctrlKey: true });
     const filter = screen.getByRole<HTMLInputElement>("textbox", {
-      name: "Filter the map's sounds",
+      name: "Filter sounds",
     });
     await fireEvent.input(filter, { target: { value: "horn" } });
     flushSync();
