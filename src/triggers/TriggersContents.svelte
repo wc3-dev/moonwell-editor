@@ -142,6 +142,7 @@ function lookOf(item: TreeItem): string {
               focusTree();
               editor.toggle(item);
             }}
+            ondblclick={(event) => event.stopPropagation()}
           >
             {#if editor.isOpen(item)}<icons.chevronDown size={14} />{:else}<icons.chevronRight size={14} />{/if}
           </button>
@@ -151,7 +152,7 @@ function lookOf(item: TreeItem): string {
         <Icon size={15} class="shrink-0 {faint || 'text-muted'}" />
         {#if renaming}
           <RenameInput
-            value={item.name}
+            value={editor.items.nameOf(item)}
             label={t("triggers.name")}
             onname={(name) => editor.items.renamed(item.id, name)}
             next={() => tree}
