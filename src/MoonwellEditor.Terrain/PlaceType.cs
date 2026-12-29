@@ -39,8 +39,10 @@ public sealed record PlaceType(
         float Field(string field, float fallback) => look?.Number(letter + field, fallback) ?? fallback;
         var least = Field("mis", 1f);
 
-        // An item and a start location face as World Editor has them, whatever the user set for others.
-        var facing = args.Kind is ThingKind.Item or ThingKind.StartLocation ? new PlaceSpot(0, 0).Facing : Field("fxr", -1f);
+        // An item and a start location face as World Editor has them, whatever the user set for others. A facing of the type's own counts
+        // for nothing where its things turn all the same.
+        var facing = args.Kind is ThingKind.Item or ThingKind.StartLocation ? new PlaceSpot(0, 0).Facing
+            : samples[0].Limits?.Turns == Turning.Never ? Field("fxr", -1f) : -1f;
         var (across, up) = types.CellsOf(args.Kind, args.TypeId);
         return new PlaceType(samples[0].Name, least, Math.Max(least, Field("mas", 1f)), facing, across, up, samples);
     }

@@ -52,7 +52,11 @@ internal sealed class PlacedTypes
 
     /// <summary>The pathing pictures here that are other ones there, or that are not there.</summary>
     public IEnumerable<PathingStamp> Without(PlacedTypes other) =>
-        _stamps.Where(each => !Same(each.Value, other._stamps.GetValueOrDefault(each.Key))).Select(each => each.Value);
+        Changed(other).Select(number => _stamps[number]);
+
+    /// <summary>The numbers of the things with pathing pictures here that are other ones there, or that are not there.</summary>
+    public IEnumerable<int> Changed(PlacedTypes other) =>
+        _stamps.Where(each => !Same(each.Value, other._stamps.GetValueOrDefault(each.Key))).Select(each => each.Key);
 
     private static bool Same(PathingStamp one, PathingStamp? other) => other != null
         && (one.X, one.Y, one.Facing, one.Bridge, one.Picture.Width, one.Picture.Height)

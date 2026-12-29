@@ -310,6 +310,8 @@ players start and whether the map needs the expansion now. What came of it is a 
 
 The pathing has the textures of the doodads and the bridges in it, so it follows their types too. An edit of the objects or of the
 imported files that gives a placed one another texture works the cells out again under both, in the same edit (`TerrainPart.After`).
+World Editor lays a texture where the file has the doodad, not where the game puts it on the grid. So the edit gives the doodad the
+place on the new texture's grid in the file too (`ThingEdits.ToGrid`), and it blocks the ground that it is drawn on.
 It comes from the ground, the doodads, their types and the playable area: while the file of one of the last three cannot be read,
 all cells stay as they are (`TerrainState.PathingLacks`), the scene says so, and the map keeps its size.
 

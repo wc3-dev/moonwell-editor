@@ -29,6 +29,82 @@ public sealed class PlacedThingsTests
     }
 
     [Theory]
+    [InlineData("none", 2075, 2010)] // it stood anywhere
+    [InlineData(@"PathTextures\2x2Default.tga", 2080, 2016)]
+    public void A_doodad_whose_type_gets_another_pathing_texture_blocks_the_ground_that_it_is_drawn_on(string before, float x, float y)
+    {
+        using var made = SmallGame.Map();
+        made.Objects.Set(ObjectKind.Doodad, "ZPlp", [new NewValue("dptx", 0, before)]);
+        var wall = Place(made, ThingKind.Doodad, "ZPlp", 2075, 2010);
+        Assert.Equal((x, y), PlaceOf(made, wall));
+
+        SetTexture(made, "4x4");
+
+        Assert.Equal(Covered(made, wall), Blocked(made));
+        Assert.Equal(PlaceOf(made, wall), (made.Terrain.State.Need(wall).Position.X, made.Terrain.State.Need(wall).Position.Y));
+
+        made.Map.Undo();
+        Assert.Equal((x, y), PlaceOf(made, wall)); // both in one edit
+    }
+
+    // An imported texture can be larger than any of the game's, whose largest is 32 cells across.
+    [Theory]
+    [InlineData(3100, 0)]
+    [InlineData(3600, 0)]
+    [InlineData(4096, 1)] // right beside it
+    public void Nothing_is_placed_in_what_has_a_very_large_pathing_texture(float x, int placed)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "64x64");
+        Place(made, ThingKind.Doodad, "ZPlp", 2048, 2048);
+
+        Assert.Equal(placed, made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Doodad, "ZPlp", 0, [new PlaceSpot(x, 2048, 270, Variation: 0)]))).Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_tree_and_a_very_large_doodad_keep_apart_whichever_is_there_first(bool tree)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "128x128");
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bptx", 0, @"PathTextures\4x4Default.tga")]);
+        (ThingKind Kind, string Type, float X)[] both = [(ThingKind.Doodad, "ZPlp", 4096), (ThingKind.Destructable, "LTlt", 5600)];
+        var (first, second) = tree ? (both[1], both[0]) : (both[0], both[1]);
+        Place(made, first.Kind, first.Type, first.X, 4096);
+
+        Assert.Empty(made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(second.Kind, second.Type, 0, [new PlaceSpot(second.X, 4096, 270, Variation: 0)]))));
+    }
+
+    [Theory]
+    [InlineData("none", -1)] // its things turn all the same
+    [InlineData(@"PathTextures\4x4Default.tga", 0)]
+    public void A_type_with_a_facing_of_its_own_says_so_only_where_that_counts(string texture, float expected)
+    {
+        using var made = SmallGame.Map();
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bptx", 0, texture), new NewValue("bfxr", 0, "0")]);
+
+        Assert.Equal(expected, made.Terrain.PlaceType(new PlaceTypeArgs(GraphicsMode.Sd, ThingKind.Destructable, "LTlt", 0)).FixedFacing);
+    }
+
+    [Fact]
+    public void A_placed_type_that_is_reset_makes_the_minimap_old()
+    {
+        using var made = SmallGame.Map();
+        Place(made, ThingKind.Destructable, "LTlt", 2048, 2048);
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bfil", 0, @"Doodads\Other.mdl")]);
+        made.Terrain.KeepMinimap(new SetMinimapArgs(new byte[ToolRules.MinimapSize * ToolRules.MinimapSize * 4]));
+        made.Map.Save();
+        Assert.False(made.Terrain.MinimapIsOld());
+
+        made.Objects.Reset(ObjectKind.Destructable, "LTlt");
+
+        Assert.True(made.Terrain.MinimapIsOld());
+    }
+
+    [Theory]
     [InlineData(45f)]
     [InlineData(225f)]
     public void A_doodad_goes_as_far_as_it_is_dragged(float facing)
