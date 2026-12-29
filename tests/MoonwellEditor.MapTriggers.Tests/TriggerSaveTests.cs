@@ -618,6 +618,34 @@ public sealed class TriggerSaveTests
             + $"call BJDebugMsg(\"udg_Text\")\ncall DoNothing()\nif {name} == null then\nendif\nendfunction"));
     }
 
+    [InstallTheory]
+    [InlineData("call Nope()", "Nope")]
+    [InlineData("call TimerStart(CreateTimer(), 1, false, function Nope)", "Nope")]
+    [InlineData("call BJDebugMsg(I2S(Nope (2)))", "Nope")]
+    [InlineData("call Mine() // Nope()", null)]
+    [InlineData("call ExecuteFunc(\"Nope()\")", null)]
+    [InlineData("if (not(UnitAlive(null))) then\nendif", null)]
+    [InlineData("call ForGroup(null, function CreateAllUnits)", null)] // the script's own
+    [InlineData("call OfTheMap()", null)] // in the map's own Blizzard.j
+    public void Own_jass_that_calls_what_is_nowhere_stays_out(string code, string? gone)
+    {
+        using var map = EditedMap.Of(WarChasers);
+        map.Map.Store.Write([(@"scripts\Blizzard.j", "function OfTheMap takes nothing returns nothing\nendfunction"u8.ToArray())]);
+        map.Reopen();
+        map.Triggers.Edit(edits => edits.SetHeader(
+            null, "native UnitAlive takes unit id returns boolean\nfunction Mine takes nothing returns nothing\nendfunction"));
+        var trigger = map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        foreach (var line in code.Split('\n'))
+        {
+            map.Triggers.Edit(edits => edits.AddFunction(
+                trigger, new FunctionPlace(), FunctionKind.Action, "CustomScriptCode", [new GivenValue(ParameterKind.Value, line, null)]));
+        }
+
+        Assert.Equal(
+            gone == null ? "" : Texts.Get("script.triggersKept", ("reason", Texts.Get("script.notDeclared", ("name", gone)))), map.Save());
+        Assert.Equal(gone == null, map.Script.Contains(code.Split('\n')[0], StringComparison.Ordinal));
+    }
+
     [InstallFact]
     public void Own_jass_can_have_a_function_that_is_called_like_a_variable()
     {
