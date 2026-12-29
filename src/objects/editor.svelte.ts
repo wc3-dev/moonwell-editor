@@ -199,11 +199,6 @@ export class ObjectEditor implements FieldsHost {
     };
   }
 
-  readonly set = async (values: NewValue[]): Promise<string | null> => {
-    const { object } = this;
-    return object && this.setOf(object, values);
-  };
-
   /** Sets fields of an object as one edit. Gives why it was refused, or null once the page has the new values. */
   async setOf({ kind, id }: Asked, values: NewValue[]): Promise<string | null> {
     try {

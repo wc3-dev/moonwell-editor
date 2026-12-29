@@ -662,7 +662,8 @@ for a value of a trigger, a variable or an AI's condition.
 
 Until the page has what was sent, the control shows an older value. So what is set next goes by the last one sent (`Underway`): to set
 the old value again is a change, and `*2` starts from the new one. `onset`, `onpick` and `onchange` give the promise of their edit for
-that.
+that. What else sets an object's field, such as a double click on its row, asks `FieldPanel.newest`. The box of a field says which object
+it is of: it can send what is typed as it is taken away, when the next object is there already.
 
 A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
 the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.

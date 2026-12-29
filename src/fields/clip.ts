@@ -41,12 +41,16 @@ export function fits(from: Item, to: Item, list?: ChoiceList): boolean {
   return settable(from, list) !== null || to.base.trim() === "";
 }
 
-/** The values that put a copied one into a field or a total it fits; null for the standard. */
+/**
+ * The values that put a copied one into a field or a total it fits; null for the standard.
+ * @param older Whether other values are on their way to it (`valuesFor`).
+ */
 export function pasted(
   from: Item,
   to: Item,
   list?: ChoiceList,
+  older = false,
 ): { field: FieldView; value: string | null }[] {
-  if (isTotal(from)) return isTotal(to) ? valuesFor(to, rangeOf(from)) : [];
+  if (isTotal(from)) return isTotal(to) ? valuesFor(to, rangeOf(from), older) : [];
   return isTotal(to) ? [] : [{ field: to, value: settable(from, list) }];
 }

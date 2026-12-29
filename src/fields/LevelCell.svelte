@@ -19,7 +19,7 @@ const selected = $derived(editable && panel.isSelected(field));
 const select = () => panel.select(field);
 
 const turning = doubleClick(async () => {
-  problem = (await panel.set([{ field, value: turned(field) }])) ?? "";
+  problem = (await panel.set([{ field, value: turned(panel.newest(field)) }])) ?? "";
 });
 
 const title = $derived(

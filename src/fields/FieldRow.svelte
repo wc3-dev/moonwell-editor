@@ -30,7 +30,7 @@ async function set(values: Parameters<FieldPanel["set"]>[0]): Promise<void> {
   problem = (await panel.set(values)) ?? "";
 }
 
-const turning = doubleClick(() => void set([{ field, value: turned(field) }]));
+const turning = doubleClick(() => void set([{ field, value: turned(panel.newest(field)) }]));
 </script>
 
 <Row

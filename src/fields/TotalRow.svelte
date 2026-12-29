@@ -3,7 +3,8 @@
  * The row of a total of dice: the range the game rolls, in one box, so that `10-15` is typed in one go (mdlsvensson,
  * 2026-10-29). Its base, number of dice and sides show under it, each as a field of its own, once its arrow is clicked.
  */
-import { Draft, t, Underway } from "../controls/index.ts";
+import { untrack } from "svelte";
+import { Draft, t } from "../controls/index.ts";
 import { typeLook } from "../values/index.ts";
 import { parseRange, rangeOf, rangeText, type Total, valuesFor } from "./dice.ts";
 import FieldRow from "./FieldRow.svelte";
@@ -44,7 +45,8 @@ const draft = new Draft({
   },
 });
 
-const underway = new Underway<string>();
+// Its box can send what is typed as it goes, when another object shows already.
+const of = untrack(() => panel.object);
 
 async function send(typed: string): Promise<boolean> {
   const range = parseRange(typed);
@@ -52,9 +54,8 @@ async function send(typed: string): Promise<boolean> {
     problem = refused(t("fields.notRange", { field: total.label, text: typed }));
     return false;
   }
-  const values = valuesFor(total, range, underway.any);
-  const set = () => values.length > 0 && panel.set(values);
-  problem = refused((await underway.send(typed, set)) || "");
+  const values = valuesFor(total, range, panel.isSetting(total, of));
+  problem = refused((values.length > 0 && (await panel.set(values, of))) || "");
   return problem === "";
 }
 </script>
