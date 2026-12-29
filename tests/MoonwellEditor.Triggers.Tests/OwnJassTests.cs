@@ -66,6 +66,9 @@ public sealed class OwnJassTests
     [InlineData("type Path extends integer array [8]", 1, "type Path extends integer array [8]")]
     [InlineData(Function + "\nfunction B takes nothing returns nothing\n    call Twice.execute(2)\nendfunction", 5, "call Twice.execute(2)")]
     [InlineData("function A takes nothing returns nothing\n    if true then\nendfunction", 3, "endfunction")]
+    [InlineData(Function + "\n\n// B\nfunction B takes nothing returns nothing\n    // once\n    local string s = \"a\nb\"\n\n    call DoNothing()\n    local integer z = 1\nendfunction", 12, "local integer z = 1")]
+    [InlineData("function A takes nothing returns nothing\n    loop\n        local integer z\n    endloop\nendfunction", 3, "local integer z")]
+    [InlineData("function A takes nothing returns nothing\n    if true then\n        return 5\n    endif\nendfunction", 3, "return 5")]
     public void Own_code_that_the_game_cannot_read_keeps_the_triggers_out(string text, int line, string shown)
     {
         var why = Texts.Get("trigger.notJass", ("line", line), ("code", shown));
@@ -93,12 +96,34 @@ public sealed class OwnJassTests
         AddAction("endif");
         Assert.Contains("    endif", Code().Functions);
 
-        AddAction("/* once */ call DoNothing()");
-        Assert.Equal(
-            Named("Untitled Trigger 001", Texts.Get("trigger.actionNotJass", ("code", "/* once */ call DoNothing()"))), Problem());
+        foreach (var code in new[] { "local integer z = 1", "return 5", "/* once */ call DoNothing()" })
+        {
+            var before = _document.State;
+            AddAction(code);
+            Assert.Equal(Named("Untitled Trigger 001", Texts.Get("trigger.actionNotJass", ("code", code))), Problem());
+            _document.State = before;
+        }
 
         void AddAction(string code) => _document.Edit(edits => edits.SetParameter(
             trigger, edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "CustomScriptCode") + "/p0", ParameterKind.Value, code));
+    }
+
+    // War3Net does not know the operator.
+    [Fact]
+    public void What_is_left_of_a_division_can_be_in_own_code()
+    {
+        const string Text = "function A takes nothing returns nothing\n    local integer x = 7 % 3 // 50% of it\n    call BJDebugMsg(\"5 % 2\")\nendfunction";
+        _document.Edit(edits => edits.SetHeader(null, Text));
+        AddText(Text.Replace(" A ", " B "));
+
+        var code = Code();
+
+        Assert.Equal(Text.Split('\n'), code.Header);
+        Assert.Contains("    local integer x = 7 % 3 // 50% of it", code.Functions);
+
+        _document.Edit(edits => edits.SetHeader(null, "function A takes nothing returns nothing\n    set x = % 3\nendfunction"));
+        Assert.Equal(
+            Named(Texts.Get("trigger.mapScript"), Texts.Get("trigger.notJass", ("line", 2), ("code", "set x = % 3"))), Problem());
     }
 
     // JassHelper takes a //! without a space after it for a comment.

@@ -108,6 +108,7 @@ public sealed class MakingTests
         Assert.Equal("H000", map.NextId(ObjectKind.Unit, "Hpal"));
         Assert.Equal("A001", map.NextId(ObjectKind.Ability, "AHhb"));
         Assert.Equal("h001", map.NextId(ObjectKind.Unit, "h000"));
+        Assert.Equal(["o000", "u000", "e000", "n000", "O000"], new[] { "ogru", "ugho", "earc", "nzom", "Obla" }.Select(from => map.NextId(ObjectKind.Unit, from)));
         Assert.False(opened.Dirty);
 
         Assert.Equal(map.NextId(ObjectKind.Unit, "hfoo"), map.Create(ObjectKind.Unit, "hfoo"));
@@ -202,6 +203,25 @@ public sealed class MakingTests
         Assert.Equal(ObjectsError.ReadOnly, Refused(() => sets.Delete(ObjectKind.Unit, "h000")));
         Assert.Equal(ObjectsError.ReadOnly, Refused(() => sets.Copy(ObjectKind.Unit, "h000")));
         Assert.Equal("h001", sets.Create(ObjectKind.Unit, "hfoo"));
+    }
+
+    [Fact]
+    public void A_copy_has_the_values_that_show_when_a_field_is_there_twice()
+    {
+        using var files = TempMap.Of(null);
+        var units = ObjectFile.Empty(ObjectKind.Unit);
+        var entry = units.AddCustom("hfoo", "h000");
+        entry.Set("uhpm", 0, 0, new FieldValue.Int(500));
+        var other = ObjectFile.Empty(ObjectKind.Unit).AddOriginal("hfoo");
+        var second = other.Set("uhpm", 0, 0, new FieldValue.Int(900));
+        other.Remove(second);
+        entry.Insert(1, second);
+        File.WriteAllBytes(Path.Combine(files.Folder, "war3map.w3u"), units.ToBytes());
+        var map = OpenedMap.Open(files.Map, TestGame.Export);
+
+        var copy = map.Objects.Copy(ObjectKind.Unit, "h000");
+
+        Assert.Equal(("500", "500"), (map.Field(ObjectKind.Unit, "h000", "uhpm").Value, map.Field(ObjectKind.Unit, copy, "uhpm").Value));
     }
 
     private static Enum Refused(Action edit) => Assert.Throws<RefusedException>(edit).Code;

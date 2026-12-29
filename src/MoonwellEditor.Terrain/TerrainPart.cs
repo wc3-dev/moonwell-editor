@@ -526,6 +526,7 @@ public sealed class TerrainPart : IMapPart
     {
         var sounds = names.Where(name => name.StartsWith(TriggerNames.SoundPrefix, StringComparison.Ordinal)).ToArray();
         if (sounds.Length == 0
+            || _map.IsDamaged(MapRegions.FileName)
             || _map.Now(MapRegions.FileName) is not { } bytes
             || !Encoding.Latin1.GetString(bytes).AsSpan().ContainsAny(SearchValues.Create(sounds, StringComparison.Ordinal)))
         {

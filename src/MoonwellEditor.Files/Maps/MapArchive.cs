@@ -62,17 +62,18 @@ public sealed class MapArchive : IMapStore
 
     // As it is on disk: read again once its stamp is another one than it was read with.
     private ArchiveContents Now =>
-        MapFolder.StampOf(Path) == _contents.Stamp ? _contents : _contents = ArchiveContents.Load(Path, MapStore.ObjectAndStringFiles);
+        MapFolder.StampOf(Path) == _contents.Stamp ? _contents : _contents = ContentsOf(Path);
 
     /// <summary>
     /// Opens a map archive and reads what the app needs from it, then closes it. Throws
     /// <see cref="MapArchiveException"/> (naming the file and the reason) when War3Net cannot read it, or when several
-    /// of its hash entries share one file's data (a protector's trick: a save would lose the extra names).
+    /// of its hash entries share one file's data (a protector's trick: a save would lose the extra names). A file in it that is
+    /// damaged keeps none of the others from being read: only who asks for that one hears of it (<see cref="Read"/>).
     /// </summary>
     public static MapArchive Open(string path)
     {
         var full = System.IO.Path.GetFullPath(path);
-        return new MapArchive(full, ArchiveContents.Load(full, MapStore.ObjectAndStringFiles));
+        return new MapArchive(full, ContentsOf(full));
     }
 
     /// <inheritdoc />
@@ -87,6 +88,9 @@ public sealed class MapArchive : IMapStore
     /// files come from memory while the archive's <see cref="Stamp"/> is the one they were read with; when it changed,
     /// the archive is read again. Any other file is read from the archive when asked for.
     /// </summary>
+    /// <exception cref="MapArchiveException">
+    /// It is damaged (<see cref="MapArchiveException.OfFile"/>), or the archive cannot be read any more.
+    /// </exception>
     public byte[]? Read(string name)
     {
         var contents = Now;
@@ -118,6 +122,12 @@ public sealed class MapArchive : IMapStore
 
     /// <inheritdoc />
     public string? RemoveProblem(string name) => _contents.HasSeveral(name) ? _contents.ProblemOf(name) : null;
+
+    /// <inheritdoc/>
+    public string LeftOut(IEnumerable<string> written) =>
+        Now.Hollow.Except(written, StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList() is { Count: > 0 } names
+            ? Texts.Get("archive.leftOut", ("names", string.Join(", ", names)))
+            : "";
 
     /// <summary>
     /// The archive file's own stamp, the same for every file in it (see <see cref="MapFolder.StampOf"/>): a save writes
@@ -165,6 +175,9 @@ public sealed class MapArchive : IMapStore
 
         Disk.TryDelete(replacing);
     }
+
+    private static ArchiveContents ContentsOf(string path) =>
+        ArchiveContents.Load(path, MapStore.ObjectAndStringFiles, withoutDamaged: true);
 
     // A backup left by an earlier save cut short is stale: the map itself was just read. One that cannot be
     // deleted would make the replace fail, so the save is refused before anything is written.

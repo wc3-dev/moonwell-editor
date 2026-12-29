@@ -51,14 +51,15 @@ public sealed class SaveFiles
     internal IReadOnlyList<string> Notes => _notes;
 
     /// <summary>
-    /// A file as it was before the save: as the map's parts read it, or on disk for one no part holds. Null for none.
+    /// A file as it was before the save: as the map's parts read it, or on disk for one no part holds. Null for none, and for a
+    /// damaged one (<see cref="IsDamaged"/>).
     /// </summary>
     public byte[]? Before(string name) => BeforeOf(name).Bytes;
 
     /// <summary>Whether the map has a file, but one that is damaged: there are no bytes of it before the save.</summary>
     public bool IsDamaged(string name) => BeforeOf(name).Damaged;
 
-    /// <summary>A file as the save leaves it so far: as a part put it, else as it was before. Null for none.</summary>
+    /// <summary>A file as the save leaves it so far: as a part put it, else as it was before (<see cref="Before"/>). Null for none.</summary>
     public byte[]? Read(string name) => _changes.TryGetValue(name, out var change) ? change.Bytes : Before(name);
 
     /// <summary>The names of the files that the parts have put so far, other than the map's.</summary>

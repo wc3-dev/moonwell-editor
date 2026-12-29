@@ -70,10 +70,8 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         }
     }
 
-    /// <summary>
-    /// Whether something that can name files could not be read when <see cref="FileUses"/> was asked last, and may be the next time.
-    /// </summary>
-    internal bool MissedUses { get; private set; }
+    /// <inheritdoc/>
+    public bool MissedUses { get; private set; }
 
     /// <summary>The files as they are now, by their paths.</summary>
     internal ImmutableDictionary<string, Import> Files => Current.Now;

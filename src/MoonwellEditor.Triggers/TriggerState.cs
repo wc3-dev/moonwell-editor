@@ -47,6 +47,9 @@ public sealed record TriggerState
     /// </summary>
     internal ImmutableList<IReadOnlyDictionary<string, string>> Renamed { get; init; } = [];
 
+    /// <summary>The paths of files that moved since then, likewise: values as they are now, by those before.</summary>
+    internal ImmutableList<IReadOnlyDictionary<string, string>> Moved { get; init; } = [];
+
     /// <summary>The items in the tree.</summary>
     internal IEnumerable<TriggerItem> Live => Items.Where(item => item is not DeletedTriggerItem);
 
@@ -90,16 +93,22 @@ public sealed record TriggerState
     internal bool IsThing(string name) => MapNames.IsThing(name) && VariableOf(name) == null;
 
     /// <summary>What something is called here that another state, before or after this one, has by a name.</summary>
-    internal string NameHere(string name, TriggerState from)
+    internal string NameHere(string name, TriggerState from) => Now(name, Renamed, from.Renamed);
+
+    /// <summary>What a value that was typed there is here: another one when it is the path of a file that moved.</summary>
+    internal string ValueHere(string value, TriggerState from) => Now(value, Moved, from.Moved);
+
+    // What was renamed since the last state both come from, undone there and done again here.
+    private static string Now(
+        string name, ImmutableList<IReadOnlyDictionary<string, string>> here, ImmutableList<IReadOnlyDictionary<string, string>> there)
     {
-        // What was renamed since the last state both come from, undone there and done again here.
-        var shared = Renamed.Zip(from.Renamed).TakeWhile(both => ReferenceEquals(both.First, both.Second)).Count();
-        foreach (var names in from.Renamed.Skip(shared).Reverse())
+        var shared = here.Zip(there).TakeWhile(both => ReferenceEquals(both.First, both.Second)).Count();
+        foreach (var names in there.Skip(shared).Reverse())
         {
             name = names.Where(each => each.Value == name).Select(each => each.Key).FirstOrDefault(name);
         }
 
-        return Renamed.Skip(shared).Aggregate(name, (now, names) => names.GetValueOrDefault(now, now));
+        return here.Skip(shared).Aggregate(name, (now, names) => names.GetValueOrDefault(now, now));
     }
 
     /// <summary>Whether all but the cards' places is the same in another state, so that both make the same script.</summary>

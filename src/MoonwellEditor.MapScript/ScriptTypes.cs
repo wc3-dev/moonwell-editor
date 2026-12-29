@@ -20,10 +20,13 @@ public sealed partial class ScriptTypes
     {
     }
 
+    /// <summary>Whether all the scripts were there, so that a function that is not known is in none of them.</summary>
+    public bool IsWhole { get; private init; }
+
     /// <summary>The types of the functions and globals declared in <paramref name="scripts"/>, JASS files.</summary>
     public static ScriptTypes Read(params string?[] scripts)
     {
-        var types = new ScriptTypes();
+        var types = new ScriptTypes { IsWhole = scripts.Length > 0 && !scripts.Contains(null) };
         foreach (var script in scripts.OfType<string>())
         {
             var inGlobals = false;
@@ -58,7 +61,7 @@ public sealed partial class ScriptTypes
     /// <summary>A copy, to which a map's own are added.</summary>
     public ScriptTypes Copy()
     {
-        var copy = new ScriptTypes();
+        var copy = new ScriptTypes { IsWhole = IsWhole };
         foreach (var (name, type) in _functions)
         {
             copy._functions[name] = type;

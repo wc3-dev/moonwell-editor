@@ -95,6 +95,11 @@ public interface IMapPart
     int FileUsesVersion => 0;
 
     /// <summary>
+    /// Whether something that can name files could not be read when <see cref="FileUses"/> was asked last, and may be the next time.
+    /// </summary>
+    bool MissedUses => false;
+
+    /// <summary>
     /// Follows, in an edit of another part, files of the map that got other paths, went, or have something else in them. A part that
     /// cannot be edited leaves its data as they are, and refuses nothing.
     /// </summary>

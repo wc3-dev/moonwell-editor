@@ -83,6 +83,9 @@ public sealed record TriggerCode(
     /// </summary>
     public IReadOnlySet<string> InTexts { get; init; } = new HashSet<string>();
 
+    /// <summary>The functions that the user's own JASS uses and the game does not have: they have to be in the script.</summary>
+    public IReadOnlySet<string> Calls { get; init; } = new HashSet<string>();
+
     /// <summary>For the user, when a save has written the code: what in their own does not fit it.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 

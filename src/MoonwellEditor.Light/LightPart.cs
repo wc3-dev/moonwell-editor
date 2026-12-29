@@ -5,6 +5,7 @@ using MoonwellEditor.Files;
 using MoonwellEditor.Files.Game;
 using MoonwellEditor.Session;
 using MoonwellEditor.TerrainRules;
+using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
 using War3Net.Build.Import;
 using MapInfo = War3Net.Build.Info.MapInfo;
@@ -23,7 +24,11 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
     // As World Editor lists a light it has just made: 21, and 29 from its next save on.
     private const ImportedFileFlags Listed = ImportedFileFlags.UNK1 | ImportedFileFlags.UNK4 | ImportedFileFlags.UNK16;
 
-    // The files as they were read, by their names.
+    // What a light's model can be named as.
+    private const string Text = ".mdl";
+    private const string Binary = ".mdx";
+
+    // The files as they were read, by their names. One that could not be is not among them.
     private readonly Dictionary<string, byte[]?> _read = new(StringComparer.OrdinalIgnoreCase);
 
     // The models that a save put where the map had no file. They go again once no light names them.
@@ -33,6 +38,9 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
     private readonly List<FileChanges> _followed = [];
     private HeldValue<MapLights>? _lights;
     private string? _unreadable;
+
+    // Whether another program had one of the files as they were to be read.
+    private bool _unread;
 
     /// <inheritdoc/>
     public string Name => "light";
@@ -53,7 +61,7 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
     /// <summary>The lights as they are now.</summary>
     internal MapLights Now => Lights.Now;
 
-    private HeldValue<MapLights> Lights => _lights ??= new HeldValue<MapLights>(map, this, ReadFiles, Check);
+    private HeldValue<MapLights> Lights => _lights ??= new HeldValue<MapLights>(map, this, ReadFiles, Check, () => _unread);
 
     /// <summary>How many of the two lights are others than on disk.</summary>
     public int Changes() => Lights.IsHeld ? Now.All.Zip(Lights.Saved.All).Count(pair => !pair.First.IsSame(pair.Second)) : 0;
@@ -66,8 +74,7 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
             return;
         }
 
-        // The imported files are in the save already. One that is among them is theirs to take away.
-        _brought.RemoveWhere(save.Changed);
+        // The imported files are in the save already.
         foreach (var light in Now.All.Where(light => light.Model != null && light.Path.Length > 0))
         {
             // It is held from now on, as those are that the map was opened with.
@@ -90,8 +97,8 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
             save.Put(LightFile.FileName, Now.FileFrom(file, Now != Lights.Saved));
         }
 
-        // The map works without its list of imports, so it can stay as it is.
-        if (map.Store.WriteProblem(ImportList.FileName) != null)
+        // The map works without its list of imports, so it can stay as it is, also a damaged one.
+        if (map.Store.WriteProblem(ImportList.FileName) != null || save.IsDamaged(ImportList.FileName))
         {
             return;
         }
@@ -138,6 +145,9 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         where light.On && light.Path.Length > 0
         select new FileUse(FileUser.Light, light.Path, kind == LightKind.Terrain ? Texts.Get("light.ofTerrain") : Texts.Get("light.ofUnits"));
 
+    /// <inheritdoc/>
+    public bool MissedUses => Lights.IsUnread;
+
     /// <summary>
     /// A light's model can be moved and replaced as any file, also while the light is off. When it goes, or goes where the game has it for
     /// one graphics mode only, there is no such light any more: the map then has the tileset's.
@@ -148,6 +158,15 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         _followed.Add(files);
         var before = Now;
         var after = Enum.GetValues<LightKind>().Aggregate(before, (lights, kind) => lights.With(kind, Followed(lights.Of(kind))));
+
+        // What comes to the path of a light that went is the user's, and stays when the light is undone.
+        bool IsNamed(string path) => after.All.Any(light => ImportList.Normal(light.Path).Equals(path, StringComparison.OrdinalIgnoreCase));
+        foreach (var path in _brought.Where(path => files.IsAt(path) && Has(path) && !IsNamed(path)).ToList())
+        {
+            _brought.Remove(path);
+            edit.Did(() => _brought.Remove(path), () => _brought.Add(path));
+        }
+
         if (after.All.SequenceEqual(before.All))
         {
             return;
@@ -238,9 +257,10 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
             return lights.With(kind, light.Before is { } before && !Lights.Saved.Of(kind).On ? before : light with { On = false });
         }
 
-        return lights.With(kind, light.Model is { } had && LightDay.Read(had) != null
-            ? light with { On = true, Path = PathFor(lights, kind) }
-            : new OwnLight(true, PathFor(lights, kind), Written(Stock(kind, mode) ?? throw NoStock()), light));
+        return lights.With(kind, light.Model is not { } had || LightDay.Read(had) is not { } model
+            ? new OwnLight(true, PathFor(lights, kind), Written(Stock(kind, mode) ?? throw NoStock()), light)
+            : model.Format == LightModelFormat.Mdx && EndsWith(light.Path, Binary) && IsOwn(lights, kind) ? light with { On = true }
+            : light with { On = true, Path = PathFor(lights, kind), Model = TextOf(had, model) });
     });
 
     /// <summary>Gives the map one of the game's lights to go on from.</summary>
@@ -252,7 +272,10 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
 
     /// <summary>Gives the other light what this one has.</summary>
     internal void Copy(LightKind from) => Do(lights =>
-        With(lights, from == LightKind.Terrain ? LightKind.Units : LightKind.Terrain, Need(lights.Of(from))));
+    {
+        var light = lights.Of(from);
+        return With(lights, from == LightKind.Terrain ? LightKind.Units : LightKind.Terrain, TextOf(Need(light), ModelOf(light)));
+    });
 
     /// <summary>Changes a value of a lamp, and gives what came of it.</summary>
     /// <param name="place">Which one.</param>
@@ -264,9 +287,10 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         Do(
             lights =>
             {
-                var before = Need(lights.Of(place.Kind));
-                var model = LightDay.Read(before) ?? throw new RefusedException(
-                    LightError.LightFile, Texts.Get("light.noModel", ("name", lights.Of(place.Kind).Path)));
+                // Only a text model has a place for all that can change.
+                var light = lights.Of(place.Kind);
+                var before = TextOf(Need(light), ModelOf(light));
+                var model = ModelOf(before)!;
                 if (place.Lamp < 0 || place.Lamp >= model.Lights.Count)
                 {
                     throw NoPoint();
@@ -292,7 +316,13 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
     // A map's light is a text model, as World Editor writes it.
     private static byte[] Written(LightModel model) => model.ConvertTo(LightModelFormat.Mdl).Write();
 
+    // The same as text; what is text already stays as it is to the last byte.
+    private static byte[] TextOf(byte[] file, LightModel model) => model.Format == LightModelFormat.Mdl ? file : Written(model);
+
     private static LightModel? ModelOf(byte[]? bytes) => bytes == null ? null : LightDay.Read(bytes);
+
+    private static LightModel ModelOf(OwnLight light) => ModelOf(light.Model) ?? throw new RefusedException(
+        LightError.LightFile, Texts.Get("light.noModel", ("name", light.Path)));
 
     private static byte[] Need(OwnLight light) => light switch
     {
@@ -301,42 +331,56 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         _ => throw new RefusedException(LightError.LightFile, Texts.Get("light.noModel", ("name", light.Path))),
     };
 
-    private static MapLights With(MapLights lights, LightKind kind, byte[] model) =>
+    private MapLights With(MapLights lights, LightKind kind, byte[] model) =>
         lights.With(kind, new OwnLight(true, PathFor(lights, kind), model));
 
-    // The name a light has in the map stays. A new one gets a name like World Editor's, and so does one whose file is also the other
-    // light's, be that on or off, or is not in the map's own folder: that one can be there for something else.
-    private static string PathFor(MapLights lights, LightKind kind)
+    // The name a light has in the map stays, for what is written, a text model. A new one gets a name like World Editor's, and so does one
+    // that is named as a binary model.
+    private string PathFor(MapLights lights, LightKind kind) =>
+        lights.Of(kind).Path is var path && EndsWith(path, Text) && IsOwn(lights, kind) ? path : Guid.NewGuid() + Text;
+
+    // Whether the file of a light can be written over. It cannot when it is also the other light's, be that on or off, or is not in the
+    // map's own folder, where it can be there for something else, nor when nobody could read what is in it.
+    private bool IsOwn(MapLights lights, LightKind kind)
     {
-        var path = lights.Of(kind).Path;
+        var light = lights.Of(kind);
         var other = lights.Of(kind == LightKind.Terrain ? LightKind.Units : LightKind.Terrain);
-        var own = path.Length > 0 && IsInRoot(path)
-            && !path.Equals(other.Path, StringComparison.OrdinalIgnoreCase);
-        return own ? path : $"{Guid.NewGuid()}.mdl";
+        return light.Path.Length > 0 && IsInRoot(light.Path) && !light.Path.Equals(other.Path, StringComparison.OrdinalIgnoreCase)
+            && (light.Model != null || !map.Store.Has(light.Path));
     }
+
+    private static bool EndsWith(string path, string extension) => path.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
 
     private static bool IsInRoot(string path) => !path.AsSpan().ContainsAny('/', '\\');
 
     private LightModel? Stock(LightKind kind, GraphicsMode mode) =>
         ModelOf(DayLights.Stock(TilesetNow(), kind, game, mode));
 
-    // The tileset that lights the map, as its script has it.
+    // The tileset that lights the map, as its script and its scene have it.
     private string TilesetNow()
+    {
+        var info = Parsed(MapInfo.FileName, reader => reader.ReadMapInfo());
+        return DayLights.TilesetOf(info == null ? Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment()) : null, info);
+    }
+
+    // What a file of the map has in it now; null for none and for one that is broken, which the terrain tells of.
+    private T? Parsed<T>(string name, Func<BinaryReader, T> read)
+        where T : class
     {
         try
         {
-            if (map.Now(MapInfo.FileName) is { } bytes)
+            if (!map.IsDamaged(name) && map.Now(name) is { } bytes)
             {
                 using var reader = new BinaryReader(new MemoryStream(bytes));
-                return DayLights.TilesetOf(reader.ReadMapInfo());
+                return read(reader);
             }
         }
         catch (Exception exception) when (exception is not (OutOfMemoryException or RefusedException))
         {
-            // War3Net throws whatever a broken file makes it throw. The terrain says so.
+            // War3Net throws whatever a broken file makes it throw.
         }
 
-        return "L";
+        return null;
     }
 
     private void Do(Func<MapLights, MapLights> make, object? joins = null) => Lights.Do((_, lights) => make(lights), joins);
@@ -366,9 +410,11 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
 
     private MapLights ReadFiles()
     {
+        _read.Clear();
+        (_unreadable, _unread) = (null, false);
         try
         {
-            return MapLights.Read(name => _read[name] = MapFile(name));
+            return MapLights.Read(MapFile(LightFile.FileName), ModelIn);
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -378,6 +424,20 @@ public sealed class LightPart(OpenMap map, IGameFiles game) : IMapPart
         }
     }
 
+    // One that cannot be read is that light's trouble alone.
+    private byte[]? ModelIn(string path) => MissingFiles.OrNull(() => MapFile(path));
+
     // The path of a model can have either slash.
-    private byte[]? MapFile(string name) => map.Store.ReadImport(name);
+    private byte[]? MapFile(string name)
+    {
+        try
+        {
+            return _read[name] = map.Store.ReadImport(name);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _unread = true;
+            throw;
+        }
+    }
 }

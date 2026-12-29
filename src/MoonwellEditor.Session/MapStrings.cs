@@ -15,9 +15,9 @@ public sealed class MapStrings : IMapPart
 
     internal MapStrings(OpenMap map)
     {
-        _saved = map.Read(FileName);
+        var isRead = map.TryRead(FileName, out _saved);
         _file = _saved == null ? null : WtsFile.Read(_saved);
-        if (map.Store.WriteProblem(FileName) is { } problem)
+        if ((isRead ? map.Store.WriteProblem(FileName) : Texts.Get("map.damagedFile", ("name", FileName))) is { } problem)
         {
             ReadOnly = true;
             Problems = [Texts.Get("map.stringsReadOnly", ("problem", problem))];
@@ -30,7 +30,7 @@ public sealed class MapStrings : IMapPart
     /// <inheritdoc/>
     public IReadOnlyList<string> Problems { get; } = [];
 
-    /// <summary>True when the file cannot be written (see <see cref="IMapStore.WriteProblem"/>).</summary>
+    /// <summary>True when the file cannot be written (see <see cref="IMapStore.WriteProblem"/>), or is damaged and cannot be read.</summary>
     public bool ReadOnly { get; }
 
     /// <summary>An entry's text; null when the file has no such entry.</summary>

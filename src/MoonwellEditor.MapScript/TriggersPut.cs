@@ -56,7 +56,7 @@ internal sealed class TriggersPut(
         if (!script.Lua)
         {
             // JASS takes no name that nothing declares: the map would not start.
-            return undeclared.Count > 0 ? Texts.Get("script.notDeclared", ("name", undeclared[0])) : null;
+            return undeclared.Concat(NotThere()).FirstOrDefault() is { } name ? Texts.Get("script.notDeclared", ("name", name)) : null;
         }
 
         Undeclared = undeclared.Count == 0 ? [] : [.. undeclared.Except(UsedIn(before).Except(TakenNames.VariablesOf(before)))];
@@ -143,6 +143,25 @@ internal sealed class TriggersPut(
         // Those that an event waits for are declared at the end.
         var watched = TakenNames.UsedVariables(string.Join('\n', triggers.Watched.Select(line => line.Split('=')[0])), script.Lua);
         return [.. used.Except(now).Except(watched).Order(StringComparer.Ordinal)];
+    }
+
+    // The functions that the user's JASS uses and neither the script nor the game has, now that it is in.
+    private IEnumerable<string> NotThere()
+    {
+        if (triggers.Calls.Count == 0)
+        {
+            return [];
+        }
+
+        var here = ScriptTypes.Read(string.Join('\n', script.Lines));
+        var unknown = triggers.Calls.Where(name => here.Function(name) == null).ToList();
+        if (unknown.Count == 0)
+        {
+            return [];
+        }
+
+        var own = files.OwnGameScripts;
+        return unknown.Where(name => own.Function(name) == null).Order(StringComparer.Ordinal);
     }
 
     private static HashSet<string> UsedIn(Script script) =>

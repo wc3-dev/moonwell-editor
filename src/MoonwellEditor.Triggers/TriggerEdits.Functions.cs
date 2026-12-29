@@ -43,7 +43,8 @@ public sealed partial class TriggerEdits
 
     /// <summary>
     /// Adds what <see cref="TriggerDocument.Copy"/> kept. Its parameters fit the variables and triggers as they are now: one that
-    /// names what was renamed since follows, and one that names what has gone, or a variable of another type, holds nothing.
+    /// names what was renamed since follows, as does the path of a file that moved, and one that names what has gone, or a variable of
+    /// another type, holds nothing.
     /// </summary>
     /// <returns>Its path.</returns>
     public string Paste(int trigger, FunctionPlace place)
@@ -51,6 +52,11 @@ public sealed partial class TriggerEdits
         var (copied, from) = _copied ?? throw Found.Missing();
         var function = copied.Copy();
         var watched = Watched(function).ToHashSet();
+        foreach (var parameter in function.AllParameters().Where(each => each.Type == TriggerFunctionParameterType.String))
+        {
+            parameter.Value = State.ValueHere(parameter.Value, from);
+        }
+
         foreach (var parameter in function.AllParameters().Where(each => each.Type == TriggerFunctionParameterType.Variable).ToList())
         {
             var before = from.VariableOf(parameter.Value);

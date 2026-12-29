@@ -109,7 +109,7 @@ public sealed class TriggerDocument
 
         var edits = new TriggerEdits(State, _catalog, _copied);
         var result = make(edits);
-        if (edits.State.Renamed != State.Renamed || edits.State.DifferencesFrom(State) > 0)
+        if (edits.State.Renamed != State.Renamed || edits.State.Moved != State.Moved || edits.State.DifferencesFrom(State) > 0)
         {
             State = edits.State;
         }

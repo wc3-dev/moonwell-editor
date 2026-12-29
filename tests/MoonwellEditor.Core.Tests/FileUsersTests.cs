@@ -53,6 +53,23 @@ public sealed class FileUsersTests
         Assert.Equal("Other, small" + Path.GetExtension(path), await Field(map, field));
     }
 
+    // Each part of a list between commas is a file. The small export has no list of models, but any text can be one.
+    [Fact]
+    public async Task A_list_of_files_stays_when_one_gets_a_comma_in_its_path()
+    {
+        const string Axe = @"war3mapImported\Axe.mdx";
+        const string List = Axe + @",war3mapImported\Bow.mdx";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Axe, "model"), (@"war3mapImported\Bow.mdx", "model"));
+        await SetUnit(map, ("utub", List));
+
+        Assert.Single(await Move(map, (Axe, @"war3mapImported\Axe, big.mdx")));
+        Assert.Equal(List, await Field(map, "utub"));
+
+        await Move(map, (@"war3mapImported\Bow.mdx", "Bow.mdx"));
+        Assert.Equal(Axe + ",Bow.mdx", await Field(map, "utub"));
+    }
+
     // A tree of several shapes has a file for each, with its number before the extension.
     [Theory]
     [InlineData("1", @"war3mapImported\Oak.mdl", "Oak.mdx")]

@@ -120,6 +120,22 @@ public sealed class MeleeMapTests : IDisposable
         await Stays("terrain.remove", new { numbers = new[] { _startsNumber } });
     }
 
+    // Under Frozen Throne the game has other tables for a melee map.
+    [InstallFact]
+    public async Task A_map_that_is_saved_at_its_own_place_has_the_options_of_after_the_save()
+    {
+        await Open();
+        Change(info => info.GameDataVersion = GameDataVersion.TFT);
+        var before = (await _page.Ask("map.open", new { path = _files.Map, discard = true })).GetProperty("options").GetRawText();
+        await _page.Ask("terrain.place", Placed("unit", "hfoo", 0));
+
+        var saved = (await _page.Ask("map.saveAs", new { path = _files.Map })).GetProperty("map").GetProperty("options").GetRawText();
+
+        Assert.False(Marked);
+        Assert.NotEqual(before, saved);
+        Assert.Equal(saved, (await _page.Ask("map.current")).GetProperty("map").GetProperty("options").GetRawText());
+    }
+
     // What the editor cannot change yet.
     [InstallFact]
     public async Task The_info_and_the_text_files_count_too()

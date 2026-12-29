@@ -3,7 +3,8 @@ namespace MoonwellEditor.Files;
 /// <summary>
 /// A map archive the app cannot open (War3Net cannot read it, a damaged or protected map, or it is a protected map a
 /// save would damage), or a save of one that failed and left the map as it was; or, with <see cref="Saved"/>, a save
-/// that put the new archive in place but reported an error on the way. The message says why.
+/// that put the new archive in place but reported an error on the way. Or, with <see cref="OfFile"/>, one file of it that cannot be
+/// read. The message says why.
 /// </summary>
 public sealed class MapArchiveException : Exception
 {
@@ -14,12 +15,13 @@ public sealed class MapArchiveException : Exception
     }
 
     private MapArchiveException(
-        string path, Exception? inner, string message, bool saved = false, bool changedOnDisk = false)
+        string path, Exception? inner, string message, bool saved = false, bool changedOnDisk = false, bool ofFile = false)
         : base(message, inner)
     {
         Path = path;
         Saved = saved;
         ChangedOnDisk = changedOnDisk;
+        OfFile = ofFile;
     }
 
     /// <summary>The archive file's path.</summary>
@@ -36,6 +38,13 @@ public sealed class MapArchiveException : Exception
     /// (another program wrote it meanwhile); the map is as that program left it.
     /// </summary>
     public bool ChangedOnDisk { get; }
+
+    /// <summary>True when only the file that was asked for cannot be read, as a damaged one, and the archive can.</summary>
+    public bool OfFile { get; }
+
+    /// <summary>A file of the archive at <paramref name="path"/> cannot be read (<see cref="OfFile"/> is true).</summary>
+    public static MapArchiveException Damaged(string path, string name, string reason, Exception? inner = null) =>
+        new(path, inner, Texts.Get("archive.damagedFile", ("name", name), ("path", path), ("error", reason)), ofFile: true);
 
     /// <summary>A save of the archive at <paramref name="path"/> failed, for <paramref name="reason"/>.</summary>
     internal static MapArchiveException NotSaved(string path, string reason, Exception? inner = null) =>

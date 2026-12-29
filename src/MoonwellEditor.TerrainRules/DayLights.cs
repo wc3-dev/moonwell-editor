@@ -85,8 +85,8 @@ public static class DayLights
     public static readonly SceneLight Default = new([-0.3f, -0.35f, 0.89f], [1f, 1f, 1f], [0.3f, 0.3f, 0.3f]);
 
     /// <summary>
-    /// The lights of a map in a graphics mode: its own, else those of the tileset its info names (World Editor's Map Options),
-    /// else of its own tileset. World Editor writes that one's into the map's script, and the game lights by it (seen in 3.0.1).
+    /// The lights of a map in a graphics mode: its own, else those of the tileset that lights it (<see cref="TilesetOf"/>). World Editor
+    /// writes that one's into the map's script, and the game lights by it (seen in 3.0.1).
     /// </summary>
     public static SceneLights Of(
         MapEnvironment terrain, MapInfo? info, IGameFiles files, GraphicsMode mode, float hour = Noon, OwnLights? own = null) =>
@@ -204,12 +204,18 @@ public static class DayLights
         return [toward.X, toward.Y, toward.Z];
     }
 
-    /// <summary>The letter of the tileset whose lights a map has when it has none of its own.</summary>
-    public static string TilesetOf(MapInfo info) => Letter(info.LightEnvironment != 0 ? info.LightEnvironment : info.Tileset);
-
-    /// <summary>The same, of a map whose info file may be missing.</summary>
-    internal static string TilesetOf(MapEnvironment terrain, MapInfo? info) =>
-        Letter(info is { LightEnvironment: not 0 } ? info.LightEnvironment : terrain.Tileset);
+    /// <summary>
+    /// The letter of the tileset whose lights a map has when it has none of its own, as its script has them: the one that its info names
+    /// for that (World Editor's Map Options), else the info's own. Only without an info it is the ground's.
+    /// </summary>
+    /// <param name="terrain">The map's ground; null when it has none or it cannot be read.</param>
+    /// <param name="info">The map's info; null when it has none or it cannot be read.</param>
+    public static string TilesetOf(MapEnvironment? terrain, MapInfo? info) => Letter(info switch
+    {
+        { LightEnvironment: not 0 } => info.LightEnvironment,
+        { Tileset: not 0 } => info.Tileset,
+        _ => terrain?.Tileset ?? Tileset.LordaeronSummer,
+    });
 
     private static string Letter(Tileset tileset) => ((char)tileset).ToString();
 

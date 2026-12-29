@@ -32,9 +32,32 @@ internal sealed class MapFiles(IMapStore store)
         return file.Bytes;
     }
 
-    /// <summary>A file as it is held, else as it is on disk now, which is then not held.</summary>
+    /// <summary>
+    /// A file as it is held, else as it is on disk now, which is then not held. A damaged one of an archive is without its bytes
+    /// (<see cref="FileRead.Damaged"/>).
+    /// </summary>
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
-    public FileRead Now(string name) => _held.GetValueOrDefault(name) ?? FromDisk(name);
+    public FileRead Now(string name)
+    {
+        if (_held.TryGetValue(name, out var file))
+        {
+            return file;
+        }
+
+        var stamp = OnDisk(() => store.Stamp(name));
+        try
+        {
+            return FromDisk(name);
+        }
+        catch (RefusedException refused) when (IsDamage(refused))
+        {
+            return new FileRead(null, stamp) { Damaged = true };
+        }
+    }
+
+    /// <summary>What a file has in it as it is held, else as it is on disk now, which is then not held; null when the map has none.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read, also when it is damaged.</exception>
+    public byte[]? ReadNow(string name) => (_held.GetValueOrDefault(name) ?? FromDisk(name)).Bytes;
 
     /// <summary>
     /// Several files at once (see <see cref="Now"/>), by their names. A damaged one of an archive is among them without its bytes
@@ -126,6 +149,9 @@ internal sealed class MapFiles(IMapStore store)
         }
     }
 
+    /// <summary>Whether a file was refused as it is damaged in the archive (<see cref="MapArchiveException.OfFile"/>), whose others can be read.</summary>
+    public static bool IsDamage(RefusedException refused) => refused.InnerException is MapArchiveException { OfFile: true };
+
     private SaveReport WriteFolder(IReadOnlyList<FileChange> changes)
     {
         try
@@ -172,14 +198,14 @@ internal sealed class MapFiles(IMapStore store)
     {
         // Every file of an archive has the archive's stamp, and RefuseChanged found it to be the held files'.
         var stamp = _held.Values.FirstOrDefault()?.Stamp ?? changes[0].Before.Stamp;
-        var note = "";
+        var note = OnDisk(() => store.LeftOut(changes.Select(change => change.Name)));
         try
         {
             store.Write([.. changes.Select(change => (change.Name, change.Bytes))], stamp);
         }
         catch (MapArchiveException e) when (e.Saved)
         {
-            note = e.Message;
+            note = note.Length > 0 ? $"{e.Message} {note}" : e.Message;
         }
         catch (Exception e) when (IsUnavailable(e))
         {

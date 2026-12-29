@@ -128,7 +128,7 @@ public sealed partial class TriggerEdits
                 TriggersError.BadName, Texts.Get("trigger.badVariableName", ("name", input.Name)));
         }
 
-        if (_variables.Exists(variable => variable.Name != before && SameVariable(variable.Name, input.Name)))
+        if (input.Name != before && _variables.Exists(variable => variable.Name != before && SameVariable(variable.Name, input.Name)))
         {
             throw new RefusedException(TriggersError.NameTaken, Texts.Get("trigger.nameTaken", ("name", input.Name)));
         }

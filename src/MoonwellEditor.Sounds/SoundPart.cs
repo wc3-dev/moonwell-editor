@@ -22,6 +22,9 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     private HeldValue<ImmutableList<OwnSound>>? _sounds;
     private int _last;
 
+    // Whether another program had the file as it was to be read.
+    private bool _unread;
+
     // The file as an edit left it, for as long as nothing else is edited.
     private (ImmutableList<OwnSound> Of, byte[] Bytes)? _written;
 
@@ -37,7 +40,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
     /// <summary>The sounds as they are now, in the file's order.</summary>
     internal ImmutableList<OwnSound> Now => Sounds.Now;
 
-    private HeldValue<ImmutableList<OwnSound>> Sounds => _sounds ??= new HeldValue<ImmutableList<OwnSound>>(map, this, ReadFile, Check);
+    private HeldValue<ImmutableList<OwnSound>> Sounds => _sounds ??= new HeldValue<ImmutableList<OwnSound>>(map, this, ReadFile, Check, () => _unread);
 
     /// <summary>The game's own sounds.</summary>
     internal GameSounds Game => game;
@@ -85,6 +88,9 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
                 Follows = follows,
             });
     }
+
+    /// <inheritdoc/>
+    public bool MissedUses => Sounds.IsUnread;
 
     /// <inheritdoc/>
     public void FollowFiles(Edit edit, FileChanges files)
@@ -253,9 +259,12 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
 
     private ImmutableList<OwnSound> ReadFile()
     {
+        Problem = null;
         try
         {
+            _unread = true;
             _read = map.Store.Read(MapSounds.FileName);
+            _unread = false;
             if (_read != null)
             {
                 using var reader = new BinaryReader(new MemoryStream(_read));
@@ -273,6 +282,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
             // War3Net throws whatever a broken file makes it throw, and an archive may not give a file it lists.
+            _unread = _unread && exception is IOException or UnauthorizedAccessException;
             Problem = Texts.Get("sound.unreadable", ("name", MapSounds.FileName), ("reason", exception.Message));
         }
 

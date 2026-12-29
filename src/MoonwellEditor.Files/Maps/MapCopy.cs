@@ -32,10 +32,11 @@ public static class MapCopy
     /// Where the copy goes. An archive there is replaced; a folder there has to be empty, as its files would mix with the map's.
     /// </param>
     /// <param name="change">Gives the files that are other ones in the copy.</param>
+    /// <returns>What the user should know, as <see cref="IMapStore.LeftOut"/> has it.</returns>
     /// <exception cref="IOException">It cannot be written, or the folder there is not empty.</exception>
     /// <exception cref="UnauthorizedAccessException">It may not be written.</exception>
     /// <exception cref="MapArchiveException">The archive cannot be read or written.</exception>
-    public static void Make(byte[] archive, MapPlace place, Func<IMapStore, IReadOnlyList<(string Name, byte[]? Bytes)>> change)
+    public static string Make(byte[] archive, MapPlace place, Func<IMapStore, IReadOnlyList<(string Name, byte[]? Bytes)>> change)
     {
         var path = FreePath(place);
         var making = path + ".making";
@@ -43,8 +44,10 @@ public static class MapCopy
         {
             File.WriteAllBytes(making, archive);
             var map = MapArchive.Open(making);
+            var note = "";
             if (change(map) is { Count: > 0 } changed)
             {
+                note = map.LeftOut(changed.Select(file => file.Name));
                 map.Write(changed);
             }
 
@@ -56,6 +59,8 @@ public static class MapCopy
             {
                 File.Move(making, path, overwrite: true);
             }
+
+            return note;
         }
         finally
         {
@@ -70,7 +75,9 @@ public static class MapCopy
     /// <param name="map">The map to copy, which is only read.</param>
     /// <param name="changed">The files that are other ones in the copy; those without bytes are not in it.</param>
     /// <param name="place">Where the copy goes, as in <see cref="Make"/>, and not in the map's own folder.</param>
-    /// <returns>What the user should know: the files that an archive cannot have and so were left out. Empty for nothing.</returns>
+    /// <returns>
+    /// What the user should know: the files that an archive cannot have, or only listed, and so were left out. Empty for nothing.
+    /// </returns>
     /// <exception cref="IOException">
     /// The map cannot be read, or the copy not written there. Or it goes into a folder, which cannot hold one of the archive's files.
     /// </exception>
@@ -80,8 +87,7 @@ public static class MapCopy
     {
         if (map.IsArchive)
         {
-            Make(File.ReadAllBytes(map.Path), place, _ => changed);
-            return "";
+            return Make(File.ReadAllBytes(map.Path), place, _ => changed);
         }
 
         var path = FreePath(place);

@@ -20,6 +20,9 @@ namespace MoonwellEditor.MapTriggers;
 /// <param name="sounds">The game's sounds, whose values the script goes by.</param>
 internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
 {
+    // The files with the user's own code. While one is damaged, nobody can tell what of the script is from it.
+    private static readonly string[] OwnCode = [War3Net.Build.Script.MapTriggers.FileName, MapCustomTextTriggers.FileName];
+
     // The scripts that saves have left on the disk, until one has written everything.
     private readonly List<Attempt> _attempts = [];
 
@@ -32,7 +35,9 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
     /// opened.
     /// </summary>
     public bool KeepsOthers =>
-        _behind == null ? KeptTriggers.In(map.Store.Read, map.Store.IsArchive) != null : _behind.Triggers != null;
+        _behind == null
+            ? KeptTriggers.In(name => MissingFiles.OrNull(() => map.Store.Read(name)), map.Store.IsArchive) != null
+            : _behind.Triggers != null;
 
     /// <summary>Begins a save.</summary>
     /// <param name="kept">The triggers the script has kept by what the map's files say, which counts for the first save.</param>
@@ -121,20 +126,21 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
     private ScriptBefore? ScriptOf(SaveFiles save, Func<string, byte[]?> before, bool triggers)
     {
         MapInfo? info;
+        string? name;
         try
         {
-            info = TriggersPart.InfoIn(save.Read);
+            info = TriggersPart.InfoIn(name => Whole(save, name));
+            name = info == null ? null : ScriptFile.Find(info.ScriptLanguage, map.Store.IsArchive, file => Whole(save, file));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            // War3Net throws whatever a broken file makes it throw.
+            // War3Net throws whatever a broken file makes it throw. A script that is damaged itself has nothing to be made from.
             save.Note(Texts.Get("script.failed", ("reason", exception.Message)));
             return ScriptFile.Names.FirstOrDefault(file => (map.Store.IsArchive || !file.Contains('\\')) && save.Read(file) != null) is { } there
                 ? new ScriptBefore(null, there, null)
                 : null;
         }
 
-        var name = info == null ? null : ScriptFile.Find(info.ScriptLanguage, map.Store.IsArchive, save.Read);
         if (info == null || name == null)
         {
             // A Moonwell project's map has none: its build makes one from the map's files, but not from its triggers.
@@ -186,8 +192,8 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
         var objectsBefore = PlacedScript.ObjectFiles.Any(changed.Contains) ? ScriptObjects.Before(map, game, sounds, before) : objects;
         var change = PlacedScript.Write(
             text,
-            objectsBefore.With(before) with { OlderCode = had?.Files.Count == 0 },
-            objects.With(save.Read),
+            objectsBefore.With(before) with { OlderCode = had?.Files.Count == 0 || OwnCode.Any(save.IsDamaged) },
+            objects.With(name => Whole(save, name)),
             changed,
             code,
             map.Store.WriteProblem(MapDoodads.FileName) == null,
@@ -208,6 +214,12 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
         var bytes = PutScript(save, script.Name, change.Text is { } written ? ScriptFile.BytesOf(written) : before(script.Name)!);
         return (bytes, change.Behind, triggers == null || problem != null || change.TriggersBehind);
     }
+
+    // A file as the save has it, for the script to be made from. A damaged one is not the same as none: what the script has from it has to
+    // stay.
+    private byte[]? Whole(SaveFiles save, string name) => save.IsDamaged(name) && !save.Changed(name)
+        ? throw MapArchiveException.Damaged(map.Store.Path, name, Texts.Get("archive.cannotDecompress"))
+        : save.Read(name);
 
     private static byte[] PutScript(SaveFiles save, string name, byte[] bytes)
     {
