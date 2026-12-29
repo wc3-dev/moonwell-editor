@@ -69,7 +69,11 @@ internal static partial class AiEdits
                 ? old with { Function = ask(old.Function) }
                 : throw Bad(Texts.Get("ai.noCondition")));
 
-    private static int NextCondition(AiData ai) => ai.Conditions.Select(condition => condition.Id).DefaultIfEmpty(-1).Max() + 1;
+    private static int NextCondition(AiData ai) => Next(ai.Conditions.Select(condition => condition.Id),
+    [
+        .. ai.Builds.Select(line => line.When).Concat(ai.Harvests.Select(line => line.When)).Concat(ai.Targets.Select(line => line.When))
+            .Concat(ai.Groups.SelectMany(group => group.Units).Select(unit => unit.When)).Select(when => when.Condition),
+    ]);
 
     // The script has a variable for each condition, so two cannot be the same there.
     private static bool SameInScript(string one, string other) => TriggerNames.Identifier(one) == TriggerNames.Identifier(other);

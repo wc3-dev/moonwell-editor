@@ -167,7 +167,20 @@ internal static partial class AiEdits
         return after;
     }
 
-    private static int NextGroup(AiData ai) => ai.Groups.Select(group => group.Id).DefaultIfEmpty(-1).Max() + 1;
+    private static int NextGroup(AiData ai) =>
+        Next(ai.Groups.Select(group => group.Id), [ai.MinimumForces, .. ai.Waves.Select(wave => wave.Group)]);
+
+    // The number after the highest there is, but none that the file names although nothing has it: that would come to mean the new one.
+    private static int Next(IEnumerable<int> there, IReadOnlyCollection<int> named)
+    {
+        var next = there.DefaultIfEmpty(-1).Max() + 1;
+        while (named.Contains(next))
+        {
+            next++;
+        }
+
+        return next;
+    }
 
     private static ImmutableList<T> Put<T>(ImmutableList<T> list, int index, bool add, Func<T?, T> make)
         where T : class

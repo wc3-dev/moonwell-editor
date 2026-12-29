@@ -15,16 +15,33 @@ internal static partial class AiEdits
 
     /// <summary>
     /// Has it play another race: it starts over from what a new AI of that race has, but for its name, its options, its conditions and
-    /// what does not depend on a race.
+    /// what does not depend on a race. One that becomes a custom one keeps its attacks too, as in World Editor: it can use any units.
     /// </summary>
-    public static AiData Race(AiData ai, AiData fresh) => fresh.Race == ai.Race ? ai : fresh with
+    public static AiData Race(AiData ai, AiData fresh)
     {
-        Name = ai.Name,
-        Options = ai.Options,
-        Conditions = ai.Conditions,
-        Test = ai.Test,
-        Objects = ai.Objects,
-    };
+        if (fresh.Race == ai.Race)
+        {
+            return ai;
+        }
+
+        var other = fresh with
+        {
+            Name = ai.Name,
+            Options = ai.Options,
+            Conditions = ai.Conditions,
+            Targets = ai.Targets,
+            Test = ai.Test,
+            Objects = ai.Objects,
+        };
+        return other.Race != AiRace.Custom ? other : other with
+        {
+            Groups = ai.Groups,
+            Waves = ai.Waves,
+            RepeatedWaves = ai.RepeatedWaves,
+            MinimumForces = ai.MinimumForces,
+            InitialDelay = ai.InitialDelay,
+        };
+    }
 
     /// <summary>Says which type one of its workers or buildings is.</summary>
     public static AiData Role(AiData ai, AiRole role, string code)
