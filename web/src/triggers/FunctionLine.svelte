@@ -30,13 +30,14 @@ function change(event: MouseEvent): void {
 
 <FunctionFrame {trigger} function={function_} {editor} class="rounded-ui">
   <div
-    class="flex items-start gap-2 rounded-ui px-2 py-[3px] leading-5 text-normal {isLit
+    class="group/line flex items-start gap-2 rounded-ui px-2 py-[3px] leading-5 text-normal {isLit
       ? 'bg-hover group-focus-within/lines:bg-selection'
       : 'hover:bg-hover'}"
     class:line-through={!enabled}
     class:cursor-grab={!readOnly}
     role="presentation"
     data-line={function_.id}
+    data-lit={isLit || undefined}
     title={editor.titleOf(function_)}
     draggable={!readOnly}
     onpointerdown={() => {
@@ -53,19 +54,22 @@ function change(event: MouseEvent): void {
   </div>
 
   {#each blocks as block (block.branch)}
-    <div class="ml-[17px] border-l border-line pl-2">
+    <div class="ml-6">
       <BlockTitle trigger={trigger.id} function={function_} {block} {editor} />
       {#if !editor.isClosed(function_, block)}
-        <FunctionList
-          {editor}
-          trigger={trigger.id}
-          kind={block.kind}
-          parent={function_}
-          branch={block.branch}
-          functions={block.functions}
-        >
-          {#snippet row(inner)}<FunctionLine {trigger} function={inner} {editor} />{/snippet}
-        </FunctionList>
+        <!-- Each block has a line of its own from its title down, so that what is in it shows as one. -->
+        <div class="ml-[9.5px] border-l border-faint/50 pl-2">
+          <FunctionList
+            {editor}
+            trigger={trigger.id}
+            kind={block.kind}
+            parent={function_}
+            branch={block.branch}
+            functions={block.functions}
+          >
+            {#snippet row(inner)}<FunctionLine {trigger} function={inner} {editor} />{/snippet}
+          </FunctionList>
+        </div>
       {/if}
     </div>
   {/each}

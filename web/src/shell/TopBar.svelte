@@ -145,16 +145,15 @@ const button =
     {#each shell.subjects as subject (subject.page.id)}
       {@const { id, name, icon: Icon } = subject.page}
       {@const shows = shell.page === subject.page}
-      {@const empty = subject.page.empty?.() ?? ""}
       <button
         type="button"
         class="tool-button flex items-center gap-1.5 px-2 {shows
           ? 'text-accent-text'
           : 'text-muted hover:text-normal disabled:opacity-50 disabled:hover:text-muted'}"
-        title={empty || nameWithKey(shell, name, id)}
+        title={nameWithKey(shell, name, id)}
         aria-label={name}
         aria-pressed={shows}
-        disabled={shell.page === null || empty !== ""}
+        disabled={shell.page === null}
         onclick={() => shell.show(id)}
       >
         <Icon size={16} />

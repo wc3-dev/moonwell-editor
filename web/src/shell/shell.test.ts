@@ -346,10 +346,8 @@ describe("a page", () => {
     expect(shell.page?.name).toBe("Object Editor");
   });
 
-  it("follows another in turn, but for one with nothing to show", async () => {
-    const empty = aSubject("showScripts", "Script Editor");
-    empty.page.empty = () => "No script is open";
-    const shell = await on(terrain, empty, objects);
+  it("follows another in turn", async () => {
+    const shell = await on(terrain, objects);
     const after = (id: string) => {
       void shell.command(id).run();
       return shell.page?.name;
@@ -445,16 +443,6 @@ describe("back and forward", () => {
     expect(shell.command("forward").ready?.()).toBe(false);
   });
 
-  it("pass a page that has nothing to show any more", () => {
-    let empty = "";
-    const scripts = aSubject("showScripts", "Script Editor");
-    shell.subjects.push({ ...scripts, page: { ...scripts.page, empty: () => empty } });
-    shell.show("showScripts");
-    shell.show("showTerrain");
-    empty = "No script is open";
-    expect(behind()).toEqual(["b", "a"]);
-  });
-
   it("go to what a page showed as the user came to it by its button", () => {
     const { page } = shell.subjects[0] as Subject;
     page.place = () => place("c");
@@ -493,26 +481,6 @@ describe("back and forward", () => {
     await shell.session.open("B");
     expect(shell.command("back").ready?.()).toBe(false);
   });
-});
-
-it("a page that has nothing to show any more is followed by the one beside it", async () => {
-  const names = ["Terrain", "Sounds", "Scripts", "Files", "Ai"];
-  const pages = names.map((name) => aSubject(`show${name}`, name));
-  let why = "";
-  const [, , scripts] = pages;
-  if (scripts) scripts.page.empty = () => why;
-  const shell = new EditorShell(() => pages);
-  await shell.start();
-  await shell.session.open("A");
-  const from = (id: string) => {
-    why = "";
-    shell.show("showScripts");
-    // The user closes the last script.
-    why = "No script is open";
-    void shell.command(id).run();
-    return shell.page?.name;
-  };
-  expect(["nextPage", "previousPage"].map(from)).toEqual(["Files", "Sounds"]);
 });
 
 describe("what a subject asks of another page", () => {

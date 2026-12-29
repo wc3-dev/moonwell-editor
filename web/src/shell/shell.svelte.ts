@@ -106,7 +106,7 @@ export class EditorShell implements Shell {
     name: t("command.showPage", { page: subject.page.name }),
     keys: subject.page.keys ?? [],
     menu: "view.1",
-    ready: () => this.page !== null && this.current !== subject && !subject.page.empty?.(),
+    ready: () => this.page !== null && this.current !== subject,
     run: () => this.#go(subject),
   });
 
@@ -130,7 +130,6 @@ export class EditorShell implements Shell {
       key: page.id,
       name: () => page.name,
       note: "",
-      there: () => !page.empty?.(),
       show: () => {},
     };
     const standing = passing ? "passing" : shown ? undefined : "bare";
@@ -209,14 +208,9 @@ export class EditorShell implements Shell {
 
   shows = (page: string): boolean => this.current?.page.id === page;
 
-  /**
-   * Shows the page after the one that shows, or the one before for -1, of those that have something to show. The one that shows may
-   * have nothing any more.
-   */
+  /** Shows the page after the one that shows, or the one before for -1. */
   showNext(by: 1 | -1): void {
-    const all = this.subjects.filter(
-      (subject) => subject === this.current || !subject.page.empty?.(),
-    );
+    const all = this.subjects;
     const at = this.current ? all.indexOf(this.current) : -1;
     this.#go(all[(at + by + all.length) % all.length] ?? this.current);
   }

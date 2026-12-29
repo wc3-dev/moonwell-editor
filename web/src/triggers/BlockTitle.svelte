@@ -25,7 +25,7 @@ const closed = $derived(editor.isClosed(function_, block));
 </script>
 
 <div
-  class="flex items-center gap-1 px-2 py-[2px] text-small text-muted"
+  class="flex items-center gap-2 py-[3px] pr-2 pl-1 text-soft"
   class:bg-accent-background={drag.goesTo(trigger, `${function_.path} block ${branch}`)}
   role="presentation"
   oncontextmenu={(event) => editor.openMenu(event, listMenu(editor, trigger, kind, place))}
@@ -33,7 +33,7 @@ const closed = $derived(editor.isClosed(function_, block));
 >
   <button
     type="button"
-    class="flex items-center gap-0.5 hover:text-normal"
+    class="flex items-center gap-1 font-semibold hover:text-normal"
     aria-expanded={!closed}
     onclick={() => editor.toggleBlock(function_, block)}
   >

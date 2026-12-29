@@ -48,13 +48,13 @@ beforeEach(() => {
 });
 
 describe("the scripts opened", () => {
-  it("are in their order, and the last one shows with its text, on this page", async () => {
+  it("are in their order after the map's own, and the last one shows with its text, on this page", async () => {
     editor.open(2);
     editor.open(0);
     await shows("Map Script", "// top");
     editor.open(3);
     await shows("Second", "// Second");
-    expect(names()).toEqual(["First", "Map Script", "Second"]);
+    expect(names()).toEqual(["Map Script", "First", "Second"]);
     expect(map.shown).toEqual(["showScripts", "showScripts", "showScripts"]);
   });
 
@@ -63,21 +63,20 @@ describe("the scripts opened", () => {
     editor.open(3);
     editor.open(2);
     await shows("First", "// First");
-    expect(names()).toEqual(["First", "Second"]);
+    expect(names()).toEqual(["Map Script", "First", "Second"]);
     editor.show(3);
     await shows("Second", "// Second");
   });
 
-  it("are closed one by one, and then there is nothing to show", async () => {
+  it("are closed one by one, and then the map's own shows", async () => {
     editor.open(2);
     editor.open(3);
     await shows("Second", "// Second");
     editor.close(3);
     await shows("First", "// First");
-    expect(editor.empty).toBe(false);
     editor.close(2);
-    expect(editor.empty).toBe(true);
-    await shows(undefined, null);
+    await shows("Map Script", "// top");
+    expect(names()).toEqual(["Map Script"]);
   });
 
   it("are places to go back to, for as long as they are open", async () => {
@@ -99,8 +98,15 @@ describe("the scripts opened", () => {
     await shows("First", "// First");
   });
 
-  it("ask nothing of the core while there are none", async () => {
-    expect([editor.empty, editor.scripts, editor.shown]).toEqual([true, [], null]);
+  it("have the map's own before the user opens any, which is a place to go back to", async () => {
+    expect([editor.scripts, editor.shown, editor.placeNow()]).toEqual([[], null, null]);
+    await shows("Map Script", "// top");
+    expect(names()).toEqual(["Map Script"]);
+    expect(editor.placeNow()?.key).toBe("scripts:0");
+    expect(editor.placeNow()?.there?.()).toBe(true);
+  });
+
+  it("ask nothing of the core until something shows them", async () => {
     await new Promise((resolve) => setTimeout(resolve, 5));
     expect(map.core.asked).toEqual([]);
   });
@@ -116,13 +122,13 @@ describe("what happens to a script elsewhere", () => {
   it("happens here: it has its new name and text", async () => {
     map.change({ items: items.map((item) => (item.id === 3 ? { ...item, name: "Other" } : item)) });
     await shows("Other", "// Other");
-    expect(names()).toEqual(["First", "Other", "Third"]);
+    expect(names()).toEqual(["Map Script", "First", "Other", "Third"]);
   });
 
   it("closes it when it is deleted, and an undo has it open again", async () => {
     map.change({ items: items.filter((item) => item.id !== 3) });
     await shows("Third", "// Third");
-    expect(names()).toEqual(["First", "Third"]);
+    expect(names()).toEqual(["Map Script", "First", "Third"]);
     map.change({ items });
     await shows("Second", "// Second");
   });
@@ -146,7 +152,7 @@ describe("what happens to a script elsewhere", () => {
     await shows("Third", "// Third");
     map.change({ items: [...others, itemOf(3, 1, "trigger", "Untitled Trigger 001")] });
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(names()).toEqual(["First", "Third"]);
+    expect(names()).toEqual(["Map Script", "First", "Third"]);
   });
 
   it("leaves one opened meanwhile the one that shows", async () => {
@@ -164,14 +170,26 @@ describe("the map", () => {
     await shows("First", "// First");
   });
 
-  it("another has none open", async () => {
+  it("another has only its own open", async () => {
     editor.open(2);
     await shows("First", "// First");
     map.open("B");
-    expect(editor.empty).toBe(true);
+    await shows("Map Script", "// top");
+    expect(names()).toEqual(["Map Script"]);
     editor.open(3);
     await shows("Second", "// Second");
-    expect(names()).toEqual(["Second"]);
+    expect(names()).toEqual(["Map Script", "Second"]);
+  });
+
+  it("keeps what is typed in its own when another script is opened, also after another map", async () => {
+    editor.open(2);
+    await shows("First", "// First");
+    map.open("B");
+    await shows("Map Script", "// top");
+    void editor.send(0, "// typed");
+    editor.open(3);
+    editor.show(0);
+    expect(editor.text).toBe("// typed");
   });
 });
 

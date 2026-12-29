@@ -8,7 +8,7 @@ import { FakePage, fieldOf, unitOf } from "./testing.ts";
 beforeEach(() => useFolder());
 afterEach(cleanup);
 
-const button = (name: string) => screen.getByRole("button", { name });
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const show = () => {
   const page = new FakePage(unitOf([fieldOf({ id: "uhpm" })]));
   render(FilterBar, { panel: page.panel });
@@ -24,6 +24,20 @@ it("has room for what clears the filters always, so that no button moves from un
   await fireEvent.click(clear);
   expect(button("Changed only").getAttribute("aria-pressed")).toBe("false");
   expect(clear.classList).toContain("invisible");
+});
+
+it("has room for all that the button of the categories can say, so that hiding one does not make it wider", async () => {
+  show();
+  const room = () =>
+    [...button(/categor/i).querySelectorAll("[aria-hidden=true].invisible")].map(
+      (each) => each.textContent,
+    );
+  const before = room();
+  expect(before).toEqual(["All categories", "1 category hidden"]);
+  await fireEvent.click(button("All categories"));
+  await fireEvent.click(button("Stats"));
+  expect(button("1 category hidden")).toBeTruthy();
+  expect(room()).toEqual(before);
 });
 
 it("takes the focus into the list of the categories", async () => {

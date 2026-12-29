@@ -55,11 +55,15 @@ const last = () => monaco.shown.at(-1);
 const button = (name: string) => screen.findByRole("button", { name });
 
 describe("the page", () => {
-  it("says how to open a script while none is, without Monaco", () => {
-    monaco.starts = vi.fn();
+  it("shows the map's own script while no other is open, which cannot be closed, and says how to open others", async () => {
     showPage(scripts(editor).page);
-    screen.getByText(/^No script is open/);
-    expect(monaco.starts).not.toHaveBeenCalled();
+    await waitFor(() => expect(last()?.id).toBe(0));
+    expect((await button("Map Script")).ariaCurrent ?? "true").toBe("true");
+    expect(screen.queryByRole("button", { name: "Close Map Script" })).toBeNull();
+    screen.getByText(/^Double-click a script/);
+    editor.open(1);
+    await button("Close First");
+    expect(screen.queryByText(/^Double-click a script/)).toBeNull();
   });
 
   it("shows the script opened last, as the map has it, and marks it in the list", async () => {
@@ -83,8 +87,8 @@ describe("the page", () => {
     await fireEvent.click(await button("Close First"));
     await waitFor(() => expect(last()?.id).toBe(2));
     await fireEvent.click(await button("Close Second"));
-    screen.getByText(/^No script is open/);
-    expect(monaco.attached).toBe(0);
+    await waitFor(() => expect(last()?.id).toBe(0));
+    expect(monaco.attached).toBe(1);
   });
 
   it("has the map's own script by the page's name for it", async () => {

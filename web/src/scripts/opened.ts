@@ -5,12 +5,17 @@ export function isScript({ kind }: { kind: TriggerItemKind }): boolean {
   return kind === "root" || kind === "script" || kind === "custom";
 }
 
-/** The scripts the user opened, by their ids in the order they were opened, and the one last shown. */
+/** The scripts that are open, by their ids in the order the user opened them, and the one last shown. */
 export type Opened = { ids: readonly number[]; shown: number | null };
 
 /** With a script opened, and shown: a new one goes at the end, an open one stays where it is. */
 export function withOpened({ ids }: Opened, id: number): Opened {
   return { ids: ids.includes(id) ? ids : [...ids, id], shown: id };
+}
+
+/** With the map's own script, which is always open and the first: it shows while no other does. */
+export function withRoot({ ids, shown }: Opened, root: number): Opened {
+  return { ids: [root, ...ids.filter((id) => id !== root)], shown: shown ?? root };
 }
 
 /** Without a script. When it was the one shown, the one after it shows, else the one before it. */

@@ -104,7 +104,6 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
   To fly or to use the minimap does not, as to scroll does not elsewhere.
 - **What the user opened, closed or scrolled on a page** is kept in its editor, where it is to stay: the page's own parts go as soon as
   another page shows or their area is folded.
-- **A page that has nothing to show** says why (`Page.empty`), and its button in the top bar is off.
 - **A page's icon in the top bar is World Editor's for that editor, drawn anew** (`editorIcons`), in the colour of the button's
   text. The editors that are not there yet have theirs too.
 - **A page keeps the props it is made with** (`shell/SubjectView.svelte`): the subject's own state, which tells it of every change.
@@ -521,6 +520,9 @@ written and its names looked up, and what a parameter can be set to, so the page
   one that is dragged.
 - **A trigger is lines below each other** (mdlsvensson, 2026-12-26): its events, conditions and actions, as those who come from World
   Editor know them. The lines have keys of their own, so that a trigger can be written without the mouse.
+- **Values are in the accent's colour, and the words around them in the text's** (mdlsvensson, 2026-12-29): in the lines, and in the
+  panel of a line that is written, where one that the user has said is in a box as in the lines, and one still to fill in is not.
+  Each block has a line of its own from its title down to its last function, and the button that adds to it is beside the title.
 - **What the stage shows is a place** for back and forward.
 - **A value is changed in its sentence** (`Value.svelte`; mdlsvensson, 2026-12-27). A click turns its word into a box
   (`ValueBox.svelte`) with a panel under it: a quick control for some types, and a list of all that it can be. `offers.ts` says what
@@ -599,9 +601,11 @@ condition that shows in `Condition`.
 
 ## The script editor
 
-The scripts that the user opened from the trigger page, in one Monaco editor with a document for each. It is loaded when the
-first script shows on any page, as Monaco is most of the page's size.
+The map's own script, and those that the user opened from the trigger page, in one Monaco editor with a document for each. It is
+loaded when the first script shows on any page, as Monaco is most of the page's size.
 
+- **The map's own script is always open** (mdlsvensson, 2026-12-29), first in the list and without a button that closes it. So the
+  page always has something to show, and that is what shows while no other script is open (`withRoot`).
 - **A page can start Monaco only once,** so the trigger page and the AI page have the same one (`SharedCode`). `CodeArea` is where a
   script shows. Each script says what it is of and where its text goes (`Script`), and the first one of another map closes the
   documents of the one before.

@@ -94,7 +94,7 @@ $effect(() => {
     <CategoryIcon path={editor.icons.get(icon) ?? ""} class="mt-0.5 size-4" />
     <span class="min-w-0 flex-1 wrap-anywhere">
       {#each parts as { text, said }, at (at)}{#if said === null}{text}{:else}<span
-            class={said ? "text-accent-text" : "text-faint"}>{text}</span
+            class="font-medium text-accent-text {said ? 'rounded-[4px] bg-raised box-decoration-clone px-1' : ''}">{text}</span
           >{/if}{/each}
       {#if note}<span class="block text-small {index === at ? 'text-warning' : 'text-faint'}">{note}</span>{/if}
     </span>
