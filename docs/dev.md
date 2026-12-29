@@ -521,6 +521,9 @@ written and its names looked up, and what a parameter can be set to, so the page
   one that is dragged.
 - **A trigger is lines below each other** (mdlsvensson, 2026-12-26): its events, conditions and actions, as those who come from World
   Editor know them. The lines have keys of their own, so that a trigger can be written without the mouse.
+- **Values are in the accent's colour, and the words around them in the text's** (mdlsvensson, 2026-12-29): in the lines, and in the
+  panel of a line that is written, where one that the user has said is in a box as in the lines, and one still to fill in is not.
+  Each block has a line of its own from its title down to its last function, and the button that adds to it is beside the title.
 - **What the stage shows is a place** for back and forward.
 - **A value is changed in its sentence** (`Value.svelte`; mdlsvensson, 2026-12-27). A click turns its word into a box
   (`ValueBox.svelte`) with a panel under it: a quick control for some types, and a list of all that it can be. `offers.ts` says what

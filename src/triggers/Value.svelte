@@ -53,11 +53,15 @@ const first = $derived(parts?.findIndex((part) => !part.parameter && isWord(part
 
 const show = () => editor.functions.openParameter(trigger, function_, parameter.path);
 
+// A value stands out from the words around it: also from those of the value that it is one of.
+const color = $derived(isMissing ? "text-warning" : "text-accent-text");
+/** The edge of the whole one shows on the line in hand, whose background is that of the value. */
+const edge = "border-transparent group-hover/line:border-line group-data-[lit]/line:border-line";
 const look = $derived(
   inner
-    ? `rounded-[3px] px-px ${isMissing ? "text-warning" : ""} underline decoration-dotted decoration-muted underline-offset-3 enabled:hover:bg-hover`
-    : `mx-px rounded-[4px] border bg-raised px-[5px] text-mono leading-[16px] enabled:hover:border-accent ${
-        isMissing ? "border-warning text-warning" : "border-line text-normal"
+    ? `rounded-[3px] px-px font-medium ${color} underline-offset-3 enabled:hover:underline`
+    : `mx-px rounded-[4px] border bg-raised px-[5px] text-mono leading-[16px] font-medium enabled:hover:border-accent ${color} ${
+        isMissing ? "border-warning" : edge
       }`,
 );
 </script>
@@ -65,9 +69,9 @@ const look = $derived(
 {#if open}
   {#key `${open.function.id} ${parameter.path}`}<ValueBox {editor} {open} />{/key}
 {:else if parts}<span
-    class={inner
-      ? ""
-      : "mx-px rounded-[4px] border border-line bg-raised box-decoration-clone px-[3px] py-px text-mono text-normal has-[>button:hover]:border-accent"}
+    class="{parameter.index ? `font-medium ${color}` : 'font-normal text-soft'} {inner
+      ? ''
+      : `mx-px rounded-[4px] border bg-raised box-decoration-clone px-[3px] py-px text-mono has-[>button:hover]:border-accent ${edge}`}"
     role="group"
     aria-label={text}
     >{#each parts as part, at (at)}{#if part.parameter}<Value
