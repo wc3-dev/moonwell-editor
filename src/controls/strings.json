@@ -1265,6 +1265,8 @@
   "terrain.prop.itsTypes": "its type's",
   "terrain.prop.level": "Level",
   "terrain.prop.life": "Life %",
+  "terrain.prop.lifeOfDestructibles": "Life % (destructibles)",
+  "terrain.prop.lifeOfUnits": "Life % (units)",
   "terrain.prop.mana": "Mana",
   "terrain.prop.ownDrops": "Custom sets",
   "terrain.prop.ownersColor": "Its player's",
