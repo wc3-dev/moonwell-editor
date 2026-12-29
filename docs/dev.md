@@ -130,7 +130,10 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - **The copy is an archive in the computer's folder for temporary files.** The game shows its menu for a map that is a folder
   (3.0.1), and waits for ever with one whose path has more than 173 characters. A map with no picture for the minimap gets a
   black one, as the game ends without.
-- **It has the map's name,** and another one when the user has opened such a copy as their map, to have back what was not saved.
+- **It has the map's name,** and a number behind that when the folder has a map of the user's by it. The user can open a copy to have
+  back what was not saved, and it is their map from then on.
+- **Only the editor's own copies are written over and deleted** (`Copies`): those in the list beside them that are as the editor wrote
+  them, and that it has not opened as a map since.
 - **It is started with no window mode.** The game would keep it as the player's own.
 - **One game at a time.** It keeps its map open, and two get in each other's way. So one that the editor started ends when the map
   is played again, and one that it did not start is left alone and the map not played.
