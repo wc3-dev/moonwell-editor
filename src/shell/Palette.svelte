@@ -6,7 +6,7 @@
  * that moves the focus keeps it. A button does not get it back: after a key its focus ring would show (mdlsvensson,
  * 2026-11-02).
  */
-import { Command as List } from "bits-ui";
+import { computeCommandScore, Command as List } from "bits-ui";
 import { untrack } from "svelte";
 import { type Command, dialogOpens, t } from "../controls/index.ts";
 import { keysOfPress } from "./keys.ts";
@@ -36,6 +36,11 @@ function choose(command: Command): void {
   void command.run();
 }
 
+/** How well a command's name fits what is typed. The list knows a command by its id, as two may have the same name. */
+function fit(id: string, typed: string): number {
+  return computeCommandScore(commands.find((command) => command.id === id)?.name ?? "", typed);
+}
+
 function onkeydown(event: KeyboardEvent): void {
   if (event.key === "Tab") event.preventDefault();
   const isOwn = keysOfPress(event).some((key) => shell.commandOf(key)?.id === "commandPalette");
@@ -54,7 +59,7 @@ function onkeydown(event: KeyboardEvent): void {
   tabindex="-1"
   {onkeydown}
 >
-  <List.Root label={t("palette.label")} loop vimBindings={false}>
+  <List.Root label={t("palette.label")} filter={fit} loop vimBindings={false}>
     <List.Input
       bind:ref={box}
       class="w-full rounded-ui border border-transparent bg-field px-2 py-1 text-normal outline-none focus:border-accent"
@@ -65,7 +70,7 @@ function onkeydown(event: KeyboardEvent): void {
         <List.Empty class="px-2 py-1 text-muted">{t("palette.none")}</List.Empty>
         {#each commands as command (command.id)}
           <List.Item
-            value={command.name}
+            value={command.id}
             class="flex cursor-default items-center gap-6 px-2 py-0.5 outline-none data-selected:bg-selection data-selected:text-normal"
             onSelect={() => choose(command)}
           >

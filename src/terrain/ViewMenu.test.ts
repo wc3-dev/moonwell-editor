@@ -24,8 +24,8 @@ it("says so when the map shows in another graphics mode than the one chosen", as
 
 it("sets the colour of the grid, which is remembered", async () => {
   await open("de");
-  await fireEvent.click(screen.getByRole("button", { name: "Colour of the grid" }));
-  await fireEvent.input(await screen.findByLabelText("The colour's code"), {
+  await fireEvent.click(screen.getByRole("button", { name: "Grid colour" }));
+  await fireEvent.input(await screen.findByLabelText("Colour code"), {
     target: { value: "#ff8000" },
   });
   await fireEvent.click(screen.getByRole("button", { name: "Set" }));
@@ -36,13 +36,13 @@ it("sets the colour of the grid, which is remembered", async () => {
 
 it("opens without the colours that were open when it closed", async () => {
   await open("de");
-  await fireEvent.click(screen.getByRole("button", { name: "Colour of the grid" }));
-  await screen.findByLabelText("The colour's code");
+  await fireEvent.click(screen.getByRole("button", { name: "Grid colour" }));
+  await screen.findByLabelText("Colour code");
   await fireEvent.click(screen.getByRole("button", { name: "View" }));
   await waitFor(() => expect(screen.queryByRole("group", { name: "Graphics" })).toBeNull());
   await fireEvent.click(screen.getByRole("button", { name: "View" }));
   await screen.findByRole("group", { name: "Graphics" });
-  expect(screen.queryByLabelText("The colour's code")).toBeNull();
+  expect(screen.queryByLabelText("Colour code")).toBeNull();
 });
 
 it("says nothing of it when the map shows in the mode chosen", async () => {

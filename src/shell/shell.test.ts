@@ -290,7 +290,7 @@ describe("the commands", () => {
     expect(shell.commandOf("Ctrl+3")?.id).toBe("showObjects");
     expect([shell.keyOf("save"), shell.keyOf("showTerrain")]).toEqual(["F5", ""]);
     expect(shell.nameWithKey("save")).toBe("Save Map (F5)");
-    expect(shell.nameWithKey("showTerrain")).toBe("Show the Terrain Editor");
+    expect(shell.nameWithKey("showTerrain")).toBe("Show Terrain Editor");
   });
 
   it("are offered when they can run where the user is", async () => {

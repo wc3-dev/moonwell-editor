@@ -11,7 +11,7 @@ import { type Answers, aCore, game, showWindow } from "./testing.ts";
 afterEach(cleanup);
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name }) as HTMLButtonElement;
-const chooseGame = "Choose the Warcraft III folder…";
+const chooseGame = "Choose Warcraft III folder…";
 const noGame = {
   folder: null,
   loaded: false,
@@ -93,7 +93,7 @@ describe("the start page", () => {
   it("has the switch that opens the last map at start", async () => {
     const { written } = await showWindow({}, {});
     const box = screen.getByRole("checkbox", {
-      name: "Reopen the last map at start",
+      name: "Reopen last map at startup",
       hidden: true,
     });
     await fireEvent.click(box);

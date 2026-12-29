@@ -287,7 +287,7 @@ export function showAreas({ editor, lists, shell }: Desk): void {
 
 /** An area of the page, by its name for screen readers. */
 export const areas = {
-  contents: () => within(screen.getByRole("complementary", { name: "What the map has" })),
-  shelf: () => within(screen.getByRole("region", { name: /settings and choices$/ })),
-  inspector: () => within(screen.getByRole("complementary", { name: "What is chosen" })),
+  contents: () => within(screen.getByRole("complementary", { name: "Map contents" })),
+  shelf: () => within(screen.getByRole("region", { name: / options$/ })),
+  inspector: () => within(screen.getByRole("complementary", { name: "Selection" })),
 };

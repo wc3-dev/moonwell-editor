@@ -270,7 +270,7 @@ describe("the point chosen", () => {
         ["setPoint", { ...place, value: [9.999999] }],
       ]),
     );
-    await fireEvent.click(areas.inspector().getByRole("button", { name: "The same all day" }));
+    await fireEvent.click(areas.inspector().getByRole("button", { name: "Use all day" }));
     await waitFor(() =>
       expect(editor.light.chosen?.mark).toEqual({ quality: "intensity", point: 0 }),
     );
@@ -284,7 +284,7 @@ describe("the point chosen", () => {
     await open();
     await fireEvent.click(point("Colour at 18:00"));
     await fireEvent.click(areas.inspector().getByRole("button", { name: "Colour" }));
-    const code = await screen.findByRole("textbox", { name: "The colour's code" });
+    const code = await screen.findByRole("textbox", { name: "Colour code" });
     await fireEvent.input(code, { target: { value: "#00ff00" } });
     await waitFor(() => expect(sent()).toHaveLength(1));
     await fireEvent.input(code, { target: { value: "#0000ff" } });
@@ -305,7 +305,7 @@ describe("the point chosen", () => {
       flushSync();
       await fireEvent.click(point("Colour at 18:00"));
       await fireEvent.click(areas.inspector().getByRole("button", { name: "Colour" }));
-      const code = await screen.findByRole("textbox", { name: "The colour's code" });
+      const code = await screen.findByRole("textbox", { name: "Colour code" });
       await fireEvent.input(code, { target: { value: "#00ff00" } });
       expect(editor.light.isHeld).toBe(true);
       // The other light has no such point.
@@ -315,7 +315,7 @@ describe("the point chosen", () => {
       editor.light.choose({ quality: "color", point: 1 });
       await leave();
       await waitFor(() => expect(editor.light.isHeld).toBe(false));
-      expect(screen.queryByRole("textbox", { name: "The colour's code" })).toBeNull();
+      expect(screen.queryByRole("textbox", { name: "Colour code" })).toBeNull();
     }
   });
 
@@ -445,7 +445,7 @@ describe("what else happens to the light", () => {
     };
     await fireEvent.click(point("Colour at 18:00"));
     await fireEvent.click(areas.inspector().getByRole("button", { name: "Colour" }));
-    const code = await screen.findByRole("textbox", { name: "The colour's code" });
+    const code = await screen.findByRole("textbox", { name: "Colour code" });
     await fireEvent.input(code, { target: { value: "#00ff00" } });
     await waitFor(() => expect(sent()).toHaveLength(1));
     points[1] = { hour: 18, value: [0, 1, 0] };
@@ -458,14 +458,12 @@ describe("what else happens to the light", () => {
     await open();
     await fireEvent.click(point("Colour at 18:00"));
     await fireEvent.click(areas.inspector().getByRole("button", { name: "Colour" }));
-    const code = await screen.findByRole("textbox", { name: "The colour's code" });
+    const code = await screen.findByRole("textbox", { name: "Colour code" });
     await fireEvent.input(code, { target: { value: "#00ff00" } });
     const held = point("Colour at 18:00");
     await fireEvent.pointerDown(held, { button: 0, pointerId: 1, clientX: 180, clientY: 50 });
     await fireEvent.pointerMove(held, { clientX: 170, clientY: 50 });
-    await waitFor(() =>
-      expect(screen.queryByRole("textbox", { name: "The colour's code" })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Colour code" })).toBeNull());
     expect(desk.editor.light.chosen?.hour).toBe(17);
   });
   it("gives the focus to the colour's picker, and back to its button after", async () => {
@@ -474,7 +472,7 @@ describe("what else happens to the light", () => {
     const button = areas.inspector().getByRole("button", { name: "Colour" });
     button.focus();
     await fireEvent.click(button);
-    const code = await screen.findByRole("textbox", { name: "The colour's code" });
+    const code = await screen.findByRole("textbox", { name: "Colour code" });
     const panel = screen.getByRole("dialog", { name: "Colour" });
     await waitFor(() => expect(panel.contains(document.activeElement)).toBe(true));
     await fireEvent.keyDown(code, { key: "Escape" });
@@ -541,7 +539,7 @@ describe("a light from elsewhere", () => {
       },
     });
     await fireEvent.click(areas.shelf().getByRole("button", { name: "Import…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Import a light" });
+    const dialog = await screen.findByRole("dialog", { name: "Import light" });
     const box = within(dialog).getByRole("textbox");
     const go = async (path: string) => {
       await fireEvent.input(box, { target: { value: path } });

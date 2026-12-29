@@ -120,7 +120,7 @@ suggestions for every id below; keep it.
 
 It is edited the same two ways as `settings.json`. A key set in the Hotkeys tab is edited into the file, and your
 comments, the order of the commands, your indentation and your line ends stay as they are. A command put back to its
-default keys (its Back button, or **Reset every hotkey**) is taken out of the file, with the `//` comment after it on
+default keys (its Back button, or **Reset all hotkeys**) is taken out of the file, with the `//` comment after it on
 its line. A change you save in the file reaches the editor at once.
 
 ### The keys
@@ -183,7 +183,7 @@ These are not in `hotkeys.json`. The right button needs the pointer over the map
 | `undo`             | Undo                                                                             | `Ctrl+Z`                 |
 | `redo`             | Redo                                                                             | `Ctrl+Y`, `Ctrl+Shift+Z` |
 | `newObject`        | New object based on the standard one                                             | `Ctrl+Shift+N`           |
-| `copyObject`       | Copy this custom object                                                          | `Ctrl+D`                 |
+| `copyObject`       | Duplicate this custom object                                                     | `Ctrl+D`                 |
 | `copy`             | Copy what is selected                                                            | `Ctrl+C`                 |
 | `duplicateThings`  | Duplicate what is chosen on the map                                              | `Ctrl+D`                 |
 | `paste`            | Paste                                                                            | `Ctrl+V`                 |

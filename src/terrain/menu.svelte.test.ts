@@ -34,9 +34,9 @@ describe("the menu of a right click on the map", () => {
     expect(chosen.numbers).toEqual([1]);
     expect(named(menu)).toEqual([
       "Properties",
-      "Place more of these",
-      "Choose all of this type",
-      "Show in the Object Editor",
+      "Place more",
+      "Select all of this type",
+      "Show in Object Editor",
       "Cut",
       "Copy",
       "Paste",
@@ -55,11 +55,11 @@ describe("the menu of a right click on the map", () => {
     desk = await openTerrain({ things, objects: { unit: [entryOf("hfoo", "Footman")] } });
     desk.editor.use("select");
     // The list of units is not there the first time.
-    run(await click(1), "Show in the Object Editor");
+    run(await click(1), "Show in Object Editor");
     expect(desk.shown).toEqual([["unit", "hfoo"]]);
     await desk.lists.caughtUp("unit");
     expect(named(await click(1), true)).toEqual([]);
-    expect(named(await click(2), true)).toEqual(["Show in the Object Editor"]);
+    expect(named(await click(2), true)).toEqual(["Show in Object Editor"]);
   });
 
   it("has only what works with nothing under the mouse", async () => {

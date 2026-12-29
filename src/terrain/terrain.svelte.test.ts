@@ -287,7 +287,7 @@ describe("what is chosen", () => {
       owner: "Player 1",
     });
     chosen.choose([1, 2]);
-    expect(editor.named?.text).toBe("2 things chosen");
+    expect(editor.named?.text).toBe("2 selected");
     editor.look();
     expect(view.camera.x).toBe(0);
   });

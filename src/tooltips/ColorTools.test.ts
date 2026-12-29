@@ -16,8 +16,8 @@ function show(kept: unknown): void {
   render(ColorTools, { oncolor });
 }
 const button = (name: RegExp) => screen.queryByRole("button", { name }) as HTMLElement;
-const own = (color: string) => button(new RegExp(`^${color}: `));
-const code = () => screen.findByRole<HTMLInputElement>("textbox", { name: "The colour's code" });
+const own = (color: string) => button(new RegExp(`^${color}, `));
+const code = () => screen.findByRole<HTMLInputElement>("textbox", { name: "Colour code" });
 async function choose(color: string, item: string): Promise<void> {
   await fireEvent.contextMenu(own(color));
   await fireEvent.click(await screen.findByRole("menuitem", { name: item }));
@@ -27,7 +27,7 @@ describe("the colours of a text", () => {
   it("are the game's own, and none", async () => {
     show([]);
     await fireEvent.click(button(/^Gold/));
-    await fireEvent.click(button(/no colour/));
+    await fireEvent.click(button(/^No colour/));
     expect(oncolor.mock.calls).toEqual([["#ffcc00"], [null]]);
   });
 
@@ -46,7 +46,7 @@ describe("the colours of a text", () => {
 describe("a colour of the user's own", () => {
   it("is picked with +, which colours what is selected, and is kept", async () => {
     show(["#112233"]);
-    await fireEvent.click(button(/^Add a colour/));
+    await fireEvent.click(button(/^Add custom colour/));
     const box = await code();
     expect(box.value).toBe("#112233");
     await fireEvent.input(box, { target: { value: "#445566" } });
@@ -58,7 +58,7 @@ describe("a colour of the user's own", () => {
 
   it("has the focus while it is picked with the keys, and + has it again after Esc", async () => {
     show([]);
-    const add = button(/^Add a colour/);
+    const add = button(/^Add custom colour/);
     add.focus();
     await fireEvent.click(add);
     const square = await screen.findByRole("slider", { name: "Saturation and brightness" });
@@ -72,7 +72,7 @@ describe("a colour of the user's own", () => {
     show([]);
     const text = document.body.appendChild(document.createElement("textarea"));
     text.focus();
-    await fireEvent.click(button(/^Add a colour/));
+    await fireEvent.click(button(/^Add custom colour/));
     await code();
     expect(document.activeElement).toBe(text);
     await fireEvent.keyDown(text, { key: "Escape" });
@@ -97,7 +97,7 @@ describe("a colour of the user's own", () => {
 
   it("can be added until there are eight", () => {
     show(Array.from({ length: 9 }, (_, at) => `#00000${at}`));
-    expect([own("#000007") !== null, own("#000008"), button(/^Add a colour/)]).toEqual([
+    expect([own("#000007") !== null, own("#000008"), button(/^Add custom colour/)]).toEqual([
       true,
       null,
       null,

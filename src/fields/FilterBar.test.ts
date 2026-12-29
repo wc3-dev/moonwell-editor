@@ -16,10 +16,10 @@ const show = () => {
 
 it("has room for what clears the filters always, so that no button moves from under the mouse", async () => {
   show();
-  const clear = button("Clear the filters");
+  const clear = button("Clear filters");
   expect(clear.classList).toContain("invisible");
   await fireEvent.click(button("Changed only"));
-  expect(button("Clear the filters")).toBe(clear);
+  expect(button("Clear filters")).toBe(clear);
   expect(clear.classList).not.toContain("invisible");
   await fireEvent.click(clear);
   expect(button("Changed only").getAttribute("aria-pressed")).toBe("false");

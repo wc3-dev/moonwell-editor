@@ -402,7 +402,7 @@ describe("a field's other editors", () => {
       fieldOf({ id: "ubpx", label: `${label} (X)`, value: "1" }),
       fieldOf({ id: "ubpy", label: `${label} (Y)`, value: "0" }),
     ]);
-    const [card] = screen.getAllByRole("button", { name: `Pick ${label} on the command card` });
+    const [card] = screen.getAllByRole("button", { name: `Pick ${label}` });
     await fireEvent.click(card as Element);
     expect(button("1,0").getAttribute("aria-pressed")).toBe("true");
     await fireEvent.click(button("3,2"));
@@ -427,9 +427,7 @@ describe("a field's other editors", () => {
     await settled();
     expect(document.activeElement?.closest("label")?.textContent).toMatch(/^\s*Air/);
     await fireEvent.click(editor("ua1g"));
-    await fireEvent.click(
-      screen.getAllByRole("button", { name: `Pick ${label} on the command card` })[0] as Element,
-    );
+    await fireEvent.click(screen.getAllByRole("button", { name: `Pick ${label}` })[0] as Element);
     await settled();
     expect(document.activeElement?.textContent?.trim()).toBe("1,2");
   });
@@ -560,7 +558,7 @@ describe("a total of dice", () => {
     await show([base, dice, { ...sides, value: "491", warning }]);
     expect(within(row(total)).getByText(`Sides per Die: ${warning}`)).toBeTruthy();
     expect(box(total).className).toContain("border-warning");
-    await fireEvent.click(button(/^Show the base/));
+    await fireEvent.click(button(/^Show dice/));
     expect(within(row(total)).queryByText(/limit/)).toBeNull();
     expect(within(row("Sides per Die")).getByText(warning)).toBeTruthy();
   });
@@ -576,7 +574,7 @@ describe("a total of dice", () => {
   it("shows its dice under it, which stay for the next object", async () => {
     const page = await show(damage);
     expect(screen.queryByRole("textbox", { name: "Sides per Die" })).toBeNull();
-    await fireEvent.click(button(/^Show the base/));
+    await fireEvent.click(button(/^Show dice/));
     await type("4", "Sides per Die");
     await press("Enter", {}, "Sides per Die");
     await waitFor(() => expect(box(total).value).toBe("12 - 15"));

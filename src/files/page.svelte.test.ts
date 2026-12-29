@@ -146,7 +146,7 @@ describe("the table", () => {
     await fireEvent.input(screen.getByLabelText("Filter files"), { target: { value: "btn" } });
     expect(names()).toEqual([shield, sword]);
     screen.getByText("2 files · 2.0 KB");
-    await fireEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     await fireEvent.click(folder(/All files/));
     await fireEvent.click(screen.getByRole("button", { name: "Type" }));
     expect(names()).toEqual([shield, sword, hello, note]);
@@ -209,7 +209,7 @@ describe("the table", () => {
   });
 
   it("has its headings over their columns when it is scrolled sideways", async () => {
-    const headings = screen.getByRole("group", { name: "Sort the files" }).parentElement;
+    const headings = screen.getByRole("group", { name: "Sort files" }).parentElement;
     table().scrollLeft = 120;
     await fireEvent.scroll(table());
     expect(headings?.scrollLeft).toBe(120);
@@ -286,7 +286,7 @@ describe("importing", () => {
   it("asks for a path where the core has no window", async () => {
     imports.chosen = undefined;
     const importing = run("importFolder");
-    const asks = await dialog("Import a folder");
+    const asks = await dialog("Import folder");
     await fireEvent.input(within(asks).getByLabelText("Path on this computer"), {
       target: { value: " C:\\Icons " },
     });
@@ -307,7 +307,7 @@ describe("importing", () => {
     const second = run("importFiles");
     const asks = await dialog("Replace files in the map?");
     within(asks).getByText("The map has 1 of the files already:");
-    await press(asks, "Leave them out");
+    await press(asks, "Skip");
     await second;
     expect(imports.asked("imports.add")).toEqual([
       { files: [{ path: other, source: `C:\\${other}` }], replace: false },
@@ -422,7 +422,7 @@ describe("importing", () => {
   it("gives up what it asked of a map that is not open any more", async () => {
     imports.chosen = undefined;
     const importing = run("importFiles");
-    await dialog("Import a file");
+    await dialog("Import file");
     if (map) map = { ...map, id: 2, info: { ...map.info, path: "C:\\Maps\\Other" } };
     await importing;
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -462,12 +462,12 @@ describe("for another page", () => {
   it("the user is asked, and may give up", async () => {
     imports.chosen = undefined;
     const first = subject.importer?.bring(kinds);
-    await press(await dialog("Import a file"), "Cancel");
+    await press(await dialog("Import file"), "Cancel");
     expect(await first).toEqual([]);
 
     imports.chosen = [{ source: "C:\\Hello.mp3", path: hello }];
     const second = subject.importer?.bring(kinds);
-    await press(await dialog("Replace files in the map?"), "Leave them out");
+    await press(await dialog("Replace files in the map?"), "Skip");
     expect(await second).toEqual([]);
 
     imports.chosen = [];

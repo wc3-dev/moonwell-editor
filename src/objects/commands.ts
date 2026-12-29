@@ -113,7 +113,7 @@ export function commandsOf(editor: ObjectEditor): Command[] {
     { id: "expandAll", menu: "view.4", name: t("command.expandAll"), keys: [], run: panel.openAll },
     ...objectRules.kinds.map((kind) => ({
       id: `kind${kind.charAt(0).toUpperCase()}${kind.slice(1)}`,
-      name: t("command.showKind", { kind: kindLooks[kind].many }),
+      name: t("command.showKind", { kind: kindLooks[kind].name }),
       keys: [],
       menu: "view.5" as const,
       run: () => editor.openKind(kind),

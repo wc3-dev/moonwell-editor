@@ -64,8 +64,8 @@ describe("the contents", () => {
       ["Cameras", "1"],
       ["Intro"],
       // They are there to make the first with.
-      ["Item tables", "0"],
-      ["Random groups", "0"],
+      ["Item Tables", "0"],
+      ["Random Groups", "0"],
     ]);
   });
 
@@ -87,7 +87,7 @@ describe("the contents", () => {
     expect(editor.chosen.numbers).toEqual([]);
     const names = () => screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
     await screen.findByRole("menu");
-    expect(names()).toEqual(["Select all", "Place more of these", "Show in the Object Editor"]);
+    expect(names()).toEqual(["Select all", "Place more", "Show in Object Editor"]);
     await fireEvent.click(screen.getByRole("menuitem", { name: "Select all" }));
     expect(editor.chosen.numbers).toEqual([1, 3]);
     expect(chosen()).toEqual([expect.stringMatching(/^Footman/)]);
