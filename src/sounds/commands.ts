@@ -43,7 +43,7 @@ export function commandsOf(editor: SoundEditor): Command[] {
       menu: "edit.3",
       name: t("command.rename"),
       keys: ["F2"],
-      ready: () => editor.editable && editor.sounds.length === 1,
+      ready: () => editor.editable && editor.singleChosen !== undefined,
       run: editor.startRename,
     },
     {

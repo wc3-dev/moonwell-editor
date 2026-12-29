@@ -194,6 +194,7 @@ export class SoundEditor {
       // Read again, or saved as another one, the map has other numbers.
       there: () => this.#shell.map?.info === map && (this.all === null || now() !== undefined),
       show: () => {
+        if (!this.found.some((sound) => sound.number === number)) this.here.filter = "";
         this.#choose([number]);
         this.here.last = number;
       },
@@ -291,9 +292,17 @@ export class SoundEditor {
     this.asksFilter = true;
   };
 
+  /** The chosen sound when exactly one is selected, even if filtered out. */
+  get singleChosen(): SoundView | undefined {
+    const [number, ...more] = this.here.numbers;
+    return more.length === 0 && number !== undefined
+      ? this.all?.find((sound) => sound.number === number)
+      : undefined;
+  }
+
   /** Has the user type another name for the sound chosen, in the contents. */
   readonly startRename = (): void => {
-    const [sound] = this.sounds;
+    const sound = this.singleChosen;
     if (!sound || !this.editable) return;
     this.#shell.unfold("contents");
     if (!this.found.includes(sound)) this.here.filter = "";
