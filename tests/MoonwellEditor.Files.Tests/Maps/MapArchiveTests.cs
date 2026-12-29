@@ -930,7 +930,7 @@ public sealed class MapArchiveTests : IDisposable
 
         var problem = Assert.Throws<MapArchiveException>(() => MapArchive.Open(path));
         Assert.Contains(path, problem.Message);
-        Assert.Contains("share", problem.Message);
+        Assert.Contains("files under more than one name: 1. They share one block", problem.Message);
     }
 
     // As protected maps have them: the game reads the last of them, whichever comes first in the archive.
