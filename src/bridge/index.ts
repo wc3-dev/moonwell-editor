@@ -175,7 +175,6 @@ export {
   on,
   onLost,
   onWaiting,
-  type Part,
   part,
   tell,
 } from "./bridge.ts";

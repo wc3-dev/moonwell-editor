@@ -180,16 +180,6 @@ export function thingsOn(
     .map(({ number }) => number);
 }
 
-/** What a value of some things is, when all have the same; null when they differ, and for none. */
-export function common(
-  things: readonly PlacedThing[],
-  value: (thing: PlacedThing) => number,
-): number | null {
-  const [first, ...rest] = things.map(value);
-  if (first === undefined) return null;
-  return rest.every((each) => Math.abs(each - first) < 1e-4) ? first : null;
-}
-
 /** The numbers with some more, or without them when all of them are in it already. */
 export function toggled(numbers: readonly number[], more: readonly number[]): number[] {
   const kept = new Set(numbers);

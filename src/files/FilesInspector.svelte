@@ -3,7 +3,7 @@
  * The inspector of the files' page: what is done with the files chosen, where they are and for whom, and of one what it looks like and
  * what names it.
  */
-import { type ImportedFile, importRules } from "../bridge/index.ts";
+import { importRules } from "../bridge/index.ts";
 import { IconButton, icons, nameWithKey, type Shell, t, tCount } from "../controls/index.ts";
 import {
   Inspector,
