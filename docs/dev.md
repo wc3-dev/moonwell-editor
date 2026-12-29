@@ -105,7 +105,7 @@ draws and sends.
 `npm run build` puts the id of the bridge it was built for into the page (`dist/bridge.id`). A Release build refuses a page that
 was built for another bridge than the core's. A Debug build does not check.
 
-Until the first release the program is built from the folders beside this one, and from nothing else.
+The program is built from the folders beside this one, and from nothing else.
 
 Comments that name a person and a date, such as "(mdlsvensson, 2026-10-27)", are decisions: ask before going against one.
 
@@ -117,8 +117,24 @@ Build the page first, then publish the program:
 dotnet publish src/MoonwellEditor.App -c Release -r win-x64 --self-contained false
 ```
 
-It is then in `src/MoonwellEditor.App/bin/Release/net10.0-windows/win-x64/publish`, about 10 MB. Copy the whole folder to move
-it. The computer it runs on needs the .NET 10 Desktop Runtime, which the SDK has.
+It is then in `src/MoonwellEditor.App/bin/Release/net10.0-windows/win-x64/publish`, about 40 MB. Copy the whole folder to move
+it. The computer it runs on needs the .NET 10 Desktop Runtime, which the SDK has. Without it Windows says so and links to the download
+(mdlsvensson, 2026-12-29: people install it themselves).
+
+## A release
+
+1. Set the version in `Directory.Build.props` here and in the core, and in the page's `package.json`. Write the core's bridge package again
+   (`dotnet run --project tools/MoonwellEditor.Contract`), which has the version too, and run `npm install` in the page.
+2. Put the same tag, such as `v0.3.0`, on all three repositories.
+3. Run the workflow "Release" in [moonwell-editor](https://github.com/wc3-dev/moonwell-editor) with that tag. It runs the tests, makes the
+   zip and drafts the release, called "Moonwell Editor Beta 0.3.0". Nobody sees a draft until it is published. GitHub's computers have no
+   game, so run the tests here too, on the same commits.
+
+`tools/pack.ps1` makes the zip, there and here: `artifacts/MoonwellEditor-<version>-win-x64.zip`, about 12 MB, with its SHA-256. The `.pdb` files
+are in a zip beside it, which the workflow keeps for 90 days.
+
+The licences go with every copy of the program: ours, `THIRD-PARTY-NOTICES.txt` for the .NET packages, and `wwwroot/THIRD-PARTY-NOTICES.txt` for the page's.
+A test fails when a package or its version is not in the first one; the page's build writes the second.
 
 ## Trying the program
 
