@@ -11,7 +11,7 @@ export type Bridge = {
       keepInList: { args: KeepInListArgs; answer: null };
       recentMaps: { args: Record<string, never>; answer: RecentMap[] };
       show: { args: ShowArgs; answer: null };
-      write: { args: WriteArgs; answer: null };
+      write: { args: WriteArgs; answer: FileText | null };
     };
     tells: Record<never, never>;
     events: {
@@ -1668,6 +1668,12 @@ export type FileArgs = {
   side?: number | null;
   /** Whether it is the map's file of exactly that path, and all of it, whatever the graphics mode shows in its place. */
   exact?: boolean;
+};
+
+/** What a file has in it. */
+export type FileText = {
+  /** Its text; null when there is no file. */
+  text: string | null;
 };
 
 /** One place in the open map that names a file. */
@@ -4323,4 +4329,6 @@ export type WriteArgs = {
   file: string;
   /** Its new text. */
   text: string;
+  /** What the file had when the new text was made from it, for one that people edit too. When it has something else by now, it is not written, and that is the answer. Null for a file that is written whatever it has. */
+  from?: FileText | null;
 };

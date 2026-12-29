@@ -32,7 +32,7 @@ public sealed class SettingsSubject : Subject
     public override IReadOnlyList<Command> Commands =>
     [
         Command.Of("files", _folder.Files),
-        Command.Do<WriteArgs>("write", args => OnDisk(() => _folder.Write(args.File, args.Text))),
+        Command.OfNullable<WriteArgs, FileText>("write", Write),
         Command.Do<KeepArgs>("keep", args => OnDisk(() => _folder.SetState(args.Key, args.Value, [.. args.Within ?? []]))),
         Command.Do<KeepInListArgs>(
             "keepInList", args => OnDisk(() => _folder.ChangeList(args.Key, [.. args.Within ?? []], args.Remove, args.Add))),
@@ -63,6 +63,23 @@ public sealed class SettingsSubject : Subject
         }
     }
 
+    private FileText? Write(WriteArgs args)
+    {
+        FileText? other = null;
+        OnDisk(() =>
+        {
+            if (args.From is { } from)
+            {
+                other = _folder.Change(args.File, args.Text, from.Text);
+            }
+            else
+            {
+                _folder.Write(args.File, args.Text);
+            }
+        });
+        return other;
+    }
+
     private void Show(string? place)
     {
         var path = _folder.PathOf(place);
@@ -85,7 +102,15 @@ public enum SettingsError
 /// <summary>What <c>settings.write</c> takes.</summary>
 /// <param name="File">The file's place in the folder, one of <see cref="SettingsRules.Writable"/>.</param>
 /// <param name="Text">Its new text.</param>
-public sealed record WriteArgs(string File, string Text);
+/// <param name="From">
+/// What the file had when the new text was made from it, for one that people edit too. When it has something else by now, it is not
+/// written, and that is the answer. Null for a file that is written whatever it has.
+/// </param>
+public sealed record WriteArgs(string File, string Text, FileText? From = null);
+
+/// <summary>What a file has in it.</summary>
+/// <param name="Text">Its text; null when there is no file.</param>
+public sealed record FileText(string? Text);
 
 /// <summary>What <c>settings.keep</c> takes, to remember for the next start.</summary>
 /// <param name="Key">The key in <c>state.json</c>.</param>

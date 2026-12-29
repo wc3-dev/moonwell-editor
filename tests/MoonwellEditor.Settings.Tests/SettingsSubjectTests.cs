@@ -74,6 +74,22 @@ public sealed class SettingsSubjectTests : IDisposable
     }
 
     [Fact]
+    public async Task A_change_of_a_text_that_the_file_has_no_more_is_answered_with_what_it_has()
+    {
+        object Args(string text, string? from) => new { file = "settings.json", text, from = new { text = from } };
+        Assert.Equal(JsonValueKind.Null, (await Ask("write", Args("{}", null))).ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await Ask("write", Args("{ }", "{}"))).ValueKind);
+
+        Assert.Equal("{ }", (await Ask("write", Args("{ \"a\": 1 }", "{}"))).GetProperty("text").GetString());
+
+        Assert.Equal("{ }", (await Ask("files")).GetProperty("settings").GetString());
+        using (Hold("settings.json"))
+        {
+            Assert.Equal("settingsFile", await Refused("write", Args("{}", "{ }")));
+        }
+    }
+
+    [Fact]
     public async Task A_place_opens_in_the_computers_program_for_it()
     {
         await Ask("show");

@@ -519,6 +519,76 @@ public sealed class SettingsFolderTests : IDisposable
         Assert.Equal([@"C:\Maps\a"], settings.RecentMaps);
     }
 
+    // The page hears of what another program saved only once that has been quiet for a moment.
+    [Fact]
+    public void A_change_is_not_written_over_what_another_program_saved()
+    {
+        const string mine = "{\n  // my note\n  \"editor.confirm\": true,\n  \"appearance.theme\": \"nord\"\n}\n";
+        var path = Put("settings.json", "{ \"editor.confirm\": true }");
+        var settings = Open();
+        settings.Watch();
+        var before = settings.Files().Settings!;
+        File.WriteAllText(path, mine);
+
+        var there = settings.Change("settings.json", before.Replace("true", "false", StringComparison.Ordinal), before);
+
+        Assert.Equal(new FileText(mine), there);
+        Assert.Equal(mine, File.ReadAllText(path));
+        Assert.Null(settings.Change("settings.json", mine.Replace("true", "false", StringComparison.Ordinal), mine));
+        Assert.Equal(mine.Replace("true", "false", StringComparison.Ordinal), File.ReadAllText(path));
+
+        File.Delete(path);
+        Assert.Equal(new FileText(null), settings.Change("settings.json", "{}", mine));
+        Assert.False(File.Exists(path));
+        Assert.Null(settings.Change("settings.json", "{}", null));
+        Assert.Equal(new FileText("{}"), settings.Change("settings.json", "{ }", null));
+
+        // Another editor made the very same change.
+        Assert.Null(settings.Change("settings.json", "{}", "{ }"));
+        Assert.Throws<ArgumentException>(() => settings.Change("state.json", "{}", null));
+    }
+
+    [Fact]
+    public async Task A_change_is_not_written_over_what_a_program_saves_while_it_holds_the_file()
+    {
+        var path = Put("settings.json", "{}");
+        var settings = Open();
+        await using var saving = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
+        var saved = Task.Run(async () =>
+        {
+            await Task.Delay(60);
+            await saving.WriteAsync("{ }"u8.ToArray());
+            await saving.DisposeAsync();
+        });
+
+        var there = settings.Change("settings.json", "{ \"a\": 1 }", "{}");
+        await saved;
+
+        Assert.Equal(new FileText("{ }"), there);
+        Assert.Equal("{ }", File.ReadAllText(path));
+    }
+
+    // One program lets nobody read it, another only keeps it from being replaced.
+    [Theory]
+    [InlineData(FileShare.None)]
+    [InlineData(FileShare.Read)]
+    public async Task A_file_that_could_not_be_changed_is_told_of_once_it_can_be(FileShare share)
+    {
+        var path = Put("settings.json", "{}");
+        var settings = Open();
+        settings.Watch();
+        await Task.Delay(300);
+        var told = Next(settings, "settings.json", "{}");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, share))
+        {
+            Assert.ThrowsAny<Exception>(() => settings.Change("settings.json", "{ \"a\": 1 }", "{}"));
+        }
+
+        await told.WaitAsync(Patience);
+        Assert.Equal("{}", File.ReadAllText(path));
+        Assert.Empty(Directory.EnumerateFiles(Folder, "*.tmp"));
+    }
+
     // As programs of before save, or Windows PowerShell's Set-Content. The tests' texts are the same in every western code page.
     [Fact]
     public void A_file_in_the_computers_old_encoding_keeps_its_letters()

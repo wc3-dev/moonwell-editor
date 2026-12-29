@@ -67,6 +67,10 @@ for it, nor does the window when it closes. It changes nothing, and any other co
   included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it. It is tried
   again until it can be, and told then: no event comes when another program lets go of it. One that is not UTF-8 is read in the
   computer's old code page, and written as UTF-8.
+- **No edit of a person is written over.** The page hears of a save only a moment later. So with a change to `settings.json` or
+  `hotkeys.json` it sends the text that it was made from (`WriteArgs.From`). When the file has another one by then, it is not written: the
+  page gets that text, and makes its change in it. One that could not be written, as another program has the file, is told of after a while
+  (`SettingsFolder.Change`), and the page tries again then.
 - **A file can be a symbolic link,** as one kept in a git folder. It stays one: what it leads to is written, and watched.
 - **A folder that is deleted and made again is watched again** (`FolderWatch`), and all its files are told.
 - **`state.json` is the editor's own** (`EditorState`). The page keeps one value of it at a time (`settings.keep`). The core reads the file
