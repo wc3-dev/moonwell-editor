@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
+using War3Net.Build.Audio;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
@@ -1073,6 +1074,87 @@ public sealed class PlacedScriptTests
             []);
 
         Assert.Equal(987, SoundLengths.In(script, []).Of(new War3Net.Build.Audio.Sound { Name = "gg_snd_tone", FilePath = "tone.wav" }));
+    }
+
+    // The script and the file as World Editor 1.31 wrote them for (4)Deadlock and others: another title, and no keys of a dialogue.
+    // A later one has both.
+    [Theory]
+    [InlineData(MapSoundsFormatVersion.v1, "Sounds")]
+    [InlineData(MapSoundsFormatVersion.v3, "Sound Assets")]
+    public void The_sounds_of_a_map_of_an_older_World_Editor_can_be_edited(MapSoundsFormatVersion layout, string title)
+    {
+        var jass = $"""
+            globals
+                sound                   gg_snd_boom                = null
+            endglobals
+
+            //***************************************************************************
+            //*
+            //*  {title}
+            //*
+            //***************************************************************************
+
+            function InitSounds takes nothing returns nothing
+                set gg_snd_boom = CreateSound( "gg_snd_boom.wav", false, false, false, 10, 10, "" )
+                call SetSoundDuration( gg_snd_boom, 848 )
+                call SetSoundChannel( gg_snd_boom, 0 )
+                call SetSoundVolume( gg_snd_boom, 127 )
+                call SetSoundPitch( gg_snd_boom, 1.0 )
+            endfunction
+
+            //***************************************************************************
+            //*
+            //*  Main Initialization
+            //*
+            //***************************************************************************
+
+            function main takes nothing returns nothing
+                call InitSounds(  )
+                call InitBlizzard(  )
+            endfunction
+
+            """.ReplaceLineEndings("\r\n");
+        var info = SmallMap.Info(info => (info.FormatVersion, info.ScriptLanguage) = (MapInfoFormatVersion.v25, ScriptLanguage.Jass));
+        var old = SmallMap.Sounds(layout, SmallMap.NewSound("gg_snd_boom"));
+
+        var added = SmallMap.Save(
+            jass, MapSounds.FileName, old,
+            SmallMap.Sounds(MapSoundsFormatVersion.v3, SmallMap.NewSound("gg_snd_boom"), SmallMap.NewSound("gg_snd_new")), info: info);
+        var gone = SmallMap.Save(jass, MapSounds.FileName, old, SmallMap.Sounds(MapSoundsFormatVersion.v3), info: info);
+
+        Assert.Empty(added.Notes);
+        Assert.Contains("set gg_snd_new = CreateSound( \"gg_snd_new.wav\", ", added.Text);
+        Assert.Contains("call SetSoundDuration( gg_snd_boom, 848 )", added.Text);
+        Assert.Single(Regex.Matches(added.Text!, "function InitSounds "));
+        Assert.DoesNotContain("TRIGSTR_", added.Text);
+        Assert.Empty(gone.Notes);
+        Assert.DoesNotContain("InitSounds", gone.Text);
+    }
+
+    // Swedish has another sign for a minus, and Hebrew one more that is not seen.
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("sv-SE")]
+    [InlineData("he-IL")]
+    public void The_key_of_no_text_is_the_same_in_every_language(string language)
+    {
+        var sound = SmallMap.NewSound("gg_snd_boom");
+        (sound.FacialAnimationLabel, sound.FacialAnimationGroupLabel) = ("L", "G");
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(language);
+
+            var script = SmallMap.Save(
+                SmallMap.Script, MapSounds.FileName, SmallMap.Sounds(MapSoundsFormatVersion.v3), SmallMap.Sounds(MapSoundsFormatVersion.v3, sound)).Text;
+
+            Assert.Contains("SetDialogueTextKey(gg_snd_boom, \"TRIGSTR_-1\")", script, StringComparison.Ordinal);
+            Assert.Contains("SetDialogueSpeakerNameKey(gg_snd_boom, \"TRIGSTR_-1\")", script, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
     }
 
     [Fact]

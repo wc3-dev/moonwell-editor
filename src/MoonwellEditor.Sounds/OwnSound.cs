@@ -13,10 +13,6 @@ internal sealed record OwnSound(int Number, Sound Data)
     /// <summary>What the file says of a sound whose file is one of the map's.</summary>
     public const SoundFlags Imported = SoundFlags.UNK16;
 
-    // How the file says that a sound has no text of a dialogue, and that it is none.
-    private const int NoText = -1;
-    private const int NoDialogue = 1;
-
     // The values of a sound of no row of the game's.
     private const int OwnPriority = 100;
 
@@ -31,22 +27,6 @@ internal sealed record OwnSound(int Number, Sound Data)
 
     /// <summary>Whether it is music, which the script has as a text.</summary>
     public bool Music => Data.Flags.HasFlag(SoundFlags.Music);
-
-    /// <summary>A sound of the map's file. An older layout has less, for which it gets what says that there is none.</summary>
-    public static OwnSound Read(int number, Sound data, MapSoundsFormatVersion version)
-    {
-        if (version < MapSoundsFormatVersion.v2)
-        {
-            data.DialogueTextKey = data.DialogueSpeakerNameKey = NoText;
-        }
-
-        if (version < MapSoundsFormatVersion.v3)
-        {
-            data.Unk11 = NoDialogue;
-        }
-
-        return new OwnSound(number, data);
-    }
 
     /// <summary>One of the game's sounds as World Editor adds it to a map.</summary>
     /// <param name="number">Its number.</param>
@@ -155,14 +135,14 @@ internal sealed record OwnSound(int Number, Sound Data)
         DistanceCutoff = SoundNumbers.DistanceCutoff,
         ConeOutsideVolume = SoundNumbers.Volume,
         SoundName = "",
-        DialogueTextKey = NoText,
+        DialogueTextKey = SoundsFile.NoText,
         Unk2 = "",
-        DialogueSpeakerNameKey = NoText,
+        DialogueSpeakerNameKey = SoundsFile.NoText,
         Unk5 = "",
         Unk7 = "",
         FacialAnimationLabel = "",
         FacialAnimationGroupLabel = "",
         FacialAnimationSetFilepath = "",
-        Unk11 = NoDialogue,
+        Unk11 = SoundsFile.NoDialogue,
     };
 }

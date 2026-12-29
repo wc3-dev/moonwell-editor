@@ -259,7 +259,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
             if (_read != null)
             {
                 using var reader = new BinaryReader(new MemoryStream(_read));
-                var file = reader.ReadMapSounds();
+                var file = SoundsFile.Read(reader);
 
                 // What War3Net leaves out of a file would be lost with the first edit.
                 if (!BytesOf(file).AsSpan().SequenceEqual(_read))
@@ -267,7 +267,7 @@ public sealed class SoundPart(OpenMap map, GameSounds game) : IMapPart
                     Problem = Texts.Get("sound.unwritable", ("name", MapSounds.FileName));
                 }
 
-                _original = [.. file.Sounds.Select(sound => OwnSound.Read(++_last, sound, file.FormatVersion))];
+                _original = [.. file.Sounds.Select(sound => new OwnSound(++_last, sound))];
             }
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)

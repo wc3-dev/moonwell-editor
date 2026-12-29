@@ -516,6 +516,8 @@ happens when the first sound is asked for, once for each game folder.
 - **A new sound is what World Editor would add** (`OwnSound`): with the values of its row, or for a file of the map with World
   Editor's own. It does not read the table of music and gives each piece the same values.
 - **The file leaves out what is World Editor's usual value** (`SoundNumbers`), not what is the row's. The page gets the value.
+- **A file from before World Editor 1.32 has no texts of a dialogue and no rows** (`SoundsFile`). The script has the rows' names then, so
+  a map with sounds of the game's keeps those that its script has, and says so. One with files of its own alone is written as any other.
 - **In the script a sound with a row gets the row's values** by one call, and then only those that differ (`SoundsPart`). In Lua
   World Editor has another rule for the texts of a dialogue than in JASS. `tests/fixtures/we-sounds` has a sound for each case, and
   the script World Editor wrote for them.
