@@ -907,6 +907,17 @@ describe("the AI itself", () => {
     await waitFor(() => expect(ais.asked("setRace")).toEqual([{ race: "orc" }]));
   });
 
+  it("says that a custom one keeps its attacks too", async () => {
+    showAi();
+    await pick("Race", "Orc");
+    const orc = await screen.findByText(/becomes that of a new Orc AI/);
+    expect(orc.textContent).toContain("conditions and targets");
+    await fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await pick("Race", "Custom");
+    const custom = await screen.findByText(/becomes that of a new Custom AI/);
+    expect(custom.textContent).toContain("targets and attacks");
+  });
+
   it("has a chance for each order of its heroes, and a skill for each level", async () => {
     const { ais } = showAi();
     await part("Heroes");

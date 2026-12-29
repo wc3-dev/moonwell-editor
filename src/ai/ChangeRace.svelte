@@ -19,5 +19,7 @@ const name = $derived(raceNames[race]);
   onconfirm={() => editor.setRace(race)}
   oncancel={cancel}
 >
-  <p class="m-0">{t("ai.changeRaceText", { race: name })}</p>
+  <p class="m-0">
+    {race === "custom" ? t("ai.changeRaceTextCustom") : t("ai.changeRaceText", { race: name })}
+  </p>
 </Confirm>
