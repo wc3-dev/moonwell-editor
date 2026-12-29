@@ -71,6 +71,29 @@ describe("what a text can name of an object", () => {
     expect(numberAt(source, "Cool", 3)).toBeUndefined();
   });
 
+  it("is an ability's data past the ninth too", () => {
+    const cleave = unitOf(
+      [9, 10, 14].map((data) =>
+        fieldOf({ id: `Cl${data}`, label: "", data, level: 1, value: "1" }),
+      ),
+      { kind: "ability", id: "AUs3", levels: 1 },
+    );
+    expect(sourceOf(cleave).values.map(({ key }) => key)).toEqual(["DataI", "DataJ", "DataN"]);
+    expect(numberAt(sourceOf(cleave), "DataJ", 1)).toBe("1");
+  });
+
+  it("is a number of the game's table that is none of an ability's fields, which is not offered", () => {
+    const control = unitOf([fieldOf({ id: "acdn", level: 1, value: "20" })], {
+      kind: "ability",
+      id: "AHmc",
+      levels: 1,
+      otherNumbers: { Dur1: "60", Cool1: "3" },
+    });
+    const source = sourceOf(control);
+    expect([numberAt(source, "Dur", 1), numberAt(source, "Cool", 1)]).toEqual(["60", "20"]);
+    expect(source.values.map(({ key }) => key)).toEqual(["Cool"]);
+  });
+
   it("is what the effects of an upgrade start with and add, with the field's name", () => {
     const upgrade = unitOf(
       [

@@ -21,11 +21,11 @@ export type Source = {
   name: string;
   levels: number;
   values: Value[];
-  /** What the values are, by their keys with the level in lower case: `dur1`. */
+  /** What the values are, by their keys with the level in lower case: `dur1`. An ability has some that are none of its fields. */
   numbers: ReadonlyMap<string, string>;
 };
 
-/** What the game calls an ability's fields, but for its data fields, which are DataA to DataI. */
+/** What the game calls an ability's fields, but for its data fields, which are DataA, DataB and so on. */
 const abilityFields: Record<string, Pick<Value, "key" | "name">> = {
   adur: { key: "Dur", name: t("tooltipValue.duration") },
   ahdu: { key: "HeroDur", name: t("tooltipValue.heroDuration") },
@@ -92,14 +92,17 @@ const made: Partial<Record<Kind, Made[]>> = {
  * @param name Its name, for another object than the one whose text it is.
  */
 export function sourceOf(object: ObjectView, name = ""): Source {
-  const { kind, id, baseId, levels } = object;
+  const { kind, id, baseId, levels, otherNumbers } = object;
   const values = kind === "ability" ? ofAbility(object) : ofFields(object);
   return {
     ids: baseId === null ? [id] : [id, baseId],
     name,
     levels,
     values: values.map(({ value }) => value),
-    numbers: new Map(values.flatMap(({ numbers }) => numbers)),
+    numbers: new Map([
+      ...Object.entries(otherNumbers).map(([key, number]) => [key.toLowerCase(), number] as const),
+      ...values.flatMap(({ numbers }) => numbers),
+    ]),
   };
 }
 
@@ -119,8 +122,8 @@ function ofAbility({ fields }: ObjectView): Found[] {
 }
 
 function abilityValue({ id, data, label }: FieldView): Pick<Value, "key" | "name"> | undefined {
-  const letter = "ABCDEFGHI"[data - 1];
-  return letter ? { key: `Data${letter}`, name: label } : abilityFields[id];
+  if (data === 0) return abilityFields[id];
+  return { key: `Data${String.fromCharCode(64 + data)}`, name: label };
 }
 
 function ofFields({ kind, fields }: ObjectView): Found[] {

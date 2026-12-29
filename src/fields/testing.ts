@@ -65,6 +65,7 @@ export function unitOf(fields: FieldView[], given: Partial<ObjectView> = {}): Ob
     levels: 0,
     readOnly: null,
     fields,
+    otherNumbers: {},
     ...given,
   };
 }
