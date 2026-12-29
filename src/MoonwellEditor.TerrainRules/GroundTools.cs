@@ -36,6 +36,13 @@ public static class GroundTools
     private static readonly int[] Rarity = [85, 10, 4, 1, 85, 10, 4, 1, 85, 10, 4, 1, 85, 10, 4, 1, 85, 85];
     private static readonly int AllRarity = Rarity.Sum();
 
+    /// <summary>
+    /// Whether a stroke begins on land too low for the water that its tool makes. That lies a level or two below the land, and there is
+    /// none below 0: the water would be another one than asked for, or lie under the ground and not show.
+    /// </summary>
+    public static bool IsTooLow(GroundTool tool, StrokeStart start) =>
+        tool is GroundTool.ShallowWater or GroundTool.DeepWater && start.Water == null && start.Level + LevelsOf(tool) < 0;
+
     /// <summary>Whether a tool changes cliff levels, ramps or water.</summary>
     public static bool ChangesCliffs(GroundTool tool) => tool switch
     {
@@ -235,6 +242,16 @@ public static class GroundTools
             }
         }
     }
+
+    /// <summary>How many levels up a tool goes from where the stroke began.</summary>
+    internal static int LevelsOf(GroundTool tool) => tool switch
+    {
+        GroundTool.CliffUpTwo => 2,
+        GroundTool.CliffUp => 1,
+        GroundTool.CliffDown or GroundTool.ShallowWater => -1,
+        GroundTool.CliffDownTwo or GroundTool.DeepWater => -2,
+        _ => 0,
+    };
 
     /// <summary>
     /// How many columns and rows a point of the map is from its bottom left corner. Far off the map it is as far as no brush reaches it

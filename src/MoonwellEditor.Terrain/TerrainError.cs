@@ -1,3 +1,5 @@
+using MoonwellEditor.TerrainRules;
+
 namespace MoonwellEditor.Terrain;
 
 /// <summary>Why a message about the map's terrain is refused.</summary>
@@ -38,6 +40,9 @@ public enum TerrainError
 
     /// <summary>Something that takes up room (<see cref="Body"/>) stands where a thing would go.</summary>
     Taken,
+
+    /// <summary>The ground lies too low for the water that a tool makes (<see cref="GroundTools.IsTooLow"/>).</summary>
+    TooLow,
 
     /// <summary>Nothing has been copied yet.</summary>
     NothingCopied,

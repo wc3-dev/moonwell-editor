@@ -236,7 +236,14 @@ public sealed class MapSizeTests : IDisposable
             // Most of them near the middle, where the map is cut.
             var (along, across) = (random.Next(Across + 1) * 128f, random.Next((Across / 2) - 4, (Across / 2) + 5) * 128f);
             var at = stroke % 2 == 0 ? new MapPoint(along, across) : new MapPoint(across, along);
-            _map.Terrain.Strokes.Go(new StrokeArgs(stroke, tools[stroke % tools.Length], [at], new Brush(BrushShape.Square, random.Next(1, 4), 0)));
+            try
+            {
+                _map.Terrain.Strokes.Go(new StrokeArgs(stroke, tools[stroke % tools.Length], [at], new Brush(BrushShape.Square, random.Next(1, 4), 0)));
+            }
+            catch (RefusedException refused) when (refused.Code is TerrainError.TooLow)
+            {
+                // Water begun by chance on land that has no level below it.
+            }
         }
 
         var state = _map.Terrain.State;
