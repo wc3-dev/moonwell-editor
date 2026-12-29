@@ -41,6 +41,7 @@ function model(way: Loop): Sampled & { moments: Moment[] } {
     loop: way,
     nodes,
     bones: [[0], [1]],
+    stepped: [],
     looks: 1,
     moments,
     look(moment, into) {

@@ -8,7 +8,7 @@ import { rowOf } from "../matrix.ts";
 import { type Animation, type Loop, momentIn } from "./animation.ts";
 import { blends, type LayerTexture, type ParsedTexture, textureAt } from "./layers.ts";
 import { type ModelNode, type Nodes, type Pose, posesAt } from "./nodes.ts";
-import { changes, globalOf, type Moment, numberAt, type Track } from "./tracks.ts";
+import { changes, globalOf, isTrack, type Moment, numberAt } from "./tracks.ts";
 
 /** What only an emitter has that stands for an effect of Reforged and Definitive Edition (effects.ts). */
 export type EffectLook = {
@@ -205,28 +205,25 @@ function flow(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
 // sequence that they are in.
 function bursts(emitter: ParsedEmitter, loop: Loop, period: number): number[] {
   const { EmissionRate, Visibility } = emitter;
-  const steps = Math.max(Math.ceil(period * 60), 1);
-  const keys = (EmissionRate as Track | undefined)?.Keys ?? [];
   const global = loop.globals[globalOf(EmissionRate) ?? -1];
   const [from, length] = global === undefined ? [loop.from, loop.to - loop.from] : [0, global];
-  const births: number[] = [];
-  let before = "";
-  for (let i = 0; i < steps; i++) {
-    const moment = momentIn(loop, (i / steps) * loop.length);
-    const gone = length > 0 ? moment.time % length : 0;
-    const at = global === undefined ? moment.at : gone;
-    const key =
-      keys.length > 0 ? keys.findLastIndex(({ Frame }) => Frame <= at && Frame >= from) : 0;
-    const now = `${Math.round(moment.time - gone)} ${key}`;
-    if (now !== before && key >= 0 && numberAt(Visibility, moment, 1) > 0) {
-      const count =
-        keys.length > 0 ? (keys[key]?.Vector[0] ?? 0) : numberAt(EmissionRate, moment, 0);
-      const many = Math.min(Math.round(count), mostBirths);
-      for (let n = 0; n < many; n++) births.push((i / steps) * period);
-    }
-    before = now;
-  }
-  return births;
+  // One without keys gives as many as each round starts.
+  const keys = isTrack(EmissionRate)
+    ? EmissionRate.Keys.map(({ Frame, Vector }) => ({ at: Frame - from, count: Vector[0] ?? 0 }))
+    : [{ at: 0, count: numberAt(EmissionRate, momentIn(loop, 0), 0) }];
+  const inRound = keys.filter(
+    ({ at }, index) => (at === 0 || (at > 0 && at < length)) && keys[index + 1]?.at !== at,
+  );
+  const rounds = length > 0 ? Math.max(Math.ceil(loop.length / length), 1) : 1;
+  return Array.from({ length: rounds }, (_, round) => round * length).flatMap((start) =>
+    inRound.flatMap(({ at, count }) => {
+      const time = start + at;
+      if (time > 0 && time >= loop.length) return [];
+      if (numberAt(Visibility, momentIn(loop, time), 1) <= 0) return [];
+      const many = Math.min(Math.max(Math.round(count), 0), mostBirths);
+      return new Array<number>(many).fill(time === 0 ? 0 : (time / loop.length) * period);
+    }),
+  );
 }
 
 /** What gives an emitter its look at a moment: `emitterTexels` texels. */
