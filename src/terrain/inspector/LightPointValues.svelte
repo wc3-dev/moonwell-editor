@@ -34,16 +34,28 @@ const { name, sort } = $derived(qualities[mark.quality]);
 const alone = $derived(timeline.points.length === 1);
 const stays = $derived(staysAt(timeline.points, mark.point));
 const hex = $derived(hexOfColor(value));
-const stand = $derived(standOf(value));
+const at = $derived(`${mark.quality} ${mark.point}`);
 
-const setStand = (to: Partial<Stand>) => light.set({ value: placeOf({ ...stand, ...to }) });
+/** The last bearing of a point, and which that was: a lamp that stands straight up has it back once it does not any more. */
+let bearing = $state(0);
+let bearingOf = $state("");
+const stand = $derived(standOf(value, bearingOf === at ? bearing : 0));
+$effect(() => {
+  bearing = stand.bearing;
+  bearingOf = at;
+});
+
+function setStand(to: Partial<Stand>): Promise<boolean> | boolean {
+  const next = { ...stand, ...to };
+  bearing = next.bearing;
+  // Straight up it is the same place whatever the bearing.
+  return (next.height === 90 && stand.height === 90) || light.set({ value: placeOf(next) });
+}
 
 async function setHour(typed: string): Promise<boolean> {
   const hour = readClock(typed);
   return hour !== null && light.set({ hour });
 }
-
-const at = $derived(`${mark.quality} ${mark.point}`);
 
 /** What the map follows the colour with while it is picked. */
 let drag: PointDrag | null = null;
