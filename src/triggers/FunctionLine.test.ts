@@ -11,6 +11,7 @@ import {
   drag,
   functionNamed,
   functionOf,
+  holdBack,
   lineOf,
   onStage,
   parameterOf,
@@ -53,14 +54,9 @@ describe("the functions of a trigger", () => {
 
   /** What is sent meanwhile waits, as while the core is at a save, and is done in its order after it. */
   async function duringSave(map: FakeTriggers, act: () => Promise<void>): Promise<void> {
-    const { core } = map;
-    const send = core.send.bind(core);
-    const waiting: string[] = [];
-    core.send = (text) => void waiting.push(text);
+    const release = holdBack(map);
     await act();
-    core.send = send;
-    for (const text of waiting) send(text);
-    await aMoment();
+    await release();
   }
 
   it("are the ones that are deleted, also while the core is still at a save", async () => {

@@ -78,8 +78,12 @@ export class ItemActions {
     if (this.#editor.here.renaming?.id !== id) return;
     this.#editor.here.renaming = null;
     const typed = name?.trim();
-    if (typed && typed !== this.#editor.itemOf(id)?.name)
-      await this.#editor.edit(messages.rename({ id, name: typed }));
+    const { variable } = this.#editor;
+    const { now } = variable;
+    if (!typed || typed === (now?.id === id ? now.name : this.#editor.itemOf(id)?.name)) return;
+    // Each change of a variable has its name with it, so those on their way have to know this one.
+    if (this.#editor.cardOf(id)?.variable) await variable.set(id, { name: typed });
+    else await this.#editor.edit(messages.rename({ id, name: typed }));
   }
 
   /** Asks whether to delete an item, unless the settings have it ask nothing. */

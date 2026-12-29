@@ -217,6 +217,18 @@ export async function pickFromMenu(name: string | RegExp): Promise<void> {
   await fireEvent.click(await screen.findByRole("menuitem", { name }));
 }
 
+/** Has the core get nothing, as while it is at a save, until the function that this gives is called. */
+export function holdBack({ core }: FakeTriggers): () => Promise<void> {
+  const send = core.send.bind(core);
+  const waiting: string[] = [];
+  core.send = (text) => void waiting.push(text);
+  return async () => {
+    core.send = send;
+    for (const text of waiting) send(text);
+    await aMoment();
+  };
+}
+
 /** A moment, for what is not to happen. */
 export const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20));
 

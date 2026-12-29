@@ -9,6 +9,7 @@ import {
   aMoment,
   cardOf,
   catalogOf,
+  holdBack,
   items,
   onStage,
   rowOf,
@@ -101,6 +102,26 @@ describe("a variable", () => {
     await waitFor(() => expect(sent().at(-1)).toMatchObject({ isArray: true, size: 12 }));
     await fireEvent.click(shown.getByRole("checkbox", { name: "Array" }));
     await waitFor(() => expect(sent().at(-1)).toMatchObject({ isArray: false, size: 1 }));
+  });
+
+  it("keeps the name typed in its heading, whatever else is changed before the map has it", async () => {
+    const { map, command, shown, sent } = await showVariable();
+    const release = holdBack(map);
+    await fireEvent.pointerDown(await onStage("Variable_001"));
+    command("rename").run();
+    const heading = await waitFor(() => {
+      const box = document.querySelector<HTMLInputElement>("header input");
+      expect(box).not.toBeNull();
+      return box as HTMLInputElement;
+    });
+    heading.value = " Score ";
+    await fireEvent.keyDown(heading, { key: "Enter" });
+    await fireEvent.click(shown.getByRole("checkbox", { name: "Array" }));
+    await release();
+    await waitFor(() =>
+      expect(sent().at(-1)).toEqual({ ...integer, name: "Score", isArray: true }),
+    );
+    expect(map.asked("rename")).toEqual([]);
   });
 
   it("takes no size that an array cannot have", async () => {
