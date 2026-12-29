@@ -476,6 +476,10 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
   back. A part that
   finds something on disk without an edit tells the page by `OpenMap.Found`. So it does when the list, which another program had, can be
   read again.
+- **An archive can have a file whose name nobody knows,** as after a protector. Asked for by its name it is there (`MapArchive.Has`), and is one
+  of the map's files from then on.
+- **A copy of the map takes nothing from it** (`SaveFiles.Copies`), nor does a save that fails (`IMapPart.NotSaved`): what it was to take away
+  is read from the map still, where another program can change it.
 - **A file keeps the name that the archive has it by** (`ImportsPart.State.Names`), when that is no tidy path, such as one with a space
   behind it. The page and the list have the tidy one, which the file gets with the next edit of it.
 - **What cannot be written again is not moved:** a damaged file of an archive, which a save only carries over as it is stored, and one
