@@ -65,10 +65,12 @@ for it, nor does the window when it closes. It changes nothing, and any other co
   there is a page, or without one (`SettingsRules`).
 - **People and other editors change the files too.** Every change on disk is told (`settings.changed`), the page's own writes
   included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it. It is tried
-  again until it can be, and told then: no event comes when another program lets go of it.
+  again until it can be, and told then: no event comes when another program lets go of it. One that is not UTF-8 is read in the
+  computer's old code page, and written as UTF-8.
+- **A file can be a symbolic link,** as one kept in a git folder. It stays one: what it leads to is written, and watched.
 - **A folder that is deleted and made again is watched again** (`FolderWatch`), and all its files are told.
 - **`state.json` is the editor's own** (`EditorState`). The page keeps one value of it at a time (`settings.keep`). The core reads the file
-  again before each change, so two editors keep each other's values. Of a value that has much in it the page sends only what
+  again before each change, and one editor at a time does so (`StateTurn`), so two editors keep each other's values. Of a value that has much in it the page sends only what
   changed: the keys to it (`within`), or the item that comes into a list or goes (`settings.keepInList`).
 - **A recent map can be on a server that is off,** and Windows takes many seconds to say so. `MapFinder` looks for all of them at once,
   and takes one that is not found within a second for gone.

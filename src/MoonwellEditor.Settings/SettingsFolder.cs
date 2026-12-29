@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using static MoonwellEditor.Settings.LenientJson;
 using IOPath = System.IO.Path;
@@ -20,6 +22,9 @@ public sealed class SettingsFolder : IDisposable
 
     private const int RecentMapsKept = 10;
 
+    // Another editor changes state.json within a moment. One that takes longer than this hangs.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
     private readonly Lock _lock = new();
     private readonly FolderWatch _watch;
     private readonly MapFinder _finder;
@@ -27,6 +32,9 @@ public sealed class SettingsFolder : IDisposable
     // The files that are there and could not be read, until they can be.
     private readonly HashSet<string> _held = [];
     private volatile string? _gameFolder;
+
+    // settings.json could not be read at the start, so which game folder it names is not known yet.
+    private readonly bool _isGameFolderUnknown;
 
     /// <summary>
     /// Reads which game folder is chosen. No other file is read before it is asked for, so two editors on one folder always
@@ -36,8 +44,9 @@ public sealed class SettingsFolder : IDisposable
     /// <param name="attributes">Looks for a recent map; null for the disk's own <see cref="File.GetAttributes(string)"/>.</param>
     public SettingsFolder(string folder, Func<string, FileAttributes>? attributes = null)
     {
-        Path = folder;
-        _gameFolder = GameFolderIn(Settings());
+        Path = Plain(folder);
+        _isGameFolderUnknown = !DiskText.TryRead(At(SettingsFile), out var text);
+        _gameFolder = GameFolderIn(ObjectIn(text));
         _watch = new FolderWatch(Saved);
         _finder = new MapFinder(attributes ?? File.GetAttributes);
     }
@@ -239,18 +248,39 @@ public sealed class SettingsFolder : IDisposable
     /// writes included, once each has been quiet for a moment. The folders are made if they are not there. A folder that goes
     /// and is made again is watched again. One that cannot be made or watched only means that changes are not heard.
     /// </summary>
-    public void Watch() => _watch.Start(
-    [
-        new WatchedFolder(Path, name => new[] { SettingsFile, HotkeysFile }.FirstOrDefault(file => IsSame(file, name))),
-        new WatchedFolder(
-            At(ThemesFolder),
-            name => name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? $"{ThemesFolder}/{name}" : null),
-    ]);
+    public void Watch()
+    {
+        _watch.Start(
+        [
+            new WatchedFolder(Path, name => new[] { SettingsFile, HotkeysFile }.FirstOrDefault(file => IsSame(file, name))),
+            new WatchedFolder(
+                At(ThemesFolder),
+                name => name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? $"{ThemesFolder}/{name}" : null),
+        ]);
+        if (_isGameFolderUnknown)
+        {
+            _watch.TellLater(SettingsFile);
+        }
+    }
 
     /// <summary>Stops watching. Neither event is raised once it returns.</summary>
     public void Dispose() => _watch.Dispose();
 
     private static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+
+    // The full path with nothing behind the folder's name, as the folder is watched and compared by both.
+    private static string Plain(string folder)
+    {
+        try
+        {
+            return IOPath.TrimEndingDirectorySeparator(IOPath.GetFullPath(folder));
+        }
+        catch (Exception exception) when (DiskText.IsOfTheDisk(exception) || DiskText.IsOfThePath(exception))
+        {
+            // No folder can have that path. The editor starts all the same.
+            return folder;
+        }
+    }
 
     private string At(string file) => IOPath.Combine(Path, file.Replace('/', IOPath.DirectorySeparatorChar));
 
@@ -353,6 +383,7 @@ public sealed class SettingsFolder : IDisposable
         var path = At(StateFile);
         lock (_lock)
         {
+            using var turn = new StateTurn(Path);
             if (!DiskText.TryRead(path, out var text))
             {
                 throw new IOException($"{StateFile} is there but cannot be read, so it is left as it is.");
@@ -373,4 +404,36 @@ public sealed class SettingsFolder : IDisposable
 
     private void ChangeMaps(Func<IReadOnlyList<string>, IReadOnlyList<string>> change) =>
         ChangeState(state => state.RecentMaps = change(state.RecentMaps));
+
+    // The turn to change state.json, which one editor of all that are open on the folder has at a time: none reads the file
+    // between another's read and its write.
+    private sealed class StateTurn : IDisposable
+    {
+        private readonly Mutex _mutex;
+
+        public StateTurn(string folder)
+        {
+            // A name may have no backslash in it, and two spellings of a path are one folder.
+            var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder.ToUpperInvariant())));
+            _mutex = new Mutex(false, $@"Local\MoonwellEditor.{name}");
+            try
+            {
+                if (!_mutex.WaitOne(Patience))
+                {
+                    _mutex.Dispose();
+                    throw new IOException($"{StateFile} is being changed by another editor, so it is left as it is.");
+                }
+            }
+            catch (AbandonedMutexException)
+            {
+                // That editor ended in the middle of its turn, and the file is still whole. The turn is this one's now.
+            }
+        }
+
+        public void Dispose()
+        {
+            _mutex.ReleaseMutex();
+            _mutex.Dispose();
+        }
+    }
 }

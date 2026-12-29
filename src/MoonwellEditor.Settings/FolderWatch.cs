@@ -113,6 +113,22 @@ internal sealed class FolderWatch(Func<string, bool> settled) : IDisposable
         var watchers = new List<FileSystemWatcher>();
         OnDisk(() => watchers.Add(WatchPlace(path)));
         OnDisk(() => watchers.Add(WatchFiles(each)));
+        OnDisk(() =>
+        {
+            foreach (var link in Directory.EnumerateFiles(path, "*.json"))
+            {
+                if (fileOf(Path.GetFileName(link)) is { } file)
+                {
+                    OnDisk(() =>
+                    {
+                        if (DiskText.TargetOf(link) is { } target)
+                        {
+                            watchers.Add(WatchTarget(target, file));
+                        }
+                    });
+                }
+            }
+        });
         var files = new List<string>();
         OnDisk(() => files.AddRange(
             Directory.EnumerateFiles(path, "*.json").Select(file => fileOf(Path.GetFileName(file))).OfType<string>()));
@@ -171,17 +187,45 @@ internal sealed class FolderWatch(Func<string, bool> settled) : IDisposable
             }
         }
 
-        watcher.Created += (_, e) => Hear(e.Name);
+        // The file that a new link leads to is watched as well.
+        void HearNew(string? name)
+        {
+            Hear(name);
+            OnDisk(() =>
+            {
+                if (name != null && fileOf(name) != null && DiskText.TargetOf(Path.Combine(path, name)) != null)
+                {
+                    Heard(path, Quiet);
+                }
+            });
+        }
+
+        watcher.Created += (_, e) => HearNew(e.Name);
         watcher.Changed += (_, e) => Hear(e.Name);
         watcher.Deleted += (_, e) => Hear(e.Name);
         watcher.Renamed += (_, e) =>
         {
             Hear(e.OldName);
-            Hear(e.Name);
+            HearNew(e.Name);
         };
 
         // The folder is gone, or more happened than could be told.
         watcher.Error += (_, _) => Heard(path, Quiet);
+        return Started(watcher);
+    }
+
+    // The folder does not hear of a file elsewhere that a symbolic link in it leads to.
+    private FileSystemWatcher WatchTarget(string target, string file)
+    {
+        var watcher = new FileSystemWatcher(Path.GetDirectoryName(target)!, Path.GetFileName(target))
+        {
+            NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size,
+        };
+        void Hear() => Heard(file, Quiet);
+        watcher.Created += (_, _) => Hear();
+        watcher.Changed += (_, _) => Hear();
+        watcher.Deleted += (_, _) => Hear();
+        watcher.Renamed += (_, _) => Hear();
         return Started(watcher);
     }
 

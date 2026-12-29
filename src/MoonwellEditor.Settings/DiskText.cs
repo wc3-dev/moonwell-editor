@@ -1,3 +1,4 @@
+using System.Text;
 using IOPath = System.IO.Path;
 
 namespace MoonwellEditor.Settings;
@@ -5,9 +6,15 @@ namespace MoonwellEditor.Settings;
 /// <summary>Reads and writes text files that other programs may hold or change meanwhile.</summary>
 internal static class DiskText
 {
-    // A file that is held is read up to this many times, this far apart (150 ms in all) before it is given up on.
-    private const int ReadAttempts = 4;
-    private const int ReadPause = 50;
+    // A file that is held is read or replaced up to this many times, this far apart (150 ms in all) before it is given up on.
+    private const int Attempts = 4;
+    private const int Pause = 50;
+
+    // It throws for what is no UTF-8. A byte order mark is found all the same.
+    private static readonly UTF8Encoding Utf8 = new(false, throwOnInvalidBytes: true);
+
+    // What programs from before UTF-8 save in: the computer's own code page.
+    private static readonly Encoding Ansi = CodePagesEncodingProvider.Instance.GetEncoding(0) ?? Encoding.Latin1;
 
     /// <summary>Whether the disk did not allow something.</summary>
     public static bool IsOfTheDisk(Exception exception) => exception is IOException or UnauthorizedAccessException;
@@ -29,7 +36,7 @@ internal static class DiskText
         {
             try
             {
-                text = File.ReadAllText(path);
+                text = TextOf(File.ReadAllBytes(path));
                 return true;
             }
             catch (Exception exception) when (
@@ -39,24 +46,25 @@ internal static class DiskText
             }
             catch (Exception exception) when (IsOfTheDisk(exception))
             {
-                if (!patient || attempt == ReadAttempts)
+                if (!patient || attempt == Attempts)
                 {
                     return false;
                 }
 
-                Thread.Sleep(ReadPause);
+                Thread.Sleep(Pause);
             }
         }
     }
 
     /// <summary>
     /// Writes a file, and makes its folder if that is not there. The text goes to a side file first, so a crash half way never leaves
-    /// a broken file.
+    /// a broken file. One that another program holds is tried again for a moment, and of a link the file that it leads to is written.
     /// </summary>
     /// <exception cref="IOException">It cannot be written; it is as it was.</exception>
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
     public static void Write(string path, string text)
     {
+        path = TargetOf(path) ?? path;
         Directory.CreateDirectory(IOPath.GetDirectoryName(path)!);
 
         // A name of its own, so a second editor saving the same file never meets this one's half-written side file.
@@ -64,7 +72,7 @@ internal static class DiskText
         try
         {
             File.WriteAllText(side, text);
-            File.Move(side, path, true);
+            Replace(side, path);
         }
         catch (Exception exception) when (IsOfTheDisk(exception))
         {
@@ -78,6 +86,41 @@ internal static class DiskText
             }
 
             throw;
+        }
+    }
+
+    /// <summary>The file that a symbolic link leads to in the end; null for a file that is none, or is not there.</summary>
+    /// <exception cref="IOException">It cannot be told.</exception>
+    /// <exception cref="UnauthorizedAccessException">The same.</exception>
+    public static string? TargetOf(string path) =>
+        new FileInfo(path) is { LinkTarget: not null } link ? link.ResolveLinkTarget(returnFinalTarget: true)?.FullName : null;
+
+    private static string TextOf(byte[] bytes)
+    {
+        try
+        {
+            using var reader = new StreamReader(new MemoryStream(bytes), Utf8);
+            return reader.ReadToEnd();
+        }
+        catch (DecoderFallbackException)
+        {
+            return Ansi.GetString(bytes);
+        }
+    }
+
+    private static void Replace(string side, string path)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(side, path, true);
+                return;
+            }
+            catch (Exception exception) when (IsOfTheDisk(exception) && attempt < Attempts)
+            {
+                Thread.Sleep(Pause);
+            }
         }
     }
 }
