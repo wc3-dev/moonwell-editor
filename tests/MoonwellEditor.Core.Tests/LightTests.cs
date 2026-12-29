@@ -230,6 +230,99 @@ public sealed class LightTests
         ];
     }
 
+    // In both, a save between has another path among its changes than the light had at first.
+    [Theory]
+    [InlineData("imports.move")]
+    [InlineData("imports.remove")]
+    public async Task A_new_light_that_is_undone_leaves_no_model_after_its_file_was_moved_or_removed(string command)
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await page.Ask("map.save");
+        var file = Path.GetFileName(Assert.Single(Directory.GetFiles(files.Folder, "*.mdl")));
+        await page.Ask(command, command == "imports.move" ? new { files = new[] { new { path = file, name = "sun.mdl" } } } : new { paths = new[] { file } });
+        await page.Ask("map.save");
+        var saved = Directory.GetFiles(files.Folder, "*.mdl").Select(Path.GetFileName);
+
+        await page.Ask("map.undo");
+        await page.Ask("map.undo");
+        await page.Ask("map.save");
+
+        Assert.Empty(Directory.GetFiles(files.Folder, "*.mdl"));
+        Assert.Empty(await Models());
+
+        // And all of it again.
+        await page.Ask("map.redo");
+        await page.Ask("map.redo");
+        await page.Ask("map.save");
+        Assert.Equal(saved, Directory.GetFiles(files.Folder, "*.mdl").Select(Path.GetFileName));
+        Assert.Equal(saved, await Models());
+        Assert.All(saved, name => Assert.Equal(Fixtures.Bytes("we-lights/classic.mdl"), File.ReadAllBytes(Path.Combine(files.Folder, name!))));
+
+        async Task<IReadOnlyList<string>> Models() =>
+        [
+            .. (await page.Ask("imports.list")).GetProperty("files").EnumerateArray()
+                .Select(each => each.GetProperty("path").GetString()!).Where(path => path.EndsWith(".mdl", StringComparison.Ordinal)),
+        ];
+    }
+
+    [Fact]
+    public async Task What_the_user_puts_where_a_light_was_stays()
+    {
+        using var files = TempMap.Of("small-terrain");
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        await page.Ask("light.import", new { kind = "terrain", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await page.Ask("map.save");
+        var file = Path.GetFileName(Assert.Single(Directory.GetFiles(files.Folder, "*.mdl")));
+        await page.Ask("imports.remove", new { paths = new[] { file } });
+        await page.Ask("map.save");
+
+        await page.Ask("imports.add", new { files = new[] { new { path = file, source = Fixtures.PathOf("we-lights/" + Light) } } });
+        await page.Ask("light.import", new { kind = "units", path = Fixtures.PathOf("we-lights/classic.mdl") });
+        await page.Ask("map.save");
+
+        Assert.Equal(Fixtures.Bytes("we-lights/" + Light), File.ReadAllBytes(Path.Combine(files.Folder, file)));
+    }
+
+    // The script goes by the info too, so the scene and the light that is turned on have to.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_light_that_is_turned_on_changes_nothing_whatever_tileset_the_ground_has(bool info)
+    {
+        using var files = TempMap.Of("small-terrain");
+        var ground = Path.Combine(files.Folder, "war3map.w3e");
+        var bytes = File.ReadAllBytes(ground);
+        bytes[8] = (byte)'A';
+        File.WriteAllBytes(ground, bytes);
+        if (!info)
+        {
+            File.WriteAllBytes(Path.Combine(files.Folder, "war3map.w3i"), [1, 2, 3]);
+        }
+
+        Directory.CreateDirectory(Path.Combine(files.Folder, "UI"));
+        File.WriteAllText(Path.Combine(files.Folder, "UI", "WorldEditData.txt"), "[TerrainLights]\nL=\"l.mdl\"\nA=\"a.mdl\"\n");
+        File.Copy(Fixtures.PathOf("we-lights/classic.mdl"), Path.Combine(files.Folder, "l.mdl"));
+        File.Copy(Fixtures.PathOf("we-lights/" + Light), Path.Combine(files.Folder, "a.mdl"));
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = files.Map });
+        async Task<string> Lit() => (await page.Ask("terrain.lights", new { mode = "sd", hour = 3 })).GetProperty("terrain").GetRawText();
+        var before = await Lit();
+
+        await page.Ask("light.turn", new { kind = "terrain", on = true, mode = "sd" });
+        await page.Ask("map.save");
+
+        Assert.Equal(before, await Lit());
+        var name = LightFile.Read(File.ReadAllBytes(Path.Combine(files.Folder, "war3map.w3l"))).TerrainModelPath;
+        Assert.Equal(info, File.ReadAllText(Path.Combine(files.Folder, name)).Contains("static AmbIntensity 0.2,", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task An_export_from_the_files_has_a_light_as_it_is_now()
     {

@@ -357,6 +357,106 @@ public sealed class LightPartTests : IDisposable
         Assert.Null(LightDay.Read(System.Text.Encoding.UTF8.GetBytes(model.Replace(right, wrong))));
     }
 
+    [Fact]
+    public void A_model_that_another_program_has_is_that_lights_trouble_alone_and_is_read_once_it_can_be()
+    {
+        OpenMap map;
+        LightPart light;
+        using (new FileStream(Path.Combine(_files.Folder, Units), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            (map, light) = Open();
+            var shown = light.Shown(GraphicsMode.De);
+            Assert.Equal((true, "", true), (shown.Terrain.Own, shown.Terrain.Problem, shown.Units.Own));
+            Assert.Contains(Units, shown.Units.Problem);
+            Assert.Equal(Fixtures.Bytes($"we-lights/{Terrain}"), light.Models.Terrain);
+            Assert.True(light.MissedUses);
+        }
+
+        var told = 0;
+        map.Changed += () => told++;
+        Assert.Empty(light.Shown(GraphicsMode.De).Units.Problem);
+        Assert.Equal(Fixtures.Bytes($"we-lights/{Units}"), light.Models.Units);
+        Assert.Equal((1, false), (told, light.MissedUses));
+    }
+
+    [Fact]
+    public void The_file_that_names_the_lights_is_read_once_another_program_lets_go_of_it()
+    {
+        LightPart light;
+        using (new FileStream(Path.Combine(_files.Folder, LightFile.FileName), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            (_, light) = Open();
+            Assert.Contains(LightFile.FileName, light.Shown(GraphicsMode.De).Terrain.Problem);
+        }
+
+        Assert.Equal((true, ""), (light.Shown(GraphicsMode.De).Terrain.Own, light.Shown(GraphicsMode.De).Terrain.Problem));
+        light.Turn(LightKind.Units, false, GraphicsMode.De);
+    }
+
+    [Fact]
+    public void A_damaged_model_is_never_written_over()
+    {
+        var archive = Path.Combine(_files.Root, "Lights.w3x");
+        MapCopy.Archive(MapStore.Open(_files.Map), [], archive);
+        DamagedFile.In(archive, Units);
+        var stored = DamagedFile.Stored(archive, Units);
+        var map = new OpenMap(MapStore.Open(archive), map => [map.Strings, new LightPart(map, new OneLight())]);
+        var light = map.Part<LightPart>();
+        Assert.True(light.Shown(GraphicsMode.De).Terrain.Own);
+        Assert.Contains(Units, light.Shown(GraphicsMode.De).Units.Problem);
+
+        light.Edit(TerrainColor, (model, value) => Timelines.Set(model, value, 1, 4, null));
+        light.Copy(LightKind.Terrain);
+        map.Save();
+
+        Assert.Equal(stored, DamagedFile.Stored(archive, Units));
+        var named = LightFile.Read(map.Store.Read(LightFile.FileName)!);
+        Assert.Equal(Terrain, named.TerrainModelPath);
+        Assert.NotEqual(Units, named.UnitModelPath);
+        Assert.Equal(light.Models.Terrain, map.Store.Read(named.UnitModelPath));
+    }
+
+    // A map from elsewhere can have a binary model, and a file can be given such a name.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_light_is_written_as_text_under_a_name_for_that(bool binary)
+    {
+        const string Sun = "sun.mdx";
+        var had = Fixtures.Bytes(binary ? "we-lights/exported.mdx" : $"we-lights/{Terrain}");
+        Put(Sun, had);
+        var file = LightFile.Read(Saved(LightFile.FileName));
+        file.TerrainModelPath = Sun;
+        Put(LightFile.FileName, file.ToBytes());
+        var (map, light) = Open();
+
+        // The other light has a file for text already.
+        light.Copy(LightKind.Terrain);
+        map.Save();
+        file = LightFile.Read(Saved(LightFile.FileName));
+        Assert.Equal((Sun, Units), (file.TerrainModelPath, file.UnitModelPath));
+        Assert.Equal(had, Saved(Sun));
+        IsText(Units);
+
+        // On again it is what it was.
+        light.Turn(LightKind.Terrain, false, GraphicsMode.De);
+        light.Turn(LightKind.Terrain, true, GraphicsMode.De);
+        Assert.Equal(had, light.Models.Terrain);
+
+        LightEdits.Add(light, new AddLightPointArgs(LightKind.Terrain, 0, LightQuality.ShadowIntensity, 5));
+        map.Save();
+        var path = LightFile.Read(Saved(LightFile.FileName)).TerrainModelPath;
+        Assert.EndsWith(".mdl", path);
+        IsText(path);
+        Assert.Equal(had, Saved(Sun));
+
+        light.Use(LightKind.Terrain, Fixtures.Bytes("we-lights/classic.mdl"));
+        map.Save();
+        Assert.Equal(Fixtures.Bytes("we-lights/classic.mdl"), Saved(path));
+
+        void IsText(string name) => Assert.Equal(LightModelFormat.Mdl, LightModel.Read(Saved(name)).Format);
+    }
+
     [InstallFact]
     public void A_light_starts_from_the_one_that_lit_the_map()
     {

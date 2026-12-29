@@ -71,6 +71,20 @@ public sealed class HeldValueTests : IDisposable
         Assert.Equal("new", _value.Now);
     }
 
+    [Fact]
+    public void While_another_program_has_its_file_it_is_read_again_with_each_question()
+    {
+        var (isUnread, told) = (true, 0);
+        var value = new HeldValue<string>(_map, _map.Text("a"), Read, Check, () => isUnread);
+        _map.Changed += () => told++;
+        Assert.Equal(("old", "old"), (value.Now, value.Now));
+        Assert.Equal((2, 0), (_reads, told));
+
+        isUnread = false;
+        _ = value.Now;
+        Assert.Equal(2, _reads);
+    }
+
     private string Read()
     {
         _reads++;

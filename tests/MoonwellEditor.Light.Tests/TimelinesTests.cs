@@ -155,6 +155,31 @@ public sealed class TimelinesTests
         Assert.Equal(3, LightModel.Read(model.ConvertTo(LightModelFormat.Mdx).Write()).Lights[0].Rotation.Track!.Keys.Count);
     }
 
+    // From one point of the horizon to the one across is as short under the ground as over it.
+    [Fact]
+    public void A_sun_that_crosses_the_sky_goes_over_the_ground()
+    {
+        var under = new List<int>();
+        for (var bearing = 0; bearing < 180; bearing++)
+        {
+            var model = LightDay.Read(Fixtures.Bytes("we-lights/079d2a69-355a-4d2d-ba0a-fe2ce2e17f10.mdl"))!;
+            var turn = model.Lights[0].Rotation;
+            Timelines.SetAll(model, turn, [0, 0, 0, 1]);
+            Timelines.Add(model, turn, 6, [0, 0, 0, 1]);
+            Timelines.Add(model, turn, 18, [0, 0, 0, 1]);
+            Timelines.Set(model, turn, 1, null, LightNumbers.Kept(LightQuality.Direction, Edge(bearing), [0, 0, 0, 1]));
+            Timelines.Set(model, turn, 2, null, LightNumbers.Kept(LightQuality.Direction, Edge(bearing + 180), [0, 0, 0, 1]));
+            if (DayLights.At(model.Write(), 12)!.Toward[2] < 0.99f)
+            {
+                under.Add(bearing);
+            }
+        }
+
+        Assert.Empty(under);
+
+        static float[] Edge(int bearing) => [MathF.Sin(bearing * MathF.PI / 180), MathF.Cos(bearing * MathF.PI / 180)];
+    }
+
     private static (LightModel Model, LightValue Color) Color(string light)
     {
         var model = LightDay.Read(Fixtures.Bytes(light))!;

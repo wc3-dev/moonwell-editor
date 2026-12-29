@@ -203,6 +203,12 @@ such file never keeps the others from being shown, saved or packed. The stores a
 Whoever can do without a file that cannot be read asks by `MissingFiles.OrNull`, or for many at once by `IMapStore.ReadReadable`. A
 save replaces a damaged file of an archive and takes it away, without its bytes (`SaveFiles.IsDamaged`), so what was left of it is gone then.
 
+**A map with damaged files opens and can be saved.** `OpenMap.Read` throws for such a file, with its name, and `OpenMap.IsDamaged` tells it
+from one that another program has just then. What is in it shows as unreadable and cannot be edited, and a save carries it over as it is
+stored. No part of the script that is made from it is touched, and the save's note says which file it was; the same goes for the triggers'
+code when `war3map.wtg` or `war3map.wct` is the one. A file that the archive only lists, as its place is behind the archive's end, is left
+out by a save, which the note names too (`IMapStore.LeftOut`).
+
 A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`). They are written before the map's own, each through a
 temporary file, and refuse the save as well when they changed on disk. What such a file has on disk is held only once something could be made
 of it (`OutsideFiles.ReadAgain`). A map that is read again or saved as another one keeps them open (`IMapPart.KeepOpen`).
@@ -257,7 +263,7 @@ An object file that the map does not have is written only when it says something
 put back to the standard one leaves such a map as it was.
 
 A new object is in the main and in the skin file, as World Editor writes it, and gets World Editor's next free id unless the
-user typed one. An id is taken by any object of its kind, also by standard ones that no tree shows, so only the core can say.
+user typed one: a unit's begins with the letter of the one it is made from. An id is taken by any object of its kind, also by standard ones that no tree shows, so only the core can say.
 Doodads and destructables share their ids (`ObjectRules.SharedIds`): `war3map.doo` has both in one list, with nothing but the id.
 
 `objects.usedBy` names every object that lists this one in its own view, at any level. The whole view of each takes long, so
@@ -433,6 +439,11 @@ can have either of its own. `LightDay` works out a lamp's value at an hour as th
 
 `LightPart` has the map's own. `war3map.w3l` names their models and says which are on, the models lie beside it, and
 `war3map.imp` lists those that are on. The script names them too (`SurroundingsPart`), so it is written again when `war3map.w3l` is.
+Files that another program has are read again with each question, as the sounds'.
+
+- **The tileset's lights are those of one tileset everywhere** (`DayLights.TilesetOf`): the one that the map's info names for its light, else
+  the info's own, and the ground's only without an info that can be read. The script goes by the info alone.
+- **A model that cannot be read is the trouble of its own light alone,** and its file is never written over: the light gets a new one.
 
 - **A light goes on from the one that lit the map**, so to turn it on changes nothing on the screen. One that is turned off keeps
   its model, and `war3map.w3l` its path, as in World Editor: on again, it is what it was. So the model of one that is off is saved too.
@@ -450,12 +461,14 @@ can have either of its own. `LightDay` works out a lamp's value at an hour as th
 - **Until a save only `LightPart` has the changes to a model,** which is an imported file as well. It hands them out by `IMapPart.Now`,
   so that Files exports and replaces the light as it is. It hears of every file at the path of a light (`FileChanges.IsAt`), also of a
   new one, and holds each model that it saves: a save is refused once another program has changed it. The model of a new light that is
-  undone after a save goes with the next one.
+  undone after a save goes with the next one, also when its file was moved or removed in between. What the user puts at its path stays.
 - **A map can have a file at the path of the tileset's light,** which counts in place of the game's. An import of one is another version
   of `light` (`LightPart.After`).
 - **The page has numbers for people** (`LightNumbers`): red, green and blue, where the model has blue first, and for the direction
-  the lamp's place in the sky seen from above, where the model has a turn.
-- A light is written as `.mdl` in the map, as World Editor does, and read from `.mdl` or `.mdx`. An `.mdx` has no place for a sky in
+  the lamp's place in the sky seen from above, where the model has a turn. A lamp stands a hair above the horizon at the least: the way
+  from one point of that to the one across would be as short under the ground.
+- A light is written as `.mdl` in the map, as World Editor does, and read from `.mdl` or `.mdx`. A map from elsewhere can name an `.mdx`: it
+  stays while nothing in it changes, and a changed light gets a file of its own. An `.mdx` has no place for a sky in
   shadow that changes over the day: to export one that does is refused.
 - **HD and Definitive Edition have a sky for the day and one for the night,** which go over into each other for 2.4 hours before 6
   and before 18, as measured in the game (3.0.1).
@@ -534,6 +547,7 @@ which only the name and the file count: the script has it as a text. `SoundPart`
 sound tables (`UI\SoundInfo\*.slk`), whose rows say how the files they name are played. To read those takes over a second, so it
 happens when the first sound is asked for, once for each game folder.
 
+- **The file is read again while another program has it** (`HeldValue`), with each question until an edit holds it.
 - **A new sound is what World Editor would add** (`OwnSound`): with the values of its row, or for a file of the map with World
   Editor's own. It does not read the table of music and gives each piece the same values.
 - **The file leaves out what is World Editor's usual value** (`SoundNumbers`), not what is the row's. The page gets the value.
@@ -631,7 +645,9 @@ trigger with an empty parameter, leaves the triggers in the script as they were,
 saved all the same. More kinds of code stay out:
 
 - The user's own JASS when the game cannot read it, or only JassHelper can (`TriggerScript.Check`): the map would not start. vJass is
-  told by its own words, and all else is parsed, with the line in the note.
+  told by its own words, and all else is parsed, with the line in the note. War3Net's parser takes a `local` anywhere and a value from a
+  function that returns nothing, which the game does not, and does not know the operator `%`, which it does.
+- The user's own JASS that calls a function which neither the script nor the game has (`TriggerCode.Calls`).
 - Code that names a region, a camera or a sound the script does not have (`TriggerCode.Needed`), as when that part stayed behind
   before the map was opened: the game would not start the map. In JASS that goes for every variable the code uses and nothing
   declares, such as one that was renamed (`TriggersPut.Undeclared`). Lua takes such a name for nothing, and Blizzard's own maps go by
@@ -670,7 +686,8 @@ everything goes by the ids.
   parameter, and a function that is changed for itself. The page's lists start on what is there, so that Enter changes nothing.
 - **What is pasted fits the triggers as they are then.** The copy of a function keeps the state it was made from, so `Paste` can
   tell what has become of the variables and triggers it names. A parameter holds nothing when its own is gone or of another type,
-  as in the map's triggers. What was renamed since has its new name: a state knows what was (`TriggerState.Renamed`).
+  as in the map's triggers. What was renamed since has its new name, and a file that moved its new path: a state knows what was
+  (`TriggerState.Renamed`, `Moved`).
 - **The core says what fits.** `ParameterTypes` holds what a parameter takes, by the game's types, and `Choices` lists it for one
   parameter: the page has no rules of its own. World Editor saved every value in the install's maps, so a test checks that each
   is offered.
