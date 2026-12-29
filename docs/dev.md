@@ -717,7 +717,8 @@ game runs.
   writes too. To open or to close a file is no edit, but to close one without its changes is, so undo brings them back. What is in the
   folder of the map is never one of those: it goes into the map, a script that is exported there too.
 - `MapAis` has those in the map. Each is an imported file, so `ImportsPart` holds it, and an edit puts another in its place. An edit is made
-  of what was read, so it is refused once the file is another one on disk (`ImportsPart.ReadToEdit`). Beside the AI is
+  of what was read, so it is refused once the file is another one on disk (`ImportsPart.ReadToEdit`). What an edit made is kept as it is
+  and not read again from the file: the page knows the functions of its conditions by their numbers. Beside the AI is
   its script, which follows every edit in the same step. A script that is not the one made of its AI is somebody's own: edits leave it
   until the user has it made anew (`AiScriptState`). While none can be made of the AI, only a script that was made since the map was
   opened is known to be the editor's.
