@@ -22,9 +22,17 @@ import { showPage } from "../controls/testing.ts";
 import { functionOf, parameterOf } from "../functions/testing.ts";
 import { ObjectLists } from "../lists/index.ts";
 import { ScriptEditor } from "../scripts/index.ts";
-import { type Answers, FakeCode, FakeTriggers, itemOf, triggerOf } from "../scripts/testing.ts";
+import {
+  type Answers,
+  aMoment,
+  FakeCode,
+  FakeTriggers,
+  itemOf,
+  triggerOf,
+} from "../scripts/testing.ts";
 import { triggers } from "./index.ts";
 
+export { aMoment, holdBack } from "../scripts/testing.ts";
 export { functionOf, parameterOf };
 
 export function blockOf(branch: number, title: string, functions: FunctionView[]): BlockView {
@@ -216,21 +224,6 @@ export async function showStart(answers: Answers = {}, tree: Partial<TriggerTree
 export async function pickFromMenu(name: string | RegExp): Promise<void> {
   await fireEvent.click(await screen.findByRole("menuitem", { name }));
 }
-
-/** Has the core get nothing, as while it is at a save, until the function that this gives is called. */
-export function holdBack({ core }: FakeTriggers): () => Promise<void> {
-  const send = core.send.bind(core);
-  const waiting: string[] = [];
-  core.send = (text) => void waiting.push(text);
-  return async () => {
-    core.send = send;
-    for (const text of waiting) send(text);
-    await aMoment();
-  };
-}
-
-/** A moment, for what is not to happen. */
-export const aMoment = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /** An ordinary press beside everything, or on something. A panel, which has no size here, counts one at 0, 0 as its own. */
 export async function press(on: Element = document.body): Promise<void> {

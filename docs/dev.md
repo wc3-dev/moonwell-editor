@@ -617,7 +617,7 @@ loaded when the first script shows on any page, as Monaco is most of the page's 
   page always has something to show, and that is what shows while no other script is open (`withRoot`).
 - **A page can start Monaco only once,** so the trigger page and the AI page have the same one (`SharedCode`). `CodeArea` is where a
   script shows. Each script says what it is of and where its text goes (`Script`), and the first one of another map closes the
-  documents of the one before.
+  documents of the one before. While the one to show is not there, none does (`awaited`), or what is typed would go to the one before.
 - **It runs on VS Code's own services** (monaco-languageclient's extended mode), so a language server can join later. JASS and the
   code themes go in as extensions (`scripts/monaco/setup.ts`).
 - **All the packages `@codingame/monaco-vscode-…` have one version**, the one that `monaco-languageclient` asks for, and

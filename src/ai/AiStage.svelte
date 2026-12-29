@@ -48,7 +48,9 @@ function onescape(event: KeyboardEvent): void {
     code={scripts.code}
     of="ai"
     script={scripts.script}
+    awaited={scripts.awaited}
     problem={scripts.problem}
+    takesFocus={false}
   />
 {:else if entries?.length === 0 && scripts.paths}
   <div class="flex flex-col items-start gap-2 rounded-ui bg-panel p-4">

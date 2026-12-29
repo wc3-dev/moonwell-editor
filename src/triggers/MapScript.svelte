@@ -43,6 +43,7 @@ const openHere = () => item && editor.openScript(item.id);
     code={scripts.code}
     of="triggers"
     script={item && scripts.forMonaco(item.id, scripts.mapScript)}
+    awaited={scripts.awaited(item?.id)}
     takesFocus={false}
     class="min-h-[320px] flex-1 border border-line focus-within:border-accent"
   />
