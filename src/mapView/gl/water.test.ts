@@ -1,15 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { mat4 } from "gl-matrix";
+import { describe, expect, it, vi } from "vitest";
 import type { WaterLook } from "../../bridge/index.ts";
 import { wholeOf } from "../terrain.ts";
-import { glslFunction } from "./testing.ts";
+import type { Land } from "./land.ts";
+import type { Target } from "./target.ts";
+import { glslFunction, listening, plainLight } from "./testing.ts";
 import {
   farFirst,
   surfaceOf,
   tilesOf,
+  WaterLayer,
   waterBlocks,
   waterFragment,
   waterFramePaths,
 } from "./water.ts";
+
+vi.mock("./program.ts", () => ({
+  ...{ fullScreen: "", shaders: () => [], program: () => ({}), plainTexture: () => ({}) },
+}));
 
 const look: WaterLook = {
   texture: "ReplaceableTextures\\Water\\Water",
@@ -111,4 +119,19 @@ describe("the water's shader", () => {
   it("shows HD's water in its own colour without light, and not in that of the table for how bright it is lit", () => {
     expect(waterFragment).toMatch(/unlit \? ownWater\(body\) : deepWater\(body\)/);
   });
+});
+
+it("has its waves drift by numbers that stay exact however long the page is open", () => {
+  const { gl, told } = listening();
+  const terrain = { columns: 2, rows: 2, left: 0, bottom: 0, tiles: Uint8Array.of(8) };
+  const land = { terrain, textures: {} } as unknown as Land;
+  const water = new WaterLayer(gl, land, look, true);
+  // Both have gone whole rounds in 2000 seconds.
+  for (const time of [10, 600 * 2000 + 10]) {
+    water.time = time;
+    water.draw(mat4.create(), plainLight, {} as Target);
+  }
+  const drifts = told.filter(([, uniform]) => uniform === "drift").map((each) => each.slice(2));
+  const drift = [expect.closeTo(0.035, 6), expect.closeTo(0.3, 6)];
+  expect(drifts).toEqual([drift, drift]);
 });

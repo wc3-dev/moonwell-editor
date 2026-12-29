@@ -154,6 +154,22 @@ describe("what a type keeps its things to", () => {
     ]);
   });
 
+  it("is a texture that stays lying as things turn, which come back to their places all the same", () => {
+    // A bridge of 5 by 2 squares with a facing of its own, and a building of 2 by 2 (as the core's PlacedThingsTests have them).
+    const bridge = { x: 32, y: 0, ...cells(10, 4, { turns: "never" }) };
+    const farm = { kind: "unit", x: 256, y: 0, ...cells(4, 4, { turns: "freely" }) } as const;
+    const kit = kitOfDoodads(bridge, farm);
+    const after = [
+      [96, -64],
+      [64, 128],
+    ];
+    expect(at(turn(kit, quarter))).toEqual(after);
+    expect(middleAfter(kit, { by: [0, 0], turn: quarter })).toEqual([96, 32]);
+    const before = at(kit.coming.things);
+    expect(at(turnedBy(kit, quarter, -quarter))).toEqual(before);
+    expect(at(turnedBy(kit, quarter, quarter, quarter, quarter))).toEqual(before);
+  });
+
   it("is a way to face, by quarters or not at all", () => {
     const facings = (turns: TypeLimits["turns"]) =>
       [40, 50].map((by) => {

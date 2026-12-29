@@ -2,38 +2,19 @@ import { mat3, mat4 } from "gl-matrix";
 import { expect, it, vi } from "vitest";
 import type { MapLayer } from "../model/model.ts";
 import { CastPass } from "./castPass.ts";
-import type { Lighting } from "./lighting.ts";
 import { type Drawn, type ModelFrame, ModelPass } from "./modelPass.ts";
 import type { Standing } from "./posed.ts";
+import { listening, plainLight } from "./testing.ts";
 
 vi.mock("./program.ts", () => ({ fullScreen: "", shaders: () => [], program: () => ({}) }));
 
-/** A context that keeps what it is told, with a uniform's name in the place of where it is. */
-function listening() {
-  const told: [string, ...unknown[]][] = [];
-  const gl = new Proxy({} as Record<string, unknown>, {
-    get: (_, name: string) => {
-      if (name === "getUniformLocation") return (_program: unknown, uniform: string) => uniform;
-      if (name.startsWith("create")) return () => ({});
-      if (/^[A-Z0-9_]+$/.test(name)) return name;
-      return (...values: unknown[]) => void told.push([name, ...values]);
-    },
-  });
-  return { gl: gl as unknown as WebGL2RenderingContext, told };
-}
-
-const light = {
-  ...{ toward: [0, 0, 1], color: [1, 1, 1], ambient: [0, 0, 0], sky: null, eye: [0, 0, 0] },
-  ...{ shadow: { texture: {}, matrix: mat4.create(), on: false }, fog: null, overlay: null },
-  ...{ dark: null, unlit: true, wireframe: false, skyTurn: mat3.create() },
-} as unknown as Lighting;
 const frame = (change: Partial<ModelFrame> = {}): ModelFrame => ({
   viewProjection: mat4.create(),
   camera: mat3.create(),
   time: 0,
   terrain: { columns: 5, rows: 5, left: 0, bottom: 0 },
   relief: {},
-  light,
+  light: plainLight,
   picking: false,
   faces: () => {},
   ...change,
