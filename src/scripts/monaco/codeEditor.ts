@@ -55,6 +55,7 @@ export class CodeEditor {
   readonly #closing = new Map<string, Promise<void>>();
   #map = 0;
   #shown: Document | null = null;
+  #takesFocus = true;
   // The script asked for last: opening another takes a moment.
   #wanted = "";
   // The folder that the documents are in. VS Code keeps the undo of a document that is closed for the next one at its path that has
@@ -75,6 +76,8 @@ export class CodeEditor {
       acceptSuggestionOnEnter: "off",
       // The app opens no other window.
       links: false,
+      // At the end of the text the wheel goes on with what is around it, which the trigger page scrolls.
+      scrollbar: { alwaysConsumeMouseWheel: false },
       // The markers that JASS folds by are its functions and blocks: each would stand in the minimap as a heading.
       minimap: { showRegionSectionHeaders: false },
     });
@@ -97,8 +100,10 @@ export class CodeEditor {
   /**
    * Puts it in an element. Returns the function that takes it out.
    * @param of What the scripts are of that the element is for. One of another page is not seen there while its own opens.
+   * @param takesFocus Whether a script gets the caret as it shows.
    */
-  attach(element: HTMLElement, of: ScriptOf): () => void {
+  attach(element: HTMLElement, of: ScriptOf, takesFocus = true): () => void {
+    this.#takesFocus = takesFocus;
     if (this.#shown && this.#shown.of !== of) {
       this.#leave();
       this.#editor.setModel(null);
@@ -106,7 +111,7 @@ export class CodeEditor {
     element.append(this.#element);
     // It was measured while it was in no element. With that size the browser would scroll to the caret as it gets the focus.
     this.#editor.layout();
-    if (this.#shown) this.#editor.focus();
+    if (this.#shown) this.#focus();
     return () => {
       this.#sendTyped();
       this.#element.remove();
@@ -117,7 +122,11 @@ export class CodeEditor {
     return setMonacoTheme(theme);
   }
 
-  /** Shows a script, with the caret in it, or puts its new text in while it shows. The first of another map closes all others. */
+  #focus(): void {
+    if (this.#takesFocus) this.#editor.focus();
+  }
+
+  /** Shows a script, or puts its new text in while it shows. The first of another map closes all others. */
   async show(wanted: Script): Promise<void> {
     const { of, id, map, text, language, readOnly } = wanted;
     const key = keyOf(of, id);
@@ -144,7 +153,7 @@ export class CodeEditor {
     this.#shown = script;
     this.#editor.setModel(script.model);
     if (script.view) this.#editor.restoreViewState(script.view);
-    this.#editor.focus();
+    this.#focus();
   }
 
   #leave(): void {

@@ -5,8 +5,7 @@ import { useFolder } from "../testing.ts";
 import { type CodeTheme, codeThemeWith } from "./codeThemes.ts";
 import { currentCodeTheme, putOnCode } from "./current.ts";
 
-const color = (token: string) =>
-  document.documentElement.style.getPropertyValue(`--code-${token}`).toLowerCase();
+const background = () => document.documentElement.style.getPropertyValue("--code-bg").toLowerCase();
 
 beforeEach(() => {
   document.documentElement.removeAttribute("style");
@@ -45,18 +44,17 @@ describe("the theme scripts are drawn in", () => {
 describe("a code theme on the page", () => {
   const theme = (id: string) => codeThemeWith(id) as CodeTheme;
 
-  it("is a variable for each kind of word, and nothing else", async () => {
+  it("is its background, and nothing else", async () => {
     putOnCode(theme("dracula"));
-    await vi.waitFor(() => expect(color("keyword")).toBe("#ff79c6"));
-    const names = [...document.documentElement.style];
-    expect(names.every((name) => name.startsWith("--code-"))).toBe(true);
+    await vi.waitFor(() => expect(background()).toBe("#282a36"));
+    expect([...document.documentElement.style]).toEqual(["--code-bg"]);
   });
 
   it("is not put on once another was chosen, however long it took to load", async () => {
     putOnCode(theme("monokai"))();
     putOnCode(theme("dracula"));
-    await vi.waitFor(() => expect(color("bg")).toBe("#282a36"));
+    await vi.waitFor(() => expect(background()).toBe("#282a36"));
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(color("bg")).toBe("#282a36");
+    expect(background()).toBe("#282a36");
   });
 });

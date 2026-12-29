@@ -1,17 +1,18 @@
 <script lang="ts">
 /** What the stage shows of a script, a comment or a variable. A trigger that is made of functions has `OpenTrigger`. */
 import type { CardView, CatalogView, TreeItem } from "../bridge/index.ts";
+import { t } from "../controls/index.ts";
+import { CodeArea } from "../scripts/index.ts";
 import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import ItemHeader from "./ItemHeader.svelte";
-import ScriptBox from "./ScriptBox.svelte";
 import VariableValues from "./VariableValues.svelte";
 
 type Props = { editor: TriggerEditor; catalog: CatalogView; item: TreeItem; card: CardView };
 
 let { editor, catalog, item, card }: Props = $props();
 
-const { readOnly, variable } = $derived(editor);
+const { readOnly, scripts, variable } = $derived(editor);
 const { id, kind, trigger } = $derived(card);
 </script>
 
@@ -34,12 +35,13 @@ const { id, kind, trigger } = $derived(card);
       />
     {/if}
     {#if kind !== "comment"}
-      <ScriptBox
-        value={editor.codeOf(trigger)}
-        language={editor.tree?.language ?? "jass"}
-        {readOnly}
-        class="min-h-[320px] flex-1 text-[12.5px]"
-        onsend={(code) => editor.scripts.send(id, code)}
+      <CodeArea
+        label={t("triggers.code")}
+        code={scripts.code}
+        of="triggers"
+        script={scripts.forMonaco(id, editor.codeOf(trigger))}
+        takesFocus={false}
+        class="min-h-[320px] flex-1 border border-line focus-within:border-accent"
       />
     {/if}
   {/if}

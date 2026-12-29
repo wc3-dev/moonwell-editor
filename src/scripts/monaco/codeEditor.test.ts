@@ -197,6 +197,25 @@ describe("the editor", () => {
     expect(monaco.done).toEqual(["layout", "focus"]);
   });
 
+  it("leaves the focus where it is on a page that keeps it, until the next one takes it", async () => {
+    code.attach(document.createElement("div"), "triggers", false);
+    monaco.done.length = 0;
+    await code.show(script(2, "// A"));
+    await code.show(script(3, "// B"));
+    expect(monaco.done).toEqual([]);
+    code.attach(document.createElement("div"), "triggers", false);
+    expect(monaco.done).toEqual(["layout"]);
+    code.attach(document.createElement("div"), "triggers");
+    expect(monaco.done).toEqual(["layout", "layout", "focus"]);
+  });
+
+  it("leaves the window's keys to the window, though it has a use for some", () => {
+    const element = document.createElement("div");
+    code.attach(element, "triggers");
+    // Without names, as the window then keeps all that it keeps from any text box.
+    expect(element.querySelector<HTMLElement>("[data-leaves-keys]")?.dataset.leavesKeys).toBe("");
+  });
+
   it("shows nothing of another page's, whose scripts stay as they were left", async () => {
     await code.show(script(2, "// A"));
     const first = last();

@@ -4,6 +4,7 @@ import { Select, t } from "../controls/index.ts";
 import {
   codeColors,
   codeThemes,
+  codeTokens,
   currentCodeTheme,
   loadCodeThemes,
   settings,
@@ -12,8 +13,6 @@ import {
 
 const theme = $derived(currentCodeTheme());
 const options = codeThemes.map(({ id, name }) => ({ value: id, label: name }));
-// The colours a theme is known by in the list.
-const swatch = ["bg", "fg", "keyword", "function", "string", "number", "comment"] as const;
 
 let colors = $state.raw<Map<string, ReturnType<typeof codeColors>>>(new Map());
 void loadCodeThemes().then((all) => {
@@ -23,7 +22,7 @@ void loadCodeThemes().then((all) => {
 
 {#snippet leading(id: string)}
   <span class="mr-1 flex shrink-0 overflow-hidden rounded-ui border border-line">
-    {#each swatch as token (token)}
+    {#each codeTokens as token (token)}
       <span class="h-4 w-2.5" style:background={colors.get(id || theme.id)?.[token]}></span>
     {/each}
   </span>

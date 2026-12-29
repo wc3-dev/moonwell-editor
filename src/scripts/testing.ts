@@ -8,7 +8,16 @@ import {
   type TriggerView,
 } from "../bridge/index.ts";
 import { answered, FakeCore, idOf, mapAt, refused } from "../bridge/testing.ts";
-import type { MapBeside, OpenMap, Place, Shell, View } from "../controls/index.ts";
+import {
+  type MapBeside,
+  type OpenMap,
+  type Place,
+  type Shell,
+  typedText,
+  type View,
+} from "../controls/index.ts";
+import type { CodeEditor, Script } from "./monaco/codeEditor.ts";
+import { SharedCode } from "./sharedCode.ts";
 
 type Answer = ReturnType<typeof answered>;
 export type Answers = Record<string, (args: never) => Answer>;
@@ -38,6 +47,54 @@ export function triggerOf(id: number, more: Partial<TriggerView> = {}): TriggerV
     code: null,
     ...more,
   };
+}
+
+/** In Monaco's place, which jsdom cannot show: a text box named Script, with the script that shows. */
+export class FakeCode extends SharedCode {
+  /** What it was asked to show, in order. */
+  readonly shown: Script[] = [];
+  /** For each time that it was put in the page, whether a script gets the caret there. */
+  readonly attached: boolean[] = [];
+  readonly #box = document.createElement("textarea");
+  #script: Script | null = null;
+  readonly #typed = typedText(
+    () => this.#box.value,
+    (text) => this.#script?.send(text),
+  );
+  readonly #editor = {
+    attach: (element: HTMLElement, _of: string, takesFocus: boolean) => {
+      this.attached.push(takesFocus);
+      element.append(this.#box);
+      return () => {
+        this.#typed.send();
+        this.#box.remove();
+      };
+    },
+    show: async (script: Script) => {
+      this.shown.push(script);
+      if (script.id !== this.#script?.id || script.map !== this.#script.map) this.#typed.send();
+      this.#script = script;
+      this.#box.readOnly = script.readOnly;
+      if (!this.#typed.holds()) this.#box.value = script.text;
+    },
+    wear: async () => {},
+    close: async () => {},
+  } as unknown as CodeEditor;
+
+  constructor() {
+    super();
+    this.#box.ariaLabel = "Script";
+    this.#box.addEventListener("input", this.#typed.changed);
+    this.#box.addEventListener("blur", this.#typed.send);
+  }
+
+  override start(): Promise<CodeEditor> {
+    return Promise.resolve(this.#editor);
+  }
+
+  override ifStarted(act: (code: CodeEditor) => unknown): void {
+    act(this.#editor);
+  }
 }
 
 // After any other message that works, the triggers are another version.

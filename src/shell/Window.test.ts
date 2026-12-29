@@ -82,15 +82,15 @@ describe("the window", () => {
     expect(asked("window.colors")).toHaveLength(2);
   });
 
-  it("has the colours of the theme scripts are drawn in, and follows the settings", async () => {
+  it("has the background of the theme scripts are drawn in, and follows the settings", async () => {
     await showWindow(inWindow, {
       settings: '{"editor.alphaNotice": false, "appearance.codeTheme": "dracula"}',
     });
-    const keyword = () => variable("--code-keyword").toLowerCase();
-    await waitFor(() => expect(keyword()).toBe("#ff79c6"));
+    const background = () => variable("--code-bg").toLowerCase();
+    await waitFor(() => expect(background()).toBe("#282a36"));
     settings.codeTheme = "nord";
     flushSync();
-    await waitFor(() => expect(keyword()).toBe("#81a1c1"));
+    await waitFor(() => expect(background()).toBe("#2e3440"));
   });
 });
 

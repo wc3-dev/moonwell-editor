@@ -194,7 +194,7 @@ they mean is written here only. [settings.md](settings.md) and [themes.md](theme
 - **A theme needs four colours.** `themes/fill.ts` works out the others. `themes/page.ts` puts them on the page as the CSS
   variables that the classes' colours are made of.
 - **A code theme is VS Code's own file**, from the package `tm-themes` (`settings/codeThemes/`). Monaco reads it as it is. The
-  script boxes of the trigger page have one colour per kind of word from it, in the CSS variables `--code-…`.
+  page has only its background, in the CSS variable `--code-bg`, for a script that Monaco has yet to show.
 - **What the editor remembers by itself** is in `state.json` (`remember`), and never in the user's files. Another window of the
   editor changes that file too, and this page does not hear of it. So of a value with much in it, such as the favourites, only what
   changed is sent (`rememberInList`, or `remember` with the keys to it): the rest would be as it was when this page started.
@@ -542,7 +542,9 @@ written and its names looked up, and what a parameter can be set to, so the page
   The core says which triggers it would leave without a value (`emptiedByDelete`, `emptiedBySetVariable`).
 - **A function that is dragged** goes to the innermost place that takes its kind (`drag.svelte.ts`). The room between two functions
   is theirs, half of it each, so none is let go between them.
-- **A script here is in CodeMirror** (`ScriptBox.svelte`), and in Monaco only in the script editor. JASS has a parser of the page's own there (`jass.ts`). Its own undo starts anew when another text comes from the map.
+- **A script here is in the script editor's Monaco** (`CodeArea`; mdlsvensson, 2026-12-29), and is the same document there: its undo, its
+  caret and its place go along. Here it takes no focus as it shows (`takesFocus`), as the user may be going through the tree. The map's
+  own script is what the page opens on, so Monaco starts with the page.
 
 ## The files' page
 
@@ -598,11 +600,11 @@ condition that shows in `Condition`.
 ## The script editor
 
 The scripts that the user opened from the trigger page, in one Monaco editor with a document for each. It is loaded when the
-first one opens, as Monaco is most of the page's size.
+first script shows on any page, as Monaco is most of the page's size.
 
-- **A page can start Monaco only once,** so the AI page has the same one (`SharedCode`). `CodeArea` is a stage with a script in it. Each
-  script says what it is of and where its text goes (`Script`), and the first one of another map closes the documents of the one
-  before.
+- **A page can start Monaco only once,** so the trigger page and the AI page have the same one (`SharedCode`). `CodeArea` is where a
+  script shows. Each script says what it is of and where its text goes (`Script`), and the first one of another map closes the
+  documents of the one before.
 - **It runs on VS Code's own services** (monaco-languageclient's extended mode), so a language server can join later. JASS and the
   code themes go in as extensions (`scripts/monaco/setup.ts`).
 - **All the packages `@codingame/monaco-vscode-…` have one version**, the one that `monaco-languageclient` asks for, and
