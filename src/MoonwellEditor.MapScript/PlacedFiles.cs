@@ -105,10 +105,10 @@ internal sealed class PlacedFiles
     public IReadOnlyList<Sound> Sounds => _sounds.Value?.Sounds ?? [];
 
     /// <summary>
-    /// What the script says of how long its sounds play. That goes on counting for a file that did not change: World Editor's versions
-    /// have measured some otherwise, and a file can be missing now.
+    /// What the script tells of its things that the files do not. How long a sound plays goes on counting for a file that did not change:
+    /// World Editor's versions have measured some otherwise, and a file can be missing now.
     /// </summary>
-    public SoundLengths SoundLengths { get; init; } = SoundLengths.None;
+    public FromScript FromScript { get; init; } = FromScript.None;
 
     /// <summary>
     /// The user's own code as the script has it, text by text: scripts and triggers that are text, and what custom script actions have

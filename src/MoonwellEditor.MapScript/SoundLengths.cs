@@ -9,6 +9,9 @@ namespace MoonwellEditor.MapScript;
 /// <summary>How long the sounds of a script play, as it says, by their files.</summary>
 internal sealed partial class SoundLengths
 {
+    /// <summary>What stands for a length that a script leaves out, as World Editor before 1.31 did for a file that it could not read.</summary>
+    public const int NotSaid = -1;
+
     // By the variable and the file, and by the file alone: a sound can have got another name.
     private readonly Dictionary<(string Name, string Path), int> _bySound = [];
     private readonly Dictionary<string, int> _byPath = new(StringComparer.Ordinal);
@@ -32,6 +35,7 @@ internal sealed partial class SoundLengths
             if (Made().Match(line) is { Success: true } sound)
             {
                 made = (sound.Groups["name"].Value, sound.Groups["path"].Value);
+                lengths._bySound[made] = NotSaid;
             }
             else if (Length().Match(line) is { Success: true } length
                 && length.Groups["name"].Value == made.Item1
@@ -45,7 +49,10 @@ internal sealed partial class SoundLengths
         return lengths;
     }
 
-    /// <summary>What the script says of a sound; null when it does not, or the file is another one now.</summary>
+    /// <summary>
+    /// What the script says of a sound; <see cref="NotSaid"/> when it only makes it. Null when it does not make it, or the file is another
+    /// one now.
+    /// </summary>
     public int? Of(Sound sound)
     {
         var written = JassLiteral.String(sound.FilePath)[1..^1];
@@ -56,7 +63,7 @@ internal sealed partial class SoundLengths
     }
 
     [GeneratedRegex(@"^\s*(?:set )?(?<name>gg_snd_\w+)\s*=\s*CreateSound\(\s*""(?<path>(?:[^""\\]|\\.)*)""")]
-    private static partial Regex Made();
+    internal static partial Regex Made();
 
     [GeneratedRegex(@"^\s*(?:call )?SetSoundDuration\(\s*(?<name>gg_snd_\w+),\s*(?<length>\d+)\s*\)")]
     private static partial Regex Length();

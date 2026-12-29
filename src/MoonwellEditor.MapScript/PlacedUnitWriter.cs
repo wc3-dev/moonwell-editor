@@ -122,7 +122,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
         }
     }
 
-    // World Editor leaves a life or mana of 0 to the type, as it does one of -1.
+    // World Editor leaves a life or mana of 0 to the type, as it does one of -1. Older ones set the mana.
     private void SetLifeAndMana(UnitData unit, string name)
     {
         if (unit.HP > 0)
@@ -131,7 +131,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             writer.WriteCall("SetUnitState", name, "UNIT_STATE_LIFE", JassExpression.Multiply(JassLiteral.Real(unit.HP * 0.01f, 2), "life"));
         }
 
-        if (unit.MP > 0)
+        if (unit.MP > 0 || (unit.MP == 0 && files.FromScript.Units.SetsNoMana))
         {
             writer.WriteCall("SetUnitState", name, "UNIT_STATE_MANA", JassLiteral.Int(unit.MP));
         }
@@ -186,7 +186,7 @@ internal sealed class PlacedUnitWriter(IndentedTextWriter writer, PlacedFiles fi
             }
         }
 
-        if (Order(id, ability.IsAutocastActive) is { } order)
+        if (Order(id, ability.IsAutocastActive) is { } order && (order.Length > 0 || files.FromScript.Units.GivesNoOrder))
         {
             writer.WriteCall("IssueImmediateOrder", name, JassLiteral.String(order));
         }

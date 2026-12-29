@@ -32,7 +32,7 @@ internal sealed partial class ScriptSave
 
     private readonly ScriptJob _job;
     private readonly Script _old;
-    private readonly SoundLengths _lengths;
+    private readonly FromScript _told;
     private readonly PlacedFiles _was;
     private readonly PlacedFiles _now;
 
@@ -52,13 +52,13 @@ internal sealed partial class ScriptSave
     private readonly List<Change> _changes = [];
     private readonly List<Note> _notes = [];
 
-    private ScriptSave(ScriptJob job, Script old, SoundLengths lengths, SoundLengths lengthsNow)
+    private ScriptSave(ScriptJob job, Script old, FromScript told, FromScript toldNow)
     {
         _job = job;
         _old = old;
-        _lengths = lengths;
-        _was = new PlacedFiles(job.Before) { SoundLengths = lengths };
-        _now = new PlacedFiles(job.After) { SoundLengths = lengthsNow };
+        _told = told;
+        _was = new PlacedFiles(job.Before) { FromScript = told };
+        _now = new PlacedFiles(job.After) { FromScript = toldNow };
 
         // A thing that the triggers do not name any longer loses its variable. One that those in the script name gets it once it is on
         // the map, as after an undo, whether or not the script has declared it since.
@@ -89,7 +89,7 @@ internal sealed partial class ScriptSave
         {
             var before = new PlacedFiles(job.Before);
             var old = new Script(job.Script, new PlacedFiles(job.After).Lua, before.UserCode, before.OlderCode);
-            save = new ScriptSave(job, old, SoundLengths.In(old, []), SoundLengths.In(old, job.Changed));
+            save = new ScriptSave(job, old, FromScript.In(old, before, []), FromScript.In(old, before, job.Changed));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
@@ -195,7 +195,7 @@ internal sealed partial class ScriptSave
 
     // The files that the script has a part from: older ones for one that is behind.
     private PlacedFiles Made(PlacedPart part) =>
-        _job.Behind?.GetValueOrDefault(part.Title) is { } late ? new PlacedFiles(late) { SoundLengths = _lengths } : _was;
+        _job.Behind?.GetValueOrDefault(part.Title) is { } late ? new PlacedFiles(late) { FromScript = _told } : _was;
 
     // Those of some things of a part that came onto the map since the script was made.
     private IEnumerable<string> NewOf(PlacedPart part, IReadOnlyList<string> names)
