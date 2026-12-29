@@ -77,6 +77,8 @@ class Objects {
         return answered([]);
       case "gameData.choices":
         return answered({});
+      case "settings.write":
+        return answered();
     }
     if (this.refuses) {
       const answer = this.refuses;

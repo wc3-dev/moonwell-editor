@@ -35,8 +35,9 @@ beforeEach(() => {
 
 function open() {
   const model = (args: unknown) => `${(args as { typeId: string }).typeId}.mdl`;
-  const core = new FakeCore(({ args }) => {
+  const core = new FakeCore(({ command, args }) => {
     asked();
+    if (command === "settings.write") return answered();
     return answered({ samples: [footman({ model: model(args) })] });
   });
   connect(core);

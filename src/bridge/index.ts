@@ -41,6 +41,7 @@ export type {
   DropSet,
   FieldType,
   FieldView,
+  FileText,
   FileUse,
   FileUser,
   Footing,

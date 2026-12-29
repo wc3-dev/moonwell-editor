@@ -125,6 +125,7 @@ describe("a file that changes on disk", () => {
     expect(core.asked.at(-1)?.args).toEqual({
       file: "settings.json",
       text: '{\n  // from Rider\n  "appearance.uiScale": 80,\n  "editor.confirm": false\n}',
+      from: { text: '{\n  // from Rider\n  "appearance.uiScale": 80\n}' },
     });
   });
 });

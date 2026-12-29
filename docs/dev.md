@@ -188,7 +188,9 @@ they mean is written here only. [settings.md](settings.md) and [themes.md](theme
 **They are public:** a key is added, never renamed or removed.
 
 - **People edit them too.** A change made on the page is edited into the file's latest text (`EditedFile`), so comments and
-  order stay. A file with a mistake is never written to, and what was read last counts until it is mended.
+  order stay. A file with a mistake is never written to, and what was read last counts until it is mended. The page hears of
+  another program's save only a moment later, so it sends the text that it made the change in as well (`changeFile`). When the
+  file has another one by then, the core writes nothing and answers with that, and the change is made in it.
 - **A setting is a property of `settings`.** To add one, give it its key, its default and a check in `settings.svelte.ts`, and
   add it to `schemas/settings.schema.json` and to settings.md. Only what differs from the default is in the file.
 - **A theme needs four colours.** `themes/fill.ts` works out the others. `themes/page.ts` puts them on the page as the CSS
@@ -199,7 +201,7 @@ they mean is written here only. [settings.md](settings.md) and [themes.md](theme
   editor changes that file too, and this page does not hear of it. So of a value with much in it, such as the favourites, only what
   changed is sent (`rememberInList`, or `remember` with the keys to it): the rest would be as it was when this page started.
 - **A file that another program holds** is told as unreadable, and again once it can be read. What was changed meanwhile goes to
-  the file then.
+  the file then, and so does a change that could not be written.
 - **A control has no value while the file's cannot be used** (`standsIn`), though the default shows: to pick the default is a change
   then, which takes the other out of the file.
 
