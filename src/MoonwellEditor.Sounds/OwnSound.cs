@@ -87,18 +87,24 @@ internal sealed record OwnSound(int Number, Sound Data)
         new(number, New(name, path.Replace('\\', '/'), Imported | (music ? SoundFlags.Music : 0)));
 
     /// <summary>
-    /// The same sound with another path for its file. The script plays a piece of the game's music by its name, which is not that of a
-    /// file at another path: it is music of the map's own from then on.
+    /// The same sound with another path for its file, which is one of the map's: the game's have theirs. The script plays a piece of the
+    /// game's music by its name, which is not that of a file at another path: it is music of the map's own from then on.
     /// </summary>
     /// <param name="path">The path.</param>
     /// <param name="game">The game's sounds.</param>
     public OwnSound At(string path, GameSounds game) => With(data =>
     {
         data.FilePath = path;
+        var there = game.Find(path);
         if (Music && !string.IsNullOrEmpty(data.SoundName)
-            && !data.SoundName.Equals(game.Find(path)?.Label, StringComparison.OrdinalIgnoreCase))
+            && !data.SoundName.Equals(there?.Label, StringComparison.OrdinalIgnoreCase))
         {
             data.SoundName = "";
+            data.Flags |= Imported;
+        }
+
+        if (there == null)
+        {
             data.Flags |= Imported;
         }
     });

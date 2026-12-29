@@ -294,6 +294,44 @@ public sealed class FileUsersTests
     }
 
     [Fact]
+    public async Task A_sound_of_the_games_whose_file_is_moved_plays_one_of_the_maps()
+    {
+        const string Own = @"Sound\Horn.flac";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Own, Wave(1000)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "Sound/Horn.flac" }, music = false });
+        Assert.Equal("", await map.Save());
+
+        // One of the game's has the name of its row and is not marked as imported, also when the map has a file in its place.
+        var sounds = Read();
+        sounds.Sounds[0].SoundName = "HornRow";
+        sounds.Sounds[0].Flags = 0;
+        using var changed = new MemoryStream();
+        using (var writer = new BinaryWriter(changed))
+        {
+            writer.Write(sounds);
+        }
+
+        map.OnDisk.Write([(MapSounds.FileName, changed.ToArray())]);
+        await map.Reopen();
+        Assert.False((await map.Page.Ask("sounds.list")).GetProperty("sounds")[0].GetProperty("imported").GetBoolean());
+
+        Assert.Empty(await Move(map, (Own, @"war3mapImported\horn.flac")));
+
+        var sound = (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0];
+        Assert.Equal(
+            ("war3mapImported/horn.flac", true), (sound.GetProperty("path").GetString(), sound.GetProperty("imported").GetBoolean()));
+        await map.Save();
+        Assert.Equal("HornRow", Read().Sounds[0].SoundName);
+
+        MapSounds Read()
+        {
+            using var reader = new BinaryReader(new MemoryStream(map.OnDisk.Read(MapSounds.FileName)!));
+            return reader.ReadMapSounds();
+        }
+    }
+
+    [Fact]
     public async Task Music_in_the_place_of_the_games_own_follows_its_file_into_the_script()
     {
         const string Own = @"Sound\Music\mp3Music\Human1.ogg";
