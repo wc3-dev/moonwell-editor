@@ -9,7 +9,7 @@ import {
   type ParameterChoices,
   part,
 } from "../bridge/index.ts";
-import { sendTyped } from "../controls/index.ts";
+import { sendTyped, Underway } from "../controls/index.ts";
 import { openIn, parametersOf } from "../functions/index.ts";
 import type { OpenInTrigger, TriggerEditor } from "./editor.svelte.ts";
 import { functionWith, placeBeside, spotOf } from "./functions.ts";
@@ -41,6 +41,8 @@ export const isOf = (function_: { kind: FunctionKind }, kind: ListKind | null): 
 /** What the user does with the events, conditions and actions of a trigger, and with their parameters. */
 export class FunctionActions {
   readonly #editor: TriggerEditor;
+  /** The functions being switched on or off, by the trigger's id and their own. */
+  readonly #switches = new Map<string, Underway<boolean>>();
 
   constructor(editor: TriggerEditor) {
     this.#editor = editor;
@@ -249,8 +251,19 @@ export class FunctionActions {
     return this.#editor.edit(messages.pasteFunction({ trigger, place }));
   }
 
-  enable(trigger: number, path: string, enabled: boolean): Promise<boolean> {
-    return this.#editor.edit(messages.enableFunction({ trigger, path, enabled }));
+  /** Whether a function is on, by what it was set to last. */
+  isOn(trigger: number, { id, enabled }: FunctionView): boolean {
+    return this.#switches.get(`${trigger} ${id}`)?.last(enabled) ?? enabled;
+  }
+
+  async enable(trigger: number, { id, path }: FunctionView, enabled: boolean): Promise<void> {
+    const key = `${trigger} ${id}`;
+    const switches = this.#switches.get(key) ?? new Underway<boolean>();
+    this.#switches.set(key, switches);
+    await switches.send(enabled, (enabled) =>
+      this.#editor.edit(messages.enableFunction({ trigger, path, enabled })),
+    );
+    if (!switches.any) this.#switches.delete(key);
   }
 
   delete(trigger: number, path: string): Promise<boolean> {
