@@ -145,6 +145,8 @@ export class ObjectEditor implements FieldsHost {
   #show(kind: Kind, id: string): void {
     // What is typed is for the object that shows still.
     sendTyped();
+    // Why there was none by this id can be from before one was made with it.
+    if (this.#objects.problem({ kind, id })) this.#objects.forget({ kind, id });
     this.kind = kind;
     this.#picked = { map: this.#shell.map?.id ?? 0, ids: { ...this.#ids, [kind]: id } };
   }
@@ -160,6 +162,7 @@ export class ObjectEditor implements FieldsHost {
         // Another page may show by now, and the list be gone.
         scrolled = this.panel.list?.scrollTop ?? this.panel.scrolledOf({ kind, id }) ?? scrolled;
       },
+      there: () => !this.lists.of(kind) || this.lists.find(kind, id) !== undefined,
       show: async () => {
         this.#show(kind, id);
         await this.#objects.caughtUp({ kind, id });
