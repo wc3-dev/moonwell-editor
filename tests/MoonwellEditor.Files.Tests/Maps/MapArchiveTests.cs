@@ -791,7 +791,7 @@ public sealed class MapArchiveTests : IDisposable
 
         var refused = Assert.Throws<IOException>(() => MapCopy.Write(MapArchive.Open(path), [], new MapPlace(folder, Folder: true)));
 
-        Assert.Contains(" 1 ", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(": 1.", refused.Message, StringComparison.Ordinal);
         Assert.False(Directory.Exists(folder));
     }
 
