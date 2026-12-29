@@ -33,6 +33,7 @@ public sealed class ShorthandTests
     [InlineData("wait 1,2s", "wait", "1,2s")]
     [InlineData("wait 1.5,2.5sec", "wait", "1.5,2.5sec")]
     [InlineData("add +1.5 -2 7% 5. x2", "add", "+1.5", "-2", "7%", "5", "x2")]
+    [InlineData("wait .5 -.25 x.5 .5s", "wait", ".5", "-.25", "x", "5", "5s")]
     public void A_number_with_letters_behind_it_is_one_word(string line, params string[] words)
     {
         Assert.Equal(words, Words.Typed(line).Select(word => word.Text));
@@ -58,6 +59,8 @@ public sealed class ShorthandTests
     [InlineData("-1,25", "-1.25")]
     [InlineData("1000,500", "1000.500")]
     [InlineData("50%", "50")]
+    [InlineData(".5", ".5")]
+    [InlineData(".5,-.25", null)]
     [InlineData("1, 5", null)]
     [InlineData("(1,5)", null)]
     [InlineData("1.5,2.5", null)]
@@ -141,6 +144,25 @@ public sealed class ShorthandTests
     [InlineData(
         "create 5 footman 1,200",
         "Create <5> <Footman> for {Player 1 (Red)} at <Point(1.00, 200.00)> facing {Default building facing (270)} degrees")]
+    [InlineData("wait .5", "Wait <0.50> seconds")]
+    [InlineData("move boss to .5,-.25", "Move <Boss> instantly to <Point(0.50, -0.25)>")]
+    [InlineData("move triggering 100.25, -200.75", "Move <Triggering unit> instantly to <Point(100.25, -200.75)>")]
+    [InlineData("comment this is broken", "-------- <this is broken> --------")]
+    [InlineData("comment To do: balance", "-------- <To do: balance> --------")]
+    [InlineData("comment to do", "-------- <to do> --------")]
+    [InlineData("comment - hello -", "-------- <- hello -> --------")]
+    [InlineData("custom script for i = 1, 10 do", "Custom script:   <for i = 1, 10 do>")]
+    [InlineData("custom script do", "Custom script:   <do>")]
+    [InlineData("custom script script.Parent = nil", "Custom script:   <script.Parent = nil>")]
+    [InlineData("custom script call BJDebugMsg(\"hi\")", "Custom script:   <call BJDebugMsg(\"hi\")>")]
+    [InlineData("custom script: local s = \"a\" .. \"b\"", "Custom script:   <local s = \"a\" .. \"b\">")]
+    [InlineData("display hello to all players", "Display to <All players> the text: <hello>")]
+    [InlineData("display hello world, player 1", "Display to <Player Group - Player 1 (Red)> the text: <hello world>")]
+    [InlineData("display to all players this is it", "Display to <All players> the text: <this is it>")]
+    [InlineData("display to all players the text: hello to you", "Display to <All players> the text: <hello to you>")]
+    [InlineData("display hello there to player 1 for 5 seconds", "Display to <Player Group - Player 1 (Red)> for <5.00> seconds the text: <hello there>")]
+    [InlineData("set txt to hello world", "Set <Txt> = <hello world>")]
+    [InlineData("set txt to", "Set <Txt> = {Value}")]
     public void An_action_is_read_from_a_few_words(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
 
@@ -166,12 +188,19 @@ public sealed class ShorthandTests
     [InlineData("killing unit is not a hero", "<(Killing unit) is A Hero> <Equal to> <False>")]
     [InlineData("boss is a hero", "<Boss is A Hero> {Equal to} {True}")]
     [InlineData("wave greater than 1,000", "<Wave> <Greater than> <1000>")]
+    [InlineData("txt equal to hello", "<Txt> <Equal to> <hello>")]
     public void A_condition_needs_no_word_for_the_comparison(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Condition, line)[0]));
 
     [InstallTheory]
     [InlineData("every 5", "Every <5.00> seconds of game time")]
     [InlineData("every 0,5 seconds", "Every <0.50> seconds of game time")]
+    [InlineData("every .03", "Every <0.03> seconds of game time")]
+    [InlineData("chat -go player 2", "<Player 2 (Blue)> types a chat message containing <-go> as {An exact match}")]
+    [InlineData("player 2 types a fish", "<Player 2 (Blue)> types a chat message containing <a fish> as {An exact match}")]
+    [InlineData(
+        "player 1 types a chat message containing -save as an exact match",
+        "<Player 1 (Red)> types a chat message containing <-save> as <An exact match>")]
     [InlineData("unit enters arena", "A unit enters <Arena <gen>>")]
     [InlineData("dies", "A unit <Dies>")]
     [InlineData("init", "Map initialization")]
@@ -219,6 +248,8 @@ public sealed class ShorthandTests
         Assert.Equal(["1,2s"], Read(FunctionKind.Action, "wait 1,2s")[0].Unused);
         Assert.Equal(["50,50"], Read(FunctionKind.Action, "set fog color to 50,50,50")[0].Unused);
         Assert.Equal(["boss"], Read(FunctionKind.Event, "boss leaves arena")[0].Unused);
+        Assert.Equal(["1.5"], Read(FunctionKind.Action, "set wave 1.5")[0].Unused);
+        Assert.Equal(["99999999999"], Read(FunctionKind.Action, "set wave 99999999999")[0].Unused);
         Assert.Empty(Read(FunctionKind.Action, "  "));
     }
 
@@ -232,6 +263,66 @@ public sealed class ShorthandTests
         var meaning = Read(FunctionKind.Action, line)[0];
         Assert.Equal("Set <Wave> = <Wave>", Sentence(meaning));
         Assert.Equal(unused, meaning.Unused);
+    }
+
+    // It is told as what it cannot be, and never keeps the other readings away.
+    [InstallTheory]
+    [InlineData("add 99999999999 gold", FunctionKind.Action, "Add {1000} to {Player 1 (Red)}.<Current gold>")]
+    [InlineData("add 99999999999 gold", null, "Add {1000} to {Player 1 (Red)}.<Current gold>")]
+    [InlineData("wave greater 99999999999", FunctionKind.Condition, "<Wave> <Greater than> {0}")]
+    public void A_number_that_is_too_large_is_no_whole_one(string line, FunctionKind? kind, string sentence)
+    {
+        var meaning = Assert.Single(Read(kind, line), meaning => Sentence(meaning) == sentence);
+        Assert.Equal(["99999999999"], meaning.Unused);
+    }
+
+    // The value is of the type of the variable that all the words name, and one that does not go with any keeps no other reading away.
+    [InstallTheory]
+    [InlineData("set wave_unit killing unit", "Set <Wave_Unit> = <Killing unit>")]
+    [InlineData("set wave_count 5", "Set <Wave_Count> = <5>")]
+    [InlineData("set boss_life 500", "Set <Boss_Life> = <500.00>")]
+    [InlineData("set boss killing unit", "Set <Boss> = <Killing unit>")]
+    [InlineData("set hero[index] = boss", "Set <Hero[0]> = <Boss>")]
+    [InlineData("kill boss", "Kill <Boss>")]
+    [InlineData(
+        "damage boss 100",
+        "Cause {Triggering unit} to damage <Boss>, dealing <100.00> damage of attack type {Spells} and damage type {Normal}")]
+    public void A_variable_is_set_that_begins_like_others(string line, string sentence)
+    {
+        AddMoreVariables();
+
+        Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
+        Assert.Equal(sentence, Sentence(Read(null, line)[0]));
+    }
+
+    [InstallTheory]
+    [InlineData("boss killing unit", "Set <Boss> = <Killing unit>")]
+    [InlineData("wave_unit boss", "Set <Wave_Unit> = <Boss>")]
+    [InlineData("boss_life 50", "Set <Boss_Life> = <50.00>")]
+    [InlineData("7", "Set {Wave} = <7>")]
+    [InlineData("kills", "Set <Kills> = {1}")]
+    public void The_variable_that_is_set_changes_for_one_of_another_type(string line, string sentence)
+    {
+        AddMoreVariables();
+        var set = Read(FunctionKind.Action, "set wave 1")[0];
+        var path = _trial.AddFunction(_id, FunctionKind.Action, set.Name);
+        _trial.Edit(edits => edits.Fill(_id, path, set.Values));
+
+        var change = Read(FunctionKind.Action, line, path).First(meaning => meaning.Changes);
+
+        Assert.Equal(sentence, Sentence(change));
+        _trial.Edit(edits => edits.Fill(_id, path, change.Values));
+    }
+
+    [InstallFact]
+    public void A_custom_script_that_is_there_becomes_all_that_is_typed()
+    {
+        var path = _trial.AddFunction(_id, FunctionKind.Action, "CustomScriptCode");
+
+        Assert.Equal(
+            ["Custom script:   <call BJDebugMsg(\"hi\")>", "Custom script:   <do>"],
+            new[] { "call BJDebugMsg(\"hi\")", "custom script do" }.Select(line =>
+                Sentence(Read(FunctionKind.Action, line, path).First(meaning => meaning.Changes))));
     }
 
     [InstallFact]
@@ -331,6 +422,19 @@ public sealed class ShorthandTests
 
     private IReadOnlyList<Meaning> Read(FunctionKind? kind, string line, string? changes = null) => _trial.Triggers.Meanings(
         _id, new FunctionPlace(), kind, line, changes, [new Choice("gg_unit_hfoo_0001", "Footman 0001")], _trial);
+
+    private void AddMoreVariables()
+    {
+        foreach (var (name, type) in new[]
+        {
+            ("Wave_Count", "integer"), ("Wave_Unit", "unit"), ("Boss_Life", "real"), ("Kills", "integer"), ("Damage", "integer"), ("Index", "integer"),
+        })
+        {
+            _trial.AddVariable(name, type);
+        }
+
+        _trial.Edit(edits => edits.AddVariable(new VariableInput("Hero", "unit", true, 8, ""), _trial.Category));
+    }
 
     private string AddCondition(string line)
     {
