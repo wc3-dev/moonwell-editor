@@ -65,6 +65,8 @@ const acquisition = $derived(values.one("acquisition"));
 const isRange = $derived(acquisition !== null && acquisition >= 0);
 const variation = $derived(values.one("variation"));
 const waygate = $derived(values.one("waygate"));
+/** A unit's life and a destructible's are two values, so both show when both are chosen. */
+const lives = $derived(values.has("life") && values.has("health"));
 /** What stands where they differ. */
 const differing = t("terrain.prop.several");
 </script>
@@ -143,13 +145,20 @@ const differing = t("terrain.prop.several");
   />
 {/if}
 {#if values.has("life")}
-  <ThingNumber {values} of="life" label={t("terrain.prop.life")} least={0} most={100} whole />
+  <ThingNumber
+    {values}
+    of="life"
+    label={t(lives ? "terrain.prop.lifeOfDestructibles" : "terrain.prop.life")}
+    least={0}
+    most={100}
+    whole
+  />
 {/if}
 {#if values.has("health")}
   <ThingNumber
     {values}
     of="health"
-    label={t("terrain.prop.life")}
+    label={t(lives ? "terrain.prop.lifeOfUnits" : "terrain.prop.life")}
     least={1}
     most={100}
     whole
