@@ -86,7 +86,8 @@ what of it is changed and not saved (`controls/subject.ts`). `editor.ts` calls e
 - **A dialog of the system's** takes a moment to come, and the core does nothing else to the map before it is closed. A message that
   opens one is sent in `inSystemDialog`, so that no second one waits behind it.
 - **Undo is a box's own** only while typing there is the last thing the user did (`boxHasIt: "typed"`, `shell/lastTyped.ts`): the
-  browser has one list of what was typed for the whole page, and loses what the page writes into a box.
+  browser has one list of what was typed for the whole page, and loses what the page writes into a box. In a dialog its keys do
+  nothing else either, as they would change a box under it.
 - **What there is to say of the map** as a whole, such as its size, is in `Shell.facts`: what its files say, and what the subjects
   know (`Subject.facts`). The terrain page shows it while nothing is chosen.
 - **What one subject needs of another** it asks the shell for. `Shell.mapBeside` is the map, to show beside the page's own

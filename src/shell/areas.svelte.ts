@@ -99,15 +99,23 @@ export class Areas {
     }
   }
 
-  /** The areas that `foldAll` folded away, for each editor on its own. */
-  readonly #hid = new Map<string, readonly AreaName[]>();
+  /** The areas that `foldAll` folded away, for each editor on its own, and whether it has brought them back since. */
+  readonly #hid = new Map<string, { areas: readonly AreaName[]; back: boolean }>();
 
   /** Folds away those of some areas that show. When none of them does, it brings back what it folded away, or all of them. */
   foldAll(areas: readonly AreaName[]): void {
+    const page = this.#page();
+    const hid = this.#hid.get(page) ?? { areas, back: true };
     const shown = areas.filter((area) => !this.isFolded(area));
-    const back = this.#hid.get(this.#page()) ?? areas;
-    if (shown.length > 0) this.#hid.set(this.#page(), shown);
-    this.#fold(shown.length > 0 ? shown : back, shown.length > 0);
+    if (shown.length > 0) {
+      // Others are away still when the page did not have these then.
+      const before = hid.back ? [] : hid.areas.filter((area) => this.isFolded(area));
+      this.#hid.set(page, { areas: [...before, ...shown], back: false });
+      this.#fold(shown, true);
+    } else {
+      this.#hid.set(page, { areas: hid.areas, back: true });
+      this.#fold(hid.areas, false);
+    }
   }
 
   /** Brings an area back that is folded away. */

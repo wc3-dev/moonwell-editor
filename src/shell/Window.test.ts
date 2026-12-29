@@ -9,6 +9,7 @@ import {
   Heading,
   NumberInput,
   Select,
+  type Subject,
   sendTyped,
   typing,
   view,
@@ -453,6 +454,7 @@ describe("saving, undo and redo", () => {
       };
       /** The user types, or the browser takes something back. */
       const has = (value: string, inputType = "insertText", of: HTMLElement = box) => {
+        of.dispatchEvent(new InputEvent("beforeinput", { inputType, bubbles: true }));
         (of as HTMLInputElement).value = value;
         return fireEvent(of, new InputEvent("input", { inputType, bubbles: true }));
       };
@@ -508,6 +510,49 @@ describe("saving, undo and redo", () => {
       await fireEvent.pointerDown(document.body);
       await undo();
       expect(undone()).toBe(4);
+    });
+
+    it("are the map's once all is taken back that was typed since the last of it was sent", async () => {
+      const { box, undo, has, undone } = await boxes();
+      box.focus();
+      await has("200");
+      await press("Enter");
+      box.value = "0200";
+      await has("300");
+      expect(await undo()).toBe(true);
+      await has("0200", "historyUndo");
+      expect(await undo()).toBe(false);
+      expect(undone()).toBe(1);
+    });
+
+    it("are the box's in a text while there is something left of all its lines", async () => {
+      const { box, undo, has, undone } = await boxes();
+      box.focus();
+      await has("One");
+      await press("Enter");
+      await has("One\n", "insertLineBreak");
+      await has("One", "historyUndo");
+      expect(await undo()).toBe(true);
+      await has("", "historyUndo");
+      expect(await undo()).toBe(false);
+      expect(undone()).toBe(1);
+    });
+
+    it("are the browser's in a dialog, but only for what was typed in the box with the focus", async () => {
+      const { box, has, undo, undone } = await boxes();
+      box.focus();
+      await has("200");
+      await press("Enter");
+      await press("P", { ctrlKey: true, shiftKey: true });
+      const typed = await screen.findByPlaceholderText("Type a command…");
+      expect(document.activeElement).toBe(typed);
+      const redo = () => press("y", { ctrlKey: true });
+      expect([await undo(), await redo()]).toEqual([false, false]);
+      await has("open", "insertText", typed);
+      expect(await undo()).toBe(true);
+      await has("", "historyUndo", typed);
+      expect([await undo(), await redo()]).toEqual([false, true]);
+      expect(undone()).toBe(0);
     });
 
     it.each(["ArrowUp", "*2", "2.50"])(
@@ -904,6 +949,24 @@ describe("the areas", () => {
     for (const area of ["contents", "shelf"] as const) shell.areas.toggle(area);
     await press("F11");
     expect([shown().length, shell.areas.isFolded("inspector")]).toEqual([3, true]);
+  });
+
+  it("come back with F11 also when the shelf came after the others were folded away", async () => {
+    const [terrain, objects] = twoPages() as [Subject, Subject];
+    const lists = new SvelteMap([["shelf", false]]);
+    const { shelf } = terrain.page;
+    Object.defineProperty(terrain.page, "shelf", {
+      get: () => (lists.get("shelf") ? shelf : undefined),
+    });
+    await withMap({}, undefined, [terrain, objects]);
+    await press("F11");
+    lists.set("shelf", true);
+    flushSync();
+    expect(shown()).toEqual(["Brushes", "Tiles"]);
+    await press("F11");
+    expect(shown()).toEqual(["Brushes"]);
+    await press("F11");
+    expect(shown()).toEqual(["Brushes", "Units", "Tiles", "Footman"]);
   });
 
   it("are not offered where the page has none", async () => {
