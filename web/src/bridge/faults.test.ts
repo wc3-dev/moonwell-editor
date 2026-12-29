@@ -75,3 +75,14 @@ it("goes to the core's log, as does an error that is shown and is no refusal of 
     },
   ]);
 });
+
+it("handles cyclic causes and null-prototype thrown values without crashing", () => {
+  const first = new Error("First");
+  const second = new Error("Second", { cause: first });
+  first.cause = second;
+  expect(faultText(first)).toContain("[cyclic cause: Error: First]");
+
+  const bare = Object.create(null) as unknown;
+  expect(faultText(bare)).toBe("[object Object]");
+  expect(errorText(bare)).toBe("[object Object]");
+});

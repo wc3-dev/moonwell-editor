@@ -206,6 +206,68 @@ describe("the map's sounds", () => {
     expect(chosen(contents())).toEqual(["Bell"]);
   });
 
+  it("clear the filter when going back to a hidden sound or renaming one, and leave hidden sounds unedited and undeleted", async () => {
+    const { asked, command, visited } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Bell"));
+    await fireEvent.click(await sound("Horn"));
+    const filter = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Filter sounds",
+    });
+    await fireEvent.input(filter, { target: { value: "horn" } });
+
+    // Going back to Bell clears the filter and shows Bell again.
+    visited[0]?.show();
+    flushSync();
+    expect(filter.value).toBe("");
+    expect(chosen(contents())).toEqual(["Bell"]);
+    expect(number("Volume")).toBeDefined();
+
+    // When the filter hides the chosen sound, delete is off and rename still works.
+    await fireEvent.input(filter, { target: { value: "horn" } });
+    flushSync();
+    expect(command("deleteObject").ready?.()).toBe(false);
+    await command("deleteObject").run();
+    expect(asked("remove")).toEqual([]);
+    expect(command("rename").ready?.()).toBe(true);
+    await command("rename").run();
+    flushSync();
+    expect(filter.value).toBe("");
+    expect(within(contents()).getByRole("textbox", { name: "Name" })).toBeDefined();
+  });
+
+  it("sends typed values before clearing the filter when going back to a hidden sound", async () => {
+    const { asked, visited } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Bell"));
+    await fireEvent.click(await sound("Horn"), { ctrlKey: true });
+    const filter = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Filter sounds",
+    });
+    await fireEvent.input(filter, { target: { value: "horn" } });
+    flushSync();
+
+    // Type Volume without pressing Enter, then go back to Bell.
+    await fireEvent.input(number("Volume"), { target: { value: "50" } });
+    visited[0]?.show();
+    flushSync();
+    await waitFor(() => expect(asked("set")).toEqual([{ numbers: [1], volume: 50 }]));
+  });
+
+  it("sends typed values before clearing the filter when opening a hidden sound from another page", async () => {
+    const { asked, showSound } = showSounds([horn, bell]);
+    await fireEvent.click(await sound("Bell"));
+    await fireEvent.click(await sound("Horn"), { ctrlKey: true });
+    const filter = screen.getByRole<HTMLInputElement>("textbox", {
+      name: "Filter sounds",
+    });
+    await fireEvent.input(filter, { target: { value: "horn" } });
+    flushSync();
+
+    // Type Volume without pressing Enter, then open Bell from another page.
+    await fireEvent.input(number("Volume"), { target: { value: "40" } });
+    await showSound(2);
+    await waitFor(() => expect(asked("set")).toEqual([{ numbers: [1], volume: 40 }]));
+  });
+
   it("have only a name and a file when they are music", async () => {
     showSounds([war]);
     await fireEvent.click(await sound("War"));

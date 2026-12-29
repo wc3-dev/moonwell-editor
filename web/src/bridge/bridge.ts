@@ -6,7 +6,7 @@
 import type { Bridge, ErrorCode } from "@wc3-dev/moonwell-editor-bridge";
 import { t } from "../controls/index.ts";
 import type { Connection } from "./connection.ts";
-import { faultText } from "./faults.ts";
+import { faultText, safeText } from "./faults.ts";
 import type { Use, When } from "./sharedFiles.ts";
 
 type SubjectName = keyof Bridge;
@@ -45,7 +45,7 @@ export function isRefusal(error: unknown, code: ErrorCode): error is Refusal {
  */
 export function errorText(error: unknown): string {
   if (!(error instanceof Refusal)) logFault("shown", error);
-  return error instanceof Error ? error.message : String(error);
+  return error instanceof Error ? error.message : safeText(error);
 }
 
 type Reply =

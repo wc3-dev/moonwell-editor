@@ -101,10 +101,11 @@ export class CodeEditor {
    * Puts it in an element. Returns the function that takes it out.
    * @param of What the scripts are of that the element is for. One of another page is not seen there while its own opens.
    * @param takesFocus Whether a script gets the caret as it shows.
+   * @param map The open map's id (or null while loading), so a script from a previous map is cleared while the new one loads.
    */
-  attach(element: HTMLElement, of: ScriptOf, takesFocus = true): () => void {
+  attach(element: HTMLElement, of: ScriptOf, takesFocus = true, map?: number | null): () => void {
     this.#takesFocus = takesFocus;
-    if (this.#shown && this.#shown.of !== of) {
+    if (this.#shown && (this.#shown.of !== of || (map !== undefined && this.#map !== map))) {
       this.#leave();
       this.#editor.setModel(null);
     }

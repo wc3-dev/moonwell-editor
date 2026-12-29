@@ -15,6 +15,7 @@ export function clicked<Key>(
   const from = last === null ? -1 : list.indexOf(last);
   if (shiftKey && from >= 0) {
     const to = list.indexOf(key);
+    if (to < 0) return [key];
     return list.slice(Math.min(from, to), Math.max(from, to) + 1);
   }
   if (!ctrlKey) return [key];

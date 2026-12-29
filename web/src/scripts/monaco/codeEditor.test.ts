@@ -151,6 +151,17 @@ describe("the documents of the scripts", () => {
     expect(last().getValue()).toBe("-- A");
   });
 
+  it("clears the previous map's script when attaching for another map or while loading", async () => {
+    await code.show(script(2, "// map 1", { of: "ai", map: 1 }));
+    const detach = code.attach(document.body, "ai", true, 1);
+    expect(monaco.shown.at(-1)).not.toBeNull();
+    detach();
+
+    const detachOther = code.attach(document.body, "ai", true, null);
+    expect(monaco.shown.at(-1)).toBeNull();
+    detachOther();
+  });
+
   it("are filled only with another text, whatever its lines end in", async () => {
     const text = "one\r\ntwo\nthree";
     await code.show(script(2, text));
