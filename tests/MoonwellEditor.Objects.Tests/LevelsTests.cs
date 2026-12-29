@@ -29,6 +29,28 @@ public sealed class LevelsTests
         Assert.Equal(3, map.Object(ObjectKind.Ability, "AHhb").Levels);
     }
 
+    // The game's own texts name values of an ability that it has no field for.
+    [Fact]
+    public void The_numbers_that_an_ability_has_no_field_for_are_told_at_each_level()
+    {
+        using var export = new ExportCopy();
+        export.Change("units/abilitymetadata.slk", text => text.Replace("K\"AHsw,AHmc\"", "K\"AHsw,AHmc,AHtb\"", StringComparison.Ordinal));
+        export.Change("units/abilitydata.slk", text => text
+            .Replace("C;X48;K5\r", "C;X48;K7\r", StringComparison.Ordinal).Replace("C;X110;K5\r", "C;X110;K0.50\r", StringComparison.Ordinal));
+        using var files = TempMap.Of(null);
+        var map = OpenedMap.Open(files.Map, export.Data);
+
+        var bolt = map.Object(ObjectKind.Ability, "AHtb");
+        Assert.DoesNotContain(bolt.Fields, field => field.Id == "adur");
+        Assert.Equal([("Dur1", "5"), ("Dur2", "7"), ("Dur3", "5")], Told(bolt));
+        Assert.Empty(map.Object(ObjectKind.Ability, "AHhb").OtherNumbers);
+        Assert.Empty(map.Object(ObjectKind.Unit, "hfoo").OtherNumbers);
+
+        // Past the last level of the table the game goes on with that one.
+        map.Set(ObjectKind.Ability, "AHtb", "alev", 0, "6");
+        Assert.Equal(["5", "7", "5", "0.5", "0.5", "0.5"], Told(map.Object(ObjectKind.Ability, "AHtb")).Select(each => each.Item2));
+    }
+
     // As the page does to put back all that the map changes of an object.
     [Fact]
     public void Levels_and_their_values_are_taken_away_in_one_edit()
@@ -200,4 +222,6 @@ public sealed class LevelsTests
         Assert.Equal(2, map.Object(kind, id).Levels);
         Assert.Null(map.Field(kind, id, count).Warning);
     }
+
+    private static List<(string, string)> Told(ObjectView ability) => [.. ability.OtherNumbers.Select(each => (each.Key, each.Value))];
 }

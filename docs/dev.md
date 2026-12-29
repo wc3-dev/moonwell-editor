@@ -253,6 +253,9 @@ Past the last level that the game's data has, a value is the one the game goes o
 The balance data that the map goes by (`war3map.w3i`) choose the standard values, and texts too: the game has some texts and icons
 for one set of data alone, also by graphics mode (`SetTexts`). `StandardObject.ModesIn` gives a set's values by mode.
 
+An ability's row in the game's table has numbers that no field shows, and tooltips name them all the same (`<ANia,DataA1>`). `ObjectView.OtherNumbers`
+has them for that alone: they cannot be edited.
+
 What is known of a field goes by its id or by the game's own tables, never by its label, which is in the language of the install.
 
 An object file that the map does not have is written only when it says something, or has a new object in it. So a value that is

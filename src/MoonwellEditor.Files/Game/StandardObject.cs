@@ -62,6 +62,11 @@ namespace MoonwellEditor.Files.Game;
 /// For each balance set in which other values differ between the graphics modes than <paramref name="Modes"/> says, all those that do
 /// there; null or a missing set where <paramref name="Modes"/> holds for it too.
 /// </param>
+/// <param name="OtherNumbers">
+/// For an ability, the numbers of its row in the game's table that it has no field for, by <c>base</c> or a balance set in which they
+/// are others, then by column and level (<c>DataA:1</c>). Tooltips name them all the same: Incinerate's text has
+/// <c>&lt;ANia,DataA1&gt;</c>, and it has no such field. Null for none.
+/// </param>
 public sealed record StandardObject(
     string Id,
     string Name,
@@ -83,8 +88,12 @@ public sealed record StandardObject(
     int Row = 0,
     string Version = "",
     IReadOnlyList<string>? Own = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<GraphicsMode, string>>>? SetModes = null)
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, IReadOnlyDictionary<GraphicsMode, string>>>? SetModes = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>? OtherNumbers = null)
 {
+    /// <summary>What the base tables are called where the balance sets have their names.</summary>
+    public const string Base = "base";
+
     /// <summary>
     /// The set of <see cref="Sets"/> for a melee map with the data of The Frozen Throne. The game has no tables for it, only texts.
     /// </summary>
@@ -93,4 +102,8 @@ public sealed record StandardObject(
     /// <summary>The values that differ between the graphics modes under a balance set; null for the base tables.</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<GraphicsMode, string>> ModesIn(string? set) =>
         set == null ? Modes : SetModes?.GetValueOrDefault(set) ?? Modes;
+
+    /// <summary>The numbers that no field shows under a balance set; null for the base tables.</summary>
+    public IReadOnlyDictionary<string, string>? OtherNumbersIn(string? set) =>
+        OtherNumbers?.GetValueOrDefault(set ?? Base) ?? OtherNumbers?.GetValueOrDefault(Base);
 }

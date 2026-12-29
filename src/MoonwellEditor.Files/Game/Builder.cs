@@ -1,3 +1,4 @@
+using System.Globalization;
 using Moonwell.GameData;
 using MoonwellObject = Moonwell.GameData.StandardObject;
 
@@ -13,7 +14,10 @@ internal static class Builder
     // The name Moonwell gives the field that holds an object's number of levels (alev, glvl).
     private const string LevelCountName = "LevelCount";
     private const string KeyPrefix = "WESTRING_";
-    private const string BaseTables = "base";
+    private const string BaseTables = StandardObject.Base;
+
+    // What the column of a field of each level ends with (Dur{level}).
+    private const string LevelMark = "{level}";
 
     // The table World Editor files and sorts the units by (mdlsvensson, 2026-10-27).
     private const string UnitUi = "units/unitui.slk";
@@ -186,6 +190,11 @@ internal static class Builder
             places.TryAdd(baseTable[place].Id, place);
         }
 
+        // Those that the table of the abilities has a number in for each level.
+        var leveled = fields.Where(field => field.Column.EndsWith(LevelMark, StringComparison.Ordinal))
+            .ToLookup(field => field.Column[..^LevelMark.Length], field => infoOf[field.Id], StringComparer.OrdinalIgnoreCase);
+        var numbered = leveled.Where(column => column.Any(info => info.Type is FieldType.Int or FieldType.Float)).ToList();
+
         var texts = new SetTexts([.. fields.Where(field => Cell(meta[field.Id], "slk") == "Profile")]);
         var setRows = new Dictionary<string, Dictionary<string, ObjectRows>>(StringComparer.Ordinal);
         var result = new List<StandardObject>(objects.Count);
@@ -195,7 +204,13 @@ internal static class Builder
             var rows = PrimaryRows(tables, kind, obj, baseRows, setRows);
             var standard = WithSetTexts(
                 Object(tables, kind, obj, rows, infoOf, unitUi.GetValueOrDefault(obj.Id)), obj, kind, infoOf, texts, rows, levelField);
-            result.Add(standard with { Row = places.TryGetValue(obj.Id, out var place) ? place : baseTable.Count + index });
+            result.Add(standard with
+            {
+                Row = places.TryGetValue(obj.Id, out var place) ? place : baseTable.Count + index,
+                OtherNumbers = kind == Kind.Ability
+                    ? OtherNumbers(standard, rows, numbered, tables.Sets.Select(set => (set, RowsIn(tables, kind, set, setRows).GetValueOrDefault(obj.Id))))
+                    : null,
+            });
         }
 
         return new KindData(kind, levelField, infos, result, effects);
@@ -266,13 +281,61 @@ internal static class Builder
             return baseRows[obj.Id];
         }
 
-        var set = tables.Sets.First(name => !obj.MissingFrom.Contains(name));
+        return RowsIn(tables, kind, tables.Sets.First(name => !obj.MissingFrom.Contains(name)), setRows)[obj.Id];
+    }
+
+    // The rows of a balance set, which are read once.
+    private static Dictionary<string, ObjectRows> RowsIn(
+        GameTables tables, Kind kind, string set, Dictionary<string, Dictionary<string, ObjectRows>> setRows)
+    {
         if (!setRows.TryGetValue(set, out var rows))
         {
             setRows[set] = rows = Index(tables.Objects(kind, set));
         }
 
-        return rows[obj.Id];
+        return rows;
+    }
+
+    /// <summary>The numbers of an ability's rows that it has no field for (<see cref="StandardObject.OtherNumbers"/>).</summary>
+    /// <param name="standard">The ability.</param>
+    /// <param name="rows">The rows its values are from.</param>
+    /// <param name="columns">The columns with a number for each level, each with the fields that show it.</param>
+    /// <param name="sets">Its rows in each balance set; null where it has none.</param>
+    private static Dictionary<string, IReadOnlyDictionary<string, string>>? OtherNumbers(
+        StandardObject standard,
+        ObjectRows rows,
+        IReadOnlyList<IGrouping<string, FieldInfo>> columns,
+        IEnumerable<(string Name, ObjectRows? Rows)> sets)
+    {
+        var others = columns.Where(column => !column.Any(field => KindData.Applies(ObjectKind.Ability, field, standard)))
+            .Select(column => column.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ofBase = Of(rows);
+        var numbers = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal) { [BaseTables] = ofBase };
+        foreach (var (set, own) in sets)
+        {
+            if (own != null && Of(own) is var ofSet && !ofSet.SequenceEqual(ofBase))
+            {
+                numbers[set] = ofSet;
+            }
+        }
+
+        return numbers.Values.Any(each => each.Count > 0) ? numbers : null;
+
+        SortedDictionary<string, string> Of(ObjectRows rows)
+        {
+            var found = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, text) in rows.Values)
+            {
+                var level = key.AsSpan().TrimEnd("0123456789").Length;
+                if (level < key.Length && others.TryGetValue(key[..level], out var column)
+                    && float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                {
+                    found[$"{column}:{key[level..]}"] = text;
+                }
+            }
+
+            return found;
+        }
     }
 
     private static StandardObject Object(

@@ -2574,6 +2574,8 @@ export type ObjectView = {
   readOnly: string | null;
   /** The fields, in the kind's field order; a per-level field once for each level. */
   fields: FieldView[];
+  /** The numbers of an ability in the game's table that it has no field for, by what a tooltip calls them (`DataA1`); empty for any other object. */
+  otherNumbers: Record<string, string>;
 };
 
 /** Why a message about the map's objects is refused. */
