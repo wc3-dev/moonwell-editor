@@ -4,7 +4,6 @@ import {
   type TreeItem,
   type TriggerItemKind,
   type TriggerOptions,
-  type VariableInput,
 } from "../bridge/index.ts";
 import { settings } from "../settings/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -32,9 +31,7 @@ export class ItemActions {
     const holds = item.kind === "category" || item.kind === "root";
     const parent = holds ? item.id : (item.parent ?? 0);
     const making =
-      kind === "variable"
-        ? messages.addVariable({ parent, variable: this.#newVariable() })
-        : messages.add({ kind, parent });
+      kind === "variable" ? messages.addVariable({ parent }) : messages.add({ kind, parent });
     const adding = making.then(this.#anew);
     if (await this.#editor.edit(adding)) this.#editor.select(await adding);
   };
@@ -48,16 +45,6 @@ export class ItemActions {
     this.#editor.scripts.forget(id);
     return id;
   };
-
-  /** A whole number, with the first free name. */
-  #newVariable(): VariableInput {
-    const items = this.#editor.tree?.items ?? [];
-    const taken = new Set(items.map(({ name }) => name.toLowerCase()));
-    let number = 1;
-    const name = () => `Variable_${String(number).padStart(3, "0")}`;
-    while (taken.has(name().toLowerCase())) number++;
-    return { name: name(), type: "integer", isArray: false, size: 1, initial: "" };
-  }
 
   /**
    * Has the name of an item typed, where the user is. The tree shows it then, whatever was folded away, closed or filtered

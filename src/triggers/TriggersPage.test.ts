@@ -220,17 +220,11 @@ describe("making", () => {
     await waitFor(() => expect(map.asked("add")).toEqual([{ kind: "category", parent: 0 }]));
   });
 
-  it("gives a new variable the next free name", async () => {
+  it("leaves the name of a new variable to the core, which knows of one on its way", async () => {
     const { map } = await showTriggers();
     await fireEvent.click(button("New Variable"));
-    const variable = {
-      name: "Variable_002",
-      type: "integer",
-      isArray: false,
-      size: 1,
-      initial: "",
-    };
-    await waitFor(() => expect(map.asked("addVariable")).toEqual([{ parent: 0, variable }]));
+    await fireEvent.click(button("New Variable"));
+    await waitFor(() => expect(map.asked("addVariable")).toEqual([{ parent: 0 }, { parent: 0 }]));
   });
 
   it("starts a trigger anew though a deleted one had its id", async () => {
