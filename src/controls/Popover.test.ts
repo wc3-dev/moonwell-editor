@@ -66,3 +66,11 @@ it("has Tab go round between it and the dialog that it is over, and never to the
   page.focus();
   expect(document.activeElement).toBe(opens);
 });
+
+it("goes when what closes it lets go of its element first", async () => {
+  const anchor = around.appendChild(document.createElement("button"));
+  const { rerender } = render(Popover, { props: { label: "Colour", anchor, onclose, children } });
+  await rerender({ anchor: null as unknown as HTMLElement });
+  cleanup();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
