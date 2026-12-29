@@ -21,6 +21,9 @@ public sealed partial class MapFolder : IMapStore
     /// <summary>False: a folder is not an archive.</summary>
     public bool IsArchive => false;
 
+    /// <inheritdoc cref="FolderWrite.BeforePuttingBack"/>
+    internal Action? BeforePuttingBack { get; set; }
+
     /// <summary>
     /// Opens a map folder; throws <see cref="DirectoryNotFoundException"/> when there is no folder there.
     /// </summary>
@@ -73,44 +76,17 @@ public sealed partial class MapFolder : IMapStore
     public string? WriteProblem(string name) => null;
 
     /// <summary>
-    /// Writes files: each one is written to a temporary file first, which then replaces the old one, or is deleted when it
-    /// cannot. A folder that the file is in is made. Null bytes delete the file (nothing happens when it is not there), and the
-    /// folders of the map's that are empty then. The stamp is not checked (see <see cref="IMapStore.Write"/>).
+    /// Writes files, all of them or none (<see cref="FolderWrite"/>). A folder that a file is in is made. Null bytes delete the file
+    /// (nothing happens when it is not there), and the folders of the map's that are empty then. The stamp is not checked (see
+    /// <see cref="IMapStore.Write"/>).
     /// </summary>
     /// <exception cref="ArgumentException">One to write has a name that no file of a folder can have. Nothing is written.</exception>
+    /// <exception cref="MapFolderException">One could not be written or deleted.</exception>
     public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
     {
-        var paths = files.Select(file => MissingFiles.PathIn(Path, file.Name)
-            ?? (file.Bytes == null ? null : throw new ArgumentException($"\"{file.Name}\" is not a file of a map.", nameof(files)))).ToList();
-        for (var i = 0; i < files.Count; i++)
-        {
-            var path = paths[i];
-            var bytes = files[i].Bytes;
-            if (bytes is null)
-            {
-                if (File.Exists(path))
-                {
-                    File.Delete(path);
-                    DeleteEmpty(System.IO.Path.GetDirectoryName(path)!);
-                }
-
-                continue;
-            }
-
-            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            var temporary = path + ".writing";
-            try
-            {
-                File.WriteAllBytes(temporary, bytes);
-                File.Move(temporary, path!, true);
-            }
-            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-            {
-                // What went wrong is what the user should hear of, and not that this one cannot be deleted either.
-                Disk.TryDelete(temporary);
-                throw;
-            }
-        }
+        var paths = files.Select(file => (file.Name, MissingFiles.PathIn(Path, file.Name)
+            ?? (file.Bytes == null ? null : throw new ArgumentException($"\"{file.Name}\" is not a file of a map.", nameof(files))), file.Bytes));
+        new FolderWrite(Path, [.. paths]) { BeforePuttingBack = BeforePuttingBack }.Run();
     }
 
     /// <inheritdoc />
@@ -132,22 +108,6 @@ public sealed partial class MapFolder : IMapStore
     {
         var file = new FileInfo(path);
         return file.Exists ? $"{file.LastWriteTimeUtc.Ticks}:{file.Length}" : Missing;
-    }
-
-    // The folders of the map's that a deleted file leaves empty, up to the map's own. One that cannot be deleted is left.
-    private void DeleteEmpty(string folder)
-    {
-        try
-        {
-            while (folder.Length > Path.Length && !Directory.EnumerateFileSystemEntries(folder).Any())
-            {
-                Directory.Delete(folder);
-                folder = System.IO.Path.GetDirectoryName(folder)!;
-            }
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-        }
     }
 
     [GeneratedRegex(@"^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$", RegexOptions.IgnoreCase)]

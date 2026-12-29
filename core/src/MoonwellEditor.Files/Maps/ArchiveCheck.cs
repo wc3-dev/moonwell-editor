@@ -5,7 +5,8 @@ namespace MoonwellEditor.Files;
 /// <summary>
 /// Compares the new archive of a save with the one it was made from, before it takes that one's place. Every file of the old archive
 /// has to be found in the new one the way the game looks files up, with the same flags and the same stored bytes; each written file
-/// holds its new bytes; the removed ones are gone; the bytes before the MPQ header are the same; and there are no other entries.
+/// holds its new bytes; the removed ones are gone; the bytes before the MPQ header are the same; and there are no other entries. Of
+/// several files of one name and locale it has to be the one that the game reads (<see cref="OpenArchive.Unread"/>), and no other.
 /// <c>(listfile)</c>, <c>(attributes)</c> and <c>(signature)</c> are left out: War3Net writes them anew.
 /// </summary>
 internal sealed class ArchiveCheck
@@ -67,11 +68,12 @@ internal sealed class ArchiveCheck
     private int CheckKept()
     {
         var count = 0;
+        var unread = _old.Unread();
         for (var slot = 0; slot < _oldTable.Count; slot++)
         {
             // A hash entry that points at no block is no file; War3Net leaves it out.
             var hash = _oldTable[slot];
-            if (IsNoFile(hash) || hash.BlockIndex >= _old.Mpq.Count || _removed.Contains(hash.Name))
+            if (IsNoFile(hash) || hash.BlockIndex >= _old.Mpq.Count || _removed.Contains(hash.Name) || unread.Contains(slot))
             {
                 continue;
             }
@@ -96,7 +98,7 @@ internal sealed class ArchiveCheck
             throw Failed(Texts.Get("archive.checkSlots", ("now", _newTable.Count), ("old", _oldTable.Count), ("file", label)));
         }
 
-        var now = EntryAt(old.FileName is { } name ? _new.Mpq.FindHashIndex(name, hash.Locale) : FindUnnamed(slot), label);
+        var now = EntryAt(old.FileName is { } name ? _new.SlotOf(name, hash.Locale) : FindUnnamed(slot), label);
         if (OpenArchive.FlagsOf(old) != OpenArchive.FlagsOf(now))
         {
             throw Failed(Texts.Get("archive.checkFlags", ("file", label)));
@@ -119,7 +121,7 @@ internal sealed class ArchiveCheck
                 added++;
             }
 
-            var now = EntryAt(_new.Mpq.FindHashIndex(name, MpqLocale.Neutral), name);
+            var now = EntryAt(_new.SlotOf(name, MpqLocale.Neutral), name);
             if (_new.Decompressed(now) is not { } after || !after.AsSpan().SequenceEqual(bytes))
             {
                 throw Failed(Texts.Get("archive.checkBytes", ("file", name)));
@@ -166,7 +168,7 @@ internal sealed class ArchiveCheck
     // not be found. Its home slot (where its name hashes to) is not known, but the game found it in the old table, so the home
     // is in the run of non-empty slots that ends at its old slot. From the start of that run the new table must lead
     // over non-empty slots to the same name and locale, at its old slot or after it, with no entry of that name and
-    // locale before it: then the game finds it from whichever slot of the run its home is.
+    // locale before it: then the game finds it from whichever slot of the run its home is. The new archive has no other one of them.
     private int FindUnnamed(int slot)
     {
         var size = _oldTable.Count;

@@ -159,7 +159,7 @@ public sealed class NewMapTests : IDisposable
         await page.Ask("terrain.place", new { kind = "unit", typeId = "hfoo", owner = 0, spots = new[] { new { x = 512, y = 512 } } });
         var report = await page.Ask("map.save");
 
-        Assert.Equal("", report.GetProperty("note").GetString());
+        Assert.Equal("The map is no longer a melee map. It has units of players.", report.GetProperty("note").GetString());
         Assert.Contains("BlzCreateUnitWithSkin(p, FourCC(\"hfoo\")", Encoding.UTF8.GetString(map.Read("war3map.lua")!));
         var tree = await page.Ask("triggers.tree");
         Assert.Equal(JsonValueKind.Null, tree.GetProperty("problem").ValueKind);

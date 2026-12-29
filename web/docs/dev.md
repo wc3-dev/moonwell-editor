@@ -683,6 +683,9 @@ Every text the page writes is in `controls/strings.json`, by a key named for whe
 missing, not used, or filled with other values than its text has. The names of what the page is made with are in
 `shell/About.svelte`: add a new package there, with its licence.
 
+`npm run build` puts the licence texts of all that it packs into `dist/THIRD-PARTY-NOTICES.txt`, and stops at a package that has none with
+it: `tools/notices.ts` says where its text goes then. Monaco's packages have none, so a new version of them needs VS Code's texts again.
+
 Comments that name a person and a date, such as "(mdlsvensson, 2026-10-29)", are decisions: ask before going against one.
 
 ## Tests

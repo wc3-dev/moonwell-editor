@@ -21,8 +21,8 @@ public sealed partial class ObjectsPart : IMapPart
     // The tables the map's game data option reads: the balance set its values come from (null for the base tables) and the
     // one that decides which standard objects exist. A melee map of The Frozen Throne, the one with those two different, has the
     // values of the base tables, but some texts of its own.
-    private readonly string? _valueSet;
-    private readonly string _objectSet;
+    private string? _valueSet;
+    private string _objectSet;
 
     // Every object the map has records of, as Describe writes it, when the map was opened or last saved.
     private Dictionary<string, string> _saved;
@@ -39,13 +39,7 @@ public sealed partial class ObjectsPart : IMapPart
     {
         _map = map;
         _game = game;
-        _valueSet = map.Options switch
-        {
-            { Values: "base", Objects: not "base" } => StandardObject.MeleeFrozenThrone,
-            { Values: not "base" } options => options.Values,
-            _ => null,
-        };
-        _objectSet = map.Options?.Objects ?? "base";
+        (_valueSet, _objectSet) = SetsOf(map.Options);
         var problems = new List<string>();
         foreach (var kind in Enum.GetValues<ObjectKind>())
         {
@@ -58,7 +52,7 @@ public sealed partial class ObjectsPart : IMapPart
 
         Problems = problems;
         _saved = Describe();
-        _standardUsers = new Lazy<StandardUsers>(() => new StandardUsers(game, ResolverOf));
+        _standardUsers = UsersOfNow();
     }
 
     /// <inheritdoc/>
@@ -86,7 +80,33 @@ public sealed partial class ObjectsPart : IMapPart
     }
 
     /// <inheritdoc/>
-    public void Saved() => _saved = Describe();
+    public void Saved()
+    {
+        _saved = Describe();
+        var sets = SetsOf(_map.Options);
+        ChangedBySave = sets != (_valueSet, _objectSet);
+        if (ChangedBySave)
+        {
+            (_valueSet, _objectSet) = sets;
+            _standardUsers = UsersOfNow();
+        }
+    }
+
+    /// <summary>Whether the last save made the game read other tables, as the map is a melee map no longer or again.</summary>
+    /// <inheritdoc/>
+    public bool ChangedBySave { get; private set; }
+
+    /// <summary>The kinds of which the map has custom objects, or changes standard ones.</summary>
+    /// <inheritdoc/>
+    public IReadOnlyList<string>? AgainstMelee() => _unreadable.Count > 0
+        ? null
+        :
+        [
+            .. from kind in ObjectRules.Kinds
+               where new[] { false, true }.Any(skin => _kinds[kind].File(skin) is { } file
+                   && (file.Custom.Count > 0 || file.Original.Any(entry => entry.Mods.Count > 0)))
+               select DataOf(kind),
+        ];
 
     /// <summary>
     /// Puts each kind's files. A read-only kind's are never written: what is in memory may not be what they hold. A file with
@@ -224,6 +244,30 @@ public sealed partial class ObjectsPart : IMapPart
     // A standard object as the map's balance set names it.
     private StandardObject? StandardOf(ObjectKind kind, string id) =>
         _game.Kind(kind).Object(id) is { } standard ? ResolverOf(kind).InSet(standard) : null;
+
+    // What World Editor calls a map's own objects of a kind.
+    private static string DataOf(ObjectKind kind) => kind switch
+    {
+        ObjectKind.Unit => Texts.Get("melee.unit"),
+        ObjectKind.Item => Texts.Get("melee.item"),
+        ObjectKind.Destructable => Texts.Get("melee.destructable"),
+        ObjectKind.Doodad => Texts.Get("melee.doodad"),
+        ObjectKind.Ability => Texts.Get("melee.ability"),
+        ObjectKind.Buff => Texts.Get("melee.buff"),
+        ObjectKind.Upgrade => Texts.Get("melee.upgrade"),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    private static (string? Values, string Objects) SetsOf(MapOptions? options) => (
+        options switch
+        {
+            { Values: "base", Objects: not "base" } => StandardObject.MeleeFrozenThrone,
+            { Values: not "base" } => options.Values,
+            _ => null,
+        },
+        options?.Objects ?? "base");
+
+    private Lazy<StandardUsers> UsersOfNow() => new(() => new StandardUsers(_game, ResolverOf));
 
     private Resolver ResolverOf(ObjectKind kind) => new(kind, _game, _map.Strings, _valueSet);
 

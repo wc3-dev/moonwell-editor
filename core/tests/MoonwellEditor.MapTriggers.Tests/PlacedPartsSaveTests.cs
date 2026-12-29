@@ -348,7 +348,7 @@ public sealed class PlacedPartsSaveTests
             edits.SetParameter(trigger, "0/p0", ParameterKind.Variable, unit);
         });
 
-        Assert.Equal("", map.Save());
+        Assert.Equal(EditedMap.NoMelee("triggers of its own"), map.Save());
 
         Assert.Matches($@"\n    trigger .* = null\n    unit +{unit} += null\n\n    // Random Groups\n    integer array gg_rg_000\nendglobals\n", map.Script);
         Assert.Contains("\n    call InitRandomGroups(  )\n    call CreateAllItems(  )\n    call CreateAllUnits(  )\n", map.Script);
@@ -370,7 +370,7 @@ public sealed class PlacedPartsSaveTests
         map.Triggers.Edit(edits => map.Triggers.Tree.Items.Where(item => item.Kind == TriggerItemKind.Trigger).ToList().ForEach(item => edits.Delete(item.Id)));
         map.Info(info => info.RandomUnitTables!.Add(NewGroup()));
 
-        Assert.Equal("", map.Save());
+        Assert.Equal(EditedMap.NoMelee("triggers of its own"), map.Save());
         Assert.Contains("\nglobals\n" + Group, map.Script);
 
         map.Triggers.Edit(edits => edits.AddVariable(new VariableInput("Number", "integer", false, 1, "7"), 0));

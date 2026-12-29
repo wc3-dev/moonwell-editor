@@ -5,7 +5,7 @@ namespace MoonwellEditor.Objects;
 /// <summary>Which objects name which.</summary>
 public sealed partial class ObjectsPart
 {
-    private readonly Lazy<StandardUsers> _standardUsers;
+    private Lazy<StandardUsers> _standardUsers;
 
     /// <summary>
     /// Every object, of any kind, whose view shows an object in one of its fields: an object list or reference that holds it, as a

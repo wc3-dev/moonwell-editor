@@ -34,6 +34,9 @@ public sealed class TriggerDocument
     /// <summary>Why the triggers cannot be edited; null when they can.</summary>
     public string? Problem { get; }
 
+    /// <summary>Whether what is shown is not what the map has, as its files could not be read at all.</summary>
+    public bool IsUnread { get; private init; }
+
     /// <summary>What they are now. An edit's undo puts the state before it back.</summary>
     public TriggerState State { get; set; }
 
@@ -63,7 +66,7 @@ public sealed class TriggerDocument
             // War3Net throws whatever it runs into in a file that is broken, or has functions the game does not.
             var none = TriggerFiles.New();
             return new TriggerDocument(
-                catalog, none, none.State(), Texts.Get("trigger.unreadable", ("reason", exception.Message)));
+                catalog, none, none.State(), Texts.Get("trigger.unreadable", ("reason", exception.Message))) { IsUnread = true };
         }
 
         // Before the state gives an item another id, which a damaged file can need.

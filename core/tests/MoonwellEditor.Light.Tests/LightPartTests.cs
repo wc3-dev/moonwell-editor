@@ -279,11 +279,9 @@ public sealed class LightPartTests : IDisposable
         var (map, light) = Open();
         light.Use(LightKind.Terrain, Fixtures.Bytes("we-lights/classic.mdl"));
 
-        // The model is written first, and nothing can be where a folder is.
-        var inTheWay = Directory.CreateDirectory(Path.Combine(_files.Folder, LightFile.FileName));
-        Assert.Throws<RefusedException>(() => map.Save());
+        // The model is written first.
+        HalfSave.Run(map.Store, LightFile.FileName, () => Assert.Throws<RefusedException>(() => map.Save()));
         Assert.Single(Directory.GetFiles(_files.Folder, "*.mdl"));
-        inTheWay.Delete();
         map.Undo();
         map.Save();
 

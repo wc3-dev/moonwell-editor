@@ -347,10 +347,7 @@ public sealed class TriggerSaveTests
         PutCards(map, one, other);
         map.Triggers.Edit(edits => edits.Delete(other));
 
-        // A folder of this name keeps the list from being written, as another program that has it open does.
-        var inTheWay = Directory.CreateDirectory(Path.Combine(map.Location, Imports + ".writing"));
-        Assert.Throws<RefusedException>(map.Map.Save);
-        inTheWay.Delete();
+        map.SaveHalf(Imports);
         Assert.DoesNotContain($"\"{other}\"", LayoutOf(map));
         Assert.DoesNotContain(Layout, ImportsOf(map));
 
@@ -383,7 +380,7 @@ public sealed class TriggerSaveTests
         var triggers = map.Triggers.Tree.Items.Where(item => item.Kind == TriggerItemKind.Trigger).Select(item => item.Id).ToList();
 
         map.Triggers.Edit(edits => triggers.ForEach(trigger => edits.SetOptions(trigger, new TriggerOptions(Enabled: false))));
-        Assert.Equal("", map.Save());
+        Assert.Equal(EditedMap.NoMelee("triggers of its own"), map.Save());
         Assert.DoesNotMatch(@"//\*  Triggers\n|InitTrig_|InitCustomTriggers", map.Script);
         Assert.Contains("gg_trg_", map.Script);
 
@@ -402,7 +399,7 @@ public sealed class TriggerSaveTests
 
         Assert.True(map.Map.Undo());
         Assert.True(map.Map.Undo());
-        Assert.Equal("", map.Save());
+        Assert.Equal("The map counts as a melee map now.", map.Save());
         Assert.Equal(before, map.Script);
     }
 
@@ -430,7 +427,7 @@ public sealed class TriggerSaveTests
         map.Map.Part<ObjectsPart>().Set(ObjectKind.Unit, "hfoo", [new NewValue("uhpm", 0, "500")]);
         Name(map, trigger, map.FreeUnit());
 
-        map.FailToSave("war3map.wtg");
+        map.SaveHalf("war3map.wtg");
         Assert.Contains("gg_trg_Untitled_Trigger_001", map.Script);
         while (map.Map.Undo())
         {

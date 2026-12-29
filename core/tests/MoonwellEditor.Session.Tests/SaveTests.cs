@@ -255,7 +255,34 @@ public sealed class SaveTests
     }
 
     [Fact]
-    public void A_save_that_failed_part_way_stays_unsaved_after_an_undo()
+    public void A_save_that_fails_leaves_a_folder_as_it_was()
+    {
+        using var files = TextMap.Folder("a", "b", "c");
+        var map = TextMap.Open(files, "a", "b", "c", "new");
+        foreach (var name in new[] { "a", "b", "c", "new" })
+        {
+            map.Text(name).Set("new");
+        }
+
+        var told = 0;
+        map.Changed += () => told++;
+        File.SetAttributes(files.File("c"), FileAttributes.ReadOnly);
+
+        var refused = Assert.Throws<RefusedException>(() => map.Save());
+
+        Assert.Equal(MapError.MapFile, refused.Code);
+        Assert.StartsWith("The map was not saved, and is as it was. c could not be written: ", refused.Message);
+        Assert.All(["a", "b", "c"], name => Assert.Equal("old", File.ReadAllText(files.File(name))));
+        Assert.Equal(["a", "b", "c"], Directory.GetFileSystemEntries(files.Folder).Select(Path.GetFileName));
+        Assert.Equal((0, false, true), (told, map.PartlySaved, map.Dirty()));
+
+        File.SetAttributes(files.File("c"), FileAttributes.Normal);
+        Assert.Equal(["a", "b", "c", "new"], map.Save().Written);
+        Assert.False(map.Dirty());
+    }
+
+    [Fact]
+    public void A_save_that_could_not_be_put_back_stays_unsaved_after_an_undo()
     {
         using var files = TextMap.Folder("a", "b");
         var map = TextMap.Open(files, "a", "b");
@@ -264,13 +291,14 @@ public sealed class SaveTests
         var told = 0;
         map.Changed += () => told++;
 
-        // a is written, then b cannot be replaced.
-        using (File.Open(files.File("b"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        // a is written, then b cannot be replaced, nor a put back.
+        HalfSave.Run(map.Store, "b", () =>
         {
             var refused = Assert.Throws<RefusedException>(() => map.Save());
             Assert.Equal(MapError.MapFile, refused.Code);
-            Assert.Contains("a", refused.Message);
-        }
+            Assert.Contains("b could not be written: ", refused.Message);
+            Assert.Contains($"could not be put back: a. What they were before is in {files.Folder}.backup", refused.Message);
+        });
 
         Assert.Equal(1, told);
         Assert.Equal("new", File.ReadAllText(files.File("a")));

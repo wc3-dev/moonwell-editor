@@ -246,7 +246,7 @@ public sealed class LeftBehindTests
             }
         });
         var trigger = map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
-        Assert.Equal("", map.Save());
+        Assert.Equal(lua ? "" : EditedMap.NoMelee("triggers of its own"), map.Save());
         Assert.Contains("gg_trg_Untitled_Trigger_001", map.Script);
 
         map.Triggers.Edit(edits => edits.Rename(trigger, "Spawn"));

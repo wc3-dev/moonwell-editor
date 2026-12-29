@@ -51,9 +51,9 @@ describe("the window", () => {
     expect(document.title).toBe("C:\\Maps\\Arena — Moonwell Editor");
   });
 
-  it("opens with the alpha notice until the settings turn it off", async () => {
+  it("opens with the beta notice until the settings turn it off", async () => {
     await showWindow({}, {});
-    const notice = await dialog("Moonwell Editor is alpha software, use with caution");
+    const notice = await dialog("Moonwell Editor is beta software, use with caution");
     await fireEvent.click(within(notice).getByRole("button", { name: "Close" }));
     await noDialog();
     cleanup();

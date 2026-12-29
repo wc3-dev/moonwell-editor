@@ -56,8 +56,11 @@ public sealed class OpenMap
     /// <summary>Where the map's files are.</summary>
     public IMapStore Store { get; }
 
-    /// <summary>The map's game data option; null when it has no info file the editor can read.</summary>
-    public MapOptions? Options { get; }
+    /// <summary>
+    /// The map's game data option as it is on disk; null when it has no info file the editor can read. A save can give the map another
+    /// one, as the mark of a melee map is part of it (<see cref="MeleeMark"/>).
+    /// </summary>
+    public MapOptions? Options { get; private set; }
 
     /// <summary>The files outside the map that its parts edit.</summary>
     public OutsideFiles Outside { get; } = new();
@@ -72,8 +75,8 @@ public sealed class OpenMap
     public IReadOnlyList<string> Problems { get; }
 
     /// <summary>
-    /// True after a save that failed part way, until one writes everything: the map on disk then has some of what that save wrote,
-    /// which the user may have undone since.
+    /// True after a folder's save that failed and could not put every file back, until one writes everything: the map on disk then has
+    /// some of what that save wrote, which the user may have undone since.
     /// </summary>
     public bool PartlySaved => _files.PartlySaved;
 
@@ -214,7 +217,7 @@ public sealed class OpenMap
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk; nothing was written.
-    /// <see cref="MapError.MapFile"/>: the map could not be read or written; what was not written stays unsaved.
+    /// <see cref="MapError.MapFile"/>: the map could not be read or written, and all of it stays unsaved.
     /// <see cref="MapError.OutsideChanged"/> or <see cref="MapError.OutsideFile"/>: a file outside it was not saved, nor the map.
     /// </exception>
     public SaveReport Save()
@@ -243,6 +246,11 @@ public sealed class OpenMap
 
         _wroteOutside = false;
         _history.Saved();
+        if (report.Written.Contains(MeleeInfo.FileName, StringComparer.OrdinalIgnoreCase))
+        {
+            Options = MapFiles.OnDisk(() => MapOptions.Read(Store));
+        }
+
         foreach (var part in Parts)
         {
             part.Saved();
@@ -358,6 +366,7 @@ public sealed class OpenMap
             part.Write(save);
         }
 
+        MeleeMark.Write(save, Parts, Store.WriteProblem);
         return save;
     }
 

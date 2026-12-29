@@ -45,6 +45,13 @@ public interface IMapPart
     {
     }
 
+    /// <summary>
+    /// What it has now that World Editor does not take a melee map to have, each named for the user (<c>triggers of its own</c>); none
+    /// for a part that has nothing to do with it. Null when that cannot be told, as a file cannot be read: the map's mark then stays as
+    /// it is.
+    /// </summary>
+    IReadOnlyList<string>? AgainstMelee() => [];
+
     /// <summary>Whether the last save changed what the page shows of it, as other parts put files that it shows too.</summary>
     bool ChangedBySave => false;
 

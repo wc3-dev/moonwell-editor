@@ -27,6 +27,9 @@ public sealed class TerrainPart : IMapPart
     // The imported files that the minimap's picture can change with: models, their textures, and those of the ground.
     private static readonly string[] Pictured = [".mdx", ".mdl", ".blp", ".dds", ".tga"];
 
+    // The files that say whether the map is a melee map.
+    private static readonly string[] Counting = [MapEnvironment.FileName, MapDoodads.FileName, MapUnits.FileName];
+
     private readonly OpenMap _map;
     private readonly IGameFiles _game;
     private readonly Lazy<TerrainFiles> _files;
@@ -125,6 +128,30 @@ public sealed class TerrainPart : IMapPart
         }
 
         _owes = _state.IsValueCreated && !IsPictured && MinimapIsOld();
+    }
+
+    /// <summary>Units of players, and a start location where no town can stand.</summary>
+    /// <inheritdoc/>
+    public IReadOnlyList<string>? AgainstMelee()
+    {
+        if (State.Ground?.Cells == null || Counting.Any(_files.Value.Unreadable.ContainsKey))
+        {
+            return null;
+        }
+
+        var units = State.Things.All.Values.OfType<UnitData>().ToList();
+        var against = new List<string>();
+        if (units.Any(unit => !unit.IsStart() && !unit.IsItem() && UnitOwner.Of(unit) < PlayerRules.NeutralHostile))
+        {
+            against.Add(Texts.Get("melee.playerUnits"));
+        }
+
+        if (!TownRoom.AtAll(State, units.Where(unit => unit.IsStart())))
+        {
+            against.Add(Texts.Get("melee.noRoom"));
+        }
+
+        return against;
     }
 
     /// <inheritdoc/>

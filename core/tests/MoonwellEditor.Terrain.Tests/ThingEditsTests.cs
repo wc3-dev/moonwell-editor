@@ -73,7 +73,7 @@ public sealed class ThingEditsTests
         Assert.Equal(("hfoo", 0, x, y), (footman.TypeId, footman.Owner, footman.X, footman.Y));
         Assert.StartsWith("gg_unit_hfoo_", footman.Ref);
         map.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(number, x, y)])));
-        Assert.Equal(["war3mapUnits.doo"], map.Map.Save().Written);
+        Assert.Equal(["war3mapUnits.doo", "war3map.w3i"], map.Map.Save().Written); // no longer a melee map
         var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units[^1];
         Assert.Equal(("hfoo", x), (saved.TypeId.ToRawcode(), saved.Position.X));
         Assert.True(map.Map.Undo());
@@ -525,14 +525,11 @@ public sealed class ThingEditsTests
     public void What_a_failed_save_wrote_is_taken_back_by_the_next_when_it_was_undone()
     {
         using var map = new MadeMap(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
-        var (units, regions) = (Path.Combine(map.Folder, "war3mapUnits.doo"), Path.Combine(map.Folder, "war3map.w3r"));
+        var units = Path.Combine(map.Folder, "war3mapUnits.doo");
         var before = File.ReadAllBytes(units);
         map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, "hfoo", 0, [new PlaceSpot(0, 0)])));
         map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64)));
-        using (File.Open(regions, FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            Assert.Throws<RefusedException>(() => map.Map.Save());
-        }
+        HalfSave.Run(map.Map.Store, "war3map.w3r", () => Assert.Throws<RefusedException>(() => map.Map.Save()));
 
         Assert.NotEqual(before, File.ReadAllBytes(units));
         Assert.True(map.Map.Undo());

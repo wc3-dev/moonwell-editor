@@ -68,6 +68,10 @@ internal sealed class EditedMap : IDisposable
 
     private string ScriptName => OnDisk("war3map.lua") != null ? "war3map.lua" : "war3map.j";
 
+    /// <summary>The note of a save that takes the mark of a melee map off.</summary>
+    /// <param name="reasons">What the map has that a melee map does not.</param>
+    public static string NoMelee(string reasons) => $"The map is no longer a melee map. It has {reasons}.";
+
     /// <summary>A copy of a map of the install.</summary>
     public static EditedMap Of(string map) => new(Path.GetFileName(map), path =>
     {
@@ -173,13 +177,22 @@ internal sealed class EditedMap : IDisposable
             return (TriggerNames.Region(before), TriggerNames.Region(name));
         });
 
-    /// <summary>Has a save refused because another program holds one of the folder's files.</summary>
+    /// <summary>Has a save refused because another program holds one of the folder's files: the map is as it was.</summary>
     public void FailToSave(string held)
     {
-        using (File.Open(Path.Combine(Location, held), FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (HalfSave.Hold(Path.Combine(Location, held)))
         {
             Assert.Throws<RefusedException>(Map.Save);
         }
+
+        Assert.False(Map.PartlySaved);
+    }
+
+    /// <summary>The same, but the files that are written before that one cannot be put back.</summary>
+    public void SaveHalf(string held)
+    {
+        HalfSave.Run(Map.Store, held, () => Assert.Throws<RefusedException>(Map.Save));
+        Assert.True(Map.PartlySaved);
     }
 
     /// <summary>Saves, and gives the note; a JASS script it leaves must parse.</summary>

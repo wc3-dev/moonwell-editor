@@ -166,13 +166,15 @@ open, so a page reads its part again when the version is another one than it has
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
    matters: objects, then strings, then the imported files, then terrain, then the lights, which put theirs in the same list of
    imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
-   (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
+   (`SaveFiles.PutAhead`), so that a folder's save that stays half done makes it again the next time. After all of them comes the mark
+   of a melee map (below).
 3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved, or a new light's model that
    was undone, is deleted (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes
    first, as a folder on disk cannot have the name of a file.
 4. Back up: the replaced and deleted files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
-5. Write. A folder's files go one by one, each through a temporary file. An archive is written whole, checked, then put in
+5. Write, all of it or nothing. A folder's files are all written beside their places first, as `<name>.writing`, and then put in place one by
+   one; when one cannot be, those before it are put back as they were (`FolderWrite`). An archive is written whole, checked, then put in
    place.
 
 **A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
@@ -190,9 +192,30 @@ A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`
 temporary file, and refuse the save as well when they changed on disk. What such a file has on disk is held only once something could be made
 of it (`OutsideFiles.ReadAgain`). A map that is read again or saved as another one keeps them open (`IMapPart.KeepOpen`).
 
-A folder's save that fails part way leaves some files written, and the user may undo what is in them. So a part compares what it
-puts with the disk (`SaveFiles.Before`), never only with what it saved last. While `OpenMap.PartlySaved` says that one failed,
-`ImportsPart` goes over every path again that it changed in it, also over those that are as they were.
+A folder's save that fails leaves the folder as it was, and takes its backup away again. Only when another program holds a file that would
+have to be put back does the map stay half saved: the message names those files, and the backup stays. The user may undo what is in
+them. So a part compares what it puts with the disk (`SaveFiles.Before`), never only with what it saved last. While
+`OpenMap.PartlySaved` says that a save stayed half done, `ImportsPart` goes over every path again that it changed in it, also over those
+that are as they were.
+
+**The mark of a melee map** is in the map's info, and under the data set Default the game reads other tables for a map that has it
+(`MapOptions`). World Editor works it out at each save, and so does the editor (`MeleeMark`): it takes the mark off a map that gets
+content of its own, gives it back to one that has none any more, and says so in the save's note. What counts, each asked of World Editor
+3.0.1 alone (2026-12-29):
+
+- **Triggers and variables:** anything but the one trigger "Melee Initialization" of a new map, on and with its eight actions, in one folder
+  (`TriggerState.IsMelee`). The folder's name, the comments and the map's own script do not count.
+- **Object data:** a custom object or a changed standard one, of any kind.
+- **Units** of any player from 1 to 24. Those of Neutral Hostile and Neutral Passive and items do not count; the other two neutral players
+  were not asked about, and are taken to be the same.
+- **A start location with no room for a town** (`TownRoom`): 16 by 16 cells to build on, no destructable in them, and no gold mine nearer than
+  750. Other units and buildings do not count, nor does a map without a start location.
+- **The info:** a data set other than Default, custom forces, fixed start locations, custom technology or upgrades, a hidden minimap, black masked
+  areas. **Gameplay constants and interface texts**, but not a file of them without a value.
+
+Each part answers for its own (`IMapPart.AgainstMelee`); the info and the two text files are in `MeleeInfo`. The mark stays as it is when
+something cannot be read, as the triggers of a protected map, and in a save that has nothing else to write. All 472 maps of the install have
+the mark that this gives them. The page hears that the standard values may be others (`ObjectsPart.ChangedBySave`).
 
 [archives.md](archives.md) says what War3Net does with real archives, and what a save must do so that none loses anything.
 
@@ -518,7 +541,7 @@ Editor 3.0.1 saved, one with a JASS script and one with Lua. `NewMap` gives a co
 asked for, through the same `TerrainEdit` as every other edit, so the script, the pathing and the info follow as in a save.
 `MapCopy` writes it beside its place first, so what fails leaves nothing behind.
 
-It has World Editor's margins, flags, heights and water, and is no melee map where no town can be at the start location. The tests
+It has World Editor's margins, flags, heights and water, and is no melee map where no town can be at the start location, as after any save. The tests
 compare it with maps that World Editor made (`tests/fixtures/we-new-maps`), file by file. Only what goes by chance differs, and the
 minimap's picture, which is the ground's or the water's mean colour.
 
