@@ -20,9 +20,10 @@
     <EmbeddedResource Include="strings.json" LogicalName="strings.json" />
   </ItemGroup>
 
-  <!-- Its tests make the save of an archive fail as Windows can. -->
+  <!-- Its tests make the save of an archive or a folder fail as Windows can. -->
   <ItemGroup>
     <InternalsVisibleTo Include="MoonwellEditor.Session.Tests" />
+    <InternalsVisibleTo Include="MoonwellEditor.TestSupport" />
   </ItemGroup>
 
 </Project>

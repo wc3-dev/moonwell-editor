@@ -525,14 +525,11 @@ public sealed class ThingEditsTests
     public void What_a_failed_save_wrote_is_taken_back_by_the_next_when_it_was_undone()
     {
         using var map = new MadeMap(TestGame.Export, "small-terrain") { GameFiles = new NoGameFiles() };
-        var (units, regions) = (Path.Combine(map.Folder, "war3mapUnits.doo"), Path.Combine(map.Folder, "war3map.w3r"));
+        var units = Path.Combine(map.Folder, "war3mapUnits.doo");
         var before = File.ReadAllBytes(units);
         map.Terrain.Do(edit => ThingEdits.Place(edit, new PlaceArgs(ThingKind.Unit, "hfoo", 0, [new PlaceSpot(0, 0)])));
         map.Terrain.Do(edit => MarkEdits.Set(edit, new SetRegionArgs(Left: 0, Bottom: 0, Right: 64, Top: 64)));
-        using (File.Open(regions, FileMode.Open, FileAccess.Read, FileShare.Read))
-        {
-            Assert.Throws<RefusedException>(() => map.Map.Save());
-        }
+        HalfSave.Run(map.Map.Store, "war3map.w3r", () => Assert.Throws<RefusedException>(() => map.Map.Save()));
 
         Assert.NotEqual(before, File.ReadAllBytes(units));
         Assert.True(map.Map.Undo());

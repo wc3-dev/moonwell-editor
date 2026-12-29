@@ -64,9 +64,9 @@ public interface IMapStore : IMapImports
     string? RemoveProblem(string name) => null;
 
     /// <summary>
-    /// Writes files; null bytes delete a file. With <paramref name="stamp"/>, the stamp
+    /// Writes files, all of them or none; null bytes delete a file. With <paramref name="stamp"/>, the stamp
     /// the caller checked, an archive refuses the save (<see cref="MapArchiveException.ChangedOnDisk"/>) when it has
-    /// another one once the save holds it; a folder, whose files are written one at a time and not held, ignores it.
+    /// another one once the save holds it; a folder, whose files are not held, ignores it.
     /// </summary>
     void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null);
 

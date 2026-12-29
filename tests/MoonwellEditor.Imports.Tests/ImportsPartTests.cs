@@ -773,7 +773,7 @@ public sealed class ImportsPartTests : IDisposable
         File.WriteAllBytes(file, bytes);
     }
 
-    // A map one of whose files another program holds: it can be read, but not written or deleted.
+    // A map one of whose files another program holds: it can be read, but not written or deleted. Those written before it stay so.
     private sealed class Held(IMapStore map) : IMapStore
     {
         public string? Name { get; set; }
@@ -794,12 +794,12 @@ public sealed class ImportsPartTests : IDisposable
 
         public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
         {
-            if (files.Any(file => file.Name == Name))
+            var before = files.TakeWhile(file => file.Name != Name).ToList();
+            map.Write(before, stamp);
+            if (before.Count < files.Count)
             {
-                throw new IOException("The file is being used by another process.");
+                throw new MapFolderException(Name!, [.. before.Select(file => file.Name)], new IOException("Another program has it."));
             }
-
-            map.Write(files, stamp);
         }
     }
 

@@ -166,13 +166,14 @@ open, so a page reads its part again when the version is another one than it has
 2. Let each part put its files, in the order `EditorCore.PartsOf` lists them. A part sees what the ones before it put. The order
    matters: objects, then strings, then the imported files, then terrain, then the lights, which put theirs in the same list of
    imports, then the sounds, and the script last, as it is made from the files before it. It is still written first
-   (`SaveFiles.PutAhead`), so that a folder's save that fails part way makes it again the next time.
+   (`SaveFiles.PutAhead`), so that a folder's save that stays half done makes it again the next time.
 3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved, or a new light's model that
    was undone, is deleted (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes
    first, as a folder on disk cannot have the name of a file.
 4. Back up: the replaced and deleted files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
    `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
-5. Write. A folder's files go one by one, each through a temporary file. An archive is written whole, checked, then put in
+5. Write, all of it or nothing. A folder's files are all written beside their places first, as `<name>.writing`, and then put in place one by
+   one; when one cannot be, those before it are put back as they were (`FolderWrite`). An archive is written whole, checked, then put in
    place.
 
 **A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
@@ -190,9 +191,11 @@ A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`
 temporary file, and refuse the save as well when they changed on disk. What such a file has on disk is held only once something could be made
 of it (`OutsideFiles.ReadAgain`). A map that is read again or saved as another one keeps them open (`IMapPart.KeepOpen`).
 
-A folder's save that fails part way leaves some files written, and the user may undo what is in them. So a part compares what it
-puts with the disk (`SaveFiles.Before`), never only with what it saved last. While `OpenMap.PartlySaved` says that one failed,
-`ImportsPart` goes over every path again that it changed in it, also over those that are as they were.
+A folder's save that fails leaves the folder as it was, and takes its backup away again. Only when another program holds a file that would
+have to be put back does the map stay half saved: the message names those files, and the backup stays. The user may undo what is in
+them. So a part compares what it puts with the disk (`SaveFiles.Before`), never only with what it saved last. While
+`OpenMap.PartlySaved` says that a save stayed half done, `ImportsPart` goes over every path again that it changed in it, also over those
+that are as they were.
 
 [archives.md](archives.md) says what War3Net does with real archives, and what a save must do so that none loses anything.
 

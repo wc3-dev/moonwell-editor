@@ -16,7 +16,7 @@ public sealed class FolderBackupTests
 
         Assert.Equal(["old", "version 1", "version 2"], Backups(files, "a"));
         map.Text("a").Set("version 4");
-        using (Hold(files, "a"))
+        using (HalfSave.Hold(files.File("a")))
         {
             for (var i = 0; i < 10; i++)
             {
@@ -38,19 +38,16 @@ public sealed class FolderBackupTests
         map.Text("a").Set("new");
         map.Text("b").Set("new");
 
-        // The first writes a, and the second has only b to write.
-        using (Hold(files, "b"))
+        // The first writes a, which cannot be put back, and the second has only b to write.
+        HalfSave.Run(map.Store, "b", () =>
         {
             Assert.Equal(MapError.MapFile, TextMap.Refused(() => map.Save()));
             Assert.Equal(MapError.MapFile, TextMap.Refused(() => map.Save()));
-        }
+        });
 
         Assert.Equal("new", File.ReadAllText(files.File("a")));
         Assert.Equal(["old"], Backups(files, "a"));
     }
-
-    private static FileStream Hold(TempMap files, string name) =>
-        new(files.File(name), FileMode.Open, FileAccess.Read, FileShare.Read);
 
     // What a file was at each save, the oldest first.
     private static List<string> Backups(TempMap files, string name) =>

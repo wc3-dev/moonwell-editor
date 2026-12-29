@@ -173,13 +173,22 @@ internal sealed class EditedMap : IDisposable
             return (TriggerNames.Region(before), TriggerNames.Region(name));
         });
 
-    /// <summary>Has a save refused because another program holds one of the folder's files.</summary>
+    /// <summary>Has a save refused because another program holds one of the folder's files: the map is as it was.</summary>
     public void FailToSave(string held)
     {
-        using (File.Open(Path.Combine(Location, held), FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (HalfSave.Hold(Path.Combine(Location, held)))
         {
             Assert.Throws<RefusedException>(Map.Save);
         }
+
+        Assert.False(Map.PartlySaved);
+    }
+
+    /// <summary>The same, but the files that are written before that one cannot be put back.</summary>
+    public void SaveHalf(string held)
+    {
+        HalfSave.Run(Map.Store, held, () => Assert.Throws<RefusedException>(Map.Save));
+        Assert.True(Map.PartlySaved);
     }
 
     /// <summary>Saves, and gives the note; a JASS script it leaves must parse.</summary>

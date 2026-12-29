@@ -203,9 +203,7 @@ public sealed class SoundsSaveTests
 
         map.PutFile("tone.wav", SoundBytes.Wav(2500));
         map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Comment, 0));
-        var inTheWay = Directory.CreateDirectory(Path.Combine(map.Location, "war3map.wtg.writing"));
-        Assert.ThrowsAny<Exception>(map.Map.Save);
-        inTheWay.Delete();
+        map.SaveHalf("war3map.wtg");
         Assert.Equal("", map.Save());
 
         Assert.Contains("SetSoundDuration(gg_snd_tone, 2500)", map.Script);

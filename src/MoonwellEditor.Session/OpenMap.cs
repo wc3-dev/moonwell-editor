@@ -72,8 +72,8 @@ public sealed class OpenMap
     public IReadOnlyList<string> Problems { get; }
 
     /// <summary>
-    /// True after a save that failed part way, until one writes everything: the map on disk then has some of what that save wrote,
-    /// which the user may have undone since.
+    /// True after a folder's save that failed and could not put every file back, until one writes everything: the map on disk then has
+    /// some of what that save wrote, which the user may have undone since.
     /// </summary>
     public bool PartlySaved => _files.PartlySaved;
 
@@ -214,7 +214,7 @@ public sealed class OpenMap
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>: a file a part read is another one on disk; nothing was written.
-    /// <see cref="MapError.MapFile"/>: the map could not be read or written; what was not written stays unsaved.
+    /// <see cref="MapError.MapFile"/>: the map could not be read or written, and all of it stays unsaved.
     /// <see cref="MapError.OutsideChanged"/> or <see cref="MapError.OutsideFile"/>: a file outside it was not saved, nor the map.
     /// </exception>
     public SaveReport Save()

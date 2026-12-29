@@ -17,8 +17,8 @@ internal sealed class MapFiles(IMapStore store)
     private readonly Dictionary<string, FileRead> _held = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// True after a save that failed part way, until one writes everything: the map on disk is then partly old and partly
-    /// new, so it is unsaved whatever is undone.
+    /// True after a folder's save that failed and could not put every file back, until one writes everything: the map on disk is then
+    /// partly old and partly new, so it is unsaved whatever is undone.
     /// </summary>
     public bool PartlySaved { get; private set; }
 
@@ -89,13 +89,13 @@ internal sealed class MapFiles(IMapStore store)
     }
 
     /// <summary>
-    /// Writes files over the map's, and takes away those without bytes. A folder's are written one at a time, each through a
-    /// temporary file that then replaces it, and those written before one that fails stay written. An archive is written once, with all of them (see
+    /// Writes files over the map's, and takes away those without bytes: all of them, or none (see <see cref="MapFolder.Write"/> and
     /// <see cref="MapArchive.Write"/>).
     /// </summary>
     /// <exception cref="RefusedException">
     /// <see cref="MapError.ChangedOnDisk"/>: a file is not the one read; nothing was written. <see cref="MapError.MapFile"/>:
-    /// the map could not be read or written, or no backup could be made; the message says which files were written.
+    /// the map could not be read or written, or no backup could be made. The map is as it was then, or the message says which files of a
+    /// folder are not.
     /// </exception>
     public SaveReport Write(IReadOnlyList<FileChange> changes)
     {
@@ -145,34 +145,18 @@ internal sealed class MapFiles(IMapStore store)
             }
         });
 
-        var written = new List<string>();
-        foreach (var (name, was, bytes) in changes)
+        try
         {
-            try
-            {
-                store.Write([(name, bytes)]);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                if (backup != "" && written.Count == 0 && TryStamp(name) == was.Stamp)
-                {
-                    // The map is as it was: its backup would only push out an older one.
-                    Backups.Delete(backup);
-                }
+            store.Write([.. changes.Select(change => (change.Name, change.Bytes))]);
+        }
+        catch (MapFolderException e)
+        {
+            throw NotSaved(e, changes, backup);
+        }
 
-                var before = written.Count == 0
-                    ? ""
-                    : Texts.Get("save.savedBefore", ("names", string.Join(", ", written)));
-                throw new RefusedException(
-                    MapError.MapFile,
-                    Texts.Get("save.fileNotSaved", ("name", name), ("before", before), ("error", e.Message)),
-                    e);
-            }
-
-            // At once, so a file written before one that fails is not taken for a change on disk.
-            PartlySaved = true;
+        foreach (var (name, _, bytes) in changes)
+        {
             Wrote(name, bytes);
-            written.Add(name);
         }
 
         if (backup != "")
@@ -181,6 +165,36 @@ internal sealed class MapFiles(IMapStore store)
         }
 
         return ReportOf(changes, backup, "");
+    }
+
+    private RefusedException NotSaved(MapFolderException failed, IReadOnlyList<FileChange> changes, string backup)
+    {
+        if (failed.Left.Count == 0)
+        {
+            if (backup != "")
+            {
+                // The map is as it was: its backup would only push out an older one.
+                Backups.Delete(backup);
+            }
+
+            return new RefusedException(
+                MapError.MapFile, Texts.Get("save.fileNotSaved", ("name", failed.Name), ("error", failed.Message)), failed);
+        }
+
+        // So that these are not taken for a change on disk.
+        PartlySaved = true;
+        foreach (var (name, _, bytes) in changes.Where(change => failed.Left.Contains(change.Name)))
+        {
+            Wrote(name, bytes);
+        }
+
+        var before = backup == "" ? "" : Texts.Get("save.before", ("backup", backup));
+        return new RefusedException(
+            MapError.MapFile,
+            Texts.Get(
+                "save.notPutBack",
+                ("name", failed.Name), ("error", failed.Message), ("names", string.Join(", ", failed.Left)), ("before", before)),
+            failed);
     }
 
     private SaveReport WriteArchive(IReadOnlyList<FileChange> changes)

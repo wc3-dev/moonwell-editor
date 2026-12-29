@@ -15,8 +15,8 @@ public sealed class SaveFiles
     internal SaveFiles(MapFiles files) => _files = files;
 
     /// <summary>
-    /// The files that differ from the map's, in the order they are written. Those that go come last: what a folder's save that
-    /// fails part way has not written yet can be made from them. Only one that stands where the next file has to be goes before that.
+    /// The files that differ from the map's, in the order they are written. Those that go come last: what a folder's save that broke
+    /// off part way has not written yet can be made from them. Only one that stands where the next file has to be goes before that.
     /// </summary>
     internal IReadOnlyList<FileChange> Changes
     {
@@ -90,8 +90,9 @@ public sealed class SaveFiles
     }
 
     /// <summary>
-    /// Puts a file that is made from others into the save, to be written before all that are in it so far. A folder's files are
-    /// written one by one: when one fails, the next save still finds the others changed, and makes this one again.
+    /// Puts a file that is made from others into the save, to be written before all that are in it so far. A folder's files take their
+    /// places one by one: when that breaks off, as when the computer goes out, the next save still finds the others changed, and makes
+    /// this one again.
     /// </summary>
     public void PutAhead(string name, byte[] bytes)
     {
