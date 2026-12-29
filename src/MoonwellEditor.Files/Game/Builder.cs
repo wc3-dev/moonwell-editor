@@ -317,7 +317,10 @@ internal static class Builder
         string? levelField)
     {
         var sets = obj.Sets.ToDictionary(set => set.Key, set => new Dictionary<string, string>(set.Value, StringComparer.Ordinal));
-        var ofTexts = texts.Of(rows, KindData.Levels(levelField, standard));
+
+        // A set can have more levels than the base tables. Where it has fewer, a map can add levels, which take the set's texts too.
+        var levels = KindData.Levels(levelField, standard);
+        var ofTexts = texts.Of(rows, set => Math.Max(levels, KindData.Levels(levelField, standard, sets.GetValueOrDefault(set))));
         if (ofTexts.ContainsKey(StandardObject.MeleeFrozenThrone))
         {
             sets[StandardObject.MeleeFrozenThrone] = [];

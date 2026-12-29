@@ -16,9 +16,6 @@ internal sealed class SoundsPart : PlacedPart
     // World Editor's length of a sound whose file it cannot read.
     private const int UnknownLength = 4000;
 
-    // The dialogue keys of a sound that has none.
-    private const int NoKey = -1;
-
     public override string Title => Texts.Get("script.part.sounds");
 
     public override IReadOnlyList<string> Files => [MapSounds.FileName];
@@ -115,9 +112,9 @@ internal sealed class SoundsPart : PlacedPart
 
         void Key(string native, int key)
         {
-            if (lua ? face : key != NoKey)
+            if (lua ? face : key != SoundsFile.NoText)
             {
-                writer.WriteCall(native, sound.Name, JassLiteral.String($"TRIGSTR_{key}"));
+                writer.WriteCall(native, sound.Name, JassLiteral.String($"TRIGSTR_{JassLiteral.Int(key)}"));
             }
         }
     }

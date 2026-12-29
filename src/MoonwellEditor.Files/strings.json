@@ -325,6 +325,7 @@
   "terrain.tileset.underground": "Underground",
   "terrain.tileset.village": "Village",
   "terrain.tileset.villageFall": "Village Fall",
+  "terrain.tooLow": "The ground lies too low for this water.",
   "terrain.tooManyTiles": "A map can have {most} tiles at most.",
   "terrain.unreadable": "{name} could not be read: {reason}",
   "trigger.actionNotJass": "a custom script action is not JASS, or only World Editor's JassHelper can read it: {code}",

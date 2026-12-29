@@ -20,14 +20,23 @@ internal sealed class Crowding
     // The facing at which a texture is not turned.
     private const float Unturned = 1.5f * MathF.PI;
 
-    // No body reaches further than this from where it stands: the largest texture of the game is 32 cells across.
-    private const float Furthest = 1024f;
+    // A thing can stand up to a place of the grid, 64 off, from where the file has it, and as far from where it was asked to.
+    private const float Beside = 128f;
 
     private readonly TerrainState _state;
     private readonly PlacedThings _drawn;
     private readonly Dictionary<(int X, int Y), List<PlacedThing>> _squares = [];
+    private readonly IReadOnlyCollection<Vector2> _places;
+    private readonly IReadOnlySet<int>? _besides;
+    private readonly HashSet<int> _added = [];
 
-    /// <summary>What stands near some places.</summary>
+    // How far the largest body of the map reaches from where it stands. A texture of the map's own can be of any size.
+    private float _furthest;
+
+    // How far from the places all is added that stands there.
+    private float _seen;
+
+    /// <summary>What stands near some places, as near as matters for what is asked about.</summary>
     /// <param name="state">The map's terrain.</param>
     /// <param name="places">The places.</param>
     /// <param name="besides">The numbers of the things that do not count.</param>
@@ -35,20 +44,12 @@ internal sealed class Crowding
     {
         _state = state;
         _drawn = new PlacedThings(state.LooksIn(GraphicsMode.Sd), null, null);
-        if (places.Count == 0)
+        (_places, _besides) = (places, besides);
+        if (places.Count > 0)
         {
-            return;
-        }
-
-        var reach = new Vector2(2 * Furthest);
-        var (least, most) = (places.Aggregate(Vector2.Min) - reach, places.Aggregate(Vector2.Max) + reach);
-        foreach (var (number, thing) in state.Things.All)
-        {
-            var at = ThingEdits.PlaceOf(thing);
-            if (at.X >= least.X && at.Y >= least.Y && at.X <= most.X && at.Y <= most.Y && besides?.Contains(number) != true)
-            {
-                Add(number, thing);
-            }
+            // The things of a type have the same body, but for a destructable without life.
+            _furthest = state.Things.All.Values.DistinctBy(thing => (thing.TypeId, thing is DoodadData { Life: 0 }))
+                .Select(thing => ReachOf(_drawn.Of(0, thing).Body)).DefaultIfEmpty().Max();
         }
     }
 
@@ -56,8 +57,9 @@ internal sealed class Crowding
     public void Add(int number, WidgetData thing)
     {
         var placed = _drawn.Of(number, thing);
-        if (placed.Body != null)
+        if (_added.Add(number) && placed.Body != null)
         {
+            _furthest = MathF.Max(_furthest, ReachOf(placed.Body));
             var square = SquareOf(placed.X, placed.Y);
             if (!_squares.TryGetValue(square, out var things))
             {
@@ -77,8 +79,9 @@ internal sealed class Crowding
             yield break;
         }
 
-        var (left, bottom) = SquareOf(placed.X - Furthest, placed.Y - Furthest);
-        var (right, top) = SquareOf(placed.X + Furthest, placed.Y + Furthest);
+        var reach = See(placed.Body);
+        var (left, bottom) = SquareOf(placed.X - reach, placed.Y - reach);
+        var (right, top) = SquareOf(placed.X + reach, placed.Y + reach);
         for (var y = bottom; y <= top; y++)
         {
             for (var x = left; x <= right; x++)
@@ -97,6 +100,7 @@ internal sealed class Crowding
     /// <summary>Whether a destructable stands in a texture that would lie at a place.</summary>
     public bool AnyDestructableIn(Vector2 place, Body body)
     {
+        See(body);
         var lie = Lie(place.X, place.Y, body, Unturned);
         return _squares.Values.SelectMany(things => things)
             .Any(thing => thing.Kind == ThingKind.Destructable && Meet(lie, body, Lie(thing), thing.Body!));
@@ -128,6 +132,35 @@ internal sealed class Crowding
 
         return things.SelectMany(thing => all.Under(thing.Value).Where(under => under > thing.Key).Select(under => (thing.Key, under)));
     }
+
+    // Adds what stands so near to the places that it can meet a body there, and gives how far from its middle that is at most.
+    private float See(Body body)
+    {
+        var reach = ReachOf(body) + _furthest;
+        if (_places.Count == 0 || reach <= _seen)
+        {
+            return reach;
+        }
+
+        _seen = reach;
+        var far = new Vector2(reach + Beside);
+        var (least, most) = (_places.Aggregate(Vector2.Min) - far, _places.Aggregate(Vector2.Max) + far);
+        foreach (var (number, thing) in _state.Things.All)
+        {
+            var at = ThingEdits.PlaceOf(thing);
+            if (at.X >= least.X && at.Y >= least.Y && at.X <= most.X && at.Y <= most.Y
+                && !_added.Contains(number) && _besides?.Contains(number) != true)
+            {
+                Add(number, thing);
+            }
+        }
+
+        return reach;
+    }
+
+    // How far a body reaches from where it stands, along an axis.
+    private static float ReachOf(Body? body) =>
+        body == null ? 0 : MathF.Max(body.Radius, Math.Max(body.Across, body.Up) * PathingRules.CellSize / 2f);
 
     private static (int X, int Y) SquareOf(float x, float y) => ((int)MathF.Floor(x / Square), (int)MathF.Floor(y / Square));
 

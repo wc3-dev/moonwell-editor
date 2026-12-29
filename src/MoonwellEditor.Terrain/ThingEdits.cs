@@ -444,6 +444,17 @@ internal static class ThingEdits
             at > most ? at - ThingRules.Grid : at < least ? at + ThingRules.Grid : at;
     }
 
+    /// <summary>
+    /// Gives some things in the map's file the places where they stand (<see cref="ThingTypes.PlaceOf"/>), which their pathing pictures
+    /// lie at then too: World Editor lays those where the file has a thing.
+    /// </summary>
+    public static void ToGrid(TerrainEdit edit, IEnumerable<int> numbers)
+    {
+        var types = edit.State.Placing;
+        Each(edit, numbers.Where(number => types.PlaceOf(edit.Thing(number)) != PlaceOf(edit.Thing(number))), thing =>
+            thing.Position = Stood(edit, thing, types.PlaceOf(thing)));
+    }
+
     /// <summary>Where the map's file has a thing: it can stand beside that (<see cref="ThingTypes.PlaceOf"/>).</summary>
     public static Vector2 PlaceOf(WidgetData thing) => new(thing.Position.X, thing.Position.Y);
 

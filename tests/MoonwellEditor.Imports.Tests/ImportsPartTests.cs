@@ -596,6 +596,26 @@ public sealed class ImportsPartTests : IDisposable
     }
 
     [Fact]
+    public void A_moved_file_is_not_lost_when_the_list_is_locked_right_after_the_save()
+    {
+        var store = new LockedOnce(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Put(map, imports, "a.wai", [1]);
+        map.Save();
+        Move(map, imports, ("a.wai", "b.wai"));
+        store.IsNext = true;
+        map.Save();
+        map.Undo();
+
+        Assert.Null(imports.Problem);
+
+        Assert.Equal(["a.wai"], Paths(imports));
+        map.Save();
+        Assert.Equal([1], OnDisk("a.wai"));
+        Assert.Null(OnDisk("b.wai"));
+    }
+
+    [Fact]
     public void A_list_that_was_locked_when_it_was_first_read_is_read_again()
     {
         Write(ImportList.FileName, ListOf(Sword));
@@ -877,5 +897,129 @@ public sealed class ImportsPartTests : IDisposable
         Assert.Equal(MapError.ChangedOnDisk, refused.Code);
         Assert.Contains(Sword, refused.Message);
         Assert.Equal([9, 9, 9], File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void Redo_does_not_put_an_import_over_a_file_that_a_save_found()
+    {
+        var (map, imports) = Open();
+        Put(map, imports, Sword, [1]);
+        map.Undo();
+        Write(Sword, [7, 7]);
+        map.Save();
+        Assert.Equal([7, 7], imports.ReadImport(Sword));
+
+        map.Redo();
+
+        Assert.Equal([1], imports.ReadImport(Sword));
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+
+        // Nor is it taken away with what stands in its place.
+        map.Do(imports, edit => imports.Remove(edit, [Sword]));
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+
+        map.Undo();
+        map.Undo();
+        Assert.Equal([7, 7], imports.ReadImport(Sword));
+        Assert.False(map.State().Dirty);
+        map.Save();
+        Assert.Equal([7, 7], OnDisk(Sword));
+    }
+
+    [Fact]
+    public void Undo_does_not_put_a_removed_file_over_one_that_a_save_found()
+    {
+        Write(Sword, [1]);
+        var (map, imports) = Open();
+        map.Do(imports, edit => imports.Remove(edit, [Sword]));
+        map.Save();
+        Write(Sword, [7, 7]);
+        Put(map, imports, Shield, [2]);
+        map.Save();
+        map.Undo();
+
+        map.Undo();
+
+        Assert.Equal([1], imports.ReadImport(Sword));
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+        map.Redo();
+        map.Redo();
+        Assert.Equal([7, 7], imports.ReadImport(Sword));
+        map.Save();
+        Assert.Equal([7, 7], OnDisk(Sword));
+
+        // To replace it is an edit that knows of it.
+        map.Do(imports, edit => imports.Put(edit, Sword, [3], replace: true));
+        map.Save();
+        map.Undo();
+        map.Save();
+        Assert.Equal([7, 7], OnDisk(Sword));
+    }
+
+    [Fact]
+    public void A_file_that_another_part_saved_can_make_way_for_the_one_before_it()
+    {
+        Write("lamp.mdl", [5]);
+        var map = new OpenMap(MapStore.Open(_files.Map), map => [map.Strings, new ImportsPart(map), new Lamp(map)]);
+        var imports = map.Part<ImportsPart>();
+        map.Do(imports, edit => imports.Remove(edit, ["lamp.mdl"]));
+        map.Part<Lamp>().On = true;
+        map.Save();
+        Assert.Equal([1], imports.ReadImport("lamp.mdl"));
+        map.Part<Lamp>().On = false;
+
+        map.Undo();
+        map.Save();
+
+        Assert.Equal([5], OnDisk("lamp.mdl"));
+    }
+
+    // A copy, as the one that is played, and a save that is refused write nothing.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_that_came_into_the_folder_is_found_also_after_a_copy_and_a_refused_save(bool copy)
+    {
+        var (map, imports) = Open();
+        Put(map, imports, Sword, [1]);
+        if (copy)
+        {
+            map.Copy();
+            map.Undo();
+            Write(Sword, [7]);
+        }
+        else
+        {
+            Write(Sword, [7]);
+            Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+            map.Undo();
+        }
+
+        Assert.True(imports.Has(Sword));
+        Assert.Equal([7], imports.ReadImport(Sword));
+        Assert.Equal(ImportsError.PathTaken, Refused(() => Put(map, imports, Sword, [1])));
+        map.Do(imports, edit => imports.Put(edit, Sword, [1], replace: true));
+        map.Save();
+        Assert.Equal([1], OnDisk(Sword));
+    }
+
+    [Fact]
+    public void Files_that_come_and_go_on_disk_are_told_of_as_changed()
+    {
+        Write(@"_HD.w3mod\old.blp", [1]);
+        var (map, imports) = Open();
+        Assert.Equal([@"_HD.w3mod\old.blp"], Paths(imports));
+        Assert.Empty(imports.TakeTouched());
+        File.Delete(Path.Combine(_files.Map, @"_HD.w3mod\old.blp"));
+        Write("new.blp", [2]);
+        Put(map, imports, Sword, [3]);
+        Assert.Equal([Sword], imports.TakeTouched());
+
+        map.Save();
+
+        Assert.Equal(["new.blp", "old.blp"], imports.TakeTouched().Order());
+        Write(Shield, [4]);
+        Assert.True(imports.Finds(Shield));
+        Assert.Equal([Shield], imports.TakeTouched());
     }
 }

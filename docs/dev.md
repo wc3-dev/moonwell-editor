@@ -65,10 +65,12 @@ for it, nor does the window when it closes. It changes nothing, and any other co
   there is a page, or without one (`SettingsRules`).
 - **People and other editors change the files too.** Every change on disk is told (`settings.changed`), the page's own writes
   included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it. It is tried
-  again until it can be, and told then: no event comes when another program lets go of it.
+  again until it can be, and told then: no event comes when another program lets go of it. One that is not UTF-8 is read in the
+  computer's old code page, and written as UTF-8.
+- **A file can be a symbolic link,** as one kept in a git folder. It stays one: what it leads to is written, and watched.
 - **A folder that is deleted and made again is watched again** (`FolderWatch`), and all its files are told.
 - **`state.json` is the editor's own** (`EditorState`). The page keeps one value of it at a time (`settings.keep`). The core reads the file
-  again before each change, so two editors keep each other's values. Of a value that has much in it the page sends only what
+  again before each change, and one editor at a time does so (`StateTurn`), so two editors keep each other's values. Of a value that has much in it the page sends only what
   changed: the keys to it (`within`), or the item that comes into a list or goes (`settings.keepInList`).
 - **A recent map can be on a server that is off,** and Windows takes many seconds to say so. `MapFinder` looks for all of them at once,
   and takes one that is not found within a second for gone.
@@ -155,7 +157,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 
 **When another Warcraft III folder is chosen,** the data in use stays until that one has loaded, and for good when it has none
 (`GameDataState.Next`). A map's parts keep the data they were made with. So the open map is then read again (`MapSubject.ReadForGame`), unless
-it has edits that are not saved: the page asks the user about those (`map.otherGame`).
+it has edits that are not saved: the page asks the user about those (`map.otherGame`). The folder in use, chosen again after a wrong one,
+replaces nothing while the game there has the same build and language.
 
 After every change the page hears `map.changed`, with a version for each part. A version is never used twice, whatever map is
 open, so a page reads its part again when the version is another one than it has.
@@ -308,6 +311,8 @@ players start and whether the map needs the expansion now. What came of it is a 
 
 The pathing has the textures of the doodads and the bridges in it, so it follows their types too. An edit of the objects or of the
 imported files that gives a placed one another texture works the cells out again under both, in the same edit (`TerrainPart.After`).
+World Editor lays a texture where the file has the doodad, not where the game puts it on the grid. So the edit gives the doodad the
+place on the new texture's grid in the file too (`ThingEdits.ToGrid`), and it blocks the ground that it is drawn on.
 It comes from the ground, the doodads, their types and the playable area: while the file of one of the last three cannot be read,
 all cells stay as they are (`TerrainState.PathingLacks`), the scene says so, and the map keeps its size.
 
@@ -455,7 +460,9 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
 - **`Content` is what tells two files apart.** One that was moved has the very same, so a save knows what to write and what to delete
   without comparing bytes.
 - **The folder is looked through only when the map is opened and after a save.** So before a path is given to a file, the disk is asked
-  for that one (`IMapStore.Has`): a file that came there meanwhile is one of the map's from then on, and the path is taken. A part that
+  for that one (`IMapStore.Has`): a file that came there meanwhile is one of the map's from then on, and the path is taken. Undo and redo
+  can put another in its place, as their steps do not know it, but no save writes that (`changedOnDisk`), and walked back they give it
+  back. A part that
   finds something on disk without an edit tells the page by `OpenMap.Found`. So it does when the list, which another program had, can be
   read again.
 - **A file keeps the name that the archive has it by** (`ImportsPart.State.Names`), when that is no tidy path, such as one with a space
@@ -512,6 +519,8 @@ happens when the first sound is asked for, once for each game folder.
 - **A new sound is what World Editor would add** (`OwnSound`): with the values of its row, or for a file of the map with World
   Editor's own. It does not read the table of music and gives each piece the same values.
 - **The file leaves out what is World Editor's usual value** (`SoundNumbers`), not what is the row's. The page gets the value.
+- **A file from before World Editor 1.32 has no texts of a dialogue and no rows** (`SoundsFile`). The script has the rows' names then, so
+  a map with sounds of the game's keeps those that its script has, and says so. One with files of its own alone is written as any other.
 - **In the script a sound with a row gets the row's values** by one call, and then only those that differ (`SoundsPart`). In Lua
   World Editor has another rule for the texts of a dialogue than in JASS. `tests/fixtures/we-sounds` has a sound for each case, and
   the script World Editor wrote for them.

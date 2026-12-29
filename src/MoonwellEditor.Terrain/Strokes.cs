@@ -1,3 +1,5 @@
+using MoonwellEditor.Bridge;
+using MoonwellEditor.Files;
 using MoonwellEditor.TerrainRules;
 
 namespace MoonwellEditor.Terrain;
@@ -37,6 +39,9 @@ internal sealed class Strokes(TerrainPart terrain)
     /// Does a part of a stroke. What the first part begins on counts for all of it, and the brush is used once at each corner the
     /// mouse comes to, however long it stays: as World Editor's.
     /// </summary>
+    /// <exception cref="RefusedException">
+    /// <see cref="TerrainError.TooLow"/>, and what <see cref="TerrainPart.Do(Action{TerrainEdit}, object?)"/> and the tools refuse.
+    /// </exception>
     public void Go(StrokeArgs args)
     {
         var ground = terrain.State.NeedGround();
@@ -49,6 +54,11 @@ internal sealed class Strokes(TerrainPart terrain)
         {
             var begun = ground.Nearest(args.Points[0].X, args.Points[0].Y);
             (_stroke, _start, _last) = (args.Stroke, GroundTools.StartAt(ground.Terrain, terrain.State.Grid!, begun), null);
+        }
+
+        if (GroundTools.IsTooLow(args.Tool, _start))
+        {
+            throw new RefusedException(TerrainError.TooLow, Texts.Get("terrain.tooLow"));
         }
 
         terrain.Do(

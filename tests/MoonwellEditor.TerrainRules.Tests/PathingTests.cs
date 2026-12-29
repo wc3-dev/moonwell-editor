@@ -163,6 +163,23 @@ public sealed class PathingTests
         Assert.Equal([Cliff, 0, 0, 0], cells[..4]);
     }
 
+    // Its cells have the value of the boundary, whose blight stays as it is.
+    [Theory]
+    [InlineData(true, 0xCE, 0xEE)]
+    [InlineData(false, 0xEE, 0xCE)]
+    public void Under_a_doodad_that_blocks_all_the_blight_is_the_grounds(bool blighted, byte before, byte expected)
+    {
+        var terrain = Grids.Flat(3, 2);
+        terrain.TerrainTiles.ForEach(corner => corner.IsBlighted = blighted);
+        terrain.At(0, 0).IsBoundary = true;
+        var picture = Picture(8, 4, (_, _) => new Color(255, 255, 255));
+        var cells = Enumerable.Repeat(before, 32).ToArray();
+
+        Of(terrain, stamps: [new PathingStamp(128, 64, MathF.PI * 1.5f, picture, false)]).Rebuild(cells, [(0, 0), (1, 0)]);
+
+        Assert.Equal((before, expected), (cells[0], cells[4]));
+    }
+
     // World Editor adds what a doodad does not allow to what the water and the cliffs do not.
     [Theory]
     [InlineData(0, 0, Shallow)]

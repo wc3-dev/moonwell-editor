@@ -3706,7 +3706,7 @@ export type TerrainChanges = {
 };
 
 /** Why a message about the map's terrain is refused. */
-export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "nothingCopied";
+export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "tooLow" | "nothingCopied";
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {

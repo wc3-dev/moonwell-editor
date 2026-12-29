@@ -70,7 +70,7 @@ internal sealed class PlacedFiles
         _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
         _lights = new Lazy<LightFile?>(() => sources.Read(LightFile.FileName) is { } bytes ? LightFile.Read(bytes) : null);
-        _sounds = Parsed(MapSounds.FileName, reader => reader.ReadMapSounds());
+        _sounds = Parsed(MapSounds.FileName, SoundsFile.Read);
         _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
         _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
         Rules = new PlacedRules(sources.Field, sources.BaseOf);

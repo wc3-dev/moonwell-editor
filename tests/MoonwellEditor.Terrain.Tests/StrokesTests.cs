@@ -305,6 +305,20 @@ public sealed class StrokesTests(ITestOutputHelper output)
         Assert.Equal(TerrainError.TerrainFile, Assert.Throws<RefusedException>(() => broken.Terrain.Strokes.Go(stroke)).Code);
     }
 
+    [Theory]
+    [InlineData(GroundTool.ShallowWater)]
+    [InlineData(GroundTool.DeepWater)]
+    public void Water_that_would_not_show_is_refused(GroundTool tool)
+    {
+        using var made = Land();
+        Click(made, 1, GroundTool.CliffDownTwo, 5);
+        var version = made.Map.VersionOf(made.Terrain);
+
+        Assert.Equal(TerrainError.TooLow, Assert.Throws<RefusedException>(() => Click(made, 2, tool, 3)).Code);
+
+        Assert.Equal((version, false), (made.Map.VersionOf(made.Terrain), made.Terrain.State.Ground!.Terrain.At(10, 10).IsWater));
+    }
+
     [Fact]
     public void Cliff_up_goes_up_each_time_where_the_water_is_left()
     {
@@ -435,7 +449,14 @@ public sealed class StrokesTests(ITestOutputHelper output)
         {
             var (tool, size) = (tools[random.Next(tools.Length)], random.Next(1, 4));
             var at = new MapPoint(random.Next(2, Across - 1) * 128f, random.Next(2, Across - 1) * 128f);
-            made.Terrain.Strokes.Go(new StrokeArgs(stroke, tool, [at], new Brush(BrushShape.Square, size, 0)));
+            try
+            {
+                made.Terrain.Strokes.Go(new StrokeArgs(stroke, tool, [at], new Brush(BrushShape.Square, size, 0)));
+            }
+            catch (RefusedException refused) when (refused.Code is TerrainError.TooLow)
+            {
+                // Water begun by chance on land that has no level below it.
+            }
 
             Assert.Equal(state.PathingWith([]).All(), state.Ground!.Cells!);
             Assert.All(state.Things.All.Values, thing =>

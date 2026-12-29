@@ -207,16 +207,28 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         var left = new List<LeftImport>();
         foreach (var file in files)
         {
-            var problem = part.Read(file) is { } bytes
-                ? DiskFiles.Write(folder, file.Path, bytes)
-                : Texts.Get("imports.noFile", ("path", file.Path));
-            if (problem != null)
+            if (ProblemWith(file) is { } problem)
             {
                 left.Add(new LeftImport(file.Path, false, problem));
             }
         }
 
         return new ExportedImports(folder, left);
+
+        // One that cannot be read keeps no other from being exported.
+        string? ProblemWith(Import file)
+        {
+            try
+            {
+                return part.Read(file) is { } bytes
+                    ? DiskFiles.Write(folder, file.Path, bytes)
+                    : Texts.Get("imports.noFile", ("path", file.Path));
+            }
+            catch (RefusedException refused) when (refused.Code is ImportsError.Disk)
+            {
+                return refused.Message;
+            }
+        }
     }
 
     private void Edit(Action<ImportsPart, Edit> make)
