@@ -153,6 +153,15 @@ describe("the tools", () => {
     expect(tools.stroke(plain)).toBeNull();
   });
 
+  it("keep the player for new units when more is placed of what has none", () => {
+    const tools = new Tools(() => null);
+    tools.placing = { kind: "unit", typeId: "hfoo", owner: 4 };
+    tools.placeLike({ kind: "doodad", typeId: "LTlt", owner: -1 });
+    expect(tools.placing).toEqual({ kind: "doodad", typeId: "LTlt", owner: 4 });
+    tools.placeLike({ kind: "unit", typeId: "hfoo", owner: 0 });
+    expect(tools.placing.owner).toBe(0);
+  });
+
   it("forget the type to place in another map, but not that it is a start location", () => {
     const tools = new Tools(() => null);
     tools.placing = { kind: "unit", typeId: "h000", owner: 2 };

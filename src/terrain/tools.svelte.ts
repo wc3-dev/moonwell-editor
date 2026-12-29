@@ -213,9 +213,9 @@ export class Tools {
     this.standing = { ...this.standing, variation: null };
   }
 
-  /** Has a click place more of what a thing is. */
+  /** Has a click place more of what a thing is. The player stays when it has none. */
   placeLike({ kind, typeId, owner }: Placing): void {
-    this.placeAnother({ kind, typeId, owner: Math.max(owner, 0) });
+    this.placeAnother({ kind, typeId, owner: owner < 0 ? this.placing.owner : owner });
   }
 
   /** The brush for the ground. Its round one is a true circle, or by a setting World Editor's (mdlsvensson, 2026-12-27). */
