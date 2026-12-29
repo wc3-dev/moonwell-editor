@@ -423,7 +423,7 @@ describe("a key", () => {
 
 describe("saving, undo and redo", () => {
   it("say what they did in the status bar", async () => {
-    const saved = { written: ["war3map.w3u"], removed: [], backup: "", note: "" };
+    const saved = { written: ["war3map.w3u"], removed: [], note: "" };
     const { shell } = await showWindow({
       "map.save": () => answered(saved),
       "map.undo": () => answered(true),
@@ -627,7 +627,7 @@ describe("closing the window while a save runs", () => {
         "map.current": () => answered({ map: mapAt("A"), state: stateOf(1, dirty) }),
         "map.save": () => {
           dirty = false;
-          return answered({ written: ["war3map.w3e"], removed: [], backup: "", note: "" });
+          return answered({ written: ["war3map.w3e"], removed: [], note: "" });
         },
       },
       { settings },
@@ -1280,7 +1280,7 @@ describe("the status bar", () => {
   it("counts the map's problems and what a save warns of, and a click shows them in the console", async () => {
     let note = "The script was left as it was.\nThe triggers too.";
     const saves = {
-      "map.save": () => answered({ written: ["war3map.w3r"], removed: [], backup: "", note }),
+      "map.save": () => answered({ written: ["war3map.w3r"], removed: [], note }),
     };
     const showProblems = vi.fn();
     const console = {

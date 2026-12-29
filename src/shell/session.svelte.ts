@@ -317,10 +317,7 @@ export class Session {
         more: [
           ...report.written,
           ...report.removed.map((file) => t("notice.tookOutFile", { file })),
-          report.backup && t("notice.backup", { backup: report.backup }),
-        ]
-          .filter(Boolean)
-          .join("\n"),
+        ].join("\n"),
       });
       return true;
     } catch (error) {
@@ -474,21 +471,13 @@ export class Session {
   }
 }
 
-/** What a save did, in one line: how many files it wrote and took out, and the last two parts of where their backup is. */
+/** What a save did, in one line: how many files it wrote and took out. */
 function savedText(report: SaveReport): string {
   const [written, removed] = [report.written.length, report.removed.length];
   if (written + removed === 0) return t("notice.nothingToSave");
-  const backup = report.backup
-    .split(/[\\/]/)
-    .filter((part) => part !== "")
-    .slice(-2);
-  return [
-    written === 0
-      ? tCount("notice.tookOut", removed)
-      : tCount("notice.saved", written) +
-        (removed > 0 ? t("notice.tookOutToo", { count: removed }) : ""),
-    backup.length > 0 ? t("notice.backupIn", { folder: backup.join("\\") }) : "",
-  ]
-    .filter((text) => text !== "")
-    .join(" · ");
+  if (written === 0) return tCount("notice.tookOut", removed);
+  return (
+    tCount("notice.saved", written) +
+    (removed > 0 ? t("notice.tookOutToo", { count: removed }) : "")
+  );
 }

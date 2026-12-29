@@ -80,7 +80,7 @@ describe("a new map", () => {
       "map.current": () => answered({ map: mapAt("A"), state: stateOf(1, dirty) }),
       "map.save": () => {
         dirty = false;
-        return answered({ written: ["war3map.w3i"], removed: [], backup: "", note: "" });
+        return answered({ written: ["war3map.w3i"], removed: [], note: "" });
       },
     });
     const choose = async (name: string) => {
