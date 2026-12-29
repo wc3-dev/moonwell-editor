@@ -116,6 +116,8 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
   has started; its end (`terminal.exit`) comes after all it printed.
 - **No shell outlives what shows it.** A page that starts sends `terminal.closeAll`, as it has no tabs for the shells of the page
   before it. The rest end with the core.
+- **The page is told the build of Windows** with each shell that starts, as the console of Windows 10 ends the rows of a long line
+  as if they were lines.
 
 ## Playing the map
 

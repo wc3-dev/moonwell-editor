@@ -58,6 +58,7 @@ public sealed class TerminalSubjectTests : IDisposable
         var started = await Ask("start", new { shell = "cmd", columns = 120, rows = 30 });
         var id = started.GetProperty("id").GetInt32();
         Assert.Equal(("cmd", "Command Prompt"), (Text(started, "shell"), Text(started, "name")));
+        Assert.Equal(Environment.OSVersion.Version.Build, started.GetProperty("windowsBuild").GetInt32());
         var console = Assert.Single(_consoles);
         Assert.Equal((@"""C:\cmd.exe""", Home, 120, 30), console.Started);
 
