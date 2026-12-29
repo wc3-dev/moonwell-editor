@@ -65,19 +65,37 @@ export function around(points: readonly { x: number; y: number }[]) {
 }
 
 /**
+ * Whether the texture of a thing lies as before after a quarter turn, though it is not as high as it is wide: that of a building, and
+ * of what has a facing of its own.
+ */
+function staysLying(thing: PlacedThing): boolean {
+  const [across, up] = cellsOf(thing);
+  return across !== up && (!isDoodad(thing) || thing.limits?.turns === "never");
+}
+
+/**
+ * How far up from its middle the point is that such a thing goes round with in a quarter turn, as the core has it
+ * (`ThingEdits.BelowOf`): half a square below it when its own middle would come to lie between two places of the grid.
+ */
+function belowOf(thing: PlacedThing): number {
+  const [across, up] = squares(cellsOf(thing));
+  return staysLying(thing) && (across - up) % 2 !== 0 ? -grid / 2 : 0;
+}
+
+/**
  * The box that things turn about the middle of, as the core has it (`ThingEdits.SquaresOf`): around all the squares of the grid that
  * they cover, or that they are in. When none of them keeps to the grid it is the one around where they are.
+ * @param forQuarter Whether it is for a quarter turn: it has as many squares up as across of what stays lying then.
  */
-function boxOf(things: readonly PlacedThing[]) {
+function boxOf(things: readonly PlacedThing[], forQuarter = false) {
   if (!things.some(keepsToGrid)) return around(things);
   // A place on a line of the grid can lie just beside it by the digits that it has.
   const lines = (at: number, half: number) => Math.round(((at + half) / grid) * 1000) / 1000;
   const corners = things.flatMap((thing) => {
-    const { x, y } = thing;
-    const [halfX, halfY] = squares(cellsOf(thing)).map((each) => (each * grid) / 2) as [
-      number,
-      number,
-    ];
+    const lies = forQuarter && staysLying(thing);
+    const [x, y] = [thing.x, thing.y + (lies ? belowOf(thing) : 0)];
+    const [across, up] = squares(cellsOf(thing));
+    const [halfX, halfY] = [(across * grid) / 2, ((lies ? across : up) * grid) / 2];
     return [
       { x: Math.floor(lines(x, -halfX)) * grid, y: Math.floor(lines(y, -halfY)) * grid },
       { x: Math.ceil(lines(x, halfX)) * grid, y: Math.ceil(lines(y, halfY)) * grid },
@@ -89,9 +107,9 @@ function boxOf(things: readonly PlacedThing[]) {
 /** How many squares of the grid a pathing texture has each way. */
 const squares = ([across, up]: Cells): Cells => [Math.floor(across / 2), Math.floor(up / 2)];
 
-/** Where things turn about together, as the core has it. */
-export function middleOf(things: readonly PlacedThing[]): Point {
-  const { left, bottom, right, top } = boxOf(things);
+/** Where things turn about together, as the core has it: for a quarter turn, or for any other. */
+export function middleOf(things: readonly PlacedThing[], forQuarter = false): Point {
+  const { left, bottom, right, top } = boxOf(things, forQuarter);
   return [(left + right) / 2, (bottom + top) / 2];
 }
 
@@ -104,6 +122,8 @@ function sinCos(turn: number): [sin: number, cos: number] {
   if (Math.abs(cos) < exact) return [Math.sign(sin), 0];
   return Math.abs(sin) < exact ? [0, Math.sign(cos)] : [sin, cos];
 }
+
+const isQuarter = (turn: number): boolean => sinCos(turn)[1] === 0;
 
 /**
  * How far to the right and up a box of so many squares goes in a quarter turn, as its middle would come to lie between two places of
@@ -121,21 +141,23 @@ function stepOf(things: readonly PlacedThing[], turn: number): number {
     const [before, after] = [cellsOf(first), cellsOf(tilted(first, "up", turn))];
     return before[0] === after[0] && before[1] === after[1] ? 0 : halfStep(squares(before));
   }
-  if (sinCos(turn)[1] !== 0 || !things.some(keepsToGrid)) return 0;
-  const { left, bottom, right, top } = boxOf(things);
+  if (!isQuarter(turn) || !things.some(keepsToGrid)) return 0;
+  const { left, bottom, right, top } = boxOf(things, true);
   return halfStep([(right - left) / grid, (top - bottom) / grid]);
 }
 
 /** Where each of some things is once they have turned about their middle. */
 function turned(things: readonly PlacedThing[], turn: number) {
-  const [middleX, middleY] = middleOf(things);
+  const quarter = isQuarter(turn);
+  const [middleX, middleY] = middleOf(things, quarter);
   const [sin, cos] = sinCos(turn);
   const step = stepOf(things, turn);
   return (thing: PlacedThing) => {
-    const [right, ahead] = [thing.x - middleX, thing.y - middleY];
+    const below = quarter ? belowOf(thing) : 0;
+    const [right, ahead] = [thing.x - middleX, thing.y + below - middleY];
     return {
       x: middleX + right * cos - ahead * sin + step,
-      y: middleY + right * sin + ahead * cos + step,
+      y: middleY + right * sin + ahead * cos - below + step,
     };
   };
 }
@@ -186,9 +208,18 @@ function kept({ coming, view }: Ground, change: Change): Change {
 /** Where the middle of the things chosen is after a change. */
 export function middleAfter(kit: Ground, change: Change): Point {
   const { things } = kit.coming;
-  const [x, y] = middleOf(things);
-  const step = tilts(change) || change.turn === 0 ? 0 : stepOf(things, change.turn);
   const { by } = kept(kit, change);
+  const { turn } = change;
+  const turns = !tilts(change) && turn !== 0;
+  if (turns && isQuarter(turn) && things.some(staysLying)) {
+    // Their box is not as it was before, turned.
+    const place = turned(things, turn);
+    const after = things.map((thing) => ({ ...tilted(thing, "up", turn), ...place(thing) }));
+    const [x, y] = middleOf(after);
+    return [x + by[0], y + by[1]];
+  }
+  const [x, y] = middleOf(things);
+  const step = turns ? stepOf(things, turn) : 0;
   return [x + by[0] + step, y + by[1] + step];
 }
 

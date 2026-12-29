@@ -1592,6 +1592,15 @@ describe("a paste of things that keep to the grid", () => {
     expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([{ x: 128, y: 0, tint }]);
   });
 
+  it("shows all as far from the mouse as the first that keeps to the grid, so that they stay as far apart", async () => {
+    const { move, shown } = await paste([], [{ ...unit, x: 96 }, tree]);
+    move(100, 0);
+    expect(shown.mock.calls.at(-1)?.[0]).toMatchObject([
+      { x: 224, y: 0 },
+      { x: 128, y: 0 },
+    ]);
+  });
+
   it("does not show what the core leaves out, as it is off the map", async () => {
     const { move, shown } = await paste([], [tree, { ...tree, number: 2, y: 128 }]);
     move(0, 960);
