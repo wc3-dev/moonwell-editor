@@ -54,6 +54,25 @@ internal static class OftenUsed
         ["TriggerRegisterAnyUnitEventBJ"] = "dies killed attacked casts any",
     };
 
+    /// <summary>The signs that people type for a comparison, by the name of its value.</summary>
+    public static IReadOnlyDictionary<string, string> Signs { get; } = new Dictionary<string, string>
+    {
+        ["OperatorEqual"] = "==",
+        ["OperatorNotEqual"] = "!=",
+        ["OperatorGreater"] = ">",
+        ["OperatorGreaterEq"] = ">=",
+        ["OperatorLess"] = "<",
+        ["OperatorLessEq"] = "<=",
+        ["OperatorEqualENE"] = "==",
+        ["OperatorNotEqualENE"] = "!=",
+        ["LimitOpEqual"] = "==",
+        ["LimitOpNotEqual"] = "!=",
+        ["LimitOpGreaterThan"] = ">",
+        ["LimitOpGreaterThanOrEqual"] = ">=",
+        ["LimitOpLessThan"] = "<",
+        ["LimitOpLessThanOrEqual"] = "<=",
+    };
+
     /// <summary>The functions that give a value of a type most often, the first the most.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Values { get; } = new Dictionary<string, IReadOnlyList<string>>
     {

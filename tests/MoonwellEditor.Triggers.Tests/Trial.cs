@@ -51,11 +51,21 @@ internal sealed class Trial : IMapNames
     /// <summary>The units that a line can name.</summary>
     public IReadOnlyList<Choice> Units { get; init; } = [];
 
-    public IReadOnlyList<Choice> Objects(ObjectKind kind) => kind == ObjectKind.Unit ? Units : [];
+    /// <summary>The abilities that a line can name.</summary>
+    public IReadOnlyList<Choice> Abilities { get; init; } = [];
+
+    public IReadOnlyList<Choice> Objects(ObjectKind kind) => kind switch
+    {
+        ObjectKind.Unit => Units,
+        ObjectKind.Ability => Abilities,
+        _ => [],
+    };
 
     public IReadOnlyList<string> Files(string extension) => extension == ".ai" ? AiScripts : [];
 
-    public string? ObjectName(ObjectKind kind, string id) => (kind, id) == (ObjectKind.Unit, "hfoo") ? "Footman" : null;
+    public string? ObjectName(ObjectKind kind, string id) => (kind, id) == (ObjectKind.Unit, "hfoo")
+        ? "Footman"
+        : Abilities.FirstOrDefault(each => kind == ObjectKind.Ability && each.Value == id)?.Text;
 
     public string Text(string text) => text;
 

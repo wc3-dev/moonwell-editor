@@ -7,6 +7,7 @@ public sealed class ShorthandTests
     {
         Things = [new MapThing("rect", "gg_rct_Graveyard", "Graveyard"), new MapThing("rect", "gg_rct_Arena", "Arena")],
         Units = [new Choice("hfoo", "Footman"), new Choice("ugho", "Ghoul"), new Choice("earc", "Archer"), new Choice("Hpal", "Paladin")],
+        Abilities = [new Choice("AHhb", "Holy Light")],
     };
 
     private readonly int _id;
@@ -16,6 +17,7 @@ public sealed class ShorthandTests
         _trial.AddVariable("Wave", "integer");
         _trial.AddVariable("Boss", "unit");
         _trial.AddVariable("SpawnPoint", "location");
+        _trial.AddVariable("Txt", "string");
         _id = _trial.Add(TriggerItemKind.Trigger);
         _trial.AddFunction(_id, FunctionKind.Event, "TriggerRegisterAnyUnitEventBJ");
         _trial.AddFunction(_id, FunctionKind.Action, "CreateNUnitsAtLoc");
@@ -26,12 +28,25 @@ public sealed class ShorthandTests
     [InlineData("wait 1.5s", "wait", "1.5s")]
     [InlineData("every 0.03sec", "every", "0.03sec")]
     [InlineData("wait 2s", "wait", "2s")]
+    [InlineData("wait 1,2s", "wait", "1,2s")]
+    [InlineData("wait 1.5,2.5sec", "wait", "1.5,2.5sec")]
     [InlineData("add +1.5 -2 7% 5. x2", "add", "+1.5", "-2", "7%", "5", "x2")]
     public void A_number_with_letters_behind_it_is_one_word(string line, params string[] words)
     {
         Assert.Equal(words, Words.Typed(line).Select(word => word.Text));
         Assert.Equal(words.Select(word => word.TrimEnd('%')), Words.In(line));
     }
+
+    [Theory]
+    [InlineData("wave >= 5", "wave", ">=", "5")]
+    [InlineData("wave!=5", "wave", "!=", "5")]
+    [InlineData("set wave = wave * 2 / 3", "set", "wave", "=", "wave", "*", "2", "/", "3")]
+    [InlineData("wave+1 wave - 1 wave -1", "wave", "+", "1", "wave", "-", "1", "wave", "-1")]
+    [InlineData("chat -kill", "chat", "-", "kill")]
+    [InlineData("unit-type on/off hello!", "unit", "type", "on", "off", "hello")]
+    [InlineData("boss isn't dead", "boss", "not", "dead")]
+    public void A_sign_is_a_word_too(string line, params string[] words) =>
+        Assert.Equal(words, Words.Typed(line).Select(word => word.Text));
 
     // What the line says is between < and >, and what the game fills in between ( and ).
     [InstallTheory]
@@ -55,6 +70,18 @@ public sealed class ShorthandTests
     [InlineData("move triggering 100, -200", "Move <Triggering unit> instantly to <Point(100.00, -200.00)>")]
     [InlineData("kill Footman 0001", "Kill <Footman 0001 <gen>>")]
     [InlineData("Footman 0001", "Kill <Footman 0001 <gen>>")]
+    [InlineData("set wave = 5", "Set <Wave> = <5>")]
+    [InlineData("display \"(Paused)\" to all players", "Display to <All players> the text: <(Paused)>")]
+    [InlineData("unpause boss", "<Unpause> <Boss>")]
+    [InlineData("pause boss", "<Pause> <Boss>")]
+    [InlineData("boss unpause", "<Unpause> <Boss>")]
+    [InlineData("turn on collision for boss", "Turn collision for <Boss> <On>.")]
+    [InlineData("turn collision on for boss", "Turn collision for <Boss> <On>.")]
+    [InlineData("turn collision for boss on", "Turn collision for <Boss> <On>.")]
+    [InlineData("turn collision for boss off", "Turn collision for <Boss> <Off>.")]
+    [InlineData("enable holy light for player 1", "<Enable> <Holy Light> for <Player 1 (Red)>")]
+    [InlineData("enable experience boss", "<Enable> experience gain for <Boss>.")]
+    [InlineData("boss explode", "Explode <Boss>.")]
     public void An_action_is_read_from_a_few_words(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
 
@@ -62,6 +89,23 @@ public sealed class ShorthandTests
     [InlineData("wave greater 5", "<Wave> <Greater than> <5>")]
     [InlineData("triggering hero", "<(Triggering unit) is A Hero> {Equal to} {True}")]
     [InlineData("type triggering footman", "<Unit-type of (Triggering unit)> {Equal to} <Footman>")]
+    [InlineData("wave > 5", "<Wave> <Greater than> <5>")]
+    [InlineData("wave>=5", "<Wave> <Greater than or equal to> <5>")]
+    [InlineData("wave < 5", "<Wave> <Less than> <5>")]
+    [InlineData("wave <= 5", "<Wave> <Less than or equal to> <5>")]
+    [InlineData("wave = 5", "<Wave> <Equal to> <5>")]
+    [InlineData("wave == 5", "<Wave> <Equal to> <5>")]
+    [InlineData("wave != 5", "<Wave> <Not equal to> <5>")]
+    [InlineData("wave is not 5", "<Wave> <Not equal to> <5>")]
+    [InlineData("killing unit equal to boss", "<Killing unit> <Equal to> <Boss>")]
+    [InlineData("triggering unit is not boss", "<Triggering unit> <Not equal to> <Boss>")]
+    [InlineData("txt equal to \"abc\"", "<Txt> <Equal to> <abc>")]
+    [InlineData("boss is dead", "<Boss is dead> {Equal to} {True}")]
+    [InlineData("boss is not dead", "<Boss is dead> <Equal to> <False>")]
+    [InlineData("boss isn't dead", "<Boss is dead> <Equal to> <False>")]
+    [InlineData("triggering unit is not dead", "<(Triggering unit) is dead> <Equal to> <False>")]
+    [InlineData("killing unit is not a hero", "<(Killing unit) is A Hero> <Equal to> <False>")]
+    [InlineData("boss is a hero", "<Boss is A Hero> {Equal to} {True}")]
     public void A_condition_needs_no_word_for_the_comparison(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Condition, line)[0]));
 
@@ -71,6 +115,12 @@ public sealed class ShorthandTests
     [InlineData("dies", "A unit <Dies>")]
     [InlineData("init", "Map initialization")]
     [InlineData("chat -kill", "{Player 1 (Red)} types a chat message containing <-kill> as {An exact match}")]
+    [InlineData("player 1 types a chat message containing -kill", "<Player 1 (Red)> types a chat message containing <-kill> as {An exact match}")]
+    [InlineData("player 1 leaves the game", "<Player 1 (Red)> leaves the game")]
+    [InlineData("boss leaves arena", "A unit leaves <Arena <gen>>")]
+    [InlineData("player 1 selects a unit", "<Player 1 (Red)> <Selects> a unit")]
+    [InlineData("boss's life becomes less than 50", "<Boss>'s life becomes <Less than> <50.00>")]
+    [InlineData("boss's life <= 50", "<Boss>'s life becomes <Less than or equal to> <50.00>")]
     public void An_event_is_read_too(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Event, line)[0]));
 
@@ -105,7 +155,21 @@ public sealed class ShorthandTests
     public void Words_that_mean_nothing_are_told()
     {
         Assert.Equal(["blargh"], Read(FunctionKind.Action, "wait 2 blargh")[0].Unused);
+        Assert.Equal(["1,2s"], Read(FunctionKind.Action, "wait 1,2s")[0].Unused);
+        Assert.Equal(["boss"], Read(FunctionKind.Event, "boss leaves arena")[0].Unused);
         Assert.Empty(Read(FunctionKind.Action, "  "));
+    }
+
+    // There are no sums yet, so what is added is not taken for the value.
+    [InstallTheory]
+    [InlineData("set wave to wave + 1", "+", "1")]
+    [InlineData("set wave to wave-1", "-", "1")]
+    [InlineData("set wave to wave * 2", "*", "2")]
+    public void The_sign_of_a_sum_means_nothing_and_is_told(string line, params string[] unused)
+    {
+        var meaning = Read(FunctionKind.Action, line)[0];
+        Assert.Equal("Set <Wave> = <Wave>", Sentence(meaning));
+        Assert.Equal(unused, meaning.Unused);
     }
 
     [InstallFact]
@@ -122,6 +186,18 @@ public sealed class ShorthandTests
 
         // One that begins with another verb is a new line.
         Assert.False(Read(FunctionKind.Action, "kill triggering", "1")[0].Changes);
+    }
+
+    [InstallFact]
+    public void A_condition_that_is_there_changes_to_what_is_not_so()
+    {
+        var path = _trial.AddFunction(_id, FunctionKind.Condition, "OperatorCompareBoolean");
+
+        var change = Read(FunctionKind.Condition, "boss is not dead", path)[0];
+
+        Assert.Equal((true, "<Boss is dead> <Equal to> <False>"), (change.Changes, Sentence(change)));
+        _trial.Edit(edits => edits.Fill(_id, path, change.Values));
+        Assert.Equal("Boss is dead Equal to False", Shown(Assert.Single(_trial.View(_id).Conditions)));
     }
 
     [InstallFact]
