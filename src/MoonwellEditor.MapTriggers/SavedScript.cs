@@ -31,7 +31,8 @@ internal sealed class SavedScript(OpenMap map, GameData game, GameSounds sounds)
     /// Whether the script has kept other triggers than the map's. Each save tries again then, also the first one since the map was
     /// opened.
     /// </summary>
-    public bool KeepsOthers => _behind?.Triggers != null;
+    public bool KeepsOthers =>
+        _behind == null ? KeptTriggers.In(map.Store.Read, map.Store.IsArchive) != null : _behind.Triggers != null;
 
     /// <summary>Begins a save.</summary>
     /// <param name="kept">The triggers the script has kept by what the map's files say, which counts for the first save.</param>

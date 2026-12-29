@@ -476,6 +476,19 @@ internal static class ThingEdits
         }
     }
 
+    /// <summary>Takes a thing out of the group that World Editor has it in.</summary>
+    public static void Ungroup(WidgetData thing)
+    {
+        if (thing is DoodadData doodad)
+        {
+            doodad.GroupId = NoGroup;
+        }
+        else if (thing is UnitData unit)
+        {
+            unit.GroupId = NoGroup;
+        }
+    }
+
     /// <summary>What is thrown when a thing would stand in another.</summary>
     public static RefusedException Taken() => new(TerrainError.Taken, Texts.Get("terrain.taken"));
 
@@ -512,12 +525,17 @@ internal static class ThingEdits
     {
         var types = edit.State.Placing;
         var things = numbers.Select(edit.Thing).ToList();
-        var (from, keepsToGrid) = SquaresOf(types, things);
+        var (from, keepsToGrid) = SquaresOf(types, things, turn.IsQuarter);
         var middle = (from.Least + from.Most) / 2f;
         var step = keepsToGrid && turn.IsQuarter
             ? HalfStep((int)(from.Most.X - from.Least.X) / ThingRules.Grid, (int)(from.Most.Y - from.Least.Y) / ThingRules.Grid)
             : 0f;
-        Vector2 After(WidgetData thing) => middle + turn.Of(types.PlaceOf(thing) - middle) + new Vector2(step);
+        Vector2 After(WidgetData thing)
+        {
+            var below = turn.IsQuarter ? BelowOf(types, thing) : Vector2.Zero;
+            return middle + turn.Of(types.PlaceOf(thing) + below - middle) - below + new Vector2(step);
+        }
+
         var room = RoomFor(edit, things.Select(types.PlaceOf));
         var box = BoxOf([.. things.Select(After)]);
         var (size, most) = (box.Most - box.Least, room.Most - room.Least);
@@ -539,11 +557,34 @@ internal static class ThingEdits
         static float Whole(float back) => MathF.CopySign(MathF.Ceiling(MathF.Abs(back) / ThingRules.Grid) * ThingRules.Grid, back);
     }
 
-    // The box around all the squares of the grid that things cover with their pathing textures, or that they are in; and whether one of
-    // them keeps to the grid. Without one it is the box around where they are.
-    private static ((Vector2 Least, Vector2 Most) Box, bool KeepsToGrid) SquaresOf(ThingTypes types, IReadOnlyList<WidgetData> things)
+    // Whether the texture of a thing lies as before after a quarter turn, though it is not as high as it is wide: that of a building, and of
+    // what has a facing of its own.
+    private static bool StaysLying(ThingTypes types, WidgetData thing)
     {
-        var all = things.Select(thing => (At: types.PlaceOf(thing), Lie: types.LieOf(thing))).ToList();
+        var (across, up) = types.LieOf(thing);
+        return across != up && (thing is not DoodadData || types.TurningOf(thing) == Turning.Never);
+    }
+
+    // How far from its middle the point is that such a thing turns with. When it is an odd number of squares one way and an even number the
+    // other, its middle would come to lie between two places of the grid, now to one side and now to the other: it would creep. Half a
+    // square below there is a point that comes to one with every quarter turn.
+    private static Vector2 BelowOf(ThingTypes types, WidgetData thing)
+    {
+        var (across, up) = types.LieOf(thing);
+        return StaysLying(types, thing) && ((across / 2) - (up / 2)) % 2 != 0 ? new Vector2(0, -ThingRules.Grid / 2f) : Vector2.Zero;
+    }
+
+    // The box around all the squares of the grid that things cover with their pathing textures, or that they are in; and whether one of
+    // them keeps to the grid. Without one it is the box around where they are. For a quarter turn it has to be one that turns with them: of
+    // what stays lying it has as many squares up as across, around the point that this turns with.
+    private static ((Vector2 Least, Vector2 Most) Box, bool KeepsToGrid) SquaresOf(
+        ThingTypes types, IReadOnlyList<WidgetData> things, bool forQuarter)
+    {
+        var all = things.Select(thing =>
+        {
+            var (at, lie) = (types.PlaceOf(thing), types.LieOf(thing));
+            return forQuarter && StaysLying(types, thing) ? (At: at + BelowOf(types, thing), Lie: (lie.Across, Up: lie.Across)) : (At: at, Lie: lie);
+        }).ToList();
         if (all.TrueForAll(each => each.Lie.Across == 0 || each.Lie.Up == 0))
         {
             return (BoxOf([.. all.Select(each => each.At)]), false);

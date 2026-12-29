@@ -78,11 +78,12 @@ internal static partial class Words
 
     private static double Number(Group group) => double.Parse(group.Value, CultureInfo.InvariantCulture);
 
+    // A number with letters behind it, as 1.5s, is a word and no number: not the 1 of it either.
     [GeneratedRegex("""
-        "(?<quote>[^"]*)"?|\(?(?<x>-?\d+(?:\.\d+)?)\s*,\s*(?<y>-?\d+(?:\.\d+)?)\)?|[+-]?\d+(?:\.\d+)?%?(?![\p{L}\d])|[\p{L}\d]+
+        "(?<quote>[^"]*)"?|\(?(?<x>-?\d+(?:\.\d+)?)\s*,\s*(?<y>-?\d+(?:\.\d+)?)\)?|[+-]?\d+(?:\.\d+|(?!\.\d))%?(?![\p{L}\d])|(?:\d+\.)?[\p{L}\d]+
         """)]
     private static partial Regex Piece();
 
-    [GeneratedRegex(@"[+-]?\d+(?:\.\d+)?(?![\p{L}\d])|[\p{L}\d]+")]
+    [GeneratedRegex(@"[+-]?\d+(?:\.\d+|(?!\.\d))(?![\p{L}\d])|(?:\d+\.)?[\p{L}\d]+")]
     private static partial Regex Plain();
 }

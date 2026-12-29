@@ -16,6 +16,9 @@ namespace MoonwellEditor.Triggers;
 /// <param name="Script">The script it is about (<see cref="ScriptFile.HashOf"/>); empty while that is not made yet.</param>
 public sealed record KeptTriggers(IReadOnlySet<string> Names, string? Code, string Script = "")
 {
+    /// <summary>The names of the user's own functions that those put in the script; none for a file from before it had them.</summary>
+    public IReadOnlySet<string> Functions { get; init; } = new HashSet<string>();
+
     /// <summary>
     /// The user's own code in them. The file does not have it, so it is not known any more once the map was opened again: null then.
     /// </summary>
