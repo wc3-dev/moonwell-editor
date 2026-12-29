@@ -12,8 +12,11 @@ namespace MoonwellEditor.App;
 /// </summary>
 internal sealed class PageView : Control
 {
-    /// <summary>The address the files of <see cref="PageSource.Folder"/> are at.</summary>
-    public const string PageAddress = "https://app.moonwelleditor/";
+    /// <summary>
+    /// The address the files of <see cref="PageSource.Folder"/> are at. A browser never looks for one in <c>localhost</c> on the network.
+    /// Any other it does look for first, which can take it two seconds, though the page comes from the folder all the same.
+    /// </summary>
+    public const string PageAddress = "https://app.moonwelleditor.localhost/";
 
     /// <summary>What the address of every file of the core starts with; the page knows it too (its <c>toApp</c>).</summary>
     public const string FilesAddress = "https://game.moonwelleditor/";
