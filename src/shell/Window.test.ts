@@ -16,6 +16,7 @@ import {
 import { remembered, settings } from "../settings/index.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 import {
+  about,
   aSubject,
   askedOf,
   changed,
@@ -737,10 +738,14 @@ describe("the menus", () => {
   it("lead to the folder of the error log", async () => {
     const { core } = await showWindow();
     await fireEvent.click(button("Help"));
-    await fireEvent.click(await item(/^About/));
-    await dialog("About");
-    await fireEvent.click(button("Open folder"));
+    await fireEvent.click(await item(/^Open error log folder/));
     expect(askedOf(core, "window.showLog")).toHaveLength(1);
+  });
+
+  it("have that folder off where nothing is written down", async () => {
+    await showWindow({ "window.about": () => answered({ ...about, hasLog: false }) });
+    await fireEvent.click(button("Help"));
+    expect(await isOff(/^Open error log folder/)).toBe(true);
   });
 
   const menu = () => document.querySelector("[role='menu']");

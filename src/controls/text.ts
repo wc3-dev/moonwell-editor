@@ -6,7 +6,7 @@
 import strings from "./strings.json";
 
 /** A key of the page's text; a key not in the file is a compile error. */
-export type TextKey = Exclude<keyof typeof strings, "_about">;
+export type TextKey = keyof typeof strings;
 
 /** The text of `key`, its `{name}` placeholders filled from `values`; a placeholder with no value stays as written. */
 export function t(key: TextKey, values?: Record<string, string | number>): string {

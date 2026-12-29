@@ -42,16 +42,14 @@ describe("the text file", () => {
   const raw = readFileSync(join(import.meta.dirname, "strings.json"), "utf8");
   const keys = Object.keys(texts);
 
-  it("starts with how to edit it, then has every key once, in order", () => {
-    expect(keys[0]).toBe("_about");
+  it("has every key once, in order", () => {
     const written = [...raw.matchAll(/^\s*"([^"]+)":/gm)].map((match) => match[1]);
     expect(written).toEqual(keys);
-    const rest = keys.slice(1);
-    expect(rest).toEqual([...rest].sort());
+    expect(keys).toEqual([...keys].sort());
   });
 
   it("names each key by its place, and holds text in each", () => {
-    for (const key of keys.slice(1)) {
+    for (const key of keys) {
       expect(key, key).toMatch(/^[a-z][A-Za-z]*(\.[a-z][A-Za-z]*)+$/);
       expect(typeof texts[key], key).toBe("string");
       expect(texts[key], key).not.toBe("");
@@ -200,7 +198,7 @@ describe("the code's calls", () => {
       .filter((file) => !file.endsWith(".test.ts"))
       .map((file) => readFileSync(file, "utf8"))
       .join("\n");
-    for (const key of Object.keys(texts).slice(1)) {
+    for (const key of Object.keys(texts)) {
       const base = key.replace(/\.(one|other)$/, "");
       expect(code.includes(`"${key}"`) || code.includes(`"${base}"`), key).toBe(true);
     }

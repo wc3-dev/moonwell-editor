@@ -75,6 +75,7 @@ describe("the command palette", () => {
       "Open Map… Ctrl O",
       "Open Folder… Ctrl Shift O",
       "Reload Map from Disk",
+      "Open error log folder",
       "About Moonwell Editor",
       "Show the Object Editor",
       "Show the next page Ctrl Tab",
