@@ -108,7 +108,7 @@ function switchCommands(editor: TriggerEditor): Command[] {
     ready: () => editor.switchable(option) !== null,
     run: () => {
       const trigger = editor.switchable(option);
-      return trigger && editor.items.setOptions(trigger.id, { [option]: !trigger[option] });
+      return trigger && editor.items.turn(trigger, option);
     },
   });
   return [

@@ -392,6 +392,24 @@ describe("the keys that make things", () => {
     }
   });
 
+  it("take back what was switched, by key or on the stage, though the core has yet to answer", async () => {
+    const { map, command } = await showStart();
+    const release = holdBack(map);
+    const running = [command("enableTrigger").run(), command("enableTrigger").run()];
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Enabled" }));
+    running.push(command("initiallyOn").run(), command("initiallyOn").run());
+    await release();
+    await Promise.all(running);
+    const options = [
+      { enabled: false },
+      { enabled: true },
+      { enabled: false },
+      { initiallyOn: false },
+      { initiallyOn: true },
+    ];
+    expect(map.asked("setOptions")).toEqual(options.map((options) => ({ id: 2, options })));
+  });
+
   it("do nothing for what has no events, nor when the triggers cannot be edited", async () => {
     const { command } = await showTriggers();
     for (const name of ["Spell", "Note", "Setup"]) {
