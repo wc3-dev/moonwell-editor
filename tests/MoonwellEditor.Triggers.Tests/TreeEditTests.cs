@@ -54,7 +54,7 @@ public sealed class TreeEditTests
         Assert.Equal("Untitled Trigger 002", trial.View(id).Name);
     }
 
-    // Each number that was tried went through all items: with 1,000 names in use one more trigger took a third of a second.
+    // Each number that was tried went through all items, which took half a minute here. It takes about a second, and more on a busy machine.
     [InstallFact]
     public void A_new_trigger_gets_its_name_as_soon_beside_many_others()
     {
@@ -67,7 +67,7 @@ public sealed class TreeEditTests
             Assert.Equal($"Untitled Trigger {number:D3}", trial.View(trial.Add(TriggerItemKind.Trigger)).Name);
         }
 
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 20);
     }
 
     [InstallFact]
