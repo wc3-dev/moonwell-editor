@@ -73,6 +73,9 @@ public sealed class Pathing(
         | (column("flyable") == "0" ? NotFlyable : 0)
         | (column("buildable") == "0" ? NotBuildable : 0));
 
+    /// <summary>Whether a building can stand on a cell.</summary>
+    public static bool IsBuildable(byte cell) => (cell & NotBuildable) == 0;
+
     /// <summary>Works the cells of some tiles out again, as many of them as are on the map.</summary>
     /// <param name="cells">The map's cells, a byte each, row by row from the bottom left.</param>
     /// <param name="tiles">The tiles, by column and row.</param>

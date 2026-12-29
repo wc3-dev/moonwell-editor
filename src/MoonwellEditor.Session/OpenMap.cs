@@ -56,8 +56,11 @@ public sealed class OpenMap
     /// <summary>Where the map's files are.</summary>
     public IMapStore Store { get; }
 
-    /// <summary>The map's game data option; null when it has no info file the editor can read.</summary>
-    public MapOptions? Options { get; }
+    /// <summary>
+    /// The map's game data option as it is on disk; null when it has no info file the editor can read. A save can give the map another
+    /// one, as the mark of a melee map is part of it (<see cref="MeleeMark"/>).
+    /// </summary>
+    public MapOptions? Options { get; private set; }
 
     /// <summary>The files outside the map that its parts edit.</summary>
     public OutsideFiles Outside { get; } = new();
@@ -243,6 +246,11 @@ public sealed class OpenMap
 
         _wroteOutside = false;
         _history.Saved();
+        if (report.Written.Contains(MeleeInfo.FileName, StringComparer.OrdinalIgnoreCase))
+        {
+            Options = MapFiles.OnDisk(() => MapOptions.Read(Store));
+        }
+
         foreach (var part in Parts)
         {
             part.Saved();
@@ -358,6 +366,7 @@ public sealed class OpenMap
             part.Write(save);
         }
 
+        MeleeMark.Write(save, Parts, Store.WriteProblem);
         return save;
     }
 

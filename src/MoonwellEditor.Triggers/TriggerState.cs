@@ -10,6 +10,13 @@ namespace MoonwellEditor.Triggers;
 /// </summary>
 public sealed record TriggerState
 {
+    // Its event, then its actions (all 262 melee maps of the install, 3.0.1).
+    private static readonly string[] StartsMelee =
+    [
+        "MapInitializationEvent", "MeleeStartingVisibility", "MeleeStartingHeroLimit", "MeleeGrantHeroItems", "MeleeStartingResources",
+        "MeleeClearExcessUnits", "MeleeStartingUnits", "MeleeStartingAI", "MeleeInitVictoryDefeat",
+    ];
+
     /// <summary>What the tree has, in the file's order, and the items the file says were deleted.</summary>
     internal IReadOnlyList<TriggerItem> Items { get; init; } = [];
 
@@ -51,6 +58,16 @@ public sealed record TriggerState
     public IReadOnlySet<string> ScriptNames => Live.OfType<TriggerDefinition>().Where(trigger => trigger.Type == TriggerItemType.Gui)
         .Select(trigger => TriggerNames.Trigger(trigger.Name))
         .ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether all there is is the trigger that starts a melee game, as World Editor makes it in a new map, in a folder of its own. The
+    /// folder's name, the comments and the map's own script do not matter to World Editor, and all else does (3.0.1, 2026-12-29).
+    /// </summary>
+    public bool IsMelee => Live.Where(item => item.Type != TriggerItemType.RootCategory).ToList() is
+        [TriggerCategoryDefinition folder, TriggerDefinition { Name: "Melee Initialization", IsEnabled: true, IsInitiallyOn: true } trigger]
+        && !folder.IsComment && trigger.ParentId == folder.Id && Kinds.Of(trigger) == TriggerItemKind.Trigger
+        && trigger.Functions.All(function => function.IsEnabled && function.Parameters.Count == 0)
+        && trigger.Functions.Select(function => function.Name).SequenceEqual(StartsMelee, StringComparer.Ordinal);
 
     /// <summary>The top of the tree; null when the file has none.</summary>
     internal TriggerItem? Root => Items.FirstOrDefault(item => item.Type == TriggerItemType.RootCategory);

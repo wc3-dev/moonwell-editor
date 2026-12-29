@@ -156,15 +156,10 @@ internal static class NewMap
         edit.KeepsPathing = true;
         edit.State.PathingWith([]).All().CopyTo(cells, 0);
 
-        // The start location stands in the middle. Where no town can be, World Editor does not take the map for a melee one.
+        // The start location stands in the middle. Where no town can be, the save takes the mark of a melee map off.
         var x = terrain.Left + ((margins.Left + args.Width - margins.Right) * GroundRules.TileSize / 2f);
         var y = terrain.Bottom + ((margins.Bottom + args.Height - margins.Top) * GroundRules.TileSize / 2f);
         ThingEdits.Each(edit, edit.State.Things.All.Keys, start => start.Position = new Vector3(x, y, edit.GroundAt(x, y)));
-        var (column, row) = ground.TileAt(x, y);
-        if (cells[((row * ground.CellsAcross) + column) * Pathing.CellsAcross] != Pathing.GroundOf(_ => ""))
-        {
-            edit.SetInfo(info => info.MapFlags &= ~MapFlags.MeleeMap);
-        }
 
         Minimap.Set(edit, new SetMinimapArgs(Picture(edit.State, args, margins, game)));
     }

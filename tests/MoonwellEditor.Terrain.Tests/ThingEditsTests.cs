@@ -73,7 +73,7 @@ public sealed class ThingEditsTests
         Assert.Equal(("hfoo", 0, x, y), (footman.TypeId, footman.Owner, footman.X, footman.Y));
         Assert.StartsWith("gg_unit_hfoo_", footman.Ref);
         map.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(number, x, y)])));
-        Assert.Equal(["war3mapUnits.doo"], map.Map.Save().Written);
+        Assert.Equal(["war3mapUnits.doo", "war3map.w3i"], map.Map.Save().Written); // no longer a melee map
         var saved = map.Saved("war3mapUnits.doo", reader => reader.ReadMapUnits()).Units[^1];
         Assert.Equal(("hfoo", x), (saved.TypeId.ToRawcode(), saved.Position.X));
         Assert.True(map.Map.Undo());

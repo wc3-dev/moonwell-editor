@@ -68,6 +68,10 @@ internal sealed class EditedMap : IDisposable
 
     private string ScriptName => OnDisk("war3map.lua") != null ? "war3map.lua" : "war3map.j";
 
+    /// <summary>The note of a save that takes the mark of a melee map off.</summary>
+    /// <param name="reasons">What the map has that a melee map does not.</param>
+    public static string NoMelee(string reasons) => $"The map is no longer a melee map. It has {reasons}.";
+
     /// <summary>A copy of a map of the install.</summary>
     public static EditedMap Of(string map) => new(Path.GetFileName(map), path =>
     {

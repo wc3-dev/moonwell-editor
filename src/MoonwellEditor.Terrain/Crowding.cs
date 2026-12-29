@@ -17,6 +17,9 @@ internal sealed class Crowding
     // Units that stand right beside each other come this near by the digits of their places alone, as when they are turned together.
     private const float Touching = 0.05f;
 
+    // The facing at which a texture is not turned.
+    private const float Unturned = 1.5f * MathF.PI;
+
     // No body reaches further than this from where it stands: the largest texture of the game is 32 cells across.
     private const float Furthest = 1024f;
 
@@ -89,6 +92,14 @@ internal sealed class Crowding
                 }
             }
         }
+    }
+
+    /// <summary>Whether a destructable stands in a texture that would lie at a place.</summary>
+    public bool AnyDestructableIn(Vector2 place, Body body)
+    {
+        var lie = Lie(place.X, place.Y, body, Unturned);
+        return _squares.Values.SelectMany(things => things)
+            .Any(thing => thing.Kind == ThingKind.Destructable && Meet(lie, body, Lie(thing), thing.Body!));
     }
 
     /// <summary>
@@ -179,16 +190,12 @@ internal sealed class Crowding
         return body.Cells[(row * body.Across) + column];
     }
 
-    // A building's texture lies the same whichever way it faces: as at the facing where a texture is not turned.
-    private PictureLie Lie(PlacedThing thing)
+    // A building's texture lies the same whichever way it faces.
+    private PictureLie Lie(PlacedThing thing) => Lie(thing.X, thing.Y, thing.Body!, thing.Kind == ThingKind.Unit ? Unturned : thing.Facing);
+
+    private PictureLie Lie(float x, float y, Body body, float facing)
     {
-        const float Unturned = 1.5f * MathF.PI;
         var terrain = _state.NeedGround().Terrain;
-        return PictureLie.Of(
-            thing.Body!.Across,
-            thing.Body.Up,
-            thing.X - terrain.Left,
-            thing.Y - terrain.Bottom,
-            thing.Kind == ThingKind.Unit ? Unturned : thing.Facing);
+        return PictureLie.Of(body.Across, body.Up, x - terrain.Left, y - terrain.Bottom, facing);
     }
 }

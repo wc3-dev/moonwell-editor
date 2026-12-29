@@ -27,14 +27,14 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
 
     /// <summary>
     /// Whether a file on disk is still the one known. Which destructables the script makes is no matter: a save marks them anew
-    /// in their file for the triggers that name them.
+    /// in their file for the triggers that name them. Neither is the mark of a melee map, which a save works out from the whole map.
     /// </summary>
     /// <param name="name">Its name.</param>
     /// <param name="disk">Its bytes on disk; null for none.</param>
     public bool Knows(string name, byte[]? disk)
     {
         var known = _disk[name];
-        return FileBytes.Same(known, disk)
+        return FileBytes.Same(known, disk) || (name == MapInfo.FileName && MeleeInfo.Same(known, disk))
             || (name == MapDoodads.FileName && known != null && disk != null && FileBytes.Same(WithoutMarks(known), WithoutMarks(disk)));
     }
 
@@ -91,7 +91,11 @@ internal sealed class TerrainOutputs(TerrainFiles files, TerrainState state)
         // A save that failed part way can have written some as the terrain was then.
         foreach (var name in _changed.Keys)
         {
-            _disk[name] = save.Before(name);
+            var disk = save.Before(name);
+            if (!Knows(name, disk))
+            {
+                _disk[name] = disk;
+            }
         }
 
         foreach (var name in Differing())

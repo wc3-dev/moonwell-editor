@@ -380,7 +380,7 @@ public sealed class TriggerSaveTests
         var triggers = map.Triggers.Tree.Items.Where(item => item.Kind == TriggerItemKind.Trigger).Select(item => item.Id).ToList();
 
         map.Triggers.Edit(edits => triggers.ForEach(trigger => edits.SetOptions(trigger, new TriggerOptions(Enabled: false))));
-        Assert.Equal("", map.Save());
+        Assert.Equal(EditedMap.NoMelee("triggers of its own"), map.Save());
         Assert.DoesNotMatch(@"//\*  Triggers\n|InitTrig_|InitCustomTriggers", map.Script);
         Assert.Contains("gg_trg_", map.Script);
 
@@ -399,7 +399,7 @@ public sealed class TriggerSaveTests
 
         Assert.True(map.Map.Undo());
         Assert.True(map.Map.Undo());
-        Assert.Equal("", map.Save());
+        Assert.Equal("The map counts as a melee map now.", map.Save());
         Assert.Equal(before, map.Script);
     }
 

@@ -186,6 +186,13 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         }
     }
 
+    /// <summary>Any trigger, variable or folder but the ones of a new map; nobody knows what a map without a file of them has.</summary>
+    /// <inheritdoc/>
+    public IReadOnlyList<string>? AgainstMelee() =>
+        map.Now(War3Net.Build.Script.MapTriggers.FileName) == null || AnyDocument() is not { IsUnread: false } document ? null
+        : document.State.IsMelee ? []
+        : [Texts.Get("melee.triggers")];
+
     /// <inheritdoc/>
     public void Saved()
     {

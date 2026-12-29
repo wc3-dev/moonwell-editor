@@ -101,7 +101,7 @@ public sealed class PlacedUnitsSaveTests
         Assert.DoesNotContain("ConvertPlayerColor(5)", map.Script);
 
         objects.Set(ObjectKind.Unit, type, [new NewValue("utco", 0, "5")]);
-        Assert.Equal("", map.Save());
+        Assert.Equal(EditedMap.NoMelee("custom unit data"), map.Save());
 
         Assert.Contains("    call SetUnitColor( u, ConvertPlayerColor(5) )", map.Script);
 
@@ -138,7 +138,7 @@ public sealed class PlacedUnitsSaveTests
             units.Add(unit);
         });
 
-        Assert.Equal("", map.Save());
+        Assert.Equal(changed == null ? "" : EditedMap.NoMelee("custom ability data"), map.Save());
 
         Assert.Equal(
             order == null ? [] : [$"    call IssueImmediateOrder( u, \"{order}\" )"],
