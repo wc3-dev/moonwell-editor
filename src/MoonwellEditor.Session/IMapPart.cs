@@ -28,6 +28,14 @@ public interface IMapPart
     void Saved();
 
     /// <summary>
+    /// The save that <see cref="Write"/> was asked for came to nothing. The map is as it was, unless <see cref="OpenMap.PartlySaved"/>
+    /// says otherwise.
+    /// </summary>
+    void NotSaved()
+    {
+    }
+
+    /// <summary>
     /// The map was just saved from another one, which is open no longer: takes over what this part of that one knows of what the save
     /// wrote and the files do not say.
     /// </summary>

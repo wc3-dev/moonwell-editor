@@ -713,6 +713,72 @@ public sealed class ImportsPartTests : IDisposable
         Assert.Null(OnDisk(Shield));
     }
 
+    // As when the map is played, and an icon is painted over in its folder after that.
+    [Theory]
+    [InlineData("copy")]
+    [InlineData("held")]
+    [InlineData("changed")]
+    public void What_a_copy_or_a_save_that_failed_did_not_take_from_the_folder_is_still_read_there(string how)
+    {
+        Write("icon.blp", [1]);
+        var store = new Refusing(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Move(map, imports, ("icon.blp", "sword.blp"));
+        if (how == "copy")
+        {
+            Assert.Equal([1], map.Copy().Files.Single(file => file.Name == "sword.blp").Bytes);
+        }
+        else if (how == "held")
+        {
+            store.IsHeld = true;
+            Assert.Equal(MapError.MapFile, Refused(() => map.Save()));
+            store.IsHeld = false;
+        }
+        else
+        {
+            Write("sword.blp", [7]);
+            Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+            File.Delete(Path.Combine(_files.Map, "sword.blp"));
+        }
+
+        Write("icon.blp", [2, 2]);
+
+        Assert.Equal([2, 2], imports.ReadImport("sword.blp"));
+        map.Undo();
+        Assert.Equal([2, 2], imports.ReadImport("icon.blp"));
+        map.Redo();
+        map.Save();
+        Assert.Equal([2, 2], OnDisk("sword.blp"));
+        Assert.Null(OnDisk("icon.blp"));
+        map.Undo();
+        Assert.Equal([2, 2], imports.ReadImport("icon.blp"));
+    }
+
+    // As in a map that a protector took the names from.
+    [Fact]
+    public void A_file_of_an_archive_whose_name_nobody_knew_is_in_the_way_of_an_import_and_can_be_replaced()
+    {
+        using var archive = Unnamed((Sword, [1, 2]), (Shield, [3]));
+        var (map, imports) = Open(MapStore.Open(archive.Map));
+        Assert.Empty(Paths(imports));
+
+        Assert.Equal(ImportsError.PathTaken, Refused(() => Put(map, imports, Sword, [1, 2, 3])));
+
+        Assert.Equal([Sword], Paths(imports));
+        Assert.Equal(2, imports.Need(Sword).Content.SizeIn(map.Store.Sizes()));
+        Put(map, imports, "new.blp", [4]);
+        map.Undo();
+        map.Save();
+        Assert.Equal([Sword], Paths(imports));
+        map.Do(imports, edit => imports.Put(edit, Sword, [1, 2, 3], replace: true));
+        map.Save();
+        Assert.Equal([1, 2, 3], MapStore.Open(archive.Map).Read(Sword));
+        map.Undo();
+        map.Save();
+        Assert.Equal([1, 2], MapStore.Open(archive.Map).Read(Sword));
+        Assert.Equal([3], MapStore.Open(archive.Map).Read(Shield));
+    }
+
     [Fact]
     public void Many_files_come_into_a_small_archive_and_leave_it_again()
     {
@@ -820,6 +886,44 @@ public sealed class ImportsPartTests : IDisposable
             {
                 throw new MapFolderException(Name!, [.. before.Select(file => file.Name)], new IOException("Another program has it."));
             }
+        }
+    }
+
+    // An archive with files whose names it does not say.
+    private static TempMap Unnamed(params (string Name, byte[] Bytes)[] files)
+    {
+        var map = TempMap.OfArchive();
+        using var archive = new MemoryStream();
+        MpqArchive.Create(
+            archive,
+            [.. files.Append(("war3map.w3i", [1])).Select(file => MpqFile.New(new MemoryStream(file.Bytes), file.Name))],
+            new MpqArchiveCreateOptions { ListFileCreateMode = MpqFileCreateMode.None, AttributesCreateMode = MpqFileCreateMode.None },
+            leaveOpen: true).Dispose();
+        File.WriteAllBytes(map.Map, archive.ToArray());
+        return map;
+    }
+
+    // A map that another program holds: a save of it writes nothing.
+    private sealed class Refusing(IMapStore map) : IMapStore
+    {
+        public bool IsHeld { get; set; }
+        public string Path => map.Path;
+        public bool IsArchive => map.IsArchive;
+        public byte[]? Read(string name) => map.Read(name);
+        public byte[]? ReadImport(string path) => map.ReadImport(path);
+        public bool Has(string name) => map.Has(name);
+        public string? WriteProblem(string name) => map.WriteProblem(name);
+        public string Stamp(string name) => map.Stamp(name);
+        public IReadOnlyDictionary<string, long> Sizes() => map.Sizes();
+
+        public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
+        {
+            if (IsHeld)
+            {
+                throw new MapFolderException(files[0].Name, [], new IOException("Another program has it."));
+            }
+
+            map.Write(files, stamp);
         }
     }
 

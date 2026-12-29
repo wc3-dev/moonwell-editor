@@ -22,6 +22,7 @@ public sealed class PlaySubject : Subject
     private readonly Func<string?> _install;
     private readonly IWarcraft _warcraft;
     private readonly string _folder;
+    private readonly Copies _copies;
     private readonly Event<PlayState> _changed = new("changed");
     private readonly Lock _lock = new();
 
@@ -33,7 +34,9 @@ public sealed class PlaySubject : Subject
     /// <param name="map">The open map.</param>
     /// <param name="install">Gives the Warcraft III folder; null for none.</param>
     /// <param name="warcraft">The game.</param>
-    /// <param name="folder">The folder for the copy, which is the editor's own: maps in it go. Its path has to be short.</param>
+    /// <param name="folder">
+    /// The folder for the copy. Copies that were played before go from it, but no other map. Its path has to be short.
+    /// </param>
     public PlaySubject(MapSubject map, Func<string?> install, IWarcraft warcraft, string folder)
         : base("play")
     {
@@ -41,6 +44,10 @@ public sealed class PlaySubject : Subject
         _install = install;
         _warcraft = warcraft;
         _folder = folder;
+        _copies = new Copies(folder);
+
+        // The user can open a copy that was played before, to have back what was not saved. That one is their map from then on.
+        map.Opened += () => _copies.GiveAway(map.Need().Store.Path);
     }
 
     /// <inheritdoc/>
@@ -71,12 +78,15 @@ public sealed class PlaySubject : Subject
     /// <summary>The file name of a map's copy: the map's own, which the game names its saved games after, or a plain one.</summary>
     /// <param name="map">The map's path.</param>
     /// <param name="room">How many characters there are for it.</param>
-    internal static string NameOf(string map, int room)
+    /// <param name="number">Which one it is of several by that name, from 1.</param>
+    internal static string NameOf(string map, int room, int number = 1)
     {
-        const string extension = ".w3x";
-        var name = Path.GetFileNameWithoutExtension(Path.TrimEndingDirectorySeparator(map));
-        var plain = name.Length > 0 && name.Length + extension.Length <= room && name.All(letter => letter is >= ' ' and <= '~');
-        return (plain ? name : "Map") + extension;
+        // A folder needs no extension, so what is behind a dot can be part of its name.
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(map));
+        name = Path.GetExtension(name).ToLowerInvariant() is ".w3x" or ".w3m" ? Path.GetFileNameWithoutExtension(name) : name;
+        var end = (number > 1 ? $" {number}" : "") + ".w3x";
+        var plain = name.Length > 0 && name.Length + end.Length <= room && name.All(letter => letter is >= ' ' and <= '~');
+        return (plain ? name : "Map") + end;
     }
 
     private PlayStarted Start()
@@ -103,8 +113,11 @@ public sealed class PlaySubject : Subject
         try
         {
             Directory.CreateDirectory(_folder);
-            ForgetOthers(path, map.Store.Path);
+
+            // The last one stays when its game ends: the games saved in it need it.
+            _copies.Clear(path);
             note = MapCopy.Archive(map.Store, copy.Files, path);
+            _copies.Add(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or MapArchiveException)
         {
@@ -134,30 +147,12 @@ public sealed class PlaySubject : Subject
         return new PlayStarted(string.Join('\n', new[] { copy.Note, note }.Where(each => each.Length > 0)));
     }
 
-    // The user can have opened a copy that was played before, to have back what was not saved. That one is their map now.
+    // The first place that no map of the user's has.
     private string PlaceFor(string map)
     {
         var room = LongestPath - _folder.Length - 1;
-        var path = Path.Combine(_folder, NameOf(map, room));
-        return IsSame(path, map) ? Path.Combine(_folder, NameOf(Path.GetFileNameWithoutExtension(map) + " 2.w3x", room)) : path;
-    }
-
-    // The path of the computer's folder for temporary files can have short names in it, so two that differ can be of one file.
-    private static bool IsSame(string path, string other)
-    {
-        var (one, two) = (new FileInfo(path), new FileInfo(other));
-        return one.Name.Equals(two.Name, StringComparison.OrdinalIgnoreCase) && one.Exists && two.Exists
-            && (one.Length, one.LastWriteTimeUtc) == (two.Length, two.LastWriteTimeUtc);
-    }
-
-    // The copies of the maps played before. The last one stays when its game ends: the games saved in it need it.
-    private void ForgetOthers(string path, string map)
-    {
-        foreach (var other in Directory.EnumerateFiles(_folder, "*.w3x")
-            .Where(other => !other.Equals(path, StringComparison.OrdinalIgnoreCase) && !IsSame(other, map)))
-        {
-            Disk.TryDelete(other);
-        }
+        return Enumerable.Range(1, int.MaxValue).Select(number => Path.Combine(_folder, NameOf(map, room, number)))
+            .First(path => !File.Exists(path) || _copies.Has(path));
     }
 
     private void Stop()

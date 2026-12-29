@@ -81,7 +81,7 @@ public sealed class PlaySubjectTests : IDisposable
         var played = MapArchive.Open(Path.Combine(Copies, "Sample.w3x"));
         Assert.Equal("new", Encoding.UTF8.GetString(played.Read(TextPart.File)!));
         Assert.Equal(before, File.ReadAllBytes(files.Map));
-        Assert.Equal(["Sample.w3x"], Directory.GetFileSystemEntries(Copies).Select(Path.GetFileName));
+        Assert.Equal(["Sample.w3x"], Kept());
     }
 
     [Fact]
@@ -162,8 +162,51 @@ public sealed class PlaySubjectTests : IDisposable
         _warcraft.Fails = true;
         Assert.Equal("notStarted", await Refused());
         Assert.Empty(Kept());
+    }
 
-        IEnumerable<string?> Kept() => Directory.GetFileSystemEntries(Copies).Select(Path.GetFileName);
+    // The user can open a copy, to have back what was not saved, and go on with it as their map.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_copy_that_the_user_opened_once_is_never_deleted_or_written_over(bool saved, bool sameName)
+    {
+        using var files = TempMap.OfArchive();
+        using var other = TempMap.Of("we-3.0");
+        _maps.Open(files.Map, false);
+        Note.Set("new");
+        await Start();
+        var recovered = Path.Combine(Copies, "Sample.w3x");
+        _maps.Open(recovered, true);
+        if (saved)
+        {
+            Note.Set("newer");
+            _maps.Need().Save();
+        }
+
+        _maps.Open(sameName ? files.Map : other.Map, false);
+        await Start();
+        await Start();
+
+        Assert.Equal(saved ? "newer" : "new", Encoding.UTF8.GetString(MapArchive.Open(recovered).Read(TextPart.File)!));
+        Assert.Equal(sameName ? ["Sample 2.w3x", "Sample.w3x"] : ["Sample.w3x", "map.w3x"], Kept());
+        Assert.Contains(sameName ? "Sample 2.w3x" : "map.w3x", _warcraft.Started[^1].Arguments);
+    }
+
+    [Fact]
+    public async Task A_copy_that_another_program_saved_is_the_users()
+    {
+        using var files = TempMap.OfArchive();
+        using var other = TempMap.Of("we-3.0");
+        _maps.Open(files.Map, false);
+        await Start();
+        MapArchive.Open(Path.Combine(Copies, "Sample.w3x")).Write([("mine.txt", [1])]);
+
+        _maps.Open(other.Map, false);
+        await Start();
+
+        Assert.Equal([1], MapArchive.Open(Path.Combine(Copies, "Sample.w3x")).Read("mine.txt"));
     }
 
     [Fact]
@@ -178,7 +221,6 @@ public sealed class PlaySubjectTests : IDisposable
         Assert.Single(_warcraft.Started);
     }
 
-    // As the user does to have back what was not saved.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -286,6 +328,16 @@ public sealed class PlaySubjectTests : IDisposable
     [InlineData(@"C:\maps\A name that is longer than there is room for in the path.w3x", "Map.w3x")]
     public void The_copy_has_the_maps_name_where_the_game_can_open_that(string map, string name) =>
         Assert.Equal(name, PlaySubject.NameOf(map, 40));
+
+    [Theory]
+    [InlineData(@"C:\maps\Arena v1.2", "Arena v1.2.w3x")]
+    [InlineData(@"C:\maps\Arena v1.3\", "Arena v1.3.w3x")]
+    [InlineData(@"C:\maps\Arena v1.3.W3X", "Arena v1.3.w3x")]
+    public void Of_a_maps_name_only_the_extension_of_a_map_goes(string map, string name) =>
+        Assert.Equal(name, PlaySubject.NameOf(map, 40));
+
+    // The maps in the folder for the copies.
+    private IEnumerable<string?> Kept() => Directory.GetFiles(Copies, "*.w3x").Select(Path.GetFileName).Order(StringComparer.Ordinal);
 
     private TextPart Note => _maps.Need().Part<TextPart>();
 

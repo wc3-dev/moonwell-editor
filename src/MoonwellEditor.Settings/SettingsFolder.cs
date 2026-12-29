@@ -172,16 +172,39 @@ public sealed class SettingsFolder : IDisposable
     /// <exception cref="UnauthorizedAccessException">The same.</exception>
     public void Write(string file, string text)
     {
-        if (!SettingsRules.MayWrite(file))
-        {
-            throw new ArgumentException($"The page may not write \"{file}\".");
-        }
-
+        NeedWritable(file);
         lock (_lock)
         {
             if (!DiskText.TryRead(At(file), out var current, patient: false) || current != text)
             {
                 DiskText.Write(At(file), text);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Writes a file that people edit too, as <see cref="Write"/> does, but not over a text that the new one was not made from: the page
+    /// hears of what another program saved only a moment later. One that cannot be written is told of (<see cref="Changed"/>) after a
+    /// while, again and again until it can be: no event comes when another program lets go of it.
+    /// </summary>
+    /// <param name="file">The file.</param>
+    /// <param name="text">Its new text.</param>
+    /// <param name="from">The text that the new one was made from; null when there was no file.</param>
+    /// <returns>What the file has in place of that, when it was not written; null when it was.</returns>
+    /// <inheritdoc cref="Write" path="/exception"/>
+    public FileText? Change(string file, string text, string? from)
+    {
+        NeedWritable(file);
+        lock (_lock)
+        {
+            try
+            {
+                return DiskText.TryChange(At(file), from, text, out var there) ? null : new FileText(there);
+            }
+            catch (Exception exception) when (DiskText.IsOfTheDisk(exception))
+            {
+                _watch.TellLater(file);
+                throw;
             }
         }
     }
@@ -265,6 +288,14 @@ public sealed class SettingsFolder : IDisposable
 
     /// <summary>Stops watching. Neither event is raised once it returns.</summary>
     public void Dispose() => _watch.Dispose();
+
+    private static void NeedWritable(string file)
+    {
+        if (!SettingsRules.MayWrite(file))
+        {
+            throw new ArgumentException($"The page may not write \"{file}\".");
+        }
+    }
 
     private static bool IsSame(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 

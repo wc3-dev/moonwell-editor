@@ -95,6 +95,79 @@ public sealed class MapSubjectTests
         Assert.Equal("old", subject.Need().Text("a").Text);
     }
 
+    // A map can lack any file, so a folder that is gone could be taken for a map with nothing in it.
+    [Fact]
+    public void A_map_whose_folder_is_gone_is_not_read_again()
+    {
+        using var files = TextMap.Folder("a");
+        File.Copy(Fixtures.PathOf("map-info/war3map.w3i"), files.File("war3map.w3i"));
+        var (subject, told) = Subject();
+        subject.Open(files.Map, false);
+        subject.Need().Text("a").Set("new");
+        told.Clear();
+        Directory.Move(files.Folder, files.Folder + " 2");
+
+        Assert.Equal(MapError.MapFile, TextMap.Refused(() => subject.Reload(true)));
+
+        Assert.Empty(told);
+        Assert.Equal("new", subject.Need().Text("a").Text);
+        Directory.Move(files.Folder + " 2", files.Folder);
+        subject.Need().Save();
+        Assert.Equal("new", File.ReadAllText(files.File("a")));
+
+        // For the data of another game it is read again without a question.
+        Directory.Move(files.Folder, files.Folder + " 2");
+        var map = subject.Current;
+        subject.ReadForGame();
+        Assert.Same(map, subject.Current);
+    }
+
+    [Fact]
+    public void A_build_whose_project_is_gone_is_not_read_again()
+    {
+        using var files = TempMap.Of(null, "project/build/map");
+        File.WriteAllText(Path.Combine(files.Root, "project", "Project.csproj"), "");
+        File.WriteAllText(Path.Combine(files.Folder, "a"), "old");
+        var (subject, _) = Subject();
+        subject.Open(files.Map, false);
+        Directory.Move(Path.Combine(files.Root, "project"), Path.Combine(files.Root, "moved"));
+
+        Assert.Equal(MapError.MapFile, TextMap.Refused(() => subject.Reload(true)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_page_that_is_loaded_again_gets_the_open_map_also_while_its_file_is_gone_or_held(bool archive)
+    {
+        using var folder = TextMap.Folder("a");
+        File.Copy(Fixtures.PathOf("map-info/war3map.w3i"), folder.File("war3map.w3i"));
+        using var packed = TempMap.OfArchive();
+        var files = archive ? packed.Map : folder.File("war3map.w3i");
+        var (subject, _) = Subject();
+        using var runner = new MessageRunner([subject]);
+        subject.Open(archive ? packed.Map : folder.Map, false);
+        subject.Need().Text("a").Set("new");
+        var before = Ask(runner, "map.current");
+        Assert.Contains("\"options\":{", before);
+
+        using (new FileStream(files, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Equal(before, Ask(runner, "map.current"));
+        }
+
+        if (archive)
+        {
+            File.Move(packed.Map, packed.Map + ".old");
+        }
+        else
+        {
+            Directory.Move(folder.Folder, folder.Folder + " 2");
+        }
+
+        Assert.Equal(before, Ask(runner, "map.current"));
+    }
+
     // What the page is told of a map comes from its info file, which another program can hold by then.
     [Fact]
     public void A_map_that_cannot_be_told_of_is_not_opened()

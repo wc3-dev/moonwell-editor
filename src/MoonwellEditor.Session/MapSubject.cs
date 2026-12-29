@@ -16,6 +16,9 @@ public sealed class MapSubject(
     private readonly Event<MapState> _changed = new("changed");
     private readonly Event<OtherGame> _otherGame = new("otherGame");
     private OpenMap? _map;
+
+    // What the page was told of the open map last.
+    private MapInfo? _info;
     private Func<string?>? _startup = startup;
 
     // The map to open first while it is read ahead, until another is open.
@@ -43,7 +46,7 @@ public sealed class MapSubject(
         Command.Of<OpenArgs, MapInfo>("open", args => Open(args.Path, args.Discard)),
         Command.OfNullable<AskArgs, string>("ask", args => Ask(args.Archive)),
         Command.OfNullable("startup", TakeStartup),
-        Command.OfNullable("current", () => Current is { } map ? new CurrentMap(InfoOf(map), map.State()) : null),
+        Command.OfNullable("current", () => Current is { } map ? new CurrentMap(InfoNow(map), map.State()) : null),
         Command.Of("undo", () => Need().Undo()),
         Command.Of("redo", () => Need().Redo()),
         Command.Of("save", () => Need().Save()),
@@ -243,6 +246,12 @@ public sealed class MapSubject(
 
     private OpenMap ReadAnew(OpenMap map)
     {
+        // A map can lack any file, so a folder that is gone would be read as a map with nothing in it.
+        if (!IsThere(map.Store))
+        {
+            throw new RefusedException(MapError.MapFile, Texts.Get("map.nothingAt", ("path", map.Store.Path)));
+        }
+
         var read = Read(map.Store);
         read.KeepOpen(map);
         return read;
@@ -252,7 +261,7 @@ public sealed class MapSubject(
     private MapInfo Use(OpenMap map, Action<CurrentMap>? tell = null)
     {
         // It reads the disk too.
-        var info = InfoOf(map);
+        var info = _info = InfoOf(map);
         map.Changed += () => Tell(map);
         Volatile.Write(ref _map, map);
         Volatile.Write(ref _ahead, null);
@@ -288,6 +297,27 @@ public sealed class MapSubject(
         var first = _startup;
         _startup = null;
         return first?.Invoke();
+    }
+
+    private static bool IsThere(IMapStore store) => store.IsArchive ? File.Exists(store.Path) : Directory.Exists(store.Path);
+
+    // The map stays open when its file is gone or another program has it, and a page that is loaded again has to show it then too.
+    private MapInfo InfoNow(OpenMap map)
+    {
+        try
+        {
+            if (IsThere(map.Store))
+            {
+                return _info = InfoOf(map);
+            }
+        }
+        catch (RefusedException)
+        {
+            // As below.
+        }
+
+        // A save can have given it others since.
+        return _info! with { Options = map.Options };
     }
 
     private static MapInfo InfoOf(OpenMap map)

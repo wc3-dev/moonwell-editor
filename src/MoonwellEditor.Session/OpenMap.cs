@@ -226,21 +226,31 @@ public sealed class OpenMap
 
         // Also a save that fails can have written some of what a part counts by.
         _counted.Clear();
-        var save = ToSave();
-
-        // Before the map's own: when one fails, the map is as it was, and the next save finds those that were written saved.
         var writes = Outside.Writes;
+        SaveFiles save;
         IReadOnlyList<string> outside;
         SaveReport report;
         try
         {
+            save = ToSave();
+
+            // Before the map's own: when one fails, the map is as it was, and the next save finds those that were written saved.
             outside = Outside.Write(save.Outside);
             report = _files.Write(save.Changes);
         }
-        catch when (_files.PartlySaved || Outside.Writes > writes)
+        catch
         {
-            _wroteOutside |= Outside.Writes > writes;
-            Tell([]);
+            foreach (var part in Parts)
+            {
+                part.NotSaved();
+            }
+
+            if (_files.PartlySaved || Outside.Writes > writes)
+            {
+                _wroteOutside |= Outside.Writes > writes;
+                Tell([]);
+            }
+
             throw;
         }
 

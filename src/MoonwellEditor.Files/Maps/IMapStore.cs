@@ -39,7 +39,7 @@ public interface IMapStore : IMapImports
         return files;
     }
 
-    /// <summary>Whether the map has a file by a name (see <see cref="Sizes"/>).</summary>
+    /// <summary>Whether the map has a file by a name, be it one that <see cref="Sizes"/> leaves out as nobody knew its name.</summary>
     bool Has(string name) => Sizes().ContainsKey(name);
 
     /// <summary>

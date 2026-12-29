@@ -42,6 +42,9 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     private readonly HashSet<Content> _found = [];
     private readonly HashSet<Content> _displaced = [];
 
+    // What the save that is being made takes from the map, and so has kept outside it, with what the map calls it.
+    private readonly Dictionary<Content, string> _taken = [];
+
     // What the parts have put into the last save of the map itself: what comes into the map by that, no other program has put there.
     private IReadOnlyList<string> _put = [];
 
@@ -368,8 +371,15 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         }
 
         save.ReadAhead(changed.Concat(changed.Select(state.StoredAs)));
-        foreach (var file in gone.Where(file => !save.IsDamaged(state.StoredAs(file.Path))))
+
+        // A copy takes nothing from the map.
+        foreach (var file in gone.Where(file => !save.Copies && !save.IsDamaged(state.StoredAs(file.Path))))
         {
+            if (file.Content.InMapAt is { } there)
+            {
+                _taken[file.Content] = there;
+            }
+
             file.Content.Keep(save.Before(state.StoredAs(file.Path)));
         }
 
@@ -434,6 +444,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
     /// <inheritdoc/>
     public void Saved()
     {
+        _taken.Clear();
         ChangedBySave = false;
         if (_state is not { } state)
         {
@@ -458,6 +469,18 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         _state = state;
         ReadFiles();
         ChangedBySave = _state != state;
+    }
+
+    // What was to go is in the map still, where another program can change it until a save takes it. After a save that failed half way
+    // nobody knows which of it is.
+    void IMapPart.NotSaved()
+    {
+        foreach (var (content, there) in map.PartlySaved ? [] : _taken)
+        {
+            content.Saved(there);
+        }
+
+        _taken.Clear();
     }
 
     /// <inheritdoc/>
@@ -542,8 +565,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             return;
         }
 
-        var sizes = OnDisk(map.Store.Sizes);
-        foreach (var some in files.Where(file => file.Content.InMapAt is { } path && sizes.ContainsKey(path)).Chunk(AtOnce))
+        foreach (var some in files.Where(file => file.Content.InMapAt is { } path && OnDisk(() => map.Store.Has(path))).Chunk(AtOnce))
         {
             var read = OnDisk(() => map.Store.ReadReadable([.. some.Select(file => file.Content.InMapAt).OfType<string>()]));
             if (some.FirstOrDefault(file => file.Content.InMapAt is { } path && !read.ContainsKey(path)) is { } damaged)
@@ -692,11 +714,11 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
             .ToDictionary(ImportPath.Normal, StringComparer.OrdinalIgnoreCase);
 
         // Another part can have taken a file with the save that it brought, as an undone light's. One that was moved since is in the map
-        // by its other path yet, until the next save.
+        // by its other path yet, until the next save. An archive can have a file that nobody knew the name of before it was asked for.
         var state = _state ?? State.None;
         var listed = ImportList.Paths(list);
         bool IsGone(Import file) => file.Content.InMapAt is { } there && !names.ContainsKey(file.Path)
-            && there.Equals(state.StoredAs(file.Path), StringComparison.OrdinalIgnoreCase)
+            && there.Equals(state.StoredAs(file.Path), StringComparison.OrdinalIgnoreCase) && !map.Store.Has(there)
             && !listed.Contains(file.Path, StringComparer.OrdinalIgnoreCase);
         if (isRead && state.Now.Values.Where(IsGone).Select(file => file.Path).ToList() is { Count: > 0 } gone)
         {

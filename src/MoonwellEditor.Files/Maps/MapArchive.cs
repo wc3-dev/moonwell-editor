@@ -91,7 +91,7 @@ public sealed class MapArchive : IMapStore
     {
         var contents = Now;
         return contents.Files.TryGetValue(name, out var bytes) ? bytes
-            : MissingFiles.HashOf(name) is { } hash && contents.Hashed.Contains(hash) ? ArchiveContents.LoadFile(Path, name)
+            : contents.Has(name) ? ArchiveContents.LoadFile(Path, name)
             : null;
     }
 
@@ -105,6 +105,9 @@ public sealed class MapArchive : IMapStore
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, long> Sizes() => Now.Sizes;
+
+    /// <summary>Whether the archive has a file by a name, be it one that nobody knew the name of (see <see cref="Read"/>).</summary>
+    public bool Has(string name) => Now.Has(name);
 
     /// <summary>
     /// Why the file <paramref name="name"/> may not be written, or null when it may: the archive

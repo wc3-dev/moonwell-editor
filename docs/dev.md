@@ -67,6 +67,10 @@ for it, nor does the window when it closes. It changes nothing, and any other co
   included. A file that cannot be read is named as such, so that nobody takes it for a missing one and writes over it. It is tried
   again until it can be, and told then: no event comes when another program lets go of it. One that is not UTF-8 is read in the
   computer's old code page, and written as UTF-8.
+- **No edit of a person is written over.** The page hears of a save only a moment later. So with a change to `settings.json` or
+  `hotkeys.json` it sends the text that it was made from (`WriteArgs.From`). When the file has another one by then, it is not written: the
+  page gets that text, and makes its change in it. One that could not be written, as another program has the file, is told of after a while
+  (`SettingsFolder.Change`), and the page tries again then.
 - **A file can be a symbolic link,** as one kept in a git folder. It stays one: what it leads to is written, and watched.
 - **A folder that is deleted and made again is watched again** (`FolderWatch`), and all its files are told.
 - **`state.json` is the editor's own** (`EditorState`). The page keeps one value of it at a time (`settings.keep`). The core reads the file
@@ -126,7 +130,10 @@ A shell runs in a console (`IConsole`), and only Windows has one: the program ha
 - **The copy is an archive in the computer's folder for temporary files.** The game shows its menu for a map that is a folder
   (3.0.1), and waits for ever with one whose path has more than 173 characters. A map with no picture for the minimap gets a
   black one, as the game ends without.
-- **It has the map's name,** and another one when the user has opened such a copy as their map, to have back what was not saved.
+- **It has the map's name,** and a number behind that when the folder has a map of the user's by it. The user can open a copy to have
+  back what was not saved, and it is their map from then on.
+- **Only the editor's own copies are written over and deleted** (`Copies`): those in the list beside them that are as the editor wrote
+  them, and that it has not opened as a map since.
 - **It is started with no window mode.** The game would keep it as the player's own.
 - **One game at a time.** It keeps its map open, and two get in each other's way. So one that the editor started ends when the map
   is played again, and one that it did not start is left alone and the map not played.
@@ -181,9 +188,13 @@ open, so a page reads its part again when the version is another one than it has
 
 **A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
 folder, whichever it was. The copy is then opened in its place, so its undo history begins anew. The files of the map it was stay as
-they were. An archive with files of no known name can only be another archive: a folder has nothing to call them. A folder that becomes
-an archive goes without the files whose names no archive can have, and the note says which. All others are in its list of imports then
-(`SaveFiles.Packs`).
+they were. An archive with files of no known name, or with one file for several languages, can only be another archive: a folder has
+nothing to call them. A folder that becomes an archive goes without the files that the game would not find there, and the note says which:
+it hashes a name's bytes and War3Net the letters, so only names in ASCII are the same for both (`MissingFiles.CanArchiveHold`). All others
+are in its list of imports then (`SaveFiles.Packs`).
+
+**A map can be gone while it is open,** as when its folder is moved. It is not read again then, as a folder that is gone has none of the files
+that a map can lack, and would be a map with nothing in it. A page that is loaded again gets what was known of it last.
 
 **A file that cannot be read or named counts as one that is not there** (`MissingFiles`): a map's list of imports can name anything, and one
 such file never keeps the others from being shown, saved or packed. The stores answer so for a name that no file of theirs can have.
@@ -466,6 +477,10 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
   back. A part that
   finds something on disk without an edit tells the page by `OpenMap.Found`. So it does when the list, which another program had, can be
   read again.
+- **An archive can have a file whose name nobody knows,** as after a protector. Asked for by its name it is there (`MapArchive.Has`), and is one
+  of the map's files from then on.
+- **A copy of the map takes nothing from it** (`SaveFiles.Copies`), nor does a save that fails (`IMapPart.NotSaved`): what it was to take away
+  is read from the map still, where another program can change it.
 - **A file keeps the name that the archive has it by** (`ImportsPart.State.Names`), when that is no tidy path, such as one with a space
   behind it. The page and the list have the tidy one, which the file gets with the next edit of it.
 - **What cannot be written again is not moved:** a damaged file of an archive, which a save only carries over as it is stored, and one
