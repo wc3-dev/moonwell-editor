@@ -34,7 +34,8 @@ internal sealed class OpenArchive : IDisposable
 
     /// <summary>
     /// A file's bytes, decompressed, or null when the archive has no file of that name. Of several under different locales it is the
-    /// neutral one's, which is for everybody. For an archive that is open for this one file, and so has no names.
+    /// neutral one's, which is for everybody, and of several of those the one that the game reads (<see cref="Unread"/>). For an archive
+    /// that is open for this one file, and so has no names.
     /// </summary>
     /// <exception cref="InvalidDataException">War3Net cannot read the file; the message names it.</exception>
     public static byte[]? ReadFile(MpqArchive archive, string name)
@@ -46,15 +47,15 @@ internal sealed class OpenArchive : IDisposable
 
         try
         {
-            if (!archive.TryOpenFile(name, MpqLocale.Neutral, out var stream) && !archive.TryOpenFile(name, out stream))
+            var entry = archive.GetMpqEntries(name, MpqLocale.Neutral, orderByBlockIndex: false).LastOrDefault()
+                ?? archive.GetMpqEntries(name).FirstOrDefault();
+            if (entry == null)
             {
                 return null;
             }
 
-            using (stream)
-            {
-                return stream.CanRead ? BytesOf(stream) : throw new InvalidDataException(Texts.Get("archive.cannotDecompress"));
-            }
+            using var stream = archive.OpenFile(entry);
+            return stream.CanRead ? BytesOf(stream) : throw new InvalidDataException(Texts.Get("archive.cannotDecompress"));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
@@ -114,16 +115,42 @@ internal sealed class OpenArchive : IDisposable
     /// </summary>
     public MpqFileFlags? FlagsOf(string name)
     {
-        var hashed = MissingFiles.HashOf(name);
-        foreach (var hash in Mpq.EnumerateHashes())
+        var slot = MissingFiles.CanArchiveHold(name) ? SlotOf(name, MpqLocale.Neutral) : -1;
+        return slot < 0 ? null : FlagsOf(Mpq[(int)Mpq.GetHashTable()[slot].BlockIndex]);
+    }
+
+    /// <summary>
+    /// The slot of the hash table whose file the game reads by a name: of several of one locale it is the last, from the slot that the
+    /// name hashes to forward to the first empty one (the game 3.0.1, 2026-12-29). -1 when there is none.
+    /// </summary>
+    public int SlotOf(string name, MpqLocale locale)
+    {
+        var first = Mpq.FindHashIndex(name, locale);
+        return first < 0 ? first : LastOf(Mpq.GetHashTable(), first);
+    }
+
+    /// <summary>
+    /// The slots whose files nothing reads, as another one of the same name and locale comes after them. Protected maps have such files,
+    /// which are not what the game shows.
+    /// </summary>
+    public IReadOnlySet<int> Unread()
+    {
+        var table = Mpq.GetHashTable();
+        var unread = new HashSet<int>();
+        var several = Enumerable.Range(0, table.Count).Where(slot => table[slot].BlockIndex < Mpq.Count)
+            .GroupBy(slot => (table[slot].Name, table[slot].Locale)).Where(same => same.Count() > 1);
+        foreach (var slot in several.SelectMany(same => same))
         {
-            if (hash.Name == hashed && hash.Locale == MpqLocale.Neutral && hash.BlockIndex < Mpq.Count)
+            // Where the name is not known, neither is the slot it hashes to. In a table with no empty slot each could be the last.
+            var name = Mpq[(int)table[slot].BlockIndex].FileName;
+            var read = name != null ? SlotOf(name, table[slot].Locale) : LastOf(table, slot);
+            if (read != slot && (name != null || LastOf(table, read) == read))
             {
-                return FlagsOf(Mpq[(int)hash.BlockIndex]);
+                unread.Add(slot);
             }
         }
 
-        return null;
+        return unread;
     }
 
     /// <summary>An entry's flags, without the bits that mean nothing.</summary>
@@ -152,6 +179,28 @@ internal sealed class OpenArchive : IDisposable
 
     /// <inheritdoc/>
     public void Dispose() => Mpq.Dispose();
+
+    // The last slot with the name and locale of the one given, from that forward to the first empty one.
+    private int LastOf(IReadOnlyList<MpqHash> table, int first)
+    {
+        var last = first;
+        for (var step = 1; step < table.Count; step++)
+        {
+            var slot = (first + step) % table.Count;
+            var hash = table[slot];
+            if (hash.IsEmpty)
+            {
+                break;
+            }
+
+            if (hash.Name == table[first].Name && hash.Locale == table[first].Locale && hash.BlockIndex < Mpq.Count)
+            {
+                last = slot;
+            }
+        }
+
+        return last;
+    }
 
     private static byte[] BytesOf(Stream stream)
     {

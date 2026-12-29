@@ -59,11 +59,13 @@ internal sealed record ArchiveContents(
                 }
             }
 
-            var (sizes, unnamed) = SizesIn(archive.Mpq);
-            var hashes = archive.Mpq.EnumerateHashes().Select(hash => hash.Name).ToList();
-            var several = hashes.GroupBy(hash => hash).Where(name => name.Count() > 1).Select(name => name.Key).ToHashSet();
+            var table = archive.Mpq.GetHashTable();
+            var unread = archive.Unread();
+            List<MpqHash> hashes = [.. table.Where((hash, slot) => hash.BlockIndex < archive.Mpq.Count && !unread.Contains(slot))];
+            var (sizes, unnamed) = SizesIn(archive.Mpq, hashes);
+            var several = hashes.GroupBy(hash => hash.Name).Where(name => name.Count() > 1).Select(name => name.Key).ToHashSet();
             return new ArchiveContents(
-                stamp, archive.ReadPreArchive(), sizes, unnamed, files, LocalizedIn(archive.Mpq), several, [.. hashes]);
+                stamp, archive.ReadPreArchive(), sizes, unnamed, files, LocalizedIn(hashes), several, [.. hashes.Select(hash => hash.Name)]);
         }
         catch (Exception e) when (e is not MapArchiveException)
         {
@@ -98,16 +100,22 @@ internal sealed record ArchiveContents(
     }
 
     // The sizes of the files that have a name, and how many have none. Of several by one name it is the neutral locale's, which is read.
-    private static (Dictionary<string, long> Sizes, int Unnamed) SizesIn(MpqArchive archive)
+    // The hashes are those of the files that anything reads.
+    private static (Dictionary<string, long> Sizes, int Unnamed) SizesIn(MpqArchive archive, List<MpqHash> hashes)
     {
         var sizes = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         var unnamed = 0;
 
         // Nothing finds a block that no entry of the hash table points at, and a save drops it: that is no file.
-        var found = archive.EnumerateHashes().Select(hash => hash.BlockIndex).ToHashSet();
-        var neutral = archive.EnumerateHashes().Where(hash => hash.Locale == MpqLocale.Neutral).Select(hash => hash.BlockIndex).ToHashSet();
+        var found = hashes.Select(hash => hash.BlockIndex).ToHashSet();
+        var neutral = hashes.Where(hash => hash.Locale == MpqLocale.Neutral).Select(hash => hash.BlockIndex).ToHashSet();
         for (var i = 0; i < archive.Count; i++)
         {
+            if (!found.Contains((uint)i))
+            {
+                continue;
+            }
+
             if (archive[i].FileName is { } name)
             {
                 if (neutral.Contains((uint)i) || !sizes.ContainsKey(name))
@@ -115,7 +123,7 @@ internal sealed record ArchiveContents(
                     sizes[name] = archive[i].FileSize;
                 }
             }
-            else if (archive[i].Flags.HasFlag(MpqFileFlags.Exists) && found.Contains((uint)i))
+            else if (archive[i].Flags.HasFlag(MpqFileFlags.Exists))
             {
                 unnamed++;
             }
@@ -124,8 +132,8 @@ internal sealed record ArchiveContents(
         return (sizes, unnamed);
     }
 
-    private static Dictionary<ulong, string> LocalizedIn(MpqArchive archive) => archive.EnumerateHashes()
-        .Where(hash => hash.Locale != MpqLocale.Neutral && hash.BlockIndex < archive.Count)
+    private static Dictionary<ulong, string> LocalizedIn(List<MpqHash> hashes) => hashes
+        .Where(hash => hash.Locale != MpqLocale.Neutral)
         .GroupBy(hash => hash.Name, hash => $"0x{(uint)hash.Locale:X4}")
         .ToDictionary(file => file.Key, file => string.Join(Texts.Get("archive.and"), file));
 }

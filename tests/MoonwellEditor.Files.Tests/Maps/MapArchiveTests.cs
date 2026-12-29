@@ -779,6 +779,46 @@ public sealed class MapArchiveTests : IDisposable
         Assert.Contains("share", problem.Message);
     }
 
+    // As protected maps have them: the game reads the last of them, whichever comes first in the archive.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Of_several_files_of_one_name_the_one_that_the_game_reads_is_read_and_kept(bool named)
+    {
+        const string units = "war3map.w3u";
+        var strings = named ? "war3map.wts" : "Unknown.txt";
+        foreach (var blocks in new[] { new byte[] { 1, 2, 3 }, [3, 2, 1], [2, 3, 1] })
+        {
+            var path = Several($"several{string.Concat(blocks)}.w3x", strings, blocks);
+            var map = MapArchive.Open(path);
+            Assert.Equal(named ? [3] : null, map.Read("war3map.wts"));
+            Assert.Equal((named ? 0 : 1, named), (map.Unnamed, map.Sizes().ContainsKey(strings)));
+
+            map.Write([(units, [9])]);
+
+            Assert.Equal([3], GameReads(path, strings));
+            Assert.Equal([9], GameReads(path, units));
+            Assert.Single(Entries(path), entry => entry.Name == MpqHash.GetHashedFileName(strings));
+        }
+    }
+
+    [Fact]
+    public void Several_files_of_one_name_can_be_replaced_and_taken_out()
+    {
+        var path = Several("replaced.w3x", "war3map.wts", [1, 2, 3]);
+        var map = MapArchive.Open(path);
+        Assert.Null(map.WriteProblem("war3map.wts"));
+        Assert.Null(map.RemoveProblem("war3map.wts"));
+
+        map.Write([("war3map.wts", [9])]);
+        Assert.Equal([9], GameReads(path, "war3map.wts"));
+        Assert.Single(Entries(path), entry => entry.FileName == "war3map.wts");
+
+        path = Several("removed.w3x", "war3map.wts", [1, 2, 3]);
+        MapArchive.Open(path).Write([("war3map.wts", null)]);
+        Assert.Null(GameReads(path, "war3map.wts"));
+    }
+
     [InstallFact]
     public void Losttemple_opens()
     {
@@ -961,6 +1001,74 @@ public sealed class MapArchiveTests : IDisposable
             AttributesCreateMode = MpqFileCreateMode.None,
         },
         [.. names.Select(name => MpqFile.New(new MemoryStream([1, 2, 3]), name))]);
+
+    // An archive with three files of one name, which hold 1, 2 and 3 in the order that the game finds them, and come in it in the order
+    // given.
+    private string Several(string archive, string name, byte[] blocks)
+    {
+        var path = WithoutNames(archive, 64, "war3map.w3i", "war3map.w3u");
+        string Other(byte each) => each == 1 ? name : $"other{each}";
+        using (var memory = new MemoryStream())
+        {
+            using (var old = MpqArchive.Open(new MemoryStream(File.ReadAllBytes(path)), loadListFile: true))
+            {
+                var builder = new MpqArchiveBuilder(old);
+                foreach (var each in blocks)
+                {
+                    builder.AddFile(MpqFile.New(new MemoryStream([each]), Other(each)), MpqFileFlags.Exists);
+                }
+
+                var options = new MpqArchiveCreateOptions
+                {
+                    HashTableSize = 64,
+                    ListFileCreateMode = MpqFileCreateMode.None,
+                    AttributesCreateMode = MpqFileCreateMode.None,
+                };
+                builder.SaveTo(memory, options, leaveOpen: true);
+            }
+
+            File.WriteAllBytes(path, memory.ToArray());
+        }
+
+        ChangeHashTable(path, table =>
+        {
+            var first = StormHashTable.Find(table, name, 0, table.Length);
+            var free = first;
+            foreach (var each in new byte[] { 2, 3 })
+            {
+                var from = StormHashTable.Find(table, Other(each), 0, table.Length);
+                while (!table[free].IsEmpty)
+                {
+                    free = (free + 1) % table.Length;
+                }
+
+                table[free] = table[first] with { Block = table[from].Block };
+                table[from] = StormHashTable.Slot.Deleted;
+            }
+        });
+        return path;
+    }
+
+    // What the game reads by a name: the last file of it, from the slot that the name hashes to, forward to the first empty one.
+    private static byte[]? GameReads(string path, string name)
+    {
+        using var stream = new MemoryStream(File.ReadAllBytes(path));
+        var table = StormHashTable.Read(stream, 0);
+        using var archive = MpqArchive.Open(stream);
+        byte[]? read = null;
+        for (var slot = (int)(StormHashTable.Hash(name, 0) & (uint)(table.Length - 1)); !table[slot].IsEmpty; slot = (slot + 1) % table.Length)
+        {
+            if (table[slot].Name == MpqHash.GetHashedFileName(name) && table[slot].IsLive)
+            {
+                using var file = archive.OpenFile(archive[(int)table[slot].Block]);
+                using var bytes = new MemoryStream();
+                file.CopyTo(bytes);
+                read = bytes.ToArray();
+            }
+        }
+
+        return read;
+    }
 
     private string Made(string name, MpqArchiveCreateOptions options, params MpqFile[] files)
     {

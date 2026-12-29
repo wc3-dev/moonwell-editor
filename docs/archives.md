@@ -151,6 +151,12 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
    entry that points at no block, `(signature)`) and that War3Net left empty, so every lookup the game made in the
    original still reaches its file.
 
+9. Take the right one of several files with one name and one locale, as protected maps have them (2026-12-29: two of 194 in the same folder).
+   **The game reads the last of them** in the order its lookup goes through the hash table, whichever comes first in the block table and
+   whether they are encrypted or not (seen in the game, 3.0.1, four maps). `OpenArchive` reads and replaces that one. War3Net keeps
+   only the first of them when it writes an archive, so the save leaves out the ones that nothing reads (`OpenArchive.Unread`), and the
+   check does not miss them.
+
 ## What changes in a save, beyond the files the user changed
 
 - `(listfile)`: written anew; order changes, names of files not in the archive are dropped, added files are added.
@@ -163,6 +169,7 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
 - Position-encrypted files that move are encrypted again: same content, different stored bytes. Any MPQ library would
   have to do this unless the file keeps its position.
 - The MPQ header's fields are War3Net's (with the fix in rule 1).
+- Of several files with one name and one locale only the one that the game reads is left (rule 9).
 
 ## Not checked
 
@@ -171,6 +178,6 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
   Editor archive save.
 - Files stored under a locale other than neutral, and archives where two files' hashes collide: none of the maps had
   them knowingly. War3Net's `RemoveFile` takes out a name under all its locales, which the check after the save does not
-  count as a loss: so the app refuses to remove or move a file that the archive has more than once. Of several it reads
-  the neutral one. The app opens an object or strings file under another locale than the neutral one as read only (a save
+  count as a loss: so the app refuses to remove or move a file that the archive has under more than one locale. Of
+  several it reads the neutral one. The app opens an object or strings file under another locale than the neutral one as read only (a save
   writes the neutral one, so it would add a second copy).
