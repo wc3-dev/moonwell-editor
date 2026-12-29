@@ -33,7 +33,7 @@ public sealed class SoundsSubject(MapSubject map) : Subject("sounds")
         var part = Part;
         var file = part.FileOf(args.Path);
         var own = part.OwnPathOf(args.Path);
-        return new SoundFileView(file.Format, file.Milliseconds, own != null, own ?? args.Path);
+        return new SoundFileView(file.Format, file.Milliseconds, own != null, own ?? part.Game.PathOf(args.Path) ?? args.Path);
     }
 }
 

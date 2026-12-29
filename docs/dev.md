@@ -527,7 +527,9 @@ happens when the first sound is asked for, once for each game folder.
 - **A sound names its file without the folder** that a file for one graphics mode, for teenagers or for a language is in. Of several
   the editor plays and measures Definitive Edition's first, then the one for all, and then any other.
 - **Music of the game's is in the script by its row's name,** not by its path. So a piece that follows a map's file to another path is no
-  longer the game's (`OwnSound.At`).
+  longer the game's (`OwnSound.At`). A sound that does keeps the values of its row, but its file counts as one of the map's then.
+- **An older map names the game's music as `.mp3`,** which the game has as `.ogg` now. The page gets the path that there is a file at
+  (`GameSounds.PathOf`).
 - **The triggers follow another name**, as with a region. `triggers.uses` tells which triggers and scripts name some things, by the
   names those have in the script, and which of them would miss a value without them. It knows nothing of sounds, so it works for
   regions and cameras too.

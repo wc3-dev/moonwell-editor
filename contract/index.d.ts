@@ -3525,7 +3525,7 @@ export type SoundFileView = {
   milliseconds: number;
   /** Whether it is one that the map has itself, in place of the game's or not. */
   imported: boolean;
-  /** Where it is, to load it from and to put another one in its place: the map can have it with another extension than was asked for. */
+  /** Where it is, to load it from and to put another one in its place: the map and the game can have it with another extension than was asked for. */
   path: string;
 };
 
