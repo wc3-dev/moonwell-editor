@@ -683,8 +683,8 @@ export type AddSoundsArgs = {
 export type AddVariableArgs = {
   /** The id of the category it goes into. */
   parent: number;
-  /** What it is. */
-  variable: VariableInput;
+  /** What it is; null for a whole number with the first free name. */
+  variable?: VariableInput | null;
 };
 
 /** What came of `imports.add`. */
