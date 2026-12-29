@@ -107,9 +107,9 @@ internal static class Builder
     }
 
     /// <summary>
-    /// The lists World Editor offers for the types of the fields. Moonwell (<c>Choices.All</c>) names each value by the letters A to Z
-    /// of its label, and cannot name those of a game in another alphabet. The editor needs no names, so the values get their labels
-    /// here, and made-up ones there.
+    /// The lists World Editor offers for the types of the fields, and for those that only an upgrade's effects have. Moonwell
+    /// (<c>Choices.All</c>) names each value by the letters A to Z of its label, and cannot name those of a game in another alphabet.
+    /// The editor needs no names, so the values get their labels here, and made-up ones there.
     /// </summary>
     private static Dictionary<string, ChoiceType> Listed(GameTables tables)
     {
@@ -124,22 +124,31 @@ internal static class Builder
 
             foreach (var field in Fields.Of(tables, kind, null, listed))
             {
-                var type = types[field.Id];
-                if (listed.ContainsKey(type) || tables.Choices(type) is not { } entries)
-                {
-                    continue;
-                }
-
-                var made = Choices.Make(
-                    type, field.Store, [.. entries.Select((entry, place) => entry with { Label = $"Value{place}" })], label => label);
-                listed[type] = made with
-                {
-                    Members = [.. made.Members.Zip(entries, (member, entry) => member with { Label = ChoiceLabel(tables, entry.Label) })],
-                };
+                Add(types[field.Id], field.Store);
             }
         }
 
+        foreach (var row in tables.Table(UpgradeEffects) ?? [])
+        {
+            Add(Cell(row, "type"), "int");
+        }
+
         return listed;
+
+        void Add(string type, string store)
+        {
+            if (listed.ContainsKey(type) || tables.Choices(type) is not { } entries)
+            {
+                return;
+            }
+
+            var made = Choices.Make(
+                type, store, [.. entries.Select((entry, place) => entry with { Label = $"Value{place}" })], label => label);
+            listed[type] = made with
+            {
+                Members = [.. made.Members.Zip(entries, (member, entry) => member with { Label = ChoiceLabel(tables, entry.Label) })],
+            };
+        }
     }
 
     // World Editor's text for a value of a list: one can name another key (that of AGI is WESTRING_AGILITY), and has a mark for the

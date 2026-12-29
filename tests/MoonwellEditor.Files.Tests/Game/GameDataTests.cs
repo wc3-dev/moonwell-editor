@@ -202,6 +202,12 @@ public sealed class GameDataTests(ITestOutputHelper output)
         Assert.Equal(FieldType.Float, upgrades.Effects["rats"][0].Type);
         Assert.Equal((FieldType.ObjectRef, ListOf.Ability), (upgrades.Effects["rlev"][2].Type, upgrades.Effects["rlev"][2].ListOf));
 
+        // Each value that is one of a list has that list, also where no other field has it.
+        Assert.Equal(
+            [("renw", "attackBits"), ("rart", "defenseTypeInt"), ("rtma", "techAvail")],
+            new[] { "renw", "rart", "rtma" }.Select(effect => (effect, upgrades.Effects[effect].Single(field => field.DataType == "Base").Choice)));
+        Assert.Equal([("-1", "Available"), ("1", "Unavailable")], data.Choices["techAvail"].Entries.Select(entry => (entry.Value, entry.Label)));
+
         // An upgrade is named by its first level's suffix, as World Editor names Glyph of Fortification (Upgrade 1).
         Assert.Equal("(Upgrade 1)", upgrades.Object("Rgfo")!.Suffix);
     }
