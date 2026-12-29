@@ -54,6 +54,22 @@ public sealed class TreeEditTests
         Assert.Equal("Untitled Trigger 002", trial.View(id).Name);
     }
 
+    // Each number that was tried went through all items: with 1,000 names in use one more trigger took a third of a second.
+    [InstallFact]
+    public void A_new_trigger_gets_its_name_as_soon_beside_many_others()
+    {
+        const int Count = 600;
+        var trial = new Trial();
+
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        for (var number = 1; number <= Count; number++)
+        {
+            Assert.Equal($"Untitled Trigger {number:D3}", trial.View(trial.Add(TriggerItemKind.Trigger)).Name);
+        }
+
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
+    }
+
     [InstallFact]
     public void A_new_script_has_its_text_in_the_other_file_and_a_comment_has_none_there()
     {

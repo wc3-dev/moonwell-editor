@@ -353,10 +353,11 @@ public sealed partial class TriggerEdits
     // A name with the first number that no item has, nor anything else that it may not be the same as.
     private string FreeName(string name, Func<string, bool>? isTaken = null)
     {
+        var taken = State.Live.Select(item => TriggerNames.Identifier(item.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (var number = 1; ; number++)
         {
             var free = $"{name}{number:D3}";
-            if (!State.Live.Any(item => SameInScript(item.Name, free)) && isTaken?.Invoke(free) != true)
+            if (!taken.Contains(TriggerNames.Identifier(free)) && isTaken?.Invoke(free) != true)
             {
                 return free;
             }
