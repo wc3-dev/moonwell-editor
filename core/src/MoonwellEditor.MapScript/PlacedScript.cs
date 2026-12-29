@@ -128,7 +128,7 @@ public static class PlacedScript
     {
         var files = new PlacedFiles(sources);
         var script = new Script(text, files.Lua, files.UserCode);
-        files = new PlacedFiles(sources) { SoundLengths = SoundLengths.In(script, []) };
+        files = new PlacedFiles(sources) { FromScript = FromScript.In(script, files, []) };
         var have = part.Cut(script);
         var written = part.Write(files, part.NamesIn(script, script.SetThings()));
         var difference = have.Difference(written);

@@ -90,7 +90,7 @@ public sealed class TerminalSubject : Subject, IDisposable
         try
         {
             var id = _running.Start(() => _console(shell.CommandLine, _folder(), args.Columns, args.Rows));
-            return new TerminalStarted(id, shell.Id, shell.Name);
+            return new TerminalStarted(id, shell.Id, shell.Name, Environment.OSVersion.Version.Build);
         }
         catch (Win32Exception exception)
         {
@@ -124,7 +124,8 @@ public sealed record StartShellArgs(string Shell, int Columns, int Rows);
 /// <param name="Id">What the other messages name it by. No other shell ever has it.</param>
 /// <param name="Shell">Which shell it is, by its id.</param>
 /// <param name="Name">Its name to show.</param>
-public sealed record TerminalStarted(int Id, string Shell, string Name);
+/// <param name="WindowsBuild">The build of Windows, whose console does not do the same in every one.</param>
+public sealed record TerminalStarted(int Id, string Shell, string Name, int WindowsBuild);
 
 /// <summary>What <c>terminal.write</c> takes.</summary>
 /// <param name="Id">The shell that runs.</param>

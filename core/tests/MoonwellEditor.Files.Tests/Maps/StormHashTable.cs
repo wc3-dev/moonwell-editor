@@ -77,11 +77,40 @@ internal static class StormHashTable
                 (slots[i].Name1, slots[i].Name2, slots[i].Locale, slots[i].Block);
         }
 
-        Encrypt(data, TableKey);
-        var bytes = new byte[data.Length * 4];
-        Buffer.BlockCopy(data, 0, bytes, 0, bytes.Length);
         stream.Position = position;
-        stream.Write(bytes);
+        stream.Write(Encrypted(data, TableKey));
+    }
+
+    /// <summary>
+    /// Changes the archive's table of blocks, which has four numbers for each file: its place after the header, its size as stored, its
+    /// size and its flags.
+    /// </summary>
+    public static void ChangeBlocks(Stream stream, long header, Action<uint[]> change)
+    {
+        var fields = new byte[16];
+        stream.Position = header + 16;
+        stream.ReadExactly(fields);
+        var bytes = new byte[BitConverter.ToUInt32(fields, 12) * 16];
+        var position = header + BitConverter.ToUInt32(fields, 4);
+        stream.Position = position;
+        stream.ReadExactly(bytes);
+        var data = new uint[bytes.Length / 4];
+        Buffer.BlockCopy(bytes, 0, data, 0, bytes.Length);
+        var key = Hash("(block table)", 0x300);
+        Decrypt(data, key);
+        change(data);
+        stream.Position = position;
+        stream.Write(Encrypted(data, key));
+    }
+
+    /// <summary>Numbers as an archive has them under a key.</summary>
+    public static byte[] Encrypted(uint[] data, uint key)
+    {
+        var encrypted = data.ToArray();
+        Encrypt(encrypted, key);
+        var bytes = new byte[data.Length * 4];
+        Buffer.BlockCopy(encrypted, 0, bytes, 0, bytes.Length);
+        return bytes;
     }
 
     /// <summary>

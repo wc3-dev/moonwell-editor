@@ -114,6 +114,8 @@ Comments that name a person and a date, such as "(mdlsvensson, 2026-10-27)", are
 Build the page first, then publish the program:
 
 ```powershell
+npm --prefix ../moonwell-editor-web install
+npm --prefix ../moonwell-editor-web run build
 dotnet publish src/MoonwellEditor.App -c Release -r win-x64 --self-contained false
 ```
 

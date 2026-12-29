@@ -22,13 +22,15 @@ import type { Snippet } from "svelte";
 import type { HTMLButtonAttributes } from "svelte/elements";
 import Badge from "./Badge.svelte";
 import { menuOpens } from "./dialogs.ts";
+import { Underway } from "./underway.svelte.ts";
 
 type Props = {
   /** Its name for screen readers. */
   label: string;
   options: Option[];
   value: string;
-  onpick: (value: string) => void;
+  /** Takes another. When it gives a promise, the page has the choice once that ends. */
+  onpick: (value: string) => unknown;
   /** What the button shows for a value that is not among the options. */
   missing?: string;
   disabled?: boolean;
@@ -59,6 +61,7 @@ let {
 let open = $state(false);
 
 const shown = $derived(options.find((option) => option.value === value));
+const underway = new Underway<string>();
 
 $effect(() => {
   if (!open) return;
@@ -68,11 +71,11 @@ $effect(() => {
 });
 </script>
 
-<!-- It has the value it is given: what is picked and not taken over can be picked again. With `items`, Bits UI would have any key
+<!-- It has the value it is given, or the one on its way: what is picked and not taken over can be picked again. With `items`, Bits UI would have any key
      that is pressed on the closed button pick a choice by its first letters, whatever else the key does. -->
 <Select.Root
   type="single"
-  bind:value={() => value, (picked) => picked !== value && onpick(picked)}
+  bind:value={() => underway.last(value), (picked) => void underway.send(picked, onpick)}
   bind:open
   {disabled}
 >

@@ -109,7 +109,7 @@ public sealed class TriggerDocument
 
         var edits = new TriggerEdits(State, _catalog, _copied);
         var result = make(edits);
-        if (edits.State.Renamed != State.Renamed || edits.State.DifferencesFrom(State) > 0)
+        if (edits.State.Renamed != State.Renamed || edits.State.Moved != State.Moved || edits.State.DifferencesFrom(State) > 0)
         {
             State = edits.State;
         }
@@ -223,14 +223,29 @@ public sealed class TriggerDocument
 
             // What a map without triggers puts in a script is known without having them.
             Known = before.Own
-                ?? (before.Code == Code(TriggerFiles.New().State(), info, out _)?.Hash() ? Own([]) : Own([_opened, State]) with { Whole = false }),
+                ?? (before.Code == Code(TriggerFiles.New().State(), info, out _)?.Hash()
+                    ? Own([])
+                    : Own([_opened, State]) with { Whole = false, Functions = before.Functions }),
         };
 
     /// <summary>What is known of the triggers in a script that was made from these as they were at a time.</summary>
     /// <param name="state">What they were then.</param>
     /// <param name="info">The map's own info; null when it cannot be read.</param>
-    public KeptTriggers Kept(TriggerState state, MapInfo? info) =>
-        new(state.ScriptNames, info == null ? null : Code(state, info, out _)?.Hash()) { Own = Own([state]) };
+    public KeptTriggers Kept(TriggerState state, MapInfo? info)
+    {
+        var own = Own([state]);
+        var kept = new KeptTriggers(state.ScriptNames, null) { Own = own };
+        if (info == null || Code(state, info, out _) is not { } code)
+        {
+            return kept;
+        }
+
+        // What is switched off is in no script.
+        var lua = info.ScriptLanguage == ScriptLanguage.Lua;
+        var functions = ScriptCode.FunctionsIn(own.Texts.SelectMany(text => text.Split('\n')), lua);
+        functions.IntersectWith(code.FunctionNames(lua));
+        return kept with { Code = code.Hash(), Functions = functions };
+    }
 
     // What the user wrote of some states, also in what is switched off.
     private static KnownCode Own(IReadOnlyList<TriggerState> states) => new(

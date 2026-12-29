@@ -65,6 +65,8 @@ export class CastPass {
   private readonly programs: Record<Casting, WebGLProgram>;
   private readonly uniforms: Record<Casting, UniformsIn<typeof castUniforms>>;
   private casting: Casting = "whole";
+  /** The clock of the frame, in seconds. */
+  private time = 0;
   private standing: Standing | null = null;
 
   constructor(private readonly gl: WebGL2RenderingContext) {
@@ -82,6 +84,7 @@ export class CastPass {
   begin(casting: Casting, frame: PosedFrame): void {
     const { gl } = this;
     this.casting = casting;
+    this.time = frame.time;
     gl.useProgram(this.programs[casting]);
     setPosedFrame(gl, this.uniforms[casting], frame);
     gl.uniform1i(this.uniforms[casting].diffuse, modelUnits.diffuse);
@@ -90,7 +93,7 @@ export class CastPass {
   /** Has the geosets after be drawn for these copies of their model. */
   use(standing: Standing): void {
     this.standing = standing;
-    setPosedModel(this.gl, this.uniforms[this.casting], standing);
+    setPosedModel(this.gl, this.uniforms[this.casting], standing, this.time);
   }
 
   /** Draws a geoset by its first layer, whose picture is given. */

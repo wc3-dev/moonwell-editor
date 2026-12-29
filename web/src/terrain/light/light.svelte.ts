@@ -64,7 +64,7 @@ export class LightTool {
   /** Goes up when something else than the drag of a point has changed the light. The drag is over then. */
   #others = $state(0);
   #drag = $state.raw<{ sent(): Promise<void> } | null>(null);
-  /** Where a point is dragged to, until the core's answer has it there. */
+  /** Where a point is dragged to or was sent, until the core's answer has it there: the next change goes on from that. */
   #held = $state.raw<(LightMark & LightPoint & { kind: LightKind; lamp: number }) | null>(null);
   /** What the user is to say the path of a file for, as the core has no window to ask in; null for nothing. */
   asks = $state.raw<"import" | "export" | null>(null);
@@ -116,7 +116,7 @@ export class LightTool {
     this.#lamp = lamp;
   }
 
-  /** The lamp's values over the day, with what is dragged where the mouse has it. */
+  /** The lamp's values over the day, with what is dragged where the mouse has it, and what was sent there already. */
   readonly values: readonly LightTimeline[] = $derived.by(() => {
     const values = this.lamps[this.lamp]?.values ?? [];
     const held = this.#held;
@@ -217,9 +217,18 @@ export class LightTool {
     const fitted = this.#fitted(chosen, change);
     const [choice, place] = [this.#choice, this.#place(quality)];
     if (typeof fitted.hour === "number") this.#hours[point] = fitted.hour;
+    const held = {
+      ...place,
+      point,
+      hour: fitted.hour ?? chosen.hour,
+      value: fitted.value ?? chosen.value,
+    };
+    this.#held = held;
     const taken = await this.#step(() =>
       this.#editor.edit(() => messages.setPoint({ ...place, point, ...fitted })),
     );
+    // Another change or a drag can have taken its place.
+    if (this.#held === held) this.#held = null;
     // What is typed is sent by a press elsewhere, which can be on another hour.
     if (taken && this.#choice === choice) this.#showChosen(chosen.hour);
     return taken;

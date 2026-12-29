@@ -472,6 +472,165 @@ public sealed class SettingsFolderTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_editors_that_change_the_state_at_the_same_moment_both_keep_theirs()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var first = Open();
+            var second = Open();
+            using var both = new Barrier(2);
+            Task Remember(SettingsFolder settings, string map) => Task.Factory.StartNew(
+                () =>
+                {
+                    both.SignalAndWait();
+                    settings.RememberMap(map);
+                },
+                TaskCreationOptions.LongRunning);
+
+            await Task.WhenAll(Remember(first, $@"C:\Maps\a{i}"), Remember(second, $@"C:\Maps\b{i}"));
+
+            Assert.Equal([$@"C:\Maps\a{i}", $@"C:\Maps\b{i}"], first.RecentMaps.Take(2).Order());
+        }
+    }
+
+    // Windows replaces no file that anybody has open, the editor itself included.
+    [Fact]
+    public async Task A_save_waits_for_a_program_that_reads_the_file()
+    {
+        var settingsFile = Put("settings.json", "{}");
+        var stateFile = Put("state.json", "{}");
+        var settings = Open();
+        async Task WhileRead(string path, Action save)
+        {
+            var reader = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var released = Task.Run(async () =>
+            {
+                await Task.Delay(40);
+                await reader.DisposeAsync();
+            });
+            save();
+            await released;
+        }
+
+        await WhileRead(settingsFile, () => settings.Write("settings.json", "{ \"a\": 1 }"));
+        await WhileRead(stateFile, () => settings.RememberMap(@"C:\Maps\a"));
+
+        Assert.Equal("{ \"a\": 1 }", File.ReadAllText(settingsFile));
+        Assert.Equal([@"C:\Maps\a"], settings.RecentMaps);
+    }
+
+    // The page hears of what another program saved only once that has been quiet for a moment.
+    [Fact]
+    public void A_change_is_not_written_over_what_another_program_saved()
+    {
+        const string mine = "{\n  // my note\n  \"editor.confirm\": true,\n  \"appearance.theme\": \"nord\"\n}\n";
+        var path = Put("settings.json", "{ \"editor.confirm\": true }");
+        var settings = Open();
+        settings.Watch();
+        var before = settings.Files().Settings!;
+        File.WriteAllText(path, mine);
+
+        var there = settings.Change("settings.json", before.Replace("true", "false", StringComparison.Ordinal), before);
+
+        Assert.Equal(new FileText(mine), there);
+        Assert.Equal(mine, File.ReadAllText(path));
+        Assert.Null(settings.Change("settings.json", mine.Replace("true", "false", StringComparison.Ordinal), mine));
+        Assert.Equal(mine.Replace("true", "false", StringComparison.Ordinal), File.ReadAllText(path));
+
+        File.Delete(path);
+        Assert.Equal(new FileText(null), settings.Change("settings.json", "{}", mine));
+        Assert.False(File.Exists(path));
+        Assert.Null(settings.Change("settings.json", "{}", null));
+        Assert.Equal(new FileText("{}"), settings.Change("settings.json", "{ }", null));
+
+        // Another editor made the very same change.
+        Assert.Null(settings.Change("settings.json", "{}", "{ }"));
+        Assert.Throws<ArgumentException>(() => settings.Change("state.json", "{}", null));
+    }
+
+    [Fact]
+    public async Task A_change_is_not_written_over_what_a_program_saves_while_it_holds_the_file()
+    {
+        var path = Put("settings.json", "{}");
+        var settings = Open();
+        await using var saving = new FileStream(path, FileMode.Open, FileAccess.Write, FileShare.None);
+        var saved = Task.Run(async () =>
+        {
+            await Task.Delay(60);
+            await saving.WriteAsync("{ }"u8.ToArray());
+            await saving.DisposeAsync();
+        });
+
+        var there = settings.Change("settings.json", "{ \"a\": 1 }", "{}");
+        await saved;
+
+        Assert.Equal(new FileText("{ }"), there);
+        Assert.Equal("{ }", File.ReadAllText(path));
+    }
+
+    // One program lets nobody read it, another only keeps it from being replaced.
+    [Theory]
+    [InlineData(FileShare.None)]
+    [InlineData(FileShare.Read)]
+    public async Task A_file_that_could_not_be_changed_is_told_of_once_it_can_be(FileShare share)
+    {
+        var path = Put("settings.json", "{}");
+        var settings = Open();
+        settings.Watch();
+        await Task.Delay(300);
+        var told = Next(settings, "settings.json", "{}");
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, share))
+        {
+            Assert.ThrowsAny<Exception>(() => settings.Change("settings.json", "{ \"a\": 1 }", "{}"));
+        }
+
+        await told.WaitAsync(Patience);
+        Assert.Equal("{}", File.ReadAllText(path));
+        Assert.Empty(Directory.EnumerateFiles(Folder, "*.tmp"));
+    }
+
+    // As programs of before save, or Windows PowerShell's Set-Content. The tests' texts are the same in every western code page.
+    [Fact]
+    public void A_file_in_the_computers_old_encoding_keeps_its_letters()
+    {
+        Directory.CreateDirectory(Folder);
+        var path = Path.Combine(Folder, "settings.json");
+        const string Text = "{\n  // f\u00fcr den Laptop\n  \"game.folder\": \"D:\\\\Spiele f\u00fcr mich\"\n}";
+        File.WriteAllBytes(path, Encoding.Latin1.GetBytes(Text));
+        var settings = Open();
+
+        Assert.Equal("D:\\Spiele f\u00fcr mich", settings.GameFolder);
+        Assert.Equal(Text, settings.Files().Settings);
+
+        settings.Write("settings.json", Text + "\n");
+
+        Assert.Equal(Text + "\n", File.ReadAllText(path));
+    }
+
+    [LinkFact]
+    public async Task A_file_that_is_a_link_stays_one_and_what_it_leads_to_is_written_and_heard()
+    {
+        var real = Path.Combine(_root, "dotfiles", "settings.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(real)!);
+        File.WriteAllText(real, "{}");
+        Directory.CreateDirectory(Folder);
+        var link = Path.Combine(Folder, "settings.json");
+        File.CreateSymbolicLink(link, real);
+        var settings = Open();
+        settings.Watch();
+        var written = Next(settings, "settings.json", """{ "game.folder": "C:\\A" }""");
+        var folder = NextGameFolder(settings);
+
+        settings.Write("settings.json", """{ "game.folder": "C:\\A" }""");
+
+        Assert.Equal(real, new FileInfo(link).LinkTarget);
+        Assert.Equal("""{ "game.folder": "C:\\A" }""", File.ReadAllText(real));
+        Assert.Single(Directory.EnumerateFiles(Path.GetDirectoryName(real)!));
+        await written.WaitAsync(Patience);
+        Assert.Equal(@"C:\A", await folder.WaitAsync(Patience));
+    }
+
+    [Fact]
     public void A_state_file_that_cannot_be_read_is_not_written_over()
     {
         var path = Put("state.json", """{ "terminalHeight": 300 }""");
@@ -677,12 +836,15 @@ public sealed class SettingsFolderTests : IDisposable
     }
 
     // Windows lets nobody move it while its themes are watched.
-    [Fact]
-    public async Task A_folder_that_is_made_again_is_watched()
+    [Theory]
+    [InlineData("")]
+    [InlineData(@"\")]
+    [InlineData("/")]
+    public async Task A_folder_that_is_made_again_is_watched(string behind)
     {
         Put("settings.json", "{}");
         Put("themes/one.json", "{}");
-        var settings = Open();
+        var settings = Open(Folder + behind);
         settings.Watch();
         var gone = Next(settings, "settings.json", null);
         var oneGone = Next(settings, "themes/one.json", null);
@@ -760,6 +922,25 @@ public sealed class SettingsFolderTests : IDisposable
         Assert.Equal(folder, settings.GameFolder);
     }
 
+    [Fact]
+    public async Task A_game_folder_that_could_not_be_read_at_the_start_is_heard_later()
+    {
+        var path = Put("settings.json", """{ "game.folder": "C:\\Chosen" }""");
+        SettingsFolder settings;
+        using (Hold(path))
+        {
+            settings = Open();
+        }
+
+        Assert.Null(settings.GameFolder);
+        var heard = NextGameFolder(settings);
+
+        settings.Watch();
+
+        Assert.Equal(@"C:\Chosen", await heard.WaitAsync(Patience));
+        Assert.Equal(@"C:\Chosen", settings.GameFolder);
+    }
+
     [Theory]
     [InlineData("""{ "game.folder": "C:\\A", "appearance.theme": "nord" }""")]
     [InlineData("{ \"game.folder\": ")]   // a mistake; the page is told all the same, as it shows it
@@ -777,5 +958,23 @@ public sealed class SettingsFolderTests : IDisposable
         await Task.Delay(300);
         Assert.False(moved.IsCompleted);
         Assert.Equal(@"C:\A", settings.GameFolder);
+    }
+}
+
+/// <summary>A fact that makes a symbolic link: skipped where Windows does not let this user make one.</summary>
+internal sealed class LinkFactAttribute : FactAttribute
+{
+    public LinkFactAttribute()
+    {
+        var link = Path.Combine(Path.GetTempPath(), $"MoonwellEditor.Tests.{Guid.NewGuid():N}");
+        try
+        {
+            File.CreateSymbolicLink(link, link + ".target");
+            File.Delete(link);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            Skip = "This user may not make symbolic links; Windows' developer mode or an administrator's console allows it";
+        }
     }
 }

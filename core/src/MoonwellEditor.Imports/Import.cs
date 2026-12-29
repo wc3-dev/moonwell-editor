@@ -39,8 +39,14 @@ internal sealed class Content
 
     /// <summary>How long it is; null when the map does not have it.</summary>
     /// <param name="sizes">The sizes of the map's files on disk.</param>
-    public long? SizeIn(IReadOnlyDictionary<string, long> sizes) =>
-        _place is { Path: { } path } ? sizes.TryGetValue(path, out var size) ? size : null : _place.Kept?.Length;
+    public long? SizeIn(IReadOnlyDictionary<string, long> sizes)
+    {
+        var place = _place;
+        return place.Path is not { } path ? place.Kept?.Length
+            : sizes.TryGetValue(path, out var size) ? size
+            : _map.Has(path) ? MissingFiles.OrNull(Read)?.Length // an archive's file whose name nobody knew
+            : null;
+    }
 
     /// <summary>The bytes; null when the map does not have it.</summary>
     public byte[]? Read()

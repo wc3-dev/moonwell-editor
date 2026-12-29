@@ -46,6 +46,13 @@ describe("a key in a list", () => {
     expect(goes("ArrowRight", { at: 3 })).toBeNull();
   });
 
+  it("stays where it is in the outmost rows of things side by side", () => {
+    expect(goes("ArrowUp", { at: 3, columns: 4 })).toBe(3);
+    expect(goes("ArrowDown", { at: 8, columns: 4 })).toBe(8);
+    expect(goes("ArrowUp", { at: -1, columns: 4 })).toBe(0);
+    expect(goes("ArrowDown", { at: -1, count: 0, columns: 4 })).toBe(-1);
+  });
+
   it("passes what cannot be picked, and stays when there is nothing else", () => {
     const passes = (index: number) => [0, 1, 4, 5, 9].includes(index);
     expect(goes("ArrowDown", { at: 3, passes })).toBe(6);

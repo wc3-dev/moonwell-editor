@@ -14,8 +14,8 @@ export type Question =
     }
   /** What to do with the files that the map has already. */
   | { about: "taken"; paths: string[]; answer: (replace: boolean | null) => void }
-  /** Whether to take files out of the map, and what names them. */
-  | { about: "remove"; files: ImportedFile[]; uses: FileUse[] }
+  /** Whether to take files out of the map, and what names them and finds none then, or finds another file still. */
+  | { about: "remove"; files: ImportedFile[]; uses: FileUse[]; findsAnother: boolean }
   /** Which files something was not done with. */
   | { about: "left"; title: string; left: readonly LeftImport[] }
   /** What names files still by the paths they had. */

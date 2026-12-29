@@ -209,6 +209,18 @@ public sealed class GroundToolsTests
         Assert.Equal(0, terrain.At(2, 6).WaterHeight); // no water is drawn there
     }
 
+    [Theory]
+    [InlineData(GroundTool.ShallowWater, 0, true)]
+    [InlineData(GroundTool.ShallowWater, 1, false)]
+    [InlineData(GroundTool.DeepWater, 1, true)]
+    [InlineData(GroundTool.DeepWater, 2, false)]
+    [InlineData(GroundTool.CliffDownTwo, 0, false)]
+    public void Land_with_no_level_for_the_water_below_it_is_too_low(GroundTool tool, int level, bool tooLow)
+    {
+        Assert.Equal(tooLow, GroundTools.IsTooLow(tool, new StrokeStart(-1, 0, level, 0)));
+        Assert.False(GroundTools.IsTooLow(tool, new StrokeStart(-1, 0, level, 0, Water: 0))); // it goes on in water that is there
+    }
+
     // A lake in land of level 3 beside a plateau of level 4, whose water stands against the cliff.
     [Fact]
     public void In_water_a_stroke_goes_by_the_land_that_the_water_was_made_in()

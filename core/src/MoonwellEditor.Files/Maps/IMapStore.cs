@@ -39,7 +39,7 @@ public interface IMapStore : IMapImports
         return files;
     }
 
-    /// <summary>Whether the map has a file by a name (see <see cref="Sizes"/>).</summary>
+    /// <summary>Whether the map has a file by a name, be it one that <see cref="Sizes"/> leaves out as nobody knew its name.</summary>
     bool Has(string name) => Sizes().ContainsKey(name);
 
     /// <summary>
@@ -62,6 +62,13 @@ public interface IMapStore : IMapImports
     /// each for another language, and all of them would go. A folder has no such reason.
     /// </summary>
     string? RemoveProblem(string name) => null;
+
+    /// <summary>
+    /// What the user should know of a save: the files that an archive only lists, with nothing of what is in them, which cannot be in the
+    /// new one. Empty for nothing, as always for a folder.
+    /// </summary>
+    /// <param name="written">The names of the files that the save writes or takes away.</param>
+    string LeftOut(IEnumerable<string> written) => "";
 
     /// <summary>
     /// Writes files, all of them or none; null bytes delete a file. With <paramref name="stamp"/>, the stamp

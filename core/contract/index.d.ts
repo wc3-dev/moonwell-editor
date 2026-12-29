@@ -11,7 +11,7 @@ export type Bridge = {
       keepInList: { args: KeepInListArgs; answer: null };
       recentMaps: { args: Record<string, never>; answer: RecentMap[] };
       show: { args: ShowArgs; answer: null };
-      write: { args: WriteArgs; answer: null };
+      write: { args: WriteArgs; answer: FileText | null };
     };
     tells: Record<never, never>;
     events: {
@@ -683,8 +683,8 @@ export type AddSoundsArgs = {
 export type AddVariableArgs = {
   /** The id of the category it goes into. */
   parent: number;
-  /** What it is. */
-  variable: VariableInput;
+  /** What it is; null for a whole number with the first free name. */
+  variable?: VariableInput | null;
 };
 
 /** What came of `imports.add`. */
@@ -1670,6 +1670,12 @@ export type FileArgs = {
   exact?: boolean;
 };
 
+/** What a file has in it. */
+export type FileText = {
+  /** Its text; null when there is no file. */
+  text: string | null;
+};
+
 /** One place in the open map that names a file. */
 export type FileUse = {
   /** What names it. */
@@ -2568,6 +2574,8 @@ export type ObjectView = {
   readOnly: string | null;
   /** The fields, in the kind's field order; a per-level field once for each level. */
   fields: FieldView[];
+  /** The numbers of an ability in the game's table that it has no field for, by what a tooltip calls them (`DataA1`); empty for any other object. */
+  otherNumbers: Record<string, string>;
 };
 
 /** Why a message about the map's objects is refused. */
@@ -3525,7 +3533,7 @@ export type SoundFileView = {
   milliseconds: number;
   /** Whether it is one that the map has itself, in place of the game's or not. */
   imported: boolean;
-  /** Where it is, to load it from and to put another one in its place: the map can have it with another extension than was asked for. */
+  /** Where it is, to load it from and to put another one in its place: the map and the game can have it with another extension than was asked for. */
   path: string;
 };
 
@@ -3681,6 +3689,8 @@ export type TerminalStarted = {
   shell: string;
   /** Its name to show. */
   name: string;
+  /** The build of Windows, whose console does not do the same in every one. */
+  windowsBuild: number;
 };
 
 /** What has changed of the terrain since the page last asked, all of it as it is now: what it need not draw again is left out. */
@@ -3706,7 +3716,7 @@ export type TerrainChanges = {
 };
 
 /** Why a message about the map's terrain is refused. */
-export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "nothingCopied";
+export type TerrainError = "noTerrain" | "noInfo" | "terrainFile" | "noType" | "noThing" | "noMark" | "markName" | "tileCount" | "badSize" | "noRoom" | "taken" | "tooLow" | "nothingCopied";
 
 /** A ground texture: a sheet of 4 by 4 pieces, 8 by 4 when it has variations. */
 export type TerrainTexture = {
@@ -4323,4 +4333,6 @@ export type WriteArgs = {
   file: string;
   /** Its new text. */
   text: string;
+  /** What the file had when the new text was made from it, for one that people edit too. When it has something else by now, it is not written, and that is the answer. Null for a file that is written whatever it has. */
+  from?: FileText | null;
 };

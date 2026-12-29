@@ -4,27 +4,39 @@
  * frame; a surface the sun cannot see from there loses the sun's light (see `litGlsl`). Classic draws none this way.
  */
 import { mat4, vec3 } from "gl-matrix";
-import type { View } from "../camera.ts";
+import type { MapRect } from "../../bridge/index.ts";
+import { eye, type View } from "../camera.ts";
 import { smooth } from "./sampling.ts";
 
-/** How far the shadows reach at least; at most for a camera near the ground, where they would be too coarse else; and at most. */
-const reaches = { least: 800, near: 7000, most: 24_000 };
+/** How far the shadows reach at least, and at most for a camera near the ground, where they would be too coarse else. */
+const reaches = { least: 800, near: 7000 };
 
-/** How far either side of its middle the shadows reach: more the further the camera is, to all of the largest map from high over it. */
-export function shadowReach({ distance, pitch }: Pick<View, "distance" | "pitch">): number {
-  const height = distance * Math.sin(Math.max(pitch, 0));
-  const { least, near, most } = reaches;
-  return Math.max(least, Math.min(distance * 1.6, near), Math.min(height * 1.6, most));
-}
+/** How far all of a map reaches from its middle, by half its longer side: to its corners, as slanted as the sun can see them. */
+const slant = 1.5;
+
+/** The ground that has shadows: its middle, and how far either side of that they reach. */
+export type Shadowed = { middle: [x: number, y: number, z: number]; reach: number };
 
 /**
- * The middle of the ground that has shadows: what the camera looks at, or where that is far ahead, as it is from low over the
- * ground, a point before it that is near enough for what stands by the camera to have its shadow too.
+ * The ground that has shadows for a camera: the more the further it is over the ground, and from high up all of the map. The middle is
+ * where the camera looks at the ground, or where that is far ahead or nowhere, as it is from low over the ground, a point before it
+ * that is near enough for what stands by the camera to have its shadow too.
+ * @param ground How high the ground is where the camera looks, which can be at a point in the air.
+ * @param map The map's edges.
  */
-export function shadowMiddle(view: View): [x: number, y: number, z: number] {
-  const { x, y, z, distance, yaw, pitch } = view;
-  const back = Math.max(distance * Math.cos(pitch) - shadowReach(view) * 0.9, 0);
-  return [x - Math.sin(yaw) * back, y - Math.cos(yaw) * back, z];
+export function shadowed(view: View, ground: number, map: MapRect): Shadowed {
+  const { distance, yaw, pitch } = view;
+  const [x = 0, y = 0, z = 0] = eye(view);
+  const height = Math.max(z - ground, 0);
+  const { least, near } = reaches;
+  const reach = Math.max(least, Math.min(distance * 1.6, near), height * 1.6);
+  const all = (Math.max(map.right - map.left, map.top - map.bottom) / 2) * slant;
+  if (reach >= all) {
+    return { middle: [(map.left + map.right) / 2, (map.bottom + map.top) / 2, ground], reach: all };
+  }
+  const meets = pitch > 0 && height > 0 ? height / Math.tan(pitch) : Number.POSITIVE_INFINITY;
+  const ahead = Math.min(meets, reach * 0.9);
+  return { middle: [x + Math.sin(yaw) * ahead, y + Math.cos(yaw) * ahead, ground], reach };
 }
 
 /** How far above the target the sun's view starts, so tall models and cliffs nearer the sun still cast. */

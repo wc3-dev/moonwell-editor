@@ -2,7 +2,8 @@ namespace MoonwellEditor.Session;
 
 /// <summary>
 /// What a part has of the map's files as one value, which never changes itself: an edit puts another in its place. It is read when it
-/// is first asked for, and held from the first edit on, so that a save writes it.
+/// is first asked for, and held from the first edit on, so that a save writes it. While another program has a file of it, it is read
+/// again with each question until it is held.
 /// </summary>
 /// <param name="map">The open map.</param>
 /// <param name="part">The part that has it.</param>
@@ -10,17 +11,51 @@ namespace MoonwellEditor.Session;
 /// <param name="check">
 /// Throws a <see cref="Bridge.RefusedException"/> when it cannot be edited: the files could not be read, or are others on disk by now.
 /// </param>
-public sealed class HeldValue<T>(OpenMap map, IMapPart part, Func<T> read, Action check)
+/// <param name="isUnread">
+/// Whether a file of it could not be read the last time only because another program had it just then; null for a part that does not
+/// tell that from a broken one.
+/// </param>
+public sealed class HeldValue<T>(OpenMap map, IMapPart part, Func<T> read, Action check, Func<bool>? isUnread = null)
     where T : class
 {
     private T? _now;
     private T? _saved;
 
     /// <summary>The value as it is now.</summary>
-    public T Now => _now ??= Saved;
+    public T Now
+    {
+        get
+        {
+            var saved = Saved;
+            return _now ??= saved;
+        }
+    }
 
     /// <summary>The value as it was read, or last saved.</summary>
-    public T Saved => _saved ??= read();
+    public T Saved
+    {
+        get
+        {
+            if (_saved == null)
+            {
+                return _saved = read();
+            }
+
+            if (!IsHeld && IsUnread)
+            {
+                (_now, _saved) = (null, read());
+                if (!IsUnread)
+                {
+                    map.Found(part);
+                }
+            }
+
+            return _saved;
+        }
+    }
+
+    /// <summary>Whether a file of it is still to be read, as another program had it.</summary>
+    public bool IsUnread => isUnread?.Invoke() == true;
 
     /// <summary>Whether it was edited, also when an undo took that back.</summary>
     public bool IsHeld { get; private set; }

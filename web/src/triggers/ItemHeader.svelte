@@ -1,6 +1,6 @@
 <script lang="ts">
 /** The top of what the stage shows of an item of the tree: its name, and what a trigger or a script has to switch on and off. */
-import type { TreeItem, TriggerOptions, TriggerView } from "../bridge/index.ts";
+import type { TreeItem, TriggerView } from "../bridge/index.ts";
 import { CheckRow, IconButton, icons, nameWithKey, RenameInput, t } from "../controls/index.ts";
 import { isScript } from "../scripts/index.ts";
 import type { TriggerEditor } from "./editor.svelte.ts";
@@ -18,7 +18,6 @@ let { editor, item, trigger = null }: Props = $props();
 const { here, readOnly } = $derived(editor);
 const { id, kind, name } = $derived(item);
 const renaming = $derived(here.renaming?.id === id && here.renaming.zone === "stage");
-const set = (options: TriggerOptions) => void editor.items.setOptions(id, options);
 </script>
 
 <header
@@ -28,7 +27,7 @@ const set = (options: TriggerOptions) => void editor.items.setOptions(id, option
 >
   {#if renaming}
     <RenameInput
-      value={name}
+      value={editor.items.nameOf(item)}
       label={t("triggers.name")}
       onname={(name) => editor.items.renamed(id, name)}
       class="text-title font-semibold"
@@ -43,7 +42,7 @@ const set = (options: TriggerOptions) => void editor.items.setOptions(id, option
         <CheckRow
           name={t("triggers.enabled")}
           on={enabled}
-          onchange={(enabled) => set({ enabled })}
+          onchange={() => editor.items.turn(trigger, "enabled")}
         />
       </span>
       {#if kind !== "script"}
@@ -51,7 +50,7 @@ const set = (options: TriggerOptions) => void editor.items.setOptions(id, option
           <CheckRow
             name={t("triggers.initiallyOn")}
             on={initiallyOn}
-            onchange={(initiallyOn) => set({ initiallyOn })}
+            onchange={() => editor.items.turn(trigger, "initiallyOn")}
           />
         </span>
       {/if}
@@ -59,7 +58,7 @@ const set = (options: TriggerOptions) => void editor.items.setOptions(id, option
         <CheckRow
           name={t("triggers.runOnInit")}
           on={runOnInit}
-          onchange={(runOnInit) => set({ runOnInit })}
+          onchange={() => editor.items.turn(trigger, "runOnInit")}
         />
       {/if}
     </fieldset>

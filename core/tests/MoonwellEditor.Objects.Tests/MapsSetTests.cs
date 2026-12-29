@@ -54,6 +54,19 @@ public sealed class MapsSetTests : IDisposable
     }
 
     [Fact]
+    public void A_set_with_more_levels_than_the_base_tables_has_its_texts_at_all_of_them()
+    {
+        const string Levels = "C;X8;K3";
+        _export.Change("units/upgradedata.slk", text => text.Replace(Levels, "C;X8;K2", StringComparison.Ordinal), "_balance/custom_v0.w3mod/units/upgradedata.slk");
+        _export.Change("units/upgradedata.slk", text => text.Replace(Levels, "C;X8;K1", StringComparison.Ordinal));
+        var map = Open(GameDataSet.Custom, GameDataVersion.RoC);
+
+        // The other sets' names Spellbreakers, which Reign of Chaos does not have.
+        Assert.Contains("Gryphon Riders and Knights", map.Field(ObjectKind.Upgrade, "Rhme", "gub1", 2).Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("Spellbreakers", map.Field(ObjectKind.Upgrade, "Rhme", "gub1", 2).Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_icon_of_a_set_is_the_one_in_every_graphics_mode()
     {
         _export.Change("units/unitskin.txt", text => text.Replace(

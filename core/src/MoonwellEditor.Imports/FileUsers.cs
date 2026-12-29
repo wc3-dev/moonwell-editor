@@ -61,7 +61,7 @@ internal sealed partial class FileUsers(OpenMap map)
                        select (key, use);
             known = (version, uses.ToLookup(each => each.key, each => each.use, StringComparer.Ordinal));
             _uses.Remove(part);
-            if (part is not ImportsPart { MissedUses: true })
+            if (!part.MissedUses)
             {
                 _uses[part] = known;
             }

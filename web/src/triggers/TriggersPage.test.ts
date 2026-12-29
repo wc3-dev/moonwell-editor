@@ -12,6 +12,7 @@ import {
   cardOf,
   drag,
   functionOf,
+  holdBack,
   items,
   onStage,
   pickFromMenu,
@@ -55,6 +56,9 @@ describe("the tree", () => {
     await isSelected("Map Script");
     await fireEvent.click(button("Open Setup"));
     await rowOf("Start");
+    // Nor do two quick clicks.
+    await fireEvent.dblClick(button("Close Setup"));
+    await isSelected("Map Script");
   });
 
   it("has what the filter matches, until Esc", async () => {
@@ -220,17 +224,11 @@ describe("making", () => {
     await waitFor(() => expect(map.asked("add")).toEqual([{ kind: "category", parent: 0 }]));
   });
 
-  it("gives a new variable the next free name", async () => {
+  it("leaves the name of a new variable to the core, which knows of one on its way", async () => {
     const { map } = await showTriggers();
     await fireEvent.click(button("New Variable"));
-    const variable = {
-      name: "Variable_002",
-      type: "integer",
-      isArray: false,
-      size: 1,
-      initial: "",
-    };
-    await waitFor(() => expect(map.asked("addVariable")).toEqual([{ parent: 0, variable }]));
+    await fireEvent.click(button("New Variable"));
+    await waitFor(() => expect(map.asked("addVariable")).toEqual([{ parent: 0 }, { parent: 0 }]));
   });
 
   it("starts a trigger anew though a deleted one had its id", async () => {
@@ -287,6 +285,22 @@ describe("renaming", () => {
     await fireEvent.keyDown(box, { key: "Enter" });
     await aMoment();
     expect(map.asked("rename")).toEqual([]);
+  });
+
+  it("is taken back by the old name, though the core has yet to answer", async () => {
+    const { map } = await showTriggers();
+    const release = holdBack(map);
+    for (const name of ["Begin", "Start"]) {
+      const box = await renames("Start");
+      box.value = name;
+      await fireEvent.keyDown(box, { key: "Enter" });
+    }
+    await release();
+    const names = [
+      { id: 2, name: "Begin" },
+      { id: 2, name: "Start" },
+    ];
+    await waitFor(() => expect(map.asked("rename")).toEqual(names));
   });
 
   it("starts with its key where the user is: in the row, or on the stage", async () => {
@@ -358,6 +372,8 @@ describe("the keys that make things", () => {
   it("switch the trigger or script selected on and off, as the stage does", async () => {
     const { map, command } = await showStart();
     await fireEvent.click(await rowOf("Start"));
+    // A key that is held turns it once.
+    expect(["enableTrigger", "initiallyOn"].map((id) => command(id).once)).toEqual([true, true]);
     await command("enableTrigger").run();
     await command("initiallyOn").run();
     expect(map.asked("setOptions")).toEqual([
@@ -368,6 +384,24 @@ describe("the keys that make things", () => {
       await fireEvent.click(await rowOf(name));
       expect(command("enableTrigger").ready?.(), name).toBe(false);
     }
+  });
+
+  it("take back what was switched, by key or on the stage, though the core has yet to answer", async () => {
+    const { map, command } = await showStart();
+    const release = holdBack(map);
+    const running = [command("enableTrigger").run(), command("enableTrigger").run()];
+    await fireEvent.click(screen.getByRole("checkbox", { name: "Enabled" }));
+    running.push(command("initiallyOn").run(), command("initiallyOn").run());
+    await release();
+    await Promise.all(running);
+    const options = [
+      { enabled: false },
+      { enabled: true },
+      { enabled: false },
+      { initiallyOn: false },
+      { initiallyOn: true },
+    ];
+    expect(map.asked("setOptions")).toEqual(options.map((options) => ({ id: 2, options })));
   });
 
   it("do nothing for what has no events, nor when the triggers cannot be edited", async () => {

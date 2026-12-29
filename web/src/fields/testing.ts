@@ -65,6 +65,7 @@ export function unitOf(fields: FieldView[], given: Partial<ObjectView> = {}): Ob
     levels: 0,
     readOnly: null,
     fields,
+    otherNumbers: {},
     ...given,
   };
 }
@@ -91,6 +92,8 @@ export class FakePage implements FieldsHost {
   readonly panel: FieldPanel;
   /** The edits the fields sent. */
   readonly sent: NewValue[][] = [];
+  /** The id of the object that each was for. */
+  readonly edited: string[] = [];
   /** The objects they opened. */
   readonly opened: string[] = [];
   /** What the status bar said. */
@@ -183,8 +186,9 @@ export class FakePage implements FieldsHost {
     return null;
   };
 
-  set(values: NewValue[]): Promise<string | null> {
+  setOf({ id }: Pick<ObjectView, "id">, values: NewValue[]): Promise<string | null> {
     this.sent.push(values);
+    this.edited.push(id);
     return this.reply(values);
   }
 

@@ -7,9 +7,10 @@ namespace MoonwellEditor.Files;
 /// <param name="Folder">Whether the map is a folder of loose files, else an archive.</param>
 public sealed record MapPlace(string Path, bool Folder)
 {
-    /// <summary>The place by a name that the game and the editor know: an archive without a map's extension gets <c>.w3x</c>.</summary>
-    public MapPlace Named() =>
-        Folder || System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".w3x" or ".w3m" ? this : this with { Path = Path + ".w3x" };
+    /// <summary>The place by a name that the game and the editor know: an archive without a map's extension gets one.</summary>
+    /// <param name="extension">The one it gets; for a copy of a map see <see cref="MapOptions.ExtensionOf"/>.</param>
+    public MapPlace Named(string extension = ".w3x") =>
+        Folder || System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".w3x" or ".w3m" ? this : this with { Path = Path + extension };
 }
 
 /// <summary>Makes a map's file or folder out of another map.</summary>
@@ -32,10 +33,11 @@ public static class MapCopy
     /// Where the copy goes. An archive there is replaced; a folder there has to be empty, as its files would mix with the map's.
     /// </param>
     /// <param name="change">Gives the files that are other ones in the copy.</param>
+    /// <returns>What the user should know, as <see cref="IMapStore.LeftOut"/> has it.</returns>
     /// <exception cref="IOException">It cannot be written, or the folder there is not empty.</exception>
     /// <exception cref="UnauthorizedAccessException">It may not be written.</exception>
     /// <exception cref="MapArchiveException">The archive cannot be read or written.</exception>
-    public static void Make(byte[] archive, MapPlace place, Func<IMapStore, IReadOnlyList<(string Name, byte[]? Bytes)>> change)
+    public static string Make(byte[] archive, MapPlace place, Func<IMapStore, IReadOnlyList<(string Name, byte[]? Bytes)>> change)
     {
         var path = FreePath(place);
         var making = path + ".making";
@@ -43,8 +45,10 @@ public static class MapCopy
         {
             File.WriteAllBytes(making, archive);
             var map = MapArchive.Open(making);
+            var note = "";
             if (change(map) is { Count: > 0 } changed)
             {
+                note = map.LeftOut(changed.Select(file => file.Name));
                 map.Write(changed);
             }
 
@@ -56,6 +60,8 @@ public static class MapCopy
             {
                 File.Move(making, path, overwrite: true);
             }
+
+            return note;
         }
         finally
         {
@@ -70,7 +76,9 @@ public static class MapCopy
     /// <param name="map">The map to copy, which is only read.</param>
     /// <param name="changed">The files that are other ones in the copy; those without bytes are not in it.</param>
     /// <param name="place">Where the copy goes, as in <see cref="Make"/>, and not in the map's own folder.</param>
-    /// <returns>What the user should know: the files that an archive cannot have and so were left out. Empty for nothing.</returns>
+    /// <returns>
+    /// What the user should know: the files that an archive cannot have, or only listed, and so were left out. Empty for nothing.
+    /// </returns>
     /// <exception cref="IOException">
     /// The map cannot be read, or the copy not written there. Or it goes into a folder, which cannot hold one of the archive's files.
     /// </exception>
@@ -80,8 +88,7 @@ public static class MapCopy
     {
         if (map.IsArchive)
         {
-            Make(File.ReadAllBytes(map.Path), place, _ => changed);
-            return "";
+            return Make(File.ReadAllBytes(map.Path), place, _ => changed);
         }
 
         var path = FreePath(place);
@@ -103,7 +110,7 @@ public static class MapCopy
     }
 
     /// <summary>
-    /// Whether an archive can have a file by a name that a folder has it by. A map that is packed goes without any other.
+    /// Whether the game finds a file in an archive by the name that a folder has it by. A map that is packed goes without any other.
     /// </summary>
     public static bool CanPack(string name) => MissingFiles.CanArchiveHold(name);
 
@@ -147,7 +154,7 @@ public static class MapCopy
     {
         const string scripts = @"scripts\war3map.";
         var names = map.Sizes().Keys.Except(OfArchive, StringComparer.OrdinalIgnoreCase).ToList();
-        var lost = map.Unnamed + names.Count(name => !MapFolder.CanHold(name));
+        var lost = map.Unnamed + names.Count(name => !MapFolder.CanHold(name) || map.RemoveProblem(name) != null);
         if (lost > 0)
         {
             throw new IOException(Texts.Get("map.notInFolder", ("count", lost)));

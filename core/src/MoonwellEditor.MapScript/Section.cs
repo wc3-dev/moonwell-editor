@@ -58,6 +58,9 @@ internal static class Sections
     {
         // As the editor before this one wrote it.
         ["Destructable Item Tables"] = Section.DestructableItemTables,
+
+        // As World Editor wrote it until 1.31 (seen in 16 maps, 2026-12-29).
+        ["Sounds"] = Section.Sounds,
     };
 
     /// <summary>What a part's banner says in JASS.</summary>

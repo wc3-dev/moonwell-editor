@@ -120,6 +120,30 @@ describe("the values of what is chosen", () => {
     ]);
   });
 
+  it("keep an ability that is not picked yet beside one whose level the core lowers", async () => {
+    const had = { id: "AHbz", autocast: false, level: 1 };
+    const none = { id: "", autocast: false, level: 2 };
+    const given = { abilities: [had] };
+    const values = await open(given, {}, () => {
+      // It has three levels.
+      given.abilities = [{ ...had, level: 3 }];
+      void desk.changed({});
+      return answered();
+    });
+    values.setAbilities([none, had]);
+    values.setAbility(1, { level: 10 });
+    expect(values.now?.abilities).toEqual([none, { ...had, level: 10 }]);
+    await vi.waitFor(() => expect(values.now?.abilities).toEqual([none, { ...had, level: 3 }]));
+    flushSync();
+    expect(values.now?.abilities).toEqual([none, { ...had, level: 3 }]);
+    // An undo takes its place still.
+    given.abilities = [had];
+    await desk.changed({});
+    await desk.editor.offers.properties.caughtUp({ numbers: [1, 2] });
+    flushSync();
+    expect(values.now?.abilities).toEqual([had]);
+  });
+
   it("change a part of what is picked by chance, and wait for the first type of a list", async () => {
     const random = anyOf(3);
     const values = await open({ random });

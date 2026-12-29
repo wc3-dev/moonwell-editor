@@ -172,6 +172,27 @@ describe("readModel", () => {
     expect(readModel(file).Materials[0]?.Layers).toHaveLength(1);
   });
 
+  it.each([
+    ["Cyrillic", [...new TextEncoder().encode("Текстура.blp")], "Текстура.blp"],
+    ["Chinese", [...new TextEncoder().encode("皮肤.blp")], "皮肤.blp"],
+    ["what is left behind its end", le("skin.blp\0ld\\x"), "skin.blp"],
+    ["letters that are not UTF-8", [0xe9, ...le(".blp")], "é.blp"],
+  ])("reads paths with %s", (_, name, wanted) => {
+    /** A text of a fixed length. */
+    const text = (length: number) => [...name, ...zeros(length - name.length)];
+    const texture = [...zeros(4), ...text(260), ...zeros(4)];
+    const node = [...le(96), ...zeros(80), ...le(0, -1, 0x800)];
+    const attachment = [...node, ...text(260), ...zeros(4)];
+    const { Textures, Attachments } = readModel(
+      mdx(
+        ["VERS", le(800)],
+        ["TEXS", texture],
+        ["ATCH", [...le(attachment.length + 4), ...attachment]],
+      ),
+    );
+    expect([Textures[0]?.Image, Attachments?.[0]?.Path]).toEqual([wanted, wanted]);
+  });
+
   it("throws for what is no model", () => {
     expect(() => readModel(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]))).toThrow();
   });

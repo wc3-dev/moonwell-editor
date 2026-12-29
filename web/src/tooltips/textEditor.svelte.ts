@@ -230,7 +230,7 @@ export class TextEditor {
       UndoRedo,
       Color,
       placeholder((code) => this.#chipOf(code)),
-      lineKeys(oneLine),
+      lineKeys(oneLine ? null : (chain) => putIn(chain, [{ type: "break" }])),
       longest(limit, (document) => this.#markupOf([document])),
       slashKeys({
         update: (view) => this.#listAt(view),

@@ -1,5 +1,7 @@
 using System.Numerics;
 using MoonwellEditor.Bridge;
+using MoonwellEditor.Light;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
@@ -14,6 +16,7 @@ namespace MoonwellEditor.Terrain.Tests;
 public sealed class PlacedThingsTests
 {
     private static readonly PasteParts OnlyThings = new(false, false, false, false, true);
+    private static readonly PasteParts AllParts = new(true, true, true, true, true);
 
     [Theory]
     [InlineData(45f)]
@@ -26,6 +29,82 @@ public sealed class PlacedThingsTests
         var wall = Place(made, ThingKind.Doodad, "ZPlp", 3000, 3000, facing);
 
         Assert.Equal(Covered(made, wall), Blocked(made));
+    }
+
+    [Theory]
+    [InlineData("none", 2075, 2010)] // it stood anywhere
+    [InlineData(@"PathTextures\2x2Default.tga", 2080, 2016)]
+    public void A_doodad_whose_type_gets_another_pathing_texture_blocks_the_ground_that_it_is_drawn_on(string before, float x, float y)
+    {
+        using var made = SmallGame.Map();
+        made.Objects.Set(ObjectKind.Doodad, "ZPlp", [new NewValue("dptx", 0, before)]);
+        var wall = Place(made, ThingKind.Doodad, "ZPlp", 2075, 2010);
+        Assert.Equal((x, y), PlaceOf(made, wall));
+
+        SetTexture(made, "4x4");
+
+        Assert.Equal(Covered(made, wall), Blocked(made));
+        Assert.Equal(PlaceOf(made, wall), (made.Terrain.State.Need(wall).Position.X, made.Terrain.State.Need(wall).Position.Y));
+
+        made.Map.Undo();
+        Assert.Equal((x, y), PlaceOf(made, wall)); // both in one edit
+    }
+
+    // An imported texture can be larger than any of the game's, whose largest is 32 cells across.
+    [Theory]
+    [InlineData(3100, 0)]
+    [InlineData(3600, 0)]
+    [InlineData(4096, 1)] // right beside it
+    public void Nothing_is_placed_in_what_has_a_very_large_pathing_texture(float x, int placed)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "64x64");
+        Place(made, ThingKind.Doodad, "ZPlp", 2048, 2048);
+
+        Assert.Equal(placed, made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(ThingKind.Doodad, "ZPlp", 0, [new PlaceSpot(x, 2048, 270, Variation: 0)]))).Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_tree_and_a_very_large_doodad_keep_apart_whichever_is_there_first(bool tree)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "128x128");
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bptx", 0, @"PathTextures\4x4Default.tga")]);
+        (ThingKind Kind, string Type, float X)[] both = [(ThingKind.Doodad, "ZPlp", 4096), (ThingKind.Destructable, "LTlt", 5600)];
+        var (first, second) = tree ? (both[1], both[0]) : (both[0], both[1]);
+        Place(made, first.Kind, first.Type, first.X, 4096);
+
+        Assert.Empty(made.Terrain.Do(edit => ThingEdits.Place(
+            edit, new PlaceArgs(second.Kind, second.Type, 0, [new PlaceSpot(second.X, 4096, 270, Variation: 0)]))));
+    }
+
+    [Theory]
+    [InlineData("none", -1)] // its things turn all the same
+    [InlineData(@"PathTextures\4x4Default.tga", 0)]
+    public void A_type_with_a_facing_of_its_own_says_so_only_where_that_counts(string texture, float expected)
+    {
+        using var made = SmallGame.Map();
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bptx", 0, texture), new NewValue("bfxr", 0, "0")]);
+
+        Assert.Equal(expected, made.Terrain.PlaceType(new PlaceTypeArgs(GraphicsMode.Sd, ThingKind.Destructable, "LTlt", 0)).FixedFacing);
+    }
+
+    [Fact]
+    public void A_placed_type_that_is_reset_makes_the_minimap_old()
+    {
+        using var made = SmallGame.Map();
+        Place(made, ThingKind.Destructable, "LTlt", 2048, 2048);
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bfil", 0, @"Doodads\Other.mdl")]);
+        made.Terrain.KeepMinimap(new SetMinimapArgs(new byte[ToolRules.MinimapSize * ToolRules.MinimapSize * 4]));
+        made.Map.Save();
+        Assert.False(made.Terrain.MinimapIsOld());
+
+        made.Objects.Reset(ObjectKind.Destructable, "LTlt");
+
+        Assert.True(made.Terrain.MinimapIsOld());
     }
 
     [Theory]
@@ -128,6 +207,105 @@ public sealed class PlacedThingsTests
         made.Terrain.Do(edit => ThingEdits.Turn(edit, new TurnArgs(numbers, -90, together)));
 
         Assert.Equal(before, numbers.Select(number => PlaceOf(made, number)));
+    }
+
+    // A bridge that has a facing of its own, and buildings, whose texture does not turn. 6 by 4 cells are 3 by 2 squares of the grid.
+    [Theory]
+    [InlineData("12x4", "4x4", Arrangement.Right)]
+    [InlineData("10x4", "4x4", Arrangement.Right)]
+    [InlineData("4x10", "6x6", Arrangement.Right)]
+    [InlineData("8x8", "6x4", Arrangement.Right)]
+    [InlineData("10x4", "4x6", Arrangement.Right)]
+    [InlineData("12x4", "4x4", Arrangement.Left)]
+    [InlineData("10x4", "4x4", Arrangement.Left)]
+    [InlineData("4x10", "6x6", Arrangement.Left)]
+    [InlineData("8x8", "6x4", Arrangement.Left)]
+    [InlineData("10x4", "4x6", Arrangement.Left)]
+    public void Turns_undo_each_other_with_things_whose_texture_does_not_turn(string bridge, string building, Arrangement then)
+    {
+        using var made = SmallGame.Map();
+        SetTexture(made, "8x6");
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bptx", 0, $@"PathTextures\{bridge}Default.tga"), new NewValue("bfxr", 0, "270")]);
+        made.Objects.Set(ObjectKind.Unit, "Hpal", [new NewValue("ubdg", 0, "1"), new NewValue("upat", 0, $@"PathTextures\{building}Default.tga")]);
+        int[] all =
+        [
+            Place(made, ThingKind.Destructable, "LTlt", 3072, 3072), Place(made, ThingKind.Unit, "Hpal", 3328, 3072),
+            Place(made, ThingKind.Doodad, "ZPlp", 3072, 3500), Place(made, ThingKind.Unit, "hfoo", 3001, 3333),
+        ];
+        foreach (var numbers in new[] { [all[0]], [all[1]], [all[0], all[1]], [all[1], all[2]], [all[0], all[3]], all })
+        {
+            var before = numbers.Select(number => PlaceOf(made, number)).ToList();
+            var turns = then == Arrangement.Left ? 3 : 1;
+
+            made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.Left, Overlap: true)));
+            for (var turn = 0; turn < turns; turn++)
+            {
+                made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, then, Overlap: true)));
+            }
+
+            Assert.Equal(before, numbers.Select(number => PlaceOf(made, number)));
+        }
+    }
+
+    // The page has the same places in change.test.ts, from 0, 0 instead of 3072, 3072.
+    [Fact]
+    public void A_bridge_turns_with_a_building_without_its_texture()
+    {
+        using var made = SmallGame.Map();
+        MakeFarm(made);
+        made.Objects.Set(ObjectKind.Destructable, "LTlt", [new NewValue("bptx", 0, @"PathTextures\10x4Default.tga"), new NewValue("bfxr", 0, "270")]);
+        int[] numbers = [Place(made, ThingKind.Destructable, "LTlt", 3104, 3072), Place(made, ThingKind.Unit, "Hpal", 3328, 3072)];
+        Assert.Equal([(3104f, 3072f), (3328f, 3072f)], numbers.Select(number => PlaceOf(made, number)));
+
+        made.Terrain.Do(edit => ThingEdits.Arrange(edit, new ArrangeArgs(numbers, Arrangement.Left)));
+
+        Assert.Equal([(3072f + 96, 3072f - 64), (3072f + 64, 3072f + 128)], numbers.Select(number => PlaceOf(made, number)));
+    }
+
+    // One beside it stays as far from it as it was, whether what is pasted was turned or not.
+    [Theory]
+    [InlineData(2030, null)]
+    [InlineData(2050, null)]
+    [InlineData(2050, Arrangement.Left)]
+    public void What_is_pasted_keeps_its_places_to_each_other(float x, Arrangement? how)
+    {
+        using var made = SmallGame.Map();
+        MakeFarm(made);
+        int[] numbers = [Place(made, ThingKind.Unit, "hfoo", 3168, 3072), Place(made, ThingKind.Unit, "Hpal", 3072, 3072)];
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs(numbers));
+
+        var pasted = made.Terrain.Do(edit => (how is { } turned ? clip.Arranged(turned) : clip).Paste(edit, new PasteArgs(x, 1024, OnlyThings)));
+
+        var (footman, farm) = (PlaceOf(made, pasted[0]), PlaceOf(made, pasted[1]));
+        Assert.Equal((0, 0), (farm.X % 64, farm.Y % 64));
+        Assert.Equal(how == null ? (96, 0) : (0, 96), (footman.X - farm.X, footman.Y - farm.Y));
+    }
+
+    // The groups are in a file of the map's own.
+    [Fact]
+    public void What_is_pasted_into_another_map_is_in_none_of_its_groups()
+    {
+        using var from = SmallGame.Map();
+        using var to = SmallGame.Map();
+        int[] numbers = [Place(from, ThingKind.Unit, "hfoo", 1024, 1024), Place(from, ThingKind.Doodad, "ZPlp", 2048, 1024)];
+        from.Terrain.Do(edit => ThingEdits.Each(edit, numbers, thing =>
+        {
+            if (thing is UnitData unit)
+            {
+                unit.GroupId = 3;
+            }
+            else
+            {
+                ((DoodadData)thing).GroupId = 3;
+            }
+        }));
+        var clip = TerrainClip.Of(from.Terrain.State, new CopyThingsArgs(numbers));
+
+        Assert.Equal([ThingEdits.NoGroup, ThingEdits.NoGroup], Pasted(to));
+        Assert.Equal([3u, 3u], Pasted(from));
+
+        IEnumerable<uint> Pasted(MadeMap map) => map.Terrain.Do(edit => clip.Paste(edit, new PasteArgs(3072, 3072, OnlyThings)))
+            .Select(map.Terrain.State.Need).Select(thing => thing is UnitData unit ? unit.GroupId : ((DoodadData)thing).GroupId);
     }
 
     [Theory]
@@ -248,6 +426,80 @@ public sealed class PlacedThingsTests
         Assert.Null(made.Terrain.State.Grid!.Surface(29, 30));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_water_around_dry_ground_that_is_pasted_is_drawn_level_as_far_as_its_shore(bool withPond)
+    {
+        using var made = SmallGame.Map();
+        var land = Grids.Flat(65, 65);
+        land.CliffTypes.Add(CliffType.L_Dirt);
+        land.TerrainTiles.ForEach(corner => (corner.CliffTexture, corner.CliffLevel) = (15, 5));
+        made.Put(land);
+        made.Terrain.Strokes.Go(new StrokeArgs(1, GroundTool.ShallowWater, [new MapPoint(40 * 128, 40 * 128)], new Brush(BrushShape.Square, 8, 0)));
+        if (withPond)
+        {
+            made.Terrain.Do(edit =>
+            {
+                var pond = edit.Corner((12 * 65) + 12);
+                (pond.IsWater, pond.WaterHeight) = (true, 4);
+            });
+        }
+
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([], new CornerArea(10, 10, 14, 14)));
+
+        made.Terrain.Do(edit => { clip.Paste(edit, new PasteArgs(40 * 128, 40 * 128, AllParts)); });
+
+        // The island is from 38 to 42, and the pond in its middle has a shore of its own.
+        var grid = made.Terrain.State.Grid!;
+        var lake = grid.Surface(37, 40)!.Value;
+        Assert.Equal(294.4f, lake, 2);
+        Assert.All(new[] { (38, 40), (38, 38), (42, 42), (40, 38) }, at => Assert.Equal(lake, grid.Surface(at.Item1, at.Item2)!.Value, 2));
+        if (withPond)
+        {
+            var pond = grid.Surface(40, 40)!.Value;
+            Assert.NotEqual(lake, pond);
+            Assert.All(new[] { (39, 40), (41, 41) }, at => Assert.Equal(made.Terrain.State.Ground!.Terrain.TerrainTiles[(12 * 65) + 11].WaterHeight,
+                made.Terrain.State.Ground!.Terrain.TerrainTiles[(at.Item2 * 65) + at.Item1].WaterHeight));
+        }
+    }
+
+    // A hill of the first type with one of the second on it.
+    [Theory]
+    [InlineData(Arrangement.Left)]
+    [InlineData(Arrangement.Right)]
+    [InlineData(Arrangement.MirrorX)]
+    [InlineData(Arrangement.MirrorY)]
+    public void A_piece_of_the_ground_that_is_turned_or_mirrored_keeps_the_type_of_each_cliff(Arrangement how)
+    {
+        using var made = SmallGame.Map();
+        var land = Grids.Flat(65, 65);
+        land.CliffTypes.Add(CliffType.L_Dirt);
+        land.CliffTypes.Add(CliffType.L_Grass);
+        land.TerrainTiles.ForEach(corner => corner.CliffTexture = 15);
+        made.Put(land);
+        foreach (var (type, size) in new[] { (0, 5), (1, 2) })
+        {
+            made.Terrain.Strokes.Go(new StrokeArgs(
+                type + 1, GroundTool.CliffUp, [new MapPoint(20 * 128, 20 * 128)], new Brush(BrushShape.Square, size, 0), CliffType: type));
+        }
+
+        var before = Cliffs(12);
+        var clip = TerrainClip.Of(made.Terrain.State, new CopyThingsArgs([], new CornerArea(12, 12, 28, 28))).Arranged(how);
+
+        made.Terrain.Do(edit => { clip.Paste(edit, new PasteArgs(44 * 128, 44 * 128, AllParts)); });
+
+        // The hill is the same from all sides.
+        Assert.Contains(before, piece => piece.CliffType == 1);
+        Assert.Equal(before, Cliffs(36));
+
+        List<(int Column, int Row, int CliffType)> Cliffs(int from) =>
+        [
+            .. made.Terrain.State.CliffsIn(GraphicsMode.Sd).Pieces.Select(piece => (Column: piece.Column - from, Row: piece.Row - from, piece.CliffType))
+                .Where(piece => piece.Column is >= 0 and < 16 && piece.Row is >= 0 and < 16).Order(),
+        ];
+    }
+
     [Fact]
     public void A_tilted_doodad_pasted_into_an_older_map_is_shown_as_it_will_be_saved()
     {
@@ -313,6 +565,55 @@ public sealed class PlacedThingsTests
         Assert.Equal(DoodadState.Normal | DoodadState.NonSolidVisible, StateOf(Place(made, ThingKind.Doodad, "ZPlp", 511, 1024)));
 
         DoodadState StateOf(int number) => ((DoodadData)made.Terrain.State.Need(number)).State;
+    }
+
+    // The script makes one that drops items, and the game any other.
+    [Fact]
+    public void A_tree_outside_the_playable_area_has_its_mark_again_once_it_drops_nothing()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Info(unplayed: 4));
+        int[] trees = [Place(made, ThingKind.Destructable, "LTlt", 256, 256), Place(made, ThingKind.Destructable, "LTlt", 4096, 4096)];
+        var before = States();
+
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs(trees, new ThingValues(Drops: [new DropSet([new Chance("ratf", 100)])]))));
+        Assert.All(trees, tree => Assert.True(ScriptMade.Is((DoodadData)made.Terrain.State.Need(tree))));
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs(trees, new ThingValues(DropTable: -1, Drops: []))));
+
+        Assert.Equal([DoodadState.Normal | DoodadState.NonSolidVisible, DoodadState.Normal], before);
+        Assert.Equal(before, States());
+
+        List<DoodadState> States() => [.. trees.Select(tree => ((DoodadData)made.Terrain.State.Need(tree)).State)];
+    }
+
+    // A save marks the tree in the file for the triggers that name it, and the terrain does not hear of that.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_tree_that_the_script_makes_is_as_on_disk_again_also_after_the_map_was_played(bool undo)
+    {
+        using var made = SmallGame.Map();
+        made.Put(Tree(512, 512));
+        var map = new OpenMap(MapStore.Open(made.Folder), map =>
+            [new ObjectsPart(map, TestGame.Export), map.Strings, new TerrainPart(map, new SmallGame()), new LightPart(map, new SmallGame()), new Marks()]);
+        var terrain = map.Part<TerrainPart>();
+        Move(576);
+        Assert.Contains(MapDoodads.FileName, map.Save().Written);
+
+        Move(768);
+        map.Copy(); // as Play does
+        if (undo)
+        {
+            map.Undo();
+        }
+        else
+        {
+            Move(576);
+        }
+
+        Assert.Equal((false, 0), (map.State().Dirty, terrain.Changes()));
+
+        void Move(float x) => terrain.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(1, x, 512)])));
     }
 
     [Fact]
@@ -679,4 +980,26 @@ public sealed class PlacedThingsTests
 
     private static void AssertTop(Vector3 expected, PlacedThing thing) =>
         Assert.True(Vector3.Distance(expected, TopOf(thing)) < 1e-3f, $"{TopOf(thing)}, not {expected}");
+
+    // Marks every tree as the script's to make as a save writes the file, as the triggers' part does with those that a trigger names.
+    private sealed class Marks : IMapPart
+    {
+        public string Name => "marks";
+
+        public IReadOnlyList<string> Problems => [];
+
+        public int Changes() => 0;
+
+        public void Write(SaveFiles save)
+        {
+            using var reader = new BinaryReader(new MemoryStream(save.Read(MapDoodads.FileName)!));
+            var placed = reader.ReadMapDoodads();
+            placed.Doodads.ForEach(tree => ScriptMade.Set(tree, made: true));
+            save.PutAhead(MapDoodads.FileName, TerrainOutputs.Bytes(writer => writer.Write(placed)));
+        }
+
+        public void Saved()
+        {
+        }
+    }
 }

@@ -52,6 +52,7 @@ const now = $derived(value === null || value === empty ? Number.NaN : value);
 async function set(typed: string): Promise<boolean> {
   const text = typed.trim();
   if (text === "") {
+    wrong = false;
     if (empty !== undefined) await onset(empty);
     return true;
   }

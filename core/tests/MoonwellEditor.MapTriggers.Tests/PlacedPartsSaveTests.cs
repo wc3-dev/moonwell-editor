@@ -6,6 +6,7 @@ using MoonwellEditor.MapScript;
 using MoonwellEditor.Triggers;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
+using War3Net.Build.Extensions;
 using War3Net.Build.Info;
 using War3Net.Build.Widget;
 using War3Net.Common.Extensions;
@@ -446,6 +447,37 @@ public sealed class PlacedPartsSaveTests
         map.Save();
 
         Assert.Equal(map.Script.Contains("KillUnit(gg_unit_hfoo_0004)"), map.Script.Contains("gg_unit_hfoo_0004 = nil"));
+    }
+
+    [Theory]
+    [InlineData(-1e6f, DoodadState.Normal | DoodadState.NonSolidVisible)]
+    [InlineData(0f, DoodadState.Normal)]
+    public void A_tree_that_the_users_code_names_no_more_has_the_mark_of_its_place(float x, DoodadState expected)
+    {
+        using var map = EditedMap.Small();
+        var type = "LTlt".FromRawcode();
+        map.Doodads(doodads => doodads.Add(new DoodadData
+        {
+            TypeId = type, SkinId = type, Position = new Vector3(x, 0, 0), Scale = Vector3.One, State = DoodadState.Normal, Life = 100,
+            MapItemTableId = -1, CreationNumber = 77,
+        }));
+        map.Triggers.Edit(edits => edits.SetHeader(null, "function Fell()\nKillDestructable(gg_dest_LTlt_0077)\nend"));
+        Assert.Equal("", map.Save());
+        Assert.Contains("gg_dest_LTlt_0077 = ", map.Script);
+        Assert.Equal(DoodadState.NonSolidInvisible, StateNow());
+        map.Reopen();
+
+        map.Triggers.Edit(edits => edits.SetHeader(null, ""));
+        Assert.Equal("", map.Save());
+
+        Assert.DoesNotContain("gg_dest_LTlt_0077", map.Script);
+        Assert.Equal(expected, StateNow());
+
+        DoodadState StateNow()
+        {
+            using var reader = new BinaryReader(new MemoryStream(map.OnDisk(MapDoodads.FileName)!));
+            return reader.ReadMapDoodads().Doodads.Single(each => each.CreationNumber == 77 && each.TypeId == type).State;
+        }
     }
 
     private static int Count(string script, string text) => Regex.Matches(script, Regex.Escape(text)).Count;

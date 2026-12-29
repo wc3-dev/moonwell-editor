@@ -97,8 +97,9 @@ public sealed partial class ObjectsPart
             return files.Renamed(value, field?.Asset);
         }
 
+        // A path with a comma would be two of them.
         var paths = value.Split(',');
-        var now = paths.Select(path => CanName(field, path.Trim()) ? files.Renamed(path, field?.Asset) ?? path : path).ToList();
+        var now = paths.Select(path => CanName(field, path.Trim()) && files.Renamed(path, field?.Asset) is { } to && !to.Contains(',') ? to : path).ToList();
         return now.SequenceEqual(paths) ? null : string.Join(',', now);
     }
 

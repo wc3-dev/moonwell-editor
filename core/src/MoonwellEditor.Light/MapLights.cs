@@ -7,7 +7,8 @@ namespace MoonwellEditor.Light;
 /// <param name="On">Whether the map has it instead of the tileset's.</param>
 /// <param name="Path">The path of its model in the map; empty for none so far.</param>
 /// <param name="Model">
-/// Its model. One that was turned off keeps it, to be there when it is turned on again. Null for none, or when the map does not have it.
+/// Its model. One that was turned off keeps it, to be there when it is turned on again. Null for none, or when the map does not have it
+/// or it cannot be read.
 /// </param>
 /// <param name="Before">
 /// What there was in place of one that was turned on and is the tileset's still; null for any other. Nothing is lost with such a one.
@@ -34,17 +35,18 @@ internal sealed record MapLights(OwnLight Terrain, OwnLight Units)
     public IReadOnlyList<OwnLight> All => [Terrain, Units];
 
     /// <summary>Reads them.</summary>
-    /// <param name="read">Gives a file of the map by its path; null when it has none.</param>
+    /// <param name="bytes">The map's file; null when it has none.</param>
+    /// <param name="modelAt">Gives a model of the map by its path; null when it has none, or none that can be read.</param>
     /// <exception cref="LightFileException">The file is of another version, or none.</exception>
-    public static MapLights Read(Func<string, byte[]?> read)
+    public static MapLights Read(byte[]? bytes, Func<string, byte[]?> modelAt)
     {
-        if (read(LightFile.FileName) is not { } bytes)
+        if (bytes == null)
         {
             return None;
         }
 
         var file = LightFile.Read(bytes);
-        OwnLight Light(bool on, string path) => new(on, path, path.Length > 0 ? read(path) : null);
+        OwnLight Light(bool on, string path) => new(on, path, path.Length > 0 ? modelAt(path) : null);
         return new MapLights(
             Light(file.TerrainCustomLightOn, file.TerrainModelPath), Light(file.UnitCustomLightOn, file.UnitModelPath));
     }

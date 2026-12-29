@@ -37,6 +37,19 @@ it("takes the same place twice in a row for one", () => {
   expect(history.behind).toEqual([]);
 });
 
+it("goes by the later of two places with one key, as the earlier one can have gone for good", () => {
+  let info = "read first";
+  const placeOf = (key: string) => {
+    const now = info;
+    return { place: { ...place(key), there: () => info === now }, subject: undefined };
+  };
+  history.visit(placeOf("a"));
+  info = "read again";
+  history.visit(placeOf("a"));
+  history.visit(placeOf("b"));
+  expect(shown(history.behind)).toEqual([["a", -1]]);
+});
+
 it("moves to a place, and nowhere past either end", () => {
   visit("a", "b");
   expect(history.move(1)).toBeUndefined();

@@ -618,6 +618,66 @@ public sealed class TriggerSaveTests
             + $"call BJDebugMsg(\"udg_Text\")\ncall DoNothing()\nif {name} == null then\nendif\nendfunction"));
     }
 
+    [InstallTheory]
+    [InlineData("call Nope()", "Nope")]
+    [InlineData("call TimerStart(CreateTimer(), 1, false, function Nope)", "Nope")]
+    [InlineData("call BJDebugMsg(I2S(Nope (2)))", "Nope")]
+    [InlineData("call Mine() // Nope()", null)]
+    [InlineData("call ExecuteFunc(\"Nope()\")", null)]
+    [InlineData("if (not(UnitAlive(null))) then\nendif", null)]
+    [InlineData("call ForGroup(null, function CreateAllUnits)", null)] // the script's own
+    [InlineData("call OfTheMap()", null)] // in the map's own Blizzard.j
+    public void Own_jass_that_calls_what_is_nowhere_stays_out(string code, string? gone)
+    {
+        using var map = EditedMap.Of(WarChasers);
+        map.Map.Store.Write([(@"scripts\Blizzard.j", "function OfTheMap takes nothing returns nothing\nendfunction"u8.ToArray())]);
+        map.Reopen();
+        map.Triggers.Edit(edits => edits.SetHeader(
+            null, "native UnitAlive takes unit id returns boolean\nfunction Mine takes nothing returns nothing\nendfunction"));
+        var trigger = map.Triggers.Edit(edits => edits.Add(TriggerItemKind.Trigger, 0));
+        foreach (var line in code.Split('\n'))
+        {
+            map.Triggers.Edit(edits => edits.AddFunction(
+                trigger, new FunctionPlace(), FunctionKind.Action, "CustomScriptCode", [new GivenValue(ParameterKind.Value, line, null)]));
+        }
+
+        Assert.Equal(
+            gone == null ? "" : Texts.Get("script.triggersKept", ("reason", Texts.Get("script.notDeclared", ("name", gone)))), map.Save());
+        Assert.Equal(gone == null, map.Script.Contains(code.Split('\n')[0], StringComparison.Ordinal));
+    }
+
+    [InstallFact]
+    public void Own_jass_can_have_a_function_that_is_called_like_a_variable()
+    {
+        using var map = EditedMap.Of(WarChasers);
+
+        map.Triggers.Edit(edits => edits.SetCode(
+            edits.Add(TriggerItemKind.Script, 0),
+            "function udg_f takes nothing returns nothing\nendfunction\nfunction Mine takes nothing returns nothing\ncall udg_f()\nendfunction"));
+
+        Assert.Equal("", map.Save());
+        Assert.Contains("call udg_f()", map.Script);
+    }
+
+    // The second line has an end that is text.
+    [Fact]
+    public void A_string_that_goes_on_in_the_next_line_does_not_end_the_function_it_is_in()
+    {
+        using var map = EditedMap.Small(functions: _ => "[TriggerTypes]\nscriptcode=0,1,1,X,string\n[TriggerActions]\nCustomScriptCode=0,scriptcode\n"u8.ToArray());
+        var trigger = AddTrigger(map);
+        map.Triggers.Edit(edits =>
+        {
+            edits.AddFunction(trigger, new FunctionPlace(), FunctionKind.Action, "CustomScriptCode");
+            edits.SetParameter(trigger, "0/p0", ParameterKind.Value, "-- x\nQ = \"a\\\nend\"");
+        });
+        Assert.Equal("", map.Save());
+
+        map.Triggers.Edit(edits => edits.SetOptions(trigger, new TriggerOptions(Enabled: false)));
+
+        Assert.Equal("", map.Save());
+        Assert.DoesNotContain("Q = ", map.Script);
+    }
+
     [Fact]
     public void Own_lua_that_makes_a_name_itself_is_not_told_of()
     {

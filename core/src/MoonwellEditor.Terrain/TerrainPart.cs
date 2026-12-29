@@ -259,8 +259,8 @@ public sealed class TerrainPart : IMapPart
     }
 
     /// <summary>
-    /// Has the pathing follow the types of what is placed, so that the map's file has what the types say, and notes whether the minimap
-    /// looks another way since.
+    /// Has the pathing follow the types of what is placed, so that the map's file has what the types say, puts what has another pathing
+    /// picture on the grid of that, and notes whether the minimap looks another way since.
     /// </summary>
     /// <inheritdoc/>
     public void After(Edit edit, IMapPart part, EditedObject? about)
@@ -287,7 +287,11 @@ public sealed class TerrainPart : IMapPart
 
             if (types.Without(now).Concat(now.Without(types)).ToList() is { Count: > 0 } stamps && State.Ground?.Cells != null)
             {
-                Join(edit, terrain => terrain.Repath(stamps));
+                Join(edit, terrain =>
+                {
+                    terrain.Repath(stamps);
+                    ThingEdits.ToGrid(terrain, now.Changed(types));
+                });
             }
         }
         catch (RefusedException)
@@ -522,6 +526,7 @@ public sealed class TerrainPart : IMapPart
     {
         var sounds = names.Where(name => name.StartsWith(TriggerNames.SoundPrefix, StringComparison.Ordinal)).ToArray();
         if (sounds.Length == 0
+            || _map.IsDamaged(MapRegions.FileName)
             || _map.Now(MapRegions.FileName) is not { } bytes
             || !Encoding.Latin1.GetString(bytes).AsSpan().ContainsAny(SearchValues.Create(sounds, StringComparison.Ordinal)))
         {

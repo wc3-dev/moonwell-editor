@@ -55,6 +55,23 @@ it("keeps its lines when it grows, with the empty ones below, as Windows' consol
   screen.dispose();
 });
 
+it("has a line that goes over several rows as one, also where the console of Windows 10 ends each", async () => {
+  const rows = async (build: number) => {
+    const { screen, terminal, print } = await open();
+    terminal.resize(20, 5);
+    screen.runsOn(build);
+    await print(`${"a".repeat(20)}\r\n${"b".repeat(10)}\r\nend\r\n`);
+    terminal.resize(12, 5);
+    const { active } = terminal.buffer;
+    return Array.from({ length: 3 }, (_, at) => {
+      const line = active.getLine(at);
+      return `${line?.isWrapped ? "~" : ""}${line?.translateToString(true)}`;
+    });
+  };
+  expect(await rows(19045)).toEqual(["a".repeat(20), `~${"b".repeat(10)}`, "end"]);
+  expect(await rows(22631)).toEqual(["a".repeat(12), `~${"a".repeat(8)}`, "b".repeat(10)]);
+});
+
 it.each([
   ["v", "c"],
   ["м", "с"], // Russian

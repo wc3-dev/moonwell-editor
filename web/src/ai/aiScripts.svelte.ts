@@ -1,6 +1,6 @@
 import { type AiScriptTextView, FromMap, part } from "../bridge/index.ts";
 import { type Place, type Shell, sayWhy, sendTyped } from "../controls/index.ts";
-import { type Script, SentTexts, type SharedCode } from "../scripts/index.ts";
+import { type Script, SentTexts, type SharedCode, type ToCome } from "../scripts/index.ts";
 import { type AiEditor, fileOf } from "./editor.svelte.ts";
 
 const messages = part("ai");
@@ -41,6 +41,9 @@ export class AiScripts {
     const readOnly = view.problem !== null;
     return { of: "ai", id: path, map, text, language: "jass", readOnly, send };
   });
+
+  /** Which one that is, also before it is there. */
+  readonly awaited: ToCome = $derived.by(() => ({ map: this.#map, id: this.shown }));
 
   constructor(editor: AiEditor, shell: Shell, code: SharedCode) {
     this.#editor = editor;

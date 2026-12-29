@@ -13,10 +13,6 @@ internal sealed record OwnSound(int Number, Sound Data)
     /// <summary>What the file says of a sound whose file is one of the map's.</summary>
     public const SoundFlags Imported = SoundFlags.UNK16;
 
-    // How the file says that a sound has no text of a dialogue, and that it is none.
-    private const int NoText = -1;
-    private const int NoDialogue = 1;
-
     // The values of a sound of no row of the game's.
     private const int OwnPriority = 100;
 
@@ -31,22 +27,6 @@ internal sealed record OwnSound(int Number, Sound Data)
 
     /// <summary>Whether it is music, which the script has as a text.</summary>
     public bool Music => Data.Flags.HasFlag(SoundFlags.Music);
-
-    /// <summary>A sound of the map's file. An older layout has less, for which it gets what says that there is none.</summary>
-    public static OwnSound Read(int number, Sound data, MapSoundsFormatVersion version)
-    {
-        if (version < MapSoundsFormatVersion.v2)
-        {
-            data.DialogueTextKey = data.DialogueSpeakerNameKey = NoText;
-        }
-
-        if (version < MapSoundsFormatVersion.v3)
-        {
-            data.Unk11 = NoDialogue;
-        }
-
-        return new OwnSound(number, data);
-    }
 
     /// <summary>One of the game's sounds as World Editor adds it to a map.</summary>
     /// <param name="number">Its number.</param>
@@ -87,18 +67,24 @@ internal sealed record OwnSound(int Number, Sound Data)
         new(number, New(name, path.Replace('\\', '/'), Imported | (music ? SoundFlags.Music : 0)));
 
     /// <summary>
-    /// The same sound with another path for its file. The script plays a piece of the game's music by its name, which is not that of a
-    /// file at another path: it is music of the map's own from then on.
+    /// The same sound with another path for its file, which is one of the map's: the game's have theirs. The script plays a piece of the
+    /// game's music by its name, which is not that of a file at another path: it is music of the map's own from then on.
     /// </summary>
     /// <param name="path">The path.</param>
     /// <param name="game">The game's sounds.</param>
     public OwnSound At(string path, GameSounds game) => With(data =>
     {
         data.FilePath = path;
+        var there = game.Find(path);
         if (Music && !string.IsNullOrEmpty(data.SoundName)
-            && !data.SoundName.Equals(game.Find(path)?.Label, StringComparison.OrdinalIgnoreCase))
+            && !data.SoundName.Equals(there?.Label, StringComparison.OrdinalIgnoreCase))
         {
             data.SoundName = "";
+            data.Flags |= Imported;
+        }
+
+        if (there == null)
+        {
             data.Flags |= Imported;
         }
     });
@@ -155,14 +141,14 @@ internal sealed record OwnSound(int Number, Sound Data)
         DistanceCutoff = SoundNumbers.DistanceCutoff,
         ConeOutsideVolume = SoundNumbers.Volume,
         SoundName = "",
-        DialogueTextKey = NoText,
+        DialogueTextKey = SoundsFile.NoText,
         Unk2 = "",
-        DialogueSpeakerNameKey = NoText,
+        DialogueSpeakerNameKey = SoundsFile.NoText,
         Unk5 = "",
         Unk7 = "",
         FacialAnimationLabel = "",
         FacialAnimationGroupLabel = "",
         FacialAnimationSetFilepath = "",
-        Unk11 = NoDialogue,
+        Unk11 = SoundsFile.NoDialogue,
     };
 }

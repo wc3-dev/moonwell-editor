@@ -38,7 +38,7 @@ function listen(event: KeyboardEvent): void {
 </script>
 
 <!-- It hears a key before the dialog does. One that Windows takes, such as Ctrl Esc, moves the focus away, and then none
-     is awaited any more (mdlsvensson, 2026-10-29). -->
+     is awaited any more (mdlsvensson, 2026-10-29). Nor is one once something else on the page has the focus, such as a question. -->
 <svelte:window onkeydowncapture={listen} onblur={() => (awaiting = null)} />
 
 {#snippet heading(name: string)}
@@ -82,6 +82,7 @@ function listen(event: KeyboardEvent): void {
             : 'border-transparent text-normal hover:border-muted'}"
           aria-label={`${command.name}: ${shown(keysOf(command))}`}
           onclick={() => (awaiting = awaits ? null : command)}
+          onfocusout={() => (awaiting = null)}
         >
           {awaits ? t("hotkeys.press") : shown(keysOf(command))}
         </button>

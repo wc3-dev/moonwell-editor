@@ -12,7 +12,10 @@ using War3Net.Build.Widget;
 namespace MoonwellEditor.MapScript;
 
 /// <summary>What World Editor makes a map's script from, besides the triggers.</summary>
-/// <param name="Read">A map file's bytes by its name (<c>war3map.w3r</c>); null when the map has none.</param>
+/// <param name="Read">
+/// A map file's bytes by its name (<c>war3map.w3r</c>); null when the map has none. It throws for a damaged one, and what is made from
+/// that stays as it is then.
+/// </param>
 /// <param name="Field">
 /// An object's value of a field, with the map's changes, by the object's id and the field's: a unit's building flag and team
 /// colour, an ability's orders, an item's team colour and a destructable's tint. Null for none; an empty one is one that the
@@ -59,6 +62,7 @@ internal sealed class PlacedFiles
     private readonly Lazy<MapSounds?> _sounds;
     private readonly Lazy<MapCustomTextTriggers?> _userCode;
     private readonly Lazy<TerrainGrid> _ground;
+    private readonly Lazy<PlayableArea?> _played;
 
     public PlacedFiles(ScriptSources sources)
     {
@@ -70,11 +74,16 @@ internal sealed class PlacedFiles
         _doodads = Parsed(MapDoodads.FileName, reader => reader.ReadMapDoodads());
         _terrain = Parsed(MapEnvironment.FileName, reader => reader.ReadMapEnvironment());
         _lights = new Lazy<LightFile?>(() => sources.Read(LightFile.FileName) is { } bytes ? LightFile.Read(bytes) : null);
-        _sounds = Parsed(MapSounds.FileName, reader => reader.ReadMapSounds());
+        _sounds = Parsed(MapSounds.FileName, SoundsFile.Read);
         _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
         _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
+        _played = new Lazy<PlayableArea?>(Played);
         Rules = new PlacedRules(sources.Field, sources.BaseOf);
     }
+
+    /// <summary>The functions of the game's scripts that the map has of its own, in the place of the game's.</summary>
+    public ScriptTypes OwnGameScripts => ScriptTypes.Read(
+        [.. new[] { @"scripts\common.j", @"scripts\Blizzard.j" }.Select(name => _sources.Read(name) is { } bytes ? ScriptFile.TextOf(bytes) : null)]);
 
     /// <summary>Which values of the units and items the script has.</summary>
     public PlacedRules Rules { get; }
@@ -103,10 +112,10 @@ internal sealed class PlacedFiles
     public IReadOnlyList<Sound> Sounds => _sounds.Value?.Sounds ?? [];
 
     /// <summary>
-    /// What the script says of how long its sounds play. That goes on counting for a file that did not change: World Editor's versions
-    /// have measured some otherwise, and a file can be missing now.
+    /// What the script tells of its things that the files do not. How long a sound plays goes on counting for a file that did not change:
+    /// World Editor's versions have measured some otherwise, and a file can be missing now.
     /// </summary>
-    public SoundLengths SoundLengths { get; init; } = SoundLengths.None;
+    public FromScript FromScript { get; init; } = FromScript.None;
 
     /// <summary>
     /// The user's own code as the script has it, text by text: scripts and triggers that are text, and what custom script actions have
@@ -119,9 +128,23 @@ internal sealed class PlacedFiles
 
     // The game's list of functions says what is in the triggers' file, and that is not to be had here. But each text in it ends with a
     // zero, and one of several lines that is no custom script has nothing in it like World Editor's parts.
-    private IEnumerable<string> InActions => _sources.Read(MapTriggers.FileName) is { } bytes
-        ? Encoding.UTF8.GetString(bytes).Split('\0').Where(text => text.Contains('\n')).Select(text => text[(text.IndexOf('\n') + 1)..])
-        : [];
+    private IEnumerable<string> InActions
+    {
+        get
+        {
+            try
+            {
+                return _sources.Read(MapTriggers.FileName) is { } bytes
+                    ? Encoding.UTF8.GetString(bytes).Split('\0').Where(text => text.Contains('\n')).Select(text => text[(text.IndexOf('\n') + 1)..])
+                    : [];
+            }
+            catch (MapArchiveException)
+            {
+                // It is damaged.
+                return [];
+            }
+        }
+    }
 
     private IReadOnlyList<string> OwnTexts
     {
@@ -179,10 +202,26 @@ internal sealed class PlacedFiles
     /// they are right as they are, or War3Net would not write the rest of the file back as it was.
     /// </summary>
     public byte[]? Mark(PlacedFiles before, IReadOnlySet<string> named, IReadOnlySet<string> namedBefore) =>
-        Marked(doodads => ScriptMade.Mark(doodads, before.Doodads, named, namedBefore, _sources.Destructable));
+        Marked(doodads => ScriptMade.Mark(doodads, before.Doodads, named, namedBefore, _sources.Destructable, IsOutside));
 
     /// <summary>The same with the marks they had before (<see cref="ScriptMade.Keep"/>), for a script that stays as it was.</summary>
-    public byte[]? KeepMarks(PlacedFiles before) => Marked(doodads => ScriptMade.Keep(doodads, before.Doodads));
+    public byte[]? KeepMarks(PlacedFiles before) => Marked(doodads => ScriptMade.Keep(doodads, before.Doodads, IsOutside));
+
+    // Whether a thing stands outside the playable area. Without a file that says where that is nothing does.
+    private bool IsOutside(DoodadData thing) => _played.Value?.Has(thing.Position.X, thing.Position.Y) == false;
+
+    private PlayableArea? Played()
+    {
+        try
+        {
+            return PlayableArea.Of(Terrain, Info);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw.
+            return null;
+        }
+    }
 
     private byte[]? Marked(Func<MapDoodads, bool> mark)
     {
@@ -218,7 +257,7 @@ internal sealed class PlacedFiles
             return null;
         }
 
-        using var reader = new BinaryReader(new MemoryStream(bytes));
+        using var reader = new FileReader(new MemoryStream(bytes));
         return read(reader);
     });
 }

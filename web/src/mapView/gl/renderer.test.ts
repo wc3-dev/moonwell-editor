@@ -29,8 +29,8 @@ vi.mock("./program.ts", () => ({
 }));
 
 const light = { toward: [0, 0, 1], color: [1, 1, 1], ambient: [0, 0, 0], sky: 0 };
-/** A map of 4 by 4 tiles, none of them with water. */
-const dry = (mode: Scene["mode"]): Shown => ({
+/** A map of 4 by 4 tiles, or of more corners a side, none of them with water. */
+const dry = (mode: Scene["mode"], corners = 5): Shown => ({
   scene: {
     mode,
     tileset: "L",
@@ -42,9 +42,9 @@ const dry = (mode: Scene["mode"]): Shown => ({
     lights: { terrain: light, units: light, sky: "", waterSky: "" },
   } as unknown as Scene,
   terrain: readTerrain(
-    terrainBytes(5, 5, () => 0),
-    0,
-    0,
+    terrainBytes(corners, corners, () => 0),
+    -(corners - 5) * 64,
+    -(corners - 5) * 64,
   ),
   things: new Map(),
   layers: allLayers,
@@ -102,6 +102,32 @@ it.each([
     // They are there now.
     await paint(6);
     expect(await frames()).toEqual(wanted);
+  },
+);
+
+it.each(["sd", "hd", "de"] as const)(
+  "has the foam go along with the shore when only the ground is another, in %s",
+  async (mode) => {
+    /** Its bottom right and top right corners are deep, so its shore runs straight up. */
+    const deep = water | (10 << 4);
+    const shown = dry(mode);
+    const names = ["straight", "inside", "outside"].map((kind) => [kind, `${kind}.mdl`]);
+    const shore = Object.fromEntries(names);
+    shown.scene = { ...shown.scene, water: { ...shown.scene.water, shore } } as Scene;
+    shown.terrain.tiles[5] = deep;
+    const foam = (renderer: MapRenderer) =>
+      (renderer as unknown as Record<"terrainModels", ModelLayer>).terrainModels.batches.map(
+        ({ model, instances }) => [model, Array.from(instances)],
+      );
+    const renderer = new MapRenderer(anyGl().gl, shown, nobody, [0, 0]);
+    const before = foam(renderer);
+    shown.terrain.tiles[5] = water;
+    shown.terrain.tiles[10] = shown.terrain.tiles[11] = deep;
+    const ground = { area: wholeOf(shown.terrain), tiles: true, dark: false };
+    const rest = { cliffs: false, things: false, marks: false, pathing: false };
+    await renderer.take({ ground, ...rest }, [0, 0]);
+    expect(foam(renderer)).not.toEqual(before);
+    expect(foam(renderer)).toEqual(foam(new MapRenderer(anyGl().gl, shown, nobody, [0, 0])));
   },
 );
 
@@ -187,7 +213,7 @@ it.each([
   ],
 ] as const)("has the sun see %s", (_, view, [x, y]) => {
   const cast = vi.spyOn(GroundLayer.prototype, "cast").mockImplementation(() => {});
-  const renderer = new MapRenderer(anyGl().gl, dry("hd"), nobody, [0, 0]);
+  const renderer = new MapRenderer(anyGl().gl, dry("hd", 193), nobody, [0, 0]);
   renderer.draw({ x: 0, z: 0, yaw: 0, ...view }, 800, 600);
   const [sun = mat4.create()] = cast.mock.lastCall ?? [];
   // What the sun sees lies from -1 to 1 either way.
@@ -218,10 +244,10 @@ function foggy(mode: Scene["mode"], ghosts: Shown["ghosts"] = []) {
   return { renderer, order };
 }
 
-it("paints regions, pathing and grid once over land and water, and those and the marks over the fog", () => {
+it("paints regions, pathing and grid once over land and water, and the marks over the fog and the water", () => {
   const { renderer, order } = foggy("de");
   renderer.draw(looking, 800, 600);
-  expect(order).toEqual(["ground", "fog", "overlay", "marks", "water paints"]);
+  expect(order).toEqual(["ground", "fog", "overlay", "water paints", "marks"]);
 });
 
 it("has Classic's surfaces paint them, as each has the fog in it", () => {

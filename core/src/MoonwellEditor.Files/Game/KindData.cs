@@ -98,9 +98,12 @@ public sealed class KindData
     public int Levels(StandardObject obj) => Levels(LevelField, obj);
 
     /// <summary>The object's number of levels from its <paramref name="levelField"/> value, as above.</summary>
-    internal static int Levels(string? levelField, StandardObject obj)
+    /// <param name="levelField">The field; null for a kind without levels.</param>
+    /// <param name="obj">The object.</param>
+    /// <param name="own">The values of a set of the object's, which come before its own.</param>
+    internal static int Levels(string? levelField, StandardObject obj, IReadOnlyDictionary<string, string>? own = null)
     {
-        if (levelField == null || !obj.Values.TryGetValue(levelField, out var text))
+        if (levelField == null || !(own?.TryGetValue(levelField, out var text) == true || obj.Values.TryGetValue(levelField, out text)))
         {
             return 0;
         }

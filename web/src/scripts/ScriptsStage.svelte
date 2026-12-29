@@ -12,5 +12,6 @@ let { editor }: { editor: ScriptEditor } = $props();
   code={editor.code}
   of="triggers"
   script={editor.script}
+  awaited={editor.awaited(editor.shown?.id)}
   problem={editor.problem || editor.tree?.problem || ""}
 />

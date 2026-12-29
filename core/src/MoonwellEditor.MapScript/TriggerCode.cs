@@ -14,7 +14,11 @@ public sealed record ScriptItem(string Name, IReadOnlyList<string> Lines);
 /// Whether that is all of it. When the script has older triggers than the map's files, from before the map was opened, only what the
 /// files have now is known.
 /// </param>
-public sealed record KnownCode(IReadOnlyList<string> Texts, IReadOnlySet<string> Variables, bool Whole = true);
+public sealed record KnownCode(IReadOnlyList<string> Texts, IReadOnlySet<string> Variables, bool Whole = true)
+{
+    /// <summary>The names of functions that are the user's too, though none of the texts has them any more.</summary>
+    public IReadOnlySet<string> Functions { get; init; } = new HashSet<string>();
+}
 
 /// <summary>What a map's triggers put in its script, in the map's language.</summary>
 /// <param name="Variables">The user's variables, as the globals declare them.</param>
@@ -79,6 +83,9 @@ public sealed record TriggerCode(
     /// </summary>
     public IReadOnlySet<string> InTexts { get; init; } = new HashSet<string>();
 
+    /// <summary>The functions that the user's own JASS uses and the game does not have: they have to be in the script.</summary>
+    public IReadOnlySet<string> Calls { get; init; } = new HashSet<string>();
+
     /// <summary>For the user, when a save has written the code: what in their own does not fit it.</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
 
@@ -88,6 +95,10 @@ public sealed record TriggerCode(
         Variables, TriggerVariables, InitGlobals, [.. Natives, .. Header], Scripts.SelectMany(item => item.Lines.Prepend(item.Name)), Functions, Watched,
         Named.Order(StringComparer.Ordinal),
     }.Select(lines => string.Join('\n', lines)))));
+
+    /// <summary>The names of the functions that it has.</summary>
+    public IReadOnlySet<string> FunctionNames(bool lua) =>
+        ScriptCode.FunctionsIn([.. Header, .. Scripts.SelectMany(item => item.Lines), .. Functions], lua);
 
     /// <summary>All of its code, which can use what the script makes.</summary>
     internal string Uses(bool lua) => ScriptCode.Of([.. Header, .. Scripts.SelectMany(item => item.Lines), .. Functions], lua);

@@ -75,8 +75,7 @@ const isLeft = ({ id }: Command, left: string[]): boolean =>
 
 /** What takes every key, such as a terminal, sees only those that are not the window's. */
 function onkeydowncapture(event: KeyboardEvent): void {
-  // It sends what was typed. In a text it starts a line, which is typed right after.
-  if (event.key === "Enter" && !event.isComposing) lastTyped.forget();
+  if (event.key === "Enter" && !event.isComposing) lastTyped.entered();
   const left = leftKeys(event.target);
   if (left === null || dialogOpen()) return;
   const command = commandOf(event);
@@ -85,10 +84,24 @@ function onkeydowncapture(event: KeyboardEvent): void {
   run(event, command);
 }
 
+/** Whether a key has the browser undo or redo in another box than the one with the focus, which can be under the dialog. */
+function stepsElsewhere(event: KeyboardEvent): boolean {
+  const { target } = event;
+  const keys = keysOfPress(event);
+  // The browser has these itself, whatever the keys of the commands are.
+  if (keys.includes("Ctrl+Z")) return !lastTyped.isIn(target);
+  return ["Ctrl+Y", "Ctrl+Shift+Z"].some((key) => keys.includes(key)) && !lastTyped.canRedo(target);
+}
+
 function onkeydown(event: KeyboardEvent): void {
   const { target } = event;
+  if (event.defaultPrevented) return;
   // An open dialog has the keys.
-  if (event.defaultPrevented || dialogOpen() || leftKeys(target) !== null) return;
+  if (dialogOpen()) {
+    if (stepsElsewhere(event)) event.preventDefault();
+    return;
+  }
+  if (leftKeys(target) !== null) return;
   // A button clicked last would show its focus ring from now on.
   if (event.key === "Escape" && target instanceof HTMLButtonElement) target.blur();
   const command = commandOf(event);
@@ -110,7 +123,8 @@ function onmouseup(event: MouseEvent): void {
   {onkeydowncapture}
   {onkeydown}
   {onmouseup}
-  onfocusincapture={lastTyped.focused}
+  onfocusincapture={lastTyped.forget}
+  onbeforeinputcapture={lastTyped.types}
   oninputcapture={lastTyped.typed}
   onpointerdowncapture={(event) => {
     pressed = event.target;

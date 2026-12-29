@@ -106,13 +106,20 @@ public sealed class GameSounds(IGameFiles game)
 
     /// <summary>
     /// What a sound's file is and how long it plays, by its path in a map: the map's own file first, then the game's in Definitive
-    /// Edition, by which World Editor measures them. An older map can have another extension than the game's file has now.
+    /// Edition, by which World Editor measures them.
     /// </summary>
     /// <param name="path">The path, with either slash.</param>
     /// <param name="map">The sound files that the map has.</param>
     public SoundFile FileOf(string path, MapSoundFiles map) =>
-        SoundFile.Read(map.Find(path)?.Bytes
-            ?? (Find(path) is { } sound ? game.File(path, GraphicsMode.De) ?? game.File(sound.Path, GraphicsMode.De) : null));
+        SoundFile.Read(map.Find(path)?.Bytes ?? (PathOf(path) is { } own ? game.File(own, GraphicsMode.De) : null));
+
+    /// <summary>
+    /// The path that the game has its file of a sound at, by the one that a map names: an older map can have another extension than the
+    /// file has now. Null when the game has none.
+    /// </summary>
+    /// <param name="path">The path, with either slash.</param>
+    public string? PathOf(string path) =>
+        Find(path) is not { } sound ? null : game.Has(path, GraphicsMode.De) ? path : sound.Path;
 
     /// <summary>A path without its extension, with one kind of slash, to compare.</summary>
     public static string PlainOf(string path)

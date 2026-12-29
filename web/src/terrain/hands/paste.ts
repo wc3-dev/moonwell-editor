@@ -8,7 +8,7 @@ import {
 import { type Corners, sidesOf } from "../choosing.ts";
 import { rectangle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
-import { cellsOf, isOn, snapped, stoodAt } from "../limits.ts";
+import { cellsOf, isOn, keepsToGrid, snapped, stoodAt } from "../limits.ts";
 import { marked } from "../room.ts";
 import {
   type Drag,
@@ -38,8 +38,10 @@ export class PasteHand implements Hand {
   }
 
   wheel(notches: number, { ctrlKey }: Held): boolean {
-    if (ctrlKey) this.#turn(notches > 0 ? "left" : "right");
-    return ctrlKey;
+    if (!ctrlKey) return false;
+    for (let quarter = 0; quarter < Math.abs(notches) % 4; quarter++)
+      this.#turn(notches > 0 ? "left" : "right");
+    return true;
   }
 
   /** What is pasted, and where its middle goes; null when it does not show. */
@@ -47,7 +49,7 @@ export class PasteHand implements Hand {
     const { clip, drawn, mouse } = this.#kit;
     const at = clip.pasted && pointFor(clip.pasted, mouse);
     if (!clip.pasted || !at || !drawn.scene) return null;
-    return { clip: clip.pasted, at: middleOf(clip.pasted, at, drawn.scene) };
+    return { clip: clip.pasted, at: toGrid(clip.pasted, middleOf(clip.pasted, at, drawn.scene)) };
   }
 
   get ghosts(): PlacedThing[] {
@@ -106,4 +108,15 @@ export function middleOf({ columns, rows }: ClipView, [x, y]: Point, map: Corner
     return start + (Math.round((value - start) / tileSize - half) + half) * tileSize;
   };
   return [near(x, map.left, columns), near(y, map.bottom, rows)];
+}
+
+/**
+ * Where that middle comes to be for the things of a copy without ground, as the core has it (`TerrainClip.ToGrid`): all go as far as the
+ * first of those that keep to the grid, so that they keep their places to each other.
+ */
+function toGrid({ columns, things }: ClipView, [x, y]: Point): Point {
+  const first = columns === 0 && things.find(keepsToGrid);
+  if (!first) return [x, y];
+  const [nearX, nearY] = snapped([x + first.x, y + first.y], cellsOf(first));
+  return [nearX - first.x, nearY - first.y];
 }

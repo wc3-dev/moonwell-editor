@@ -6,10 +6,10 @@
  * closes it itself.
  *
  * Opened from a button that has the focus it takes that, and gives it back when it closes. A text or a box beside it that has the
- * focus keeps it, and with it what is selected.
+ * focus keeps it, and with it what is selected. Tab goes round between it and the dialog that it is over.
  */
 import { Popover } from "bits-ui";
-import type { Snippet } from "svelte";
+import { type Snippet, untrack } from "svelte";
 import { panelOpens, pressOpens } from "./dialogs.ts";
 
 type Props = {
@@ -30,6 +30,11 @@ type Props = {
   align?: "start" | "end";
   /** Whether something else on the page belongs to it too: a click there does not close it. */
   has?: (target: Element) => boolean;
+  /**
+   * Whether a press elsewhere closes it only once it is over, with the click it ends in: for one whose element goes with it, or what
+   * was pressed would move away from the mouse and get no click.
+   */
+  waits?: boolean;
 };
 
 let {
@@ -42,10 +47,12 @@ let {
   dropdown = false,
   align = "start",
   has,
+  waits = false,
 }: Props = $props();
 
-// One of the page itself is under a dialog that opens then; one of a dialog, or of another panel, is over that.
-const isOver = $derived(anchor.closest("[role=dialog]") !== null);
+// One of the page itself is under a dialog that opens then; one of a dialog, or of another panel, is over that. This is asked once: what
+// closes it can let go of the element a moment before it is gone.
+const isOver = untrack(() => anchor.closest("[role=dialog]") !== null);
 
 $effect(pressOpens);
 $effect(() => (isOver ? panelOpens(() => onclose()) : undefined));
@@ -61,12 +68,69 @@ function moveFocus(event: Event): void {
   event.preventDefault();
   button = anchor instanceof HTMLButtonElement ? anchor : null;
   if (first) first()?.focus();
-  else if (button && document.activeElement === button) firstControl()?.focus();
+  else if (button && document.activeElement === button) controls()[0]?.focus();
 }
 
-function firstControl(): HTMLElement | undefined {
+/** Whether a button of the mouse is held, for one that waits; and what closes it then. */
+let isHeld = false;
+let closing: ReturnType<typeof setTimeout> | undefined;
+let isAsked = false;
+
+function close(): void {
+  if (isHeld) isAsked = true;
+  else onclose();
+}
+
+$effect(() => {
+  if (!waits) return;
+  const onpress = () => {
+    isHeld = true;
+  };
+  const onrelease = () => {
+    isHeld = false;
+    // The click comes right after, and can take it away.
+    if (isAsked) closing = setTimeout(() => onclose());
+    isAsked = false;
+  };
+  const listeners = [
+    ["pointerdown", onpress],
+    ["pointerup", onrelease],
+    ["pointercancel", onrelease],
+  ] as const;
+  for (const [name, listener] of listeners) window.addEventListener(name, listener, true);
+  return () => {
+    for (const [name, listener] of listeners) window.removeEventListener(name, listener, true);
+    clearTimeout(closing);
+  };
+});
+
+/** What in it Tab stops at. */
+function controls(): HTMLElement[] {
   const all = box?.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]");
-  return [...(all ?? [])].find((each) => each.tabIndex >= 0 && !each.matches(":disabled"));
+  return [...(all ?? [])].filter((each) => each.tabIndex >= 0 && !each.matches(":disabled"));
+}
+
+// Bits UI's dialog lets the focus go while a panel is over it. It goes back from the page under them to where it was.
+$effect(() => {
+  if (!isOver) return;
+  let last = document.activeElement;
+  const follow = ({ target }: FocusEvent) => {
+    if (!(target instanceof HTMLElement)) return;
+    if (target.closest("[role=dialog], [data-popup]")) last = target;
+    else (last instanceof HTMLElement && last.isConnected ? last : anchor).focus();
+  };
+  document.addEventListener("focusin", follow);
+  return () => document.removeEventListener("focusin", follow);
+});
+
+/** Of one over a dialog, Tab goes from its last control to the element that opened it, and with Shift from its first. */
+function onkeydown(event: KeyboardEvent): void {
+  const { key, shiftKey, target } = event;
+  if (key !== "Tab" || !isOver || event.defaultPrevented || !(target instanceof Node)) return;
+  const further = shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  if (controls().some((each) => target.compareDocumentPosition(each) & further)) return;
+  event.preventDefault();
+  anchor.focus();
 }
 
 /** Whether something else on the page has the focus. */
@@ -83,7 +147,7 @@ function giveBack(event: Event): void {
 
 <!-- It is there until its parent takes it away, which can keep it, as for a value that is refused. It is no higher than there is room
      for on its side of the element, but where that is little: then it goes to the other side, also once more comes into it. -->
-<Popover.Root bind:open={() => true, (open) => !open && onclose()}>
+<Popover.Root bind:open={() => true, (open) => !open && close()}>
   <Popover.Portal>
     <Popover.Content
       bind:ref={box}
@@ -98,6 +162,7 @@ function giveBack(event: Event): void {
       trapFocus={false}
       onOpenAutoFocus={moveFocus}
       onCloseAutoFocus={giveBack}
+      {onkeydown}
       onEscapeKeydown={() => !isElsewhere() && anchor.focus()}
       onfocusin={() => (within = true)}
       onfocusout={({ relatedTarget }) => {

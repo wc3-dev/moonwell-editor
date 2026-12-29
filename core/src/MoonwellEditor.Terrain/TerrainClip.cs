@@ -105,15 +105,18 @@ internal sealed class TerrainClip
         var corners = new ClipCorner[_corners.Length];
         for (var at = 0; at < _corners.Length; at++)
         {
-            var (column, row) = (at % _columns, at / _columns);
-            var (i, j) = how switch
+            corners[To(at % _columns, at / _columns, _columns - 1, _rows - 1)] = _corners[at];
+        }
+
+        // A cliff's type is that of its tile, which the corner at the bottom left of it has: another one of its corners now. What the last
+        // corners on the right and at the top have is for tiles that are not in the piece.
+        for (var row = 0; row < _rows - 1; row++)
+        {
+            for (var column = 0; column < _columns - 1; column++)
             {
-                Arrangement.Left => (_rows - 1 - row, column),
-                Arrangement.Right => (row, _columns - 1 - column),
-                Arrangement.MirrorX => (_columns - 1 - column, row),
-                _ => (column, _rows - 1 - row),
-            };
-            corners[(j * columns) + i] = _corners[at];
+                var to = To(column, row, _columns - 2, _rows - 2);
+                corners[to] = corners[to] with { Cliff = _corners[(row * _columns) + column].Cliff };
+            }
         }
 
         var turn = ThingTurn.Of(how);
@@ -132,6 +135,19 @@ internal sealed class TerrainClip
 
             return new ClipThing(copy, each.Top is { } top ? turn.Of(top) : null);
         })], _from);
+
+        // Where the corner or the tile at a column and a row comes to be, by the last column and row of those.
+        int To(int column, int row, int right, int top)
+        {
+            var (i, j) = how switch
+            {
+                Arrangement.Left => (top - row, column),
+                Arrangement.Right => (row, right - column),
+                Arrangement.MirrorX => (right - column, row),
+                _ => (column, top - row),
+            };
+            return (j * columns) + i;
+        }
     }
 
     /// <summary>What it looks like on the map it would be put in, in a graphics mode that map has.</summary>
@@ -223,6 +239,18 @@ internal sealed class TerrainClip
         // The dry corners in the piece came with heights of their own.
         var pasted = inside.Select(each => each.Index).ToHashSet();
         GroundTools.LevelShore(terrain, flooded, pasted.Contains, edit.Corner);
+
+        // But where the piece ends in water that was there, they are the shore of that, unless the piece has water beside them itself.
+        var dry = flooded.Where(index => !terrain.TerrainTiles[index].IsWater && !Around(index).Any(IsWet)).ToHashSet();
+        GroundTools.LevelShore(terrain, dry.SelectMany(Around).Distinct(), index => !dry.Contains(index), edit.Corner);
+
+        bool IsWet(int index) => pasted.Contains(index) && terrain.TerrainTiles[index].IsWater;
+
+        IEnumerable<int> Around(int index) =>
+            from row in Enumerable.Range((index / ground.Columns) - 1, 3)
+            from column in Enumerable.Range((index % ground.Columns) - 1, 3)
+            where row >= 0 && column >= 0 && row < ground.Rows && column < ground.Columns
+            select (row * ground.Columns) + column;
     }
 
     // Gives the numbers of the new things, and whether one was left out as something else stands there.
@@ -231,6 +259,7 @@ internal sealed class TerrainClip
         var ground = edit.State.NeedGround();
         var types = edit.State.Placing;
         var (tables, positionOf, regions) = _from.KeptIn(edit.State);
+        middle += _corners.Length > 0 ? Vector2.Zero : ToGrid(edit.State, middle);
         var numbers = new List<int>();
         var there = overlap ? null : new Crowding(edit.State, [.. _things.Select(each => middle + ThingEdits.PlaceOf(each.Thing))]);
         var taken = false;
@@ -253,6 +282,11 @@ internal sealed class TerrainClip
             thing.CreationNumber = edit.State.NextCreation(thing is DoodadData);
             _from.Tables.Move(thing, tables, positionOf);
             Properties.Mark(thing);
+            if (!_from.Is(edit.State))
+            {
+                ThingEdits.Ungroup(thing);
+            }
+
             if (thing is UnitData copied)
             {
                 copied.WaygateDestinationRegionId = regions.GetValueOrDefault(copied.WaygateDestinationRegionId, -1);
@@ -266,6 +300,20 @@ internal sealed class TerrainClip
         }
 
         return (numbers, taken);
+    }
+
+    // How far a copy without ground goes from a point for its things to stand on the grid: all as far as the first of those that keep to it,
+    // so that they keep their places to each other.
+    private Vector2 ToGrid(TerrainState state, Vector2 middle)
+    {
+        var types = state.Placing;
+        foreach (var thing in _things.Select(each => each.In(state, types)).Where(thing => types.LieOf(thing) is { Across: > 0, Up: > 0 }))
+        {
+            var at = middle + ThingEdits.PlaceOf(thing);
+            return types.Snapped(thing, at) - at;
+        }
+
+        return Vector2.Zero;
     }
 
     // One corner, whose lists are those of the map it is from: its tile and its cliff type go by their ids. Null for none.
@@ -311,12 +359,15 @@ internal sealed class TerrainClip
 
         public MapTables Tables { get; } = MapTables.Of(state.Info);
 
+        // Whether a map is the one they are from, open since then.
+        public bool Is(TerrainState map) => _state.TryGetTarget(out var from) && from == map;
+
         // What the things can go on naming in a map: in the one they are from, what is still there, and in another one, such as a later
         // version of it, what is the very same there. The regions are given by the numbers that waygates had for them, and the positions of
         // random groups by the group and the place that they had.
         public (MapTables Tables, Func<int, int, int?> PositionOf, IReadOnlyDictionary<int, int> Regions) KeptIn(TerrainState map)
         {
-            var same = _state.TryGetTarget(out var from) && from == map;
+            var same = Is(map);
             var there = map.Regions.All.Values.Select(Of).ToHashSet();
             var regions = new Dictionary<int, int>();
             foreach (var (number, region) in _regions)

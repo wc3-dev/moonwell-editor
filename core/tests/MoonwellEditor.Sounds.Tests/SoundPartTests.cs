@@ -126,6 +126,26 @@ public sealed class SoundPartTests : IDisposable
     }
 
     [Fact]
+    public async Task The_page_loads_a_file_of_the_games_by_the_path_it_has_now()
+    {
+        var game = new GameSounds(new GameOfSounds("Sound/Music/mp3Music/Orc1.ogg"));
+        var map = new MapSubject(map => [map.Strings, new SoundPart(map, game)]);
+        map.Open(_files.Map, false);
+        using var runner = new MessageRunner([map, new SoundsSubject(map)]);
+
+        // As older maps name it.
+        Assert.Contains("\"path\":\"Sound/Music/mp3Music/Orc1.ogg\"", await File("Sound/Music/mp3Music/Orc1.mp3"));
+        Assert.Contains("\"path\":\"Sound/NoSuch.mp3\"", await File("Sound/NoSuch.mp3"));
+
+        Task<string> File(string path)
+        {
+            var reply = new TaskCompletionSource<string>();
+            runner.Receive($$"""{"id":1,"command":"sounds.file","args":{"path":"{{path}}"} }""", reply.SetResult);
+            return reply.Task;
+        }
+    }
+
+    [Fact]
     public void A_name_that_cannot_be_is_refused()
     {
         var (map, sounds) = Open("edited");

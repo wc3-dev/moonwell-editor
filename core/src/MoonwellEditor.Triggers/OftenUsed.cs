@@ -51,7 +51,35 @@ internal static class OftenUsed
         ["ForLoopAMultiple"] = "loop repeat times",
         ["CustomScriptCode"] = "lua jass code",
         ["AddHeroXPSwapped"] = "exp level",
+        ["EnableTrigger"] = "enable",
+        ["DisableTrigger"] = "disable",
         ["TriggerRegisterAnyUnitEventBJ"] = "dies killed attacked casts any",
+    };
+
+    /// <summary>What people call a function in place of its title, by its name.</summary>
+    public static IReadOnlyDictionary<string, string> AlsoTitled { get; } = new Dictionary<string, string>
+    {
+        ["EnableTrigger"] = "enable trigger",
+        ["DisableTrigger"] = "disable trigger",
+    };
+
+    /// <summary>The signs that people type for a comparison, by the name of its value.</summary>
+    public static IReadOnlyDictionary<string, string> Signs { get; } = new Dictionary<string, string>
+    {
+        ["OperatorEqual"] = "==",
+        ["OperatorNotEqual"] = "!=",
+        ["OperatorGreater"] = ">",
+        ["OperatorGreaterEq"] = ">=",
+        ["OperatorLess"] = "<",
+        ["OperatorLessEq"] = "<=",
+        ["OperatorEqualENE"] = "==",
+        ["OperatorNotEqualENE"] = "!=",
+        ["LimitOpEqual"] = "==",
+        ["LimitOpNotEqual"] = "!=",
+        ["LimitOpGreaterThan"] = ">",
+        ["LimitOpGreaterThanOrEqual"] = ">=",
+        ["LimitOpLessThan"] = "<",
+        ["LimitOpLessThanOrEqual"] = "<=",
     };
 
     /// <summary>The functions that give a value of a type most often, the first the most.</summary>

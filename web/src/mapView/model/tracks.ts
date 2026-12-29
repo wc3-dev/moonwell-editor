@@ -44,34 +44,50 @@ function shares(line: number, t: number): [number, number, number, number] {
   return [s, 0, 0, t];
 }
 
+/** Where a track is at a moment and where it was the moment's step before, and the frames it goes round between. */
+type Place = { at: number; before: number; from: number; to: number };
+
 /**
- * Where a track is at a moment, and the frames it goes round between. A global sequence of no length stays at its start,
- * which gives the one key such a track has, whatever its frame (seen in 3.0.1).
+ * The place of a track at a moment. A global sequence of no length stays at its start, which gives the one key such a track has,
+ * whatever its frame (seen in 3.0.1).
  */
-function placeOf(track: Track, moment: Moment): { at: number; from: number; to: number } {
-  const length =
-    typeof track.GlobalSeqId === "number" ? moment.globals[track.GlobalSeqId] : undefined;
-  if (length === undefined) return moment;
+function placeOf(track: Track, moment: Moment): Place {
+  const { at, from, to, held, globals, time, step } = moment;
+  const length = typeof track.GlobalSeqId === "number" ? globals[track.GlobalSeqId] : undefined;
+  if (length === undefined) {
+    const before = held || !step || to <= from ? at : from + roundIn(to - from, time);
+    return { at, before, from, to };
+  }
   return length > 0
-    ? { at: roundIn(length, moment.time, moment.step), from: 0, to: length }
-    : { at: 0, from: 0, to: Number.POSITIVE_INFINITY };
+    ? { at: roundIn(length, time, step), before: roundIn(length, time), from: 0, to: length }
+    : { at: 0, before: 0, from: 0, to: Number.POSITIVE_INFINITY };
+}
+
+/** The place of the first key after a frame among a track's. */
+function keyAfter({ Keys }: Track, frame: number): number {
+  let after = 0;
+  let last = Keys.length;
+  while (after < last) {
+    const middle = (after + last) >> 1;
+    if ((Keys[middle]?.Frame ?? 0) <= frame) after = middle + 1;
+    else last = middle;
+  }
+  return after;
 }
 
 /** How far into its round of `length` something is a `step` after a time: at most at its end. */
 export const roundIn = (length: number, time: number, step = 0): number =>
   Math.min((time % length) + step, length);
 
-/** A track's value at a moment: a number, a vector or a turn as its keys have it; null when none of them are in its range. */
+/**
+ * A track's value at a moment: a number, a vector or a turn as its keys have it; null when none of them are in its range. One whose
+ * values stand until the next key has that of the moment's step before: it comes to another at once, not on the way there.
+ */
 export function valueAt(track: Track | null | undefined, moment: Moment): number[] | null {
   if (!track?.Keys?.length) return null;
-  const { at, from, to } = placeOf(track, moment);
-  let after = 0;
-  let last = track.Keys.length;
-  while (after < last) {
-    const middle = (after + last) >> 1;
-    if ((track.Keys[middle]?.Frame ?? 0) <= at) after = middle + 1;
-    else last = middle;
-  }
+  const line = track.LineType ?? lines.linear;
+  const { at, before, from, to } = placeOf(track, moment);
+  const after = keyAfter(track, line === lines.stepped ? before : at);
   const inRange = (index: number) => {
     const key = track.Keys[index];
     return key && key.Frame >= from && key.Frame <= to ? key : undefined;
@@ -82,7 +98,6 @@ export function valueAt(track: Track | null | undefined, moment: Moment): number
     const only = start ?? end;
     return only ? Array.from(only.Vector) : null;
   }
-  const line = track.LineType ?? lines.linear;
   if (line === lines.stepped) return Array.from(start.Vector);
   const t = (at - start.Frame) / (end.Frame - start.Frame);
   if (start.Vector.length === 4) {
@@ -120,6 +135,16 @@ function quatOf(v: ArrayLike<number>): quat {
 export const isTrack = (value: unknown): value is Track =>
   typeof value === "object" && value !== null && "Keys" in value;
 
+/** Whether a value stands until its next key, and has another at one of them while its sequence plays. */
+export const isStepped = (value: unknown, moment: Moment): value is Track =>
+  isTrack(value) && value.LineType === lines.stepped && changes(value, moment);
+
+/** Whether a track comes to another key in the step before a moment, but for how exactly a number is kept. */
+export function comesToKey(track: Track, moment: Moment): boolean {
+  const { at, before } = placeOf(track, moment);
+  return keyAfter(track, before) !== keyAfter(track, at + 1e-6);
+}
+
 /** A number that may be keyed, at a moment; `fallback` where the file gives none. */
 export function numberAt(value: unknown, moment: Moment, fallback: number): number {
   if (typeof value === "number") return value;
@@ -135,11 +160,16 @@ export function mostOf(value: unknown, moment: Moment, fallback: number): number
   if (!isTrack(value) || !changes(value, moment)) return numberAt(value, moment, fallback);
   const { from, to } = placeOf(value, moment);
   const keys = value.Keys.filter((key) => key.Frame >= from && key.Frame <= to);
-  // A curve stays among its keys and what bends it.
+  // A curve stays among its keys and what bends it. Hermite's tangents say how steep it is, and going down to a key it is over that.
+  const steep = value.LineType === lines.hermite;
   return Math.max(
-    ...keys.flatMap(({ Vector, InTan, OutTan }) =>
-      [Vector, InTan, OutTan].map((part) => part?.[0] ?? Number.NEGATIVE_INFINITY),
-    ),
+    ...keys.flatMap(({ Vector, InTan, OutTan }) => [
+      Vector[0] ?? Number.NEGATIVE_INFINITY,
+      ...[InTan, OutTan].map((part) => {
+        const tangent = part?.[0] ?? Number.NEGATIVE_INFINITY;
+        return steep ? Math.abs(tangent) : tangent;
+      }),
+    ]),
   );
 }
 
@@ -150,7 +180,7 @@ export function vectorAt(value: unknown, moment: Moment, fallback: number[]): nu
   return plain && typeof plain === "object" && plain.length > 0 ? Array.from(plain) : fallback;
 }
 
-/** Whether a value changes while its sequence plays: it has keys in its range that differ. */
+/** Whether a value changes while its sequence plays: it has keys in its range that differ, or that are bent away from. */
 export function changes(value: unknown, moment: Moment): boolean {
   if (!isTrack(value) || (moment.held && globalOf(value) === null)) return false;
   const { from, to } = placeOf(value, moment);
@@ -161,7 +191,21 @@ export function changes(value: unknown, moment: Moment): boolean {
     !vector ||
     !first ||
     Array.from(first).every((part, i) => Math.abs(part - (vector[i] ?? 0)) < 1e-4);
-  return keys.length > 1 && !keys.every((key) => same(key.Vector));
+  if (keys.length < 2) return false;
+  if (!keys.every((key) => same(key.Vector))) return true;
+  const line = value.LineType ?? lines.linear;
+  if (!first || (line !== lines.hermite && line !== lines.bezier)) return false;
+  // What bends it leaves each key but the last, and comes to each but the first. Turns are bent by turns, others by the kind.
+  const tangents = keys.flatMap(({ InTan, OutTan }, index) => [
+    index > 0 ? InTan : undefined,
+    index < keys.length - 1 ? OutTan : undefined,
+  ]);
+  if (line === lines.hermite && first.length !== 4) return tangents.some(isSome);
+  if (first.length !== 4) return !tangents.every(same);
+  const turn = quatOf(first);
+  return tangents.some(
+    (tangent) => isSome(tangent) && Math.abs(quat.dot(quatOf(tangent), turn)) < 1 - 1e-6,
+  );
 }
 
 /** The global sequence a value goes by; null when it goes by the model's own, or is not keyed. */

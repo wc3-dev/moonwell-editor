@@ -39,7 +39,7 @@ import {
 } from "./mdx.ts";
 import { motionOf, posesAt, withParents } from "./nodes.ts";
 import { settled } from "./settled.ts";
-import { changes, globalOf, type Moment, mostOf, numberAt, stepAt } from "./tracks.ts";
+import { changes, globalOf, isStepped, type Moment, mostOf, numberAt, stepAt } from "./tracks.ts";
 
 /** A layer of a geoset, with the place of its look (see `lookOfLayer`) among the model's. */
 export type MapLayer = ModelLayer & {
@@ -249,7 +249,12 @@ export function mapModel(file: ParsedModel, pose: Pose = [], mode: GraphicsMode 
   const keyed = [...looks.values, ...giving.flatMap(keyedOf), ...flips];
   const stand = giving.map(({ ObjectId }) => ObjectId);
   const bursting = giving.filter(({ Squirt }) => Squirt).map(({ EmissionRate }) => EmissionRate);
-  loop.length = lengthOf(model, loop, [...sets.list.flat(), ...stand], keyed, bursting);
+  const moved = withParents(model.Nodes, [...sets.list.flat(), ...stand]);
+  loop.length = lengthOf(model, loop, moved, keyed, bursting);
+  const poses = [...moved].flatMap((id) => {
+    const { Translation, Rotation, Scaling } = model.Nodes[id] ?? {};
+    return [Translation, Rotation, Scaling];
+  });
 
   const { frames, rate } = framesOf(loop);
   const place = (look: Look) => looks.place(look, emitterTexels);
@@ -261,6 +266,7 @@ export function mapModel(file: ParsedModel, pose: Pose = [], mode: GraphicsMode 
     loop,
     nodes: model.Nodes,
     bones: sets.list,
+    stepped: [...keyed, ...poses].filter((value) => isStepped(value, start)),
     looks: looks.texels,
     look: (moment, into) => looks.write(moment, into),
   });
@@ -323,12 +329,12 @@ function geosetsOf(model: ParsedModel, start: Moment, sets: BoneSets, looks: Loo
 function lengthOf(
   model: ParsedModel,
   loop: Loop,
-  nodes: number[],
+  nodes: ReturnType<typeof withParents>,
   keyed: unknown[],
   bursting: unknown[],
 ): number {
   const start = momentIn(loop, 0);
-  const motion = motionOf(model.Nodes, withParents(model.Nodes, nodes), start);
+  const motion = motionOf(model.Nodes, nodes, start);
   const moving = [...keyed.filter((value) => changes(value, start)), ...bursting].map(globalOf);
   for (const global of moving) if (global !== null) motion.globals.add(global);
   const plays = motion.own || moving.includes(null);

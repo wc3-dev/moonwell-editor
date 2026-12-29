@@ -73,8 +73,11 @@ describe("what is typed for a value", () => {
 
 describe("a text", () => {
   it("loses the parentheses that are around the whole of it", () => {
-    expect(bare("(Owner of (Triggering unit))")).toBe("Owner of (Triggering unit)");
-    expect(bare("Player 1 (Red)")).toBe("Player 1 (Red)");
+    const owner = { kind: "function", text: "(Owner of (Triggering unit))" } as const;
+    expect(bare(owner)).toBe("Owner of (Triggering unit)");
+    expect(bare({ kind: "preset", text: "Player 1 (Red)" })).toBe("Player 1 (Red)");
+    const text = "(Hint) Press ESC (skip)";
+    expect(bare({ kind: "value", text })).toBe(text);
   });
 
   it("matches no words as well as any other does", () => {

@@ -14,9 +14,9 @@ type Props = {
 
 let { options, value, onpick, missing = `${value ?? ""}`, ...rest }: Props = $props();
 
-function pick(picked: string): void {
+function pick(picked: string): unknown {
   const option = options.find(({ of }) => `${of}` === picked);
-  if (option) onpick(option.of);
+  return option && onpick(option.of);
 }
 </script>
 

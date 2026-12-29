@@ -225,6 +225,51 @@ public sealed class AiEditsTests
         Assert.Equal("ogre", AiEdits.Role(New(AiRace.Custom), AiRole.Hall, "ogre").Hall);
     }
 
+    // World Editor saved each after it had changed the race of the one before.
+    [InstallTheory]
+    [InlineData("11", "12", AiRace.Custom)]
+    [InlineData("12", "13", AiRace.Undead)]
+    [InlineData("13", "14", AiRace.Orc)]
+    public void Another_race_leaves_the_same_as_in_World_Editor(string before, string after, AiRace race)
+    {
+        var ai = AiFile.Read(Fixtures.Bytes($"we-ai/{before}.wai"), InstallAis.Catalog);
+
+        var other = AiEdits.Race(ai, NewAi.Of(race, InstallAis.Catalog));
+
+        Assert.Equal(Fixtures.Bytes($"we-ai/{after}.wai"), AiFile.Write(other));
+    }
+
+    [Fact]
+    public void The_targets_stay_with_another_race_and_the_attacks_with_a_custom_one()
+    {
+        var ai = AiEdits.Attack(AiEdits.NewGroupAt(_human, 1) with { Waves = [new AiWave(1, 5), new AiWave(0, 9)] }, 1, 1, 45) with
+        {
+            Targets = [new AiTarget(AiTargetKind.AnyTown, AiWhen.Any)],
+        };
+
+        var orc = AiEdits.Race(ai, New(AiRace.Orc));
+        var custom = AiEdits.Race(ai, New(AiRace.Custom));
+
+        Assert.Equal((ai.Targets, New(AiRace.Orc).Waves.Count, 0), (orc.Targets, orc.Waves.Count, orc.InitialDelay));
+        Assert.Equal((ai.Targets, ai.Groups, ai.Waves), (custom.Targets, custom.Groups, custom.Waves));
+        Assert.Equal((1, 1, 45), (custom.RepeatedWaves, custom.MinimumForces, custom.InitialDelay));
+    }
+
+    // A file can name a group or a condition that it does not have.
+    [Fact]
+    public void A_new_group_or_condition_is_none_that_something_names_already()
+    {
+        var ai = _human with { Waves = [new AiWave(0, 0), new AiWave(1, 5)], MinimumForces = 2 };
+        Assert.Equal([0, 3], AiEdits.NewGroupAt(ai, 1).Groups.Select(group => group.Id));
+        Assert.Equal([0, 3], AiEdits.Copy(ai, Groups, [0]).Groups.Select(group => group.Id));
+        Assert.Equal([0, 1], AiEdits.NewGroupAt(_human, 1).Groups.Select(group => group.Id));
+
+        var line = _human.Builds[0];
+        var asks = _human with { Builds = [line with { When = new AiWhen(0, null) }], Targets = [new AiTarget(AiTargetKind.AnyTown, new AiWhen(1, null))] };
+        Assert.Equal(2, Assert.Single(AiEdits.NewConditionAt(asks, 0, null).Conditions).Id);
+        Assert.Equal(0, Assert.Single(AiEdits.NewConditionAt(_human, 0, null).Conditions).Id);
+    }
+
     [Fact]
     public void What_an_AI_cannot_have_is_refused()
     {

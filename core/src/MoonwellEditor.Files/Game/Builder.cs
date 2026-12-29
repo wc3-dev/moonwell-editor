@@ -1,3 +1,4 @@
+using System.Globalization;
 using Moonwell.GameData;
 using MoonwellObject = Moonwell.GameData.StandardObject;
 
@@ -13,7 +14,10 @@ internal static class Builder
     // The name Moonwell gives the field that holds an object's number of levels (alev, glvl).
     private const string LevelCountName = "LevelCount";
     private const string KeyPrefix = "WESTRING_";
-    private const string BaseTables = "base";
+    private const string BaseTables = StandardObject.Base;
+
+    // What the column of a field of each level ends with (Dur{level}).
+    private const string LevelMark = "{level}";
 
     // The table World Editor files and sorts the units by (mdlsvensson, 2026-10-27).
     private const string UnitUi = "units/unitui.slk";
@@ -107,9 +111,9 @@ internal static class Builder
     }
 
     /// <summary>
-    /// The lists World Editor offers for the types of the fields. Moonwell (<c>Choices.All</c>) names each value by the letters A to Z
-    /// of its label, and cannot name those of a game in another alphabet. The editor needs no names, so the values get their labels
-    /// here, and made-up ones there.
+    /// The lists World Editor offers for the types of the fields, and for those that only an upgrade's effects have. Moonwell
+    /// (<c>Choices.All</c>) names each value by the letters A to Z of its label, and cannot name those of a game in another alphabet.
+    /// The editor needs no names, so the values get their labels here, and made-up ones there.
     /// </summary>
     private static Dictionary<string, ChoiceType> Listed(GameTables tables)
     {
@@ -124,22 +128,31 @@ internal static class Builder
 
             foreach (var field in Fields.Of(tables, kind, null, listed))
             {
-                var type = types[field.Id];
-                if (listed.ContainsKey(type) || tables.Choices(type) is not { } entries)
-                {
-                    continue;
-                }
-
-                var made = Choices.Make(
-                    type, field.Store, [.. entries.Select((entry, place) => entry with { Label = $"Value{place}" })], label => label);
-                listed[type] = made with
-                {
-                    Members = [.. made.Members.Zip(entries, (member, entry) => member with { Label = ChoiceLabel(tables, entry.Label) })],
-                };
+                Add(types[field.Id], field.Store);
             }
         }
 
+        foreach (var row in tables.Table(UpgradeEffects) ?? [])
+        {
+            Add(Cell(row, "type"), "int");
+        }
+
         return listed;
+
+        void Add(string type, string store)
+        {
+            if (listed.ContainsKey(type) || tables.Choices(type) is not { } entries)
+            {
+                return;
+            }
+
+            var made = Choices.Make(
+                type, store, [.. entries.Select((entry, place) => entry with { Label = $"Value{place}" })], label => label);
+            listed[type] = made with
+            {
+                Members = [.. made.Members.Zip(entries, (member, entry) => member with { Label = ChoiceLabel(tables, entry.Label) })],
+            };
+        }
     }
 
     // World Editor's text for a value of a list: one can name another key (that of AGI is WESTRING_AGILITY), and has a mark for the
@@ -177,6 +190,11 @@ internal static class Builder
             places.TryAdd(baseTable[place].Id, place);
         }
 
+        // Those that the table of the abilities has a number in for each level.
+        var leveled = fields.Where(field => field.Column.EndsWith(LevelMark, StringComparison.Ordinal))
+            .ToLookup(field => field.Column[..^LevelMark.Length], field => infoOf[field.Id], StringComparer.OrdinalIgnoreCase);
+        var numbered = leveled.Where(column => column.Any(info => info.Type is FieldType.Int or FieldType.Float)).ToList();
+
         var texts = new SetTexts([.. fields.Where(field => Cell(meta[field.Id], "slk") == "Profile")]);
         var setRows = new Dictionary<string, Dictionary<string, ObjectRows>>(StringComparer.Ordinal);
         var result = new List<StandardObject>(objects.Count);
@@ -186,7 +204,13 @@ internal static class Builder
             var rows = PrimaryRows(tables, kind, obj, baseRows, setRows);
             var standard = WithSetTexts(
                 Object(tables, kind, obj, rows, infoOf, unitUi.GetValueOrDefault(obj.Id)), obj, kind, infoOf, texts, rows, levelField);
-            result.Add(standard with { Row = places.TryGetValue(obj.Id, out var place) ? place : baseTable.Count + index });
+            result.Add(standard with
+            {
+                Row = places.TryGetValue(obj.Id, out var place) ? place : baseTable.Count + index,
+                OtherNumbers = kind == Kind.Ability
+                    ? OtherNumbers(standard, rows, numbered, tables.Sets.Select(set => (set, RowsIn(tables, kind, set, setRows).GetValueOrDefault(obj.Id))))
+                    : null,
+            });
         }
 
         return new KindData(kind, levelField, infos, result, effects);
@@ -257,13 +281,61 @@ internal static class Builder
             return baseRows[obj.Id];
         }
 
-        var set = tables.Sets.First(name => !obj.MissingFrom.Contains(name));
+        return RowsIn(tables, kind, tables.Sets.First(name => !obj.MissingFrom.Contains(name)), setRows)[obj.Id];
+    }
+
+    // The rows of a balance set, which are read once.
+    private static Dictionary<string, ObjectRows> RowsIn(
+        GameTables tables, Kind kind, string set, Dictionary<string, Dictionary<string, ObjectRows>> setRows)
+    {
         if (!setRows.TryGetValue(set, out var rows))
         {
             setRows[set] = rows = Index(tables.Objects(kind, set));
         }
 
-        return rows[obj.Id];
+        return rows;
+    }
+
+    /// <summary>The numbers of an ability's rows that it has no field for (<see cref="StandardObject.OtherNumbers"/>).</summary>
+    /// <param name="standard">The ability.</param>
+    /// <param name="rows">The rows its values are from.</param>
+    /// <param name="columns">The columns with a number for each level, each with the fields that show it.</param>
+    /// <param name="sets">Its rows in each balance set; null where it has none.</param>
+    private static Dictionary<string, IReadOnlyDictionary<string, string>>? OtherNumbers(
+        StandardObject standard,
+        ObjectRows rows,
+        IReadOnlyList<IGrouping<string, FieldInfo>> columns,
+        IEnumerable<(string Name, ObjectRows? Rows)> sets)
+    {
+        var others = columns.Where(column => !column.Any(field => KindData.Applies(ObjectKind.Ability, field, standard)))
+            .Select(column => column.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var ofBase = Of(rows);
+        var numbers = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal) { [BaseTables] = ofBase };
+        foreach (var (set, own) in sets)
+        {
+            if (own != null && Of(own) is var ofSet && !ofSet.SequenceEqual(ofBase))
+            {
+                numbers[set] = ofSet;
+            }
+        }
+
+        return numbers.Values.Any(each => each.Count > 0) ? numbers : null;
+
+        SortedDictionary<string, string> Of(ObjectRows rows)
+        {
+            var found = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, text) in rows.Values)
+            {
+                var level = key.AsSpan().TrimEnd("0123456789").Length;
+                if (level < key.Length && others.TryGetValue(key[..level], out var column)
+                    && float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+                {
+                    found[$"{column}:{key[level..]}"] = text;
+                }
+            }
+
+            return found;
+        }
     }
 
     private static StandardObject Object(
@@ -317,7 +389,10 @@ internal static class Builder
         string? levelField)
     {
         var sets = obj.Sets.ToDictionary(set => set.Key, set => new Dictionary<string, string>(set.Value, StringComparer.Ordinal));
-        var ofTexts = texts.Of(rows, KindData.Levels(levelField, standard));
+
+        // A set can have more levels than the base tables. Where it has fewer, a map can add levels, which take the set's texts too.
+        var levels = KindData.Levels(levelField, standard);
+        var ofTexts = texts.Of(rows, set => Math.Max(levels, KindData.Levels(levelField, standard, sets.GetValueOrDefault(set))));
         if (ofTexts.ContainsKey(StandardObject.MeleeFrozenThrone))
         {
             sets[StandardObject.MeleeFrozenThrone] = [];

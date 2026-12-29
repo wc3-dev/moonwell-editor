@@ -1,4 +1,6 @@
 /** What the tests of what goes to the graphics card stand on. */
+import { mat3, mat4 } from "gl-matrix";
+import type { Lighting } from "./lighting.ts";
 
 /** What a list's texture holds, and how many rows each write had. */
 export type FakeTexture = { numbers: Uint32Array; writes: number[] };
@@ -72,6 +74,27 @@ export function anyGl(): { gl: WebGL2RenderingContext; bound: unknown[]; deleted
   ) as WebGL2RenderingContext;
   return { gl, bound, deleted };
 }
+
+/** A context that keeps what it is told, with a uniform's name in the place of where it is. */
+export function listening() {
+  const told: [string, ...unknown[]][] = [];
+  const gl = new Proxy({} as Record<string, unknown>, {
+    get: (_, name: string) => {
+      if (name === "getUniformLocation") return (_program: unknown, uniform: string) => uniform;
+      if (name.startsWith("create")) return () => ({});
+      if (/^[A-Z0-9_]+$/.test(name)) return name;
+      return (...values: unknown[]) => void told.push([name, ...values]);
+    },
+  });
+  return { gl: gl as unknown as WebGL2RenderingContext, told };
+}
+
+/** Light from straight above, without shadows or fog. */
+export const plainLight = {
+  ...{ toward: [0, 0, 1], color: [1, 1, 1], ambient: [0, 0, 0], sky: null, eye: [0, 0, 0] },
+  ...{ shadow: { texture: {}, matrix: mat4.create(), on: false }, fog: null, overlay: null },
+  ...{ dark: null, unlit: true, wireframe: false, skyTurn: mat3.create() },
+} as unknown as Lighting;
 
 /** What a shader has besides its own functions, for `glslFunction`: numbers only. */
 const builtIn = {

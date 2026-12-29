@@ -4,7 +4,7 @@ using MoonwellEditor.Files.Sounds;
 
 namespace MoonwellEditor.Files.Tests;
 
-/// <summary>Loading the game's sound tables after a transient read failure.</summary>
+/// <summary>The game's sounds: its tables after a read that failed for a moment, and files that maps name as an older game did.</summary>
 public sealed class GameSoundsTests
 {
     [Fact]
@@ -25,6 +25,18 @@ public sealed class GameSoundsTests
         var afterLoad = game.Calls;
         Assert.Empty(sounds.All);
         Assert.Equal(afterLoad, game.Calls);
+    }
+
+    [Fact]
+    public void A_file_that_the_game_has_with_another_extension_now_is_found_where_it_is()
+    {
+        var sounds = new GameSounds(new GameOfSounds("Sound/Music/mp3Music/Orc1.ogg", "Sound/Horn.flac", "Sound/Horn.wav"));
+        var none = new MapSoundFiles(_ => null, _ => []);
+
+        Assert.Equal("Sound/Music/mp3Music/Orc1.ogg", sounds.PathOf(@"Sound\Music\mp3Music\Orc1.mp3"));
+        Assert.Equal(100, sounds.FileOf(@"Sound\Music\mp3Music\Orc1.mp3", none).Milliseconds);
+        Assert.Equal("Sound/Horn.wav", sounds.PathOf("Sound/Horn.wav"));
+        Assert.Null(sounds.PathOf("Sound/NoSuch.mp3"));
     }
 
     private sealed class FlakyGame : IGameFiles

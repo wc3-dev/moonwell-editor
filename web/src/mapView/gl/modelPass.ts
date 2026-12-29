@@ -115,7 +115,7 @@ export class ModelPass {
   use(standing: Standing): void {
     this.standing = standing;
     this.gl.useProgram(this.program);
-    setPosedModel(this.gl, this.uniforms, standing);
+    setPosedModel(this.gl, this.uniforms, standing, this.frame?.time ?? 0);
   }
 
   /** Draws these layers of a geoset, the first of them whole if `solid`. */
@@ -143,8 +143,9 @@ export class ModelPass {
       if (first) blendAs(gl, blends.none);
       else blendAs(gl, covers(layer.blend) ? blends.blend : layer.blend);
       if (layer.overAll) gl.depthFunc(gl.ALWAYS);
-      // Of what blends only a solid material that is see-through hides what comes after it (seen in 3.0.1 on wings and ghosts).
-      gl.depthMask((solid || covers(layer.blend)) && !layer.noDepth);
+      // Of what blends only a solid material that is see-through hides what comes after it (seen in 3.0.1 on wings and ghosts). To be
+      // picked each does: all are drawn at once then, in any order.
+      gl.depthMask(frame.picking || ((solid || covers(layer.blend)) && !layer.noDepth));
       if (frame.light.wireframe) this.drawWire(drawn, room.count);
       else {
         const { length } = geoset.indices;

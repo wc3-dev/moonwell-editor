@@ -9,7 +9,7 @@
 import { computeCommandScore, Command as List } from "bits-ui";
 import { untrack } from "svelte";
 import { type Command, dialogOpens, t } from "../controls/index.ts";
-import { keysOfPress } from "./keys.ts";
+import { isOwn, keysOfPress } from "./keys.ts";
 import type { EditorShell } from "./shell.svelte.ts";
 
 let { shell }: { shell: EditorShell } = $props();
@@ -18,6 +18,17 @@ let { shell }: { shell: EditorShell } = $props();
 const commands = shell.offers();
 const before = document.activeElement;
 let box = $state<HTMLInputElement | null>(null);
+let typed = $state("");
+
+/** Those whose names fit what is typed, the best first. Bits UI would leave them in their order, whichever fits best. */
+const found = $derived.by(() => {
+  if (typed.trim() === "") return commands;
+  return commands
+    .map((command) => ({ command, fit: computeCommandScore(command.name, typed) }))
+    .filter(({ fit }) => fit > 0)
+    .sort((one, other) => other.fit - one.fit)
+    .map(({ command }) => command);
+});
 
 $effect(dialogOpens);
 $effect(() => box?.focus());
@@ -36,15 +47,13 @@ function choose(command: Command): void {
   void command.run();
 }
 
-/** How well a command's name fits what is typed. The list knows a command by its id, as two may have the same name. */
-function fit(id: string, typed: string): number {
-  return computeCommandScore(commands.find((command) => command.id === id)?.name ?? "", typed);
-}
-
 function onkeydown(event: KeyboardEvent): void {
   if (event.key === "Tab") event.preventDefault();
-  const isOwn = keysOfPress(event).some((key) => shell.commandOf(key)?.id === "commandPalette");
-  if (event.key !== "Escape" && !isOwn) return;
+  // The palette's own key can be a letter, which is for the box then.
+  const closes = keysOfPress(event).some(
+    (key) => !isOwn(event.target, key) && shell.commandOf(key)?.id === "commandPalette",
+  );
+  if (event.key !== "Escape" && !closes) return;
   event.preventDefault();
   event.stopPropagation();
   close();
@@ -59,16 +68,18 @@ function onkeydown(event: KeyboardEvent): void {
   tabindex="-1"
   {onkeydown}
 >
-  <List.Root label={t("palette.label")} filter={fit} loop vimBindings={false}>
+  <List.Root label={t("palette.label")} shouldFilter={false} loop vimBindings={false}>
     <List.Input
       bind:ref={box}
+      bind:value={typed}
       class="w-full rounded-ui border border-transparent bg-field px-2 py-1 text-normal outline-none focus:border-accent"
       placeholder={t("palette.placeholder")}
     />
     <List.List class="mt-1 max-h-[min(360px,calc(100vh-120px))] overflow-auto">
       <List.Viewport>
-        <List.Empty class="px-2 py-1 text-muted">{t("palette.none")}</List.Empty>
-        {#each commands as command (command.id)}
+        {#if found.length === 0}<div class="px-2 py-1 text-muted" role="presentation">{t("palette.none")}</div>{/if}
+        <!-- The list knows a command by its id, as two may have the same name. -->
+        {#each found as command (command.id)}
           <List.Item
             value={command.id}
             class="flex cursor-default items-center gap-6 px-2 py-0.5 outline-none data-selected:bg-selection data-selected:text-normal"

@@ -357,6 +357,51 @@ describe("a loop longer than four seconds", () => {
   });
 });
 
+describe("what stands until its next key", () => {
+  /** A sheet of four pictures, each for a tenth of a second, in a Stand of so many milliseconds. */
+  const paged = (length: number) => {
+    const keys = Array.from({ length: length / 100 }, (_, at): [number, number[]] => [
+      at * 100,
+      [(at % 4) / 4, 0, 0],
+    ]);
+    const { animation } = mapModel({
+      ...layered({ FilterMode: 0, TextureID: 0, TVertexAnimId: 0 }),
+      TextureAnims: [{ Translation: { ...track(...keys), LineType: 0 } }],
+      Sequences: [{ Name: "Stand", Interval: [0, length] }],
+    });
+    const { frames, rate, stride, looks, values } = animation;
+    const of = (row: number) => values[(row * looks + 2) * 4 + 2] ?? Number.NaN;
+    // How far aside the texture is, as the card mixes the rows of the frame that it is in (gl/posed.ts).
+    return Array.from({ length: length / 5 }, (_, tick) => {
+      const at = ((tick * 5) / 1000) * rate;
+      const row = (Math.floor(at) % frames) * Math.max(stride, 1);
+      return stride === 0 ? of(row) : of(row) * (1 - (at % 1)) + of(row + 1) * (at % 1);
+    });
+  };
+
+  it.each([4000, 8000, 12_000])("does not slide to it in a loop of %i milliseconds", (length) => {
+    const between = paged(length).filter((x) => Math.abs(x * 4 - Math.round(x * 4)) > 1e-3);
+    expect(between).toEqual([]);
+  });
+
+  it("keeps one row a frame of a long loop that has none", () => {
+    const Nodes = [bone({ Translation: track([0, [0, 0, 0]], [8000, [9, 0, 0]]) })];
+    const Sequences = [{ Name: "Stand", Interval: [0, 8000] }];
+    expect(mapModel(parsed({ Nodes, Sequences })).animation.stride).toBe(1);
+  });
+});
+
+it("shows a part that fades in and out between two keys that are the same", () => {
+  const Alpha = {
+    LineType: 3,
+    Keys: [
+      { Frame: 0, Vector: [0], InTan: [0], OutTan: [1.3] },
+      { Frame: 1000, Vector: [0], InTan: [1.3], OutTan: [0] },
+    ],
+  };
+  expect(mapModel(alpha(Alpha)).geosets).toHaveLength(1);
+});
+
 describe("a part that turns fast", () => {
   const turned = (degrees: number): [number, number[]] => {
     const half = (degrees * Math.PI) / 360;

@@ -92,6 +92,20 @@ describe("the values of the things chosen", () => {
     expect(desk.sent).toEqual([["setProperties", { numbers: [1, 2], values: { health: -1 } }]]);
   });
 
+  it("tell the life of units from that of destructibles while both are chosen", async () => {
+    const has = ["x", "y", "facing", "life", "health", "mana"] as const;
+    await show({ life: 80, health: 50 }, [1, 2], { shared: { has: [...has], oneType: false } });
+    expect(inspector().queryByRole("textbox", { name: "Life %" })).toBeNull();
+    expect(box("Life % (destructibles)").value).toBe("80");
+    const units = box("Life % (units)");
+    expect(units.value).toBe("50");
+    units.focus();
+    await fireEvent.input(units, { target: { value: "25" } });
+    await fireEvent.blur(units);
+    await waitFor(() => expect(desk.sent).toHaveLength(1));
+    expect(desk.sent).toEqual([["setProperties", { numbers: [1, 2], values: { health: 25 } }]]);
+  });
+
   it("offer the classes a placed random item can have, and name the one it has", async () => {
     const random = { from: "any", level: 3, class: 7, group: 0, position: 0 } as const;
     await show({ kind: "item", typeId: "iDNR", random: { ...random, list: [] } });
@@ -234,6 +248,35 @@ describe("the values of the things chosen", () => {
     await waitFor(() =>
       expect(desk.sent).toEqual([["setProperties", { numbers: [1, 2], values }]]),
     );
+  });
+
+  it.each([
+    ["takes the set away", "Remove set"],
+    ["takes its empty line out", "Take out"],
+  ])("leave them what they drop when the user %s that was not whole yet", async (_, name) => {
+    await show({}, [1, 2], { shared: { differ: ["drops"] } });
+    await pick("Type", "Custom sets");
+    await press(name);
+    flushSync();
+    expect(list("Type").textContent).toContain("several");
+    expect(desk.sent).toEqual([]);
+    // Asked for outright, that all drop nothing is sent.
+    await pick("Type", "Nothing");
+    const values = { dropTable: -1, drops: [] };
+    await waitFor(() =>
+      expect(desk.sent).toEqual([["setProperties", { numbers: [1, 2], values }]]),
+    );
+  });
+
+  it("leave them the table that they drop from so too", async () => {
+    const table = { number: 1, name: "Boss", sets: [] };
+    await show({ dropTable: 1 }, [1, 2], {
+      answers: { "terrain.tables": () => answered({ items: [table], groups: [] }) },
+    });
+    await pick("Type", "Custom sets");
+    await press("Remove set");
+    flushSync();
+    expect([list("Type").textContent?.trim(), desk.sent]).toEqual(["Boss", []]);
   });
 
   it("give all of them what the first is picked from", async () => {

@@ -12,7 +12,7 @@ import CommentBox from "./CommentBox.svelte";
 import type { TriggerEditor } from "./editor.svelte.ts";
 import FunctionLine from "./FunctionLine.svelte";
 import FunctionList from "./FunctionList.svelte";
-import { placeBeside, spotOf } from "./functions.ts";
+import { holds, placeBeside, spotOf } from "./functions.ts";
 import ItemHeader from "./ItemHeader.svelte";
 import { isLetter, linesOf } from "./lines.ts";
 import { functionIcons, listNames } from "./looks.ts";
@@ -44,12 +44,21 @@ $effect(() => {
   });
 });
 
-// The lines have the keys once a box in them is gone.
+// An undo can take away what the open box was in.
+$effect(() => functions.dropGone());
+
+// The lines have the keys once a box in them is gone, unless the user has gone to something else, such as the comment.
 $effect(() => {
   if (!here.rests) return;
   here.rests = false;
-  element?.focus({ preventScroll: true });
+  if (isFree(document.activeElement)) element?.focus({ preventScroll: true });
 });
+
+/** Whether nothing has the focus but what goes with a box of the lines: the box itself, or the map that was clicked for it. */
+const isFree = (focused: Element | null): boolean =>
+  !focused ||
+  focused === document.body ||
+  focused.closest("[data-write-line], [data-value-box], [data-map-beside]") !== null;
 
 /** The keys of the lines, while no box or button in them has the focus. */
 function onlinekey(event: KeyboardEvent): void {
@@ -80,7 +89,8 @@ function lineKey(event: KeyboardEvent): boolean {
     functions.openParameter(id, next, first.path);
   } else if (key === "Enter") functions.askUnder(id, line);
   else if (key === "Delete") {
-    light(lines[at + 1] ?? lines[at - 1]);
+    // What is in it goes too.
+    light(lines.slice(at + 1).find((each) => !holds(line, each.path)) ?? lines[at - 1]);
     void functions.delete(id, line.path);
   } else if (isLetter(event) && !editor.hasKey(event)) functions.typeOn(id, line, key);
   else return false;

@@ -33,7 +33,6 @@
     "kind.upgrade": "#e95678",
     "terminal.background": "#1c1e26",
     "terminal.foreground": "#d5d8da",
-    "terminal.cursor": "#44475d",
     "terminal.selection": "#343647",
     "terminal.black": "#000000",
     "terminal.red": "#e95678",

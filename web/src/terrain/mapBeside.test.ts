@@ -94,6 +94,42 @@ describe("the map beside another page", () => {
     expect([view.aloft, view.eye]).toEqual([true, before]);
   });
 
+  it("leaves it the view of a place that the user goes back to", async () => {
+    desk = await openTerrain();
+    const { editor, shell } = desk;
+    const { view } = editor;
+    const older = editor.placeNow();
+    vi.spyOn(shell, "visit").mockImplementation(() => older.leave?.());
+    view.moveOver(-500, -500);
+    editor.lookAtAll();
+    view.moveOver(500, 500);
+    const none = { takes: [], asks: false, names: [], ghosts: [], spots: [], saysOf: () => "" };
+    const beside: MapBeside = { ...none, pick: () => {}, over: () => {} };
+    render(MapPanel, { editor, beside });
+    // As the shell does it: the place shows, and then the other page goes.
+    void older.show();
+    cleanup();
+    expect([view.camera.x, view.camera.y]).toEqual([-500, -500]);
+  });
+
+  it("marks a point on a map that is drawn only later", async () => {
+    desk = await openTerrain();
+    desk.stop();
+    desk.openAnother();
+    const none = { takes: [], asks: false, names: [], ghosts: [], saysOf: () => "" };
+    const spots = [{ x: 100, y: 100 }];
+    const beside: MapBeside = { ...none, spots, pick: () => {}, over: () => {} };
+    const { drawn, view } = desk.editor;
+    render(MapPanel, { editor: desk.editor, beside });
+    flushSync();
+    expect(drawn.ready).toBe(false);
+    const outline = vi.spyOn(view, "outline");
+    await vi.waitFor(() => expect(drawn.ready).toBe(true));
+    flushSync();
+    // Two rings around it, for the map that shows by now.
+    expect(outline.mock.lastCall?.[0]).toHaveLength(2);
+  });
+
   it("has what the page names stand out, and the map as it was once it goes", async () => {
     const chosen = vi.fn();
     await show([], { asks: false, names: ["gg_unit_hfoo_0001"] });

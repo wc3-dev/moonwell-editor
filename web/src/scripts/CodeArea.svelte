@@ -2,7 +2,7 @@
 /** A script in Monaco (mdlsvensson, 2026-10-31), over a whole stage or in a part of one. */
 import { errorText } from "../bridge/index.ts";
 import { currentCodeTheme } from "../settings/index.ts";
-import type { CodeEditor, Script, ScriptOf } from "./monaco/codeEditor.ts";
+import type { CodeEditor, Script, ScriptOf, ToCome } from "./monaco/codeEditor.ts";
 import type { SharedCode } from "./sharedCode.ts";
 
 type Props = {
@@ -12,6 +12,8 @@ type Props = {
   of: ScriptOf;
   /** The one that shows; null until all of it is there. */
   script: Script | null;
+  /** Which one that is, also before it is there. */
+  awaited: ToCome;
   /** What is wrong with it, such as why it cannot be edited; "" for nothing. */
   problem?: string;
   /** Whether it has the caret as it shows. Not where the user goes from one to the next in a list, which keeps the keys. */
@@ -25,6 +27,7 @@ let {
   code,
   of,
   script,
+  awaited,
   problem = "",
   takesFocus = true,
   class: look = "min-h-0",
@@ -57,7 +60,9 @@ function attach(element: HTMLElement): () => void {
 
 $effect(() => {
   const shown = script;
-  if (shown) withCode((code) => code.show(shown));
+  // With a problem it does not come.
+  const coming = problem ? null : awaited;
+  withCode((code) => (shown ? code.show(shown) : code.showNone(of, coming)));
 });
 $effect(() => {
   const theme = currentCodeTheme();

@@ -77,3 +77,13 @@ it("takes the Enter that opened it for one press while it is held", async () => 
   await fireEvent.keyDown(button, { key: "Enter", repeat: true });
   expect(button.ariaExpanded).toBe("true");
 });
+
+it("has the choice that shows picked again while another one is on its way", async () => {
+  const onpick = vi.fn((_: string) => new Promise<void>(() => {}));
+  const options = ["Dirt", "Grass"].map((label) => ({ value: label, label }));
+  render(Select, { label: "Add a tile", options, value: "Dirt", onpick });
+  await pick("Dirt");
+  await pick("Grass");
+  await pick("Dirt");
+  expect(onpick.mock.calls).toEqual([["Grass"], ["Dirt"]]);
+});

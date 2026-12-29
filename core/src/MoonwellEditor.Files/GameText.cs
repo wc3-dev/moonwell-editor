@@ -21,7 +21,7 @@ public static class GameText
 
     /// <summary>
     /// Each <c>KEY=text</c> line of a strings file, whatever its section, its text without quotes; the first of a key
-    /// counts, in any case.
+    /// counts, in any case. A text that is the key of another string is that one's.
     /// </summary>
     public static Dictionary<string, string> Strings(byte[]? bytes)
     {
@@ -31,6 +31,15 @@ public static class GameText
             foreach (var (_, key, value) in Lines(Encoding.UTF8.GetString(bytes)))
             {
                 strings.TryAdd(key, Unquoted(value));
+            }
+        }
+
+        foreach (var key in strings.Keys.ToList())
+        {
+            // The game's own name one other. The limit is for two that name each other.
+            for (var follows = 0; follows < 8 && strings.TryGetValue(strings[key], out var other); follows++)
+            {
+                strings[key] = other;
             }
         }
 

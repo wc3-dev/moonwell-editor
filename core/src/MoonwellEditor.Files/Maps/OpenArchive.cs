@@ -11,6 +11,9 @@ internal sealed class OpenArchive : IDisposable
     private const int HeaderSize = 32;
     private const int HeaderAlign = 512;
 
+    // The size of a file's blocks is this, doubled as often as the header says.
+    private const int SmallestBlock = 512;
+
     private readonly Stream _stream;
 
     /// <summary>Opens the archive in a stream from <see cref="OpenRead"/>, which stays the caller's to close.</summary>
@@ -18,7 +21,7 @@ internal sealed class OpenArchive : IDisposable
     public OpenArchive(Stream stream)
     {
         _stream = stream;
-        Mpq = MpqArchive.Open(stream, loadListFile: true);
+        Mpq = MpqArchive.Open(stream);
         AddNames();
     }
 
@@ -37,10 +40,13 @@ internal sealed class OpenArchive : IDisposable
     /// neutral one's, which is for everybody, and of several of those the one that the game reads (<see cref="Unread"/>). For an archive
     /// that is open for this one file, and so has no names.
     /// </summary>
+    /// <param name="archive">The archive.</param>
+    /// <param name="stored">The stream that it was opened in.</param>
+    /// <param name="name">The file's name.</param>
     /// <exception cref="InvalidDataException">War3Net cannot read the file; the message names it.</exception>
-    public static byte[]? ReadFile(MpqArchive archive, string name)
+    public static byte[]? ReadFile(MpqArchive archive, Stream stored, string name)
     {
-        if (!MissingFiles.CanArchiveHold(name))
+        if (!MissingFiles.HasHash(name))
         {
             return null;
         }
@@ -54,7 +60,7 @@ internal sealed class OpenArchive : IDisposable
                 return null;
             }
 
-            using var stream = archive.OpenFile(entry);
+            using var stream = OpenFile(archive, stored, entry);
             return stream.CanRead ? BytesOf(stream) : throw new InvalidDataException(Texts.Get("archive.cannotDecompress"));
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -63,15 +69,15 @@ internal sealed class OpenArchive : IDisposable
         }
     }
 
-    /// <inheritdoc cref="ReadFile(MpqArchive, string)"/>
-    public byte[]? ReadFile(string name) => ReadFile(Mpq, name);
+    /// <inheritdoc cref="ReadFile(MpqArchive, Stream, string)"/>
+    public byte[]? ReadFile(string name) => ReadFile(Mpq, _stream, name);
 
     /// <summary>An entry's bytes, decompressed; null when War3Net cannot read them.</summary>
     public byte[]? Decompressed(MpqEntry entry)
     {
         try
         {
-            using var stream = Mpq.OpenFile(entry);
+            using var stream = OpenFile(Mpq, _stream, entry);
             return stream.CanRead ? BytesOf(stream) : null;
         }
         catch (Exception e) when (e is not OutOfMemoryException)
@@ -115,7 +121,7 @@ internal sealed class OpenArchive : IDisposable
     /// </summary>
     public MpqFileFlags? FlagsOf(string name)
     {
-        var slot = MissingFiles.CanArchiveHold(name) ? SlotOf(name, MpqLocale.Neutral) : -1;
+        var slot = MissingFiles.HasHash(name) ? SlotOf(name, MpqLocale.Neutral) : -1;
         return slot < 0 ? null : FlagsOf(Mpq[(int)Mpq.GetHashTable()[slot].BlockIndex]);
     }
 
@@ -151,6 +157,26 @@ internal sealed class OpenArchive : IDisposable
         }
 
         return unread;
+    }
+
+    /// <summary>
+    /// The slots whose files do not lie within the archive, as protected maps list some: there is nothing of what is in them, for the
+    /// game neither.
+    /// </summary>
+    public IReadOnlySet<int> Hollow()
+    {
+        var table = Mpq.GetHashTable();
+        return Enumerable.Range(0, table.Count)
+            .Where(slot => table[slot].BlockIndex < Mpq.Count && Mpq[(int)table[slot].BlockIndex] is var entry
+                && entry.Flags.HasFlag(MpqFileFlags.Exists) && (long)entry.FilePosition + entry.CompressedSize > _stream.Length)
+            .ToHashSet();
+    }
+
+    /// <summary>What a message calls the file at a slot.</summary>
+    public string LabelOf(int slot)
+    {
+        var hash = Mpq.GetHashTable()[slot];
+        return Mpq[(int)hash.BlockIndex].FileName ?? Texts.Get("archive.unnamed", ("hash", hash.Name.ToString("X16")));
     }
 
     /// <summary>An entry's flags, without the bits that mean nothing.</summary>
@@ -202,6 +228,29 @@ internal sealed class OpenArchive : IDisposable
         return last;
     }
 
+    // A tool can put checksums of a file's blocks behind them, as one block more. War3Net looks at that one as if it were the file's,
+    // and finds nearly all such files damaged. So it is given the file without a word of it, and never comes to where it is.
+    private static MpqStream OpenFile(MpqArchive archive, Stream stored, MpqEntry entry)
+    {
+        const MpqFileFlags checksums = MpqFileFlags.CompressedMulti | MpqFileFlags.FileHasMetadata;
+        if ((entry.Flags & (checksums | MpqFileFlags.CompressedPK | MpqFileFlags.SingleUnit)) != checksums
+            || (long)entry.FilePosition + entry.CompressedSize > stored.Length)
+        {
+            return archive.OpenFile(entry);
+        }
+
+        var bytes = new byte[entry.CompressedSize];
+        stored.Position = entry.FilePosition;
+        stored.ReadExactly(bytes);
+        return MpqStreamFactory.FromStream(
+            new MemoryStream(bytes),
+            entry.FileName,
+            entry.FileSize,
+            SmallestBlock << archive.Header.BlockSize,
+            entry.IsEncrypted,
+            entry.Flags.HasFlag(MpqFileFlags.BlockOffsetAdjustedKey) ? entry.FileOffset : null);
+    }
+
     private static byte[] BytesOf(Stream stream)
     {
         var memory = new MemoryStream();
@@ -215,17 +264,17 @@ internal sealed class OpenArchive : IDisposable
         _stream.ReadExactly(to);
     }
 
-    // Tells War3Net the names of files it may not know: the ones every map can have, the map's list of imports, and those that the
-    // archive's (listfile) has with forward slashes, as World Editor writes some. A name's hash is that with backslashes.
+    // Tells War3Net the names of the files: those that the archive's (listfile) has, the ones every map can have, and the map's list of
+    // imports. War3Net can read the (listfile) itself, but opens no archive then in which that is damaged or has a name with no hash.
+    // World Editor writes some names in it with forward slashes, and a name's hash is that with backslashes.
     private void AddNames()
     {
+        using var list = new StreamReader(new MemoryStream(TryRead("(listfile)") ?? []), Encoding.UTF8);
+        var listed = list.ReadToEnd().Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Where(MissingFiles.HasHash).ToList();
+        Mpq.AddFileNames(listed);
         Mpq.AddFileNames(MapArchive.KnownNames);
-        Mpq.AddFileNames(ImportList.Paths(TryRead(ImportList.FileName)).Where(MissingFiles.CanArchiveHold));
-        Mpq.AddFileNames(
-            Encoding.UTF8.GetString(TryRead("(listfile)") ?? [])
-                .Split(['\r', '\n', ';'], StringSplitOptions.RemoveEmptyEntries)
-                .Where(name => name.Contains('/') && MissingFiles.CanArchiveHold(name))
-                .Select(name => name.Replace('/', '\\')));
+        Mpq.AddFileNames(ImportList.Paths(TryRead(ImportList.FileName)).Where(MissingFiles.HasHash));
+        Mpq.AddFileNames(listed.SelectMany(line => line.Split(';')).Where(name => name.Contains('/')).Select(name => name.Replace('/', '\\')));
     }
 
     private byte[]? TryRead(string name)

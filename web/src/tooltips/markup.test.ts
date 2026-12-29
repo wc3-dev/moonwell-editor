@@ -43,6 +43,15 @@ describe("the pieces of a text", () => {
     expect(piecesOf("a || b |x |cnothex <not one>")).toEqual([text("a | b |x |cnothex <not one>")]);
   });
 
+  it("are text where a sign for less and one for more stand around a comma", () => {
+    expect(piecesOf("<50% life, and |cffff0000kills|r|nwith >0 mana <a b,c> <a,b c>")).toEqual([
+      text("<50% life, and "),
+      text("kills", "ffff0000"),
+      lineBreak,
+      text("with >0 mana <a b,c> <a,b c>"),
+    ]);
+  });
+
   it("have spaces for the line breaks of a single line, in their colour", () => {
     expect(piecesOf("|cffff0000a|nb|r\nc||n", true)).toEqual([
       text("a b", "ffff0000"),

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using MoonwellEditor.Files;
+using War3Net.Build.Audio;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Info;
@@ -1075,6 +1076,199 @@ public sealed class PlacedScriptTests
         Assert.Equal(987, SoundLengths.In(script, []).Of(new War3Net.Build.Audio.Sound { Name = "gg_snd_tone", FilePath = "tone.wav" }));
     }
 
+    // The script and the file as World Editor 1.31 wrote them for (4)Deadlock and others: another title, and no keys of a dialogue.
+    // A later one has both.
+    [Theory]
+    [InlineData(MapSoundsFormatVersion.v1, "Sounds")]
+    [InlineData(MapSoundsFormatVersion.v3, "Sound Assets")]
+    public void The_sounds_of_a_map_of_an_older_World_Editor_can_be_edited(MapSoundsFormatVersion layout, string title)
+    {
+        var jass = $"""
+            globals
+                sound                   gg_snd_boom                = null
+            endglobals
+
+            //***************************************************************************
+            //*
+            //*  {title}
+            //*
+            //***************************************************************************
+
+            function InitSounds takes nothing returns nothing
+                set gg_snd_boom = CreateSound( "gg_snd_boom.wav", false, false, false, 10, 10, "" )
+                call SetSoundDuration( gg_snd_boom, 848 )
+                call SetSoundChannel( gg_snd_boom, 0 )
+                call SetSoundVolume( gg_snd_boom, 127 )
+                call SetSoundPitch( gg_snd_boom, 1.0 )
+            endfunction
+
+            //***************************************************************************
+            //*
+            //*  Main Initialization
+            //*
+            //***************************************************************************
+
+            function main takes nothing returns nothing
+                call InitSounds(  )
+                call InitBlizzard(  )
+            endfunction
+
+            """.ReplaceLineEndings("\r\n");
+        var info = SmallMap.Info(info => (info.FormatVersion, info.ScriptLanguage) = (MapInfoFormatVersion.v25, ScriptLanguage.Jass));
+        var old = SmallMap.Sounds(layout, SmallMap.NewSound("gg_snd_boom"));
+
+        var added = SmallMap.Save(
+            jass, MapSounds.FileName, old,
+            SmallMap.Sounds(MapSoundsFormatVersion.v3, SmallMap.NewSound("gg_snd_boom"), SmallMap.NewSound("gg_snd_new")), info: info);
+        var gone = SmallMap.Save(jass, MapSounds.FileName, old, SmallMap.Sounds(MapSoundsFormatVersion.v3), info: info);
+
+        Assert.Empty(added.Notes);
+        Assert.Contains("set gg_snd_new = CreateSound( \"gg_snd_new.wav\", ", added.Text);
+        Assert.Contains("call SetSoundDuration( gg_snd_boom, 848 )", added.Text);
+        Assert.Single(Regex.Matches(added.Text!, "function InitSounds "));
+        Assert.DoesNotContain("TRIGSTR_", added.Text);
+        Assert.Empty(gone.Notes);
+        Assert.DoesNotContain("InitSounds", gone.Text);
+    }
+
+    // As World Editors before 1.31 wrote them, in Hive's Revenge II and others: the file leaves all values of a sound of the game's to its
+    // row, which only the script names, and a file that could not be read got no length.
+    [Fact]
+    public void A_sound_of_the_games_keeps_the_row_that_the_script_of_an_older_World_Editor_names()
+    {
+        const string of = "    set gg_snd_What = CreateSound( \"What.wav\", false, true, true, 10, 10, \"\" )\r\n    call SetSoundParamsFromLabel( gg_snd_What, \"FootmanWhat\" )\r\n    call SetSoundDuration( gg_snd_What, 1000 )\r\n";
+        const string own = "    set gg_snd_mine = CreateSound( \"gg_snd_mine.wav\", false, false, false, 10, 10, \"\" )\r\n    call SetSoundChannel( gg_snd_mine, 0 )\r\n    call SetSoundVolume( gg_snd_mine, 127 )\r\n    call SetSoundPitch( gg_snd_mine, 1.0 )\r\n";
+        var jass = OldScript(
+            "    sound                   gg_snd_What                = null\r\n    sound                   gg_snd_mine                = null\r\n",
+            "",
+            Banner("Sounds") + "function InitSounds takes nothing returns nothing\r\n" + of + own + "endfunction\r\n\r\n",
+            "    call InitSounds(  )\r\n");
+        var old = SmallMap.Sounds(MapSoundsFormatVersion.v1, Game(), SmallMap.NewSound("gg_snd_mine"));
+        var louder = Game();
+        louder.Volume = 100;
+        var renamed = Game();
+        renamed.Name = "gg_snd_Other";
+
+        var added = Save(Game(), SmallMap.NewSound("gg_snd_mine"), SmallMap.NewSound("gg_snd_new"));
+        var set = Save(louder, SmallMap.NewSound("gg_snd_mine"));
+        var other = Save(renamed, SmallMap.NewSound("gg_snd_mine"));
+
+        Assert.Empty(added.Notes);
+        Assert.Contains(of + own + "    set gg_snd_new = CreateSound( \"gg_snd_new.wav\", ", added.Text);
+        Assert.Contains("call SetSoundDuration( gg_snd_new, 4000 )", added.Text);
+        Assert.Contains(of + "    call SetSoundVolume( gg_snd_What, 100 )\r\n" + own, set.Text);
+        Assert.Contains(of.Replace("gg_snd_What", "gg_snd_Other") + own, other.Text);
+
+        ScriptChange Save(params Sound[] sounds) => SmallMap.Save(
+            jass, MapSounds.FileName, old, SmallMap.Sounds(MapSoundsFormatVersion.v3, sounds), info: OldInfo(6052));
+
+        static Sound Game()
+        {
+            var sound = SmallMap.NewSound("gg_snd_What");
+            sound.FilePath = "What.wav";
+            sound.Flags = SoundFlags.Is3DSound | SoundFlags.StopWhenOutOfRange;
+            (sound.Volume, sound.Channel, sound.Priority) = (-1, SoundChannel.Undefined, -1);
+            sound.Pitch = sound.PitchVariance = SoundNumbers.Unset;
+            return sound;
+        }
+    }
+
+    // The World Editor of 2009 wrote so in Helms Deep 5.6.8, and a later one an empty order in a script of build 6059.
+    [Theory]
+    [InlineData(6052, false)]
+    [InlineData(6059, true)]
+    public void Units_go_on_as_an_older_World_Editor_wrote_them(int editor, bool order)
+    {
+        var made = $"""
+                set u = CreateUnit( p, 'hfoo', 0.0, 0.0, 0.000 )
+                call SetUnitState( u, UNIT_STATE_MANA, 0 ){(order ? "\n    call IssueImmediateOrder( u, \"\" )" : "")}
+
+            """.ReplaceLineEndings("\r\n");
+        var jass = OldScript("", "", OldUnits(made), "    call CreateAllUnits(  )\r\n");
+
+        var change = SmallMap.Save(
+            jass, MapUnits.FileName, Units(Unit(0)), Units(Unit(64), Unit(128)), info: OldInfo(editor), fields: ["A000 base Aweb", "Aweb aord web"]);
+
+        Assert.Empty(change.Notes);
+        Assert.Equal(OldScript("", "", OldUnits(made.Replace(" 0.0, 0.0,", " 64.0, 0.0,") + made.Replace(" 0.0, 0.0,", " 128.0, 0.0,")),
+            "    call CreateAllUnits(  )\r\n"), change.Text);
+
+        static byte[] Units(params UnitData[] placed) => SmallMap.Units(units =>
+        {
+            units.Clear();
+            units.AddRange(placed);
+        });
+
+        static UnitData Unit(float x)
+        {
+            var unit = SmallMap.NewUnit("hfoo", (int)x, x);
+            unit.MP = 0;
+            unit.AbilityData.Add(new ModifiedAbilityData { AbilityId = "A000".FromRawcode() });
+            return unit;
+        }
+    }
+
+    // Before 1.31 the map's own script came after the parts that make things, and had the first banner of custom code.
+    [Fact]
+    public void What_is_placed_reaches_an_older_script_with_code_of_the_users_after_it()
+    {
+        const string own = "function Mine takes nothing returns nothing\r\nendfunction\r\n";
+        var things = Banner("Sounds") + "function InitSounds takes nothing returns nothing\r\nendfunction\r\n\r\n"
+            + OldUnits("    set u = CreateUnit( p, 'hfoo', 0.0, 0.0, 0.000 )\r\n");
+        var jass = OldScript("", own, things, "    call CreateAllUnits(  )\r\n");
+
+        var moved = SmallMap.Save(jass, MapUnits.FileName, Units(0), Units(64), info: OldInfo(6059));
+        var region = SmallMap.Save(jass, MapRegions.FileName, SmallMap.File(MapRegions.FileName), SmallMap.First(MapRegions.FileName), info: OldInfo(6059));
+
+        Assert.Empty(moved.Notes);
+        Assert.Equal(jass.Replace("'hfoo', 0.0,", "'hfoo', 64.0,"), moved.Text);
+        Assert.Empty(region.Notes);
+        Assert.Matches("(?s)function CreateAllUnits .*function CreateRegions .*Custom Script Code.*function Mine ", region.Text);
+
+        static byte[] Units(float x) => SmallMap.Units(units =>
+        {
+            units.Clear();
+            units.Add(SmallMap.NewUnit("hfoo", 1, x));
+        });
+    }
+
+    // Where nothing tells which of the parts are World Editor's, those before the first banner of custom code are left alone.
+    [Theory]
+    [InlineData("Unit Creation", "Regions")]
+    [InlineData("Triggers", "Players")]
+    public void Parts_that_are_no_older_scripts_are_not_found_before_the_banner_of_custom_code(string before, string after)
+    {
+        var script = new Script(OldScript("", Banner(after), Banner(before), ""), lua: false, []);
+
+        Assert.Equal(Section.CustomScript, script.Parts()[0].Section);
+    }
+
+    // Swedish has another sign for a minus, and Hebrew one more that is not seen.
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("sv-SE")]
+    [InlineData("he-IL")]
+    public void The_key_of_no_text_is_the_same_in_every_language(string language)
+    {
+        var sound = SmallMap.NewSound("gg_snd_boom");
+        (sound.FacialAnimationLabel, sound.FacialAnimationGroupLabel) = ("L", "G");
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(language);
+
+            var script = SmallMap.Save(
+                SmallMap.Script, MapSounds.FileName, SmallMap.Sounds(MapSoundsFormatVersion.v3), SmallMap.Sounds(MapSoundsFormatVersion.v3, sound)).Text;
+
+            Assert.Contains("SetDialogueTextKey(gg_snd_boom, \"TRIGSTR_-1\")", script, StringComparison.Ordinal);
+            Assert.Contains("SetDialogueSpeakerNameKey(gg_snd_boom, \"TRIGSTR_-1\")", script, StringComparison.Ordinal);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
     [Fact]
     public void Triggers_that_name_a_unit_are_kept_when_the_units_cannot_be_read()
     {
@@ -1217,5 +1411,35 @@ public sealed class PlacedScriptTests
 
         Assert.Empty(change.Notes);
         return change.Text!;
+    }
+
+    private static byte[] OldInfo(int editor) => SmallMap.Info(info =>
+        (info.FormatVersion, info.ScriptLanguage, info.EditorVersion) = (MapInfoFormatVersion.v25, ScriptLanguage.Jass, (EditorVersion)editor));
+
+    // A script as World Editors before 1.31 laid it out, with the parts that make things before the map's own.
+    private static string OldScript(string globals, string own, string things, string calls) =>
+        $"""
+        globals
+        {globals}endglobals
+
+        {things}{(own.Length > 0 ? Banner("Custom Script Code") + own : "")}{Banner("Main Initialization")}function main takes nothing returns nothing
+        {calls}    call InitBlizzard(  )
+        endfunction
+
+        """.ReplaceLineEndings("\r\n");
+
+    private static string Banner(string title) =>
+        $"//{new string('*', 75)}\r\n//*\r\n//*  {title}\r\n//*\r\n//{new string('*', 75)}\r\n\r\n";
+
+    // The part that makes the units of player 1.
+    private static string OldUnits(string made)
+    {
+        const string rule = "//===========================================================================\r\n";
+        return Banner("Unit Creation") + rule
+            + "function CreateUnitsForPlayer0 takes nothing returns nothing\r\n    local player p = Player(0)\r\n    local unit u\r\n"
+            + "    local integer unitID\r\n    local trigger t\r\n    local real life\r\n\r\n" + made + "endfunction\r\n\r\n" + rule
+            + "function CreatePlayerBuildings takes nothing returns nothing\r\nendfunction\r\n\r\n" + rule
+            + "function CreatePlayerUnits takes nothing returns nothing\r\n    call CreateUnitsForPlayer0(  )\r\nendfunction\r\n\r\n" + rule
+            + "function CreateAllUnits takes nothing returns nothing\r\n    call CreatePlayerBuildings(  )\r\n    call CreatePlayerUnits(  )\r\nendfunction\r\n\r\n";
     }
 }

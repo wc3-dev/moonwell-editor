@@ -6,10 +6,10 @@
   "colors": {
     "background.base": "#d9d2c2",
     "background.panel": "#fdf6e3",
-    "background.gutter": "#cac3b4",
+    "background.gutter": "#eee8d5",
     "background.raised": "#eee8d5",
     "background.hover": "#d1cbb8",
-    "background.field": "#d2ccbc",
+    "background.field": "#eee8d5",
     "background.selection": "#e6d6af",
     "background.button": "#d7c69b",
     "border.normal": "#e0decf",

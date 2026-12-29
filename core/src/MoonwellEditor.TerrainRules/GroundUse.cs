@@ -181,7 +181,7 @@ internal sealed class GroundUse(
     private void MakeCliffs(IEnumerable<int> indices)
     {
         var water = tool is GroundTool.ShallowWater or GroundTool.DeepWater;
-        var level = Math.Clamp(start.Level + LevelsOf(tool), 0, GroundTools.HighestLevel);
+        var level = Math.Clamp(start.Level + GroundTools.LevelsOf(tool), 0, GroundTools.HighestLevel);
 
         // The water's surface, in the corners' own height: that of the water where the stroke began, or on land the ground there, so
         // the tileset's water level (−89.6) puts it below that ground as World Editor's is below level 2's.
@@ -231,16 +231,6 @@ internal sealed class GroundUse(
             GiveType(levelled);
         }
     }
-
-    // How many levels up a tool goes from where the stroke began.
-    private static int LevelsOf(GroundTool tool) => tool switch
-    {
-        GroundTool.CliffUpTwo => 2,
-        GroundTool.CliffUp => 1,
-        GroundTool.CliffDown or GroundTool.ShallowWater => -1,
-        GroundTool.CliffDownTwo or GroundTool.DeepWater => -2,
-        _ => 0,
-    };
 
     // A cliff is of the type its tile's bottom left corner names (see Cliffs), so the cliffs around the corners moved,
     // left of them and below them too, get the type there.

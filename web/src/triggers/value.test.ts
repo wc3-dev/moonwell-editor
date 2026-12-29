@@ -13,10 +13,13 @@ import {
   cardOf,
   choicesOf,
   functionOf,
+  holdBack,
   parameterOf,
+  press,
   rowOf,
   showPanels,
   showStart,
+  typeOn,
 } from "./testing.ts";
 
 showPanels();
@@ -54,9 +57,6 @@ const word = (name: string) => screen.getByRole("button", { name });
 const key = (key: string, more = {}) => fireEvent.keyDown(box() as Element, { key, ...more });
 const type = (value: string) => fireEvent.input(box() as Element, { target: { value } });
 const click = (name: string | RegExp) => fireEvent.click(list().getByRole("option", { name }));
-
-/** A press beside everything. The panel, which has no size here, counts one at 0, 0 as its own. */
-const pressOutside = () => fireEvent.pointerDown(document.body, { clientX: 700, clientY: 500 });
 
 /** A trigger whose only action has some values, one of them open, or none for "". The core keeps what it is given. */
 async function showValues(
@@ -206,7 +206,7 @@ describe("a value that is open", () => {
     const no = () => refused("badTriggerValue", "Not a number.");
     await showValues([number], { value: true }, "2.00", { setParameter: no });
     await type("soon");
-    await pressOutside();
+    await press();
     await screen.findByText("Not a number.");
     await aMoment();
     screen.getByText("Not a number.");
@@ -253,12 +253,205 @@ describe("a value that is open", () => {
     expect(box()?.getAttribute("aria-label")).toBe("Number");
   });
 
+  it("leaves the cursor in what was pressed beside it, also when the value was one of several to fill in", async () => {
+    const { sent } = await showValues(
+      [number, parameterOf("0/p1", { name: "Other", text: "Other" })],
+      {
+        value: true,
+      },
+    );
+    await key("Tab");
+    await key("Tab", { shiftKey: true });
+    await waitFor(() => expect(box()?.getAttribute("aria-label")).toBe("Number"));
+    await aMoment();
+    await type("5");
+    const comment = screen.getByRole("textbox", { name: "Comment" });
+    await press(comment);
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(box()).toBeNull());
+    await aMoment();
+    expect(document.activeElement).toBe(comment);
+  });
+
+  it("opens another that is pressed in an ordinary way, and does not go before that click", async () => {
+    const speed = { ...number, path: "0/p1", name: "Speed", text: "300.00", typed: "300" };
+    const { sent } = await showValues([number, speed], { value: true });
+    await type("5");
+    const other = word("300.00");
+    await fireEvent.pointerDown(other, { clientX: 700, clientY: 500 });
+    for (let held = 0; held < 5; held++) await aMoment();
+    // It is under the mouse still, as nothing beside it has another width.
+    expect(box()?.ariaLabel).toBe("Number");
+    await fireEvent.pointerUp(other);
+    await fireEvent.click(other);
+    await aMoment();
+    expect(box()?.ariaLabel).toBe("Speed");
+    expect(sent()).toMatchObject([{ path: "0/p0", value: "5" }]);
+  });
+
+  it("goes on being typed over a save, with the cursor where it is", async () => {
+    const hi = parameterOf("0/p0", { text: "Hi", kind: "value", value: "Hi", typed: "Hi" });
+    const { becomes, sent } = await showValues([hi], { value: true, lines: true });
+    const now = (text: string) => becomes({ ...hi, text, value: text, typed: text });
+    const element = box() as HTMLInputElement;
+    await typeOn(element, "Hello wor");
+    now("Hello wor");
+    sendTyped();
+    await aMoment();
+    expect(element.value).toBe("Hello wor");
+    await typeOn(element, "l");
+    // The same while the core has yet to answer.
+    now("Hello worl");
+    sendTyped();
+    await typeOn(element, "d");
+    await aMoment();
+    expect(element.value).toBe("Hello world");
+    now("Hello world");
+    await key("Enter");
+    await waitFor(() => expect(box()).toBeNull());
+    expect(sent().map(({ value }) => value)).toEqual(["Hello wor", "Hello worl", "Hello world"]);
+  });
+
+  it("is not sent once more by Enter after a save, and says there why the core refused it", async () => {
+    let answer = answered();
+    const { map, sent } = await showValues([number], { value: true }, "2.00", {
+      setParameter: () => answer,
+    });
+    answer = refused("badTriggerValue", "Not a number.");
+    await type("soon");
+    sendTyped();
+    await screen.findByText("Not a number.");
+    expect(box()?.value).toBe("soon");
+    expect(map.said).toEqual([]);
+    answer = answered();
+    await type("5");
+    sendTyped();
+    await key("Enter");
+    await waitFor(() => expect(box()).toBeNull());
+    expect(sent().map(({ value }) => value)).toEqual(["soon", "5"]);
+  });
+
+  it("has what is typed right after Tab go to the next one", async () => {
+    const speed = { ...number, path: "0/p1", name: "Speed", text: "300.00", typed: "300" };
+    const { map, sent, becomes } = await showValues([number, speed], { value: true });
+    await type("5");
+    becomes({ ...number, text: "5.00", value: "5", typed: "5" }, speed);
+    const release = holdBack(map);
+    await key("Tab");
+    expect(box()?.value).toBe("5");
+    await typeOn(box() as HTMLInputElement, "4");
+    await typeOn(box() as HTMLInputElement, "0");
+    await release();
+    await waitFor(() => expect(box()?.ariaLabel).toBe("Speed"));
+    expect(box()?.value).toBe("40");
+    await key("Enter");
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()).toMatchObject([
+      { path: "0/p0", value: "5" },
+      { path: "0/p1", value: "40" },
+    ]);
+  });
+
+  it("stands in its box again when the core refuses it, whatever was typed since", async () => {
+    const { map } = await showValues([number], { value: true }, "2.00", {
+      setParameter: () => refused("badTriggerValue", "Not a number."),
+    });
+    await type("soon");
+    const release = holdBack(map);
+    await key("Enter");
+    await typeOn(box() as HTMLInputElement, "4");
+    await release();
+    await screen.findByText("Not a number.");
+    expect(box()?.value).toBe("soon");
+    expect(box()?.selectionStart).toBe(4);
+  });
+
+  describe("and typed before the core has said what it can be", () => {
+    const speed = { ...number, path: "0/p1", name: "Speed", text: "300.00", typed: "300" };
+
+    async function opensLate() {
+      const page = await showValues([number, speed], { value: true }, "");
+      const release = holdBack(page.map);
+      await fireEvent.click(word("2.00"));
+      await typeOn(box() as HTMLInputElement, "500");
+      return { ...page, release };
+    }
+
+    it("is taken by Enter once it has", async () => {
+      const { sent, release } = await opensLate();
+      await key("Enter");
+      await release();
+      await waitFor(() => expect(sent()).toMatchObject([{ path: "0/p0", value: "500" }]));
+      await waitFor(() => expect(box()).toBeNull());
+    });
+
+    it("goes before a save, a click elsewhere and another value", async () => {
+      for (const leaves of [
+        async () => sendTyped(),
+        () => press(),
+        () => fireEvent.click(word("300.00")),
+      ]) {
+        const { sent, release } = await opensLate();
+        await leaves();
+        await release();
+        await waitFor(() => expect(sent()).toMatchObject([{ path: "0/p0", value: "500" }]));
+        await aMoment();
+        expect(sent()).toHaveLength(1);
+        cleanup();
+      }
+    });
+  });
+
+  it("is a text of only spaces, which shows in quotes", async () => {
+    const hi = parameterOf("0/p0", { text: "Hi", kind: "value", value: "Hi", typed: "Hi" });
+    for (const held of [hi, nothing]) {
+      const { sent } = await showValues([held], { ...units, value: true, lines: true });
+      await type(" ");
+      expect(lit()).toBe("“ ”");
+      await key("Enter");
+      await waitFor(() => expect(sent()).toMatchObject([{ kind: "value", value: " " }]));
+      cleanup();
+    }
+  });
+
+  it("is done once the name of an order is typed, though the core makes a function of it", async () => {
+    const order = parameterOf("0/p0", { name: "Order", text: "Order" });
+    const other = parameterOf("0/p1", { name: "Other", text: "Other" });
+    const { becomes } = await showValues([order, other], { value: true });
+    await type("attack");
+    const inside = parameterOf("0/p0/p0", { name: "String", text: "attack", kind: "value" });
+    const made = functionOf("0/p0", "Order", { kind: "call", parameters: [inside] });
+    const held = { kind: "function", value: "String2OrderIdBJ", function: made } as const;
+    becomes(parameterOf("0/p0", { name: "Order", text: "Order(attack)", ...held }), other);
+    await key("Tab");
+    await waitFor(() => expect(box()?.ariaLabel).toBe("Other"));
+  });
+
+  it("gives the lines the keys when an undo takes its function away", async () => {
+    const page = await showValues();
+    page.map.answers.cards = () => answered([cardOf(2, "Start"), cardOf(3, "Other")]);
+    page.map.change();
+    await waitFor(() => expect(box()).toBeNull());
+    const lines = screen.getByRole("group", { name: "Lines" });
+    await waitFor(() => expect(document.activeElement).toBe(lines));
+  });
+
+  it("is a text with the parentheses it has itself", async () => {
+    const text = "(Hint) Press ESC (skip)";
+    await showValues(
+      [parameterOf("0/p0", { text, kind: "value", value: text, typed: text })],
+      units,
+      "",
+    );
+    expect(word(text)).toBeDefined();
+  });
+
   it("can be an empty text, which is the first for one that holds nothing yet", async () => {
     const given = { ...units, value: true, lines: true };
     const { sent } = await showValues([nothing], given);
     expect(listed()[0]).toBe("<Empty String>");
     // Going on leaves it as it is.
-    await pressOutside();
+    await press();
     await waitFor(() => expect(box()).toBeNull());
     expect(sent()).toEqual([]);
     await fireEvent.click(word("Unit"));
@@ -490,6 +683,15 @@ describe("the quick way to a value", () => {
     await waitFor(() => expect(box()?.value).toBe("90"));
     const back = { key: "ArrowLeft", altKey: true };
     // True when nothing took the key.
-    expect(await fireEvent.keyDown(screen.getByRole("slider"), back)).toBe(true);
+    const dial = screen.getByRole("slider");
+    expect(await fireEvent.keyDown(dial, back)).toBe(true);
+    // The dial keeps its keys, press after press.
+    dial.focus();
+    for (const angle of ["95", "100"]) {
+      await fireEvent.keyDown(dial, { key: "ArrowUp" });
+      await aMoment();
+      expect(document.activeElement).toBe(dial);
+      expect(box()?.value).toBe(angle);
+    }
   });
 });

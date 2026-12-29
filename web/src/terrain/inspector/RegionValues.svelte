@@ -24,8 +24,8 @@ const colors = $derived([...new Set(regions.map(({ color }) => hexText(color)))]
 /** What all of them have; null when they differ. */
 const shared = (of: "weather" | "sound") => sharedBy(regions, (each) => each[of]);
 /** With one region this is the same undo as its other values. */
-const set = (values: { color?: number; weather?: string; sound?: string }): void =>
-  void (region ? marks.setRegion(values) : marks.setRegions(values));
+const set = (values: { color?: number; weather?: string; sound?: string }) =>
+  region ? marks.setRegion(values) : marks.setRegions(values);
 
 const edges = [
   { edge: "left", name: t("terrain.edge.left") },

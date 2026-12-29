@@ -7,6 +7,7 @@ import {
   type MapInfo,
   type MapState,
   mapRead,
+  noSystemDialog,
   on,
   part,
   type SaveReport,
@@ -131,7 +132,9 @@ export class Session {
   /** Opens the map the program was started with. The core names it once, so not before it can be opened. */
   async openFirst(): Promise<void> {
     const path = await this.#messages.startup();
-    if (path !== null) await this.open(path);
+    if (path === null) return;
+    await noSystemDialog();
+    await this.open(path);
   }
 
   /** Lets the user pick a map and opens it. */
@@ -250,13 +253,16 @@ export class Session {
     // What a save that runs has on its way to the disk is neither to be lost nor to be asked about. An opening is not waited for: it
     // may wait for the user itself.
     if (this.#saves && !(await this.#letsGo(this.#saves))) return "stay";
-    sendTyped();
-    await allMade();
-    if (!(await this.#isEdited())) return "saved";
-    if (!settings.confirm) return "discard";
-    const choice = await this.#askUnsaved(question, true);
-    if (choice === "save") return (await this.#letsGo(this.save())) ? "saved" : "stay";
-    return choice === "discard" ? "discard" : "stay";
+    for (;;) {
+      sendTyped();
+      await allMade();
+      if (!(await this.#isEdited())) return "saved";
+      if (!settings.confirm) return "discard";
+      const choice = await this.#askUnsaved(question, true);
+      if (choice === "discard") return "discard";
+      // What was edited while it was saved is asked about in its turn.
+      if (choice === "cancel" || !(await this.#letsGo(this.save()))) return "stay";
+    }
   }
 
   /** Whether the map has edits that are not saved. The core answers behind those just sent, so it knows of them. */

@@ -187,6 +187,30 @@ public sealed class VariableEditTests
         Assert.Throws<RefusedException>(() => read.Edit(edits => edits.SetVariable(id, new VariableInput("New", "othertype", true, 4, "Second"))));
     }
 
+    // As a map from another editor can have them: JASS and Lua tell the two apart.
+    [InstallFact]
+    public void A_variable_called_like_another_but_for_its_capitals_can_change()
+    {
+        var trial = new Trial();
+        var variable = trial.AddVariable("Count", "integer");
+        trial.AddVariable("Other", "integer");
+        var state = trial.Triggers.State;
+        VariableDefinition other = state.Variables.Single(each => each.Name == "Other");
+        trial.Triggers.State = state with
+        {
+            Variables =
+            [
+                state.Variables.Single(each => each.Id == variable),
+                new VariableDefinition { Name = "count", Type = "integer", ArraySize = 1, Id = other.Id, ParentId = other.ParentId, InitialValue = "" },
+            ],
+        };
+
+        trial.Edit(edits => edits.SetVariable(variable, new VariableInput("Count", "integer", true, 3, "7")));
+
+        Assert.Equal("7", trial.Triggers.State.Variables[0].InitialValue);
+        Assert.Equal(TriggersError.NameTaken, trial.Refused(edits => edits.SetVariable(variable, Real("COUNT"))));
+    }
+
     [InstallFact]
     public void Names_are_checked()
     {
@@ -200,6 +224,18 @@ public sealed class VariableEditTests
         Assert.Equal(TriggersError.NameTaken, trial.Refused(edits => edits.SetVariable(variable, Real("pause"))));
         Assert.All(["1st", "Ends_", "", "A B", "Größe", "Line\n", "gg_foo"], name => Assert.Equal(
             TriggersError.BadName, trial.Refused(edits => edits.AddVariable(Real(name), trial.Category))));
+    }
+
+    [InstallFact]
+    public void A_new_one_gets_the_first_free_name()
+    {
+        var trial = new Trial();
+        trial.AddVariable("variable_002", "real");
+
+        var added = Enumerable.Range(0, 2).Select(_ => trial.Edit(edits => edits.AddVariable(trial.Category))).ToList();
+
+        Assert.Equal(["Variable_001", "Variable_003"], added.Select(id => trial.Triggers.Variable(id, trial).Name));
+        Assert.All(added, id => Assert.Equal("integer", trial.Triggers.Variable(id, trial).Type));
     }
 
     // As a map from another editor can have it.

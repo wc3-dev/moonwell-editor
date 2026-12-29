@@ -53,6 +53,23 @@ public sealed class FileUsersTests
         Assert.Equal("Other, small" + Path.GetExtension(path), await Field(map, field));
     }
 
+    // Each part of a list between commas is a file. The small export has no list of models, but any text can be one.
+    [Fact]
+    public async Task A_list_of_files_stays_when_one_gets_a_comma_in_its_path()
+    {
+        const string Axe = @"war3mapImported\Axe.mdx";
+        const string List = Axe + @",war3mapImported\Bow.mdx";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Axe, "model"), (@"war3mapImported\Bow.mdx", "model"));
+        await SetUnit(map, ("utub", List));
+
+        Assert.Single(await Move(map, (Axe, @"war3mapImported\Axe, big.mdx")));
+        Assert.Equal(List, await Field(map, "utub"));
+
+        await Move(map, (@"war3mapImported\Bow.mdx", "Bow.mdx"));
+        Assert.Equal(Axe + ",Bow.mdx", await Field(map, "utub"));
+    }
+
     // A tree of several shapes has a file for each, with its number before the extension.
     [Theory]
     [InlineData("1", @"war3mapImported\Oak.mdl", "Oak.mdx")]
@@ -291,6 +308,44 @@ public sealed class FileUsersTests
 
         var sound = (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0];
         Assert.Equal("war3mapImported/Intro.mp3", sound.GetProperty("path").GetString());
+    }
+
+    [Fact]
+    public async Task A_sound_of_the_games_whose_file_is_moved_plays_one_of_the_maps()
+    {
+        const string Own = @"Sound\Horn.flac";
+        using var map = await ScriptedMap.Open();
+        await Import(map, (Own, Wave(1000)));
+        await map.Page.Ask("sounds.add", new { paths = new[] { "Sound/Horn.flac" }, music = false });
+        Assert.Equal("", await map.Save());
+
+        // One of the game's has the name of its row and is not marked as imported, also when the map has a file in its place.
+        var sounds = Read();
+        sounds.Sounds[0].SoundName = "HornRow";
+        sounds.Sounds[0].Flags = 0;
+        using var changed = new MemoryStream();
+        using (var writer = new BinaryWriter(changed))
+        {
+            writer.Write(sounds);
+        }
+
+        map.OnDisk.Write([(MapSounds.FileName, changed.ToArray())]);
+        await map.Reopen();
+        Assert.False((await map.Page.Ask("sounds.list")).GetProperty("sounds")[0].GetProperty("imported").GetBoolean());
+
+        Assert.Empty(await Move(map, (Own, @"war3mapImported\horn.flac")));
+
+        var sound = (await map.Page.Ask("sounds.list")).GetProperty("sounds")[0];
+        Assert.Equal(
+            ("war3mapImported/horn.flac", true), (sound.GetProperty("path").GetString(), sound.GetProperty("imported").GetBoolean()));
+        await map.Save();
+        Assert.Equal("HornRow", Read().Sounds[0].SoundName);
+
+        MapSounds Read()
+        {
+            using var reader = new BinaryReader(new MemoryStream(map.OnDisk.Read(MapSounds.FileName)!));
+            return reader.ReadMapSounds();
+        }
     }
 
     [Fact]

@@ -16,9 +16,6 @@ internal sealed class SoundsPart : PlacedPart
     // World Editor's length of a sound whose file it cannot read.
     private const int UnknownLength = 4000;
 
-    // The dialogue keys of a sound that has none.
-    private const int NoKey = -1;
-
     public override string Title => Texts.Get("script.part.sounds");
 
     public override IReadOnlyList<string> Files => [MapSounds.FileName];
@@ -88,14 +85,26 @@ internal sealed class SoundsPart : PlacedPart
             JassLiteral.String(sound.EaxSetting)));
         // One that the game does not have counts for nothing.
         var label = string.IsNullOrEmpty(sound.SoundName) ? null : files.SoundLabel(sound.SoundName);
-        if (label != null)
+        var row = files.FromScript.Rows.Of(sound);
+        if (label != null || row != null)
         {
-            writer.WriteCall("SetSoundParamsFromLabel", name, JassLiteral.String(sound.SoundName));
+            writer.WriteCall("SetSoundParamsFromLabel", name, JassLiteral.String(row ?? sound.SoundName));
         }
 
         Dialogue(writer, sound, files.Lua);
-        writer.WriteCall("SetSoundDuration", name, JassLiteral.Int(LengthOf(files, sound)));
-        Values(writer, sound, label);
+        if (LengthOf(files, sound) is not SoundLengths.NotSaid and var length)
+        {
+            writer.WriteCall("SetSoundDuration", name, JassLiteral.Int(length));
+        }
+
+        if (row != null)
+        {
+            OlderValues(writer, sound);
+        }
+        else
+        {
+            Values(writer, sound, label);
+        }
     }
 
     // What a unit's face does while it says something, and what is written under it. In Lua World Editor (3.0.1) writes the keys of
@@ -115,9 +124,9 @@ internal sealed class SoundsPart : PlacedPart
 
         void Key(string native, int key)
         {
-            if (lua ? face : key != NoKey)
+            if (lua ? face : key != SoundsFile.NoText)
             {
-                writer.WriteCall(native, sound.Name, JassLiteral.String($"TRIGSTR_{key}"));
+                writer.WriteCall(native, sound.Name, JassLiteral.String($"TRIGSTR_{JassLiteral.Int(key)}"));
             }
         }
     }
@@ -174,8 +183,46 @@ internal sealed class SoundsPart : PlacedPart
         }
     }
 
+    // World Editor before 1.31 left to its row what the file leaves out of a sound of the game's, and the file does not name that row.
+    // Later ones lose it.
+    private static void OlderValues(IndentedTextWriter writer, Sound sound)
+    {
+        var name = sound.Name;
+        if (sound.Channel != SoundChannel.Undefined)
+        {
+            writer.WriteCall("SetSoundChannel", name, JassLiteral.Int((int)sound.Channel));
+        }
+
+        if (sound.Volume != -1)
+        {
+            writer.WriteCall("SetSoundVolume", name, JassLiteral.Int(sound.Volume));
+        }
+
+        if (sound.Pitch != SoundNumbers.Unset)
+        {
+            writer.WriteCall("SetSoundPitch", name, JassLiteral.Real(sound.Pitch));
+        }
+
+        if (!sound.Flags.HasFlag(SoundFlags.Is3DSound))
+        {
+            return;
+        }
+
+        if (sound.MinDistance != SoundNumbers.Unset || sound.MaxDistance != SoundNumbers.Unset)
+        {
+            writer.WriteCall(
+                "SetSoundDistances", name, JassLiteral.Real(SoundNumbers.Or(sound.MinDistance, 0)),
+                JassLiteral.Real(SoundNumbers.Or(sound.MaxDistance, SoundNumbers.MaxDistance)));
+        }
+
+        if (sound.DistanceCutoff != SoundNumbers.Unset)
+        {
+            writer.WriteCall("SetSoundDistanceCutoff", name, JassLiteral.Real(sound.DistanceCutoff));
+        }
+    }
+
     private static int LengthOf(PlacedFiles files, Sound sound) =>
-        files.SoundLengths.Of(sound) ?? (files.SoundLength(sound.FilePath) is > 0 and var length ? length : UnknownLength);
+        files.FromScript.Lengths.Of(sound) ?? (files.SoundLength(sound.FilePath) is > 0 and var length ? length : UnknownLength);
 
     private static bool IsMusic(Sound sound) => sound.Flags.HasFlag(SoundFlags.Music);
 }

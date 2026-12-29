@@ -4,7 +4,7 @@
  * notice in the settings and nothing more: the page goes on with what it has.
  */
 import { SvelteMap } from "svelte/reactivity";
-import { errorText, part } from "../bridge/index.ts";
+import { errorText, type FileText, part } from "../bridge/index.ts";
 import { t } from "../controls/index.ts";
 
 const messages = part("settings");
@@ -44,6 +44,26 @@ const notSaved = (error: string) => t("folder.notSaved", { error });
 /** Writes a file: `settings.json`, `hotkeys.json`, `themes/<name>.json` or `schemas/<name>.schema.json`. */
 export function writeFile(file: string, text: string): Promise<boolean> {
   return tried(`write ${file}`, () => messages.write({ file, text }), notSaved);
+}
+
+/**
+ * Writes a file that people edit too, unless it has another text by now than `from`, which the new one was made from (null for no
+ * file). Gives what it has then, else whether it was written.
+ */
+export async function changeFile(
+  file: string,
+  text: string,
+  from: string | null,
+): Promise<boolean | FileText> {
+  let other: FileText | null = null;
+  const written = await tried(
+    `write ${file}`,
+    async () => {
+      other = await messages.write({ file, text, from: { text: from } });
+    },
+    notSaved,
+  );
+  return other ?? written;
 }
 
 /** Where a value is in `state.json`: its key, and the keys to it within the value of that one. */

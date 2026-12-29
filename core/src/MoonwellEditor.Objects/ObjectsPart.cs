@@ -15,7 +15,7 @@ public sealed partial class ObjectsPart : IMapPart
     private readonly GameData _game;
     private readonly Dictionary<ObjectKind, KindFiles> _kinds = [];
 
-    // The object files that War3Net cannot read, so what is in them is not known.
+    // The object files that cannot be read, as they are damaged or War3Net does not know them, so what is in them is not known.
     private readonly List<(ObjectKind Kind, string File)> _unreadable = [];
 
     // The tables the map's game data option reads: the balance set its values come from (null for the base tables) and the
@@ -28,7 +28,9 @@ public sealed partial class ObjectsPart : IMapPart
     private Dictionary<string, string> _saved;
 
     /// <summary>Reads the map's object files. A kind without files has only its standard objects.</summary>
-    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: a file cannot be read from the disk.</exception>
+    /// <exception cref="RefusedException">
+    /// <see cref="MapError.MapFile"/>: a file cannot be read from the disk. One that is damaged in an archive only has its kind read only.
+    /// </exception>
     public ObjectsPart(OpenMap map, GameData game)
         : this(map, game, (kind, bytes, name) => ObjectFile.ReadExact(kind, bytes, name))
     {
@@ -59,7 +61,7 @@ public sealed partial class ObjectsPart : IMapPart
     public string Name => "objects";
 
     /// <summary>
-    /// One for each object file War3Net cannot read or write back exactly, or the map's store cannot write. Its kind is then
+    /// One for each object file that is damaged, War3Net cannot read or write back exactly, or the map's store cannot write. Its kind is then
     /// read only.
     /// </summary>
     public IReadOnlyList<string> Problems { get; }
@@ -305,7 +307,12 @@ public sealed partial class ObjectsPart : IMapPart
     {
         var name = KindFiles.NameOf(kind, skin);
         ObjectFile? file = null;
-        if (_map.Read(name) is { } bytes)
+        if (!_map.TryRead(name, out var bytes))
+        {
+            problems.Add(Texts.Get("map.damagedFile", ("name", name)));
+            _unreadable.Add((kind, name));
+        }
+        else if (bytes != null)
         {
             try
             {

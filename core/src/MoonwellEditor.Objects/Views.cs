@@ -50,6 +50,10 @@ public sealed record TreeEntry(
 /// </param>
 /// <param name="ReadOnly">Why the object cannot be edited; null when it can.</param>
 /// <param name="Fields">The fields, in the kind's field order; a per-level field once for each level.</param>
+/// <param name="OtherNumbers">
+/// The numbers of an ability in the game's table that it has no field for, by what a tooltip calls them (<c>DataA1</c>); empty for any
+/// other object.
+/// </param>
 public sealed record ObjectView(
     ObjectKind Kind,
     string Id,
@@ -58,7 +62,8 @@ public sealed record ObjectView(
     IReadOnlyList<ChainLink> Chain,
     int Levels,
     string? ReadOnly,
-    IReadOnlyList<FieldView> Fields);
+    IReadOnlyList<FieldView> Fields,
+    IReadOnlyDictionary<string, string> OtherNumbers);
 
 /// <summary>One link of an object's chain.</summary>
 /// <param name="Name">What the link is called (<c>Unit</c>, <c>Paladin</c>).</param>

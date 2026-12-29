@@ -11,6 +11,7 @@ import {
   drag,
   functionNamed,
   functionOf,
+  holdBack,
   lineOf,
   onStage,
   parameterOf,
@@ -53,14 +54,9 @@ describe("the functions of a trigger", () => {
 
   /** What is sent meanwhile waits, as while the core is at a save, and is done in its order after it. */
   async function duringSave(map: FakeTriggers, act: () => Promise<void>): Promise<void> {
-    const { core } = map;
-    const send = core.send.bind(core);
-    const waiting: string[] = [];
-    core.send = (text) => void waiting.push(text);
+    const release = holdBack(map);
     await act();
-    core.send = send;
-    for (const text of waiting) send(text);
-    await aMoment();
+    await release();
   }
 
   it("are the ones that are deleted, also while the core is still at a save", async () => {
@@ -133,6 +129,18 @@ describe("the functions of a trigger", () => {
       { trigger: 2, path: "1/c0", enabled: false },
       { trigger: 2, path: "1/c1", enabled: true },
     ]);
+  });
+
+  it("are switched back by their menu though the core has yet to answer", async () => {
+    const { map } = await showLines(nested);
+    const release = holdBack(map);
+    for (const command of ["Disable", "Enable", "Disable"]) {
+      await fireEvent.contextMenu(functionNamed("Wait"));
+      await pickFromMenu(command);
+    }
+    await release();
+    const sent = [false, true, false].map((enabled) => ({ trigger: 2, path: "1/c0", enabled }));
+    expect(map.asked("enableFunction")).toEqual(sent);
   });
 
   it("are pasted after another or into a block, once one of the kind is copied", async () => {

@@ -16,7 +16,7 @@ let { label, on, onset, mixed, hint, inset, problem }: Props = $props();
 
 let word = $state<HTMLButtonElement>();
 // In a list that cannot be changed the word is off, and so is its row.
-const turning = doubleClick(() => word?.matches(":enabled") && onset(on !== true));
+const turning = doubleClick(() => word?.click());
 </script>
 
 <ValueRow {label} {hint} {inset} {problem} {...turning}>

@@ -35,6 +35,8 @@ public sealed class ScriptTests
     [InlineData("--[[ function\nend end\n]] do end")]
     [InlineData("print(\"end\", 'it\\'s the end', [[\nend\n]], [==[ ]] end ]==]) -- end")]
     [InlineData("backend, ending = 1, 2")]
+    [InlineData("print(\"a\\\nend\\\nend\", 'b\\\n\\' end') do end")]
+    [InlineData("print(\"a\\\\\") do\nend")]
     public void A_function_of_Lua_ends_where_Lua_ends_it(string code)
     {
         var script = new Script($"function main()\n{code}\nend; -- main\nfunction config()\nend\n", lua: true, []);

@@ -25,7 +25,7 @@ const label = (code: string, others = [blizzard]) => chipOf(code, footman, other
 
 it("a placeholder says what it stands for and what that is, in whichever case its key is", () => {
   expect(label("<h000,realhp>")).toBe("Hit Points = 420");
-  expect(label("<hfoo,mindmg1>")).toBe("Damage - Lowest (Attack 1) = 12");
+  expect(label("<h000,mindmg1>")).toBe("Damage - Lowest (Attack 1) = 12");
   expect(chipOf("<h000,realhp>", footman, []).title).toBe(
     "Hit Points, filled in by the game\n<h000,realhp>",
   );
@@ -51,7 +51,9 @@ it("names the ability whose own id it has, and not one made from that", () => {
   expect(label("<AHhb,DataA1>", [custom, holyLight("AHhb", null, "200")])).toBe(
     "Holy Light: Healed 1 = 200",
   );
-  expect(label("<AHhb,DataA1>", [custom])).toBe("Holy Light: Healed 1 = 999");
+  // The game shows that ability's own numbers.
+  expect(label("<AHhb,DataA1>", [custom])).toBe("AHhb: DataA 1");
+  expect(chipOf("<AHhb,DataA1>", custom, []).label).toBe("AHhb: DataA 1");
 });
 
 it("one with a value the object has not says what is written", () => {

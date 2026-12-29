@@ -172,7 +172,7 @@ const asking = $derived([
         label={t("ai.workers")}
         options={workerWays}
         value={line.workers < 0 ? line.workers : 1}
-        onpick={(workers) => (workers < 0 || line.workers < 0) && setHarvest(line, { workers })}
+        onpick={(workers) => setHarvest(line, { workers })}
       />
       {#if line.workers >= 0}
         <NumberValue
@@ -239,7 +239,7 @@ const asking = $derived([
         label={t("ai.quantity")}
         options={ways}
         value={quantity}
-        onpick={(way) => way !== quantity && setUnit(line, (now) => quantityFrom(now, way))}
+        onpick={(way) => setUnit(line, (now) => quantityFrom(now, way))}
       />
       {#if quantity === "fixed"}
         <NumberValue

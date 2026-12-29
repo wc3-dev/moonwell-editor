@@ -70,6 +70,7 @@ describe("changing the file", () => {
         args: {
           file: "settings.json",
           text: '{\n  "$schema": "./schemas/settings.schema.json",\n  "a": 1\n}\n',
+          from: { text: null },
         },
       },
     ]);
@@ -133,6 +134,123 @@ describe("changing the file", () => {
     await expect.poll(folderProblem).toContain("Disk full");
     file.change({ b: 2 });
     expect(JSON.parse(written().at(-1) ?? "")).toEqual({ a: 1, b: 2 });
+  });
+});
+
+/** The core with one file on disk, which another program can save, make a mistake in or hold. */
+class Disk extends FakeCore {
+  text: string | null;
+  held = false;
+
+  constructor(text: string | null) {
+    super(({ args }) => {
+      const { text: next, from } = args as { text: string; from: { text: string | null } };
+      if (this.held) return refused("settingsFile", "in use");
+      if (this.text !== from.text) return answered({ text: this.text });
+      this.text = next;
+      return answered();
+    });
+    this.text = text;
+    connect(this);
+    file.take(text);
+  }
+
+  get values(): unknown {
+    return JSON.parse(this.text ?? "null");
+  }
+}
+
+describe("a file that another program saved just before", () => {
+  test("keeps what is in it, and gets the change", async () => {
+    const disk = new Disk('{"a": 1}');
+    disk.text = '{"a": 1, "mine": true}';
+    file.change({ b: 2 });
+    file.change({ c: 3 });
+    await expect.poll(() => disk.values).toEqual({ a: 1, mine: true, b: 2, c: 3 });
+    await expect.poll(() => file.values).toEqual({ a: 1, mine: true, b: 2, c: 3 });
+
+    // The core tells of both saves later.
+    file.take('{"a": 1, "mine": true}');
+    file.take(disk.text);
+    expect(file.values).toEqual({ a: 1, mine: true, b: 2, c: 3 });
+    file.change({ a: undefined });
+    await expect.poll(() => disk.values).toEqual({ mine: true, b: 2, c: 3 });
+  });
+
+  test("gets it also when the page hears of the save before the answer", async () => {
+    const disk = new Disk('{"a": 1}');
+    disk.text = '{"a": 1, "mine": true}';
+    file.change({ b: 2 });
+    file.take(disk.text);
+    file.change({ c: 3 });
+    await expect.poll(() => disk.values).toEqual({ a: 1, mine: true, b: 2, c: 3 });
+    await expect.poll(() => file.values).toEqual({ a: 1, mine: true, b: 2, c: 3 });
+  });
+
+  test("that has a mistake in it is left alone, as with every change until that is gone", async () => {
+    const disk = new Disk('{"a": 1}');
+    disk.text = '{"a": 1, "mine": ';
+    file.change({ b: 2 });
+    await expect.poll(() => file.broken?.code).toBe("notJson");
+    expect(disk.text).toBe('{"a": 1, "mine": ');
+    expect(file.values).toEqual({ a: 1, b: 2 });
+    file.take('{"a": 1, "mine": true}');
+    expect(file.values).toEqual({ a: 1, mine: true });
+  });
+
+  test("that is gone is made anew with the change alone", async () => {
+    const disk = new Disk('{"a": 1}');
+    disk.text = null;
+    file.change({ b: 2 });
+    await expect.poll(() => file.values).toEqual({ b: 2 });
+    await expect
+      .poll(() => disk.values)
+      .toEqual({ $schema: "./schemas/settings.schema.json", b: 2 });
+  });
+});
+
+describe("a change that could not be written", () => {
+  test("is once the file can be, though it is told of as it was", async () => {
+    const disk = new Disk('{"a": 1}');
+    file.change({ a: 2 });
+    await expect.poll(() => disk.values).toEqual({ a: 2 });
+    disk.held = true;
+    file.change({ b: 2 });
+    file.change({ c: 3 });
+    await expect.poll(folderProblem).toContain("in use");
+    expect(file.values).toEqual({ a: 2, b: 2, c: 3 });
+
+    disk.held = false;
+    file.take(disk.text);
+    await expect.poll(folderProblem).toBe("");
+    expect(disk.values).toEqual({ a: 2, b: 2, c: 3 });
+    expect(file.values).toEqual({ a: 2, b: 2, c: 3 });
+  });
+
+  test("is written into what another program saved meanwhile", async () => {
+    const disk = new Disk('{"a": 1}');
+    disk.held = true;
+    file.change({ b: 2 });
+    await expect.poll(folderProblem).toContain("in use");
+    file.take(null, true);
+    file.change({ b: 3 });
+    disk.held = false;
+    disk.text = '{"a": 9}';
+    file.take(disk.text);
+    file.change({ c: 3 });
+    await expect.poll(folderProblem).toBe("");
+    expect(disk.values).toEqual({ a: 9, b: 3, c: 3 });
+    expect(file.values).toEqual({ a: 9, b: 3, c: 3 });
+  });
+
+  test("goes with the next one", async () => {
+    const disk = new Disk('{"a": 1}');
+    disk.held = true;
+    file.change({ b: 2 });
+    await expect.poll(folderProblem).toContain("in use");
+    disk.held = false;
+    file.change({ c: 3 });
+    await expect.poll(() => disk.values).toEqual({ a: 1, b: 2, c: 3 });
   });
 });
 

@@ -16,11 +16,18 @@ public sealed class WtsFile
     private readonly byte[] _lineEnd;
     private readonly List<Entry> _entries;
 
+    // The first entry of each number.
+    private readonly Dictionary<int, Entry> _byNumber = [];
+
     private WtsFile(byte[] original, byte[] lineEnd, List<Entry> entries)
     {
         _original = original;
         _lineEnd = lineEnd;
         _entries = entries;
+        foreach (var entry in entries)
+        {
+            _byNumber.TryAdd(entry.Number, entry);
+        }
     }
 
     /// <summary>
@@ -156,7 +163,7 @@ public sealed class WtsFile
         return int.TryParse(digits, out var number) ? number : null;
     }
 
-    private Entry? Find(int number) => _entries.FirstOrDefault(entry => entry.Number == number);
+    private Entry? Find(int number) => _byNumber.GetValueOrDefault(number);
 
     /// <summary>The entry's text as read: the body lines without the last line end.</summary>
     private byte[] TextOf(Entry entry)

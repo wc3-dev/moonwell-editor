@@ -6,12 +6,19 @@ import type { Piece } from "./markup.ts";
 export const placeholderNode = "placeholder";
 export const colorMark = "color";
 
-/** Pieces as what stands in a line of the document. Those without a colour get the one of the text `around` them. */
+/**
+ * Pieces as what stands in a line of the document. Those without a colour get the one of the text `around` them. A break has the colour
+ * that goes on over it, which what is typed behind it gets.
+ */
 export function inlineOf(pieces: readonly Piece[], around: string | null = null): JSONContent[] {
-  return pieces.map((piece): JSONContent => {
-    if (piece.type === "break") return { type: "hardBreak" };
-    const color = piece.color ?? around;
+  let before = around;
+  return pieces.map((piece, at): JSONContent => {
+    const next = pieces.slice(at).find((piece) => piece.type !== "break");
+    const after = next?.color ?? around;
+    if (piece.type !== "break") before = after;
+    const color = before === after ? after : null;
     const marks = color ? { marks: [{ type: colorMark, attrs: { color } }] } : {};
+    if (piece.type === "break") return { type: "hardBreak", ...marks };
     return piece.type === "text"
       ? { type: "text", text: piece.text, ...marks }
       : { type: placeholderNode, attrs: { code: piece.code }, ...marks };

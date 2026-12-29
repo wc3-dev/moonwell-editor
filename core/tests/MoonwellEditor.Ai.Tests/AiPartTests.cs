@@ -621,6 +621,31 @@ public sealed class AiPartTests : IDisposable
         Assert.Equal(AiScriptState.Made, part.View(id).Script!.State);
     }
 
+    [Fact]
+    public void A_condition_of_an_AI_in_the_map_keeps_its_number_through_edits_undo_and_a_move()
+    {
+        var map = Open(_files.Map, TestGame.Export, () => AndFunctions);
+        var part = map.Part<AiPart>();
+        var id = part.Create(NewAi.Of(AiRace.Human, AndFunctions));
+        part.Edit(id, ai => AiEdits.NewConditionAt(ai, 0, LoneCondition.New("GetBooleanAnd", AndFunctions)));
+        int Number() => part.View(id).Conditions[0].Asks!.Id;
+        var number = Number();
+        var bytes = AiFile.Write(part.Data(id));
+
+        part.Edit(id, ai => AiEdits.Ask(
+            ai, new AiPlace(AiList.Conditions), 0, asks => LoneCondition.With(asks!, "0/p0", ParameterKind.Function, "GetBooleanAnd", AndFunctions)));
+        Assert.Equal(number, Number());
+        part.Edit(id, ai => AiEdits.Attack(ai, null, null, 77));
+        Assert.Equal(number, Number());
+        map.Undo();
+        map.Undo();
+        Assert.Equal(number, Number());
+        Assert.Equal(bytes, AiFile.Write(part.Data(id)));
+        map.Save();
+        id = part.Move(id, "other");
+        Assert.Equal(number, Number());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

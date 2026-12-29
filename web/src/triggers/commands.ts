@@ -104,10 +104,11 @@ function switchCommands(editor: TriggerEditor): Command[] {
   const switches = (option: "enabled" | "initiallyOn") => ({
     menu: "edit.6" as const,
     keys: [],
+    once: true,
     ready: () => editor.switchable(option) !== null,
     run: () => {
       const trigger = editor.switchable(option);
-      return trigger && editor.items.setOptions(trigger.id, { [option]: !trigger[option] });
+      return trigger && editor.items.turn(trigger, option);
     },
   });
   return [

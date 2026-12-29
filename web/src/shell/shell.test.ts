@@ -2,7 +2,7 @@
 import { flushSync } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { GameDataState } from "../bridge/index.ts";
+import { type GameDataState, inSystemDialog } from "../bridge/index.ts";
 import { answered, type FakeCore, mapAt, refused } from "../bridge/testing.ts";
 import { type Command, type Place, type Subject, typing } from "../controls/index.ts";
 import { hotkeyIds, settings } from "../settings/index.ts";
@@ -60,6 +60,25 @@ describe("the start", () => {
 
     expect(shell.map?.info).toEqual(map);
     expect(shell.canOpen).toBe(true);
+  });
+
+  it("opens that map once the dialog that the user has open is closed", async () => {
+    answers["gameData.state"] = () => answered(loading);
+    answers["map.startup"] = () => answered("A");
+    const shell = new EditorShell(() => []);
+    const started = shell.start();
+    await vi.waitFor(() => expect(core.names.at(-1)).toBe("map.current"));
+    let close = () => {};
+    const dialog = inSystemDialog(() => new Promise<void>((resolve) => (close = resolve)));
+
+    tellGame(loaded);
+    await vi.waitFor(() => expect(core.names).toContain("map.startup"));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(shell.map).toBeNull();
+    close();
+    await Promise.all([dialog, started]);
+
+    expect(shell.map?.info).toEqual(map);
   });
 
   it("asks for no first map when the core has one open", async () => {
@@ -472,6 +491,17 @@ describe("back and forward", () => {
     shell.showObject?.("unit", "hfoo");
     shell.show("showTerrain");
     expect(behind()).toEqual(["asked for", "Terrain Editor", "b", "a"]);
+  });
+
+  it("go to the page that showed first after the page was loaded again too", async () => {
+    answers["map.current"] = () => answered({ map, state: stateOf(3) });
+    const again = new EditorShell(() => [
+      aSubject("showTerrain", "Terrain Editor"),
+      aSubject("showObjects", "Object Editor"),
+    ]);
+    await again.start();
+    again.show("showObjects");
+    expect(again.history.behind.map(({ visit }) => visit.place.key)).toEqual(["showTerrain"]);
   });
 
   it("start anew in another map, and stay when it is read again", async () => {

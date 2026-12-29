@@ -24,6 +24,10 @@ public static class LightRules
 /// </remarks>
 internal static class LightNumbers
 {
+    // How far out a lamp can stand, a hundredth of a degree above the horizon: from one point of that to the one across is half a turn,
+    // for which the way under the ground is as short as the one over it.
+    private const float Furthest = 0.9999f;
+
     // A lamp straight below the ground has no place in the circle: it is shown this far out.
     private const float Lowest = 0.001f;
 
@@ -90,8 +94,7 @@ internal static class LightNumbers
 
     private static float[] TurnTo(Vector2 place, float[] near)
     {
-        // No further down than the horizon.
-        place = place.Length() > 1 ? Vector2.Normalize(place) : place;
+        place = place.Length() > Furthest ? Vector2.Normalize(place) * Furthest : place;
         var turn = Quaternion.Normalize(new Quaternion(-place.Y, place.X, 0, 1));
         turn = Quaternion.Dot(turn, new Quaternion(near[0], near[1], near[2], near[3])) < 0 ? -turn : turn;
         return [turn.X, turn.Y, turn.Z, turn.W];

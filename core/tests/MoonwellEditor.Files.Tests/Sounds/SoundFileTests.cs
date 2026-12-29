@@ -141,6 +141,8 @@ public class SoundFileTests
         Assert.Equal("H01Arthas02", sounds.Find("Sound/Dialogue/HumanCampaign/Human01/H01Arthas02.flac")!.Label);
         var march = sounds.Find("Sound/Music/mp3Music/AllianceBattleMarch.mp3")!;
         Assert.True(march is { Music: true, Label: "AllianceBattleMarch" });
+        Assert.Equal(march.Path, sounds.PathOf("Sound/Music/mp3Music/AllianceBattleMarch.mp3"));
+        Assert.EndsWith(".ogg", march.Path);
 
         Assert.Equal(4000, sounds.FileOf(rain.Path, none).Milliseconds);
         Assert.All(SoundFile.Extensions, kind => Assert.Equal(4000, sounds.FileOf(Path.ChangeExtension(rain.Path, kind), none).Milliseconds));

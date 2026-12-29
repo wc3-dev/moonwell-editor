@@ -56,10 +56,9 @@ type Known = Offer & { words: string; weight: number };
 const mostOfGroup = 60;
 const mostFound = 120;
 
-/** A text without the parentheses around it that World Editor puts around a function. */
-export function bare(text: string): string {
-  return text.startsWith("(") && text.endsWith(")") ? text.slice(1, -1) : text;
-}
+/** What a value says, without the parentheses that World Editor puts around a function. Any others are the text's or the name's own. */
+export const bare = ({ kind, text }: Pick<ParameterView, "kind" | "text">): string =>
+  kind === "function" && text.startsWith("(") && text.endsWith(")") ? text.slice(1, -1) : text;
 
 export const typedValue = (value: string): GivenValue => ({ kind: "value", value, inside: null });
 
@@ -185,7 +184,7 @@ export const offerOfObject = ({ entry }: Listed): Offer => ({
 
 /** A text that is empty on purpose: one that holds nothing yet keeps the triggers out of the script. */
 const emptyText: Offer = {
-  key: "typed",
+  key: "empty text",
   group: "typed",
   text: t("triggers.value.emptyText"),
   value: typedValue(""),
@@ -209,9 +208,15 @@ export function offersOf(
 ): Offers {
   const known = knownOf(choices);
   const wanted = wordsOf(text);
-  if (text.trim() === "") return browsed(held, choices, known, touched);
+  const value = text === "" ? null : typedIn(choices, text, held.typed);
+  if (text.trim() === "") {
+    const all = browsed(held, choices, known, touched);
+    // A space between two texts, say. Quoted, or nobody would see it.
+    const spaces = { key: "typed", group: "typed", text: `“${text}”` } as const;
+    if (value !== null) all.offers.unshift({ ...spaces, value: typedValue(value) });
+    return all;
+  }
 
-  const value = typedIn(choices, text, held.typed);
   const typed: Offer[] =
     value === null ? [] : [{ key: "typed", group: "typed", text: value, value: typedValue(value) }];
   const found = known
@@ -239,7 +244,7 @@ function browsed(
 ): Offers {
   const more: Offers["more"] = {};
   const now: Offer[] =
-    held.kind === "none" ? [] : [{ key: "now", group: "now", text: bare(held.text), value: null }];
+    held.kind === "none" ? [] : [{ key: "now", group: "now", text: bare(held), value: null }];
   const isText = held.kind === "value";
   const empty = lines && !(isText && held.typed === "") ? [emptyText] : [];
   const first = isText && touched ? [...empty, ...now] : [...now, ...empty];

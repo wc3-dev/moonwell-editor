@@ -34,10 +34,19 @@ export function goByKey({ key, altKey, ctrlKey }: Press, lines: Lines): number |
   }[key];
   const end = underBox ? undefined : { Home: 0, End: last }[key];
   if (by === undefined && end === undefined) return null;
+  if (columns && at >= 0 && isOutmost(key, at, last, columns)) return at;
   let to = end ?? (at < 0 ? 0 : Math.min(Math.max(at + (by ?? 0), 0), last));
   const goesUp = key === "End" || (at >= 0 && (by ?? 0) < 0);
   while (to >= 0 && to <= last && passes(to)) to += goesUp ? -1 : 1;
   return to >= 0 && to <= last ? to : at;
+}
+
+/** Whether there is no row above or below the one that the user is in, for Up or Down: the ends of the list are in other columns. */
+function isOutmost(key: string, at: number, last: number, columns: number): boolean {
+  const row = Math.floor(at / columns);
+  return (
+    (key === "ArrowUp" && row === 0) || (key === "ArrowDown" && row === Math.floor(last / columns))
+  );
 }
 
 /** Whether a key opens the line of a tree that the user is at, as Right does, or closes it, as Left does. Null for another key. */

@@ -17,7 +17,8 @@ internal sealed record ArchiveChanges(IReadOnlyList<(string Name, byte[] Bytes)>
 /// The archive that a save puts in a map's place, built from the one there with War3Net's <see cref="MpqArchiveBuilder"/>: each
 /// written file replaced (packed as its old entry was, where War3Net can do that; a new file with its default), every other file
 /// carried over as it is stored, the bytes before the MPQ header written first. Of several files of one name and locale only the one
-/// that the game reads is carried over (<see cref="OpenArchive.Unread"/>). War3Net writes <c>(listfile)</c> and
+/// that the game reads is carried over (<see cref="OpenArchive.Unread"/>), and none that the old archive has nothing of
+/// (<see cref="OpenArchive.Hollow"/>). War3Net writes <c>(listfile)</c> and
 /// <c>(attributes)</c> anew and drops <c>(signature)</c> and any bytes after the archive (a signature cannot stay valid after an
 /// edit). A hash-table slot that held something in the old archive keeps a deleted entry where War3Net left it empty, so the game
 /// finds every file as before.
@@ -43,7 +44,8 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
             throw MapArchiveException.Changed(path);
         }
 
-        using var original = new OpenArchive(source);
+        // War3Net looks at the beginning of every file before any can be left out, also of those that there is nothing of.
+        using var original = new OpenArchive(new EndlessStream(source));
         original.Mpq.AddFileNames(changes.Written.Select(file => file.Name));
         var pre = original.ReadPreArchive();
         var builder = new Builder(original);
@@ -86,7 +88,7 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
             }
         }
 
-        foreach (var name in changes.Removed.Where(MissingFiles.CanArchiveHold))
+        foreach (var name in changes.Removed.Where(MissingFiles.HasHash))
         {
             builder.RemoveFile(name);
         }
@@ -153,19 +155,65 @@ internal sealed class NewArchive(string path, ArchiveChanges changes)
         return (ushort)Math.Min(size, ushort.MaxValue);
     }
 
-    // War3Net writes one file of each name and locale, the first it has: that one has to be the one that the game reads.
+    // An archive's file that goes on with nothing but zeros behind its end, for whoever reads there.
+    private sealed class EndlessStream(Stream file) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => true;
+
+        public override bool CanWrite => false;
+
+        public override long Length => file.Length;
+
+        public override long Position { get; set; }
+
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            int read;
+            if (Position < Length)
+            {
+                file.Position = Position;
+                read = file.Read(buffer);
+            }
+            else
+            {
+                buffer.Clear();
+                read = buffer.Length;
+            }
+
+            Position += read;
+            return read;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) =>
+            Position = offset + (origin switch { SeekOrigin.Begin => 0, SeekOrigin.Current => Position, _ => Length });
+
+        public override void Flush()
+        {
+        }
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    // War3Net writes one file of each name and locale, the first it has: that one has to be the one that the game reads. And it copies
+    // what is stored of each, which there has to be.
     private sealed class Builder : MpqArchiveBuilder
     {
-        private readonly HashSet<MpqFile> _unread;
+        private readonly HashSet<MpqFile> _left;
 
         public Builder(OpenArchive original)
             : base(original.Mpq)
         {
             // Its files are in the order of their blocks.
             var table = original.Mpq.GetHashTable();
-            _unread = new(original.Unread().Select(slot => OriginalFiles[(int)table[slot].BlockIndex]), ReferenceEqualityComparer.Instance);
+            _left = new(original.Unread().Union(original.Hollow()).Select(slot => OriginalFiles[(int)table[slot].BlockIndex]), ReferenceEqualityComparer.Instance);
         }
 
-        protected override IEnumerable<MpqFile> GetMpqFiles() => base.GetMpqFiles().Where(file => !_unread.Contains(file));
+        protected override IEnumerable<MpqFile> GetMpqFiles() => base.GetMpqFiles().Where(file => !_left.Contains(file));
     }
 }

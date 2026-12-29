@@ -62,6 +62,36 @@ public sealed class ImportsTests : IDisposable
         Assert.Equal(1, left.GetArrayLength());
     }
 
+    [Fact]
+    public async Task A_file_that_may_replace_one_of_the_map_does_not_replace_one_that_comes_with_it()
+    {
+        using var map = await ScriptedMap.Open();
+        await Add("there.blp", 1);
+
+        var done = await Add("there.blp", 2, "a.blp", 3, "A.blp", 4, "THERE.blp", 5);
+
+        Assert.Equal(["there.blp", "a.blp"], done.GetProperty("added").EnumerateArray().Select(path => path.GetString()));
+        Assert.Equal(
+            [("A.blp", true), ("THERE.blp", true)],
+            done.GetProperty("left").EnumerateArray()
+                .Select(left => (left.GetProperty("path").GetString()!, left.GetProperty("taken").GetBoolean())));
+        await map.Save();
+        Assert.Equal([2], map.OnDisk.Read("there.blp"));
+        Assert.Equal([3], map.OnDisk.Read("a.blp"));
+
+        async Task<JsonElement> Add(params object[] pathsAndBytes)
+        {
+            var files = new List<object>();
+            foreach (var file in pathsAndBytes.Chunk(2))
+            {
+                var bytes = Convert.ToBase64String([(byte)(int)file[1]]);
+                files.Add(new { path = file[0], upload = (await map.Page.Ask("imports.upload", new { bytes })).GetInt32() });
+            }
+
+            return await map.Page.Ask("imports.add", new { files, replace = true });
+        }
+    }
+
     [Theory]
     [InlineData("map.open")]
     [InlineData("map.saveAs")]
@@ -137,6 +167,61 @@ public sealed class ImportsTests : IDisposable
         Assert.Empty((await map.Page.Ask(
             "imports.choose", new { folder = false, into = "", paths = new[] { InDisk("a.txt") }, extensions = new[] { ".wav" } })).EnumerateArray());
         Assert.Equal("disk", await map.Page.Refused("imports.choose", new { folder = false, into = "", paths = new[] { InDisk("nowhere") } }));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_file_that_cannot_be_read_does_not_keep_the_others_from_being_exported(bool archive)
+    {
+        using var map = archive ? TempMap.OfArchive() : TempMap.Of("we-3.0");
+        MapStore.Open(map.Map).Write([("a.txt", [1]), ("b.txt", new byte[5000]), ("c.txt", [3])]);
+        if (archive)
+        {
+            Spoil(map.Map, "b.txt");
+        }
+
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+        await page.Ask("imports.list");
+        using (archive ? null : new FileStream(Path.Combine(map.Map, "b.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var to = await page.Ask("imports.export", new { paths = new[] { "a.txt", "b.txt", "c.txt" }, folder = InDisk("out") });
+
+            var left = Assert.Single(to.GetProperty("left").EnumerateArray());
+            Assert.Equal("b.txt", left.GetProperty("path").GetString());
+            Assert.Contains("b.txt", left.GetProperty("reason").GetString());
+        }
+
+        Assert.Equal([1], File.ReadAllBytes(InDisk(@"out\a.txt")));
+        Assert.False(File.Exists(InDisk(@"out\b.txt")));
+        Assert.Equal([3], File.ReadAllBytes(InDisk(@"out\c.txt")));
+    }
+
+    [Fact]
+    public async Task Pictures_that_another_program_puts_in_the_folder_or_takes_away_are_others_after_a_save()
+    {
+        static byte[] Pixel(byte blue) => [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 8, blue, 0, 0, 255];
+        using var map = TempMap.Of("we-3.0");
+        File.WriteAllBytes(Path.Combine(map.Map, "Old.tga"), Pixel(9));
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+        await page.Ask("imports.list");
+        Assert.NotNull(await page.Core.File("/assets/icon", "?path=Old.tga&mode=de"));
+        Assert.Null(await page.Core.File("/assets/icon", "?path=New.tga&mode=de"));
+        page.Heard("assets.changed");
+        File.Delete(Path.Combine(map.Map, "Old.tga"));
+        File.WriteAllBytes(Path.Combine(map.Map, "New.tga"), Pixel(200));
+
+        await page.Ask("objects.set", new { kind = "unit", id = "hfoo", values = new[] { new { field = "uhpm", level = 0, value = "500" } } });
+        await page.Ask("map.save");
+
+        var told = page.Heard("assets.changed").SelectMany(each => each.GetProperty("paths").EnumerateArray()).Select(path => path.GetString()!);
+        Assert.Equal(["New.tga", "Old.tga"], told.Order(StringComparer.Ordinal));
+        Assert.Null(await page.Core.File("/assets/icon", "?path=Old.tga&mode=de"));
+        Assert.NotNull(await page.Core.File("/assets/icon", "?path=New.tga&mode=de"));
     }
 
     [Theory]
@@ -253,8 +338,8 @@ public sealed class ImportsTests : IDisposable
         if (how == "folder")
         {
             var folder = Path.Combine(files.Root, "Folder");
-            MapCopy.Write(MapStore.Open(path), [], new MapPlace(folder, Folder: true));
-            Assert.Equal("neutral", File.ReadAllText(Path.Combine(folder, "war3mapImported", "a.txt")));
+            Assert.Throws<IOException>(() => MapCopy.Write(MapStore.Open(path), [], new MapPlace(folder, Folder: true)));
+            Assert.False(Directory.Exists(folder));
             return;
         }
 

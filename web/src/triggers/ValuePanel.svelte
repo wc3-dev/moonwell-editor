@@ -24,8 +24,8 @@ type Props = Offers & {
   text: string;
   isTyping: boolean;
   ontake: (value: GivenValue | null) => void;
-  /** Puts something in the box, as if it were typed. */
-  ontype: (text: string) => void;
+  /** Puts something in the box, as if it were typed. By a key, that is still for what has the focus here, such as the dial. */
+  ontype: (text: string, byKey: boolean) => void;
 };
 
 let {
@@ -44,6 +44,8 @@ let {
 }: Props = $props();
 
 const name = $derived(open.held.name || t("parameter.index"));
+/** Whether a key was pressed here last, and not the mouse. */
+let usesKeys = false;
 const canPoint = $derived(Boolean(choices?.clicks.length) && editor.map.canShow);
 
 let scroller: HTMLElement | undefined = $state();
@@ -67,6 +69,8 @@ const restOf = (offer: Offer, next: Offer | undefined): number =>
 <!-- svelte-ignore a11y_no_static_element_interactions (a press in it leaves the cursor in the box) -->
 <div
   class="flex max-h-[clamp(240px,var(--bits-popover-content-available-height,420px)-8px,420px)] w-[350px] flex-col"
+  onkeydowncapture={() => (usesKeys = true)}
+  onpointerdowncapture={() => (usesKeys = false)}
   onpointerdown={(event) => {
     if (!(event.target as Element).closest("input, svg[role=slider]")) event.preventDefault();
   }}
@@ -90,7 +94,7 @@ const restOf = (offer: Offer, next: Offer | undefined): number =>
   </div>
 
   {#if choices}
-    <ValueControl {editor} held={open.held} {choices} {text} {isTyping} {ontake} {ontype} />
+    <ValueControl {editor} held={open.held} {choices} {text} {isTyping} {ontake} ontype={(text) => ontype(text, usesKeys)} />
   {/if}
   {#if problem}<p class="m-0 px-1.5 pb-1 text-warning" role="alert">{problem}</p>{/if}
 

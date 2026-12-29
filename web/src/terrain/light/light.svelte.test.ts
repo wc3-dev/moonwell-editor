@@ -6,6 +6,7 @@ import {
   type LightQuality,
   type LightsView,
   type LightView,
+  type SetLightPointArgs,
   systemDialogOpen,
 } from "../../bridge/index.ts";
 import { answered, refused } from "../../bridge/testing.ts";
@@ -91,6 +92,21 @@ async function open(given: Given["answers"] = {}) {
   flushSync();
   return desk.editor;
 }
+/** Has the core keep what it is sent of a point, as the real one does, and say so. */
+const keeps: Given["answers"] = {
+  "light.setPoint": ({ quality, point, hour, value }: SetLightPointArgs) => {
+    const [lamp] = lights.terrain.lamps;
+    const values = (lamp?.values ?? []).map((each) => {
+      const before = each.points[point];
+      if (each.quality !== quality || !before) return each;
+      const now = { hour: hour ?? before.hour, value: value ?? before.value };
+      return { ...each, points: each.points.with(point, now) };
+    });
+    lights = { ...lights, terrain: { ...lights.terrain, lamps: [{ name: "Sun", values }] } };
+    desk.relit();
+    return answered();
+  },
+};
 /** The edits sent of the lights, by the name after the dot. */
 const sent = () =>
   desk.core.asked
@@ -254,7 +270,7 @@ describe("a point dragged", () => {
 
 describe("the point chosen", () => {
   it("has its hour and value in the inspector", async () => {
-    const editor = await open();
+    const editor = await open(keeps);
     await fireEvent.click(point("Strength at 12:00"));
     const hour = areas.inspector().getByRole<HTMLInputElement>("textbox", { name: "Hour" });
     expect(hour.value).toBe("12:00");
@@ -276,8 +292,59 @@ describe("the point chosen", () => {
     );
     expect(sent().at(-1)).toEqual([
       "holdValue",
-      { kind: "terrain", lamp: 0, quality: "intensity", hour: 12 },
+      { kind: "terrain", lamp: 0, quality: "intensity", hour: 13.5 },
     ]);
+  });
+
+  it("goes on by each arrow key, however fast they come", async () => {
+    const { light, sight } = await open(keeps);
+    light.choose({ quality: "intensity", point: 1 });
+    flushSync();
+    const at = (name: string) => screen.findByRole("button", { name });
+    const [key, other] = [{ key: "ArrowRight" }, { key: "ArrowDown" }];
+    const noon = await at("Strength at 12:00");
+    for (const each of [key, key, key, other, other]) void fireEvent.keyDown(noon, each);
+    await waitFor(() => expect(light.values[1]?.points[1]?.hour).toBe(12.75));
+    await waitFor(() => expect(sent()).toHaveLength(5));
+    await waitFor(() => expect(sight.hour).toBe(12.75));
+    const now = lights.terrain.lamps[0]?.values[1]?.points[1];
+    expect(now).toEqual({ hour: 12.75, value: [expect.closeTo(0.9)] });
+    expect(light.chosen).toMatchObject({ hour: 12.75, value: [expect.closeTo(0.9)] });
+  });
+
+  it("is where it was when the core refuses an arrow key", async () => {
+    const { light } = await open({ "light.setPoint": () => refused("off", "It is off.") });
+    light.choose({ quality: "intensity", point: 1 });
+    const moved = light.set({ hour: 13 });
+    expect(light.chosen?.hour).toBe(13);
+    await moved;
+    expect(light.chosen?.hour).toBe(12);
+  });
+
+  it("keeps its bearing in the sky while it stands straight up, where another can be typed", async () => {
+    const { light } = await open(keeps);
+    light.choose({ quality: "direction", point: 0 });
+    flushSync();
+    const box = (name: string) =>
+      areas.inspector().getByRole<HTMLInputElement>("textbox", { name });
+    const type = async (name: string, text: string) => {
+      await fireEvent.input(box(name), { target: { value: text } });
+      await fireEvent.blur(box(name));
+      await waitFor(() => expect(box(name).value).toBe(text));
+      // Until the core has it.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      flushSync();
+      return [box("From °").value, box("Height °").value];
+    };
+    expect(await type("From °", "135")).toEqual(["135", "0"]);
+    expect(await type("Height °", "90")).toEqual(["135", "90"]);
+    expect(await type("Height °", "85")).toEqual(["135", "85"]);
+    await type("Height °", "90");
+    const before = sent().length;
+    expect(await type("From °", "200")).toEqual(["200", "90"]);
+    // That is the same place in the sky.
+    expect(sent()).toHaveLength(before);
+    expect(await type("Height °", "85")).toEqual(["200", "85"]);
   });
 
   it("shows each colour on the map while one is picked, as one edit", async () => {

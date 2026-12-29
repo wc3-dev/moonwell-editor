@@ -57,6 +57,8 @@ export const useOf = (more: Partial<FileUse> = {}): FileUse => ({
 export class ImportsCore {
   files: ImportedFile[];
   problem: string | null = null;
+  /** The paths that the game has a file at. */
+  readonly ofGame = new Set<string>();
   /** Whether the next question finds that the files can be edited after all. */
   frees = false;
   /** What names a file, by its path. */
@@ -111,7 +113,7 @@ export class ImportsCore {
           (args as { paths: string[] }).paths.map((path) => ({
             path,
             uses: this.uses[path] ?? [],
-            ofGame: false,
+            ofGame: this.ofGame.has(path),
           })),
         );
       case "imports.choose": {

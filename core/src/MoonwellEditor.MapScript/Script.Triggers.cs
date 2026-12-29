@@ -91,7 +91,8 @@ internal sealed partial class Script
             .ToHashSet(StringComparer.Ordinal);
         List<string> typed =
             [.. known.Texts.SelectMany(LineEnds.LinesOf), .. code.Header, .. code.Scripts.SelectMany(item => item.Lines), .. code.Functions];
-        var own = OwnFunction().Matches(ScriptCode.Of(typed, Lua)).Select(match => match.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
+        var own = ScriptCode.FunctionsIn(typed, Lua);
+        own.UnionWith(known.Functions);
         var plain = typed.Select(Content.Plain).ToHashSet(StringComparer.Ordinal);
         var variables = code.Variables.Concat(code.Watched).Select(line => UserVariable().Match(line).Value).Concat(known.Variables)
             .ToHashSet(StringComparer.Ordinal);
@@ -103,7 +104,7 @@ internal sealed partial class Script
             var inCode = ScriptCode.Of(Lines.GetRange(range.From, range.To - range.From), Lua).Split('\n');
             for (var i = range.From; i < range.To; i++)
             {
-                if (FunctionIn(Lines[i]) is { } function)
+                if (FunctionIn(inCode[i - range.From]) is { } function)
                 {
                     if (!own.Contains(function) && !IsMade(function))
                     {
@@ -139,9 +140,6 @@ internal sealed partial class Script
                 && Enumerable.Range(Of.Length, function.Length - Of.Length).Any(at => function[at] == '_' && names.Contains(function[Of.Length..at]));
         }
     }
-
-    [GeneratedRegex(@"\bfunction\s+([\w.:]+)")]
-    private static partial Regex OwnFunction();
 
     [GeneratedRegex(@"(?<!\w)udg_\w+")]
     private static partial Regex UserVariable();

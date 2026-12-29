@@ -596,6 +596,26 @@ public sealed class ImportsPartTests : IDisposable
     }
 
     [Fact]
+    public void A_moved_file_is_not_lost_when_the_list_is_locked_right_after_the_save()
+    {
+        var store = new LockedOnce(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Put(map, imports, "a.wai", [1]);
+        map.Save();
+        Move(map, imports, ("a.wai", "b.wai"));
+        store.IsNext = true;
+        map.Save();
+        map.Undo();
+
+        Assert.Null(imports.Problem);
+
+        Assert.Equal(["a.wai"], Paths(imports));
+        map.Save();
+        Assert.Equal([1], OnDisk("a.wai"));
+        Assert.Null(OnDisk("b.wai"));
+    }
+
+    [Fact]
     public void A_list_that_was_locked_when_it_was_first_read_is_read_again()
     {
         Write(ImportList.FileName, ListOf(Sword));
@@ -691,6 +711,72 @@ public sealed class ImportsPartTests : IDisposable
         Assert.Equal([2], OnDisk(Shield));
         map.Save();
         Assert.Null(OnDisk(Shield));
+    }
+
+    // As when the map is played, and an icon is painted over in its folder after that.
+    [Theory]
+    [InlineData("copy")]
+    [InlineData("held")]
+    [InlineData("changed")]
+    public void What_a_copy_or_a_save_that_failed_did_not_take_from_the_folder_is_still_read_there(string how)
+    {
+        Write("icon.blp", [1]);
+        var store = new Refusing(MapStore.Open(_files.Map));
+        var (map, imports) = Open(store);
+        Move(map, imports, ("icon.blp", "sword.blp"));
+        if (how == "copy")
+        {
+            Assert.Equal([1], map.Copy().Files.Single(file => file.Name == "sword.blp").Bytes);
+        }
+        else if (how == "held")
+        {
+            store.IsHeld = true;
+            Assert.Equal(MapError.MapFile, Refused(() => map.Save()));
+            store.IsHeld = false;
+        }
+        else
+        {
+            Write("sword.blp", [7]);
+            Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+            File.Delete(Path.Combine(_files.Map, "sword.blp"));
+        }
+
+        Write("icon.blp", [2, 2]);
+
+        Assert.Equal([2, 2], imports.ReadImport("sword.blp"));
+        map.Undo();
+        Assert.Equal([2, 2], imports.ReadImport("icon.blp"));
+        map.Redo();
+        map.Save();
+        Assert.Equal([2, 2], OnDisk("sword.blp"));
+        Assert.Null(OnDisk("icon.blp"));
+        map.Undo();
+        Assert.Equal([2, 2], imports.ReadImport("icon.blp"));
+    }
+
+    // As in a map that a protector took the names from.
+    [Fact]
+    public void A_file_of_an_archive_whose_name_nobody_knew_is_in_the_way_of_an_import_and_can_be_replaced()
+    {
+        using var archive = Unnamed((Sword, [1, 2]), (Shield, [3]));
+        var (map, imports) = Open(MapStore.Open(archive.Map));
+        Assert.Empty(Paths(imports));
+
+        Assert.Equal(ImportsError.PathTaken, Refused(() => Put(map, imports, Sword, [1, 2, 3])));
+
+        Assert.Equal([Sword], Paths(imports));
+        Assert.Equal(2, imports.Need(Sword).Content.SizeIn(map.Store.Sizes()));
+        Put(map, imports, "new.blp", [4]);
+        map.Undo();
+        map.Save();
+        Assert.Equal([Sword], Paths(imports));
+        map.Do(imports, edit => imports.Put(edit, Sword, [1, 2, 3], replace: true));
+        map.Save();
+        Assert.Equal([1, 2, 3], MapStore.Open(archive.Map).Read(Sword));
+        map.Undo();
+        map.Save();
+        Assert.Equal([1, 2], MapStore.Open(archive.Map).Read(Sword));
+        Assert.Equal([3], MapStore.Open(archive.Map).Read(Shield));
     }
 
     [Fact]
@@ -803,6 +889,44 @@ public sealed class ImportsPartTests : IDisposable
         }
     }
 
+    // An archive with files whose names it does not say.
+    private static TempMap Unnamed(params (string Name, byte[] Bytes)[] files)
+    {
+        var map = TempMap.OfArchive();
+        using var archive = new MemoryStream();
+        MpqArchive.Create(
+            archive,
+            [.. files.Append(("war3map.w3i", [1])).Select(file => MpqFile.New(new MemoryStream(file.Bytes), file.Name))],
+            new MpqArchiveCreateOptions { ListFileCreateMode = MpqFileCreateMode.None, AttributesCreateMode = MpqFileCreateMode.None },
+            leaveOpen: true).Dispose();
+        File.WriteAllBytes(map.Map, archive.ToArray());
+        return map;
+    }
+
+    // A map that another program holds: a save of it writes nothing.
+    private sealed class Refusing(IMapStore map) : IMapStore
+    {
+        public bool IsHeld { get; set; }
+        public string Path => map.Path;
+        public bool IsArchive => map.IsArchive;
+        public byte[]? Read(string name) => map.Read(name);
+        public byte[]? ReadImport(string path) => map.ReadImport(path);
+        public bool Has(string name) => map.Has(name);
+        public string? WriteProblem(string name) => map.WriteProblem(name);
+        public string Stamp(string name) => map.Stamp(name);
+        public IReadOnlyDictionary<string, long> Sizes() => map.Sizes();
+
+        public void Write(IReadOnlyList<(string Name, byte[]? Bytes)> files, string? stamp = null)
+        {
+            if (IsHeld)
+            {
+                throw new MapFolderException(files[0].Name, [], new IOException("Another program has it."));
+            }
+
+            map.Write(files, stamp);
+        }
+    }
+
     // A map whose list of imports another program holds once, right after it was written.
     private sealed class LockedOnce(IMapStore map) : IMapStore
     {
@@ -877,5 +1001,129 @@ public sealed class ImportsPartTests : IDisposable
         Assert.Equal(MapError.ChangedOnDisk, refused.Code);
         Assert.Contains(Sword, refused.Message);
         Assert.Equal([9, 9, 9], File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void Redo_does_not_put_an_import_over_a_file_that_a_save_found()
+    {
+        var (map, imports) = Open();
+        Put(map, imports, Sword, [1]);
+        map.Undo();
+        Write(Sword, [7, 7]);
+        map.Save();
+        Assert.Equal([7, 7], imports.ReadImport(Sword));
+
+        map.Redo();
+
+        Assert.Equal([1], imports.ReadImport(Sword));
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+
+        // Nor is it taken away with what stands in its place.
+        map.Do(imports, edit => imports.Remove(edit, [Sword]));
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+
+        map.Undo();
+        map.Undo();
+        Assert.Equal([7, 7], imports.ReadImport(Sword));
+        Assert.False(map.State().Dirty);
+        map.Save();
+        Assert.Equal([7, 7], OnDisk(Sword));
+    }
+
+    [Fact]
+    public void Undo_does_not_put_a_removed_file_over_one_that_a_save_found()
+    {
+        Write(Sword, [1]);
+        var (map, imports) = Open();
+        map.Do(imports, edit => imports.Remove(edit, [Sword]));
+        map.Save();
+        Write(Sword, [7, 7]);
+        Put(map, imports, Shield, [2]);
+        map.Save();
+        map.Undo();
+
+        map.Undo();
+
+        Assert.Equal([1], imports.ReadImport(Sword));
+        Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+        map.Redo();
+        map.Redo();
+        Assert.Equal([7, 7], imports.ReadImport(Sword));
+        map.Save();
+        Assert.Equal([7, 7], OnDisk(Sword));
+
+        // To replace it is an edit that knows of it.
+        map.Do(imports, edit => imports.Put(edit, Sword, [3], replace: true));
+        map.Save();
+        map.Undo();
+        map.Save();
+        Assert.Equal([7, 7], OnDisk(Sword));
+    }
+
+    [Fact]
+    public void A_file_that_another_part_saved_can_make_way_for_the_one_before_it()
+    {
+        Write("lamp.mdl", [5]);
+        var map = new OpenMap(MapStore.Open(_files.Map), map => [map.Strings, new ImportsPart(map), new Lamp(map)]);
+        var imports = map.Part<ImportsPart>();
+        map.Do(imports, edit => imports.Remove(edit, ["lamp.mdl"]));
+        map.Part<Lamp>().On = true;
+        map.Save();
+        Assert.Equal([1], imports.ReadImport("lamp.mdl"));
+        map.Part<Lamp>().On = false;
+
+        map.Undo();
+        map.Save();
+
+        Assert.Equal([5], OnDisk("lamp.mdl"));
+    }
+
+    // A copy, as the one that is played, and a save that is refused write nothing.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_file_that_came_into_the_folder_is_found_also_after_a_copy_and_a_refused_save(bool copy)
+    {
+        var (map, imports) = Open();
+        Put(map, imports, Sword, [1]);
+        if (copy)
+        {
+            map.Copy();
+            map.Undo();
+            Write(Sword, [7]);
+        }
+        else
+        {
+            Write(Sword, [7]);
+            Assert.Equal(MapError.ChangedOnDisk, Refused(() => map.Save()));
+            map.Undo();
+        }
+
+        Assert.True(imports.Has(Sword));
+        Assert.Equal([7], imports.ReadImport(Sword));
+        Assert.Equal(ImportsError.PathTaken, Refused(() => Put(map, imports, Sword, [1])));
+        map.Do(imports, edit => imports.Put(edit, Sword, [1], replace: true));
+        map.Save();
+        Assert.Equal([1], OnDisk(Sword));
+    }
+
+    [Fact]
+    public void Files_that_come_and_go_on_disk_are_told_of_as_changed()
+    {
+        Write(@"_HD.w3mod\old.blp", [1]);
+        var (map, imports) = Open();
+        Assert.Equal([@"_HD.w3mod\old.blp"], Paths(imports));
+        Assert.Empty(imports.TakeTouched());
+        File.Delete(Path.Combine(_files.Map, @"_HD.w3mod\old.blp"));
+        Write("new.blp", [2]);
+        Put(map, imports, Sword, [3]);
+        Assert.Equal([Sword], imports.TakeTouched());
+
+        map.Save();
+
+        Assert.Equal(["new.blp", "old.blp"], imports.TakeTouched().Order());
+        Write(Shield, [4]);
+        Assert.True(imports.Finds(Shield));
+        Assert.Equal([Shield], imports.TakeTouched());
     }
 }

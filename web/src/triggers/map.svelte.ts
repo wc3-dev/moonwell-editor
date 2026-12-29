@@ -74,9 +74,9 @@ export class TriggerMap implements MapBeside {
 
   /** The line in hand: the one with the open value, else the one that the keys are on. */
   readonly #function = $derived.by(() => {
-    const { here, item } = this.#editor;
+    const { here, item, parameter } = this.#editor;
     const trigger = item && this.#editor.triggerOf(item.id);
-    const id = here.parameter?.function ?? here.line;
+    const id = (parameter && here.parameter?.function) ?? here.line;
     return trigger && id !== null ? functionWith(trigger, id) : null;
   });
 

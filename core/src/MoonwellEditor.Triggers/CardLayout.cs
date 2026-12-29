@@ -51,7 +51,10 @@ internal static class CardLayout
     public static KeptTriggers? Kept(byte[]? bytes) => Read(bytes, "kept", kept => new KeptTriggers(
         kept.GetProperty("triggers").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal),
         kept.GetProperty("code").GetString(),
-        kept.GetProperty("script").GetString()!));
+        kept.GetProperty("script").GetString()!)
+    {
+        Functions = kept.TryGetProperty("functions", out var functions) ? NamesIn(functions) : new HashSet<string>(),
+    });
 
     /// <summary>The file for the places, and for the triggers the script has when they are not the map's.</summary>
     public static byte[] Write(ImmutableDictionary<int, CardPlace> places, KeptTriggers? kept = null)
@@ -84,6 +87,17 @@ internal static class CardLayout
                 }
 
                 writer.WriteEndArray();
+                if (kept.Functions.Count > 0)
+                {
+                    writer.WriteStartArray("functions");
+                    foreach (var name in kept.Functions.Order(StringComparer.Ordinal))
+                    {
+                        writer.WriteStringValue(name);
+                    }
+
+                    writer.WriteEndArray();
+                }
+
                 writer.WriteEndObject();
             }
 
@@ -98,6 +112,12 @@ internal static class CardLayout
     /// already, or when the list cannot be written: the map works without the places.
     /// </summary>
     public static byte[]? ImportsWith(byte[]? imports) => ImportList.With(imports, FileName, OwnPath);
+
+    // A list of names that the rest of the file can do without: none when it is something else.
+    private static HashSet<string> NamesIn(JsonElement list) =>
+        list.ValueKind == JsonValueKind.Array && list.EnumerateArray().All(name => name.ValueKind == JsonValueKind.String)
+            ? list.EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal)
+            : [];
 
     // Something of the file; null when it is not there or has another form.
     private static T? Read<T>(byte[]? bytes, string key, Func<JsonElement, T> read)

@@ -59,7 +59,11 @@ export class History {
   visit(visit: Visit): void {
     const here = this.#visits[this.#at];
     this.#leave();
-    if (here && !here.standing && isSame(here, visit)) return;
+    if (here && !here.standing && isSame(here, visit)) {
+      // The one from before can have gone, as when the map was saved as another one since.
+      this.#visits = this.#visits.with(this.#at, visit);
+      return;
+    }
     const gives =
       here?.standing === "passing" || (here?.standing === "bare" && here.subject === visit.subject);
     this.#visits = [...this.#visits.slice(0, gives ? this.#at : this.#at + 1), visit].slice(-most);

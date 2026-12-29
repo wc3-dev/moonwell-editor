@@ -40,6 +40,7 @@ const { id, kind, trigger } = $derived(card);
         code={scripts.code}
         of="triggers"
         script={scripts.forMonaco(id, editor.codeOf(trigger))}
+        awaited={scripts.awaited(id)}
         takesFocus={false}
         class="min-h-[320px] flex-1 border border-line focus-within:border-accent"
       />

@@ -92,6 +92,35 @@ describe("the command palette", () => {
     await screen.findByText("No command matches.");
   });
 
+  it("has the name that fits best first, whatever the order of the commands, also once more fit again", async () => {
+    const { shell } = await showWindow({}, undefined, [
+      aSubject("showScripts", "Script Editor"),
+      aSubject("showTerrain", "Terrain Editor"),
+      aSubject("showAi", "AI Editor"),
+    ]);
+    await shell.session.open("A");
+    await open();
+    await type("open");
+    await waitFor(() => expect(listed()[0]).toBe("Open Map… Ctrl O"));
+    await type("zzzz");
+    await screen.findByText("No command matches.");
+    await type("show ai editor");
+    await waitFor(() => expect(listed()).toEqual(["Show AI Editor", "Show Terrain Editor"]));
+    await press("Enter");
+    expect(shell.page?.name).toBe("AI Editor");
+  });
+
+  it("takes its own key as a letter when that is one", async () => {
+    const { shell } = await showWindow(
+      {},
+      { settings: '{"editor.alphaNotice": false}', hotkeys: '{"commandPalette": ["P"]}' },
+    );
+    await press("p");
+    await screen.findByPlaceholderText("Type a command…");
+    await press("p");
+    expect(shell.dialog).toBe("palette");
+  });
+
   it("tells two commands with the same name apart", async () => {
     const ran: string[] = [];
     const copies = ["copy", "copyObject"].map((id) => ({

@@ -1,5 +1,6 @@
 using System.Numerics;
 using MoonwellEditor.Files;
+using War3Net.Build.Audio;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
 using War3Net.Build.Extensions;
@@ -56,6 +57,40 @@ internal static class SmallMap
         writer.Flush();
         return bytes.ToArray();
     }
+
+    /// <summary>A file of sounds in one of its layouts.</summary>
+    public static byte[] Sounds(MapSoundsFormatVersion layout, params Sound[] sounds)
+    {
+        using var bytes = new MemoryStream();
+        using var writer = new BinaryWriter(bytes);
+        writer.Write(new MapSounds(layout) { Sounds = [.. sounds] });
+        writer.Flush();
+        return bytes.ToArray();
+    }
+
+    /// <summary>A sound of a file of the map's own, as World Editor adds it.</summary>
+    public static Sound NewSound(string name) => new()
+    {
+        Name = name,
+        FilePath = $"{name}.wav",
+        EaxSetting = "",
+        FadeInRate = 10,
+        FadeOutRate = 10,
+        Volume = 127,
+        Pitch = 1,
+        MinDistance = SoundNumbers.Unset,
+        MaxDistance = SoundNumbers.Unset,
+        DistanceCutoff = SoundNumbers.Unset,
+        SoundName = "",
+        DialogueTextKey = -1,
+        DialogueSpeakerNameKey = -1,
+        FacialAnimationLabel = "",
+        FacialAnimationGroupLabel = "",
+        FacialAnimationSetFilepath = "",
+        Unk2 = "",
+        Unk5 = "",
+        Unk7 = "",
+    };
 
     /// <summary>Its units and items, changed.</summary>
     public static byte[] Units(Action<List<UnitData>> change) => With(

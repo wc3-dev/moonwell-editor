@@ -19,6 +19,13 @@ public sealed record VariableInput(string Name, string Type, bool IsArray, int S
 /// <summary>The edits of variables.</summary>
 public sealed partial class TriggerEdits
 {
+    /// <summary>Adds a variable to a category, after what is in it: a whole number with the first free name.</summary>
+    /// <returns>Its id.</returns>
+    public int AddVariable(int parent) => AddVariable(
+        new VariableInput(
+            FreeName("Variable_", free => _variables.Exists(variable => SameVariable(variable.Name, free))), "integer", false, 1, ""),
+        parent);
+
     /// <summary>Adds a variable to a category, after what is in it.</summary>
     /// <returns>Its id.</returns>
     public int AddVariable(VariableInput input, int parent)
@@ -121,8 +128,7 @@ public sealed partial class TriggerEdits
                 TriggersError.BadName, Texts.Get("trigger.badVariableName", ("name", input.Name)));
         }
 
-        if (_variables.Exists(variable => variable.Name != before
-            && string.Equals(variable.Name, input.Name, StringComparison.OrdinalIgnoreCase)))
+        if (input.Name != before && _variables.Exists(variable => variable.Name != before && SameVariable(variable.Name, input.Name)))
         {
             throw new RefusedException(TriggersError.NameTaken, Texts.Get("trigger.nameTaken", ("name", input.Name)));
         }
@@ -145,6 +151,8 @@ public sealed partial class TriggerEdits
                 TriggersError.BadTriggerValue, Texts.Get("trigger.badInitial", ("value", input.Initial), ("type", type.Title)));
         }
     }
+
+    private static bool SameVariable(string one, string other) => string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
 
     // Whether a variable of a type can start with a value: one the type has a name for, a number or a text, or an object's id.
     private bool IsInitial(CatalogType type, string value) =>

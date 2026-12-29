@@ -41,6 +41,7 @@ export type {
   DropSet,
   FieldType,
   FieldView,
+  FileText,
   FileUse,
   FileUser,
   Footing,
@@ -127,6 +128,7 @@ export type {
   SoundView,
   StockLight,
   TerminalShell,
+  TerminalStarted,
   TerrainChanges,
   TerrainTexture,
   ThingKind,
@@ -185,5 +187,5 @@ export { type Reading, readGameFile } from "./gameFiles.ts";
 export { keepSame } from "./keepSame.ts";
 export { changedFiles, filesChanged, mapRead, readings, readingsOf } from "./readings.svelte.ts";
 export type { Use } from "./sharedFiles.ts";
-export { inSystemDialog, systemDialogOpen } from "./systemDialog.svelte.ts";
+export { inSystemDialog, noSystemDialog, systemDialogOpen } from "./systemDialog.svelte.ts";
 export { readThings, thingsOf } from "./thingTable.ts";

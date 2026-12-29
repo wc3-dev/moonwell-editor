@@ -28,8 +28,8 @@ internal sealed class SetTexts(IReadOnlyList<Field> fields)
     /// graphics mode. A level that a list has no text for is empty.
     /// </summary>
     /// <param name="rows">What the files have of the object.</param>
-    /// <param name="levels">How many levels it has.</param>
-    public Dictionary<string, Dictionary<string, IReadOnlyDictionary<GraphicsMode, string>>> Of(ObjectRows rows, int levels)
+    /// <param name="levels">How many levels it has in a set.</param>
+    public Dictionary<string, Dictionary<string, IReadOnlyDictionary<GraphicsMode, string>>> Of(ObjectRows rows, Func<string, int> levels)
     {
         var sets = new Dictionary<string, Dictionary<string, IReadOnlyDictionary<GraphicsMode, string>>>(StringComparer.Ordinal);
         var keys = from key in rows.Values.Keys
@@ -43,7 +43,7 @@ internal sealed class SetTexts(IReadOnlyList<Field> fields)
             var name = $"{set}_{version.ToLowerInvariant()}";
             foreach (var (field, place) in _fields[column])
             {
-                foreach (var level in field.PerLevel ? Enumerable.Range(1, levels) : [0])
+                foreach (var level in field.PerLevel ? Enumerable.Range(1, levels(name)) : [0])
                 {
                     if (!sets.TryGetValue(name, out var values))
                     {

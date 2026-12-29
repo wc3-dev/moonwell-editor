@@ -39,6 +39,16 @@ it("says that some have it on and others not, and then turns it on for all", asy
   expect(onset).toHaveBeenCalledExactlyOnceWith(true);
 });
 
+it("turns back while the page has yet to have it turned", async () => {
+  const onset = vi.fn((_: boolean) => new Promise<void>(() => {}));
+  render(SwitchValue, { label: "Looping", on: true, onset });
+  await fireEvent.click(word());
+  await fireEvent.click(word());
+  await fireEvent.mouseDown(row(), { detail: 1 });
+  await fireEvent.dblClick(row(), { detail: 2 });
+  expect(onset.mock.calls).toEqual([[false], [true], [false]]);
+});
+
 it("turns nothing in a list that cannot be changed", async () => {
   const onset = vi.fn();
   const target = document.body.appendChild(document.createElement("fieldset"));

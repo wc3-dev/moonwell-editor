@@ -117,7 +117,7 @@ export class FieldValues {
 }
 
 /** The other value of a field that is true or false. */
-export const turned = ({ value }: Pick<FieldView, "value">): string => (value === "1" ? "0" : "1");
+export const turned = (value: string): string => (value === "1" ? "0" : "1");
 
 /** A real number with three decimals, `0.150`; another text as it is. */
 export function realText(value: string): string {

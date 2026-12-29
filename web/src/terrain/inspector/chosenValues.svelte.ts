@@ -1,4 +1,5 @@
 import {
+  type DropSet,
   errorText,
   type HeldAbility,
   part,
@@ -180,6 +181,7 @@ export class ChosenValues {
       await messages.setProperties({ ...this.#args, values });
       await drawn.caughtUp();
       await offers.properties.caughtUp(this.#args);
+      this.#goOnFrom(values);
     } catch (error) {
       this.#refused = { names: Object.keys(values), why: errorText(error) };
       if (this.#waits === waits) this.#waits = before;
@@ -196,6 +198,21 @@ export class ChosenValues {
         false,
       );
     }
+  }
+
+  /**
+   * Has the ability without a type that waits beside those just sent wait on beside those that the map has now: the core gives one no
+   * higher level than it can have.
+   */
+  #goOnFrom({ abilities: sent }: Some): void {
+    const { values, from } = this.#waits;
+    const has = this.#shared?.shown.abilities;
+    if (!sent || !values.abilities || from.abilities !== sent || !has) return;
+    const idsOf = (abilities: readonly HeldAbility[]) => abilities.map(({ id }) => id);
+    if (!same(idsOf(sent), idsOf(has))) return;
+    let at = 0;
+    const abilities = values.abilities.map((each) => (each.id === "" ? each : (has[at++] ?? each)));
+    this.#waits = { values: { ...values, abilities }, from: { ...from, abilities: has } };
   }
 
   /** Puts an item in a slot of what a unit carries; none for "". */
@@ -233,6 +250,19 @@ export class ChosenValues {
     if (dropTable >= 0) return dropTable;
     return drops.length > 0 ? "own" : "none";
   });
+
+  /**
+   * Changes the sets of their own. While one of those has an item whose type is not picked yet, and the rest is what they had, that is
+   * nothing to send: all of them go on with what they drop.
+   */
+  setDrops(drops: DropSet[]): void {
+    const values = { dropTable: -1, drops };
+    const had = this.#had.drops ?? [];
+    const whole = pickedSets(drops, had);
+    if (!("drops" in this.#waiting) || !same(keptSets(whole), keptSets(had))) void this.set(values);
+    else if (same(whole, drops)) this.#letWait({}, {}, dropNames);
+    else this.wait(values);
+  }
 
   /** Has them drop something else. Sets of their own are those that the first has, or wait for the first item. */
   drop(what: Dropping): void {

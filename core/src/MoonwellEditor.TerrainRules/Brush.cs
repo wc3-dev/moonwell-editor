@@ -62,11 +62,12 @@ public enum GroundTool
 
     /// <summary>
     /// Makes the corners shallow water: a cliff level down, under water standing as World Editor's does below the
-    /// ground where the stroke began (38.4 deep there), or as high as the water it began in.
+    /// ground where the stroke began (38.4 deep there), or as high as the water it began in. Not on land that has no level below it
+    /// (<see cref="GroundTools.IsTooLow"/>).
     /// </summary>
     ShallowWater,
 
-    /// <summary>Makes the corners deep water: two cliff levels down, under the same water (166.4 deep there).</summary>
+    /// <summary>Makes the corners deep water: two cliff levels down, under the same water (166.4 deep there). Not on land below level 2.</summary>
     DeepWater,
 }
 

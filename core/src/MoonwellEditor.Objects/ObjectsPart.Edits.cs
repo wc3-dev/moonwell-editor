@@ -77,7 +77,7 @@ public sealed partial class ObjectsPart
                     RemoveMod(edit, kind, skin, found.Entry(skin)!, mod);
                 }
             }
-        });
+        }, about: new EditedObject(kind, id));
         return fields.Count;
     }
 

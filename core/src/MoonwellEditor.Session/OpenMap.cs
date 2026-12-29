@@ -32,7 +32,9 @@ public sealed class OpenMap
     /// Makes its parts, which read their files, in the order a save writes them; <see cref="Strings"/> is one of them.
     /// </param>
     /// <param name="nextVersion">Gives a number higher than any before; null for numbers of the map's own.</param>
-    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: a file cannot be read.</exception>
+    /// <exception cref="RefusedException">
+    /// <see cref="MapError.MapFile"/>: a file cannot be read. A damaged one of an archive keeps none of the others from being shown.
+    /// </exception>
     public OpenMap(IMapStore store, Func<OpenMap, IReadOnlyList<IMapPart>> parts, Func<int>? nextVersion = null)
     {
         var own = 0;
@@ -61,6 +63,10 @@ public sealed class OpenMap
     /// one, as the mark of a melee map is part of it (<see cref="MeleeMark"/>).
     /// </summary>
     public MapOptions? Options { get; private set; }
+
+    /// <summary>The extension with which an archive of the map keeps its data version (<see cref="MapOptions.ExtensionOf"/>).</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: the map cannot be read.</exception>
+    public string Extension => MapFiles.OnDisk(() => MapOptions.ExtensionOf(Store));
 
     /// <summary>The files outside the map that its parts edit.</summary>
     public OutsideFiles Outside { get; } = new();
@@ -101,12 +107,37 @@ public sealed class OpenMap
     public byte[]? Read(string name) => _files.Read(name);
 
     /// <summary>
+    /// The same for a part that does without a damaged file of an archive, and leaves that as it is; false for such a one, which is
+    /// not held.
+    /// </summary>
+    /// <param name="name">The file's name.</param>
+    /// <param name="bytes">What <see cref="Read"/> gives; null for a damaged one too.</param>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read, but not as it is damaged.</exception>
+    public bool TryRead(string name, out byte[]? bytes)
+    {
+        try
+        {
+            bytes = Read(name);
+            return true;
+        }
+        catch (RefusedException refused) when (MapFiles.IsDamage(refused))
+        {
+            bytes = null;
+            return false;
+        }
+    }
+
+    /// <summary>Whether the map has a file that cannot be read, as it is damaged in the archive.</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: the map cannot be read.</exception>
+    public bool IsDamaged(string name) => _files.Now(name).Damaged;
+
+    /// <summary>
     /// A map file as the map is now, with the edits of the part it belongs to (<see cref="IMapPart.Now"/>); null when the map
     /// has none.
     /// </summary>
     /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: it cannot be read.</exception>
     public byte[]? Now(string name) =>
-        Parts.Select(part => part.Now(name)).FirstOrDefault(bytes => bytes != null) ?? _files.Now(name).Bytes;
+        Parts.Select(part => part.Now(name)).FirstOrDefault(bytes => bytes != null) ?? _files.ReadNow(name);
 
     /// <summary>
     /// Makes an edit of <paramref name="part"/>, which adds its steps as it goes; one with no steps changed nothing and is
@@ -226,21 +257,31 @@ public sealed class OpenMap
 
         // Also a save that fails can have written some of what a part counts by.
         _counted.Clear();
-        var save = ToSave();
-
-        // Before the map's own: when one fails, the map is as it was, and the next save finds those that were written saved.
         var writes = Outside.Writes;
+        SaveFiles save;
         IReadOnlyList<string> outside;
         SaveReport report;
         try
         {
+            save = ToSave();
+
+            // Before the map's own: when one fails, the map is as it was, and the next save finds those that were written saved.
             outside = Outside.Write(save.Outside);
             report = _files.Write(save.Changes);
         }
-        catch when (_files.PartlySaved || Outside.Writes > writes)
+        catch
         {
-            _wroteOutside |= Outside.Writes > writes;
-            Tell([]);
+            foreach (var part in Parts)
+            {
+                part.NotSaved();
+            }
+
+            if (_files.PartlySaved || Outside.Writes > writes)
+            {
+                _wroteOutside |= Outside.Writes > writes;
+                Tell([]);
+            }
+
             throw;
         }
 

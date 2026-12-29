@@ -60,11 +60,14 @@ export class SoundEditor {
     () => this.#view && [...this.#view.sounds].sort((a, b) => compare(a.name, b.name)),
   );
 
-  /** Those of them that the filter finds: the sounds first, and then the music. */
+  /** Those of them that the filter finds, with the one renamed under it: the sounds first, and then the music. */
   readonly found: SoundView[] = $derived.by(() => {
-    const words = this.here.filter.toLowerCase().split(/\s+/);
-    const all = (this.all ?? []).filter(({ name, path }) =>
-      words.every((word) => `${name}\n${path}`.toLowerCase().includes(word)),
+    const { filter, numbers, renamed } = this.here;
+    const words = filter.toLowerCase().split(/\s+/);
+    const kept = renamed?.filter === filter && numbers.includes(renamed.number) && renamed.number;
+    const all = (this.all ?? []).filter(
+      ({ number, name, path }) =>
+        number === kept || words.every((word) => `${name}\n${path}`.toLowerCase().includes(word)),
     );
     return [...all.filter(({ music }) => !music), ...all.filter(({ music }) => music)];
   });
@@ -298,12 +301,14 @@ export class SoundEditor {
     this.asksFilter = true;
   };
 
-  /** The chosen sound when exactly one is selected, even if filtered out. */
+  /** The one sound that is chosen, also when the filter hides it; undefined for none or several. */
   get singleChosen(): SoundView | undefined {
-    const [number, ...more] = this.here.numbers;
-    return more.length === 0 && number !== undefined
-      ? this.all?.find((sound) => sound.number === number)
-      : undefined;
+    const { all, here, sounds } = this;
+    const chosen =
+      sounds.length > 0
+        ? sounds
+        : (all ?? []).filter(({ number }) => here.numbers.includes(number));
+    return chosen.length === 1 ? chosen[0] : undefined;
   }
 
   /** Has the user type another name for the sound chosen, in the contents. */
@@ -322,8 +327,12 @@ export class SoundEditor {
   };
 
   /** Gives a sound another name, which the triggers follow. False when it was refused. */
-  readonly rename = (number: number, name: string): Promise<boolean> =>
-    this.#edit(messages.rename({ number, name: name.trim() }));
+  readonly rename = (number: number, name: string): Promise<boolean> => {
+    const { here } = this;
+    if (this.found.some((sound) => sound.number === number))
+      here.renamed = { number, filter: here.filter };
+    return this.#edit(messages.rename({ number, name: name.trim() }));
+  };
 
   /** Deletes the sounds chosen, and asks first when triggers use them, unless the settings have it ask nothing. */
   readonly askDelete = async (): Promise<void> => {

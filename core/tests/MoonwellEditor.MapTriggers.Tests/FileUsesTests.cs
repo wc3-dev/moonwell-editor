@@ -82,8 +82,34 @@ public sealed class FileUsesTests
         Assert.NotEqual(before, map.Triggers.FileUsesVersion);
     }
 
-    private static EditedMap WithStrings() =>
-        EditedMap.Small(functions: name => name == @"UI\TriggerData.txt" ? "[TriggerTypes]\nstring=0,1,1,String\n"u8.ToArray() : null);
+    // The script cannot have the triggers while one has no value, and goes on naming what it named.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void What_the_triggers_that_the_script_kept_name_is_told_until_it_has_others(bool opensAgain)
+    {
+        using var map = WithStrings();
+        var variable = AddVariable(map, Fire);
+        Assert.Equal("", map.Save());
+        map.Triggers.Edit(edits => edits.AddFunction(edits.Add(TriggerItemKind.Trigger, 0), new FunctionPlace(), FunctionKind.Action, "Say"));
+        Assert.NotEqual("", map.Save());
+        if (opensAgain)
+        {
+            map.Reopen();
+        }
+
+        map.Triggers.Edit(edits => edits.Delete(variable));
+
+        Assert.Equal((FileUser.File, "war3map.lua"), Told());
+        map.Save();
+        Assert.Equal((FileUser.File, "war3map.lua"), Told());
+
+        (FileUser User, string Name) Told() =>
+            Assert.Single(map.Triggers.FileUses().Where(use => use.File == Fire).Select(use => (use.User, use.Name)));
+    }
+
+    private static EditedMap WithStrings() => EditedMap.Small(functions: name =>
+        name == @"UI\TriggerData.txt" ? "[TriggerTypes]\nstring=0,1,1,String\n[TriggerActions]\nSay=0,string\n"u8.ToArray() : null);
 
     private static int AddVariable(EditedMap map, string initial) =>
         map.Triggers.Edit(edits => edits.AddVariable(new VariableInput("Song", "string", false, 1, initial), 0));

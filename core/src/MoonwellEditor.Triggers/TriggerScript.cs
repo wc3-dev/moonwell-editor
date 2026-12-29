@@ -5,6 +5,7 @@ using MoonwellEditor.MapScript;
 using War3Net.Build.Info;
 using War3Net.Build.Script;
 using War3Net.CodeAnalysis.Jass;
+using War3Net.CodeAnalysis.Jass.Syntax;
 
 namespace MoonwellEditor.Triggers;
 
@@ -108,6 +109,8 @@ internal sealed partial class TriggerScript
             Needed = used.Where(name => MapNames.TypeOf(name) is "rect" or "camerasetup" or "sound").ToHashSet(StringComparer.Ordinal),
             Watched = [.. watched[true].Select(script.Declaration)],
             InTexts = InTexts(on),
+            Calls = script._lua || !script._types.IsWhole ? new HashSet<string>()
+                : ScriptCode.CallsIn(ownLines.Concat(actions)).Where(name => script._types.Function(name) == null).ToHashSet(StringComparer.Ordinal),
             Notes = script._lua ? OwnNames.Notes(state, script._watched) : [],
         };
 
@@ -194,18 +197,42 @@ internal sealed partial class TriggerScript
     // The first line, by its number from 1, where some JASS stops being any; null when all of it is.
     private static (int Number, string Text)? Unread(IReadOnlyList<string> lines)
     {
+        int line;
         try
         {
-            JassSyntaxFactory.ParseCompilationUnit(string.Join('\n', lines));
-            return null;
+            var unit = JassSyntaxFactory.ParseCompilationUnit(ScriptCode.ForWar3Net(string.Join('\n', lines)));
+            if (unit.Declarations.OfType<JassFunctionDeclarationSyntax>().Select(Misplaced).FirstOrDefault(found => found != null) is not { } wrong)
+            {
+                return null;
+            }
+
+            var first = wrong.GetFirstToken();
+            line = 1 + unit.GetDescendantTokens().TakeWhile(token => token != first).Sum(token => token.ToFullString().Count(each => each == '\n'))
+                + first.LeadingTrivia.ToString().Count(each => each == '\n');
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
-            var line = AtLine().Match(exception.Message) is { Success: true } match
-                ? Math.Clamp(int.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture), 1, lines.Count)
+            line = AtLine().Match(exception.Message) is { Success: true } match
+                ? int.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture)
                 : 1;
-            return (line, lines[line - 1].Trim());
         }
+
+        line = Math.Clamp(line, 1, lines.Count);
+        return (line, lines[line - 1].Trim());
+    }
+
+    // The first statement of a function that the game does not take where it stands, though War3Net's parser does: a local behind
+    // anything else, and a value from a function that returns nothing.
+    private static JassSyntaxNode? Misplaced(JassFunctionDeclarationSyntax function)
+    {
+        var locals = function.Statements.TakeWhile(statement => statement is JassLocalVariableDeclarationStatementSyntax).ToHashSet<JassSyntaxNode>();
+        var returnsNothing = function.FunctionDeclarator.ReturnClause.ReturnType.ToString() == "nothing";
+        return Inside(function).FirstOrDefault(node => node is JassLocalVariableDeclarationStatementSyntax
+            ? !locals.Contains(node)
+            : returnsNothing && node is JassReturnStatementSyntax { Value: not null });
+
+        // War3Net's own list of these leaves the statements out.
+        static IEnumerable<JassSyntaxNode> Inside(JassSyntaxNode node) => node.GetChildNodes().SelectMany(child => Inside(child).Prepend(child));
     }
 
     private static InvalidDataException NotWritten(string name, string reason, Exception? why = null) =>

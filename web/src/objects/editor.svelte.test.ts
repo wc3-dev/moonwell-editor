@@ -77,6 +77,8 @@ class Objects {
         return answered([]);
       case "gameData.choices":
         return answered({});
+      case "settings.write":
+        return answered();
     }
     if (this.refuses) {
       const answer = this.refuses;
@@ -233,10 +235,11 @@ describe("the object editor", () => {
   it("has the new value once an edit is done, or says why it was refused", async () => {
     editor.open("unit", "hfoo");
     await shows("Footman hfoo");
-    expect(await editor.set(life("500"))).toBeNull();
+    const footman = { kind: "unit", id: "hfoo" } as const;
+    expect(await editor.setOf(footman, life("500"))).toBeNull();
     expect(editor.object?.fields[1]?.value).toBe("500");
     core.refuses = refused("notNumber", "No number.");
-    expect(await editor.set(life("lots"))).toBe("No number.");
+    expect(await editor.setOf(footman, life("lots"))).toBe("No number.");
   });
 });
 
@@ -347,6 +350,21 @@ describe("an object as a place to go back to", () => {
     await vi.waitFor(() => expect(place?.name()).toBe("Footman"));
   });
 
+  it("is there for as long as the map has it, also once an undo brings it back", async () => {
+    editor.open("unit", "h001");
+    const [place] = visited;
+    // The list is yet to come.
+    expect(place?.there?.()).toBe(true);
+    await vi.waitFor(() => expect(editor.lists.find("unit", "h001")).toBeDefined());
+    expect(place?.there?.()).toBe(true);
+    const captain = core.all.get("unit:h001") as ObjectView;
+    await editor.actions.delete({ kind: "unit", id: "h001", name: "Captain" });
+    await vi.waitFor(() => expect(place?.there?.()).toBe(false));
+    core.all.set("unit:h001", captain);
+    core.changed();
+    await vi.waitFor(() => expect(place?.there?.()).toBe(true));
+  });
+
   it("shows again scrolled as it was left, whatever its kind, without being visited anew", async () => {
     editor.panel.list = list;
     editor.open("unit", "hfoo");
@@ -379,6 +397,41 @@ describe("an object as a place to go back to", () => {
     editor.open("unit", "hkni");
     await back;
     expect(list.scrollTop).toBe(40);
+  });
+});
+
+describe("another object with the id of one that is gone", () => {
+  const knight = { kind: "unit", id: "hkni", name: "Knight" } as const;
+  const make = (id: string) =>
+    editor.actions.make({ from: knight, copies: false, id, problem: "" }, id);
+  /** The lists show, as they do beside the object. */
+  beforeEach(async () => {
+    render(ObjectsContents, { editor });
+    editor.open("unit", "h001");
+    await shows("Captain h001");
+    await vi.waitFor(() => expect(editor.lists.find("unit", "h001")).toBeDefined());
+  });
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  it("is shown once it is made", async () => {
+    await editor.actions.delete({ kind: "unit", id: "h001", name: "Captain" });
+    await shows("Footman hfoo");
+    await make("h001");
+    await settled();
+    expect([editor.id, editor.object?.baseId]).toEqual(["h001", "hkni"]);
+  });
+
+  it("is shown also when an undo took the first one", async () => {
+    await editor.actions.copyNow();
+    await shows("Captain h002");
+    core.all.delete("unit:h002");
+    core.changed();
+    await shows("Footman hfoo");
+    editor.open("unit", "h001");
+    await shows("Captain h001");
+    await editor.actions.copyNow();
+    await settled();
+    expect(editor.object?.id).toBe("h002");
   });
 });
 
@@ -647,7 +700,7 @@ describe("an object's menu", () => {
     ];
     expect(await off("h001")).toEqual([false, false]);
     expect(await off("hkni")).toEqual([true, true]);
-    await editor.set(life("9"));
+    await editor.setOf({ kind: "unit", id: "hkni" }, life("9"));
     await vi.waitFor(() => expect(editor.lists.find("unit", "hkni")?.changed).toBe(true));
     expect(await off("hkni")).toEqual([false, true]);
   });
@@ -655,7 +708,7 @@ describe("an object's menu", () => {
   it("has the core put back all that the map changes, and says how many fields that were", async () => {
     editor.open("unit", "h001");
     await shows("Captain h001");
-    await editor.set(life("9"));
+    await editor.setOf({ kind: "unit", id: "h001" }, life("9"));
     await (await item("h001", "Reset to defaults"))?.run();
     expect(asked("objects.reset")).toEqual([{ kind: "unit", id: "h001" }]);
     await (await item("h001", "Reset to defaults"))?.run();

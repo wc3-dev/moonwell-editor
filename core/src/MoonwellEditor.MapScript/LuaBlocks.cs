@@ -16,14 +16,19 @@ internal static partial class LuaBlocks
 
         // What ends the comment or string in brackets that a line is in; null for none.
         string? close = null;
+
+        // The quote of a string that a \ at the end of a line takes on into the next one, where it counts as begun anew.
+        var quote = "";
         for (var i = function; i < lines.Count; i++)
         {
+            var line = quote + lines[i];
+            quote = "";
             var at = 0;
-            while (at < lines[i].Length)
+            while (at < line.Length)
             {
                 if (close != null)
                 {
-                    var end = lines[i].IndexOf(close, at, StringComparison.Ordinal);
+                    var end = line.IndexOf(close, at, StringComparison.Ordinal);
                     if (end < 0)
                     {
                         break;
@@ -33,13 +38,14 @@ internal static partial class LuaBlocks
                     close = null;
                 }
 
-                if (Token().Match(lines[i], at) is not { Success: true } token)
+                if (Token().Match(line, at) is not { Success: true } token)
                 {
                     break;
                 }
 
                 at = token.Index + token.Length;
                 close = token.Groups["level"] is { Success: true } level ? $"]{level.Value}]" : null;
+                quote = token.Groups["on"].Success ? token.Value[..1] : "";
                 switch (token.Value)
                 {
                     case "function" or "do" or "repeat":
@@ -69,6 +75,6 @@ internal static partial class LuaBlocks
     }
 
     // A word, or what hides some: a string, a comment, and the start of either in brackets.
-    [GeneratedRegex("""(?:--)?\[(?<level>=*)\[|--.*|"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?|\w+""")]
+    [GeneratedRegex("""(?:--)?\[(?<level>=*)\[|--.*|"(?:\\.|[^"\\])*(?:"|(?<on>\\$))?|'(?:\\.|[^'\\])*(?:'|(?<on>\\$))?|\w+""")]
     private static partial Regex Token();
 }

@@ -14,6 +14,7 @@ namespace MoonwellEditor.Files;
 /// </param>
 /// <param name="Several">The hashes of the names that more than one file has, each under another locale.</param>
 /// <param name="Hashed">The name hashes of the archive's entries: a file with none is not looked for.</param>
+/// <param name="Hollow">What a message calls the files that the archive only lists (<see cref="OpenArchive.Hollow"/>).</param>
 internal sealed record ArchiveContents(
     string Stamp,
     byte[] PreArchive,
@@ -22,13 +23,17 @@ internal sealed record ArchiveContents(
     Dictionary<string, byte[]?> Files,
     Dictionary<ulong, string> Localized,
     HashSet<ulong> Several,
-    HashSet<ulong> Hashed)
+    HashSet<ulong> Hashed,
+    IReadOnlyList<string> Hollow)
 {
     /// <summary>Why a file may not be written; null when it may.</summary>
     public string? ProblemOf(string name) =>
         Localized.Count > 0 && MissingFiles.HashOf(name) is { } hash && Localized.TryGetValue(hash, out var locales)
             ? Texts.Get("archive.locale", ("name", name), ("locales", locales))
             : null;
+
+    /// <summary>Whether the archive has a file by a name.</summary>
+    public bool Has(string name) => MissingFiles.HashOf(name) is { } hash && Hashed.Contains(hash);
 
     /// <summary>Whether the archive has more than one file by a name.</summary>
     public bool HasSeveral(string name) => Several.Count > 0 && MissingFiles.HashOf(name) is { } hash && Several.Contains(hash);
@@ -65,7 +70,8 @@ internal sealed record ArchiveContents(
             var (sizes, unnamed) = SizesIn(archive.Mpq, hashes);
             var several = hashes.GroupBy(hash => hash.Name).Where(name => name.Count() > 1).Select(name => name.Key).ToHashSet();
             return new ArchiveContents(
-                stamp, archive.ReadPreArchive(), sizes, unnamed, files, LocalizedIn(hashes), several, [.. hashes.Select(hash => hash.Name)]);
+                stamp, archive.ReadPreArchive(), sizes, unnamed, files, LocalizedIn(hashes), several, [.. hashes.Select(hash => hash.Name)],
+                [.. archive.Hollow().Except(unread).Select(archive.LabelOf)]);
         }
         catch (Exception e) when (e is not MapArchiveException)
         {
@@ -74,16 +80,25 @@ internal sealed record ArchiveContents(
     }
 
     /// <summary>One file of an archive, without all else: a map can have thousands of imports, each read by itself.</summary>
-    /// <exception cref="MapArchiveException">It cannot be read.</exception>
+    /// <exception cref="MapArchiveException">
+    /// The archive cannot be read, or the file alone (<see cref="MapArchiveException.OfFile"/>).
+    /// </exception>
     public static byte[]? LoadFile(string path, string name)
     {
         using var stream = OpenArchive.OpenRead(path, FileShare.ReadWrite | FileShare.Delete);
         try
         {
             using var archive = MpqArchive.Open(stream);
-            return OpenArchive.ReadFile(archive, name);
+            try
+            {
+                return OpenArchive.ReadFile(archive, stream, name);
+            }
+            catch (InvalidDataException e)
+            {
+                throw MapArchiveException.Damaged(path, name, (e.InnerException ?? e).Message, e);
+            }
         }
-        catch (Exception e)
+        catch (Exception e) when (e is not MapArchiveException)
         {
             throw new MapArchiveException(path, e.Message, e);
         }

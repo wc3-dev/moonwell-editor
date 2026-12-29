@@ -22,10 +22,19 @@ export type Script = {
   send: (text: string) => void;
 };
 
+/** A script that is to show, though its text is yet to come. */
+export type ToCome = {
+  /** The number of the open map. */
+  map: number;
+  /** Null while nobody knows which one it is, as before the map's scripts are there. */
+  id: number | string | null;
+};
+
 /** A document that is there or on its way, and the language that it is in. */
 type Opening = { language: MapLanguage; document: Promise<Document> };
 
 type Document = {
+  key: string;
   of: ScriptOf;
   reference: Awaited<ReturnType<typeof createModelReference>>;
   model: monaco.editor.ITextModel;
@@ -157,6 +166,20 @@ export class CodeEditor {
     this.#focus();
   }
 
+  /**
+   * Shows no script, while the one to show is not there. That one stays when it shows already, as while its map is read again, and
+   * goes when null says that it does not come.
+   */
+  showNone(of: ScriptOf, awaited: ToCome | null): void {
+    const shown = this.#shown;
+    const isOfMap = shown?.of === of && awaited?.map === this.#map;
+    if (isOfMap && (awaited.id === null || shown.key === keyOf(of, awaited.id))) return;
+    this.#wanted = "";
+    if (!shown) return;
+    this.#leave();
+    this.#editor.setModel(null);
+  }
+
   #leave(): void {
     if (!this.#shown) return;
     this.#sendTyped();
@@ -177,7 +200,7 @@ export class CodeEditor {
     model.onDidChangeContent(() => {
       if (!this.#filling) typed.changed();
     });
-    return { of, reference, model, typed, view: null };
+    return { key, of, reference, model, typed, view: null };
   }
 
   /** Puts the map's text in, after an edit elsewhere or an undo. It is a step of its own for the document's undo. */

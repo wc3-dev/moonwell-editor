@@ -96,6 +96,46 @@ public sealed class CardLayoutTests
         Assert.Equal(["gg_trg_One", "gg_trg_Two"], kept.Names);
     }
 
+    [Fact]
+    public void The_users_functions_are_in_it_when_there_are_some()
+    {
+        var kept = new KeptTriggers(new HashSet<string> { "gg_trg_One" }, "c0de", "5c1p7") { Functions = new HashSet<string> { "Two", "One" } };
+
+        var file = CardLayout.Write(ImmutableDictionary<int, CardPlace>.Empty, kept);
+
+        Assert.EndsWith(
+            """
+                "triggers": [
+                  "gg_trg_One"
+                ],
+                "functions": [
+                  "One",
+                  "Two"
+                ]
+              }
+            }
+            """.ReplaceLineEndings("\n"),
+            Encoding.UTF8.GetString(file).ReplaceLineEndings("\n"));
+        Assert.Equal(["One", "Two"], CardLayout.Kept(file)!.Functions);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(""","functions":7""")]
+    [InlineData(""","functions":null""")]
+    [InlineData(""","functions":{"One":1}""")]
+    [InlineData(""","functions":["One",2]""")]
+    public void Without_a_list_of_functions_the_rest_counts(string functions)
+    {
+        var file = $$$"""{"kept":{"script":"5c1p7","code":"c0de","triggers":["gg_trg_One"]{{{functions}}}}}""";
+
+        var kept = CardLayout.Kept(Encoding.UTF8.GetBytes(file))!;
+
+        Assert.Equal(("5c1p7", "c0de"), (kept.Script, kept.Code));
+        Assert.Equal(["gg_trg_One"], kept.Names);
+        Assert.Empty(kept.Functions);
+    }
+
     [Theory]
     [InlineData("not json")]
     [InlineData("{}")]

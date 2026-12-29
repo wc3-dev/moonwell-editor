@@ -50,15 +50,21 @@ public sealed class DayLightsTests
     }
 
     [Fact]
-    public void A_map_has_the_lights_its_info_names_else_its_tilesets()
+    public void A_map_has_the_lights_its_info_names_else_of_the_infos_tileset_and_without_one_of_its_ground()
     {
         var terrain = Grids.Flat(2, 2);
         var info = new MapInfo(MapInfoFormatVersion.v31);
 
         Assert.Equal("L", DayLights.TilesetOf(terrain, null));
         Assert.Equal("L", DayLights.TilesetOf(terrain, info));
+
+        // The script goes by the info, also when the ground has another one.
+        info.Tileset = Tileset.Ashenvale;
+        Assert.Equal("A", DayLights.TilesetOf(terrain, info));
         info.LightEnvironment = Tileset.DalaranRuins;
         Assert.Equal("J", DayLights.TilesetOf(terrain, info));
+
+        Assert.Equal("L", DayLights.TilesetOf(null, null));
     }
 
     [InstallFact]

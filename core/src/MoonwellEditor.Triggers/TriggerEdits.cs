@@ -60,7 +60,7 @@ public sealed partial class TriggerEdits
             TriggerItemKind.Comment => (NewTrigger(TriggerItemType.Comment), Texts.Get("trigger.new.comment")),
             _ => throw Found.Missing(),
         };
-        item.Name = FreeName(name);
+        item.Name = FreeName(name + " ");
         return Add(item, parent);
     }
 
@@ -350,12 +350,14 @@ public sealed partial class TriggerEdits
         return State.Live.FirstOrDefault(item => item.Type == TriggerItemType.Category)?.Id ?? Add(TriggerItemKind.Category, id);
     }
 
-    private string FreeName(string name)
+    // A name with the first number that no item has, nor anything else that it may not be the same as.
+    private string FreeName(string name, Func<string, bool>? isTaken = null)
     {
+        var taken = State.Live.Select(item => TriggerNames.Identifier(item.Name)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         for (var number = 1; ; number++)
         {
-            var free = $"{name} {number:D3}";
-            if (!State.Live.Any(item => SameInScript(item.Name, free)))
+            var free = $"{name}{number:D3}";
+            if (!taken.Contains(TriggerNames.Identifier(free)) && isTaken?.Invoke(free) != true)
             {
                 return free;
             }
@@ -397,17 +399,39 @@ public sealed partial class TriggerEdits
 
     /// <summary>
     /// Has the values that are a file's path follow it to another one: parameters, also in what is switched off, and what variables
-    /// start with. The user's own code stays as it is.
+    /// start with, and in what was copied when it is pasted. The user's own code stays as it is.
     /// </summary>
     /// <param name="renamed">Gives what a path has to be now; null when it can stay.</param>
     public void FollowFiles(Func<string, string?> renamed)
     {
+        var moved = new Dictionary<string, string>(StringComparer.Ordinal);
         Change(
-            parameter => parameter.Type == TriggerFunctionParameterType.String && renamed(parameter.Value) != null,
-            parameter => parameter.Value = renamed(parameter.Value)!);
-        foreach (var variable in _variables.Where(variable => variable.IsInitialized && renamed(variable.InitialValue) != null).ToList())
+            parameter => parameter.Type == TriggerFunctionParameterType.String && Now(parameter.Value) != null,
+            parameter => parameter.Value = moved[parameter.Value]);
+        foreach (var variable in _variables.Where(variable => variable.IsInitialized && Now(variable.InitialValue) != null).ToList())
         {
-            OwnVariable(variable.Id).InitialValue = renamed(variable.InitialValue)!;
+            OwnVariable(variable.Id).InitialValue = moved[variable.InitialValue];
+        }
+
+        foreach (var parameter in _copied?.Function.AllParameters().Where(each => each.Type == TriggerFunctionParameterType.String) ?? [])
+        {
+            Now(State.ValueHere(parameter.Value, _copied!.From));
+        }
+
+        if (moved.Count > 0)
+        {
+            State = State with { Moved = State.Moved.Add(moved) };
+        }
+
+        // What a value has to be now, which is kept.
+        string? Now(string value)
+        {
+            if (!moved.TryGetValue(value, out var now) && renamed(value) is { } other)
+            {
+                moved[value] = now = other;
+            }
+
+            return now;
         }
     }
 

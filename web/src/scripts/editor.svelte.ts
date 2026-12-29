@@ -7,7 +7,7 @@ import {
   type TriggerView,
 } from "../bridge/index.ts";
 import { type Place, type Shell, sayWhy, t } from "../controls/index.ts";
-import type { Script } from "./monaco/codeEditor.ts";
+import type { Script, ToCome } from "./monaco/codeEditor.ts";
 import { type Opened, stillThere, withClosed, withOpened, withRoot } from "./opened.ts";
 import { SentTexts } from "./sentTexts.svelte.ts";
 import type { SharedCode } from "./sharedCode.ts";
@@ -183,6 +183,9 @@ export class ScriptEditor {
     return this.#sent.newest(id, text, isAfter);
   }
 
+  /** A script of the open map, also before its text is there. */
+  readonly awaited = (id: number | null = null): ToCome => ({ map: this.#map, id });
+
   /**
    * A script for Monaco, here or on the trigger page: both show one document.
    * @param text What it has, as the user left it; null until that is there.
@@ -191,17 +194,18 @@ export class ScriptEditor {
     const { tree } = this;
     if (!tree || text === null) return null;
     const map = this.#map;
+    // It is so still while the map is read again, when nobody knows its items.
+    const isRoot = this.#root?.id === id;
     const send = (typed: string) => {
       // What Monaco has is of the map that it was opened in.
-      if (map === this.#shell.map?.id) void this.send(id, typed);
+      if (map === this.#shell.map?.id) void this.send(id, typed, isRoot);
     };
     const { language, problem } = tree;
     return { of: "triggers", id, map, text, language, readOnly: problem !== null, send };
   }
 
   /** Sends the text of a script that the user typed. What the core refuses shows until the triggers are others, and why is said. */
-  async send(id: number, code: string): Promise<void> {
-    const isRoot = this.items.get(id)?.kind === "root";
+  async send(id: number, code: string, isRoot = this.#root?.id === id): Promise<void> {
     const sending = isRoot ? messages.setHeader({ code }) : messages.setCode({ id, code });
     this.#sent.keep(id, code);
     try {

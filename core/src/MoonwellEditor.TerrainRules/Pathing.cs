@@ -96,8 +96,8 @@ public sealed class Pathing(
                     var index = (y * _across) + x;
                     var cell = Cell(x, y, marks.GetValueOrDefault(index));
 
-                    // In the boundary a cell keeps its blight too.
-                    var blight = cell == Boundary ? cells[index] & Blight : Nearest(x, y).IsBlighted ? Blight : 0;
+                    // In the boundary a cell keeps its blight too. One that nothing goes on for another reason has the same value.
+                    var blight = IsBoundary(column, row) ? cells[index] & Blight : Nearest(x, y).IsBlighted ? Blight : 0;
                     cells[index] = (byte)(cell | blight | (cells[index] & Unused));
                 }
             }
@@ -121,7 +121,7 @@ public sealed class Pathing(
     private byte Cell(int x, int y, int mark)
     {
         var (column, row) = (x / CellsAcross, y / CellsAcross);
-        if (Outside(column, row) || Corner(column, row).IsBoundary)
+        if (IsBoundary(column, row))
         {
             return Boundary;
         }
@@ -163,6 +163,8 @@ public sealed class Pathing(
     private float DepthAt(int column, int row) => Corner(column, row) is { IsWater: true } corner
         ? MathF.Max((corner.WaterHeight * 128f) + water.Height - grid.Ground(column, row), 0)
         : 0;
+
+    private bool IsBoundary(int column, int row) => Outside(column, row) || Corner(column, row).IsBoundary;
 
     private bool Outside(int column, int row) => margins != null
         && (column < margins.Left || column >= terrain.Width - margins.Right

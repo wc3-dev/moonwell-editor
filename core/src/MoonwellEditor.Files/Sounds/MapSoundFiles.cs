@@ -1,7 +1,7 @@
 namespace MoonwellEditor.Files.Sounds;
 
 /// <summary>The sound files that a map has itself, by the paths that its sounds have.</summary>
-/// <param name="read">Gives a file of the map, by its path with backslashes; null for none.</param>
+/// <param name="read">Gives a file of the map, by its path with backslashes; null for none. One that cannot be read counts as none.</param>
 /// <param name="all">Gives the paths of the map's files with an extension (<c>.wav</c>).</param>
 public sealed class MapSoundFiles(Func<string, byte[]?> read, Func<string, IReadOnlyList<string>> all)
 {
@@ -25,7 +25,8 @@ public sealed class MapSoundFiles(Func<string, byte[]?> read, Func<string, IRead
         var forDe = names.Select(name => new ImportPath(ImportMode.De, Teen: false, Locale: "", name).ToString());
         foreach (var each in forDe.Concat(names).Concat(names.SelectMany(name => _forSome.Value[name])))
         {
-            if (read(each) is { } bytes)
+            // An archive may not give a file it lists (a protected map's bogus entry).
+            if (MissingFiles.OrNull(() => read(each)) is { } bytes)
             {
                 return (each, bytes);
             }

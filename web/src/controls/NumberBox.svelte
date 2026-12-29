@@ -10,6 +10,7 @@ import { calculate, pointed } from "./arithmetic.ts";
 import { Draft } from "./draft.svelte.ts";
 import { icons } from "./icons.ts";
 import { t } from "./text.ts";
+import { Underway } from "./underway.svelte.ts";
 
 type Props = {
   /** Its name for screen readers. */
@@ -50,13 +51,16 @@ let {
 
 const draft = new Draft({ value: () => shown, send, dropped: () => dropped() });
 
+const underway = new Underway<number>();
+
 async function send(typed: string): Promise<boolean> {
-  const result = calculate(typed, now);
+  const result = calculate(typed, underway.last(now));
   const value =
     result === null ? pointed(typed) : String(whole ? Math.round(result) : exact(result));
   // A real number typed as it shows, 0.150, is the one there already.
-  const same = shown !== "" && value.trim() !== "" && Number(value) === now;
-  if (!same) return set(value);
+  const number = value.trim() === "" ? Number.NaN : Number(value);
+  const same = shown !== "" && number === now && !underway.any;
+  if (!same) return underway.send(number, () => set(value));
   dropped();
   return true;
 }

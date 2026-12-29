@@ -114,6 +114,7 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
     {
         var added = new List<string>();
         var left = new List<LeftImport>();
+        var come = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             Edit((part, edit) =>
@@ -122,7 +123,11 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
                 {
                     try
                     {
-                        added.Add(part.Put(edit, file.Path, BytesOf(part, file), args.Replace));
+                        // One may take the place of a file of the map, but not of one that comes with it.
+                        var replace = args.Replace && !come.Contains(ImportPath.Normal(file.Path));
+                        var path = part.Put(edit, file.Path, BytesOf(part, file), replace);
+                        added.Add(path);
+                        come.Add(path);
                     }
                     catch (RefusedException refused) when (refused.Code is ImportsError.BadPath or ImportsError.PathTaken or ImportsError.Disk)
                     {
@@ -207,16 +212,28 @@ public sealed class ImportsSubject(MapSubject map, IGameFiles game, IDialogs? di
         var left = new List<LeftImport>();
         foreach (var file in files)
         {
-            var problem = part.Read(file) is { } bytes
-                ? DiskFiles.Write(folder, file.Path, bytes)
-                : Texts.Get("imports.noFile", ("path", file.Path));
-            if (problem != null)
+            if (ProblemWith(file) is { } problem)
             {
                 left.Add(new LeftImport(file.Path, false, problem));
             }
         }
 
         return new ExportedImports(folder, left);
+
+        // One that cannot be read keeps no other from being exported.
+        string? ProblemWith(Import file)
+        {
+            try
+            {
+                return part.Read(file) is { } bytes
+                    ? DiskFiles.Write(folder, file.Path, bytes)
+                    : Texts.Get("imports.noFile", ("path", file.Path));
+            }
+            catch (RefusedException refused) when (refused.Code is ImportsError.Disk)
+            {
+                return refused.Message;
+            }
+        }
     }
 
     private void Edit(Action<ImportsPart, Edit> make)
