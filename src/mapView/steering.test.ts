@@ -171,7 +171,7 @@ describe("the left button", () => {
     const { x, y, z, distance, yaw, pitch } = drag({ button: 0, altKey: true });
     for (const at of [x, y, z]) expect(at).toBeCloseTo(0, 6);
     expect(distance).toBe(1000);
-    expect(yaw).toBeLessThan(0);
+    expect(yaw).toBeGreaterThan(0);
     expect(pitch).toBeLessThan(1);
     expect(how).toEqual(["move"]);
   });

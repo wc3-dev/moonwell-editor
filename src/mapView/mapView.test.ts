@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
+import { vec4 } from "gl-matrix";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PlacedThing, Scene, TerrainChanges } from "../bridge/index.ts";
+import { type PlacedThing, type Scene, type TerrainChanges, toText } from "../bridge/index.ts";
+import { viewProjection } from "./camera.ts";
 import { startPrograms } from "./gl/program.ts";
 import type { Asks } from "./gl/renderer.ts";
 import { allLayers } from "./layers.ts";
@@ -241,6 +243,20 @@ describe("the camera", () => {
     expect([view.aloft, view.over]).toEqual([false, 0]);
   });
 
+  it("says how high over the ground it looks once an edit has raised that under it", () => {
+    // Its own copy, which the edit writes to.
+    view.show("A", flat(), ground.slice(), []);
+    const before = view.eye;
+    const raised = toText(new Uint8Array(terrainBytes(5, 5, () => 300)));
+    view.change({ ...changed([]), ground: raised });
+    // The picture does not jump.
+    expect([view.eye, view.aloft, view.over]).toEqual([before, false, -300]);
+    view.look(view.camera, view.over);
+    expect(view.eye).toEqual(before);
+    view.move(view.camera);
+    expect(view.over).toBe(0);
+  });
+
   it("comes back to how it was, also in the air, but not on another map", () => {
     view.show("A", flat(), ground, []);
     view.fly({ x: 256, y: 256, z: 900, distance: 1000, yaw: 0, pitch: 0 });
@@ -348,6 +364,28 @@ describe("the camera", () => {
       view.limited = false;
       view.fly({ x: 256, y: -700, z: 0, distance: 424, yaw: 0, pitch: Math.PI / 4 });
       expect(view.aloft).toBe(true);
+    });
+
+    it("sees the ground right before it, also where it may not look", () => {
+      const camera = { left: 2000, bottom: 2000, right: 6000, top: 6000 };
+      const large = flat({ columns: 65, rows: 65, bounds: { playable: camera, camera } });
+      view.show(
+        "A",
+        large,
+        terrainBytes(65, 65, () => 0),
+        [],
+      );
+      // The eye is 64 over the ground, 900 further out than the camera may look.
+      const pitch = 0.9;
+      const [y, z] = [6900 + Math.cos(pitch), 64 - Math.sin(pitch)];
+      view.fly({ x: 4096, y, z, distance: 1, yaw: 0, pitch });
+      expect(view.eye).toEqual([4096, 6900, 64].map((each) => expect.closeTo(each, 1)));
+      expect([view.aloft, view.over]).toEqual([true, expect.closeTo(0, 1)]);
+      // What is nearer than -1 is cut away.
+      const matrix = viewProjection(view.camera, 800, 600);
+      const middle = [view.camera.x, view.camera.y, 0, 1] as const;
+      const [, , depth = 0, away = 1] = vec4.transformMat4(vec4.create(), middle, matrix);
+      expect(depth / away).toBeGreaterThan(-1);
     });
 
     it("stays over the ground, and within reach of the map", () => {

@@ -364,10 +364,10 @@ export class MapView {
     return this.#aloft;
   }
 
-  /** How high over the ground the point is that it looks at. */
+  /** How high over the ground the point is that it looks at: also after an edit has raised or lowered that, until the next move. */
   get over(): number {
     const { x, y, z } = this.#camera;
-    return this.#aloft ? z - this.groundAt(x, y) : 0;
+    return this.#shown ? z - this.groundAt(x, y) : 0;
   }
 
   /**
@@ -428,7 +428,12 @@ export class MapView {
     this.#aloft = !hit || hit.distance > reach || this.#kept(hit) !== hit;
     if (hit && !this.#aloft) this.#goTo(hit);
     else {
-      const distance = Math.min(Math.max(over.distance, airNearest), airFurthest);
+      // No further than the ground, or that would be too near to be drawn.
+      const distance = Math.min(
+        Math.max(over.distance, airNearest),
+        airFurthest,
+        hit?.distance ?? Infinity,
+      );
       const from = eye(over);
       const [ahead = 0, aside = 0, up = 0] = forward;
       this.#goTo({
