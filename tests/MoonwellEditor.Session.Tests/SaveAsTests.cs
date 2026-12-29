@@ -73,6 +73,24 @@ public sealed class SaveAsTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(archive.Map));
     }
 
+    [Theory]
+    [InlineData("Copy", "Copy.w3m", "Reign of Chaos")]
+    [InlineData("Copy.w3m", "Copy.w3m", "Reign of Chaos")]
+    [InlineData("Copy.w3x", "Copy.w3x", "Frozen Throne")]
+    public void A_map_that_has_its_data_version_by_its_extension_keeps_it_or_the_user_is_told(string typed, string name, string version)
+    {
+        File.WriteAllBytes(_files.File("war3map.w3i"), MapInfos.ReignOfChaos);
+        Open(_files.Map);
+        _dialogs.Answer = new MapPlace(At(typed), Folder: false);
+
+        var saved = SaveAs()!.Value;
+
+        var map = saved.GetProperty("map");
+        Assert.Equal((At(name), version), (map.GetProperty("path").GetString(), map.GetProperty("options").GetProperty("dataVersion").GetString()));
+        var note = saved.GetProperty("note").GetString()!;
+        Assert.True(version == "Reign of Chaos" ? note.Length == 0 : note.Contains(version, StringComparison.Ordinal), note);
+    }
+
     [Fact]
     public void Its_own_place_is_a_save()
     {

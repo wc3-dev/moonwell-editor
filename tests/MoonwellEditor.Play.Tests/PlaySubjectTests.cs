@@ -84,6 +84,21 @@ public sealed class PlaySubjectTests : IDisposable
         Assert.Equal(["Sample.w3x"], Kept());
     }
 
+    // The game goes by the extension for the data of a map whose info file does not say which it has.
+    [Fact]
+    public async Task A_map_of_Reign_of_Chaos_is_played_as_one()
+    {
+        using var files = TempMap.Of("we-3.0");
+        File.WriteAllBytes(Path.Combine(files.Folder, "war3map.w3i"), MapInfos.ReignOfChaos);
+        _maps.Open(files.Map, false);
+
+        await Start();
+
+        var copy = Path.Combine(Copies, "map.w3m");
+        Assert.Contains(copy, Assert.Single(_warcraft.Started).Arguments);
+        Assert.Equal(_maps.Need().Options, MapOptions.Read(MapStore.Open(copy)));
+    }
+
     [Fact]
     public void A_map_with_no_picture_for_the_minimap_gets_a_black_one()
     {
@@ -327,14 +342,14 @@ public sealed class PlaySubjectTests : IDisposable
     [InlineData(@"C:\maps\Älvdal.w3x", "Map.w3x")]
     [InlineData(@"C:\maps\A name that is longer than there is room for in the path.w3x", "Map.w3x")]
     public void The_copy_has_the_maps_name_where_the_game_can_open_that(string map, string name) =>
-        Assert.Equal(name, PlaySubject.NameOf(map, 40));
+        Assert.Equal(name, PlaySubject.NameOf(map, ".w3x", 40));
 
     [Theory]
     [InlineData(@"C:\maps\Arena v1.2", "Arena v1.2.w3x")]
     [InlineData(@"C:\maps\Arena v1.3\", "Arena v1.3.w3x")]
     [InlineData(@"C:\maps\Arena v1.3.W3X", "Arena v1.3.w3x")]
     public void Of_a_maps_name_only_the_extension_of_a_map_goes(string map, string name) =>
-        Assert.Equal(name, PlaySubject.NameOf(map, 40));
+        Assert.Equal(name, PlaySubject.NameOf(map, ".w3x", 40));
 
     // The maps in the folder for the copies.
     private IEnumerable<string?> Kept() => Directory.GetFiles(Copies, "*.w3x").Select(Path.GetFileName).Order(StringComparer.Ordinal);
