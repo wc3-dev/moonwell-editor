@@ -51,8 +51,14 @@ const abilities = $derived(
       return ability ? [sourceOf(ability, ability.name || id)] : [];
     }),
 );
+// The text of a custom ability can still name the one it is made from.
+const base = $derived.by(() => {
+  const { kind, baseId } = object;
+  const ability = kind === "ability" && baseId !== null ? abilityOf(baseId) : null;
+  return ability ? [sourceOf(ability, ability.name || ability.id)] : [];
+});
 const chips = $derived.by(() => {
-  const [source, others] = [own, abilities];
+  const [source, others] = [own, [...base, ...abilities]];
   return (code: string) => chipOf(code, source, others);
 });
 // A buff's text is cut at its first comma, and each value has one.

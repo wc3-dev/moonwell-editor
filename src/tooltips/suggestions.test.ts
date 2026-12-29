@@ -3,7 +3,7 @@ import type { Source } from "./source.ts";
 import { askedAfterSlash, suggest } from "./suggestions.ts";
 
 const fireBolt: Source = {
-  ids: ["A000", "AHtb"],
+  id: "A000",
   name: "",
   levels: 3,
   values: [
@@ -18,7 +18,7 @@ const fireBolt: Source = {
   ]),
 };
 const claws: Source = {
-  ids: ["AIat"],
+  id: "AIat",
   name: "Attack Bonus",
   levels: 1,
   values: [{ key: "DataA", name: "Attack Bonus", leveled: true }],
@@ -65,7 +65,7 @@ describe("what it lists", () => {
   });
 
   it("is the values of the object whose id is typed, also when that ends in digits", () => {
-    const source = (id: string, name: string): Source => ({ ...claws, ids: [id], name, levels: 3 });
+    const source = (id: string, name: string): Source => ({ ...claws, id, name, levels: 3 });
     const sources = [source("A000", "Blizzard"), source("A001", "Storm of A001")];
     const listed = (asked: string) => suggest(sources, asked, 1).map(({ code }) => code);
     expect(listed("A001")).toEqual(["<A001,DataA1>"]);
@@ -75,7 +75,7 @@ describe("what it lists", () => {
 
   it("is a unit's values without a level", () => {
     const footman: Source = {
-      ids: ["hfoo"],
+      id: "hfoo",
       name: "",
       levels: 0,
       values: [

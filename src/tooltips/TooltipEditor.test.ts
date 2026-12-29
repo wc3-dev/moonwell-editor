@@ -123,6 +123,22 @@ describe("an ability", () => {
     { kind: "ability", id: "AHhb", levels: 2 },
   );
 
+  it("shows the numbers of the one it is made from where its text names that", async () => {
+    const heals = (id: string, value: string, more: Partial<ObjectView> = {}) =>
+      unitOf(
+        [
+          text("aub1", "Extended Tooltip", "Heals <AHhb,DataA1>, <A000,DataA1>.", { level: 1 }),
+          fieldOf({ id: "Hhb1", label: "Healed", data: 1, level: 1, value }),
+        ],
+        { kind: "ability", id, name: "Holy Light", levels: 1, ...more },
+      );
+    const custom = heals("A000", "999", { baseId: "AHhb" });
+    show(custom, (id) => (id === "AHhb" ? heals("AHhb", "200") : null));
+    expect(box("Extended Tooltip").textContent).toBe(
+      "Heals Holy Light: Healed 1 = 200, Healed 1 = 999.",
+    );
+  });
+
   it("is edited a level at a time, with its text for learning it", async () => {
     show(holyLight);
     expect(screen.getByText("Learn")).toBeTruthy();

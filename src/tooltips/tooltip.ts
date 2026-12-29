@@ -173,7 +173,7 @@ function filledLines(markup: string, source: Source): Piece[][] {
 
 function filled(piece: Piece & { type: "placeholder" }, source: Source): Piece {
   const placeholder = placeholderOf(piece.code);
-  if (!placeholder || !source.ids.includes(placeholder.id)) return piece;
+  if (placeholder?.id !== source.id) return piece;
   const number = numberAt(source, placeholder.key, placeholder.level);
   if (number === undefined) return piece;
   return { type: "text", text: shownAs(number, placeholder.form), color: piece.color };

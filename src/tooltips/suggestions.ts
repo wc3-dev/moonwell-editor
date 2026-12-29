@@ -29,12 +29,12 @@ export function askedAfterSlash(before: string): string | null {
 /** The values that what was typed asks for, those of the first source first. A level it does not say is the one given. */
 export function suggest(sources: readonly Source[], asked: string, level: number): Suggestion[] {
   // An id can end in digits, which are no level then.
-  const named = sources.find(({ ids: [id = ""] }) => isOf(id, asked));
-  const rest = named ? asked.slice(named.ids[0]?.length) : asked;
+  const named = sources.find(({ id }) => isOf(id, asked));
+  const rest = named ? asked.slice(named.id.length) : asked;
   const [, words = "", digits, form] = /^(.*?)(\d*)([%.]?)$/.exec(rest) ?? [];
   const wanted = words.toLowerCase();
   const all = (named ? [named] : sources).flatMap((source): Suggestion[] => {
-    const [id = ""] = source.ids;
+    const { id } = source;
     const at = Math.min(Math.max(1, Number(digits || level)), Math.max(1, source.levels));
     return source.values.flatMap(({ key, name, leveled }) => {
       const named = `${key} ${name} ${id} ${source.name}`.toLowerCase();

@@ -10,9 +10,7 @@ export function chipOf(code: string, own: Source, others: readonly Source[]): Ch
   const placeholder = placeholderOf(code);
   if (!placeholder) return { label: code, title: code };
   const { id, key, level, form } = placeholder;
-  // An object made from another has the id of that one too, so the one whose own id it is goes first.
-  const all = [own, ...others];
-  const source = all.find(({ ids }) => ids[0] === id) ?? all.find(({ ids }) => ids.includes(id));
+  const source = [own, ...others].find((each) => each.id === id);
   const isOwn = source === own;
   const named = source && valueNamed(source, placeholder);
   const name = named?.value.name ?? key;

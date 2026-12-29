@@ -15,8 +15,11 @@ export type Value = {
 
 /** An object whose values a text can name. */
 export type Source = {
-  /** What a placeholder may call it. The first is its own id. */
-  ids: string[];
+  /**
+   * What a placeholder calls it. By the id of the object that a custom one is made from, the game shows that one's values (seen in 3.0.1
+   * with a copy of Slow).
+   */
+  id: string;
   /** Its name; "" for the object whose text it is. */
   name: string;
   levels: number;
@@ -81,10 +84,10 @@ const made: Partial<Record<Kind, Made[]>> = {
  * @param name Its name, for another object than the one whose text it is.
  */
 export function sourceOf(object: ObjectView, name = ""): Source {
-  const { kind, id, baseId, levels } = object;
+  const { kind, id, levels } = object;
   const values = kind === "ability" ? ofAbility(object) : ofFields(object);
   return {
-    ids: baseId === null ? [id] : [id, baseId],
+    id,
     name,
     levels,
     values: values.map(({ value }) => value),
