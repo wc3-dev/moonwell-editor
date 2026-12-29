@@ -28,10 +28,12 @@ const { drawn, offers, view } = untrack(() => editor);
 untrack(() => editor).followMap();
 
 const goBack = view.remember();
+const { returns } = untrack(() => editor);
 onDestroy(() => {
   cancelAnimationFrame(frame);
   beside.over(null);
-  goBack();
+  // The user may have gone back to a place of the map's own page, where the view is that place's already.
+  if (editor.returns === returns) goBack();
 });
 
 let found = $state.raw<Found | null>(null);
@@ -90,6 +92,8 @@ $effect(() => {
 });
 
 $effect(() => {
+  // A map that is drawn later has none of them.
+  void drawn.scene;
   const outlines = beside.spots.flatMap((spot): Outline[] => {
     const at = placeOf(spot);
     return at ? [circle([at.x, at.y], 40), circle([at.x, at.y], 8)] : [];

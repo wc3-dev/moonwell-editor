@@ -94,6 +94,20 @@ describe("the game's minimap", () => {
     expect([sent("setMinimap"), sent("keepMinimap")]).toEqual([0, 0]);
   });
 
+  it("holds up no save of a map that only another page has shown", async () => {
+    // The Terrain page is left with the map before drawn.
+    desk.stop();
+    desk.openAnother();
+    desk.core.read = () => new Promise(() => {});
+    const scenes = () => desk.core.asked.filter(({ command }) => command === "terrain.scene");
+    const before = scenes().length;
+    const saved = vi.fn();
+    void desk.editor.gameMinimap.freshen().then(saved);
+    await aWhile();
+    expect(saved).toHaveBeenCalled();
+    expect([scenes().length, sent("keepMinimap")]).toEqual([before, 0]);
+  });
+
   it("is none that lacks what has not come once a save goes on", async () => {
     const comes = importSlowly();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

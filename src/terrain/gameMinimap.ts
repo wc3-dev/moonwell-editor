@@ -36,8 +36,8 @@ export class GameMinimap {
 
   /**
    * Has the save that comes write such a picture, when the map is another one than it was saved as. A map that this page has
-   * not drawn yet keeps its own, and a save goes on without one that cannot be made, or not soon: the core then says that the
-   * minimap is old until a later save has one.
+   * not drawn yet, though it may have drawn the one before, keeps its own, and a save goes on without one that cannot be made,
+   * or not soon: the core then says that the minimap is old until a later save has one.
    */
   readonly freshen = async (): Promise<void> => {
     const giveUp = new AbortController();
@@ -50,8 +50,8 @@ export class GameMinimap {
   };
 
   async #freshen(gaveUp: AbortSignal): Promise<void> {
-    const { drawn, wanted } = this.#editor;
-    if (drawn.scene === null) return;
+    const { drawn, view, wanted } = this.#editor;
+    if (drawn.scene === null || view.map !== String(wanted?.map.id)) return;
     const info = wanted?.map.info;
     const map = () => this.#editor.wanted?.map;
     try {
