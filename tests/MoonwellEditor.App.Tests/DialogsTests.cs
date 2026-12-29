@@ -63,6 +63,28 @@ public sealed class DialogsTests
         File.Delete(file);
     }
 
+    [Fact]
+    public async Task Ask_new_file_handles_an_empty_extension_list_and_returns_null_once_disposed()
+    {
+        await Unseen(async (window, dialogs) =>
+        {
+            var answer = Task.Run(() => dialogs.AskNewFile("A file", "note", []));
+            for (var tries = 0; !answer.IsCompleted; tries++)
+            {
+                Assert.True(tries < 100, "The dialog stays open.");
+                await Task.Delay(100);
+                window.Invoke(dialogs.Cancel);
+            }
+
+            Assert.Null(await answer);
+        });
+
+        using var disposed = new Form();
+        disposed.Dispose();
+        var after = new Dialogs(disposed);
+        Assert.Null(after.AskFolder("A folder"));
+    }
+
     /// <summary>Runs a test with a window on a desktop of its own.</summary>
     private static async Task Unseen(Func<Form, Dialogs, Task> test)
     {
