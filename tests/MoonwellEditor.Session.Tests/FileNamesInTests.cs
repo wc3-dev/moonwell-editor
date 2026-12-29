@@ -41,4 +41,13 @@ public sealed class FileNamesInTests
 
         Assert.Contains(@"war3mapImported\Äx.mdx", FileNamesIn.Bytes(mdx));
     }
+
+    [Fact]
+    public void Byte_order_marks_and_non_ascii_words_before_a_path_do_not_hide_it()
+    {
+        byte[] toc = [0xEF, 0xBB, 0xBF, .. "war3mapImported\\ui.fdf\r\n"u8];
+        Assert.Contains(@"war3mapImported\ui.fdf", FileNamesIn.Bytes(toc));
+
+        Assert.Contains(@"war3mapImported\x.blp", FileNamesIn.Text("// 图标：war3mapImported\\x.blp"));
+    }
 }

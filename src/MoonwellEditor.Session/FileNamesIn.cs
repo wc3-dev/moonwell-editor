@@ -25,6 +25,11 @@ public static class FileNamesIn
     /// <summary>The names in a file, each once: a text, or a model, which has them among its numbers.</summary>
     public static IReadOnlyCollection<string> Bytes(ReadOnlySpan<byte> bytes)
     {
+        if (bytes.StartsWith(Encoding.UTF8.Preamble))
+        {
+            bytes = bytes[Encoding.UTF8.Preamble.Length..];
+        }
+
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (var at = 0; bytes[at..].IndexOf((byte)'.') is >= 0 and var next; at++)
         {
@@ -48,6 +53,12 @@ public static class FileNamesIn
 
             var name = NameIn(bytes[from..end]);
             names.Add(name.Trim());
+            var nonAscii = bytes[from..at].LastIndexOfAnyInRange((byte)0x80, byte.MaxValue);
+            if (nonAscii >= 0)
+            {
+                names.Add(NameIn(bytes[(from + nonAscii + 1)..end]).Trim());
+            }
+
             if (BetweenQuotes(bytes, at, end) is var start and >= 0 && start < from)
             {
                 names.Add(NameIn(bytes[start..end]).Trim());
