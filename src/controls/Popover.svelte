@@ -6,7 +6,7 @@
  * closes it itself.
  *
  * Opened from a button that has the focus it takes that, and gives it back when it closes. A text or a box beside it that has the
- * focus keeps it, and with it what is selected.
+ * focus keeps it, and with it what is selected. Tab goes round between it and the dialog that it is over.
  */
 import { Popover } from "bits-ui";
 import type { Snippet } from "svelte";
@@ -61,12 +61,36 @@ function moveFocus(event: Event): void {
   event.preventDefault();
   button = anchor instanceof HTMLButtonElement ? anchor : null;
   if (first) first()?.focus();
-  else if (button && document.activeElement === button) firstControl()?.focus();
+  else if (button && document.activeElement === button) controls()[0]?.focus();
 }
 
-function firstControl(): HTMLElement | undefined {
+/** What in it Tab stops at. */
+function controls(): HTMLElement[] {
   const all = box?.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]");
-  return [...(all ?? [])].find((each) => each.tabIndex >= 0 && !each.matches(":disabled"));
+  return [...(all ?? [])].filter((each) => each.tabIndex >= 0 && !each.matches(":disabled"));
+}
+
+// Bits UI's dialog lets the focus go while a panel is over it. It goes back from the page under them to where it was.
+$effect(() => {
+  if (!isOver) return;
+  let last = document.activeElement;
+  const follow = ({ target }: FocusEvent) => {
+    if (!(target instanceof HTMLElement)) return;
+    if (target.closest("[role=dialog], [data-popup]")) last = target;
+    else (last instanceof HTMLElement && last.isConnected ? last : anchor).focus();
+  };
+  document.addEventListener("focusin", follow);
+  return () => document.removeEventListener("focusin", follow);
+});
+
+/** Of one over a dialog, Tab goes from its last control to the element that opened it, and with Shift from its first. */
+function onkeydown(event: KeyboardEvent): void {
+  const { key, shiftKey, target } = event;
+  if (key !== "Tab" || !isOver || event.defaultPrevented || !(target instanceof Node)) return;
+  const further = shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  if (controls().some((each) => target.compareDocumentPosition(each) & further)) return;
+  event.preventDefault();
+  anchor.focus();
 }
 
 /** Whether something else on the page has the focus. */
@@ -98,6 +122,7 @@ function giveBack(event: Event): void {
       trapFocus={false}
       onOpenAutoFocus={moveFocus}
       onCloseAutoFocus={giveBack}
+      {onkeydown}
       onEscapeKeydown={() => !isElsewhere() && anchor.focus()}
       onfocusin={() => (within = true)}
       onfocusout={({ relatedTarget }) => {

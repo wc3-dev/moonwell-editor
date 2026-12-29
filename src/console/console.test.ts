@@ -327,6 +327,17 @@ describe("the tabs", () => {
     await waitFor(() => expect(cursor()).toBe(1));
   });
 
+  it("leave the arrows with Alt to the page", async () => {
+    await open(2);
+    tabs()[1]?.focus();
+    const heard = vi.fn();
+    document.body.addEventListener("keydown", heard, { once: true });
+    const key = { key: "ArrowLeft", altKey: true };
+    expect(await fireEvent.keyDown(tabs()[1] as Element, key)).toBe(true);
+    expect(heard).toHaveBeenCalledOnce();
+    expect(chosen()).toBe(1);
+  });
+
   it("show again as they were left, also when an arrow key went to one", async () => {
     const { toggle, toggleConsole } = await open(2);
     tabs()[1]?.focus();

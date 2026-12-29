@@ -5,7 +5,7 @@
  */
 import { Tabs } from "bits-ui";
 import { untrack } from "svelte";
-import { IconButton, icons, Menu, type MenuItem, t } from "../controls/index.ts";
+import { IconButton, icons, Menu, type MenuItem, passOn, t } from "../controls/index.ts";
 import TerminalScreen from "./TerminalScreen.svelte";
 import type { Tab, Terminals } from "./terminals.svelte.ts";
 
@@ -67,7 +67,7 @@ const look = (shows: boolean) =>
       value={typeof terminals.shown === "string" ? terminals.shown : terminals.shown.key}
       onValueChange={goTo}
     >
-      <Tabs.List class="flex gap-0.5" aria-label={t("console.label")}>
+      <Tabs.List class="flex gap-0.5" aria-label={t("console.label")} onkeydowncapture={passOn}>
         <Tabs.Trigger
           value="problems"
           class="shrink-0 {look(terminals.shown === 'problems')} {terminals.warnings.length > 0 ? 'text-warning' : ''}"
