@@ -29,6 +29,7 @@ export type Source = {
 const abilityFields: Record<string, Pick<Value, "key" | "name">> = {
   adur: { key: "Dur", name: t("tooltipValue.duration") },
   ahdu: { key: "HeroDur", name: t("tooltipValue.heroDuration") },
+  acas: { key: "Cast", name: t("tooltipValue.castingTime") },
   acdn: { key: "Cool", name: t("tooltipValue.cooldown") },
   amcs: { key: "Cost", name: t("tooltipValue.mana") },
   aran: { key: "Rng", name: t("tooltipValue.range") },
@@ -37,16 +38,32 @@ const abilityFields: Record<string, Pick<Value, "key" | "name">> = {
 
 type Made = {
   key: string;
-  name: string;
+  /** Without one it is called as its field. */
+  name?: string;
   /** The fields it is made from. */
   fields: string[];
   make: (...numbers: number[]) => number;
 };
 
+/** The least and the most damage of one of a unit's attacks: the base and the dice, each of which rolls at least 1 and at most its sides. */
+const damageOf = (attack: 1 | 2, least: string, most: string): Made[] => [
+  {
+    key: `mindmg${attack}`,
+    name: least,
+    fields: [`ua${attack}b`, `ua${attack}d`],
+    make: (base = 0, dice = 0) => base + dice,
+  },
+  {
+    key: `maxdmg${attack}`,
+    name: most,
+    fields: [`ua${attack}b`, `ua${attack}d`, `ua${attack}s`],
+    make: (base = 0, dice = 0, sides = 0) => base + dice * sides,
+  },
+];
+
 /**
- * What a unit's and an item's text can name, which has no level (game facts, 2026-10-29; the game's own tooltips use them
- * too). A unit's damage is that of its first attack: the base and the dice, each of which rolls at least 1 and at most its
- * sides.
+ * What the text of a unit, an item and an upgrade can name, which has no level (game facts, 2026-10-29; the game's own tooltips
+ * use them too). An upgrade has up to four effects, each with a value at its first level and what every further one adds.
  */
 const made: Partial<Record<Kind, Made[]>> = {
   unit: [
@@ -57,22 +74,16 @@ const made: Partial<Record<Kind, Made[]>> = {
       fields: ["uhpr"],
       make: (regeneration = 0) => regeneration,
     },
-    {
-      key: "mindmg1",
-      name: t("tooltipValue.leastDamage"),
-      fields: ["ua1b", "ua1d"],
-      make: (base = 0, dice = 0) => base + dice,
-    },
-    {
-      key: "maxdmg1",
-      name: t("tooltipValue.mostDamage"),
-      fields: ["ua1b", "ua1d", "ua1s"],
-      make: (base = 0, dice = 0, sides = 0) => base + dice * sides,
-    },
+    ...damageOf(1, t("tooltipValue.leastDamage"), t("tooltipValue.mostDamage")),
+    ...damageOf(2, t("tooltipValue.secondLeastDamage"), t("tooltipValue.secondMostDamage")),
   ],
   item: [
     { key: "uses", name: t("tooltipValue.charges"), fields: ["iuse"], make: (uses = 0) => uses },
   ],
+  upgrade: [1, 2, 3, 4].flatMap((effect) => [
+    { key: `base${effect}`, fields: [`gba${effect}`], make: (base = 0) => base },
+    { key: `mod${effect}`, fields: [`gmo${effect}`], make: (more = 0) => more },
+  ]),
 };
 
 /**
@@ -114,10 +125,10 @@ function abilityValue({ id, data, label }: FieldView): Pick<Value, "key" | "name
 
 function ofFields({ kind, fields }: ObjectView): Found[] {
   return (made[kind] ?? []).flatMap(({ key, name, fields: ids, make }) => {
-    const numbers = ids.map((id) => Number(fields.find((field) => field.id === id)?.value));
-    const number = make(...numbers);
+    const from = ids.map((id) => fields.find((field) => field.id === id));
+    const number = make(...from.map((field) => Number(field?.value)));
     if (!Number.isFinite(number)) return [];
-    const value = { key, name, leveled: false };
+    const value = { key, name: name ?? from[0]?.label ?? key, leveled: false };
     return [{ value, numbers: [[key.toLowerCase(), String(number)]] }];
   });
 }

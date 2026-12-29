@@ -4,6 +4,7 @@ import {
   type TreeItem,
   type TriggerItemKind,
   type TriggerOptions,
+  type TriggerView,
 } from "../bridge/index.ts";
 import { Underway } from "../controls/index.ts";
 import { settings } from "../settings/index.ts";
@@ -11,11 +12,16 @@ import type { TriggerEditor } from "./editor.svelte.ts";
 
 const messages = part("triggers");
 
+/** What of a trigger is on or off. */
+export type Switch = "enabled" | "initiallyOn" | "runOnInit";
+
 /** What the user does with the items of the tree: the categories, triggers, scripts, comments and variables. */
 export class ItemActions {
   readonly #editor: TriggerEditor;
   /** The new names on their way to the core, by the item's id. */
   readonly #names = new Map<number, Underway<string>>();
+  /** What is being switched, by the trigger's id and which switch it is. */
+  readonly #switches = new Map<string, Underway<boolean>>();
 
   constructor(editor: TriggerEditor) {
     this.#editor = editor;
@@ -107,6 +113,17 @@ export class ItemActions {
   async move(id: number, parent: number, index: number): Promise<void> {
     this.#editor.here.toggled[parent] = true;
     await this.#editor.edit(messages.move({ id, parent, index }));
+  }
+
+  /** Switches something of a trigger or a script, by what it was set to last. */
+  async turn({ id, ...trigger }: TriggerView, option: Switch): Promise<void> {
+    const key = `${id} ${option}`;
+    const switches = this.#switches.get(key) ?? new Underway<boolean>();
+    this.#switches.set(key, switches);
+    await switches.send(!switches.last(trigger[option]), (on) =>
+      this.setOptions(id, { [option]: on }),
+    );
+    if (!switches.any) this.#switches.delete(key);
   }
 
   setOptions(id: number, options: TriggerOptions): Promise<boolean> {

@@ -9,7 +9,7 @@
  * focus keeps it, and with it what is selected. Tab goes round between it and the dialog that it is over.
  */
 import { Popover } from "bits-ui";
-import type { Snippet } from "svelte";
+import { type Snippet, untrack } from "svelte";
 import { panelOpens, pressOpens } from "./dialogs.ts";
 
 type Props = {
@@ -50,8 +50,9 @@ let {
   waits = false,
 }: Props = $props();
 
-// One of the page itself is under a dialog that opens then; one of a dialog, or of another panel, is over that.
-const isOver = $derived(anchor.closest("[role=dialog]") !== null);
+// One of the page itself is under a dialog that opens then; one of a dialog, or of another panel, is over that. This is asked once: what
+// closes it can let go of the element a moment before it is gone.
+const isOver = untrack(() => anchor.closest("[role=dialog]") !== null);
 
 $effect(pressOpens);
 $effect(() => (isOver ? panelOpens(() => onclose()) : undefined));

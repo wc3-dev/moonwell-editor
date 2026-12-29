@@ -10,12 +10,16 @@ const footman = unitOf(
     fieldOf({ id: "ua1b", value: "11" }),
     fieldOf({ id: "ua1d", value: "1" }),
     fieldOf({ id: "ua1s", value: "2" }),
+    fieldOf({ id: "ua2b", value: "16" }),
+    fieldOf({ id: "ua2d", value: "2" }),
+    fieldOf({ id: "ua2s", value: "4" }),
   ],
   { id: "h000", baseId: "hfoo" },
 );
 const holyLight = unitOf(
   [
     fieldOf({ id: "anam", type: "string", value: "Holy Light" }),
+    fieldOf({ id: "acas", level: 1, value: "3" }),
     fieldOf({ id: "acdn", level: 1, value: "5.5" }),
     fieldOf({ id: "acdn", level: 2, value: "4" }),
     fieldOf({ id: "Hhb1", label: "Amount Healed", data: 1, level: 1, value: "200" }),
@@ -28,7 +32,7 @@ const holyLight = unitOf(
 const placeholder = (code: string) => placeholderOf(code) as Placeholder;
 
 describe("what a text can name of an object", () => {
-  it("is a unit's life, regeneration and the damage of its first attack", () => {
+  it("is a unit's life, regeneration and the damage of its attacks", () => {
     const source = sourceOf(footman);
     expect(source.ids).toEqual(["h000", "hfoo"]);
     expect(source.values.map(({ key, leveled }) => [key, leveled])).toEqual([
@@ -36,12 +40,16 @@ describe("what a text can name of an object", () => {
       ["regenHP", false],
       ["mindmg1", false],
       ["maxdmg1", false],
+      ["mindmg2", false],
+      ["maxdmg2", false],
     ]);
     expect(source.values.map(({ key }) => numberAt(source, key, 0))).toEqual([
       "420",
       "0.25",
       "12",
       "13",
+      "18",
+      "24",
     ]);
   });
 
@@ -55,11 +63,32 @@ describe("what a text can name of an object", () => {
   it("is an ability's values at each level, its data by letter and with the field's name", () => {
     const source = sourceOf(holyLight, "Holy Light");
     expect(source.values).toEqual([
+      { key: "Cast", name: "Casting Time", leveled: true },
       { key: "Cool", name: "Cooldown", leveled: true },
       { key: "DataA", name: "Amount Healed", leveled: true },
     ]);
     expect([numberAt(source, "Cool", 2), numberAt(source, "dataa", 1)]).toEqual(["4", "200"]);
     expect(numberAt(source, "Cool", 3)).toBeUndefined();
+  });
+
+  it("is what the effects of an upgrade start with and add, with the field's name", () => {
+    const upgrade = unitOf(
+      [
+        fieldOf({ id: "gba1", label: "Effect 1 - Hit Point Bonus - Base", value: "100" }),
+        fieldOf({ id: "gba2", label: "Effect 2 - Attack Speed Bonus - Base", value: "0.2" }),
+        fieldOf({ id: "gmo2", label: "Effect 2 - Attack Speed Bonus - Increment", value: "0.1" }),
+      ],
+      { kind: "upgrade", id: "Rhan" },
+    );
+    const source = sourceOf(upgrade);
+    expect(source.values).toEqual([
+      { key: "base1", name: "Effect 1 - Hit Point Bonus - Base", leveled: false },
+      { key: "base2", name: "Effect 2 - Attack Speed Bonus - Base", leveled: false },
+      { key: "mod2", name: "Effect 2 - Attack Speed Bonus - Increment", leveled: false },
+    ]);
+    expect(source.values.map(({ key }) => numberAt(source, key, 0))).toEqual(["100", "0.2", "0.1"]);
+    expect(valueNamed(source, placeholder("<Rhan,base2,%>"))?.value.key).toBe("base2");
+    expect(numberAt(source, "base", 1)).toBe("100");
   });
 
   it("is nothing of a buff", () => {
