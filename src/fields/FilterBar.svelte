@@ -18,11 +18,10 @@ function onkeydown(event: KeyboardEvent): void {
   panel.filter = "";
 }
 
-const categories = $derived(
-  panel.hiddenCount === 0
-    ? t("fields.allCategories")
-    : tCount("fields.hiddenCategories", panel.hiddenCount),
-);
+/** What the button of the categories says while some number of them is hidden. */
+const saying = (hidden: number) =>
+  hidden === 0 ? t("fields.allCategories") : tCount("fields.hiddenCategories", hidden);
+const categories = $derived(saying(panel.hiddenCount));
 </script>
 
 <div class="flex min-w-0 flex-1 items-center gap-1">
@@ -53,7 +52,13 @@ const categories = $derived(
   >
     <!-- A small window leaves the room to the filter. -->
     <icons.filter size={14} class="min-[1041px]:hidden {panel.hiddenCount > 0 ? 'text-accent-text' : ''}" />
-    <span class="max-[1040px]:hidden">{categories}</span>
+    <span class="grid whitespace-nowrap text-left max-[1040px]:hidden">
+      <span class="col-start-1 row-start-1">{categories}</span>
+      <!-- As wide as the widest it can say, so that it stays as it is while categories are hidden. -->
+      {#each { length: panel.everyCategory.length + 1 }, hidden}
+        <span class="invisible col-start-1 row-start-1" aria-hidden="true">{saying(hidden)}</span>
+      {/each}
+    </span>
     <icons.chevronDown size={12} class="text-faint" />
   </button>
   <!-- It always has its room, so that the buttons before it stay under the mouse. -->
