@@ -9,7 +9,8 @@ export type Piece =
   | { type: "placeholder"; code: string; color: string | null }
   | { type: "break" };
 
-const codes = /\|c([0-9a-f]{8})|\|r|\|n|\r\n?|\n|\|\||<[^,<>]+,[^,<>]+(?:,[%.])?>/gi;
+// Neither an id nor a key has a space or a bar: "<50% life, and >0 mana" is text.
+const codes = /\|c([0-9a-f]{8})|\|r|\|n|\r\n?|\n|\|\||<[^,<>|\s]+,[^,<>|\s]+(?:,[%.])?>/gi;
 
 /** The pieces of a text. For a place of a single line, such as a title that it is pasted into, a line break is a space. */
 export function piecesOf(markup: string, oneLine = false): Piece[] {
