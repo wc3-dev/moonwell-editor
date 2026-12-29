@@ -537,8 +537,9 @@ happens when the first sound is asked for, once for each game folder.
 - **A new sound is what World Editor would add** (`OwnSound`): with the values of its row, or for a file of the map with World
   Editor's own. It does not read the table of music and gives each piece the same values.
 - **The file leaves out what is World Editor's usual value** (`SoundNumbers`), not what is the row's. The page gets the value.
-- **A file from before World Editor 1.32 has no texts of a dialogue and no rows** (`SoundsFile`). The script has the rows' names then, so
-  a map with sounds of the game's keeps those that its script has, and says so. One with files of its own alone is written as any other.
+- **A file from before World Editor 1.32 has no texts of a dialogue and no rows** (`SoundsFile`). Before 1.31 it left all values of a sound
+  of the game's to its row, which the script alone names. So such a sound keeps the row that the script has for it, with what the user
+  sets after that (`SoundRows`). World Editor loses it: saved by a later one, many of Blizzard's own maps have a volume of -1 and no row.
 - **In the script a sound with a row gets the row's values** by one call, and then only those that differ (`SoundsPart`). In Lua
   World Editor has another rule for the texts of a dialogue than in JASS. `tests/fixtures/we-sounds` has a sound for each case, and
   the script World Editor wrote for them.
@@ -546,7 +547,7 @@ happens when the first sound is asked for, once for each game folder.
   length that the game and World Editor work out from its first frame, which can be far from how long it plays. Some files have something
   else before it, so a frame that is not at the beginning counts only when another one follows it. What the script
   says already stays while the file is the same, as other versions measured other lengths. A file that is not there gets World
-  Editor's 4 seconds.
+  Editor's 4 seconds, or none in a script that has none for it, as before 1.31.
 - **The game keeps sounds under the name of another kind**: a path that ends in `.ogg` often is a FLAC file. So a path is compared
   without its extension, and what a file is comes from its first bytes.
 - **A map's file comes before the game's of the same path,** and there the extension does not count either (`MapSoundFiles`), as
@@ -606,7 +607,10 @@ itself, and finds itself in a script.
 - **A function that was changed by hand still ends where its language ends it**: `LuaBlocks` counts Lua's blocks, and in JASS a comment
   can stand behind `endfunction`. One that does not end keeps what needs it out of the script, and the rest of the map is saved.
 - The custom script items come right after `InitGlobals`, the parts that make things after them, then the map's own script, and
-  the triggers right behind it. A map with no trigger on has no part for them.
+  the triggers right behind it. A map with no trigger on has no part for them. Before 1.31 there were no such items, so the first banner
+  of custom code can come after the parts that make things.
+- **Older World Editors wrote some lines of a unit otherwise** (`UnitWays`): a mana of 0 was set, and a custom ability without an order got
+  none. A script goes on as it began.
 - **The `native` lines of the user's own JASS come right behind the globals, one of each name** (`JassNatives`), as World Editor's
   JassHelper has them: the game takes them only before the first function, and none twice. One that only the script has stays.
 - A unit, an item or a destructable has a variable only while a trigger names it, or the user's own text does. One that only

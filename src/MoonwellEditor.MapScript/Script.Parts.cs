@@ -11,7 +11,8 @@ internal sealed partial class Script
     /// first custom script banner; before 1.31 World Editor wrote none for a map without own code. That banner is there twice
     /// when the map has a script of its own: the first has the custom script items, and the second that script, with the parts
     /// that make things between them. In Lua a part goes from its first function to the end of its last, and only the parts
-    /// that make things are found.
+    /// that make things are found. Before 1.31 World Editor had no custom script items, and the banner of the map's own script came
+    /// after the parts that make things: those are kept when none comes after it.
     /// </summary>
     public IReadOnlyList<(Section Section, LineRange At)> Parts()
     {
@@ -31,9 +32,16 @@ internal sealed partial class Script
             }
         }
 
-        banners.RemoveRange(0, Math.Max(banners.FindIndex(banner => banner.Section == Section.CustomScript), 0));
+        var own = Math.Max(banners.FindIndex(banner => banner.Section == Section.CustomScript), 0);
+        if (!banners.Take(own).All(IsThing) || banners.Skip(own).Any(IsThing))
+        {
+            banners.RemoveRange(0, own);
+        }
+
         return [.. banners.Select((banner, i) =>
             (banner.Section, new LineRange(banner.At, i + 1 < banners.Count ? banners[i + 1].At : Lines.Count)))];
+
+        static bool IsThing((Section Section, int At) banner) => Sections.MakesThings(banner.Section);
     }
 
     /// <summary>A part's lines, without its banner; none when the script does not have the part.</summary>

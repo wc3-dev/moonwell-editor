@@ -42,7 +42,7 @@
   "archive.noHeader": "There is no MPQ header.",
   "archive.notSaved": "The map archive {path} was not saved, and is as it was: {reason}",
   "archive.savedWithError": "The map archive {path} was saved (the new archive passed the check and is in its place), but replacing the old one reported an error: {error}",
-  "archive.shared": "{count} of its files are under more than one name (they share one block of data, as protected maps do), and War3Net would keep only one name of each",
+  "archive.shared": "files under more than one name: {count}. They share one block of data, as protected maps do, and War3Net would keep only one name of each",
   "archive.staleBackup": "an earlier save left {file}, which cannot be deleted ({error}); delete it, or move it away, and save again",
   "archive.unnamed": "a file with no known name (hash {hash})",
   "choice.buildings": "Buildings",
