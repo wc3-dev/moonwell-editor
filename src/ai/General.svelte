@@ -11,6 +11,7 @@ import {
   TextRow,
   t,
 } from "../controls/index.ts";
+import { settings } from "../settings/index.ts";
 import type { AiEditor } from "./editor.svelte.ts";
 import { Names } from "./rows.ts";
 import TypeButton from "./TypeButton.svelte";
@@ -31,7 +32,9 @@ function scriptText({ state, problem }: AiScriptView): string {
   return problem ?? t("ai.scriptNone");
 }
 
-function askRace(race: AiRace): void {
+/** Gives the AI another race. That is asked about first, unless the settings have it ask nothing. */
+function askRace(race: AiRace): unknown {
+  if (!settings.confirm) return editor.setRace(race);
   if (race !== ai.entry.race) editor.here.race = race;
 }
 

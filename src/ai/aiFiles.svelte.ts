@@ -68,11 +68,22 @@ export class AiFiles {
     return this.#moving;
   }
 
+  /** An AI as it is once it has the path that it is getting; null once it is gone. */
+  async moved(entry: AiEntryView): Promise<AiEntryView | null> {
+    const { numbers } = this.#editor.here;
+    const number = numbers.of(entry.id);
+    await this.#moving;
+    // Another map may have been opened meanwhile, whose AIs have numbers of their own.
+    return numbers === this.#editor.here.numbers ? this.#editor.entryOf(number) : null;
+  }
+
   /** Takes an AI from the map, with its script. One that something starts is asked about first, unless the settings have it ask nothing. */
-  readonly removeFromMap = async (entry: AiEntryView, sure = false): Promise<void> => {
+  readonly removeFromMap = async (ai: AiEntryView, sure = false): Promise<void> => {
     const { here } = this.#editor;
     sendTyped();
     here.removing = null;
+    const entry = this.moving ? await this.moved(ai) : ai;
+    if (!entry) return;
     if (!sure && settings.confirm) {
       const starters = await this.#startersOf(entry.id);
       // Another map may have been opened meanwhile, which can have an AI at the same path.
@@ -87,10 +98,16 @@ export class AiFiles {
 
   /** Saves the AI in another file, and goes on with that. */
   readonly copy = async (): Promise<void> => {
-    const { entry } = this.#editor;
-    sendTyped();
+    const entry = await this.#typed();
     if (entry) await this.#opens(inSystemDialog(() => messages.copy({ id: entry.id })));
   };
+
+  /** The AI that is picked, once what is typed for it is sent; null for none. */
+  async #typed(): Promise<AiEntryView | null> {
+    const { entry } = this.#editor;
+    sendTyped();
+    return entry && this.moving ? this.moved(entry) : entry;
+  }
 
   /** Goes on with the AI that a message gives. True when there is one. */
   async #opens(
@@ -113,14 +130,14 @@ export class AiFiles {
     }
   }
 
-  /** Closes a file. One with changes that are not saved is asked about first. */
+  /** Closes a file. One with changes that are not saved is asked about first, unless the settings have it ask nothing. */
   readonly close = async (entry: AiEntryView, discard = false): Promise<void> => {
     const { here } = this.#editor;
     // Its changes are asked about, and what is typed is one.
     sendTyped();
     here.closing = null;
     try {
-      await messages.close({ id: entry.id, discard });
+      await messages.close({ id: entry.id, discard: discard || !settings.confirm });
       this.#opened++;
     } catch (error) {
       if (isRefusal(error, "aiUnsaved")) here.closing = entry;
@@ -153,8 +170,7 @@ export class AiFiles {
     this.#editor.change((id) => messages.writeScript({ id }));
 
   readonly exportScript = async (): Promise<void> => {
-    const { entry } = this.#editor;
-    sendTyped();
+    const entry = await this.#typed();
     if (!entry) return;
     await tried(this.#shell, async () => {
       const path = await inSystemDialog(() => messages.exportScript({ id: entry.id }));

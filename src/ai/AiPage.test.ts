@@ -907,6 +907,14 @@ describe("the AI itself", () => {
     await waitFor(() => expect(ais.asked("setRace")).toEqual([{ race: "orc" }]));
   });
 
+  it("gets another race without a question when the settings have it ask nothing", async () => {
+    settings.confirm = false;
+    const { ais, editor } = showAi();
+    await pick("Race", "Orc");
+    await waitFor(() => expect(ais.asked("setRace")).toEqual([{ race: "orc" }]));
+    expect(editor.here.race).toBeNull();
+  });
+
   it("has a chance for each order of its heroes, and a skill for each level", async () => {
     const { ais } = showAi();
     await part("Heroes");
@@ -1089,6 +1097,13 @@ describe("the AI itself", () => {
     await editor.files.close(file);
     expect(ais.said).toEqual([{ text: "It is gone.", warn: true }]);
   });
+
+  it("is closed without a question when the settings have it ask nothing", async () => {
+    settings.confirm = false;
+    const { ais, editor } = showAi();
+    await editor.files.close(file);
+    expect(ais.asked("close")).toEqual([{ discard: true }]);
+  });
 });
 
 describe("an AI that gets another path", () => {
@@ -1193,6 +1208,35 @@ describe("an AI that gets another path", () => {
     const { args } = ais.core.asked.find(({ command }) => command === "ai.setOption") ?? {};
     expect(args).toMatchObject({ id: after.entry.id });
     await waitFor(() => expect(editor.files.moving).toBeNull());
+  });
+
+  it.each(["copyAi", "exportAi", "removeAi"])(
+    "has it for %s, right after it was typed",
+    async (command) => {
+      const { ais, editor, run } = await showSecond();
+      await part("General");
+      const box = await screen.findByRole("textbox", { name: "File" });
+      await fireEvent.input(box, { target: { value: after.entry.id } });
+      run(command);
+      const message = { copyAi: "copy", exportAi: "exportScript" }[command] ?? "removeFromMap";
+      const asked = () => ais.core.asked.filter((each) => each.command === `ai.${message}`);
+      await waitFor(() => expect(asked()).toHaveLength(1));
+      expect(asked()[0]?.args).toMatchObject({ id: after.entry.id });
+      await waitFor(() => expect(editor.files.moving).toBeNull());
+    },
+  );
+
+  it("is not taken from another map that is opened before it has it", async () => {
+    const { ais, editor, run } = await showSecond();
+    await part("General");
+    const box = await screen.findByRole("textbox", { name: "File" });
+    await fireEvent.input(box, { target: { value: after.entry.id } });
+    settings.confirm = false;
+    run("removeAi");
+    ais.open("Another");
+    await waitFor(() => expect(editor.files.moving).toBeNull());
+    await longEnough(20);
+    expect(ais.asked("removeFromMap")).toEqual([]);
   });
 
   it("is the first one still when the list has it further down", async () => {
