@@ -368,7 +368,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
                 if (!state.Saved.ContainsKey(path) && !(map.PartlySaved && state.Changed.Contains(path))
                     && (save.Before(file.Path) != null || save.IsDamaged(file.Path)))
                 {
-                    throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("imports.changedOnDisk"));
+                    throw new RefusedException(MapError.ChangedOnDisk, Texts.Get("imports.fileChangedOnDisk", ("path", file.Path)));
                 }
 
                 var bytes = file.Content.Read();

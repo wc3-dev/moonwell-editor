@@ -875,6 +875,7 @@ public sealed class ImportsPartTests : IDisposable
         Assert.True(map.Redo());
         var refused = Assert.Throws<RefusedException>(() => map.Save());
         Assert.Equal(MapError.ChangedOnDisk, refused.Code);
+        Assert.Contains(Sword, refused.Message);
         Assert.Equal([9, 9, 9], File.ReadAllBytes(path));
     }
 }
