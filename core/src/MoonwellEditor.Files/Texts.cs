@@ -41,9 +41,6 @@ public static partial class Texts
             });
     }
 
-    /// <summary>Whether the strings file has the key.</summary>
-    public static bool Has(string key) => All.Value.ContainsKey(key);
-
     private static Dictionary<string, string> Load()
     {
         using var stream = typeof(Texts).Assembly.GetManifestResourceStream("strings.json")

@@ -219,7 +219,7 @@ public sealed class SoundsSaveTests
         map.Sounds.Add(["tone.wav"], music: false);
         map.PutFile("tone.bin", SoundBytes.Wav(1000));
         map.Map.Do(map.Sounds, edit => map.Map.FilesChanged(
-            edit, new FileChanges(new Dictionary<string, string> { ["tone.wav"] = "tone.bin" }, [], [], _ => true)));
+            edit, new FileChanges(new Dictionary<string, string> { ["tone.wav"] = "tone.bin" }, [], _ => true)));
         Assert.Equal("", map.Save());
         Assert.Contains("CreateSound(\"tone.bin\"", map.Script);
 

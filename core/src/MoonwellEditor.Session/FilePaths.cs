@@ -127,7 +127,6 @@ public static class FilePaths
 
 /// <summary>What an edit did to files of the map, for the parts whose data name them.</summary>
 /// <param name="moved">The new paths of files, by those before.</param>
-/// <param name="gone">The paths of files that the map does not have any more.</param>
 /// <param name="other">The paths of files that have something else in them now.</param>
 /// <param name="isThere">
 /// Whether the map has a file by a path before and after the edit, be it only for one graphics mode, teenagers or a language.
@@ -138,7 +137,6 @@ public static class FilePaths
 /// </param>
 public sealed class FileChanges(
     IReadOnlyDictionary<string, string> moved,
-    IReadOnlyCollection<string> gone,
     IReadOnlyCollection<string> other,
     Func<string, bool>? isThere = null,
     IReadOnlyCollection<string>? places = null)
@@ -149,7 +147,6 @@ public sealed class FileChanges(
     private readonly Func<string, bool> _isThere = isThere ?? (_ => false);
 
     private readonly HashSet<string> _places = new(places ?? [], StringComparer.OrdinalIgnoreCase);
-    private readonly FilePaths<bool> _gone = new(gone.Select(path => KeyValuePair.Create(path, true)), isThere);
     private readonly FilePaths<bool> _other = new(other.Select(path => KeyValuePair.Create(path, true)), isThere);
 
     /// <summary>Whether a file has another path.</summary>
@@ -163,9 +160,6 @@ public sealed class FileChanges(
 
     /// <summary>Whether the map had the file that a path names before the edit, and has it still.</summary>
     public bool IsThere(string path) => _isThere(path);
-
-    /// <summary>Whether the map does not have the file any more that a path names.</summary>
-    public bool IsGone(string path) => _gone.TryFind(path, null, out _);
 
     /// <summary>Whether there is something else in the file that a path names.</summary>
     public bool IsOther(string path) => _other.TryFind(path, null, out _);

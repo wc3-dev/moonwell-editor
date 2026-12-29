@@ -202,7 +202,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
                 }
 
                 map.FilesChanged(
-                    edit, new FileChanges(NoMoves, [], [NameOf(there.Path)], IsIn(NamesIn(Files)), places: [there.Path]));
+                    edit, new FileChanges(NoMoves, [NameOf(there.Path)], IsIn(NamesIn(Files)), places: [there.Path]));
             }
 
             return there.Path;
@@ -210,7 +210,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
 
         RefusePath(name, Files);
         Change(edit, [new Import(name, New(bytes))]);
-        map.FilesChanged(edit, new FileChanges(NoMoves, [], [], places: [name]));
+        map.FilesChanged(edit, new FileChanges(NoMoves, [], places: [name]));
         return name;
     }
 
@@ -250,7 +250,6 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
                 .DistinctBy(move => move.Before.Name, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(move => move.Before.Name, move => move.Now, StringComparer.OrdinalIgnoreCase),
             [],
-            [],
             IsIn(stay),
             [.. moves.SelectMany(move => new[] { move.File.Path, move.To })]));
     }
@@ -268,8 +267,7 @@ public sealed class ImportsPart(OpenMap map) : IMapPart, IMapImports
         var files = paths.Select(path => Need(path).Path).ToList();
         Change(edit, [], files);
         var stay = NamesIn(Files);
-        map.FilesChanged(
-            edit, new FileChanges(NoMoves, [.. files.Select(NameOf).Where(name => !IsIn(stay)(name))], [], IsIn(stay), files));
+        map.FilesChanged(edit, new FileChanges(NoMoves, [], IsIn(stay), files));
     }
 
     /// <summary>

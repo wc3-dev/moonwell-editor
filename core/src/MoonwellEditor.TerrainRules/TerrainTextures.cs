@@ -80,9 +80,6 @@ public sealed class TerrainTextures(
     public static string HdOrClassic(IGameFiles files, string stem, GraphicsMode mode, string? tileset = null) =>
         mode != GraphicsMode.Sd && files.Has(stem + "_diffuse.blp", mode, tileset) ? stem + "_diffuse.blp" : stem + ".blp";
 
-    /// <summary>The number of the texture with this id; -1 when the map has none.</summary>
-    public int IndexOf(string tileId) => All.ToList().FindIndex(texture => texture.TileId == tileId);
-
     // A texture twice as wide as high, from its DDS or BLP header; false when it cannot be read.
     internal static bool IsExtended(byte[]? bytes)
     {
