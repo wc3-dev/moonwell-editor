@@ -188,9 +188,13 @@ open, so a page reads its part again when the version is another one than it has
 
 **A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
 folder, whichever it was. The copy is then opened in its place, so its undo history begins anew. The files of the map it was stay as
-they were. An archive with files of no known name can only be another archive: a folder has nothing to call them. A folder that becomes
-an archive goes without the files whose names no archive can have, and the note says which. All others are in its list of imports then
-(`SaveFiles.Packs`).
+they were. An archive with files of no known name, or with one file for several languages, can only be another archive: a folder has
+nothing to call them. A folder that becomes an archive goes without the files that the game would not find there, and the note says which:
+it hashes a name's bytes and War3Net the letters, so only names in ASCII are the same for both (`MissingFiles.CanArchiveHold`). All others
+are in its list of imports then (`SaveFiles.Packs`).
+
+**A map can be gone while it is open,** as when its folder is moved. It is not read again then, as a folder that is gone has none of the files
+that a map can lack, and would be a map with nothing in it. A page that is loaded again gets what was known of it last.
 
 **A file that cannot be read or named counts as one that is not there** (`MissingFiles`): a map's list of imports can name anything, and one
 such file never keeps the others from being shown, saved or packed. The stores answer so for a name that no file of theirs can have.

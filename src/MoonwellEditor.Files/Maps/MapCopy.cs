@@ -103,7 +103,7 @@ public static class MapCopy
     }
 
     /// <summary>
-    /// Whether an archive can have a file by a name that a folder has it by. A map that is packed goes without any other.
+    /// Whether the game finds a file in an archive by the name that a folder has it by. A map that is packed goes without any other.
     /// </summary>
     public static bool CanPack(string name) => MissingFiles.CanArchiveHold(name);
 
@@ -147,7 +147,7 @@ public static class MapCopy
     {
         const string scripts = @"scripts\war3map.";
         var names = map.Sizes().Keys.Except(OfArchive, StringComparer.OrdinalIgnoreCase).ToList();
-        var lost = map.Unnamed + names.Count(name => !MapFolder.CanHold(name));
+        var lost = map.Unnamed + names.Count(name => !MapFolder.CanHold(name) || map.RemoveProblem(name) != null);
         if (lost > 0)
         {
             throw new IOException(Texts.Get("map.notInFolder", ("count", lost)));

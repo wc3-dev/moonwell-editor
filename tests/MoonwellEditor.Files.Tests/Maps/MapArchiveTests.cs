@@ -678,6 +678,160 @@ public sealed class MapArchiveTests : IDisposable
         Assert.Equal([1], map.Read("a.txt"));
     }
 
+    // World Editor or a file manager can put any name into a folder. War3Net packs some that the game then does not find.
+    [Theory]
+    [InlineData("F\u00e4rg.blp")]
+    [InlineData("F\u00c4RG.blp")]
+    [InlineData("F\u0151rg.blp")]
+    [InlineData("10\u00b5s.wav")]
+    [InlineData("\u0180.txt")]
+    public void A_folder_is_packed_without_the_files_that_the_game_would_not_find(string name)
+    {
+        var folder = Path.Combine(_folder, "Folder");
+        Directory.CreateDirectory(folder);
+        File.WriteAllBytes(Path.Combine(folder, "war3map.w3i"), [1]);
+        File.WriteAllBytes(Path.Combine(folder, "Farg.blp"), [2]);
+        File.WriteAllBytes(Path.Combine(folder, name), [3]);
+        var copy = Path.Combine(_folder, "Copy.w3x");
+
+        var note = MapCopy.Write(MapFolder.Open(folder), [], new MapPlace(copy, Folder: false));
+
+        Assert.Contains(name, note, StringComparison.Ordinal);
+        Assert.DoesNotContain("Farg.blp", note, StringComparison.Ordinal);
+        var map = MapArchive.Open(copy);
+        Assert.Equal(["Farg.blp", "war3map.w3i"], map.Names.Except(Specials).Order());
+        Assert.Equal(0, map.Unnamed);
+    }
+
+    // Such as one that an earlier version packed.
+    [Fact]
+    public void A_file_that_the_game_does_not_find_can_still_be_read()
+    {
+        const string name = "F\u00e4rg.blp";
+        var map = MapArchive.Open(Made("Map.w3x", new MpqArchiveCreateOptions(), MpqFile.New(new MemoryStream([1, 2]), name)));
+        Assert.Equal([1, 2], map.Read(name));
+
+        MapCopy.Write(map, [], new MapPlace(Path.Combine(_folder, "Folder"), Folder: true));
+
+        Assert.Equal([1, 2], File.ReadAllBytes(Path.Combine(_folder, "Folder", name)));
+    }
+
+    [Theory]
+    [InlineData("Sound\\10\u00b5s.wav")]
+    [InlineData("\u0180.txt")]
+    [InlineData("\u019a.txt")]
+    public void A_name_that_War3Net_has_no_hash_for_keeps_no_archive_from_opening(string name)
+    {
+        var list = MpqFile.New(new MemoryStream(System.Text.Encoding.UTF8.GetBytes($"war3map.w3i\r\n{name}\r\nmine.txt\r\n")), "(listfile)");
+        var path = Made(
+            "Map.w3x",
+            new MpqArchiveCreateOptions { ListFileCreateMode = MpqFileCreateMode.None },
+            list,
+            MpqFile.New(new MemoryStream([1]), "war3map.w3i"),
+            MpqFile.New(new MemoryStream([2]), "mine.txt"));
+
+        var map = MapArchive.Open(path);
+
+        Assert.Equal(["mine.txt", "war3map.w3i"], map.Names.Except(Specials).Order());
+        Assert.Null(map.ReadImport(name));
+        Assert.False(map.Has(name));
+        map.Write([("mine.txt", [3]), (name, null)]);
+        Assert.Equal([3], MapArchive.Open(path).Read("mine.txt"));
+    }
+
+    // As in a map that a protector went over.
+    [Fact]
+    public void A_damaged_listfile_only_leaves_files_without_a_name()
+    {
+        var path = Path.Combine(_folder, "Map.w3x");
+        Rebuild(Sample, path);
+        var names = MapArchive.Open(path).Names;
+        Assert.Contains(@"Moonwell\hello.txt", names);
+        using (var archive = MpqArchive.Open(new MemoryStream(File.ReadAllBytes(path))))
+        {
+            var list = archive.GetMpqEntries("(listfile)").Single();
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Write);
+            stream.Position = list.FilePosition;
+            stream.Write(new byte[list.CompressedSize]);
+        }
+
+        var before = Entries(path, listed: false);
+
+        var map = MapArchive.Open(path);
+
+        Assert.Equal(names.Count(name => !map.Names.Contains(name)), map.Unnamed);
+        Assert.True(map.Unnamed > 0);
+        Assert.NotNull(map.Read("war3map.w3i"));
+        map.Write([("war3map.w3u", [1, 2, 3])]);
+        AssertCarried(before, Entries(path), "war3map.w3u");
+        Assert.Equal(War3NetReads(Sample, @"Moonwell\hello.txt"), War3NetReads(path, @"Moonwell\hello.txt"));
+    }
+
+    [Fact]
+    public void A_file_whose_name_nobody_knew_is_there_when_it_is_asked_for()
+    {
+        var map = MapArchive.Open(WithoutNames("Map.w3x", null, "war3map.w3i", @"war3mapImported\BTNSword.blp"));
+        Assert.Equal(1, map.Unnamed);
+
+        Assert.True(map.Has("WAR3MAPIMPORTED\\btnsword.blp"));
+        Assert.True(map.Has("war3map.w3i"));
+        Assert.False(map.Has(@"war3mapImported\BTNShield.blp"));
+    }
+
+    [Fact]
+    public void A_folder_cannot_be_made_of_an_archive_with_a_file_for_several_languages()
+    {
+        var path = Made(
+            "Map.w3x",
+            new MpqArchiveCreateOptions(),
+            MpqFile.New(new MemoryStream([1]), "war3map.w3i"),
+            MpqFile.New(new MemoryStream("english"u8.ToArray()), "war3map.wts"),
+            MpqFile.New(new MemoryStream("deutsch"u8.ToArray()), "war3map.wts", (MpqLocale)0x407));
+        var folder = Path.Combine(_folder, "Folder");
+
+        var refused = Assert.Throws<IOException>(() => MapCopy.Write(MapArchive.Open(path), [], new MapPlace(folder, Folder: true)));
+
+        Assert.Contains(" 1 ", refused.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(folder));
+    }
+
+    // As StormLib packs one when it is asked to: a block more behind the file's own, with the checksum of each of them.
+    [Theory]
+    [InlineData(600, false)]
+    [InlineData(10000, false)]
+    [InlineData(600, true)]
+    [InlineData(10000, true)]
+    public void A_file_with_checksums_of_its_blocks_is_read_and_kept(int size, bool encrypted)
+    {
+        const string units = "war3map.w3u";
+        for (var seed = 0; seed < 12; seed++)
+        {
+            var data = new byte[size];
+            new Random(seed).NextBytes(data.AsSpan(0, size / 4));
+            var stored = MpqFile.New(new MemoryStream(WithChecksums(data, encrypted ? StormHashTable.Hash(units, 0x300) : null)), units);
+            stored.TargetFlags = MpqFileFlags.Exists;
+            var path = Made($"checksums{seed}.w3x", new MpqArchiveCreateOptions(), stored, MpqFile.New(new MemoryStream([1]), "a.txt"));
+            using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite))
+            {
+                StormHashTable.ChangeBlocks(stream, 0, blocks =>
+                {
+                    // It is the first one.
+                    Assert.Equal(stored.MpqStream.Length, blocks[1]);
+                    (blocks[2], blocks[3]) = ((uint)size, encrypted ? 0x84010200 : 0x84000200);
+                });
+            }
+
+            var map = MapArchive.Open(path);
+            Assert.Equal(data, map.Read(units));
+            var before = Entries(path);
+
+            map.Write([("a.txt", [2])]);
+
+            AssertCarried(before, Entries(path), "a.txt");
+            Assert.Equal(data, MapArchive.Open(path).Read(units));
+        }
+    }
+
     [Theory]
     [InlineData("war3map.w3grp")]
     [InlineData(@"scripts\war3map.lua")]
@@ -991,6 +1145,55 @@ public sealed class MapArchiveTests : IDisposable
         Assert.NotEqual(stamp, map.Stamp("war3map.w3u"));
     }
 
+    // A file as an archive with blocks of 4096 bytes stores it, packed with zlib, and with a last block for the checksums of the others.
+    private static byte[] WithChecksums(byte[] data, uint? key)
+    {
+        var blocks = data.Chunk(4096).Select(block =>
+        {
+            using var packed = new MemoryStream();
+            packed.WriteByte(2);
+            using (var zlib = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true))
+            {
+                zlib.Write(block);
+            }
+
+            return packed.ToArray();
+        }).ToList();
+        var checksums = blocks.SelectMany(block => BitConverter.GetBytes(Adler32(block))).ToArray();
+        var starts = new List<uint> { (uint)((blocks.Count + 2) * 4) };
+        foreach (var block in blocks.Append(checksums))
+        {
+            starts.Add(starts[^1] + (uint)block.Length);
+        }
+
+        return
+        [
+            .. key is { } seed ? StormHashTable.Encrypted([.. starts], seed - 1) : starts.SelectMany(BitConverter.GetBytes),
+            .. blocks.SelectMany((block, index) => key is { } other ? Encrypted(block, other + (uint)index) : block),
+            .. checksums,
+        ];
+
+        // What is left behind the last whole number is not encrypted.
+        static byte[] Encrypted(byte[] block, uint key)
+        {
+            var numbers = new uint[block.Length / 4];
+            Buffer.BlockCopy(block, 0, numbers, 0, numbers.Length * 4);
+            return [.. StormHashTable.Encrypted(numbers, key), .. block[(numbers.Length * 4)..]];
+        }
+
+        static uint Adler32(byte[] block)
+        {
+            var (low, high) = (1u, 0u);
+            foreach (var each in block)
+            {
+                low = (low + each) % 65521;
+                high = (high + low) % 65521;
+            }
+
+            return (high << 16) | low;
+        }
+    }
+
     // An archive with some files that have three bytes each, and without a list of their names.
     private string WithoutNames(string archive, ushort? slots, params string[] names) => Made(
         archive,
@@ -1109,10 +1312,10 @@ public sealed class MapArchiveTests : IDisposable
         ulong Name, MpqLocale Locale, string? FileName, MpqFileFlags Flags, byte[] Stored, byte[]? Data);
 
     // Every hash entry of an archive, with the names the app knows.
-    private static List<Entry> Entries(string path)
+    private static List<Entry> Entries(string path, bool listed = true)
     {
         var bytes = File.ReadAllBytes(path);
-        using var archive = MpqArchive.Open(new MemoryStream(bytes), loadListFile: true);
+        using var archive = MpqArchive.Open(new MemoryStream(bytes), loadListFile: listed);
         archive.AddFileNames(MapArchive.KnownNames);
         var entries = new List<Entry>();
         foreach (var hash in archive.EnumerateHashes().Where(hash => hash.BlockIndex < archive.Count))

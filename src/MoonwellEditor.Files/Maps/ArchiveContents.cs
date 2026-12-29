@@ -30,6 +30,9 @@ internal sealed record ArchiveContents(
             ? Texts.Get("archive.locale", ("name", name), ("locales", locales))
             : null;
 
+    /// <summary>Whether the archive has a file by a name.</summary>
+    public bool Has(string name) => MissingFiles.HashOf(name) is { } hash && Hashed.Contains(hash);
+
     /// <summary>Whether the archive has more than one file by a name.</summary>
     public bool HasSeveral(string name) => Several.Count > 0 && MissingFiles.HashOf(name) is { } hash && Several.Contains(hash);
 
@@ -81,7 +84,7 @@ internal sealed record ArchiveContents(
         try
         {
             using var archive = MpqArchive.Open(stream);
-            return OpenArchive.ReadFile(archive, name);
+            return OpenArchive.ReadFile(archive, stream, name);
         }
         catch (Exception e)
         {

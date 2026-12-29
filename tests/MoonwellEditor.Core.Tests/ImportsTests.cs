@@ -308,8 +308,8 @@ public sealed class ImportsTests : IDisposable
         if (how == "folder")
         {
             var folder = Path.Combine(files.Root, "Folder");
-            MapCopy.Write(MapStore.Open(path), [], new MapPlace(folder, Folder: true));
-            Assert.Equal("neutral", File.ReadAllText(Path.Combine(folder, "war3mapImported", "a.txt")));
+            Assert.Throws<IOException>(() => MapCopy.Write(MapStore.Open(path), [], new MapPlace(folder, Folder: true)));
+            Assert.False(Directory.Exists(folder));
             return;
         }
 

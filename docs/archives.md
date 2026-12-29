@@ -157,6 +157,12 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
    only the first of them when it writes an archive, so the save leaves out the ones that nothing reads (`OpenArchive.Unread`), and the
    check does not miss them.
 
+10. Read the `(listfile)` itself (2026-12-29). War3Net opens no archive whose `(listfile)` is damaged, or has a name that it knows no hash of
+    (a letter from U+0200 on, also as the capital of one before that, as of `µ`). `OpenArchive` leaves such names out, and does without a
+    damaged one: the app's own names are enough.
+11. Read files with checksums of their blocks (0x04000000) without a word of those: War3Net takes the block that they are in for one of the
+    file's, and finds nearly all such files damaged. The checksums are not looked at.
+
 ## What changes in a save, beyond the files the user changed
 
 - `(listfile)`: written anew; order changes, names of files not in the archive are dropped, added files are added.

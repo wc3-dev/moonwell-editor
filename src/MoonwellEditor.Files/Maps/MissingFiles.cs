@@ -13,7 +13,7 @@ namespace MoonwellEditor.Files;
 /// </summary>
 public static class MissingFiles
 {
-    // War3Net knows no hash of a name with a letter from here on.
+    // War3Net has no hash for a letter from here on, neither as it is written nor as the capital that it makes of it.
     private const char FirstUnknown = '\u0200';
 
     /// <summary>What a map's file has in it, for whoever can do without it: null for one that cannot be read too.</summary>
@@ -37,11 +37,21 @@ public static class MissingFiles
         }
     }
 
-    /// <summary>Whether an archive can have a file by a name, as far as anybody could find it there.</summary>
-    internal static bool CanArchiveHold(string name) => !name.Any(letter => letter >= FirstUnknown);
+    /// <summary>
+    /// Whether the game finds a file by a name in an archive. It hashes the bytes of a name, and War3Net the letters, so for one that
+    /// is not ASCII the two differ.
+    /// </summary>
+    internal static bool CanArchiveHold(string name) => name.All(char.IsAscii);
+
+    /// <summary>
+    /// Whether War3Net can look for a file by a name. An archive that War3Net wrote can have some by names that the game does not find
+    /// (<see cref="CanArchiveHold"/>), and those can still be read.
+    /// </summary>
+    internal static bool HasHash(string name) =>
+        !name.Any(letter => letter >= FirstUnknown) && !name.ToUpperInvariant().Any(letter => letter >= FirstUnknown);
 
     /// <summary>What an archive has a file's name as; null for a name that none in it can have.</summary>
-    internal static ulong? HashOf(string name) => CanArchiveHold(name) ? MpqHash.GetHashedFileName(name) : null;
+    internal static ulong? HashOf(string name) => HasHash(name) ? MpqHash.GetHashedFileName(name) : null;
 
     /// <summary>The full path of a file below a folder; null for a name that no file there can have, or that leads out of it.</summary>
     internal static string? PathIn(string folder, string name)
