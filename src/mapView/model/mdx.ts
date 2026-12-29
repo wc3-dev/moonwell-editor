@@ -104,10 +104,33 @@ function colored(model: ReturnType<typeof parseMDL>): typeof model {
   return model;
 }
 
+/**
+ * A path of an MDX file, of which war3-model makes a character of each byte, zeros and what is left behind them too: it ends at the
+ * first zero and is UTF-8, or else what those characters are.
+ */
+function pathOf(read: string): string {
+  const [path = ""] = read.split("\0");
+  try {
+    const bytes = Uint8Array.from(path, (character) => character.charCodeAt(0));
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return path;
+  }
+}
+
+/** An MDX file's model with its paths as they are written. */
+function named(model: ParsedModel): ParsedModel {
+  const { Textures, Attachments = [], ParticleEmitterPopcorns = [] } = model;
+  for (const texture of Textures) if (texture.Image) texture.Image = pathOf(texture.Image);
+  for (const each of [...Attachments, ...ParticleEmitterPopcorns])
+    if (each.Path) each.Path = pathOf(each.Path);
+  return model;
+}
+
 /** A model from its file, MDX or MDL, in what the view reads of it; throws for one that cannot be read. */
 export function readModel(bytes: Uint8Array): ParsedModel {
   if (new TextDecoder().decode(bytes.subarray(0, 4)) === "MDLX")
-    return parseMDX(withoutCameras(bytes)) as unknown as ParsedModel;
+    return named(parseMDX(withoutCameras(bytes)) as unknown as ParsedModel);
   const text = new TextDecoder().decode(bytes);
   if (!/\bVersion\b/.test(text)) throw new Error("It is neither MDX nor MDL.");
   return colored(parseMDL(text)) as unknown as ParsedModel;

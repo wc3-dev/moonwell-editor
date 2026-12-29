@@ -38,7 +38,7 @@ const options = $derived<{ of: Dropping; name: string }[]>([
         {lists}
         sets={now.drops}
         onadd={(drops) => values.wait({ drops, dropTable: -1 })}
-        onset={(drops) => values.set({ drops, dropTable: -1 })}
+        onset={(drops) => values.setDrops(drops)}
       />
     </div>
   {/if}

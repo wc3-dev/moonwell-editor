@@ -4,10 +4,10 @@
  * copy at its own point (the game starts each unit's Stand at its own time). At `sampleRate` the steps do not show; a loop
  * too long for `usualFrames` at that rate is sampled less often, down to `leastRate`, and then the card goes evenly through each
  * frame, from how it starts to how it ends: not to the start of the next one where something comes round in between, or it would be
- * seen going back.
+ * seen going back, nor where something is to jump to another value.
  */
 import { facing, facingOf, type Nodes, type Pose, posesAt, withParents } from "./nodes.ts";
-import { type Moment, roundIn } from "./tracks.ts";
+import { comesToKey, type Moment, roundIn, type Track } from "./tracks.ts";
 
 /** Frames a second the view samples an animation at. */
 export const sampleRate = 30;
@@ -100,6 +100,8 @@ export type Sampled = {
   nodes: Nodes;
   /** The sets of nodes whose poses are kept, in order: a vertex moves by the mean of a set's (see mdx.ts). */
   bones: readonly (readonly number[])[];
+  /** Those of the values that nodes and `look` go by that stand until their next key (`isStepped`). */
+  stepped: readonly Track[];
   /** Texels of four numbers `look` gives. */
   looks: number;
   look(moment: Moment, into: Float32Array): void;
@@ -143,7 +145,8 @@ export function framesOf({ length }: Pick<Loop, "length">): { frames: number; ra
 }
 
 /** Samples a model's loop from its start, in the frames that `framesOf` says. */
-export function sampleAnimation({ loop, nodes, bones, looks, look }: Sampled): Animation {
+export function sampleAnimation(sampled: Sampled): Animation {
+  const { loop, nodes, bones, stepped, looks, look } = sampled;
   const { frames, rate } = framesOf(loop);
   const ways = [...withParents(nodes, bones.flat())].map((id) => facingOf(nodes[id]));
   const most = Math.max(facing.none, ...ways);
@@ -161,7 +164,7 @@ export function sampleAnimation({ loop, nodes, bones, looks, look }: Sampled): A
     return { poses, values };
   };
   const { rows, stride } =
-    rate < sampleRate ? steps(loop, frames, rowAt) : ticks(loop, frames, rowAt);
+    rate < sampleRate ? steps(loop, frames, stepped, rowAt) : ticks(loop, frames, rowAt);
   const poses = joined(rows.map((row) => row.poses));
   const values = joined(rows.map((row) => row.values));
   if (boneTexels > 4) alignTurns(poses, size);
@@ -190,15 +193,22 @@ function ticks(loop: Loop, frames: number, rowAt: (moment: Moment) => Row): Rows
   return { rows: times.map((time) => rowAt(momentIn(loop, time))), stride: 0 };
 }
 
-// Those of one that the card goes evenly through. A frame ends as the next starts, but for one in which something comes round.
-function steps(loop: Loop, frames: number, rowAt: (moment: Moment) => Row): Rows {
+// Those of one that the card goes evenly through. A frame ends as the next starts, but for one in which something comes round, or to
+// a key that it stands until.
+function steps(
+  loop: Loop,
+  frames: number,
+  stepped: readonly Track[],
+  rowAt: (moment: Moment) => Row,
+): Rows {
   // Divided last: what comes round just as a frame starts is at its start then.
   const timeOf = (frame: number) => (frame * loop.length) / frames;
   const starts = Array.from({ length: frames }, (_, frame) => rowAt(momentIn(loop, timeOf(frame))));
   const ends = starts.map((_, frame) => {
     const next = starts[frame + 1];
     const ended = momentIn(loop, timeOf(frame), timeOf(1));
-    return next && !comesRound(ended) ? next : rowAt(ended);
+    const jumps = stepped.some((track) => comesToKey(track, ended));
+    return next && !comesRound(ended) && !jumps ? next : rowAt(ended);
   });
   const goesOn = (end: Row, frame: number) => {
     const next = starts[frame + 1];

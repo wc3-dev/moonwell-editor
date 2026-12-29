@@ -114,14 +114,25 @@ describe("Blender's keys and mouse", () => {
   });
 
   it("numpad 4, 6, 8 and 2 orbit by 15 degrees, 9 turns to the other side, Ctrl with them pans", () => {
-    expect(numpadView(view, "Numpad4", false)?.yaw).toBeCloseTo(0.3 - deg(15), 6);
-    expect(numpadView(view, "Numpad6", false)?.yaw).toBeCloseTo(0.3 + deg(15), 6);
+    expect(numpadView(view, "Numpad4", false)?.yaw).toBeCloseTo(0.3 + deg(15), 6);
+    expect(numpadView(view, "Numpad6", false)?.yaw).toBeCloseTo(0.3 - deg(15), 6);
     expect(numpadView(view, "Numpad8", false)?.pitch).toBeCloseTo(0.7 + deg(15), 6);
     expect(numpadView(view, "Numpad2", false)?.pitch).toBeCloseTo(0.7 - deg(15), 6);
     expect(numpadView(view, "Numpad9", false)?.yaw).toBeCloseTo(0.3 + Math.PI, 6);
     const panned = numpadView(view, "Numpad6", true);
     expect(panned?.yaw).toBe(0.3);
     expect(panned?.x ?? 0).toBeGreaterThan(0);
+  });
+
+  it("numpad 6 goes from the front to the right in six steps, and 4 to the left", () => {
+    const front: View = { ...view, yaw: 0, pitch: 0 };
+    const sixTimes = (code: string) => {
+      let at = front;
+      for (let times = 0; times < 6; times++) at = numpadView(at, code, false) ?? at;
+      return at.yaw;
+    };
+    expect(sixTimes("Numpad6")).toBeCloseTo(numpadView(front, "Numpad3", false)?.yaw ?? 0, 6);
+    expect(sixTimes("Numpad4")).toBeCloseTo(numpadView(front, "Numpad3", true)?.yaw ?? 0, 6);
   });
 
   it("numpad + and - zoom; other keys do nothing", () => {
@@ -133,10 +144,16 @@ describe("Blender's keys and mouse", () => {
     expect(numpadView(view, "NumpadSubtract", true)).toBeNull();
   });
 
-  it("a middle drag orbits: right turns the view one way, down tilts it toward the top", () => {
-    const moved = orbited(view, 100, 50);
-    expect(moved.yaw).toBeLessThan(view.yaw);
-    expect(moved.pitch).toBeGreaterThan(view.pitch);
+  it("a drag orbits: what is near goes with the mouse, to the side and up and down", () => {
+    const { x, y } = panned(view, 0, -300);
+    const spot = (seen: View) => {
+      const matrix = viewProjection(seen, 800, 600);
+      const [across = 0, up = 0, , w = 1] = vec4.transformMat4(vec4.create(), [x, y, 0, 1], matrix);
+      return { across: across / w, up: up / w };
+    };
+    const before = spot(view);
+    expect(spot(orbited(view, 40, 0)).across).toBeGreaterThan(before.across);
+    expect(spot(orbited(view, 0, 40)).up).toBeLessThan(before.up);
   });
 
   it("a drag keeps what it turns the view round where it is on the screen", () => {

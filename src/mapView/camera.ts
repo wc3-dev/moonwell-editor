@@ -151,7 +151,7 @@ const lowest = 0.03;
 
 /**
  * The view after a drag of `dx`, `dy` pixels that turns it round a point, or what it looks at without one, as Blender orbits:
- * right turns it, down tilts it toward the top. The point stays where it is on the screen.
+ * what is near goes with the mouse, and down tilts it toward the top. The point stays where it is on the screen.
  */
 export function orbited(
   view: View,
@@ -159,7 +159,7 @@ export function orbited(
   dy: number,
   round?: readonly [x: number, y: number, z: number],
 ): View {
-  const to = turned(view, -dx * 0.005, dy * 0.005);
+  const to = turned(view, dx * 0.005, dy * 0.005);
   to.pitch = Math.max(to.pitch, Math.min(view.pitch, lowest));
   if (!round) return to;
   // Where the eye is from that point, by the camera's own axes.
@@ -206,8 +206,8 @@ const step = (15 * Math.PI) / 180;
 
 /**
  * The view after a numpad key (`event.code`), as Blender's: 1, 3 and 7 look from the front (north), the right and the
- * top, with Ctrl from the opposite side; 4, 6, 8 and 2 orbit by 15 degrees, with Ctrl pan; 9 turns to the other side;
- * + and - zoom, but not with Ctrl. Null for any other key.
+ * top, with Ctrl from the opposite side; 4, 6, 8 and 2 take the camera left, right, up and down round what it looks at by 15
+ * degrees, with Ctrl pan; 9 turns to the other side; + and - zoom, but not with Ctrl. Null for any other key.
  */
 export function numpadView(view: View, code: string, ctrl: boolean): View | null {
   const pan = view.distance * 0.1;
@@ -219,9 +219,9 @@ export function numpadView(view: View, code: string, ctrl: boolean): View | null
     case "Numpad7":
       return { ...view, pitch: ctrl ? -steepest : Math.PI / 2 };
     case "Numpad4":
-      return ctrl ? panned(view, -pan, 0) : turned(view, -step, 0);
+      return ctrl ? panned(view, -pan, 0) : turned(view, step, 0);
     case "Numpad6":
-      return ctrl ? panned(view, pan, 0) : turned(view, step, 0);
+      return ctrl ? panned(view, pan, 0) : turned(view, -step, 0);
     case "Numpad8":
       return ctrl ? panned(view, 0, pan) : turned(view, 0, step);
     case "Numpad2":

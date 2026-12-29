@@ -414,6 +414,9 @@ export class TerrainEditor implements Kit {
     return this.#at.place;
   };
 
+  /** How often the user has gone back to a place of the map by now. */
+  returns = 0;
+
   #placeOf(key: string, name: string): Place {
     let back = () => {};
     return {
@@ -423,7 +426,10 @@ export class TerrainEditor implements Kit {
       leave: () => {
         back = this.view.remember();
       },
-      show: () => back(),
+      show: () => {
+        this.returns++;
+        back();
+      },
     };
   }
 

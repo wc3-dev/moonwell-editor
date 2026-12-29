@@ -70,7 +70,6 @@ export const posedUniforms = [
   "relief",
   "model",
   "pace",
-  "time",
   "part",
   "size",
   "origin",
@@ -93,8 +92,7 @@ uniform sampler2D poses;
 uniform sampler2D looks;
 uniform sampler2D relief;
 uniform ivec4 model; // the texels a bone has, none for bones that keep still; its frames; the rows from one to the next, none where it does not go evenly; whether it is a cliff
-uniform vec2 pace; // how many frames a second, and how strong it is drawn
-uniform float time;
+uniform vec3 pace; // how many frames a second, how strong it is drawn, and how many seconds its loop has gone on
 uniform ivec4 part; // where its geoset's and its layer's looks are, how it blends, and what it is
 uniform ivec2 size;
 uniform vec2 origin;
@@ -137,7 +135,7 @@ vec4 posed(inout vec3 n, inout vec3 t) {
   takeCopy();
   bool cliff = model.w != 0;
   // Each copy starts at its own point of the loop, by its number (a cliff's is only its copy's).
-  float at = time * pace.x + (cliff ? 0.0 : fract(copyNumber * 0.618034)) * float(model.y);
+  float at = pace.z * pace.x + (cliff ? 0.0 : fract(copyNumber * 0.618034)) * float(model.y);
   now = int(floor(at)) % model.y;
   share = model.z != 0 ? fract(at) : 0.0;
   now *= max(model.z, 1);
@@ -203,11 +201,10 @@ export type PosedFrame = {
 export function setPosedFrame(
   gl: WebGL2RenderingContext,
   uniforms: UniformsIn<typeof posedUniforms>,
-  { viewProjection, camera, time, terrain, relief }: PosedFrame,
+  { viewProjection, camera, terrain, relief }: PosedFrame,
 ): void {
   gl.uniformMatrix4fv(uniforms.viewProjection, false, viewProjection);
   gl.uniformMatrix3fv(uniforms.camera, false, camera);
-  gl.uniform1f(uniforms.time, time);
   setCorners(gl, uniforms, terrain);
   for (const name of ["poses", "looks", "relief"] as const) {
     gl.uniform1i(uniforms[name], modelUnits[name]);
@@ -228,18 +225,20 @@ export type Standing = {
   strength: number;
 };
 
-/** Has the program in use draw copies of a model by its animation. */
+/** Has the program in use draw copies of a model by its animation, at a time by the clock in seconds. */
 export function setPosedModel(
   gl: WebGL2RenderingContext,
   uniforms: UniformsIn<typeof posedUniforms>,
   { stored, copies, room, cliff, strength }: Standing,
+  time: number,
 ): void {
   const { model, poses, looks } = stored;
   const { animation } = model;
   setCopies(gl, uniforms, copies, room);
   const { boneTexels, frames, rate, stride } = animation;
   gl.uniform4i(uniforms.model, poses ? boneTexels : 0, frames, stride, cliff ? 1 : 0);
-  gl.uniform2f(uniforms.pace, rate, strength);
+  // Whole loops do not matter, and a small number stays exact: after some days the clock would go in steps that show.
+  gl.uniform3f(uniforms.pace, rate, strength, time % (frames / rate));
   bindTexture(gl, modelUnits.looks, looks);
   if (!poses) return;
   bindTexture(gl, modelUnits.poses, poses);

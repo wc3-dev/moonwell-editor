@@ -31,7 +31,7 @@ import {
   wayOf,
 } from "../gizmo.ts";
 import type { Kit } from "../kit.ts";
-import { type Drag, onView, type Point, type Press } from "./hand.ts";
+import { type Drag, isDragged, onView, type Point, type Press } from "./hand.ts";
 import { type MarksHand, middleOfMarks } from "./marks.svelte.ts";
 
 /** What has become of the things with the mouse somewhere; null for no other than before. */
@@ -151,7 +151,7 @@ export class Gizmo {
         const turn = held?.turnTo(to, to.ctrlKey) ?? null;
         return turn === null ? null : { by: [0, 0], turn, about: part };
       };
-      return held && new Pull(this.#kit, { part, pivot, from: held.from }, follow);
+      return held && new Pull(this.#kit, at, { part, pivot, from: held.from }, follow);
     }
     const follow = this.#follows(part, pivot, at);
     if (this.#kit.chosen.marks.length > 0) {
@@ -160,7 +160,7 @@ export class Gizmo {
       return follow && carried && new Guided(part, carried, follow, from);
     }
     const copies = at.shiftKey && !isHandle(part);
-    return follow && new Pull(this.#kit, { part, pivot, copies }, follow);
+    return follow && new Pull(this.#kit, at, { part, pivot, copies }, follow);
   }
 
   /** What a drag of an arrow, the square or a handle does, from where it is taken hold of; null where that cannot be told. */
@@ -252,7 +252,7 @@ function heightOf(view: Pick<MapView, "middleOf">, things: readonly PlacedThing[
 
 /**
  * A part of the gizmo follows the mouse, and the things chosen or copies of them with it. Where there is no room for them they
- * stay as they last had some.
+ * stay as they last had some, and where they are while the mouse only slips in a click.
  */
 class Pull implements Drag {
   readonly part: GizmoPart;
@@ -260,12 +260,22 @@ class Pull implements Drag {
   readonly pivot: Pivot;
   #change = $state.raw<Change>({ by: [0, 0], turn: 0 });
   readonly #kit: Kit;
+  readonly #start: Press;
   readonly #follow: Follow;
   readonly #from: number;
   readonly #copies: boolean;
+  /** Whether the mouse has gone far enough on the page. */
+  #goes = false;
 
-  constructor(kit: Kit, { part, pivot, from = 0, copies = false }: Grip, follow: Follow) {
+  /** @param start Where the button went down. */
+  constructor(
+    kit: Kit,
+    start: Press,
+    { part, pivot, from = 0, copies = false }: Grip,
+    follow: Follow,
+  ) {
     this.#kit = kit;
+    this.#start = start;
     this.part = part;
     this.pivot = pivot;
     this.#follow = follow;
@@ -274,6 +284,8 @@ class Pull implements Drag {
   }
 
   move(to: Press): void {
+    this.#goes ||= isDragged(this.#start, to);
+    if (!this.#goes) return;
     const follows = this.#follow(to);
     const change = follows && { ...follows, copies: this.#copies };
     if (change && fits(this.#kit, change)) this.#change = change;

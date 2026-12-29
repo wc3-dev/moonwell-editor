@@ -77,6 +77,16 @@ describe("birthsOf", () => {
     );
   });
 
+  it.each([500, 505, 520])("gives a burst that lasts a millisecond, at %i", (at) => {
+    const EmissionRate = keyed([1000, 0], [1000 + at, 20], [1001 + at, 0]);
+    const { births } = birthsOf(emitter({ Squirt: true, EmissionRate }), loop, 2);
+    expect([...births]).toEqual(new Array(20).fill(expect.closeTo(at / 1000, 5)));
+    // None while it does not show.
+    const Visibility = keyed([1000, 1], [1000 + at, 0]);
+    const hidden = birthsOf(emitter({ Squirt: true, EmissionRate, Visibility }), loop, 2);
+    expect(hidden.births).toHaveLength(0);
+  });
+
   it("gives a burst each time its stand comes round", () => {
     const squirt = emitter({ Squirt: true, EmissionRate: keyed([1500, 20]) });
     expect(birthsOf(squirt, loop, 2).births).toHaveLength(20);

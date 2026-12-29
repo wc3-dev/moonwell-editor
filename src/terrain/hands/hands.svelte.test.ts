@@ -180,6 +180,16 @@ describe("the Select tools on regions and cameras", () => {
     expect(click(510, 100)).toEqual([]);
   });
 
+  it("choose of two borders as large the one that is painted over the other", async () => {
+    const [one, two] = [regionMark(), regionMark({ number: 2, bottom: 128, top: 640 })];
+    const { editor, press, release } = await open({ things: [], regions: [one, two] });
+    editor.view.unitsPerPixel = () => 1;
+    editor.use("select");
+    press(2, 300);
+    release(2, 300);
+    expect(editor.chosen.marks).toEqual([{ kind: "region", number: 2 }]);
+  });
+
   it("move those chosen with a drag, but draw a box from one that is not", async () => {
     const { editor, move, press, release } = await open({ things: [], regions, cameras });
     editor.view.unitsPerPixel = () => 1;
@@ -516,6 +526,64 @@ describe("the gizmo", () => {
       editor.use(tool);
       expect([editor.gizmo.isThere, editor.chosen.camera?.number]).toEqual([false, 1]);
     }
+  });
+
+  it("takes regions and cameras no further than the map's edge, or than they are", async () => {
+    const regions = [
+      regionMark({ left: -64, bottom: -64, right: 64, top: 64 }),
+      regionMark({ number: 2, left: 1152, bottom: -64, right: 1280, top: 64 }),
+    ];
+    const given = { regions, cameras: [cameraMark({ x: 0, y: 0 })] };
+    // As the game's camera looks, which sees far to the north.
+    const looks = { ...given, pitch: (56 * Math.PI) / 180 };
+    const { editor, move, press, release } = await choose([], [], "move", looks);
+    const { view } = editor;
+    const drag = async (mark: typeof editor.chosen.mark) => {
+      editor.chosen.mark = mark;
+      flushSync();
+      // Along the arrow to the north, up to the top of the view.
+      const [from = [0, 0], to = [0, 0]] = editor.gizmo.shape?.y ?? [];
+      const [x, y] = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+      press(x, y);
+      expect(editor.gizmo.held).toBe("y");
+      move(x, 0);
+      release(x, 0);
+      await quiet();
+    };
+    view.move({ ...view.camera, distance: 4000 });
+    await drag({ kind: "region", number: 1 });
+    await drag({ kind: "camera", number: 1 });
+    // One that is off the map already does not come back to it by itself.
+    await drag({ kind: "region", number: 2 });
+    expect(desk.sent).toEqual([
+      ["setRegions", { numbers: [1], x: 0, y: 1024 }],
+      ["setCamera", { number: 1, x: expect.closeTo(0), y: 1024 }],
+      ["setRegions", { numbers: [2], x: 0, y: 1024 }],
+    ]);
+  });
+
+  it("does nothing when the mouse slips in a click", async () => {
+    const doodad = footman({ kind: "doodad" });
+    for (const tool of ["move", "rotate", "scale"] as const) {
+      const { editor, move, press, release } = await choose([doodad], [1], tool);
+      const [x, y] = editor.gizmo.shape?.middle ?? [0, 0];
+      const at = tool === "rotate" ? x + 84 : x;
+      press(at, y);
+      expect(editor.gizmo.held).not.toBeNull();
+      move(at + 3, y + 1);
+      release(at + 3, y + 1);
+      await quiet();
+      expect(desk.sent).toEqual([]);
+      // Once it is a drag it follows the mouse back too.
+      press(at, y);
+      move(at + 20, y + 20);
+      move(at + 3, y + 1);
+      release(at + 3, y + 1);
+      await quiet();
+      expect(desk.sent).toHaveLength(1);
+      desk.stop();
+    }
+    await open();
   });
 
   it("moves a camera a little too", async () => {
@@ -1453,6 +1521,25 @@ describe("a paste", () => {
     const turns = desk.sent.filter(([name]) => name === "arrangeClip").map(([, turn]) => turn);
     expect(turns).toEqual([{ how: "left" }, { how: "right" }]);
     expect(editor.clip.pasting).toBe(true);
+  });
+
+  it("is turned once by a notch that is told in parts, and as often as notches come at once", async () => {
+    const { editor, wheel } = await open({ answers });
+    await editor.things.paste();
+    const turns = async () => {
+      await quiet();
+      return desk.sent.flatMap(([name, turn]) =>
+        name === "arrangeClip" ? [(turn as { how: string }).how] : [],
+      );
+    };
+    // The view does not zoom meanwhile.
+    for (let part = 0; part < 4; part++) expect(wheel(1 / 4, { ctrlKey: true })).toBe(true);
+    expect(await turns()).toEqual(["left"]);
+    wheel(-2, { ctrlKey: true });
+    expect(await turns()).toEqual(["left", "right", "right"]);
+    // All the way round is nothing.
+    wheel(5, { ctrlKey: true });
+    expect(await turns()).toEqual(["left", "right", "right", "left"]);
   });
 
   it("of ground with things on it leaves those chosen, which a cut takes and copies", async () => {

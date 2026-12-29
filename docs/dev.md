@@ -269,7 +269,8 @@ its colour, for the dark where surfaces meet. How the game draws was measured in
 version, and which numbers are read from its files.
 
 The package `war3-model` reads the files. `mapView/model/mdx.ts` takes the cameras out of them before that, as the package
-refuses a whole file for a camera's track that it does not know, and the view has no use for them.
+refuses a whole file for a camera's track that it does not know, and the view has no use for them. The paths in an MDX file are
+UTF-8, which the package does not know either, so they are made right after it.
 
 What a model shows is worked out in `mapView/model/`, from its file alone and without WebGL: which animation it plays, where its
 bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
@@ -398,13 +399,13 @@ thing (`Kit` is what they share):
   tilt doodads and destructables, and are there only in a map whose file has room for that (`Scene.tilts`). The handles of Scale
   lie along the thing's own axes, as its scales do; of several, the first one's.
   `gizmo.ts` works out where its parts are on the view and what a drag of one does, without the page; `Gizmo.svelte` draws them
-  over the map. A drag of a thing itself does the same through `change.ts`: ghosts show where the things are going, the button's
-  release sends one edit, and the ghosts stay until the view has it. With Shift copies go, and the things stay (`terrain.duplicate`,
-  which leaves alone what was copied to be pasted). They go no further than the map's edge, all alike, and by whole
-  steps of the grid once one of them keeps to it; the core moves things by the same rules. What a type keeps its things to comes with
-  each of them (`PlacedThing.limits`), and `limits.ts` has what follows from it: which way one faces, where on the grid it stands,
-  how large it is, how high it stands on the ground or the water, and how it leans with a slope. What is dragged, placed and
-  pasted shows by these same functions, so that a click makes what it showed.
+  over the map. A click that slips moves nothing. A drag of a thing itself does the same through `change.ts`: ghosts show where
+  the things are going, the button's release sends one edit, and the ghosts stay until the view has it. With Shift copies go, and
+  the things stay (`terrain.duplicate`, which leaves alone what was copied to be pasted). They go no further than the map's edge,
+  all alike, and by whole steps of the grid once one of them keeps to it; the core moves things by the same rules. What a type
+  keeps its things to comes with each of them (`PlacedThing.limits`), and `limits.ts` has what follows from it: which way one
+  faces, where on the grid it stands, how large it is, how high it stands on the ground or the water, and how it leans with a
+  slope. What is dragged, placed and pasted shows by these same functions, so that a click makes what it showed.
 - **An edit goes by what the page has of the map, so it waits for the one before** (`Kit.inTurn`): until that is made and drawn. What
   it works on is kept from when it was asked for (`Chosen.hold`), and a copy that took its place meanwhile counts for it. Undo and
   redo wait in the same line, and a save, a reload or a test of the map comes after all of it (`controls/inTurn.ts`). An edit
@@ -419,6 +420,7 @@ thing (`Kit` is what they share):
   touches. Several move, change and go as one edit (`setRegions`, `removeMarks`).
 - **Select chooses regions and cameras too** (mdlsvensson, 2026-12-27), a region by its border alone, as other things stand in it.
   There are things chosen or marks, never both. The gizmo of Move has a region or camera go along its arrows (`Guided`).
+  By it and by the arrow keys they go no further than the map's edge, but one that is off the map already is not taken back (`roomFrom`).
 - **The selection circles** show what is chosen, and are faint under a gizmo.
 - **How the user looks at the map** is in `Sight`, whatever map is open: whether the camera stays by its bounds, how fast it flies, the
   colour of the grid, and the hour it is lit at, which is noon whenever the editor starts. The bars of the game's cinematics show
@@ -436,7 +438,8 @@ thing (`Kit` is what they share):
   the core has the next save ask for one.
 - **The map's item tables and random groups** (`Tables`) are in the contents too, where new ones are made, and their values in the
   inspector. They are on no place of the map, so they are only chosen while nothing on it is. The page sends all of them with each
-  change. Only a position that is taken out of a group goes by a message of its own: things name one by its place.
+  change, made from what it sent last, also before the core has answered that. Only a position that is taken out of a group goes
+  by a message of its own: things name one by its place.
 - **The map's lights** are the Light tool's (`light/`). What it works on is no place of the map but an hour, so its lines are on the
   shelf, and the mouse does nothing on the map. The point chosen is in the inspector, and the map shows at its hour
   (`LightTool`). A drag of a point, and a colour while it is picked, show on the map at once and are one undo: the page sends the
@@ -450,7 +453,8 @@ thing (`Kit` is what they share):
   all that stands on it.
 - **What is done with what is chosen** (`ThingActions`, `MarkActions`) is the same for a key, a button and the menu.
 - **The map shows beside another page too** (`MapBeside.svelte`), in the same view, as there is one of them. It has no tools there. The
-  view goes to what the other page is about, and is back where it was when the map's own page shows again.
+  view goes to what the other page is about, and is back where it was when the map's own page shows again, or where a place of that
+  was which the user goes back to.
 - **The camera is the view's own** (`mapView/steering.ts`), and moves as in the editors of today's engines (mdlsvensson,
   2026-12-27). While the right button is held it looks around and flies, and has every key; so the menu of a right click takes Ctrl
   on the map, and nowhere else. The keys of the flight go by their place on the keyboard.
@@ -459,10 +463,10 @@ thing (`Kit` is what they share):
   `MapView.fly`, which keeps the eye over the ground and finds the point anew from where the eye is. Where the middle of the view has
   no ground near by, as when it looks at the horizon, that is a point in the air (`MapView.aloft`), and the camera keeps its height
   until it looks at the ground again. A look through a camera of the map can be at such a point too, and `MapView.over` is how high it
-  is. What moves the camera elsewhere from there (`frame`, `frameMap`, `moveOver`) has it look down again. A map that is drawn anew
-  and another page leave it where it is (`MapView.remember`).
+  is, also over ground that an edit has raised or lowered since. What moves the camera elsewhere from there (`frame`, `frameMap`,
+  `moveOver`) has it look down again. A map that is drawn anew and another page leave it where it is (`MapView.remember`).
 - **A notch of the wheel** is what Chromium says it is (`mapView/wheel.ts`): some wheels turn by parts of one, and how far the page is
-  to scroll for one goes by the page's scale and by a setting of Windows.
+  to scroll for one goes by the page's scale and by a setting of Windows. What turns by the wheel does so once for each whole one.
 - **The shelf** (`shelf/`) shows how the tools in hand are set and what they make, **the inspector** (`inspector/`) what is chosen,
   and **the dialogs** (`dialogs/`) are for what changes the whole map. The shelf and the dialogs are made of the rows in `controls/`
   and `parts/`, and the inspector of those in `values/`.

@@ -9,7 +9,7 @@ import { eye, towardCamera, type View, viewProjection } from "../camera.ts";
 import type { Pose } from "../model/model.ts";
 import { shorePieces } from "../shore.ts";
 import type { Changed, Shown } from "../shown.ts";
-import { edgesOf, type Patch, wholeOf } from "../terrain.ts";
+import { edgesOf, groundAt, type Patch, wholeOf } from "../terrain.ts";
 import {
   type Batch,
   cliffBatches,
@@ -42,7 +42,7 @@ import { OverlayPass } from "./overlayPass.ts";
 import { PickPass } from "./pickPass.ts";
 import { pictureOf, pictureView } from "./picture.ts";
 import { paintOf, RegionTextures } from "./regions.ts";
-import { ShadowMap, shadowMiddle, shadowReach, sunView } from "./shadows.ts";
+import { ShadowMap, shadowed, sunView } from "./shadows.ts";
 import { Target } from "./target.ts";
 import { WaterLayer } from "./water.ts";
 
@@ -281,7 +281,8 @@ export class MapRenderer {
     const tiles = ground === "all" || Boolean(ground?.tiles);
     if (ground) this.takeGround(ground);
     const floods = tiles && this.takeWater();
-    if (cliffs || (ground && !this.pbr)) this.takeTerrainModels();
+    // The shore goes by the tiles and the water's height.
+    if (cliffs || ground) this.takeTerrainModels();
     if (ground) {
       this.terrainModels.level(ground === "all" ? wholeOf(shown.terrain) : ground.area);
     }
@@ -355,9 +356,11 @@ export class MapRenderer {
     if (this.wet || paint) behind?.copyColor();
     if (behind && fog) this.fogPass?.draw(matrix, behind, fog);
     if (behind && paint) this.overlayPass?.draw(matrix, behind, fog, paint);
-    // What the editor draws is over the fog.
-    this.marks.draw(matrix, layers);
+    // What the editor draws is over the fog. Classic's water lies over it see-through, and the others' would hide it: they have
+    // what is behind them from before.
+    if (!this.pbr) this.marks.draw(matrix, layers);
     if (layers.water) this.drawWater(matrix, { ...surface, fog, wireframe: false }, behind);
+    if (this.pbr) this.marks.draw(matrix, layers);
     this.circles.draw(matrix);
     things.draw(matrix, { ...onUnits, fog: onBlended(fog) }, ["blended"], this.shows);
     const faint = { ...onUnits, fog };
@@ -634,12 +637,13 @@ export class MapRenderer {
   // The sun's view of the ground, cliffs and models around what the camera looks at, into the shadow map, which the frame's
   // lights then read.
   private drawShadows(view: View): Shadow {
-    const { layers } = this.shown;
+    const { layers, terrain } = this.shown;
     const map = this.shadowMap;
     if (!map || !layers.shadows || !layers.lighting) return this.noSun();
     // All shadows fall by the units' light, the ground's own too, which Reforged turns another way (seen in 3.0.1).
     const { toward } = this.lights.now.units;
-    const matrix = sunView(shadowMiddle(view), toward, shadowReach(view));
+    const { middle, reach } = shadowed(view, groundAt(terrain, view.x, view.y), edgesOf(terrain));
+    const matrix = sunView(middle, toward, reach);
     map.begin();
     if (layers.terrain) {
       this.ground.cast(matrix);

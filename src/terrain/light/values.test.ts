@@ -35,6 +35,8 @@ describe("a colour", () => {
 describe("where a lamp stands", () => {
   it("is its bearing from the north and its height over the horizon", () => {
     expect(standOf([0, 0])).toEqual({ bearing: 0, height: 90 });
+    // Its place does not say which way one straight up faces.
+    expect(standOf([0, 0], 135)).toEqual({ bearing: 135, height: 90 });
     expect(standOf([1, 0])).toEqual({ bearing: 90, height: 0 });
     expect(standOf([0, -1])).toEqual({ bearing: 180, height: 0 });
     const { bearing, height } = standOf(placeOf({ bearing: 213.9, height: 54.5 }));

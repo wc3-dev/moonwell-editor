@@ -49,10 +49,13 @@ export type Stand = { bearing: number; height: number };
 
 const degrees = 180 / Math.PI;
 
-/** Where a lamp stands by its place in the sky seen from above, whose horizon is 1 from the middle. */
-export function standOf([east = 0, north = 0]: readonly number[]): Stand {
+/**
+ * Where a lamp stands by its place in the sky seen from above, whose horizon is 1 from the middle.
+ * @param upright The bearing of one that stands straight up, whose place has none.
+ */
+export function standOf([east = 0, north = 0]: readonly number[], upright = 0): Stand {
   const out = Math.hypot(east, north);
-  const bearing = out < 1e-4 ? 0 : (Math.atan2(east, north) * degrees + 360) % 360;
+  const bearing = out < 1e-4 ? upright : (Math.atan2(east, north) * degrees + 360) % 360;
   return { bearing, height: 90 - 2 * Math.atan(out) * degrees };
 }
 

@@ -236,6 +236,35 @@ describe("the values of the things chosen", () => {
     );
   });
 
+  it.each([
+    ["takes the set away", "Remove set"],
+    ["takes its empty line out", "Take out"],
+  ])("leave them what they drop when the user %s that was not whole yet", async (_, name) => {
+    await show({}, [1, 2], { shared: { differ: ["drops"] } });
+    await pick("Type", "Custom sets");
+    await press(name);
+    flushSync();
+    expect(list("Type").textContent).toContain("several");
+    expect(desk.sent).toEqual([]);
+    // Asked for outright, that all drop nothing is sent.
+    await pick("Type", "Nothing");
+    const values = { dropTable: -1, drops: [] };
+    await waitFor(() =>
+      expect(desk.sent).toEqual([["setProperties", { numbers: [1, 2], values }]]),
+    );
+  });
+
+  it("leave them the table that they drop from so too", async () => {
+    const table = { number: 1, name: "Boss", sets: [] };
+    await show({ dropTable: 1 }, [1, 2], {
+      answers: { "terrain.tables": () => answered({ items: [table], groups: [] }) },
+    });
+    await pick("Type", "Custom sets");
+    await press("Remove set");
+    flushSync();
+    expect([list("Type").textContent?.trim(), desk.sent]).toEqual(["Boss", []]);
+  });
+
   it("give all of them what the first is picked from", async () => {
     const random = anyOf(5);
     for (const [name, option] of [

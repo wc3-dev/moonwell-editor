@@ -48,10 +48,11 @@ export class MarkActions {
     chosen.mark = { kind: "camera", number };
   };
 
-  /** Has the camera chosen see what the view does. */
+  /** Has the camera chosen see what the view does, which is never rolled or turned aside. */
   readonly aim = (): Promise<boolean> => {
     const { chosen, view } = this.#kit;
-    return this.setCamera(aimOf(view, chosen.camera?.farZ));
+    const straight = { roll: 0, localPitch: 0, localYaw: 0, localRoll: 0 };
+    return this.setCamera({ ...aimOf(view, chosen.camera?.farZ), ...straight });
   };
 
   /** Moves the regions or the camera so far, all as one edit. Ends once the view has it. */

@@ -17,12 +17,19 @@ export type TableKind = "itemTable" | "randomGroup";
 /** An item table or a random group of the map, by its number. */
 export type TableMark = { kind: TableKind; number: number };
 
+/** What waited before a change, what sends it in place of all tables, and what says why it is refused. */
+type Sending = {
+  before?: { number: number; sets: DropSet[]; from: DropSet[] } | null;
+  ask?: () => Promise<unknown>;
+  say?: (error: unknown) => void;
+};
+
 /**
  * The map's item tables, which placed things can drop from, and its random groups, whose lines the game picks from when it
  * starts. Each change is sent at once and is one undo.
  */
 export class Tables {
-  readonly #editor: Pick<TerrainEditor, "chosen" | "drawn" | "edit" | "offers">;
+  readonly #editor: Pick<TerrainEditor, "chosen" | "drawn" | "offers" | "sayWhy">;
   /** What was sent, until the core's answer has it: the next change starts from it. */
   #sent = $state.raw<MapTables | null>(null);
   /** The sets of a table with an item whose type is not picked yet, and those of the map's that they were made from. */
@@ -32,7 +39,7 @@ export class Tables {
   /** Goes up with each map: what comes of the one before is not for the next. */
   #map = 0;
 
-  constructor(editor: Pick<TerrainEditor, "chosen" | "drawn" | "edit" | "offers">) {
+  constructor(editor: Pick<TerrainEditor, "chosen" | "drawn" | "offers" | "sayWhy">) {
     this.#editor = editor;
   }
 
@@ -107,7 +114,7 @@ export class Tables {
       kind === "itemTable"
         ? { items: [...items, { number, name: t("terrain.tables.newTable", others), sets: [] }] }
         : { groups: [...groups, newGroup(number, t("terrain.tables.newGroup", others))] };
-    const made = await this.#editor.edit(() => messages.setTables({ ...now, ...more }));
+    const made = await this.#send({ ...now, ...more }, { say: this.#editor.sayWhy });
     return made ? number : null;
   }
 
@@ -119,7 +126,7 @@ export class Tables {
       items: now.items.filter(({ number }) => number !== itemTable?.number),
       groups: now.groups.filter(({ number }) => number !== randomGroup?.number),
     };
-    void this.#editor.edit(() => messages.setTables(without));
+    void this.#send(without, { say: this.#editor.sayWhy });
   };
 
   /** Changes the item table chosen, with what waited for it. An item whose type is not picked yet waits on. */
@@ -171,10 +178,11 @@ export class Tables {
   /**
    * Shows tables that another change makes, and has the core take that.
    * @param before What waited before the change, which does so again when the core refuses it.
+   * @param say Says why the core refused it, of what is no value of the one chosen; without, that shows at the values.
    */
   async #send(
     tables: MapTables,
-    { before = this.#waits, ask = () => messages.setTables(tables) } = {},
+    { before = this.#waits, ask = () => messages.setTables(tables), say }: Sending = {},
   ): Promise<boolean> {
     const { chosen, drawn, offers } = this.#editor;
     const waits = this.#waits;
@@ -189,8 +197,10 @@ export class Tables {
       return true;
     } catch (error) {
       if (map === this.#map) {
-        this.#refused = { of: table, why: errorText(error) };
-        if (this.#waits === waits) this.#waits = before;
+        if (say) say(error);
+        else this.#refused = { of: table, why: errorText(error) };
+        // It is let go of too while its table seems to be gone.
+        if (this.#waits === waits || !this.#waits) this.#waits = before;
       }
       return false;
     } finally {
