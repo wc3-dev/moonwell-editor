@@ -10,6 +10,10 @@ internal sealed class FunctionWords
         var sentence = function.Sentence;
         var texts = sentence.Where(part => part.Argument == null).Select(part => part.Text).ToList();
         var title = Words.In(function.Title);
+        string[][] names = [title, Words.In(OftenUsed.AlsoTitled.GetValueOrDefault(function.Name, ""))];
+        Category = Words.In(function.Category?.Title ?? "");
+        Names = [.. names.Append([.. Category, .. title]).Where(name => name.Length > 0)];
+        Beginnings = [.. Names.Append(Words.In(function.Title.Split('(')[0])).Where(name => name.Count(IsLarge) > 1)];
         Own = texts.SelectMany(Words.Typed).Select(word => word.Text).ToHashSet();
         Named = [.. title, .. texts.SelectMany(Words.In)];
         Title = title.Where(IsLarge).ToHashSet();
@@ -28,6 +32,18 @@ internal sealed class FunctionWords
 
     /// <summary>Those of them that say what it does, without the small ones and the signs.</summary>
     public IReadOnlyList<string> Telling { get; }
+
+    /// <summary>The names that the whole of it goes by, each as its words: its title, also with its category in front, and what else.</summary>
+    public IReadOnlyList<string[]> Names { get; }
+
+    /// <summary>
+    /// Those that tell it when more stands behind them, also its title without what that has in brackets: "Set Life (to percentage)". One
+    /// word is only the verb.
+    /// </summary>
+    public IReadOnlyList<string[]> Beginnings { get; }
+
+    /// <summary>The words of its category's name, which the editor shows in front of its title and of its sentence.</summary>
+    public string[] Category { get; }
 
     /// <summary>The words of its title, without the small ones.</summary>
     public IReadOnlySet<string> Title { get; }

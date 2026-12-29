@@ -504,6 +504,66 @@ public sealed class ShorthandTests
         Assert.Empty(missed);
     }
 
+    // Of the many called "Create" or "Kill" nobody can say which is meant.
+    [InstallFact]
+    public void A_whole_title_means_its_function()
+    {
+        var others = InstallCatalog.Catalog.Functions
+            .Where(function => function.Offered && function.Kind != FunctionKind.Call)
+            .GroupBy(function => (function.Kind, function.Title))
+            .Where(same => same.Count() == 1 || Words.In(same.Key.Title).Length > 1)
+            .AsParallel()
+            .Select(same => (same.Key.Title, First: Read(same.Key.Kind, same.Key.Title)[0]))
+            .Where(read => read.First.Title != read.Title || read.First.Unused.Count > 0)
+            .Select(read => $"{read.Title}: {Sentence(read.First)}");
+        Assert.Empty(others);
+    }
+
+    // "Unit Dies" is what the event of a single unit says before one is chosen, and is said of any.
+    [InstallFact]
+    public void The_whole_sentence_of_a_new_function_means_that_one()
+    {
+        var catalog = InstallCatalog.Catalog;
+        var others = catalog.Functions
+            .Where(function => function.Offered && function.Kind != FunctionKind.Call && function.Name != "TriggerRegisterUnitEvent")
+            .AsParallel()
+            .Select(function => (function.Kind, Sentence: string.Concat(new ViewMaker(catalog, _trial.Triggers.State, _trial)
+                .Function(new FunctionMaker(catalog, _trial.Triggers.State).Function(function.Kind, function.Name, function.Kind == FunctionKind.Event), "")
+                .Sentence.Select(part => part.Text))))
+            .Distinct()
+            .Select(typed => (typed.Sentence, First: string.Concat(Read(typed.Kind, typed.Sentence)[0].Sentence.Select(part => part.Text))))
+            .Where(read => !Words.In(read.First).SequenceEqual(Words.In(read.Sentence)))
+            .Select(read => $"{read.Sentence}: {read.First}");
+        Assert.Empty(others);
+    }
+
+    [InstallTheory]
+    [InlineData("destroy quest", "Destroy {Last created quest}")]
+    [InlineData("Quest - Destroy Quest", "Destroy {Last created quest}")]
+    [InlineData("Unit - Kill boss", "Kill <Boss>")]
+    [InlineData("create a hashtable", "Create a hashtable")]
+    [InlineData("Hashtable - Create a hashtable", "Create a hashtable")]
+    [InlineData("destroy special effect", "Destroy <Last created special effect>")]
+    [InlineData("kill", "Kill {Triggering unit}")]
+    [InlineData("if / then / else", "If {Condition} then do {Do nothing} else do {Do nothing}")]
+    [InlineData("if boss is dead", "<Boss is dead> {Equal to} {True}")]
+    [InlineData("disable trigger", "Turn off <This trigger>")]
+    [InlineData("set fog height-start 500", "Set fog height-start to <500.00>.")]
+    [InlineData("set name to bob", "Set name of {Player 1 (Red)} to <bob>")]
+    [InlineData("set life to 5", "Set life of {Triggering unit} to <5.00>%")]
+    [InlineData("create item for hero boss", "Create {texp} and give it to <Boss>")]
+    public void A_line_that_is_or_begins_with_a_title_means_its_function(string line, string sentence) =>
+        Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
+
+    [InstallTheory]
+    [InlineData("set life 5", "Set <Life> = <5.00>")]
+    [InlineData("set life to 5", "Set <Life> = <5.00>")]
+    public void A_variable_that_is_called_as_a_title_ends_is_set(string line, string sentence)
+    {
+        _trial.AddVariable("Life", "real");
+        Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
+    }
+
     private IReadOnlyList<Meaning> Read(FunctionKind? kind, string line, string? changes = null) => _trial.Triggers.Meanings(
         _id, new FunctionPlace(), kind, line, changes, [new Choice("gg_unit_hfoo_0001", "Footman 0001")], _trial);
 

@@ -707,7 +707,10 @@ everything goes by the ids.
 - **A line of a few words becomes a function** (`Shorthand`): `add 50 gold killing owner`. It tries the functions whose titles,
   sentences and other names (`OftenUsed`) have some of the words, gives the rest of the words to their parameters by what each takes,
   and puts the reading first that leaves the least unsaid and the fewest words over: words of a function's sentence that the line lacks
-  count against it (`FunctionWords`), so "hide boss" does not hide the hero glow. Of two values that could each be the other, the first
+  count against it (`FunctionWords`), so "hide boss" does not hide the hero glow. A line that is the whole title of a function, or the
+  whole sentence that a new one has, means that function before all others, also with its category in front as the editor shows it
+  ("Quest - Destroy Quest"). A title of one word that several have, as "Create", does not count. A line that begins with a title and goes on
+  with values is likelier that function too. Of two values that could each be the other, the first
   is the one that the sentence has first, and of a comparison that is there, what is typed is the right side. A number can have commas
   (`10,000`, `0,5`), and is a point too where one is wanted. A line can begin with a value too, so a function
   is also found by the words behind the first ("player 1 leaves the game"), and each comparison is tried. A text is what stands between the
