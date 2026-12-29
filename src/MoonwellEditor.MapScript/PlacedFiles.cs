@@ -12,7 +12,10 @@ using War3Net.Build.Widget;
 namespace MoonwellEditor.MapScript;
 
 /// <summary>What World Editor makes a map's script from, besides the triggers.</summary>
-/// <param name="Read">A map file's bytes by its name (<c>war3map.w3r</c>); null when the map has none.</param>
+/// <param name="Read">
+/// A map file's bytes by its name (<c>war3map.w3r</c>); null when the map has none. It throws for a damaged one, and what is made from
+/// that stays as it is then.
+/// </param>
 /// <param name="Field">
 /// An object's value of a field, with the map's changes, by the object's id and the field's: a unit's building flag and team
 /// colour, an ability's orders, an item's team colour and a destructable's tint. Null for none; an empty one is one that the
@@ -78,6 +81,10 @@ internal sealed class PlacedFiles
         Rules = new PlacedRules(sources.Field, sources.BaseOf);
     }
 
+    /// <summary>The functions of the game's scripts that the map has of its own, in the place of the game's.</summary>
+    public ScriptTypes OwnGameScripts => ScriptTypes.Read(
+        [.. new[] { @"scripts\common.j", @"scripts\Blizzard.j" }.Select(name => _sources.Read(name) is { } bytes ? ScriptFile.TextOf(bytes) : null)]);
+
     /// <summary>Which values of the units and items the script has.</summary>
     public PlacedRules Rules { get; }
 
@@ -121,9 +128,23 @@ internal sealed class PlacedFiles
 
     // The game's list of functions says what is in the triggers' file, and that is not to be had here. But each text in it ends with a
     // zero, and one of several lines that is no custom script has nothing in it like World Editor's parts.
-    private IEnumerable<string> InActions => _sources.Read(MapTriggers.FileName) is { } bytes
-        ? Encoding.UTF8.GetString(bytes).Split('\0').Where(text => text.Contains('\n')).Select(text => text[(text.IndexOf('\n') + 1)..])
-        : [];
+    private IEnumerable<string> InActions
+    {
+        get
+        {
+            try
+            {
+                return _sources.Read(MapTriggers.FileName) is { } bytes
+                    ? Encoding.UTF8.GetString(bytes).Split('\0').Where(text => text.Contains('\n')).Select(text => text[(text.IndexOf('\n') + 1)..])
+                    : [];
+            }
+            catch (MapArchiveException)
+            {
+                // It is damaged.
+                return [];
+            }
+        }
+    }
 
     private IReadOnlyList<string> OwnTexts
     {
@@ -236,7 +257,7 @@ internal sealed class PlacedFiles
             return null;
         }
 
-        using var reader = new BinaryReader(new MemoryStream(bytes));
+        using var reader = new FileReader(new MemoryStream(bytes));
         return read(reader);
     });
 }

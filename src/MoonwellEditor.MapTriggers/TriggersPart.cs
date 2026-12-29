@@ -132,6 +132,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     /// <inheritdoc/>
     public IEnumerable<FileUse> FileUses()
     {
+        MissedUses = false;
         if (AnyDocument() is not { Problem: null } document)
         {
             return UsesInScript([]);
@@ -140,6 +141,9 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         var saved = _script.KeepsOthers ? [] : UsesIn(TriggerDocument.TextsIn(_document == null ? document.State : _saved!));
         return UsesIn(TriggerDocument.TextsIn(document.State)).Concat(UsesInScript(saved.Select(use => use.File)));
     }
+
+    /// <inheritdoc/>
+    public bool MissedUses { get; private set; }
 
     /// <summary>A save writes the script, which names other files then.</summary>
     /// <inheritdoc/>
@@ -154,7 +158,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         }
 
         // Each text in the file ends with a zero, and what follows is a whole one, which can name a file without its extension.
-        bool IsMoved() => map.Store.Read(War3Net.Build.Script.MapTriggers.FileName) is { } bytes
+        bool IsMoved() => OnDisk(War3Net.Build.Script.MapTriggers.FileName) is { } bytes
             && Encoding.UTF8.GetString(bytes).Split('\0').Distinct(StringComparer.Ordinal).Any(text => files.Renamed(text) != null);
     }
 
@@ -178,8 +182,8 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         var left = _script.Write(save, edited ? triggers : null, _saved);
         foreach (var (name, bytes) in triggers?.LayoutFor(save.Read, kept, left) ?? [])
         {
-            // The map works without this file, so its list of imports can stay without it.
-            if (name != ImportedFiles.MapFileName || map.Store.WriteProblem(name) == null)
+            // The map works without this file, so its list of imports can stay without it, also a damaged one.
+            if (name != ImportedFiles.MapFileName || (map.Store.WriteProblem(name) == null && !save.IsDamaged(name)))
             {
                 save.Put(name, bytes);
             }
@@ -189,7 +193,7 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     /// <summary>Any trigger, variable or folder but the ones of a new map; nobody knows what a map without a file of them has.</summary>
     /// <inheritdoc/>
     public IReadOnlyList<string>? AgainstMelee() =>
-        map.Now(War3Net.Build.Script.MapTriggers.FileName) == null || AnyDocument() is not { IsUnread: false } document ? null
+        AnyDocument() is not { IsUnread: false } document || map.Now(War3Net.Build.Script.MapTriggers.FileName) == null ? null
         : document.State.IsMelee ? []
         : [Texts.Get("melee.triggers")];
 
@@ -210,6 +214,13 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
         }
     }
 
+    // A file as it is on disk, for what can do without one that cannot be read. A damaged one of an archive stays so.
+    private byte[]? OnDisk(string name)
+    {
+        MissedUses |= !MissingFiles.TryRead(() => map.Store.Read(name), out var bytes) && !map.Store.IsArchive;
+        return bytes;
+    }
+
     private static T Make<T>(Edit edit, TriggerDocument document, Func<TriggerEdits, T> make)
     {
         var before = document.State;
@@ -224,14 +235,14 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     }
 
     // The triggers, read for now alone when nobody has looked at them: a save would hold their files if they were kept. Null while the
-    // game has not been read.
+    // game has not been read, and when they cannot be read.
     private TriggerDocument? AnyDocument()
     {
         try
         {
             return _document ?? TriggerDocument.Read(map.Store.Read, functions.Need());
         }
-        catch (RefusedException)
+        catch (Exception exception) when (exception is RefusedException or IOException or UnauthorizedAccessException or MapArchiveException)
         {
             return null;
         }
@@ -259,12 +270,12 @@ public sealed class TriggersPart(OpenMap map, GameData game, GameSounds sounds, 
     // say so themselves, and a save writes them into it.
     private IEnumerable<FileUse> UsesInScript(IEnumerable<string> ofTriggers)
     {
-        var told = OfOthers.SelectMany(name => FileNamesIn.Bytes(map.Store.Read(name))).Concat(ofTriggers)
+        var told = OfOthers.SelectMany(name => FileNamesIn.Bytes(OnDisk(name))).Concat(ofTriggers)
             .Select(file => FilePaths.Key(file, null))
             .ToHashSet(StringComparer.Ordinal);
         return from name in ScriptFile.Names
                where map.Store.IsArchive || !name.Contains('\\')
-               from file in FileNamesIn.Bytes(map.Store.Read(name))
+               from file in FileNamesIn.Bytes(OnDisk(name))
                where !told.Contains(FilePaths.Key(file, null))
                select new FileUse(FileUser.File, file, name) { Follows = false };
     }

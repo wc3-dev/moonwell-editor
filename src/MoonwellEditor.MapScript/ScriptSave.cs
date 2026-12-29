@@ -231,6 +231,8 @@ internal sealed partial class ScriptSave
             }
             else if (have.Same(made))
             {
+                // It can have been written without a file that is damaged, as that of an object's own values: this throws then.
+                part.Files.ToList().ForEach(file => _ = _job.After.Read(file));
                 _changes.Add(new Change(part, made, written));
             }
             else if (newFiles)

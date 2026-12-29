@@ -159,6 +159,26 @@ internal sealed class OpenArchive : IDisposable
         return unread;
     }
 
+    /// <summary>
+    /// The slots whose files do not lie within the archive, as protected maps list some: there is nothing of what is in them, for the
+    /// game neither.
+    /// </summary>
+    public IReadOnlySet<int> Hollow()
+    {
+        var table = Mpq.GetHashTable();
+        return Enumerable.Range(0, table.Count)
+            .Where(slot => table[slot].BlockIndex < Mpq.Count && Mpq[(int)table[slot].BlockIndex] is var entry
+                && entry.Flags.HasFlag(MpqFileFlags.Exists) && (long)entry.FilePosition + entry.CompressedSize > _stream.Length)
+            .ToHashSet();
+    }
+
+    /// <summary>What a message calls the file at a slot.</summary>
+    public string LabelOf(int slot)
+    {
+        var hash = Mpq.GetHashTable()[slot];
+        return Mpq[(int)hash.BlockIndex].FileName ?? Texts.Get("archive.unnamed", ("hash", hash.Name.ToString("X16")));
+    }
+
     /// <summary>An entry's flags, without the bits that mean nothing.</summary>
     public static MpqFileFlags FlagsOf(MpqEntry entry) => entry.Flags & ~MpqFileFlags.Garbage;
 

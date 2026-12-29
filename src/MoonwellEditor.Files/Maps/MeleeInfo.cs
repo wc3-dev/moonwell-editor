@@ -10,6 +10,9 @@ public sealed class MeleeInfo
     /// <summary>The map's info, which has the mark.</summary>
     public const string FileName = MapInfo.FileName;
 
+    private const string Constants = "war3mapMisc.txt";
+    private const string Interface = "war3mapSkin.txt";
+
     private readonly byte[] _bytes;
     private readonly MapInfo _info;
 
@@ -18,6 +21,9 @@ public sealed class MeleeInfo
         _bytes = bytes;
         _info = info;
     }
+
+    /// <summary>The files of the map's gameplay constants and its interface texts, which count too.</summary>
+    public static IReadOnlyList<string> TextFiles { get; } = [Constants, Interface];
 
     /// <summary>Whether the map is marked as a melee map.</summary>
     public bool Marked => _info.MapFlags.HasFlag(MapFlags.MeleeMap);
@@ -55,8 +61,8 @@ public sealed class MeleeInfo
             (!_info.MapFlags.HasFlag(MapFlags.MaskedAreasArePartiallyVisible), Texts.Get("melee.blackMask")),
             (_info.TechData.Count > 0, Texts.Get("melee.technology")),
             (_info.UpgradeData.Count > 0, Texts.Get("melee.upgrades")),
-            (HasValues(read("war3mapMisc.txt")), Texts.Get("melee.constants")),
-            (HasValues(read("war3mapSkin.txt")), Texts.Get("melee.interface")),
+            (HasValues(read(Constants)), Texts.Get("melee.constants")),
+            (HasValues(read(Interface)), Texts.Get("melee.interface")),
         ];
         return [.. all.Where(each => each.Found).Select(each => each.Name)];
     }

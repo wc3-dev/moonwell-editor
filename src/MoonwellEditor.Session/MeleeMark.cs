@@ -47,6 +47,11 @@ internal static class MeleeMark
     // and a map without the mark has none to lose.
     private static List<string>? Against(SaveFiles save, MeleeInfo info, IReadOnlyList<IMapPart> parts, bool onlyWhether)
     {
+        if (MeleeInfo.TextFiles.Any(name => save.IsDamaged(name) && !save.Changed(name)))
+        {
+            return null;
+        }
+
         var against = info.Against(save.Read).ToList();
         foreach (var part in parts)
         {

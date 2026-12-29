@@ -6,7 +6,8 @@ namespace MoonwellEditor.Files;
 /// Compares the new archive of a save with the one it was made from, before it takes that one's place. Every file of the old archive
 /// has to be found in the new one the way the game looks files up, with the same flags and the same stored bytes; each written file
 /// holds its new bytes; the removed ones are gone; the bytes before the MPQ header are the same; and there are no other entries. Of
-/// several files of one name and locale it has to be the one that the game reads (<see cref="OpenArchive.Unread"/>), and no other.
+/// several files of one name and locale it has to be the one that the game reads (<see cref="OpenArchive.Unread"/>), and no other. One
+/// that the old archive only listed (<see cref="OpenArchive.Hollow"/>) is not in the new one, unless the save writes it.
 /// <c>(listfile)</c>, <c>(attributes)</c> and <c>(signature)</c> are left out: War3Net writes them anew.
 /// </summary>
 internal sealed class ArchiveCheck
@@ -69,6 +70,7 @@ internal sealed class ArchiveCheck
     {
         var count = 0;
         var unread = _old.Unread();
+        var hollow = _old.Hollow();
         for (var slot = 0; slot < _oldTable.Count; slot++)
         {
             // A hash entry that points at no block is no file; War3Net leaves it out.
@@ -78,8 +80,14 @@ internal sealed class ArchiveCheck
                 continue;
             }
 
+            var isWritten = hash.Locale == MpqLocale.Neutral && _written.ContainsKey(hash.Name);
+            if (hollow.Contains(slot) && !isWritten)
+            {
+                continue;
+            }
+
             count++;
-            if (hash.Locale != MpqLocale.Neutral || !_written.ContainsKey(hash.Name))
+            if (!isWritten)
             {
                 CheckKept(slot);
             }
@@ -92,7 +100,7 @@ internal sealed class ArchiveCheck
     {
         var hash = _oldTable[slot];
         var old = _old.Mpq[(int)hash.BlockIndex];
-        var label = old.FileName ?? Texts.Get("archive.unnamed", ("hash", hash.Name.ToString("X16")));
+        var label = _old.LabelOf(slot);
         if (old.FileName == null && _newTable.Count != _oldTable.Count)
         {
             throw Failed(Texts.Get("archive.checkSlots", ("now", _newTable.Count), ("old", _oldTable.Count), ("file", label)));

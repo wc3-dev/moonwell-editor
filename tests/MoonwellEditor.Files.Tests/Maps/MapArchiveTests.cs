@@ -213,10 +213,13 @@ public sealed class MapArchiveTests : IDisposable
         Assert.NotNull(map.Read("Moonwell\\hello.txt"));
         AssertFree(opened);
 
-        // After an open that failed on a file War3Net cannot read; the message names that file.
+        // After a file that War3Net cannot read, which keeps no other from being read; the message names that file.
         var damaged = Copy(Sample, "damaged.w3x");
         Spoil(damaged, "war3map.wts", middle: true);
-        var problem = Assert.Throws<MapArchiveException>(() => MapArchive.Open(damaged));
+        map = MapArchive.Open(damaged);
+        Assert.NotNull(map.Read("war3map.w3u"));
+        var problem = Assert.Throws<MapArchiveException>(() => map.Read("war3map.wts"));
+        Assert.True(problem.OfFile);
         Assert.Contains("war3map.wts", problem.Message);
         AssertFree(damaged);
 
@@ -513,6 +516,35 @@ public sealed class MapArchiveTests : IDisposable
         Assert.Equal([1, 2, 3, 4], MapArchive.Open(path).Read("war3map.w3u"));
         Assert.DoesNotContain(after, entry => entry.FileName == "(attributes)");
         Assert.False(File.Exists(path + ".saving"));
+    }
+
+    // As protected maps have them. The game finds nothing there either.
+    [Fact]
+    public void A_file_that_the_archive_only_lists_is_left_out_by_a_save()
+    {
+        const string Hello = "Moonwell\\hello.txt";
+        var path = Copy(Sample, "hollow.w3x");
+        var before = Entries(path);
+        DamagedFile.PastTheEnd(path, Hello);
+        var map = MapArchive.Open(path);
+        Assert.True(Assert.Throws<MapArchiveException>(() => map.Read(Hello)).OfFile);
+        Assert.Contains(Hello, map.LeftOut(["war3map.w3u"]));
+        Assert.Equal("", map.LeftOut([Hello]));
+        var copy = Path.Combine(_folder, "copy.w3x");
+        Assert.Contains(Hello, MapCopy.Archive(map, [("war3map.w3u", [1])], copy));
+
+        map.Write([("war3map.w3u", [1, 2, 3])]);
+
+        AssertCarried([.. before.Where(entry => entry.FileName != Hello)], Entries(path), "war3map.w3u");
+        Assert.Equal([1, 2, 3], map.Read("war3map.w3u"));
+        Assert.False(map.Has(Hello));
+        Assert.Equal("", map.LeftOut([]));
+
+        // One that the save writes is there again.
+        DamagedFile.PastTheEnd(copy, "war3map.w3u");
+        map = MapArchive.Open(copy);
+        map.Write([("war3map.w3u", [4])]);
+        Assert.Equal([4], map.Read("war3map.w3u"));
     }
 
     [Fact]

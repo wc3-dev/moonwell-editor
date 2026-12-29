@@ -50,12 +50,18 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
 
     private static MapInfo? Info(IMapStore store)
     {
-        var bytes = store.Read(InfoFile);
-        if (bytes == null)
+        try
+        {
+            return store.Read(InfoFile) is { } bytes ? Parsed(bytes) : null;
+        }
+        catch (MapArchiveException exception) when (exception.OfFile)
         {
             return null;
         }
+    }
 
+    private static MapInfo? Parsed(byte[] bytes)
+    {
         try
         {
             using var reader = new BinaryReader(new MemoryStream(bytes));

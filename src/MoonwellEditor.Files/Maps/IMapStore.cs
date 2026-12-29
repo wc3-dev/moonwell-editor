@@ -64,6 +64,13 @@ public interface IMapStore : IMapImports
     string? RemoveProblem(string name) => null;
 
     /// <summary>
+    /// What the user should know of a save: the files that an archive only lists, with nothing of what is in them, which cannot be in the
+    /// new one. Empty for nothing, as always for a folder.
+    /// </summary>
+    /// <param name="written">The names of the files that the save writes or takes away.</param>
+    string LeftOut(IEnumerable<string> written) => "";
+
+    /// <summary>
     /// Writes files, all of them or none; null bytes delete a file. With <paramref name="stamp"/>, the stamp
     /// the caller checked, an archive refuses the save (<see cref="MapArchiveException.ChangedOnDisk"/>) when it has
     /// another one once the save holds it; a folder, whose files are not held, ignores it.

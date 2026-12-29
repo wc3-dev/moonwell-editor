@@ -160,7 +160,9 @@ public sealed class MapSubject(
 
         if (IsAt(map.Store, place))
         {
-            return new SavedAs(InfoOf(map), map.Save().Note);
+            // The save can give the map other options, as the mark of a melee map is part of them.
+            var done = map.Save().Note;
+            return new SavedAs(InfoNow(map), done);
         }
 
         var note = map.SaveAs(place);

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using MoonwellEditor.Files;
+using MoonwellEditor.MapScript;
 using War3Net.Build.Extensions;
 using War3Net.Build.Script;
 
@@ -228,15 +229,6 @@ internal sealed class TriggerFiles
 
         return stream.ToArray();
     }
-}
-
-/// <summary>
-/// Reads no more than the file has. A script's length can be damaged, and room would be made for all of it, some gigabytes.
-/// </summary>
-internal sealed class FileReader(Stream file) : BinaryReader(file)
-{
-    /// <inheritdoc/>
-    public override byte[] ReadBytes(int count) => base.ReadBytes((int)Math.Min(count, BaseStream.Length - BaseStream.Position));
 }
 
 /// <summary>The ids of the tree's items: the item's type in the highest byte, then a number of its own.</summary>

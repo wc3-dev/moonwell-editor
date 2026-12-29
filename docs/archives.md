@@ -163,6 +163,9 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
 11. Read files with checksums of their blocks (0x04000000) without a word of those: War3Net takes the block that they are in for one of the
     file's, and finds nearly all such files damaged. The checksums are not looked at.
 
+12. Leave out an entry whose place is behind the archive's end, as protected maps have them: there is nothing of such a file, the game finds
+    none, and War3Net stops at it when it writes an archive (`OpenArchive.Hollow`). The check does not miss it.
+
 ## What changes in a save, beyond the files the user changed
 
 - `(listfile)`: written anew; order changes, names of files not in the archive are dropped, added files are added.
@@ -176,6 +179,7 @@ Biggest saves: 89 MB in 0.8 s, 110 MB in 1.0 s, 485 MB (CWG) in 3.6 s.
   have to do this unless the file keeps its position.
 - The MPQ header's fields are War3Net's (with the fix in rule 1).
 - Of several files with one name and one locale only the one that the game reads is left (rule 9).
+- An entry with nothing behind it goes (rule 12).
 
 ## Not checked
 
