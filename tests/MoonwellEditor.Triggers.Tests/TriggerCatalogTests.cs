@@ -15,6 +15,18 @@ public sealed class TriggerCatalogTests
         Assert.Single(Catalog.Presets, preset => preset.Key == "UnitOrderChallengingCall");
     }
 
+    // Some strings of the game name another one.
+    [InstallFact]
+    public void No_name_is_the_key_of_a_string()
+    {
+        Assert.Equal(("Attack Type", "Combat Sound"), (Catalog.Type("attacktype")!.Title, Catalog.Type("weapontype")!.Title));
+
+        var names = Catalog.Types.Select(type => type.Title)
+            .Concat(Catalog.Presets.Select(preset => preset.Title))
+            .Concat(Catalog.Functions.SelectMany(function => new[] { function.Title, function.Category?.Title ?? "" }));
+        Assert.DoesNotContain(names, name => name.StartsWith("WESTRING_", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void A_game_without_the_list_is_refused()
     {
