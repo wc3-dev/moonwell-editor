@@ -47,7 +47,7 @@ function attach(element: HTMLElement): () => void {
   let detach: (() => void) | null = null;
   let gone = false;
   withCode((code) => {
-    if (!gone) detach = code.attach(element, of, takesFocus);
+    if (!gone) detach = code.attach(element, of, takesFocus, script?.map ?? null);
   });
   return () => {
     gone = true;

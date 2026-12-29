@@ -3,13 +3,24 @@
 /** How much of one is sent: the core's log has no more of it either. */
 const most = 16_000;
 
+/** Converts an arbitrary thrown value to text without crashing on null-prototype objects. */
+export function safeText(error: unknown): string {
+  try {
+    return String(error);
+  } catch {
+    return Object.prototype.toString.call(error);
+  }
+}
+
 /** What a fault is and where in the code it came from, with what caused it. */
-export function faultText(error: unknown): string {
-  if (!(error instanceof Error)) return String(error).slice(0, most);
+export function faultText(error: unknown, seen = new Set<unknown>()): string {
+  if (!(error instanceof Error)) return safeText(error).slice(0, most);
+  if (seen.has(error)) return `[cyclic cause: ${error.name}: ${error.message}]`;
+  seen.add(error);
   const { cause, message, name, stack } = error;
   // Chrome's stack begins with the name and the message, but for an error whose message was changed since.
   const text = stack?.includes(message) ? stack : `${name}: ${message}\n${stack ?? ""}`;
-  return `${text.trim()}${cause ? `\nbecause of ${faultText(cause)}` : ""}`.slice(0, most);
+  return `${text.trim()}${cause ? `\nbecause of ${faultText(cause, seen)}` : ""}`.slice(0, most);
 }
 
 /**

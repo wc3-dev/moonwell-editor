@@ -54,3 +54,26 @@ it("draws the types that are wanted, a model that several have once", async () =
   ]);
   expect(pictures.get("doodad", "bush")).toBeUndefined();
 });
+
+it("does not cache a failed load as no picture and retries when wanted again", async () => {
+  let fail = true;
+  const map = {
+    id: 1,
+    info: mapAt("C:\\Maps\\Sample"),
+    state: { dirty: false, canUndo: false, canRedo: false, parts: {} },
+  };
+  connect(
+    new FakeCore(() => {
+      if (fail) throw new Error("transient failure");
+      return answered({ samples: [footman({ model: "retry.mdl" })] });
+    }),
+  );
+  const pictures = new TypePictures({ map });
+  pictures.want("doodad", "retry", document.body);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(pictures.get("doodad", "retry")).toBeUndefined();
+
+  fail = false;
+  pictures.want("doodad", "retry", document.body);
+  await vi.waitFor(() => expect(pictures.get("doodad", "retry")).toBe("picture of retry.mdl"));
+});

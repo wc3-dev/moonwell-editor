@@ -69,9 +69,9 @@ export class SoundEditor {
     return [...all.filter(({ music }) => !music), ...all.filter(({ music }) => music)];
   });
 
-  /** Those that are chosen. */
+  /** Those that are chosen and visible under the current filter. */
   readonly sounds: SoundView[] = $derived.by(() =>
-    (this.all ?? []).filter(({ number }) => this.here.numbers.includes(number)),
+    this.found.filter(({ number }) => this.here.numbers.includes(number)),
   );
 
   /** The files chosen: those of the stage, or the ones that the sounds chosen play. */
@@ -153,7 +153,10 @@ export class SoundEditor {
     if (map?.info !== this.#shell.map?.info || moment !== here.moment) return;
     const sound = this.all?.find((each) => each.number === number);
     if (!sound) return;
-    if (!this.found.includes(sound)) here.filter = "";
+    if (!this.found.includes(sound)) {
+      sendTyped();
+      here.filter = "";
+    }
     this.#choose([number]);
     here.last = number;
     this.#visit(number);
@@ -194,6 +197,10 @@ export class SoundEditor {
       // Read again, or saved as another one, the map has other numbers.
       there: () => this.#shell.map?.info === map && (this.all === null || now() !== undefined),
       show: () => {
+        if (!this.found.some((sound) => sound.number === number)) {
+          sendTyped();
+          this.here.filter = "";
+        }
         this.#choose([number]);
         this.here.last = number;
       },
@@ -291,9 +298,17 @@ export class SoundEditor {
     this.asksFilter = true;
   };
 
+  /** The chosen sound when exactly one is selected, even if filtered out. */
+  get singleChosen(): SoundView | undefined {
+    const [number, ...more] = this.here.numbers;
+    return more.length === 0 && number !== undefined
+      ? this.all?.find((sound) => sound.number === number)
+      : undefined;
+  }
+
   /** Has the user type another name for the sound chosen, in the contents. */
   readonly startRename = (): void => {
-    const [sound] = this.sounds;
+    const sound = this.singleChosen;
     if (!sound || !this.editable) return;
     this.#shell.unfold("contents");
     if (!this.found.includes(sound)) this.here.filter = "";
