@@ -571,6 +571,7 @@
   "imports.preview": "Preview",
   "imports.reading": "Reading file {at} of {count}…",
   "imports.remove": "Remove",
+  "imports.remove.findsAnother": "What names it in the map finds another file at that path still.",
   "imports.remove.title": "Remove {name}?",
   "imports.remove.unused": "Nothing in the map names it by its path.",
   "imports.remove.used.one": "{count} place names what is removed, and will not find it any more:",
