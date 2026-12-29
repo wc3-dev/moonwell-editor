@@ -72,5 +72,5 @@
   {"ok":true,"result":true},
   {"command":"map.save","args":{}},
   {"event":"map.changed","payload":{"dirty":false,"canUndo":true,"canRedo":false,"parts":{"objects":{"version":1,"changes":0},"strings":{"version":2,"changes":0},"imports":{"version":3,"changes":0},"terrain":{"version":14,"changes":0},"light":{"version":5,"changes":0},"sounds":{"version":6,"changes":0},"triggers":{"version":7,"changes":0},"ai":{"version":8,"changes":0}}}},
-  {"ok":true,"result":{"written":["war3map.w3e","war3map.wpm","war3mapUnits.doo","war3map.w3r"],"removed":[],"backup":"C:\\Maps\\Sample.backup\\2026-12-23 12-00-00","note":""}}
+  {"ok":true,"result":{"written":["war3map.w3e","war3map.wpm","war3mapUnits.doo","war3map.w3r"],"removed":[],"note":""}}
 ]

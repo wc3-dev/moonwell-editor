@@ -1,7 +1,7 @@
 # moonwell-editor-core
 
 The core of the Moonwell Editor, an editor for Warcraft III maps: everything that is done to a map. It opens map folders and
-archives, reads the game's data, edits objects, undoes, and saves after a backup.
+archives, reads the game's data, edits objects, undoes, and saves.
 
 The editor is in three repositories, cloned side by side in one folder:
 

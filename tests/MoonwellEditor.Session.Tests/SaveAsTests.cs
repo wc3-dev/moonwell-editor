@@ -48,7 +48,7 @@ public sealed class SaveAsTests : IDisposable
         _subject.Need().Text("a").Set("newer");
         _subject.Need().Save();
         Assert.Equal(("old", "newer"), (Read(_files.Map, "a"), Read(copy, "a")));
-        Assert.Empty(Directory.GetFileSystemEntries(_files.Root).Except([_files.Map, copy, copy + ".backup"]));
+        Assert.Empty(Directory.GetFileSystemEntries(_files.Root).Except([_files.Map, copy]));
     }
 
     [Theory]

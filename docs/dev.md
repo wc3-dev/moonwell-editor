@@ -10,7 +10,7 @@ file is the list of what a module may use.
 | Bridge | The form of a message, and running messages in order | Nothing |
 | Settings | The `.moonwell` folder: settings, hotkeys, themes, what the editor remembers | Nothing |
 | Files | Map folders and archives, the game's data and pictures, the core's texts | The moonwell packages, War3Net |
-| Session | The open map: undo, what changed, saving, backups | Files |
+| Session | The open map: undo, what changed, saving | Files |
 | Imports | The files the open map has besides its own: bringing them in, moving and removing them | Session, Files |
 | Objects | Object data: trees, values, edits | Session, Files |
 | Map script | What World Editor makes in a map's script for what is placed on it, in JASS and Lua, and what the script and the terrain both go by: ground heights, the names of placed things, the playable area. Knows nothing of the open map | Files, War3Net |
@@ -171,11 +171,10 @@ open, so a page reads its part again when the version is another one than it has
 3. Leave out each file that equals the one on disk. Only an imported file that the user took out or moved, or a new light's model that
    was undone, is deleted (`SaveFiles.Remove`), after everything else is written. Only one that stands where a new file has to be goes
    first, as a folder on disk cannot have the name of a file.
-4. Back up: the replaced and deleted files of a folder (the newest ten saves are kept), or the whole archive (the newest five), in
-   `<map>.backup` beside the map. A save that then writes nothing takes its backup away again: it would push out a good one.
-5. Write, all of it or nothing. A folder's files are all written beside their places first, as `<name>.writing`, and then put in place one by
+4. Write, all of it or nothing. A folder's files are all written beside their places first, as `<name>.writing`, and then put in place one by
    one; when one cannot be, those before it are put back as they were (`FolderWrite`). An archive is written whole, checked, then put in
-   place.
+   place. No older copy of the map is kept (mdlsvensson, 2026-12-29). 0.3.0 left one of each save in `<map>.backup` beside the
+   map; the editor does not touch those.
 
 **A map that is saved as another one** (`map.saveAs`) is copied with what a save would write (`MapCopy.Write`), as an archive or a
 folder, whichever it was. The copy is then opened in its place, so its undo history begins anew. The files of the map it was stay as
@@ -186,15 +185,14 @@ an archive goes without the files whose names no archive can have, and the note 
 **A file that cannot be read or named counts as one that is not there** (`MissingFiles`): a map's list of imports can name anything, and one
 such file never keeps the others from being shown, saved or packed. The stores answer so for a name that no file of theirs can have.
 Whoever can do without a file that cannot be read asks by `MissingFiles.OrNull`, or for many at once by `IMapStore.ReadReadable`. A
-save replaces a damaged file of an archive and takes it away, without its bytes (`SaveFiles.IsDamaged`); only the backup has it then.
+save replaces a damaged file of an archive and takes it away, without its bytes (`SaveFiles.IsDamaged`), so what was left of it is gone then.
 
 A part can have files outside the map too, such as an AI (`SaveFiles.PutOutside`). They are written before the map's own, each through a
 temporary file, and refuse the save as well when they changed on disk. What such a file has on disk is held only once something could be made
 of it (`OutsideFiles.ReadAgain`). A map that is read again or saved as another one keeps them open (`IMapPart.KeepOpen`).
 
-A folder's save that fails leaves the folder as it was, and takes its backup away again. Only when another program holds a file that would
-have to be put back does the map stay half saved: the message names those files, and the backup stays. The user may undo what is in
-them. So a part compares what it puts with the disk (`SaveFiles.Before`), never only with what it saved last. While
+A folder's save that fails leaves the folder as it was. Only when another program holds a file that would have to be put back does the
+map stay half saved: the message names those files, and the next save writes the rest. The user may undo what is in them. So a part compares what it puts with the disk (`SaveFiles.Before`), never only with what it saved last. While
 `OpenMap.PartlySaved` says that a save stayed half done, `ImportsPart` goes over every path again that it changed in it, also over those
 that are as they were.
 

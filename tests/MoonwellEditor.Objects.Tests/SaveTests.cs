@@ -34,12 +34,6 @@ public sealed class SaveTests
         }
 
         Assert.Equal(paths.Order(), Directory.GetFiles(map.Folder).Order());
-
-        // The backup sits beside the map folder and holds the file's bytes as they were.
-        Assert.Equal(map.Folder + ".backup", Path.GetDirectoryName(report.Backup));
-        var backedUp = Assert.Single(Directory.GetFiles(report.Backup));
-        Assert.Equal("war3map.w3u", Path.GetFileName(backedUp));
-        Assert.Equal(before[units], File.ReadAllBytes(backedUp));
     }
 
     [InstallFact]
@@ -89,8 +83,6 @@ public sealed class SaveTests
         var report = session.Save();
 
         Assert.Equal(new[] { "war3mapSkin.w3u" }, report.Written);
-        Assert.Equal("", report.Backup);   // a new file has nothing to back up
-        Assert.False(Directory.Exists(map.Folder + ".backup"));
         Assert.Equal(new[] { "war3mapSkin.w3u" }, Directory.GetFiles(map.Folder).Select(Path.GetFileName));
         var reopened = OpenedMap.Open(map.Map);
         Assert.Empty(reopened.Problems);

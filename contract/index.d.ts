@@ -3073,8 +3073,6 @@ export type SaveReport = {
   written: string[];
   /** The imported files taken from the map, by path. */
   removed: string[];
-  /** The backup folder: for a folder map it holds the previous bytes of the files written or taken away, for an archive the whole previous archive (`<archive name>.bak`, so the game's map list does not show it). Empty when there is none: nothing was written, or only files a folder map did not have. */
-  backup: string;
   /** What the user should know about a save that worked, each thing on a line of its own; empty for nothing. The map's script being behind its files is told by every save until it is not. */
   note: string;
 };
