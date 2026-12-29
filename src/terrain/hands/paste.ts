@@ -38,8 +38,10 @@ export class PasteHand implements Hand {
   }
 
   wheel(notches: number, { ctrlKey }: Held): boolean {
-    if (ctrlKey) this.#turn(notches > 0 ? "left" : "right");
-    return ctrlKey;
+    if (!ctrlKey) return false;
+    for (let quarter = 0; quarter < Math.abs(notches) % 4; quarter++)
+      this.#turn(notches > 0 ? "left" : "right");
+    return true;
   }
 
   /** What is pasted, and where its middle goes; null when it does not show. */

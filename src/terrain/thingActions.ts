@@ -4,7 +4,11 @@ import { settings } from "../settings/index.ts";
 import { duplicate, isNoStart, make } from "./change.ts";
 import { thingsOn } from "./choosing.ts";
 import type { Held } from "./chosen.svelte.ts";
+import { keptOn, roomFrom } from "./hands/edge.ts";
+import type { Point } from "./hands/hand.ts";
+import { middleOfMarks } from "./hands/marks.svelte.ts";
 import type { Kit } from "./kit.ts";
+import { same } from "./parts/chances.ts";
 
 const messages = part("terrain");
 
@@ -133,8 +137,8 @@ export class ThingActions {
   }
 
   /**
-   * Moves them, or the regions or the camera chosen, a step the way an arrow key points on the screen. One at a time: a key held down waits until the last step
-   * is drawn.
+   * Moves them, or the regions or the camera chosen, a step the way an arrow key points on the screen, but not off the map. One at a
+   * time: a key held down waits until the last step is drawn.
    */
   async nudge(right: number, ahead: number): Promise<void> {
     const { chosen, marks, view } = this.#kit;
@@ -144,9 +148,19 @@ export class ThingActions {
     const turned = Math.round(view.camera.yaw / (Math.PI / 2)) * (Math.PI / 2);
     const [sin, cos] = [Math.round(Math.sin(turned)), Math.round(Math.cos(turned))];
     const [x, y] = [(right * cos + ahead * sin) * step, (ahead * cos - right * sin) * step];
-    if (chosen.marks.length > 0) await marks.move([x, y]);
-    else await make(this.#kit, { by: [x, y], turn: 0, step });
+    if (chosen.marks.length > 0) {
+      if (this.#isOnMap([x, y])) await marks.move([x, y]);
+    } else await make(this.#kit, { by: [x, y], turn: 0, step });
     this.#nudging = false;
+  }
+
+  /** Whether the regions or the camera chosen are on the map after a step, or no further off it than they are. */
+  #isOnMap([x, y]: Point): boolean {
+    const { chosen, view } = this.#kit;
+    const { camera, regions } = chosen;
+    const from: Point = camera ? [camera.x, camera.y] : middleOfMarks(regions);
+    const to: Point = [from[0] + x, from[1] + y];
+    return !view.edges || same(keptOn(roomFrom(view.edges, from), to), to);
   }
 
   readonly remove = (): void => {

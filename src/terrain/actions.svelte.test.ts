@@ -281,10 +281,31 @@ describe("the region or camera chosen", () => {
     const aim = { x: 64, y: 32, z: 0, distance: 1000, rotation: 90, angleOfAttack: 315 };
     expect(await sent()).toEqual([
       ["setCamera", { number: null, ...aim }],
-      ["setCamera", { number: 1, ...aim }],
+      // The view is never rolled or turned aside.
+      ["setCamera", { number: 1, ...aim, roll: 0, localPitch: 0, localYaw: 0, localRoll: 0 }],
     ]);
     lookThrough();
     expect(view.camera).toMatchObject({ x: 0, y: 0, distance: 1650 });
+  });
+
+  it("is nudged up to the map's edge, and no further", async () => {
+    const edge = regionMark({ left: 896, bottom: 0, right: 1024, top: 128 });
+    const cameras = [cameraMark({ x: -1000, y: 1500 })];
+    desk = await openTerrain({ regions: [edge], cameras });
+    const { chosen, things } = desk.editor;
+    chosen.mark = { kind: "region", number: 1 };
+    await things.nudge(1, 0);
+    await things.nudge(-1, 0);
+    chosen.mark = { kind: "camera", number: 1 };
+    await things.nudge(-1, 0);
+    // It is off the map to the north, and may go back.
+    await things.nudge(0, 1);
+    await things.nudge(0, -1);
+    expect(await sent()).toEqual([
+      ["setRegions", { numbers: [1], x: 64, y: 0 }],
+      ["setRegions", { numbers: [1], x: -64, y: 0 }],
+      ["setCamera", { number: 1, x: -1000, y: 1436 }],
+    ]);
   });
 
   it("is made as high as a view in the air", async () => {

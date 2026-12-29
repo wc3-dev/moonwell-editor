@@ -19,7 +19,7 @@ import { gripOnLevel } from "../gizmo.ts";
 import { circle } from "../groundTools.ts";
 import type { Kit } from "../kit.ts";
 import { Boxing } from "./boxing.svelte.ts";
-import { keptOn, pastEdge } from "./edge.ts";
+import { keptOn, pastEdge, roomFrom } from "./edge.ts";
 import { type Drag, type Hand, isDragged, type Point, type Press } from "./hand.ts";
 
 const messages = part("terrain");
@@ -124,12 +124,14 @@ export class MarksHand implements Hand {
     const found = this.#regions.filter((region) =>
       this.#gripOf(region, point, true)?.some((side) => side !== 0),
     );
-    // Where borders lie on each other, one that is chosen comes first, and then the smallest.
-    return found.sort(
-      (one, other) =>
-        Number(chosen.regions.includes(other)) - Number(chosen.regions.includes(one)) ||
-        areaOf(one) - areaOf(other),
-    )[0];
+    // Where borders lie on each other, one that is chosen comes first, and then the smallest, of two as large the last.
+    return found
+      .toReversed()
+      .sort(
+        (one, other) =>
+          Number(chosen.regions.includes(other)) - Number(chosen.regions.includes(one)) ||
+          areaOf(one) - areaOf(other),
+      )[0];
   }
 
   /**
@@ -148,7 +150,10 @@ export class MarksHand implements Hand {
    */
   guide(from: Point, start: Press): Drag | null {
     const { camera, regions } = this.#kit.chosen;
-    if (camera) return this.#moveCamera(camera, from, start, ({ ground }) => ground);
+    if (camera) {
+      const room = roomFrom(this.#map, from);
+      return this.#moveCamera(camera, from, start, ({ ground }) => ground && keptOn(room, ground));
+    }
     return regions.length > 0 ? this.#moveRegions(from, start) : null;
   }
 
@@ -289,10 +294,11 @@ export class MarksHand implements Hand {
     const { chosen, marks } = this.#kit;
     const { regions } = chosen;
     const middle = middleOfMarks(regions);
+    const room = roomFrom(this.#map, from);
     return follow(start, from, {
       where: (at, last) => {
         const to = this.#over(at, last);
-        return at.surface ?? (to && keptOn(this.#map, to));
+        return to && keptOn(room, to);
       },
       cursor: "move",
       middle: (to) => {

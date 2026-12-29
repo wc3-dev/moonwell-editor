@@ -26,6 +26,14 @@ export const keptOn = ({ left, bottom, right, top }: MapRect, [x, y]: Point): Po
   Math.min(Math.max(y, bottom), top),
 ];
 
+/** The edges that what is moved from a point is kept in: the map's, but out to that point if it is off the map already. */
+export const roomFrom = ({ left, bottom, right, top }: MapRect, [x, y]: Point): MapRect => ({
+  left: Math.min(left, x),
+  bottom: Math.min(bottom, y),
+  right: Math.max(right, x),
+  top: Math.max(top, y),
+});
+
 /** Where the way from a point on a map to one off it goes over the edge. */
 export function crossing({ left, bottom, right, top }: MapRect, from: Point, to: Point): Point {
   const share = (start: number, end: number, least: number, most: number) => {

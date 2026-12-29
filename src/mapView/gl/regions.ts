@@ -38,8 +38,8 @@ function put(cells: Uint16Array, at: number, place: number): void {
 }
 
 /**
- * A map's regions for the card, a smaller one over a larger one, as the mouse finds them, and those chosen over all; null for a
- * map without any.
+ * A map's regions for the card, a smaller one over a larger one and a later one over one as large, as the mouse finds them, and those
+ * chosen over all; null for a map without any.
  * @param chosen The numbers of the regions that are chosen.
  */
 export function paintOf(
