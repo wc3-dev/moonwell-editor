@@ -76,14 +76,14 @@ const toggle = (name: "looping" | "is3D" | "stopOutOfRange") => ({
           options={channels}
           value={shared("channel")}
           missing={missing("channel")}
-          onpick={(channel) => void editor.set({ channel })}
+          onpick={(channel) => editor.set({ channel })}
         />
         <SelectValue
           label={t("sounds.effect")}
           options={effects}
           value={shared("effect")}
           missing={missing("effect")}
-          onpick={(effect) => void editor.set({ effect })}
+          onpick={(effect) => editor.set({ effect })}
         />
         <SwitchValue label={t("sounds.looping")} {...toggle("looping")} />
         <SwitchValue label={t("sounds.placed")} {...toggle("is3D")} />

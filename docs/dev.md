@@ -651,6 +651,9 @@ A value that is refused stays in its box, with the reason under it. An object's 
 refused value in it, as when another object is picked: the status bar says the reason then (`fields/refusals.svelte.ts`). So it does
 for a value of a trigger, a variable or an AI's condition.
 
+Until the page has what was sent, the control shows an older value. So what is set next goes by the last one sent (`Underway`): to set
+the old value again is a change, and `*2` starts from the new one. `onset` and `onpick` give the promise of their edit for that.
+
 A page with thousands of boxes stops, so of an object's levels only those in sight are drawn (`fields/LevelGrid.svelte`), as of
 the rows of a tree (`LongList`). The one selected is drawn wherever it is: with its box, what is typed in it would be gone.
 The first level and the last are always drawn too, as Tab goes from one row's last to the next one's first.

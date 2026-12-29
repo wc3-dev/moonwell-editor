@@ -62,16 +62,25 @@ export function parseRange(text: string): Range | null {
  * The values that make a total roll a range, of the fields that have others: none when it rolls it already. It keeps its number
  * of dice where they can roll the range, and else takes the most that can. As each die gives at least 1, there are no more than
  * leave the base at 0, World Editor's least.
+ * @param older Whether other values are on their way to the fields: then it gives all three, also those that they have now.
  */
-export function valuesFor(total: Total, range: Range): { field: FieldView; value: string }[] {
+export function valuesFor(
+  total: Total,
+  range: Range,
+  older = false,
+): { field: FieldView; value: string }[] {
   const now = rangeOf(total);
-  if (now.min === range.min && now.max === range.max) return [];
-  const { base, dice, sides } = solved(range, whole(total.dice.value));
+  const rollsIt = now.min === range.min && now.max === range.max;
+  if (rollsIt && !older) return [];
+  const dicesNow = whole(total.dice.value);
+  const { base, dice, sides } = rollsIt
+    ? { base: whole(total.base.value), dice: dicesNow, sides: whole(total.sides.value) }
+    : solved(range, dicesNow);
   return [
     { field: total.base, value: String(base) },
     { field: total.dice, value: String(dice) },
     { field: total.sides, value: String(sides) },
-  ].filter(({ field, value }) => field.value.trim() !== value);
+  ].filter(({ field, value }) => older || field.value.trim() !== value);
 }
 
 function solved({ min, max }: Range, dice: number) {

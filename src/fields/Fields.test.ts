@@ -532,6 +532,21 @@ describe("a total of dice", () => {
     expect(sent(page)[1]).toEqual("ua1b null, ua1s null");
   });
 
+  it("can be put back while another range is on its way", async () => {
+    const page = await show(damage);
+    const answer = wait(page);
+    await type("20 - 30", total);
+    await press("Enter", {}, total);
+    await type("12 - 13", total);
+    await press("Enter", {}, total);
+    expect(sent(page)).toEqual(["ua1b 19, ua1s 11", "ua1b 11, ua1d 1, ua1s 2"]);
+    await answer();
+    await answer();
+    await type("12 - 13", total);
+    await press("Enter", {}, total);
+    expect(page.sent).toHaveLength(2);
+  });
+
   it("says when what is typed is none, and keeps it", async () => {
     const page = await show(damage);
     await type("many", total);

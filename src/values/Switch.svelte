@@ -1,11 +1,12 @@
 <script lang="ts">
 /** True or False as a word alone, which a click turns (mdlsvensson, 2026-10-29). The second of a double click does nothing. */
-import { t } from "../controls/index.ts";
+import { t, Underway } from "../controls/index.ts";
 
 type Props = {
   label: string;
   /** Null when some of what it is for have it on, and others not. */
   on: boolean | null;
+  /** Turns it. When it gives a promise, the page has that once it ends. */
   onset: (on: boolean) => unknown;
   /** What it says, where that is another word than True or False. */
   says?: string;
@@ -19,6 +20,12 @@ type Props = {
 let { label, on, onset, says, look, element = $bindable(), ...rest }: Props = $props();
 
 const words = [t("value.true"), t("value.false")];
+const underway = new Underway<boolean | null>();
+
+function turn(): void {
+  const turned = underway.last(on) !== true;
+  void underway.send(turned, () => onset(turned));
+}
 </script>
 
 <button
@@ -27,7 +34,7 @@ const words = [t("value.true"), t("value.false")];
   aria-label={label}
   aria-pressed={on ?? "mixed"}
   bind:this={element}
-  onclick={({ detail }) => detail < 2 && onset(on !== true)}
+  onclick={({ detail }) => detail < 2 && turn()}
   {...rest}
 >
   <!-- Both words are in it, so it is as wide for either. -->

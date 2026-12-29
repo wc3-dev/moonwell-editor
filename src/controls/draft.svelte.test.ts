@@ -62,3 +62,29 @@ it("what is typed stays while two values before it are on their way, and each go
   await second;
   expect(draft.text).toBe("78");
 });
+
+it("the value that shows is sent as well while another one is on its way", async () => {
+  const answers: (() => void)[] = [];
+  const sent: string[] = [];
+  send = (typed) =>
+    new Promise((done) => {
+      sent.push(typed);
+      answers.push(() => {
+        value = typed;
+        flushSync();
+        done(true);
+      });
+    });
+  draft.type("6");
+  const first = draft.send();
+  draft.type("5");
+  const second = draft.send();
+  answers[0]?.();
+  await first;
+  answers[1]?.();
+  await second;
+  expect([sent, value, draft.text]).toEqual([["6", "5"], "5", null]);
+  draft.type("5");
+  await draft.send();
+  expect(sent).toHaveLength(2);
+});

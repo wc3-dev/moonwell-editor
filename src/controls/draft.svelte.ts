@@ -1,5 +1,6 @@
 import { onDestroy, untrack } from "svelte";
 import { typing } from "./typing.ts";
+import { Underway } from "./underway.svelte.ts";
 
 type Box = {
   /** What the box shows when nothing is typed. */
@@ -20,8 +21,7 @@ export class Draft {
   readonly #box: Box;
   // What was sent last, on its way or refused: leaving the box does not send it again.
   #sent: string | null = null;
-  /** How many of those sent are not answered yet. */
-  #onItsWay = 0;
+  readonly #underway = new Underway<string>();
   // Set while something is typed. It is registered as the user types, so a click right after finds it.
   #stopTyping: (() => void) | null = null;
 
@@ -33,7 +33,7 @@ export class Draft {
     $effect(() => {
       void value;
       untrack(() => {
-        if (this.#onItsWay === 0) this.drop();
+        if (!this.#underway.any) this.drop();
       });
     });
     onDestroy(() => this.#stopTyping?.());
@@ -54,21 +54,18 @@ export class Draft {
   readonly send = async (): Promise<void> => {
     const typed = this.text;
     if (typed === null || typed === this.#sent) return;
-    if (typed === this.#box.value()) {
+    if (typed === this.#box.value() && !this.#underway.any) {
       this.drop();
       return;
     }
     this.#sent = typed;
-    this.#onItsWay++;
     let taken = false;
     try {
-      taken = await this.#box.send(typed);
+      taken = await this.#underway.send(typed, this.#box.send);
     } catch (error) {
       // Nobody knows whether it got there, so it can be sent again.
       if (this.#sent === typed) this.#sent = null;
       throw error;
-    } finally {
-      this.#onItsWay--;
     }
     if (!taken) return;
     // Another one may have been sent meanwhile.

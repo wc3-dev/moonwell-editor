@@ -76,3 +76,4 @@ export { default as ToolbarButton } from "./ToolbarButton.svelte";
 export { type TextKey, t, tCount } from "./text.ts";
 export { isTyping, sendTyped, typedText, typing } from "./typing.ts";
 export { default as UsedByTriggers } from "./UsedByTriggers.svelte";
+export { Underway } from "./underway.svelte.ts";
