@@ -712,8 +712,9 @@ everything goes by the ids.
   (`10,000`, `0,5`), and is a point too where one is wanted. A line can begin with a value too, so a function
   is also found by the words behind the first ("player 1 leaves the game"), and each comparison is tried. A text is what stands between the
   words that say something else, small words too, and a custom script all behind its name, as it is typed. Set Variable is tried for each type
-  of the variables that a word can name. A reading whose values do not go together is left out, and the others stay. What it cannot read is told
-  and never left out in silence: the sign of a sum, as there are none yet. It makes no edit: the page shows what it means,
+  of the variables that a word can name, and without "set" only where the line begins with a variable's whole name. An array has its index
+  right behind it, as in the sentences (`hero[1]`, `hero[index]`); one that is no whole number and no value is told. A reading whose values do
+  not go together is left out, and the others stay. What it cannot read is told and never left out in silence: the sign of a sum, as there are none yet. It makes no edit: the page shows what it means,
   and sends the one that the user takes with its values (`GivenValue`), so that all of it is one step to undo.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
   object. A whole number can be an id between single quotes, as that of a skin is. An order is a number there, so the name of one

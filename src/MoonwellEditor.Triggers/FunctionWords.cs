@@ -16,6 +16,7 @@ internal sealed class FunctionWords
         Telling = [.. Own.Where(word => IsLarge(word) && !Word.IsSignText(word))];
         AlsoCalled = Words.In(OftenUsed.AlsoCalled.GetValueOrDefault(function.Name, ""));
         Verb = sentence is [{ Argument: null } start, ..] ? Words.In(start.Text).FirstOrDefault() : null;
+        Doer = Verb == "cause" && sentence is [_, { Argument: { } doer }, ..] ? doer : null;
         Places = [.. function.Arguments.Select((_, index) => sentence.Index().FirstOrDefault(part => part.Item.Argument == index).Index)];
         Leads = [.. Places.Select(at => at > 0 && sentence[at - 1] is { Argument: null } before ? Words.Typed(before.Text).LastOrDefault()?.Text : null)];
 
@@ -39,6 +40,9 @@ internal sealed class FunctionWords
 
     /// <summary>The word that its sentence begins with; null when that is a value.</summary>
     public string? Verb { get; }
+
+    /// <summary>The value that does what the others say, as in "Cause X to damage Y"; null for none.</summary>
+    public int? Doer { get; }
 
     /// <summary>Where in its sentence each value stands.</summary>
     public IReadOnlyList<int> Places { get; }

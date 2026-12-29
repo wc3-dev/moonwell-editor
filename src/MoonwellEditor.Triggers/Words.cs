@@ -21,6 +21,9 @@ internal sealed record Word(string Text, int Start, string? Quote = null, (strin
     /// <summary>Where the line goes on behind it.</summary>
     public int End { get; init; }
 
+    /// <summary>The name of an array with its index between brackets, as "hero[1]", which is one word; null for any other.</summary>
+    public (string Name, IReadOnlyList<Word> Index)? Array { get; init; }
+
     /// <summary>Whether it is one that only joins others.</summary>
     public bool Small => IsSmall(Text) && !IsName;
 

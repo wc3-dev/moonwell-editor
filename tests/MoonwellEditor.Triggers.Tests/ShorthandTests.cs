@@ -163,6 +163,21 @@ public sealed class ShorthandTests
     [InlineData("display hello there to player 1 for 5 seconds", "Display to <Player Group - Player 1 (Red)> for <5.00> seconds the text: <hello there>")]
     [InlineData("set txt to hello world", "Set <Txt> = <hello world>")]
     [InlineData("set txt to", "Set <Txt> = {Value}")]
+    [InlineData(
+        "damage boss 100",
+        "Cause {Triggering unit} to damage <Boss>, dealing <100.00> damage of attack type {Spells} and damage type {Normal}")]
+    [InlineData(
+        "damage boss for 100",
+        "Cause {Triggering unit} to damage <Boss>, dealing <100.00> damage of attack type {Spells} and damage type {Normal}")]
+    [InlineData(
+        "damage boss 50 by triggering unit",
+        "Cause <Triggering unit> to damage <Boss>, dealing <50.00> damage of attack type {Spells} and damage type {Normal}")]
+    [InlineData(
+        "damage triggering unit from boss for 50",
+        "Cause <Boss> to damage <Triggering unit>, dealing <50.00> damage of attack type {Spells} and damage type {Normal}")]
+    [InlineData(
+        "cause triggering unit to damage boss dealing 100",
+        "Cause <Triggering unit> to damage <Boss>, dealing <100.00> damage of attack type {Spells} and damage type {Normal}")]
     public void An_action_is_read_from_a_few_words(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
 
@@ -201,6 +216,7 @@ public sealed class ShorthandTests
     [InlineData(
         "player 1 types a chat message containing -save as an exact match",
         "<Player 1 (Red)> types a chat message containing <-save> as <An exact match>")]
+    [InlineData("player 1 types -save as a substring", "<Player 1 (Red)> types a chat message containing <-save> as <A substring>")]
     [InlineData("unit enters arena", "A unit enters <Arena <gen>>")]
     [InlineData("dies", "A unit <Dies>")]
     [InlineData("init", "Map initialization")]
@@ -282,7 +298,7 @@ public sealed class ShorthandTests
     [InlineData("set wave_count 5", "Set <Wave_Count> = <5>")]
     [InlineData("set boss_life 500", "Set <Boss_Life> = <500.00>")]
     [InlineData("set boss killing unit", "Set <Boss> = <Killing unit>")]
-    [InlineData("set hero[index] = boss", "Set <Hero[0]> = <Boss>")]
+    [InlineData("set hero[index] = boss", "Set <Hero[Index]> = <Boss>")]
     [InlineData("kill boss", "Kill <Boss>")]
     [InlineData(
         "damage boss 100",
@@ -293,6 +309,74 @@ public sealed class ShorthandTests
 
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
         Assert.Equal(sentence, Sentence(Read(null, line)[0]));
+    }
+
+    // "Set" can stay away only where the line begins with a variable's whole name.
+    [InstallTheory]
+    [InlineData("kill boss", null)]
+    [InlineData("wav 5", null)]
+    [InlineData("kills 5", "Set <Kills> = <5>")]
+    [InlineData("boss_life = 500", "Set <Boss_Life> = <500.00>")]
+    [InlineData("hero[2] = boss", "Set <Hero[2]> = <Boss>")]
+    public void A_variable_is_set_without_the_word_only_by_its_whole_name(string line, string? sentence)
+    {
+        AddMoreVariables();
+
+        var set = Read(FunctionKind.Action, line)
+            .FirstOrDefault(meaning => meaning.Name == "SetVariable" && meaning.Values.Any(value => value != null));
+
+        Assert.Equal(sentence, set == null ? null : Sentence(set));
+    }
+
+    [InstallTheory]
+    [InlineData("kill hero[1]", FunctionKind.Action, "Kill <Hero[1]>")]
+    [InlineData("kill hero[index]", FunctionKind.Action, "Kill <Hero[Index]>")]
+    [InlineData("kill hero[scores[2]]", FunctionKind.Action, "Kill <Hero[Scores[2]]>")]
+    [InlineData("kill hero[1", FunctionKind.Action, "Kill <Hero[1]>")]
+    [InlineData("kill hero", FunctionKind.Action, "Kill <Hero[0]>")]
+    [InlineData("move hero[1] to spawnpoint", FunctionKind.Action, "Move <Hero[1]> instantly to <SpawnPoint>")]
+    [InlineData("set hero[1] last created unit", FunctionKind.Action, "Set <Hero[1]> = <Last created unit>")]
+    [InlineData("set scores[1] 0", FunctionKind.Action, "Set <Scores[1]> = <0>")]
+    [InlineData("set scores[1] = scores[2]", FunctionKind.Action, "Set <Scores[1]> = <Scores[2]>")]
+    [InlineData("show text hero[1] is dead", FunctionKind.Action, "Display to {All players} the text: <hero[1] is dead>")]
+    [InlineData("scores[1] = 5", FunctionKind.Condition, "<Scores[1]> <Equal to> <5>")]
+    public void An_array_is_named_with_its_index(string line, FunctionKind kind, string sentence)
+    {
+        AddMoreVariables();
+
+        var meaning = Read(kind, line)[0];
+
+        Assert.Equal(sentence, Sentence(meaning));
+        Assert.Empty(meaning.Unused);
+    }
+
+    [InstallTheory]
+    [InlineData("kill hero[index + 1]", "Kill <Hero[0]>", "index", "+", "1")]
+    [InlineData("kill hero[1.5]", "Kill <Hero[0]>", "1.5")]
+    [InlineData("set wave[1] 5", "Set <Wave> = <5>", "1")]
+    public void An_index_that_is_none_is_told(string line, string sentence, params string[] unused)
+    {
+        AddMoreVariables();
+
+        var meaning = Read(FunctionKind.Action, line)[0];
+
+        Assert.Equal(sentence, Sentence(meaning));
+        Assert.Equal(unused, meaning.Unused);
+    }
+
+    [InstallFact]
+    public void The_index_of_an_array_that_is_there_changes()
+    {
+        AddMoreVariables();
+        var kill = Read(FunctionKind.Action, "kill hero[1]")[0];
+        var path = _trial.AddFunction(_id, FunctionKind.Action, kill.Name);
+        _trial.Edit(edits => edits.Fill(_id, path, kill.Values));
+
+        var change = Read(FunctionKind.Action, "hero[2]", path)[0];
+        _trial.Edit(edits => edits.Fill(_id, path, change.Values));
+
+        Assert.True(change.Changes);
+        Assert.Equal("Kill Hero[2]", Shown(_trial.View(_id).Actions[1]));
     }
 
     [InstallTheory]
@@ -433,7 +517,11 @@ public sealed class ShorthandTests
             _trial.AddVariable(name, type);
         }
 
-        _trial.Edit(edits => edits.AddVariable(new VariableInput("Hero", "unit", true, 8, ""), _trial.Category));
+        _trial.Edit(edits =>
+        {
+            edits.AddVariable(new VariableInput("Hero", "unit", true, 8, ""), _trial.Category);
+            edits.AddVariable(new VariableInput("Scores", "integer", true, 8, ""), _trial.Category);
+        });
     }
 
     private string AddCondition(string line)
