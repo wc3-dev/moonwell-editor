@@ -20,6 +20,7 @@ repositories cloned beside this one. The program is built from them.
 Build the page, then start the window, with a map if you like (a folder or an archive):
 
 ```powershell
+npm --prefix ../moonwell-editor-web install
 npm --prefix ../moonwell-editor-web run build
 ```
 
