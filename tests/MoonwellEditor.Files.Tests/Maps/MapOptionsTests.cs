@@ -35,19 +35,7 @@ public sealed class MapOptionsTests
     public void An_info_file_that_does_not_say_its_data_version_has_that_of_its_game(string name, MapInfoFormatVersion format, string version)
     {
         using var files = TempMap.Of(null);
-        MapInfo info;
-        using (var reader = new BinaryReader(new MemoryStream(Fixtures.Bytes("map-info/war3map.w3i"))))
-        {
-            info = reader.ReadMapInfo();
-        }
-
-        info.FormatVersion = format;
-        info.GameDataVersion = GameDataVersion.ForsakenKingdom;
-        using (var writer = new BinaryWriter(File.Create(Path.Combine(files.Folder, "war3map.w3i"))))
-        {
-            writer.Write(info);
-        }
-
+        File.WriteAllBytes(Path.Combine(files.Folder, "war3map.w3i"), MapInfos.Of(format));
         var path = files.Map;
         if (name != "map")
         {
@@ -58,6 +46,11 @@ public sealed class MapOptionsTests
         var map = MapStore.Open(path);
         Assert.Equal(version, MapOptions.Read(map)!.DataVersion);
         Assert.Equal(version != "Reign of Chaos", MapOptions.Header(map)!.Value.Expansion);
+
+        // An archive of it is what it is.
+        var copy = Path.Combine(files.Root, "Copy" + MapOptions.ExtensionOf(map));
+        MapCopy.Write(map, [], new MapPlace(copy, Folder: false));
+        Assert.Equal(version, MapOptions.Read(MapStore.Open(copy))!.DataVersion);
     }
 
     [Fact]

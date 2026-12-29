@@ -64,6 +64,10 @@ public sealed class OpenMap
     /// </summary>
     public MapOptions? Options { get; private set; }
 
+    /// <summary>The extension with which an archive of the map keeps its data version (<see cref="MapOptions.ExtensionOf"/>).</summary>
+    /// <exception cref="RefusedException"><see cref="MapError.MapFile"/>: the map cannot be read.</exception>
+    public string Extension => MapFiles.OnDisk(() => MapOptions.ExtensionOf(Store));
+
     /// <summary>The files outside the map that its parts edit.</summary>
     public OutsideFiles Outside { get; } = new();
 

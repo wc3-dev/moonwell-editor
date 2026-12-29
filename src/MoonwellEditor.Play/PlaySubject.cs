@@ -77,14 +77,15 @@ public sealed class PlaySubject : Subject
 
     /// <summary>The file name of a map's copy: the map's own, which the game names its saved games after, or a plain one.</summary>
     /// <param name="map">The map's path.</param>
+    /// <param name="extension">The extension that the copy gets.</param>
     /// <param name="room">How many characters there are for it.</param>
     /// <param name="number">Which one it is of several by that name, from 1.</param>
-    internal static string NameOf(string map, int room, int number = 1)
+    internal static string NameOf(string map, string extension, int room, int number = 1)
     {
         // A folder needs no extension, so what is behind a dot can be part of its name.
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(map));
         name = Path.GetExtension(name).ToLowerInvariant() is ".w3x" or ".w3m" ? Path.GetFileNameWithoutExtension(name) : name;
-        var end = (number > 1 ? $" {number}" : "") + ".w3x";
+        var end = (number > 1 ? $" {number}" : "") + extension;
         var plain = name.Length > 0 && name.Length + end.Length <= room && name.All(letter => letter is >= ' ' and <= '~');
         return (plain ? name : "Map") + end;
     }
@@ -103,7 +104,7 @@ public sealed class PlaySubject : Subject
             throw new RefusedException(PlayError.GameOpen, Texts.Get("play.gameOpen"));
         }
 
-        var path = PlaceFor(map.Store.Path);
+        var path = PlaceFor(map);
         if (path.Length > LongestPath)
         {
             throw new RefusedException(PlayError.NoCopy, Texts.Get("play.longFolder", ("folder", _folder)));
@@ -148,10 +149,11 @@ public sealed class PlaySubject : Subject
     }
 
     // The first place that no map of the user's has.
-    private string PlaceFor(string map)
+    private string PlaceFor(OpenMap map)
     {
         var room = LongestPath - _folder.Length - 1;
-        return Enumerable.Range(1, int.MaxValue).Select(number => Path.Combine(_folder, NameOf(map, room, number)))
+        var extension = map.Extension;
+        return Enumerable.Range(1, int.MaxValue).Select(number => Path.Combine(_folder, NameOf(map.Store.Path, extension, room, number)))
             .First(path => !File.Exists(path) || _copies.Has(path));
     }
 

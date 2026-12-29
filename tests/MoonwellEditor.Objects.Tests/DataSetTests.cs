@@ -24,6 +24,21 @@ public sealed class DataSetTests
         Assert.DoesNotContain(Tree((GameDataSet.Custom, GameDataVersion.TFT)), entry => entry.Id == "fapo");
     }
 
+    // Incinerate has no fields for its data A and B, which its text names.
+    [InstallFact]
+    public void The_numbers_that_an_ability_has_no_field_for_are_those_of_the_set()
+    {
+        Assert.Equal(["2", "3", "4"], Of(null));
+        Assert.Equal(["1", "2", "3"], Of((GameDataSet.Custom, GameDataVersion.TFT)));
+
+        static IEnumerable<string> Of((GameDataSet Set, GameDataVersion Version)? option)
+        {
+            using var map = MapWith(option);
+            var numbers = OpenedMap.Open(map.Map).Object(ObjectKind.Ability, "ANia").OtherNumbers;
+            return [numbers["DataA1"], numbers["DataA2"], numbers["DataA3"]];
+        }
+    }
+
     // The Shaman's hit points under the option (null: the map has no info file, so the base tables).
     private static string HitPoints((GameDataSet Set, GameDataVersion Version)? option)
     {

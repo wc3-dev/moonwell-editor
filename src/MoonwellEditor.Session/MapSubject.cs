@@ -153,7 +153,7 @@ public sealed class MapSubject(
     private SavedAs? SaveAs(string? typed)
     {
         var map = Need();
-        if (PlaceFor(map.Store, typed) is not { } place)
+        if (PlaceFor(map.Store, map.Extension, typed) is not { } place)
         {
             return null;
         }
@@ -169,11 +169,16 @@ public sealed class MapSubject(
         var saved = Read(StoreAt(place.Path));
         saved.TakeOver(map);
         saved.KeepOpen(map);
+        if (saved.Options?.DataVersion is { } version && version != map.Options?.DataVersion)
+        {
+            note = $"{note}\n{Texts.Get("map.otherVersion", ("version", version))}".TrimStart();
+        }
+
         return new SavedAs(Use(saved), note);
     }
 
     // Windows asks before a map is replaced, by the name the user gave it. Where the user types the path, none is.
-    private MapPlace? PlaceFor(IMapStore store, string? typed)
+    private MapPlace? PlaceFor(IMapStore store, string extension, string? typed)
     {
         MapPlace? asked = null;
         MapPlace place;
@@ -185,11 +190,11 @@ public sealed class MapSubject(
                 return null;
             }
 
-            place = asked.Named();
+            place = asked.Named(extension);
         }
         else
         {
-            place = new MapPlace(MapFiles.OnDisk(() => FullPath(typed)), !store.IsArchive).Named();
+            place = new MapPlace(MapFiles.OnDisk(() => FullPath(typed)), !store.IsArchive).Named(extension);
         }
 
         return place != asked && !IsAt(store, place) && Path.Exists(place.Path)

@@ -65,4 +65,15 @@ public sealed class GameTextTests
     {
         Assert.Empty(GameText.Strings(null));
     }
+
+    [Fact]
+    public void A_string_that_names_another_has_its_text()
+    {
+        var strings = GameText.Strings(
+            "WESTRING_TYPE=WESTRING_ATTACK\nWESTRING_LAST=\"westring_type\"\nWESTRING_ATTACK=Attack Type\nHERE=THERE\nTHERE=HERE\nOK=ok\n"u8.ToArray());
+
+        Assert.Equal(["Attack Type", "Attack Type", "Attack Type"], new[] { "WESTRING_TYPE", "WESTRING_LAST", "WESTRING_ATTACK" }.Select(key => strings[key]));
+        Assert.Equal("ok", strings["OK"]);
+        Assert.Contains("HERE", strings["HERE"]);
+    }
 }

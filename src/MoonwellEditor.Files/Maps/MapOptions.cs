@@ -44,6 +44,13 @@ public sealed record MapOptions(string DataSet, string DataVersion, string Value
     public static (string Name, bool Expansion)? Header(IMapStore store) =>
         Info(store) is { } info ? (info.MapName ?? "", IsExpansion(store, info)) : null;
 
+    /// <summary>
+    /// The extension with which an archive of the map keeps the map's data version: <c>.w3m</c> for a Reign of Chaos map whose info
+    /// file does not say that it is one, and <c>.w3x</c> for any other.
+    /// </summary>
+    public static string ExtensionOf(IMapStore store) =>
+        Info(store) is { FormatVersion: < WithDataVersion } info && !IsExpansion(store, info) ? ".w3m" : ".w3x";
+
     private static bool IsExpansion(IMapStore store, MapInfo info) => store.IsArchive
         ? !string.Equals(System.IO.Path.GetExtension(store.Path), ".w3m", StringComparison.OrdinalIgnoreCase)
         : info.FormatVersion >= MapInfoFormatVersion.v25;

@@ -176,6 +176,7 @@
   "map.notInArchive": "Left out, as the game finds no files by such names in an archive: {names}",
   "map.notInFolder": "Files of the map that a folder cannot hold: {count}. Their names are not known or not allowed there, or one name has several for different languages. Save the map as an archive.",
   "map.nothingAt": "There is no map folder or archive at {path}.",
+  "map.otherVersion": "The map has the data version {version} from now on. A map of its format does not say which it has: an archive has it by its extension, .w3m or .w3x.",
   "map.setCount": "The record of {id} in {file} has a set count of {count}; only a set count of 1 can be edited.",
   "map.stringsReadOnly": "{problem} Edited text goes into the object files instead.",
   "map.taken": "There is a map or a folder already at {path}. Give the new map another name.",

@@ -7,9 +7,10 @@ namespace MoonwellEditor.Files;
 /// <param name="Folder">Whether the map is a folder of loose files, else an archive.</param>
 public sealed record MapPlace(string Path, bool Folder)
 {
-    /// <summary>The place by a name that the game and the editor know: an archive without a map's extension gets <c>.w3x</c>.</summary>
-    public MapPlace Named() =>
-        Folder || System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".w3x" or ".w3m" ? this : this with { Path = Path + ".w3x" };
+    /// <summary>The place by a name that the game and the editor know: an archive without a map's extension gets one.</summary>
+    /// <param name="extension">The one it gets; for a copy of a map see <see cref="MapOptions.ExtensionOf"/>.</param>
+    public MapPlace Named(string extension = ".w3x") =>
+        Folder || System.IO.Path.GetExtension(Path).ToLowerInvariant() is ".w3x" or ".w3m" ? this : this with { Path = Path + extension };
 }
 
 /// <summary>Makes a map's file or folder out of another map.</summary>

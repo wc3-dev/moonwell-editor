@@ -194,6 +194,8 @@ they were. An archive with files of no known name, or with one file for several 
 nothing to call them. A folder that becomes an archive goes without the files that the game would not find there, and the note says which:
 it hashes a name's bytes and War3Net the letters, so only names in ASCII are the same for both (`MissingFiles.CanArchiveHold`). All others
 are in its list of imports then (`SaveFiles.Packs`).
+A map from before World Editor 1.32 does not say its data version: an archive has it by its extension. So a copy of a Reign of Chaos map gets
+`.w3m` where the user names no extension, as does the copy that is played (`MapOptions.ExtensionOf`), and the note says when it has another version.
 
 **A map can be gone while it is open,** as when its folder is moved. It is not read again then, as a folder that is gone has none of the files
 that a map can lack, and would be a map with nothing in it. A page that is loaded again gets what was known of it last.
@@ -256,6 +258,9 @@ Past the last level that the game's data has, a value is the one the game goes o
 
 The balance data that the map goes by (`war3map.w3i`) choose the standard values, and texts too: the game has some texts and icons
 for one set of data alone, also by graphics mode (`SetTexts`). `StandardObject.ModesIn` gives a set's values by mode.
+
+An ability's row in the game's table has numbers that no field shows, and tooltips name them all the same (`<ANia,DataA1>`). `ObjectView.OtherNumbers`
+has them for that alone: they cannot be edited.
 
 What is known of a field goes by its id or by the game's own tables, never by its label, which is in the language of the install.
 

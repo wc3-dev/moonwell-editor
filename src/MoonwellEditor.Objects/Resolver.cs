@@ -78,7 +78,8 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
             [.. Chain(id, name, baseId, own, ofBase)],
             levels,
             readOnly,
-            fields);
+            fields,
+            own == null ? new Dictionary<string, string>() : OtherNumbers(own, levels));
     }
 
     /// <summary>
@@ -117,6 +118,17 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
         let view = Field(used ?? field, level, standard, map)
         where used != null || view.Changed
         select view;
+
+    // The numbers that no field shows, at each level.
+    private Dictionary<string, string> OtherNumbers(StandardObject standard, int levels)
+    {
+        var numbers = standard.OtherNumbersIn(valueSet) ?? new Dictionary<string, string>();
+        return new(from column in numbers.Keys.Select(key => key[..key.IndexOf(':')]).Distinct()
+                   from level in Enumerable.Range(1, levels)
+                   let text = OfTable(numbers.GetValueOrDefault, column, level, standard)
+                   where text != null
+                   select KeyValuePair.Create(column + level, Real(float.Parse(text, CultureInfo.InvariantCulture))));
+    }
 
     // The levels a field has a value for: 0 for the one value of a field that is the same at every level.
     private static IEnumerable<int> LevelsOf(FieldInfo field, int levels) => field.PerLevel ? Enumerable.Range(1, levels) : [0];
@@ -431,9 +443,7 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
         var text = Standard(standard, Key(field, level)) ?? "";
         if (text.Length == 0 && level > 0 && kind == ObjectKind.Ability && field.Meta != Tooltip)
         {
-            // The game takes an ability's values past the last level of its tables from that one.
-            text = Moonwell.GameData.StandardObjects.ValueAt(
-                key => Standard(standard, key) is { Length: > 0 } value ? value : null, field.Id, Math.Min(level, LastLevel(standard))) ?? "";
+            text = OfTable(key => Standard(standard, key) is { Length: > 0 } value ? value : null, field.Id, level, standard) ?? "";
         }
 
         if (field.Store is FieldStore.Real or FieldStore.Unreal
@@ -454,6 +464,10 @@ internal sealed class Resolver(ObjectKind kind, GameData game, MapStrings string
     // 2026-10-27), else the base tables'. Null when neither has one.
     private string? Standard(StandardObject standard, string key) =>
         (valueSet == null ? null : standard.Sets?.GetValueOrDefault(valueSet)?.GetValueOrDefault(key)) ?? standard.Values.GetValueOrDefault(key);
+
+    // A value of an ability at a level. The game takes those past the last level of its tables from that one.
+    private string? OfTable(Func<string, string?> read, string field, int level, StandardObject standard) =>
+        Moonwell.GameData.StandardObjects.ValueAt(read, field, Math.Min(level, LastLevel(standard)));
 
     // The last level that an object's standard values have anything for.
     private int LastLevel(StandardObject standard)
