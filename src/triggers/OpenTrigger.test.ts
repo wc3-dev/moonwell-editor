@@ -302,4 +302,20 @@ describe("the keys in the trigger", () => {
     await press("Delete");
     await waitFor(() => expect(map.asked("deleteFunction")).toEqual([{ trigger: 2, path: "0" }]));
   });
+
+  it("go on after what a deleted line has in it", async () => {
+    const loop = functionOf("1", "Loop", {
+      blocks: [blockOf(0, "Loop - Actions", [functionOf("1/c0", "Inner")])],
+    });
+    const actions = [functionOf("0", "One"), loop, functionOf("2", "Last")];
+    const { map } = await showThem([cardOf(2, "Start", { actions }), next, spell]);
+    await goTo(1);
+    await press("Delete");
+    await press("Delete");
+    const deleted = [
+      { trigger: 2, path: "1" },
+      { trigger: 2, path: "2" },
+    ];
+    await waitFor(() => expect(map.asked("deleteFunction")).toEqual(deleted));
+  });
 });

@@ -21,8 +21,8 @@ export function blockPlace(parent: FunctionView, { branch }: BlockView): Functio
   return { parent: parent.path, branch };
 }
 
-/** How the user takes what the list has: Enter ends there, and Tab goes on. */
-export type Way = "enter" | "tab" | "click";
+/** How the user takes what the list has: Enter ends there, and Tab goes on. Away is a click on something else. */
+export type Way = "enter" | "tab" | "click" | "away";
 
 /** What is taken for a new line: a function of the game's, by its name, or what the core made of the words typed. */
 export type Taken = Pick<Meaning, "kind" | "name" | "changes" | "test"> & {
@@ -103,6 +103,18 @@ export class FunctionActions {
     here.rests = true;
   };
 
+  /** Lets go of the line or the value that is open once what it was in or under has gone, as with an undo. */
+  dropGone(): void {
+    const { here, writing, parameter } = this.#editor;
+    const trigger = here.writing?.place.trigger ?? here.parameter?.trigger;
+    // While the trigger itself is not there, nobody knows.
+    if (trigger === undefined || !this.#editor.triggerOf(trigger)) return;
+    const isLineGone = here.writing !== null && !writing && !here.writing.isTaken;
+    if (!isLineGone && (!here.parameter || parameter)) return;
+    this.close();
+    this.#rest();
+  }
+
   /** What a line can mean. */
   meanings({ place, text, pointed }: Writing): Promise<Meaning[]> {
     const asks: MeaningsArgs = {
@@ -117,23 +129,39 @@ export class FunctionActions {
   }
 
   /** Does what the user wrote. Gives why the core refused it, or null. */
-  async take({ place }: Writing, taken: Taken, way: Way): Promise<string | null> {
-    const { trigger, on, replaces } = place;
+  async take(writing: Writing, taken: Taken, way: Way): Promise<string | null> {
+    const { trigger, on, replaces } = writing.place;
     const { kind, name, test, changes } = taken;
     const values = [...taken.values];
     const at = this.#pathOf(trigger, on);
     if (at !== null && changes) {
-      const refused = await this.#editor.done(messages.fillFunction({ trigger, path: at, values }));
-      if (refused === null) this.#rest();
-      return refused;
+      const filling = messages.fillFunction({ trigger, path: at, values });
+      return this.#took(writing, filling, () => this.#rest());
     }
+    const place = this.#placeOf(writing.place);
     const making =
       at !== null && replaces
         ? messages.changeFunction({ trigger, path: at, name, values, test })
-        : messages.addFunction({ trigger, kind, place: this.#placeOf(place), name, values, test });
+        : messages.addFunction({ trigger, kind, place, name, values, test });
+    return this.#took(writing, making, (path) => this.#goOn(trigger, path, taken, way));
+  }
+
+  /** Waits for what a line became, and goes on from there while it is still the one that is written. */
+  async #took<Made>(
+    writing: Writing,
+    making: Promise<Made>,
+    goOn: (made: Made) => void,
+  ): Promise<string | null> {
+    writing.isTaken = true;
     const refused = await this.#editor.done(making);
-    if (refused === null) this.#goOn(trigger, await making, taken, way);
-    return refused;
+    writing.isTaken = false;
+    if (this.#editor.here.writing === writing) {
+      if (refused === null) goOn(await making);
+      return refused;
+    }
+    // The user went on, and its box is gone.
+    if (refused !== null) this.#editor.warn(refused);
+    return null;
   }
 
   /**
@@ -341,7 +369,7 @@ export class FunctionActions {
     if (asksInside && inside) {
       here.filling ??= { known: [], within: here.parameter.path };
       this.openBeside(inside.path);
-    } else if (here.filling) this.step(1, way);
+    } else if (here.filling && way !== "away") this.step(1, way);
     else this.closeParameter();
   }
 

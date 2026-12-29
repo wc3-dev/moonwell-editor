@@ -154,7 +154,7 @@ const shared = $derived({
   "aria-activedescendant": offers[at] ? `${list}-${at}` : undefined,
   "aria-invalid": refused !== "",
   "data-value-box": "",
-  placeholder: editor.map.preview || bare(held.text),
+  placeholder: editor.map.preview || bare(held),
   spellcheck: false,
   autocomplete: "off",
   value: text,
@@ -181,7 +181,7 @@ const shared = $derived({
     onclose={() => {
       // A click elsewhere: what was typed counts.
       const value = typed();
-      if (value) void take(value, "click");
+      if (value) void take(value, "away");
       else if (!busy) functions.closeParameter();
     }}
   >

@@ -56,10 +56,9 @@ type Known = Offer & { words: string; weight: number };
 const mostOfGroup = 60;
 const mostFound = 120;
 
-/** A text without the parentheses around it that World Editor puts around a function. */
-export function bare(text: string): string {
-  return text.startsWith("(") && text.endsWith(")") ? text.slice(1, -1) : text;
-}
+/** What a value says, without the parentheses that World Editor puts around a function. Any others are the text's or the name's own. */
+export const bare = ({ kind, text }: Pick<ParameterView, "kind" | "text">): string =>
+  kind === "function" && text.startsWith("(") && text.endsWith(")") ? text.slice(1, -1) : text;
 
 export const typedValue = (value: string): GivenValue => ({ kind: "value", value, inside: null });
 
@@ -239,7 +238,7 @@ function browsed(
 ): Offers {
   const more: Offers["more"] = {};
   const now: Offer[] =
-    held.kind === "none" ? [] : [{ key: "now", group: "now", text: bare(held.text), value: null }];
+    held.kind === "none" ? [] : [{ key: "now", group: "now", text: bare(held), value: null }];
   const isText = held.kind === "value";
   const empty = lines && !(isText && held.typed === "") ? [emptyText] : [];
   const first = isText && touched ? [...empty, ...now] : [...now, ...empty];

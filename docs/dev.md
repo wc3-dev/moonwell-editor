@@ -528,11 +528,15 @@ written and its names looked up, and what a parameter can be set to, so the page
 - **A value is changed in its sentence** (`Value.svelte`; mdlsvensson, 2026-12-27). A click turns its word into a box
   (`ValueBox.svelte`) with a panel under it: a quick control for some types, and a list of all that it can be. `offers.ts` says what
   is in the list and what the typed text finds. `TriggerEditor.parameter` is the one that is open with those around it. When an undo
-  takes the function away that it was one of, it is the one around it. While values are filled in one after the other,
-  `Here.filling` says which are passed and where it ends. A text can be empty on purpose, and is offered so: one that holds nothing
-  keeps the triggers out of the script.
+  takes the function away that it was one of, it is the one around it. The value or line that is open goes with the function that it is
+  in or under (`dropGone`), and the lines have the keys then, unless the user has gone to something else. While values are filled in
+  one after the other, `Here.filling` says which are passed and where it ends. A text can be empty on purpose, and is offered so: one
+  that holds nothing keeps the triggers out of the script.
 - **A new line is written in the trigger** (`WriteLine.svelte`), and `Here.writing` is where it goes. The core reads what is typed and
-  says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it.
+  says what it can mean (`meanings`), each with its values, and that goes back as it is when the user takes it. The next line or value
+  opens only when this one is still the one that is written once the core has answered.
+- **`setVariable` has all of a variable in it,** its name too. So each change of one goes through `ChosenVariable.set`, a new name typed
+  in the tree or the heading as well: it knows what is on its way.
 - **The core says what is ready for a value** (`ParameterChoices.ready`): what the events tell, what the actions before made, and what
   a loop goes over, made into the type that is asked for. A function that none of the events tells anything for is marked `empty`. It
   is offered last and not hidden, as another trigger can run this one.

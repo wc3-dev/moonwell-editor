@@ -48,7 +48,7 @@ const isWord = $derived.by(() => {
   const words = parts?.some((part) => !part.parameter && part.text.trim() !== "");
   return (text: string) => !words || text.trim() !== "";
 });
-const text = $derived(bare(parameter.text));
+const text = $derived(bare(parameter));
 const first = $derived(parts?.findIndex((part) => !part.parameter && isWord(part.text)));
 
 const show = () => editor.functions.openParameter(trigger, function_, parameter.path);

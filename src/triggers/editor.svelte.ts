@@ -20,7 +20,7 @@ import type { ObjectLists } from "../lists/index.ts";
 import { isScript, nameOf, type ScriptEditor } from "../scripts/index.ts";
 import { FunctionDrag } from "./drag.svelte.ts";
 import { FunctionActions } from "./functionActions.ts";
-import { functionWith } from "./functions.ts";
+import { functionWith, spotOf } from "./functions.ts";
 import { Here, type Writing } from "./here.svelte.ts";
 import { ItemActions } from "./itemActions.ts";
 import { TriggerMap } from "./map.svelte.ts";
@@ -120,14 +120,19 @@ export class TriggerEditor {
     treeRows(this.tree?.items ?? [], this.isOpen, this.here.filter),
   );
 
-  /** The line that is written, for as long as what it is in or under is there. */
+  /** The line that is written, for as long as what it is in is there, and what it is under is in that. */
   readonly writing: Writing | null = $derived.by(() => {
     const { writing } = this.here;
     const trigger = writing && this.triggerOf(writing.place.trigger);
     if (!trigger || this.trigger?.id !== trigger.id) return null;
-    const { parent, after, on } = writing.place;
-    const gone = [parent, after, on].some((id) => id !== null && !functionWith(trigger, id));
-    return gone ? null : writing;
+    const { parent, branch, after, on } = writing.place;
+    const pathOf = (id: number) => functionWith(trigger, id)?.path;
+    const around = parent === null ? null : pathOf(parent);
+    const isThere = [after, on].every((id) => {
+      const spot = id === null ? { parent: around, branch } : spotOf(trigger, pathOf(id) ?? "");
+      return spot?.parent === around && spot?.branch === branch;
+    });
+    return around !== undefined && isThere ? writing : null;
   });
 
   /**

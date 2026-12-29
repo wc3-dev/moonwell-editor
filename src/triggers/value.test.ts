@@ -253,6 +253,46 @@ describe("a value that is open", () => {
     expect(box()?.getAttribute("aria-label")).toBe("Number");
   });
 
+  it("leaves the cursor in what was pressed beside it, also when the value was one of several to fill in", async () => {
+    const { sent } = await showValues(
+      [number, parameterOf("0/p1", { name: "Other", text: "Other" })],
+      {
+        value: true,
+      },
+    );
+    await key("Tab");
+    await key("Tab", { shiftKey: true });
+    await waitFor(() => expect(box()?.getAttribute("aria-label")).toBe("Number"));
+    await aMoment();
+    await type("5");
+    const comment = screen.getByRole("textbox", { name: "Comment" });
+    await pressOutside();
+    comment.focus();
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await waitFor(() => expect(box()).toBeNull());
+    await aMoment();
+    expect(document.activeElement).toBe(comment);
+  });
+
+  it("gives the lines the keys when an undo takes its function away", async () => {
+    const page = await showValues();
+    page.map.answers.cards = () => answered([cardOf(2, "Start"), cardOf(3, "Other")]);
+    page.map.change();
+    await waitFor(() => expect(box()).toBeNull());
+    const lines = screen.getByRole("group", { name: "Lines" });
+    await waitFor(() => expect(document.activeElement).toBe(lines));
+  });
+
+  it("is a text with the parentheses it has itself", async () => {
+    const text = "(Hint) Press ESC (skip)";
+    await showValues(
+      [parameterOf("0/p0", { text, kind: "value", value: text, typed: text })],
+      units,
+      "",
+    );
+    expect(word(text)).toBeDefined();
+  });
+
   it("can be an empty text, which is the first for one that holds nothing yet", async () => {
     const given = { ...units, value: true, lines: true };
     const { sent } = await showValues([nothing], given);

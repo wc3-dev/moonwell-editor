@@ -30,6 +30,8 @@ export class Writing {
   text = $state("");
   /** The things on the map that it names, by their names in the script, as the user clicked them. */
   pointed = $state.raw<readonly Choice[]>([]);
+  /** Whether what it means is on its way into the trigger, which can take away the function that it stands in place of. */
+  isTaken = $state(false);
 
   constructor(
     readonly place: WritingPlace,

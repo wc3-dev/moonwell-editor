@@ -13,9 +13,12 @@ import {
   choicesOf,
   entryOf,
   functionOf,
+  holdBack,
   meaningOf,
+  onStage,
   parameterOf,
   pickFromMenu,
+  rowOf,
   showPanels,
   showStart,
 } from "./testing.ts";
@@ -241,7 +244,13 @@ describe("a line that is written", () => {
   });
 
   it("takes the place of one that the user changes", async () => {
-    const { map } = await showLines([functionOf("0", "Kill", { name: "KillUnit" })]);
+    const made = functionOf("9", "Create", { parameters: [parameterOf("9/p0")] });
+    const { map, becomes } = await showLines([functionOf("0", "Kill", { name: "KillUnit" })], [], {
+      changeFunction: () => {
+        becomes(made);
+        return answered("9");
+      },
+    });
     await fireEvent.contextMenu(screen.getByRole("group", { name: "Kill" }));
     await pickFromMenu("Change function");
     await waitFor(() => expect(box()?.getAttribute("aria-label")).toBe("Change function"));
@@ -249,6 +258,8 @@ describe("a line that is written", () => {
     await fireEvent.click(await option("CreateUnits"));
     const other = { trigger: 2, path: "0", name: "CreateUnits", values: [], test: null };
     await waitFor(() => expect(map.asked("changeFunction")).toEqual([other]));
+    // It is a new one, whose first value is asked for.
+    await waitFor(() => expect(box()?.getAttribute("aria-label")).toBe("Unit"));
   });
 
   it("says why the core refused it, and stays", async () => {
@@ -259,6 +270,104 @@ describe("a line that is written", () => {
     await key("Enter");
     await screen.findByText("Not there.");
     expect(box()?.value).toBe("gold");
+  });
+
+  const lines = () => screen.getByRole("group", { name: "Lines" });
+
+  it("leaves the cursor in what was pressed beside it", async () => {
+    await showLines([functionOf("0", "One")]);
+    for (const name of ["Comment", "Filter triggers"]) {
+      await add();
+      await aMoment();
+      const other = screen.getByRole("textbox", { name });
+      await fireEvent.pointerDown(other, { clientX: 700, clientY: 500 });
+      other.focus();
+      await waitFor(() => expect(box()).toBeNull());
+      await aMoment();
+      expect(document.activeElement).toBe(other);
+    }
+  });
+
+  describe("and taken while the core is at a save", () => {
+    /** Two triggers, a line taken in the first, and what has the core answer. */
+    async function takes(answers: Answers = {}) {
+      let actions: FunctionView[] = [];
+      const page = await showLines([], [meaningOf("KillUnit")], {
+        cards: () => answered([cardOf(2, "Start", { actions }), cardOf(3, "Next")]),
+        addFunction: () => {
+          actions = [functionOf("9", "Kill")];
+          return answered("9");
+        },
+        ...answers,
+      });
+      page.map.tree = {
+        ...page.map.tree,
+        items: page.map.tree.items.map((each) =>
+          each.id === 3 ? { ...each, kind: "trigger", name: "Next" } : each,
+        ),
+      };
+      page.map.change();
+      await rowOf("Next");
+      await add();
+      await type("kill");
+      await option(/KillUnit/);
+      const release = holdBack(page.map);
+      await key("Enter");
+      await aMoment();
+      return { ...page, release };
+    }
+
+    it("leaves the user in the trigger they went on to, with what they type there", async () => {
+      const { map, release } = await takes();
+      await fireEvent.click(await rowOf("Next"));
+      await onStage("Next");
+      await add();
+      await type("my text");
+      await release();
+      await waitFor(() => expect(map.asked("addFunction")).toHaveLength(1));
+      await aMoment();
+      expect(await onStage("Next")).toBeDefined();
+      expect(box()?.value).toBe("my text");
+    });
+
+    it("stays closed after Esc, and the status bar says why the core refused it", async () => {
+      const { map, release } = await takes({ addFunction: () => refused("notThere", "Gone.") });
+      await key("Escape");
+      await release();
+      await waitFor(() => expect(map.said).toEqual([{ text: "Gone.", warn: true }]));
+      expect(box()).toBeNull();
+    });
+  });
+
+  it("closes when an undo takes away what it is under, and the lines have the keys", async () => {
+    const { map, becomes } = await showLines([functionOf("0", "One"), functionOf("1", "Two")]);
+    await fireEvent.keyDown(lines(), { key: "ArrowUp" });
+    await fireEvent.keyDown(lines(), { key: "Enter" });
+    await waitFor(() => expect(document.activeElement).toBe(box()));
+    becomes(functionOf("0", "One"));
+    map.change();
+    await waitFor(() => expect(box()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(lines()));
+    // It does not come back with what it was under.
+    becomes(functionOf("0", "One"), functionOf("1", "Two"));
+    map.change();
+    await screen.findByRole("group", { name: "Two" });
+    expect(box()).toBeNull();
+  });
+
+  it("closes when an undo moves what it is under out of its block", async () => {
+    const moved = functionOf("1", "Moved");
+    const loop = (...inside: FunctionView[]) =>
+      functionOf("0", "Loop", { blocks: [blockOf(0, "Loop - Actions", inside)] });
+    const { map, becomes } = await showLines([loop(moved)]);
+    await fireEvent.keyDown(lines(), { key: "ArrowUp" });
+    await fireEvent.keyDown(lines(), { key: "Enter" });
+    await waitFor(() => expect(box()).not.toBeNull());
+    becomes(loop(), moved);
+    map.change();
+    await waitFor(() => expect(box()).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(lines()));
+    expect(screen.getByRole("button", { name: "New Event" })).toBeDefined();
   });
 
   it("is not there to begin in triggers that cannot be edited", async () => {
