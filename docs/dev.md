@@ -457,7 +457,9 @@ folder; its save drops them from an archive, so an edit lists them, and so does 
 - **`Content` is what tells two files apart.** One that was moved has the very same, so a save knows what to write and what to delete
   without comparing bytes.
 - **The folder is looked through only when the map is opened and after a save.** So before a path is given to a file, the disk is asked
-  for that one (`IMapStore.Has`): a file that came there meanwhile is one of the map's from then on, and the path is taken. A part that
+  for that one (`IMapStore.Has`): a file that came there meanwhile is one of the map's from then on, and the path is taken. Undo and redo
+  can put another in its place, as their steps do not know it, but no save writes that (`changedOnDisk`), and walked back they give it
+  back. A part that
   finds something on disk without an edit tells the page by `OpenMap.Found`. So it does when the list, which another program had, can be
   read again.
 - **A file keeps the name that the archive has it by** (`ImportsPart.State.Names`), when that is no tidy path, such as one with a space

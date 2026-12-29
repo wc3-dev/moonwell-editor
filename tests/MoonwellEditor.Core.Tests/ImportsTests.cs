@@ -142,6 +142,61 @@ public sealed class ImportsTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
+    public async Task One_file_that_cannot_be_read_does_not_keep_the_others_from_being_exported(bool archive)
+    {
+        using var map = archive ? TempMap.OfArchive() : TempMap.Of("we-3.0");
+        MapStore.Open(map.Map).Write([("a.txt", [1]), ("b.txt", new byte[5000]), ("c.txt", [3])]);
+        if (archive)
+        {
+            Spoil(map.Map, "b.txt");
+        }
+
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+        await page.Ask("imports.list");
+        using (archive ? null : new FileStream(Path.Combine(map.Map, "b.txt"), FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            var to = await page.Ask("imports.export", new { paths = new[] { "a.txt", "b.txt", "c.txt" }, folder = InDisk("out") });
+
+            var left = Assert.Single(to.GetProperty("left").EnumerateArray());
+            Assert.Equal("b.txt", left.GetProperty("path").GetString());
+            Assert.Contains("b.txt", left.GetProperty("reason").GetString());
+        }
+
+        Assert.Equal([1], File.ReadAllBytes(InDisk(@"out\a.txt")));
+        Assert.False(File.Exists(InDisk(@"out\b.txt")));
+        Assert.Equal([3], File.ReadAllBytes(InDisk(@"out\c.txt")));
+    }
+
+    [Fact]
+    public async Task Pictures_that_another_program_puts_in_the_folder_or_takes_away_are_others_after_a_save()
+    {
+        static byte[] Pixel(byte blue) => [0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 32, 8, blue, 0, 0, 255];
+        using var map = TempMap.Of("we-3.0");
+        File.WriteAllBytes(Path.Combine(map.Map, "Old.tga"), Pixel(9));
+        using var page = new Page();
+        await page.Core.Start();
+        await page.Ask("map.open", new { path = map.Map });
+        await page.Ask("imports.list");
+        Assert.NotNull(await page.Core.File("/assets/icon", "?path=Old.tga&mode=de"));
+        Assert.Null(await page.Core.File("/assets/icon", "?path=New.tga&mode=de"));
+        page.Heard("assets.changed");
+        File.Delete(Path.Combine(map.Map, "Old.tga"));
+        File.WriteAllBytes(Path.Combine(map.Map, "New.tga"), Pixel(200));
+
+        await page.Ask("objects.set", new { kind = "unit", id = "hfoo", values = new[] { new { field = "uhpm", level = 0, value = "500" } } });
+        await page.Ask("map.save");
+
+        var told = page.Heard("assets.changed").SelectMany(each => each.GetProperty("paths").EnumerateArray()).Select(path => path.GetString()!);
+        Assert.Equal(["New.tga", "Old.tga"], told.Order(StringComparer.Ordinal));
+        Assert.Null(await page.Core.File("/assets/icon", "?path=Old.tga&mode=de"));
+        Assert.NotNull(await page.Core.File("/assets/icon", "?path=New.tga&mode=de"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     public async Task One_model_that_cannot_be_read_does_not_hold_up_the_others(bool archive)
     {
         using var map = archive ? TempMap.OfArchive() : TempMap.Of("we-3.0");
