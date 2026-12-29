@@ -176,6 +176,9 @@ export function setWaterColor(
   gl.uniform4fv(uniforms.mapTint, argb(look.tint));
 }
 
+/** How much of the ripples' texture the larger and the smaller waves go by in a second. */
+const drifts = [0.0035, 0.03] as const;
+
 /** The depths by which HD's water has coloured what lies behind it, and has hidden it (measured in 3.0.1). */
 const depths = [64, 72];
 
@@ -194,7 +197,7 @@ uniform bool pbr;
 uniform bool unlit;
 uniform bool keepsColor;
 uniform sampler2D ripples;
-uniform float time;
+uniform vec2 drift; // how far the larger and the smaller waves have gone, of one texture's length
 uniform float rise;
 ${waterColorGlsl}
 ${vertexLightGlsl}
@@ -218,8 +221,7 @@ void main() {
   world = vec3(origin + vec2(c) * ${tileSize}.0, z);
   uv = vec2(c); // the waves too go by tiles from the map's bottom left (measured in 3.0.1)
   if (pbr) {
-    float drift = fract(time * 0.0035);
-    world.z += rise * (lean(uv * 0.014 + drift) + lean((uv + vec2(-0.5, 0.5)) * 0.014 - drift));
+    world.z += rise * (lean(uv * 0.014 + drift.x) + lean((uv + vec2(-0.5, 0.5)) * 0.014 - drift.x));
     tint.a += (tint.a * tint.a - tint.a) * 0.5;
   }
   gl_Position = viewProjection * vec4(world, 1.0);
@@ -234,7 +236,7 @@ in vec3 world;
 in float seen;
 uniform sampler2D frame;
 uniform sampler2D ripples;
-uniform float time;
+uniform vec2 drift;
 uniform vec4 opacity; // at the shore, in the deep, what it mirrors, its own light
 uniform vec3 finish; // the depth its edge ends at, its waves, how bright a sky it mirrors
 uniform vec4 ownColor; // instead of the texture's when the last says so
@@ -252,10 +254,9 @@ vec3 wave(vec2 at) {
 }
 // The way the surface faces: two sizes of waves, each drifting both ways; and their slope on the texture.
 vec3 waves(out vec2 slope) {
-  vec4 drift = fract(time * vec4(0.0035, 0.0035, 0.03, 0.03));
   vec2 aside = uv + vec2(-0.5, 0.5);
-  vec3 n = (wave(uv * 0.014 + drift.xy) + wave(aside * 0.014 - drift.xy)) * 0.5;
-  n.xy += (wave(uv * 0.12 + drift.zw) + wave(aside * 0.12 - drift.zw)).xy * 0.5;
+  vec3 n = (wave(uv * 0.014 + drift.x) + wave(aside * 0.014 - drift.x)) * 0.5;
+  n.xy += (wave(uv * 0.12 + drift.y) + wave(aside * 0.12 - drift.y)).xy * 0.5;
   n = normalize(n);
   slope = n.xy;
   float strong = clamp(min(tint.a * tint.a + 0.4, 1.0) * finish.y, 0.0, 1.0);
@@ -341,7 +342,7 @@ const waterUniforms = [
   "keepsColor",
   "frame",
   "ripples",
-  "time",
+  "drift",
   "rise",
   "opacity",
   "finish",
@@ -458,7 +459,9 @@ export class WaterLayer {
     setCorners(gl, uniforms, this.land.terrain);
     this.setLook();
     if (behind) setBehind(gl, uniforms, behind, viewProjection);
-    gl.uniform1f(uniforms.time, this.time);
+    // The texture repeats, and a small number stays exact: after some days the clock would go in steps that show.
+    const [large, small] = drifts.map((pace) => (this.time * pace) % 1) as [number, number];
+    gl.uniform2f(uniforms.drift, large, small);
     setLighting(gl, uniforms, light);
     this.setTextures();
     gl.enable(gl.BLEND);

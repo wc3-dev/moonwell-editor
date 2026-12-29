@@ -276,7 +276,8 @@ What a model shows is worked out in `mapView/model/`, from its file alone and wi
 bones are in each frame, how its layers look and what its emitters give off (`mapModel`). `gl/models.ts` draws the copies of it,
 with `modelStore.ts` for what is on the card, `dressed.ts` for the textures of its layers, `modelPass.ts` for the geosets,
 `castPass.ts` for their shadows and `particles.ts` for the particles. Nothing is kept of a particle between frames: the clock says
-where each one is.
+where each one is. A shader never gets the clock itself, but how far into its round something is: the numbers there have so few digits
+that all would go in steps once the page is open for days.
 
 The light is that of an hour, which the page says (`MapView.light`), noon until then. Another one is only other numbers and, in
 Reforged and Definitive Edition, another environment map, so no model or ground is loaded again (`gl/lights.ts`). Before dawn and
@@ -430,7 +431,9 @@ thing (`Kit` is what they share):
   2026-12-27).
 - **The contents** (`contents/`) list everything on the map by kind and type. A map can have 45,000 things, so the groups are made
   anew only when things came, went or changed type (`DrawnMap.roster`), and only while something shows them. A click on a type only
-  opens or closes it (mdlsvensson, 2026-12-28): its menu, a click with Ctrl and the arrow keys choose all of it.
+  opens or closes it (mdlsvensson, 2026-12-28): its menu, a click with Ctrl and the arrow keys choose all of it. The keys go on from the
+  line picked last. Once that is gone they go on from where it was, so that Delete, Down and Delete take one thing after the other, and
+  once it was folded away from the line that it is in.
 - **What is picked from a list** goes through `Picks`: it is chosen with a tool that can work on it, and its kind shows again when
   it was hidden (`TerrainEditor.showKinds`), as when something of it is placed or pasted. While another page has the user point at something, that page gets it.
 - **The game's minimap** is made from how the map looks (`GameMinimap`): when the user asks for it, and before the map is saved or
