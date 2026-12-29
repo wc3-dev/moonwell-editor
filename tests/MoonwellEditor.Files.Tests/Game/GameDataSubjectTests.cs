@@ -57,6 +57,24 @@ public sealed class GameDataSubjectTests : IDisposable
         Assert.Equal(new GameDataState("other", false, null, null, 3), _game.State);
     }
 
+    [Theory]
+    [InlineData("first", "build 1 enUS", 0)]
+    [InlineData(@"FIRST\", "build 1 enUS", 0)]
+    [InlineData("first", "build 2 enUS", 1)] // the game was updated since
+    [InlineData("first", "build 1 deDE", 1)]
+    public async Task The_folder_in_use_is_loaded_again_without_its_data_being_replaced(string folder, string build, int replaced)
+    {
+        var data = await Ends(Load("first"), "build 1 enUS");
+        Load("wrong").SetException(new IOException("No game here."));
+        await _game.Loading;
+
+        var again = await Ends(Load(folder), build);
+
+        Assert.Equal(replaced, _replaced);
+        Assert.Same(replaced == 0 ? data : again, _game.Need());
+        Assert.Equal(new GameDataState(folder, true, null, null, 6, data.GameVersion), _game.State);
+    }
+
     private TaskCompletionSource<LoadedGame> Load(string folder)
     {
         var load = _loads[folder] = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -64,10 +82,10 @@ public sealed class GameDataSubjectTests : IDisposable
         return load;
     }
 
-    private async Task<GameData> Ends(TaskCompletionSource<LoadedGame> load)
+    private async Task<GameData> Ends(TaskCompletionSource<LoadedGame> load, string? build = null)
     {
         var data = GameData.FromExport(Fixtures.PathOf("mini-export/war3.w3mod"));
-        load.SetResult(new LoadedGame(data, null));
+        load.SetResult(new LoadedGame(data, null, build));
         await _game.Loading;
         return data;
     }

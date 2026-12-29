@@ -18,7 +18,10 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
     private GameDataState _state = new(null, false, null, null, 0);
     private GameData? _data;
 
-    /// <summary>Raised once the data of another folder has taken the place of the data in use, on the thread that loaded it.</summary>
+    // The build and language of the data in use.
+    private string? _build;
+
+    /// <summary>Raised once other data has taken the place of the data in use, on the thread that loaded it.</summary>
     public event Action? Replaced;
 
     /// <summary>Raised with why the data of a folder could not be loaded, for a log. The page has the message alone.</summary>
@@ -77,7 +80,7 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
 
     /// <summary>
     /// Starts loading the data of a folder. A newer load makes an older one that is still running count for nothing. The data in use
-    /// stays until this one is there.
+    /// stays until this one is there, and after that too when it is of the same folder, build and language: then nothing is replaced.
     /// </summary>
     public void Load(string folder)
     {
@@ -119,8 +122,13 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
                     assets.UseNone();
                 }
 
-                replaced = _data != null && game != null;
-                _data = game?.Data ?? _data;
+                replaced = game != null && _data != null
+                    && !(IsInUse(folder) && (game.Build, game.Data.GameVersion) == (_build, _data.GameVersion));
+                if (game != null && (replaced || _data == null))
+                {
+                    (_data, _build) = (game.Data, game.Build);
+                }
+
                 Tell(folder, error, game != null);
             }
 
@@ -129,6 +137,13 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
                 Replaced?.Invoke();
             }
         });
+    }
+
+    // Whether the data in use is a folder's.
+    private bool IsInUse(string folder)
+    {
+        static string Plain(string? path) => Path.TrimEndingDirectorySeparator(path ?? "");
+        return Plain(folder).Equals(Plain(_state.Folder), StringComparison.OrdinalIgnoreCase);
     }
 
     // Says where the load of a folder stands: it runs, or it is over with the data there or an error.
@@ -160,7 +175,8 @@ public sealed class GameDataSubject(Func<string, LoadedGame> load, GameAssets as
 /// <summary>The game of a folder.</summary>
 /// <param name="Data">Its standard data.</param>
 /// <param name="Files">Its files; null when only the data was read.</param>
-public sealed record LoadedGame(GameData Data, GameFiles? Files)
+/// <param name="Build">Its build and language; null when only the data was read.</param>
+public sealed record LoadedGame(GameData Data, GameFiles? Files, string? Build = null)
 {
     /// <summary>
     /// Reads a Warcraft III install, its data from the cache in <paramref name="cacheFolder"/> when that is of the same
@@ -172,11 +188,12 @@ public sealed record LoadedGame(GameData Data, GameFiles? Files)
     {
         GameData.RequireInstall(folder);
         // Most often the data is in the cache, and to read that takes as long as to open the files.
-        var cached = Task.Run(() => GameData.Cached(folder, GameInstall.Build(folder), cacheFolder));
+        var build = GameInstall.Build(folder);
+        var cached = Task.Run(() => GameData.Cached(folder, build, cacheFolder));
         var files = GameFiles.Open(folder);
         try
         {
-            return new LoadedGame(cached.GetAwaiter().GetResult() ?? GameData.Load(files, cacheFolder), files);
+            return new LoadedGame(cached.GetAwaiter().GetResult() ?? GameData.Load(files, cacheFolder), files, Cache.Stamp(build));
         }
         catch
         {
