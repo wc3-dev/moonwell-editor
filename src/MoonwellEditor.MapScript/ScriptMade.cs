@@ -16,11 +16,14 @@ public static class ScriptMade
     public static bool Is(DoodadData destructable) => (destructable.State & Standing) == 0;
 
     /// <summary>Marks a destructable as the script's to make, or as the game's.</summary>
-    public static void Set(DoodadData destructable, bool made)
+    /// <param name="destructable">The destructable.</param>
+    /// <param name="made">Whether the script makes it.</param>
+    /// <param name="outside">Whether it stands outside the playable area, where World Editor marks what the game makes in its own way.</param>
+    public static void Set(DoodadData destructable, bool made, bool outside = false)
     {
         if (made != Is(destructable))
         {
-            destructable.State = made ? destructable.State & ~Standing : destructable.State | DoodadState.Normal;
+            destructable.State = made ? destructable.State & ~Standing : destructable.State | (outside ? Standing : DoodadState.Normal);
         }
     }
 
@@ -33,13 +36,15 @@ public static class ScriptMade
     /// <param name="named">The names of the placed things the script needs a variable for.</param>
     /// <param name="namedBefore">Those it had one for when it was last saved.</param>
     /// <param name="isDestructable">Whether a type is a destructable's: the game always makes a doodad itself.</param>
+    /// <param name="isOutside">Whether one stands outside the playable area.</param>
     /// <returns>True when a mark changed.</returns>
     internal static bool Mark(
         MapDoodads now,
         MapDoodads? before,
         IReadOnlySet<string> named,
         IReadOnlySet<string> namedBefore,
-        Func<string, bool> isDestructable)
+        Func<string, bool> isDestructable,
+        Func<DoodadData, bool> isOutside)
     {
         var was = ByName(before);
         var changed = false;
@@ -51,7 +56,7 @@ public static class ScriptMade
             // A type that is gone from the map is no destructable's either, so only a new mark goes by that.
             if (made != Is(each) && (made ? isDestructable(each.TypeId.ToRawcode()) : !ForItself(name)))
             {
-                Set(each, made);
+                Set(each, made, !made && isOutside(each));
                 changed = true;
             }
         }
@@ -68,8 +73,9 @@ public static class ScriptMade
     /// </summary>
     /// <param name="now">The placed doodads and destructables as they are saved, with the marks they were edited with.</param>
     /// <param name="before">The same as they were last saved; null for none.</param>
+    /// <param name="isOutside">Whether one stands outside the playable area.</param>
     /// <returns>True when a mark changed.</returns>
-    internal static bool Keep(MapDoodads now, MapDoodads? before)
+    internal static bool Keep(MapDoodads now, MapDoodads? before, Func<DoodadData, bool> isOutside)
     {
         var was = ByName(before);
         var there = (before?.Doodads ?? []).DistinctBy(each => (NameOf(each), each.Position)).ToDictionary(each => (NameOf(each), each.Position));
@@ -81,7 +87,7 @@ public static class ScriptMade
             var made = (there.TryGetValue((name, each.Position), out var old) || was.TryGetValue(name, out old)) && Is(old);
             if (made != Is(each))
             {
-                Set(each, made);
+                Set(each, made, !made && isOutside(each));
                 changed = true;
             }
         }

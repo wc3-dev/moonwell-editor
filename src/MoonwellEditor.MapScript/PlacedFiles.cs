@@ -59,6 +59,7 @@ internal sealed class PlacedFiles
     private readonly Lazy<MapSounds?> _sounds;
     private readonly Lazy<MapCustomTextTriggers?> _userCode;
     private readonly Lazy<TerrainGrid> _ground;
+    private readonly Lazy<PlayableArea?> _played;
 
     public PlacedFiles(ScriptSources sources)
     {
@@ -73,6 +74,7 @@ internal sealed class PlacedFiles
         _sounds = Parsed(MapSounds.FileName, reader => reader.ReadMapSounds());
         _userCode = Parsed(MapCustomTextTriggers.FileName, reader => reader.ReadMapCustomTextTriggers());
         _ground = new Lazy<TerrainGrid>(() => TerrainGrid.From(Terrain, waterLevel: 0));
+        _played = new Lazy<PlayableArea?>(Played);
         Rules = new PlacedRules(sources.Field, sources.BaseOf);
     }
 
@@ -179,10 +181,26 @@ internal sealed class PlacedFiles
     /// they are right as they are, or War3Net would not write the rest of the file back as it was.
     /// </summary>
     public byte[]? Mark(PlacedFiles before, IReadOnlySet<string> named, IReadOnlySet<string> namedBefore) =>
-        Marked(doodads => ScriptMade.Mark(doodads, before.Doodads, named, namedBefore, _sources.Destructable));
+        Marked(doodads => ScriptMade.Mark(doodads, before.Doodads, named, namedBefore, _sources.Destructable, IsOutside));
 
     /// <summary>The same with the marks they had before (<see cref="ScriptMade.Keep"/>), for a script that stays as it was.</summary>
-    public byte[]? KeepMarks(PlacedFiles before) => Marked(doodads => ScriptMade.Keep(doodads, before.Doodads));
+    public byte[]? KeepMarks(PlacedFiles before) => Marked(doodads => ScriptMade.Keep(doodads, before.Doodads, IsOutside));
+
+    // Whether a thing stands outside the playable area. Without a file that says where that is nothing does.
+    private bool IsOutside(DoodadData thing) => _played.Value?.Has(thing.Position.X, thing.Position.Y) == false;
+
+    private PlayableArea? Played()
+    {
+        try
+        {
+            return PlayableArea.Of(Terrain, Info);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            // War3Net throws whatever a broken file makes it throw.
+            return null;
+        }
+    }
 
     private byte[]? Marked(Func<MapDoodads, bool> mark)
     {

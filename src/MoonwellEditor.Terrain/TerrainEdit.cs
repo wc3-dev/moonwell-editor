@@ -416,7 +416,8 @@ internal sealed class TerrainEdit
 
     // World Editor marks each doodad and destructable outside the playable area, and the game makes such a destructable like a doodad (all
     // 1,739,000 of the install's maps, 3.0.1). So what is new or came there or from there gets or loses the mark, also when the area is
-    // another one now. The marks of what stays inside or outside are left as the map has them.
+    // another one now, and what the script made until now: that had another mark. The marks of what stays inside or outside are left as the
+    // map has them.
     private void Bound()
     {
         var (area, before) = (PlayedOn(_state.Ground, _state.Info), PlayedOn(_step.Ground?.Before ?? _state.Ground, _step.Info?.Before ?? _state.Info));
@@ -428,9 +429,9 @@ internal sealed class TerrainEdit
                 continue;
             }
 
-            var was = _step.Things.TryGetValue(number, out var swap) ? swap.Before : doodad;
+            var was = (_step.Things.TryGetValue(number, out var swap) ? swap.Before : doodad) as DoodadData;
             var outside = Outside(area, doodad);
-            if ((was == null || Outside(before, was) != outside) && doodad.State.HasFlag(DoodadState.NonSolidVisible) != outside)
+            if ((was == null || ScriptMade.Is(was) || Outside(before, was) != outside) && doodad.State.HasFlag(DoodadState.NonSolidVisible) != outside)
             {
                 var marked = Copies.Of(doodad);
                 marked.State ^= DoodadState.NonSolidVisible;
@@ -440,9 +441,7 @@ internal sealed class TerrainEdit
 
         static PlayableArea? PlayedOn(Ground? ground, MapInfo? info) => ground == null || info == null ? null : PlayableArea.Of(ground.Terrain, info);
 
-        // One right on the edge is inside.
-        static bool Outside(PlayableArea? area, WidgetData thing) => area != null && (thing.Position.X < area.Left
-            || thing.Position.Y < area.Bottom || thing.Position.X > area.Right || thing.Position.Y > area.Top);
+        static bool Outside(PlayableArea? area, WidgetData thing) => area?.Has(thing.Position.X, thing.Position.Y) == false;
     }
 
     // The map's info holds each player's start location too, which the game's script takes.

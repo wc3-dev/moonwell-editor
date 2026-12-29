@@ -592,7 +592,8 @@ itself, and finds itself in a script.
   as after an undo, its variable is set again: a save that does not write the triggers goes by what the script's code uses.
 - **A destructable the script makes is marked in `war3map.doo`** (`ScriptMade`), or the game would make it too. The save sets
   and clears the marks, after the terrain has put the file, and only when the script takes the change: when it goes on making what
-  it made, they stay as they were. So nothing else has to mind them.
+  it made, they stay as they were. So nothing else has to mind them. One that the script makes no more gets the mark of its place instead,
+  as World Editor has another for those outside the playable area.
 
 `InstallScriptsTests` writes every part of the install's 273 maps, and of the campaign maps, and compares
 it with what World Editor wrote for them. Its versions differ in some natives, such as an item's colour (`PlacedFiles`).

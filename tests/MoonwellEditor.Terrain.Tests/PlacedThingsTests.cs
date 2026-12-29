@@ -1,5 +1,7 @@
 using System.Numerics;
 using MoonwellEditor.Bridge;
+using MoonwellEditor.Light;
+using MoonwellEditor.MapScript;
 using MoonwellEditor.TerrainRules;
 using War3Net.Build.Common;
 using War3Net.Build.Environment;
@@ -474,6 +476,55 @@ public sealed class PlacedThingsTests
         DoodadState StateOf(int number) => ((DoodadData)made.Terrain.State.Need(number)).State;
     }
 
+    // The script makes one that drops items, and the game any other.
+    [Fact]
+    public void A_tree_outside_the_playable_area_has_its_mark_again_once_it_drops_nothing()
+    {
+        using var made = SmallGame.Map();
+        made.Put(Info(unplayed: 4));
+        int[] trees = [Place(made, ThingKind.Destructable, "LTlt", 256, 256), Place(made, ThingKind.Destructable, "LTlt", 4096, 4096)];
+        var before = States();
+
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs(trees, new ThingValues(Drops: [new DropSet([new Chance("ratf", 100)])]))));
+        Assert.All(trees, tree => Assert.True(ScriptMade.Is((DoodadData)made.Terrain.State.Need(tree))));
+        made.Terrain.Do(edit => Properties.Set(edit, new SetPropertiesArgs(trees, new ThingValues(DropTable: -1, Drops: []))));
+
+        Assert.Equal([DoodadState.Normal | DoodadState.NonSolidVisible, DoodadState.Normal], before);
+        Assert.Equal(before, States());
+
+        List<DoodadState> States() => [.. trees.Select(tree => ((DoodadData)made.Terrain.State.Need(tree)).State)];
+    }
+
+    // A save marks the tree in the file for the triggers that name it, and the terrain does not hear of that.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_tree_that_the_script_makes_is_as_on_disk_again_also_after_the_map_was_played(bool undo)
+    {
+        using var made = SmallGame.Map();
+        made.Put(Tree(512, 512));
+        var map = new OpenMap(MapStore.Open(made.Folder), map =>
+            [new ObjectsPart(map, TestGame.Export), map.Strings, new TerrainPart(map, new SmallGame()), new LightPart(map, new SmallGame()), new Marks()]);
+        var terrain = map.Part<TerrainPart>();
+        Move(576);
+        Assert.Contains(MapDoodads.FileName, map.Save().Written);
+
+        Move(768);
+        map.Copy(); // as Play does
+        if (undo)
+        {
+            map.Undo();
+        }
+        else
+        {
+            Move(576);
+        }
+
+        Assert.Equal((false, 0), (map.State().Dirty, terrain.Changes()));
+
+        void Move(float x) => terrain.Do(edit => ThingEdits.Move(edit, new MoveArgs([new ThingSpot(1, x, 512)])));
+    }
+
     [Fact]
     public void A_doodad_that_is_made_smaller_gets_smaller()
     {
@@ -838,4 +889,26 @@ public sealed class PlacedThingsTests
 
     private static void AssertTop(Vector3 expected, PlacedThing thing) =>
         Assert.True(Vector3.Distance(expected, TopOf(thing)) < 1e-3f, $"{TopOf(thing)}, not {expected}");
+
+    // Marks every tree as the script's to make as a save writes the file, as the triggers' part does with those that a trigger names.
+    private sealed class Marks : IMapPart
+    {
+        public string Name => "marks";
+
+        public IReadOnlyList<string> Problems => [];
+
+        public int Changes() => 0;
+
+        public void Write(SaveFiles save)
+        {
+            using var reader = new BinaryReader(new MemoryStream(save.Read(MapDoodads.FileName)!));
+            var placed = reader.ReadMapDoodads();
+            placed.Doodads.ForEach(tree => ScriptMade.Set(tree, made: true));
+            save.PutAhead(MapDoodads.FileName, TerrainOutputs.Bytes(writer => writer.Write(placed)));
+        }
+
+        public void Saved()
+        {
+        }
+    }
 }
