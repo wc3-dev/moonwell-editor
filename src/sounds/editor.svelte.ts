@@ -298,12 +298,14 @@ export class SoundEditor {
     this.asksFilter = true;
   };
 
-  /** The chosen sound when exactly one is selected, even if filtered out. */
+  /** The one sound that is chosen, also when the filter hides it; undefined for none or several. */
   get singleChosen(): SoundView | undefined {
-    const [number, ...more] = this.here.numbers;
-    return more.length === 0 && number !== undefined
-      ? this.all?.find((sound) => sound.number === number)
-      : undefined;
+    const { all, here, sounds } = this;
+    const chosen =
+      sounds.length > 0
+        ? sounds
+        : (all ?? []).filter(({ number }) => here.numbers.includes(number));
+    return chosen.length === 1 ? chosen[0] : undefined;
   }
 
   /** Has the user type another name for the sound chosen, in the contents. */

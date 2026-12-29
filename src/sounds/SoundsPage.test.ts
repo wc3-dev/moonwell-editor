@@ -206,6 +206,32 @@ describe("the map's sounds", () => {
     expect(chosen(contents())).toEqual(["Bell"]);
   });
 
+  it("are renamed when only one shows as chosen, or is there still, of those that were chosen", async () => {
+    const { command } = showSounds([horn, bell]);
+    const chooseBoth = async () => {
+      await fireEvent.click(await sound("Bell"));
+      await fireEvent.click(await sound("Horn"), { ctrlKey: true });
+    };
+    const filter = (value: string) =>
+      fireEvent.input(screen.getByRole("textbox", { name: "Filter sounds" }), {
+        target: { value },
+      });
+    await chooseBoth();
+    expect(command("rename").ready?.()).toBe(false);
+    await filter("horn");
+    expect(command("rename").ready?.()).toBe(true);
+    await fireEvent.contextMenu(await sound("Horn"));
+    await fireEvent.click(await screen.findByRole("menuitem", { name: /Rename/ }));
+    const box = await within(contents()).findByRole<HTMLInputElement>("textbox", { name: "Name" });
+    expect(box.value).toBe("Horn");
+    await fireEvent.keyDown(box, { key: "Escape" });
+    await filter("");
+    await chooseBoth();
+    // As an undo of adding it does.
+    await part("sounds").remove({ numbers: [2] });
+    await waitFor(() => expect(command("rename").ready?.()).toBe(true));
+  });
+
   it("clear the filter when going back to a hidden sound or renaming one, and leave hidden sounds unedited and undeleted", async () => {
     const { asked, command, visited } = showSounds([horn, bell]);
     await fireEvent.click(await sound("Bell"));
