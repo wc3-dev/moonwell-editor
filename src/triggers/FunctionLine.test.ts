@@ -131,6 +131,18 @@ describe("the functions of a trigger", () => {
     ]);
   });
 
+  it("are switched back by their menu though the core has yet to answer", async () => {
+    const { map } = await showLines(nested);
+    const release = holdBack(map);
+    for (const command of ["Disable", "Enable", "Disable"]) {
+      await fireEvent.contextMenu(functionNamed("Wait"));
+      await pickFromMenu(command);
+    }
+    await release();
+    const sent = [false, true, false].map((enabled) => ({ trigger: 2, path: "1/c0", enabled }));
+    expect(map.asked("enableFunction")).toEqual(sent);
+  });
+
   it("are pasted after another or into a block, once one of the kind is copied", async () => {
     const { map } = await showLines(nested);
     const pasteOf = async (element: Element) => {

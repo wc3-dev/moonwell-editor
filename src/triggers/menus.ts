@@ -110,7 +110,8 @@ export function functionMenu(
   const off = editor.readOnly;
   const { functions, copied } = editor;
   const { id } = trigger;
-  const { path, kind, enabled } = function_;
+  const { path, kind } = function_;
+  const isOn = functions.isOn(id, function_);
   const pasteAfter = () => {
     // Others may have come or gone since the menu opened.
     const spot = spotOf(editor.triggerOf(id) ?? trigger, path);
@@ -127,9 +128,9 @@ export function functionMenu(
     { name: t("triggers.paste"), off: off || copied !== kind, run: pasteAfter },
     "line",
     {
-      name: enabled ? t("triggers.disable") : t("triggers.enable"),
+      name: isOn ? t("triggers.disable") : t("triggers.enable"),
       off,
-      run: () => functions.enable(id, path, !enabled),
+      run: () => functions.enable(id, function_, !isOn),
     },
     "line",
     {
