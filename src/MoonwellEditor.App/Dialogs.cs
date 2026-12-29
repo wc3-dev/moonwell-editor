@@ -56,7 +56,7 @@ internal sealed class Dialogs(Form window) : IDialogs
             Title = text,
             Filter = $"{(like == null ? $"{Texts.NewArchive}|*.w3x" : $"{Texts.Archives}|*.w3x;*.w3m")}|{Texts.NewFolder}|*.w3x",
             FilterIndex = like is { Folder: true } ? 2 : 1,
-            DefaultExt = "w3x",
+            DefaultExt = ExtensionLike(like?.Path),
             InitialDirectory = folder,
             FileName = name,
             RestoreDirectory = true,
@@ -122,6 +122,10 @@ internal sealed class Dialogs(Form window) : IDialogs
         var path = Path.TrimEndingDirectorySeparator(map ?? "");
         return (Path.GetDirectoryName(path) ?? "", Path.GetFileName(path));
     }
+
+    /// <summary>What Windows puts behind a name that has no extension: that of the map it is like, as an old map is one of Reign of Chaos by it.</summary>
+    internal static string ExtensionLike(string? map) =>
+        Path.GetExtension(PartsOf(map).Name).Equals(".w3m", StringComparison.OrdinalIgnoreCase) ? "w3m" : "w3x";
 
     private bool Show(CommonDialog dialog)
     {

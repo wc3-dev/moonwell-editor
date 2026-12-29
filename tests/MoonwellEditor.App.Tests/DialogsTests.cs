@@ -17,6 +17,15 @@ public sealed class DialogsTests
     public void A_new_map_goes_beside_the_one_it_is_like(string? map, string folder, string name) =>
         Assert.Equal((folder, name), Dialogs.PartsOf(map));
 
+    [Theory]
+    [InlineData(@"C:\Maps\Arena.w3m", "w3m")]
+    [InlineData(@"C:\Maps\Arena.W3M\", "w3m")]
+    [InlineData(@"C:\Maps\Arena.w3x", "w3x")]
+    [InlineData(@"C:\Maps\Arena v1.2", "w3x")]
+    [InlineData(null, "w3x")]
+    public void A_new_map_without_an_extension_gets_that_of_the_one_it_is_like(string? map, string extension) =>
+        Assert.Equal(extension, Dialogs.ExtensionLike(map));
+
     // The core waits for its answer, and a window that is to close waits for the core.
     [Fact]
     public Task One_that_is_open_can_be_closed_as_if_the_user_had() => Unseen(async (window, dialogs) =>
