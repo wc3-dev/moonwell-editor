@@ -68,8 +68,8 @@ public sealed partial class ObjectsPart
     }
 
     /// <summary>
-    /// World Editor's next free id for a new object. It has the first letter of the object it is made from, as a unit is a hero
-    /// by its id.
+    /// World Editor's next free id for a new object. A unit has the first letter of the one it is made from, by which it is a hero or not:
+    /// so have those of the maps of the install.
     /// </summary>
     /// <param name="kind">The kind.</param>
     /// <param name="from">The object the new one is based on, or copied from.</param>
@@ -77,7 +77,7 @@ public sealed partial class ObjectsPart
     public string NextId(ObjectKind kind, string from)
     {
         Locate(kind, from);
-        var letter = ObjectIds.Letter(kind, from);
+        var letter = kind == ObjectKind.Unit && char.IsAsciiLetter(from[0]) ? from[0] : ObjectIds.Letter(kind, from);
         return ObjectIds.Next(letter, IdsOf(kind).Contains)
             ?? throw new RefusedException(
                 ObjectsError.IdTaken, Texts.Get("error.idsUsedUp", ("first", $"{letter}000"), ("last", $"{letter}ZZZ")));
@@ -104,7 +104,9 @@ public sealed partial class ObjectsPart
             {
                 var file = FileFor(edit, kind, skin);
                 var entry = Added(edit, file, file.AddCustom(baseId, id));
-                foreach (var mod in from?.Entry(skin)?.Mods ?? [])
+
+                // Of two for one field and level the first counts, as everywhere.
+                foreach (var mod in from?.Entry(skin)?.Mods.DistinctBy(mod => (mod.Field, mod.Level)) ?? [])
                 {
                     // The entry is this edit's alone, so what goes into it needs no steps of its own.
                     entry.Set(mod.Field, mod.Level, mod.Pointer, Inline(mod.Value));
