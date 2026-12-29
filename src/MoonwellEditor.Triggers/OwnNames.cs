@@ -56,7 +56,8 @@ internal static partial class OwnNames
         }
     }
 
-    [GeneratedRegex(@"(?<![\w.])(?<field>globals\s*\.\s*)?(?<name>udg_\w+)")]
+    // One dot before it makes it a field of something else, two join it to a text.
+    [GeneratedRegex(@"(?<!\w)(?<!(?<!\.)\.)(?<field>globals\s*\.\s*)?(?<name>udg_\w+)")]
     private static partial Regex Variable();
 
     [GeneratedRegex(@"(?<![\w.])globals\s*\(")]

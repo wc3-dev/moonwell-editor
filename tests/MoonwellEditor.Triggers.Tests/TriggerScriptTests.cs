@@ -177,6 +177,12 @@ public sealed partial class TriggerScriptTests
         trial.Edit(edits => edits.SetHeader("", "globals(function(_ENV) udg_Life = 0.0 end)\nprint(globals.udg_Life)"));
         Assert.Empty(Notes());
 
+        // Two dots join texts, and the name behind them is no field.
+        trial.Edit(edits => edits.SetHeader("", "print(\"Life: \"..udg_Mana..globals.udg_Life, hero.udg_Life)"));
+        Assert.Equal([Note("trigger.nameNotInGlobals", "udg_Life", Texts.Get("trigger.mapScript"))], Notes());
+        trial.Edit(edits => edits.SetOptions(watch, new TriggerOptions(Enabled: true)));
+        Assert.Equal([Note("trigger.nameInGlobals", "udg_Mana", Texts.Get("trigger.mapScript"))], Notes());
+
         IReadOnlyList<string> Notes() => trial.Triggers.Code(trial.Info, out _)!.Notes;
         static string Note(string text, string name, string places) => Texts.Get(text, ("name", name), ("places", places));
     }
