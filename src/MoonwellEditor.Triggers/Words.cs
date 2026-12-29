@@ -7,8 +7,8 @@ namespace MoonwellEditor.Triggers;
 /// <param name="Text">The word in small letters; a number or a point as it is typed.</param>
 /// <param name="Start">Where it starts in the line.</param>
 /// <param name="Quote">The text between quotes, which is one word; null for any other.</param>
-/// <param name="Point">A point of the map: two numbers with a comma between them; null for any other.</param>
-internal sealed record Word(string Text, int Start, string? Quote = null, (double X, double Y)? Point = null)
+/// <param name="Point">A point of the map: two numbers with a comma between them, as they are typed; null for any other.</param>
+internal sealed record Word(string Text, int Start, string? Quote = null, (string X, string Y)? Point = null)
 {
     /// <summary>The word that turns a condition round.</summary>
     public const string Not = "not";
@@ -17,6 +17,9 @@ internal sealed record Word(string Text, int Start, string? Quote = null, (doubl
     [
         .. "a an the of for at to by in with on and from using is are then it be do this that into s".Split(' '),
     ];
+
+    /// <summary>Where the line goes on behind it.</summary>
+    public int End { get; init; }
 
     /// <summary>Whether it is one that only joins others.</summary>
     public bool Small => IsSmall(Text) && !IsName;
@@ -45,13 +48,15 @@ internal static partial class Words
 {
     /// <summary>The words of a line that the user types.</summary>
     public static IReadOnlyList<Word> Typed(string line) => [.. Piece().Matches(line).Select(match =>
-        match.Groups["quote"] is { Success: true } quote ? new Word("\"", match.Index, Quote: quote.Value)
-        : match.Groups["x"].Success ? new Word(match.Value, match.Index, Point: (NumberOf(match.Groups["x"]), NumberOf(match.Groups["y"])))
+        match.Groups["quote"] is { Success: true } quote ? new Word("\"", match.Index, Quote: quote.Value) { End = match.Index + match.Length }
+        : match.Groups["x"].Success ? new Word(match.Value, match.Index, Point: (match.Groups["x"].Value, match.Groups["y"].Value))
         {
+            End = match.Index + match.Length,
             Digits = IsInList(line, match) ? null : DigitsOf(match.Value),
         }
         : new Word(match.Groups["not"].Success ? Word.Not : match.Value.ToLowerInvariant(), match.Index)
         {
+            End = match.Index + match.Length,
             Digits = DigitsOf(match.Value),
             IsName = match.Groups["name"].Success,
         })];
@@ -111,8 +116,6 @@ internal static partial class Words
             number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _) ? number : null;
     }
 
-    private static double NumberOf(Group group) => double.Parse(group.Value, CultureInfo.InvariantCulture);
-
     // "Isn't" is a word for "not".
     private const string Quote = """
         "(?<quote>[^"]*)"?
@@ -120,9 +123,11 @@ internal static partial class Words
     private const string Not = @"(?<not>(?:is|are|has|does)n['\u2019]?t(?!\p{L}))";
 
     // A sign right behind a word or a number is none of the number's own: "wave-1".
-    private const string Number = @"(?:(?<![\p{L}\d)\]])[+-])?\d+(?:\.\d+)?";
+    // Nobody has to type the 0 of .5.
+    private const string Unsigned = @"(?:\d+(?:\.\d+)?|(?<![\p{L}\d.)\]])\.\d+)";
+    private const string Number = $@"(?:(?<![\p{{L}}\d)\]])[+-])?{Unsigned}";
     private const string Large = @"(?:(?<![\p{L}\d)\]])[+-])?[1-9]\d{0,2}(?:,\d{3}){2,}(?:\.\d+)?";
-    private const string Point = @"\(?(?<x>-?\d+(?:\.\d+)?)\s*,\s*(?<y>-?\d+(?:\.\d+)?)(?![\p{L}\d]|\.\d)\)?";
+    private const string Point = $@"\(?(?<x>-?{Unsigned})\s*,\s*(?<y>-?{Unsigned})(?![\p{{L}}\d]|\.\d)\)?";
 
     // A number with letters behind it, as 1.5s or 1,2s, is a word and no number: not the 1 of it either.
     private const string NoLetters = @"(?![\p{L}\d]|[.,]\d)";
