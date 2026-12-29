@@ -18,6 +18,8 @@ public sealed class ShorthandTests
         _trial.AddVariable("Boss", "unit");
         _trial.AddVariable("SpawnPoint", "location");
         _trial.AddVariable("Txt", "string");
+        _trial.AddVariable("Speed", "real");
+        _trial.AddVariable("Flag", "boolean");
         _id = _trial.Add(TriggerItemKind.Trigger);
         _trial.AddFunction(_id, FunctionKind.Event, "TriggerRegisterAnyUnitEventBJ");
         _trial.AddFunction(_id, FunctionKind.Action, "CreateNUnitsAtLoc");
@@ -47,6 +49,28 @@ public sealed class ShorthandTests
     [InlineData("boss isn't dead", "boss", "not", "dead")]
     public void A_sign_is_a_word_too(string line, params string[] words) =>
         Assert.Equal(words, Words.Typed(line).Select(word => word.Text));
+
+    [Theory]
+    [InlineData("10,000", "10000")]
+    [InlineData("1,000,000", "1000000")]
+    [InlineData("1,000.5", "1000.5")]
+    [InlineData("0,5", "0.5")]
+    [InlineData("-1,25", "-1.25")]
+    [InlineData("1000,500", "1000.500")]
+    [InlineData("50%", "50")]
+    [InlineData("1, 5", null)]
+    [InlineData("(1,5)", null)]
+    [InlineData("1.5,2.5", null)]
+    [InlineData("1,-5", null)]
+    public void A_comma_in_a_number_is_for_thousands_or_the_point(string typed, string? digits)
+    {
+        var word = Assert.Single(Words.Typed(typed));
+        Assert.Equal((typed, digits), (word.Text, word.Digits));
+    }
+
+    [Fact]
+    public void Three_numbers_with_commas_are_no_large_one() =>
+        Assert.Equal([null, "50"], Words.Typed("50,50,50").Select(word => word.Digits));
 
     // What the line says is between < and >, and what the game fills in between ( and ).
     [InstallTheory]
@@ -82,6 +106,41 @@ public sealed class ShorthandTests
     [InlineData("enable holy light for player 1", "<Enable> <Holy Light> for <Player 1 (Red)>")]
     [InlineData("enable experience boss", "<Enable> experience gain for <Boss>.")]
     [InlineData("boss explode", "Explode <Boss>.")]
+    [InlineData("set wave to 5", "Set <Wave> = <5>")]
+    [InlineData("set variable wave to 5", "Set <Wave> = <5>")]
+    [InlineData("set speed to 1.5", "Set <Speed> = <1.50>")]
+    [InlineData("set boss level to 5", "Set <Boss> Hero-level to <5>, {Hide} level-up graphics")]
+    [InlineData("set boss life to 50%", "Set life of <Boss> to <50.00>%")]
+    [InlineData("set boss mana to 50", "Set mana of <Boss> to <50.00>%")]
+    [InlineData("hide boss", "Hide <Boss>")]
+    [InlineData("hide triggering unit", "Hide <Triggering unit>")]
+    [InlineData("destroy special effect", "Destroy <Last created special effect>")]
+    [InlineData("wait 10 game seconds", "Wait <10.00> game-time seconds")]
+    [InlineData("add 100 experience to boss", "Add <100> experience to <Boss>, {Hide} level-up graphics")]
+    [InlineData(
+        "create special effect on boss",
+        "Create a special effect attached to the {overhead} of <Boss> using {Abilities\\Spells\\Other\\TalkToMe\\TalkToMe.mdl}")]
+    [InlineData("turn off this trigger", "Turn off <This trigger>")]
+    [InlineData("turn off trigger", "Turn off <This trigger>")]
+    [InlineData("turn on this trigger", "Turn on <This trigger>")]
+    [InlineData("disable this trigger", "Turn off <This trigger>")]
+    [InlineData("enable this trigger", "Turn on <This trigger>")]
+    [InlineData("turn off untitled trigger 001", "Turn off <Untitled Trigger 001 <gen>>")]
+    [InlineData("order triggering unit to attack boss", "Order <Triggering unit> to <Attack> <Boss>")]
+    [InlineData("order boss to attack triggering unit", "Order <Boss> to <Attack> <Triggering unit>")]
+    [InlineData("order killing unit to move to boss", "Order <Killing unit> to <Move To> <Position of Boss>")]
+    [InlineData("order boss to move to killing unit", "Order <Boss> to <Move To> <Position of (Killing unit)>")]
+    [InlineData("display \"Hello\" to player 1", "Display to <Player Group - Player 1 (Red)> the text: <Hello>")]
+    [InlineData("display \"Hello\" to player 24", "Display to <Player Group - Player 24 (Peanut)> the text: <Hello>")]
+    [InlineData("display \"Hello\" to triggering player", "Display to <Player group((Triggering player))> the text: <Hello>")]
+    [InlineData("add 10,000 lumber", "Add <10000> to {Player 1 (Red)}.<Current lumber>")]
+    [InlineData("give player 1 1,000 gold", "Add <1000> to <Player 1 (Red)>.<Current gold>")]
+    [InlineData("wait 0,5 seconds", "Wait <0.50> seconds")]
+    [InlineData("set speed 1,5", "Set <Speed> = <1.50>")]
+    [InlineData("move boss to 100,200", "Move <Boss> instantly to <Point(100.00, 200.00)>")]
+    [InlineData(
+        "create 5 footman 1,200",
+        "Create <5> <Footman> for {Player 1 (Red)} at <Point(1.00, 200.00)> facing {Default building facing (270)} degrees")]
     public void An_action_is_read_from_a_few_words(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Action, line)[0]));
 
@@ -106,11 +165,13 @@ public sealed class ShorthandTests
     [InlineData("triggering unit is not dead", "<(Triggering unit) is dead> <Equal to> <False>")]
     [InlineData("killing unit is not a hero", "<(Killing unit) is A Hero> <Equal to> <False>")]
     [InlineData("boss is a hero", "<Boss is A Hero> {Equal to} {True}")]
+    [InlineData("wave greater than 1,000", "<Wave> <Greater than> <1000>")]
     public void A_condition_needs_no_word_for_the_comparison(string line, string sentence) =>
         Assert.Equal(sentence, Sentence(Read(FunctionKind.Condition, line)[0]));
 
     [InstallTheory]
     [InlineData("every 5", "Every <5.00> seconds of game time")]
+    [InlineData("every 0,5 seconds", "Every <0.50> seconds of game time")]
     [InlineData("unit enters arena", "A unit enters <Arena <gen>>")]
     [InlineData("dies", "A unit <Dies>")]
     [InlineData("init", "Map initialization")]
@@ -156,6 +217,7 @@ public sealed class ShorthandTests
     {
         Assert.Equal(["blargh"], Read(FunctionKind.Action, "wait 2 blargh")[0].Unused);
         Assert.Equal(["1,2s"], Read(FunctionKind.Action, "wait 1,2s")[0].Unused);
+        Assert.Equal(["50,50"], Read(FunctionKind.Action, "set fog color to 50,50,50")[0].Unused);
         Assert.Equal(["boss"], Read(FunctionKind.Event, "boss leaves arena")[0].Unused);
         Assert.Empty(Read(FunctionKind.Action, "  "));
     }
@@ -200,6 +262,36 @@ public sealed class ShorthandTests
         Assert.Equal("Boss is dead Equal to False", Shown(Assert.Single(_trial.View(_id).Conditions)));
     }
 
+    // What is typed changes, and the rest stays.
+    [InstallTheory]
+    [InlineData("wave = 5", "greater than 10", "{Wave} <Greater than> <10>")]
+    [InlineData("wave = 5", "10", "{Wave} {Equal to} <10>")]
+    [InlineData("wave = 5", "less than or equal to 3", "{Wave} <Less than or equal to> <3>")]
+    [InlineData("wave = 5", "speed >", "<Integer(Speed)> <Greater than> {5}")]
+    [InlineData("wave = 5", "speed > 7", "<Integer(Speed)> <Greater than> <7>")]
+    [InlineData("flag", "false", "{Flag} {Equal to} <False>")]
+    [InlineData("flag", "boss is dead", "<Boss is dead> {Equal to} {True}")]
+    [InlineData("txt = \"a\"", "hello", "{Txt} {Equal to} <hello>")]
+    [InlineData("boss = triggering unit", "killing unit", "{Boss} {Equal to} <Killing unit>")]
+    public void The_right_side_of_a_comparison_changes_before_the_left(string was, string line, string sentence)
+    {
+        var path = AddCondition(was);
+
+        var change = Read(FunctionKind.Condition, line, path)[0];
+
+        Assert.Equal((true, sentence), (change.Changes, Sentence(change)));
+    }
+
+    [InstallFact]
+    public void The_left_side_of_a_comparison_comes_first_while_it_holds_nothing()
+    {
+        var gone = _trial.AddVariable("Gone", "integer");
+        var path = AddCondition("gone = 5");
+        _trial.Edit(edits => edits.Delete(gone));
+
+        Assert.Equal("<Wave> {Equal to} {5}", Sentence(Read(FunctionKind.Condition, "wave", path)[0]));
+    }
+
     [InstallFact]
     public void A_function_changes_for_what_a_line_means()
     {
@@ -239,6 +331,14 @@ public sealed class ShorthandTests
 
     private IReadOnlyList<Meaning> Read(FunctionKind? kind, string line, string? changes = null) => _trial.Triggers.Meanings(
         _id, new FunctionPlace(), kind, line, changes, [new Choice("gg_unit_hfoo_0001", "Footman 0001")], _trial);
+
+    private string AddCondition(string line)
+    {
+        var condition = Read(FunctionKind.Condition, line)[0];
+        var path = _trial.AddFunction(_id, FunctionKind.Condition, condition.Name);
+        _trial.Edit(edits => edits.Fill(_id, path, condition.Values));
+        return path;
+    }
 
     private void Add(Meaning meaning) => _trial.Edit(edits =>
         edits.AddFunction(_id, new FunctionPlace(), FunctionKind.Action, meaning.Name, meaning.Values, meaning.Test));

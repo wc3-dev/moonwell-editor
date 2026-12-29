@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace MoonwellEditor.Triggers;
 
 /// <summary>A word of a line that the user types.</summary>
-/// <param name="Text">The word in small letters; a number as it is typed.</param>
+/// <param name="Text">The word in small letters; a number or a point as it is typed.</param>
 /// <param name="Start">Where it starts in the line.</param>
 /// <param name="Quote">The text between quotes, which is one word; null for any other.</param>
 /// <param name="Point">A point of the map: two numbers with a comma between them; null for any other.</param>
@@ -19,19 +19,22 @@ internal sealed record Word(string Text, int Start, string? Quote = null, (doubl
     ];
 
     /// <summary>Whether it is one that only joins others.</summary>
-    public bool Small => IsSmall(Text);
+    public bool Small => IsSmall(Text) && !IsName;
 
-    /// <summary>The number it is; null when it is none.</summary>
-    public double? Number => double.TryParse(
-        Text.TrimEnd('%'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)
-        ? number
-        : null;
+    /// <summary>Whether it is a part of a name, though such words mostly join others: "this trigger".</summary>
+    public bool IsName { get; init; }
+
+    /// <summary>The number it is, as the script writes one; null when it is none. That of 1,5 is 1.5, though it can be a point too.</summary>
+    public string? Digits { get; init; }
 
     /// <summary>Whether it is a sign, as <c>&gt;</c> or <c>+</c>. No name has one as a word.</summary>
-    public bool IsSign => IsSum || Text is ['<' or '>' or '=' or '!', ..];
+    public bool IsSign => IsSignText(Text);
 
     /// <summary>Whether it is the sign of a sum, which no line can have yet.</summary>
     public bool IsSum => Text is "+" or "-" or "*" or "/";
+
+    /// <summary>Whether a word is a sign.</summary>
+    public static bool IsSignText(string word) => word is "+" or "-" or "*" or "/" or ['<' or '>' or '=' or '!', ..];
 
     /// <summary>Whether a word only joins others.</summary>
     public static bool IsSmall(string word) => SmallWords.Contains(word);
@@ -43,8 +46,15 @@ internal static partial class Words
     /// <summary>The words of a line that the user types.</summary>
     public static IReadOnlyList<Word> Typed(string line) => [.. Piece().Matches(line).Select(match =>
         match.Groups["quote"] is { Success: true } quote ? new Word("\"", match.Index, Quote: quote.Value)
-        : match.Groups["x"].Success ? new Word("(", match.Index, Point: (NumberOf(match.Groups["x"]), NumberOf(match.Groups["y"])))
-        : new Word(match.Groups["not"].Success ? Word.Not : match.Value.ToLowerInvariant(), match.Index))];
+        : match.Groups["x"].Success ? new Word(match.Value, match.Index, Point: (NumberOf(match.Groups["x"]), NumberOf(match.Groups["y"])))
+        {
+            Digits = IsInList(line, match) ? null : DigitsOf(match.Value),
+        }
+        : new Word(match.Groups["not"].Success ? Word.Not : match.Value.ToLowerInvariant(), match.Index)
+        {
+            Digits = DigitsOf(match.Value),
+            IsName = match.Groups["name"].Success,
+        })];
 
     /// <summary>The words of a name or a sentence.</summary>
     public static string[] In(string text) => [.. Plain().Matches(text.ToLowerInvariant()).Select(match => match.Value)];
@@ -85,6 +95,22 @@ internal static partial class Words
         return score / (1 + (has.Length * 0.06));
     }
 
+    // The 1,2 of "1,2,3" is no number of its own.
+    private static bool IsInList(string line, Match match) =>
+        line.AsSpan(match.Index + match.Length) is [',', >= '0' and <= '9', ..]
+        || line.AsSpan(0, match.Index) is [.., >= '0' and <= '9', ','];
+
+    // A comma stands before the thousands, as in 10,000, or for the point of 0,5.
+    private static string? DigitsOf(string text)
+    {
+        var number = text.TrimEnd('%').TrimStart('+');
+        number = Thousands().IsMatch(number)
+            ? number.Replace(",", "", StringComparison.Ordinal)
+            : number.Replace(',', '.');
+        return double.TryParse(
+            number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out _) ? number : null;
+    }
+
     private static double NumberOf(Group group) => double.Parse(group.Value, CultureInfo.InvariantCulture);
 
     // "Isn't" is a word for "not".
@@ -95,6 +121,7 @@ internal static partial class Words
 
     // A sign right behind a word or a number is none of the number's own: "wave-1".
     private const string Number = @"(?:(?<![\p{L}\d)\]])[+-])?\d+(?:\.\d+)?";
+    private const string Large = @"(?:(?<![\p{L}\d)\]])[+-])?[1-9]\d{0,2}(?:,\d{3}){2,}(?:\.\d+)?";
     private const string Point = @"\(?(?<x>-?\d+(?:\.\d+)?)\s*,\s*(?<y>-?\d+(?:\.\d+)?)(?![\p{L}\d]|\.\d)\)?";
 
     // A number with letters behind it, as 1.5s or 1,2s, is a word and no number: not the 1 of it either.
@@ -104,8 +131,13 @@ internal static partial class Words
     // A - or a / between two letters is a part of a name: "unit-type", "on/off".
     private const string Sign = @"[<>=]=?|!=|[+*]|(?<!\p{L})[-/]|[-/](?!\p{L})";
 
-    [GeneratedRegex($"{Quote}|{Point}|{Number}%?{NoLetters}|{Not}|{Letters}|{Sign}", RegexOptions.IgnoreCase)]
+    private const string Name = @"(?<name>this(?=\s+trigger(?!\p{L})))";
+
+    [GeneratedRegex($"{Quote}|{Large}%?{NoLetters}|{Point}|{Number}%?{NoLetters}|{Not}|{Name}|{Letters}|{Sign}", RegexOptions.IgnoreCase)]
     private static partial Regex Piece();
+
+    [GeneratedRegex(@"^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$")]
+    private static partial Regex Thousands();
 
     [GeneratedRegex($"{Number}{NoLetters}|{Letters}")]
     private static partial Regex Plain();

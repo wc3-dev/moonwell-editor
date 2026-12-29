@@ -51,6 +51,8 @@ internal static class OftenUsed
         ["ForLoopAMultiple"] = "loop repeat times",
         ["CustomScriptCode"] = "lua jass code",
         ["AddHeroXPSwapped"] = "exp level",
+        ["EnableTrigger"] = "enable",
+        ["DisableTrigger"] = "disable",
         ["TriggerRegisterAnyUnitEventBJ"] = "dies killed attacked casts any",
     };
 

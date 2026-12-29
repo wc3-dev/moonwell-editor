@@ -23,6 +23,7 @@ public sealed partial class TriggerCatalog
     private readonly Dictionary<string, CatalogType> _types;
     private readonly Dictionary<string, string> _texts;
     private readonly Lazy<ScriptTypes> _scriptTypes;
+    private readonly Lazy<Dictionary<CatalogFunction, FunctionWords>> _words;
 
     /// <summary>Reads it.</summary>
     /// <param name="read">Gives a file of the game by its path; null when the game has none.</param>
@@ -83,6 +84,9 @@ public sealed partial class TriggerCatalog
         _named = Presets.ToLookup(preset => preset.Type, preset => new Choice(preset.Key, preset.Title));
         _types = Types.ToDictionary(type => type.Key);
         _scriptTypes = new Lazy<ScriptTypes>(() => ScriptTypes.Read(TextOf(@"scripts\common.j"), TextOf(@"scripts\Blizzard.j")));
+        _words = new Lazy<Dictionary<CatalogFunction, FunctionWords>>(() =>
+            Functions.ToDictionary<CatalogFunction, CatalogFunction, FunctionWords>(
+                function => function, function => new FunctionWords(function), ReferenceEqualityComparer.Instance));
         View = ViewMaker.Catalog(this);
 
         CatalogFile FileOf(string path) => new(TextOf(path)
@@ -125,6 +129,9 @@ public sealed partial class TriggerCatalog
 
     /// <summary>A function; null when the game has none of that kind and name.</summary>
     internal CatalogFunction? Function(FunctionKind kind, string name) => _functions.GetValueOrDefault((kind, name));
+
+    /// <summary>The words that a typed line names a function by.</summary>
+    internal FunctionWords WordsOf(CatalogFunction function) => _words.Value[function];
 
     /// <summary>A named value; null when the game has none of that key.</summary>
     internal CatalogPreset? Preset(string key) => _presets.GetValueOrDefault(key);

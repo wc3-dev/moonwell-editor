@@ -706,7 +706,10 @@ everything goes by the ids.
   is said to be empty. A test checks that each such value can be set.
 - **A line of a few words becomes a function** (`Shorthand`): `add 50 gold killing owner`. It tries the functions whose titles,
   sentences and other names (`OftenUsed`) have some of the words, gives the rest of the words to their parameters by what each takes,
-  and puts the reading first that leaves the least unsaid and the fewest words over. A line can begin with a value too, so a function
+  and puts the reading first that leaves the least unsaid and the fewest words over: words of a function's sentence that the line lacks
+  count against it (`FunctionWords`), so "hide boss" does not hide the hero glow. Of two values that could each be the other, the first
+  is the one that the sentence has first, and of a comparison that is there, what is typed is the right side. A number can have commas
+  (`10,000`, `0,5`), and is a point too where one is wanted. A line can begin with a value too, so a function
   is also found by the words behind the first ("player 1 leaves the game"), and each comparison is tried. What it cannot read is told
   and never left out in silence: the sign of a sum, as there are none yet. It makes no edit: the page shows what it means,
   and sends the one that the user takes with its values (`GivenValue`), so that all of it is one step to undo.
