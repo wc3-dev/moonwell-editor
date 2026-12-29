@@ -83,15 +83,22 @@ describe("what a text can name of an object", () => {
   });
 
   it("is a number of the game's table that is none of an ability's fields, which is not offered", () => {
-    const control = unitOf([fieldOf({ id: "acdn", level: 1, value: "20" })], {
+    const incinerate = unitOf([fieldOf({ id: "acdn", level: 1, value: "20" })], {
       kind: "ability",
-      id: "AHmc",
+      id: "ANia",
       levels: 1,
-      otherNumbers: { Dur1: "60", Cool1: "3" },
+      otherNumbers: { DataA1: "2", Cool1: "3" },
     });
-    const source = sourceOf(control);
-    expect([numberAt(source, "Dur", 1), numberAt(source, "Cool", 1)]).toEqual(["60", "20"]);
+    const source = sourceOf(incinerate);
+    expect([numberAt(source, "DataA", 1), numberAt(source, "Cool", 1)]).toEqual(["2", "20"]);
     expect(source.values.map(({ key }) => key)).toEqual(["Cool"]);
+  });
+
+  it("is a field that only a few abilities have in the place of the duration", () => {
+    const field = fieldOf({ id: "mcdr", label: "Duration - Normal", level: 1, value: "60" });
+    const source = sourceOf(unitOf([field], { kind: "ability", id: "AHmc", levels: 1 }));
+    expect(source.values).toEqual([{ key: "Dur", name: "Duration - Normal", leveled: true }]);
+    expect(numberAt(source, "Dur", 1)).toBe("60");
   });
 
   it("is what the effects of an upgrade start with and add, with the field's name", () => {

@@ -25,8 +25,11 @@ export type Source = {
   numbers: ReadonlyMap<string, string>;
 };
 
-/** What the game calls an ability's fields, but for its data fields, which are DataA, DataB and so on. */
-const abilityFields: Record<string, Pick<Value, "key" | "name">> = {
+/**
+ * What the game calls an ability's fields, but for its data fields, which are DataA, DataB and so on. A few abilities have a field of
+ * their own in the place of one that all others have, which goes by its label.
+ */
+const abilityFields: Record<string, { key: string; name?: string }> = {
   adur: { key: "Dur", name: t("tooltipValue.duration") },
   ahdu: { key: "HeroDur", name: t("tooltipValue.heroDuration") },
   acas: { key: "Cast", name: t("tooltipValue.castingTime") },
@@ -34,6 +37,12 @@ const abilityFields: Record<string, Pick<Value, "key" | "name">> = {
   amcs: { key: "Cost", name: t("tooltipValue.mana") },
   aran: { key: "Rng", name: t("tooltipValue.range") },
   aare: { key: "Area", name: t("tooltipValue.area") },
+  mcdr: { key: "Dur" },
+  swpc: { key: "Dur" },
+  swpd: { key: "HeroDur" },
+  swp2: { key: "Area" },
+  Rpb6: { key: "Cast" },
+  Npa6: { key: "Cast" },
 };
 
 type Made = {
@@ -122,8 +131,9 @@ function ofAbility({ fields }: ObjectView): Found[] {
 }
 
 function abilityValue({ id, data, label }: FieldView): Pick<Value, "key" | "name"> | undefined {
-  if (data === 0) return abilityFields[id];
-  return { key: `Data${String.fromCharCode(64 + data)}`, name: label };
+  if (data > 0) return { key: `Data${String.fromCharCode(64 + data)}`, name: label };
+  const known = abilityFields[id];
+  return known && { name: label, ...known };
 }
 
 function ofFields({ kind, fields }: ObjectView): Found[] {
