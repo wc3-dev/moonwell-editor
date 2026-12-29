@@ -123,7 +123,9 @@ internal class MainForm : BareWindow, IWindow
                 return !_decided;
             });
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException)
+        catch (Exception exception) when (
+            exception is InvalidOperationException or ObjectDisposedException
+            && (IsDisposed || Disposing || !IsHandleCreated))
         {
             return false;
         }
@@ -138,10 +140,20 @@ internal class MainForm : BareWindow, IWindow
 
         _unheard.Stop();
         _deciding = true;
-        await _core.Idle();
-        if (!_decided)
+        try
         {
-            CloseAtLast();
+            await _core.Idle();
+            if (!_decided)
+            {
+                CloseAtLast();
+            }
+        }
+        finally
+        {
+            if (!_decided)
+            {
+                _deciding = false;
+            }
         }
     });
 

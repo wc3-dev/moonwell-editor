@@ -99,7 +99,7 @@ internal sealed class Dialogs(Form window) : IDialogs
 
     private T? Ask<T>(Func<T?> action) where T : class
     {
-        if (window.IsDisposed || window.Disposing)
+        if (window.IsDisposed || window.Disposing || !window.IsHandleCreated)
         {
             return null;
         }
@@ -108,7 +108,9 @@ internal sealed class Dialogs(Form window) : IDialogs
         {
             return window.Invoke(action);
         }
-        catch (Exception exception) when (exception is InvalidOperationException or ObjectDisposedException)
+        catch (Exception exception) when (
+            exception is InvalidOperationException or ObjectDisposedException
+            && (window.IsDisposed || window.Disposing || !window.IsHandleCreated))
         {
             return null;
         }
