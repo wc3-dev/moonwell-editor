@@ -680,7 +680,9 @@ everything goes by the ids.
   is said to be empty. A test checks that each such value can be set.
 - **A line of a few words becomes a function** (`Shorthand`): `add 50 gold killing owner`. It tries the functions whose titles,
   sentences and other names (`OftenUsed`) have some of the words, gives the rest of the words to their parameters by what each takes,
-  and puts the reading first that leaves the least unsaid and the fewest words over. It makes no edit: the page shows what it means,
+  and puts the reading first that leaves the least unsaid and the fewest words over. A line can begin with a value too, so a function
+  is also found by the words behind the first ("player 1 leaves the game"), and each comparison is tried. What it cannot read is told
+  and never left out in silence: the sign of a sum, as there are none yet. It makes no edit: the page shows what it means,
   and sends the one that the user takes with its values (`GivenValue`), so that all of it is one step to undo.
 - **A typed value is one the script can have** (`ParameterTypes.IsValue`), as it goes in there as it stands: a number, the id of an
   object. A whole number can be an id between single quotes, as that of a skin is. An order is a number there, so the name of one

@@ -60,7 +60,7 @@ public sealed partial class TriggerEdits
             TriggerItemKind.Comment => (NewTrigger(TriggerItemType.Comment), Texts.Get("trigger.new.comment")),
             _ => throw Found.Missing(),
         };
-        item.Name = FreeName(name);
+        item.Name = FreeName(name + " ");
         return Add(item, parent);
     }
 
@@ -350,12 +350,13 @@ public sealed partial class TriggerEdits
         return State.Live.FirstOrDefault(item => item.Type == TriggerItemType.Category)?.Id ?? Add(TriggerItemKind.Category, id);
     }
 
-    private string FreeName(string name)
+    // A name with the first number that no item has, nor anything else that it may not be the same as.
+    private string FreeName(string name, Func<string, bool>? isTaken = null)
     {
         for (var number = 1; ; number++)
         {
-            var free = $"{name} {number:D3}";
-            if (!State.Live.Any(item => SameInScript(item.Name, free)))
+            var free = $"{name}{number:D3}";
+            if (!State.Live.Any(item => SameInScript(item.Name, free)) && isTaken?.Invoke(free) != true)
             {
                 return free;
             }

@@ -72,26 +72,41 @@ internal sealed class ReadyValues(TriggerCatalog catalog)
             }
         }
 
-        foreach (var hand in type == "boolean" ? hands.Where(hand => hand.Type == "unit") : [])
+        foreach (var hand in type == "boolean" ? hands : [])
         {
-            foreach (var (at, kind) in UnitKinds.Index())
+            foreach (var (at, value) in KindsOf(Call(hand.Name), hand.Type).Index())
             {
-                yield return (Call("IsUnitType", Call(hand.Name), new GivenValue(ParameterKind.Preset, kind, null)), hand.From, at > 1);
+                yield return (value, hand.From, at > 1);
             }
         }
 
         foreach (var hand in hands)
         {
-            var usual = Ways.GetValueOrDefault((hand.Type, Plain(type)), []);
-            foreach (var function in catalog.Functions)
+            foreach (var value in OthersFrom(Call(hand.Name), hand.Type, type))
             {
-                if (function.Kind == FunctionKind.Call && function.Offered && function.Arguments is [var only] && only == hand.Type
-                    && ParameterTypes.Takes(catalog, type, function.Returns) && !usual.Contains(function.Name))
-                {
-                    yield return (Call(function.Name, Call(hand.Name)), hand.From, true);
-                }
+                yield return (value, hand.From, true);
             }
         }
+    }
+
+    /// <summary>What can be asked of a value, with a yes or a no for an answer: whether a unit is dead, or a hero.</summary>
+    /// <param name="value">The value.</param>
+    /// <param name="type">Its type.</param>
+    public IEnumerable<GivenValue> Questions(GivenValue value, string type) =>
+        [.. From(value, type, "boolean"), .. KindsOf(value, type), .. OthersFrom(value, type, "boolean")];
+
+    // Whether a unit is of a kind, the likeliest first.
+    private static IEnumerable<GivenValue> KindsOf(GivenValue value, string type) => type != "unit" ? []
+        : UnitKinds.Select(kind => Call("IsUnitType", value, new GivenValue(ParameterKind.Preset, kind, null)));
+
+    // What the functions that take a value alone make of it, but for the usual ways.
+    private IEnumerable<GivenValue> OthersFrom(GivenValue value, string from, string to)
+    {
+        var usual = Ways.GetValueOrDefault((from, Plain(to)), []);
+        return catalog.Functions
+            .Where(function => function.Kind == FunctionKind.Call && function.Offered && function.Arguments is [var only] && only == from
+                && ParameterTypes.Takes(catalog, to, function.Returns) && !usual.Contains(function.Name))
+            .Select(function => Call(function.Name, value));
     }
 
     /// <summary>A value of a type as one of another: as it is, or what is made from it, the likeliest first. None when it cannot be.</summary>

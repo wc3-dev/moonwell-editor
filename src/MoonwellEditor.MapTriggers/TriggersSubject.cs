@@ -35,7 +35,8 @@ public sealed class TriggersSubject(MapSubject map, GameFunctions functions) : S
         Command.Do<SetCodeArgs>("setCode", args => Triggers.Edit(edits => edits.SetCode(args.Id, args.Code))),
         Command.Do<SetHeaderArgs>("setHeader", args => Triggers.Edit(edits => edits.SetHeader(args.Comment, args.Code))),
         Command.Of<AddVariableArgs, int>(
-            "addVariable", args => Triggers.Edit(edits => edits.AddVariable(args.Variable, args.Parent))),
+            "addVariable", args => Triggers.Edit(edits =>
+                args.Variable == null ? edits.AddVariable(args.Parent) : edits.AddVariable(args.Variable, args.Parent))),
         Command.Do<SetVariableArgs>("setVariable", args => Triggers.Edit(edits => edits.SetVariable(args.Id, args.Variable))),
 
         Command.Of<AddFunctionArgs, string>(
@@ -111,8 +112,8 @@ public sealed record SetHeaderArgs(string? Comment = null, string? Code = null);
 
 /// <summary>A new variable.</summary>
 /// <param name="Parent">The id of the category it goes into.</param>
-/// <param name="Variable">What it is.</param>
-public sealed record AddVariableArgs(int Parent, VariableInput Variable);
+/// <param name="Variable">What it is; null for a whole number with the first free name.</param>
+public sealed record AddVariableArgs(int Parent, VariableInput? Variable = null);
 
 /// <summary>What a variable becomes.</summary>
 /// <param name="Id">Its id.</param>

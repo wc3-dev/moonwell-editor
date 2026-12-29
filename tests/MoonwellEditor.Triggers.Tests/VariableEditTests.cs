@@ -202,6 +202,18 @@ public sealed class VariableEditTests
             TriggersError.BadName, trial.Refused(edits => edits.AddVariable(Real(name), trial.Category))));
     }
 
+    [InstallFact]
+    public void A_new_one_gets_the_first_free_name()
+    {
+        var trial = new Trial();
+        trial.AddVariable("variable_002", "real");
+
+        var added = Enumerable.Range(0, 2).Select(_ => trial.Edit(edits => edits.AddVariable(trial.Category))).ToList();
+
+        Assert.Equal(["Variable_001", "Variable_003"], added.Select(id => trial.Triggers.Variable(id, trial).Name));
+        Assert.All(added, id => Assert.Equal("integer", trial.Triggers.Variable(id, trial).Type));
+    }
+
     // As a map from another editor can have it.
     [InstallFact]
     public void A_variable_called_like_a_thing_on_the_map_is_the_variable_in_the_script()
