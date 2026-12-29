@@ -15,7 +15,12 @@ const game = $derived(shell.game.state?.game);
 // What the core, the window and the page are built with, and the licence of each.
 const libraries: [string, string][] = [
   ["War3Net", "MIT"],
+  ["Moonwell", "MIT"],
   ["Pfim", "MIT"],
+  ["JpegLibrary", "MIT"],
+  ["SharpZipLib", "MIT"],
+  ["Pidgin", "MIT"],
+  ["System.IO.Hashing", "MIT"],
   ["WebView2", "BSD-3-Clause"],
   ["Svelte", "MIT"],
   ["Bits UI", "MIT"],
