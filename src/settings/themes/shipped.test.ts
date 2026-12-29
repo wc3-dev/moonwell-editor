@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { contrast } from "./color.ts";
 import { shippedThemes } from "./shipped.ts";
 
 describe("the shipped themes", () => {
@@ -17,6 +18,17 @@ describe("the shipped themes", () => {
       expect(theme.problems, theme.id).toEqual([]);
       expect(theme.source, theme.id).toBe("shipped");
     }
+  });
+
+  it.each([
+    ["text.faint", "background.field", 1.7],
+    ["text.muted", "background.gutter", 2.5],
+    ["text.normal", "background.button", 3],
+    ["text.normal", "background.selection", 3],
+    ["terminal.cursor", "terminal.background", 2.3],
+  ] as const)("have %s that can be made out on %s", (color, on, least) => {
+    const poor = shippedThemes.filter(({ colors }) => contrast(colors[color], colors[on]) < least);
+    expect(poor.map(({ id }) => id)).toEqual([]);
   });
 
   it("start with Kanagawa Dragon, then the dark ones, then the light, each by name", () => {
